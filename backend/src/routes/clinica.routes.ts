@@ -62,7 +62,16 @@ function fallo(res: Response, err: unknown, donde: string) {
 // --- Personas ---------------------------------------------------------
 // VER EL EQUIPO ES DE TODO EL EQUIPO. Cambiarle los roles a alguien o
 // desactivarlo, no: esas tres rutas sí llevan `personas.administrar`.
-clinicaRouter.get("/personas", async (req, res) => {
+//
+// «De todo el equipo» AHORA SE DICE EN LA MATRIZ y no por omisión. Hasta
+// el 2026-11-28 esta ruta no pedía ningún permiso —así que la veía
+// cualquiera de la clínica— mientras el frontend escondía la pantalla
+// detrás de `personas.administrar`: las dos mitades decían cosas
+// distintas, y la que mandaba era la que estaba escondiendo datos por
+// accidente. `personas.ver` (migración 176) la tienen los ocho roles, o
+// sea que el comportamiento es el mismo; la diferencia es que ahora está
+// escrito en un lugar donde se puede cambiar.
+clinicaRouter.get("/personas", exigirPermiso("personas.ver"), async (req, res) => {
   try {
     res.json({ personas: await personasDeLaClinica(req.db!) });
   } catch (err) {

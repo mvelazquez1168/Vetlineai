@@ -858,7 +858,13 @@ administracionRouter.get("/plantillas-documento/:id/pdf", async (req, res) => {
   }
 });
 
-administracionRouter.get("/procedimientos", async (req, res) => {
+// Ver el catálogo pide `procedimientos.ver` (migración 176): lo tienen
+// recepción —que agenda, y para dar una cita de «limpieza dental» hay
+// que saber que existe y cuánto dura— y quien puede editarlos.
+administracionRouter.get(
+  "/procedimientos",
+  exigirPermiso("procedimientos.ver"),
+  async (req, res) => {
   try {
     res.json({
       procedimientos: await procedimientos(req.db!, req.auth!.tenantId!, {
@@ -869,12 +875,16 @@ administracionRouter.get("/procedimientos", async (req, res) => {
         incluirInactivos: req.query.todos === "1",
       }),
     });
-  } catch (err) {
-    fallo(res, err, "GET /administracion/procedimientos");
+    } catch (err) {
+      fallo(res, err, "GET /administracion/procedimientos");
+    }
   }
-});
+);
 
-administracionRouter.get("/procedimientos/:id", async (req, res) => {
+administracionRouter.get(
+  "/procedimientos/:id",
+  exigirPermiso("procedimientos.ver"),
+  async (req, res) => {
   try {
     res.json({
       procedimiento: await procedimiento(req.db!, req.auth!.tenantId!, req.params.id),
@@ -882,10 +892,11 @@ administracionRouter.get("/procedimientos/:id", async (req, res) => {
         ? await lecturas(req.db!, req.auth!.tenantId!, req.params.id)
         : [],
     });
-  } catch (err) {
-    fallo(res, err, "GET /administracion/procedimientos/:id");
+    } catch (err) {
+      fallo(res, err, "GET /administracion/procedimientos/:id");
+    }
   }
-});
+);
 
 administracionRouter.post(
   "/procedimientos",

@@ -236,7 +236,11 @@ export const rutasDeLaApp = (
         <Route
           path="personas"
           element={
-            <ConPermiso permiso="personas.administrar"><PersonasContainer /></ConPermiso>
+            // `personas.ver`, no `.administrar` (decisión de Miguel del
+            // 2026-11-28): ver el equipo es de todo el equipo. Lo que
+            // hay adentro —invitar, cambiar roles, desactivar— sigue
+            // pidiendo `personas.administrar`, pestaña por pestaña.
+            <ConPermiso permiso="personas.ver"><PersonasContainer /></ConPermiso>
           }
         />
         <Route path="roles" element={<Navigate to="/admin/personas?tab=roles" replace />} />

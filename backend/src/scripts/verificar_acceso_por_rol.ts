@@ -47,6 +47,20 @@ const ENDPOINTS: Array<{ ruta: string; permiso: string; que: string }> = [
   { ruta: "/administracion/comisiones/reglas", permiso: "comisiones.ver_todas", que: "las reglas de comisión" },
   { ruta: "/administracion/controlados/libro?desde=2026-11-01&hasta=2026-11-30", permiso: "controlados.registrar", que: "el libro de controlados" },
   { ruta: "/ayuda/sin-respuesta", permiso: "clinica.configurar", que: "la configuración de la clínica" },
+  // LOS DOS PERMISOS DE SOLO LECTURA (migración 176, decisión de Miguel
+  // del 2026-11-28). Están acá porque son los únicos dos casos en que
+  // la respuesta esperada NO es «solo el administrador»:
+  //   · `personas.ver` lo tienen los ocho roles, así que esta fila
+  //     comprueba que los ocho pasen —si alguien le quita el permiso a
+  //     un rol, el verificador lo dice—;
+  //   · `procedimientos.ver` lo tienen dos, así que comprueba las dos
+  //     caras: que recepción entre y que los otros cinco no.
+  { ruta: "/clinica/personas", permiso: "personas.ver", que: "el equipo de la clínica" },
+  {
+    ruta: "/administracion/procedimientos",
+    permiso: "procedimientos.ver",
+    que: "los procedimientos",
+  },
 ];
 
 let ok = true;

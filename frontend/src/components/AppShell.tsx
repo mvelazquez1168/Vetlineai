@@ -197,14 +197,14 @@ const GRUPOS: Grupo[] = [
         // LA MATRIZ MANDA (hallazgo del 2026-11-27 por la noche): sin
         // esto, la recepción veía la administración del personal.
         //
-        // DECISIÓN ANOTADA: hasta ahora la lista del equipo la podía ver
-        // todo el personal —saber quién es quién es de todos los días— y
-        // la matriz del 04 no tiene un permiso para «ver» personas, solo
-        // `personas.administrar`. Así que la pantalla queda para quien
-        // administra. Si se quiere que todo el personal vea el equipo,
-        // hace falta un `personas.ver` en la matriz: es una decisión de
-        // producto, no algo para inventar acá.
-        permiso: "personas.administrar",
+        // Y la matriz YA TIENE el permiso que faltaba: el 2026-11-27
+        // quedó anotado que no existía un «ver» y que la pantalla se
+        // cerraba de más por eso; Miguel decidió el 28 crear
+        // `personas.ver` para los ocho roles (migración 176). Ver el
+        // equipo vuelve a ser de todo el equipo, y lo de adentro
+        // —invitar, cambiar roles, desactivar— sigue siendo de quien
+        // administra.
+        permiso: "personas.ver",
       },
       {
         // Datos · Apariencia · Agenda · Notificaciones · Políticas.

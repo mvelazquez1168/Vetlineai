@@ -3,6 +3,7 @@ import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
 import { useEffect, useMemo, useState } from "react";
 import { apiFetchFile } from "../../lib/api";
+import { ChartTendencia, LeyendaReferencia } from "../ui/charts";
 import { guardarComoArchivo } from "../../lib/descargas";
 import {
   Badge,
@@ -947,6 +948,40 @@ function Laboratorio({
                   </span>
                 )}
               </p>
+              {/* EL GRÁFICO, que el texto de arriba prometía desde que
+                  se escribió y no existía: decía «con su rango de
+                  referencia por especie marcado» y lo único que había
+                  era esta tabla. Corregido el 2026-11-28.
+
+                  La banda sale del rango que informó el laboratorio con
+                  el resultado, no de un catálogo nuestro, y los puntos
+                  que caen afuera se pintan en rojo. Con un solo punto no
+                  se dibuja: una línea de un punto se lee como «viene
+                  estable», que es una afirmación que nadie midió.
+
+                  LA TABLA SE QUEDA debajo. El gráfico muestra la forma;
+                  la tabla es el dato exacto, y es la que se puede leer
+                  con un lector de pantalla. */}
+              {tendencia.puntos.length >= 2 && (
+                <div className="mt-3">
+                  <ChartTendencia
+                    alto={200}
+                    metrica={tendencia.nombre ?? tendencia.codigo}
+                    unidad={tendencia.unidad}
+                    etiquetas={tendencia.puntos.map((p) => fechaCorta(p.fecha))}
+                    valores={tendencia.puntos.map((p) => p.valor)}
+                    referencia={{
+                      min: tendencia.refMin,
+                      max: tendencia.refMax,
+                      fuente: "informado por el laboratorio con el resultado",
+                    }}
+                  />
+                  <LeyendaReferencia
+                    referencia={{ min: tendencia.refMin, max: tendencia.refMax }}
+                    unidad={tendencia.unidad}
+                  />
+                </div>
+              )}
               <table className="mt-2 w-full text-left text-sm">
                 <tbody>
                   {tendencia.puntos.map((p, i) => (

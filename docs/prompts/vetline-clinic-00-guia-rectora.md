@@ -187,6 +187,8 @@ Responsive con el breakpoint `md` de Vetline Ai y probado en móvil (la app es P
 toda carga. Estados vacíos que dicen qué hacer. Errores que explican la salida. Accesibilidad:
 contraste, foco visible, navegación por teclado completa.
 
+**Todo lleva color: tarjetas de indicadores, gráficos y chips.** Ninguna tarjeta de indicador (KPI) queda en blanco y negro: cada una lleva un fondo tenue y un ícono del color de su métrica o de su categoría (dinero, visitas, saldo, tiempo, clínico), tomado de un solo mapa de colores; las cifras que piden atención usan el color semántico (un saldo pendiente mayor que cero en ámbar, uno vencido en rojo, una mejora en verde). Los gráficos usan la paleta de datos con el color fijo de cada línea o métrica, ejes y cuadrícula en gris claro y relleno suave bajo las líneas. Los chips y botones secundarios llevan fondo tenue del primario del tema o el color fijo de su tipo. Se resuelve en los componentes comunes (tarjeta de indicador, gráficos, chip), no pantalla por pantalla, con contraste AA en los temas de la clínica.
+
 **Nunca se pierden datos al salir de una pantalla.** Todo formulario y todo modal con campos lleva la
 cuenta de si tiene cambios sin guardar. Si el usuario intenta salir (menú, miga de pan, enlace de
 volver, botón atrás del navegador o del teléfono, cerrar el modal con la X, Escape o un clic afuera,

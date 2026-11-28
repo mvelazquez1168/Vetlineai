@@ -2,6 +2,7 @@ import { PageHeader } from "../../components/ui";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../../components/ui/Button";
+import { KpiCard } from "../../components/ui/KpiCard";
 import { Card, CardTitle } from "../../components/ui/Card";
 import { Table } from "../../components/ui/Table";
 import { useAuth } from "../../hooks/useAuth";
@@ -154,29 +155,40 @@ export function PlanConsumo({
         </Card>
       )}
 
-      {/* 3 tarjetas de métrica */}
+      {/* LAS TRES TARJETAS DE CUPO, con el componente común (guía §4.7).
+          Antes eran tres `Card` con el número en el primario del tema,
+          así que un cupo agotado se leía igual que uno con lugar de
+          sobra. Ahora el número avisa: ámbar cuando no queda ninguno. */}
       <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-3">
-        <Card>
-          <p className="text-xs font-bold uppercase tracking-wide text-text-muted">Agentes</p>
-          <p className="mt-2 text-2xl font-bold text-primary">
-            {cupos.agentesEnUso} <span className="text-base font-normal text-text-muted">/ {cupos.agentesContratados ?? "∞"}</span>
-          </p>
-          <p className="mt-1 text-sm text-text-muted">
-            {cupos.agentesDisponibles != null ? `${Math.max(cupos.agentesDisponibles, 0)} disponibles` : "Ilimitados"}
-          </p>
-        </Card>
-        <Card>
-          <p className="text-xs font-bold uppercase tracking-wide text-text-muted">Médicos</p>
-          <p className="mt-2 text-2xl font-bold text-primary">
-            {cupos.medicosActivos} <span className="text-base font-normal text-text-muted">/ {cupos.medicosContratados}</span>
-          </p>
-          <p className="mt-1 text-sm text-text-muted">{Math.max(cupos.medicosDisponibles, 0)} disponibles</p>
-        </Card>
-        <Card>
-          <p className="text-xs font-bold uppercase tracking-wide text-text-muted">Crédito del período</p>
-          <p className="mt-2 text-2xl font-bold text-primary">USD {credito.pactadoUsd.toFixed(2)}</p>
-          <p className="mt-1 text-sm text-text-muted">Se otorga al iniciar cada período</p>
-        </Card>
+        <KpiCard
+          titulo="Agentes"
+          metrica="atenciones"
+          icono="agente"
+          estado={cupos.agentesDisponibles === 0 ? "aviso" : undefined}
+          valor={`${cupos.agentesEnUso} / ${cupos.agentesContratados ?? "∞"}`}
+          valorEstado={cupos.agentesDisponibles === 0 ? "aviso" : "normal"}
+          detalle={
+            cupos.agentesDisponibles != null
+              ? `${Math.max(cupos.agentesDisponibles, 0)} disponibles`
+              : "Ilimitados"
+          }
+        />
+        <KpiCard
+          titulo="Médicos"
+          metrica="clientes_nuevos"
+          icono="medico"
+          estado={cupos.medicosDisponibles === 0 ? "aviso" : undefined}
+          valor={`${cupos.medicosActivos} / ${cupos.medicosContratados}`}
+          valorEstado={cupos.medicosDisponibles === 0 ? "aviso" : "normal"}
+          detalle={`${Math.max(cupos.medicosDisponibles, 0)} disponibles`}
+        />
+        <KpiCard
+          titulo="Crédito del período"
+          metrica="ingresos"
+          icono="caja"
+          valor={`USD ${credito.pactadoUsd.toFixed(2)}`}
+          detalle="Se otorga al iniciar cada período"
+        />
       </div>
 
       {(cupos.agentesExceso > 0 || cupos.medicosExceso > 0) && (

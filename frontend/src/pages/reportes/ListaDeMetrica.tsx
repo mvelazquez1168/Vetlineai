@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { Table } from "../../components/ui/Table";
 import { Button } from "../../components/ui/Button";
+import { KpiCard } from "../../components/ui/KpiCard";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { LoadingState } from "../../components/ui/LoadingState";
 import { MenuExportar } from "../../components/ui/MenuExportar";
@@ -117,30 +118,34 @@ export function ListaDeMetrica() {
           Se muestra arriba para poder compararlo de un vistazo con la
           tarjeta: es la verificación que cualquiera puede hacer sin
           mirar el código. */}
-      <div className="rounded-2xl border border-black/5 bg-surface p-5 shadow-sm">
-        <p className="text-xs font-bold uppercase tracking-wide text-text-muted">
-          Total de la lista
-        </p>
-        <p className="mt-1 text-2xl font-bold text-text-primary">
-          {datos?.columnaSuma
+      <KpiCard
+        titulo="Total de la lista"
+        // LA MISMA MÉTRICA DE LA TARJETA DE LA QUE SE VINO, así que el
+        // total y la tarjeta salen del mismo color. Es la mitad visual
+        // de la verificación que este bloque existe para permitir.
+        metrica={clave}
+        icono={datos?.columnaSuma ? "caja" : "reportes"}
+        valor={
+          datos?.columnaSuma
             ? new Intl.NumberFormat("es-CR", {
                 style: "currency",
                 currency: "CRC",
                 maximumFractionDigits: 0,
               }).format(total)
-            : new Intl.NumberFormat("es-CR").format(total)}
-        </p>
-        <p className="mt-1 text-xs text-text-muted">
-          {datos?.cantidad ?? 0} fila(s)
-          {sumaPagina !== null && datos && datos.cantidad > datos.filas.length
+            : new Intl.NumberFormat("es-CR").format(total)
+        }
+        valorEstado={(datos?.cantidad ?? 0) === 0 ? "neutro" : "normal"}
+        detalle={
+          `${datos?.cantidad ?? 0} fila(s)` +
+          (sumaPagina !== null && datos && datos.cantidad > datos.filas.length
             ? ` · en esta página se ve ${new Intl.NumberFormat("es-CR", {
                 style: "currency",
                 currency: "CRC",
                 maximumFractionDigits: 0,
               }).format(sumaPagina)}`
-            : ""}
-        </p>
-      </div>
+            : "")
+        }
+      />
 
       {cargando && <LoadingState />}
       {error && <EmptyState titulo="No se pudo cargar" texto={error} icono="aviso" />}

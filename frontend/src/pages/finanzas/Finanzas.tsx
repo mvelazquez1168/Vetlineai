@@ -211,14 +211,37 @@ function PanelPorPagar({ puedeRegistrar }: { puedeRegistrar: boolean }) {
   return (
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-4">
-        <KpiCard titulo="Total por pagar" valor={colones(resumen?.total ?? 0)} />
+        <KpiCard
+          titulo="Total por pagar"
+          metrica="gastos"
+          icono="comprobante"
+          valor={colones(resumen?.total ?? 0)}
+          valorEstado={(resumen?.total ?? 0) === 0 ? "neutro" : "normal"}
+        />
         <KpiCard
           titulo="Vencido"
+          metrica="vencido"
+          icono="aviso"
+          estado={(resumen?.vencido ?? 0) > 0 ? "error" : undefined}
           valor={colones(resumen?.vencido ?? 0)}
+          valorEstado={(resumen?.vencido ?? 0) > 0 ? "error" : "neutro"}
           detalle={(resumen?.vencido ?? 0) > 0 ? "hay facturas pasadas de fecha" : "nada vencido"}
         />
-        <KpiCard titulo="Vence en 7 días" valor={colones(resumen?.vence7 ?? 0)} />
-        <KpiCard titulo="Vence en 30 días" valor={colones(resumen?.vence30 ?? 0)} />
+        <KpiCard
+          titulo="Vence en 7 días"
+          metrica="vencido"
+          icono="hora"
+          estado={(resumen?.vence7 ?? 0) > 0 ? "aviso" : undefined}
+          valor={colones(resumen?.vence7 ?? 0)}
+          valorEstado={(resumen?.vence7 ?? 0) > 0 ? "aviso" : "neutro"}
+        />
+        <KpiCard
+          titulo="Vence en 30 días"
+          metrica="gastos"
+          icono="hora"
+          valor={colones(resumen?.vence30 ?? 0)}
+          valorEstado={(resumen?.vence30 ?? 0) === 0 ? "neutro" : "normal"}
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -511,15 +534,27 @@ function PanelGastos({ puedeRegistrar }: { puedeRegistrar: boolean }) {
       <div className="grid gap-3 sm:grid-cols-3">
         <KpiCard
           titulo="Gastos del mes"
+          metrica="gastos"
+          icono="caja"
           valor={colones(resumen?.total ?? 0)}
           variacionPorcentaje={variacion}
           sentido="subir_es_malo"
           detalle="contra el mes anterior"
         />
-        <KpiCard titulo="Mes anterior" valor={colones(resumen?.totalMesAnterior ?? 0)} />
+        <KpiCard
+          titulo="Mes anterior"
+          metrica="gastos"
+          icono="hora"
+          valor={colones(resumen?.totalMesAnterior ?? 0)}
+          valorEstado={(resumen?.totalMesAnterior ?? 0) === 0 ? "neutro" : "normal"}
+        />
         <KpiCard
           titulo="Sin soporte fiscal"
+          metrica="vencido"
+          icono="aviso"
+          estado={(resumen?.sinComprobante ?? 0) > 0 ? "aviso" : undefined}
           valor={colones(resumen?.sinComprobante ?? 0)}
+          valorEstado={(resumen?.sinComprobante ?? 0) > 0 ? "aviso" : "neutro"}
           detalle="lo que el contador no puede deducir"
         />
       </div>
@@ -760,13 +795,34 @@ function PanelPorCobrar({ puedeRegistrar }: { puedeRegistrar: boolean }) {
   return (
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-3">
-        <KpiCard titulo="Total por cobrar" valor={colones(resumen?.total ?? 0)} />
+        <KpiCard
+          titulo="Total por cobrar"
+          metrica="por_cobrar"
+          icono="caja"
+          valor={colones(resumen?.total ?? 0)}
+          valorEstado={(resumen?.total ?? 0) === 0 ? "neutro" : "normal"}
+        />
         <KpiCard
           titulo="Vencido"
+          metrica="vencido"
+          icono="aviso"
+          estado={(resumen?.vencido ?? 0) > 0 ? "error" : undefined}
           valor={colones(resumen?.vencido ?? 0)}
+          valorEstado={(resumen?.vencido ?? 0) > 0 ? "error" : "neutro"}
           detalle={(resumen?.vencido ?? 0) > 0 ? "pasado de fecha" : "nada vencido"}
         />
-        <KpiCard titulo="Clientes con saldo" valor={String(resumen?.clientes ?? 0)} />
+        <KpiCard
+          titulo="Clientes con saldo"
+          metrica="clientes_nuevos"
+          icono="propietario"
+          valor={String(resumen?.clientes ?? 0)}
+          valorEstado={(resumen?.clientes ?? 0) === 0 ? "neutro" : "normal"}
+          vacio={
+            (resumen?.clientes ?? 0) === 0
+              ? { texto: "Nadie le debe nada.", icono: "check" }
+              : undefined
+          }
+        />
       </div>
 
       <section className="rounded-xl border border-black/5 bg-surface p-4">
@@ -955,12 +1011,41 @@ function PanelCierre({ puedeRegistrar }: { puedeRegistrar: boolean }) {
       </div>
 
       <div className="grid gap-3 sm:grid-cols-4">
-        <KpiCard titulo="Ventas del día" valor={colones(datos?.totalVentas ?? 0)} />
-        <KpiCard titulo="Efectivo" valor={colones(datos?.efectivoDelDia ?? 0)} />
-        <KpiCard titulo="Depositado" valor={colones(datos?.depositado ?? 0)} />
+        <KpiCard
+          titulo="Ventas del día"
+          metrica="ingresos"
+          icono="caja"
+          valor={colones(datos?.totalVentas ?? 0)}
+          valorEstado={(datos?.totalVentas ?? 0) === 0 ? "neutro" : "normal"}
+          vacio={
+            (datos?.totalVentas ?? 0) === 0
+              ? { texto: "Todavía no se vendió nada hoy.", icono: "caja" }
+              : undefined
+          }
+        />
+        <KpiCard
+          titulo="Efectivo"
+          metrica="ingresos"
+          icono="caja"
+          valor={colones(datos?.efectivoDelDia ?? 0)}
+          valorEstado={(datos?.efectivoDelDia ?? 0) === 0 ? "neutro" : "normal"}
+        />
+        <KpiCard
+          titulo="Depositado"
+          metrica="utilidad"
+          icono="check"
+          valor={colones(datos?.depositado ?? 0)}
+          valorEstado={(datos?.depositado ?? 0) === 0 ? "neutro" : "normal"}
+        />
         <KpiCard
           titulo="Falta conciliar"
+          // La diferencia es la única de las cuatro que, si no es cero,
+          // impide cerrar el día: por eso es la única que grita.
+          metrica={Math.abs(datos?.diferencia ?? 0) > 0.001 ? "vencido" : "utilidad"}
+          icono={Math.abs(datos?.diferencia ?? 0) > 0.001 ? "aviso" : "check"}
+          estado={Math.abs(datos?.diferencia ?? 0) > 0.001 ? "aviso" : "exito"}
           valor={colones(datos?.diferencia ?? 0)}
+          valorEstado={Math.abs(datos?.diferencia ?? 0) > 0.001 ? "aviso" : "exito"}
           detalle={
             Math.abs(datos?.diferencia ?? 0) > 0.001
               ? "hay que marcarlo o justificarlo para cerrar"

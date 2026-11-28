@@ -1,5 +1,6 @@
 import { PageHeader } from "../../components/ui";
 import { useEffect, useState } from "react";
+import { KpiCard } from "../../components/ui/KpiCard";
 import { Card } from "../../components/ui/Card";
 import { agendaApi, AnaliticasAgenda } from "../../lib/agendaApi";
 
@@ -126,24 +127,40 @@ export function Analiticas() {
 
       {datos && !cargando && (
         <>
+          {/* Las tres con el componente común (guía §4.7). La tasa de
+              no-show usa el color de «ausencias», que es el mismo rojo
+              con el que la métrica aparece en los dashboards: es lo que
+              sale mal, y se tiene que ver desde la otra punta. */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <Card>
-              <p className="text-xs font-semibold uppercase text-text-muted">Total de citas</p>
-              <p className="mt-1 text-3xl font-bold text-primary">{datos.totalCitas}</p>
-              <div className="mt-1">
-                <VariacionTexto valor={datos.variacionPorcentaje} />
-              </div>
-            </Card>
-            <Card>
-              <p className="text-xs font-semibold uppercase text-text-muted">Tasa de no-show</p>
-              <p className="mt-1 text-3xl font-bold text-primary">{datos.tasaNoShowPorcentaje}%</p>
-            </Card>
-            <Card>
-              <p className="text-xs font-semibold uppercase text-text-muted">Duración promedio</p>
-              <p className="mt-1 text-3xl font-bold text-primary">
-                {datos.duracionPromedioMinutos !== null ? `${datos.duracionPromedioMinutos}m` : "—"}
-              </p>
-            </Card>
+            <KpiCard
+              titulo="Total de citas"
+              metrica="citas"
+              icono="cita"
+              valor={String(datos.totalCitas)}
+              variacionPorcentaje={datos.variacionPorcentaje}
+              sentido="subir_es_bueno"
+              valorEstado={datos.totalCitas === 0 ? "neutro" : "normal"}
+            />
+            <KpiCard
+              titulo="Tasa de no-show"
+              metrica="ausencias"
+              icono="aviso"
+              estado={datos.tasaNoShowPorcentaje > 0 ? "aviso" : undefined}
+              valor={`${datos.tasaNoShowPorcentaje}%`}
+              valorEstado={datos.tasaNoShowPorcentaje > 0 ? "aviso" : "exito"}
+              sentido="subir_es_malo"
+            />
+            <KpiCard
+              titulo="Duración promedio"
+              metrica="atenciones"
+              icono="hora"
+              valor={
+                datos.duracionPromedioMinutos !== null
+                  ? `${datos.duracionPromedioMinutos}m`
+                  : "—"
+              }
+              valorEstado={datos.duracionPromedioMinutos === null ? "neutro" : "normal"}
+            />
           </div>
 
           <Card>

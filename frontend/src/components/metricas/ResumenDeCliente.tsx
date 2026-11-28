@@ -4,6 +4,7 @@ import { EmptyState } from "../ui/EmptyState";
 import { LoadingState } from "../ui/LoadingState";
 import { Table } from "../ui/Table";
 import { ChartBarras } from "../ui/charts";
+import { KpiCard } from "../ui/KpiCard";
 import { Bloque } from "./Bloque";
 import { ResumenCliente, metricasApi } from "../../lib/metricasApi";
 import { colorDeLinea, ETIQUETA_LINEA_NEGOCIO, LineaNegocio } from "../../lib/paletaDatos";
@@ -54,28 +55,60 @@ export function ResumenDeCliente({ propietarioId }: { propietarioId: string }) {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Dato etiqueta="Gasto acumulado" valor={colones(datos.gastoAcumulado)} />
-        <Dato
-          etiqueta="Saldo pendiente"
-          valor={colones(datos.saldoPendiente)}
-          aviso={datos.saldoVencido > 0 ? `${colones(datos.saldoVencido)} vencido` : undefined}
+      {/* LAS CUATRO TARJETAS, con el componente común (guía §4.7, «todo
+          lleva color»). Antes eran un `Dato` local en blanco y negro:
+          cinco tarjetas grises donde el saldo vencido se leía igual que
+          la fecha de la última visita.
+
+          CADA CIFRA DICE SI PIDE ATENCIÓN. El saldo pendiente va en
+          ámbar si hay algo pendiente y en rojo si hay algo vencido; el
+          cero va en neutro, porque no deber nada no es una alarma. */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard
+          titulo="Gasto acumulado"
+          metrica="ingresos"
+          icono="caja"
+          valor={colones(datos.gastoAcumulado)}
+          vacio={
+            datos.gastoAcumulado === 0
+              ? { texto: "Todavía no compró nada.", icono: "caja" }
+              : undefined
+          }
         />
-        <Dato
-          etiqueta="Visitas"
+        <KpiCard
+          titulo="Saldo pendiente"
+          metrica={datos.saldoVencido > 0 ? "vencido" : "saldo"}
+          icono={datos.saldoPendiente > 0 ? "aviso" : "caja"}
+          estado={datos.saldoVencido > 0 ? "error" : datos.saldoPendiente > 0 ? "aviso" : undefined}
+          valor={colones(datos.saldoPendiente)}
+          valorEstado={
+            datos.saldoVencido > 0 ? "error" : datos.saldoPendiente > 0 ? "aviso" : "neutro"
+          }
+          detalle={
+            datos.saldoVencido > 0 ? `${colones(datos.saldoVencido)} vencido` : "nada vencido"
+          }
+        />
+        <KpiCard
+          titulo="Visitas"
+          metrica="atenciones"
+          icono="clinico"
           valor={String(datos.visitas)}
-          aviso={
+          valorEstado={datos.visitas === 0 ? "neutro" : "normal"}
+          detalle={
             datos.frecuenciaDias !== null
               ? `una cada ${datos.frecuenciaDias} días`
               : "primera visita"
           }
         />
-        <Dato
-          etiqueta="Última visita"
+        <KpiCard
+          titulo="Última visita"
+          metrica="citas"
+          icono="hora"
           valor={
             datos.ultimaVisita ? formatearFechaCorta(datos.ultimaVisita, zonaHoraria) : "nunca"
           }
-          aviso={
+          valorEstado={datos.ultimaVisita ? "normal" : "neutro"}
+          detalle={
             datos.primeraVisita
               ? `cliente desde ${formatearFechaCorta(datos.primeraVisita, zonaHoraria)}`
               : undefined
@@ -95,16 +128,26 @@ export function ResumenDeCliente({ propietarioId }: { propietarioId: string }) {
               : undefined
         }
       >
-        <div className="flex flex-wrap gap-8">
-          <div>
-            <p className="text-xs uppercase tracking-wide text-text-muted">Ingresos acumulados</p>
-            <p className="text-xl font-bold">{colones(datos.valor.ingresos)}</p>
-          </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <KpiCard
+            titulo="Ingresos acumulados"
+            metrica="ingresos"
+            icono="caja"
+            valor={colones(datos.valor.ingresos)}
+            valorEstado={datos.valor.ingresos === 0 ? "neutro" : "normal"}
+          />
           {datos.valor.margen !== null && (
-            <div>
-              <p className="text-xs uppercase tracking-wide text-text-muted">Margen acumulado</p>
-              <p className="text-xl font-bold">{colones(datos.valor.margen)}</p>
-            </div>
+            <KpiCard
+              titulo="Margen acumulado"
+              metrica="utilidad"
+              icono="reportes"
+              valor={colones(datos.valor.margen)}
+              // Un margen negativo es el único caso en que este número
+              // es una alarma: la clínica pierde plata con este cliente.
+              valorEstado={
+                datos.valor.margen < 0 ? "error" : datos.valor.margen === 0 ? "neutro" : "exito"
+              }
+            />
           )}
         </div>
       </Bloque>
@@ -208,20 +251,4 @@ export function ResumenDeCliente({ propietarioId }: { propietarioId: string }) {
   );
 }
 
-function Dato({
-  etiqueta,
-  valor,
-  aviso,
-}: {
-  etiqueta: string;
-  valor: string;
-  aviso?: string;
-}) {
-  return (
-    <div className="rounded-xl bg-background p-4">
-      <p className="text-xs uppercase tracking-wide text-text-muted">{etiqueta}</p>
-      <p className="mt-1 text-lg font-bold text-text-primary">{valor}</p>
-      {aviso && <p className="mt-0.5 text-xs text-text-muted">{aviso}</p>}
-    </div>
-  );
-}
+

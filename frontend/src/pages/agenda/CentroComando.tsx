@@ -1,6 +1,8 @@
 import { PageHeader } from "../../components/ui";
 import { useEffect, useState } from "react";
 import { Badge } from "../../components/ui/Badge";
+import { KpiCard } from "../../components/ui/KpiCard";
+import { NombreIcono } from "../../components/ui/Icono";
 import { Card } from "../../components/ui/Card";
 import { ProgressBar } from "../../components/ui/ProgressBar";
 import { Cita, CentroComando as CentroComandoData, agendaApi, citasApi, etiquetaEstadoCita } from "../../lib/agendaApi";
@@ -14,12 +16,25 @@ function hoyISO(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-const METRICAS: { key: keyof CentroComandoData["conteos"]; label: string }[] = [
-  { key: "total", label: "Total de hoy" },
-  { key: "enSalaEspera", label: "En sala de espera" },
-  { key: "enProgreso", label: "En progreso" },
-  { key: "completadas", label: "Completadas" },
-  { key: "noShowsCanceladas", label: "No-shows / Canceladas" },
+// La métrica y el ícono van acá junto a la etiqueta, y no en el JSX, por
+// lo mismo que el color de las líneas de negocio vive en un mapa: son
+// tres cosas de la misma métrica y se cambian juntas.
+const METRICAS: {
+  key: keyof CentroComandoData["conteos"];
+  label: string;
+  metrica: string;
+  icono: NombreIcono;
+}[] = [
+  { key: "total", label: "Total de hoy", metrica: "citas", icono: "cita" },
+  { key: "enSalaEspera", label: "En sala de espera", metrica: "citas", icono: "hora" },
+  { key: "enProgreso", label: "En progreso", metrica: "atenciones", icono: "clinico" },
+  { key: "completadas", label: "Completadas", metrica: "utilidad", icono: "check" },
+  {
+    key: "noShowsCanceladas",
+    label: "No-shows / Canceladas",
+    metrica: "ausencias",
+    icono: "aviso",
+  },
 ];
 
 // Barra de progreso factual: citas de hoy / capacidad configurada del
@@ -81,19 +96,38 @@ export function CentroComando() {
 
       {datos && (
         <>
+          {/* El componente común (guía §4.7). La métrica y el ícono de
+              cada contador salen de METRICAS, arriba: son seis tarjetas
+              una al lado de la otra y el color es lo que deja distinguir
+              «en progreso» de «no-shows» sin leer las seis etiquetas. */}
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
             {METRICAS.map((m) => (
-              <Card key={m.key} className="p-4">
-                <p className="text-xs font-semibold uppercase text-text-muted">{m.label}</p>
-                <p className="mt-1 text-2xl font-bold text-primary">{datos.conteos[m.key]}</p>
-              </Card>
+              <KpiCard
+                key={m.key}
+                titulo={m.label}
+                metrica={m.metrica}
+                icono={m.icono}
+                valor={String(datos.conteos[m.key])}
+                valorEstado={
+                  datos.conteos[m.key] === 0
+                    ? "neutro"
+                    : m.key === "noShowsCanceladas"
+                      ? "aviso"
+                      : "normal"
+                }
+              />
             ))}
-            <Card className="p-4">
-              <p className="text-xs font-semibold uppercase text-text-muted">Duración promedio</p>
-              <p className="mt-1 text-2xl font-bold text-primary">
-                {datos.duracionPromedioMinutos !== null ? `${datos.duracionPromedioMinutos}m` : "—"}
-              </p>
-            </Card>
+            <KpiCard
+              titulo="Duración promedio"
+              metrica="atenciones"
+              icono="hora"
+              valor={
+                datos.duracionPromedioMinutos !== null
+                  ? `${datos.duracionPromedioMinutos}m`
+                  : "—"
+              }
+              valorEstado={datos.duracionPromedioMinutos === null ? "neutro" : "normal"}
+            />
           </div>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">

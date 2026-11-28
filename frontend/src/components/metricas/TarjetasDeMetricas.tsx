@@ -105,6 +105,12 @@ export function TarjetasDeMetricas({
             tendencia={t.serie?.map((p) => p.valor)}
             detalle={t.detalle}
             icono={comp.icono}
+            // LA MÉTRICA MANDA EL COLOR: `t.clave` es la misma clave del
+            // diccionario que usa el gráfico de esa métrica, así que la
+            // tarjeta y su gráfico salen del mismo color sin coordinarse.
+            // `modulo` queda como respaldo para las claves que todavía no
+            // están en el mapa.
+            metrica={t.clave}
             modulo={comp.modulo}
             estado={comp.estado}
             info={

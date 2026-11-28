@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Badge, BadgeVariant } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
+import { KpiCard } from "../../components/ui/KpiCard";
 import { FiltroBar } from "../../components/ui/FiltroBar";
 import { formatearFecha } from "../../lib/formatFecha";
 import { ClinicaConsumo, ResumenClinicas, platformAdminApi } from "../../lib/platformAdminApi";
@@ -68,28 +69,41 @@ export function ConsumoClinicas() {
       <h1 className="text-2xl font-bold text-primary">Consumo por Clínica</h1>
       <p className="mt-1 text-text-muted">Control de consumo en tiempo real de clínicas activas y sus estados de facturación mensual.</p>
 
+      {/* El componente común (guía §4.7): cuatro tarjetas que antes eran
+          cuatro divs iguales con el número en el primario. El consumo
+          lleva el color de «gastos» y los ingresos el de «ingresos» —
+          son plata que sale y plata que entra, y no pueden verse
+          iguales. */}
       {resumen && (
         <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-black/5 bg-surface p-4">
-            <p className="text-xs font-bold uppercase text-text-muted">Clínicas activas</p>
-            <p className="mt-1 text-2xl font-bold text-primary">{resumen.clinicasActivas}</p>
-            <p className="text-sm text-text-muted">Bajo contrato activo</p>
-          </div>
-          <div className="rounded-xl border border-black/5 bg-surface p-4">
-            <p className="text-xs font-bold uppercase text-text-muted">Clínicas en prueba</p>
-            <p className="mt-1 text-2xl font-bold text-primary">{resumen.clinicasPrueba}</p>
-            <p className="text-sm text-text-muted">Período de prueba limitado</p>
-          </div>
-          <div className="rounded-xl border border-black/5 bg-surface p-4">
-            <p className="text-xs font-bold uppercase text-text-muted">Consumo agregado del mes</p>
-            <p className="mt-1 text-2xl font-bold text-primary">USD {resumen.consumoAgregadoMesUsd.toFixed(2)}</p>
-            <p className="text-sm text-text-muted">Cargos acumulados por API</p>
-          </div>
-          <div className="rounded-xl border border-black/5 bg-surface p-4">
-            <p className="text-xs font-bold uppercase text-text-muted">Ingresos recurrentes</p>
-            <p className="mt-1 text-2xl font-bold text-primary">USD {resumen.ingresosRecurrentesUsd.toFixed(2)}</p>
-            <p className="text-sm text-text-muted">Suscripciones del mes en curso</p>
-          </div>
+          <KpiCard
+            titulo="Clínicas activas"
+            metrica="clientes_nuevos"
+            icono="clinica"
+            valor={String(resumen.clinicasActivas)}
+            detalle="Bajo contrato activo"
+          />
+          <KpiCard
+            titulo="Clínicas en prueba"
+            metrica="citas"
+            icono="hora"
+            valor={String(resumen.clinicasPrueba)}
+            detalle="Período de prueba limitado"
+          />
+          <KpiCard
+            titulo="Consumo agregado del mes"
+            metrica="gastos"
+            icono="agente"
+            valor={`USD ${resumen.consumoAgregadoMesUsd.toFixed(2)}`}
+            detalle="Cargos acumulados por API"
+          />
+          <KpiCard
+            titulo="Ingresos recurrentes"
+            metrica="ingresos"
+            icono="caja"
+            valor={`USD ${resumen.ingresosRecurrentesUsd.toFixed(2)}`}
+            detalle="Suscripciones del mes en curso"
+          />
         </div>
       )}
 

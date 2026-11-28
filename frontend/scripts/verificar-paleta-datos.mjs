@@ -195,5 +195,88 @@ for (const [nombre, hex] of Object.entries(paleta)) {
 }
 console.log(`  peor ΔE2000 contra un semántico: ${peorSem.toFixed(1)} (mínimo exigido ${MIN_DELTA_E_SEMANTICO})`);
 
+// ---------------------------------------------------------------------
+// 4. EL COLOR DE LAS TARJETAS DE INDICADORES (2026-11-28, guía §4.7).
+//
+// «Fondo tenue del color de su métrica» es una decisión visual, y una
+// decisión visual sin un número es una discusión. Acá están los números,
+// y el primero de ellos salió de medir, no de elegir.
+//
+// LO QUE SE MIDIÓ PRIMERO Y NO FUNCIONÓ: la idea original era el chip
+// del ícono teñido con el color de la métrica —un 14 %— y el ícono de
+// ese mismo color encima. No alcanza para ningún alfa:
+//
+//      chip al 14 %  ->  peor ícono 2.77:1
+//      chip al 10 %  ->  peor ícono 2.89:1
+//      chip al  6 %  ->  peor ícono 2.99:1
+//
+// Y no es cuestión de bajar más: `datos-10` está en 3.39:1 contra
+// blanco, así que un ícono de ese color sobre un lavado DE ESE MISMO
+// color nunca puede llegar a 3:1. El techo es geométrico, no de ajuste.
+//
+// LA REGLA QUE SÍ CUMPLE, y es la que está en KpiCard.tsx:
+//
+//   · la TARJETA lleva el color de la métrica al 5 %. El valor y el
+//     título van en `text-primary` y `text-muted`, y necesitan 4.5:1
+//     porque son texto. Peor caso medido: 4.58:1.
+//   · el CHIP del ícono queda en `surface`, con un aro del color de la
+//     métrica. El ícono va del color de la métrica sobre ese chip casi
+//     blanco, así que hereda el 3:1 que la paleta ya garantiza contra
+//     los dos fondos (sección 1). Peor caso: 3.39:1.
+//
+// Si algún día alguien sube el lavado «porque no se ve», esto falla y
+// dice cuánto.
+// ---------------------------------------------------------------------
+const ALFA_LAVADO_TARJETA = 0.05;
+const TEXTO_PRIMARIO = "#121E36";
+const TEXTO_TENUE = "#5A6B82";
+const MIN_CONTRASTE_TEXTO = 4.5;
+const MIN_CONTRASTE_ICONO = 3.0;
+
+/** El color resultante de pintar `hex` con alfa sobre `fondo`, ya opaco. */
+const sobre = (hex, fondo, alfa) => {
+  const a = hexARgb(hex);
+  const b = hexARgb(fondo);
+  const mezcla = a.map((c, i) => Math.round(c * alfa + b[i] * (1 - alfa)));
+  return `#${mezcla.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+};
+
+console.log("\n4. Tarjetas de indicadores: texto sobre el lavado, e icono en su chip");
+let peorTexto = Infinity;
+let peorIcono = Infinity;
+for (const [nombre, hex] of Object.entries(paleta)) {
+  for (const [nombreFondo, fondo] of [
+    ["surface", SURFACE],
+    ["background", BACKGROUND],
+  ]) {
+    const lavado = sobre(hex, fondo, ALFA_LAVADO_TARJETA);
+    for (const [queTexto, colorTexto] of [
+      ["valor", TEXTO_PRIMARIO],
+      ["titulo", TEXTO_TENUE],
+    ]) {
+      const c = contraste(colorTexto, lavado);
+      peorTexto = Math.min(peorTexto, c);
+      if (c < MIN_CONTRASTE_TEXTO) {
+        falla(`${nombre} sobre ${nombreFondo}: el ${queTexto} queda en ${c.toFixed(2)}:1`);
+      }
+    }
+    // El chip del icono es `surface`, no un lavado del color: ver la
+    // nota de arriba. Lo que se mide es el icono contra ese chip.
+    const cIcono = contraste(hex, SURFACE);
+    peorIcono = Math.min(peorIcono, cIcono);
+    if (cIcono < MIN_CONTRASTE_ICONO) {
+      falla(`${nombre}: el icono en su chip queda en ${cIcono.toFixed(2)}:1`);
+    }
+  }
+}
+console.log(
+  `  peor contraste de texto sobre el lavado al ${(ALFA_LAVADO_TARJETA * 100).toFixed(0)} %: ` +
+    `${peorTexto.toFixed(2)}:1 (minimo exigido ${MIN_CONTRASTE_TEXTO})`
+);
+console.log(
+  `  peor contraste del icono en su chip: ${peorIcono.toFixed(2)}:1 ` +
+    `(minimo exigido ${MIN_CONTRASTE_ICONO})`
+);
+
 console.log(fallas === 0 ? "\nTODO OK" : `\n${fallas} FALLA(S)`);
 process.exit(fallas === 0 ? 0 : 1);

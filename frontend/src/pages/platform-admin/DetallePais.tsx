@@ -4,6 +4,7 @@ import { useFormularioSucio } from "../../hooks/useFormularioSucio";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
+import { KpiCard } from "../../components/ui/KpiCard";
 import { Card, CardTitle } from "../../components/ui/Card";
 import { Modal } from "../../components/ui/Modal";
 import { ChecklistPais, DetallePais as DetallePaisData, platformAdminApi } from "../../lib/platformAdminApi";
@@ -184,15 +185,27 @@ export function DetallePais() {
         <p className="mt-2 text-sm text-text-muted">Motivo de la inactivación: {detalle.pais.motivoInactivacion}</p>
       )}
 
+      {/* Con el componente común (guía §4.7). */}
       <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Card>
-          <p className="text-xs font-bold uppercase tracking-wide text-text-muted">Clínicas registradas</p>
-          <p className="mt-1 text-3xl font-bold text-primary">{detalle.clinicas.total}</p>
-        </Card>
-        <Card>
-          <p className="text-xs font-bold uppercase tracking-wide text-text-muted">En prueba gratuita</p>
-          <p className="mt-1 text-3xl font-bold text-primary">{detalle.clinicas.enPrueba} clínicas activas</p>
-        </Card>
+        <KpiCard
+          titulo="Clínicas registradas"
+          metrica="clientes_nuevos"
+          icono="clinica"
+          valor={String(detalle.clinicas.total)}
+          valorEstado={detalle.clinicas.total === 0 ? "neutro" : "normal"}
+          vacio={
+            detalle.clinicas.total === 0
+              ? { texto: "Todavía no se registró ninguna clínica.", icono: "clinica" }
+              : undefined
+          }
+        />
+        <KpiCard
+          titulo="En prueba gratuita"
+          metrica="citas"
+          icono="hora"
+          valor={`${detalle.clinicas.enPrueba} clínicas activas`}
+          valorEstado={detalle.clinicas.enPrueba === 0 ? "neutro" : "normal"}
+        />
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">

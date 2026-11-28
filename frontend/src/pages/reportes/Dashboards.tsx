@@ -12,10 +12,11 @@ import { LoadingState } from "../../components/ui/LoadingState";
 import { MenuExportar } from "../../components/ui/MenuExportar";
 import { ControlSegmentado } from "../../components/ui/ControlSegmentado";
 import { SelectorPeriodo, Periodo, construirPeriodo } from "../../components/ui/SelectorPeriodo";
+import { KpiCard } from "../../components/ui/KpiCard";
 import { ChartBarras, ChartDona, ChartLinea } from "../../components/ui/charts";
 import { useToast } from "../../components/ui/Toast";
 import { guardarComoArchivo } from "../../lib/descargas";
-import { colorDeLinea, ETIQUETA_LINEA_NEGOCIO, LineaNegocio } from "../../lib/paletaDatos";
+import { colorDeLinea, ETIQUETA_LINEA_NEGOCIO, LineaNegocio, colorDeMetrica } from "../../lib/paletaDatos";
 import { fechaHoyEnZona, formatearFechaCorta } from "../../lib/formatFecha";
 
 import { useAuth } from "../../hooks/useAuth";
@@ -210,7 +211,15 @@ function PanelClinica({
             <Bloque titulo="Tendencia de ingresos">
               <ChartLinea
                 etiquetas={datos.tendencia.map((p) => formatearFechaCorta(p.fecha, zona))}
-                series={[{ nombre: "Ingresos", valores: datos.tendencia.map((p) => p.valor) }]}
+                series={[
+                  {
+                    nombre: "Ingresos",
+                    // El color de la métrica, no el de la posición: los
+                    // ingresos son del mismo color acá y en su tarjeta.
+                    color: colorDeMetrica("ingresos"),
+                    valores: datos.tendencia.map((p) => p.valor),
+                  },
+                ]}
                 formatearValor={(v) => formatearValorDeMetrica(v, "dinero")}
                 alClic={() => irALista("ingresos")}
                 mensajeVacio="Sin ventas en el período."
@@ -313,10 +322,12 @@ function PanelClinica({
                 series={[
                   {
                     nombre: "Citas",
+                    color: colorDeMetrica("citas"),
                     valores: datos.agenda.porMedico.map((m) => m.citas),
                   },
                   {
                     nombre: "No presentadas",
+                    color: colorDeMetrica("ausencias"),
                     valores: datos.agenda.porMedico.map((m) => m.noShow),
                   },
                 ]}
@@ -381,19 +392,36 @@ function PanelClinica({
           </div>
 
           <Bloque titulo="Inventario crítico" descripcion="Los mismos números del módulo de Inventario">
+            {/* Con el componente común (guía §4.7). Los tres son avisos
+                —algo que hay que atender— así que el cero va en verde y
+                cualquier otro número en ámbar: acá el estado ES el dato. */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               {[
-                { etiqueta: "Bajo el mínimo", valor: datos.inventarioCritico.bajoMinimo },
-                { etiqueta: "Por vencer en 30 días", valor: datos.inventarioCritico.porVencer },
+                {
+                  etiqueta: "Bajo el mínimo",
+                  valor: datos.inventarioCritico.bajoMinimo,
+                  icono: "inventario" as const,
+                },
+                {
+                  etiqueta: "Por vencer en 30 días",
+                  valor: datos.inventarioCritico.porVencer,
+                  icono: "hora" as const,
+                },
                 {
                   etiqueta: "Vencidos con existencia",
                   valor: datos.inventarioCritico.vencidosConExistencia,
+                  icono: "aviso" as const,
                 },
               ].map((b) => (
-                <div key={b.etiqueta} className="rounded-xl bg-background p-4">
-                  <p className="text-xs uppercase tracking-wide text-text-muted">{b.etiqueta}</p>
-                  <p className="mt-1 text-xl font-bold">{b.valor}</p>
-                </div>
+                <KpiCard
+                  key={b.etiqueta}
+                  titulo={b.etiqueta}
+                  metrica={b.valor > 0 ? "vencido" : "utilidad"}
+                  icono={b.valor > 0 ? b.icono : "check"}
+                  estado={b.valor > 0 ? "aviso" : "exito"}
+                  valor={String(b.valor)}
+                  valorEstado={b.valor > 0 ? "aviso" : "exito"}
+                />
               ))}
             </div>
             <Button

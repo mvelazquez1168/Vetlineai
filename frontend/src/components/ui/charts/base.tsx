@@ -10,8 +10,8 @@ import {
 import { ALTO_CHART_POR_DEFECTO, formatearNumero } from "./tipos";
 
 // ---------------------------------------------------------------------
-// Las piezas que comparten los cinco charts: colores de eje, grilla,
-// tooltip y estado vacío. Están acá para que los cinco se vean como un
+// Las piezas que comparten los charts: colores de eje, grilla,
+// tooltip y estado vacío. Están acá para que todos se vean como un
 // solo sistema — si cada uno eligiera su gris de grilla, dos charts
 // vecinos en el mismo dashboard se verían de dos productos distintos.
 //

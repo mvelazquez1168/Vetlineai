@@ -200,3 +200,105 @@ export function colorDeTipoClinico(tipo: string | null | undefined): string {
 export function colorPorIndice(indice: number): string {
   return PALETA_DATOS[indice % PALETA_DATOS.length];
 }
+
+// ---------------------------------------------------------------------
+// EL COLOR FIJO DE CADA MÉTRICA.
+//
+// Pedido del 2026-11-27: «color fijo por métrica, desde un solo mapa».
+// Hasta hoy los charts de una serie usaban `colorPorIndice(0)`, así que
+// el color salía de la POSICIÓN y no de la métrica: los ingresos eran
+// `datos1` en el dashboard y `datos1` también la temperatura del
+// paciente, y una serie que cambiaba de orden cambiaba de color. Un
+// color que depende de la posición no identifica nada.
+//
+// LA REGLA: si una métrica aparece en más de una pantalla, va acá. Si
+// aparece en una sola y no tiene un contrario con el que se la pueda
+// confundir, `colorPorIndice` alcanza.
+//
+// LAS CUATRO SEMÁNTICAS. `ausencias`, `cargos_fugados`, `vencido` y
+// `saldo_en_contra` usan
+// los colores de estado y no la paleta categórica, a propósito: no son
+// una categoría más, son la métrica de algo que salió mal. Es la única
+// excepción a la regla de la paleta (que reserva success/warning/error
+// para estados), y existe porque acá el estado ES la métrica. Pintar
+// «no presentadas» del mismo azul que «citas» obliga a leer la leyenda
+// para saber cuál es la mala.
+// ---------------------------------------------------------------------
+
+//
+// LAS FAMILIAS COMPARTEN COLOR A PROPÓSITO. «Ingresos» y «facturación
+// atribuida» son los dos dinero que entra; «citas» y «ocupación» son los
+// dos la agenda. Darles un color distinto a cada una gastaría la paleta
+// en diferencias que a nadie le importan, y además rompería lo que sí
+// importa: que el dinero se vea como dinero en las nueve pantallas donde
+// aparece. Lo que NUNCA comparte color es algo que entra con algo que
+// sale.
+export const COLOR_METRICA: Record<string, string> = {
+  // Dinero que entra
+  ingresos: paleta.datos1,
+  facturacion_atribuida: paleta.datos1,
+  // Dinero que sale
+  gastos: paleta.datos6,
+  // Resultado y promedios
+  utilidad: paleta.datos3,
+  ticket_promedio: paleta.datos8,
+  // Lo que está pendiente de cobrar
+  saldo: paleta.datos10,
+  por_cobrar: paleta.datos10,
+  // Agenda
+  citas: paleta.datos2,
+  ocupacion: paleta.datos2,
+  // Clínica
+  atenciones: paleta.datos4,
+  pacientes_nuevos: paleta.datos5,
+  clientes_nuevos: paleta.datos7,
+  consumo: paleta.datos9,
+  // Signos del paciente — uno por signo, para que las tres tarjetas de
+  // tendencia no se vean como la misma medición repetida.
+  peso: paleta.datos1,
+  temperatura: paleta.datos5,
+  condicion_corporal: paleta.datos8,
+  // Las cuatro semánticas. Ver la nota de arriba.
+  ausencias: "#B42318", // = error
+  cargos_fugados: "#B42318", // = error: es plata que se escapó
+  vencido: "#B45309", // = warning
+  saldo_en_contra: "#B42318", // = error
+};
+
+/**
+ * Normaliza el nombre de una métrica a su clave: sin acentos, en
+ * minúsculas y con guion bajo. Así la pantalla puede pasar el texto que
+ * ya muestra —«No presentadas», «Condición corporal»— sin mantener una
+ * segunda lista de claves al lado de las etiquetas.
+ */
+export function claveDeMetrica(nombre: string): string {
+  return nombre
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "_");
+}
+
+/** Los sinónimos que las pantallas ya usan, resueltos a la misma clave. */
+const SINONIMOS_METRICA: Record<string, string> = {
+  no_presentadas: "ausencias",
+  no_presentada: "ausencias",
+  inasistencias: "ausencias",
+  cobros: "ingresos",
+  ventas: "ingresos",
+  egresos: "gastos",
+  pagos: "gastos",
+  condicion: "condicion_corporal",
+};
+
+/**
+ * Color de una métrica por su nombre. Devuelve `undefined` cuando la
+ * métrica no está mapeada, para que el chart pueda caer en
+ * `colorPorIndice`: un color inventado sería peor que el de la paleta
+ * por índice, porque parecería significar algo.
+ */
+export function colorDeMetrica(nombre: string): string | undefined {
+  const clave = claveDeMetrica(nombre);
+  return COLOR_METRICA[SINONIMOS_METRICA[clave] ?? clave];
+}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Card, CardDescription, CardTitle } from "../ui";
-import { ChartLinea } from "../ui/charts";
+import { ChartTendencia } from "../ui/charts";
 import { expedienteApi, TendenciaSigno } from "../../lib/expedienteApi";
 import { formatearFechaCorta } from "../../lib/formatFecha";
 import { useAuth } from "../../hooks/useAuth";
@@ -70,11 +70,19 @@ export function TendenciaSignos({ pacienteId }: { pacienteId: string }) {
                 </span>
               </div>
               {t.puntos.length >= 2 ? (
-                <ChartLinea
+                // `ChartTendencia` y no `ChartLinea`: cada signo tiene su
+                // color fijo —peso, temperatura y condición corporal no
+                // se pueden ver como la misma medición repetida tres
+                // veces— y el hover dice el valor CON SU UNIDAD y la
+                // fecha. Sin banda de referencia: no hay rangos por
+                // especie cargados, y un rango supuesto pintado como si
+                // fuera clínico es peor que no tener rango.
+                <ChartTendencia
                   alto={90}
-                  conPuntos
+                  metrica={t.signo}
+                  unidad={t.unidad}
                   etiquetas={t.puntos.map((p) => formatearFechaCorta(p.fecha, zonaHoraria))}
-                  series={[{ nombre: t.etiqueta, valores: t.puntos.map((p) => p.valor) }]}
+                  valores={t.puntos.map((p) => p.valor)}
                 />
               ) : (
                 <p className="mt-2 text-xs text-text-muted">

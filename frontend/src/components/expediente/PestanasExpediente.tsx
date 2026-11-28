@@ -229,6 +229,9 @@ export function PestanasExpediente({
         )}
         {pestana === "atencion" && (
           <AtencionActual
+            // La cabecera ya cargada, para «Contexto del paciente»: la
+            // misma consulta, no una segunda.
+            encabezado={encabezado}
             pacienteEspecie={
               encabezado?.paciente?.especie ? String(encabezado.paciente.especie) : null
             }

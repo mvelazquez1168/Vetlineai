@@ -25,6 +25,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 
 | Página | De qué trata |
 |---|---|
+| [La pantalla de la atención](atencion-pantalla.md) | Las dos columnas, el panel fijo con el total, las acciones y el contexto del paciente. |
 | [Vacunas y desparasitaciones](atencion-vacunas-y-desparasitaciones.md) | Aplicarlas durante la consulta, con su lote y su próxima fecha. |
 | [Receta](atencion-receta.md) | La prescripción con dosis, vía, frecuencia y duración; lo que se entrega acá y lo que se compra afuera. |
 | [Estudios de laboratorio](atencion-estudios.md) | Pedir un estudio desde la consulta, acá o en un laboratorio externo. |

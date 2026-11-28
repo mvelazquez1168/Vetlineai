@@ -68,6 +68,15 @@ todavía no pasó nada. **Al cerrar la atención**:
 
 ## Preguntas frecuentes y errores comunes
 
+**¿Cómo registro una desparasitación?**
+Durante la consulta: **Pacientes** › la ficha › **Atención actual** › **Desparasitación**
+(**Alt+D**). Se registra con su producto, su lote y la próxima fecha, igual que una vacuna. Si lo
+que quiere es registrar una desparasitación **vieja**, de antes de usar el sistema o de otra
+clínica, eso es un [registro histórico](registro-historico.md).
+
+**¿Cómo registro una vacuna?**
+Lo mismo con **Vacuna** (**Alt+V**).
+
 **No encuentro la vacuna en la lista.**
 Desde el 27 de noviembre de 2026 no hay lista: hay un **buscador**. Escriba dos letras del nombre,
 el código, o pase el **código de barras** de la caja con el lector. Aparecen también los productos

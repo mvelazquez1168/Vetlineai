@@ -1,0 +1,92 @@
+# La pantalla de la atención
+
+## Para qué sirve
+
+Es donde se escribe la consulta. Tiene **dos columnas**: a la izquierda lo que se escribe —motivo,
+Subjetivo, Objetivo, el examen por sistemas, la evaluación y el plan—, y a la derecha **lo que se
+le hizo al paciente**, cuánto va y el botón de cerrar.
+
+## Cuándo se usa
+
+Durante la consulta, con el paciente delante.
+
+## Quién puede usarla
+
+La **escribe un médico**. El resto de la clínica la ve en modo lectura: es útil para saber en qué
+va la consulta sin interrumpir.
+
+## Paso a paso
+
+1. **Pacientes** › la ficha del paciente › pestaña **Atención actual**.
+2. Escriba en la columna izquierda. **No hay que guardar**: se guarda solo (vea
+   [La consulta se guarda sola](atencion-autoguardado.md)).
+3. Cada cosa que le hace al paciente se registra con su botón en la columna derecha: **Servicio,
+   Producto, Vacuna, Desparasitación, Receta, Laboratorio, Adjuntar, Presupuesto**. Cada uno tiene
+   su atajo de teclado escrito al lado (**Alt+S**, **Alt+P**…).
+4. Al terminar, **Cerrar la atención (F4)**. Lo que pasa al cerrar está en
+   [Cerrar la atención](atencion-cierre.md).
+
+### La columna derecha no se va
+
+El panel de la derecha queda **fijo**: baje todo lo que quiera por el formulario, que el total y
+el botón de cerrar siguen a la vista. Si cargó muchas cosas, **la lista se desplaza dentro del
+panel** y el pie no se mueve.
+
+Antes esa columna acompañaba el desplazamiento y se iba hacia arriba, así que al terminar de
+escribir —que es justo cuando hace falta cerrar— quedaba vacía. Corregido el 28 de noviembre de
+2026.
+
+### Contexto del paciente
+
+Debajo de lo cargado hay una tarjeta con lo que conviene tener a mano **mientras se escribe**:
+
+- **Hay que tener cuidado**: alergias, carácter y avisos de manejo.
+- **Problemas permanentes**: lo crónico que arrastra el paciente.
+- **Última visita**: cuándo fue y por qué.
+- **Vacunas y desparasitaciones**: lo que está pendiente o vencido.
+- **Tratamientos activos**: lo que está tomando ahora.
+- **Último peso**, con la variación contra la visita anterior.
+
+**Los bloques sin datos no se muestran**, y si no hay ninguno la tarjeta no aparece. Es la misma
+información de la franja de alertas de arriba: la franja se ve al entrar a la ficha, y esta tarjeta
+se ve cuando ya bajó.
+
+### En teléfono o pantalla angosta
+
+El panel pasa **abajo**, y aparece una **barra fija al pie** con el total y **Cerrar**. Las
+acciones están detrás del botón **Acciones**, que abre la misma lista con sus atajos.
+
+## Un ejemplo
+
+Kira entra por vómitos. El médico abre la ficha › **Atención actual**:
+
+1. Escribe el motivo y el Subjetivo. Mientras baja al examen por sistemas, en la columna derecha
+   sigue viendo **«Va en ₡0»**, el botón de cerrar y, debajo, que Kira es **alérgica a la
+   penicilina** y que tiene la **triple pendiente desde hace dos meses**.
+2. **Alt+P** para cargar el antiemético, **Alt+V** para poner la triple que estaba pendiente.
+3. El total sube a ₡19 000 sin que tenga que subir a buscarlo.
+4. **F4** cierra la atención.
+
+## Qué pasa después
+
+- Lo cargado pasa a la cuenta del cliente y descuenta inventario, al cerrar.
+- La consulta queda firmada y entra en la línea de tiempo del paciente.
+
+## Preguntas frecuentes y errores comunes
+
+**El panel derecho me tapa parte de la pantalla.**
+Ocupa un tercio del ancho en pantallas grandes y nada en pantallas chicas. Si su monitor es angosto,
+la aplicación cambia sola al diseño de una columna con la barra al pie.
+
+**Cargué quince cosas y no veo la primera.**
+La lista se desplaza dentro del panel. El total y el botón de cerrar se quedan quietos a propósito.
+
+**No veo la tarjeta de contexto.**
+Aparece solo si hay algo que decir: un paciente sin alergias, sin problemas, sin tratamientos, sin
+preventivos pendientes y sin visitas previas no tiene contexto que mostrar. En pantalla angosta no
+se muestra —la ficha completa está a un toque— para no empujar la barra de cierre fuera de la
+vista.
+
+**El botón que busco no está en la columna.**
+En pantalla angosta están todos detrás de **Acciones**. En pantalla grande son ocho, en dos
+columnas. Si falta alguno, es porque la atención ya está cerrada o porque quien entró no es médico.

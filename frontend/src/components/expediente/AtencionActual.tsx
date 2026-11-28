@@ -7,6 +7,7 @@ import {
   useAutoguardadoAtencion,
 } from "../../hooks/useAutoguardadoAtencion";
 import { useAuth } from "../../hooks/useAuth";
+import { ContextoDelPaciente } from "./ContextoDelPaciente";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { formatearHora } from "../../lib/formatFecha";
 import { guardarComoArchivo } from "../../lib/descargas";
@@ -25,6 +26,7 @@ import {
 } from "../ui";
 import {
   AtencionDetalle,
+  EncabezadoExpediente,
   ItemAtencion,
   ProductoClinico,
   SistemaExaminado,
@@ -68,6 +70,14 @@ import { IngresoYSalida } from "./IngresoYSalida";
 interface Props {
   pacienteId: string;
   pacienteNombre: string;
+  /**
+   * La cabecera del expediente, que la pestaña de arriba ya cargó.
+   *
+   * Se pasa en vez de volver a pedirla: es la MISMA consulta, y dos
+   * llamadas a la misma cosa en la misma pantalla son dos respuestas
+   * que pueden diferir. La usa «Contexto del paciente».
+   */
+  encabezado?: EncabezadoExpediente | null;
   /** Para sugerir la próxima fecha según el protocolo de la especie. */
   pacienteEspecie?: string | null;
   esMedico: boolean;
@@ -137,6 +147,7 @@ const CLASES_ESTADO_SISTEMA: Record<
 export function AtencionActual({
   pacienteId,
   pacienteNombre,
+  encabezado,
   pacienteEspecie,
   esMedico,
   onCerrada,
@@ -149,6 +160,8 @@ export function AtencionActual({
   const [detalle, setDetalle] = useState<AtencionDetalle | null>(null);
   const [cargando, setCargando] = useState(true);
   const [ocupado, setOcupado] = useState(false);
+  /** El menú de acciones de la barra fija, por debajo de `lg`. */
+  const [menuAcciones, setMenuAcciones] = useState(false);
 
   const [plantillas, setPlantillas] = useState<
     Array<{ id: string; tipo_consulta: string; nombre: string }>
@@ -663,8 +676,34 @@ export function AtencionActual({
     );
   }
 
+  // LAS ACCIONES, EN UN SOLO LUGAR. Las dibujan dos cosas —la
+  // cuadrícula de la columna derecha y el menú de la barra de pantalla
+  // angosta—, y si cada una tuviera su lista, agregar una acción
+  // significaría acordarse de las dos. Ya pasó con los modales.
+  const accionesClinicas: Array<{ etiqueta: string; atajo?: string; abrir: () => void }> = [
+    { etiqueta: "Servicio", atajo: "Alt+S", abrir: () => setPanel("servicio") },
+    {
+      etiqueta: "Producto",
+      atajo: "Alt+P",
+      abrir: () => {
+        setPanel("producto");
+        setTimeout(() => refBusqueda.current?.focus(), 50);
+      },
+    },
+    { etiqueta: "Vacuna", atajo: "Alt+V", abrir: () => setPanel("vacuna") },
+    { etiqueta: "Desparasitación", atajo: "Alt+D", abrir: () => setPanel("desparasitacion") },
+    { etiqueta: "Receta", atajo: "Alt+R", abrir: () => setPanel("receta") },
+    { etiqueta: "Laboratorio", atajo: "Alt+E", abrir: () => setPanel("estudio") },
+    { etiqueta: "Adjuntar", abrir: () => setAdjuntando(true) },
+    {
+      etiqueta: "Presupuesto",
+      abrir: () =>
+        navegar(`/ventas/presupuestos/nuevo?paciente=${pacienteId}&atencion=${atencionId}`),
+    },
+  ];
+
   return (
-    <div className="mt-4 grid gap-4 lg:grid-cols-3">
+    <div className="mt-4 grid items-start gap-4 lg:grid-cols-3">
       {dialogoSalida}
       {/* ------------------------------------------------ El registro */}
       <div className="space-y-4 lg:col-span-2">
@@ -1069,70 +1108,54 @@ export function AtencionActual({
         </Card>
       </div>
 
-      {/* --------------------------------------------- La cuenta viva */}
-      <div className="space-y-4">
-        <Card>
-          <div className="flex items-center justify-between gap-2">
-            <CardTitle>Lo realizado</CardTitle>
+      {/* --------------------------------------------- La cuenta viva
+          FIJA Y CON DESPLAZAMIENTO PROPIO (ajuste del 2026-11-28).
+          Bajando por el formulario —Subjetivo, Objetivo, el examen por
+          sistemas— la columna derecha se iba hacia arriba y quedaba
+          vacía: el total y «Cerrar la atención» desaparecían justo
+          cuando el médico termina de escribir, que es cuando los
+          necesita.
+
+          `sticky` y no `fixed` porque tiene que seguir siendo una
+          columna de la grilla: con `fixed` habría que calcular su ancho
+          a mano y se rompería en cada breakpoint.
+
+          `max-h` + el cuerpo con `overflow-y-auto` son lo que hace que
+          el pie no se vaya: si lo cargado es largo, se desplaza LO
+          CARGADO, no el panel. Por debajo de `lg` nada de esto aplica
+          —el panel va abajo, en el flujo normal— y la barra fija del
+          final cubre ese caso. */}
+      <div className="space-y-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-hidden">
+        <Card className="flex flex-col lg:max-h-[calc(100vh-2rem)]">
+          {/* El título arriba y en una sola línea, y las acciones
+              debajo. Antes compartían fila con `justify-between`, así
+              que con diez botones «Lo realizado» se partía en dos. */}
+          <CardTitle className="whitespace-nowrap">Lo realizado</CardTitle>
+          <div className="mt-2">
             {/* UNA ACCION POR CADA COSA QUE EL MEDICO HACE (prompt 07c,
                 seccion 1). Antes eran dos, y la vacuna, la
                 desparasitacion y la receta estaban escondidas dentro de
                 "Producto" detras de una casilla. */}
             {!cerrada && esMedico && (
-              <div className="flex flex-wrap gap-1">
-                <Button variant="secondary" onClick={() => setPanel("servicio")}>
-                  Servicio <Atajo>Alt+S</Atajo>
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    setPanel("producto");
-                    setTimeout(() => refBusqueda.current?.focus(), 50);
-                  }}
-                >
-                  Producto <Atajo>Alt+P</Atajo>
-                </Button>
-                <Button variant="secondary" onClick={() => setPanel("vacuna")}>
-                  Vacuna <Atajo>Alt+V</Atajo>
-                </Button>
-                <Button variant="secondary" onClick={() => setPanel("desparasitacion")}>
-                  Desparasitación <Atajo>Alt+D</Atajo>
-                </Button>
-                <Button variant="secondary" onClick={() => setPanel("receta")}>
-                  Receta <Atajo>Alt+R</Atajo>
-                </Button>
-                <Button variant="secondary" onClick={() => setPanel("estudio")}>
-                  Laboratorio <Atajo>Alt+E</Atajo>
-                </Button>
-                {/* ADJUNTAR DESDE LA ATENCIÓN (revisión del
-                    2026-11-27, punto 6). El archivo queda ligado a ESTA
-                    atención, que es lo que distingue este botón de
-                    subirlo desde la pestaña: una radiografía tomada hoy
-                    pertenece a la consulta de hoy. */}
-                <Button variant="secondary" onClick={() => setAdjuntando(true)}>
-                  Adjuntar
-                </Button>
-                {/* COTIZAR DESDE LA CONSULTA (prompt 08b, A1). Es el caso
-                    típico: el médico cotiza la cirugía mientras el dueño
-                    está enfrente. Abre la pantalla de presupuesto con el
-                    cliente, el paciente y la atención ya puestos, para
-                    que el presupuesto quede ligado a esta consulta y
-                    aparezca en la línea de tiempo del paciente.
-
-                    NO es un panel más de la atención: un presupuesto no
-                    es algo que se le hizo al paciente, y ponerlo entre
-                    los ítems cobrables lo haría cobrable. */}
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    navegar(
-                      `/ventas/presupuestos/nuevo?paciente=${pacienteId}` +
-                        `&atencion=${atencionId}`
-                    )
-                  }
-                >
-                  Presupuesto
-                </Button>
+              // DOS COLUMNAS, TODOS DEL MISMO ANCHO (ajuste del
+              // 2026-11-28). Antes era `flex-wrap`, así que el ancho de
+              // cada botón lo decidía el largo de su texto y la
+              // cuadrícula quedaba dentada: «Desparasitación» ocupaba
+              // una fila entera y «Receta» quedaba suelta al lado. Con
+              // `grid-cols-2` el ojo encuentra cada acción en el mismo
+              // lugar todas las veces.
+              <div className="grid w-full grid-cols-2 gap-1.5">
+                {accionesClinicas.map((ac) => (
+                  <Button
+                    key={ac.etiqueta}
+                    variant="secondary"
+                    className="w-full justify-between"
+                    onClick={ac.abrir}
+                  >
+                    {ac.etiqueta}
+                    {ac.atajo && <Atajo>{ac.atajo}</Atajo>}
+                  </Button>
+                ))}
               </div>
             )}
           </div>
@@ -1140,7 +1163,9 @@ export function AtencionActual({
             Elegido del catálogo: así tiene precio, código fiscal y descarga de inventario.
           </CardDescription>
 
-          <div className="mt-3 space-y-2">
+          {/* EL ÚNICO QUE SE DESPLAZA. Lo de arriba (título y acciones)
+              y lo de abajo (total y cierre) quedan siempre a la vista. */}
+          <div className="mt-3 space-y-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
             {detalle.items.length === 0 && (
               <p className="text-sm text-text-muted">Todavía no hay nada cargado.</p>
             )}
@@ -1174,7 +1199,10 @@ export function AtencionActual({
             ))}
           </div>
 
-          <div className="mt-4 border-t border-black/5 pt-3">
+          {/* EL PIE, que no se desplaza: `flex-shrink-0` dentro de la
+              columna flex. Es donde está el botón que cierra la
+              atención, y tiene que estar siempre visible. */}
+          <div className="mt-4 flex-shrink-0 border-t border-black/5 pt-3">
             <div className="flex items-baseline justify-between">
               <span className="text-sm font-semibold text-text-primary">Va en</span>
               <span className="text-xl font-bold text-primary">{formatearMonto(detalle.total)}</span>
@@ -1185,7 +1213,11 @@ export function AtencionActual({
           </div>
 
           {!cerrada && esMedico && (
-            <Button className="mt-4 w-full" onClick={() => setPanel("cerrar")} disabled={ocupado}>
+            <Button
+              className="mt-4 w-full flex-shrink-0"
+              onClick={() => setPanel("cerrar")}
+              disabled={ocupado}
+            >
               Cerrar la atención (F4)
             </Button>
           )}
@@ -1199,7 +1231,76 @@ export function AtencionActual({
             </Button>
           )}
         </Card>
+
+        {/* CONTEXTO DEL PACIENTE (pedido del 2026-11-28). Debajo de lo
+            cargado: lo primero que el médico tiene que ver en esta
+            columna es lo que lleva hecho y cuánto va. En pantalla
+            angosta se oculta —ahí la ficha del paciente está a un
+            toque— para no empujar la barra de cierre fuera de la
+            vista. */}
+        <div className="hidden lg:block lg:flex-shrink-0 lg:overflow-y-auto">
+          <ContextoDelPaciente pacienteId={pacienteId} encabezado={encabezado ?? null} />
+        </div>
       </div>
+
+      {/* LA BARRA DE PANTALLA ANGOSTA (ajuste del 2026-11-28). Por
+          debajo de `lg` la columna derecha queda al final de una página
+          larga, así que el total y el cierre se vuelven invisibles. Esta
+          barra los trae al pie de la ventana, que es donde está el
+          pulgar.
+
+          Las acciones NO entran acá una por una: diez botones en el
+          ancho de un teléfono son diez blancos de 30 px. Van detrás de
+          un botón que abre el mismo menú, con el nombre y el atajo de
+          cada una. */}
+      {!cerrada && esMedico && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-black/10 bg-surface p-3 shadow-[0_-2px_8px_rgba(0,0,0,0.06)] lg:hidden">
+          <div className="flex items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs text-text-muted">Va en</p>
+              <p className="truncate text-lg font-bold text-primary">
+                {formatearMonto(detalle.total)}
+              </p>
+            </div>
+            <Button variant="secondary" onClick={() => setMenuAcciones(true)}>
+              Acciones
+            </Button>
+            <Button onClick={() => setPanel("cerrar")} disabled={ocupado}>
+              Cerrar
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* El menú de acciones de pantalla angosta: las mismas diez, con
+          su atajo, en una lista que se puede tocar. */}
+      <Modal
+        open={menuAcciones}
+        onClose={() => setMenuAcciones(false)}
+        title="¿Qué le hizo al paciente?"
+        description="Lo mismo que los botones de la columna derecha en pantalla grande."
+      >
+        <div className="grid gap-2">
+          {accionesClinicas.map((ac) => (
+            <Button
+              key={ac.etiqueta}
+              variant="secondary"
+              className="w-full justify-between"
+              onClick={() => {
+                setMenuAcciones(false);
+                ac.abrir();
+              }}
+            >
+              {ac.etiqueta}
+              {ac.atajo && <Atajo>{ac.atajo}</Atajo>}
+            </Button>
+          ))}
+        </div>
+      </Modal>
+
+      {/* Deja aire al final para que la barra fija no tape la última
+          fila de lo cargado. */}
+      {!cerrada && esMedico && <div className="h-24 lg:hidden" />}
 
       {/* ------------------------------------------------- Modales */}
       <Modal

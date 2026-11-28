@@ -27,6 +27,9 @@ export { Button } from "./Button";
 export type { ButtonProps } from "./Button";
 
 export { Card, CardDescription, CardTitle } from "./Card";
+
+export { Chip } from "./Chip";
+export type { ChipProps } from "./Chip";
 export type { CardProps } from "./Card";
 
 export { ClinicaCombobox } from "./ClinicaCombobox";

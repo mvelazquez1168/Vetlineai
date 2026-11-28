@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
-  Badge,
   Button,
+  Chip,
   Card,
   CardDescription,
   CardTitle,
@@ -13,6 +13,7 @@ import {
   useToast,
 } from "../../components/ui";
 import { useAuth } from "../../hooks/useAuth";
+import { colorDeTipoClinico } from "../../lib/paletaDatos";
 import {
   inventarioApi,
   ProductoSinClasificar,
@@ -201,16 +202,19 @@ export function SinClasificar({
               >
                 {elegidos.size === productos.length ? "Ninguno" : "Todos los que se ven"}
               </button>
+              {/* CHIPS CON EL COLOR DEL TIPO, el mismo que la etiqueta
+                  «quizá …» de cada fila: así el chip y la fila se
+                  corresponden de un vistazo. */}
               {tipos.map((t) => (
-                <button
+                <Chip
                   key={t.valor}
-                  type="button"
+                  tipoClinico={t.valor}
+                  seleccionado={tipoALote === t.valor}
                   onClick={() => marcarSugeridos(t.valor)}
-                  className="rounded-md border border-black/15 px-2 py-1 text-xs font-semibold text-text-muted hover:bg-black/5"
                   title={`Marca los que el sistema cree que son ${t.valor}. Hay que confirmarlo igual.`}
                 >
                   Marcar sugeridos: {t.valor}
-                </button>
+                </Chip>
               ))}
             </div>
           </div>
@@ -254,9 +258,19 @@ export function SinClasificar({
                   </p>
                 </div>
                 {p.sugerencia && (
-                  <Badge variant="info" title={`Porque ${p.sugerencia.porque}.`}>
+                  // EL MISMO COLOR QUE SU CHIP (`COLOR_TIPO_CLINICO`).
+                  // Con `variant="info"` las cinco sugerencias se veían
+                  // iguales y no se correspondían con nada.
+                  <span
+                    title={`Porque ${p.sugerencia.porque}.`}
+                    className="inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wide"
+                    style={{
+                      background: `${colorDeTipoClinico(p.sugerencia.tipo)}1A`,
+                      color: colorDeTipoClinico(p.sugerencia.tipo),
+                    }}
+                  >
                     quizá {p.sugerencia.tipo}
-                  </Badge>
+                  </span>
                 )}
               </li>
             ))}

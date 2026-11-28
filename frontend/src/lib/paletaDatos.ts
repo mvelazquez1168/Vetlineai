@@ -142,6 +142,55 @@ export function colorDeLinea(linea: string): string {
   return COLOR_LINEA_NEGOCIO[linea as LineaNegocio] ?? COLOR_LINEA_DESCONOCIDA;
 }
 
+// ---------------------------------------------------------------------
+// EL TIPO CLÍNICO DE UN PRODUCTO, con su color fijo.
+//
+// Pedido del 2026-11-27: el chip «Marcar sugeridos: vacuna» y la
+// etiqueta «QUIZÁ VACUNA» de la fila tienen que ser del MISMO color,
+// para que se correspondan de un vistazo. Si cada uno eligiera el suyo,
+// la correspondencia habría que deducirla leyendo.
+//
+// Van acá y no en la pantalla por la misma razón que las líneas de
+// negocio: un mapa, y lo usan el chip, la etiqueta y cualquier chart que
+// agrupe por tipo.
+//
+// SE ELIGEN CINCO DE LOS DIEZ, salteados (1, 3, 5, 7, 9), para que la
+// separación perceptual entre ellos sea mayor que la del peor par de la
+// paleta completa: son cinco cosas que se miran juntas en la misma
+// lista.
+// ---------------------------------------------------------------------
+
+export const TIPOS_CLINICOS = [
+  "vacuna",
+  "antiparasitario",
+  "medicamento",
+  "insumo",
+  "otro",
+] as const;
+
+export type TipoClinicoProducto = (typeof TIPOS_CLINICOS)[number];
+
+export const COLOR_TIPO_CLINICO: Record<TipoClinicoProducto, string> = {
+  vacuna: paleta.datos1,
+  antiparasitario: paleta.datos3,
+  medicamento: paleta.datos5,
+  insumo: paleta.datos7,
+  otro: paleta.datos9,
+};
+
+export const ETIQUETA_TIPO_CLINICO: Record<TipoClinicoProducto, string> = {
+  vacuna: "Vacuna",
+  antiparasitario: "Antiparasitario",
+  medicamento: "Medicamento",
+  insumo: "Insumo",
+  otro: "Otro",
+};
+
+export function colorDeTipoClinico(tipo: string | null | undefined): string {
+  if (!tipo) return COLOR_LINEA_DESCONOCIDA;
+  return COLOR_TIPO_CLINICO[tipo as TipoClinicoProducto] ?? COLOR_LINEA_DESCONOCIDA;
+}
+
 /**
  * Color de la categoría número `indice` cuando no hay un color fijo.
  * Cicla por la paleta — con más de 10 categorías en un mismo chart el

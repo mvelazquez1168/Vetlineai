@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Badge,
+  Chip,
   Button,
   Card,
   CardDescription,
@@ -35,6 +36,8 @@ import {
   LINEAS_NEGOCIO,
   PALETA_DATOS,
   colorDeLinea,
+  ETIQUETA_TIPO_CLINICO,
+  TIPOS_CLINICOS,
 } from "../../lib/paletaDatos";
 
 // ---------------------------------------------------------------------
@@ -110,6 +113,32 @@ export function Muestrario() {
             </div>
           ))}
         </div>
+        {/* CHIPS: los cuatro estados y los de tipo clínico, para poder
+            mirarlos juntos y en los tres temas. */}
+        <p className="mt-4 text-sm font-semibold text-text-primary">Chips</p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Chip>En reposo</Chip>
+          <Chip seleccionado>Seleccionado</Chip>
+          <Chip disabled>Deshabilitado</Chip>
+        </div>
+        <p className="mt-3 text-sm font-semibold text-text-primary">
+          Chips por tipo clínico, con el color fijo de cada tipo
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {TIPOS_CLINICOS.map((t) => (
+            <Chip key={t} tipoClinico={t}>
+              {ETIQUETA_TIPO_CLINICO[t]}
+            </Chip>
+          ))}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          {TIPOS_CLINICOS.map((t) => (
+            <Chip key={t} tipoClinico={t} seleccionado>
+              {ETIQUETA_TIPO_CLINICO[t]}
+            </Chip>
+          ))}
+        </div>
+
         <p className="mt-4 text-sm font-semibold text-text-primary">Color fijo por línea de negocio</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {LINEAS_NEGOCIO.map((linea) => (

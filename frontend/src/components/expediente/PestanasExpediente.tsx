@@ -9,6 +9,7 @@ import {
   Button,
   Card,
   CardDescription,
+  Chip,
   CardTitle,
   Icono,
   Input,
@@ -1054,15 +1055,10 @@ function Laboratorio({
             {e.adjuntos?.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-2 border-t border-black/5 pt-3">
                 {e.adjuntos.map((a) => (
-                  <button
-                    key={a.id}
-                    type="button"
-                    className="inline-flex items-center gap-1 rounded-md border border-black/10 px-2 py-1 text-xs font-semibold text-primary hover:bg-black/5"
-                    onClick={() => void abrirAdjunto(a.id, a.nombre_archivo)}
-                  >
+                  <Chip key={a.id} onClick={() => void abrirAdjunto(a.id, a.nombre_archivo)}>
                     <Icono nombre={a.tipo === "imagen" ? "paciente" : "pdf"} tamano={14} />
                     {a.nombre_archivo}
-                  </button>
+                  </Chip>
                 ))}
               </div>
             )}

@@ -35,6 +35,7 @@ import { ventasRouter } from "./routes/ventas.routes";
 import { finanzasRouter } from "./routes/finanzas.routes";
 import { metricasRouter } from "./routes/metricas.routes";
 import { firmaPublicaRouter } from "./routes/firmaPublica.routes";
+import { certificadoPublicoRouter } from "./routes/certificadoPublico.routes";
 import { administracionRouter } from "./routes/administracion.routes";
 import { ayudaRouter } from "./routes/ayuda.routes";
 import { busquedaRouter } from "./routes/busqueda.routes";
@@ -203,6 +204,11 @@ app.use("/api/metricas", metricasRouter);
 // `authenticate`: el token del enlace ES la autorización. Ver el
 // encabezado de su router.
 app.use("/api/firma", firmaPublicaRouter);
+// LA VERIFICACIÓN DEL QR DEL CERTIFICADO DE VACUNAS, también sin
+// autenticar y por el mismo motivo: quien lo escanea es una guardería o
+// un hotel de mascotas, no un usuario de la clínica. Solo lee, solo con
+// el token, y solo lo que el papel ya decía.
+app.use("/api/certificado", certificadoPublicoRouter);
 // Administración completa (prompt 11): catálogos, turnos, comisiones,
 // cumplimiento, auditoría y procedimientos. Cada sección con su permiso.
 app.use("/api/administracion", administracionRouter);

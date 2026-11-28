@@ -32,6 +32,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [Firmar un consentimiento](consentimientos-firma.md) | La firma con el dedo o el mouse, la evidencia, el PDF al cliente y la firma a distancia. |
 | [Imágenes y documentos del paciente](imagenes-y-documentos.md) | Cargar radiografías, ecografías, fotos y papeles del cliente, con su tipo y su fecha. |
 | [Registrar algo histórico](registro-historico.md) | Una vacuna puesta antes de usar el sistema, o en otra clínica. |
+| [Certificado de vacunas](certificado-de-vacunas.md) | El papel para la guardería, el hotel o el viaje, con su código de verificación. |
 | [La consulta se guarda sola](atencion-autoguardado.md) | El autoguardado, qué pasa sin internet y qué pasa si otra sesión tiene la atención abierta. |
 
 ## El paciente y el cliente

@@ -59,6 +59,12 @@ const PUBLICAS: Array<{ prefijo: string; porque: string }> = [
     porque: "página por token: el cliente firma a distancia sin cuenta en el sistema",
   },
   {
+    prefijo: "/api/certificado",
+    porque:
+      "verificación del QR del certificado de vacunas: la lee una guardería o un hotel de " +
+      "mascotas, que no tiene cuenta; solo devuelve el contenido que el papel ya mostraba",
+  },
+  {
     prefijo: "/api/webhooks",
     porque: "los llama la pasarela de pagos, que no tiene sesión; se validan por firma",
   },

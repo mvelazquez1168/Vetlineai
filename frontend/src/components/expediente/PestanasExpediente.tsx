@@ -274,15 +274,33 @@ export function PestanasExpediente({
                     hayAtencionAbierta={hayAtencionAbierta}
                     onIrALaAtencion={() => setPestana("atencion")}
                     accionExtra={
-                      esMedico && DONDE_SE_REGISTRA[p.clave]!.historico ? (
-                        <Button
-                          variant="secondary"
-                          onClick={() =>
-                            setHistorico(DONDE_SE_REGISTRA[p.clave]!.historico ?? null)
-                          }
-                        >
-                          Registrar histórico
-                        </Button>
+                      esMedico &&
+                      (DONDE_SE_REGISTRA[p.clave]!.historico ||
+                        p.clave === "vacunas" ||
+                        p.clave === "desparasitaciones") ? (
+                        <>
+                          {DONDE_SE_REGISTRA[p.clave]!.historico && (
+                            <Button
+                              variant="secondary"
+                              onClick={() =>
+                                setHistorico(DONDE_SE_REGISTRA[p.clave]!.historico ?? null)
+                              }
+                            >
+                              Registrar histórico
+                            </Button>
+                          )}
+                          {/* EL CERTIFICADO ESTÁ EN LAS DOS PESTAÑAS
+                              porque el documento cubre las dos cosas:
+                              quien entra por «Desparasitaciones» a
+                              buscar el papel del hotel de mascotas no
+                              tiene por qué saber que vive en «Vacunas». */}
+                          {(p.clave === "vacunas" || p.clave === "desparasitaciones") && (
+                            <CertificadoDeVacunas
+                              pacienteId={pacienteId}
+                              nombrePaciente={String(encabezado?.paciente?.nombre ?? "paciente")}
+                            />
+                          )}
+                        </>
                       ) : undefined
                     }
                   />
@@ -1793,5 +1811,81 @@ function Consentimientos({
         </div>
       </Modal>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// CERTIFICADO DE VACUNAS — el botón que el prompt 07 pedía.
+//
+// Dos acciones y no una, porque son dos necesidades distintas: el
+// cliente que está en el mostrador se lleva el papel (descargar), y el
+// que llamó por teléfono lo recibe en su correo (enviar).
+//
+// CADA PULSADA EMITE UN CERTIFICADO NUEVO, con su propio código de
+// verificación. No se reusa el anterior a propósito: el expediente
+// cambia —una vacuna más, un refuerzo— y un certificado dice lo que
+// decía el día que se emitió. Reemitir es lo correcto; editar el
+// emitido sería falsificarlo, y la base no lo permite.
+//
+// EL ENVÍO PUEDE NEGARSE, y eso no es un error: si el cliente no
+// consintió que se le escriba, `puedeEnviar()` lo frena y acá se
+// explica por qué, para que quien atiende sepa que tiene que
+// entregárselo en mano.
+// ---------------------------------------------------------------------
+
+function CertificadoDeVacunas({
+  pacienteId,
+  nombrePaciente,
+}: {
+  pacienteId: string;
+  nombrePaciente: string;
+}) {
+  const toast = useToast();
+  const [ocupado, setOcupado] = useState<"descargar" | "enviar" | null>(null);
+
+  const descargar = async () => {
+    setOcupado("descargar");
+    try {
+      const { blob, filename } = await apiFetchFile(
+        `/expediente/pacientes/${pacienteId}/certificado-vacunas.pdf`,
+        { token: getStoredToken() }
+      );
+      guardarComoArchivo(blob, filename ?? `certificado-${nombrePaciente}.pdf`);
+      toast.exito("Certificado emitido y descargado.");
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setOcupado(null);
+    }
+  };
+
+  const enviar = async () => {
+    setOcupado("enviar");
+    try {
+      const r = await expedienteApi.enviarCertificadoVacunas(pacienteId);
+      if (r.enviado) {
+        toast.exito("El certificado se le envió al cliente.");
+      } else {
+        toast.aviso(
+          `No se le pudo enviar: ${r.motivo ?? "el cliente no tiene un canal disponible"}. ` +
+            "Descárguelo y entrégueselo."
+        );
+      }
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setOcupado(null);
+    }
+  };
+
+  return (
+    <>
+      <Button variant="secondary" onClick={descargar} disabled={ocupado !== null}>
+        {ocupado === "descargar" ? "Emitiendo…" : "Certificado de vacunas"}
+      </Button>
+      <Button variant="ghost" onClick={enviar} disabled={ocupado !== null}>
+        {ocupado === "enviar" ? "Enviando…" : "Enviárselo al cliente"}
+      </Button>
+    </>
   );
 }

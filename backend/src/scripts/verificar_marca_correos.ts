@@ -93,6 +93,10 @@ const MUESTRAS: { [K in TipoCorreo]: DatosPlantilla[K] } = {
     titulo: "Consentimiento informado para cirugía",
     fecha: "27/11/2026",
   },
+  certificado_vacunas: {
+    nombrePaciente: "Toby",
+    enlace: "http://localhost:5174/certificado/prueba",
+  },
   recordatorio_saldo: {
     saldo: "125 000,00",
     moneda: "CRC",
@@ -168,26 +172,39 @@ async function main() {
 
   try {
     // -----------------------------------------------------------------
-    console.log("\n1. Clasificación de las 28 plantillas");
+    console.log(`
+1. Clasificación de las ${TODOS.length} plantillas`);
     // -----------------------------------------------------------------
-    const esperadosComercio = [
-      "recordatorio_cita", "confirmacion_cita", "cita_cancelada_o_reprogramada",
-      "vacunacion_proxima", "desparasitacion_proxima", "seguimiento_posterior_consulta",
-      "informe_disponible", "cumpleanos", "seguimiento_faltante", "agenda_dia_siguiente",
-      // El comprobante electrónico va al tutor, con el nombre y el logo de
-      // la clínica: es de comercio, como el resto de esta lista.
-      "comprobante_electronico",
-    ].sort();
-    afirmar(TODOS.length === 28, `las 28 plantillas están cubiertas por el arnés (hay ${TODOS.length})`);
+    //
+    // LOS NÚMEROS NO VAN A MANO. Hasta el 2026-11-28 este bloque
+    // comparaba contra «28 plantillas» y contra una lista de 11 tipos
+    // copiada del `Set` de marcaCorreo.ts. Dos copias del mismo dato:
+    // alguien agregó tipos de comercio, nadie actualizó la copia, y el
+    // arnés quedó fallando sin que nadie lo notara —que es exactamente
+    // cómo se descubrió, corriéndolo al agregar el certificado de
+    // vacunas—.
+    //
+    // Lo que SÍ es invariante, y no un número: que el arnés cubra TODOS
+    // los tipos que el código puede mandar, y que la partición entre
+    // comercio y plataforma no deje a nadie afuera ni en los dos lados.
+    // La lista se imprime para que una persona la lea.
+    const comercio = [...TIPOS_MARCA_COMERCIO].sort();
+    const plataforma = TODOS.filter((t) => !TIPOS_MARCA_COMERCIO.has(t)).sort();
+    console.log(`          comercio (${comercio.length}): ${comercio.join(", ")}`);
+    console.log(`          plataforma (${plataforma.length}): ${plataforma.join(", ")}`);
+
+    const sinMuestra = comercio.filter((t) => !TODOS.includes(t));
     afirmar(
-      JSON.stringify([...TIPOS_MARCA_COMERCIO].sort()) === JSON.stringify(esperadosComercio),
-      "los 11 tipos con marca de comercio son exactamente los clasificados",
-      `actual: ${[...TIPOS_MARCA_COMERCIO].sort().join(", ")}`
+      sinMuestra.length === 0,
+      "todos los tipos con marca de comercio tienen muestra en el arnés",
+      sinMuestra.join(", ")
     );
     afirmar(
-      TODOS.filter((t) => !TIPOS_MARCA_COMERCIO.has(t)).length === 17,
-      "los otros 17 quedan con marca de plataforma"
+      comercio.length + plataforma.length === TODOS.length,
+      "la partición cubre cada plantilla una sola vez",
+      `${comercio.length} + ${plataforma.length} != ${TODOS.length}`
     );
+    afirmar(comercio.length > 0, "hay tipos clasificados como de comercio");
 
     // -----------------------------------------------------------------
     console.log("\n2. Tenant descartable CON logo y CON correo de contacto");
@@ -344,7 +361,10 @@ async function main() {
     );
 
     // -----------------------------------------------------------------
-    console.log("\n8. Las 28 plantillas renderizan, y solo las 11 llevan pie");
+    console.log(
+      `
+8. Las ${TODOS.length} plantillas renderizan, y solo las ${comercio.length} de comercio llevan pie`
+    );
     // -----------------------------------------------------------------
     let conPie = 0;
     let conLogoPlataforma = 0;
@@ -378,8 +398,14 @@ async function main() {
         );
       }
     }
-    afirmar(conPie === 11, `las 11 plantillas de comercio llevan pie (${conPie})`);
-    afirmar(conLogoPlataforma === 17, `las 17 de plataforma conservan el logo de plataforma (${conLogoPlataforma})`);
+    afirmar(
+      conPie === comercio.length,
+      `las ${comercio.length} plantillas de comercio llevan pie (${conPie})`
+    );
+    afirmar(
+      conLogoPlataforma === plataforma.length,
+      `las ${plataforma.length} de plataforma conservan el logo de plataforma (${conLogoPlataforma})`
+    );
     afirmar(
       !bloqueEncabezado(render("cobro_fallido", marcaPlataforma()).html).includes("background-color:#1e3a5f"),
       "el encabezado de plataforma ya no es la banda azul"

@@ -66,7 +66,7 @@ function fallo(res: import("express").Response, err: unknown, donde: string) {
     return res.status(400).json({ error: err.message });
   }
   console.error(`[firma-publica] ${donde}:`, err);
-  res.status(500).json({ error: "No se pudo completar la firma. Volvé a intentarlo." });
+  res.status(500).json({ error: "No se pudo completar la firma. Intente de nuevo." });
 }
 
 /** Abre el enlace. Devuelve lo mínimo, sin el texto. */
@@ -83,7 +83,7 @@ firmaPublicaRouter.get("/:token", async (req, res) => {
 firmaPublicaRouter.post("/:token/verificar", async (req, res) => {
   const { codigo } = req.body as { codigo?: string };
   if (!codigo?.trim()) {
-    return res.status(400).json({ error: "Falta el código que te llegó en el mensaje." });
+    return res.status(400).json({ error: "Falta el código que le llegó en el mensaje." });
   }
   try {
     const datos = await conAlcanceDelToken(req.params.token, (db) =>
@@ -103,7 +103,7 @@ firmaPublicaRouter.post("/:token/firmar", async (req, res) => {
     return res.status(400).json({ error: "Falta el código." });
   }
   if (!firmanteNombre?.trim()) {
-    return res.status(400).json({ error: "Falta tu nombre." });
+    return res.status(400).json({ error: "Falta su nombre." });
   }
   try {
     const r = await conAlcanceDelToken(req.params.token, (db) =>

@@ -66,6 +66,10 @@ import {
 } from "../expediente/atencion";
 import { todosLosCatalogos } from "../expediente/catalogosClinicos";
 import {
+  emitirCertificadoVacunas,
+  enviarCertificadoAlCliente,
+} from "../expediente/certificadoVacunas";
+import {
   TipoClinico,
   estudiosDeAtencion,
   pedirEstudio,
@@ -73,6 +77,7 @@ import {
   protocolos,
   proximaSugerida,
   registrarHistorico,
+
 } from "../expediente/preventivos";
 import { enviarReceta, recetaDeAtencionEnPdf } from "../expediente/recetaPdf";
 import {
@@ -916,6 +921,51 @@ expedienteRouter.get("/catalogo-clinico", async (req, res) => {
 });
 
 /** Cuando toca la proxima, segun el protocolo de la clinica. */
+// --- El certificado de vacunas (prompt 07, construido el 2026-11-28) -
+//
+// Se emite y se descarga en la misma llamada: un certificado que se
+// guarda pero no se baja es un papel que nadie tiene. La fila queda para
+// que el QR pueda verificarlo.
+expedienteRouter.get("/pacientes/:id/certificado-vacunas.pdf", async (req, res) => {
+  try {
+    const cert = await emitirCertificadoVacunas(
+      req.db!,
+      req.auth!.tenantId!,
+      req.params.id,
+      req.auth!.userId!
+    );
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${cert.nombreArchivo}"`);
+    res.send(cert.buffer);
+  } catch (err) {
+    fallo(res, err, "GET /expediente/pacientes/:id/certificado-vacunas.pdf");
+  }
+});
+
+expedienteRouter.post("/pacientes/:id/certificado-vacunas/enviar", async (req, res) => {
+  try {
+    const cert = await emitirCertificadoVacunas(
+      req.db!,
+      req.auth!.tenantId!,
+      req.params.id,
+      req.auth!.userId!
+    );
+    const nombre = await req.db!.query<{ nombre: string }>(
+      `SELECT nombre FROM pacientes WHERE id = $1`,
+      [req.params.id]
+    );
+    const envio = await enviarCertificadoAlCliente(req.db!, req.auth!.tenantId!, {
+      certificadoId: cert.id,
+      pacienteId: req.params.id,
+      pacienteNombre: nombre.rows[0]?.nombre ?? "el paciente",
+      urlVerificacion: cert.urlVerificacion,
+    });
+    res.json({ ...envio, urlVerificacion: cert.urlVerificacion });
+  } catch (err) {
+    fallo(res, err, "POST /expediente/pacientes/:id/certificado-vacunas/enviar");
+  }
+});
+
 expedienteRouter.get("/proxima-sugerida", async (req, res) => {
   try {
     res.json(

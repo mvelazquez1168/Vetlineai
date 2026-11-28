@@ -24,6 +24,7 @@
     "purga-pendiente": "ts-node --transpile-only src/scripts/verificar_purga_pendiente_produccion.ts",
     "rutas-sin-sesion": "SOLO_RUTAS=1 ts-node src/scripts/verificar_rutas_sin_sesion.ts",
     "acceso-por-rol": "ts-node src/scripts/verificar_acceso_por_rol.ts",
+    "certificado-vacunas": "ts-node src/scripts/verificar_certificado_vacunas.ts",
     "antes-del-despliegue": "npm run rutas-sin-sesion && npm run acceso-por-rol && npm run purga-pendiente"
   },
   "dependencies": {

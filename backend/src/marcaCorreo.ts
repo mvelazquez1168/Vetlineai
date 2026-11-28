@@ -54,6 +54,21 @@ export const TIPOS_MARCA_COMERCIO: ReadonlySet<TipoCorreo> = new Set<TipoCorreo>
   // usuario de Vetline: quien lo recibe tiene que ver a su veterinaria
   // en la bandeja, y responder a la veterinaria si algo está mal.
   "comprobante_electronico",
+  // LOS CUATRO DE ABAJO SE AGREGARON EL 2026-11-28, y tres de ellos son
+  // un defecto que estaba entregado: la receta y los dos correos de
+  // consentimiento se construyeron el 27 y nadie los sumó acá, así que
+  // le llegaban al cliente de la clínica con la marca de Vetline en el
+  // encabezado y con nuestro buzón en el Reply-To. Quien recibe la
+  // receta de su gato no sabe qué es Vetline, y si contesta tiene que
+  // contestarle a su veterinaria.
+  //
+  // La regla, para que no vuelva a pasar: si el destinatario es el
+  // CLIENTE DE LA CLÍNICA y no un usuario de Vetline, el tipo va en esta
+  // lista. No hay excepciones hoy.
+  "receta_emitida",
+  "consentimiento_firmado",
+  "consentimiento_a_firmar",
+  "certificado_vacunas",
 ]);
 
 export interface MarcaCorreo {

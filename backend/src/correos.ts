@@ -52,6 +52,7 @@ export type TipoCorreo =
   | "receta_emitida"
   | "consentimiento_firmado"
   | "consentimiento_a_firmar"
+  | "certificado_vacunas"
   | "recordatorio_saldo";
 
 export interface DatosPlantilla {
@@ -119,6 +120,15 @@ export interface DatosPlantilla {
     nombrePaciente: string;
     titulo: string;
     fecha: string;
+  };
+  // EL CERTIFICADO DE VACUNAS. El cuerpo NO repite la lista de dosis:
+  // está en el PDF, que es el documento que vale. Lo que sí lleva es el
+  // enlace de verificación, porque quien recibe el certificado —un
+  // hotel, una guardería, una aduana— necesita poder comprobarlo sin
+  // llamar a la clínica.
+  certificado_vacunas: {
+    nombrePaciente: string;
+    enlace: string;
   };
   // El enlace de la firma a distancia. El código va en el MISMO
   // mensaje: el segundo factor acá no es «otro dispositivo», es «el
@@ -563,6 +573,23 @@ Su código de verificación es ${d.codigo}.
 ` +
           `Guárdelo: trae el texto completo, su firma y la huella del documento.`,
         html: envolverLayoutInformativo(d.titulo, cuerpo),
+      };
+    }
+    case "certificado_vacunas": {
+      const d = datos as DatosPlantilla["certificado_vacunas"];
+      const cuerpo =
+        `<p>Adjuntamos el certificado de vacunación y desparasitación de ${d.nombrePaciente}.</p>` +
+        `<p>Quien lo reciba —un hotel, una guardería, una aduana— puede comprobar que lo emitimos ` +
+        `nosotros escaneando el código del papel, o entrando a ` +
+        `<a href="${d.enlace}">${d.enlace}</a>. No hace falta llamarnos.</p>` +
+        `<p>Las dosis que dicen «histórico» son las que usted nos trajo de otra clínica: están en ` +
+        `el certificado y marcadas como tales, porque no las aplicamos nosotros.</p>`;
+      return {
+        asunto: `Certificado de vacunación de ${d.nombrePaciente}`,
+        texto:
+          `Adjuntamos el certificado de vacunación y desparasitación de ${d.nombrePaciente}. ` +
+          `Se puede verificar en ${d.enlace} o escaneando el código del papel.`,
+        html: envolverLayoutInformativo(`Certificado de ${d.nombrePaciente}`, cuerpo),
       };
     }
     case "receta_emitida": {

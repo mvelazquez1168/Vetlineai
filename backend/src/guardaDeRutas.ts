@@ -42,6 +42,11 @@ const SIN_AUTENTICACION_GLOBAL = new Set([
   "/api/paises",
   "/api/planes",
   "/api/firma",
+  // La verificación del QR del certificado de vacunas: la abre quien
+  // RECIBE el papel —una guardería, un hotel de mascotas—, que no tiene
+  // cuenta. Solo lee, solo con el token, y solo el contenido que el
+  // papel ya mostraba. Ver certificadoPublico.routes.ts.
+  "/api/certificado",
   "/api/webhooks",
   // Autentican por ruta, no por router.
   "/api/citas",

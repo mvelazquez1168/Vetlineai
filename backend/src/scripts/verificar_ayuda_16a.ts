@@ -64,6 +64,14 @@ const BANCO: Array<{ pregunta: string; archivo: string }> = [
   { pregunta: "¿La consulta se guarda sola?", archivo: "atencion-autoguardado.md" },
   { pregunta: "Se me cayó internet mientras escribía la consulta", archivo: "atencion-autoguardado.md" },
   { pregunta: "¿Cómo registro una vacuna que se puso en otra clínica?", archivo: "registro-historico.md" },
+  {
+    pregunta: "El dueño necesita el certificado de vacunas para la guardería",
+    archivo: "certificado-de-vacunas.md",
+  },
+  {
+    pregunta: "¿Cómo compruebo que un certificado de vacunación es auténtico?",
+    archivo: "certificado-de-vacunas.md",
+  },
   // --- Dictado ---
   { pregunta: "¿Cómo dicto la consulta por voz?", archivo: "dictado-consulta-completa.md" },
   { pregunta: "¿Cómo uso el micrófono en un campo?", archivo: "dictado-en-un-campo.md" },

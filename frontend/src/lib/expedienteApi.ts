@@ -134,6 +134,20 @@ export const expedienteApi = {
   encabezado: (pacienteId: string) =>
     pedir<EncabezadoExpediente>(`/expediente/pacientes/${pacienteId}`),
 
+  /**
+   * Emite un certificado de vacunas y se lo manda al cliente.
+   *
+   * El PDF NO pasa por acá: se descarga con `apiFetchFile`, porque es un
+   * archivo y no un JSON. Esta llamada es la otra mitad —el envío—, y
+   * devuelve `enviado: false` con su motivo cuando el cliente no tiene
+   * un canal consentido, que no es un error sino una respuesta.
+   */
+  enviarCertificadoVacunas: (pacienteId: string) =>
+    pedir<{ enviado: boolean; motivo?: string; urlVerificacion: string }>(
+      `/expediente/pacientes/${pacienteId}/certificado-vacunas/enviar`,
+      { method: "POST" }
+    ),
+
   lineaDeTiempo: (pacienteId: string, filtros: Record<string, string> = {}) =>
     pedir<{ eventos: EventoHistoria[] }>(
       `/expediente/pacientes/${pacienteId}/linea-de-tiempo?${new URLSearchParams(filtros)}`

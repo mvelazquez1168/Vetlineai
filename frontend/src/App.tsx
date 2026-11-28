@@ -24,6 +24,7 @@ import { Encargos } from "./pages/ventas/Encargos";
 import { ReportesVentas } from "./pages/ventas/ReportesVentas";
 import { Dashboards } from "./pages/reportes/Dashboards";
 import { FirmarADistancia } from "./pages/FirmarADistancia";
+import { VerificarCertificado } from "./pages/VerificarCertificado";
 import { ListaDeMetrica } from "./pages/reportes/ListaDeMetrica";
 import { ConsumoDeProductoPagina } from "./pages/inventario/ConsumoDeProductoPagina";
 import { ConfiguracionCaja } from "./pages/ventas/ConfiguracionCaja";
@@ -679,6 +680,11 @@ export const rutasDeLaApp = (
           `ProtectedRoute`: la autorización es el token del enlace, que
           vence y sirve una sola vez. Ver el encabezado de la página. */}
       <Route path="/firmar/:token" element={<FirmarADistancia />} />
+
+      {/* VERIFICAR EL QR DEL CERTIFICADO DE VACUNAS — SIN SESIÓN, por el
+          mismo motivo: quien lo escanea es una guardería o un hotel de
+          mascotas. Solo lee, y solo lo que el papel ya mostraba. */}
+      <Route path="/certificado/:token" element={<VerificarCertificado />} />
 
       <Route path="*" element={<Navigate to="/" replace />} />
   </>

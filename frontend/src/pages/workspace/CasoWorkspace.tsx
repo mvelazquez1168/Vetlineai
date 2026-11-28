@@ -1587,7 +1587,7 @@ export function CasoWorkspace() {
                   ref={textareaRef}
                   rows={3}
                   className="max-h-48 min-h-[4.5rem] flex-1 resize-none overflow-y-auto rounded-lg border border-black/10 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:cursor-not-allowed disabled:opacity-60"
-                  placeholder={casoCerrado ? "El caso está cerrado — es de solo lectura." : "Escribí tu mensaje…"}
+                  placeholder={casoCerrado ? "El caso está cerrado — es de solo lectura." : "Escriba tu mensaje…"}
                   value={nuevoMensaje}
                   disabled={enviando || agregando || casoCerrado}
                   onChange={(e) => setNuevoMensaje(e.target.value)}
@@ -1655,7 +1655,7 @@ export function CasoWorkspace() {
           </>
         ) : (
           <div className="flex flex-1 items-center justify-center text-text-muted">
-            Seleccioná un caso de la lista, o cree uno nuevo.
+            Seleccione un caso de la lista, o cree uno nuevo.
           </div>
         )}
       </main>
@@ -1714,7 +1714,7 @@ export function CasoWorkspace() {
           {dashboardGcisEstado === "sin_datos" && (
             <div className="rounded-xl border border-black/10 bg-background p-4 text-sm text-text-muted">
               Este caso todavía no tiene información clínica suficiente para generar un Dashboard.
-              Completá la apertura del expediente y continuá la consulta.
+              Complete la apertura del expediente y continue la consulta.
             </div>
           )}
 
@@ -2052,7 +2052,7 @@ export function CasoWorkspace() {
             {/* Paso 2: mascota */}
             {paso === 2 && (
               <div className="mt-2">
-                <h2 className="text-xl font-bold text-primary">¿Qué mascota vas a atender?</h2>
+                <h2 className="text-xl font-bold text-primary">¿Qué mascota va a atender?</h2>
 
                 {cargandoPacientes ? (
                   <p className="mt-4 text-sm text-text-muted">Cargando mascotas…</p>
@@ -2255,8 +2255,8 @@ export function CasoWorkspace() {
         >
             <h2 className="text-lg font-bold text-primary">Archivos sin enviar</h2>
             <p className="mt-2 text-sm text-text-muted">
-              Tenés {adjuntos.length} archivo{adjuntos.length === 1 ? "" : "s"} sin enviar en este
-              caso. ¿Querés continuar de todas formas?
+              Tiene {adjuntos.length} archivo{adjuntos.length === 1 ? "" : "s"} sin enviar en este
+              caso. ¿Quiere continuar de todas formas?
             </p>
             <div className="mt-6 flex justify-end gap-3">
               <Button variant="secondary" onClick={() => setCambioCasoPendiente(null)}>

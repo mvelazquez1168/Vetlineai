@@ -24,16 +24,16 @@ la ve todo el personal que entra al inventario.
 
 1. **Inventario**. Arriba, al lado de *Alertas*, está el indicador **Sin clasificar** con el
    número. Clic.
-2. **Buscá un grupo**: escribí una palabra que tengan en común. Por ejemplo *choice* trae todos
+2. **Busque un grupo**: escriba una palabra que tengan en común. Por ejemplo *choice* trae todos
    los alimentos de esa marca.
-3. **Marcá** los que correspondan, o usá **Todos los que se ven**.
-4. Elegí el tipo en **Clasificar los elegidos como** y tocá **Clasificar N**.
-5. Repetí con el siguiente grupo.
+3. **Marque** los que correspondan, o use **Todos los que se ven**.
+4. Elija el tipo en **Clasificar los elegidos como** y toque **Clasificar N**.
+5. Repita con el siguiente grupo.
 
 ### La sugerencia
 
 Cada producto puede traer una etiqueta **quizá medicamento**, **quizá vacuna**… Es una sugerencia
-del sistema a partir de la categoría y de las palabras del nombre. Pasá el puntero por encima y
+del sistema a partir de la categoría y de las palabras del nombre. Pase el puntero por encima y
 dice **por qué** lo cree.
 
 Los botones **Marcar sugeridos: medicamento** (y los demás) marcan de una vez todos los que el
@@ -43,11 +43,11 @@ sistema cree de ese tipo, **para que los revises**. Nunca se aplica sola: hay qu
 
 Importaste 891 productos y el indicador dice **891**.
 
-Escribís *choice* en el buscador: salen 13 alimentos. **Todos los que se ven** › tipo **Otro** ›
+Escribe *choice* en el buscador: salen 13 alimentos. **Todos los que se ven** › tipo **Otro** ›
 *Clasificar 13*. Quedan 878.
 
-Tocás **Marcar sugeridos: medicamento**: se marcan 120 que tienen una dosis o un principio activo
-en el nombre. Mirás la lista, desmarcás dos que no lo son, y clasificás 118. Quedan 760.
+Toca **Marcar sugeridos: medicamento**: se marcan 120 que tienen una dosis o un principio activo
+en el nombre. Mira la lista, desmarca dos que no lo son, y clasifica 118. Quedan 760.
 
 En veinte minutos el catálogo está ordenado, y el médico que busca «amoxi» en la receta encuentra
 la amoxicilina de primera.
@@ -56,14 +56,14 @@ la amoxicilina de primera.
 
 - El producto **aparece en su acción** de la atención, antes que los sin clasificar.
 - El indicador baja.
-- **No se pisa lo que ya estaba clasificado.** Si marcás un producto que alguien ya había
+- **No se pisa lo que ya estaba clasificado.** Si marca un producto que alguien ya había
   clasificado a mano, se respeta lo que había y el mensaje dice cuántos cambiaron de verdad.
 
 ## Preguntas frecuentes y errores comunes
 
 **El filtro por categoría no me muestra nada.**
 Porque los productos no tienen categoría cargada. Es lo normal en un catálogo importado de otro
-sistema: viene el nombre y el código, y nada más. Usá la búsqueda por nombre, que es lo que
+sistema: viene el nombre y el código, y nada más. Use la búsqueda por nombre, que es lo que
 funciona con lo que hay.
 
 **¿Tengo que clasificar todo antes de poder trabajar?**
@@ -72,7 +72,7 @@ muestra con la etiqueta «sin clasificar». Clasificar es para encontrarlo más 
 requisito.
 
 **Clasifiqué mal uno.**
-Abrí su ficha en el catálogo y cambiale el tipo clínico ahí. La herramienta masiva no pisa lo ya
+Abra su ficha en el catálogo y cambiale el tipo clínico ahí. La herramienta masiva no pisa lo ya
 clasificado, justamente para que una corrección a mano no se pierda en la próxima tanda.
 
 **¿Puedo traerlo desde la importación?**

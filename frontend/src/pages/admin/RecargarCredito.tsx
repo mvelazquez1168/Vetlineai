@@ -127,7 +127,7 @@ export function RecargarCredito() {
         <div className="mt-6 rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm">
           <p className="font-semibold text-warning">No tiene un medio de pago registrado.</p>
           <p className="mt-1 text-text-muted">
-            Necesitás agregar uno antes de recargar —{" "}
+            Necesita agregar uno antes de recargar —{" "}
             <Link to="/admin/facturacion/medio-de-pago" className="font-semibold text-accent hover:underline">
               agregar medio de pago
             </Link>
@@ -247,7 +247,7 @@ export function RecargarCredito() {
             {resultado.superaTopeMensual && (
               <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-warning">
                 Esta recarga superó el tope mensual configurado para la autorecarga. La recarga manual siempre procede
-                igual — solo te avisamos.
+                igual — solo le avisamos.
               </p>
             )}
           </div>

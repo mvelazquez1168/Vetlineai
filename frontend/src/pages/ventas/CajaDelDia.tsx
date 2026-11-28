@@ -635,7 +635,7 @@ export function CajaDelDia() {
         open={cerrando}
         onClose={() => setCerrando(false)}
         title="Cerrar con arqueo"
-        description="Escribí lo CONTADO en cada medio. El esperado está al lado para comparar, no para copiar."
+        description="Escriba lo CONTADO en cada medio. El esperado está al lado para comparar, no para copiar."
         ancho="xl"
         footer={
           <div className="flex justify-end gap-2">
@@ -747,7 +747,7 @@ export function CajaDelDia() {
             </Button>
           </div>
           <p className="mt-1 text-xs text-text-muted">
-            Los totales que imprime el datáfono al cerrar el lote. Si los cargás, el{" "}
+            Los totales que imprime el datáfono al cerrar el lote. Si los carga, el{" "}
             <strong>declarado de tarjeta sale de esta suma</strong> y la diferencia contra lo que el
             sistema cobró queda en el comprobante del cierre.
           </p>

@@ -100,7 +100,7 @@ export function CuentaCorriente() {
       }))
       .filter((a) => a.monto > 0);
     if (lista.length === 0) {
-      toast.aviso("Escribí cuánto se abona a cada factura.");
+      toast.aviso("Escriba cuánto se abona a cada factura.");
       return;
     }
     setOcupado(true);
@@ -325,7 +325,7 @@ export function CuentaCorriente() {
           <Card className="mt-4">
             <CardTitle>Facturas a crédito pendientes</CardTitle>
             <CardDescription>
-              Escribí cuánto se abona a cada una. El recibo sale con una referencia por factura.
+              Escriba cuánto se abona a cada una. El recibo sale con una referencia por factura.
             </CardDescription>
             <div className="mt-3 overflow-x-auto">
               <table className="w-full min-w-[720px] text-left text-sm">

@@ -8,37 +8,37 @@ para saber dónde se registra una vacuna o cómo se cierra la caja.
 
 ## Cuándo se usa
 
-En el momento: estás en una pantalla, no sabés dónde está el botón, preguntás y seguís trabajando.
+En el momento: está en una pantalla, no sabe dónde está el botón, pregunta y sigue trabajando.
 
 ## Quién puede usarla
 
 **Todo el personal de la clínica**, sin permiso de por medio. Negarle la ayuda a la recepción sería
 lo contrario de para qué existe.
 
-Lo que sí mira tu rol es **la respuesta**: si preguntás por algo que tu rol no hace, te lo dice y te
+Lo que sí mira tu rol es **la respuesta**: si pregunta por algo que tu rol no hace, te lo dice y te
 señala quién puede hacerlo.
 
 ## Paso a paso
 
-1. Apretá **A** en cualquier pantalla (no funciona mientras estás escribiendo en un campo), o abrí
-   la paleta con **Ctrl + K** y elegí **Preguntar…**.
-2. Escribí la pregunta como se la harías a un compañero: *«¿cómo registro una vacuna?»*.
+1. Aprete **A** en cualquier pantalla (no funciona mientras está escribiendo en un campo), o abra
+   la paleta con **Ctrl + K** y elija **Preguntar…**.
+2. Escriba la pregunta como se la harías a un compañero: *«¿cómo registro una vacuna?»*.
 3. **Enter.**
 
 Si la respuesta lleva a una pantalla, aparece el botón **Ir a esa pantalla**.
 
 ## Un ejemplo
 
-En la ficha de un paciente, apretás **A** y escribís *«¿cómo registro una vacuna?»*. La respuesta
+En la ficha de un paciente, aprieta **A** y escribe *«¿cómo registro una vacuna?»*. La respuesta
 trae los pasos del manual, dice de qué página salieron y te ofrece ir ahí.
 
-Si en vez de eso preguntás *«¿cómo aplico un descuento?»* y tu rol no descuenta, te explica cómo se
+Si en vez de eso pregunta *«¿cómo aplico un descuento?»* y tu rol no descuenta, te explica cómo se
 hace **y** agrega: *«Tu rol no puede hacer esto. Hace falta el permiso «Aplicar descuentos»:
 pedíselo a un administrador de la clínica»*.
 
 ## Qué pasa después
 
-- Cada respuesta dice **de qué parte del manual salió**. Si querés el detalle completo, está ahí.
+- Cada respuesta dice **de qué parte del manual salió**. Si quiere el detalle completo, está ahí.
 - **Si el manual no lo cubre, te lo dice** —*«Eso todavía no está en el manual»*— en vez de
   inventar un camino de clics. Y la pregunta **queda registrada**: lo que la ayuda no sabe contestar
   es la lista de lo que falta documentar, y el administrador la ve.
@@ -55,7 +55,7 @@ No puede: solo escribe con las páginas del manual que la búsqueda encontró, y
 completar con lo que sepa de otros sistemas. Cuando no encuentra nada, lo dice.
 
 **Me contestó sobre otra cosa.**
-Probá con las palabras que usa el sistema («cuenta por pagar», «arqueo», «atención») en vez de las
+Pruebe con las palabras que usa el sistema («cuenta por pagar», «arqueo», «atención») en vez de las
 de otro programa. Y si igual no acierta, la pregunta queda registrada: es la forma de que la próxima
 sí acierte.
 

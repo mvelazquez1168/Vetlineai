@@ -73,7 +73,7 @@ export function CasoDetalleAdmin() {
     <div className="grid h-screen grid-cols-[1fr_0.9fr] bg-background">
       <main className="flex min-h-0 min-w-0 flex-col">
         <div className="bg-warning/15 px-8 py-3 text-sm font-semibold text-warning">
-          Estás viendo este caso como administrador de clínica — esta acción queda registrada.
+          Está viendo este caso como administrador de clínica — esta acción queda registrada.
         </div>
 
         <header className="flex flex-wrap items-start justify-between gap-4 border-b border-black/5 bg-surface px-8 py-4">

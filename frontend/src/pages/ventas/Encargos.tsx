@@ -164,7 +164,7 @@ export function Encargos() {
     const anticipo = Number(nuevo.anticipo.replace(",", ".")) || 0;
     if (anticipo > 0 && !sesionAbierta) {
       toast.error(
-        "Un anticipo entra a una caja y no hay ninguna sesión abierta. Abrí la caja primero o registrá el encargo sin anticipo."
+        "Un anticipo entra a una caja y no hay ninguna sesión abierta. Abra la caja primero o registrá el encargo sin anticipo."
       );
       return;
     }
@@ -260,7 +260,7 @@ export function Encargos() {
         toast.exito(
           `Entregado. Quedó el cargo en la cuenta` +
             (r.anticipoDisponible
-              ? `. Al cobrarla, aplicá ${formatearMonto(r.anticipoDisponible)} con el medio «anticipo»: el saldo a favor se descuenta ahí, no acá.`
+              ? `. Al cobrarla, aplice ${formatearMonto(r.anticipoDisponible)} con el medio «anticipo»: el saldo a favor se descuenta ahí, no acá.`
               : ". El cliente no tenía anticipo pendiente.")
         );
       } else {
@@ -500,8 +500,8 @@ export function Encargos() {
         {paso?.estado === "pedido" && (
           <div className="space-y-3">
             <p className="text-sm text-text-muted">
-              Si decís proveedor y presentación, se crea la <strong>orden de compra</strong> del
-              inventario y queda ligada al encargo, así el pedido no se carga dos veces. Si pedís
+              Si dice proveedor y presentación, se crea la <strong>orden de compra</strong> del
+              inventario y queda ligada al encargo, así el pedido no se carga dos veces. Si pide
               por fuera del sistema, dejalo vacío y solo se cambia el estado.
             </p>
             <Select
@@ -520,7 +520,7 @@ export function Encargos() {
                   value={datosPaso.presentacionId}
                   onChange={(e) => setDatosPaso({ ...datosPaso, presentacionId: e.target.value })}
                   options={[
-                    { value: "", label: "Elegí la presentación" },
+                    { value: "", label: "Elija la presentación" },
                     ...presentaciones.map((p) => ({ value: p.id, label: p.nombre })),
                   ]}
                 />
@@ -551,7 +551,7 @@ export function Encargos() {
               value={datosPaso.cuentaId}
               onChange={(e) => setDatosPaso({ ...datosPaso, cuentaId: e.target.value })}
               options={[
-                { value: "", label: "Elegí la cuenta" },
+                { value: "", label: "Elija la cuenta" },
                 ...cuentas.map((c) => ({
                   value: c.id,
                   label: `#${c.numero} ${c.cliente_nombre ?? "sin cliente"}`,

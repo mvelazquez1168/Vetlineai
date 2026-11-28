@@ -216,7 +216,7 @@ export function useFormularioPaciente(inicial?: Partial<ValoresPaciente>): Formu
       if (!v.nombre.trim()) return "Falta el nombre del paciente.";
       if (!v.especie) return "Falta la especie.";
       if (v.pedigriRegistro.trim() && !v.pedigri) {
-        return "Marcá «tiene pedigrí» o quitá el número de registro.";
+        return "Marque «tiene pedigrí» o quite el número de registro.";
       }
       return null;
     },
@@ -310,7 +310,7 @@ export function FormularioPaciente({
           <p className="mb-1 text-sm font-semibold text-text-primary">Raza</p>
           <p className="rounded-lg bg-warning/10 p-3 text-xs text-text-secondary">
             Este paciente está registrado como <strong>{v.especie || "sin especie"}</strong>, que no
-            es ninguna de las especies con catálogo de razas. Elegí <em>Canino</em> o{" "}
+            es ninguna de las especies con catálogo de razas. Elija <em>Canino</em> o{" "}
             <em>Felino</em> arriba para poder elegir la raza.
           </p>
         </div>

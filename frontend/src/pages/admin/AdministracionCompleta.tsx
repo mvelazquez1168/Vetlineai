@@ -805,7 +805,7 @@ function PanelComisiones() {
     <div className="space-y-6">
       {!puedeVerTodas && (
         <p className="rounded-lg border border-black/5 bg-background/60 p-3 text-sm text-text-muted">
-          Estás viendo tus propias comisiones.
+          Está viendo tus propias comisiones.
         </p>
       )}
 
@@ -1174,8 +1174,8 @@ function PanelCumplimiento() {
     <div className="space-y-6">
       <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
         La lista de permisos viene <strong>sugerida</strong>, no confirmada: no se presenta como
-        obligación legal lo que nadie verificó contra la fuente oficial. Confirmá cuáles le aplican a
-        tu clínica y desactivá los demás.
+        obligación legal lo que nadie verificó contra la fuente oficial. Confirme cuáles le aplican a
+        tu clínica y desactive los demás.
       </p>
 
       <Table<PermisoCumplimiento>

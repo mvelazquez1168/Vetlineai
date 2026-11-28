@@ -53,7 +53,7 @@ function InvitacionInstalar() {
     <div className="fixed inset-x-0 bottom-0 z-50 flex justify-center px-4 pb-4">
       <div className="flex w-full max-w-md items-center gap-3 rounded-xl border border-primary/10 bg-surface p-4 shadow-lg">
         <div className="flex-1 text-sm text-text-primary">
-          <p className="font-semibold">Instalá Vetline Ai</p>
+          <p className="font-semibold">Instale Vetline Ai</p>
           <p className="text-text-muted">Accedé más rápido desde el ícono en tu pantalla de inicio.</p>
         </div>
         <Button variant="ghost" onClick={descartar} className="shrink-0">

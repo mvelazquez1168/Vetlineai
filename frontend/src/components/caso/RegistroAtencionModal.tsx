@@ -267,7 +267,7 @@ function ConfirmarFallecimientoModal({
 
   const confirmar = async () => {
     if (!fechaFallecimiento) {
-      setError("Indicá la fecha de fallecimiento.");
+      setError("Indice la fecha de fallecimiento.");
       return;
     }
     setError(null);
@@ -460,15 +460,15 @@ function CuidadosPreventivosAtencion({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fechaAplicacion || !fechaProximaRecomendada) {
-      setErrorFormulario("Completá ambas fechas.");
+      setErrorFormulario("Complete ambas fechas.");
       return;
     }
     if (tipo === "vacunacion" && !vacuna.trim()) {
-      setErrorFormulario("Indicá qué vacuna se aplicó.");
+      setErrorFormulario("Indice qué vacuna se aplicó.");
       return;
     }
     if (tipo === "desparasitacion" && !subtipoDesparasitacion) {
-      setErrorFormulario("Indicá si la desparasitación es interna o externa.");
+      setErrorFormulario("Indice si la desparasitación es interna o externa.");
       return;
     }
     setErrorFormulario(null);

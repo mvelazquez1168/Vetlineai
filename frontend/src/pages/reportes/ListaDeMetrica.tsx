@@ -148,7 +148,7 @@ export function ListaDeMetrica() {
       {!cargando && !error && datos && datos.filas.length === 0 && (
         <EmptyState
           titulo="No hay nada en este período"
-          texto="Probá con un período más amplio."
+          texto="Pruebe con un período más amplio."
           icono="reportes"
         />
       )}

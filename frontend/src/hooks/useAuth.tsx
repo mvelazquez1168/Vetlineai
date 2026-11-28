@@ -204,7 +204,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const mapeo = claims ? mapearRol(roles) : null;
     if (!claims || !mapeo) {
       throw new ApiError(
-        "Tu usuario no tiene un rol reconocido en Vetline Ai. Contactá a soporte.",
+        "Tu usuario no tiene un rol reconocido en Vetline Ai. Contacte a soporte.",
         403
       );
     }

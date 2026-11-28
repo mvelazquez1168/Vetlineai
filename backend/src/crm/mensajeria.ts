@@ -300,9 +300,9 @@ export async function recibirRespuesta(
       finalidad: "salud",
       tipo: "confirmacion_baja",
       texto:
-        "Listo: no vas a recibir más promociones nuestras por este canal. " +
-        "Los avisos de la salud de tu mascota —citas, vacunas, resultados— siguen llegando. " +
-        "Si querés volver a recibir promociones, decíselo a la clínica.",
+        "Listo: no va a recibir más promociones nuestras por este canal. " +
+        "Los avisos de la salud de su mascota —citas, vacunas, resultados— siguen llegando. " +
+        "Si quiere volver a recibir promociones, decíselo a la clínica.",
     });
   }
 

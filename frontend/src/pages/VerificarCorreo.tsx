@@ -43,7 +43,7 @@ export function VerificarCorreo() {
             </div>
             <h1 className="mt-6 text-2xl font-bold text-primary">¡Correo verificado!</h1>
             <p className="mt-3 text-text-muted">
-              Ya podés seguir usando Vetline Ai con normalidad. Si tu crédito de prueba estaba retenido, ya
+              Ya puede seguir usando Vetline Ai con normalidad. Si tu crédito de prueba estaba retenido, ya
               quedó habilitado.
             </p>
             <Button className="mt-8" fullWidth onClick={() => (window.location.href = "/login")}>
@@ -56,7 +56,7 @@ export function VerificarCorreo() {
           <>
             <h1 className="text-2xl font-bold text-primary">Este enlace venció</h1>
             <p className="mt-3 text-text-muted">
-              Iniciá sesión y pedí que te reenvíen la verificación desde Clínica → Correo de acceso.
+              Inicie sesión y pedí que te reenvíen la verificación desde Clínica → Correo de acceso.
             </p>
             <Link to="/login" className="mt-8 block text-sm font-semibold text-accent hover:underline">
               Ir a iniciar sesión
@@ -70,7 +70,7 @@ export function VerificarCorreo() {
           <>
             <h1 className="text-2xl font-bold text-primary">No pudimos confirmar tu correo</h1>
             <p className="mt-3 text-text-muted">
-              Este enlace no es válido. Si ya tenés cuenta, iniciá sesión y pedí que te reenvíen la
+              Este enlace no es válido. Si ya tiene cuenta, inicie sesión y pedí que te reenvíen la
               verificación.
             </p>
             <Link to="/login" className="mt-8 block text-sm font-semibold text-accent hover:underline">

@@ -32,7 +32,7 @@ segunda lista de saldos que un día diga otra cosa.
 
 1. *Finanzas › Cuentas por cobrar*.
 2. En el deudor, **Recordar el saldo**.
-3. Si querés, agregá una línea propia («Pasá cuando puedas y lo arreglamos»).
+3. Si quiere, agregue una línea propia («Pase cuando puedas y lo arreglamos»).
 4. **Enviar.**
 
 ## Qué pasa después
@@ -96,7 +96,7 @@ justificación»*.
 ## Preguntas frecuentes y errores comunes
 
 **«Un depósito necesita la cuenta a la que entró».**
-Cargá las cuentas de la clínica en *Finanzas*. Un depósito sin cuenta no se puede conciliar contra
+Cargue las cuentas de la clínica en *Finanzas*. Un depósito sin cuenta no se puede conciliar contra
 nada.
 
 **La carga automática del estado de cuenta del banco.**

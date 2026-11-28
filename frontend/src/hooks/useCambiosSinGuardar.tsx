@@ -19,7 +19,7 @@ import { BlockerFunction, useBlocker } from "react-router-dom";
 //
 // LO QUE EL NAVEGADOR NO DEJA HACER, y hay que saberlo: al recargar o
 // cerrar la pestaña, el diálogo lo dibuja el navegador con su propio
-// texto («¿Seguro que querés salir?») y NO se puede ofrecer «Guardar».
+// texto («¿Seguro que quiere salir?») y NO se puede ofrecer «Guardar».
 // Es una decisión de los navegadores, no una limitación nuestra. En las
 // otras tres vías el diálogo es el nuestro y sí ofrece guardar.
 //
@@ -108,7 +108,7 @@ export function useCambiosSinGuardar({
       <div className="w-full max-w-md rounded-2xl bg-surface p-6 shadow-xl">
         <h3 className="text-lg font-bold text-primary">Hay cambios sin guardar</h3>
         <p className="mt-2 text-sm text-text-muted">
-          {queSePierde ?? "Lo que escribiste en esta pantalla se va a perder si salís ahora."}
+          {queSePierde ?? "Lo que escribió en esta pantalla se va a perder si sale ahora."}
         </p>
         <div className="mt-5 flex flex-wrap justify-end gap-3">
           <button

@@ -27,7 +27,7 @@ Verlos los puede ver todo el personal que ve el expediente.
    tablet también hay **Tomar una foto**, que abre la cámara.
 3. Se pueden elegir **varios archivos a la vez**. Los datos se piden una sola vez para todo el lote:
    cinco fotos de la misma radiografía son del mismo tipo y la misma fecha.
-4. Elegí el **tipo**, la **fecha del documento** y, si querés, una **descripción**.
+4. Elija el **tipo**, la **fecha del documento** y, si quiere, una **descripción**.
 5. **Subir.**
 
 **Desde una atención en curso** hay un botón **Adjuntar**: lo que subas queda ligado a la consulta
@@ -35,10 +35,10 @@ de ese día.
 
 ## Un ejemplo
 
-Le sacás dos radiografías a Nala. Entrás a *Imágenes y documentos*, arrastrás las dos, elegís el tipo
-*Radiografía*, la fecha de hoy y escribís «tórax, proyección lateral y ventrodorsal». Subir.
+Le saca dos radiografías a Nala. Entra a *Imágenes y documentos*, arrastra las dos, elige el tipo
+*Radiografía*, la fecha de hoy y escribe «tórax, proyección lateral y ventrodorsal». Subir.
 
-Las dos aparecen en la galería y en la historia del paciente. Al mes siguiente, filtrás por tipo
+Las dos aparecen en la galería y en la historia del paciente. Al mes siguiente, filtra por tipo
 *Radiografía* y están las dos con su fecha.
 
 ## Qué pasa después
@@ -63,7 +63,7 @@ Cada archivo sube por su cuenta: los que entraron ya están y el sistema dice cu
 El límite es de 25 MB por archivo.
 
 **El cliente trajo el historial de otra clínica en papel. ¿Cómo lo cargo?**
-Escaneá o fotografiá las hojas, arrastralas acá, y elegí el tipo **Historial previo** con la fecha
+Escanee o fotografíe las hojas, arrastralas acá, y elija el tipo **Historial previo** con la fecha
 aproximada del documento. Lo puede cargar la recepción: no hace falta un médico para eso.
 
 **No veo el tipo que necesito.**

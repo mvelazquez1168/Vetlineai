@@ -112,7 +112,7 @@ export function ConfigurarAutorecarga() {
           <div>
             <CardTitle>Autorecarga automática</CardTitle>
             <p className="mt-1 text-sm text-text-muted">
-              Usa el medio de pago registrado. Un fallo no se reintenta automáticamente — se te avisa y vos decidís.
+              Usa el medio de pago registrado. Un fallo no se reintenta automáticamente — se le avisa y usted decide.
             </p>
           </div>
           <label className="relative inline-flex cursor-pointer items-center">

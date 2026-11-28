@@ -217,7 +217,7 @@ export function Clinica() {
             <div className="rounded-2xl border border-black/5 bg-surface p-6">
               <h2 className="text-lg font-bold text-primary">Correo de acceso</h2>
               <p className="mt-1 text-sm text-text-muted">
-                Con esta dirección iniciás sesión y recibís los avisos importantes de tu clínica.
+                Con esta dirección inicia sesión y recibe los avisos importantes de tu clínica.
               </p>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-background p-4">
                 <div>
@@ -267,7 +267,7 @@ export function Clinica() {
           <div className="rounded-2xl border border-black/5 bg-surface p-6">
             <h2 className="text-lg font-bold text-primary">Notificaciones</h2>
             <p className="mt-1 text-sm text-text-muted">
-              Activá o desactivá los avisos automáticos de tu clínica y ajustá sus parámetros.
+              Active o desactive los avisos automáticos de tu clínica y ajuste sus parámetros.
             </p>
             <Link
               to="/admin/notificaciones"
@@ -283,7 +283,7 @@ export function Clinica() {
               El próximo caso que se cree va a llevar el N.º{" "}
               <span className="font-semibold text-text-primary">{tenant.expediente_proximo_numero}</span>.
               Para saltar la numeración hacia adelante (por ejemplo, para continuar la serie de un
-              sistema anterior), indicá desde qué número seguir. No se puede retroceder sobre casos
+              sistema anterior), indice desde qué número seguir. No se puede retroceder sobre casos
               ya emitidos. El número de expediente del paciente es otra serie, propia de cada
               paciente y asignada automáticamente.
             </p>

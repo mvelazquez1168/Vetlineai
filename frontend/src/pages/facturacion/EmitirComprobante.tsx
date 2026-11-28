@@ -600,7 +600,7 @@ export function EmitirComprobante() {
           <CardTitle className="mt-6">Dirección del receptor</CardTitle>
           <CardDescription>
             Provincia, cantón y distrito según la codificación oficial de Hacienda. Es opcional; si
-            la ponés, va en el XML y en el PDF.
+            la pone, va en el XML y en el PDF.
           </CardDescription>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <SelectorUbicacion
@@ -650,7 +650,7 @@ export function EmitirComprobante() {
             </dl>
           ) : (
             <p className="mt-4 text-sm text-text-muted">
-              {motivoSinPrevia ?? "Completá las líneas para ver el total."}
+              {motivoSinPrevia ?? "Complete las líneas para ver el total."}
             </p>
           )}
 

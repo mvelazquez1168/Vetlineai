@@ -12,7 +12,7 @@ import { useAuth } from "../hooks/useAuth";
 
 const MENSAJES_NO_FORMULARIO: Record<string, string> = {
   no_encontrada: "Este enlace de invitación no es válido.",
-  cancelada: "Esta invitación fue cancelada por la clínica que te invitó.",
+  cancelada: "Esta invitación fue cancelada por la clínica que le invitó.",
   vencida: "Esta invitación venció. Pedile a la clínica que te envíe una nueva.",
 };
 
@@ -108,7 +108,7 @@ export function InvitacionMedico() {
     contenido = (
       <div className="text-center">
         <h2 className="text-2xl font-bold text-primary">Este enlace ya fue utilizado</h2>
-        <p className="mt-3 text-text-muted">Si ya completaste tu alta, iniciá sesión con tu cuenta.</p>
+        <p className="mt-3 text-text-muted">Si ya completaste su alta, inicie sesión con tu cuenta.</p>
         <Link to="/login" className="mt-6 inline-block text-sm font-semibold text-accent">
           Ir a iniciar sesión
         </Link>
@@ -122,7 +122,7 @@ export function InvitacionMedico() {
         </div>
         <h2 className="mt-6 text-2xl font-bold text-primary">Tu cuenta se creó</h2>
         <p className="mt-3 text-text-muted">
-          No pudimos iniciar sesión automáticamente. Iniciá sesión manualmente con el correo y la
+          No pudimos iniciar sesión automáticamente. Inicie sesión manualmente con el correo y la
           contraseña que definiste.
         </p>
         <Link to="/login" className="mt-6 inline-block text-sm font-semibold text-accent">
@@ -133,9 +133,9 @@ export function InvitacionMedico() {
   } else {
     contenido = (
       <>
-        <h2 className="text-3xl font-bold text-primary">Completá tu alta</h2>
+        <h2 className="text-3xl font-bold text-primary">Complete su alta</h2>
         <p className="mt-2 text-sm text-text-muted">
-          {invitacion.nombreClinica ?? "Tu clínica"} te invitó a sumarte
+          {invitacion.nombreClinica ?? "Tu clínica"} le invitó a sumarte
           {invitacion.rolesNombres && invitacion.rolesNombres.length > 0
             ? ` en ${invitacion.rolesNombres.join(" y ")}`
             : " como médico veterinario"}
@@ -200,9 +200,9 @@ export function InvitacionMedico() {
         </div>
 
         <div>
-          <h1 className="font-display text-5xl leading-tight">Sumate como médico veterinario</h1>
+          <h1 className="font-display text-5xl leading-tight">Súmese como médico veterinario</h1>
           <p className="mt-6 max-w-md text-white/70">
-            Completá tu registro para empezar a atender casos con el respaldo de inteligencia
+            Complete su registro para empezar a atender casos con el respaldo de inteligencia
             artificial clínica.
           </p>
         </div>

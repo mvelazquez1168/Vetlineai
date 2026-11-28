@@ -19,7 +19,7 @@ import { ModalCorregirCorreo } from "./ModalCorregirCorreo";
 // recuperación disponible reescribía el token silenciosamente apenas
 // alguien la usaba para reintentar, no para corregir un error real. Ahora
 // hay dos botones separados para las dos situaciones distintas: "no me
-// llegó" reenvía sin tocar la dirección; "lo escribí mal" sigue abriendo
+// llegó" reenvía sin tocar la dirección; "lo escriba mal" sigue abriendo
 // el modal de siempre.
 export function BarraVerificacionCorreo() {
   const { zonaHoraria } = useAuth();
@@ -81,7 +81,7 @@ export function BarraVerificacionCorreo() {
               </>
             ) : (
               <>
-                <span className="font-semibold">Verificá tu correo.</span> Te mandamos un enlace a{" "}
+                <span className="font-semibold">Verifice tu correo.</span> Te mandamos un enlace a{" "}
                 <strong>{estado.email}</strong> — hasta que lo confirmes, el crédito de prueba queda retenido.
               </>
             )}

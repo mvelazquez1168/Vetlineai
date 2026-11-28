@@ -69,8 +69,8 @@ todavía no pasó nada. **Al cerrar la atención**:
 ## Preguntas frecuentes y errores comunes
 
 **No encuentro la vacuna en la lista.**
-Desde el 27 de noviembre de 2026 no hay lista: hay un **buscador**. Escribí dos letras del nombre,
-el código, o pasá el **código de barras** de la caja con el lector. Aparecen también los productos
+Desde el 27 de noviembre de 2026 no hay lista: hay un **buscador**. Escriba dos letras del nombre,
+el código, o pase el **código de barras** de la caja con el lector. Aparecen también los productos
 que todavía no tienen tipo clínico, con la etiqueta «sin clasificar», y se pueden usar igual.
 
 **«No hay vacunas en el catálogo», y sí las hay.**

@@ -345,7 +345,7 @@ export function MovimientosInventario() {
               label="Producto"
               value={productoId}
               onChange={(e) => setProductoId(e.target.value)}
-              options={[{ value: "", label: "Elegí un producto" }, ...opcionesProducto]}
+              options={[{ value: "", label: "Elija un producto" }, ...opcionesProducto]}
             />
             <Select
               name="mov-bodega"
@@ -407,7 +407,7 @@ export function MovimientosInventario() {
               label="Producto"
               value={tProducto}
               onChange={(e) => setTProducto(e.target.value)}
-              options={[{ value: "", label: "Elegí un producto" }, ...opcionesProducto]}
+              options={[{ value: "", label: "Elija un producto" }, ...opcionesProducto]}
             />
             <Select
               name="tras-origen"
@@ -421,7 +421,7 @@ export function MovimientosInventario() {
               label="Hacia"
               value={tDestino}
               onChange={(e) => setTDestino(e.target.value)}
-              options={[{ value: "", label: "Elegí la bodega destino" }, ...opcionesBodega]}
+              options={[{ value: "", label: "Elija la bodega destino" }, ...opcionesBodega]}
             />
             <Input
               name="tras-cantidad"
@@ -475,7 +475,7 @@ export function MovimientosInventario() {
               label="Producto"
               value={aProducto}
               onChange={(e) => setAProducto(e.target.value)}
-              options={[{ value: "", label: "Elegí un producto" }, ...opcionesProducto]}
+              options={[{ value: "", label: "Elija un producto" }, ...opcionesProducto]}
             />
             <Select
               name="aj-bodega"

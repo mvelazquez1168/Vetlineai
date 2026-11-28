@@ -205,7 +205,7 @@ export function TiqueteTermico() {
                 dibujar un QR distinto del que ya existe sería tener dos
                 formas del mismo dato. */}
             <p className="mt-1 text-center text-[9px]">
-              Consultá el comprobante con esta clave en el portal de Hacienda.
+              Consulte el comprobante con esta clave en el portal de Hacienda.
             </p>
           </>
         )}

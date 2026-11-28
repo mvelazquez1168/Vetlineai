@@ -107,7 +107,7 @@ export function DarDeBajaPacienteModal({
             label="Motivo"
             name="motivoBaja"
             options={[
-              { value: "", label: "Elegí un motivo" },
+              { value: "", label: "Elija un motivo" },
               ...opcionesMotivo.map((o) => ({ value: o.codigo, label: o.etiqueta })),
               { value: "__otro", label: "Otro (lo escribo)" },
             ]}

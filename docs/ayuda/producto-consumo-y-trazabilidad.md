@@ -24,11 +24,11 @@ Quien pueda ver el inventario (**Ver inventario**).
 
 1. **Inventario › Catálogo de productos.**
 2. En el menú de acciones del producto (los tres puntos), **Consumo y trazabilidad**.
-3. Elegí el período arriba.
+3. Elija el período arriba.
 4. **En qué se fue** muestra el desglose por origen.
 5. **A qué pacientes se les aplicó** lista los movimientos ligados a un paciente, con su atención y
    su lote.
-6. **Trazabilidad por lote**: tocá el lote y se abre la lista de pacientes de ESE lote, con el
+6. **Trazabilidad por lote**: toque el lote y se abre la lista de pacientes de ESE lote, con el
    contacto del cliente.
 
 ## Un ejemplo
@@ -39,7 +39,7 @@ Salieron 48 frascos de un antiparasitario en el trimestre. El desglose dice:
 - **Venta de mostrador:** 14 (sin paciente)
 - **Merma por vencimiento:** 3 (sin paciente)
 
-El fabricante retira el lote L-2291. Tocás *Lote L-2291* y aparecen los 9 pacientes a los que se les
+El fabricante retira el lote L-2291. Toca *Lote L-2291* y aparecen los 9 pacientes a los que se les
 aplicó, con el teléfono de cada dueño. Dos de ellos dicen «No consintió comunicaciones de servicio:
 hay que llamarlo»: a esos se los llama, no se les escribe.
 

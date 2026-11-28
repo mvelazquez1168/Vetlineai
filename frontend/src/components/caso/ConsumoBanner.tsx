@@ -27,7 +27,7 @@ function BarraDePrueba({ prueba }: { prueba: NonNullable<ConsumoWorkspace["prueb
     <div className={["rounded-2xl border p-4", TONO_CLASES[tono]].join(" ")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold">Estás en período de prueba</p>
+          <p className="text-sm font-semibold">Está en período de prueba</p>
           <p className="text-sm text-text-muted">
             Crédito restante: <span className="font-semibold text-text-primary">USD {prueba.creditoRestanteUsd.toFixed(2)}</span>
             {" · "}
@@ -37,7 +37,7 @@ function BarraDePrueba({ prueba }: { prueba: NonNullable<ConsumoWorkspace["prueb
       </div>
       {prueba.umbralAlcanzado && (
         <p className="mt-2 text-sm font-medium text-warning">
-          Ya usaste la mayor parte del crédito de tu prueba — contratá un plan para seguir sin interrupciones.
+          Ya usaste la mayor parte del crédito de tu prueba — contrate un plan para seguir sin interrupciones.
         </p>
       )}
     </div>

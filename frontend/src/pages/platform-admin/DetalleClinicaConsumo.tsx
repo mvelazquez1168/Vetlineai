@@ -373,7 +373,7 @@ export function DetalleClinicaConsumo() {
           los expedientes y accesos básicos de lectura.
         </p>
         <div className="mt-4 rounded-lg bg-warning/10 p-3 text-sm text-warning">
-          Una suspensión manual no se levanta automáticamente con un cobro exitoso. Deberás reactivarla
+          Una suspensión manual no se levanta automáticamente con un cobro exitoso. Deberá reactivarla
           explícitamente desde este panel de control.
         </div>
         <div className="mt-4 flex flex-col gap-1.5">

@@ -465,7 +465,7 @@ export function PaletaComandos() {
         >
             <h2 className="text-xl font-bold text-primary">Atajos de teclado</h2>
             <p className="mt-1 text-sm text-text-muted">
-              Los atajos no funcionan mientras escribís en un campo, y ninguno pisa un atajo del
+              Los atajos no funcionan mientras escribe en un campo, y ninguno pisa un atajo del
               navegador.
             </p>
 

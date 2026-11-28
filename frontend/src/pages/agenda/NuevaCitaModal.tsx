@@ -379,7 +379,7 @@ export function NuevaCitaModal({
             ) : (
               <p className="rounded-lg border border-black/5 bg-background/60 p-3 text-sm text-text-muted">
                 Para citar fuera del horario hace falta el permiso «Citar fuera de horario o en un
-                bloqueo». Pedíselo a un administrador, o elegí una hora dentro del horario.
+                bloqueo». Pedíselo a un administrador, o elija una hora dentro del horario.
               </p>
             )}
 

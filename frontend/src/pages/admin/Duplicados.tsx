@@ -348,8 +348,8 @@ export function Duplicados({
                       puede parar en el medio. */}
                   {g.grupo.length > 2 && (
                     <p className="mt-2 text-xs text-text-muted">
-                      Son {g.grupo.length} expedientes. Se unifican de dos en dos: unificá dos y
-                      volvé a esta pantalla.
+                      Son {g.grupo.length} expedientes. Se unifican de dos en dos: unifice dos y
+                      vuelva a esta pantalla.
                     </p>
                   )}
 

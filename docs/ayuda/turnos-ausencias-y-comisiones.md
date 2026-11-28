@@ -35,7 +35,7 @@ atiende uno.
 ## Paso a paso
 
 1. *Administración › Catálogos y cumplimiento › Personal y turnos*.
-2. Elegí la semana.
+2. Elija la semana.
 3. **Agregar turno**: persona, día, de qué hora a qué hora, y si es turno o **guardia**.
 4. **Copiar a la semana siguiente** repite toda la semana. Copiar dos veces no duplica nada.
 
@@ -124,7 +124,7 @@ liquidación del…».
 ## Preguntas frecuentes y errores comunes
 
 **Calculé el período y salió en cero.**
-Revisá que haya una regla vigente y que los cargos tengan **quién los realizó**: la comisión se
+Revise que haya una regla vigente y que los cargos tengan **quién los realizó**: la comisión se
 calcula sobre `realizado por` y `referido por`, que se eligen al cobrar.
 
 **Una cuenta pagada a medias.**
@@ -135,4 +135,4 @@ cuenta la mitad: decidir «cuál de los tres se pagó» sería inventado.
 Es la regla. Si hubo un error, se corrige con un ajuste en el período siguiente, que queda explicado.
 
 **Quiero pagar un monto fijo por cirugía en vez de un porcentaje.**
-La regla admite las dos cosas: elegí *Monto fijo*.
+La regla admite las dos cosas: elija *Monto fijo*.

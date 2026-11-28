@@ -151,7 +151,7 @@ export function FormularioPropietario({
    * La identificación se edita solo al crear. En la ficha de un cliente
    * que ya existe queda fija —`PATCH /propietarios/:id` la ignora a
    * propósito— y por eso no se muestran los dos campos: un campo que
-   * acepta lo que escribís y después no lo guarda es peor que no
+   * acepta lo que escribe y después no lo guarda es peor que no
    * tenerlo.
    */
   identificacionEditable?: boolean;
@@ -439,7 +439,7 @@ export function FormularioPropietario({
                   que la recepción elija «Otro» para poder guardar, y se
                   perdería el dato que sí se sabe. */}
               <p className="mt-1 text-xs text-text-muted">
-                Si no sabés quién, dejalo vacío: la fuente queda registrada igual.
+                Si no sabe quién, dejalo vacío: la fuente queda registrada igual.
               </p>
             </>
           )}

@@ -100,7 +100,7 @@ export function Finanzas() {
       />
       {!puedeRegistrar && (
         <p className="rounded-lg border border-black/5 bg-background/60 p-3 text-sm text-text-muted">
-          Estás viendo finanzas en modo lectura. Registrar pagos y gastos lo hace quien tenga el
+          Está viendo finanzas en modo lectura. Registrar pagos y gastos lo hace quien tenga el
           permiso «Registrar gastos y pagos a proveedores».
         </p>
       )}
@@ -897,7 +897,7 @@ function PanelPorCobrar({ puedeRegistrar }: { puedeRegistrar: boolean }) {
             label="Algo que quieras agregar (opcional)"
             value={mensaje}
             onChange={(e) => setMensaje(e.target.value)}
-            placeholder="Pasá cuando puedas y lo arreglamos."
+            placeholder="Pase cuando puedas y lo arreglamos."
           />
         </div>
       </Modal>

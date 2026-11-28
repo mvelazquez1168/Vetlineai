@@ -29,8 +29,8 @@ rayos X, calibración de equipos y contrato con el gestor de desechos.
 
 > **Están marcados como sugeridos a propósito.** Este sistema **no verificó** contra el Ministerio
 > de Salud, SENASA ni el Colegio cuáles le aplican a tu clínica, y presentar como obligación legal
-> algo sin confirmar sería peor que no listarlo. Confirmá con tu asesor cuáles corresponden, cargá
-> sus datos —al hacerlo dejan de ser una sugerencia— y desactivá los que no apliquen.
+> algo sin confirmar sería peor que no listarlo. Confirme con tu asesor cuáles corresponden, cargue
+> sus datos —al hacerlo dejan de ser una sugerencia— y desactive los que no apliquen.
 
 Cada uno guarda su **número**, su **vencimiento**, su **responsable** y con cuántos días avisar.
 
@@ -103,7 +103,7 @@ no se puede mostrar: el informe del prompt 11 lista qué quedaba sin registrar y
 cambios de precio, por ejemplo, **no se guardaban en ninguna parte** hasta esta entrega—.
 
 **El libro de controlados está vacío.**
-Revisá que los productos estén marcados **controlado** en su ficha. Sin esa marca, sus movimientos
+Revise que los productos estén marcados **controlado** en su ficha. Sin esa marca, sus movimientos
 no entran al libro.
 
 **¿Por qué el saldo del libro no coincide con el inventario?**

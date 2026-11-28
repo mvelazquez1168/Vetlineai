@@ -142,7 +142,7 @@ export interface IconoProps {
   /**
    * Texto para lectores de pantalla. Si se omite, el ícono se marca como
    * decorativo (`aria-hidden`), que es lo correcto cuando al lado ya hay
-   * una etiqueta visible — el caso normal. Poné esto solo cuando el
+   * una etiqueta visible — el caso normal. Ponga esto solo cuando el
    * ícono ES la única información (un botón sin texto).
    */
   etiqueta?: string;

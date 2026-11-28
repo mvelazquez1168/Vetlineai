@@ -47,7 +47,7 @@ export interface PanelFirmaProps {
 export function PanelFirma({
   onFirmar,
   alto = 180,
-  etiqueta = "Firmá acá",
+  etiqueta = "Firme acá",
   deshabilitado = false,
 }: PanelFirmaProps) {
   const lienzo = useRef<HTMLCanvasElement>(null);
@@ -156,7 +156,7 @@ export function PanelFirma({
     // no mandar al servidor algo que va a rechazar: el mensaje llega
     // antes y sin ir y volver.
     if (proporcionDeTinta() < MINIMO_TINTA) {
-      setAviso("El recuadro está vacío. Firmá con el dedo o con el mouse antes de aceptar.");
+      setAviso("El recuadro está vacío. Firme con el dedo o con el mouse antes de aceptar.");
       setHayTrazo(false);
       return;
     }

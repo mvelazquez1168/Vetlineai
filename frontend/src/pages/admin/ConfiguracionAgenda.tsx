@@ -209,7 +209,7 @@ export function ConfiguracionAgenda({
 
       {!puedeConfigurar && (
         <p className="rounded-lg border border-black/5 bg-background/60 p-3 text-sm text-text-muted">
-          Podés ver cómo está configurada la agenda. Cambiarla lo hace quien tenga el permiso de
+          Puede ver cómo está configurada la agenda. Cambiarla lo hace quien tenga el permiso de
           configurar la clínica.
         </p>
       )}

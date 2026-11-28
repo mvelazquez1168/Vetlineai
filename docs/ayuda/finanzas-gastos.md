@@ -67,7 +67,7 @@ Lo que entró al inventario es un **activo**: se convierte en costo cuando se ve
 como gasto duplicaría la salida de plata.
 
 **«Ese comprobante ya estaba registrado como gasto».**
-Un comprobante genera un solo gasto. Si la categoría quedó mal, editá el gasto en vez de volver a
+Un comprobante genera un solo gasto. Si la categoría quedó mal, edite el gasto en vez de volver a
 clasificarlo.
 
 **«El gasto necesita una descripción».**

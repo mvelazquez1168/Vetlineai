@@ -64,7 +64,7 @@ minutos: el cartel dice **Sin conexión**, y cada tecla queda guardada en su com
 
 ## Preguntas frecuentes y errores comunes
 
-**Cerré la pestaña sin querer. ¿Perdí lo que escribí?**
+**Cerré la pestaña sin querer. ¿Perdí lo que escriba?**
 No. Al cerrar, lo último se sube de apuro; y si no llegó a subir, al volver a abrir la atención
 aparece lo que había quedado en la computadora.
 

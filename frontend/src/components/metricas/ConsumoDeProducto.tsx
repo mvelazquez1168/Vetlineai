@@ -56,7 +56,7 @@ export function ConsumoDeProducto({ productoId }: { productoId: string }) {
     return (
       <EmptyState
         titulo="No se pudo cargar el consumo"
-        texto="Volvé a intentarlo en un momento."
+        texto="Vuelva a intentarlo en un momento."
         icono="aviso"
       />
     );

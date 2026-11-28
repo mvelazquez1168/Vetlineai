@@ -96,7 +96,7 @@ export function ModalNuevoPaciente({
       return;
     }
     if (!elegido && !creandoDueno) {
-      setError("Elegí el propietario o registrá uno nuevo.");
+      setError("Elija el propietario o registrá uno nuevo.");
       return;
     }
     if (creandoDueno) {
@@ -213,7 +213,7 @@ export function ModalNuevoPaciente({
                     label="Buscar por nombre, teléfono o identificación"
                     value={busqueda}
                     onChange={(e) => setBusqueda(e.target.value)}
-                    placeholder="Empezá a escribir…"
+                    placeholder="Empeze a escribir…"
                   />
                   {resultados.length > 0 && (
                     <ul className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-black/10">

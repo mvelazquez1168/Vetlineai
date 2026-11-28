@@ -451,7 +451,7 @@ export function Medicos({
                 Invitación enviada a {recienCreada.email}.
               </p>
               <p className="mt-1 text-sm text-text-muted">
-                Si el correo no llega —o estás en desarrollo, donde el envío es simulado—, pasale
+                Si el correo no llega —o está en desarrollo, donde el envío es simulado—, pásele
                 el enlace de alta por un canal privado.
               </p>
               {puedeAdministrarPersonas && (
@@ -478,7 +478,7 @@ export function Medicos({
               </p>
               <p className="mt-2 text-xs text-text-muted">
                 Sirve una sola vez y vence. Quien lo tenga crea la cuenta con los roles de esa
-                invitación, así que mandalo por un canal privado. Quedó registrado que vos lo
+                invitación, así que mándelo por un canal privado. Quedó registrado que usted lo
                 copiaste.
               </p>
             </div>
@@ -517,7 +517,7 @@ export function Medicos({
         description={
           sinCupoQueImporta
             ? enPrueba
-              ? "Alcanzaste el límite de médicos de la prueba. Contratá un plan para invitar a más."
+              ? "Alcanzaste el límite de médicos de la prueba. Contrate un plan para invitar a más."
               : "Alcanzaste el límite de médicos de tu plan."
             : invitaAUnMedico
               ? "Le enviamos un enlace de un solo uso para que complete su alta con nombre, colegiatura y contraseña."
@@ -550,7 +550,7 @@ export function Medicos({
       >
         {sinCupoQueImporta ? (
           <p className="text-sm text-text-muted">
-            Cambiá de plan para poder invitar más médicos a tu clínica.
+            Cambie de plan para poder invitar más médicos a tu clínica.
           </p>
         ) : (
           <div className="flex flex-col gap-4">
@@ -586,7 +586,7 @@ export function Medicos({
                 </div>
                 {rolesInvitacion.length === 0 && (
                   <p className="mt-1 text-xs text-error">
-                    Elegí al menos un rol: sin rol, entraría y no podría hacer nada.
+                    Elija al menos un rol: sin rol, entraría y no podría hacer nada.
                   </p>
                 )}
               </div>

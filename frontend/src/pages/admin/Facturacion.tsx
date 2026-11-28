@@ -246,7 +246,7 @@ export function Facturacion({
                 disabled={!paisCodigo || tipos.length === 0}
                 className="rounded-lg border border-black/10 bg-background px-4 py-2.5 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:opacity-50"
               >
-                <option value="">Seleccioná…</option>
+                <option value="">Seleccione…</option>
                 {tipos.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.etiqueta}

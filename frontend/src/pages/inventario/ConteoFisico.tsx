@@ -255,7 +255,7 @@ export function ConteoFisico() {
                 value={grupo.valor}
                 onChange={(e) => setGrupo({ ...grupo, valor: e.target.value })}
                 options={[
-                  { value: "", label: "Elegí la línea" },
+                  { value: "", label: "Elija la línea" },
                   ...(catalogos?.lineasNegocio ?? []).map((l) => ({
                     value: l.codigo,
                     label: l.nombre,

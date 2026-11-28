@@ -281,7 +281,7 @@ export function Compras() {
               setSugerida(null);
             }}
             options={[
-              { value: "", label: "Elegí un proveedor" },
+              { value: "", label: "Elija un proveedor" },
               ...proveedores.map((p) => ({ value: p.id, label: p.nombre })),
             ]}
           />
@@ -415,7 +415,7 @@ export function Compras() {
                     />
                   </div>
                   <p className="mt-1 text-xs text-text-muted">
-                    Si el proveedor bonificó unidades, poné acá el costo REAL por unidad base
+                    Si el proveedor bonificó unidades, ponga acá el costo REAL por unidad base
                     (lo pagado entre lo recibido): es lo que hace que el margen salga bien.
                   </p>
                 </div>

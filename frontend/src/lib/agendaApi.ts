@@ -128,7 +128,7 @@ export interface CrearCitaInput {
    * CITAR FUERA DEL HORARIO, con su motivo (prompt 04, §3).
    *
    * Solo se manda después de que el backend contestó 409: es la
-   * respuesta a «esa hora está fuera del horario, ¿la agendás igual?».
+   * respuesta a «esa hora está fuera del horario, ¿la agenda igual?».
    * Quien no tenga el permiso `agenda.fuera_de_horario` recibe 403 aunque
    * lo mande.
    */

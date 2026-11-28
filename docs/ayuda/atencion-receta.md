@@ -25,8 +25,8 @@ papel que se entrega en el mostrador.
 2. En **Lo realizado**, clic en **Receta** (atajo **Alt+R**).
 3. Para cada indicación:
    - Elija el origen: **Del inventario** (lo que la clínica vende) o **Texto libre** (lo que no).
-   - **Buscá el medicamento** escribiendo dos letras o más. Busca por **nombre**, por **código**,
-     por **principio activo** y por **código de barras** —si tenés lector, apuntá y disparar—. Cada
+   - **Busque el medicamento** escribiendo dos letras o más. Busca por **nombre**, por **código**,
+     por **principio activo** y por **código de barras** —si tiene lector, apunte y dispare—. Cada
      resultado muestra la presentación, **cuánto hay en existencia** y el precio.
    - Si el producto del inventario tiene cargada su **posología sugerida**, la dosis, la vía, la
      frecuencia y la duración **se llenan solas** al elegir la presentación. Es una sugerencia
@@ -92,7 +92,7 @@ oral**.
 
 **El buscador dice «sin clasificar» al lado de un producto.**
 Significa que en el catálogo de inventario nadie le puso el **tipo clínico**. Se puede recetar
-igual. Si tenés permiso para editar el catálogo, al lado sale **«Es medicamento»**: un clic y
+igual. Si tiene permiso para editar el catálogo, al lado sale **«Es medicamento»**: un clic y
 queda clasificado para siempre, y la próxima vez aparece primero.
 
 **Antes la lista de medicamentos solo traía uno o dos.**

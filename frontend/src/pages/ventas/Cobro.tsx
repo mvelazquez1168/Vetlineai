@@ -329,7 +329,7 @@ export function Cobro() {
         </div>
         {!sesionId && (
           <Badge variant="warning" dot>
-            Sin sesión de caja: abrí una para poder cobrar
+            Sin sesión de caja: abra una para poder cobrar
           </Badge>
         )}
       </div>
@@ -339,7 +339,7 @@ export function Cobro() {
         <Card className="lg:col-span-2">
           <CardTitle>Qué se lleva</CardTitle>
           <CardDescription>
-            Escribí el nombre o pasá el lector de código de barras: con el foco acá, el lector
+            Escriba el nombre o pase el lector de código de barras: con el foco acá, el lector
             escribe solo.
           </CardDescription>
 

@@ -55,7 +55,7 @@ Cuando el correo no llega —cayó en spam, se escribió mal la dirección, o la
 lado—, se le puede dar el enlace directamente.
 
 1. *Administración › Personas › Invitaciones* › en la fila de la invitación, **Copiar enlace**.
-2. El enlace queda en el portapapeles. Pegalo en un mensaje **privado** para esa persona.
+2. El enlace queda en el portapapeles. Péguelo en un mensaje **privado** para esa persona.
 
 Lo mismo se ofrece justo después de invitar: el aviso de «Invitación enviada» trae el botón
 **Copiar enlace de alta**.
@@ -110,7 +110,7 @@ sus roles: el sistema no adivina los que tenía hace seis meses.
 No se puede dejar la clínica sin administrador, ni desactivando a la última ni quitándole el rol.
 Dele el rol a alguien más primero.
 
-**«No podés desactivarte a vos mismo».**
+**«No puede desactivarse a sí mismo».**
 Alguien más tiene que hacerlo. Si no, el último administrador podría quedarse afuera de su propia
 clínica.
 
@@ -137,7 +137,7 @@ No. Es una credencial de un solo uso: el primero que la abra crea la cuenta con 
 persona, por un canal privado.
 
 **Copié el enlace y la persona dice que no funciona.**
-Fijate en la columna **Vence**. Un enlace vencido, ya usado o cancelado no sirve, y al pedirlo el
+Fíjese en la columna **Vence**. Un enlace vencido, ya usado o cancelado no sirve, y al pedirlo el
 sistema lo dice en lugar de darte un enlace muerto. Se resuelve con **Reenviar** o invitando de
 nuevo.
 

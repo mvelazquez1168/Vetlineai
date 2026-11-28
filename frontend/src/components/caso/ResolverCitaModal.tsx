@@ -134,7 +134,7 @@ export function ResolverCitaModal({
       z="z-[70]"
       className="w-full max-w-md rounded-2xl bg-surface p-6 shadow-2xl"
     >
-        <h3 className="text-base font-bold text-primary">¿Sobre qué cita registrás esta atención?</h3>
+        <h3 className="text-base font-bold text-primary">¿Sobre qué cita registra esta atención?</h3>
         <p className="mt-1 text-sm text-text-muted">
           La atención siempre se registra sobre una cita — si el paciente llegó sin turno, se la creamos acá mismo.
         </p>

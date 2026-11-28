@@ -87,7 +87,7 @@ La definición exacta de cada número —qué cuenta, qué deja afuera y a qué 
 
 | Página | De qué trata |
 |---|---|
-| [Si te vas con algo a medio escribir, el sistema avisa](cambios-sin-guardar.md) | El aviso al salir con cambios sin guardar, por dónde aparece y por qué el del navegador es distinto. |
+| [Si te va con algo a medio escribir, el sistema avisa](cambios-sin-guardar.md) | El aviso al salir con cambios sin guardar, por dónde aparece y por qué el del navegador es distinto. |
 
 ## La ayuda del sistema
 

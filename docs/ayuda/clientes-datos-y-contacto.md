@@ -94,7 +94,7 @@ No se puede editar: queda fija al crear, porque puede haber salido impresa en un
 está mal, cree el cliente de nuevo con la identificación correcta y
 [unifique las dos fichas](clientes-duplicados.md).
 
-**Elegí «referido por un cliente» y no encuentro al que lo trajo.**
+**Elija «referido por un cliente» y no encuentro al que lo trajo.**
 Déjelo vacío. La fuente queda registrada igual. Exigir el enlace haría que alguien elija «Otro»
 para poder guardar, y se perdería también lo que sí se sabía.
 

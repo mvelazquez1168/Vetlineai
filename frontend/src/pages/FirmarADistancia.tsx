@@ -110,7 +110,7 @@ export function FirmarADistancia() {
       <>
         <h1 className="text-xl font-bold text-primary">Listo, quedó firmado</h1>
         <p className="mt-2 text-sm text-text-secondary">
-          Te vamos a mandar una copia del documento firmado. Ya podés cerrar esta página: este
+          Te vamos a mandar una copia del documento firmado. Ya puede cerrar esta página: este
           enlace no sirve otra vez.
         </p>
       </>
@@ -137,7 +137,7 @@ export function FirmarADistancia() {
       {!estado.verificado ? (
         <div className="mt-5 space-y-3">
           <p className="text-sm text-text-secondary">
-            Para abrir el documento, escribí el código que te llegó en el mismo mensaje (termina en{" "}
+            Para abrir el documento, escriba el código que te llegó en el mismo mensaje (termina en{" "}
             <strong>{estado.pistaDestino}</strong>).
           </p>
           <Input
@@ -176,7 +176,7 @@ export function FirmarADistancia() {
             />
             <Select
               name="relacion"
-              label="Firmás como"
+              label="Firma como"
               value={relacion}
               onChange={(e) => setRelacion(e.target.value as typeof relacion)}
               options={[
@@ -208,7 +208,7 @@ export function FirmarADistancia() {
               </Button>
             </div>
           ) : (
-            <PanelFirma etiqueta="Firmá con el dedo" onFirmar={setFirmaPng} />
+            <PanelFirma etiqueta="Firme con el dedo" onFirmar={setFirmaPng} />
           )}
 
           {error && <p className="text-sm text-error">{error}</p>}

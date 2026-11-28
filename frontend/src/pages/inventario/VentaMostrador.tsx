@@ -148,7 +148,7 @@ export function VentaMostrador() {
             </Button>
           </div>
           <CardDescription>
-            Elegí la presentación: vender una caja descuenta sus unidades base, no una caja.
+            Elija la presentación: vender una caja descuenta sus unidades base, no una caja.
           </CardDescription>
 
           <div className="mt-3 space-y-3">
@@ -178,7 +178,7 @@ export function VentaMostrador() {
                         cargarDetalle(e.target.value);
                       }}
                       options={[
-                        { value: "", label: "Elegí un producto" },
+                        { value: "", label: "Elija un producto" },
                         ...productos.map((p) => ({
                           value: p.id,
                           label: `${p.nombre} — hay ${formatearCantidad(p.existencia)} ${p.unidad_base}`,
@@ -191,7 +191,7 @@ export function VentaMostrador() {
                     value={l.presentacionId}
                     onChange={(e) => actualizar(i, { presentacionId: e.target.value })}
                     options={[
-                      { value: "", label: presentaciones.length ? "Elegí" : "—" },
+                      { value: "", label: presentaciones.length ? "Elija" : "—" },
                       ...presentaciones.map((p) => ({
                         value: p.id,
                         label: `${p.nombre} (×${formatearCantidad(p.factor)})`,

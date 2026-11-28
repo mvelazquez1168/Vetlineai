@@ -514,8 +514,8 @@ export function ListasPrecio() {
 
           {previa === null ? (
             <p className="rounded-lg bg-background p-3 text-sm text-text-muted">
-              Nada se aplica sin verlo antes. Apretá «Ver la vista previa» y el botón de aplicar se
-              habilita. Si cambiás cualquier parámetro, la previa se descarta.
+              Nada se aplica sin verlo antes. Aprete «Ver la vista previa» y el botón de aplicar se
+              habilita. Si cambia cualquier parámetro, la previa se descarta.
             </p>
           ) : (
             <>

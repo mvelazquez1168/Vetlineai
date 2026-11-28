@@ -332,7 +332,7 @@ export function AtencionActual({
       toast.exito(
         r.atencion.creada
           ? "Atención abierta. La cita se creó sola."
-          : "Seguís en la atención que ya estaba abierta."
+          : "Sigue en la atención que ya estaba abierta."
       );
     } catch (err) {
       toast.error((err as Error).message);
@@ -576,10 +576,10 @@ export function AtencionActual({
     ),
     queSePierde:
       autoguardado.estado.tipo === "sin_conexion"
-        ? "Lo último que escribiste todavía no se subió: no hay conexión. Si salís ahora se pierde."
+        ? "Lo último que escribiste todavía no se subió: no hay conexión. Si sale ahora se pierde."
         : autoguardado.estado.tipo === "conflicto"
-          ? "Hay un conflicto con otra sesión sin resolver. Si salís ahora, lo tuyo se pierde."
-          : "Lo último que escribiste todavía se está guardando. Esperá un segundo.",
+          ? "Hay un conflicto con otra sesión sin resolver. Si sale ahora, lo tuyo se pierde."
+          : "Lo último que escribiste todavía se está guardando. Espere un segundo.",
   });
 
   // --- Quién tiene la atención abierta (anexo 07-03, A4) --------------

@@ -226,8 +226,8 @@ export async function enviarConsentimientoAlCliente(
     pacienteId: datos.pacienteId,
     asunto: `${datos.titulo} — ${datos.pacienteNombre}`,
     contenido:
-      `Adjuntamos el ${datos.titulo.toLowerCase()} que firmaste para ${datos.pacienteNombre}. ` +
-      "Guardalo: incluye el texto completo, tu firma y la huella del documento.",
+      `Adjuntamos el ${datos.titulo.toLowerCase()} que firmó para ${datos.pacienteNombre}. ` +
+      "Guárdelo: incluye el texto completo, su firma y la huella del documento.",
     datosCorreo: {
       nombrePaciente: datos.pacienteNombre,
       titulo: datos.titulo,

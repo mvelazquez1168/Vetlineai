@@ -168,7 +168,7 @@ export function SinClasificar({
           <div className="flex items-end">
             <p className="text-sm text-text-muted">
               {categorias.length === 0
-                ? "Ninguno de estos productos tiene categoría cargada, así que el filtro por categoría no ayuda acá: usá la búsqueda por nombre."
+                ? "Ninguno de estos productos tiene categoría cargada, así que el filtro por categoría no ayuda acá: use la búsqueda por nombre."
                 : `${categorias.length} categoría(s) entre los sin clasificar.`}
             </p>
           </div>
@@ -184,7 +184,7 @@ export function SinClasificar({
           texto={
             total === 0
               ? "Todo el catálogo tiene su tipo clínico. El médico encuentra cada producto en su acción."
-              : "Probá con menos letras o sacá el filtro de categoría."
+              : "Pruebe con menos letras o sace el filtro de categoría."
           }
         />
       ) : (

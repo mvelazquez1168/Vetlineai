@@ -120,7 +120,7 @@ export function ComprobantesRecibidos() {
         // Se cargó IGUAL, y eso es a propósito: la clínica recibió ese
         // documento de su proveedor y tiene que poder verlo para
         // reclamarle o rechazarlo formalmente.
-        toast.aviso("Comprobante cargado, pero NO valida contra el esquema. Mirá el detalle.");
+        toast.aviso("Comprobante cargado, pero NO valida contra el esquema. Mire el detalle.");
       }
       recargar();
     } catch (err) {
@@ -655,8 +655,8 @@ export function ComprobantesRecibidos() {
               {/* SIN PROVEEDOR NO HAY COMPRA. Se dice qué falta en vez de
                   dejar el botón muerto sin explicación. */}
               La cédula del emisor del XML no corresponde a ningún proveedor del catálogo
-              {proveedorDelXml.nombre ? ` («${proveedorDelXml.nombre}»)` : ""}. Creá el proveedor con
-              esa identificación y volvé a intentar.
+              {proveedorDelXml.nombre ? ` («${proveedorDelXml.nombre}»)` : ""}. Cree el proveedor con
+              esa identificación y vuelva a intentar.
             </p>
           )}
           {proveedorDelXml.id && (
@@ -685,8 +685,8 @@ export function ComprobantesRecibidos() {
                   </p>
                 ) : (
                   <p className="mt-2 text-sm text-text-muted">
-                    Sin vincular. Esta línea no va a entrar al inventario: vinculá el producto desde
-                    el catálogo del proveedor y volvé a cargar la factura.
+                    Sin vincular. Esta línea no va a entrar al inventario: vincule el producto desde
+                    el catálogo del proveedor y vuelva a cargar la factura.
                   </p>
                 )}
                 {l.productoId && (

@@ -38,9 +38,9 @@ poner la fecha a mano.
 
 1. *Finanzas › Cuentas por pagar*.
 2. En la cuenta, **Pagar**.
-3. Se abren **todas las cuentas de ese proveedor** con saldo: poné cuánto va a cada una. Un pago
+3. Se abren **todas las cuentas de ese proveedor** con saldo: ponga cuánto va a cada una. Un pago
    puede cubrir tres facturas, que es lo que pasa cuando se manda una transferencia.
-4. Elegí el **medio** y, si corresponde, la cuenta bancaria y la referencia.
+4. Elija el **medio** y, si corresponde, la cuenta bancaria y la referencia.
 5. **Registrar el pago.**
 
 **Anular un pago**
@@ -81,7 +81,7 @@ debe.»*
 Un pago que cruza dos proveedores no es un pago: son dos. Registralos por separado.
 
 **«Para pagar en efectivo hace falta una caja abierta».**
-El efectivo sale del cajón y el arqueo tiene que verlo salir. Abrí la caja, o pagá por otro medio.
+El efectivo sale del cajón y el arqueo tiene que verlo salir. Abra la caja, o page por otro medio.
 
 **Anulé un pago en efectivo y la caja ya estaba cerrada.**
 Queda la anulación del pago y el saldo vuelve, pero el efectivo no se reingresa solo: la caja de ese

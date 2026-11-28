@@ -177,7 +177,7 @@ export function Contingencia() {
               value={reg.cuentaId}
               onChange={(e) => setReg({ ...reg, cuentaId: e.target.value })}
               options={[
-                { value: "", label: "Elegí la cuenta" },
+                { value: "", label: "Elija la cuenta" },
                 ...cuentas.map((c) => ({
                   value: c.id,
                   label: `#${c.numero} ${c.cliente_nombre ?? "Cliente sin registrar"} (${plural(c.cargos, "cargo", "cargos")})`,

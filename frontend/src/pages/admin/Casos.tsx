@@ -299,7 +299,7 @@ export function Casos() {
               value={nuevoMedicoAgenteId}
               onChange={(e) => setNuevoMedicoAgenteId(e.target.value)}
               options={[
-                { value: "", label: "Seleccioná un médico…" },
+                { value: "", label: "Seleccione un médico…" },
                 ...medicosDisponibles.map((m) => ({ value: m.medico_agente_id, label: m.nombre })),
               ]}
             />

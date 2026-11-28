@@ -517,7 +517,7 @@ function PanelMedicos({
                 ]}
                 data={datos.agendaHoy}
                 rowKey={(f) => String(f.id)}
-                emptyMessage="No tenés citas hoy."
+                emptyMessage="No tiene citas hoy."
               />
             </Bloque>
 
@@ -598,7 +598,7 @@ function PanelMedicos({
                 ]}
                 data={datos.laboratorioSinVer}
                 rowKey={(f) => String(f.id)}
-                emptyMessage="No tenés resultados sin mirar."
+                emptyMessage="No tiene resultados sin mirar."
               />
             </Bloque>
           </div>

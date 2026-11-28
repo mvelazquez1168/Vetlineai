@@ -165,8 +165,8 @@ export async function pedirFirmaADistancia(
     // por otro canal que el cliente no tenga configurado dejaría la
     // firma a distancia sin usar.
     contenido:
-      `Para autorizar el procedimiento de ${datos.paciente} abrí este enlace y firmá con el dedo:\n\n${enlace}\n\n` +
-      `Tu código de verificación es ${codigo}. Vence en ${HORAS_DE_VIGENCIA} horas y el enlace sirve una sola vez.`,
+      `Para autorizar el procedimiento de ${datos.paciente} abra este enlace y firme con el dedo:\n\n${enlace}\n\n` +
+      `Su código de verificación es ${codigo}. Vence en ${HORAS_DE_VIGENCIA} horas y el enlace sirve una sola vez.`,
     datosCorreo: {
       nombrePaciente: datos.paciente,
       titulo: s.titulo,
@@ -227,7 +227,7 @@ export async function abrirFirmaRemota(
   const f = r.rows[0];
   if (f.usado_en) {
     throw new ConsentimientoInvalido(
-      "Este enlace ya se usó. Si necesitás firmar de nuevo, pedile otro a la clínica."
+      "Este enlace ya se usó. Si necesita firmar de nuevo, pedile otro a la clínica."
     );
   }
   if (new Date(f.vence_en) < new Date()) {
@@ -268,7 +268,7 @@ export async function verificarCodigo(
       `UPDATE exp_firmas_remotas SET codigo_intentos = codigo_intentos + 1 WHERE token_hash = $1`,
       [hash(token)]
     );
-    throw new ConsentimientoInvalido("El código no coincide. Revisá el mensaje que te llegó.");
+    throw new ConsentimientoInvalido("El código no coincide. Revise el mensaje que le llegó.");
   }
   return { ...abierta, texto: r.rows[0].texto, verificado: true };
 }

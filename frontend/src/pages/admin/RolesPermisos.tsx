@@ -117,7 +117,7 @@ export function RolesPermisos({
         Las casillas que no se pueden tocar son parte del producto: escribir y firmar el expediente
         es del rol médico, y eso es lo que hace que una firma signifique algo.{" "}
         {puedeConfigurar
-          ? "Las demás las podés cambiar y cada cambio queda registrado."
+          ? "Las demás las puede cambiar y cada cambio queda registrado."
           : "Cambiar las demás lo hace quien tenga el permiso de configurar la clínica."}
       </p>
 

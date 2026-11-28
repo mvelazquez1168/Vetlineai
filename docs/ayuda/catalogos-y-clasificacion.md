@@ -46,8 +46,8 @@ Ahora son cuatro listas:
 ## Paso a paso
 
 1. *Administración › Catálogos y cumplimiento › Catálogos*.
-2. Buscá el catálogo y **Abrir** (o **Ir a su módulo**, si vive en otro lado).
-3. Escribí el valor nuevo y **Agregar**.
+2. Busque el catálogo y **Abrir** (o **Ir a su módulo**, si vive en otro lado).
+3. Escriba el valor nuevo y **Agregar**.
 4. Para sacar uno de circulación: **Desactivar**.
 
 **Para cargar muchos de una vez**: **Exportar** baja un Excel con las columnas `nombre`, `codigo`,
@@ -77,7 +77,7 @@ Es correcto: las bodegas se editan en Inventario. Esta pantalla las enlaza para 
 recordar dónde estaban.
 
 **Subí un Excel y me rechazó tres filas.**
-Las otras **sí se cargaron**. Corregí esas tres y volvé a subirlas: la importación va fila por fila
+Las otras **sí se cargaron**. Corregí esas tres y vuelva a subirlas: la importación va fila por fila
 a propósito, para que un error en la 40 no te haga perder las 39 anteriores.
 
 **Un kit de productos.**

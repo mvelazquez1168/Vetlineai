@@ -133,7 +133,7 @@ export function ConfiguracionCaja() {
 
       {!esAdminClinica && (
         <p className="rounded-lg bg-warning/10 px-4 py-3 text-sm text-warning">
-          Podés mirar esta pantalla, pero guardar los cambios es de un administrador de la clínica.
+          Puede mirar esta pantalla, pero guardar los cambios es de un administrador de la clínica.
         </p>
       )}
 

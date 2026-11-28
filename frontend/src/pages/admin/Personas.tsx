@@ -123,7 +123,7 @@ export function Personas({
       // le quitan al desactivar, y adivinar cuáles tenía hace seis meses
       // es justo lo que no se debe adivinar con permisos.
       await clinicaApi.reactivar(persona.id, ["recepcion"]);
-      toast.exito(`${persona.nombre} puede entrar otra vez. Revisá sus roles.`);
+      toast.exito(`${persona.nombre} puede entrar otra vez. Revise sus roles.`);
       setRecargar((n) => n + 1);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo reactivar.");
@@ -149,7 +149,7 @@ export function Personas({
 
       {!puedeAdministrar && (
         <p className="rounded-lg border border-black/5 bg-background/60 p-3 text-sm text-text-muted">
-          Podés ver el equipo. Cambiar roles o desactivar a alguien lo hace quien tenga el permiso
+          Usted puede ver el equipo. Cambiar roles o desactivar a alguien lo hace quien tenga el permiso
           de administrar personas.
         </p>
       )}
@@ -170,7 +170,7 @@ export function Personas({
                   <div className="font-medium text-text">
                     {p.nombre}
                     {p.id === user?.userId && (
-                      <span className="ml-2 text-xs text-text-muted">(vos)</span>
+                      <span className="ml-2 text-xs text-text-muted">(usted)</span>
                     )}
                   </div>
                   <div className="text-xs text-text-muted">{p.email}</div>
@@ -229,7 +229,7 @@ export function Personas({
                           onClick={() => setPorDesactivar(p)}
                           disabled={p.id === user?.userId}
                           title={
-                            p.id === user?.userId ? "No podés desactivarte a vos mismo." : undefined
+                            p.id === user?.userId ? "No puede desactivarse a sí mismo." : undefined
                           }
                         >
                           Desactivar

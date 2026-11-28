@@ -29,24 +29,24 @@ comprobantes suma ₡1 250 000.
 
 1. **Reportes** en el menú de Administración.
 2. Pestaña **Clínica** o **Médicos**.
-3. Elegí el período arriba: hoy, 7 días, mes, trimestre, año o personalizado. Al lado está la
+3. Elija el período arriba: hoy, 7 días, mes, trimestre, año o personalizado. Al lado está la
    comparación contra el período anterior, que es de dónde sale el «+12 %» de cada tarjeta.
-4. **Tocá cualquier tarjeta o cualquier barra** para ver la lista que la compone.
+4. **Toque cualquier tarjeta o cualquier barra** para ver la lista que la compone.
 5. En la lista, el botón **Ver →** de cada fila lleva al registro: el comprobante, la atención, la
    cita o el cliente.
-6. **Descargar Excel** o **Descargar PDF**, arriba a la derecha, exporta lo que estás viendo con el
+6. **Descargar Excel** o **Descargar PDF**, arriba a la derecha, exporta lo que está viendo con el
    mismo período y los mismos filtros.
 
 ## Un ejemplo
 
-Es el 1.º de diciembre. Entrás a Reportes con el período en **Mes** y ves:
+Es el 1.º de diciembre. Entra a Reportes con el período en **Mes** y ves:
 
 - **Ingresos: ₡4 120 000**, con **+18 % vs. período anterior**;
 - **Cargos fugados: ₡310 000**, con «19 cargos sin cobrar».
 
-Tocás *Cargos fugados* y aparece la lista de los 19: cada uno con su cuenta, su cliente, su paciente
-y su monto. Suman ₡310 000. Son consultas que se cerraron y nunca se cobraron, así que las abrís una
-por una y las cobrás. Esa plata ya estaba hecha.
+Toca *Cargos fugados* y aparece la lista de los 19: cada uno con su cuenta, su cliente, su paciente
+y su monto. Suman ₡310 000. Son consultas que se cerraron y nunca se cobraron, así que las abre una
+por una y las cobra. Esa plata ya estaba hecha.
 
 ## Qué pasa después
 
@@ -84,10 +84,10 @@ como 100 % de margen sería inventar que no costó nada. El aviso de arriba del 
 Aparece cuando haya campañas con datos. Un bloque que dice «0» ocupa el lugar de algo que informa.
 
 **¿Cómo veo de dónde sale el número de ingresos?**
-Tocá la tarjeta. Se abre la lista de los comprobantes que lo componen, y la lista suma
+Toque la tarjeta. Se abre la lista de los comprobantes que lo componen, y la lista suma
 exactamente el número de la tarjeta. La definición —qué cuenta, qué deja afuera y a qué fecha se
 imputa— está en el diccionario de métricas, al que se llega desde la misma pantalla.
 
 **¿Qué quiere decir exactamente cada número?**
-Tocá el **ⓘ** de la tarjeta: muestra la definición en lenguaje simple, la fórmula, lo que **no**
+Toque el **ⓘ** de la tarjeta: muestra la definición en lenguaje simple, la fórmula, lo que **no**
 cuenta y a qué fecha se imputa. Están todas juntas en `docs/metricas/diccionario.md`.

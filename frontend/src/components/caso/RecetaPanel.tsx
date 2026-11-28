@@ -168,7 +168,7 @@ export function RecetaPanel({ origen, pacienteNombre, onClose }: RecetaPanelProp
       observaciones: i.observaciones || undefined,
     }));
 
-  // "primero hay que crear el borrador si todavía no existe; guardá el
+  // "primero hay que crear el borrador si todavía no existe; guarde el
   // borrador automáticamente al hacer clic en Validar si el usuario no
   // lo guardó antes" — create-or-update, compartido entre validar y
   // emitir sin validar (los dos necesitan el borrador persistido antes).
@@ -440,7 +440,7 @@ export function RecetaPanel({ origen, pacienteNombre, onClose }: RecetaPanelProp
                   💊
                 </span>
                 <p className="text-sm text-text-muted">
-                  Aún no se han agregado medicamentos. Usá el buscador de arriba para agregar el primero.
+                  Aún no se han agregado medicamentos. Use el buscador de arriba para agregar el primero.
                 </p>
               </div>
             )}

@@ -207,7 +207,7 @@ export function KardexGeneral() {
         {datos?.topeAlcanzado && (
           <p className="mt-3 rounded-lg bg-warning/10 p-3 text-sm text-text-primary">
             Se está mostrando el tope de {datos.tope} movimientos, así que{" "}
-            <strong>faltan los más viejos</strong>. Acotá el período o exportá: la exportación llega
+            <strong>faltan los más viejos</strong>. Acote el período o exporte: la exportación llega
             hasta 20 000 filas y avisa si también se corta.
           </p>
         )}
@@ -216,7 +216,7 @@ export function KardexGeneral() {
           <LoadingState forma="tabla" cantidad={8} />
         ) : movimientos.length === 0 ? (
           <p className="mt-4 text-sm text-text-muted">
-            Ningún movimiento con esos filtros. Si acabás de registrar uno, revise el período.
+            Ningún movimiento con esos filtros. Si acaba de registrar uno, revise el período.
           </p>
         ) : (
           <div className="mt-3 overflow-x-auto">

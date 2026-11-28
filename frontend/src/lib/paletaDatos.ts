@@ -72,7 +72,7 @@ export const PALETA_DATOS = [
  *
  * El orden de esta lista NO es cosmético: es el que usa el color fijo de
  * abajo, así que cambiarlo le cambia el color a todas las líneas en todas
- * las pantallas. Agregá al final.
+ * las pantallas. Agregue al final.
  */
 export const LINEAS_NEGOCIO = [
   "consulta",

@@ -252,7 +252,7 @@ export function ComprobantesLista() {
           texto={
             sinFiltros
               ? "Cuando se emita el primero va a aparecer acá, con su estado en Hacienda."
-              : "Probá con otros filtros o con un rango de fechas más amplio."
+              : "Pruebe con otros filtros o con un rango de fechas más amplio."
           }
           accion={
             sinFiltros ? (

@@ -354,7 +354,7 @@ export function Servicios() {
                     cargarDetalle(e.target.value);
                   }}
                   options={[
-                    { value: "", label: "Elegí un producto" },
+                    { value: "", label: "Elija un producto" },
                     ...productos.map((p) => ({ value: p.id, label: p.nombre })),
                   ]}
                 />
@@ -364,7 +364,7 @@ export function Servicios() {
                 value={insumoPresentacion}
                 onChange={(e) => setInsumoPresentacion(e.target.value)}
                 options={[
-                  { value: "", label: presentaciones.length ? "Elegí" : "—" },
+                  { value: "", label: presentaciones.length ? "Elija" : "—" },
                   ...presentaciones.map((p) => ({
                     value: p.id,
                     label: `${p.nombre} (×${formatearCantidad(p.factor)})`,

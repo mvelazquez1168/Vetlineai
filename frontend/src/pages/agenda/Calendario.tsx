@@ -375,7 +375,7 @@ export function Calendario() {
 
           {vista === "mes" ? (
             <div className="rounded-2xl border border-black/5 bg-surface p-8 text-center text-sm text-text-muted">
-              La vista de Mes está pendiente para una próxima fase — usá Día o Semana mientras tanto.
+              La vista de Mes está pendiente para una próxima fase — use Día o Semana mientras tanto.
             </div>
           ) : (
             <>

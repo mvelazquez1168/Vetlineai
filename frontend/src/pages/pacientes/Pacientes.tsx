@@ -220,7 +220,7 @@ export function Pacientes() {
               soloIncompletas
                 ? "Todas tienen especie, raza, sexo, estado reproductivo y edad o fecha de nacimiento."
                 : q
-                  ? "Probá con el nombre del paciente, su número de expediente o el nombre del propietario."
+                  ? "Pruebe con el nombre del paciente, su número de expediente o el nombre del propietario."
                   : "Los pacientes se dan de alta desde «+ Nuevo paciente», al crear un caso o al agendar una cita."
             }
           />

@@ -279,63 +279,63 @@ export function construirCorreo<T extends TipoCorreo>(
       const saludo = d.nombreMedico ? `Hola ${d.nombreMedico},` : "¡Hola!";
       const cuerpo =
         `<p>${saludo}</p>` +
-        `<p>${d.nombreClinica} te invitó a sumarte como médico veterinario en Vetline Ai.</p>` +
+        `<p>${d.nombreClinica} le invitó a sumarse como médico veterinario en Vetline Ai.</p>` +
         `<p>El enlace es válido por ${d.vigenciaDias} días.</p>`;
       return {
-        asunto: `Te invitaron a trabajar con ${d.nombreClinica} en Vetline Ai`,
+        asunto: `Le invitaron a trabajar con ${d.nombreClinica} en Vetline Ai`,
         texto:
-          `${saludo} ${d.nombreClinica} te invitó a sumarte como médico veterinario en Vetline Ai. ` +
-          `Completá tu alta en el siguiente enlace (válido por ${d.vigenciaDias} días): ${d.enlace}`,
-        html: envolverLayout("Te invitaron a Vetline Ai", cuerpo, "Completar mi alta", d.enlace),
+          `${saludo} ${d.nombreClinica} le invitó a sumarse como médico veterinario en Vetline Ai. ` +
+          `Complete su alta en el siguiente enlace (válido por ${d.vigenciaDias} días): ${d.enlace}`,
+        html: envolverLayout("Le invitaron a Vetline Ai", cuerpo, "Completar mi alta", d.enlace),
       };
     }
     case "prueba_por_terminar": {
       const d = datos as DatosPlantilla["prueba_por_terminar"];
       const dias = d.diasRestantes === 1 ? "1 día" : `${d.diasRestantes} días`;
-      const cuerpo = `<p>Tu período de prueba en Vetline Ai termina en ${dias}. Elegí un plan para seguir generando con IA sin interrupciones.</p>`;
+      const cuerpo = `<p>Su período de prueba en Vetline Ai termina en ${dias}. Elija un plan para seguir generando con IA sin interrupciones.</p>`;
       return {
-        asunto: `Tu prueba en Vetline Ai termina en ${dias}`,
-        texto: `Tu período de prueba termina en ${dias}. Elegí un plan para seguir usando Vetline Ai sin interrupciones: ${d.enlacePlanes}`,
-        html: envolverLayout("Tu prueba está por terminar", cuerpo, "Elegir un plan", d.enlacePlanes),
+        asunto: `Su prueba en Vetline Ai termina en ${dias}`,
+        texto: `Su período de prueba termina en ${dias}. Elija un plan para seguir usando Vetline Ai sin interrupciones: ${d.enlacePlanes}`,
+        html: envolverLayout("Su prueba está por terminar", cuerpo, "Elegir un plan", d.enlacePlanes),
       };
     }
     case "prueba_terminada": {
       const d = datos as DatosPlantilla["prueba_terminada"];
       const cuerpo =
-        `<p>Tu período de prueba terminó. Los datos de tu clínica se eliminan el <strong>${d.fechaEliminacion}</strong> si no elegís un plan antes.</p>` +
-        `<p>Mientras tanto podés seguir consultando tus casos y <a href="${d.enlaceExportar}">exportar toda tu información</a>.</p>`;
+        `<p>Su período de prueba terminó. Los datos de su clínica se eliminan el <strong>${d.fechaEliminacion}</strong> si no elige un plan antes.</p>` +
+        `<p>Mientras tanto puede seguir consultando sus casos y <a href="${d.enlaceExportar}">exportar toda su información</a>.</p>`;
       return {
-        asunto: "Tu período de prueba en Vetline Ai terminó",
+        asunto: "Su período de prueba en Vetline Ai terminó",
         texto:
-          `Tu período de prueba terminó. Los datos de tu clínica se eliminan el ${d.fechaEliminacion} si no elegís un plan antes. ` +
-          `Podés exportar tu información en ${d.enlaceExportar} o elegir un plan en ${d.enlacePlanes}.`,
-        html: envolverLayout("Tu prueba terminó", cuerpo, "Elegir un plan", d.enlacePlanes),
+          `Su período de prueba terminó. Los datos de su clínica se eliminan el ${d.fechaEliminacion} si no elige un plan antes. ` +
+          `Puede exportar su información en ${d.enlaceExportar} o elegir un plan en ${d.enlacePlanes}.`,
+        html: envolverLayout("Su prueba terminó", cuerpo, "Elegir un plan", d.enlacePlanes),
       };
     }
     case "recordatorio_eliminacion": {
       const d = datos as DatosPlantilla["recordatorio_eliminacion"];
       const cuerpo =
-        `<p>En pocos días vamos a eliminar definitivamente los datos de tu clínica en Vetline Ai, el <strong>${d.fechaEliminacion}</strong>.</p>` +
-        `<p>Si todavía no <a href="${d.enlaceExportar}">exportaste tu información</a>, hacelo antes de esa fecha.</p>`;
+        `<p>En pocos días vamos a eliminar definitivamente los datos de su clínica en Vetline Ai, el <strong>${d.fechaEliminacion}</strong>.</p>` +
+        `<p>Si todavía no <a href="${d.enlaceExportar}">exportó su información</a>, hágalo antes de esa fecha.</p>`;
       return {
-        asunto: "Últimos días antes de eliminar los datos de tu clínica",
+        asunto: "Últimos días antes de eliminar los datos de su clínica",
         texto:
-          `En pocos días vamos a eliminar definitivamente los datos de tu clínica, el ${d.fechaEliminacion}. ` +
-          `Exportá tu información en ${d.enlaceExportar} o elegí un plan en ${d.enlacePlanes} antes de esa fecha.`,
-        html: envolverLayout("Últimos días antes de eliminar tus datos", cuerpo, "Exportar mis datos", d.enlaceExportar),
+          `En pocos días vamos a eliminar definitivamente los datos de su clínica, el ${d.fechaEliminacion}. ` +
+          `Exporte su información en ${d.enlaceExportar} o elija un plan en ${d.enlacePlanes} antes de esa fecha.`,
+        html: envolverLayout("Últimos días antes de eliminar sus datos", cuerpo, "Exportar mis datos", d.enlaceExportar),
       };
     }
     case "verificacion_correo": {
       const d = datos as DatosPlantilla["verificacion_correo"];
       const cuerpo =
-        `<p>Confirmá que este es el correo de acceso de ${d.nombreClinica} en Vetline Ai.</p>` +
-        `<p>El enlace es válido por ${d.vigenciaHoras} horas. Hasta que lo confirmes, tu crédito de prueba queda retenido — el resto del producto sigue disponible.</p>`;
+        `<p>Confirme que este es el correo de acceso de ${d.nombreClinica} en Vetline Ai.</p>` +
+        `<p>El enlace es válido por ${d.vigenciaHoras} horas. Hasta que lo confirme, su crédito de prueba queda retenido — el resto del producto sigue disponible.</p>`;
       return {
-        asunto: "Confirmá tu correo en Vetline Ai",
+        asunto: "Confirme su correo en Vetline Ai",
         texto:
-          `Confirmá que este es el correo de acceso de ${d.nombreClinica} en Vetline Ai. ` +
+          `Confirme que este es el correo de acceso de ${d.nombreClinica} en Vetline Ai. ` +
           `El enlace es válido por ${d.vigenciaHoras} horas: ${d.enlace}`,
-        html: envolverLayout("Confirmá tu correo", cuerpo, "Confirmar mi correo", d.enlace),
+        html: envolverLayout("Confirme su correo", cuerpo, "Confirmar mi correo", d.enlace),
       };
     }
     case "cuenta_no_operativa": {
@@ -350,60 +350,60 @@ export function construirCorreo<T extends TipoCorreo>(
         texto:
           `${d.nombreClinica} todavía no está operativa: ${d.motivos.join("; ")}. ` +
           `Si en ${d.diasRestantes} días sigue así, la cuenta entra en ventana de eliminación. Resolvelo en ${d.enlace}`,
-        html: envolverLayout("Tu clínica todavía no está operativa", cuerpo, "Resolverlo ahora", d.enlace),
+        html: envolverLayout("Su clínica todavía no está operativa", cuerpo, "Resolverlo ahora", d.enlace),
       };
     }
     case "cobro_fallido": {
       const d = datos as DatosPlantilla["cobro_fallido"];
       const monto = `USD ${d.montoUsd.toFixed(2)}`;
-      const parrafoServicio = `<p>Mientras tanto, tu clínica sigue funcionando con normalidad: el acceso a expedientes, agenda, recetas e informes nunca se interrumpe por un tema de pago.</p>`;
+      const parrafoServicio = `<p>Mientras tanto, su clínica sigue funcionando con normalidad: el acceso a expedientes, agenda, recetas e informes nunca se interrumpe por un tema de pago.</p>`;
       if (d.esUltimoIntento) {
         const cuerpo =
-          `<p>No pudimos procesar el cobro de tu suscripción por ${monto}.</p>` +
-          `<p><strong>Este es el último intento antes de suspender la cuenta.</strong> Si tampoco procede, tu cuenta quedará suspendida: no se te otorgará el crédito del período nuevo, pero el saldo que ya tenés — incluido el comprado — sigue disponible, y el acceso a expedientes, agenda, recetas e informes no se interrumpe.</p>` +
-          `<p>Revisá o actualizá tu medio de pago para evitarlo.</p>`;
+          `<p>No pudimos procesar el cobro de su suscripción por ${monto}.</p>` +
+          `<p><strong>Este es el último intento antes de suspender la cuenta.</strong> Si tampoco procede, su cuenta quedará suspendida: no se le otorgará el crédito del período nuevo, pero el saldo que ya tiene — incluido el comprado — sigue disponible, y el acceso a expedientes, agenda, recetas e informes no se interrumpe.</p>` +
+          `<p>Revise o actualice su medio de pago para evitarlo.</p>`;
         return {
           asunto: `Último intento de cobro — ${monto}`,
           texto:
-            `No pudimos procesar el cobro de tu suscripción por ${monto}. Este es el último intento antes de suspender la cuenta: ` +
-            `si tampoco procede, no se otorgará el crédito del período nuevo, pero tu saldo actual y el acceso a expedientes, agenda, recetas e informes siguen disponibles. ` +
-            `Revisá tu medio de pago: ${d.enlace}`,
-          html: envolverLayout("No pudimos procesar tu cobro", cuerpo, "Revisar medio de pago", d.enlace),
+            `No pudimos procesar el cobro de su suscripción por ${monto}. Este es el último intento antes de suspender la cuenta: ` +
+            `si tampoco procede, no se otorgará el crédito del período nuevo, pero su saldo actual y el acceso a expedientes, agenda, recetas e informes siguen disponibles. ` +
+            `Revise su medio de pago: ${d.enlace}`,
+          html: envolverLayout("No pudimos procesar su cobro", cuerpo, "Revisar medio de pago", d.enlace),
         };
       }
       const cuerpo =
-        `<p>No pudimos procesar el cobro de tu suscripción por ${monto}.</p>` +
+        `<p>No pudimos procesar el cobro de su suscripción por ${monto}.</p>` +
         `<p>Vamos a reintentarlo automáticamente${d.proximoIntentoFecha ? ` el <strong>${d.proximoIntentoFecha}</strong>` : " en los próximos días"}.</p>` +
         parrafoServicio +
-        `<p>Si querés, podés revisar o actualizar tu medio de pago desde ahora.</p>`;
+        `<p>Si quiere, puede revisar o actualizar su medio de pago desde ahora.</p>`;
       return {
-        asunto: `No pudimos procesar el cobro de tu suscripción — ${monto}`,
+        asunto: `No pudimos procesar el cobro de su suscripción — ${monto}`,
         texto:
-          `No pudimos procesar el cobro de tu suscripción por ${monto}. Vamos a reintentarlo automáticamente` +
+          `No pudimos procesar el cobro de su suscripción por ${monto}. Vamos a reintentarlo automáticamente` +
           `${d.proximoIntentoFecha ? ` el ${d.proximoIntentoFecha}` : " en los próximos días"}. ` +
-          `Tu clínica sigue funcionando con normalidad mientras tanto. Revisá tu medio de pago: ${d.enlace}`,
-        html: envolverLayout("No pudimos procesar tu cobro", cuerpo, "Revisar medio de pago", d.enlace),
+          `Su clínica sigue funcionando con normalidad mientras tanto. Revise su medio de pago: ${d.enlace}`,
+        html: envolverLayout("No pudimos procesar su cobro", cuerpo, "Revisar medio de pago", d.enlace),
       };
     }
     case "cuenta_suspendida": {
       const d = datos as DatosPlantilla["cuenta_suspendida"];
       const monto = `USD ${d.montoUsd.toFixed(2)}`;
       const cuerpo =
-        `<p>Después de varios intentos, no pudimos procesar el cobro de tu suscripción por ${monto} y tu cuenta quedó suspendida.</p>` +
+        `<p>Después de varios intentos, no pudimos procesar el cobro de su suscripción por ${monto} y su cuenta quedó suspendida.</p>` +
         `<p>Qué significa concretamente:</p>` +
         `<ul>` +
         `<li>No se otorga el crédito del período nuevo.</li>` +
         `<li>El saldo que ya tenías — incluido el comprado — sigue disponible y utilizable.</li>` +
         `<li>El acceso a expedientes, agenda, recetas e informes ya generados sigue completo.</li>` +
         `</ul>` +
-        `<p>Un cobro exitoso reactiva tu suscripción de inmediato y otorga el crédito pendiente.</p>`;
+        `<p>Un cobro exitoso reactiva su suscripción de inmediato y otorga el crédito pendiente.</p>`;
       return {
-        asunto: "Tu cuenta en Vetline Ai quedó suspendida",
+        asunto: "Su cuenta en Vetline Ai quedó suspendida",
         texto:
-          `Después de varios intentos no pudimos procesar el cobro de tu suscripción por ${monto} y tu cuenta quedó suspendida. ` +
-          `No se otorga el crédito del período nuevo, pero tu saldo existente y el acceso a expedientes, agenda, recetas e informes siguen disponibles. ` +
-          `Actualizá tu medio de pago para reactivar: ${d.enlace}`,
-        html: envolverLayout("Tu cuenta quedó suspendida", cuerpo, "Actualizar medio de pago", d.enlace),
+          `Después de varios intentos no pudimos procesar el cobro de su suscripción por ${monto} y su cuenta quedó suspendida. ` +
+          `No se otorga el crédito del período nuevo, pero su saldo existente y el acceso a expedientes, agenda, recetas e informes siguen disponibles. ` +
+          `Actualice su medio de pago para reactivar: ${d.enlace}`,
+        html: envolverLayout("Su cuenta quedó suspendida", cuerpo, "Actualizar medio de pago", d.enlace),
       };
     }
     case "autorecarga_fallida": {
@@ -411,29 +411,29 @@ export function construirCorreo<T extends TipoCorreo>(
       const monto = `USD ${d.montoUsd.toFixed(2)}`;
       const cuerpo =
         `<p>La recarga automática de crédito por ${monto} no se pudo procesar.</p>` +
-        `<p>No la vamos a reintentar sola: insistir con un cargo que ya fue rechazado puede hacer que tu banco bloquee la tarjeta.</p>` +
-        `<p>Tu saldo actual sigue disponible. Podés recargar manualmente ahora, o <a href="${d.enlaceAutorecarga}">actualizar tu medio de pago</a> para que la próxima autorecarga funcione.</p>`;
+        `<p>No la vamos a reintentar sola: insistir con un cargo que ya fue rechazado puede hacer que su banco bloquee la tarjeta.</p>` +
+        `<p>Su saldo actual sigue disponible. Puede recargar manualmente ahora, o <a href="${d.enlaceAutorecarga}">actualizar su medio de pago</a> para que la próxima autorecarga funcione.</p>`;
       return {
         asunto: `No se pudo procesar la autorecarga — ${monto}`,
         texto:
-          `La recarga automática de crédito por ${monto} no se pudo procesar y no se va a reintentar sola (para evitar que tu banco bloquee la tarjeta). ` +
-          `Tu saldo actual sigue disponible. Recargá manualmente en ${d.enlaceRecargarManual} o actualizá tu medio de pago en ${d.enlaceAutorecarga}`,
+          `La recarga automática de crédito por ${monto} no se pudo procesar y no se va a reintentar sola (para evitar que su banco bloquee la tarjeta). ` +
+          `Su saldo actual sigue disponible. Recargue manualmente en ${d.enlaceRecargarManual} o actualice su medio de pago en ${d.enlaceAutorecarga}`,
         html: envolverLayout("No se pudo procesar la autorecarga", cuerpo, "Recargar manualmente", d.enlaceRecargarManual),
       };
     }
     case "tarjeta_por_vencer": {
       const d = datos as DatosPlantilla["tarjeta_por_vencer"];
-      const tarjeta = d.marca && d.ultimos4 ? `${d.marca} terminada en ${d.ultimos4}` : "tu tarjeta registrada";
+      const tarjeta = d.marca && d.ultimos4 ? `${d.marca} terminada en ${d.ultimos4}` : "su tarjeta registrada";
       const cuerpo =
         `<p>${tarjeta[0].toUpperCase()}${tarjeta.slice(1)} vence en ${d.vencimiento}.</p>` +
-        `<p>${d.proximoCobroFecha ? `Tu próximo cobro previsto es el <strong>${d.proximoCobroFecha}</strong>.` : "Registrá una tarjeta nueva antes de tu próximo cobro."} Renovala antes para que ese cobro no falle.</p>`;
+        `<p>${d.proximoCobroFecha ? `Su próximo cobro previsto es el <strong>${d.proximoCobroFecha}</strong>.` : "Registrá una tarjeta nueva antes de su próximo cobro."} Renovala antes para que ese cobro no falle.</p>`;
       return {
         asunto: `${tarjeta[0].toUpperCase()}${tarjeta.slice(1)} vence pronto`,
         texto:
           `${tarjeta} vence en ${d.vencimiento}. ` +
-          `${d.proximoCobroFecha ? `Tu próximo cobro previsto es el ${d.proximoCobroFecha}. ` : ""}` +
+          `${d.proximoCobroFecha ? `Su próximo cobro previsto es el ${d.proximoCobroFecha}. ` : ""}` +
           `Registrá una tarjeta nueva antes para que ese cobro no falle: ${d.enlace}`,
-        html: envolverLayout("Tu tarjeta vence pronto", cuerpo, "Registrar tarjeta nueva", d.enlace),
+        html: envolverLayout("Su tarjeta vence pronto", cuerpo, "Registrar tarjeta nueva", d.enlace),
       };
     }
     case "recordatorio_cita": {
@@ -482,10 +482,10 @@ export function construirCorreo<T extends TipoCorreo>(
     // evolucionó, sin ningún dato clínico.
     case "seguimiento_posterior_consulta": {
       const d = datos as DatosPlantilla["seguimiento_posterior_consulta"];
-      const cuerpo = `<p>Esperamos que ${d.nombrePaciente} esté evolucionando bien. Si notás algo que te preocupe, no dudes en contactarnos.</p>`;
+      const cuerpo = `<p>Esperamos que ${d.nombrePaciente} esté evolucionando bien. Si notás algo que le preocupe, no dudes en contactarnos.</p>`;
       return {
         asunto: `¿Cómo sigue ${d.nombrePaciente}?`,
-        texto: `Esperamos que ${d.nombrePaciente} esté evolucionando bien. Si notás algo que te preocupe, no dudes en contactarnos.`,
+        texto: `Esperamos que ${d.nombrePaciente} esté evolucionando bien. Si notás algo que le preocupe, no dudes en contactarnos.`,
         html: envolverLayoutInformativo(`¿Cómo sigue ${d.nombrePaciente}?`, cuerpo),
       };
     }
@@ -494,14 +494,14 @@ export function construirCorreo<T extends TipoCorreo>(
       const filas = d.citas
         .map((c) => `<li>${c.hora} — ${c.pacienteNombre}${c.motivoConsulta ? ` (${c.motivoConsulta})` : ""}</li>`)
         .join("");
-      const cuerpo = `<p>Tus citas para el ${d.fecha}:</p><ul>${filas}</ul>`;
+      const cuerpo = `<p>Sus citas para el ${d.fecha}:</p><ul>${filas}</ul>`;
       const textoLista = d.citas
         .map((c) => `${c.hora} — ${c.pacienteNombre}${c.motivoConsulta ? ` (${c.motivoConsulta})` : ""}`)
         .join(", ");
       return {
-        asunto: `Tu agenda de mañana — ${d.fecha}`,
-        texto: `Tus citas para el ${d.fecha}: ${textoLista}.`,
-        html: envolverLayoutInformativo(`Tu agenda del ${d.fecha}`, cuerpo),
+        asunto: `Su agenda de mañana — ${d.fecha}`,
+        texto: `Sus citas para el ${d.fecha}: ${textoLista}.`,
+        html: envolverLayoutInformativo(`Su agenda del ${d.fecha}`, cuerpo),
       };
     }
     case "confirmacion_cita": {
@@ -530,20 +530,20 @@ export function construirCorreo<T extends TipoCorreo>(
     case "consentimiento_a_firmar": {
       const d = datos as DatosPlantilla["consentimiento_a_firmar"];
       const cuerpo =
-        `<p>Para autorizar el procedimiento de <strong>${d.nombrePaciente}</strong> hace falta tu firma.</p>` +
+        `<p>Para autorizar el procedimiento de <strong>${d.nombrePaciente}</strong> hace falta su firma.</p>` +
         `<p><a href="${d.enlace}">Abrir y firmar</a></p>` +
-        `<p>Tu código de verificación es <strong>${d.codigo}</strong>.</p>` +
+        `<p>Su código de verificación es <strong>${d.codigo}</strong>.</p>` +
         `<p>El enlace vence en ${d.horas} horas y sirve <strong>una sola vez</strong>. ` +
         `Si no pediste esto, avisale a la clínica y no lo abras.</p>`;
       return {
-        asunto: `${d.titulo} — ${d.nombrePaciente}: falta tu firma`,
+        asunto: `${d.titulo} — ${d.nombrePaciente}: falta su firma`,
         texto:
-          `Para autorizar el procedimiento de ${d.nombrePaciente} hace falta tu firma.
+          `Para autorizar el procedimiento de ${d.nombrePaciente} hace falta su firma.
 
 ` +
           `${d.enlace}
 
-Tu código de verificación es ${d.codigo}.
+Su código de verificación es ${d.codigo}.
 ` +
           `El enlace vence en ${d.horas} horas y sirve una sola vez.`,
         html: envolverLayoutInformativo(d.titulo, cuerpo),
@@ -552,16 +552,16 @@ Tu código de verificación es ${d.codigo}.
     case "consentimiento_firmado": {
       const d = datos as DatosPlantilla["consentimiento_firmado"];
       const cuerpo =
-        `<p>Adjuntamos el ${d.titulo.toLowerCase()} que firmaste para ${d.nombrePaciente} el ${d.fecha}.</p>` +
-        `<p>Guardalo: trae el texto completo que firmaste, tu firma y la huella del documento, ` +
+        `<p>Adjuntamos el ${d.titulo.toLowerCase()} que firmó para ${d.nombrePaciente} el ${d.fecha}.</p>` +
+        `<p>Guárdelo: trae el texto completo que firmó, su firma y la huella del documento, ` +
         `que sirve para comprobar que es el mismo que quedó en el expediente.</p>`;
       return {
         asunto: `${d.titulo} — ${d.nombrePaciente}`,
         texto:
-          `Adjuntamos el ${d.titulo.toLowerCase()} que firmaste para ${d.nombrePaciente} el ${d.fecha}.
+          `Adjuntamos el ${d.titulo.toLowerCase()} que firmó para ${d.nombrePaciente} el ${d.fecha}.
 
 ` +
-          `Guardalo: trae el texto completo, tu firma y la huella del documento.`,
+          `Guárdelo: trae el texto completo, su firma y la huella del documento.`,
         html: envolverLayoutInformativo(d.titulo, cuerpo),
       };
     }
@@ -587,9 +587,9 @@ Tu código de verificación es ${d.codigo}.
     case "comprobante_electronico": {
       const d = datos as DatosPlantilla["comprobante_electronico"];
       const cuerpo =
-        `<p>Adjuntamos tu ${d.tipoComprobanteNombre.toLowerCase()} electrónica por ${d.moneda} ${d.total}, emitida el ${d.fecha}.</p>` +
+        `<p>Adjuntamos su ${d.tipoComprobanteNombre.toLowerCase()} electrónica por ${d.moneda} ${d.total}, emitida el ${d.fecha}.</p>` +
         `<p>Van dos archivos: el <strong>PDF</strong> para leerlo, y el <strong>XML</strong>, que es el documento con validez legal ` +
-        `— conservalo si lo necesitás para tu contabilidad.</p>` +
+        `— conservalo si lo necesita para su contabilidad.</p>` +
         `<table style="border-collapse:collapse;font-size:14px;margin:16px 0">` +
         `<tr><td style="padding:2px 12px 2px 0;color:#5A6B82">Consecutivo</td><td style="padding:2px 0"><code>${d.consecutivo}</code></td></tr>` +
         `<tr><td style="padding:2px 12px 2px 0;color:#5A6B82">Clave</td><td style="padding:2px 0"><code style="font-size:12px">${d.clave}</code></td></tr>` +
@@ -598,7 +598,7 @@ Tu código de verificación es ${d.codigo}.
       return {
         asunto: `${d.tipoComprobanteNombre} ${d.consecutivo} — ${d.moneda} ${d.total}`,
         texto:
-          `Adjuntamos tu ${d.tipoComprobanteNombre.toLowerCase()} electrónica por ${d.moneda} ${d.total}, emitida el ${d.fecha}.
+          `Adjuntamos su ${d.tipoComprobanteNombre.toLowerCase()} electrónica por ${d.moneda} ${d.total}, emitida el ${d.fecha}.
 
 ` +
           `Consecutivo: ${d.consecutivo}
@@ -612,10 +612,10 @@ Estado en Hacienda: ${d.estadoHacienda}
     }
     case "informe_disponible": {
       const d = datos as DatosPlantilla["informe_disponible"];
-      const cuerpo = `<p>El veterinario generó un nuevo informe clínico de ${d.nombrePaciente}. Consultalo en tu próxima visita a la clínica.</p>`;
+      const cuerpo = `<p>El veterinario generó un nuevo informe clínico de ${d.nombrePaciente}. Consultalo en su próxima visita a la clínica.</p>`;
       return {
         asunto: `Informe clínico disponible — ${d.nombrePaciente}`,
-        texto: `El veterinario generó un nuevo informe clínico de ${d.nombrePaciente}. Consultalo en tu próxima visita a la clínica.`,
+        texto: `El veterinario generó un nuevo informe clínico de ${d.nombrePaciente}. Consultalo en su próxima visita a la clínica.`,
         html: envolverLayoutInformativo("Informe clínico disponible", cuerpo),
       };
     }
@@ -626,96 +626,96 @@ Estado en Hacienda: ${d.estadoHacienda}
     case "recordatorio_saldo": {
       const d = datos as DatosPlantilla["recordatorio_saldo"];
       const cuerpo =
-        `<p>Te escribimos para recordarte que tenés un saldo pendiente de ` +
+        `<p>Le escribimos para recordarte que tiene un saldo pendiente de ` +
         `<strong>${d.moneda} ${d.saldo}</strong>` +
         (d.facturas > 1 ? ` en ${d.facturas} facturas` : "") +
         (d.masAntigua ? `, la más antigua del ${d.masAntigua}` : "") +
         `.</p>` +
         (d.mensajeDeLaClinica ? `<p>${esc(d.mensajeDeLaClinica)}</p>` : "") +
-        `<p>Si ya lo pagaste o si querés arreglar una forma de pago, escribinos y lo vemos: ` +
-        `avisanos y lo revisamos juntos.</p>`;
+        `<p>Si ya lo pagaste o si quiere arreglar una forma de pago, escríbanos y lo vemos: ` +
+        `avísenos y lo revisamos juntos.</p>`;
       return {
         asunto: `Saldo pendiente — ${d.moneda} ${d.saldo}`,
         texto:
-          `Tenés un saldo pendiente de ${d.moneda} ${d.saldo}` +
+          `Tiene un saldo pendiente de ${d.moneda} ${d.saldo}` +
           (d.facturas > 1 ? ` en ${d.facturas} facturas` : "") +
           (d.masAntigua ? `, la más antigua del ${d.masAntigua}` : "") +
-          `. Si ya lo pagaste o querés arreglar una forma de pago, escribinos.`,
+          `. Si ya lo pagaste o quiere arreglar una forma de pago, escríbanos.`,
         html: envolverLayoutInformativo("Saldo pendiente", cuerpo),
       };
     }
     case "cumpleanos": {
       const d = datos as DatosPlantilla["cumpleanos"];
-      const cuerpo = `<p>¡Feliz cumpleaños, ${d.nombrePaciente}! 🎉 Todo el equipo te manda un saludo muy cariñoso.</p>`;
+      const cuerpo = `<p>¡Feliz cumpleaños, ${d.nombrePaciente}! 🎉 Todo el equipo le manda un saludo muy cariñoso.</p>`;
       return {
         asunto: `¡Feliz cumpleaños, ${d.nombrePaciente}!`,
-        texto: `¡Feliz cumpleaños, ${d.nombrePaciente}! Todo el equipo te manda un saludo muy cariñoso.`,
+        texto: `¡Feliz cumpleaños, ${d.nombrePaciente}! Todo el equipo le manda un saludo muy cariñoso.`,
         html: envolverLayoutInformativo(`¡Feliz cumpleaños, ${d.nombrePaciente}!`, cuerpo),
       };
     }
     case "cuenta_suspendida_manual": {
       const d = datos as DatosPlantilla["cuenta_suspendida_manual"];
       const cuerpo =
-        `<p>Tu cuenta en Vetline Ai fue suspendida por nuestro equipo${d.motivo ? ` (motivo: ${d.motivo})` : ""}.</p>` +
+        `<p>Su cuenta en Vetline Ai fue suspendida por nuestro equipo${d.motivo ? ` (motivo: ${d.motivo})` : ""}.</p>` +
         `<p>Qué significa concretamente:</p>` +
         `<ul>` +
         `<li>No se otorga crédito nuevo de inteligencia artificial.</li>` +
         `<li>El saldo que ya tenías — incluido el comprado — sigue disponible y utilizable.</li>` +
         `<li>El acceso a expedientes, agenda, recetas e informes no se interrumpe.</li>` +
         `</ul>` +
-        `<p>Esta suspensión no se levanta automáticamente con un pago: si tenés dudas, contactanos.</p>`;
+        `<p>Esta suspensión no se levanta automáticamente con un pago: si tiene dudas, contactanos.</p>`;
       return {
-        asunto: "Tu cuenta en Vetline Ai fue suspendida",
+        asunto: "Su cuenta en Vetline Ai fue suspendida",
         texto:
-          `Tu cuenta en Vetline Ai fue suspendida por nuestro equipo${d.motivo ? ` (motivo: ${d.motivo})` : ""}. ` +
-          `No se otorga crédito nuevo, pero tu saldo existente y el acceso a expedientes, agenda, recetas e informes siguen disponibles. ` +
-          `Contactanos si tenés dudas: ${d.enlace}`,
-        html: envolverLayout("Tu cuenta fue suspendida", cuerpo, "Contactar a soporte", d.enlace),
+          `Su cuenta en Vetline Ai fue suspendida por nuestro equipo${d.motivo ? ` (motivo: ${d.motivo})` : ""}. ` +
+          `No se otorga crédito nuevo, pero su saldo existente y el acceso a expedientes, agenda, recetas e informes siguen disponibles. ` +
+          `Contactanos si tiene dudas: ${d.enlace}`,
+        html: envolverLayout("Su cuenta fue suspendida", cuerpo, "Contactar a soporte", d.enlace),
       };
     }
     case "entrada_ventana_cierre": {
       const d = datos as DatosPlantilla["entrada_ventana_cierre"];
       const cuerpo =
-        `<p>Después de varios períodos sin poder procesar el cobro de tu suscripción, tu cuenta entró en ventana de cierre.</p>` +
-        `<p>Los datos de tu clínica se eliminan el <strong>${d.fechaEliminacion}</strong> si no regularizás el pago antes.</p>` +
-        `<p>Mientras tanto podés seguir consultando tus casos y <a href="${d.enlaceExportar}">exportar toda tu información</a>. ` +
+        `<p>Después de varios períodos sin poder procesar el cobro de su suscripción, su cuenta entró en ventana de cierre.</p>` +
+        `<p>Los datos de su clínica se eliminan el <strong>${d.fechaEliminacion}</strong> si no regularizás el pago antes.</p>` +
+        `<p>Mientras tanto puede seguir consultando sus casos y <a href="${d.enlaceExportar}">exportar toda su información</a>. ` +
         `Regularizar el pago cancela el cierre y restaura el acceso completo de inmediato.</p>`;
       return {
-        asunto: "Tu cuenta en Vetline Ai entró en ventana de cierre",
+        asunto: "Su cuenta en Vetline Ai entró en ventana de cierre",
         texto:
-          `Después de varios períodos sin poder procesar el cobro de tu suscripción, tu cuenta entró en ventana de cierre. ` +
-          `Tus datos se eliminan el ${d.fechaEliminacion} si no regularizás el pago antes. ` +
-          `Podés exportar tu información en ${d.enlaceExportar} o regularizar tu pago en ${d.enlacePlanes}.`,
-        html: envolverLayout("Tu cuenta entró en ventana de cierre", cuerpo, "Regularizar mi pago", d.enlacePlanes),
+          `Después de varios períodos sin poder procesar el cobro de su suscripción, su cuenta entró en ventana de cierre. ` +
+          `Sus datos se eliminan el ${d.fechaEliminacion} si no regularizás el pago antes. ` +
+          `Puede exportar su información en ${d.enlaceExportar} o regularizar su pago en ${d.enlacePlanes}.`,
+        html: envolverLayout("Su cuenta entró en ventana de cierre", cuerpo, "Regularizar mi pago", d.enlacePlanes),
       };
     }
     case "recordatorio_cierre": {
       const d = datos as DatosPlantilla["recordatorio_cierre"];
       const cuerpo =
-        `<p>En pocos días vamos a eliminar definitivamente los datos de tu clínica por impago prolongado, el <strong>${d.fechaEliminacion}</strong>.</p>` +
-        `<p>Si todavía no <a href="${d.enlaceExportar}">exportaste tu información</a>, hacelo antes de esa fecha. ` +
-        `Regularizar tu pago cancela el cierre y restaura el acceso completo.</p>`;
+        `<p>En pocos días vamos a eliminar definitivamente los datos de su clínica por impago prolongado, el <strong>${d.fechaEliminacion}</strong>.</p>` +
+        `<p>Si todavía no <a href="${d.enlaceExportar}">exportó su información</a>, hágalo antes de esa fecha. ` +
+        `Regularizar su pago cancela el cierre y restaura el acceso completo.</p>`;
       return {
-        asunto: "Últimos días antes de eliminar los datos de tu clínica",
+        asunto: "Últimos días antes de eliminar los datos de su clínica",
         texto:
-          `En pocos días vamos a eliminar definitivamente los datos de tu clínica por impago prolongado, el ${d.fechaEliminacion}. ` +
-          `Exportá tu información en ${d.enlaceExportar} o regularizá tu pago en ${d.enlacePlanes} antes de esa fecha.`,
-        html: envolverLayout("Últimos días antes de eliminar tus datos", cuerpo, "Regularizar mi pago", d.enlacePlanes),
+          `En pocos días vamos a eliminar definitivamente los datos de su clínica por impago prolongado, el ${d.fechaEliminacion}. ` +
+          `Exporte su información en ${d.enlaceExportar} o regularice su pago en ${d.enlacePlanes} antes de esa fecha.`,
+        html: envolverLayout("Últimos días antes de eliminar sus datos", cuerpo, "Regularizar mi pago", d.enlacePlanes),
       };
     }
     case "cuenta_bloqueada": {
       const d = datos as DatosPlantilla["cuenta_bloqueada"];
       const cuerpo =
-        `<p>Tu cuenta en Vetline Ai fue bloqueada${d.motivo ? ` (motivo: ${d.motivo})` : ""}.</p>` +
-        `<p>Ningún usuario de tu clínica puede acceder a la plataforma mientras dure el bloqueo. Tus datos NO fueron eliminados.</p>` +
-        `<p>Si querés apelar esta decisión, contactá a nuestro equipo de soporte.</p>`;
+        `<p>Su cuenta en Vetline Ai fue bloqueada${d.motivo ? ` (motivo: ${d.motivo})` : ""}.</p>` +
+        `<p>Ningún usuario de su clínica puede acceder a la plataforma mientras dure el bloqueo. Sus datos NO fueron eliminados.</p>` +
+        `<p>Si quiere apelar esta decisión, contacte a nuestro equipo de soporte.</p>`;
       return {
-        asunto: "Tu cuenta en Vetline Ai fue bloqueada",
+        asunto: "Su cuenta en Vetline Ai fue bloqueada",
         texto:
-          `Tu cuenta en Vetline Ai fue bloqueada${d.motivo ? ` (motivo: ${d.motivo})` : ""}. ` +
-          `Ningún usuario de tu clínica puede acceder mientras dure el bloqueo. Tus datos no fueron eliminados. ` +
-          `Contactá a soporte si querés apelar: ${d.enlaceSoporte}`,
-        html: envolverLayout("Tu cuenta fue bloqueada", cuerpo, "Contactar a soporte", d.enlaceSoporte),
+          `Su cuenta en Vetline Ai fue bloqueada${d.motivo ? ` (motivo: ${d.motivo})` : ""}. ` +
+          `Ningún usuario de su clínica puede acceder mientras dure el bloqueo. Sus datos no fueron eliminados. ` +
+          `Contacte a soporte si quiere apelar: ${d.enlaceSoporte}`,
+        html: envolverLayout("Su cuenta fue bloqueada", cuerpo, "Contactar a soporte", d.enlaceSoporte),
       };
     }
     // prompt_code_panel_consumo_sin_api — aviso interno (destinatario es
@@ -747,15 +747,15 @@ Estado en Hacienda: ${d.estadoHacienda}
       const saludo = d.nombre ? `Hola ${d.nombre},` : "¡Hola!";
       const cuerpo =
         `<p>${saludo}</p>` +
-        `<p>Recibimos un pedido para restablecer tu contraseña en Vetline Ai. El enlace es válido por ${d.vigenciaMinutos} minutos.</p>` +
-        `<p>Si no fuiste vos quien lo pidió, no hace falta que hagas nada: tu contraseña no cambió y el enlace vence solo.</p>`;
+        `<p>Recibimos un pedido para restablecer su contraseña en Vetline Ai. El enlace es válido por ${d.vigenciaMinutos} minutos.</p>` +
+        `<p>Si no fuiste usted quien lo pidió, no hace falta que hagas nada: su contraseña no cambió y el enlace vence solo.</p>`;
       return {
-        asunto: "Restablecé tu contraseña en Vetline Ai",
+        asunto: "Restablezca su contraseña en Vetline Ai",
         texto:
-          `${saludo} Recibimos un pedido para restablecer tu contraseña en Vetline Ai. ` +
+          `${saludo} Recibimos un pedido para restablecer su contraseña en Vetline Ai. ` +
           `El enlace es válido por ${d.vigenciaMinutos} minutos: ${d.enlace} ` +
-          `Si no fuiste vos, no hace falta que hagas nada: tu contraseña no cambió y el enlace vence solo.`,
-        html: envolverLayout("Restablecé tu contraseña", cuerpo, "Elegir una contraseña nueva", d.enlace),
+          `Si no fuiste usted, no hace falta que hagas nada: su contraseña no cambió y el enlace vence solo.`,
+        html: envolverLayout("Restablezca su contraseña", cuerpo, "Elegir una contraseña nueva", d.enlace),
       };
     }
     // Paso 5 — la única señal que tiene alguien cuya cuenta fue tomada:
@@ -766,14 +766,14 @@ Estado en Hacienda: ${d.estadoHacienda}
       const saludo = d.nombre ? `Hola ${d.nombre},` : "¡Hola!";
       const cuerpo =
         `<p>${saludo}</p>` +
-        `<p>Tu contraseña en Vetline Ai cambió el <strong>${d.fecha}</strong>.</p>` +
-        `<p>Si fuiste vos, no hace falta que hagas nada más. Si no reconocés este cambio, contactá a nuestro equipo de soporte de inmediato: ${urlSoporte()}</p>`;
+        `<p>Su contraseña en Vetline Ai cambió el <strong>${d.fecha}</strong>.</p>` +
+        `<p>Si fuiste usted, no hace falta que hagas nada más. Si no reconocés este cambio, contacte a nuestro equipo de soporte de inmediato: ${urlSoporte()}</p>`;
       return {
-        asunto: "Tu contraseña en Vetline Ai cambió",
+        asunto: "Su contraseña en Vetline Ai cambió",
         texto:
-          `${saludo} Tu contraseña en Vetline Ai cambió el ${d.fecha}. ` +
-          `Si fuiste vos, no hace falta que hagas nada más. Si no reconocés este cambio, contactá a soporte de inmediato: ${urlSoporte()}`,
-        html: envolverLayoutInformativo("Tu contraseña cambió", cuerpo),
+          `${saludo} Su contraseña en Vetline Ai cambió el ${d.fecha}. ` +
+          `Si fuiste usted, no hace falta que hagas nada más. Si no reconocés este cambio, contacte a soporte de inmediato: ${urlSoporte()}`,
+        html: envolverLayoutInformativo("Su contraseña cambió", cuerpo),
       };
     }
   }

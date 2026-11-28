@@ -36,7 +36,7 @@ export function RestablecerContrasena() {
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-success/15">
               <span className="text-3xl text-success">✓</span>
             </div>
-            <h1 className="mt-6 text-2xl font-bold text-primary">Revisá tu correo</h1>
+            <h1 className="mt-6 text-2xl font-bold text-primary">Revise tu correo</h1>
             <p className="mt-3 text-text-muted">
               Si esa dirección está registrada, te enviamos las instrucciones para restablecer tu contraseña.
             </p>
@@ -48,7 +48,7 @@ export function RestablecerContrasena() {
           <>
             <h1 className="text-2xl font-bold text-primary">Restablecer contraseña</h1>
             <p className="mt-2 text-sm text-text-muted">
-              Ingresá tu correo electrónico y te mandamos un enlace para elegir una contraseña nueva.
+              Ingrese tu correo electrónico y te mandamos un enlace para elegir una contraseña nueva.
             </p>
             <form className="mt-8 flex flex-col gap-5" onSubmit={handleSubmit}>
               <Input

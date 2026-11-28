@@ -286,7 +286,7 @@ export function CambiarPlan() {
 
           <div className="mt-10 rounded-xl border border-black/5 p-4">
             <p className="text-sm text-text-muted">
-              ¿Necesitás más agentes, médicos o crédito de los que ofrece tu plan actual? Elija un plan superior
+              ¿Necesita más agentes, médicos o crédito de los que ofrece tu plan actual? Elija un plan superior
               arriba, o{" "}
               <Link to="/admin/plan-consumo/recargar" className="font-semibold text-accent hover:underline">
                 recargue su saldo

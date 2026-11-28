@@ -134,7 +134,7 @@ export function BuscadorProducto({
         placeholder={placeholder ?? "Nombre, código, principio activo o código de barras"}
       />
       <p className="mt-1 text-xs text-text-muted">
-        Desde dos letras. También sirve el lector de código de barras: apuntá y disparar.
+        Desde dos letras. También sirve el lector de código de barras: apunte y dispare.
       </p>
 
       {buscando && resultados.length === 0 ? (
@@ -142,8 +142,8 @@ export function BuscadorProducto({
       ) : resultados.length === 0 ? (
         <p className="mt-3 text-sm text-text-muted">
           {texto.trim().length >= MINIMO_LETRAS
-            ? `Nada con «${texto.trim()}» en el inventario. Probá con menos letras, con el código, o revisá que el producto esté activo.`
-            : "Escribí al menos dos letras."}
+            ? `Nada con «${texto.trim()}» en el inventario. Pruebe con menos letras, con el código, o revise que el producto esté activo.`
+            : "Escriba al menos dos letras."}
         </p>
       ) : (
         <ul

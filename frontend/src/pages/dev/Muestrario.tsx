@@ -155,7 +155,7 @@ export function Muestrario() {
           <Button disabled>Deshabilitado</Button>
         </div>
         <div className="mt-4 grid max-w-xl gap-4 sm:grid-cols-2">
-          <Input label="Campo de texto" placeholder="Escribí algo…" />
+          <Input label="Campo de texto" placeholder="Escriba algo…" />
           <Input label="Con error" error="Este campo es obligatorio." defaultValue="valor inválido" />
           <Select
             label="Selector"
@@ -188,7 +188,7 @@ export function Muestrario() {
           <Button size="sm" variant="secondary" onClick={() => toast.aviso("Hay cambios sin guardar.")}>
             Aviso
           </Button>
-          <Button size="sm" variant="danger" onClick={() => toast.error("No se pudo guardar. Reintentá.")}>
+          <Button size="sm" variant="danger" onClick={() => toast.error("No se pudo guardar. Reintente.")}>
             Error
           </Button>
         </div>
@@ -398,7 +398,7 @@ export function Muestrario() {
 
       <Seccion titulo="Atajos">
         <p className="text-sm text-text-muted">
-          Apretá <kbd className="rounded border border-black/10 bg-surface px-1.5 py-0.5 font-mono text-xs">?</kbd>{" "}
+          Aprete <kbd className="rounded border border-black/10 bg-surface px-1.5 py-0.5 font-mono text-xs">?</kbd>{" "}
           para la ayuda de atajos, o{" "}
           <kbd className="rounded border border-black/10 bg-surface px-1.5 py-0.5 font-mono text-xs">Ctrl</kbd>
           {" + "}

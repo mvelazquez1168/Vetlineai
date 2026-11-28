@@ -171,7 +171,7 @@ export function Politicas({
 
       {!puedeConfigurar && (
         <p className="rounded-lg border border-black/5 bg-background/60 p-3 text-sm text-text-muted">
-          Podés ver qué rige hoy y de dónde viene. Cambiarlo lo hace quien tenga el permiso de
+          Puede ver qué rige hoy y de dónde viene. Cambiarlo lo hace quien tenga el permiso de
           configurar la clínica.
         </p>
       )}
@@ -349,7 +349,7 @@ export function Politicas({
             value={rolElegido}
             onChange={(e) => setRolElegido(e.target.value)}
             options={[
-              { value: "", label: "Elegí un rol" },
+              { value: "", label: "Elija un rol" },
               ...roles.map((r) => ({ value: r.codigo, label: r.nombre })),
             ]}
           />

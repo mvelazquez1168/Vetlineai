@@ -104,7 +104,7 @@ function FacturarManualmenteModal({
   const emitir = async () => {
     const monto = Number(montoUsd);
     if (!tenantId || !concepto.trim() || !monto || monto <= 0) {
-      setError("Completá clínica, concepto y un monto mayor a 0.");
+      setError("Complete clínica, concepto y un monto mayor a 0.");
       return;
     }
     setProcesando(true);

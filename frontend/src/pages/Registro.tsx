@@ -149,7 +149,7 @@ function PasoPais({
     <>
       <h2 className="text-3xl font-bold text-primary">Seleccione su país</h2>
       <p className="mt-2 text-sm text-text-muted">
-        Vetline Ai está expandiéndose de forma progresiva. Iniciá tu registro seleccionando tu ubicación actual.
+        Vetline Ai está expandiéndose de forma progresiva. Inicie su registro seleccionando tu ubicación actual.
       </p>
 
       <div className="mt-8 flex flex-col gap-1.5">
@@ -159,7 +159,7 @@ function PasoPais({
           onChange={(e) => setCodigo(e.target.value)}
           className="rounded-lg border border-black/10 bg-background px-4 py-3 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
         >
-          <option value="">Seleccioná un país…</option>
+          <option value="">Seleccione un país…</option>
           {paises.map((p) => (
             <option key={p.codigo_iso} value={p.codigo_iso}>
               {p.nombre} {p.estado === "habilitado" ? "(disponible)" : ""}
@@ -182,7 +182,7 @@ function PasoPais({
       </Button>
 
       <p className="mt-6 text-center text-sm text-accent">
-        <Link to="/login">¿Ya tenés cuenta? Iniciar sesión</Link>
+        <Link to="/login">¿Ya tiene cuenta? Iniciar sesión</Link>
       </p>
     </>
   );
@@ -289,7 +289,7 @@ function PasoDatos({
   return (
     <>
       <h2 className="text-3xl font-bold text-primary">Datos de la clínica</h2>
-      <p className="mt-2 text-sm text-text-muted">Especificá los datos operacionales de tu negocio en {estado.paisNombre}.</p>
+      <p className="mt-2 text-sm text-text-muted">Especifice los datos operacionales de tu negocio en {estado.paisNombre}.</p>
 
       <div className="mt-6 flex flex-col gap-1.5">
         <label className="text-sm font-semibold text-text-primary">Tipo de personería</label>
@@ -332,7 +332,7 @@ function PasoDatos({
               onChange={(e) => onChange({ tipoIdentificacionId: e.target.value })}
               className="rounded-lg border border-black/10 bg-background px-4 py-2.5 text-sm text-text-primary"
             >
-              <option value="">Seleccioná…</option>
+              <option value="">Seleccione…</option>
               {tipos.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.etiqueta}
@@ -534,9 +534,9 @@ function PasoAgente({
 
   return (
     <>
-      <h2 className="text-3xl font-bold text-primary">Elegí tu agente de prueba</h2>
+      <h2 className="text-3xl font-bold text-primary">Elija tu agente de prueba</h2>
       <p className="mt-2 text-sm text-text-muted">
-        Durante la prueba gratuita podés usar un solo agente. No se puede cambiar hasta contratar un plan.
+        Durante la prueba gratuita puede usar un solo agente. No se puede cambiar hasta contratar un plan.
       </p>
 
       <div className="mt-6 grid grid-cols-2 gap-3">
@@ -600,7 +600,7 @@ function PasoGarantia({ onContinuar, onVolver, cargando }: { onContinuar: () => 
       <h2 className="text-3xl font-bold text-primary">Registrá tu tarjeta</h2>
       <p className="mt-2 text-sm text-text-muted">
         No se realizará ningún cobro durante el período de prueba. La tarjeta sirve para verificar tu cuenta y
-        para continuar sin interrupciones si decidís contratar.
+        para continuar sin interrupciones si decide contratar.
       </p>
 
       <div className="mt-6 flex flex-col gap-4">
@@ -666,7 +666,7 @@ function PasoConfirmarCorreo({
 }) {
   return (
     <>
-      <h2 className="text-3xl font-bold text-primary">Confirmá tu correo</h2>
+      <h2 className="text-3xl font-bold text-primary">Confirme tu correo</h2>
       <p className="mt-2 text-sm text-text-muted">
         A esta dirección te vamos a mandar el enlace para verificar tu cuenta.
       </p>
@@ -759,7 +759,7 @@ export function Registro() {
         return;
       }
       if (!respuesta.autoLogin) {
-        setError("Tu clínica se creó, pero no pudimos iniciar sesión automáticamente. Iniciá sesión manualmente.");
+        setError("Tu clínica se creó, pero no pudimos iniciar sesión automáticamente. Inicie sesión manualmente.");
         return;
       }
 

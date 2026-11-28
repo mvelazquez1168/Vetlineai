@@ -97,7 +97,7 @@ export function PanelAyuda({ abierto, onCerrar }: { abierto: boolean; onCerrar: 
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         {turnos.length === 0 && (
           <div className="space-y-3 text-sm text-text-muted">
-            <p>Preguntá cómo se hace algo. Por ejemplo:</p>
+            <p>Pregunte cómo se hace algo. Por ejemplo:</p>
             <ul className="space-y-1">
               {[
                 "¿Cómo registro una vacuna?",

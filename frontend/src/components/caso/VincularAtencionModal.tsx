@@ -67,7 +67,7 @@ export function VincularAtencionModal({ casoId, pacienteId, zonaHoraria, onClose
         <div className="border-b border-black/5 px-6 py-4">
           <h2 className="text-lg font-bold text-primary">Vincular atención anterior</h2>
           <p className="mt-1 text-sm text-text-muted">
-            Atenciones de este paciente que se registraron sin caso. Vinculá las que sean relevantes para
+            Atenciones de este paciente que se registraron sin caso. Vincule las que sean relevantes para
             que el agente las tenga en cuenta al analizar este caso.
           </p>
         </div>

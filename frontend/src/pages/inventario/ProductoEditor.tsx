@@ -657,7 +657,7 @@ export function ProductoEditor() {
                     <p className="text-sm font-medium text-accent">
                       {p.nombre.trim() && factor > 0
                         ? `1 ${p.nombre.trim()} = ${formatearCantidad(factor)} ${unidadBase}`
-                        : "Escribí el nombre y el factor para ver la equivalencia."}
+                        : "Escriba el nombre y el factor para ver la equivalencia."}
                     </p>
                     <button
                       type="button"
@@ -673,7 +673,7 @@ export function ProductoEditor() {
           })}
           {nuevas.length === 0 && (
             <p className="text-sm text-text-muted">
-              Sin presentaciones nuevas. Agregá una si hace falta otra forma de venderlo.
+              Sin presentaciones nuevas. Agregue una si hace falta otra forma de venderlo.
             </p>
           )}
         </div>

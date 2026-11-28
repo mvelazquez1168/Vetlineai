@@ -45,7 +45,7 @@ async function pedirToken(params: Record<string, string>): Promise<KeycloakToken
     const mensaje =
       data?.error === "invalid_grant"
         ? "Correo o contraseña incorrectos."
-        : (data?.error_description as string | undefined) ?? "No pudimos iniciar sesión. Intentá de nuevo.";
+        : (data?.error_description as string | undefined) ?? "No pudimos iniciar sesión. Intente de nuevo.";
     throw new ApiError(mensaje, response.status);
   }
 

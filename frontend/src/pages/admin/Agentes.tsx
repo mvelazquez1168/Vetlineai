@@ -126,7 +126,7 @@ export function Agentes() {
             Tiene {plural(cupos.agentesExceso, "agente", "agentes")} más de los que incluye su plan.
           </p>
           <p className="mt-1 text-text-muted">
-            El uso no se interrumpe — para ajustarlo, deshabilitá alguno o cambiá a un plan superior.
+            El uso no se interrumpe — para ajustarlo, deshabilite alguno o cambie a un plan superior.
           </p>
         </div>
       )}
@@ -213,8 +213,8 @@ export function Agentes() {
                 </p>
                 <p className="mt-1 text-sm text-text-muted">
                   {enPrueba
-                    ? "Para agregar más agentes, contratá un plan."
-                    : "Para agregar más agentes, cambiá a un plan superior."}
+                    ? "Para agregar más agentes, contrate un plan."
+                    : "Para agregar más agentes, cambie a un plan superior."}
                 </p>
                 <Link to="/admin/plan-consumo/cambiar-plan" className="mt-3">
                   <Button variant="secondary">{enPrueba ? "Contratar un plan" : "Ver planes"}</Button>
@@ -356,7 +356,7 @@ export function Agentes() {
             <p className="mt-1 text-text-muted">
               Solo se permite un cambio de agente por período de facturación, ya se realizó uno en este período.
               {rechazoDesactivar.disponibleDesde &&
-                ` Podrás desactivar un agente a partir del ${formatearFecha(rechazoDesactivar.disponibleDesde, zonaHoraria, { day: "2-digit", month: "long", year: "numeric" })}.`}
+                ` Podrá desactivar un agente a partir del ${formatearFecha(rechazoDesactivar.disponibleDesde, zonaHoraria, { day: "2-digit", month: "long", year: "numeric" })}.`}
             </p>
           </div>
         ) : (

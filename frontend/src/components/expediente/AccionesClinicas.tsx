@@ -157,8 +157,8 @@ export function ModalPreventivo({
       title={esVacuna ? "Aplicar una vacuna" : "Registrar una desparasitación"}
       description={
         esVacuna
-          ? "Buscá por nombre, código, principio activo o código de barras. También aparecen los productos sin clasificar."
-          : "Buscá el antiparasitario por nombre, código o código de barras. También aparecen los sin clasificar."
+          ? "Busque por nombre, código, principio activo o código de barras. También aparecen los productos sin clasificar."
+          : "Busque el antiparasitario por nombre, código o código de barras. También aparecen los sin clasificar."
       }
       ancho="lg"
       footer={
@@ -646,7 +646,7 @@ export function PanelReceta({
             {sugeridos.length > 0 && (
               <p className="sm:col-span-2 -mt-1 text-xs text-info">
                 Dosis, vía, frecuencia y duración vienen de la posología que la clínica cargó para
-                este producto. Son una sugerencia: cambiá lo que no corresponda.
+                este producto. Son una sugerencia: cambie lo que no corresponda.
               </p>
             )}
 

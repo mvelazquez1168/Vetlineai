@@ -57,7 +57,7 @@ export function ModalCorregirCorreo({
       <Modal open={open} onClose={cerrar} title="Correo actualizado">
         <p className="text-sm text-text-muted">
           Te mandamos un nuevo enlace de verificación a <strong>{email.trim()}</strong>. Desde ahora
-          iniciá sesión con esa dirección — vamos a cerrar tu sesión actual.
+          inicie sesión con esa dirección — vamos a cerrar tu sesión actual.
         </p>
         <div className="mt-6 flex justify-end">
           <Button onClick={() => { cerrar(); logout(); }}>Entendido</Button>
@@ -71,7 +71,7 @@ export function ModalCorregirCorreo({
       open={open}
       onClose={cerrar}
       title="Corregir mi correo"
-      description="Es el correo con el que iniciás sesión y recibís los avisos importantes de tu clínica."
+      description="Es el correo con el que inicia sesión y recibe los avisos importantes de tu clínica."
       footer={
         <>
           <Button variant="secondary" onClick={cerrar} disabled={guardando}>

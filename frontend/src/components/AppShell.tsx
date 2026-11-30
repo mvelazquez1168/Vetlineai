@@ -187,6 +187,14 @@ const GRUPOS: Grupo[] = [
         permiso: "reportes.ver",
       },
       {
+        // Prompt 13b: volumen, estacionalidad, tendencia y proyección.
+        // Permiso propio: lo ven la dirección y el contador.
+        to: "/reportes/ventas-estacionalidad",
+        etiqueta: "Ventas y estacionalidad",
+        icono: "reportes",
+        permiso: "ventas.analisis_ver",
+      },
+      {
         // Prompt 13: afinidad entre líneas, gasto asociado, correlación
         // y el diagnóstico de ingresos por línea. Permiso propio porque
         // son números que se malinterpretan fácil.

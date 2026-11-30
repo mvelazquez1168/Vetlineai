@@ -2,7 +2,8 @@ import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
 
 // ---------------------------------------------------------------------
-// HISTORIAL DE DEMOSTRACIÓN DE 12 MESES — prompt 12, §11.
+// HISTORIAL DE DEMOSTRACIÓN DE CUATRO AÑOS — prompt 12 §11, ampliado por
+// el 13b §10.
 //
 //   npm run demo:historial               (la clínica de demostración)
 //   npm run demo:historial -- <tenantId>
@@ -26,7 +27,16 @@ import { conAlcanceTenant } from "../alcanceTenant";
 // deja la base igual que correrlo una.
 // ---------------------------------------------------------------------
 
-const MESES = 12;
+// CUATRO AÑOS Y NO UNO (13b, §10): con doce meses no hay «el mismo mes
+// del año anterior» ni forma de ver un índice estacional, y la pantalla
+// de estacionalidad queda vacía con el aviso de «faltan 12 meses». Con
+// 48, los patrones sembrados abajo se pueden recuperar y la pantalla se
+// puede mirar de verdad.
+//
+// El costo es el tiempo de generación: son unas 2 400 citas en vez de
+// 600. El script es re-corrible y saltea los meses ya hechos, así que
+// la primera corrida es la larga.
+const MESES = 48;
 const PREFIJO = "Demo ·";
 
 /**
@@ -80,6 +90,44 @@ const ESTACION: Record<number, number> = {
   7: 1.2, 8: 1.05, 9: 0.85, 10: 0.95, 11: 1.1, 12: 1.3,
 };
 
+/**
+ * ESTACIONALIDAD POR LÍNEA (13b, §10).
+ *
+ * `ESTACION` de arriba mueve el VOLUMEN de la clínica. Esto mueve el
+ * reparto entre líneas, que es lo que hace que la pantalla de
+ * estacionalidad tenga algo que mostrar: sin esto, las ocho líneas
+ * tendrían el mismo índice en todos los meses —el de la clínica— y el
+ * módulo no podría distinguir «diciembre es fuerte» de «diciembre es
+ * fuerte PARA GROOMING».
+ *
+ * Lo sembrado, a propósito y para poder verificarlo mirando:
+ *
+ *   · grooming con un pico fuerte en diciembre (regalos, fin de año);
+ *   · vacunación alta en época lluviosa, que es el patrón real de los
+ *     antiparasitarios en Costa Rica;
+ *   · consulta PLANA: es el control. Si la pantalla le encuentra
+ *     estacionalidad a la consulta, algo está mal.
+ */
+const ESTACION_LINEA: Record<string, Record<number, number>> = {
+  grooming: { 1: 0.8, 2: 0.8, 3: 0.9, 4: 1.0, 5: 0.95, 6: 1.05, 7: 1.15, 8: 0.95, 9: 0.85, 10: 0.95, 11: 1.15, 12: 1.7 },
+  vacunacion: { 1: 0.7, 2: 0.7, 3: 0.8, 4: 0.95, 5: 1.25, 6: 1.3, 7: 1.3, 8: 1.25, 9: 1.2, 10: 1.15, 11: 1.1, 12: 0.8 },
+  consulta: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1, 9: 1, 10: 1, 11: 1, 12: 1 },
+};
+
+/**
+ * TENDENCIA ANUAL POR LÍNEA (13b, §10): «una tendencia creciente en una
+ * línea y decreciente en otra».
+ *
+ * El multiplicador se eleva a los años transcurridos desde el inicio de
+ * la historia, así que grooming termina vendiendo ~1,7 veces más que al
+ * principio e imagen ~0,6 veces. Las dos tienen que salir con el signo
+ * correcto en la pestaña Tendencia.
+ */
+const TENDENCIA_LINEA: Record<string, number> = {
+  grooming: 1.15,
+  imagen: 0.88,
+};
+
 const SERVICIOS_DEMO = [
   { codigo: "DEMO-CONS", nombre: "Consulta general", linea: "consulta", precio: 25000, minutos: 30 },
   { codigo: "DEMO-CONS-URG", nombre: "Consulta de urgencia", linea: "consulta", precio: 38000, minutos: 45 },
@@ -92,6 +140,21 @@ const SERVICIOS_DEMO = [
   { codigo: "DEMO-BANO", nombre: "Baño y corte", linea: "grooming", precio: 15000, minutos: 60 },
   { codigo: "DEMO-PROFI", nombre: "Profilaxis dental", linea: "cirugia", precio: 65000, minutos: 75 },
 ];
+
+/**
+ * EL MES DE CIERRE (13b, §10): «un período atípico (un mes de cierre)».
+ *
+ * Agosto de dos años atrás. Es un mes calendario y no un desplazamiento
+ * desde hoy, así que se mantiene estable durante todo un año: con «hace
+ * 30 meses» el mes atípico se correría cada vez que se corre el script y
+ * el que ya estaba generado quedaría con ventas.
+ *
+ * En ese mes no se genera NADA: ni citas, ni compras, ni mermas. Es lo
+ * que el módulo tiene que proponer como atípico — y no excluir solo.
+ */
+function esMesDeCierre(anio: number, mes: number): boolean {
+  return mes === 8 && anio === new Date().getUTCFullYear() - 2;
+}
 
 function aFecha(d: Date): string {
   return d.toISOString().slice(0, 10);
@@ -385,10 +448,83 @@ async function main() {
       continue;
     }
 
+    // EL MES DE CIERRE: no se genera nada. Es el atípico que la pantalla
+    // de estacionalidad tiene que PROPONER (13b, §10).
+    if (esMesDeCierre(anio, mes)) {
+      resumen.mesesSalteados++;
+      console.log(
+        `  ${anio}-${String(mes).padStart(2, "0")}: mes de cierre sembrado a propósito, sin actividad.`
+      );
+      continue;
+    }
+
     const dias = diasHabiles(anio, mes).filter((d) => d <= hoy);
     if (dias.length === 0) continue;
     const factor = ESTACION[mes] ?? 1;
-    const citasDelMes = Math.round(dias.length * 2.2 * factor);
+    // LA CLÍNICA CRECE: un 10 % por año desde el inicio de la historia.
+    // Sin crecimiento, la pestaña Tendencia muestra una recta plana y no
+    // se puede ver si la pendiente se calcula bien.
+    const aniosDesdeInicio = (MESES - 1 - atras) / 12;
+    const crecimiento = Math.pow(1.1, aniosDesdeInicio);
+    const citasDelMes = Math.round(dias.length * 2.2 * factor * crecimiento);
+
+    /**
+     * El servicio del mes, con PESO POR LÍNEA.
+     *
+     * `rnd.de(servicios)` elegía uniforme, así que las ocho líneas
+     * crecían y bajaban juntas con el volumen y ninguna tenía
+     * estacionalidad propia. Acá el peso de cada servicio es el índice
+     * de su línea para ESE mes por su tendencia acumulada: así grooming
+     * se lleva más citas en diciembre y menos en febrero, e imagen pierde
+     * terreno año a año.
+     */
+    const pesoDe = (linea: string | null) => {
+      const l = linea ?? "sin_linea";
+      const estacional = ESTACION_LINEA[l]?.[mes] ?? 1;
+      const tendencia = Math.pow(TENDENCIA_LINEA[l] ?? 1, aniosDesdeInicio);
+      return Math.max(0.05, estacional * tendencia);
+    };
+    /**
+     * EL PRODUCTO QUE PIERDE SU ESTACIONALIDAD (13b, §10).
+     *
+     * El primer producto del catálogo tiene un pico fuerte de temporada
+     * lluviosa —como un antiparasitario— durante los tres primeros años,
+     * y en el ÚLTIMO AÑO el pico desaparece: se vende parejo todo el
+     * año, como si los clientes lo hubieran empezado a comprar en otro
+     * lado.
+     *
+     * Es el caso que el prompt nombra y que un quiebre de NIVEL no
+     * detecta: el total puede ser parecido, repartido distinto. Lo que
+     * lo detecta es el quiebre de PATRÓN.
+     *
+     * `atras < 12` son los últimos doce meses de la historia.
+     */
+    const ultimoAnio = atras < 12;
+    const pesoDeProducto = (indice: number) => {
+      if (indice !== 0) return 1;
+      if (ultimoAnio) return 1;
+      // Mayo a noviembre, el triple; el resto del año, la mitad.
+      return mes >= 5 && mes <= 11 ? 3 : 0.5;
+    };
+    const elegirProducto = () => {
+      const total = productos.reduce((a, _p, i) => a + pesoDeProducto(i), 0);
+      let r = rnd.siguiente() * total;
+      for (const [i, prod] of productos.entries()) {
+        r -= pesoDeProducto(i);
+        if (r <= 0) return prod;
+      }
+      return productos[productos.length - 1];
+    };
+
+    const elegirServicio = () => {
+      const total = servicios.reduce((a, sv) => a + pesoDe(sv.linea_negocio), 0);
+      let r = rnd.siguiente() * total;
+      for (const sv of servicios) {
+        r -= pesoDe(sv.linea_negocio);
+        if (r <= 0) return sv;
+      }
+      return servicios[servicios.length - 1];
+    };
 
     /** Una a tres mermas del mes, con su motivo. */
     const mermasDelMes = async (db: import("pg").PoolClient) => {
@@ -502,7 +638,7 @@ async function main() {
       for (let i = 0; i < citasDelMes; i++) {
         const dia = rnd.de(dias);
         const hora = rnd.entre(8, 17);
-        const servicio = rnd.de(servicios);
+        const servicio = elegirServicio();
         const cliente = rnd.de(clientes);
         const medicoId = rnd.de(medicos);
         const minutos = servicio.duracion_min ?? 30;
@@ -612,7 +748,7 @@ async function main() {
         // margen tiene costo y la trazabilidad tiene a quién mostrar.
         const cuantosProductos = rnd.moneda(0.55) ? rnd.entre(1, 2) : 0;
         for (let k = 0; k < cuantosProductos; k++) {
-          const prod = rnd.de(productos);
+          const prod = elegirProducto();
           const cantidad = rnd.entre(1, 2);
           const precio = Number(prod.precio);
           let movimientoId: string | null = null;

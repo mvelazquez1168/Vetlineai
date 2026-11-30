@@ -216,7 +216,7 @@ export async function ingresarComentario(
 
 const MODELO = "claude-haiku-4-5-20251001";
 
-interface Clasificacion {
+export interface Clasificacion {
   tema: string;
   tipo: TipoComentario;
   sentimiento: "positivo" | "neutral" | "negativo";
@@ -237,7 +237,7 @@ interface Clasificacion {
  * de valores posibles: un modelo que devuelva un tema inventado no
  * puede meter basura en la base.
  */
-function promptClasificacion(texto: string, temas: Tema[]): string {
+export function promptClasificacion(texto: string, temas: Tema[]): string {
   return [
     "Sos un asistente de una clínica veterinaria. Tu trabajo es CLASIFICAR un comentario de un",
     "cliente para que el equipo lo atienda. No le contestás al cliente: solo clasificás.",
@@ -283,7 +283,7 @@ const URGENCIAS = ["baja", "media", "alta"];
  * «otro»; si inventa un tipo, cae en «queja», que es el que tiene plazo
  * más corto — ante la duda, se atiende antes.
  */
-function validarClasificacion(crudo: string, temas: Tema[]): Clasificacion | null {
+export function validarClasificacion(crudo: string, temas: Tema[]): Clasificacion | null {
   const json = crudo.match(/\{[\s\S]*\}/);
   if (!json) return null;
   let obj: Record<string, unknown>;

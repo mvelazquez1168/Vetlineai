@@ -29,7 +29,15 @@ export type TipoCatalogo =
   | "habitat"
   | "tipo_dieta"
   | "pelaje"
-  | "motivo_baja";
+  | "motivo_baja"
+  // La categoría de un equipo (punto 5 del paquete de la noche del
+  // 2026-11-27, migración 179). Entra acá y no en una lista propia
+  // porque es la misma forma que las demás —opciones ordenadas, semilla
+  // de plataforma, la clínica puede poner las suyas— y porque
+  // `guardarOpcion` ya resuelve lo que importaba: al guardar la primera
+  // propia COPIA las de la plataforma, así que agregar «Fisioterapia»
+  // no hace desaparecer «Cirugía».
+  | "categoria_equipo";
 
 export interface OpcionCatalogo {
   id: string;

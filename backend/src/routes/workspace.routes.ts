@@ -386,9 +386,9 @@ function generarRespuestaMock(contenidoMedico: string): string {
   }
 
   return (
-    "Gracias por la actualización. Para poder ayudarte mejor, ¿podés darme más detalles sobre " +
+    "Gracias por la actualización. Para poder ayudarle mejor, ¿puede darme más detalles sobre " +
     "la evolución del cuadro clínico? Por ejemplo: duración de los síntomas, cambios recientes " +
-    "en la conducta del paciente, o resultados de estudios que ya tengas disponibles."
+    "en la conducta del paciente, o resultados de estudios que ya tenga disponibles."
   );
 }
 

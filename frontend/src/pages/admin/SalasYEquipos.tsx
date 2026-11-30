@@ -16,6 +16,7 @@ import {
 } from "../../components/ui";
 import { useAuth } from "../../hooks/useAuth";
 import { Equipo, equiposApi, Sala, salasApi } from "../../lib/agendaApi";
+import { administracionApi, ItemCatalogo } from "../../lib/administracionApi";
 
 // ---------------------------------------------------------------------
 // SALAS Y EQUIPOS — punto 2.2 de la revisión del 2026-11-27.
@@ -63,10 +64,26 @@ export function SalasYEquipos({
 
   const [salaEnEdicion, setSalaEnEdicion] = useState<Partial<Sala> | null>(null);
   const [equipoEnEdicion, setEquipoEnEdicion] = useState<Partial<Equipo> | null>(null);
+  // LAS CATEGORÍAS SALEN DEL CATÁLOGO (punto 5 del paquete de la noche
+  // del 2026-11-27, migración 179). No es una lista en el código: la
+  // clínica puede agregar las suyas, y eso lo resuelve la máquina de
+  // catálogos que ya existe —la misma de Administración › Catálogos—,
+  // así que acá solo se consume.
+  const [categorias, setCategorias] = useState<ItemCatalogo[]>([]);
+  /** Con texto, el usuario está escribiendo una categoría nueva. */
+  const [categoriaNueva, setCategoriaNueva] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
   const cargar = (conApagados: boolean) => {
     setCargando(true);
+    // Las categorías se piden una sola vez y no se vuelven a pedir al
+    // alternar «ver lo desactivado»: son del catálogo, no del listado.
+    administracionApi
+      .items("categoria_equipo")
+      .then((r) => setCategorias(r.items))
+      // Que no carguen no puede impedir cargar un equipo: el campo cae a
+      // texto libre, que es lo que había antes.
+      .catch(() => setCategorias([]));
     Promise.all([salasApi.listar(conApagados), equiposApi.listar(conApagados)])
       .then(([s, e]) => {
         setSalas(s.salas);
@@ -95,6 +112,32 @@ export function SalasYEquipos({
       toast.error((err as Error).message);
     } finally {
       setGuardando(false);
+    }
+  };
+
+  /**
+   * Agrega la categoría escrita al CATÁLOGO de la clínica y la deja
+   * elegida.
+   *
+   * Escribe por el endpoint de catálogos que ya existe, no por uno
+   * propio: así la categoría queda en el mismo lugar donde se
+   * administran todas y se puede desactivar desde ahí. Y la primera
+   * propia COPIA las de la plataforma (ver `guardarOpcion` en el
+   * backend), así que agregar «Fisioterapia» no hace desaparecer
+   * «Cirugía».
+   */
+  const agregarCategoria = async () => {
+    const nombre = (categoriaNueva ?? "").trim();
+    if (!nombre || !equipoEnEdicion) return;
+    try {
+      await administracionApi.guardarItem("categoria_equipo", { nombre });
+      const r = await administracionApi.items("categoria_equipo");
+      setCategorias(r.items);
+      setEquipoEnEdicion({ ...equipoEnEdicion, categoria: nombre });
+      setCategoriaNueva(null);
+      toast.exito("Categoría agregada al catálogo.");
+    } catch (err) {
+      toast.error((err as Error).message);
     }
   };
 
@@ -378,20 +421,91 @@ export function SalasYEquipos({
           }
         >
           <div className="space-y-3">
+            {/* «Nombre del equipo» y no «Nombre»: el modal se abre sobre
+                una pantalla que tiene salas Y equipos, y un campo que
+                dice solo «Nombre» no dice de qué. */}
             <Input
-              label="Nombre"
+              label="Nombre del equipo"
               value={equipoEnEdicion.nombre ?? ""}
               onChange={(e) => setEquipoEnEdicion({ ...equipoEnEdicion, nombre: e.target.value })}
               placeholder="Ecógrafo"
             />
-            <Input
-              label="Categoría"
-              value={equipoEnEdicion.categoria ?? ""}
-              onChange={(e) =>
-                setEquipoEnEdicion({ ...equipoEnEdicion, categoria: e.target.value })
-              }
-              placeholder="Imagen"
-            />
+
+            {/* LA CATEGORÍA, DE LA LISTA. Antes era texto libre con
+                «Imagen» como ejemplo, y «Imagen» se confunde con una
+                solicitud de imagen —por eso la opción de la semilla se
+                llama «Diagnóstico por imagen»—.
+
+                CON ESCAPE A TEXTO: «Otra…» abre un campo para escribirla,
+                y se guarda en el catálogo de la clínica por el endpoint
+                que ya existe, así que queda disponible la próxima vez.
+                Si el catálogo no cargó, el campo cae a texto libre: es
+                mejor poder guardar el equipo con una categoría escrita
+                que no poder guardarlo. */}
+            {categorias.length === 0 ? (
+              <Input
+                label="Categoría"
+                value={equipoEnEdicion.categoria ?? ""}
+                onChange={(e) =>
+                  setEquipoEnEdicion({ ...equipoEnEdicion, categoria: e.target.value })
+                }
+                placeholder="Ej.: Diagnóstico por imagen"
+              />
+            ) : categoriaNueva === null ? (
+              <Select
+                label="Categoría"
+                value={equipoEnEdicion.categoria ?? ""}
+                onChange={(e) => {
+                  if (e.target.value === "__nueva__") {
+                    setCategoriaNueva("");
+                    return;
+                  }
+                  setEquipoEnEdicion({ ...equipoEnEdicion, categoria: e.target.value });
+                }}
+                options={[
+                  { value: "", label: "Sin categoría" },
+                  // Si el equipo tiene una categoría escrita a mano de
+                  // antes de la migración 179, se ofrece igual: no se
+                  // pierde el dato por no estar en la lista.
+                  ...(equipoEnEdicion.categoria &&
+                  !categorias.some((c) => c.nombre === equipoEnEdicion.categoria)
+                    ? [
+                        {
+                          value: equipoEnEdicion.categoria,
+                          label: `${equipoEnEdicion.categoria} (escrita a mano)`,
+                        },
+                      ]
+                    : []),
+                  ...categorias.map((c) => ({ value: c.nombre, label: c.nombre })),
+                  { value: "__nueva__", label: "Otra…" },
+                ]}
+              />
+            ) : (
+              <div className="space-y-2">
+                <Input
+                  label="Categoría nueva"
+                  value={categoriaNueva}
+                  onChange={(e) => setCategoriaNueva(e.target.value)}
+                  placeholder="Ej.: Fisioterapia"
+                />
+                <div className="flex gap-2">
+                  <Button
+                    variant="secondary"
+                    disabled={!categoriaNueva.trim()}
+                    onClick={agregarCategoria}
+                  >
+                    Agregar al catálogo
+                  </Button>
+                  <Button variant="ghost" onClick={() => setCategoriaNueva(null)}>
+                    Cancelar
+                  </Button>
+                </div>
+                <p className="text-xs text-text-muted">
+                  Queda en el catálogo de la clínica y se puede volver a usar. Se administra en
+                  Administración › Catálogos.
+                </p>
+              </div>
+            )}
             <Input
               label="Cuántos hay"
               type="number"

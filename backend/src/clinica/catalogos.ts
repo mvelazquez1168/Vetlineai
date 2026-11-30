@@ -245,6 +245,22 @@ export const CATALOGOS: CatalogoDeclarado[] = [
     donde: "/agenda/horarios",
   },
   {
+    // Punto 5 del paquete de la noche del 2026-11-27: la categoría de un
+    // equipo era texto libre con «Imagen» como ejemplo, y «Imagen» se
+    // confunde con una solicitud de imagen.
+    //
+    // Entra en ESTE mapa y no en una lista propia porque así hereda todo
+    // lo que la pantalla de Catálogos ya hace —listar, agregar,
+    // desactivar sin borrar, ordenar, importar y exportar— y porque
+    // `donde` es la respuesta a «¿dónde se edita esto?»: las categorías
+    // se administran junto a los equipos, que es donde se usan.
+    clave: "categoria_equipo",
+    nombre: "Categorías de equipo",
+    grupo: "agenda",
+    descripcion: "Para qué sirve cada equipo: imagen, laboratorio, cirugía, anestesia.",
+    donde: "/admin/clinica?tab=salas",
+  },
+  {
     clave: "feriados",
     nombre: "Feriados y bloqueos",
     grupo: "agenda",
@@ -301,6 +317,7 @@ const TABLAS: Record<string, { tabla: string; tipo?: string; conCodigo?: boolean
   frecuencia: { tabla: "exp_catalogos_clinicos", tipo: "frecuencia" },
   duracion_receta: { tabla: "exp_catalogos_clinicos", tipo: "duracion_receta" },
   unidad_dosis: { tabla: "exp_catalogos_clinicos", tipo: "unidad_dosis" },
+  categoria_equipo: { tabla: "exp_catalogos_clinicos", tipo: "categoria_equipo" },
 };
 
 export interface ItemCatalogo {
@@ -312,13 +329,20 @@ export interface ItemCatalogo {
   activo: boolean;
   /** Cuántas filas lo usan: decide si se puede borrar o solo desactivar. */
   en_uso?: number;
+  /**
+   * Solo en los catálogos clínicos: la trae Vetline y la clínica no la
+   * cargó. Existe para que la pantalla pueda decirlo — sin eso, una
+   * clínica no sabe cuáles hereda y cuáles son suyas, y al editar una
+   * heredada se copia el tipo entero (ver `guardar`).
+   */
+  de_la_plataforma?: boolean;
 }
 
 function tablaDe(clave: string) {
   const t = TABLAS[clave];
   if (!t) {
     throw new CatalogoInvalido(
-      `«${clave}» no es un catálogo que se edite acá. Mirá dónde vive en la lista de catálogos.`
+      `«${clave}» no es un catálogo que se edite acá. Vea dónde vive en la lista de catálogos.`
     );
   }
   return t;
@@ -332,10 +356,32 @@ export async function listar(
 ): Promise<ItemCatalogo[]> {
   const t = tablaDe(clave);
   if (t.tabla === "exp_catalogos_clinicos") {
+    // LAS DE LA PLATAFORMA TAMBIÉN SE VEN — defecto encontrado el
+    // 2026-11-30 agregando las categorías de equipo.
+    //
+    // Esta consulta filtraba `tenant_id = $1`, así que una clínica que
+    // nunca editó un catálogo clínico lo veía VACÍO, aunque hubiera
+    // valores de plataforma detrás. Medido sobre la base real: ocho de
+    // los catálogos declarados —frecuencias, hábitat, unidades de dosis,
+    // dolor, mucosas, hidratación, actitud y sistemas del examen— tienen
+    // solo filas de plataforma, así que la pantalla de Catálogos los
+    // mostraba los ocho en blanco. Y lo que la clínica concluía era que
+    // el catálogo no existía, no que fuera heredado.
+    //
+    // El criterio es el mismo que ya usaba `catalogo()` en
+    // `expediente/catalogosClinicos.ts`, que es de donde los lee la
+    // atención: si la clínica tiene propias, se usan las suyas; si no,
+    // las de la plataforma. No se mezclan, porque `guardar` COPIA las de
+    // la plataforma al escribir la primera propia —así que el momento en
+    // que aparecen las dos capas no existe.
     const r = await db.query<ItemCatalogo>(
-      `SELECT id, etiqueta AS nombre, codigo, orden, activo
-         FROM exp_catalogos_clinicos
-        WHERE tenant_id = $1 AND tipo = $2 AND ($3 OR activo)
+      `SELECT id, etiqueta AS nombre, codigo, orden, activo,
+              tenant_id IS NULL AS de_la_plataforma
+         FROM exp_catalogos_clinicos c
+        WHERE tipo = $2 AND ($3 OR activo)
+          AND (tenant_id = $1
+               OR NOT EXISTS (SELECT 1 FROM exp_catalogos_clinicos propio
+                               WHERE propio.tipo = $2 AND propio.tenant_id = $1))
         ORDER BY orden, etiqueta`,
       [tenantId, t.tipo, incluirInactivos]
     );
@@ -374,11 +420,46 @@ export async function guardar(
 
   if (t.tabla === "exp_catalogos_clinicos") {
     if (datos.id) {
+      // EDITAR UNA FILA DE LA PLATAFORMA COPIA EL TIPO PRIMERO. Desde
+      // que `listar` muestra las heredadas (ver su nota), la pantalla
+      // puede ofrecer editar una que no es de la clínica, y el UPDATE de
+      // abajo no la alcanzaría: fallaría con «ese valor no existe», que
+      // además es falso. Así que se copian las del tipo a la clínica y
+      // se edita la copia, que es lo mismo que hace `guardarOpcion` en
+      // `expediente/catalogosClinicos.ts` cuando se agrega la primera.
+      //
+      // La copia se ubica por CÓDIGO y no por id: el id de la copia es
+      // nuevo, el código es el que se conserva.
+      const esDePlataforma = await db.query<{ codigo: string }>(
+        `SELECT codigo FROM exp_catalogos_clinicos
+          WHERE id = $1 AND tenant_id IS NULL AND tipo = $2`,
+        [datos.id, t.tipo]
+      );
+      let idAEditar = datos.id;
+      if (esDePlataforma.rows.length > 0) {
+        await db.query(
+          `INSERT INTO exp_catalogos_clinicos (tenant_id, tipo, codigo, etiqueta, horas, orden)
+           SELECT $1, tipo, codigo, etiqueta, horas, orden
+             FROM exp_catalogos_clinicos
+            WHERE tipo = $2 AND tenant_id IS NULL AND activo
+           ON CONFLICT DO NOTHING`,
+          [tenantId, t.tipo]
+        );
+        const copia = await db.query<{ id: string }>(
+          `SELECT id FROM exp_catalogos_clinicos
+            WHERE tenant_id = $1 AND tipo = $2 AND codigo = $3`,
+          [tenantId, t.tipo, esDePlataforma.rows[0].codigo]
+        );
+        if (copia.rows.length === 0) {
+          throw new CatalogoInvalido("No se pudo copiar el catálogo de la plataforma.");
+        }
+        idAEditar = copia.rows[0].id;
+      }
       const r = await db.query<{ id: string }>(
         `UPDATE exp_catalogos_clinicos
             SET etiqueta = $3, orden = COALESCE($4, orden), activo = COALESCE($5, activo)
           WHERE id = $1 AND tenant_id = $2 RETURNING id`,
-        [datos.id, tenantId, nombre, datos.orden ?? null, datos.activo ?? null]
+        [idAEditar, tenantId, nombre, datos.orden ?? null, datos.activo ?? null]
       );
       if (r.rows.length === 0) throw new CatalogoInvalido("Ese valor no existe.");
       return r.rows[0];

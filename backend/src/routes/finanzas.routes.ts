@@ -533,7 +533,7 @@ finanzasRouter.post("/cierre-dia/cerrar", puedeRegistrar, async (req, res) => {
     ) {
       return res.status(403).json({
         error:
-          "El día cierra con una diferencia y no tenés permiso para cerrarlo así. Pedíselo a un administrador.",
+          "El día cierra con una diferencia y no tiene permiso para cerrarlo así. Pídaselo a un administrador.",
         permisoFaltante: "finanzas.cerrar_con_diferencia",
         diferencia: previo.diferencia,
       });

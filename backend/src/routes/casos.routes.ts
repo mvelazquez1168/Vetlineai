@@ -153,7 +153,7 @@ casosRouter.post("/", async (req, res) => {
       [req.auth!.userId, agenteId]
     );
     if (medicoAgenteResult.rows.length === 0) {
-      return res.status(403).json({ error: "No tenés acceso a este agente." });
+      return res.status(403).json({ error: "No tiene acceso a este agente." });
     }
     const medicoAgenteId = medicoAgenteResult.rows[0].id;
 

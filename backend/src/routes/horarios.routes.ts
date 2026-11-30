@@ -63,7 +63,7 @@ horariosRouter.put("/", async (req, res) => {
   // sigue sin esta restricción (incluida una persona que es admin_clinica
   // Y médico a la vez: como admin, gestiona el horario de toda la clínica).
   if (!req.auth!.esAdminClinica && medicoId !== req.auth!.userId) {
-    return res.status(403).json({ error: "Solo podés editar tu propia configuración de horarios." });
+    return res.status(403).json({ error: "Solo puede editar su propia configuración de horarios." });
   }
 
   try {

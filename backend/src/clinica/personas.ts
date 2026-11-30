@@ -203,7 +203,7 @@ export async function desactivarPersona(
     // Nadie se desactiva a sí mismo: se quedaría afuera en la siguiente
     // solicitud, y es un error del que no se puede volver sin otra
     // persona.
-    throw new CambioDeRolesImposible("No podés desactivarte a vos mismo.");
+    throw new CambioDeRolesImposible("No puede desactivarse usted mismo.");
   }
   await exigirQueQuedeUnAdmin(db, personaId);
 

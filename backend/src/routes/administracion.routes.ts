@@ -489,7 +489,7 @@ administracionRouter.get("/comisiones/liquidaciones", async (req, res) => {
     const todas = tienePermiso(req, "comisiones.ver_todas");
     if (!todas && !tienePermiso(req, "comisiones.ver_propias")) {
       return res.status(403).json({
-        error: "No tenés permiso para ver comisiones.",
+        error: "No tiene permiso para ver comisiones.",
         permisoFaltante: "comisiones.ver_propias",
       });
     }

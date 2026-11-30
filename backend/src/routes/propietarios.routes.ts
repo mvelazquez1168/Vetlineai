@@ -32,7 +32,7 @@ export const propietariosRouter = Router();
 // pantalla aceptaría direcciones que después nunca se entregan, que es
 // exactamente el problema que esto viene a cerrar.
 const ERROR_CORREO_INVALIDO =
-  "El correo electrónico no parece válido. Revisalo, o dejalo vacío si no lo tenés — el propietario se guarda igual.";
+  "El correo electrónico no parece válido. Revíselo, o déjelo vacío si no lo tiene — el propietario se guarda igual.";
 
 function correoUtilizable(email: string | undefined): boolean {
   if (!email || !email.trim()) return true; // sigue siendo opcional

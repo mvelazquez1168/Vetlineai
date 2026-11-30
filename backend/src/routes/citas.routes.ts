@@ -63,7 +63,7 @@ export function autorizarFueraDeHorario(
       estado: 403,
       cuerpo: {
         error:
-          "No tenés permiso para sobrecargar la agenda (citar fuera de horario, en un bloqueo o con un recurso ocupado). Pedíselo a un administrador.",
+          "No tiene permiso para sobrecargar la agenda (citar fuera de horario, en un bloqueo o con un recurso ocupado). Pídaselo a un administrador.",
         permisoFaltante: "agenda.sobrecarga",
       },
     };

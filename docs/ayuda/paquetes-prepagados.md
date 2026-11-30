@@ -161,6 +161,23 @@ que alguien regaló, y a fin de mes nadie se acuerda de por qué.
 - En la **ficha del cliente** y en la **cabecera de su mascota** aparece la insignia: «Grooming:
   quedan 3 de 5 · vence 15 may».
 
+## La sesión se reserva al agendar
+
+Entre pedir la cita y venir a la cita pasan días, y en ese rato el cliente ya comprometió una
+sesión. Vetline la **reserva**:
+
+- Al agendar una cita de un servicio que el paquete cubre, la pantalla avisa: *«Cubierta por el
+  paquete “Plan de 3 baños”: quedan 2 de 3, 1 reservada»*.
+- El **disponible baja**, así que no se le pueden agendar seis baños contra un paquete de cinco.
+- Lo **usado no se mueve**: la sesión se gasta cuando el servicio se hace, no cuando se promete. En
+  las finanzas, el pasivo sigue intacto hasta que la atención se cierra.
+- Si la cita se **cancela** o el cliente **no viene**, la reserva se libera sola, con el motivo
+  («cita cancelada» o «no se presentó»). No hay que acordarse de nada: lo hace la base de datos, y
+  por eso vale igual si la cita se cancela desde la agenda, desde el centro de comando, desde la
+  lista de espera o desde el detalle de la cita.
+
+Guardar dos veces la misma cita no compromete dos sesiones.
+
 ## Preguntas frecuentes
 
 **¿Por qué la línea del paquete queda en ₡0 y no desaparece?**

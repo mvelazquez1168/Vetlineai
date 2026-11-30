@@ -58,3 +58,94 @@ export function fechaEnZona(instante: Date, zonaHoraria: string | null | undefin
     day: "2-digit",
   }).format(instante);
 }
+
+/**
+ * La hora de un instante en la zona de la clinica, «HH:MM».
+ *
+ * La forma general de `horaAhoraEnZona`. Existe por un defecto real
+ * encontrado el 2026-11-30: `puedeEnviar` decidia la franja de silencio
+ * con `new Date().getHours()`, que es la hora DEL SERVIDOR. El
+ * contenedor corre en UTC, asi que para una clinica de Costa Rica la
+ * franja «08:00-20:00» significaba en la practica 02:00-14:00: los
+ * mensajes de la tarde se frenaban y los de la madrugada salian.
+ */
+export function horaEnZona(instante: Date, zonaHoraria: string | null | undefined): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: zonaHoraria ?? "America/Costa_Rica",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(instante);
+}
+
+/**
+ * El instante en que el reloj de la clinica marca «HH:MM» hoy.
+ *
+ * Para las pruebas, que necesitan simular «las 23:30 en la clinica» sin
+ * depender de la zona del servidor. `diasDesplazados` corre el dia.
+ *
+ * NO RESUELVE EL CAMBIO DE HORARIO de un dia para otro: usa el
+ * desplazamiento vigente ahora. Costa Rica no tiene horario de verano, y
+ * para el camino de produccion —reprogramar un envio— se usa
+ * `proximaVezQueSeanLasHoras`, que lo calcula en Postgres.
+ */
+export function instanteDeHoraLocal(
+  zonaHoraria: string | null | undefined,
+  hhmm: string,
+  diasDesplazados = 0
+): Date {
+  const zona = zonaHoraria ?? "America/Costa_Rica";
+  const [hh, mm] = hhmm.split(":").map(Number);
+  const hoy = fechaHoyEnZona(zona);
+  const [a, m, d] = hoy.split("-").map(Number);
+  const comoSiFueraUtc = Date.UTC(a, m - 1, d + diasDesplazados, hh, mm || 0, 0, 0);
+  return new Date(comoSiFueraUtc - desplazamientoDeZona(zona, new Date(comoSiFueraUtc)) * 60000);
+}
+
+/** Minutos de diferencia con UTC de una zona, en un instante. */
+export function desplazamientoDeZona(
+  zonaHoraria: string | null | undefined,
+  instante: Date
+): number {
+  const partes = new Intl.DateTimeFormat("en-GB", {
+    timeZone: zonaHoraria ?? "America/Costa_Rica",
+    timeZoneName: "longOffset",
+  }).formatToParts(instante);
+  const texto = partes.find((p) => p.type === "timeZoneName")?.value ?? "GMT+00:00";
+  const m = texto.match(/GMT([+-])(\d{1,2})(?::(\d{2}))?/);
+  if (!m) return 0;
+  const signo = m[1] === "-" ? -1 : 1;
+  return signo * (Number(m[2]) * 60 + Number(m[3] ?? 0));
+}
+
+/**
+ * La proxima vez que el reloj de la clinica marque «HH:MM».
+ *
+ * Hoy si todavia no llego, manana si ya paso. Se calcula EN POSTGRES con
+ * la zona de la clinica, que es quien sabe de cambios de horario.
+ *
+ * Es el unico lugar donde se decide esto: lo usan la franja de silencio
+ * de `puedeEnviar` —para decir a que hora se reintenta— y la cola de
+ * notificaciones encoladas —para programar el reintento—. Dos cuentas
+ * distintas harian que la notificacion se despertara antes de que la
+ * franja abriera, y volveria a encolarse para siempre.
+ */
+export async function proximaVezQueSeanLasHoras(
+  db: {
+    query: (sql: string, params?: unknown[]) => Promise<{ rows: Array<{ cuando: Date }> }>;
+  },
+  tenantId: string,
+  hhmm: string
+): Promise<Date> {
+  const r = await db.query(
+    `SELECT CASE
+              WHEN (now() AT TIME ZONE z.zona)::time < $2::time
+                THEN ((now() AT TIME ZONE z.zona)::date + $2::time) AT TIME ZONE z.zona
+              ELSE (((now() AT TIME ZONE z.zona)::date + 1) + $2::time) AT TIME ZONE z.zona
+            END AS cuando
+       FROM (SELECT COALESCE(zona_horaria, 'America/Costa_Rica') AS zona
+               FROM tenants WHERE id = $1) z`,
+    [tenantId, hhmm]
+  );
+  return r.rows[0].cuando;
+}

@@ -60,6 +60,22 @@ export interface EdicionDeLinea {
   descripcion?: string;
   /** Lo resuelve la ruta con el permiso `caja.precio_editar`. */
   puedeEditarPrecio: boolean;
+  /**
+   * EL DESCUENTO YA SE AUTORIZÓ EN OTRO DOCUMENTO (revisión de la tarde
+   * del 2026-11-30, §5).
+   *
+   * Lo usa el beneficio de un referido: lo autorizó EL PROGRAMA cuando
+   * el referido calificó, no el cajero. Es el mismo criterio que
+   * `agregarCargo.descuentoYaAprobado` para un presupuesto aceptado —el
+   * tope no se vuelve a mirar porque la decisión de cobrar menos ya se
+   * tomó— y por el mismo motivo: sin esto, un programa de referidos del
+   * 20 % chocaría con el tope del 10 % y el beneficio sería imposible de
+   * aplicar.
+   *
+   * NO ES UNA PUERTA DE ESCAPE: el código del descuento sigue siendo
+   * obligatorio, y el motivo también.
+   */
+  yaAprobado?: boolean;
 }
 
 export interface LineaEditada {
@@ -199,7 +215,30 @@ export async function editarLinea(
   let motivoId: string | null = e.motivoDescuentoId ?? null;
 
   const aControlar = descuento;
-  if (aControlar > 0) {
+  if (aControlar > 0 && e.yaAprobado) {
+    // YA AUTORIZADO EN OTRO DOCUMENTO: se exige el motivo —el
+    // comprobante lo necesita igual— y no se vuelve a mirar el tope.
+    if (!motivoId) {
+      throw new Error(
+        "Un descuento ya aprobado igual lleva su motivo: el comprobante electrónico lo exige."
+      );
+    }
+    const m = await db.query<{
+      codigo_hacienda: string;
+      codigo_hacienda_otro: string | null;
+      etiqueta: string;
+    }>(
+      `SELECT codigo_hacienda, codigo_hacienda_otro, etiqueta
+         FROM vta_motivos_descuento WHERE id = $1 AND activo`,
+      [motivoId]
+    );
+    if (m.rows.length === 0) {
+      throw new Error("Ese motivo de descuento no existe o está desactivado.");
+    }
+    codigoDescuento = m.rows[0].codigo_hacienda;
+    codigoDescuentoOtro = m.rows[0].codigo_hacienda_otro;
+    naturaleza = m.rows[0].etiqueta;
+  } else if (aControlar > 0) {
     const chequeo = await validarDescuento(db, tenantId, {
       // EL BRUTO DE REFERENCIA ES EL DE LA LISTA, no el precio ya
       // rebajado: si fuera el rebajado, el porcentaje del tope se

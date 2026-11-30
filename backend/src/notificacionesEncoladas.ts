@@ -1,5 +1,6 @@
 import { PoolClient } from "pg";
 import { politicas, puedeEnviar } from "./crm/consentimientos";
+import { proximaVezQueSeanLasHoras } from "./fecha";
 
 // ---------------------------------------------------------------------
 // LOS AVISOS QUE ESPERAN LA FRANJA — cierre de D-009.
@@ -53,20 +54,13 @@ export async function proximaAperturaDeLaFranja(
   db: PoolClient,
   tenantId: string
 ): Promise<Date> {
+  // EL CALCULO VIVE EN `fecha.ts` (revision de la tarde del 2026-11-30).
+  // Estaba aca, y `puedeEnviar` tenia el suyo en la hora del servidor:
+  // dos cuentas de lo mismo, y la de alla estaba mal. Ahora las dos
+  // llaman al mismo lugar, que es lo que impide que una notificacion se
+  // despierte antes de que la franja abra y se reencole para siempre.
   const pol = await politicas(db, tenantId);
-  const r = await db.query<{ cuando: Date }>(
-    `SELECT CASE
-              -- Si la franja de HOY todavía no abrió, es hoy.
-              WHEN (now() AT TIME ZONE z.zona)::time < $2::time
-                THEN ((now() AT TIME ZONE z.zona)::date + $2::time) AT TIME ZONE z.zona
-              -- Si ya pasó la hora de apertura, es mañana.
-              ELSE (((now() AT TIME ZONE z.zona)::date + 1) + $2::time) AT TIME ZONE z.zona
-            END AS cuando
-       FROM (SELECT COALESCE(zona_horaria, 'America/Costa_Rica') AS zona
-               FROM tenants WHERE id = $1) z`,
-    [tenantId, pol.horaDesde]
-  );
-  return r.rows[0].cuando;
+  return proximaVezQueSeanLasHoras(db, tenantId, pol.horaDesde);
 }
 
 export interface Relevancia {
@@ -136,7 +130,7 @@ export async function sigueTeniendoSentido(
     if (c.estado === "cancelada") {
       return { sigue: false, motivo: "La cita se canceló después de disparar el aviso." };
     }
-    if (c.estado === "no_presentado") {
+    if (c.estado === "no_show") {
       return { sigue: false, motivo: "La cita quedó como no presentada." };
     }
     if (c.paso) {

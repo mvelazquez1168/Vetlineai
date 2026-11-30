@@ -1123,6 +1123,20 @@ export async function cerrarAtencion(
         servicioId: item.servicio_id ?? null,
         presentacionId: item.presentacion_id ?? null,
       });
+      // LA RESERVA DE LA CITA SE CONSUME ACA (revision de la tarde del
+      // 2026-11-30, §5).
+      //
+      // `consumir` sube `usado`; esto baja `reservado`. Las dos cosas
+      // hacen falta y en este orden: si la reserva quedara viva, la
+      // sesion seguiria contandose como comprometida DESPUES de usarse y
+      // el saldo mostraria una menos de las que hay.
+      //
+      // No pasa nada si la cita no tenia reserva —la mayoria no la
+      // tiene—: la funcion devuelve false y sigue.
+      if (atencion.cita_id) {
+        const { consumirReservaDeCita } = await import("../fidelizacion/reservaDeSesion");
+        await consumirReservaDeCita(db, atencion.cita_id);
+      }
     }
 
     // LOS INSUMOS DEL SERVICIO: se consumen y no se cobran aparte —su

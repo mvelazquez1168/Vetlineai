@@ -1,6 +1,7 @@
 import { Pool, PoolClient } from "pg";
 import { registrarInteraccion } from "./interacciones";
 import { guardarPolitica, politicaNumero } from "../clinica/politicas";
+import { horaEnZona, proximaVezQueSeanLasHoras, zonaDeLaClinica } from "../fecha";
 
 // ---------------------------------------------------------------------
 // CONSENTIMIENTOS, PREFERENCIAS Y EL PUNTO ÚNICO ANTES DE ENVIAR
@@ -385,6 +386,12 @@ function ordenDeCanales(pedido: Canal | undefined, preferido: Canal | null): Can
 export async function puedeEnviar(db: EjecutorSql, s: SolicitudEnvio): Promise<Veredicto> {
   const pol = await politicas(db, s.tenantId);
   const pref = await preferenciasDe(db, s.propietarioId);
+  // LA ZONA DE LA CLINICA, UNA VEZ. La franja de silencio se juzgaba con
+  // la hora del SERVIDOR —`new Date().getHours()`, y el contenedor corre
+  // en UTC—, asi que para una clinica de Costa Rica «08:00 a 20:00»
+  // significaba 02:00 a 14:00: frenaba los mensajes de la tarde y
+  // dejaba salir los de la madrugada. Defecto real del 2026-11-30.
+  const zona = await zonaDeLaClinica(db, s.tenantId);
 
   // EL CANAL PREFERIDO ORDENA, NO HABILITA (anexo 07-03, B4).
   //
@@ -398,7 +405,7 @@ export async function puedeEnviar(db: EjecutorSql, s: SolicitudEnvio): Promise<V
   let mejorRechazo: Veredicto | null = null;
 
   for (const canal of candidatos) {
-    const veredicto = await evaluarCanal(db, s, pol, pref, canal);
+    const veredicto = await evaluarCanal(db, s, pol, pref, canal, zona);
     if (veredicto.puede || veredicto.motivo === "mascota_de_baja") {
       // Un bloqueo que NO depende del canal —la mascota de baja, el
       // cliente que no existe— no mejora probando otro: se devuelve ya.
@@ -454,7 +461,8 @@ async function evaluarCanal(
   s: SolicitudEnvio,
   pol: Awaited<ReturnType<typeof politicas>>,
   pref: Awaited<ReturnType<typeof preferenciasDe>>,
-  canal: Canal
+  canal: Canal,
+  zona: string
 ): Promise<Veredicto> {
 
   const cliente = await db.query<{
@@ -633,13 +641,17 @@ async function evaluarCanal(
   const ahora = s.ahora ?? new Date();
   const desde = pref.horaDesde ?? pol.horaDesde;
   const hasta = pref.horaHasta ?? pol.horaHasta;
-  const minutos = ahora.getHours() * 60 + ahora.getMinutes();
+  // EN LA HORA DE LA CLINICA, no en la del servidor: ver el comentario
+  // de `puedeEnviar`. La franja la escribio la clinica pensando en su
+  // propio reloj.
+  const minutos = aMinutos(horaEnZona(ahora, zona));
   const minDesde = aMinutos(desde);
   const minHasta = aMinutos(hasta);
   if (minutos < minDesde || minutos >= minHasta) {
-    const proximo = new Date(ahora);
-    if (minutos >= minHasta) proximo.setDate(proximo.getDate() + 1);
-    proximo.setHours(Math.floor(minDesde / 60), minDesde % 60, 0, 0);
+    // CUANDO SE REINTENTA lo calcula Postgres con la zona de la clinica,
+    // por el cambio de horario y para que la cola de notificaciones y
+    // esto no den dos instantes distintos.
+    const proximo = await proximaVezQueSeanLasHoras(db, s.tenantId, desde);
     return {
       puede: false,
       motivo: "fuera_de_horario",

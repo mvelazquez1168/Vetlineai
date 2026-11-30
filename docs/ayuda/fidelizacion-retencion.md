@@ -142,6 +142,38 @@ comprobante— le siguen llegando. Es la diferencia entre acompañar y vender.
 reprograma solo**: reprogramar avisos que alguien canceló por un fallecimiento es arriesgarse a
 mandarle el recordatorio de la vacuna al dueño de una mascota que sí murió.
 
+## El beneficio del programa, y lo que cuesta
+
+Cada programa puede llevar un **beneficio**: «10 % en la consulta de chequeo» en la bienvenida,
+«15 % en un baño durante el mes» en el cumpleaños. Se enciende en Administración › Programas de
+fidelización, con su porcentaje y su descripción.
+
+Lo que pasa cuando está encendido:
+
+1. El texto del beneficio **viaja en el mensaje** que recibe el cliente, donde la plantilla dice
+   `{{beneficio}}`.
+2. Al salir ese mensaje, el beneficio queda **registrado a nombre del cliente**, con su
+   vencimiento. No se otorga al inscribirlo: si el cliente quedó excluido —sin consentimiento, tope
+   del mes, mascota dada de baja— nunca recibió la promesa.
+3. Cuando el cliente viene, la caja lo muestra en el panel de beneficios y lo aplica a una línea,
+   con el motivo «Beneficio de fidelización».
+4. El tablero muestra, por programa, **cuánto costó**: lo que la caja descontó de verdad.
+
+> **Hasta el 30 de noviembre de 2026 esto no funcionaba.** El texto del beneficio se borraba del
+> correo en vez de resolverse, y nada quedaba registrado: el cliente llegaba con el correo en la
+> mano y quien cobraba le hacía un descuento a mano, indistinguible de cualquier otro. Por eso la
+> columna «Costo de beneficios» decía «no se mide todavía».
+
+En la columna **Costo de beneficios** del tablero:
+
+- un **monto** es lo que la clínica resignó al aplicar los beneficios de ese programa;
+- **«sin beneficio»** significa que el programa no ofrece ninguno, que no es lo mismo que ₡0.
+
+La métrica **Costo de los beneficios aplicados** suma los dos orígenes, programas y referidos.
+Cuenta lo **aplicado**, no lo prometido: un beneficio que el cliente no usó no costó nada. Y el
+período filtra por cuándo se **otorgó**, así que el costo de un mes reciente puede subir después,
+cuando esos clientes vuelvan.
+
 ## Preguntas frecuentes y errores comunes
 
 **¿Por qué este cliente no recibió el mensaje?**

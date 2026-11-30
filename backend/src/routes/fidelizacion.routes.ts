@@ -1,4 +1,8 @@
 import { Request, Response, Router } from "express";
+import {
+  BeneficioNoAplicable,
+  aplicarBeneficioALinea,
+} from "../fidelizacion/beneficioEnCaja";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import {
   exigirAlgunPermiso,
@@ -883,14 +887,27 @@ fidelizacionRouter.post(
   exigirPermiso("referidos.gestionar"),
   async (req, res) => {
     try {
-      await marcarBeneficioAplicado(
-        req.db!,
-        req.auth!.tenantId!,
-        req.params.id,
-        req.body?.cargoId ?? null
-      );
+      // CON CARGO, SE APLICA DE VERDAD (revision de la tarde del
+      // 2026-11-30, §5): el descuento entra en la linea con su motivo y
+      // su codigo de Hacienda, y recien entonces el beneficio se marca.
+      //
+      // SIN CARGO, solo se marca. Es el caso de los beneficios que no se
+      // aplican a una linea —la sesion extra de un paquete— y el que ya
+      // existia.
+      if (req.body?.cargoId) {
+        const r = await aplicarBeneficioALinea(req.db!, req.auth!.tenantId!, {
+          beneficioId: req.params.id,
+          cargoId: String(req.body.cargoId),
+          personaId: req.auth!.userId ?? null,
+        });
+        return res.json({ ok: true, ...r });
+      }
+      await marcarBeneficioAplicado(req.db!, req.auth!.tenantId!, req.params.id, null);
       res.json({ ok: true });
     } catch (err) {
+      if (err instanceof BeneficioNoAplicable) {
+        return res.status(409).json({ error: err.message });
+      }
       fallo(res, err, "referidos/beneficios/aplicar");
     }
   }

@@ -18,6 +18,10 @@ import { crearToken, enlacePublico } from "../publico/tokens";
 import { avisosDePaquetes } from "../fidelizacion/avisosPaquetes";
 import { vencerLosQueCorresponden } from "../fidelizacion/operacionesPaquetes";
 import { calificarYOtorgar, vencerBeneficios } from "../fidelizacion/referidos";
+import {
+  otorgarBeneficioDePrograma,
+  textoDelBeneficioDePrograma,
+} from "../fidelizacion/costoDeBeneficios";
 import type { TipoCorreo } from "../correos";
 
 // ---------------------------------------------------------------------
@@ -68,6 +72,8 @@ export interface ResultadoFidelizacion {
   avisosDePaquete: number;
   referidosPremiados: number;
   beneficiosVencidos: number;
+  /** Beneficios de programa otorgados al salir el mensaje (§9 del 15a). */
+  beneficiosOtorgados: number;
 }
 
 /** El tipo de correo de cada programa. */
@@ -219,6 +225,7 @@ export async function correrFidelizacionDe(
   // 2. LOS PASOS DEL DÍA.
   // -------------------------------------------------------------------
   let tareasCreadas = 0;
+  let beneficiosOtorgados = 0;
   const pasos = await ejecutarPasosDelDia(db, tenantId, async (ctx) => {
     const pasoConfig = (ctx.config.pasos ?? []).filter((x) => x.activo)[ctx.paso - 1];
     const datosCliente = await db.query<{ cliente: string; mascota: string | null; clinica: string }>(
@@ -261,8 +268,30 @@ export async function correrFidelizacionDe(
       );
     }
 
-    const cuerpo = aplicar(pasoConfig.plantilla, d, { enlace });
-    const asunto = aplicar(pasoConfig.asunto ?? cuerpo.slice(0, 60), d, { enlace });
+    // EL BENEFICIO SE OTORGA AL SALIR EL MENSAJE, no al inscribir: si el
+    // cliente quedo excluido —sin consentimiento, tope del mes, mascota
+    // de baja— nunca recibio la promesa. Y queda REGISTRADO, para que la
+    // caja pueda aplicarlo y el tablero del 15a pueda decir lo que
+    // costo (§9).
+    const otorgado = await otorgarBeneficioDePrograma(db, tenantId, {
+      inscripcionId: ctx.inscripcionId,
+      propietarioId: ctx.propietarioId,
+      beneficio: ctx.config.beneficio,
+    });
+    const textoBeneficio = otorgado
+      ? otorgado.texto
+      : ctx.config.beneficio?.activo
+        ? // Ya se le habia otorgado en una corrida anterior: el texto
+          // sigue valiendo, el beneficio no se duplica.
+          textoDelBeneficioDePrograma(ctx.config.beneficio)
+        : "";
+    if (otorgado) beneficiosOtorgados++;
+
+    const cuerpo = aplicar(pasoConfig.plantilla, d, { enlace, beneficio: textoBeneficio });
+    const asunto = aplicar(pasoConfig.asunto ?? cuerpo.slice(0, 60), d, {
+      enlace,
+      beneficio: textoBeneficio,
+    });
 
     const notificacionId = await emitirNotificacion(db, {
       tenantId,
@@ -437,6 +466,7 @@ export async function correrFidelizacionDe(
       avisosPaq.saldoBajo + avisosPaq.porVencer + avisosPaq.sesionProgramada + avisosPaq.agotado,
     referidosPremiados: referidos.premiados,
     beneficiosVencidos: beneficios.beneficios + beneficios.creditos,
+    beneficiosOtorgados,
   };
 }
 
@@ -444,13 +474,20 @@ export async function correrFidelizacionDe(
 function aplicar(
   texto: string,
   d: { cliente: string; mascota: string | null; clinica: string },
-  extra: { enlace?: string } = {}
+  extra: { enlace?: string; beneficio?: string } = {}
 ): string {
   return texto
     .replace(/\{\{cliente\}\}/g, d.cliente)
     .replace(/\{\{mascota\}\}/g, d.mascota ?? "su mascota")
     .replace(/\{\{clinica\}\}/g, d.clinica)
     .replace(/\{\{enlace\}\}/g, extra.enlace ?? "")
+    // «{{beneficio}}» ERA UNA VARIABLE QUE NADIE RESOLVIA (defecto real,
+    // revision de la tarde del 2026-11-30). Tres de las plantillas por
+    // omision la traen —bienvenida, aniversario, cumpleanos— y caia en
+    // el borrado de abajo, asi que la clinica configuraba «10 % en la
+    // consulta de chequeo», el correo salia sin esa frase y nadie se
+    // enteraba. Apagado se borra, que es lo correcto; encendido viaja.
+    .replace(/\{\{beneficio\}\}/g, extra.beneficio ?? "")
     // LAS VARIABLES QUE NO SE PUEDEN RESOLVER SE BORRAN, no se dejan
     // crudas: «{{pendiente}}» en un WhatsApp al cliente es peor que una
     // frase incompleta.

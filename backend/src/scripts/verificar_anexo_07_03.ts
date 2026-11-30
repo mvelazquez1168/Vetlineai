@@ -27,6 +27,7 @@
 // Lo de B1 y B2 se agrega cuando esos bloques estén construidos.
 
 import { pool } from "../db";
+import { instanteDeHoraLocal } from "../fecha";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import { puedeEnviar, registrarConsentimiento } from "../crm/consentimientos";
@@ -203,8 +204,8 @@ async function main() {
 
     // Dentro de la franja horaria, para que el único motivo posible sea
     // el consentimiento. El verificador no puede esperar a mañana.
-    const enHorario = new Date();
-    enHorario.setHours(10, 0, 0, 0);
+    // LAS 10:00 DE LA CLINICA: ver la nota de `verificar_crm.ts`.
+    const enHorario = instanteDeHoraLocal("America/Costa_Rica", "10:00");
     const consulta = {
       tenantId,
       propietarioId: quienRefiere.id,
@@ -294,8 +295,7 @@ async function main() {
       fuente: "respuesta_cliente",
       personaId: medicoId,
     });
-    const deNoche = new Date();
-    deNoche.setHours(23, 46, 0, 0);
+    const deNoche = instanteDeHoraLocal("America/Costa_Rica", "23:46");
     const v6 = await puedeEnviar(db, { ...consulta, ahora: deNoche });
     igual(v6.motivo, "fuera_de_horario", "de noche gana el motivo reprogramable del correo");
     assert(Boolean(v6.reprogramarPara), "y viene con la hora a la que se reprograma");

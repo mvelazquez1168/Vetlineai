@@ -577,7 +577,7 @@ export async function conciliarConversiones(
         AND i.estado = 'activa'
         AND pa.propietario_id = i.propietario_id
         AND c.tenant_id = $1
-        AND c.estado NOT IN ('cancelada', 'no_presentado')
+        AND c.estado NOT IN ('cancelada', 'no_show')
         AND c.creado_en >= i.inscrita_en
         AND c.creado_en <= i.inscrita_en + ($2::int || ' days')::interval`,
     [tenantId, ventanaDias]
@@ -691,7 +691,7 @@ export async function protocoloDeFallecimiento(
         SET estado = 'cancelada',
             motivo_cancelacion = 'La mascota falleció.'
       WHERE tenant_id = $1 AND paciente_id = $2
-        AND estado NOT IN ('cancelada', 'completada', 'no_presentado')
+        AND estado NOT IN ('cancelada', 'completada', 'no_show')
         AND fecha >= CURRENT_DATE`,
     [tenantId, pacienteId]
   );

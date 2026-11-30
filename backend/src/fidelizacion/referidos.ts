@@ -695,14 +695,21 @@ export async function marcarBeneficioAplicado(
   db: PoolClient,
   tenantId: string,
   beneficioId: string,
-  cargoId: string | null
+  cargoId: string | null,
+  // CUANTO COSTO DE VERDAD (migracion 205). No se puede derivar del
+  // porcentaje —el 10 % de que depende de la linea— ni del descuento del
+  // cargo —una linea puede llevar el beneficio mas otro descuento—, asi
+  // que lo escribe quien lo aplica. Sin esto, el tablero del 15a no
+  // puede decir lo que la clinica resigno.
+  montoAplicado?: number
 ): Promise<void> {
   const r = await db.query<{ propietario_id: string; tipo: string }>(
     `UPDATE fid_beneficios
-        SET estado = 'aplicado', aplicado_en = now(), cargo_id = $3
+        SET estado = 'aplicado', aplicado_en = now(), cargo_id = $3,
+            monto_aplicado = $4::numeric
       WHERE id = $1 AND tenant_id = $2 AND estado = 'pendiente'
       RETURNING propietario_id, tipo`,
-    [beneficioId, tenantId, cargoId]
+    [beneficioId, tenantId, cargoId, montoAplicado ?? null]
   );
   if (r.rowCount === 0) {
     throw new ReferidoInvalido("Ese beneficio ya se aplicó o venció.");
@@ -847,17 +854,35 @@ export async function reporte(db: PoolClient, tenantId: string): Promise<Reporte
        FROM fid_referidos WHERE tenant_id = $1`,
     [tenantId]
   );
-  const costos = await db.query<{ otorgado: string; usado: string }>(
-    `SELECT COALESCE(sum(
-              CASE WHEN b.tipo = 'credito' THEN b.monto ELSE 0 END
-            ), 0)::numeric(14,2)::text AS otorgado,
-            COALESCE(sum(
-              CASE WHEN b.tipo = 'credito' AND b.estado = 'aplicado' THEN b.monto
-                   WHEN b.estado = 'aplicado' THEN 0 ELSE 0 END
-            ), 0)::numeric(14,2)::text AS usado
-       FROM fid_beneficios b WHERE b.tenant_id = $1`,
-    [tenantId]
-  );
+  // EL COSTO, DE UNA SOLA FUENTE (revision de la tarde del 2026-11-30).
+  // Lo que habia aca contaba SOLO los beneficios de tipo `credito` por
+  // su monto nominal: un beneficio del 20 % de descuento figuraba como
+  // costo cero, otorgado y usado. Y el tablero del 15a tenia su propia
+  // cuenta. Ahora las dos pantallas leen `costoDeBeneficios`.
+  const { costoDeBeneficios } = await import("./costoDeBeneficios");
+  const costoReferidos = (
+    await costoDeBeneficios(db, tenantId, { desde: "1900-01-01", hasta: "2999-12-31" })
+  ).referidos;
+  const costos = {
+    rows: [
+      {
+        // OTORGADO EN MONEDA solo se puede decir de los creditos: el 20 %
+        // de un servicio todavia no elegido no tiene monto. Por eso el
+        // nominal sigue saliendo de los creditos y el costo REAL sale de
+        // lo aplicado.
+        otorgado: (
+          await db.query<{ t: string }>(
+            `SELECT COALESCE(sum(b.monto) FILTER (WHERE b.tipo = 'credito'), 0)
+                      ::numeric(14,2)::text AS t
+               FROM fid_beneficios b
+              WHERE b.tenant_id = $1 AND b.rol IN ('refiere', 'referido')`,
+            [tenantId]
+          )
+        ).rows[0].t,
+        usado: costoReferidos.costoAplicado.toFixed(2),
+      },
+    ],
+  };
   const ingreso = await db.query<{ total: string }>(
     `SELECT COALESCE(sum(co.total), 0)::numeric(14,2)::text AS total
        FROM fid_referidos r

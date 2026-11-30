@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { CapaModal } from "../../components/ui/CapaModal";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
-import { ControlSegmentado } from "../../components/ui";
+import { ControlSegmentado, useToast } from "../../components/ui";
 import { Chip } from "../../components/ui/Chip";
 import { Select } from "../../components/ui/Select";
 import { useAuth } from "../../hooks/useAuth";
@@ -86,6 +86,7 @@ export function NuevaCitaModal({
   fechaInicial,
   horaInicial,
 }: NuevaCitaModalProps) {
+  const toast = useToast();
   const { rol, user } = useAuth();
   const esMedico = rol === "medico";
   const editando = !!citaExistente;
@@ -431,7 +432,13 @@ export function NuevaCitaModal({
       } else if (prellenado?.listaEsperaItemId) {
         cita = (await listaEsperaApi.agendar(prellenado.listaEsperaItemId, input)).cita;
       } else {
-        cita = (await citasApi.crear(input)).cita;
+        const creada = await citasApi.crear(input);
+        cita = creada.cita;
+        // LA SESIÓN QUEDÓ RESERVADA (revisión de la tarde del
+        // 2026-11-30, §5). Se dice al agendar y no después: quien agenda
+        // es quien le contesta al cliente «¿me queda alguna?», y el
+        // número tiene que ser el de DESPUÉS de esta cita.
+        if (creada.reserva) toast.exito(creada.reserva.lectura);
       }
       onGuardada(cita);
       onClose();

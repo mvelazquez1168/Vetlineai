@@ -1,4 +1,5 @@
 import { Request, Response, Router } from "express";
+import { reservarAlAgendar } from "../fidelizacion/reservaDeSesion";
 import { soloPersonalDeLaClinica, tienePermiso } from "../permisos";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import {
@@ -261,7 +262,15 @@ citasRouter.post("/", async (req, res) => {
 
   try {
     const { cita, conflictos } = await crearCita(req.db!, req.auth!.tenantId!, body);
-    res.status(201).json({ cita, conflictos });
+    // LA SESION DEL PAQUETE SE RESERVA ACA (revision de la tarde del
+    // 2026-11-30, §5). No falla si no hay paquete: agendar es el trabajo
+    // principal y no se bloquea por un beneficio.
+    const reserva = await reservarAlAgendar(
+      req.db!,
+      req.auth!.tenantId!,
+      (cita as { id: string }).id
+    ).catch(() => null);
+    res.status(201).json({ cita, conflictos, reserva });
   } catch (err) {
     if (err instanceof CitaNoDisponible) return responderNoDisponible(req, res, err);
     console.error("POST /citas", err);

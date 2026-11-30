@@ -21,6 +21,10 @@
 //   * la línea de tiempo del expediente y la del CRM muestran lo mismo;
 //   * RLS: nada de otra clínica.
 import { pool } from "../db";
+import { horaEnZona, instanteDeHoraLocal } from "../fecha";
+
+/** Las clinicas de prueba se crean en Costa Rica. */
+const ZONA = "America/Costa_Rica";
 import { conAlcanceTenant } from "../alcanceTenant";
 import {
   agregarNota,
@@ -240,7 +244,7 @@ async function main() {
       pacienteId,
       medicoId,
       fecha: new Date().toISOString().slice(0, 10),
-      horaInicio: "16:00",
+      horaInicio: "15:00",
       duracionMinutos: 30,
       motivoConsulta: "Control",
     })
@@ -285,8 +289,11 @@ async function main() {
 
   // -------------------------------------------------------------------
   console.log("\n=== 5. puedeEnviar: lo que deja pasar y lo que bloquea ===");
-  const manana = new Date();
-  manana.setHours(10, 0, 0, 0);
+  // LAS 10:00 DE LA CLINICA, no del servidor: `setHours` usa la zona del
+  // proceso, que en el contenedor es UTC, asi que «10:00» eran las 04:00
+  // en Costa Rica y caia fuera de la franja. Es el mismo defecto que se
+  // corrigio en `puedeEnviar` el 2026-11-30.
+  const manana = instanteDeHoraLocal(ZONA, "10:00");
 
   const salud = await conAlcanceTenant(tenantId, (db) =>
     puedeEnviar(db, {
@@ -338,8 +345,7 @@ async function main() {
   );
   igual(sinContacto.motivo, "sin_contacto", "un cliente sin correo válido se bloquea");
 
-  const deNoche = new Date();
-  deNoche.setHours(23, 30, 0, 0);
+  const deNoche = instanteDeHoraLocal(ZONA, "23:30");
   const fueraDeHora = await conAlcanceTenant(tenantId, (db) =>
     puedeEnviar(db, {
       tenantId,
@@ -350,10 +356,16 @@ async function main() {
     })
   );
   igual(fueraDeHora.motivo, "fuera_de_horario", "a las 23:30 no sale");
+  // LAS 8:00 EN EL RELOJ DE LA CLINICA. Con `getHours()` esta asercion
+  // leia la hora del servidor —las 14:00 UTC son las 8:00 en Costa
+  // Rica—, asi que pasaba o fallaba por la zona del contenedor y no por
+  // la politica.
   assert(
-    !!fueraDeHora.reprogramarPara && fueraDeHora.reprogramarPara.getHours() === 8,
-    "y se REPROGRAMA para las 8:00 del día siguiente, no se descarta",
-    fueraDeHora.reprogramarPara?.toISOString()
+    !!fueraDeHora.reprogramarPara &&
+      horaEnZona(fueraDeHora.reprogramarPara, ZONA) === "08:00",
+    "y se REPROGRAMA para las 8:00 del día siguiente EN LA HORA DE LA CLINICA, no se descarta",
+    fueraDeHora.reprogramarPara &&
+      `${fueraDeHora.reprogramarPara.toISOString()} = ${horaEnZona(fueraDeHora.reprogramarPara, ZONA)} en la clínica`
   );
 
   // -------------------------------------------------------------------
@@ -525,7 +537,10 @@ async function main() {
       pacienteId,
       medicoId,
       fecha: new Date().toISOString().slice(0, 10),
-      horaInicio: "17:00",
+      // 16:00 Y NO 17:00: la clinica de prueba atiende de 08:00 a 17:00,
+      // asi que una cita de 17:00 a 17:30 la rechaza el horario. El
+      // fixture venia con 17:00 y esta seccion no llegaba a correr.
+      horaInicio: "16:00",
       duracionMinutos: 30,
       motivoConsulta: "Esta cita se borra",
     })

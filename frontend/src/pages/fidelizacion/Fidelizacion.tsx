@@ -619,16 +619,21 @@ function TableroVista() {
               {
                 key: "costoBeneficios",
                 header: "Costo de beneficios",
-                // NULL Y NO CERO: la caja todavía no marca los
-                // beneficios al cobrar, y un cero diría que no costaron
-                // nada.
+                // YA SE MIDE (revisión de la tarde del 2026-11-30): es
+                // lo que la caja descontó al aplicar los beneficios de
+                // este programa.
+                //
+                // NULL SIGUE SIENDO POSIBLE y no es cero: cuando el
+                // programa no tiene beneficio configurado, «₡0» diría
+                // «ofrecimos algo y no costó nada», y lo que pasa es que
+                // no se ofrece nada.
                 render: (x) =>
                   x.costoBeneficios === null ? (
                     <span
                       className="text-text-muted"
-                      title="La caja todavía no marca los beneficios de fidelización al cobrar"
+                      title="Este programa no otorga beneficio: no hay costo que medir. Se configura en Programas."
                     >
-                      no se mide todavía
+                      sin beneficio
                     </span>
                   ) : (
                     colones(x.costoBeneficios)

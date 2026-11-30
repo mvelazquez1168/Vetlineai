@@ -5,6 +5,7 @@ import {
   PaqueteDelCliente,
   Plantilla,
   paquetesApi,
+  referidosApi,
 } from "../../lib/fidelizacionApi";
 import { workspaceApi } from "../../lib/workspaceApi";
 
@@ -48,6 +49,8 @@ export interface CargoParaPaquete {
   servicio_id?: string | null;
   presentacion_id?: string | null;
   paciente_id?: string | null;
+  /** Hace falta para saber si la línea todavía cuesta algo (§5). */
+  descuento?: string | null;
 }
 
 interface CoberturaDeCargo {
@@ -96,6 +99,10 @@ export function PaquetesEnCaja({
   const [pacienteId, setPacienteId] = useState("");
   const [restricciones, setRestricciones] = useState<string[]>([]);
   const [autorizando, setAutorizando] = useState<CoberturaDeCargo | null>(null);
+  // QUE LINEA PARA QUE BENEFICIO (§5). Un objeto y no un solo id: puede
+  // haber dos beneficios pendientes y cada uno va a una linea distinta.
+  const [lineaDelBeneficio, setLineaDelBeneficio] = useState<Record<string, string>>({});
+  const [aplicando, setAplicando] = useState<string | null>(null);
   const [motivo, setMotivo] = useState("");
   // LAS MASCOTAS DEL CLIENTE se piden acá y no se reciben por prop: la
   // pantalla de caja no las necesita para nada más, y pedirlas desde
@@ -222,6 +229,30 @@ export function PaquetesEnCaja({
     }
   };
 
+  // LAS LINEAS A LAS QUE SE PUEDE APLICAR: las que todavia cuestan algo.
+  // Una linea que un paquete ya bajo a cero no admite un beneficio
+  // encima —no hay nada que descontar— y ofrecerla seria ofrecer un
+  // error.
+  const cargosCobrables = cargos.filter(
+    (c) => Number(c.cantidad) * Number(c.precio_unitario) - Number(c.descuento ?? 0) > 0
+  );
+
+  const aplicarBeneficio = async (beneficioId: string) => {
+    const cargoId = lineaDelBeneficio[beneficioId];
+    if (!cargoId) return;
+    setAplicando(beneficioId);
+    try {
+      const r = await referidosApi.aplicarBeneficio(beneficioId, cargoId);
+      toast.exito(r.lectura ?? "Beneficio aplicado.");
+      onCambio();
+      cargar();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo aplicar el beneficio.");
+    } finally {
+      setAplicando(null);
+    }
+  };
+
   const vender = async () => {
     if (!propietarioId || !cuentaId || !plantillaId) return;
     setVendiendo(true);
@@ -271,15 +302,64 @@ export function PaquetesEnCaja({
             </ul>
           )}
 
+          {/* LOS BENEFICIOS, APLICABLES (revisión de la tarde del
+              2026-11-30, §5).
+
+              Hasta hoy esto era un cartel: decía «20 % de descuento en
+              su primera visita» y no había forma de aplicarlo. El cajero
+              lo leía, no podía hacer nada, y el cliente se iba pagando
+              el total.
+
+              AHORA SE ELIGE LA LÍNEA. No se aplica a la cuenta entera
+              porque un beneficio de «un servicio de regalo» es de UN
+              servicio, y repartirlo entre todas las líneas sería
+              inventar un criterio. */}
           {beneficios.length > 0 && (
-            <div className="rounded-lg bg-success/15 px-4 py-2">
+            <div className="rounded-lg bg-success/15 px-4 py-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
                 Beneficios por aplicar en este cobro
               </p>
               {beneficios.map((b) => (
-                <p key={b.id} className="text-sm text-text-primary">
-                  {b.texto}
-                </p>
+                <div key={b.id} className="mt-2">
+                  <p className="text-sm font-medium text-text-primary">{b.texto}</p>
+                  {cargosCobrables.length === 0 ? (
+                    <p className="text-xs text-text-muted">
+                      Cargue primero lo que se lleva: el beneficio se aplica a una línea.
+                    </p>
+                  ) : (
+                    <div className="mt-1 flex flex-wrap items-end gap-2">
+                      <div className="min-w-[220px] flex-1">
+                        <Select
+                          label="¿A cuál línea?"
+                          name={`beneficio-${b.id}`}
+                          value={lineaDelBeneficio[b.id] ?? ""}
+                          onChange={(e) =>
+                            setLineaDelBeneficio((previo) => ({
+                              ...previo,
+                              [b.id]: e.target.value,
+                            }))
+                          }
+                          options={[
+                            { value: "", label: "Elija la línea…" },
+                            ...cargosCobrables.map((c) => ({
+                              value: c.id,
+                              label: `${c.descripcion} — ${colones(
+                                Number(c.cantidad) * Number(c.precio_unitario)
+                              )}`,
+                            })),
+                          ]}
+                        />
+                      </div>
+                      <Button
+                        size="sm"
+                        disabled={!lineaDelBeneficio[b.id] || aplicando === b.id}
+                        onClick={() => void aplicarBeneficio(b.id)}
+                      >
+                        {aplicando === b.id ? "Aplicando…" : "Aplicar"}
+                      </Button>
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
           )}

@@ -59,7 +59,12 @@ WHERE NOT EXISTS (
 -- no debería pedir una migración.
 ALTER TABLE vta_cargos
   ADD COLUMN IF NOT EXISTS editado_en TIMESTAMPTZ,
-  ADD COLUMN IF NOT EXISTS editado_por UUID REFERENCES personas(id),
+  -- DIFERIBLE: la purga de una clinica borra `personas` y `vta_cargos`
+  -- en la misma transaccion, y una FK no diferible la traba (D-006). La
+  -- 206 lo corrigio despues de que el chequeo previo al despliegue lo
+  -- encontrara; aca queda bien para una base nueva.
+  ADD COLUMN IF NOT EXISTS editado_por UUID REFERENCES personas(id)
+    DEFERRABLE INITIALLY DEFERRED,
   ADD COLUMN IF NOT EXISTS editado_antes JSONB;
 
 COMMENT ON COLUMN vta_cargos.editado_antes IS

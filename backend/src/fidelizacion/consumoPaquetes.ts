@@ -93,7 +93,11 @@ export async function coberturas(
             pl.nombre AS paquete_nombre,
             c.id AS componente_id,
             c.etiqueta,
-            (s.total - s.usado)::text AS disponible,
+            -- LO RESERVADO TAMBIEN SE DESCUENTA (revision de la tarde
+            -- del 2026-11-30, §5): si una cita ya comprometio la
+            -- sesion, esa sesion no esta disponible para otra cosa. Sin
+            -- esto, el paquete de cinco baños aceptaba seis citas.
+            (s.total - s.usado - s.reservado)::text AS disponible,
             s.valor_referencia::text,
             q.vence_en::text,
             c.intervalo_min_dias,
@@ -108,7 +112,7 @@ export async function coberturas(
       WHERE q.tenant_id = $1
         AND q.propietario_id = $2
         AND q.estado IN ('vigente', 'congelado')
-        AND s.usado < s.total
+        AND s.usado + s.reservado < s.total
         AND (
           -- El componente cubre exactamente esto…
           ($3::uuid IS NOT NULL AND c.presentacion_id = $3::uuid)
@@ -416,6 +420,8 @@ export interface PaqueteDelCliente {
     etiqueta: string;
     total: number;
     usado: number;
+    /** Comprometidas por una cita agendada y todavía no hechas (§5). */
+    reservado: number;
     disponible: number;
     valorReferencia: number;
     ultimoUsoEn: string | null;
@@ -459,11 +465,12 @@ export async function paquetesDelCliente(
     etiqueta: string;
     total: string;
     usado: string;
+    reservado: string;
     valor_referencia: string;
     ultimo_uso_en: string | null;
   }>(
     `SELECT s.paquete_id, s.componente_id, c.etiqueta, s.total::text, s.usado::text,
-            s.valor_referencia::text, s.ultimo_uso_en::text
+            s.reservado::text, s.valor_referencia::text, s.ultimo_uso_en::text
        FROM fid_paquete_saldos s
        JOIN fid_paquete_componentes c ON c.id = s.componente_id
       WHERE s.paquete_id = ANY($1::uuid[])
@@ -481,12 +488,20 @@ export async function paquetesDelCliente(
         etiqueta: s.etiqueta,
         total: Number(s.total),
         usado: Number(s.usado),
-        disponible: Number(s.total) - Number(s.usado),
+        reservado: Number(s.reservado),
+        disponible: Number(s.total) - Number(s.usado) - Number(s.reservado),
         valorReferencia: Number(s.valor_referencia),
         ultimoUsoEn: s.ultimo_uso_en,
       }));
+    // EL PASIVO CUENTA LO RESERVADO COMO PENDIENTE, no como gastado: la
+    // clínica le sigue debiendo esa sesión al cliente hasta que el
+    // servicio se haga. `disponible` ya le resta lo reservado, así que
+    // acá se vuelve a sumar — si no, una cita agendada bajaría el pasivo
+    // sin que nada se haya entregado.
     const pasivo =
-      Math.round(comps.reduce((a, c) => a + c.disponible * c.valorReferencia, 0) * 100) / 100;
+      Math.round(
+        comps.reduce((a, c) => a + (c.disponible + c.reservado) * c.valorReferencia, 0) * 100
+      ) / 100;
     const primero = comps[0];
     const dia = Number(f.vence_en.slice(8, 10));
     const mes = MESES[Number(f.vence_en.slice(5, 7)) - 1];
@@ -502,10 +517,19 @@ export async function paquetesDelCliente(
       precioCobrado: Number(f.precio_cobrado),
       pasivo,
       componentes: comps,
+      // LA INSIGNIA DICE LO RESERVADO (§5): «quedan 3 de 5, 1
+      // reservada». Sin eso, el cliente que ya pidió una cita ve el
+      // mismo número que antes de pedirla.
       insignia:
         comps.length === 1 && primero
-          ? `${f.nombre}: quedan ${primero.disponible} de ${primero.total} · vence ${dia} ${mes}`
-          : `${f.nombre}: ${comps.reduce((a, c) => a + c.disponible, 0)} sesión(es) · vence ${dia} ${mes}`,
+          ? `${f.nombre}: quedan ${primero.disponible} de ${primero.total}` +
+            (primero.reservado > 0 ? `, ${primero.reservado} reservada(s)` : "") +
+            ` · vence ${dia} ${mes}`
+          : `${f.nombre}: ${comps.reduce((a, c) => a + c.disponible, 0)} sesión(es)` +
+            (comps.some((c) => c.reservado > 0)
+              ? `, ${comps.reduce((a, c) => a + c.reservado, 0)} reservada(s)`
+              : "") +
+            ` · vence ${dia} ${mes}`,
     };
   });
 }

@@ -9,9 +9,10 @@ import { apiFetch } from "./api";
 //   · `nps` es `number | null`: sin respuestas no hay NPS, y un cero
 //     diría «mitad promotores, mitad detractores», que es una
 //     afirmación;
-//   · `costoBeneficios` es `null` y no cero: la caja todavía no marca
-//     los beneficios de fidelización al cobrar, y un cero diría que no
-//     costaron nada;
+//   · `costoBeneficios` ya se mide —es lo que la caja descontó al
+//     aplicar los beneficios de ese programa— y sigue siendo `null`
+//     cuando el programa no otorga ninguno: ahí «₡0» diría «ofrecimos
+//     algo que no costó nada», y la verdad es que no se ofrece nada;
 //   · `iaTema` y `tema` viajan separados: el primero es lo que propuso
 //     el modelo, el segundo lo que confirmó una persona.
 // ---------------------------------------------------------------------
@@ -812,8 +813,20 @@ export const referidosApi = {
       {}
     ),
 
+  /**
+   * Aplica un beneficio de referido.
+   *
+   * CON `cargoId` se aplica DE VERDAD (revisión de la tarde del
+   * 2026-11-30, §5): el descuento entra en esa línea con su motivo y su
+   * código de Hacienda. Sin `cargoId` solo se marca, que es el caso de
+   * los beneficios que no van a una línea —la sesión extra de un
+   * paquete—.
+   */
   aplicarBeneficio: (id: string, cargoId?: string | null) =>
-    enviarJson<{ ok: true }>(`/fidelizacion/referidos/beneficios/${id}/aplicar`, { cargoId }),
+    enviarJson<{ ok: true; descuento?: number; lectura?: string }>(
+      `/fidelizacion/referidos/beneficios/${id}/aplicar`,
+      { cargoId }
+    ),
 
   reporte: () =>
     pedir<{ reporte: ReporteReferidos; embajadores: Embajador[] }>(

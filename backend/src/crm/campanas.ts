@@ -790,7 +790,7 @@ export async function medir(
                WHERE pa.propietario_id = d.propietario_id AND ci.tenant_id = $1
                  AND ci.creado_en >= $3::timestamptz
                  AND ci.creado_en <= $3::timestamptz + ($4::int || ' days')::interval
-                 AND ci.estado NOT IN ('cancelada', 'no_presentado')
+                 AND ci.estado NOT IN ('cancelada', 'no_show')
             ))::int AS citas
        FROM crm_campana_destinatarios d
        LEFT JOIN crm_mensajes me ON me.id = d.mensaje_id

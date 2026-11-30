@@ -165,6 +165,14 @@ export function Cobro() {
   const [motivoQuitar, setMotivoQuitar] = useState("");
 
   const [cliente, setCliente] = useState<ReceptorEncontrado | null>(null);
+  // EL SALDO A FAVOR, A LA VISTA ANTES DE ELEGIR CON QUE PAGA (revision
+  // de la tarde del 2026-11-30, §5).
+  //
+  // El medio «Saldo a favor del cliente» ya existia en la lista, pero
+  // nada decia CUANTO habia. El cajero tenia que elegirlo y esperar a que
+  // el cobro fallara para enterarse de que no alcanzaba, o no usarlo
+  // nunca porque no sabia que existia.
+  const [saldoAFavor, setSaldoAFavor] = useState<number | null>(null);
   const [buscaCliente, setBuscaCliente] = useState("");
   const [clientes, setClientes] = useState<ReceptorEncontrado[]>([]);
 
@@ -292,6 +300,17 @@ export function Cobro() {
     }, 300);
     return () => clearTimeout(t);
   }, [buscaCliente]);
+
+  useEffect(() => {
+    if (!cliente?.id) {
+      setSaldoAFavor(null);
+      return;
+    }
+    ventasApi
+      .cuentaCorriente(cliente.id)
+      .then((r) => setSaldoAFavor(Number(r.saldoAFavor ?? 0)))
+      .catch(() => setSaldoAFavor(null));
+  }, [cliente?.id]);
 
   // --- Atajos ---------------------------------------------------------
   useEffect(() => {
@@ -856,6 +875,18 @@ export function Cobro() {
                 { value: "10", label: "Crédito hasta 90 días (art. 27 LIVA)" },
               ]}
             />
+
+            {/* EL SALDO A FAVOR, ARRIBA DE LOS MEDIOS. El §5 lo pide
+                explicito: «verifica que tambien muestre el saldo a favor
+                disponible antes de elegir los medios de pago». Antes de
+                elegir, no despues de equivocarse. */}
+            {saldoAFavor !== null && saldoAFavor > 0 && (
+              <div className="rounded-lg bg-success/15 px-3 py-2 text-sm text-text-primary">
+                <strong>Tiene {formatearMonto(saldoAFavor)} a favor.</strong> Para usarlo, elija el
+                medio «Saldo a favor del cliente»: se aplica hasta donde alcance y el resto se cobra
+                con otro medio.
+              </div>
+            )}
 
             {medios.map((m, i) => (
               <div key={i} className="rounded-lg border border-black/5 p-2">

@@ -491,7 +491,23 @@ export const citasApi = {
     );
   },
   crear: async (data: CrearCitaInput) => {
-    const r = await authedFetch<{ cita: Cita; conflictos: ConflictoCita[] }>("/citas", {
+    const r = await authedFetch<{
+      cita: Cita;
+      conflictos: ConflictoCita[];
+      /**
+       * LA SESIÓN DEL PAQUETE QUE QUEDÓ RESERVADA (revisión de la tarde
+       * del 2026-11-30, §5). `null` cuando ningún paquete cubre el
+       * servicio de la cita, que es la mayoría de las veces.
+       */
+      reserva: {
+        paqueteNombre: string;
+        componenteEtiqueta: string;
+        disponible: number;
+        reservadas: number;
+        total: number;
+        lectura: string;
+      } | null;
+    }>("/citas", {
       method: "POST",
       body: JSON.stringify(data),
     });

@@ -85,12 +85,37 @@ Cuando el referido **paga su primera visita**, el mismo día o esa noche:
 2. **Se otorgan los dos beneficios**, el de quien refiere y el del referido.
 3. El **crédito a favor** queda como saldo del cliente, visible en su ficha y en la caja, y se
    aplica como medio de pago. Los **descuentos y servicios gratis** quedan como beneficios
-   pendientes que la caja aplica al cobrar el servicio que corresponda.
+   pendientes que la caja aplica al cobrar el servicio que corresponda (ver «Aplicar un beneficio
+   en la caja», abajo).
 4. Quien refirió recibe un mensaje: «Gracias: Laura llegó con su código y ya tiene su beneficio».
 5. Queda el evento en la línea de tiempo de los dos clientes.
 
 Si el referido **no vuelve dentro del plazo**, queda **vencido** y no se otorga nada. Si el
 beneficio otorgado no se usa antes de su vencimiento, también vence, y deja de aparecer en la caja.
+
+## Paso a paso · aplicar un beneficio en la caja
+
+Cuando el cliente llega a pagar, el panel de paquetes y beneficios de la caja muestra lo que tiene
+pendiente: «20 % de descuento en su primera visita».
+
+1. Cargue primero lo que se lleva: el beneficio se aplica **a una línea**, no a la cuenta entera.
+2. En el recuadro verde del beneficio, elija **a cuál línea** y presione **Aplicar**.
+3. La línea queda con su precio de lista y el descuento al lado. El total baja y el beneficio pasa
+   a **aplicado**.
+
+Tres cosas que conviene saber:
+
+- **El tope de descuento de la clínica no lo frena.** El beneficio lo autorizó el programa cuando
+  el referido calificó, no quien está cobrando. Un programa del 20 % contra un tope del 10 %
+  funciona igual; el mismo 20 % puesto a mano sí pide autorización.
+- **Un «servicio gratis» no deja la línea en cero**: la deja con su precio y un descuento del
+  100 %. Así el comprobante dice lo que se regaló y la clínica puede medirlo.
+- **Un beneficio de crédito no se aplica a una línea**: ya está en el saldo del cliente. Se cobra
+  con el medio de pago «Saldo a favor del cliente», y el modal de cobro muestra cuánto tiene antes
+  de que usted elija con qué paga.
+
+El beneficio es **del cliente al que se le otorgó**: si lo intenta aplicar en la cuenta de otro, la
+caja lo rechaza y lo dice.
 
 ## Un ejemplo con números
 
@@ -129,6 +154,16 @@ El código no cambia: vuelva a la ficha del cliente y cópielo de nuevo.
 **¿El reporte dice cuánto costó el programa?**
 Sí: beneficios **otorgados** y beneficios **usados**, por separado. No son lo mismo: un crédito que
 nadie usó no le costó plata a la clínica todavía, pero sigue siendo una deuda.
+
+El **usado** es lo que la caja descontó de verdad al aplicar cada beneficio. Antes del 30 de
+noviembre de 2026 esa cifra contaba solo los créditos, así que un descuento del 20 % figuraba como
+costo cero; ahora cuenta todo lo aplicado, con la línea y el comprobante donde quedó.
+
+**¿Por qué el beneficio tiene su propio motivo de descuento?**
+Porque cobrar menos que la lista siempre lleva motivo y código de Hacienda, y porque un beneficio
+de referido («Beneficio de referido») y uno de un programa de fidelización («Beneficio de
+fidelización») son dos cosas distintas para la clínica. El comprobante no las confunde y el reporte
+puede separarlas.
 
 **¿Y si el referido cancela y pide la plata de vuelta?**
 El beneficio ya otorgado no se revierte solo. Es una decisión de la clínica, y el crédito se puede

@@ -1,6 +1,8 @@
 import { PoolClient } from "pg";
 import { reporteNps, reporteSatisfaccion } from "./encuestas";
 import { analiticaVoz } from "./voz";
+import { costoDeBeneficios } from "./costoDeBeneficios";
+import type { TipoPrograma } from "./programas";
 
 // ---------------------------------------------------------------------
 // EL TABLERO DE FIDELIZACIÓN — prompt 15a, §9.
@@ -284,6 +286,11 @@ export async function tablero(
     },
   ];
 
+  // EL COSTO DE LOS BENEFICIOS, de una sola fuente: el mismo modulo que
+  // usa el reporte de referidos del 15b, para que los dos tableros no
+  // den dos costos distintos de lo mismo.
+  const costos = await costoDeBeneficios(db, tenantId, p);
+
   const nps = await reporteNps(db, tenantId, p);
   const satisfaccion = await reporteSatisfaccion(db, tenantId, p);
   const voz = await analiticaVoz(db, tenantId, p);
@@ -307,6 +314,19 @@ export async function tablero(
     definicion: satisfaccion.lectura,
   });
   metricas.push({
+    clave: "costo_beneficios",
+    nombre: "Costo de los beneficios aplicados",
+    valor: costos.costoAplicadoTotal,
+    formato: "dinero",
+    definicion:
+      "Lo que la clínica resignó al aplicar en la caja los beneficios otorgados en el período, " +
+      "de cualquier origen: programas de fidelización y referidos.",
+    salvedad:
+      "Cuenta lo APLICADO, no lo prometido: un beneficio que el cliente no usó no costó nada. " +
+      "Y el período filtra por cuándo se otorgó, así que el costo de un período reciente puede " +
+      "subir después, cuando esos clientes vuelvan.",
+  });
+  metricas.push({
     clave: "voz_en_plazo",
     nombre: "Comentarios atendidos en plazo",
     valor:
@@ -325,16 +345,23 @@ export async function tablero(
       cortadas: x.cortadas,
       convertidas: x.convertidas,
       ingresoAtribuido: Number(x.ingreso),
-      // EL COSTO DE LOS BENEFICIOS TODAVÍA NO SE PUEDE MEDIR, y se dice
-      // en vez de poner cero: el beneficio del programa lo aplica la
-      // caja al cobrar, y la caja todavía no lo marca como «beneficio de
-      // fidelización». Queda anotado como lo que falta, y el día que la
-      // caja lo marque, acá se suma. Un cero diría «no costó nada».
-      costoBeneficios: null,
+      // EL COSTO DE LOS BENEFICIOS, YA MEDIBLE (revision de la tarde del
+      // 2026-11-30). Antes viajaba `null` con esta explicacion: «la caja
+      // no los marca». Al conectarlo resulto que el problema era mas
+      // atras —el beneficio del programa no existia como dato y su texto
+      // ni salia en el correo—; desde la migracion 205 es una fila de
+      // `fid_beneficios` ligada a la inscripcion, y lo que se suma es lo
+      // APLICADO en la caja, no lo prometido.
+      //
+      // SIGUE SIENDO `null` CUANDO EL PROGRAMA NO OTORGA BENEFICIO: los
+      // siete nacen con el beneficio apagado, y en ese caso «cero» y
+      // «no corresponde» no son lo mismo.
+      costoBeneficios: costos.porPrograma[x.tipo as TipoPrograma]?.costoAplicado ?? null,
       lectura:
         `${x.activas} activa(s), ${x.convertidas} convertida(s), ${x.cortadas} cortada(s). ` +
-        `Ingreso atribuido: ${moneda(Number(x.ingreso))}. El costo de los beneficios otorgados ` +
-        `todavía no se mide: la caja no los marca como beneficio de fidelización al cobrar.`,
+        `Ingreso atribuido: ${moneda(Number(x.ingreso))}. ` +
+        (costos.porPrograma[x.tipo as TipoPrograma]?.lectura ??
+          "Este programa no otorga beneficio, así que no tiene costo que medir."),
     })),
     detractores: {
       abiertas: d.abiertas,

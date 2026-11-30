@@ -14,8 +14,8 @@ import { apiFetch, apiFetchFile } from "./api";
 //     el margen en su lugar sería decir que el alquiler no existe;
 //   · `sinCosto: boolean` en cada ítem — es lo que impide que la
 //     pantalla dibuje un 100 % de margen;
-//   · `costoBeneficios` y los entregados del 14 siguen siendo `null`
-//     donde no se miden.
+//   · los entregados del 14 siguen siendo `null` donde no se miden
+//     (`costoBeneficios` ya se mide desde la revisión del 2026-11-30).
 //
 // Y cada respuesta trae sus `supuestos` o `salvedades` en texto: la
 // pantalla los muestra A LA VISTA, no detrás de un ícono.

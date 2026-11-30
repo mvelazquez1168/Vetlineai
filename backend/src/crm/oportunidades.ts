@@ -365,7 +365,7 @@ async function detectarControles(db: PoolClient, tenantId: string): Promise<Cand
         AND NOT EXISTS (
           SELECT 1 FROM citas c
            WHERE c.paciente_id = pa.id AND c.tenant_id = $1
-             AND c.estado NOT IN ('cancelada', 'no_presentado')
+             AND c.estado NOT IN ('cancelada', 'no_show')
              AND c.fecha BETWEEN a.control_fecha - interval '15 days'
                              AND a.control_fecha + interval '15 days'
         )`,
@@ -738,7 +738,7 @@ async function conciliarConversiones(db: PoolClient, tenantId: string): Promise<
         AND o.paciente_id IS NOT NULL
         AND c.paciente_id = o.paciente_id
         AND c.tenant_id = $1
-        AND c.estado NOT IN ('cancelada', 'no_presentado')
+        AND c.estado NOT IN ('cancelada', 'no_show')
         AND c.creado_en >= o.detectada_en
         AND c.creado_en <= o.detectada_en + interval '60 days'`,
     [tenantId]

@@ -1057,10 +1057,26 @@ async function main() {
       "y el ingreso dice «atribuido, no generado»",
       ingreso?.salvedad
     );
+    // EL COSTO DE LOS BENEFICIOS YA SE MIDE (revision de la tarde del
+    // 2026-11-30). Lo que esta asercion cuida ahora es la otra mitad:
+    // que `null` siga significando «este programa no otorga beneficio»
+    // y no se haya convertido en un cero. Los programas de esta prueba
+    // nacen con el beneficio apagado, asi que todos deben dar null.
     assert(
       tab.programas.every((x) => x.costoBeneficios === null),
-      "el costo de los beneficios viaja como null y NO como cero: la caja todavía no los marca",
-      tab.programas.map((x) => x.costoBeneficios)
+      "sin beneficio configurado el costo es null y NO cero: un cero diría «ofrecimos algo gratis»",
+      tab.programas.map((x) => ({ tipo: x.tipo, costo: x.costoBeneficios }))
+    );
+    assert(
+      tab.programas.every((x) => x.lectura.includes("no otorga beneficio")),
+      "y la lectura lo dice con palabras, no deja al lector adivinar por qué está vacío",
+      tab.programas[0]?.lectura
+    );
+    const costoTotal = tab.metricas.find((m) => m.clave === "costo_beneficios");
+    assert(
+      costoTotal !== undefined && (costoTotal.salvedad ?? "").includes("APLICADO"),
+      "y hay una métrica del costo total, con la salvedad de que cuenta lo aplicado y no lo prometido",
+      costoTotal?.salvedad?.slice(0, 60)
     );
     assert(
       tab.detractores.vencidas >= 0 && tab.detractores.lectura.length > 10,

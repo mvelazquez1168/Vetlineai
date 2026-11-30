@@ -209,7 +209,11 @@ async function main() {
   const fallidas: string[] = [];
   await conAlcanceTenant(tenantId, async (db) => {
     for (const caso of BANCO) {
-      const secciones = await buscarSecciones(db, caso.pregunta, 5);
+      // SIN LÍMITE EXPLÍCITO: el banco tiene que probar lo que el
+      // agente usa de verdad, y el agente usa el valor por omisión. Con
+      // un 5 acá, el banco pasaba con cinco y la ayuda contestaba con
+      // siete —o al revés, como pasó cuando el manual creció en el 16b—.
+      const secciones = await buscarSecciones(db, caso.pregunta);
       const acerto = secciones.some((s) => s.archivo === caso.archivo);
       if (acerto) aciertos += 1;
       else fallidas.push(`${caso.pregunta} → esperaba ${caso.archivo}, trajo ${secciones.map((s) => s.archivo).join(", ") || "nada"}`);

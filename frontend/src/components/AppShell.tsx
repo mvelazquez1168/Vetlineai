@@ -207,6 +207,16 @@ const GRUPOS: Grupo[] = [
         modulo: "crm",
       },
       {
+        // Prompt 16b: las iniciativas del asesor, con su resultado
+        // medido. Va en Administración y no en Inteligencia porque lo
+        // que se mira acá es si la clínica mejoró, no cómo trabaja el
+        // agente.
+        to: "/admin/iniciativas",
+        etiqueta: "Iniciativas",
+        icono: "agente",
+        permiso: "iniciativas.ver",
+      },
+      {
         // Prompt 15a: programas de retención, tablero, voz del cliente
         // y encuesta. Lo ven recepción (la voz) y dirección (todo).
         to: "/admin/fidelizacion",

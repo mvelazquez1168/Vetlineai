@@ -49,6 +49,8 @@ const CLINICA: Rol[] = ["medico", "admin_clinica"];
 
 /** El `a` del comando que abre el panel de ayuda en vez de navegar. */
 export const RUTA_PREGUNTAR = "#preguntar";
+/** El panel del ASESOR DE GESTIÓN (16b). Tampoco navega: abre el panel. */
+export const RUTA_ASESOR = "#asesor";
 
 export const COMANDOS: Comando[] = [
   // --- Ir a ---
@@ -318,6 +320,28 @@ export const COMANDOS: Comando[] = [
   // PREGUNTAR CÓMO SE USA (prompt 16a). No navega: abre el panel de
   // ayuda, y por eso su `a` es un ancla y no una ruta. La paleta lo
   // reconoce por `RUTA_PREGUNTAR`.
+  // EL ASESOR DE GESTIÓN (prompt 16b). Es la otra mitad de «preguntar»:
+  // la ayuda contesta cómo se usa el sistema, el asesor contesta cómo va
+  // la clínica. Dos comandos y no uno, porque son dos preguntas y
+  // mezclarlas haría que la respuesta nunca sea la que se esperaba.
+  {
+    id: "asesor",
+    titulo: "Asesor de gestión…",
+    sinonimos: [
+      "como va la clinica",
+      "rentabilidad",
+      "margen",
+      "que pedir",
+      "clientes que no vuelven",
+      "simulador",
+      "que pasa si",
+    ],
+    icono: "agente",
+    grupo: "Ayuda",
+    a: RUTA_ASESOR,
+    atajo: "d",
+    roles: CLINICA,
+  },
   {
     id: "preguntar",
     titulo: "Preguntar…",
@@ -347,6 +371,15 @@ export const ATAJO_AYUDA = { tecla: "?", conModificador: false } as const;
  * mientras se escribe en un campo.
  */
 export const ATAJO_PREGUNTAR = { tecla: "a", conModificador: false } as const;
+
+/**
+ * El panel del ASESOR DE GESTIÓN (prompt 16b).
+ *
+ * `d` de datos. Las letras libres son pocas —`p`, `a`, `t`, `c`, `w` y
+ * `n` ya están tomadas por los comandos de navegación y de alta— y `d`
+ * es la que se acuerda: «datos de mi clínica».
+ */
+export const ATAJO_ASESOR = { tecla: "d", conModificador: false } as const;
 export const PREFIJO_SECUENCIA = "g";
 
 /**

@@ -73,6 +73,7 @@ import { CasoDetalleAdmin } from "./pages/admin/CasoDetalleAdmin";
 import { Clinica } from "./pages/admin/Clinica";
 import { Finanzas } from "./pages/finanzas/Finanzas";
 import { Gestion } from "./pages/finanzas/Gestion";
+import { Iniciativas } from "./pages/admin/Iniciativas";
 import { PersonasContainer } from "./pages/admin/Personas.container";
 import { CalidadDeDatos } from "./pages/admin/CalidadDeDatos";
 import { SalasYEquipos } from "./pages/admin/SalasYEquipos";
@@ -273,6 +274,15 @@ export const rutasDeLaApp = (
           path="administracion"
           element={
             <ConPermiso permiso={["catalogos.editar", "cumplimiento.gestionar", "auditoria.ver", "personal.gestionar", "comisiones.ver_todas", "procedimientos.editar", "controlados.registrar"]}><AdministracionCompleta /></ConPermiso>
+          }
+        />
+        {/* Prompt 16b: las iniciativas del asesor y su resultado medido. */}
+        <Route
+          path="iniciativas"
+          element={
+            <ConPermiso permiso="iniciativas.ver">
+              <Iniciativas />
+            </ConPermiso>
           }
         />
         {/* Prompt 14: el CRM completo —bandeja del día, oportunidades,

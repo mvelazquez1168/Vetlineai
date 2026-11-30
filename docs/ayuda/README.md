@@ -95,6 +95,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [El consumo de un producto y a qué pacientes se le aplicó](producto-consumo-y-trazabilidad.md) | En qué se fue un producto y la trazabilidad de un lote ante una alerta del fabricante. |
 | [Análisis: qué se vende junto con qué](analisis-y-correlaciones.md) | Afinidad entre líneas, gasto asociado, qué sube junto por estacionalidad, y por qué una línea cambió de ingreso. |
 | [Ventas, estacionalidad y proyección](ventas-estacionalidad-proyeccion.md) | Cuándo se vende, qué crece de verdad, cuánto se espera vender con su rango, y qué comprar antes del pico. |
+| [Qué pedir, qué está parado y qué se perdió](inventario-que-pedir-y-que-esta-parado.md) | El ABC por valor y por margen, los días de cobertura, el capital inmovilizado, los quiebres estimados y los mínimos sugeridos con el plazo de entrega medido. |
 
 La definición exacta de cada número —qué cuenta, qué deja afuera y a qué fecha se imputa— está en
 [el diccionario de métricas](../metricas/diccionario.md), que se genera desde el código.
@@ -110,6 +111,7 @@ La definición exacta de cada número —qué cuenta, qué deja afuera y a qué 
 | Página | De qué trata |
 |---|---|
 | [Preguntarle al sistema cómo se hace algo](preguntarle-al-sistema.md) | El panel que responde con este manual, con el atajo y lo que hace cuando no sabe. |
+| [El asesor de gestión](asesor-de-gestion.md) | Preguntarle cómo va la clínica: las 29 preguntas, las cinco partes de cada respuesta, qué puede ejecutar y qué no, y las iniciativas con su medición. |
 
 ## El dictado por voz
 

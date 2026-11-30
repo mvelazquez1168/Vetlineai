@@ -6,6 +6,8 @@ Es el momento en que todo lo que se hizo en la consulta **pasa a ser real**: los
 caja, el inventario se descuenta, los avisos quedan programados, el control se agenda y la receta
 se firma. Pasa todo junto o no pasa nada.
 
+En la clínica se dice **«firmar la consulta»** o «cerrar la consulta»: es esto.
+
 ## Cuándo se usa
 
 Al terminar la consulta, cuando ya está escrito lo que se encontró y cargado lo que se hizo.

@@ -54,7 +54,9 @@ ayudaRouter.post("/preguntar", async (req, res) => {
 ayudaRouter.get("/buscar", async (req, res) => {
   try {
     res.json({
-      secciones: await buscarSecciones(req.db!, String(req.query.q ?? ""), 5),
+      // Sin límite explícito: el que manda es el de `buscarSecciones`,
+      // que se subió a siete cuando el manual creció (ver su comentario).
+      secciones: await buscarSecciones(req.db!, String(req.query.q ?? "")),
     });
   } catch (err) {
     console.error("GET /ayuda/buscar", err);

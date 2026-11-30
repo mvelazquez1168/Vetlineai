@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { EnLaClinicaAhora } from "../components/expediente/EnLaClinicaAhora";
+import { ResumenDeLaManana } from "../components/ResumenDeLaManana";
 import {
   Card,
   CardDescription,
@@ -163,6 +164,11 @@ export function Inicio() {
           {/* QUIÉN ESTÁ ADENTRO (anexo 07-03, A2). Va primero porque es
               lo único de esta pantalla que cambia minuto a minuto. */}
           <EnLaClinicaAhora />
+
+          {/* EL RESUMEN DE LA MAÑANA (prompt 16b, §5). Solo para quien
+              puede usar el asesor: es la lectura de la dirección, no del
+              mostrador. Si no hay nada que reportar, no ocupa lugar. */}
+          {puede("asesor.usar") && <ResumenDeLaManana />}
 
           {/* Lo que hay que resolver. Solo aparece lo que de verdad está
               pendiente: una tarjeta que dice «nada pendiente» ocupa el

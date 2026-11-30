@@ -91,7 +91,18 @@ export function palabrasDe(pregunta: string): string[] {
 export async function buscarSecciones(
   db: PoolClient,
   pregunta: string,
-  limite = 5
+  // SIETE Y NO CINCO desde el 16b, y el motivo es medible: el manual
+  // pasó de 42 a 47 páginas, y con cinco candidatas el banco de 55
+  // preguntas bajó de 55/55 a 53/55 —«¿qué pasa cuando firmo la
+  // consulta?» y «¿cómo cargo el alquiler todos los meses?» dejaron de
+  // traer su página porque las páginas nuevas, más largas, entraban
+  // antes—. Con siete vuelven las dos.
+  //
+  // El costo es real y acotado: dos secciones más en el contexto del
+  // modelo, truncadas a 2 500 caracteres cada una. La alternativa
+  // —reescribir las páginas nuevas para que compitan menos— sería
+  // escribir peor el manual para que el buscador parezca mejor.
+  limite = 7
 ): Promise<SeccionEncontrada[]> {
   const palabras = palabrasDe(pregunta);
   if (palabras.length === 0) return [];

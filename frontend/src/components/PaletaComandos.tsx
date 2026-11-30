@@ -6,7 +6,9 @@ import { Reciente, useRecientes } from "../hooks/useRecientes";
 import {
   ATAJO_AYUDA,
   ATAJO_PALETA,
+  ATAJO_ASESOR,
   ATAJO_PREGUNTAR,
+  RUTA_ASESOR,
   RUTA_PREGUNTAR,
   Comando,
   PREFIJO_SECUENCIA,
@@ -18,6 +20,7 @@ import { PacienteBuscado, PropietarioBuscado, busquedaApi } from "../lib/busqued
 import { etiqueta } from "../lib/etiquetas";
 import { CapaModal } from "./ui/CapaModal";
 import { PanelAyuda } from "./PanelAyuda";
+import { PanelAsesor } from "./PanelAsesor";
 
 // ---------------------------------------------------------------------
 // Paleta de comandos global (Ctrl/Cmd+K) + atajos + ayuda (`?`).
@@ -106,6 +109,7 @@ export function PaletaComandos() {
   // EL PANEL QUE RESPONDE PREGUNTAS (prompt 16a), distinto de la lista
   // de atajos de arriba.
   const [preguntarAbierto, setPreguntarAbierto] = useState(false);
+  const [asesorAbierto, setAsesorAbierto] = useState(false);
   const [consulta, setConsulta] = useState("");
   const [indice, setIndice] = useState(0);
   const [pacientes, setPacientes] = useState<PacienteBuscado[]>([]);
@@ -157,7 +161,8 @@ export function PaletaComandos() {
       }
 
       if (e.key === "Escape") {
-        if (preguntarAbierto) setPreguntarAbierto(false);
+        if (asesorAbierto) setAsesorAbierto(false);
+        else if (preguntarAbierto) setPreguntarAbierto(false);
         else if (ayudaAbierta) setAyudaAbierta(false);
         else if (abierta) cerrar();
         return;
@@ -171,6 +176,15 @@ export function PaletaComandos() {
       if (e.key === ATAJO_PREGUNTAR.tecla) {
         e.preventDefault();
         setPreguntarAbierto((a) => !a);
+        return;
+      }
+
+      // EL ASESOR DE GESTIÓN (16b). Los dos paneles no se abren juntos:
+      // son dos conversaciones distintas y superpuestas no se leen.
+      if (e.key === ATAJO_ASESOR.tecla) {
+        e.preventDefault();
+        setPreguntarAbierto(false);
+        setAsesorAbierto((a) => !a);
         return;
       }
 
@@ -271,6 +285,10 @@ export function PaletaComandos() {
           // «Preguntar…» no es una ruta: abre el panel de ayuda (16a).
           if (resultado.comando.a === RUTA_PREGUNTAR) {
             setPreguntarAbierto(true);
+            break;
+          }
+          if (resultado.comando.a === RUTA_ASESOR) {
+            setAsesorAbierto(true);
             break;
           }
           navigate(resultado.comando.a);
@@ -453,6 +471,7 @@ export function PaletaComandos() {
       )}
 
       <PanelAyuda abierto={preguntarAbierto} onCerrar={() => setPreguntarAbierto(false)} />
+      <PanelAsesor abierto={asesorAbierto} onCerrar={() => setAsesorAbierto(false)} />
 
       {ayudaAbierta && (
         <CapaModal
@@ -490,6 +509,12 @@ export function PaletaComandos() {
                 <dt className="text-text-primary">Preguntar cómo se hace algo</dt>
                 <dd>
                   <Tecla>{ATAJO_PREGUNTAR.tecla.toUpperCase()}</Tecla>
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 border-b border-black/5 pb-2">
+                <dt className="text-text-primary">Preguntarle al asesor de gestión</dt>
+                <dd>
+                  <Tecla>{ATAJO_ASESOR.tecla.toUpperCase()}</Tecla>
                 </dd>
               </div>
 

@@ -1,0 +1,1062 @@
+import { PoolClient } from "pg";
+import { Periodo, periodoAnterior, porLineaDeNegocio } from "../metricas/diccionario";
+import { politicaNumero } from "../clinica/politicas";
+import {
+  CARGOS_DEL_PERIODO,
+  COSTO_DIRECTO,
+  CTE_COMISION_POR_CARGO,
+  CTE_COSTO_RECETA,
+  FROM_CARGOS_CON_COSTO,
+  INGRESO_CARGO,
+  SIN_COSTO,
+  costoDeServicios,
+} from "./costos";
+import { tipoCambioDelDia } from "./cuentasPagar";
+
+// ---------------------------------------------------------------------
+// RENTABILIDAD Y MÁRGENES — prompt 10b, §2 (guía §8.3).
+//
+// EL MARGEN DE CONTRIBUCIÓN ES LA MEDIDA PRINCIPAL, y no el resultado
+// después de repartir el alquiler: es lo único que una decisión de
+// precio o de mezcla mueve de verdad. El reparto vive en el estado de
+// resultados y se muestra aparte, justamente para que no se cuele acá.
+//
+// LA REGLA QUE ATRAVIESA TODO EL ARCHIVO: un ítem sin costo cargado se
+// muestra como «sin costo», NUNCA con margen del 100 %. Y la pantalla
+// dice cuántos hay y lleva a la lista para completarlos, porque el
+// número no se arregla mirándolo: se arregla cargando el costo. Esto
+// pasa de verdad con los productos importados de Digital Vet, que vienen
+// con costo 0.
+// ---------------------------------------------------------------------
+
+export interface FilaRentabilidad {
+  clave: string;
+  nombre: string;
+  ingresos: number;
+  costoDirecto: number;
+  margen: number;
+  margenPct: number | null;
+  /** Qué parte del margen total de la clínica explica esta fila. */
+  participacionPct: number | null;
+  /** El margen del período anterior, para la tendencia. `null` si no hay. */
+  margenAnterior: number | null;
+  variacionPct: number | null;
+  sinCosto: number;
+}
+
+function filas(
+  datos: Array<{ clave: string; nombre: string; ingresos: number; costo: number; sinCosto: number }>,
+  anteriores: Map<string, number>
+): FilaRentabilidad[] {
+  const margenTotal = datos.reduce((s, d) => s + (d.ingresos - d.costo), 0);
+  return datos
+    .map((d) => {
+      const margen = Math.round((d.ingresos - d.costo) * 100) / 100;
+      const antes = anteriores.get(d.clave) ?? null;
+      return {
+        clave: d.clave,
+        nombre: d.nombre,
+        ingresos: d.ingresos,
+        costoDirecto: d.costo,
+        margen,
+        margenPct: d.ingresos > 0 ? Math.round((margen / d.ingresos) * 1000) / 10 : null,
+        participacionPct:
+          margenTotal > 0 ? Math.round((margen / margenTotal) * 1000) / 10 : null,
+        margenAnterior: antes,
+        variacionPct:
+          antes !== null && antes !== 0 ? Math.round(((margen - antes) / Math.abs(antes)) * 1000) / 10 : null,
+        sinCosto: d.sinCosto,
+      };
+    })
+    .sort((a, b) => b.margen - a.margen);
+}
+
+/** El agrupador: por línea, por especialidad del servicio o por médico. */
+export type Agrupador = "linea" | "especialidad" | "medico";
+
+const EXPRESION_AGRUPADOR: Record<Agrupador, { clave: string; nombre: string; join: string }> = {
+  linea: {
+    clave: "COALESCE(c.linea_negocio, 'sin_linea')",
+    nombre: "COALESCE(ln.nombre, 'Sin línea asignada')",
+    join: "LEFT JOIN lineas_negocio ln ON ln.codigo = c.linea_negocio",
+  },
+  especialidad: {
+    clave: "COALESCE(s.especialidad, 'sin_especialidad')",
+    nombre: "COALESCE(s.especialidad, 'Sin especialidad')",
+    join: "",
+  },
+  medico: {
+    // `realizado_por` es quien HIZO el cargo, que es la pregunta de la
+    // rentabilidad por médico. `referido_por` es otra pregunta —quién lo
+    // trajo— y tiene su propia vista en las comisiones del 11.
+    clave: "COALESCE(c.realizado_por::text, 'sin_medico')",
+    nombre: "COALESCE(per.nombre, 'Sin médico registrado')",
+    join: "LEFT JOIN personas per ON per.id = c.realizado_por",
+  },
+};
+
+export async function rentabilidadPor(
+  db: PoolClient,
+  tenantId: string,
+  p: Periodo,
+  agrupador: Agrupador
+): Promise<FilaRentabilidad[]> {
+  const actual = await grupos(db, tenantId, p, agrupador);
+  const previo = await grupos(db, tenantId, periodoAnterior(p), agrupador);
+  return filas(
+    actual,
+    new Map(previo.map((d) => [d.clave, Math.round((d.ingresos - d.costo) * 100) / 100]))
+  );
+}
+
+async function grupos(
+  db: PoolClient,
+  tenantId: string,
+  p: Periodo,
+  agrupador: Agrupador
+): Promise<Array<{ clave: string; nombre: string; ingresos: number; costo: number; sinCosto: number }>> {
+  const e = EXPRESION_AGRUPADOR[agrupador];
+  const r = await db.query<{
+    clave: string;
+    nombre: string;
+    ingresos: string;
+    costo: string;
+    sin_costo: number;
+  }>(
+    `WITH ${CTE_COSTO_RECETA}, ${CTE_COMISION_POR_CARGO}
+     SELECT ${e.clave} AS clave,
+            min(${e.nombre}) AS nombre,
+            sum(${INGRESO_CARGO})::numeric(14,2)::text AS ingresos,
+            COALESCE(sum(${COSTO_DIRECTO}), 0)::numeric(14,2)::text AS costo,
+            count(*) FILTER (WHERE ${SIN_COSTO})::int AS sin_costo
+       ${FROM_CARGOS_CON_COSTO}
+       LEFT JOIN inv_servicios s ON s.id = c.servicio_id
+       ${e.join}
+      WHERE ${CARGOS_DEL_PERIODO}
+      GROUP BY 1`,
+    [tenantId, p.desde, p.hasta]
+  );
+  return r.rows.map((f) => ({
+    clave: f.clave,
+    nombre: f.nombre,
+    ingresos: Number(f.ingresos),
+    costo: Number(f.costo),
+    sinCosto: f.sin_costo,
+  }));
+}
+
+// =====================================================================
+// MARGEN POR PRODUCTO Y POR SERVICIO (§2)
+// =====================================================================
+
+export interface ItemRentable {
+  tipo: "producto" | "servicio";
+  id: string | null;
+  nombre: string;
+  linea: string | null;
+  volumen: number;
+  ingresos: number;
+  /** Precio promedio efectivamente cobrado, después de descuentos. */
+  precioPromedio: number;
+  costoDirecto: number;
+  costoUnitario: number | null;
+  margen: number;
+  margenUnitario: number | null;
+  margenPct: number | null;
+  /** `true` cuando el ítem no tiene costo cargado: NO es 100 % de margen. */
+  sinCosto: boolean;
+  /**
+   * Solo para servicios: insumos + tiempo de personal y de sala, que es
+   * un SUPUESTO configurado y no un desembolso asentado.
+   */
+  costoRealDelServicio: number | null;
+  margenConTiempo: number | null;
+  faltantesDelCosto: string[];
+}
+
+export async function margenDeItems(
+  db: PoolClient,
+  tenantId: string,
+  p: Periodo
+): Promise<{ items: ItemRentable[]; sinCosto: number; avisoDelTiempo: string }> {
+  const r = await db.query<{
+    tipo: "producto" | "servicio";
+    id: string | null;
+    nombre: string;
+    linea: string | null;
+    volumen: string;
+    ingresos: string;
+    costo: string;
+    sin_costo: boolean;
+  }>(
+    `WITH ${CTE_COSTO_RECETA}, ${CTE_COMISION_POR_CARGO}
+     SELECT CASE WHEN c.servicio_id IS NOT NULL THEN 'servicio' ELSE 'producto' END AS tipo,
+            COALESCE(c.servicio_id::text, pre.producto_id::text) AS id,
+            COALESCE(s.nombre, pr.nombre, c.descripcion) AS nombre,
+            COALESCE(s.linea_negocio, pr.linea_negocio, c.linea_negocio) AS linea,
+            sum(c.cantidad)::text AS volumen,
+            sum(${INGRESO_CARGO})::numeric(14,2)::text AS ingresos,
+            COALESCE(sum(${COSTO_DIRECTO}), 0)::numeric(14,2)::text AS costo,
+            bool_and(${SIN_COSTO}) AS sin_costo
+       ${FROM_CARGOS_CON_COSTO}
+       LEFT JOIN inv_presentaciones pre ON pre.id = c.presentacion_id
+       LEFT JOIN inv_productos pr ON pr.id = pre.producto_id
+       LEFT JOIN inv_servicios s ON s.id = c.servicio_id
+      WHERE ${CARGOS_DEL_PERIODO}
+      GROUP BY 1, 2, 3, 4
+      ORDER BY 6 DESC`,
+    [tenantId, p.desde, p.hasta]
+  );
+
+  const costosServicio = new Map(
+    (await costoDeServicios(db, tenantId, p.hasta)).map((c) => [c.servicioId, c])
+  );
+
+  const items = r.rows.map((f) => {
+    const volumen = Number(f.volumen);
+    const ingresos = Number(f.ingresos);
+    const costo = Number(f.costo);
+    const margen = Math.round((ingresos - costo) * 100) / 100;
+    const cs = f.tipo === "servicio" && f.id ? costosServicio.get(f.id) : undefined;
+    const costoReal = cs ? cs.total : null;
+    return {
+      tipo: f.tipo,
+      id: f.id,
+      nombre: f.nombre,
+      linea: f.linea,
+      volumen,
+      ingresos,
+      precioPromedio: volumen > 0 ? Math.round((ingresos / volumen) * 100) / 100 : 0,
+      costoDirecto: costo,
+      costoUnitario: volumen > 0 ? Math.round((costo / volumen) * 100) / 100 : null,
+      margen,
+      margenUnitario: volumen > 0 ? Math.round((margen / volumen) * 100) / 100 : null,
+      margenPct: ingresos > 0 ? Math.round((margen / ingresos) * 1000) / 10 : null,
+      sinCosto: f.sin_costo,
+      costoRealDelServicio: costoReal,
+      margenConTiempo:
+        costoReal === null ? null : Math.round((ingresos - costoReal * volumen) * 100) / 100,
+      faltantesDelCosto: cs?.faltantes ?? [],
+    };
+  });
+
+  return {
+    items,
+    sinCosto: items.filter((i) => i.sinCosto).length,
+    avisoDelTiempo:
+      "El «costo real del servicio» suma el tiempo de personal y de sala, que es un supuesto que " +
+      "configura la clínica y no un gasto asentado. El margen de contribución NO lo incluye.",
+  };
+}
+
+// =====================================================================
+// PARETO Y MATRIZ VOLUMEN × MARGEN (§2)
+// =====================================================================
+
+export interface Pareto {
+  /** Los ítems que explican el 80 % del margen, en orden. */
+  items: Array<{ nombre: string; margen: number; acumuladoPct: number }>;
+  /** Cuántos ítems son, y qué porcentaje del catálogo representan. */
+  cuantos: number;
+  delCatalogoPct: number;
+  /** La lectura en una línea, para que nadie tenga que interpretarla. */
+  lectura: string;
+}
+
+export function pareto(items: ItemRentable[]): Pareto {
+  const conMargen = items.filter((i) => i.margen > 0).sort((a, b) => b.margen - a.margen);
+  const total = conMargen.reduce((s, i) => s + i.margen, 0);
+  const salida: Array<{ nombre: string; margen: number; acumuladoPct: number }> = [];
+  let acumulado = 0;
+  for (const i of conMargen) {
+    acumulado += i.margen;
+    const pct = total > 0 ? Math.round((acumulado / total) * 1000) / 10 : 0;
+    salida.push({ nombre: i.nombre, margen: i.margen, acumuladoPct: pct });
+    if (pct >= 80) break;
+  }
+  const delCatalogo = items.length > 0 ? Math.round((salida.length / items.length) * 1000) / 10 : 0;
+  return {
+    items: salida,
+    cuantos: salida.length,
+    delCatalogoPct: delCatalogo,
+    lectura:
+      items.length === 0
+        ? "No hay ventas en el período."
+        : `${salida.length} de ${items.length} ítems —el ${delCatalogo} % del catálogo— explican el 80 % del margen.`,
+  };
+}
+
+export type Cuadrante = "estrella" | "volumen_sin_margen" | "margen_sin_volumen" | "a_revisar";
+
+export interface ItemDeMatriz {
+  nombre: string;
+  tipo: "producto" | "servicio";
+  id: string | null;
+  volumen: number;
+  margenUnitario: number | null;
+  margen: number;
+  cuadrante: Cuadrante;
+  sinCosto: boolean;
+}
+
+export const NOMBRE_CUADRANTE: Record<Cuadrante, string> = {
+  estrella: "Estrellas: mucho volumen y buen margen",
+  volumen_sin_margen: "Volumen sin margen: se venden mucho y dejan poco",
+  margen_sin_volumen: "Margen sin volumen: dejan bien y se venden poco",
+  a_revisar: "A revisar: poco volumen y poco margen",
+};
+
+/**
+ * La matriz volumen × margen.
+ *
+ * LOS CORTES SON LAS MEDIANAS, no promedios: un solo ítem de volumen
+ * enorme correría el promedio y mandaría a todo el catálogo al cuadrante
+ * de «poco volumen». Con la mediana, la mitad del catálogo queda de cada
+ * lado por construcción, que es lo que una matriz de cuadrantes quiere
+ * decir.
+ *
+ * LOS ÍTEMS SIN COSTO NO SE CLASIFICAN POR SU MARGEN: se marcan y se
+ * listan aparte. Clasificar como «estrella» a un producto cuyo costo
+ * nadie cargó es el error que esta pantalla existe para no cometer.
+ */
+export function matriz(items: ItemRentable[]): {
+  cortes: { volumen: number; margenUnitario: number };
+  items: ItemDeMatriz[];
+  conteo: Record<Cuadrante, number>;
+  sinClasificar: number;
+} {
+  const clasificables = items.filter((i) => !i.sinCosto && i.margenUnitario !== null);
+  const corteVolumen = mediana(clasificables.map((i) => i.volumen));
+  const corteMargen = mediana(clasificables.map((i) => i.margenUnitario as number));
+  const salida: ItemDeMatriz[] = items.map((i) => {
+    const altoVolumen = i.volumen >= corteVolumen;
+    const altoMargen = (i.margenUnitario ?? 0) >= corteMargen;
+    const cuadrante: Cuadrante = altoVolumen
+      ? altoMargen
+        ? "estrella"
+        : "volumen_sin_margen"
+      : altoMargen
+        ? "margen_sin_volumen"
+        : "a_revisar";
+    return {
+      nombre: i.nombre,
+      tipo: i.tipo,
+      id: i.id,
+      volumen: i.volumen,
+      margenUnitario: i.margenUnitario,
+      margen: i.margen,
+      cuadrante,
+      sinCosto: i.sinCosto,
+    };
+  });
+  const conteo: Record<Cuadrante, number> = {
+    estrella: 0,
+    volumen_sin_margen: 0,
+    margen_sin_volumen: 0,
+    a_revisar: 0,
+  };
+  for (const i of salida) if (!i.sinCosto) conteo[i.cuadrante] += 1;
+  return {
+    cortes: { volumen: corteVolumen, margenUnitario: corteMargen },
+    items: salida,
+    conteo,
+    sinClasificar: salida.filter((i) => i.sinCosto).length,
+  };
+}
+
+function mediana(xs: number[]): number {
+  if (xs.length === 0) return 0;
+  const o = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(o.length / 2);
+  return o.length % 2 ? o[m] : (o[m - 1] + o[m]) / 2;
+}
+
+// =====================================================================
+// EROSIÓN DE MARGEN (§2)
+// =====================================================================
+
+export interface AlertaErosion {
+  tipo: "costo_subio" | "bajo_minimo";
+  productoId: string | null;
+  servicioId: string | null;
+  nombre: string;
+  linea: string | null;
+  costoAnterior: number | null;
+  costoActual: number;
+  subidaPct: number | null;
+  precio: number;
+  margenPct: number | null;
+  /** Desde cuándo el precio no se mueve. */
+  precioDesde: string | null;
+  mensaje: string;
+}
+
+/**
+ * Las dos alertas de erosión de la §2.
+ *
+ * 1. EL COSTO SUBIÓ Y EL PRECIO NO. Se compara la última compra con la
+ *    anterior, y se mira si hubo algún cambio de precio DESPUÉS de esa
+ *    compra (`inv_precios_historial`). Si no lo hubo, el margen se comió
+ *    la diferencia y nadie lo decidió.
+ * 2. UN SERVICIO QUEDÓ DEBAJO DEL MÍNIMO de la política `margen.minimo`.
+ *
+ * LO QUE YA MIRÓ ALGUIEN NO VUELVE A AVISAR, hasta que el costo cambie
+ * otra vez: la decisión fue sobre el costo que se vio, no sobre éste.
+ */
+export async function erosion(
+  db: PoolClient,
+  tenantId: string
+): Promise<{ alertas: AlertaErosion[]; margenMinimo: number }> {
+  const margenMinimo = await politicaNumero(db, tenantId, "margen.minimo");
+
+  const costos = await db.query<{
+    producto_id: string;
+    nombre: string;
+    linea: string | null;
+    costo_actual: string;
+    costo_anterior: string | null;
+    compra_en: string;
+    precio: string | null;
+    precio_desde: string | null;
+    atendida: boolean;
+  }>(
+    `WITH compras AS (
+       SELECT m.producto_id, m.costo_unitario, m.creado_en,
+              row_number() OVER (PARTITION BY m.producto_id ORDER BY m.creado_en DESC) AS n
+         FROM inv_movimientos m
+        WHERE m.tenant_id = $1 AND m.tipo = 'compra'
+          AND m.costo_unitario IS NOT NULL AND m.costo_unitario > 0
+     ),
+     ultima AS (SELECT * FROM compras WHERE n = 1),
+     previa AS (SELECT * FROM compras WHERE n = 2)
+     SELECT u.producto_id,
+            pr.nombre,
+            pr.linea_negocio AS linea,
+            u.costo_unitario::text AS costo_actual,
+            pv.costo_unitario::text AS costo_anterior,
+            u.creado_en::text AS compra_en,
+            (SELECT pre.precio_venta::text FROM inv_presentaciones pre
+              WHERE pre.producto_id = u.producto_id AND pre.para_venta AND pre.activo
+              ORDER BY pre.factor LIMIT 1) AS precio,
+            (SELECT max(h.cambiado_en)::text FROM inv_precios_historial h
+               JOIN inv_presentaciones pre2 ON pre2.id = h.presentacion_id
+              WHERE pre2.producto_id = u.producto_id) AS precio_desde,
+            EXISTS (
+              SELECT 1 FROM fin_erosion_atendida ea
+               WHERE ea.tenant_id = $1 AND ea.producto_id = u.producto_id
+                 AND ea.costo_visto = u.costo_unitario
+            ) AS atendida
+       FROM ultima u
+       JOIN inv_productos pr ON pr.id = u.producto_id
+       LEFT JOIN previa pv ON pv.producto_id = u.producto_id
+      WHERE pr.tenant_id = $1 AND pr.activo
+        AND pv.costo_unitario IS NOT NULL
+        AND u.costo_unitario > pv.costo_unitario`,
+    [tenantId]
+  );
+
+  const alertas: AlertaErosion[] = [];
+  for (const f of costos.rows) {
+    if (f.atendida) continue;
+    // El precio cambió DESPUÉS de la compra: alguien ya reaccionó.
+    if (f.precio_desde && f.precio_desde > f.compra_en) continue;
+    const actual = Number(f.costo_actual);
+    const anterior = f.costo_anterior === null ? null : Number(f.costo_anterior);
+    const precio = f.precio === null ? 0 : Number(f.precio);
+    const subida =
+      anterior && anterior > 0 ? Math.round(((actual - anterior) / anterior) * 1000) / 10 : null;
+    alertas.push({
+      tipo: "costo_subio",
+      productoId: f.producto_id,
+      servicioId: null,
+      nombre: f.nombre,
+      linea: f.linea,
+      costoAnterior: anterior,
+      costoActual: actual,
+      subidaPct: subida,
+      precio,
+      margenPct: precio > 0 ? Math.round(((precio - actual) / precio) * 1000) / 10 : null,
+      precioDesde: f.precio_desde,
+      mensaje:
+        `El costo de «${f.nombre}» subió ${subida === null ? "" : subida + " % "}` +
+        `en la última compra y el precio de venta no se movió desde entonces.`,
+    });
+  }
+
+  // 2. Servicios debajo del margen mínimo de la política.
+  const servicios = await costoDeServicios(db, tenantId, new Date().toISOString().slice(0, 10));
+  for (const s of servicios) {
+    if (s.precio <= 0) continue;
+    // Un servicio sin ningún costo cargado NO entra: no se puede decir
+    // que está debajo del mínimo cuando el costo está en cero por falta
+    // de dato. Entra en la lista de «sin costo», que es otra cosa.
+    if (s.total === 0) continue;
+    const pct = Math.round(((s.precio - s.total) / s.precio) * 1000) / 10;
+    if (pct >= margenMinimo) continue;
+    alertas.push({
+      tipo: "bajo_minimo",
+      productoId: null,
+      servicioId: s.servicioId,
+      nombre: s.servicio,
+      linea: s.lineaNegocio,
+      costoAnterior: null,
+      costoActual: s.total,
+      subidaPct: null,
+      precio: s.precio,
+      margenPct: pct,
+      precioDesde: null,
+      mensaje:
+        `«${s.servicio}» deja ${pct} % de margen contando insumos y tiempo, debajo del ` +
+        `mínimo de ${margenMinimo} % que fijó la clínica.`,
+    });
+  }
+
+  return { alertas, margenMinimo };
+}
+
+export async function atenderErosion(
+  db: PoolClient,
+  tenantId: string,
+  personaId: string,
+  d: { productoId: string; costoVisto: number; decision: string; nota?: string | null }
+): Promise<void> {
+  await db.query(
+    `INSERT INTO fin_erosion_atendida
+       (tenant_id, producto_id, costo_visto, decision, nota, atendido_por)
+     VALUES ($1,$2,$3,$4,$5,$6)
+     ON CONFLICT (tenant_id, producto_id, costo_visto) DO UPDATE
+       SET decision = EXCLUDED.decision, nota = EXCLUDED.nota,
+           atendido_por = EXCLUDED.atendido_por, atendido_en = now()`,
+    [tenantId, d.productoId, d.costoVisto, d.decision, d.nota ?? null, personaId]
+  );
+}
+
+// =====================================================================
+// IMPACTO DE DESCUENTOS Y DE CAMPAÑAS (§2)
+// =====================================================================
+
+export interface ImpactoDescuentos {
+  total: number;
+  /** Qué parte del margen bruto se fue en descuentos. */
+  sobreMargenPct: number | null;
+  porMotivo: Array<{ motivo: string; monto: number; cargos: number; autorizados: number }>;
+  porPersona: Array<{ persona: string; monto: number; cargos: number; sobreTopePct: number | null }>;
+  lectura: string;
+}
+
+export async function impactoDeDescuentos(
+  db: PoolClient,
+  tenantId: string,
+  p: Periodo
+): Promise<ImpactoDescuentos> {
+  const porMotivo = await db.query<{
+    motivo: string;
+    monto: string;
+    cargos: number;
+    autorizados: number;
+  }>(
+    `SELECT COALESCE(md.etiqueta, c.descuento_codigo_otro, 'Sin motivo registrado') AS motivo,
+            sum(c.descuento)::numeric(14,2)::text AS monto,
+            count(*)::int AS cargos,
+            count(*) FILTER (WHERE c.descuento_autorizado_por IS NOT NULL)::int AS autorizados
+       FROM vta_cargos c
+       LEFT JOIN vta_motivos_descuento md ON md.id = c.motivo_descuento_id
+      WHERE c.tenant_id = $1 AND c.anulado_en IS NULL
+        AND COALESCE(c.descuento, 0) > 0
+        AND c.creado_en::date BETWEEN $2::date AND $3::date
+      GROUP BY 1 ORDER BY 2 DESC`,
+    [tenantId, p.desde, p.hasta]
+  );
+
+  const porPersona = await db.query<{ persona: string; monto: string; cargos: number }>(
+    `SELECT COALESCE(per.nombre, 'Sin registrar') AS persona,
+            sum(c.descuento)::numeric(14,2)::text AS monto,
+            count(*)::int AS cargos
+       FROM vta_cargos c
+       LEFT JOIN personas per ON per.id = COALESCE(c.descuento_autorizado_por, c.creado_por)
+      WHERE c.tenant_id = $1 AND c.anulado_en IS NULL
+        AND COALESCE(c.descuento, 0) > 0
+        AND c.creado_en::date BETWEEN $2::date AND $3::date
+      GROUP BY 1 ORDER BY 2 DESC`,
+    [tenantId, p.desde, p.hasta]
+  );
+
+  const lineas = await porLineaDeNegocio(db, tenantId, p);
+  const margen = lineas.reduce((s, l) => s + l.margen, 0);
+  const total = porMotivo.rows.reduce((s, f) => s + Number(f.monto), 0);
+
+  return {
+    total: Math.round(total * 100) / 100,
+    // EL DESCUENTO SALE DEL MARGEN, NO DEL INGRESO: por eso se compara
+    // contra el margen. Un descuento del 10 % sobre el precio puede ser
+    // el 40 % del margen de ese ítem, y es la cifra que importa.
+    sobreMargenPct: margen > 0 ? Math.round((total / (margen + total)) * 1000) / 10 : null,
+    porMotivo: porMotivo.rows.map((f) => ({
+      motivo: f.motivo,
+      monto: Number(f.monto),
+      cargos: f.cargos,
+      autorizados: f.autorizados,
+    })),
+    porPersona: porPersona.rows.map((f) => ({
+      persona: f.persona,
+      monto: Number(f.monto),
+      cargos: f.cargos,
+      sobreTopePct: null,
+    })),
+    lectura:
+      total === 0
+        ? "No se dieron descuentos en el período."
+        : `Los descuentos del período costaron ₡${Math.round(total).toLocaleString("es-CR")} de margen. ` +
+          `El descuento sale del margen, no del precio: un 10 % sobre el precio puede ser la mitad del margen del ítem.`,
+  };
+}
+
+export interface MargenDeCampana {
+  campanaId: string;
+  nombre: string;
+  estado: string;
+  ventaAtribuida: number;
+  /** El costo de los mensajes, del 14. */
+  costoMensajes: number;
+  /** Margen estimado de la venta atribuida, con el margen de la clínica. */
+  margenEstimado: number;
+  resultado: number;
+  /** Por qué el margen es estimado y no exacto. */
+  salvedad: string;
+}
+
+/**
+ * El margen neto de cada campaña contra su venta atribuida.
+ *
+ * EL MARGEN DE LA VENTA ATRIBUIDA ES ESTIMADO, y la salvedad lo dice: la
+ * venta atribuida del 14 es un MONTO por cliente, no la lista de cargos,
+ * así que no se puede calcular el costo exacto de lo que compró. Se
+ * aplica el margen porcentual de la clínica en el período, que es el
+ * mejor estimador disponible y es explícito.
+ */
+export async function margenDeCampanas(
+  db: PoolClient,
+  tenantId: string,
+  p: Periodo
+): Promise<MargenDeCampana[]> {
+  const lineas = await porLineaDeNegocio(db, tenantId, p);
+  const ingresos = lineas.reduce((s, l) => s + l.ingresos, 0);
+  const margen = lineas.reduce((s, l) => s + l.margen, 0);
+  const margenPct = ingresos > 0 ? margen / ingresos : 0;
+
+  const r = await db.query<{
+    id: string;
+    nombre: string;
+    estado: string;
+    venta: string;
+    costo: string;
+  }>(
+    `SELECT ca.id, ca.nombre, ca.estado,
+            COALESCE(sum(d.venta_atribuida), 0)::numeric(14,2)::text AS venta,
+            COALESCE(ca.costo_estimado, 0)::numeric(14,2)::text AS costo
+       FROM crm_campanas ca
+       LEFT JOIN crm_campana_destinatarios d
+              ON d.campana_id = ca.id AND d.grupo = 'tratamiento'
+      WHERE ca.tenant_id = $1
+        AND ca.enviada_en::date BETWEEN $2::date AND $3::date
+      GROUP BY ca.id, ca.nombre, ca.estado, ca.costo_estimado
+      ORDER BY 4 DESC`,
+    [tenantId, p.desde, p.hasta]
+  );
+
+  return r.rows.map((f) => {
+    const venta = Number(f.venta);
+    const costo = Number(f.costo);
+    const margenEstimado = Math.round(venta * margenPct * 100) / 100;
+    return {
+      campanaId: f.id,
+      nombre: f.nombre,
+      estado: f.estado,
+      ventaAtribuida: venta,
+      costoMensajes: costo,
+      margenEstimado,
+      resultado: Math.round((margenEstimado - costo) * 100) / 100,
+      salvedad:
+        `El margen se estima aplicando el ${Math.round(margenPct * 1000) / 10} % de margen de la ` +
+        `clínica en el período a la venta atribuida. La venta atribuida es un monto por cliente, ` +
+        `no la lista de cargos, así que su costo exacto no es reconstruible.`,
+    };
+  });
+}
+
+// =====================================================================
+// VARIACIÓN DE PRECIO, VOLUMEN Y MEZCLA (§2)
+// =====================================================================
+
+export interface Variacion {
+  linea: string;
+  nombre: string;
+  margenAntes: number;
+  margenAhora: number;
+  diferencia: number;
+  /** Lo que explica el cambio de volumen, al margen unitario viejo. */
+  porVolumen: number;
+  /** Lo que explica el cambio de margen unitario, al volumen nuevo. */
+  porPrecio: number;
+  /** Lo que explica haber vendido otra mezcla de ítems. */
+  porMezcla: number;
+  lectura: string;
+}
+
+/**
+ * Por qué cambió el margen de una línea entre dos períodos.
+ *
+ * LA DESCOMPOSICIÓN ES EXACTA Y ESTÁ ORDENADA: volumen al margen
+ * unitario viejo, después precio al volumen nuevo, y la mezcla es el
+ * residuo. Ordenarla distinto da otros tres números que suman lo mismo,
+ * y por eso el orden se declara acá y la pantalla lo repite: una
+ * descomposición sin su orden es tres números que nadie puede reproducir.
+ */
+export async function variacion(
+  db: PoolClient,
+  tenantId: string,
+  p: Periodo,
+  contra?: Periodo
+): Promise<Variacion[]> {
+  const previo = contra ?? periodoAnterior(p);
+  const ahora = await itemsPorLinea(db, tenantId, p);
+  const antes = await itemsPorLinea(db, tenantId, previo);
+  const nombres = await db.query<{ codigo: string; nombre: string }>(
+    `SELECT codigo, nombre FROM lineas_negocio`
+  );
+  const nombre = new Map(nombres.rows.map((f) => [f.codigo, f.nombre]));
+
+  const salida: Variacion[] = [];
+  for (const linea of new Set([...ahora.keys(), ...antes.keys()])) {
+    const a = antes.get(linea) ?? new Map();
+    const b = ahora.get(linea) ?? new Map();
+    let porVolumen = 0;
+    let porPrecio = 0;
+    let margenAntes = 0;
+    let margenAhora = 0;
+    for (const item of new Set([...a.keys(), ...b.keys()])) {
+      const va = a.get(item);
+      const vb = b.get(item);
+      const qa = va?.volumen ?? 0;
+      const qb = vb?.volumen ?? 0;
+      const ma = va && va.volumen > 0 ? va.margen / va.volumen : 0;
+      const mb = vb && vb.volumen > 0 ? vb.margen / vb.volumen : 0;
+      margenAntes += va?.margen ?? 0;
+      margenAhora += vb?.margen ?? 0;
+      porVolumen += (qb - qa) * ma;
+      porPrecio += (mb - ma) * qb;
+    }
+    const diferencia = margenAhora - margenAntes;
+    const porMezcla = diferencia - porVolumen - porPrecio;
+    salida.push({
+      linea,
+      nombre: nombre.get(linea) ?? "Sin línea asignada",
+      margenAntes: red(margenAntes),
+      margenAhora: red(margenAhora),
+      diferencia: red(diferencia),
+      porVolumen: red(porVolumen),
+      porPrecio: red(porPrecio),
+      porMezcla: red(porMezcla),
+      lectura: lecturaDeVariacion(red(diferencia), red(porVolumen), red(porPrecio), red(porMezcla)),
+    });
+  }
+  return salida.sort((x, y) => Math.abs(y.diferencia) - Math.abs(x.diferencia));
+}
+
+function lecturaDeVariacion(dif: number, vol: number, pre: number, mez: number): string {
+  if (dif === 0) return "El margen no cambió.";
+  const partes: Array<[string, number]> = [
+    ["el volumen", vol],
+    ["el margen unitario", pre],
+    ["la mezcla de lo que se vendió", mez],
+  ];
+  const mayor = partes.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
+  const verbo = dif > 0 ? "subió" : "bajó";
+  return (
+    `El margen ${verbo} ₡${Math.abs(Math.round(dif)).toLocaleString("es-CR")}. ` +
+    `Lo que más pesó fue ${mayor[0]} (₡${Math.round(mayor[1]).toLocaleString("es-CR")}).`
+  );
+}
+
+function red(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+async function itemsPorLinea(
+  db: PoolClient,
+  tenantId: string,
+  p: Periodo
+): Promise<Map<string, Map<string, { volumen: number; margen: number }>>> {
+  const r = await db.query<{
+    linea: string;
+    item: string;
+    volumen: string;
+    margen: string;
+  }>(
+    `WITH ${CTE_COSTO_RECETA}, ${CTE_COMISION_POR_CARGO}
+     SELECT COALESCE(c.linea_negocio, 'sin_linea') AS linea,
+            COALESCE(c.servicio_id::text, pre.producto_id::text, c.descripcion) AS item,
+            sum(c.cantidad)::text AS volumen,
+            COALESCE(sum(${INGRESO_CARGO} - ${COSTO_DIRECTO}), 0)::numeric(14,2)::text AS margen
+       ${FROM_CARGOS_CON_COSTO}
+       LEFT JOIN inv_presentaciones pre ON pre.id = c.presentacion_id
+      WHERE ${CARGOS_DEL_PERIODO}
+      GROUP BY 1, 2`,
+    [tenantId, p.desde, p.hasta]
+  );
+  const m = new Map<string, Map<string, { volumen: number; margen: number }>>();
+  for (const f of r.rows) {
+    if (!m.has(f.linea)) m.set(f.linea, new Map());
+    m.get(f.linea)!.set(f.item, { volumen: Number(f.volumen), margen: Number(f.margen) });
+  }
+  return m;
+}
+
+// =====================================================================
+// PUNTO DE EQUILIBRIO (§2)
+// =====================================================================
+
+export interface PuntoDeEquilibrio {
+  /** Gastos del período que no dependen del volumen. */
+  costosFijos: number;
+  /** Margen de contribución sobre ingresos, del período. */
+  margenPct: number | null;
+  /** Cuánto hay que facturar para cubrir los fijos. */
+  facturacionNecesaria: number | null;
+  /** Lo que se facturó de verdad. */
+  facturacionReal: number;
+  /** Qué parte del mes ya está cubierta. */
+  cubiertoPct: number | null;
+  porLinea: Array<{
+    linea: string;
+    nombre: string;
+    margenPct: number | null;
+    facturacionNecesaria: number | null;
+    facturacionReal: number;
+  }>;
+  supuestos: string[];
+}
+
+/**
+ * El punto de equilibrio de la clínica y de cada línea.
+ *
+ * LOS «COSTOS FIJOS» SON LOS GASTOS DEL PERÍODO, y eso es un supuesto
+ * fuerte que la pantalla declara: `fin_gastos` no distingue fijo de
+ * variable. Los costos variables de verdad —el producto que sale del
+ * inventario, los insumos, la comisión— ya están DENTRO del margen de
+ * contribución, así que lo que queda en gastos es casi todo fijo: el
+ * alquiler, la luz, los salarios. «Casi» es la palabra importante, y por
+ * eso es un supuesto y no un hecho.
+ *
+ * POR LÍNEA, con los gastos directos de la línea más su parte de los
+ * generales según el criterio de reparto: una línea no tiene punto de
+ * equilibrio propio sin decidir qué parte del alquiler le toca.
+ */
+export async function puntoDeEquilibrio(
+  db: PoolClient,
+  tenantId: string,
+  p: Periodo
+): Promise<PuntoDeEquilibrio> {
+  const tc = await tipoCambioDelDia(db, tenantId, "USD");
+  const g = await db.query<{ linea: string | null; total: string }>(
+    `SELECT g.linea_negocio AS linea,
+            sum(g.monto * CASE WHEN g.moneda = 'USD' THEN $4::numeric ELSE 1 END)
+              ::numeric(14,2)::text AS total
+       FROM fin_gastos g
+      WHERE g.tenant_id = $1 AND g.estado = 'real'
+        AND g.fecha BETWEEN $2::date AND $3::date
+      GROUP BY 1`,
+    [tenantId, p.desde, p.hasta, tc]
+  );
+  const directos = new Map<string, number>();
+  let generales = 0;
+  for (const f of g.rows) {
+    if (f.linea === null) generales += Number(f.total);
+    else directos.set(f.linea, Number(f.total));
+  }
+  const fijos = [...directos.values()].reduce((s, v) => s + v, 0) + generales;
+
+  const lineas = await porLineaDeNegocio(db, tenantId, p);
+  const ingresos = lineas.reduce((s, l) => s + l.ingresos, 0);
+  const margen = lineas.reduce((s, l) => s + l.margen, 0);
+  const pct = ingresos > 0 ? margen / ingresos : null;
+
+  return {
+    costosFijos: red(fijos),
+    margenPct: pct === null ? null : Math.round(pct * 1000) / 10,
+    facturacionNecesaria: pct && pct > 0 ? red(fijos / pct) : null,
+    facturacionReal: red(ingresos),
+    cubiertoPct: pct && pct > 0 && fijos > 0 ? Math.round((margen / fijos) * 1000) / 10 : null,
+    porLinea: lineas.map((l) => {
+      const pctLinea = l.ingresos > 0 ? l.margen / l.ingresos : null;
+      const fijosLinea =
+        (directos.get(l.linea) ?? 0) + (ingresos > 0 ? (generales * l.ingresos) / ingresos : 0);
+      return {
+        linea: l.linea,
+        nombre: l.linea,
+        margenPct: pctLinea === null ? null : Math.round(pctLinea * 1000) / 10,
+        facturacionNecesaria: pctLinea && pctLinea > 0 ? red(fijosLinea / pctLinea) : null,
+        facturacionReal: l.ingresos,
+      };
+    }),
+    supuestos: [
+      "Se toman como costos fijos TODOS los gastos del período: `fin_gastos` no distingue fijo de " +
+        "variable. Los costos variables (producto, insumos, comisión) ya están dentro del margen de contribución.",
+      "El punto de equilibrio por línea reparte los gastos generales por ingresos, porque una línea " +
+        "no tiene punto de equilibrio propio sin decidir qué parte del alquiler le toca.",
+    ],
+  };
+}
+
+// =====================================================================
+// RENTABILIDAD POR CLIENTE (§2)
+// =====================================================================
+
+export interface ClienteRentable {
+  propietarioId: string;
+  nombre: string;
+  visitas: number;
+  ingresos: number;
+  margen: number;
+  margenPct: number | null;
+  /** Margen de TODA la historia, que es lo que alimenta el valor de vida del 14. */
+  margenAcumulado: number;
+  primeraVisita: string | null;
+}
+
+export async function rentabilidadPorCliente(
+  db: PoolClient,
+  tenantId: string,
+  p: Periodo,
+  limite = 50
+): Promise<ClienteRentable[]> {
+  const r = await db.query<{
+    propietario_id: string;
+    nombre: string;
+    visitas: number;
+    ingresos: string;
+    margen: string;
+    acumulado: string;
+    primera: string | null;
+  }>(
+    `WITH ${CTE_COSTO_RECETA}, ${CTE_COMISION_POR_CARGO},
+     cargos AS (
+       SELECT cu.propietario_id,
+              c.cuenta_id,
+              c.creado_en,
+              ${INGRESO_CARGO} AS ingreso,
+              ${COSTO_DIRECTO} AS costo
+         ${FROM_CARGOS_CON_COSTO}
+         JOIN vta_cuentas cu ON cu.id = c.cuenta_id
+        WHERE c.tenant_id = $1 AND c.anulado_en IS NULL
+          AND cu.propietario_id IS NOT NULL
+     )
+     SELECT g.propietario_id,
+            pr.nombre,
+            count(DISTINCT g.cuenta_id) FILTER (
+              WHERE g.creado_en::date BETWEEN $2::date AND $3::date
+            )::int AS visitas,
+            COALESCE(sum(g.ingreso) FILTER (
+              WHERE g.creado_en::date BETWEEN $2::date AND $3::date
+            ), 0)::numeric(14,2)::text AS ingresos,
+            COALESCE(sum(g.ingreso - g.costo) FILTER (
+              WHERE g.creado_en::date BETWEEN $2::date AND $3::date
+            ), 0)::numeric(14,2)::text AS margen,
+            COALESCE(sum(g.ingreso - g.costo), 0)::numeric(14,2)::text AS acumulado,
+            min(g.creado_en)::date::text AS primera
+       FROM cargos g
+       JOIN propietarios pr ON pr.id = g.propietario_id
+      WHERE pr.tenant_id = $1
+      GROUP BY 1, 2
+     HAVING COALESCE(sum(g.ingreso) FILTER (
+              WHERE g.creado_en::date BETWEEN $2::date AND $3::date
+            ), 0) > 0
+      ORDER BY 5 DESC
+      LIMIT $4`,
+    [tenantId, p.desde, p.hasta, limite]
+  );
+  return r.rows.map((f) => {
+    const ingresos = Number(f.ingresos);
+    const margen = Number(f.margen);
+    return {
+      propietarioId: f.propietario_id,
+      nombre: f.nombre,
+      visitas: f.visitas,
+      ingresos,
+      margen,
+      margenPct: ingresos > 0 ? Math.round((margen / ingresos) * 1000) / 10 : null,
+      margenAcumulado: Number(f.acumulado),
+      primeraVisita: f.primera,
+    };
+  });
+}
+
+// =====================================================================
+// ÍTEMS SIN COSTO CARGADO (§2 y guía §8.3)
+// =====================================================================
+
+export interface ItemSinCosto {
+  tipo: "producto" | "servicio";
+  id: string;
+  nombre: string;
+  linea: string | null;
+  vendidos: number;
+  ingresos: number;
+  motivo: string;
+}
+
+/**
+ * La lista a la que lleva «hay N ítems sin costo».
+ *
+ * DOS MOTIVOS DISTINTOS, y la lista los distingue porque se arreglan en
+ * pantallas distintas: un producto sin costo de compra se arregla en el
+ * producto; un servicio sin receta, en la receta del servicio.
+ */
+export async function itemsSinCosto(
+  db: PoolClient,
+  tenantId: string,
+  p: Periodo
+): Promise<ItemSinCosto[]> {
+  const r = await db.query<{
+    tipo: "producto" | "servicio";
+    id: string;
+    nombre: string;
+    linea: string | null;
+    vendidos: string;
+    ingresos: string;
+    tiene_receta: boolean;
+  }>(
+    `WITH ${CTE_COSTO_RECETA}, ${CTE_COMISION_POR_CARGO}
+     SELECT CASE WHEN c.servicio_id IS NOT NULL THEN 'servicio' ELSE 'producto' END AS tipo,
+            COALESCE(c.servicio_id::text, pre.producto_id::text) AS id,
+            COALESCE(s.nombre, pr.nombre, c.descripcion) AS nombre,
+            COALESCE(s.linea_negocio, pr.linea_negocio) AS linea,
+            sum(c.cantidad)::text AS vendidos,
+            sum(${INGRESO_CARGO})::numeric(14,2)::text AS ingresos,
+            bool_or(cr.insumos > 0) AS tiene_receta
+       ${FROM_CARGOS_CON_COSTO}
+       LEFT JOIN inv_presentaciones pre ON pre.id = c.presentacion_id
+       LEFT JOIN inv_productos pr ON pr.id = pre.producto_id
+       LEFT JOIN inv_servicios s ON s.id = c.servicio_id
+      WHERE ${CARGOS_DEL_PERIODO}
+        AND ${SIN_COSTO}
+        AND COALESCE(c.servicio_id::text, pre.producto_id::text) IS NOT NULL
+      GROUP BY 1, 2, 3, 4
+      ORDER BY 6 DESC`,
+    [tenantId, p.desde, p.hasta]
+  );
+  return r.rows.map((f) => ({
+    tipo: f.tipo,
+    id: f.id,
+    nombre: f.nombre,
+    linea: f.linea,
+    vendidos: Number(f.vendidos),
+    ingresos: Number(f.ingresos),
+    motivo:
+      f.tipo === "producto"
+        ? "el producto no tiene costo de compra registrado"
+        : f.tiene_receta
+          ? "algún insumo de la receta no tiene costo"
+          : "el servicio no tiene receta de insumos cargada",
+  }));
+}

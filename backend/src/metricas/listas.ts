@@ -12,7 +12,9 @@ import {
   listaDeClientesNuevos,
   listaDeInasistencias,
   listaDeIngresos,
+  listaDeMargen,
   listaDePorCobrar,
+  margen,
   porCobrar,
 } from "./diccionario";
 
@@ -138,6 +140,31 @@ export const LISTAS: DefinicionLista[] = [
     columnaSuma: "monto",
     filas: (db, t, p) => listaDeCargosFugados(db, t, p),
     total: async (db, t, p) => (await cargosFugados(db, t, p)).total,
+    destino: () => null,
+  },
+  {
+    // Estaba declarada en el diccionario («los cargos con su ingreso, su
+    // costo y su margen») y no existía: la tarjeta del margen no llevaba
+    // a ninguna lista. Se construye con el 10b porque es la lista a la
+    // que lleva «hay 14 ítems sin costo»: sin ella, el aviso no tiene
+    // dónde terminar.
+    clave: "margen",
+    titulo: "Cargos con su costo y su margen",
+    metrica: "margen",
+    permiso: "catalogo.ver_costos",
+    columnas: [
+      { clave: "fecha", etiqueta: "Fecha", tipo: "fecha" },
+      { clave: "linea", etiqueta: "Línea" },
+      { clave: "item", etiqueta: "Concepto" },
+      { clave: "cantidad", etiqueta: "Cantidad", tipo: "numero" },
+      { clave: "ingreso", etiqueta: "Ingreso", tipo: "dinero" },
+      { clave: "costo", etiqueta: "Costo directo", tipo: "dinero" },
+      { clave: "monto", etiqueta: "Margen", tipo: "dinero" },
+      { clave: "aviso", etiqueta: "Aviso" },
+    ],
+    columnaSuma: "monto",
+    filas: listaDeMargen,
+    total: async (db, t, p) => (await margen(db, t, p)).total,
     destino: () => null,
   },
   {

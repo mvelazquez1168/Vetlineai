@@ -80,6 +80,35 @@ const ENDPOINTS: Array<{ ruta: string; permiso: string; que: string }> = [
   // contador, acá se ve.
   { ruta: "/crm/hoy", permiso: "crm.ver", que: "la bandeja del día del CRM" },
   { ruta: "/crm/campanas", permiso: "crm.ver", que: "las campañas" },
+  // EL 10b: cuatro permisos nuevos. El primero es el CUARTO caso de «no
+  // solo el administrador» —el contador ve el estado de resultados y el
+  // IVA, porque es su trabajo—, y los otros tres son solo de dirección.
+  //
+  // `/resultados/rentabilidad` exige DOS permisos a la vez
+  // (`finanzas.rentabilidad.ver` y `catalogo.ver_costos`). La fila sigue
+  // siendo válida porque hoy quien tiene el primero tiene el segundo: el
+  // contador tiene `catalogo.ver_costos` y NO tiene rentabilidad, así
+  // que su 403 comprueba el doble candado.
+  {
+    ruta: "/resultados/estado?desde=2026-11-01&hasta=2026-11-30",
+    permiso: "finanzas.resultados.ver",
+    que: "el estado de resultados",
+  },
+  {
+    ruta: "/resultados/iva?desde=2026-11-01&hasta=2026-11-30",
+    permiso: "finanzas.resultados.ver",
+    que: "el IVA del período",
+  },
+  {
+    ruta: "/resultados/rentabilidad?desde=2026-11-01&hasta=2026-11-30",
+    permiso: "finanzas.rentabilidad.ver",
+    que: "la rentabilidad y los márgenes",
+  },
+  {
+    ruta: "/resultados/simulador/base?desde=2026-11-01&hasta=2026-11-30",
+    permiso: "finanzas.simulador.usar",
+    que: "el simulador de escenarios",
+  },
 ];
 
 let ok = true;

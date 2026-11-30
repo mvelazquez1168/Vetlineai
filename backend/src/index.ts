@@ -40,6 +40,7 @@ import { facturacionCrRouter } from "./routes/facturacionCr.routes";
 import { inventarioRouter } from "./routes/inventario.routes";
 import { ventasRouter } from "./routes/ventas.routes";
 import { finanzasRouter } from "./routes/finanzas.routes";
+import { resultadosRouter } from "./routes/resultados.routes";
 import { metricasRouter } from "./routes/metricas.routes";
 import { estacionalidadRouter } from "./routes/estacionalidad.routes";
 import { firmaPublicaRouter } from "./routes/firmaPublica.routes";
@@ -214,6 +215,10 @@ app.use("/api/ventas", ventasRouter);
 // y el cierre del día. Detrás del módulo `finanzas` y del permiso
 // `finanzas.ver`.
 app.use("/api/finanzas", finanzasRouter);
+// El 10b va en su propio prefijo y no adentro de /api/finanzas: sus
+// cuatro permisos son distintos del `finanzas.ver` del 10a, y montarlo
+// adentro obligaría a tener los dos para ver un margen.
+app.use("/api/resultados", resultadosRouter);
 app.use("/api/metricas", metricasRouter);
 app.use("/api/estacionalidad", estacionalidadRouter);
 // LA FIRMA A DISTANCIA, SIN AUTENTICAR. Va deliberadamente fuera de

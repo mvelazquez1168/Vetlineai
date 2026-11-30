@@ -1,5 +1,14 @@
 import { PoolClient } from "pg";
 import { deudores, resumenPorCobrar } from "../finanzas/cobranza";
+import {
+  CARGOS_DEL_PERIODO,
+  COSTO_DIRECTO,
+  CTE_COMISION_POR_CARGO,
+  CTE_COSTO_RECETA,
+  FROM_CARGOS_CON_COSTO,
+  INGRESO_CARGO,
+  SIN_COSTO,
+} from "../finanzas/costos";
 
 // ---------------------------------------------------------------------
 // EL DICCIONARIO DE MÉTRICAS — prompt 12, §1.
@@ -155,11 +164,13 @@ export const METRICAS: DefinicionMetrica[] = [
     clave: "margen",
     nombre: "Margen de contribución",
     descripcion: "Lo que queda después de pagar lo que costó: ingresos menos costo directo.",
-    formula: "ingresos − costo de los productos que salieron del inventario",
-    fuente: "vta_cargos, inv_movimientos",
+    formula:
+      "ingresos − costo directo (producto del inventario + insumos de la receta del servicio + comisión aprobada)",
+    fuente: "vta_cargos, inv_movimientos, inv_servicio_insumos, com_liquidacion_lineas",
     excluye:
       "los ítems SIN COSTO CARGADO, que se cuentan aparte y nunca como 100 % de margen: eso sería inventar que algo no costó nada",
-    imputacion: "la del ingreso",
+    imputacion:
+      "la del ingreso. El insumo de una receta se valora al ÚLTIMO costo conocido de ese producto —el costo de reponerlo— porque la receta no dice de qué lote salió",
     formato: "dinero",
     requierePermiso: "catalogo.ver_costos",
     drillDown: "los cargos con su ingreso, su costo y su margen",
@@ -545,6 +556,13 @@ export async function listaDeCargosFugados(
  * vive en el movimiento de inventario que el cargo generó. Y **lo que no
  * tiene costo se cuenta aparte**: mostrarlo con 100 % de margen sería
  * inventar que no costó nada, que es la regla de la guía §8.3.
+ *
+ * EL COSTO DIRECTO TIENE TRES COMPONENTES desde el 10b —producto, insumos
+ * del servicio y comisión aprobada—, y los tres se definen en
+ * `finanzas/costos.ts`. Antes solo contaba el producto, así que una
+ * cirugía aparecía con el 100 % de margen: tenía costo, pero estaba en
+ * movimientos de la atención que nadie sumaba. El estado de resultados
+ * del 10b usa ESTA función para que no haya dos márgenes.
  */
 export async function porLineaDeNegocio(
   db: PoolClient,
@@ -559,18 +577,13 @@ export async function porLineaDeNegocio(
     costo: string;
     sin_costo: number;
   }>(
-    `SELECT COALESCE(c.linea_negocio, 'sin_linea') AS linea,
-            sum((c.cantidad * c.precio_unitario) - COALESCE(c.descuento, 0))
-              ::numeric(14,2)::text AS ingresos,
-            COALESCE(sum(m.cantidad_base * m.costo_unitario), 0)::numeric(14,2)::text AS costo,
-            count(*) FILTER (
-              WHERE c.presentacion_id IS NOT NULL AND (m.costo_unitario IS NULL OR m.costo_unitario = 0)
-            )::int AS sin_costo
-       FROM vta_cargos c
-       LEFT JOIN inv_movimientos m ON m.id = c.movimiento_id
-      WHERE c.tenant_id = $1
-        AND c.anulado_en IS NULL
-        AND c.creado_en::date BETWEEN $2::date AND $3::date
+    `WITH ${CTE_COSTO_RECETA}, ${CTE_COMISION_POR_CARGO}
+     SELECT COALESCE(c.linea_negocio, 'sin_linea') AS linea,
+            sum(${INGRESO_CARGO})::numeric(14,2)::text AS ingresos,
+            COALESCE(sum(${COSTO_DIRECTO}), 0)::numeric(14,2)::text AS costo,
+            count(*) FILTER (WHERE ${SIN_COSTO})::int AS sin_costo
+       ${FROM_CARGOS_CON_COSTO}
+      WHERE ${CARGOS_DEL_PERIODO}
       GROUP BY 1
       ORDER BY 2 DESC`,
     [tenantId, p.desde, p.hasta]
@@ -582,6 +595,58 @@ export async function porLineaDeNegocio(
     margen: Math.round((Number(f.ingresos) - Number(f.costo)) * 100) / 100,
     sin_costo: f.sin_costo,
   }));
+}
+
+/**
+ * El margen de contribución del período, y cuántos ítems quedaron sin
+ * costo cargado.
+ *
+ * MISMA DEFINICIÓN QUE LA LISTA. El total de la tarjeta y la suma de la
+ * lista salen de los mismos tres componentes de costo: es la regla que
+ * el diccionario existe para sostener.
+ */
+export async function margen(
+  db: PoolClient,
+  tenantId: string,
+  p: Periodo
+): Promise<{ total: number; sinCosto: number }> {
+  const r = await db.query<{ total: string; sin_costo: number }>(
+    `WITH ${CTE_COSTO_RECETA}, ${CTE_COMISION_POR_CARGO}
+     SELECT COALESCE(sum(${INGRESO_CARGO} - ${COSTO_DIRECTO}), 0)::numeric(14,2)::text AS total,
+            count(*) FILTER (WHERE ${SIN_COSTO})::int AS sin_costo
+       ${FROM_CARGOS_CON_COSTO}
+      WHERE ${CARGOS_DEL_PERIODO}`,
+    [tenantId, p.desde, p.hasta]
+  );
+  return { total: Number(r.rows[0].total), sinCosto: r.rows[0].sin_costo };
+}
+
+/** Los cargos del período con su ingreso, su costo y su margen. */
+export async function listaDeMargen(
+  db: PoolClient,
+  tenantId: string,
+  p: Periodo
+): Promise<Array<Record<string, unknown>>> {
+  const r = await db.query(
+    `WITH ${CTE_COSTO_RECETA}, ${CTE_COMISION_POR_CARGO}
+     SELECT c.creado_en::date::text AS fecha,
+            COALESCE(c.linea_negocio, 'sin_linea') AS linea,
+            COALESCE(pr.nombre, s.nombre, c.descripcion) AS item,
+            c.cantidad,
+            ${INGRESO_CARGO}::numeric(14,2) AS ingreso,
+            ${COSTO_DIRECTO}::numeric(14,2) AS costo,
+            (${INGRESO_CARGO} - ${COSTO_DIRECTO})::numeric(14,2) AS monto,
+            CASE WHEN ${SIN_COSTO} THEN 'sin costo' ELSE '' END AS aviso,
+            c.id
+       ${FROM_CARGOS_CON_COSTO}
+       LEFT JOIN inv_presentaciones pre ON pre.id = c.presentacion_id
+       LEFT JOIN inv_productos pr ON pr.id = pre.producto_id
+       LEFT JOIN inv_servicios s ON s.id = c.servicio_id
+      WHERE ${CARGOS_DEL_PERIODO}
+      ORDER BY c.creado_en DESC`,
+    [tenantId, p.desde, p.hasta]
+  );
+  return r.rows;
 }
 
 /** El top de productos y servicios, por ingresos o por margen. */
@@ -610,22 +675,20 @@ export async function topDeItems(
     costo: string;
     sin_costo: boolean;
   }>(
-    `SELECT COALESCE(pr.nombre, s.nombre, c.descripcion) AS item,
+    `WITH ${CTE_COSTO_RECETA}, ${CTE_COMISION_POR_CARGO}
+     SELECT COALESCE(pr.nombre, s.nombre, c.descripcion) AS item,
             CASE WHEN c.servicio_id IS NOT NULL THEN 'servicio' ELSE 'producto' END AS tipo,
             sum(c.cantidad)::text AS cantidad,
-            sum((c.cantidad * c.precio_unitario) - COALESCE(c.descuento, 0))
-              ::numeric(14,2)::text AS ingresos,
-            COALESCE(sum(m.cantidad_base * m.costo_unitario), 0)::numeric(14,2)::text AS costo,
-            bool_and(m.costo_unitario IS NULL OR m.costo_unitario = 0) AS sin_costo
-       FROM vta_cargos c
+            sum(${INGRESO_CARGO})::numeric(14,2)::text AS ingresos,
+            COALESCE(sum(${COSTO_DIRECTO}), 0)::numeric(14,2)::text AS costo,
+            bool_and(${SIN_COSTO}) AS sin_costo
+       ${FROM_CARGOS_CON_COSTO}
        LEFT JOIN inv_presentaciones pre ON pre.id = c.presentacion_id
        LEFT JOIN inv_productos pr ON pr.id = pre.producto_id
        LEFT JOIN inv_servicios s ON s.id = c.servicio_id
-       LEFT JOIN inv_movimientos m ON m.id = c.movimiento_id
-      WHERE c.tenant_id = $1 AND c.anulado_en IS NULL
-        AND c.creado_en::date BETWEEN $2::date AND $3::date
+      WHERE ${CARGOS_DEL_PERIODO}
       GROUP BY 1, 2
-      ORDER BY ${por === "margen" ? "(sum((c.cantidad * c.precio_unitario) - COALESCE(c.descuento, 0)) - COALESCE(sum(m.cantidad_base * m.costo_unitario), 0))" : "sum((c.cantidad * c.precio_unitario) - COALESCE(c.descuento, 0))"} DESC
+      ORDER BY ${por === "margen" ? `(sum(${INGRESO_CARGO}) - COALESCE(sum(${COSTO_DIRECTO}), 0))` : `sum(${INGRESO_CARGO})`} DESC
       LIMIT $4`,
     [tenantId, p.desde, p.hasta, limite]
   );

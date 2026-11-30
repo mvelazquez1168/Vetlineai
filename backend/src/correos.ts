@@ -54,6 +54,12 @@ export type TipoCorreo =
   | "consentimiento_a_firmar"
   | "certificado_vacunas"
   | "resultado_laboratorio"
+  // LOS TRES RECORDATORIOS COMERCIALES DEL CRM (prompt 14, §4). Son
+  // promociones: salen apagados y la clínica los enciende en
+  // Administración › Notificaciones.
+  | "recompra_sugerida"
+  | "preventivo_por_vencer"
+  | "control_no_agendado"
   | "recordatorio_saldo";
 
 export interface DatosPlantilla {
@@ -129,6 +135,24 @@ export interface DatosPlantilla {
   resultado_laboratorio: {
     nombrePaciente: string;
     texto: string;
+  };
+  // LOS TRES DEL CRM. Los tres llevan el nombre de la mascota y el
+  // motivo concreto: «se le acaba el alimento» sin decir cuál ni cuándo
+  // es un mensaje que el dueño no puede usar.
+  recompra_sugerida: {
+    nombrePaciente: string;
+    producto: string;
+    seAcaba: string;
+  };
+  preventivo_por_vencer: {
+    nombrePaciente: string;
+    que: string;
+    vence: string;
+  };
+  control_no_agendado: {
+    nombrePaciente: string;
+    propuesto: string;
+    motivo: string | null;
   };
   // EL CERTIFICADO DE VACUNAS. El cuerpo NO repite la lista de dosis:
   // está en el PDF, que es el documento que vale. Lo que sí lleva es el
@@ -598,6 +622,56 @@ Su código de verificación es ${d.codigo}.
         texto: d.texto,
         html: envolverLayoutInformativo(
           `Resultado del laboratorio de ${d.nombrePaciente}`,
+          cuerpo
+        ),
+      };
+    }
+    case "recompra_sugerida": {
+      const d = datos as DatosPlantilla["recompra_sugerida"];
+      const cuerpo =
+        `<p>Según la última receta de ${d.nombrePaciente}, ${d.producto} le alcanza hasta el ` +
+        `${d.seAcaba}.</p>` +
+        `<p>Si quiere que se lo tengamos listo, respóndanos este mensaje y lo dejamos aparte.</p>`;
+      return {
+        asunto: `A ${d.nombrePaciente} se le está acabando ${d.producto}`,
+        texto:
+          `Según la última receta de ${d.nombrePaciente}, ${d.producto} le alcanza hasta el ` +
+          `${d.seAcaba}. Si quiere que se lo tengamos listo, respóndanos este mensaje.`,
+        html: envolverLayoutInformativo(
+          `A ${d.nombrePaciente} se le está acabando ${d.producto}`,
+          cuerpo
+        ),
+      };
+    }
+    case "preventivo_por_vencer": {
+      const d = datos as DatosPlantilla["preventivo_por_vencer"];
+      // AVISA ANTES, no después: es la diferencia con «vacunacion_proxima»,
+      // que sale cuando ya venció. Por eso el texto no se disculpa.
+      const cuerpo =
+        `<p>A ${d.nombrePaciente} le toca ${d.que} el ${d.vence}.</p>` +
+        `<p>Avísenos qué día le queda bien y le reservamos el espacio.</p>`;
+      return {
+        asunto: `A ${d.nombrePaciente} le toca ${d.que} pronto`,
+        texto:
+          `A ${d.nombrePaciente} le toca ${d.que} el ${d.vence}. Avísenos qué día le queda bien ` +
+          `y le reservamos el espacio.`,
+        html: envolverLayoutInformativo(`A ${d.nombrePaciente} le toca ${d.que}`, cuerpo),
+      };
+    }
+    case "control_no_agendado": {
+      const d = datos as DatosPlantilla["control_no_agendado"];
+      const cuerpo =
+        `<p>En la última consulta quedamos en volver a ver a ${d.nombrePaciente} alrededor del ` +
+        `${d.propuesto}${d.motivo ? ` (${d.motivo})` : ""}, y todavía no tenemos la cita.</p>` +
+        `<p>Respóndanos y lo coordinamos.</p>`;
+      return {
+        asunto: `El control de ${d.nombrePaciente} quedó sin agendar`,
+        texto:
+          `En la última consulta quedamos en volver a ver a ${d.nombrePaciente} alrededor del ` +
+          `${d.propuesto}${d.motivo ? ` (${d.motivo})` : ""}, y todavía no tenemos la cita. ` +
+          `Respóndanos y lo coordinamos.`,
+        html: envolverLayoutInformativo(
+          `El control de ${d.nombrePaciente} quedó sin agendar`,
           cuerpo
         ),
       };

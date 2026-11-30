@@ -74,6 +74,12 @@ const ENDPOINTS: Array<{ ruta: string; permiso: string; que: string }> = [
     permiso: "ventas.analisis_ver",
     que: "el calendario de eventos",
   },
+  // EL 14: el CRM lo ven recepción y administrador, y el CONTADOR NO.
+  // Es el único rol con un «no» explícito en el prompt del CRM, así que
+  // esta fila es la que lo comprueba: si alguien le diera `crm.ver` al
+  // contador, acá se ve.
+  { ruta: "/crm/hoy", permiso: "crm.ver", que: "la bandeja del día del CRM" },
+  { ruta: "/crm/campanas", permiso: "crm.ver", que: "las campañas" },
 ];
 
 let ok = true;

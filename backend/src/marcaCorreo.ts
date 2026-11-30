@@ -70,6 +70,13 @@ export const TIPOS_MARCA_COMERCIO: ReadonlySet<TipoCorreo> = new Set<TipoCorreo>
   "consentimiento_a_firmar",
   "certificado_vacunas",
   "resultado_laboratorio",
+  // LOS TRES DEL CRM (prompt 14). Van al CLIENTE de la clínica, así que
+  // la regla escrita abajo los manda acá: quien recibe «a Kira le toca
+  // la vacuna» no sabe qué es Vetline, y si contesta tiene que
+  // contestarle a su veterinaria.
+  "recompra_sugerida",
+  "preventivo_por_vencer",
+  "control_no_agendado",
 ]);
 
 export interface MarcaCorreo {

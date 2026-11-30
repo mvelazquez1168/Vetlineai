@@ -78,6 +78,8 @@ export interface Oportunidad {
   citaId: string | null;
   cuentaId: string | null;
   montoReal: number | null;
+  /** Los datos del hecho, para armar el mensaje. Ver la migración 186. */
+  datos: Record<string, unknown> | null;
   /** Si está en espera porque el cliente tiene otra de mayor valor. */
   enEspera: boolean;
 }
@@ -143,6 +145,13 @@ interface Candidata {
   valorEstimado: number;
   fechaLimite: string | null;
   claveDedupe: string;
+  /**
+   * Los datos CONCRETOS del hecho, para armar el mensaje (migración
+   * 186). El título es una frase para una persona; esto son los campos.
+   * Parsear el título para hacer un correo se rompe el día que alguien
+   * mejora la redacción.
+   */
+  datos: Record<string, unknown>;
 }
 
 // ---------------------------------------------------------------------
@@ -212,6 +221,7 @@ async function detectarPreventivos(
       valorEstimado: f.monto !== null ? Number(f.monto) : 0,
       fechaLimite: f.prox,
       claveDedupe: `preventivo:${f.paciente_id}:${f.tipo}:${f.que ?? ""}:${f.prox}`,
+      datos: { nombrePaciente: f.paciente, que, vence: f.prox, tipo: f.tipo },
     };
   });
 }
@@ -296,6 +306,11 @@ async function detectarRecompra(
       valorEstimado: f.monto !== null ? Number(f.monto) : 0,
       fechaLimite: f.se_acaba,
       claveDedupe: `recompra:${f.paciente_id}:${f.producto_id ?? f.producto}:${f.se_acaba}`,
+      datos: {
+        nombrePaciente: f.paciente,
+        producto: f.producto,
+        seAcaba: f.se_acaba,
+      },
     }));
 }
 
@@ -356,6 +371,11 @@ async function detectarControles(db: PoolClient, tenantId: string): Promise<Cand
     valorEstimado: 0,
     fechaLimite: f.propuesto,
     claveDedupe: `control:${f.paciente_id}:${f.propuesto}`,
+    datos: {
+      nombrePaciente: f.paciente,
+      propuesto: f.propuesto,
+      motivo: f.motivo,
+    },
   }));
 }
 
@@ -400,6 +420,7 @@ async function detectarPresupuestos(db: PoolClient, tenantId: string): Promise<C
     valorEstimado: Number(f.total),
     fechaLimite: f.vence,
     claveDedupe: `presupuesto:${f.numero}`,
+    datos: { numero: f.numero, vence: f.vence, total: Number(f.total) },
   }));
 }
 
@@ -458,6 +479,7 @@ async function detectarEtapaDeVida(db: PoolClient, tenantId: string): Promise<Ca
     valorEstimado: 0,
     fechaLimite: null,
     claveDedupe: `etapa:${f.paciente_id}:${f.etapa}`,
+    datos: { nombrePaciente: f.paciente, etapa: f.etapa, cumplio: f.cumplio },
   }));
 }
 
@@ -525,6 +547,7 @@ async function detectarInventarioPorVencer(
     valorEstimado: f.monto !== null ? Number(f.monto) : 0,
     fechaLimite: f.vence,
     claveDedupe: `invvence:${f.propietario_id}:${f.producto_id}:${f.vence}`,
+    datos: { producto: f.producto, vence: f.vence, cantidad: Number(f.cantidad) },
   }));
 }
 
@@ -580,8 +603,8 @@ export async function detectar(
     const r = await db.query<{ id: string }>(
       `INSERT INTO crm_oportunidades
          (tenant_id, origen, propietario_id, paciente_id, titulo, detalle,
-          valor_estimado, fecha_limite, clave_dedupe)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9)
+          valor_estimado, fecha_limite, clave_dedupe, datos)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10::jsonb)
        ON CONFLICT (tenant_id, clave_dedupe) WHERE estado IN ('detectada', 'contactada')
        DO NOTHING
        RETURNING id`,
@@ -595,6 +618,7 @@ export async function detectar(
         c.valorEstimado,
         c.fechaLimite,
         c.claveDedupe.slice(0, 160),
+        JSON.stringify(c.datos),
       ]
     );
     if (r.rows.length > 0) {
@@ -775,6 +799,7 @@ export async function listarOportunidades(
     cita_id: string | null;
     cuenta_id: string | null;
     monto_real: string | null;
+    datos: Record<string, unknown> | null;
     rango: number;
   }>(
     `SELECT o.id, o.origen, o.propietario_id, p.nombre AS cliente,
@@ -782,7 +807,7 @@ export async function listarOportunidades(
             o.responsable_id, per.nombre AS responsable,
             o.titulo, o.detalle, o.valor_estimado::text, o.fecha_limite::text,
             o.estado, o.motivo_descarte, o.detectada_en, o.contactada_en,
-            o.cita_id, o.cuenta_id, o.monto_real::text,
+            o.cita_id, o.cuenta_id, o.monto_real::text, o.datos,
             row_number() OVER (
               PARTITION BY o.propietario_id
               ORDER BY o.valor_estimado DESC, o.detectada_en ASC, o.id ASC
@@ -817,6 +842,7 @@ export async function listarOportunidades(
     citaId: f.cita_id,
     cuentaId: f.cuenta_id,
     montoReal: f.monto_real === null ? null : Number(f.monto_real),
+    datos: f.datos,
     enEspera: f.rango > 1,
   }));
 

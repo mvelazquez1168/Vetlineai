@@ -11,6 +11,7 @@ import { iniciarJobAuditoriaRls } from "./jobs/auditoriaRls.job";
 import { iniciarJobSaldoProveedorIa } from "./jobs/saldoProveedorIa.job";
 import { iniciarJobAnalisis } from "./jobs/analisis.job";
 import { iniciarJobEstacionalidad } from "./jobs/estacionalidad.job";
+import { iniciarJobCrm } from "./jobs/crm.job";
 import { iniciarJobPresupuestos } from "./jobs/presupuestos.job";
 import { iniciarJobColaFacturacion } from "./jobs/facturacionCola.job";
 import { iniciarJobAudioDictado } from "./jobs/dictadoAudio.job";
@@ -27,6 +28,7 @@ import { citasRouter } from "./routes/citas.routes";
 import { atencionesRouter } from "./routes/atenciones.routes";
 import { clinicRouter } from "./routes/clinic.routes";
 import { crmRouter } from "./routes/crm.routes";
+import { crmGestionRouter } from "./routes/crmGestion.routes";
 import { clinicaRouter } from "./routes/clinica.routes";
 import { inicioRouter } from "./routes/inicio.routes";
 import { dictadoRouter } from "./routes/dictado.routes";
@@ -192,6 +194,9 @@ app.use("/api/dictado", dictadoRouter);
 // cliente los necesita cualquier clinica, incluso una que solo usa
 // Vetline Ai — `emitirNotificacion` los consulta en todas.
 app.use("/api/crm", crmRouter);
+// El CRM completo (prompt 14) en el mismo prefijo: ver el encabezado de
+// crmGestion.routes.ts para por qué son dos routers y no uno.
+app.use("/api/crm", crmGestionRouter);
 app.use("/api/clinica", clinicaRouter);
 // Los indicadores del inicio y del menu (prompt 01c): una sola consulta
 // agregada que el menu pide en cada carga.
@@ -250,6 +255,7 @@ const server = process.env.SOLO_RUTAS === "1" ? null : app.listen(config.port, (
 // Prompt 13: la base del análisis se recalcula de noche.
 iniciarJobAnalisis();
 iniciarJobEstacionalidad();
+iniciarJobCrm();
   iniciarJobPresupuestos();
   iniciarJobColaFacturacion();
   iniciarJobAudioDictado();

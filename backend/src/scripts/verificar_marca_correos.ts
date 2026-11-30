@@ -97,6 +97,21 @@ const MUESTRAS: { [K in TipoCorreo]: DatosPlantilla[K] } = {
     nombrePaciente: "Toby",
     texto: "Los resultados salieron bien." + "\n\n" + "Su veterinario lo va a conversar con usted.",
   },
+  recompra_sugerida: {
+    nombrePaciente: "Toby",
+    producto: "Alimento Senior 3 kg",
+    seAcaba: "12 de diciembre",
+  },
+  preventivo_por_vencer: {
+    nombrePaciente: "Toby",
+    que: "la vacuna polivalente",
+    vence: "20 de diciembre",
+  },
+  control_no_agendado: {
+    nombrePaciente: "Toby",
+    propuesto: "5 de diciembre",
+    motivo: "control de la herida",
+  },
   certificado_vacunas: {
     nombrePaciente: "Toby",
     enlace: "http://localhost:5174/certificado/prueba",

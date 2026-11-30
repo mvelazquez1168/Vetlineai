@@ -258,12 +258,41 @@ export type ColumnaAvisoActivo =
   | "confirmacion_cita_activo"
   | "cancelacion_cita_activo"
   | "informe_disponible_activo"
-  | "cumpleanos_activo";
+  | "cumpleanos_activo"
+  // Los tres recordatorios COMERCIALES del 14. Vienen apagados, y por
+  // eso `avisoActivo` necesita el valor por omisión (ver abajo).
+  | "recompra_activo"
+  | "preventivo_por_vencer_activo"
+  | "control_no_agendado_activo";
 
-export async function avisoActivo(db: EjecutorSql, tenantId: string, columna: ColumnaAvisoActivo): Promise<boolean> {
+/**
+ * Si el aviso está encendido para esta clínica.
+ *
+ * ---------------------------------------------------------------------
+ * POR QUÉ EL VALOR POR OMISIÓN ES UN PARÁMETRO (prompt 14, §4)
+ * ---------------------------------------------------------------------
+ *
+ * Una clínica que todavía no tiene fila en `configuracion_notificaciones`
+ * no configuró nada, y para un recordatorio de cita eso significa «sí»:
+ * es lo que el cliente espera y es lo que Vetline Ai viene haciendo.
+ *
+ * Para un mensaje COMERCIAL significa lo contrario. Los tres
+ * recordatorios del CRM —recompra, preventivo por vencer, control sin
+ * agendar— son promociones, y una clínica sin fila empezaría a mandarlas
+ * sin haberlo pedido. Las columnas nacen en `false` en la base, pero el
+ * `COALESCE(..., true)` de esta función las habría encendido igual para
+ * toda clínica sin fila: el defecto no estaba en la migración, estaba
+ * acá.
+ */
+export async function avisoActivo(
+  db: EjecutorSql,
+  tenantId: string,
+  columna: ColumnaAvisoActivo,
+  porOmision = true
+): Promise<boolean> {
   const result = await db.query(
-    `SELECT COALESCE((SELECT ${columna} FROM configuracion_notificaciones WHERE tenant_id = $1), true) AS activo`,
-    [tenantId]
+    `SELECT COALESCE((SELECT ${columna} FROM configuracion_notificaciones WHERE tenant_id = $1), $2) AS activo`,
+    [tenantId, porOmision]
   );
   return result.rows[0].activo;
 }

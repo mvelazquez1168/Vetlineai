@@ -15,6 +15,12 @@ import {
   matrizDeAfinidad,
   recalcularBase,
 } from "../metricas/analisis";
+import {
+  gastoAsociado,
+  guardarArrastre,
+  mapaDeCorrelacion,
+} from "../metricas/analisisAvanzado";
+import { diagnosticoDeLinea } from "../metricas/diagnosticoLinea";
 import { consumoDeProducto, trazabilidadDeLote } from "../metricas/trazabilidad";
 import { fechaHoyEnZona } from "../fecha";
 
@@ -265,6 +271,90 @@ metricasRouter.post("/analisis/recalcular", exigirPermiso("analisis.ver"), async
   } catch (err) {
     console.error("POST /metricas/analisis/recalcular", err);
     res.status(500).json({ error: "No se pudo recalcular la base del análisis." });
+  }
+});
+
+/** §3 — el gasto asociado a usar una línea, con su método a la vista. */
+metricasRouter.get(
+  "/analisis/gasto-posterior/:origen/:destino",
+  exigirPermiso("analisis.ver"),
+  async (req, res) => {
+    try {
+      const p = periodoDe(req);
+      const ventana = Number(req.query.ventana ?? 60);
+      const valida = ventana === 30 || ventana === 60 || ventana === 90;
+      if (!valida) {
+        return res.status(400).json({ error: "La ventana puede ser 30, 60 o 90 días." });
+      }
+      const g = await gastoAsociado(
+        req.db!,
+        req.auth!.tenantId!,
+        p,
+        req.params.origen,
+        req.params.destino,
+        ventana as 30 | 60 | 90
+      );
+      // SE GUARDA SOLO SI HAY EVIDENCIA, para que el simulador del 10b y
+      // el asesor del 16 lo puedan aplicar como supuesto. `guardarArrastre`
+      // decide; acá no se repite el criterio.
+      const guardado = await guardarArrastre(req.db!, req.auth!.tenantId!, p, g);
+      res.json({ ...g, guardadoComoArrastre: guardado });
+    } catch (err) {
+      console.error("GET /metricas/analisis/gasto-posterior", err);
+      res.status(500).json({ error: "No se pudo calcular el gasto asociado." });
+    }
+  }
+);
+
+/** §4 — el mapa de correlación, cruda y controlada por volumen. */
+metricasRouter.get("/analisis/temporal", exigirPermiso("analisis.ver"), async (req, res) => {
+  try {
+    res.json(await mapaDeCorrelacion(req.db!, req.auth!.tenantId!, periodoDe(req)));
+  } catch (err) {
+    console.error("GET /metricas/analisis/temporal", err);
+    res.status(500).json({ error: "No se pudo calcular la correlación." });
+  }
+});
+
+/**
+ * §5 — el diagnóstico de ingresos de una línea.
+ *
+ * ES LA MISMA FUNCIÓN QUE LLAMA EL ASESOR DEL 16 como herramienta: si la
+ * pantalla llamara a otra cosa, el asesor y la clínica verían números
+ * distintos.
+ */
+metricasRouter.get(
+  "/analisis/diagnostico/:linea",
+  exigirPermiso("analisis.ver"),
+  async (req, res) => {
+    try {
+      res.json(
+        await diagnosticoDeLinea(req.db!, req.auth!.tenantId!, req.params.linea, periodoDe(req))
+      );
+    } catch (err) {
+      console.error("GET /metricas/analisis/diagnostico/:linea", err);
+      res.status(500).json({ error: "No se pudo calcular el diagnóstico." });
+    }
+  }
+);
+
+/** El arrastre guardado, para el 10b y el 16. */
+metricasRouter.get("/analisis/arrastre", exigirPermiso("analisis.ver"), async (req, res) => {
+  try {
+    const r = await req.db!.query(
+      `SELECT linea_origen, linea_destino, ventana_dias, diferencia::float8 AS diferencia,
+              ic_bajo::float8 AS ic_bajo, ic_alto::float8 AS ic_alto,
+              n_expuestos, n_comparables, evidencia, metodo,
+              periodo_desde::text, periodo_hasta::text, calculado_en::text
+         FROM analisis_arrastre
+        WHERE tenant_id = $1
+        ORDER BY abs(diferencia) DESC`,
+      [req.auth!.tenantId!]
+    );
+    res.json({ arrastre: r.rows });
+  } catch (err) {
+    console.error("GET /metricas/analisis/arrastre", err);
+    res.status(500).json({ error: "No se pudo leer el arrastre medido." });
   }
 });
 

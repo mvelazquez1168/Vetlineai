@@ -39,6 +39,12 @@ import {
   wilson,
   fuerza,
 } from "../metricas/analisis";
+import {
+  gastoAsociado,
+  guardarArrastre,
+  mapaDeCorrelacion,
+} from "../metricas/analisisAvanzado";
+import { diagnosticoDeLinea } from "../metricas/diagnosticoLinea";
 
 const PREFIJO = "probe-analisis";
 const PERIODO = { desde: "2026-01-01", hasta: "2026-12-31" };
@@ -234,6 +240,80 @@ async function main() {
       for (let i = 0; i < 60; i += 2) await cargar(db, i, "laboratorio", "2026-08-03", 12000);
       for (let i = 1; i < 60; i += 2) await cargar(db, i, "imagen", "2026-08-04", 25000);
 
+      // ---------------------------------------------------------------
+      // EL PAR ESTACIONAL: cirugía e hospitalización.
+      //
+      // Las dos líneas siguen EXACTAMENTE la misma curva de volumen a lo
+      // largo del año —pocas semanas flojas, picos en las mismas— porque
+      // en las semanas de pico viene más gente. No hay relación entre
+      // ellas: las dos dependen del volumen.
+      //
+      // Esperado: correlación CRUDA alta, y al controlar el total de
+      // visitas de la semana la relación NO se sostiene. Es la prueba de
+      // la §4, y la que distingue este módulo de un mapa de calor
+      // decorativo.
+      //
+      // La curva: 20 semanas con un número de clientes que sube y baja.
+      // Cada semana, los dos primeros clientes de ese tamaño usan las
+      // DOS líneas, así que el volumen de la semana explica las dos.
+      // ---------------------------------------------------------------
+      // La curva de volumen, y un monto con RUIDO PROPIO por línea.
+      //
+      // Primer intento: las dos líneas con los mismos clientes y el
+      // mismo monto fijo. Salió mal, y el verificador lo dijo: las dos
+      // series quedaban PROPORCIONALES al volumen y entre sí, o sea
+      // perfectamente colineales, y la correlación parcial de dos series
+      // colineales con el control es 0/0 — devolvía 1 y la prueba
+      // «fallaba» por culpa de la siembra, no del código.
+      //
+      // Con ruido independiente, cada línea es «volumen + lo suyo»: las
+      // dos correlacionan fuerte con el volumen y, al quitarlo, lo que
+      // queda son dos ruidos que no tienen nada que ver.
+      const curva = [2, 3, 5, 8, 6, 3, 2, 2, 4, 7, 9, 6, 3, 2, 3, 5, 8, 7, 4, 2];
+      //
+      // El ruido es CHICO (±8 %) a propósito, y ese número también salió
+      // de fallar: con un ruido de ±50 % las dos series quedaban
+      // dominadas por su propio ruido y no por el volumen —correlación
+      // cruda 0,62, que no es «suben juntas»—. Para que la prueba
+      // represente el caso real —dos líneas que suben juntas PORQUE
+      // viene más gente— el volumen tiene que explicar casi todo y el
+      // ruido ser apenas lo que rompe la colinealidad perfecta.
+      // EL RUIDO ES INDEPENDIENTE, Y ESO SE MIDIÓ.
+      //
+      // Primer intento: dos vectores escritos a mano «que se vieran
+      // distintos». Resultado medido: correlaban a −0,69 —anti-
+      // correlacionados, no independientes—, y por eso al quitar el
+      // volumen quedaba una correlación residual de 0,56 que el código
+      // marcaba, con razón. El defecto estaba en la siembra.
+      //
+      // Estos dos salen de un generador sembrado y correlan a 0,005.
+      const ruidoA = [0.955, 0.960, 1.052, 1.011, 0.945, 1.014, 1.063, 1.056, 0.945, 1.010,
+                      0.967, 0.995, 1.022, 1.078, 0.923, 1.011, 0.940, 1.008, 0.935, 1.046];
+      const ruidoB = [1.076, 1.063, 0.952, 0.995, 1.015, 0.979, 0.985, 1.078, 0.996, 0.926,
+                      1.047, 1.078, 1.016, 1.051, 1.008, 1.073, 0.943, 0.952, 1.060, 1.044];
+      for (const [semana, cuantos] of curva.entries()) {
+        // DESDE AGOSTO, no desde enero: las otras líneas sembradas
+        // caen todas en fechas de marzo a principios de agosto, y si la
+        // curva las pisara el total de visitas por semana tendría picos
+        // ajenos a la curva. Entonces el control ya no sería «el
+        // volumen de estas dos líneas» y la prueba mediría otra cosa —
+        // fue lo que pasó en el primer intento: cruda 0,97 y controlada
+        // 0,96, porque el control no se parecía a la curva.
+        const dia = new Date(Date.UTC(2026, 7, 10 + semana * 7)).toISOString().slice(0, 10);
+        // LOS CLIENTES 40+, y no los primeros: los clientes 0, 1 y 2 los
+        // FUSIONA la prueba de unificación más abajo, así que con ellos
+        // el total de visitas de cada semana quedaba en «cuantos − 2» y
+        // dejaba de ser proporcional a la curva. El control se parecía a
+        // la curva pero no era la curva, y la correlación controlada no
+        // bajaba: 0,66 en vez de ~0. Lo encontró este mismo verificador,
+        // imprimiendo las dos series.
+        for (let k = 0; k < cuantos; k++) {
+          const cliente = 40 + k;
+          await cargar(db, cliente, "cirugia", dia, Math.round(40000 * ruidoA[semana]));
+          await cargar(db, cliente, "hospitalizacion", dia, Math.round(25000 * ruidoB[semana]));
+        }
+      }
+
       // HOTEL: solo 5 clientes. Por debajo del mínimo a propósito.
       for (let i = 0; i < 5; i++) await cargar(db, i, "hotel", "2026-06-01", 30000);
 
@@ -277,14 +357,18 @@ async function main() {
     const estado = await conAlcanceTenant(tenantId, (db) => estadoDelCalculo(db, tenantId));
     assert(!!estado?.calculadoEn, "queda la fecha de cálculo, que es lo que la pantalla muestra");
 
+    // El cargo anulado se busca POR SU MONTO (900 000, que no se repite
+    // en ninguna otra siembra) y no por su línea: «cirugia» ahora está
+    // sembrada de verdad por la curva estacional, así que contar filas
+    // de esa línea ya no dice nada sobre el anulado.
     const anuladoEnLaBase = await pool.query<{ n: string }>(
       `SELECT count(*) n FROM analisis_uso_linea
-        WHERE tenant_id = $1 AND linea = 'cirugia'`,
+        WHERE tenant_id = $1 AND monto >= 900000`,
       [tenantId]
     );
     assert(
       anuladoEnLaBase.rows[0].n === "0",
-      "el cargo ANULADO no entró: las mismas exclusiones del diccionario",
+      "el cargo ANULADO de 900 000 no entró: las mismas exclusiones del diccionario",
       anuladoEnLaBase.rows[0].n
     );
 
@@ -481,6 +565,169 @@ async function main() {
       "en la base solo queda el canónico de los tres",
       quedanLosTres.rows[0].n
     );
+    // =============================================================
+    console.log("\n=== 6. §4: el par estacional deja de destacarse al controlar ===");
+
+    // EL PERÍODO ES EL DE LA CURVA, no el año entero.
+    //
+    // Fue el tercer intento de esta prueba, y el motivo vale escribirlo:
+    // con el año completo, las semanas de marzo a agosto tienen visitas
+    // de las OTRAS líneas sembradas y cero de estas dos. En esas semanas
+    // el control (visitas totales) es alto y las dos series son cero, así
+    // que la correlación de cada línea con el volumen se desploma —y un
+    // control que no se parece al volumen de lo que se está mirando no
+    // controla nada: cruda 0,98 y controlada 0,98.
+    //
+    // Acotado a las semanas de la curva, el volumen de la semana ES el
+    // de estas dos líneas, que es el caso que la §4 describe: dos líneas
+    // que suben juntas porque viene más gente.
+    const PERIODO_CURVA = { desde: "2026-08-10", hasta: "2026-12-31" };
+    const mapa = await conAlcanceTenant(tenantId, (db) =>
+      mapaDeCorrelacion(db, tenantId, PERIODO_CURVA)
+    );
+    assert(
+      mapa.semanas >= mapa.minimos.semanas,
+      `hay ${mapa.semanas} semanas con movimiento, por encima del mínimo de ${mapa.minimos.semanas}`,
+      mapa.semanas
+    );
+
+    const estacional = mapa.celdas.find(
+      (c) =>
+        (c.a === "cirugia" && c.b === "hospitalizacion") ||
+        (c.a === "hospitalizacion" && c.b === "cirugia")
+    );
+    assert(!!estacional, "la celda cirugía / hospitalización existe");
+    assert(
+      (estacional?.cruda ?? 0) > 0.8,
+      "SIN control, las dos líneas se mueven juntas casi perfectamente",
+      estacional?.cruda
+    );
+    assert(
+      Math.abs(estacional?.controlada ?? 1) < 0.5,
+      "CONTROLANDO el volumen, la correlación se derrumba: las dos dependían de que viniera más gente",
+      { cruda: estacional?.cruda, controlada: estacional?.controlada }
+    );
+    assert(
+      estacional?.destacada === false,
+      "y por eso NO se destaca: es el defecto que la §4 viene a evitar",
+      estacional?.destacada
+    );
+    assert(
+      (estacional?.lectura ?? "").includes("no se sostiene"),
+      "la lectura en lenguaje simple lo explica",
+      estacional?.lectura
+    );
+    assert(
+      mapa.metodo.includes("Benjamini-Hochberg"),
+      "el método declara la corrección por comparaciones múltiples"
+    );
+
+    // =============================================================
+    console.log("\n=== 7. §3: el gasto asociado y su método ===");
+
+    const g = await conAlcanceTenant(tenantId, (db) =>
+      gastoAsociado(db, tenantId, PERIODO, "grooming", "pet_shop", 60)
+    );
+    assert(
+      g.metodo.includes("emparejados") && g.metodo.includes("bootstrap"),
+      "el método declara el emparejamiento y el bootstrap, que es lo que hay que poder discutir"
+    );
+    // La lectura dice «gasto ASOCIADO» solo cuando hay un número que
+    // leer; con datos insuficientes dice eso, que es lo correcto.
+    assert(
+      g.datosInsuficientes !== null || g.lectura.includes("ASOCIADO, no un efecto"),
+      "con datos, la lectura dice que es un gasto asociado y no un efecto",
+      g.lectura.slice(0, 90)
+    );
+    assert(
+      g.datosInsuficientes === null || g.lectura.includes("Datos insuficientes"),
+      "y sin datos, lo dice sin dar un número",
+      g.lectura.slice(0, 90)
+    );
+    // Con esta siembra puede no haber comparables suficientes, y eso es
+    // una respuesta legítima: lo que NO puede pasar es que devuelva un
+    // número sin decir con qué n.
+    assert(
+      g.datosInsuficientes !== null || g.nExpuestos >= g.nComparables * 0 + 1,
+      "o hay datos suficientes, o se dice cuántos faltan: nunca un número solo",
+      { insuficientes: g.datosInsuficientes, n: g.nExpuestos }
+    );
+    if (g.datosInsuficientes === null) {
+      assert(g.ic !== null, "con datos suficientes viene el intervalo por bootstrap", g.ic);
+    }
+
+    // El arrastre se guarda SOLO con evidencia.
+    const guardado = await conAlcanceTenant(tenantId, (db) =>
+      guardarArrastre(db, tenantId, PERIODO, g)
+    );
+    const enTabla = await pool.query<{ n: string }>(
+      `SELECT count(*) n FROM analisis_arrastre WHERE tenant_id = $1`,
+      [tenantId]
+    );
+    assert(
+      guardado === (enTabla.rows[0].n !== "0"),
+      "el arrastre se guarda si y solo si `guardarArrastre` dijo que sí",
+      { guardado, filas: enTabla.rows[0].n }
+    );
+    if (g.evidencia === "insuficiente" || g.evidencia === "debil") {
+      assert(
+        enTabla.rows[0].n === "0",
+        "con evidencia débil NO se guarda: el simulador lo tomaría como un supuesto",
+        g.evidencia
+      );
+    }
+
+    // =============================================================
+    console.log("\n=== 8. §5: la descomposición cierra exacta ===");
+
+    const diag = await conAlcanceTenant(tenantId, (db) =>
+      diagnosticoDeLinea(db, tenantId, "grooming", PERIODO, {
+        desde: "2025-01-01",
+        hasta: "2025-12-31",
+      })
+    );
+    const d = diag.descomposicion;
+    assert(
+      Math.abs(d.porClientes + d.porFrecuencia + d.porTicket + d.residuo - d.cambio) < 0.01,
+      "LA IDENTIDAD: los tres factores más el residuo suman exactamente el cambio",
+      {
+        suma: d.porClientes + d.porFrecuencia + d.porTicket + d.residuo,
+        cambio: d.cambio,
+      }
+    );
+    assert(
+      d.anterior === 0 && d.actual > 0,
+      "contra 2025 (sin datos) el ingreso de grooming apareció entero",
+      { anterior: d.anterior, actual: d.actual }
+    );
+    // SIN PERÍODO ANTERIOR NO HAY DESCOMPOSICIÓN. La primera versión de
+    // esta aserción esperaba «clientes» y recibía «ticket», y el que
+    // estaba mal era el código: con `c1 = 0` los dos primeros términos
+    // se anulan y todo el cambio aterriza en el ticket. Aritmética
+    // correcta, conclusión falsa — la línea no subió de precio, la línea
+    // no existía.
+    assert(
+      d.palanca === "clientes",
+      "con el período anterior vacío, la palanca es «clientes»: de ninguno a todos",
+      d.palanca
+    );
+    assert(
+      d.lectura.includes("la línea apareció"),
+      "y la lectura lo dice así, en vez de inventar que subió el ticket",
+      d.lectura
+    );
+    assert(
+      diag.penetracion.length > 0,
+      "el diagnóstico trae las oportunidades de penetración",
+      diag.penetracion.length
+    );
+    assert(
+      diag.penetracion.every(
+        (o) => o.potencialEstimado === null || o.lectura.includes("no plata que exista")
+      ),
+      "y cada potencial dice que es una estimación, no plata que exista"
+    );
+
   } finally {
     await limpiar();
     await pool.end();

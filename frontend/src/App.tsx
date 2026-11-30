@@ -23,6 +23,7 @@ import { CuentaCorriente } from "./pages/ventas/CuentaCorriente";
 import { Encargos } from "./pages/ventas/Encargos";
 import { ReportesVentas } from "./pages/ventas/ReportesVentas";
 import { Dashboards } from "./pages/reportes/Dashboards";
+import { Analisis } from "./pages/reportes/Analisis";
 import { FirmarADistancia } from "./pages/FirmarADistancia";
 import { VerificarCertificado } from "./pages/VerificarCertificado";
 import { ListaDeMetrica } from "./pages/reportes/ListaDeMetrica";
@@ -390,6 +391,16 @@ export const rutasDeLaApp = (
         }
       >
         <Route index element={<Dashboards />} />
+        {/* Prompt 13: detrás de `analisis.ver`, que por omisión es solo
+            del administrador. Estos números se malinterpretan fácil. */}
+        <Route
+          path="analisis"
+          element={
+            <ConPermiso permiso="analisis.ver">
+              <Analisis />
+            </ConPermiso>
+          }
+        />
         <Route path="lista/:clave" element={<ListaDeMetrica />} />
       </Route>
 

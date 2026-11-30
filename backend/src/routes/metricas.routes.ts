@@ -274,6 +274,80 @@ metricasRouter.post("/analisis/recalcular", exigirPermiso("analisis.ver"), async
   }
 });
 
+/**
+ * La lista de una celda, exportada.
+ *
+ * EL PDF LLEVA EL AVISO ESTADÍSTICO (§6). `TablaExportable.aviso` ya
+ * existe para esto —se usaba para el tope de filas— y es el lugar
+ * correcto: un PDF que sale de la clínica y llega a una reunión sin la
+ * advertencia es exactamente el papel con el que alguien decide mal.
+ */
+metricasRouter.get(
+  "/analisis/afinidad/:origen/:destino/exportar",
+  exigirPermiso("analisis.ver"),
+  async (req, res) => {
+    try {
+      const p = periodoDe(req);
+      const cuales = req.query.cuales === "usaron" ? "usaron" : "nunca";
+      const formato = req.query.formato === "pdf" ? "pdf" : "excel";
+      const clientes = await clientesDeLaCelda(
+        req.db!,
+        req.auth!.tenantId!,
+        p,
+        req.params.origen,
+        req.params.destino,
+        cuales
+      );
+
+      const tabla = {
+        titulo:
+          cuales === "nunca"
+            ? `Clientes de ${req.params.origen} que nunca usaron ${req.params.destino}`
+            : `Clientes de ${req.params.origen} que también usaron ${req.params.destino}`,
+        subtitulo: `Del ${p.desde} al ${p.hasta} · ${clientes.length} cliente(s)`,
+        columnas: [
+          { clave: "nombre", titulo: "Cliente", tipo: "texto" as const },
+          { clave: "telefono", titulo: "Teléfono", tipo: "texto" as const },
+          { clave: "email", titulo: "Correo", tipo: "texto" as const },
+          { clave: "ultima_visita", titulo: "Última visita", tipo: "texto" as const },
+          { clave: "gasto_periodo", titulo: "Gasto en el período", tipo: "dinero" as const },
+          { clave: "mascotas", titulo: "Mascotas", tipo: "numero" as const },
+        ],
+        filas: clientes,
+        aviso:
+          "Correlación no es causa. Dos líneas pueden moverse juntas porque las dos dependen " +
+          "del volumen de visitas o de la época del año. Y los clientes que usan una línea la " +
+          "eligieron: no son un grupo al azar. Esta lista sirve para llamar, no para concluir.",
+      };
+
+      if (formato === "pdf") {
+        const marca = await marcaDeLaClinica(req.db!, req.auth!.tenantId!);
+        const pdf = await aPdf(tabla, { marca, usuario: await nombreDeQuienPide(req) });
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader(
+          "Content-Disposition",
+          `attachment; filename="${nombreDeArchivo("afinidad", "pdf", req.auth!.zonaHoraria)}"`
+        );
+        return res.send(pdf);
+      }
+
+      const xlsx = aExcel(tabla, await marcaYAutor(req));
+      res.setHeader(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      );
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${nombreDeArchivo("afinidad", "xlsx", req.auth!.zonaHoraria)}"`
+      );
+      res.send(xlsx);
+    } catch (err) {
+      console.error("GET /metricas/analisis/afinidad/.../exportar", err);
+      res.status(500).json({ error: "No se pudo exportar la lista." });
+    }
+  }
+);
+
 /** §3 — el gasto asociado a usar una línea, con su método a la vista. */
 metricasRouter.get(
   "/analisis/gasto-posterior/:origen/:destino",

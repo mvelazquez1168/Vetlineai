@@ -187,6 +187,15 @@ const GRUPOS: Grupo[] = [
         permiso: "reportes.ver",
       },
       {
+        // Prompt 13: afinidad entre líneas, gasto asociado, correlación
+        // y el diagnóstico de ingresos por línea. Permiso propio porque
+        // son números que se malinterpretan fácil.
+        to: "/reportes/analisis",
+        etiqueta: "Análisis",
+        icono: "reportes",
+        permiso: "analisis.ver",
+      },
+      {
         // Personal · Invitaciones · Roles y permisos.
         // Sin permiso propio: ver el equipo lo puede hacer todo el
         // personal —saber quién es quién es de todos los días— y las

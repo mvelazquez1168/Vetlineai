@@ -28,12 +28,13 @@ fila dice «completo», dice completo **con esa evidencia**, no con una pasada v
 | Paquete de la noche, puntos 5-7 | 3 | 3 | — | — |
 | 07e · Laboratorio con IA | 2 | 2 | — | — |
 | 13 · Análisis y correlaciones | 7 | 7 | — | — |
-| 13b · Ventas y estacionalidad | 12 | 9 | **3** | — |
-| 14 · CRM completo | 8 | 6 | **2** | — |
-| 15a · Fidelización | 13 | 11 | **2** | — |
+| 13b · Ventas y estacionalidad | 14 | 11 | **3** | — |
+| 14 · CRM completo | 9 | 6 | **3** | — |
+| 15a · Fidelización | 14 | 12 | **2** | — |
 | 10b · Resultados y simulador | 7 | 7 | — | — |
 | 16b · Asesor de gestión | 7 | 6 | **1** | — |
 | 15b · Paquetes y referidos | 13 | 9 | **4** | — |
+| **Total** | **76** | **63** | **13** | **—** |
 
 **Los tres hallazgos de esta revisión** (no estaban anotados en ningún informe de la noche):
 

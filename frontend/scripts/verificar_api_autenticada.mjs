@@ -44,6 +44,12 @@ const PUBLICAS = [
   // desde el token. Mandar el token de sesión de quien tenga el
   // navegador abierto sería peor que no mandar nada.
   "/respuesta",
+  // La página del enlace de referido del 15b. La abre alguien que
+  // TODAVÍA NO es cliente de la clínica, así que no puede tener cuenta;
+  // el backend la declara en SIN_AUTENTICACION_GLOBAL y el tenant se
+  // resuelve desde el código. Mandar el token de sesión de quien tenga
+  // el navegador abierto sería peor que no mandar nada.
+  "/referido",
 ];
 
 const archivos = [];

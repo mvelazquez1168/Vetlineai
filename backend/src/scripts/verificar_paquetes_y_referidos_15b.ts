@@ -66,6 +66,7 @@ import {
 import { avisosDePaquetes } from "../fidelizacion/avisosPaquetes";
 import { saldoAFavor } from "../ventas/credito";
 import { porLineaDeNegocio } from "../metricas/diccionario";
+import { agregarCargo } from "../ventas/cuentas";
 
 const PREFIJO = "probe-paquetes";
 const HOY = new Date().toISOString().slice(0, 10);
@@ -1127,6 +1128,65 @@ async function main() {
       "el código del referido SÍ se resuelve sin sesión: es una página pública y el tenant sale del código",
       codigoVecina?.clinica
     );
+    // =================================================================
+    console.log("\n=== 21. La línea cobrada queda en ₡0: el ingreso se cuenta UNA vez ===");
+
+    // EL DEFECTO QUE ESTO CIERRA, encontrado al sembrar la
+    // demostración: `consumir` registraba el consumo contra el cargo
+    // pero NO le bajaba el precio. Como el ingreso de un cargo ahora
+    // suma el valor reconocido del paquete, la misma sesión se contaba
+    // dos veces: una como venta del mostrador (₡15 000) y otra como
+    // ingreso del paquete (₡8 000).
+    const dobleCobro = await conAlcanceTenant(tenantId, async (db) => {
+      const cuenta = await abrirCuenta(db, f);
+      const cargo = await agregarCargo(db, tenantId, {
+        cuentaId: cuenta,
+        origen: "mostrador",
+        servicioId: f.bano,
+        cantidad: 1,
+        pacienteId: f.perro,
+        personaId: f.personaId,
+      });
+      const antes = await db.query<{ precio: string }>(
+        `SELECT precio_unitario::text AS precio FROM vta_cargos WHERE id = $1`,
+        [cargo.id]
+      );
+      const nuevoPaquete = await venderPaquete(db, tenantId, f.personaId, {
+        plantillaId: plantilla.id,
+        cuentaId: cuenta,
+        propietarioId: f.cliente,
+        pacienteId: f.perro,
+        origen: "mostrador",
+      });
+      const res = await consumir(db, tenantId, f.personaId, {
+        paqueteId: nuevoPaquete.id,
+        componenteId: nuevoPaquete.saldos[0].componenteId,
+        cargoId: cargo.id,
+        pacienteId: f.perro,
+        cantidad: 1,
+        servicioId: f.bano,
+      });
+      const despues = await db.query<{ precio: string }>(
+        `SELECT precio_unitario::text AS precio FROM vta_cargos WHERE id = $1`,
+        [cargo.id]
+      );
+      return {
+        antes: Number(antes.rows[0].precio),
+        despues: Number(despues.rows[0].precio),
+        reconocido: res.valorReconocido,
+      };
+    });
+    assert(
+      dobleCobro.antes > 0 && dobleCobro.despues === 0,
+      "al usar el paquete, la línea de la cuenta baja a ₡0 (el cliente ya la pagó)",
+      dobleCobro
+    );
+    assert(
+      casi(dobleCobro.reconocido, 8000),
+      "y el ingreso de esa sesión es UNO solo: el valor de referencia del paquete",
+      dobleCobro.reconocido
+    );
+
   } finally {
     await limpiar();
     await pool.end();

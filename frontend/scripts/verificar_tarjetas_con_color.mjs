@@ -48,6 +48,13 @@ const SIN_REVISAR_PROPIAS = new Map([
     "src/pages/admin/RolesPermisos.tsx",
     "es el encabezado de una tabla de permisos, no una tarjeta",
   ],
+  [
+    "src/pages/publico/ReferidoPublico.tsx",
+    "página pública sin sesión: el número grande es el CÓDIGO de referido " +
+      "que hay que mencionar en la clínica, no un indicador medido; y una " +
+      "KpiCard allí tomaría colores del tema, que en una página sin sesión " +
+      "no está cargado",
+  ],
 ]);
 
 // Tarjetas que a propósito no declaran color.

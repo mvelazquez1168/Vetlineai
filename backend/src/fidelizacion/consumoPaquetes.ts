@@ -311,6 +311,45 @@ export async function consumir(
 
   const avisos: string[] = [];
 
+  // LA LÍNEA QUEDA EN ₡0 — prompt 15b §A3: «La línea queda a ₡0 con la
+  // referencia al paquete».
+  //
+  // NO ES COSMÉTICO, Y ESTE ES EL MOTIVO QUE IMPORTA: el ingreso de un
+  // cargo se define en UN SOLO LUGAR (`finanzas/costos.ts`) y desde el
+  // 15b suma el valor reconocido del consumo del paquete. Si el cargo
+  // se quedara con su precio, la misma sesión contaría DOS VECES: una
+  // como venta del mostrador y otra como ingreso reconocido del
+  // paquete. El cliente ya pagó el paquete; esta línea no se le cobra
+  // otra vez.
+  //
+  // SE TOCA EL PRECIO Y NO EL DESCUENTO a propósito: un descuento del
+  // 100 % entraría en los reportes de descuentos como si la clínica
+  // hubiera regalado el servicio, y no lo regaló: lo cobró por
+  // adelantado. El vínculo con el paquete queda en
+  // `fid_paquete_consumos.cargo_id`, que es de donde sale el reporte.
+  //
+  // SOLO SI LA CUENTA SIGUE ABIERTA: un cargo ya cobrado no se cambia
+  // —eso sería reescribir una factura emitida—, y en ese caso el
+  // consumo queda igual registrado y el aviso lo dice.
+  if (d.cargoId) {
+    const cambiado = await db.query(
+      `UPDATE vta_cargos c
+          SET precio_unitario = 0
+        WHERE c.id = $1 AND c.tenant_id = $2
+          AND EXISTS (
+            SELECT 1 FROM vta_cuentas u
+             WHERE u.id = c.cuenta_id AND u.estado = 'abierta'
+          )`,
+      [d.cargoId, tenantId]
+    );
+    if (cambiado.rowCount === 0) {
+      avisos.push(
+        "El cargo ya estaba cobrado, así que no se le cambió el precio: el consumo quedó " +
+          "registrado, pero revise si corresponde devolverle el dinero al cliente."
+      );
+    }
+  }
+
   // EL PRIMER USO FIJA LA VIGENCIA cuando la plantilla lo dice así. Es
   // acá y no en la venta porque recién acá se sabe cuál fue el primero.
   if (s.vigencia_desde === "primer_uso" && !s.primer_uso_en) {

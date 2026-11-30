@@ -109,6 +109,17 @@ export interface Cargo {
   anulado_en: string | null;
   /** Nombre de la lista de precio que determinó el precio, si hubo una. */
   lista_precio_nombre?: string | null;
+  /**
+   * QUÉ SE COBRA, por su id — del 15b.
+   *
+   * El endpoint los devolvía desde siempre (`SELECT g.*`) y el tipo no
+   * los declaraba, así que para el frontend no existían. Los necesita
+   * el panel de paquetes: para saber si una línea está cubierta hay que
+   * preguntar por el servicio o la presentación, no por su descripción.
+   */
+  servicio_id?: string | null;
+  presentacion_id?: string | null;
+  paciente_id?: string | null;
 }
 
 export interface TotalesCuenta {

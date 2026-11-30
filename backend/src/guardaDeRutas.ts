@@ -53,6 +53,13 @@ const SIN_AUTENTICACION_GLOBAL = new Set([
   // resuelve desde el token y lo que se expone es el nombre de la
   // clínica y el de la mascota. Ver respuestaPublica.routes.ts.
   "/api/respuesta",
+  // La página del enlace de referido del 15b: la abre alguien que
+  // todavía NO es cliente, así que no puede tener cuenta. El tenant se
+  // resuelve desde el código y expone MENOS que las páginas por token
+  // —un código como LAURA-4821 es adivinable—: el nombre de pila de
+  // quien refiere, el beneficio y los datos de la clínica. No escribe
+  // nada. Ver referidoPublico.routes.ts.
+  "/api/referido",
   "/api/webhooks",
   // Autentican por ruta, no por router.
   "/api/citas",

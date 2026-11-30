@@ -4,6 +4,7 @@ import { LineaDeTiempoCliente } from "../crm/LineaDeTiempoCliente";
 import { PanelConsentimientos } from "../crm/PanelConsentimientos";
 import { Link } from "react-router-dom";
 import { ModalNuevoPaciente } from "../paciente/ModalNuevoPaciente";
+import { PanelPaquetesYReferidos } from "../fidelizacion/PanelPaquetesYReferidos";
 import { ResumenDeCliente } from "../metricas/ResumenDeCliente";
 import { Button } from "../ui/Button";
 import {
@@ -48,7 +49,7 @@ export function FichaPropietarioModal({ propietarioId, onClose, onGuardado }: Fi
   // abrir la ficha de un cliente es cuánto gasta, qué debe y cómo vienen
   // sus mascotas, no los campos del formulario.
   const [pestana, setPestana] = useState<
-    "resumen" | "datos" | "linea" | "consentimientos"
+    "resumen" | "datos" | "linea" | "consentimientos" | "paquetes"
   >("resumen");
   const [recargarPacientes, setRecargarPacientes] = useState(0);
 
@@ -143,6 +144,10 @@ export function FichaPropietarioModal({ propietarioId, onClose, onGuardado }: Fi
               ["datos", "Datos y mascotas"],
               ["linea", "Linea de tiempo"],
               ["consentimientos", "Consentimientos"],
+              // EL 15b: sus paquetes, lo que le queda y su codigo de
+              // referido. Va acá y no en una pantalla aparte por el
+              // mismo motivo que la linea de tiempo.
+              ["paquetes", "Paquetes y referidos"],
             ] as const).map(([clave, etiqueta]) => (
               <button
                 key={clave}
@@ -173,6 +178,9 @@ export function FichaPropietarioModal({ propietarioId, onClose, onGuardado }: Fi
           )}
           {!cargando && propietario && pestana === "consentimientos" && (
             <PanelConsentimientos propietarioId={propietarioId} puedeEditar />
+          )}
+          {!cargando && propietario && pestana === "paquetes" && (
+            <PanelPaquetesYReferidos propietarioId={propietarioId} />
           )}
 
           {!cargando && propietario && pestana === "datos" && (

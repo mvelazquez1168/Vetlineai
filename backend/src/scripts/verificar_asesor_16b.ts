@@ -23,7 +23,7 @@
 //
 // LAS LLAMADAS AL MODELO SE CORREN CON `--con-modelo`, igual que en el
 // 16a y por el mismo motivo: cada llamada consume crédito de una clínica
-// real. Las 29 preguntas se verifican contra SU DIAGNÓSTICO —que es
+// real. Las 30 preguntas se verifican contra SU DIAGNÓSTICO —que es
 // donde están las cifras— sin pasar por el modelo, y con el modelo se
 // corren solo cuatro: la de rentabilidad, la de simulación, la de datos
 // insuficientes y **la de inyección**, que es la única forma de probar
@@ -350,7 +350,9 @@ async function main() {
       diagnosticos: string[];
       permiso: string | null;
     }>(`SELECT codigo, diagnosticos, permiso FROM agente_preguntas WHERE tenant_id IS NULL`);
-    assert(catalogo.rowCount === 29, "la semilla tiene las 29 preguntas (la 30 espera al 15b)", catalogo.rowCount);
+    // 30 DESDE EL 15b: la pregunta de paquetes prepagados entró con la
+    // migración 194, cuando ya existía de dónde sacar la respuesta.
+    assert(catalogo.rowCount === 30, "la semilla tiene las 30 preguntas", catalogo.rowCount);
 
     // ESTA ES LA ASERCIÓN QUE IMPORTA DEL CATÁLOGO: una pregunta que
     // apunta a un diagnóstico que no existe es un botón que tira un 500.
@@ -407,8 +409,8 @@ async function main() {
     const paraDireccion = await conAlcanceTenant(tenantId, (db) => preguntas(db, ctxDireccion));
     const paraRecepcion = await conAlcanceTenant(tenantId, (db) => preguntas(db, ctxRecepcion));
     assert(
-      paraDireccion.length === 29 && paraRecepcion.length < paraDireccion.length,
-      "la dirección ve las 29 y recepción ve menos",
+      paraDireccion.length === 30 && paraRecepcion.length < paraDireccion.length,
+      "la dirección ve las 30 y recepción ve menos",
       { direccion: paraDireccion.length, recepcion: paraRecepcion.length }
     );
     assert(
@@ -578,7 +580,7 @@ async function main() {
         }
       });
     }
-    assert(fallaron.length === 0, "las 29 preguntas ejecutan sus diagnósticos sin fallar", fallaron);
+    assert(fallaron.length === 0, "las 30 preguntas ejecutan sus diagnósticos sin fallar", fallaron);
     assert(
       conDatos > 29,
       "y cada diagnóstico devuelve una lectura escrita en código, no un número pelado",

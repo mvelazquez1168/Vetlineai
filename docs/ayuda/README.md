@@ -52,6 +52,8 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [La bandeja del día](crm-bandeja-del-dia.md) | A quién llamar hoy y por qué, con la acción a un clic y el cierre del día. |
 | [Segmentos y campañas](crm-segmentos-y-campanas.md) | Armar un grupo de clientes con una regla, escribirle, y medir cuánto vendió de verdad. |
 | [Fidelización: que el cliente vuelva](fidelizacion-retencion.md) | Los seis programas de retención, la encuesta, la calificación de cada visita y la voz del cliente. |
+| [Paquetes prepagados](paquetes-prepagados.md) | Armar un paquete y su economía, venderlo, usar una sesión, congelarlo y cancelarlo; el pasivo, el valor de referencia y el reembolso, con números. |
+| [Referidos: cuando un cliente trae a otro](referidos.md) | El programa, el código y su página pública, cuándo califica un referido, qué reciben los dos y el reporte de embajadores. |
 
 ## La caja y la facturación
 
@@ -111,7 +113,7 @@ La definición exacta de cada número —qué cuenta, qué deja afuera y a qué 
 | Página | De qué trata |
 |---|---|
 | [Preguntarle al sistema cómo se hace algo](preguntarle-al-sistema.md) | El panel que responde con este manual, con el atajo y lo que hace cuando no sabe. |
-| [El asesor de gestión](asesor-de-gestion.md) | Preguntarle cómo va la clínica: las 29 preguntas, las cinco partes de cada respuesta, qué puede ejecutar y qué no, y las iniciativas con su medición. |
+| [El asesor de gestión](asesor-de-gestion.md) | Preguntarle cómo va la clínica: las 30 preguntas, las cinco partes de cada respuesta, qué puede ejecutar y qué no, y las iniciativas con su medición. |
 
 ## El dictado por voz
 

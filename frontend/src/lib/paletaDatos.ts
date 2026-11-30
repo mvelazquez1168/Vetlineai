@@ -300,6 +300,13 @@ const SINONIMOS_METRICA: Record<string, string> = {
   costo_directo: "gastos",
   costos_fijos: "gastos",
   costo: "gastos",
+  // Del 15b. Un descuento y el ahorro de un paquete son plata que la
+  // clinica resigna: misma familia que gasto. Y el pasivo de los
+  // paquetes prepagados es plata que se debe, igual que un saldo por
+  // cobrar, solo que en el otro sentido: misma familia que saldo.
+  descuento: "gastos",
+  ahorro: "gastos",
+  pasivo: "saldo",
 };
 
 /**

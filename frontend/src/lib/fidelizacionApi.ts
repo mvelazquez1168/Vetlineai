@@ -372,3 +372,467 @@ export const respuestaPublicaApi = {
       body: JSON.stringify(datos),
     }),
 };
+
+// ---------------------------------------------------------------------
+// PAQUETES PREPAGADOS Y REFERIDOS — prompt 15b.
+//
+// LOS TIPOS SIGUEN DICIENDO LO QUE NO SE SABE:
+//
+//   · `margenPct` y `ahorroPct` son `number | null`: sin precio de
+//     lista no hay porcentaje, y un cero diría «no ahorra nada»;
+//   · `componentesSinCosto` existe para que la pantalla pueda avisar
+//     que el margen está CALCULADO CON COSTO INCOMPLETO, en vez de
+//     mostrar un margen alto que en realidad es un costo que falta;
+//   · `pasivo` no es «lo que entró»: es lo que la clínica DEBE. Va con
+//     ese nombre en el tipo para que ninguna pantalla lo sume a los
+//     ingresos del día.
+// ---------------------------------------------------------------------
+
+export interface ComponenteDePlantilla {
+  id?: string;
+  etiqueta: string;
+  presentacionId?: string | null;
+  servicioId?: string | null;
+  grupo?: { servicios?: string[]; presentaciones?: string[] } | null;
+  cantidad: number;
+  intervaloMinDias?: number | null;
+  calendario?: { tipo: "edad_semanas" | "cada_dias"; valores?: number[]; valor?: number } | null;
+  valorReferencia?: number | null;
+}
+
+export interface EconomiaDelPaquete {
+  precioDeLista: number;
+  precio: number;
+  ahorroCliente: number;
+  ahorroPct: number | null;
+  costoEstimado: number;
+  componentesSinCosto: number;
+  margen: number;
+  margenPct: number | null;
+  margenMinimo: number;
+  bajoElMinimo: boolean;
+}
+
+export interface Plantilla {
+  id: string;
+  codigo: string;
+  version: number;
+  vigente: boolean;
+  nombre: string;
+  descripcion: string | null;
+  categoria: string;
+  precio: number;
+  alcance: "una_mascota" | "compartido" | "cualquier_mascota";
+  restricciones: Record<string, unknown>;
+  vigenciaDias: number;
+  vigenciaDesde: string;
+  alVencer: string;
+  alVencerPct: number | null;
+  graciaDias: number | null;
+  beneficios: unknown[];
+  activa: boolean;
+  cupoMaximo: number | null;
+  venderEnAtencion: boolean;
+  permiteCongelar: boolean;
+  permiteTransferir: boolean;
+  cancelacion: string;
+  cancelacionCargoPct: number;
+  facturaAl: string;
+  codigoCabys: string | null;
+  codigoTarifaIva: string | null;
+  lineaNegocio: string | null;
+  vendidos: number;
+  componentes: Array<{
+    id: string;
+    etiqueta: string;
+    presentacionId: string | null;
+    servicioId: string | null;
+    grupo: { servicios?: string[]; presentaciones?: string[] } | null;
+    cantidad: number;
+    intervaloMinDias: number | null;
+    calendario: unknown;
+    valorReferencia: number;
+  }>;
+}
+
+export interface CategoriaPaquete {
+  clave: string;
+  etiqueta: string;
+  deLaPlataforma: boolean;
+  activa: boolean;
+}
+
+export interface PaqueteVendidoEnLista {
+  id: string;
+  plantilla: string;
+  cliente: string;
+  paciente: string | null;
+  estado: string;
+  compradoEn: string;
+  venceEn: string;
+  precioCobrado: number;
+  usado: number;
+  total: number;
+  /** Lo que la clínica todavía le debe a este cliente. */
+  pasivo: number;
+}
+
+export interface PaqueteDelCliente {
+  id: string;
+  plantillaId: string;
+  nombre: string;
+  categoria: string;
+  estado: string;
+  venceEn: string;
+  pacienteId: string | null;
+  paciente: string | null;
+  precioCobrado: number;
+  pasivo: number;
+  componentes: Array<{
+    componenteId: string;
+    etiqueta: string;
+    total: number;
+    usado: number;
+    disponible: number;
+    valorReferencia: number;
+    ultimoUsoEn: string | null;
+  }>;
+  insignia: string;
+}
+
+export interface BeneficioPendiente {
+  id: string;
+  tipo: string;
+  monto: number | null;
+  porcentaje: number | null;
+  servicioId: string | null;
+  servicio: string | null;
+  venceEn: string | null;
+  texto: string;
+}
+
+export interface ConsumoDePaquete {
+  id: string;
+  fecha: string;
+  etiqueta: string;
+  cantidad: number;
+  valorReconocido: number;
+  paciente: string | null;
+  persona: string | null;
+  autorizado: boolean;
+  motivo: string | null;
+}
+
+export interface OperacionDePaquete {
+  tipo: string;
+  motivo: string;
+  datos: unknown;
+  persona: string | null;
+  fecha: string;
+}
+
+export interface Reembolso {
+  valorNoConsumido: number;
+  cargo: number;
+  aDevolver: number;
+  politica: string;
+  explicacion: string;
+}
+
+export interface PasivoDePaquetes {
+  aFecha: string;
+  cobrado: number;
+  reconocido: number;
+  pasivo: number;
+  paquetes: number;
+  porPlantilla: Array<{ plantilla: string; paquetes: number; cobrado: number; pasivo: number }>;
+  salvedades: string[];
+}
+
+export interface IngresoDePaquetes {
+  periodo: { desde: string; hasta: string };
+  porConsumo: number;
+  porVencimiento: number;
+  aCredito: number;
+  consumos: number;
+  lectura: string;
+}
+
+export interface RentabilidadDePlantilla {
+  plantillaId: string;
+  plantilla: string;
+  version: number;
+  vendidos: number;
+  cobrado: number;
+  costoConsumido: number;
+  costoComprometido: number;
+  margen: number;
+  margenPct: number | null;
+  tasaConsumoPct: number | null;
+  vencidosSinUsar: number;
+  salvedad: string;
+}
+
+export type TipoBeneficio =
+  | "credito"
+  | "descuento"
+  | "servicio_gratis"
+  | "sesion_extra"
+  | "ninguno";
+
+export interface Beneficio {
+  tipo: TipoBeneficio;
+  monto?: number;
+  porcentaje?: number;
+  servicioId?: string;
+  lineaNegocio?: string;
+}
+
+export interface ConfigReferidos {
+  activo: boolean;
+  beneficioRefiere: Beneficio;
+  beneficioReferido: Beneficio;
+  montoMinimo: number | null;
+  diasParaCalificar: number;
+  beneficioVenceDias: number;
+  topeAnual: number;
+  rechazarMismoContacto: boolean;
+  textoParaCompartir: string | null;
+}
+
+export interface Embajador {
+  propietarioId: string;
+  cliente: string;
+  codigo: string | null;
+  referidos: number;
+  premiados: number;
+  pendientes: number;
+  generado: number;
+  lectura: string;
+}
+
+export interface ReporteReferidos {
+  registrados: number;
+  calificados: number;
+  premiados: number;
+  vencidos: number;
+  rechazados: number;
+  conversionPct: number | null;
+  costoOtorgado: number;
+  costoUsado: number;
+  ingresoGenerado: number;
+  lectura: string;
+  alertas: Array<{ cliente: string; motivo: string }>;
+}
+
+export interface ReferidoDeCliente {
+  id: string;
+  cliente: string;
+  estado: string;
+  registradoEn: string;
+  calificaHasta: string;
+}
+
+export interface DatosPublicosDelCodigo {
+  codigo: string;
+  clinica: string;
+  quienRefiere: string;
+  beneficioTexto: string;
+  telefono: string | null;
+  correo: string | null;
+  activo: boolean;
+}
+
+export const paquetesApi = {
+  // --- El catálogo ---------------------------------------------------
+  plantillas: (soloVigentes = false) =>
+    pedir<{ plantillas: Plantilla[]; categorias: CategoriaPaquete[] }>(
+      `/fidelizacion/paquetes/plantillas${soloVigentes ? "?vigentes=true" : ""}`
+    ),
+
+  economia: (datos: {
+    precio: number | null;
+    descuentoPct: number | null;
+    componentes: ComponenteDePlantilla[];
+  }) => enviarJson<EconomiaDelPaquete>("/fidelizacion/paquetes/plantillas/economia", datos),
+
+  guardarPlantilla: (datos: unknown) =>
+    enviarJson<{ id: string; version: number }>("/fidelizacion/paquetes/plantillas", datos),
+
+  activar: (id: string, activa: boolean) =>
+    enviarJson<{ ok: true }>(`/fidelizacion/paquetes/plantillas/${id}/activa`, { activa }),
+
+  // --- Venta y consumo -----------------------------------------------
+  /**
+   * Los motivos por los que NO se le puede vender a esa mascota. Lista
+   * vacía significa que sí. Son FRASES, no códigos: salen escritas para
+   * poder leérselas al cliente en el mostrador.
+   */
+  restricciones: (plantillaId: string, pacienteId?: string | null) =>
+    pedir<{ incumplidas: string[] }>(
+      `/fidelizacion/paquetes/restricciones/${plantillaId}${
+        pacienteId ? `?pacienteId=${encodeURIComponent(pacienteId)}` : ""
+      }`
+    ),
+
+  vender: (datos: {
+    plantillaId: string;
+    cuentaId: string;
+    propietarioId: string;
+    pacienteId?: string | null;
+    origen?: "mostrador" | "atencion";
+    atencionId?: string | null;
+  }) =>
+    enviarJson<{ id: string; nombre: string; vence: string; saldos: unknown[] }>(
+      "/fidelizacion/paquetes/vender",
+      datos
+    ),
+
+  cobertura: (q: {
+    propietarioId: string;
+    pacienteId?: string | null;
+    presentacionId?: string | null;
+    servicioId?: string | null;
+  }) => {
+    const p = new URLSearchParams({ propietarioId: q.propietarioId });
+    if (q.pacienteId) p.set("pacienteId", q.pacienteId);
+    if (q.presentacionId) p.set("presentacionId", q.presentacionId);
+    if (q.servicioId) p.set("servicioId", q.servicioId);
+    return pedir<{
+      coberturas: Array<{
+        paqueteId: string;
+        paqueteNombre: string;
+        componenteId: string;
+        componenteEtiqueta: string;
+        disponible: number;
+        valorReferencia: number;
+        venceEn: string;
+        bloqueo: string | null;
+        autorizable: boolean;
+      }>;
+    }>(`/fidelizacion/paquetes/cobertura?${p.toString()}`);
+  },
+
+  consumir: (datos: Record<string, unknown>) =>
+    enviarJson<{
+      consumoId: string;
+      paqueteId: string;
+      valorReconocido: number;
+      disponible: number;
+      agotado: boolean;
+      avisos: string[];
+    }>("/fidelizacion/paquetes/consumir", datos),
+
+  // --- Los paquetes vendidos -----------------------------------------
+  delCliente: (propietarioId: string) =>
+    pedir<{ paquetes: PaqueteDelCliente[]; beneficios: BeneficioPendiente[] }>(
+      `/fidelizacion/paquetes/cliente/${propietarioId}`
+    ),
+
+  vendidos: (filtros: { plantillaId?: string; estado?: string; venceAntesDe?: string } = {}) => {
+    const p = new URLSearchParams();
+    if (filtros.plantillaId) p.set("plantillaId", filtros.plantillaId);
+    if (filtros.estado) p.set("estado", filtros.estado);
+    if (filtros.venceAntesDe) p.set("venceAntesDe", filtros.venceAntesDe);
+    const q = p.toString();
+    return pedir<{ paquetes: PaqueteVendidoEnLista[] }>(
+      `/fidelizacion/paquetes/vendidos${q ? `?${q}` : ""}`
+    );
+  },
+
+  detalle: (id: string) =>
+    pedir<{
+      consumos: ConsumoDePaquete[];
+      operaciones: OperacionDePaquete[];
+      reembolso: Reembolso;
+    }>(`/fidelizacion/paquetes/${id}/detalle`),
+
+  // --- Las operaciones, todas con motivo -----------------------------
+  congelar: (id: string, motivo: string) =>
+    enviarJson<unknown>(`/fidelizacion/paquetes/${id}/congelar`, { motivo }),
+  reactivar: (id: string, motivo: string) =>
+    enviarJson<{ venceEn: string; diasCongelado: number }>(
+      `/fidelizacion/paquetes/${id}/reactivar`,
+      { motivo }
+    ),
+  extender: (id: string, dias: number, motivo: string) =>
+    enviarJson<{ venceEn: string }>(`/fidelizacion/paquetes/${id}/extender`, { dias, motivo }),
+  transferir: (
+    id: string,
+    datos: { propietarioId?: string | null; pacienteId?: string | null; motivo: string }
+  ) => enviarJson<unknown>(`/fidelizacion/paquetes/${id}/transferir`, datos),
+  cancelar: (id: string, datos: { motivo: string; comoCredito: boolean }) =>
+    enviarJson<{ aDevolver: number; creditoId: string | null }>(
+      `/fidelizacion/paquetes/${id}/cancelar`,
+      datos
+    ),
+  ajustar: (id: string, datos: { componenteId: string; usado: number; motivo: string }) =>
+    enviarJson<unknown>(`/fidelizacion/paquetes/${id}/ajustar`, datos),
+
+  // --- La contabilidad -----------------------------------------------
+  finanzas: (q: { desde?: string; hasta?: string; aFecha?: string } = {}) => {
+    const p = new URLSearchParams();
+    if (q.desde) p.set("desde", q.desde);
+    if (q.hasta) p.set("hasta", q.hasta);
+    if (q.aFecha) p.set("aFecha", q.aFecha);
+    const s = p.toString();
+    return pedir<{
+      pasivo: PasivoDePaquetes;
+      ingreso: IngresoDePaquetes;
+      rentabilidad: RentabilidadDePlantilla[];
+    }>(`/fidelizacion/paquetes/finanzas${s ? `?${s}` : ""}`);
+  },
+};
+
+export const referidosApi = {
+  configuracion: () => pedir<ConfigReferidos>("/fidelizacion/referidos/configuracion"),
+  guardarConfiguracion: (datos: Partial<ConfigReferidos>) =>
+    enviarJson<ConfigReferidos>("/fidelizacion/referidos/configuracion", datos),
+
+  codigoDe: (propietarioId: string) =>
+    pedir<{ codigo: string; enlace: string; referidos: ReferidoDeCliente[] }>(
+      `/fidelizacion/referidos/codigo/${propietarioId}`
+    ),
+
+  registrar: (datos: {
+    codigo?: string | null;
+    quienRefiereId?: string | null;
+    referidoId: string;
+  }) =>
+    enviarJson<{
+      referidoId: string | null;
+      estado: string;
+      motivo?: string;
+      quienRefiere?: string;
+    }>("/fidelizacion/referidos/registrar", datos),
+
+  calificar: () =>
+    enviarJson<{ calificados: number; premiados: number; detalle: unknown[] }>(
+      "/fidelizacion/referidos/calificar",
+      {}
+    ),
+
+  aplicarBeneficio: (id: string, cargoId?: string | null) =>
+    enviarJson<{ ok: true }>(`/fidelizacion/referidos/beneficios/${id}/aplicar`, { cargoId }),
+
+  reporte: () =>
+    pedir<{ reporte: ReporteReferidos; embajadores: Embajador[] }>(
+      "/fidelizacion/referidos/reporte"
+    ),
+
+  /**
+   * La página pública del enlace. SIN SESIÓN: la abre quien recibió el
+   * mensaje.
+   *
+   * DEVUELVE UN ENVOLTORIO Y NO LOS DATOS SUELTOS, igual que las páginas
+   * públicas del 15a: un código inválido es un 200 con `valido: false`,
+   * porque la página tiene que poder mostrar el mensaje.
+   */
+  publico: (codigo: string) =>
+    apiFetch<{
+      valido: boolean;
+      mensaje?: string;
+      datos?: DatosPublicosDelCodigo;
+      tema?: { primario?: string; logoUrl?: string | null; nombre?: string } | null;
+    }>(`/referido/${encodeURIComponent(codigo)}`, { publico: true }),
+};

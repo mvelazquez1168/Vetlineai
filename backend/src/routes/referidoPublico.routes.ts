@@ -1,0 +1,78 @@
+import { Router } from "express";
+import { pool } from "../db";
+import { conAlcanceTenant } from "../alcanceTenant";
+import { apariencia } from "../apariencia";
+import { datosPublicos } from "../fidelizacion/referidos";
+
+// ---------------------------------------------------------------------
+// LA PÁGINA PÚBLICA DEL ENLACE DE REFERIDO — prompt 15b, §B2.
+//
+// SIN SESIÓN, igual que las páginas del 15a, y por los mismos cuatro
+// motivos escritos en `respuestaPublica.routes.ts`. Las diferencias que
+// sí importan están acá:
+//
+// 1. EL TENANT SALE DEL CÓDIGO, no de la petición. El código se busca
+//    primero con el pool administrador —no hay sesión, así que no hay
+//    `app.tenant_id` que poner— y todo lo demás corre dentro de
+//    `conAlcanceTenant` con ESE tenant. Ninguna ruta de acá acepta un
+//    tenant del cliente.
+//
+// 2. EL CÓDIGO NO ES UN SECRETO, y por eso esta ruta expone MENOS que
+//    las de token. Un código como LAURA-4821 es adivinable: son cuatro
+//    dígitos. Lo que devuelve, entonces, tiene que ser información que
+//    no importe si alguien la adivina: el NOMBRE DE PILA de quien
+//    refiere, el beneficio para el nuevo cliente y los datos de la
+//    CLÍNICA —que son públicos—. Nada del cliente que refirió: ni
+//    apellido, ni teléfono, ni correo, ni cuántos referidos trajo, ni
+//    sus mascotas. `datosPublicos` es el único lugar que decide eso.
+//
+// 3. NO SE ESCRIBE NADA. Abrir el enlace no registra al referido: eso
+//    pasa cuando el cliente llega a la clínica y alguien lo da de alta
+//    con el código (§B3). Si abrir el enlace registrara, el programa
+//    premiaría a quien reenvía mensajes, no a quien trae clientes.
+//
+// 4. UN 200 CON `valido: false` y no un 404, como en el 15a: la página
+//    tiene que poder mostrar el mensaje. Y si el programa está apagado,
+//    el código es válido pero NO se anuncia ningún beneficio: la
+//    clínica no puede quedar prometiendo algo que ya no da.
+// ---------------------------------------------------------------------
+
+export const referidoPublicoRouter = Router();
+
+referidoPublicoRouter.get("/:codigo", async (req, res) => {
+  const codigo = String(req.params.codigo ?? "").trim();
+  try {
+    if (codigo.length < 3 || codigo.length > 64) {
+      return res.json({ valido: false, mensaje: "Este enlace no es válido." });
+    }
+
+    // PASO 1: ¿de qué clínica es este código? Con el pool administrador,
+    // porque todavía no hay alcance que poner.
+    const r = await pool.query<{ tenant_id: string }>(
+      `SELECT tenant_id FROM fid_codigos_referido WHERE upper(codigo) = upper($1)`,
+      [codigo]
+    );
+    if (r.rowCount === 0) {
+      return res.json({ valido: false, mensaje: "Este enlace no es válido." });
+    }
+    const tenantId = r.rows[0].tenant_id;
+
+    // PASO 2: todo lo demás, con el alcance de ESA clínica puesto.
+    const datos = await conAlcanceTenant(tenantId, (db) => datosPublicos(db, codigo));
+    if (!datos) {
+      return res.json({ valido: false, mensaje: "Este enlace no es válido." });
+    }
+
+    // LA MARCA DE LA CLÍNICA, para que la página se vea como suya. Si
+    // falla, la página se dibuja con el tema por omisión: una marca que
+    // no cargó no puede dejar al cliente sin la página.
+    const tema = await conAlcanceTenant(tenantId, (db) => apariencia(db, tenantId)).catch(
+      () => null
+    );
+
+    res.json({ valido: true, datos, tema });
+  } catch (err) {
+    console.error("GET /referido/:codigo", err);
+    res.status(500).json({ valido: false, mensaje: "No se pudo abrir el enlace." });
+  }
+});

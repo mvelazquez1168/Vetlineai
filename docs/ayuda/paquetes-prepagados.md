@@ -1,0 +1,203 @@
+# Paquetes prepagados
+
+## Para qué sirve
+
+Para vender varios servicios juntos, cobrados **antes** de entregarlos: cinco baños, el plan
+preventivo del cachorro, el chequeo del perro viejo. El cliente paga menos que comprándolos
+sueltos y la clínica cobra hoy y se asegura las próximas cinco visitas.
+
+Hay una idea que ordena todo lo demás y conviene entenderla antes de armar el primer paquete:
+
+> **Mientras el cliente no consuma lo que pagó, la clínica se lo debe.** Lo cobrado y no entregado
+> no es ganancia: es una **deuda**. Se llama **pasivo**, y Vetline lo muestra con ese nombre.
+
+De ahí salen las dos palabras que se repiten en todas las pantallas:
+
+- **Valor de referencia** — cuánto vale cada sesión *dentro* del paquete. Con él se reconoce el
+  ingreso cuando el cliente usa una sesión, y con él se calcula el reembolso si cancela.
+- **Pasivo** — el valor de referencia de todo lo que el cliente pagó y todavía no usó.
+
+## Cuándo se usa
+
+- **Armar un paquete** (el catálogo): una vez, y se revisa cuando cambian los precios.
+- **Vender uno**: en la caja, o durante la atención si el médico lo recomienda.
+- **Usar una sesión**: cada vez que el cliente viene por algo que el paquete cubre.
+- **Mirar el pasivo y la rentabilidad**: al cerrar el mes, junto con el resto de las finanzas.
+
+## Quién puede usarlo
+
+| Qué | Permiso | Quién lo tiene por omisión |
+|---|---|---|
+| Armar y editar paquetes del catálogo | `paquetes.configurar` | Dirección |
+| Vender un paquete | `paquetes.vender` | Dirección, caja y recepción |
+| Usar una sesión del paquete | (ninguno extra) | Todo el personal de la clínica |
+| Saltear el intervalo mínimo entre usos | `paquetes.ajustar` | Dirección |
+| Congelar o extender la vigencia | `paquetes.congelar_extender` | Dirección |
+| Transferir a otra mascota o cliente | `paquetes.transferir` | Dirección |
+| Cancelar un paquete vendido | `paquetes.cancelar` | Dirección |
+| Corregir el saldo a mano | `paquetes.ajustar` | Dirección |
+| Ver el pasivo y la rentabilidad | `finanzas.resultados.ver` | Dirección y el contador |
+
+**Vender no es configurar**, a propósito: quien atiende el mostrador tiene que poder vender un
+paquete, y no tiene por qué poder cambiarle el precio.
+
+## Paso a paso · armar un paquete
+
+1. **Fidelización › Paquetes › Catálogo › Nuevo paquete**.
+2. **Código, nombre, categoría y precio.** El nombre es lo que el cliente va a leer.
+3. **Qué incluye.** Una línea por cosa: qué es, cuántas sesiones, y dos campos opcionales que
+   importan:
+   - **intervalo mínimo** — por ejemplo 30 días en una desparasitación. No es una regla
+     administrativa: es la indicación del producto. Se puede saltear con permiso y queda
+     registrado con el motivo;
+   - **valor de referencia** — si lo deja vacío, Vetline reparte el descuento del paquete en
+     proporción al precio de lista de cada servicio. Para la mayoría de los casos eso es lo
+     correcto.
+4. **Mire el cuadro de la economía**, que aparece solo mientras arma el paquete:
+
+   | | |
+   |---|---|
+   | Precio de lista | lo mismo, comprado suelto |
+   | Ahorro del cliente | la diferencia, en plata y en porcentaje |
+   | Costo de entregarlo | lo que le va a costar a la clínica |
+   | Margen | lo que le queda, contra el mínimo de la clínica |
+
+   Si algún componente no tiene costo cargado, el cuadro lo dice: **ese margen está calculado con
+   un costo incompleto y es mejor de lo que va a ser.** Y si el margen queda por debajo del mínimo
+   de la clínica, hay que autorizarlo con su usuario; queda registrado quién lo autorizó.
+5. **Las reglas:** para qué mascotas, vigencia, qué pasa al vencer, política de cancelación y
+   cuándo se factura.
+6. **Guardar.**
+
+**Editar un paquete que ya se vendió crea una versión nueva.** Quien compró «5 baños» sigue
+teniendo 5 aunque mañana el paquete pase a 4. La pantalla lo avisa antes de guardar.
+
+## Paso a paso · venderlo
+
+1. En **Caja**, con el cliente asociado a la cuenta, busque el bloque **Paquetes del cliente**.
+2. Elija el paquete y para cuál mascota. Si la mascota no cumple las restricciones —es gato y el
+   paquete es de perros, o tiene 2 años y el paquete es senior— la pantalla dice **todos** los
+   motivos antes de que usted apriete nada.
+3. **Agregar a la cuenta.** El paquete entra como una línea más y se cobra con el flujo normal de
+   la caja: medios de pago, vuelto, comprobante.
+4. El cliente recibe un mensaje con el detalle: qué incluye, cuánto le queda y hasta cuándo.
+
+## Paso a paso · usar una sesión
+
+1. Arme la cuenta como siempre: agregue el baño, la vacuna, lo que sea.
+2. En el bloque **Paquetes del cliente** aparece: «Esta cuenta tiene 1 línea que el paquete
+   cubre».
+3. **Usar del paquete.** La línea queda en **₡0** y la sesión se descuenta del saldo.
+4. Si el paquete se terminó con ese uso, la pantalla lo dice para que pueda ofrecer la renovación
+   en el mismo momento.
+
+**Si hay más de un paquete que cubre lo mismo, se usa el que vence antes.** Al revés, el cliente
+perdería sesiones de uno mientras gasta las del otro.
+
+**Se puede no usarlo.** Si el cliente prefiere pagar esta vez aparte y guardarse la sesión, no
+apriete el botón. Nada se descuenta solo.
+
+## Paso a paso · congelar, extender, transferir, cancelar
+
+Todo desde **Fidelización › Paquetes › Vendidos**, botón **Ver y operar**.
+
+- **Congelar** — la mascota se enfermó o la familia viaja. La vigencia se extiende exactamente los
+  días que estuvo congelado.
+- **Extender** — se le suman días a la vigencia.
+- **Transferir** — a otra mascota del cliente, o a otro cliente, si la plantilla lo permite.
+- **Cancelar** — el paquete queda cancelado y la pantalla **muestra el reembolso antes** de
+  apretar. Puede quedar como crédito a favor del cliente (lo aplica la caja como medio de pago) o
+  devolverse por caja o por una nota de crédito.
+- **Corregir el saldo** — para arreglar un error, no para regalar sesiones.
+
+**Las cinco piden un motivo escrito.** Un paquete extendido tres veces sin motivo es un paquete
+que alguien regaló, y a fin de mes nadie se acuerda de por qué.
+
+## Un ejemplo con números
+
+**Grooming 5 baños.** El baño suelto cuesta ₡10 000, así que cinco a precio de lista son
+**₡50 000**. El paquete se vende a **₡40 000**.
+
+| | |
+|---|---|
+| Precio de lista | ₡50 000 |
+| Precio del paquete | ₡40 000 |
+| Ahorro del cliente | ₡10 000 (20 %) |
+| **Valor de referencia por baño** | **₡8 000** (₡40 000 ÷ 5) |
+| Pasivo al venderlo | ₡40 000 — la clínica debe los cinco baños |
+
+**Después de tres baños:**
+
+| | |
+|---|---|
+| Ingreso reconocido | 3 × ₡8 000 = **₡24 000** |
+| Pasivo que queda | 2 × ₡8 000 = **₡16 000** |
+| Lo cobrado | ₡40 000 — y ₡24 000 + ₡16 000 = ₡40 000, siempre |
+
+**Si vence con dos baños sin usar**, pasa lo que diga la política del paquete:
+
+- **se pierde** → los ₡16 000 se reconocen como ingreso del mes en que venció. La clínica ya no
+  debe nada;
+- **crédito a favor** → los ₡16 000 quedan como saldo del cliente y los puede usar en cualquier
+  cosa. La clínica sigue debiéndolos, solo que ya no en baños;
+- **prórroga** → se le dan los días extra que diga la plantilla, **una sola vez**.
+
+**Si cancela después de tres baños**, con la política «lo no usado menos un 10 %»:
+
+| | |
+|---|---|
+| Valor no consumido | ₡16 000 |
+| Cargo por cancelar (10 %) | −₡1 600 |
+| **A devolver** | **₡14 400** |
+
+## Qué pasa después
+
+- El cliente recibe un aviso cuando le queda **una sola sesión**, cuando el paquete está **por
+  vencer** con sesiones sin usar, cuando le **toca** una sesión del calendario (la vacuna del mes)
+  y cuando se **agota**, con la oferta de renovarlo. Son mensajes de servicio, con su interruptor,
+  y no se le mandan a una mascota fallecida ni a un cliente en duelo.
+- En **Fidelización › Paquetes › Pasivo y rentabilidad** está lo que la clínica debe, lo que ya
+  reconoció como ingreso y el margen de cada paquete.
+- En la **ficha del cliente** y en la **cabecera de su mascota** aparece la insignia: «Grooming:
+  quedan 3 de 5 · vence 15 may».
+
+## Preguntas frecuentes
+
+**¿Por qué la línea del paquete queda en ₡0 y no desaparece?**
+Porque el servicio se entregó y tiene que quedar registrado: en el expediente de la mascota, en el
+inventario (la vacuna salió del inventario con su lote) y en el comprobante del cliente. El cero
+dice «esto ya estaba pagado».
+
+**¿Entonces la clínica no gana nada en esa visita?**
+Gana ₡8 000, que es el valor de referencia del baño. El dinero entró el día de la venta; el
+**ingreso** se reconoce el día en que se entrega. Es la misma plata contada una sola vez.
+
+**¿Conviene que el cliente no use las sesiones?**
+Para la caja de este mes, sí. Para la clínica, no: un paquete con el 50 % de consumo significa que
+el cliente pagó y no volvió, y eso no se repite el año que viene. Por eso la **tasa de consumo**
+va al lado del margen en la pantalla de rentabilidad.
+
+**¿Cuándo se factura un paquete?**
+Lo elige la clínica en cada plantilla: al vender (cobra el IVA de una vez) o a medida que se
+consume (lo cobra sesión por sesión). **Confirme esta opción con su contador**: es una decisión
+fiscal, no de software.
+
+**Un cliente quiere pasarle el paquete a la mascota de su hermana.**
+Se puede si la plantilla permite transferir. Hace falta el permiso y un motivo.
+
+**Me equivoqué y usé una sesión que no correspondía.**
+Con el permiso de ajustar se corrige el saldo, con motivo. El movimiento queda asentado: no se
+borra, se corrige.
+
+## Glosario
+
+- **Valor de referencia** — cuánto vale una sesión dentro del paquete. Se congela al vender: si
+  mañana sube el precio del baño, el paquete que ya se vendió sigue con el suyo.
+- **Pasivo (paquetes por consumir)** — lo que la clínica cobró y todavía no entregó. Es una deuda,
+  no una ganancia.
+- **Ingreso reconocido** — la parte del paquete que ya se entregó y por lo tanto ya es ingreso.
+- **Crédito a favor** — saldo del cliente a su favor, que la caja aplica como medio de pago.
+  Puede venir de un paquete cancelado, de un paquete vencido o del programa de referidos.
+- **Tasa de consumo** — qué parte de lo vendido se usó de verdad.
+- **Intervalo mínimo** — los días que tienen que pasar entre dos usos de la misma cosa. Sale de la
+  indicación del producto.

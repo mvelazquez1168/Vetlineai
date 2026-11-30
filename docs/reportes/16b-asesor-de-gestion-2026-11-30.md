@@ -184,6 +184,11 @@ las mañanas tiene ocho bloques aunque no pase nada es un resumen que nadie lee 
 
 ## 7. Las 29 preguntas (de las 30 del 00b)
 
+> **Actualización del 2026-11-30, con el 15b entregado:** la pregunta 30 —«¿Cuánto debo en
+> paquetes vendidos y qué paquete no se está usando?»— entró con la migración **194** y sus dos
+> herramientas (`pasivo_de_paquetes` y `rentabilidad_de_paquetes`). El catálogo ya tiene las 30 y
+> el verificador del 16b lo comprueba.
+
 Sembradas en `agente_preguntas` con su categoría, sus diagnósticos, sus parámetros por omisión y su
 permiso. **Falta la 30** —«¿Qué paquete conviene crear según lo que más compran mis clientes?»—
 porque necesita los paquetes prepagados del 15b: sembrarla hoy sería ponerle a la dirección un botón

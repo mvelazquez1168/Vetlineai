@@ -73,6 +73,14 @@ const PUBLICAS: Array<{ prefijo: string; porque: string }> = [
       "nombre de la clínica y el de la mascota, nada más",
   },
   {
+    prefijo: "/api/referido",
+    porque:
+      "la página del enlace de referido del 15b: la abre alguien que TODAVÍA NO es cliente, así " +
+      "que no puede tener cuenta. El tenant se resuelve desde el código y expone menos que las " +
+      "páginas por token —el código es adivinable—: el nombre de pila de quien refiere, el " +
+      "beneficio y los datos de la clínica. No escribe nada",
+  },
+  {
     prefijo: "/api/webhooks",
     porque: "los llama la pasarela de pagos, que no tiene sesión; se validan por firma",
   },

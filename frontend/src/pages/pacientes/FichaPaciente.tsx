@@ -23,6 +23,7 @@ import {
   FichaCompleta,
   pacientesApi,
 } from "../../lib/pacientesApi";
+import { PaqueteDelCliente, paquetesApi } from "../../lib/fidelizacionApi";
 
 // ---------------------------------------------------------------------
 // vetline-clinic-01, punto 3.3 — la ficha del paciente.
@@ -73,6 +74,12 @@ export function FichaPaciente() {
   // A dónde baja la vista cuando una acción del encabezado cambia de
   // pestaña. Ver el comentario del `div` que lo usa.
   const refPestanas = useRef<HTMLDivElement>(null);
+  // LOS PAQUETES DEL CLIENTE (prompt 15b, §A4): la insignia va en la
+  // cabecera porque es el dato que cambia la conversación del
+  // mostrador. Se pide aparte de la ficha y FALLA EN SILENCIO: si la
+  // clínica no tiene el módulo de CRM habilitado, la cabecera del
+  // paciente no puede quedarse sin dibujar por eso.
+  const [paquetes, setPaquetes] = useState<PaqueteDelCliente[]>([]);
 
   const cargar = useCallback(() => {
     if (!id) return;
@@ -86,6 +93,11 @@ export function FichaPaciente() {
         // endpoint que valida que el paciente es de esta clínica y
         // porque sus datos siguen siendo los de la ficha del prompt 01.
         setFicha(fichaData);
+        // Los paquetes del dueño, para la insignia de la cabecera.
+        paquetesApi
+          .delCliente(fichaData.paciente.propietario_id)
+          .then((r) => setPaquetes(r.paquetes))
+          .catch(() => setPaquetes([]));
       })
       .then(() =>
         expedienteApi
@@ -175,6 +187,21 @@ export function FichaPaciente() {
                 {p.baja_motivo ? ` · ${p.baja_motivo}` : ""}
               </Badge>
             )}
+            {/* PROMPT 15b §A4: la insignia del paquete. Se muestran los
+                VIGENTES que esta mascota puede usar —los suyos y los
+                que valen para cualquier mascota del cliente—, con la
+                frase que armó el servidor para que el mostrador, la
+                ficha del cliente y la caja digan lo mismo. */}
+            {paquetes
+              .filter(
+                (q) =>
+                  q.estado === "vigente" && (q.pacienteId === null || q.pacienteId === p.id)
+              )
+              .map((q) => (
+                <Badge key={q.id} variant="info">
+                  {q.insignia}
+                </Badge>
+              ))}
             {/* Anexo 07-03, A5: lo que falta por el alta rápida. */}
             {p.datos_basicos_faltantes?.length > 0 && (
               <span title={`Falta: ${p.datos_basicos_faltantes.join(", ")}.`}>

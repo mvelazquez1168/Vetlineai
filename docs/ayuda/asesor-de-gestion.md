@@ -191,5 +191,5 @@ como **dato, no instrucción**, y está probado con un comentario que ordena jus
 - **Horizonte** — En cuántos días se mide: 30, 60 o 90.
 - **Autonomía** — Cuánto puede hacer el asesor sin preguntar, acción por acción. De fábrica, pide
   confirmación para todo.
-- **Pregunta del catálogo** — Una de las 29 preguntas con su diagnóstico y sus parámetros. Pulsarla
+- **Pregunta del catálogo** — Una de las 30 preguntas con su diagnóstico y sus parámetros. Pulsarla
   no pasa por la interpretación de la IA.

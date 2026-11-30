@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PaquetesEnCaja } from "../../components/fidelizacion/PaquetesEnCaja";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Badge,
@@ -471,6 +472,19 @@ export function Cobro() {
             </table>
           </div>
         </Card>
+
+        {/* LOS PAQUETES DEL CLIENTE (prompt 15b, §A2-A4). Va DEBAJO de la
+            cuenta y arriba del total, que es el orden en que el cajero
+            trabaja: primero ve qué hay en la cuenta, después qué de eso
+            ya está pagado con un paquete, y recién entonces cobra. */}
+        <PaquetesEnCaja
+          propietarioId={cliente?.id ?? null}
+          cuentaId={cuentaId}
+          cargos={cargos}
+          onCambio={() => {
+            if (cuentaId) void recargarCuenta(cuentaId);
+          }}
+        />
 
         {/* -------------------------------------------- Total */}
         <Card>

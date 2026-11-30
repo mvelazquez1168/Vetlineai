@@ -119,6 +119,12 @@ export interface ResultadoHerramienta {
   pantalla: string | null;
 }
 
+import {
+  ingresoReconocido as ingresoDePaquetes,
+  pasivo as pasivoDePaquetes,
+  rentabilidadPorPlantilla as rentabilidadDePaquetes,
+} from "../finanzas/paquetesPrepagados";
+
 export interface Herramienta {
   codigo: string;
   titulo: string;
@@ -992,6 +998,68 @@ const OTRAS: Herramienta[] = [
           ...(r.capacidad ? [r.capacidad] : []),
         ],
         "/finanzas/gestion?tab=simulador"
+      );
+    },
+  },
+  // --- Del 15b: los paquetes prepagados ------------------------------
+  //
+  // POR QUÉ ENTRAN AL ASESOR: el pasivo de los paquetes es la cifra que
+  // una clínica con paquetes mira mal con más frecuencia —lo cobrado se
+  // lee como ganancia— y la tasa de consumo es la que decide si el
+  // paquete sirvió. Las dos salen de `finanzas/paquetesPrepagados.ts`,
+  // el mismo módulo que la pantalla: el asesor no recalcula nada.
+  {
+    codigo: "pasivo_de_paquetes",
+    titulo: "Cuánto debe la clínica en paquetes",
+    paraQue:
+      "Cuánto cobró la clínica por paquetes que todavía no entregó: lo que les debe a los clientes",
+    modulo: "15b",
+    permiso: "finanzas.resultados.ver",
+    ejecutar: async (db, ctx, p) => {
+      const per = periodoDe(p);
+      const pas = await pasivoDePaquetes(db, ctx.tenantId);
+      const ing = await ingresoDePaquetes(db, ctx.tenantId, per);
+      return envolver(
+        "pasivo_de_paquetes",
+        "Paquetes por consumir",
+        `Al ${pas.aFecha} la clínica cobró ${Math.round(pas.cobrado)} en ${pas.paquetes} paquetes ` +
+          `vivos, ya reconoció ${Math.round(pas.reconocido)} como ingreso y DEBE ` +
+          `${Math.round(pas.pasivo)} en servicios pagados y no entregados. ${ing.lectura}`,
+        { pasivo: pas, ingreso: ing },
+        pas.salvedades,
+        "/fidelizacion?tab=paquetes"
+      );
+    },
+  },
+  {
+    codigo: "rentabilidad_de_paquetes",
+    titulo: "Qué paquete conviene y cuál no se usa",
+    paraQue:
+      "El margen de cada paquete y su tasa de consumo: cuál deja plata y cuál el cliente no usa",
+    modulo: "15b",
+    permiso: "finanzas.rentabilidad.ver",
+    ejecutar: async (db, ctx, p) => {
+      const per = periodoDe(p);
+      const r = await rentabilidadDePaquetes(db, ctx.tenantId, per);
+      const peor = [...r].sort((a, b) => (a.tasaConsumoPct ?? 100) - (b.tasaConsumoPct ?? 100))[0];
+      return envolver(
+        "rentabilidad_de_paquetes",
+        "Rentabilidad por paquete",
+        r.length === 0
+          ? "Todavía no hay paquetes vendidos en el período."
+          : `Se vendieron ${r.reduce((a, x) => a + x.vendidos, 0)} paquetes. ` +
+            (peor && peor.tasaConsumoPct !== null
+              ? `El de menos consumo es «${peor.plantilla}», con ${Math.round(
+                  peor.tasaConsumoPct
+                )} % usado: deja margen hoy y significa que ese cliente pagó y no volvió.`
+              : ""),
+        r,
+        [
+          "El margen de hoy baja cuando se usen las sesiones que faltan: por eso va el costo " +
+            "comprometido al lado.",
+          ...(r[0]?.salvedad ? [r[0].salvedad] : []),
+        ],
+        "/fidelizacion?tab=paquetes"
       );
     },
   },

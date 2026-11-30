@@ -29,12 +29,14 @@ import {
   Tema,
   fidelizacionApi,
 } from "../../lib/fidelizacionApi";
+import { PaquetesPestana } from "./PaquetesPestana";
+import { ReferidosPestana } from "./ReferidosPestana";
 
 // ---------------------------------------------------------------------
 // FIDELIZACIÓN — prompt 15a.
 //
-// Cuatro pestañas: Programas (la configuración), Tablero, Voz del
-// cliente y Encuesta.
+// Seis pestañas: Programas (la configuración), Tablero, Voz del
+// cliente, Encuesta, y —del 15b— Paquetes prepagados y Referidos.
 //
 // ---------------------------------------------------------------------
 // LO QUE ESTA PANTALLA NO PUEDE DEJAR DE DECIR
@@ -83,6 +85,13 @@ export function Fidelizacion() {
             { clave: "tablero", etiqueta: "Tablero" },
             { clave: "voz", etiqueta: "Voz del cliente" },
             { clave: "encuesta", etiqueta: "Encuesta" },
+            // EL 15b. Van acá y no en una pantalla aparte porque son
+            // programas de fidelización: el paquete hace que el cliente
+            // vuelva porque ya pagó, y el referido hace que traiga a
+            // otro. Dos entradas de menú para lo mismo serían dos
+            // lugares donde buscar al mismo cliente.
+            { clave: "paquetes", etiqueta: "Paquetes" },
+            { clave: "referidos", etiqueta: "Referidos" },
           ]}
           porDefecto="programas"
         >
@@ -92,6 +101,8 @@ export function Fidelizacion() {
               {activa === "tablero" && <TableroVista />}
               {activa === "voz" && <Voz />}
               {activa === "encuesta" && <Encuesta />}
+              {activa === "paquetes" && <PaquetesPestana />}
+              {activa === "referidos" && <ReferidosPestana />}
             </>
           )}
         </Tabs>

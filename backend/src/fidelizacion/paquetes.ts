@@ -514,10 +514,6 @@ export async function activarPlantilla(
 // LA VENTA (§A2)
 // =====================================================================
 
-export interface RestriccionIncumplida {
-  motivo: string;
-}
-
 /**
  * ¿Esta mascota cumple las restricciones de la plantilla?
  *

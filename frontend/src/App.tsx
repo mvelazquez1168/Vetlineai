@@ -29,6 +29,7 @@ import { Crm } from "./pages/crm/Crm";
 import { Fidelizacion } from "./pages/fidelizacion/Fidelizacion";
 import { FirmarADistancia } from "./pages/FirmarADistancia";
 import { RespuestaPublica } from "./pages/publico/RespuestaPublica";
+import { ReferidoPublico } from "./pages/publico/ReferidoPublico";
 import { VerificarCertificado } from "./pages/VerificarCertificado";
 import { ListaDeMetrica } from "./pages/reportes/ListaDeMetrica";
 import { ConsumoDeProductoPagina } from "./pages/inventario/ConsumoDeProductoPagina";
@@ -764,6 +765,12 @@ export const rutasDeLaApp = (
       {/* Prompt 15a, §8: las cuatro páginas públicas por token. Fuera
           del área autenticada y sin menú, como la firma a distancia:
           las abre el cliente de la clínica con el enlace que le llegó. */}
+      {/* EL 15b §B2. Va ANTES del enlace por token del 15a a proposito,
+          aunque el orden no decida: React Router puntua mas alto un
+          segmento estatico («referido») que uno dinamico, asi que
+          /r/referido/LAURA-4821 entra aca y no a RespuestaPublica. El
+          orden queda igual para que se lea. */}
+      <Route path="/r/referido/:codigo" element={<ReferidoPublico />} />
       <Route path="/r/:tipo/:token" element={<RespuestaPublica />} />
 
       {/* VERIFICAR EL QR DEL CERTIFICADO DE VACUNAS — SIN SESIÓN, por el

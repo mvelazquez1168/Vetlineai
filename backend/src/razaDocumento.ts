@@ -119,8 +119,31 @@ function extraerEncabezado(lineas: string[]): string {
 }
 
 export interface ResultadoBloqueRaza {
+  /**
+   * El encabezado del documento MÁS la sección de la raza. Es lo que
+   * necesita el AGENTE: el encabezado le dice cómo está organizado el
+   * documento y qué significan sus secciones.
+   */
   texto: string;
   coincidio: boolean;
+  /**
+   * SOLO LA SECCIÓN DE LA RAZA, sin el encabezado del documento.
+   *
+   * LO QUE ESTO CIERRA (revisión del 2026-11-30, §1): el recuadro de
+   * «Predisposiciones raciales» de la atención mostraba `texto`, así que
+   * arrastraba la introducción y los encabezados del documento entero
+   * antes de llegar a lo de la raza. Para el médico eso es ruido —ya
+   * sabe qué documento es— y empujaba la información útil fuera de la
+   * vista.
+   *
+   * Son dos lectores con dos necesidades distintas, así que la función
+   * devuelve las dos cosas en vez de que cada pantalla recorte el texto
+   * a su manera: dos recortes distintos del mismo documento es lo que un
+   * día muestra cosas diferentes.
+   */
+  bloque: string;
+  /** El encabezado solo, para quien lo necesite aparte. */
+  encabezado: string;
 }
 
 // Exportada aparte para poder medirla contra todo el catálogo de razas
@@ -133,6 +156,48 @@ export interface ResultadoBloqueRaza {
 // Cattle Dog"). `nota`, si está, se inserta como aviso explícito ANTES de
 // la sección — ver el pedido del usuario: no alcanza con que la nota
 // exista en la tabla, tiene que llegar al contexto del agente.
+/**
+ * DENTRO DE LA SECCIÓN DE LA RAZA, SOLO LAS PREDISPOSICIONES.
+ *
+ * Lo pide la revisión del 2026-11-30, §1: «el recuadro debe mostrar solo
+ * el párrafo de predisposiciones de la raza». La sección de una raza en
+ * el documento trae además «Datos generales» —tamaño, esperanza de
+ * vida—, que es contexto útil para el agente y ruido para el médico, que
+ * ya tiene la ficha del paciente delante.
+ *
+ * Devuelve `null` cuando la sección NO tiene predisposiciones, y la
+ * pantalla dice «Sin predisposiciones registradas para esta raza». No se
+ * muestra el resto en su lugar: el recuadro se llama
+ * «Predisposiciones», y llenarlo con otra cosa es contestar otra
+ * pregunta.
+ *
+ * SE CORTA EN EL SIGUIENTE RÓTULO del mismo nivel —otro `**Algo:**` o
+ * cualquier encabezado `#`—, no al final del bloque: si el documento
+ * agrega «Cuidados» después, no se arrastra.
+ */
+export function soloPredisposiciones(bloqueDeLaRaza: string): string | null {
+  const lineas = bloqueDeLaRaza.split(/\r?\n/);
+  const inicio = lineas.findIndex((l) => /^\s*(#{1,6}\s*)?\*{0,2}predispos/i.test(l.trim()));
+  if (inicio === -1) return null;
+
+  let fin = lineas.length;
+  for (let i = inicio + 1; i < lineas.length; i++) {
+    const l = lineas[i].trim();
+    if (/^#{1,6}\s/.test(l)) {
+      fin = i;
+      break;
+    }
+    // Un rótulo en negrita al principio de la línea y con dos puntos:
+    // «**Cuidados:**». Las viñetas de la propia lista no empiezan así.
+    if (/^\*\*[^*]+:\*\*/.test(l) && !/predispos/i.test(l)) {
+      fin = i;
+      break;
+    }
+  }
+  const texto = lineas.slice(inicio, fin).join("\n").trim();
+  return texto.length > 0 ? texto : null;
+}
+
 export function seleccionarSeccionRaza(
   contenidoDocumento: string,
   especie: string,
@@ -147,11 +212,11 @@ export function seleccionarSeccionRaza(
   if (!tituloEspecie) {
     // Especie fuera de perro/gato (no debería pasar dado el catálogo
     // actual) — no hay dónde buscar, mismo camino que sin coincidencia.
-    return { texto: encabezado, coincidio: false };
+    return { texto: encabezado, coincidio: false, bloque: "", encabezado };
   }
   const limites = limitesSeccionEspecie(lineas, tituloEspecie);
   if (!limites) {
-    return { texto: encabezado, coincidio: false };
+    return { texto: encabezado, coincidio: false, bloque: "", encabezado };
   }
   const secciones = raizDeSeccionesRaza(lineas, limites.inicio, limites.fin);
 
@@ -171,12 +236,17 @@ export function seleccionarSeccionRaza(
   }
 
   if (!seccion) {
-    return { texto: encabezado, coincidio: false };
+    return { texto: encabezado, coincidio: false, bloque: "", encabezado };
   }
 
   const bloqueRaza = lineas.slice(seccion.inicio, seccion.fin).join("\n").trim();
   const aviso = nota ? `[Nota: ${nota}]\n\n` : "";
-  return { texto: `${encabezado}\n\n${aviso}${bloqueRaza}`, coincidio: true };
+  return {
+    texto: `${encabezado}\n\n${aviso}${bloqueRaza}`,
+    coincidio: true,
+    bloque: `${aviso}${bloqueRaza}`,
+    encabezado,
+  };
 }
 
 // Sin FK a tenants A PROPÓSITO (mismo criterio que correos_enviados,

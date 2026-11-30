@@ -1,4 +1,5 @@
 import { plural } from "../../lib/plural";
+import { TextoMarkdown } from "../ui/TextoMarkdown";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
 import { useEffect, useMemo, useState } from "react";
@@ -369,6 +370,9 @@ function Resumen({
 }) {
   const toast = useToast();
   const [ficha, setFicha] = useState<FichaRacial | null>(null);
+  // El recuadro de la raza arranca recortado: ver el comentario de su
+  // tarjeta.
+  const [razaExpandida, setRazaExpandida] = useState(false);
   const [puntos, setPuntos] = useState<
     Array<{ fecha: string; peso: string | null; temperatura: string | null }>
   >([]);
@@ -602,9 +606,30 @@ function Resumen({
                 La sección del documento agrupa varias razas: {ficha.motivo}
               </p>
             )}
-            <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap rounded-lg bg-background p-3 text-xs text-text-primary">
-              {ficha.texto}
-            </pre>
+            {/* EL TEXTO DE LA RAZA, CON FORMATO (revisión del
+                2026-11-30, §1). Antes era un `<pre>` de 12 píxeles:
+                monoespaciado, con las marcas de Markdown crudas y con el
+                encabezado del documento entero por delante —el backend
+                ahora devuelve solo la sección de la raza—.
+
+                SE RECORTA Y SE EXPANDE: la sección de algunas razas son
+                dos pantallas de texto, y lo que el médico necesita de un
+                vistazo son las primeras líneas. */}
+            <div
+              className={[
+                "mt-2 rounded-lg bg-background p-3",
+                razaExpandida ? "" : "max-h-48 overflow-hidden",
+              ].join(" ")}
+            >
+              <TextoMarkdown>{ficha.texto}</TextoMarkdown>
+            </div>
+            <button
+              type="button"
+              onClick={() => setRazaExpandida((v) => !v)}
+              className="mt-1 text-xs font-semibold text-primary hover:underline"
+            >
+              {razaExpandida ? "Ver menos" : "Ver más"}
+            </button>
             <p className="mt-2 text-xs text-text-muted">
               Es una recomendación al médico para orientar los chequeos preventivos, nunca una
               indicación automática.

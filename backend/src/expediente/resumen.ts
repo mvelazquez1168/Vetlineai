@@ -1,5 +1,9 @@
 import { PoolClient } from "pg";
-import { NOMBRE_DOCUMENTO_PREDISPOSICIONES, seleccionarSeccionRaza } from "../razaDocumento";
+import {
+  NOMBRE_DOCUMENTO_PREDISPOSICIONES,
+  seleccionarSeccionRaza,
+  soloPredisposiciones,
+} from "../razaDocumento";
 import { alergiasDePaciente, problemasDePaciente } from "./clinico";
 import { normalizarEspecie } from "./laboratorio";
 import { hallazgosPendientes } from "./grooming";
@@ -662,14 +666,23 @@ export async function fichaRacial(db: PoolClient, pacienteId: string): Promise<F
     alias?.rows[0]?.nota ?? null
   );
 
+  // SOLO LAS PREDISPOSICIONES (revisión del 2026-11-30, §1): ni el
+  // encabezado del documento —que es para el agente— ni los datos
+  // generales de la raza, que el médico ya tiene en la ficha.
+  const predisposiciones = resultado.coincidio
+    ? soloPredisposiciones(resultado.bloque)
+    : null;
+
   return {
     raza,
     especie,
-    texto: resultado.coincidio ? resultado.texto : null,
-    coincidio: resultado.coincidio,
+    texto: predisposiciones,
+    coincidio: resultado.coincidio && predisposiciones !== null,
     seccionAgrupada: !!alias?.rows[0]?.nota,
-    motivo: resultado.coincidio
-      ? alias?.rows[0]?.nota ?? null
-      : `El documento de predisposiciones no tiene una sección para ${raza}. No se muestra nada en vez de mostrar la de una raza parecida.`,
+    motivo: !resultado.coincidio
+      ? `El documento de predisposiciones no tiene una sección para ${raza}. No se muestra nada en vez de mostrar la de una raza parecida.`
+      : predisposiciones === null
+        ? `La sección de ${raza} del documento no tiene predisposiciones registradas.`
+        : (alias?.rows[0]?.nota ?? null),
   };
 }

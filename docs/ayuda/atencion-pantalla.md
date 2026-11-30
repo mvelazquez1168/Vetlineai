@@ -90,3 +90,19 @@ vista.
 **El botón que busco no está en la columna.**
 En pantalla angosta están todos detrás de **Acciones**. En pantalla grande son ocho, en dos
 columnas. Si falta alguno, es porque la atención ya está cerrada o porque quien entró no es médico.
+
+## El recuadro de predisposiciones raciales
+
+En la pestaña **Resumen** del expediente, debajo de los datos del paciente, está
+**Predisposiciones raciales**: lo que el documento clínico de Vetline Ai dice sobre la raza de ese
+paciente.
+
+- Muestra **solo las predisposiciones** de esa raza, no la introducción del documento ni los datos
+  generales de la raza —el tamaño o la esperanza de vida los tiene usted en la ficha—.
+- Si es largo, se muestra recortado: **Ver más** lo abre completo.
+- Si la raza del paciente **no está** en el documento, lo dice y no muestra la de una raza
+  parecida. Si la sección de la raza **no tiene** predisposiciones, también lo dice.
+- En un paciente **mestizo o sin raza registrada** no se muestra nada: inventarle las
+  predisposiciones de una raza elegida al azar sería un dato clínico falso.
+
+Es una recomendación para orientar los chequeos preventivos, **nunca una indicación automática**.

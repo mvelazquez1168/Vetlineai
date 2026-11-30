@@ -10,6 +10,7 @@ import { iniciarJobTarjetaPorVencer } from "./jobs/tarjetaPorVencer.job";
 import { iniciarJobAuditoriaRls } from "./jobs/auditoriaRls.job";
 import { iniciarJobSaldoProveedorIa } from "./jobs/saldoProveedorIa.job";
 import { iniciarJobAnalisis } from "./jobs/analisis.job";
+import { iniciarJobEstacionalidad } from "./jobs/estacionalidad.job";
 import { iniciarJobPresupuestos } from "./jobs/presupuestos.job";
 import { iniciarJobColaFacturacion } from "./jobs/facturacionCola.job";
 import { iniciarJobAudioDictado } from "./jobs/dictadoAudio.job";
@@ -35,6 +36,7 @@ import { inventarioRouter } from "./routes/inventario.routes";
 import { ventasRouter } from "./routes/ventas.routes";
 import { finanzasRouter } from "./routes/finanzas.routes";
 import { metricasRouter } from "./routes/metricas.routes";
+import { estacionalidadRouter } from "./routes/estacionalidad.routes";
 import { firmaPublicaRouter } from "./routes/firmaPublica.routes";
 import { certificadoPublicoRouter } from "./routes/certificadoPublico.routes";
 import { administracionRouter } from "./routes/administracion.routes";
@@ -201,6 +203,7 @@ app.use("/api/ventas", ventasRouter);
 // `finanzas.ver`.
 app.use("/api/finanzas", finanzasRouter);
 app.use("/api/metricas", metricasRouter);
+app.use("/api/estacionalidad", estacionalidadRouter);
 // LA FIRMA A DISTANCIA, SIN AUTENTICAR. Va deliberadamente fuera de
 // `authenticate`: el token del enlace ES la autorización. Ver el
 // encabezado de su router.
@@ -246,6 +249,7 @@ const server = process.env.SOLO_RUTAS === "1" ? null : app.listen(config.port, (
   iniciarJobSaldoProveedorIa();
 // Prompt 13: la base del análisis se recalcula de noche.
 iniciarJobAnalisis();
+iniciarJobEstacionalidad();
   iniciarJobPresupuestos();
   iniciarJobColaFacturacion();
   iniciarJobAudioDictado();

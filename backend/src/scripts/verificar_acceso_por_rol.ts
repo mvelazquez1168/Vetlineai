@@ -61,6 +61,19 @@ const ENDPOINTS: Array<{ ruta: string; permiso: string; que: string }> = [
     permiso: "procedimientos.ver",
     que: "los procedimientos",
   },
+  // EL 13b: tres permisos nuevos, y el primero es el tercer caso de
+  // «no solo el administrador» — el CONTADOR también ve el análisis de
+  // ventas, porque es quien arma el presupuesto del año.
+  {
+    ruta: "/estacionalidad/estado",
+    permiso: "ventas.analisis_ver",
+    que: "ventas, estacionalidad y proyección",
+  },
+  {
+    ruta: "/estacionalidad/eventos?anio=2026",
+    permiso: "ventas.analisis_ver",
+    que: "el calendario de eventos",
+  },
 ];
 
 let ok = true;

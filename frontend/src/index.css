@@ -53,6 +53,19 @@
   --color-surface: 255 255 255;
   --color-text-primary: 18 30 54;
   --color-text-muted: 90 107 130;
+  /* EL TENUE SOBRE UN FONDO TEÑIDO (revisión de la tarde del
+     2026-11-30, §1).
+
+     Las tarjetas de indicador pasaron de un lavado del 5 % al 14 %, y a
+     ese alfa el tenue de arriba se queda en 3.92:1 contra el peor
+     lavado —debajo del 4.5 que pide AA para texto—. Este es el mismo
+     azul grisáceo un paso más oscuro: 4.77:1 sobre ese lavado y 6.19:1
+     sobre los fondos planos. Medido, no elegido.
+
+     NO reemplaza a `text-muted`: sobre un fondo plano el tenue normal
+     cumple de sobra, y usar el oscuro en todas partes borraría la
+     jerarquía que el tenue existe para marcar. */
+  --color-text-tenue-fuerte: 78 94 115;
 
   /* --- Estados. NO configurables. ---------------------------------- */
   --color-success: 22 128 97;
@@ -97,6 +110,7 @@
   --color-surface: 255 255 255;
   --color-text-primary: 20 28 45;
   --color-text-muted: 95 108 126;
+  --color-text-tenue-fuerte: 82 94 111;
   --color-secondary: 40 58 95;
 }
 
@@ -106,6 +120,7 @@
   --color-surface: 255 255 255;
   --color-text-primary: 26 22 48;
   --color-text-muted: 104 98 128;
+  --color-text-tenue-fuerte: 90 85 112;
   --color-secondary: 79 57 168;
   --color-accent: 109 70 190;
 }

@@ -198,40 +198,69 @@ console.log(`  peor ΔE2000 contra un semántico: ${peorSem.toFixed(1)} (mínimo
 // ---------------------------------------------------------------------
 // 4. EL COLOR DE LAS TARJETAS DE INDICADORES (2026-11-28, guía §4.7).
 //
-// «Fondo tenue del color de su métrica» es una decisión visual, y una
-// decisión visual sin un número es una discusión. Acá están los números,
-// y el primero de ellos salió de medir, no de elegir.
+// «Fondo del color de su métrica» es una decisión visual, y una decisión
+// visual sin un número es una discusión. Acá están los números, y
+// salieron de medir.
 //
-// LO QUE SE MIDIÓ PRIMERO Y NO FUNCIONÓ: la idea original era el chip
-// del ícono teñido con el color de la métrica —un 14 %— y el ícono de
-// ese mismo color encima. No alcanza para ningún alfa:
+// HISTORIA, porque explica por qué los valores son estos:
 //
-//      chip al 14 %  ->  peor ícono 2.77:1
-//      chip al 10 %  ->  peor ícono 2.89:1
-//      chip al  6 %  ->  peor ícono 2.99:1
+//   · Primer intento (2026-11-28): chip del ícono teñido con el color y
+//     el ícono DEL MISMO COLOR encima. No alcanza para ningún alfa
+//     —14 % → 2.77:1, 10 % → 2.89:1, 6 % → 2.99:1—, y no es cuestión de
+//     seguir bajando: `datos-10` está a 3.39:1 de blanco, así que un
+//     ícono de ese color sobre un lavado de ese color nunca llega a 3:1.
+//     El techo era geométrico.
+//   · Segundo intento: tarjeta al 5 %, chip en `surface` con un aro.
+//     Cumplía, y Miguel reportó el 2026-11-30 que AL 5 % LAS TARJETAS NO
+//     SE DISTINGUEN. Tenía razón.
+//   · Lo que está hoy (revisión de la tarde del 2026-11-30, §1): tarjeta
+//     al 14 %, ícono BLANCO sobre el círculo SÓLIDO del color, y el
+//     texto tenue en `--color-text-tenue-fuerte`.
 //
-// Y no es cuestión de bajar más: `datos-10` está en 3.39:1 contra
-// blanco, así que un ícono de ese color sobre un lavado DE ESE MISMO
-// color nunca puede llegar a 3:1. El techo es geométrico, no de ajuste.
+// Por qué funciona lo que antes no:
 //
-// LA REGLA QUE SÍ CUMPLE, y es la que está en KpiCard.tsx:
+//   · el ícono blanco sobre el color sólido es EXACTAMENTE el 3:1 contra
+//     blanco que la sección 1 ya exige, leído al revés. Peor caso 3.39:1.
+//   · el texto tenue bajó de #5A6B82 a #4E5E73 —el mismo azul grisáceo
+//     un paso más oscuro—, que es lo que permite subir el lavado del
+//     5 % al 14 % sin perder AA:
 //
-//   · la TARJETA lleva el color de la métrica al 5 %. El valor y el
-//     título van en `text-primary` y `text-muted`, y necesitan 4.5:1
-//     porque son texto. Peor caso medido: 4.58:1.
-//   · el CHIP del ícono queda en `surface`, con un aro del color de la
-//     métrica. El ícono va del color de la métrica sobre ese chip casi
-//     blanco, así que hereda el 3:1 que la paleta ya garantiza contra
-//     los dos fondos (sección 1). Peor caso: 3.39:1.
+//        lavado  5 %  ->  tenue normal   4.65:1   (pasaba)
+//        lavado 14 %  ->  tenue normal   3.92:1   (NO pasa)
+//        lavado 14 %  ->  tenue fuerte   4.77:1   (pasa)
 //
-// Si algún día alguien sube el lavado «porque no se ve», esto falla y
-// dice cuánto.
+// Y SE MIDEN TAMBIÉN LOS COLORES DE ESTADO Y DE MÓDULO, que antes no se
+// medían: la tarjeta se tiñe con ellos igual que con la métrica, así que
+// una tarjeta de estado podía quedar fuera de AA sin que nada lo dijera.
+//
+// Si alguien sube el lavado «porque no se ve», esto falla y dice cuánto.
 // ---------------------------------------------------------------------
-const ALFA_LAVADO_TARJETA = 0.05;
+const ALFA_LAVADO_TARJETA = 0.14;
 const TEXTO_PRIMARIO = "#121E36";
-const TEXTO_TENUE = "#5A6B82";
+// El tenue FUERTE: `--color-text-tenue-fuerte` de index.css. El tenue
+// normal (#5A6B82) ya no se usa dentro de una tarjeta teñida.
+const TEXTO_TENUE_FUERTE = "#4E5E73";
 const MIN_CONTRASTE_TEXTO = 4.5;
 const MIN_CONTRASTE_ICONO = 3.0;
+
+/**
+ * Los colores NO configurables con los que la tarjeta también se tiñe.
+ * Salen de `index.css`; si alguien agrega un módulo allá y no acá, la
+ * sección 5 lo dice.
+ */
+const COLORES_FIJOS = {
+  success: "#168061",
+  warning: "#B47814",
+  error: "#BE3C37",
+  info: "#2A6EBE",
+  "modulo-caja": "#168061",
+  "modulo-inventario": "#0F766E",
+  "modulo-agenda": "#6D46BE",
+  "modulo-facturacion": "#2A6EBE",
+  "modulo-pacientes": "#B45A28",
+  "modulo-ia": "#5A3CAA",
+  "modulo-admin": "#5A6B82",
+};
 
 /** El color resultante de pintar `hex` con alfa sobre `fondo`, ya opaco. */
 const sobre = (hex, fondo, alfa) => {
@@ -241,10 +270,12 @@ const sobre = (hex, fondo, alfa) => {
   return `#${mezcla.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
 };
 
-console.log("\n4. Tarjetas de indicadores: texto sobre el lavado, e icono en su chip");
+console.log("\n4. Tarjetas de indicadores: texto sobre el lavado, e icono en su circulo");
 let peorTexto = Infinity;
 let peorIcono = Infinity;
-for (const [nombre, hex] of Object.entries(paleta)) {
+let peorQuienTexto = "";
+let peorQuienIcono = "";
+const medir = (nombre, hex) => {
   for (const [nombreFondo, fondo] of [
     ["surface", SURFACE],
     ["background", BACKGROUND],
@@ -252,31 +283,62 @@ for (const [nombre, hex] of Object.entries(paleta)) {
     const lavado = sobre(hex, fondo, ALFA_LAVADO_TARJETA);
     for (const [queTexto, colorTexto] of [
       ["valor", TEXTO_PRIMARIO],
-      ["titulo", TEXTO_TENUE],
+      ["titulo", TEXTO_TENUE_FUERTE],
     ]) {
       const c = contraste(colorTexto, lavado);
-      peorTexto = Math.min(peorTexto, c);
+      if (c < peorTexto) {
+        peorTexto = c;
+        peorQuienTexto = `${nombre} sobre ${nombreFondo}, ${queTexto}`;
+      }
       if (c < MIN_CONTRASTE_TEXTO) {
         falla(`${nombre} sobre ${nombreFondo}: el ${queTexto} queda en ${c.toFixed(2)}:1`);
       }
     }
-    // El chip del icono es `surface`, no un lavado del color: ver la
-    // nota de arriba. Lo que se mide es el icono contra ese chip.
-    const cIcono = contraste(hex, SURFACE);
-    peorIcono = Math.min(peorIcono, cIcono);
-    if (cIcono < MIN_CONTRASTE_ICONO) {
-      falla(`${nombre}: el icono en su chip queda en ${cIcono.toFixed(2)}:1`);
-    }
   }
-}
+  // EL ICONO ES BLANCO SOBRE EL COLOR SOLIDO. No depende del fondo de la
+  // pantalla: el circulo es opaco.
+  const cIcono = contraste("#FFFFFF", hex);
+  if (cIcono < peorIcono) {
+    peorIcono = cIcono;
+    peorQuienIcono = nombre;
+  }
+  if (cIcono < MIN_CONTRASTE_ICONO) {
+    falla(`${nombre}: el icono blanco en su circulo queda en ${cIcono.toFixed(2)}:1`);
+  }
+};
+
+for (const [nombre, hex] of Object.entries(paleta)) medir(nombre, hex);
 console.log(
   `  peor contraste de texto sobre el lavado al ${(ALFA_LAVADO_TARJETA * 100).toFixed(0)} %: ` +
-    `${peorTexto.toFixed(2)}:1 (minimo exigido ${MIN_CONTRASTE_TEXTO})`
+    `${peorTexto.toFixed(2)}:1 en ${peorQuienTexto} (minimo exigido ${MIN_CONTRASTE_TEXTO})`
 );
 console.log(
-  `  peor contraste del icono en su chip: ${peorIcono.toFixed(2)}:1 ` +
-    `(minimo exigido ${MIN_CONTRASTE_ICONO})`
+  `  peor contraste del icono blanco en su circulo: ${peorIcono.toFixed(2)}:1 ` +
+    `en ${peorQuienIcono} (minimo exigido ${MIN_CONTRASTE_ICONO})`
 );
+
+console.log("\n5. Los colores de estado y de modulo, con la misma regla");
+// LA TARJETA SE TIÑE CON ESTOS IGUAL QUE CON LA METRICA, y hasta hoy no
+// se median. Un estado «aviso» es el caso ajustado: el ambar es el color
+// mas claro de todos, asi que es el que decide si el icono blanco pasa.
+const antesDeFijos = fallas;
+for (const [nombre, hex] of Object.entries(COLORES_FIJOS)) medir(nombre, hex);
+let pt = Infinity;
+let pi = Infinity;
+for (const hex of Object.values(COLORES_FIJOS)) {
+  for (const fondo of [SURFACE, BACKGROUND]) {
+    const lavado = sobre(hex, fondo, ALFA_LAVADO_TARJETA);
+    pt = Math.min(pt, contraste(TEXTO_PRIMARIO, lavado), contraste(TEXTO_TENUE_FUERTE, lavado));
+  }
+  pi = Math.min(pi, contraste("#FFFFFF", hex));
+}
+console.log(
+  `  ${Object.keys(COLORES_FIJOS).length} colores fijos: peor texto ${pt.toFixed(2)}:1, ` +
+    `peor icono blanco ${pi.toFixed(2)}:1`
+);
+if (fallas === antesDeFijos) {
+  console.log("  los colores de estado y de modulo cumplen con el lavado nuevo");
+}
 
 console.log(fallas === 0 ? "\nTODO OK" : `\n${fallas} FALLA(S)`);
 process.exit(fallas === 0 ? 0 : 1);

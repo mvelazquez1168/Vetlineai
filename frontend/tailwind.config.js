@@ -63,6 +63,9 @@ export default {
         surface: "rgb(var(--color-surface) / <alpha-value>)",
         "text-primary": "rgb(var(--color-text-primary) / <alpha-value>)",
         "text-muted": "rgb(var(--color-text-muted) / <alpha-value>)",
+        // El tenue un paso más oscuro, para texto sobre un fondo
+        // teñido (tarjetas de indicador). Ver index.css.
+        "text-tenue-fuerte": "rgb(var(--color-text-tenue-fuerte) / <alpha-value>)",
         success: "rgb(var(--color-success) / <alpha-value>)",
         warning: "rgb(var(--color-warning) / <alpha-value>)",
         error: "rgb(var(--color-error) / <alpha-value>)",

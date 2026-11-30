@@ -34,18 +34,51 @@ import { colorDeMetrica } from "../../lib/paletaDatos";
 //   · el color sale de la MÉTRICA, de `COLOR_METRICA` — el MISMO mapa
 //     que usan las gráficas. Dinero es el color de dinero en la tarjeta
 //     y en el gráfico de al lado;
-//   · el fondo de la tarjeta es un lavado del 5 % de ese color, y el
-//     chip del ícono queda en `surface` con un ARO del color. El número
-//     y el título siguen en `text-primary` y `text-muted`: lo que se
-//     tiñe es el AMBIENTE, no el texto;
-//   · el 5 % y el aro no son de gusto: son lo que pasó la medición de
-//     `scripts/verificar-paleta-datos.mjs`. La idea original —teñir
-//     también el chip del ícono— se descartó porque NO CUMPLE con
-//     ningún alfa: `datos-10` está a 3.39:1 de blanco, así que un ícono
-//     de ese color sobre un lavado del mismo color nunca llega a 3:1.
-//     El script deja los tres números medidos escritos;
 //   · un ESTADO gana sobre la métrica. Un saldo vencido es rojo aunque
 //     la métrica sea dinero.
+//
+// ---------------------------------------------------------------------
+// LAS TARJETAS SE VEN — revisión de la tarde del 2026-11-30, §1
+// ---------------------------------------------------------------------
+//
+// Miguel reportó que al 5 % las tarjetas NO SE DISTINGUEN (Fidelización
+// › Tablero). Tenía razón, y la razón de que estuvieran al 5 % era una
+// restricción REAL pero mal resuelta: el título iba en `text-muted`, y
+// ese gris sobre un lavado más intenso baja de 4.5:1.
+//
+// Lo medido, con `scripts/verificar-paleta-datos.mjs` (sección 4):
+//
+//      lavado al  5 %  ->  título en text-muted  4.65:1   (pasaba)
+//      lavado al 14 %  ->  título en text-muted  3.92:1   (NO pasa)
+//      lavado al 14 %  ->  título en tenue-fuerte 4.77:1  (pasa)
+//
+// Así que la tarjeta ahora lleva TRES cosas, y las tres salen del mismo
+// color:
+//
+//   1. el fondo al 14 % —dentro del 12-15 % pedido—;
+//   2. el ícono en un CÍRCULO SÓLIDO del color, con el ícono en blanco.
+//      Peor caso medido: 3.39:1 para `datos-10`, por encima del 3:1 que
+//      pide WCAG 1.4.11 para objetos gráficos. Esto es lo contrario de
+//      lo que decía la nota anterior, y la nota anterior no estaba
+//      equivocada: lo que no cumple es el ícono DEL COLOR sobre un
+//      lavado DEL MISMO COLOR. Blanco sobre el color sólido sí cumple,
+//      porque es exactamente el 3:1 contra blanco que la paleta ya
+//      garantiza;
+//   3. una franja de 4 px arriba, que es lo que hace que una fila de
+//      tarjetas se lea como una fila de cosas distintas incluso de
+//      reojo.
+//
+// Y el texto tenue de la tarjeta pasa a `text-tenue-fuerte`, el token
+// nuevo: el mismo azul grisáceo un paso más oscuro. No se cambió
+// `text-muted` global porque sobre un fondo plano el tenue normal cumple
+// de sobra, y oscurecerlo en todas partes borraría la jerarquía que el
+// tenue existe para marcar.
+//
+// EL PRIMARIO DE LA CLÍNICA ES EL ÚNICO CONFIGURABLE, y por eso la
+// tarjeta sin métrica ni módulo usa `text-sobre-primary` para el ícono
+// —el token que el backend calcula blanco o casi negro según el
+// contraste— en vez de blanco a secas: una clínica con primario amarillo
+// claro tendría un ícono invisible.
 //
 // LAS CIFRAS QUE PIDEN ATENCIÓN se tiñen aparte, con `valorEstado`: un
 // saldo pendiente mayor que cero va en ámbar, lo vencido en rojo, una
@@ -123,25 +156,36 @@ export interface KpiCardProps {
   info?: { descripcion: string; formula: string; excluye?: string; imputacion?: string };
 }
 
-// Tres clases por color, no una: `fondo` es el chip del ícono, `lavado`
-// es el ambiente de la tarjeta entera —mucho más tenue, porque cubre
-// mucha más superficie— y `texto` es el ícono.
-const COLOR_ICONO_MODULO: Record<string, { texto: string; fondo: string; lavado: string }> = {
-  caja: { texto: "text-modulo-caja", fondo: "bg-modulo-caja/10", lavado: "bg-modulo-caja/[0.06]" },
-  ventas: { texto: "text-modulo-caja", fondo: "bg-modulo-caja/10", lavado: "bg-modulo-caja/[0.06]" },
-  inventario: { texto: "text-modulo-inventario", fondo: "bg-modulo-inventario/10", lavado: "bg-modulo-inventario/[0.06]" },
-  agenda: { texto: "text-modulo-agenda", fondo: "bg-modulo-agenda/10", lavado: "bg-modulo-agenda/[0.06]" },
-  facturacion: { texto: "text-modulo-facturacion", fondo: "bg-modulo-facturacion/10", lavado: "bg-modulo-facturacion/[0.06]" },
-  pacientes: { texto: "text-modulo-pacientes", fondo: "bg-modulo-pacientes/10", lavado: "bg-modulo-pacientes/[0.06]" },
-  ia: { texto: "text-modulo-ia", fondo: "bg-modulo-ia/10", lavado: "bg-modulo-ia/[0.06]" },
-  admin: { texto: "text-modulo-admin", fondo: "bg-modulo-admin/10", lavado: "bg-modulo-admin/[0.06]" },
+// Cuatro clases por color: `lavado` es el ambiente de la tarjeta al
+// 14 %, `fondo` es el círculo SÓLIDO del ícono, `texto` es el ícono
+// —blanco, porque va sobre el color sólido— y `franja` es el borde de
+// 4 px de arriba.
+//
+// Las clases de Tailwind apuntan a las variables CSS, así que ningún hex
+// se repite acá: el color de un módulo vive en `index.css` y nada más.
+interface ClasesDeColor {
+  texto: string;
+  fondo: string;
+  lavado: string;
+  franja: string;
+}
+
+const COLOR_ICONO_MODULO: Record<string, ClasesDeColor> = {
+  caja: { texto: "text-white", fondo: "bg-modulo-caja", lavado: "bg-modulo-caja/[0.14]", franja: "border-t-modulo-caja" },
+  ventas: { texto: "text-white", fondo: "bg-modulo-caja", lavado: "bg-modulo-caja/[0.14]", franja: "border-t-modulo-caja" },
+  inventario: { texto: "text-white", fondo: "bg-modulo-inventario", lavado: "bg-modulo-inventario/[0.14]", franja: "border-t-modulo-inventario" },
+  agenda: { texto: "text-white", fondo: "bg-modulo-agenda", lavado: "bg-modulo-agenda/[0.14]", franja: "border-t-modulo-agenda" },
+  facturacion: { texto: "text-white", fondo: "bg-modulo-facturacion", lavado: "bg-modulo-facturacion/[0.14]", franja: "border-t-modulo-facturacion" },
+  pacientes: { texto: "text-white", fondo: "bg-modulo-pacientes", lavado: "bg-modulo-pacientes/[0.14]", franja: "border-t-modulo-pacientes" },
+  ia: { texto: "text-white", fondo: "bg-modulo-ia", lavado: "bg-modulo-ia/[0.14]", franja: "border-t-modulo-ia" },
+  admin: { texto: "text-white", fondo: "bg-modulo-admin", lavado: "bg-modulo-admin/[0.14]", franja: "border-t-modulo-admin" },
 };
 
-const COLOR_ICONO_ESTADO: Record<string, { texto: string; fondo: string; lavado: string }> = {
-  exito: { texto: "text-success", fondo: "bg-success/10", lavado: "bg-success/[0.07]" },
-  aviso: { texto: "text-warning", fondo: "bg-warning/15", lavado: "bg-warning/[0.08]" },
-  error: { texto: "text-error", fondo: "bg-error/10", lavado: "bg-error/[0.07]" },
-  info: { texto: "text-info", fondo: "bg-info/10", lavado: "bg-info/[0.07]" },
+const COLOR_ICONO_ESTADO: Record<string, ClasesDeColor> = {
+  exito: { texto: "text-white", fondo: "bg-success", lavado: "bg-success/[0.14]", franja: "border-t-success" },
+  aviso: { texto: "text-white", fondo: "bg-warning", lavado: "bg-warning/[0.14]", franja: "border-t-warning" },
+  error: { texto: "text-white", fondo: "bg-error", lavado: "bg-error/[0.14]", franja: "border-t-error" },
+  info: { texto: "text-white", fondo: "bg-info", lavado: "bg-info/[0.14]", franja: "border-t-info" },
 };
 
 /**
@@ -151,10 +195,17 @@ const COLOR_ICONO_ESTADO: Record<string, { texto: string; fondo: string; lavado:
  * ejecución. Es el mismo criterio que toman los charts con `fill`.
  */
 /**
- * El lavado de la tarjeta. 5 % y no 6: con 6 el peor caso de texto
- * quedaba en 4.45:1, debajo del 4.5 que pide AA. Medido, no elegido.
+ * El lavado de la tarjeta: 14 %.
+ *
+ * Dentro del 12-15 % que pide el §1 de la revisión de la tarde, y con el
+ * título en `text-tenue-fuerte` el peor caso queda en 4.77:1 — por
+ * encima del 4.5 de AA. Al 15 % también pasa (4.71:1); se eligió 14 para
+ * tener margen contra el redondeo del navegador al componer el alfa.
+ *
+ * Si alguien lo sube, `scripts/verificar-paleta-datos.mjs` falla y dice
+ * en cuánto quedó.
  */
-const ALFA_LAVADO_TARJETA = 0.05;
+const ALFA_LAVADO_TARJETA = 0.14;
 
 function conAlfa(hex: string, alfa: number): string {
   const limpio = hex.replace("#", "");
@@ -169,17 +220,40 @@ function conAlfa(hex: string, alfa: number): string {
  * El estado va primero porque es lo urgente: un saldo vencido es rojo
  * aunque la métrica sea dinero.
  */
+interface Ambiente {
+  claseFondoTarjeta: string;
+  estiloTarjeta?: React.CSSProperties;
+  claseIcono: string;
+  claseFondoIcono: string;
+  estiloFondoIcono?: React.CSSProperties;
+  /** La franja de 4 px de arriba. */
+  claseFranja: string;
+  estiloFranja?: React.CSSProperties;
+  /**
+   * ¿La tarjeta está teñida?
+   *
+   * De esto depende el color del texto tenue: sobre un fondo teñido al
+   * 14 % el tenue normal no llega a 4.5:1, y sobre `surface` sí. Un
+   * booleano y no dos componentes, porque es la MISMA tarjeta con un
+   * fondo distinto.
+   */
+  tenido: boolean;
+}
+
 function ambiente(
   estado: KpiCardProps["estado"],
   metrica: string | undefined,
   modulo: string | undefined
-): { claseFondoTarjeta: string; estiloTarjeta?: React.CSSProperties; claseIcono: string; claseFondoIcono: string; estiloFondoIcono?: React.CSSProperties } {
+): Ambiente {
+  const FRANJA = "border-t-4";
   if (estado && COLOR_ICONO_ESTADO[estado]) {
     const e = COLOR_ICONO_ESTADO[estado];
     return {
       claseFondoTarjeta: e.lavado,
       claseIcono: e.texto,
       claseFondoIcono: e.fondo,
+      claseFranja: `${FRANJA} ${e.franja}`,
+      tenido: true,
     };
   }
   const hex = metrica ? colorDeMetrica(metrica) : undefined;
@@ -187,14 +261,14 @@ function ambiente(
     return {
       claseFondoTarjeta: "",
       estiloTarjeta: { backgroundColor: conAlfa(hex, ALFA_LAVADO_TARJETA) },
-      claseIcono: "",
-      claseFondoIcono: "bg-surface",
-      // El aro, y no un relleno: ver la nota del encabezado. Con el chip
-      // en `surface` el ícono conserva los 3:1 que la paleta garantiza.
-      estiloFondoIcono: {
-        color: hex,
-        boxShadow: `inset 0 0 0 1.5px ${conAlfa(hex, 0.45)}`,
-      },
+      // El ícono en BLANCO sobre el círculo sólido del color: es el 3:1
+      // que la paleta ya garantiza contra blanco, leído al revés.
+      claseIcono: "text-white",
+      claseFondoIcono: "",
+      estiloFondoIcono: { backgroundColor: hex },
+      claseFranja: FRANJA,
+      estiloFranja: { borderTopColor: hex },
+      tenido: true,
     };
   }
   if (modulo && COLOR_ICONO_MODULO[modulo]) {
@@ -203,12 +277,20 @@ function ambiente(
       claseFondoTarjeta: m.lavado,
       claseIcono: m.texto,
       claseFondoIcono: m.fondo,
+      claseFranja: `${FRANJA} ${m.franja}`,
+      tenido: true,
     };
   }
+  // Sin métrica, módulo ni estado: el primario DE LA CLÍNICA, que es el
+  // único color configurable. El ícono va en `text-sobre-primary` —el
+  // token que el backend calcula blanco o casi negro— porque un primario
+  // amarillo claro con un ícono blanco no se ve.
   return {
-    claseFondoTarjeta: "bg-surface",
-    claseIcono: "text-primary",
-    claseFondoIcono: "bg-primary-suave",
+    claseFondoTarjeta: "bg-primary/[0.14]",
+    claseIcono: "text-sobre-primary",
+    claseFondoIcono: "bg-primary",
+    claseFranja: `${FRANJA} border-t-primary`,
+    tenido: true,
   };
 }
 
@@ -256,9 +338,13 @@ export function KpiCard({
   return (
     <Contenedor
       {...(clickeable ? { type: "button" as const, onClick: alClic } : {})}
-      style={color.estiloTarjeta}
+      style={{ ...color.estiloTarjeta, ...color.estiloFranja }}
       className={[
+        // La franja de 4 px se dibuja con el borde SUPERIOR de la
+        // tarjeta, no con un hijo: un hijo de 4 px adentro de un
+        // contenedor con `rounded-2xl` deja las esquinas cuadradas.
         "rounded-2xl border border-black/5 p-6 text-left shadow-sm",
+        color.claseFranja,
         color.claseFondoTarjeta,
         clickeable
           ? "transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
@@ -271,7 +357,10 @@ export function KpiCard({
           <span
             style={color.estiloFondoIcono}
             className={[
-              "flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl",
+              // CÍRCULO, no un cuadrado redondeado: es lo que el §1
+              // pide, y con el color sólido adentro la diferencia se
+              // nota de reojo.
+              "flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full",
               color.claseFondoIcono,
             ].join(" ")}
           >
@@ -300,7 +389,15 @@ export function KpiCard({
             NO se reduce el tamaño de la letra: 12 píxeles en mayúsculas
             ya es el mínimo legible, y achicarlo más haría ilegible lo
             que se quería arreglar. */}
-        <p className="min-w-0 flex-1 break-words text-xs font-bold uppercase leading-tight tracking-wide text-text-muted">
+        <p
+          className={[
+            "min-w-0 flex-1 break-words text-xs font-bold uppercase leading-tight tracking-wide",
+            // SOBRE UN FONDO TEÑIDO, EL TENUE OSCURO. Medido: el tenue
+            // normal queda en 3.92:1 contra el peor lavado al 14 %, y
+            // el oscuro en 4.77:1.
+            color.tenido ? "text-text-tenue-fuerte" : "text-text-muted",
+          ].join(" ")}
+        >
           {titulo}
         </p>
         {info && (
@@ -326,7 +423,10 @@ export function KpiCard({
             // el ícono de información no se deja encoger —si se encoge,
             // deja de ser clickeable—. Y `ml-auto` ya no hace falta
             // porque el rótulo toma el espacio con `flex-1`.
-            className="flex-shrink-0 cursor-pointer text-text-muted hover:text-primary"
+            className={[
+              "flex-shrink-0 cursor-pointer hover:text-primary",
+              color.tenido ? "text-text-tenue-fuerte" : "text-text-muted",
+            ].join(" ")}
           >
             <Icono nombre="info" tamano={16} />
           </span>
@@ -355,7 +455,14 @@ export function KpiCard({
         // como una medición; «todavía no compró nada» dice lo que pasa.
         <div className="mt-3 flex items-center gap-2">
           <Icono nombre={vacio.icono ?? "info"} tamano={20} className="text-text-muted/60" />
-          <p className="text-sm text-text-muted">{vacio.texto}</p>
+          <p
+            className={[
+              "text-sm",
+              color.tenido ? "text-text-tenue-fuerte" : "text-text-muted",
+            ].join(" ")}
+          >
+            {vacio.texto}
+          </p>
         </div>
       ) : (
         <div className="mt-2 flex items-end justify-between gap-4">
@@ -383,12 +490,23 @@ export function KpiCard({
               {variacionPorcentaje > 0 ? "+" : ""}
               {variacionPorcentaje.toFixed(1)}%
             </span>
-            <span className="text-text-muted">vs. período anterior</span>
+            <span className={color.tenido ? "text-text-tenue-fuerte" : "text-text-muted"}>
+              vs. período anterior
+            </span>
           </>
         </div>
       )}
 
-      {detalle && <p className="mt-1 text-xs text-text-muted">{detalle}</p>}
+      {detalle && (
+        <p
+          className={[
+            "mt-1 text-xs",
+            color.tenido ? "text-text-tenue-fuerte" : "text-text-muted",
+          ].join(" ")}
+        >
+          {detalle}
+        </p>
+      )}
 
       {accion && (
         // Un `span` con rol de botón y no un `<button>`: cuando la

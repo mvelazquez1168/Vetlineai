@@ -74,9 +74,21 @@ const formatear = (valor: number | null, formato: string) => {
 export function Fidelizacion() {
   return (
     <div>
+      {/* EL ENCABEZADO, COMPLETO COMO EL DE LAS DEMÁS PANTALLAS
+          (revisión de la tarde del 2026-11-30, §1). Le faltaban el
+          ícono y el módulo, que son lo que le da color y peso a la
+          franja: sin ellos la banda se lee como un bloque de color con
+          una línea de texto, y al lado de Inventario o Caja parece
+          vacía.
+
+          El ícono y el módulo son LOS MISMOS que la entrada del menú
+          («crm»), no unos elegidos acá: si difirieran, el ícono del menú
+          y el de la pantalla serían distintos para la misma cosa. */}
       <PageHeader
         titulo="Fidelización"
-        subtitulo="Los programas que hacen que el cliente vuelva, lo que opinan y lo que piden."
+        subtitulo="Los programas que hacen que el cliente vuelva, lo que opinan y lo que piden: retención, paquetes prepagados y referidos."
+        icono="crm"
+        modulo="crm"
       />
       <div className="mt-4">
         <Tabs

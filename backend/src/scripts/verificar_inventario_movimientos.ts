@@ -21,6 +21,7 @@
 import { pool, tenantPool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { registrarMovimiento, registrarTraslado, TipoMovimiento } from "../inventario/movimientos";
+import { BodegaEnUso, actualizarBodega } from "../inventario/bodegas";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 
 const PREFIJO = "probe-inv-movimientos";
@@ -506,6 +507,69 @@ async function main() {
       (err as Error).message.slice(0, 80)
     );
   }
+
+  // ===================================================================
+  // LAS REGLAS DE LA BODEGA (ajustes del 2026-11-30, §4 y su entrega)
+  //
+  // Van acá y no en un verificador nuevo porque este archivo ya tiene lo
+  // que hace falta: dos bodegas, una con existencia y otra vacía, y un
+  // traslado hecho entre las dos. Lo que se prueba es que desactivar una
+  // bodega no sea una forma silenciosa de perder inventario.
+  // ===================================================================
+  console.log("\n=== 15. Desactivar una bodega no esconde lo que tiene ===");
+  try {
+    await conAlcanceTenant(tenantId, (db) =>
+      actualizarBodega(db, tenantId, bodegaId, { activo: false })
+    );
+    assert(false, "desactivar la bodega CON EXISTENCIA no falló, y tenía que fallar");
+  } catch (err) {
+    const texto = (err as Error).message;
+    assert(
+      err instanceof BodegaEnUso && texto.includes("unidades"),
+      "desactivar una bodega con existencia se rechaza, y el mensaje dice cuántas unidades hay",
+      texto.slice(0, 110)
+    );
+  }
+
+  // La bodega principal tampoco, ni estando vacía: sin una principal, un
+  // movimiento sin bodega elegida no tendría a dónde ir.
+  // Se pasa la marca con el MISMO punto único: un UPDATE directo acá
+  // choca contra `idx_inv_bodegas_una_default`, que es exactamente la
+  // razón por la que `actualizarBodega` baja la anterior primero.
+  await conAlcanceTenant(tenantId, (db) =>
+    actualizarBodega(db, tenantId, bodega2Id, { esDefault: true })
+  );
+  await pool.query(`UPDATE inv_lotes SET cantidad = 0 WHERE bodega_id = $1`, [bodega2Id]);
+  try {
+    await conAlcanceTenant(tenantId, (db) =>
+      actualizarBodega(db, tenantId, bodega2Id, { activo: false })
+    );
+    assert(false, "desactivar la bodega PRINCIPAL vacía no falló, y tenía que fallar");
+  } catch (err) {
+    assert(
+      err instanceof BodegaEnUso && (err as Error).message.includes("principal"),
+      "desactivar la bodega principal se rechaza aunque esté vacía",
+      (err as Error).message.slice(0, 110)
+    );
+  }
+
+  // Y marcar otra como principal BAJA la anterior: el índice único
+  // parcial de la base lo exige, y hacerlo en un solo lugar da un
+  // mensaje en vez de un error de índice.
+  await conAlcanceTenant(tenantId, (db) =>
+    actualizarBodega(db, tenantId, bodegaId, { esDefault: true, sede: "Local principal" })
+  );
+  const principales = await pool.query<{ n: string; sede: string | null }>(
+    `SELECT count(*)::text AS n,
+            (SELECT sede FROM inv_bodegas WHERE id = $2) AS sede
+       FROM inv_bodegas WHERE tenant_id = $1 AND es_default`,
+    [tenantId, bodegaId]
+  );
+  igual(
+    [principales.rows[0].n, principales.rows[0].sede],
+    ["1", "Local principal"],
+    "queda UNA sola bodega principal, y la sede se guardó"
+  );
 
   await pool.query(`DELETE FROM tenants WHERE nombre LIKE $1`, [`${PREFIJO}%`]);
   console.log(ok ? "\nTODO OK" : "\nHAY FALLAS");

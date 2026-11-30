@@ -33,6 +33,7 @@ import {
   aPdf,
   nombreDeArchivo,
 } from "../exportacion/tabla";
+import { BodegaEnUso, actualizarBodega } from "../inventario/bodegas";
 import { marcaYAutor } from "../marca/marcaDeLaSolicitud";
 import {
   crearOrden,
@@ -176,73 +177,14 @@ inventarioRouter.post("/bodegas", exigirPermiso("clinica.configurar"), async (re
 });
 
 inventarioRouter.patch("/bodegas/:id", exigirPermiso("clinica.configurar"), async (req, res) => {
-  const b = req.body ?? {};
   try {
-    // UNA SOLA POR OMISIÓN. El índice único parcial de la base lo
-    // garantiza, pero si se dejara que el UPDATE choque, el mensaje
-    // sería un error de índice. Acá se baja la anterior primero, en la
-    // misma transacción de la solicitud.
-    if (b.esDefault === true) {
-      await req.db!.query(
-        `UPDATE inv_bodegas SET es_default = false WHERE tenant_id = $1 AND id <> $2`,
-        [req.auth!.tenantId, req.params.id]
-      );
-    }
-
-    // DESACTIVAR UNA BODEGA CON EXISTENCIA NO SE PERMITE: lo que hay
-    // adentro no desaparece porque la bodega deje de estar activa, y
-    // una existencia en una bodega inactiva es inventario que nadie va a
-    // encontrar. Primero se traslada.
-    if (b.activo === false) {
-      const conStock = await req.db!.query<{ unidades: string }>(
-        `SELECT COALESCE(sum(cantidad), 0)::text AS unidades
-           FROM inv_lotes WHERE bodega_id = $1 AND cantidad > 0`,
-        [req.params.id]
-      );
-      if (Number(conStock.rows[0].unidades) > 0) {
-        return res.status(409).json({
-          error:
-            `Esa bodega todavía tiene ${conStock.rows[0].unidades} unidades. ` +
-            `Trasládelas a otra bodega antes de desactivarla: lo que queda en una bodega ` +
-            `inactiva es inventario que nadie va a encontrar.`,
-        });
-      }
-      const esDefault = await req.db!.query<{ es_default: boolean }>(
-        `SELECT es_default FROM inv_bodegas WHERE id = $1`,
-        [req.params.id]
-      );
-      if (esDefault.rows[0]?.es_default) {
-        return res.status(409).json({
-          error:
-            "Esa es la bodega principal. Marque otra como principal antes de desactivarla: sin " +
-            "una principal, un movimiento sin bodega elegida no tiene a dónde ir.",
-        });
-      }
-    }
-
-    const r = await req.db!.query(
-      `UPDATE inv_bodegas
-          SET nombre = COALESCE($2, nombre),
-              sede = CASE WHEN $3::text IS NULL THEN sede ELSE NULLIF(trim($3), '') END,
-              responsable_id = CASE WHEN $4::text IS NULL THEN responsable_id
-                                    ELSE NULLIF($4, '')::uuid END,
-              es_default = COALESCE($5, es_default),
-              activo = COALESCE($6, activo)
-        WHERE id = $1 AND tenant_id = $7
-        RETURNING id`,
-      [
-        req.params.id,
-        b.nombre ?? null,
-        b.sede ?? null,
-        b.responsableId ?? null,
-        b.esDefault ?? null,
-        b.activo ?? null,
-        req.auth!.tenantId,
-      ]
-    );
-    if (r.rowCount === 0) return res.status(404).json({ error: "No existe esa bodega." });
+    // LAS REGLAS VIVEN EN `inventario/bodegas.ts`, no acá: una regla que
+    // solo existe dentro de una ruta se prueba por HTTP o no se prueba,
+    // y estas dos son las que impiden perder inventario.
+    await actualizarBodega(req.db!, req.auth!.tenantId!, req.params.id, req.body ?? {});
     res.json({ ok: true });
   } catch (err) {
+    if (err instanceof BodegaEnUso) return res.status(409).json({ error: err.message });
     fallo(res, err, "PATCH /inventario/bodegas/:id");
   }
 });

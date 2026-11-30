@@ -244,3 +244,20 @@ validar con el contador**.
 | **3** | Interfaz: ícono con contador, panel lateral, `/chat`, silenciar, tiempo real, avisos | **parcial** | Todo lo visual está (ícono, panel, pantalla completa, silenciar, sondeo de 5 s). **Falta el aviso push**, y por decisión de Miguel del 2026-11-30 no se construye: queda para la app del cliente (17). **Falta la medición con 10 usuarios** que el prompt pide. |
 | 4 | Integración con la atención y la caja | **completo** | «Avisarle al médico» desde Inicio con el enlace; `atencion.cargar_items` apagado por omisión; **receta transcrita que bloquea el cierre** hasta que el médico confirma. |
 | 5 | Retención y auditoría | **completo** | Política `chat.retencion_dias` creada sin plazo (0 = se conservan), y el contenido de los mensajes **no** se copia a la auditoría. |
+
+---
+
+## Ajustes de la revisión del 30/11 (mañana) · `docs/prompts/vetline-clinic-ajustes-2026-11-30.md`
+
+| § | Qué pedía | Estado | Qué falta / con qué se prueba |
+|---|---|---|---|
+| 1 | Predisposiciones raciales: solo la sección del documento, acortada y plegable | **completo** | Golden Retriever 2537 → 533 caracteres; `soloPredisposiciones()` corta en el rótulo siguiente y distingue «no hay sección» de «la sección no tiene predisposiciones». `TextoMarkdown` extraído a un solo lugar. |
+| 2 | Tarjetas de indicadores sin texto cortado; ficha del propietario más ancha; identificación editable | **completo** | `min-w-0` en la etiqueta (la causa real del corte), modal a `max-w-5xl`, y `PATCH /propietarios` valida el formato del país, detecta duplicados nombrando al otro cliente y pide confirmación cuando ya hay comprobantes emitidos. |
+| 3 | CABYS completo en el selector, detalle de 200, moneda y tipo de cambio en el XML | **completo** | `ListaFlotante` (portal, se abre hacia arriba si no cabe) resuelve el recorte —que era `overflow`, no `z-index`—; `verificar_emision_facturacion` §8b emite en USD y afirma `<CodigoMoneda>USD</CodigoMoneda>` y `<TipoCambio>515.75000</TipoCambio>`. |
+| 4 | Catálogos: bodegas, insumos por servicio, catálogo de razas único | **completo** | **El prompt se equivocaba en dos de tres**: bodegas e insumos ya existían (faltaban sede/responsable y la pantalla), y el catálogo de razas ya era uno. El defecto real eran **cuatro lectores de la columna de texto vieja** —dictado, PDF de receta, consentimiento y segmento del CRM—. `verificar_raza_unica.ts` (5) y las tres reglas de bodega en `verificar_inventario_movimientos.ts` (15). |
+| 5 | Propietarios: filtros sobre el motor de segmentos, guardar como segmento, exportar | **completo** | Cuatro condiciones nuevas del motor del 14 + `predicado()`; el riesgo sale de `sqlNivelDeRiesgo`, una sola cuenta para los tres consumidores. `verificar_fichero_clientes.ts` (20), con la igualdad fichero = `evaluar()` como aserción central. |
+| 6 | Caja: servicios y paquetes en el buscador, líneas editables, total abajo, cobro en modal | **completo** | **Defecto de fondo cerrado**: `precioUnitario` se aceptaba sin control mientras el descuento tenía tope, motivo y código. Ahora bajar el precio ES un descuento. `verificar_lineas_en_caja.ts` (23), que prueba el precio de cuatro formas. |
+| — | Entrega: tests, capturas, manuales, un commit por sección | **parcial** | Los siete tests pedidos existen y están en verde; los cuatro manuales actualizados (`caja-arqueo-vales-y-datafono`, `comprobantes-electronicos`, `catalogos-y-clasificacion`, `clientes-datos-y-contacto`); un commit por sección. **Faltan las capturas de pantalla**: este entorno no abre un navegador, y es el mismo pendiente que arrastra toda la noche. |
+
+**Defecto previo encontrado y abierto:** **D-008** — `verificar_ventas_caja` se corta en su sección
+13; comprobado previo con `git stash -u`.

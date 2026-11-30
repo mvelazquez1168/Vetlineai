@@ -25,9 +25,29 @@ export async function tiposDeCita(
   incluirInactivos = false
 ): Promise<Array<Record<string, unknown>>> {
   const r = await db.query(
+    // LOS EQUIPOS QUE EXIGE EL TIPO viajan con él (punto 6 del paquete
+    // de la noche del 2026-11-27). El backend ya los leía al crear una
+    // cita, pero no los devolvía nunca, así que la pantalla no tenía
+    // con qué llenar el campo ni con qué marcar «requerido por el
+    // tipo». Dos columnas: los ids para el motor y los nombres para la
+    // gente.
     `SELECT tc.id, tc.nombre, tc.duracion_minutos, tc.color, tc.sala_id,
             tc.linea_negocio, tc.servicio_id, tc.activo, tc.orden,
-            s.nombre AS sala_nombre, sv.nombre AS servicio_nombre
+            s.nombre AS sala_nombre, sv.nombre AS servicio_nombre,
+            COALESCE(
+              (SELECT array_agg(te.equipo_id ORDER BY e.nombre)
+                 FROM tipo_cita_equipos te
+                 JOIN agenda_equipos e ON e.id = te.equipo_id
+                WHERE te.tipo_cita_id = tc.id AND e.activo),
+              ARRAY[]::uuid[]
+            ) AS equipo_ids,
+            COALESCE(
+              (SELECT array_agg(e.nombre ORDER BY e.nombre)
+                 FROM tipo_cita_equipos te
+                 JOIN agenda_equipos e ON e.id = te.equipo_id
+                WHERE te.tipo_cita_id = tc.id AND e.activo),
+              ARRAY[]::text[]
+            ) AS equipo_nombres
        FROM tipos_cita tc
        LEFT JOIN salas s ON s.id = tc.sala_id
        LEFT JOIN inv_servicios sv ON sv.id = tc.servicio_id

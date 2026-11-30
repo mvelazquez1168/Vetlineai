@@ -95,6 +95,32 @@ export interface Cita {
   propietario_nombre?: string;
   medico_nombre?: string;
   sala_nombre?: string | null;
+  /**
+   * Los equipos que la cita tiene reservados (punto 6 del paquete de la
+   * noche del 2026-11-27). Los nombres para mostrar y los ids para
+   * volver a cargarlos al editar. La cita los ocupaba desde que existe
+   * `cita_equipos`, pero no los devolvía: el panel de detalle decía la
+   * sala y no decía qué equipo quedó tomado.
+   */
+  equipo_nombres?: string[];
+  equipo_ids?: string[];
+}
+
+/** El veredicto del motor de disponibilidad. Ver GET /citas/disponibilidad. */
+export interface VeredictoDisponibilidad {
+  permitido: boolean;
+  /** Por qué no, en castellano y listo para mostrar. */
+  motivo?: string;
+  nivel?: "clinica" | "excepcion" | "medico" | "turno" | "calendario" | "cita" | "sala" | "equipo";
+  /** Los huecos más cercanos, cuando rechaza. */
+  huecos?: Array<{ horaInicio: string; horaFin: string }>;
+  /** Con qué choca, para poder decirlo. */
+  choques?: Array<{
+    tipo: "cita" | "sala" | "equipo" | "calendario";
+    descripcion: string;
+    desde: string;
+    hasta: string;
+  }>;
 }
 
 export interface ConflictoCita {
@@ -114,6 +140,12 @@ export interface CrearCitaInput {
   pacienteId: string;
   medicoId: string;
   salaId?: string | null;
+  /**
+   * Los equipos que la cita ocupa. Sin esto, el backend los deduce del
+   * tipo de cita; con esto, manda la pantalla —que es lo que permite
+   * agregar el ecógrafo a una consulta que no lo exigía.
+   */
+  equipoIds?: string[];
   fecha: string;
   horaInicio: string;
   duracionMinutos: number;
@@ -384,15 +416,79 @@ function normalizarItem(i: ItemListaEspera): ItemListaEspera {
 }
 
 export const citasApi = {
-  listar: async (filtros: { desde?: string; hasta?: string; medicoId?: string; estado?: EstadoCita }) => {
+  listar: async (filtros: {
+    desde?: string;
+    hasta?: string;
+    medicoId?: string;
+    estado?: EstadoCita;
+    /** Para ver la ocupación de un equipo (punto 6). */
+    equipoId?: string;
+  }) => {
     const params = new URLSearchParams();
     if (filtros.desde) params.set("desde", filtros.desde);
     if (filtros.hasta) params.set("hasta", filtros.hasta);
     if (filtros.medicoId) params.set("medico_id", filtros.medicoId);
     if (filtros.estado) params.set("estado", filtros.estado);
+    if (filtros.equipoId) params.set("equipo_id", filtros.equipoId);
     const qs = params.toString();
     const data = await authedFetch<{ citas: Cita[] }>(`/citas${qs ? `?${qs}` : ""}`);
     return { citas: data.citas.map(normalizarCita) };
+  },
+  /**
+   * ¿Se puede citar esto? Pregunta sin escribir nada.
+   *
+   * Devuelve el veredicto de la MISMA función que decide al guardar, así
+   * que la pantalla no necesita su propia idea de qué es un conflicto:
+   * el motivo ya viene en castellano, con qué choca y los huecos más
+   * cercanos.
+   */
+  disponibilidad: (datos: {
+    fecha: string;
+    horaInicio: string;
+    duracionMinutos: number;
+    medicoId: string;
+    salaId?: string | null;
+    tipoCitaId?: string | null;
+    equipoIds?: string[];
+    excluirCitaId?: string | null;
+  }) => {
+    const params = new URLSearchParams({
+      fecha: datos.fecha,
+      horaInicio: datos.horaInicio,
+      duracionMinutos: String(datos.duracionMinutos),
+      medicoId: datos.medicoId,
+    });
+    if (datos.salaId) params.set("salaId", datos.salaId);
+    if (datos.tipoCitaId) params.set("tipoCitaId", datos.tipoCitaId);
+    if (datos.equipoIds?.length) params.set("equipoIds", datos.equipoIds.join(","));
+    if (datos.excluirCitaId) params.set("excluirCitaId", datos.excluirCitaId);
+    return authedFetch<{ veredicto: VeredictoDisponibilidad }>(
+      `/citas/disponibilidad?${params.toString()}`
+    );
+  },
+  /**
+   * Los huecos libres de un día, considerando médico, sala Y EQUIPOS.
+   *
+   * La misma función que decide si una cita se puede agendar es la que
+   * los calcula, así que un hueco que se ofrece no se rechaza después.
+   * Los equipos van separados por coma porque es un GET.
+   */
+  huecos: (filtros: {
+    fecha: string;
+    medicoId: string;
+    duracionMinutos?: number;
+    salaId?: string | null;
+    tipoCitaId?: string | null;
+    equipoIds?: string[];
+  }) => {
+    const params = new URLSearchParams({ fecha: filtros.fecha, medicoId: filtros.medicoId });
+    if (filtros.duracionMinutos) params.set("duracionMinutos", String(filtros.duracionMinutos));
+    if (filtros.salaId) params.set("salaId", filtros.salaId);
+    if (filtros.tipoCitaId) params.set("tipoCitaId", filtros.tipoCitaId);
+    if (filtros.equipoIds?.length) params.set("equipoIds", filtros.equipoIds.join(","));
+    return authedFetch<{ huecos: Array<{ hora_inicio: string; hora_fin: string }> }>(
+      `/citas/huecos?${params.toString()}`
+    );
   },
   crear: async (data: CrearCitaInput) => {
     const r = await authedFetch<{ cita: Cita; conflictos: ConflictoCita[] }>("/citas", {

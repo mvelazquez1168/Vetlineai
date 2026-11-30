@@ -3,6 +3,7 @@ import { CapaModal } from "../../components/ui/CapaModal";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
 import { ControlSegmentado } from "../../components/ui";
+import { Chip } from "../../components/ui/Chip";
 import { Select } from "../../components/ui/Select";
 import { useAuth } from "../../hooks/useAuth";
 import {
@@ -18,6 +19,7 @@ import {
   listaEsperaApi,
   MedicoLigero,
   PrioridadCita,
+  Equipo,
   Sala,
 } from "../../lib/agendaApi";
 import { clinicaApi, TipoDeCita } from "../../lib/clinicaApi";
@@ -42,6 +44,13 @@ export interface NuevaCitaModalProps {
   onGuardada: (cita: Cita) => void;
   medicos: MedicoLigero[];
   salas: Sala[];
+  /**
+   * Los equipos activos de la clínica (punto 6 del paquete de la noche
+   * del 2026-11-27). Llegan de arriba, como las salas: la pantalla de
+   * agenda ya los tiene cargados y pedirlos otra vez acá serían dos
+   * respuestas para la misma pregunta.
+   */
+  equipos?: Equipo[];
   prellenado?: PrellenadoCita | null;
   citaExistente?: Cita | null;
   fechaInicial?: string;
@@ -71,6 +80,7 @@ export function NuevaCitaModal({
   onGuardada,
   medicos,
   salas,
+  equipos = [],
   prellenado,
   citaExistente,
   fechaInicial,
@@ -102,6 +112,30 @@ export function NuevaCitaModal({
   const [prioridad, setPrioridad] = useState<PrioridadCita>("normal");
   const [salaId, setSalaId] = useState("");
   const [motivo, setMotivo] = useState("");
+  /** Los equipos elegidos, sean del tipo de cita o agregados a mano. */
+  const [equipoIds, setEquipoIds] = useState<string[]>([]);
+  /**
+   * Lo que el motor de disponibilidad dijo sobre esta combinación de
+   * hora, sala y equipos. Es un AVISO y no un bloqueo: la agenda de esta
+   * clínica nunca bloquea por conflicto, informa (prompt 05).
+   */
+  const [ocupacion, setOcupacion] = useState<{
+    motivos: string[];
+    sugerencia: string | null;
+  } | null>(null);
+  /**
+   * El 409 de «esa fecha y hora ya pasaron» (punto 7). Lleva la hora de
+   * LA CLÍNICA —no la del navegador, que puede estar en otra zona— y si
+   * quien está agendando puede registrarla igual.
+   */
+  const [enElPasado, setEnElPasado] = useState<{
+    error: string;
+    hoyEnLaClinica: string;
+    ahoraEnLaClinica: string;
+    puedeRegistrarla: boolean;
+  } | null>(null);
+  /** El motivo de «registrar una cita ya ocurrida». */
+  const [motivoYaOcurrida, setMotivoYaOcurrida] = useState("");
 
   const [tipoCitaId, setTipoCitaId] = useState("");
   const [tipos, setTipos] = useState<TipoDeCita[]>([]);
@@ -140,6 +174,9 @@ export function NuevaCitaModal({
     setBusquedaPropietario("");
     setResultadosPropietarios([]);
     setFormNuevaMascotaAbierto(false);
+    setOcupacion(null);
+    setEnElPasado(null);
+    setMotivoYaOcurrida("");
 
     if (citaExistente) {
       setPacienteId(citaExistente.paciente_id);
@@ -153,6 +190,9 @@ export function NuevaCitaModal({
       setPrioridad(citaExistente.prioridad);
       setSalaId(citaExistente.sala_id ?? "");
       setMotivo(citaExistente.motivo_consulta ?? "");
+      // Los que la cita ya tiene reservados. Vienen del listado, que
+      // ahora los devuelve (punto 6).
+      setEquipoIds(citaExistente.equipo_ids ?? []);
     } else if (prellenado) {
       setPacienteId(prellenado.pacienteId);
       setPacienteLabel(`${prellenado.pacienteNombre} — ${prellenado.propietarioNombre}`);
@@ -163,6 +203,7 @@ export function NuevaCitaModal({
       setPrioridad("normal");
       setSalaId("");
       setMotivo(prellenado.motivo ?? "");
+      setEquipoIds([]);
     } else {
       setPacienteId("");
       setPacienteLabel("");
@@ -173,6 +214,7 @@ export function NuevaCitaModal({
       setPrioridad("normal");
       setSalaId("");
       setMotivo("");
+      setEquipoIds([]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, citaExistente, prellenado, fechaInicial, horaInicial]);
@@ -194,6 +236,126 @@ export function NuevaCitaModal({
     }, 300);
     return () => clearTimeout(timer);
   }, [busquedaPropietario, open, pacienteFijo]);
+
+  // LA FECHA POR DEFECTO: EL PRÓXIMO HORARIO LIBRE (punto 7).
+  //
+  // Cuando el modal se abre desde un espacio del calendario, la fecha y
+  // la hora vienen de ahí —`fechaInicial` y `horaInicial`— y esto no
+  // hace nada. Cuando se abre desde el botón «Nueva cita», no venía
+  // nada: quedaba el campo vacío, o lo que el navegador pusiera. El
+  // defecto reportado era peor: proponía una fecha ya pasada.
+  //
+  // Se le pregunta al motor por el primer hueco del día de hoy; si hoy
+  // ya no queda ninguno, se prueba mañana. Dos días alcanzan: si no hay
+  // hueco en dos días, lo que hay que hacer es mirar la agenda, no
+  // adivinar una fecha.
+  useEffect(() => {
+    if (!open || citaExistente || fechaInicial || !medicoId || fecha) return;
+    let vivo = true;
+    (async () => {
+      for (const dias of [0, 1]) {
+        const d = new Date();
+        d.setDate(d.getDate() + dias);
+        const dia = d.toISOString().slice(0, 10);
+        try {
+          const r = await citasApi.huecos({
+            fecha: dia,
+            medicoId,
+            duracionMinutos: duracion,
+          });
+          // El primero que no haya pasado ya: `huecos` devuelve los del
+          // día entero, y a las 15:00 los de la mañana son inútiles.
+          const ahora = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+          const primero = r.huecos.find((h) => dias > 0 || h.hora_inicio >= ahora);
+          if (primero && vivo) {
+            setFecha(dia);
+            setHora(primero.hora_inicio.slice(0, 5));
+            return;
+          }
+        } catch {
+          // Sin huecos que ofrecer, el campo queda vacío y se escribe a
+          // mano. Es mejor que proponer una fecha inventada.
+          return;
+        }
+      }
+    })();
+    return () => {
+      vivo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, medicoId, citaExistente, fechaInicial]);
+
+  // AL ELEGIR EL TIPO, SE SUMAN SUS EQUIPOS. Se suman y no se
+  // reemplazan: si quien agenda ya agregó el ecógrafo a mano, cambiar el
+  // tipo de cita no tiene por qué quitárselo. Y los del tipo no se
+  // pueden desmarcar —ver la nota del campo—, así que agregarlos acá es
+  // lo mismo que el backend haría solo.
+  useEffect(() => {
+    if (!tipoCitaId) return;
+    const tipo = tipos.find((t) => t.id === tipoCitaId) as
+      | { equipo_ids?: string[] }
+      | undefined;
+    const delTipo = tipo?.equipo_ids ?? [];
+    if (delTipo.length === 0) return;
+    setEquipoIds((actuales) => [...new Set([...actuales, ...delTipo])]);
+  }, [tipoCitaId, tipos]);
+
+  // EL AVISO DE OCUPADO, EN VIVO (punto 6). Se consulta al motor de
+  // disponibilidad cada vez que cambia algo que puede chocar. Con
+  // debounce de 400 ms: sin él, mover la hora con el teclado dispara una
+  // consulta por tecla.
+  //
+  // NO BLOQUEA: muestra el motivo y el próximo horario libre. Quien
+  // agenda decide, que es como funciona esta agenda.
+  useEffect(() => {
+    if (!open || !fecha || !hora || !medicoId) {
+      setOcupacion(null);
+      return;
+    }
+    let vivo = true;
+    const t = setTimeout(() => {
+      citasApi
+        .disponibilidad({
+          fecha,
+          horaInicio: hora,
+          duracionMinutos: duracion,
+          medicoId,
+          salaId: salaId || null,
+          tipoCitaId: tipoCitaId || null,
+          equipoIds,
+          excluirCitaId: citaExistente?.id ?? null,
+        })
+        .then((r) => {
+          if (!vivo) return;
+          if (r.veredicto.permitido) {
+            setOcupacion(null);
+            return;
+          }
+          // Los choques dicen QUÉ está ocupado —«El ecógrafo está
+          // ocupado de 10:00 a 10:30 (hay 1)»—; el motivo dice por qué
+          // no se puede. Se muestran los choques si los hay, porque son
+          // más concretos.
+          const motivos =
+            r.veredicto.choques && r.veredicto.choques.length > 0
+              ? r.veredicto.choques.map((c) => c.descripcion)
+              : [r.veredicto.motivo ?? "Ese horario no está disponible."];
+          const primero = r.veredicto.huecos?.[0];
+          setOcupacion({
+            motivos,
+            sugerencia: primero ? `${primero.horaInicio} a ${primero.horaFin}` : null,
+          });
+        })
+        // Que no se pueda consultar no puede impedir agendar: el backend
+        // vuelve a decidir al guardar, y ahí sí informa.
+        .catch(() => vivo && setOcupacion(null));
+    }, 400);
+    return () => {
+      vivo = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, fecha, hora, duracion, medicoId, salaId, tipoCitaId, equipoIds.join(","), citaExistente?.id]);
+
 
   if (!open) return null;
 
@@ -228,10 +390,20 @@ export function NuevaCitaModal({
     }
   };
 
+  /** Los equipos que exige el tipo elegido, para marcarlos y precargarlos. */
+  const requeridosPorElTipo: string[] =
+    (tipos.find((t) => t.id === tipoCitaId) as { equipo_ids?: string[] } | undefined)
+      ?.equipo_ids ?? [];
+
   const construirInput = (): CrearCitaInput => ({
     pacienteId,
     medicoId,
     salaId: salaId || null,
+    // Se manda SIEMPRE, incluso vacío: si no se mandara, el backend
+    // volvería a deducirlos del tipo y borraría lo que el usuario quitó
+    // a mano. Mandar la lista explícita es lo que hace que la pantalla
+    // mande.
+    equipoIds,
     fecha,
     horaInicio: hora,
     duracionMinutos: duracion,
@@ -268,6 +440,26 @@ export function NuevaCitaModal({
       // —«La clínica no abre los domingos», «Navidad: es feriado ese
       // día»—, los bloques del día para proponer otra hora, y si quien
       // está agendando puede autorizar la excepción.
+      // «Esa fecha ya pasó» (punto 7). Se distingue del otro 409 por la
+      // marca `enElPasado`: la respuesta no es proponer otro horario
+      // —para algo que ya ocurrió no sirve— sino ofrecer registrarla
+      // como ya ocurrida, si tiene permiso.
+      if (
+        err instanceof ApiError &&
+        err.status === 409 &&
+        (err.data as { enElPasado?: boolean })?.enElPasado
+      ) {
+        setEnElPasado(
+          err.data as {
+            error: string;
+            hoyEnLaClinica: string;
+            ahoraEnLaClinica: string;
+            puedeRegistrarla: boolean;
+          }
+        );
+        setConflictosDetectados(null);
+        return;
+      }
       if (err instanceof ApiError && err.status === 409 && esFueraDeHorario(err.data)) {
         setFueraDeHorario(err.data);
         setConflictosDetectados(null);
@@ -280,31 +472,60 @@ export function NuevaCitaModal({
   };
 
   // El backend nunca bloquea por conflicto (POST/PUT /citas inserta e
-  // informa después) — para avisar ANTES de confirmar como pide el
-  // prompt, se re-deriva acá el mismo chequeo de solapamiento que usa
-  // buscarConflictos() en citas.routes.ts, contra los datos ya
-  // persistidos, antes de llamar a guardar.
+  // informa después), así que para avisar ANTES de confirmar hay que
+  // preguntar antes de guardar.
+  //
+  // SE LE PREGUNTA AL MOTOR, no se re-deriva (cambio del 2026-11-30).
+  // Hasta hoy esta función se traía las citas del día y comparaba las
+  // horas a mano: una segunda copia de la regla de solapamiento, que
+  // además solo sabía de médico y sala. Para los equipos no podía
+  // servir, porque los equipos SE CUENTAN —puede haber dos ecógrafos, y
+  // dos citas a la misma hora son válidas— y eso no se deduce de una
+  // lista de citas sin saber la cantidad de cada equipo.
+  //
+  // `GET /citas/disponibilidad` devuelve el veredicto de la misma
+  // función que decide al guardar. Una sola idea de qué es un conflicto.
   const guardar = async () => {
     if (!formularioValido) return;
     setError(null);
     setFueraDeHorario(null);
     setVerificando(true);
     try {
-      const { citas } = await citasApi.listar({ desde: fecha, hasta: fecha });
-      const inicioMin = horaAMinutos(hora);
-      const finMin = inicioMin + duracion;
-      const solapadas = citas.filter((c) => {
-        if (editando && citaExistente && c.id === citaExistente.id) return false;
-        if (c.estado === "cancelada" || c.estado === "no_show") return false;
-        const mismoRecurso = c.medico_id === medicoId || (!!salaId && c.sala_id === salaId);
-        if (!mismoRecurso) return false;
-        const cInicio = horaAMinutos(c.hora_inicio);
-        const cFin = horaAMinutos(c.hora_fin);
-        return cInicio < finMin && cFin > inicioMin;
+      const { veredicto } = await citasApi.disponibilidad({
+        fecha,
+        horaInicio: hora,
+        duracionMinutos: duracion,
+        medicoId,
+        salaId: salaId || null,
+        tipoCitaId: tipoCitaId || null,
+        equipoIds,
+        excluirCitaId: citaExistente?.id ?? null,
       });
-      if (solapadas.length > 0) {
-        setConflictosDetectados(solapadas);
-        return;
+      if (!veredicto.permitido) {
+        // Los choques con otra CITA se muestran como antes, con la lista
+        // de citas que se pisan: es lo que deja ver de quién es la cita
+        // y decidir. Los de sala, equipo o calendario no tienen una cita
+        // que mostrar, así que se muestran como aviso con su motivo.
+        const choquesDeCita = (veredicto.choques ?? []).filter((c) => c.tipo === "cita");
+        if (choquesDeCita.length > 0) {
+          const { citas } = await citasApi.listar({ desde: fecha, hasta: fecha });
+          const inicioMin = horaAMinutos(hora);
+          const finMin = inicioMin + duracion;
+          const solapadas = citas.filter((c) => {
+            if (editando && citaExistente && c.id === citaExistente.id) return false;
+            if (c.estado === "cancelada" || c.estado === "no_show") return false;
+            const cInicio = horaAMinutos(c.hora_inicio);
+            const cFin = horaAMinutos(c.hora_fin);
+            return cInicio < finMin && cFin > inicioMin;
+          });
+          if (solapadas.length > 0) {
+            setConflictosDetectados(solapadas);
+            return;
+          }
+        }
+        // Sala, equipo o calendario: el aviso en vivo ya lo está
+        // mostrando arriba, y el prompt es explícito en que la agenda
+        // informa y no impide. Se guarda.
       }
       await persistir();
     } catch (err) {
@@ -322,14 +543,14 @@ export function NuevaCitaModal({
       // hora que se hayan tocado. Era el caso del reporte: un clic al
       // costado borraba una cita a medio agendar.
       hayCambios={pacienteId !== "" || fecha !== "" || hora !== ""}
-      className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-surface p-8 shadow-xl"
-    >
-        {/* El encabezado queda PEGADO arriba (prompt 01c, seccion 4): la
-            caja entera tiene scroll, asi que sin esto el titulo y la X
-            se iban hacia arriba al bajar en el formulario y el modal
-            quedaba sin forma visible de cerrarse. Los margenes
-            negativos compensan el padding de la caja. */}
-        <div className="sticky top-0 z-10 -mx-8 -mt-8 flex items-center justify-between bg-surface px-8 pb-3 pt-8">
+      // EL ENCABEZADO Y EL PIE, EN LAS RANURAS del componente común
+      // (punto 7). Antes el encabezado era `sticky` con márgenes
+      // negativos sobre una caja con scroll entera, y cuando un campo
+      // quedaba más alto de lo previsto el contenido pasaba POR DETRÁS y
+      // asomaba arriba del título —el «Sin especificar» del reporte—.
+      // Ahora el modal es una columna y no hay nada superpuesto.
+      encabezado={
+        <div className="flex items-center justify-between border-b border-black/5 px-8 py-5">
           <h2 className="pr-3 text-xl font-bold text-primary">
             {editando ? "Editar Cita" : "Nueva Cita"}
           </h2>
@@ -341,9 +562,85 @@ export function NuevaCitaModal({
             ✕
           </button>
         </div>
+      }
+      // El pie solo cuando se está llenando el formulario: los paneles de
+      // «fuera de horario» y «ya pasó» traen sus propios botones, que son
+      // otros.
+      pie={
+        !fueraDeHorario && !enElPasado && !conflictosDetectados ? (
+          <div className="flex justify-end gap-3 border-t border-black/5 px-8 py-4">
+            <Button variant="secondary" onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button onClick={guardar} disabled={!formularioValido || verificando || guardando}>
+              {verificando ? "Verificando…" : guardando ? "Guardando…" : "Guardar"}
+            </Button>
+          </div>
+        ) : undefined
+      }
+      className="max-h-[90vh] w-full max-w-2xl rounded-2xl bg-surface shadow-xl"
+    >
 
-        {fueraDeHorario ? (
-          <div className="mt-6 space-y-4">
+        {/* EL PANEL DE «YA PASÓ» (punto 7). Va antes del de fuera de
+            horario porque es más concreto: si la fecha ya pasó, proponer
+            otro horario de ese día no tiene sentido. */}
+        {enElPasado ? (
+          <div className="space-y-4 px-8 py-6">
+            <div className="rounded-xl border-l-4 border-warning bg-warning/10 p-4">
+              <p className="text-sm font-bold text-primary">{enElPasado.error}</p>
+              <p className="mt-2 text-sm text-text-primary">
+                Una cita nueva no se agenda para atrás: los recordatorios saldrían por algo que ya
+                pasó y entraría en la ocupación de los próximos días.
+              </p>
+            </div>
+
+            {enElPasado.puedeRegistrarla ? (
+              <div className="space-y-2">
+                <p className="text-sm text-text-primary">
+                  Si lo que quiere es <strong>registrar una cita ya ocurrida</strong> —una consulta
+                  que se atendió y no se había cargado—, escriba el motivo y queda registrada con
+                  su nombre.
+                </p>
+                <Input
+                  label="Motivo del registro"
+                  value={motivoYaOcurrida}
+                  onChange={(e) => setMotivoYaOcurrida(e.target.value)}
+                  placeholder="Se atendió sin agendar y se carga ahora"
+                />
+                <div className="flex justify-end gap-3">
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setEnElPasado(null);
+                      setMotivoYaOcurrida("");
+                    }}
+                  >
+                    Cambiar la fecha
+                  </Button>
+                  <Button
+                    disabled={!motivoYaOcurrida.trim() || guardando}
+                    onClick={() => persistir({ motivo: motivoYaOcurrida.trim() })}
+                  >
+                    {guardando ? "Guardando…" : "Registrar una cita ya ocurrida"}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-sm text-text-muted">
+                  Para registrar una cita ya ocurrida hace falta el permiso de sobrecargar la
+                  agenda. Pídaselo a un administrador, o cambie la fecha.
+                </p>
+                <div className="flex justify-end">
+                  <Button variant="secondary" onClick={() => setEnElPasado(null)}>
+                    Cambiar la fecha
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : fueraDeHorario ? (
+          <div className="space-y-4 px-8 py-6">
             <div className="rounded-xl border-l-4 border-warning bg-warning/10 p-4">
               <p className="text-sm font-bold text-primary">{fueraDeHorario.error}</p>
               {fueraDeHorario.bloquesDelDia && fueraDeHorario.bloquesDelDia.length > 0 && (
@@ -399,7 +696,7 @@ export function NuevaCitaModal({
             </div>
           </div>
         ) : conflictosDetectados ? (
-          <div className="mt-6 space-y-4">
+          <div className="space-y-4 px-8 py-6">
             <div className="rounded-xl border-l-4 border-warning bg-warning/10 p-4">
               <p className="text-sm font-bold text-primary">
                 Este horario se superpone con{" "}
@@ -426,7 +723,7 @@ export function NuevaCitaModal({
             </div>
           </div>
         ) : (
-          <div className="mt-6 space-y-5">
+          <div className="space-y-5 px-8 py-6">
             <div>
               <p className="text-sm font-semibold text-text-primary">Paciente</p>
               {pacienteFijo ? (
@@ -595,6 +892,90 @@ export function NuevaCitaModal({
               options={[{ value: "", label: "Sin sala asignada" }, ...salas.map((s) => ({ value: s.id, label: s.nombre }))]}
             />
 
+            {/* LOS EQUIPOS, JUNTO A LA SALA (punto 6 del paquete de la
+                noche del 2026-11-27).
+
+                Hasta hoy el equipo se reservaba SOLO a través del tipo de
+                cita, así que la consulta en la que la necesidad aparece
+                en el momento —«hay que ecografiar a este»— no tenía cómo
+                tomarlo, y la cita no mostraba qué equipo quedó ocupado.
+
+                LOS DEL TIPO NO SE PUEDEN DESMARCAR. Si el tipo «Ecografía
+                abdominal» exige el ecógrafo, quitarlo haría una ecografía
+                sin ecógrafo: lo que corresponde es cambiar el tipo de
+                cita o el catálogo, no la cita puntual. Se muestran
+                marcados y en gris, con el motivo escrito. */}
+            {equipos.length > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <label className="text-sm font-semibold text-text-primary">Equipos</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {equipos.map((eq) => {
+                    const delTipo = requeridosPorElTipo.includes(eq.id);
+                    const elegido = equipoIds.includes(eq.id);
+                    return (
+                      <Chip
+                        key={eq.id}
+                        seleccionado={elegido}
+                        disabled={delTipo}
+                        title={
+                          delTipo
+                            ? "Requerido por el tipo de cita: para quitarlo, cambie el tipo."
+                            : eq.cantidad > 1
+                              ? `Hay ${eq.cantidad}`
+                              : undefined
+                        }
+                        onClick={() =>
+                          setEquipoIds((a) =>
+                            a.includes(eq.id) ? a.filter((x) => x !== eq.id) : [...a, eq.id]
+                          )
+                        }
+                      >
+                        {eq.nombre}
+                        {delTipo && " · requerido por el tipo"}
+                        {!delTipo && eq.cantidad > 1 && ` · hay ${eq.cantidad}`}
+                      </Chip>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* EL AVISO DE OCUPADO. Dice qué está ocupado y a qué hora
+                sí se puede, con un botón que mueve la hora: un aviso que
+                obliga a volver a tipear la hora no ayuda. */}
+            {ocupacion && (
+              <div className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm">
+                <p className="font-semibold text-text-primary">
+                  Ese horario está ocupado
+                </p>
+                <ul className="mt-1 list-disc pl-5 text-text-primary">
+                  {ocupacion.motivos.map((m, i) => (
+                    <li key={i}>{m}</li>
+                  ))}
+                </ul>
+                {ocupacion.sugerencia ? (
+                  <p className="mt-2 text-text-primary">
+                    El próximo horario libre con la sala y los equipos elegidos es{" "}
+                    <strong>{ocupacion.sugerencia}</strong>.{" "}
+                    <button
+                      type="button"
+                      className="font-semibold text-primary-texto underline"
+                      onClick={() => setHora(ocupacion.sugerencia!.split(" a ")[0].slice(0, 5))}
+                    >
+                      Usar ese horario
+                    </button>
+                  </p>
+                ) : (
+                  <p className="mt-2 text-text-muted">
+                    No quedan horarios libres ese día con esta combinación.
+                  </p>
+                )}
+                <p className="mt-2 text-xs text-text-muted">
+                  Se puede guardar igual si hace falta: la agenda avisa, no impide.
+                </p>
+              </div>
+            )}
+
             <div className="flex flex-col gap-1.5">
               <label className="text-sm font-semibold text-text-primary">Motivo de consulta</label>
               <textarea
@@ -606,15 +987,9 @@ export function NuevaCitaModal({
             </div>
 
             {error && <p className="text-sm text-error">{error}</p>}
-
-            <div className="flex justify-end gap-3">
-              <Button variant="secondary" onClick={onClose}>
-                Cancelar
-              </Button>
-              <Button onClick={guardar} disabled={!formularioValido || verificando || guardando}>
-                {verificando ? "Verificando…" : guardando ? "Guardando…" : "Guardar"}
-              </Button>
-            </div>
+            {/* Los botones ya NO van acá: están en el pie fijo del
+                modal (punto 7). Con el pie dentro del cuerpo, para
+                guardar había que bajar hasta el final del formulario. */}
           </div>
         )}
     </CapaModal>

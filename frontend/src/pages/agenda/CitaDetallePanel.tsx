@@ -154,6 +154,22 @@ export function CitaDetallePanel({ cita, onClose, onEditar, onActualizada, permi
             <p className="text-xs font-semibold uppercase text-text-muted">Sala</p>
             <p className="mt-0.5 font-medium text-text-primary">{cita.sala_nombre ?? "Sin asignar"}</p>
           </div>
+          {/* LOS EQUIPOS RESERVADOS (punto 6 del paquete de la noche del
+              2026-11-27). La cita los ocupaba y no los mostraba: para
+              saber qué equipo quedó tomado había que entrar a editarla.
+
+              Ocupa las dos columnas porque son varios nombres y en media
+              columna se cortan. Si no hay ninguno no se dibuja: un «sin
+              equipos» al lado de «sin sala» es media tarjeta sin
+              información. */}
+          {(cita.equipo_nombres?.length ?? 0) > 0 && (
+            <div className="col-span-2">
+              <p className="text-xs font-semibold uppercase text-text-muted">Equipos</p>
+              <p className="mt-0.5 font-medium text-text-primary">
+                {cita.equipo_nombres!.join(" · ")}
+              </p>
+            </div>
+          )}
           <div>
             <p className="text-xs font-semibold uppercase text-text-muted">Fecha</p>
             <p className="mt-0.5 font-medium text-text-primary">{cita.fecha}</p>

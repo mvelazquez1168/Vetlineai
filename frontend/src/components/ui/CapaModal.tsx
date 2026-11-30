@@ -66,6 +66,30 @@ export interface CapaModalProps {
   className?: string;
   /** El contenido: la caja del modal, con su encabezado y su pie. */
   children: React.ReactNode;
+  /**
+   * EL ENCABEZADO FIJO: el título y la X (punto 7 del paquete de la
+   * noche del 2026-11-27).
+   *
+   * POR QUÉ EN EL COMPONENTE COMÚN Y NO EN CADA MODAL. Cada uno se lo
+   * resolvía a mano, y el de Nueva cita lo hacía con `sticky` y márgenes
+   * negativos sobre una caja que tiene scroll entera. Eso funciona hasta
+   * que un campo queda más alto de lo previsto: entonces el contenido
+   * pasa POR DETRÁS del encabezado y asoma por encima del título, que es
+   * exactamente lo que Miguel reportó —un «Sin especificar» apareciendo
+   * arriba del «Nueva Cita»—.
+   *
+   * Con las ranuras, el modal es una columna: encabezado fijo, cuerpo
+   * con scroll propio y pie fijo. Nada puede pasar por detrás de nada,
+   * porque no hay nada superpuesto. Un modal que no las usa se dibuja
+   * como antes.
+   */
+  encabezado?: React.ReactNode;
+  /**
+   * EL PIE FIJO: Cancelar y Guardar. Mismo motivo que el encabezado, y
+   * además el que importa más: con el pie dentro del cuerpo, para
+   * guardar hay que bajar hasta el final del formulario.
+   */
+  pie?: React.ReactNode;
   /** Qué nombra el modal, para lectores de pantalla. */
   etiquetaAria?: string;
   /**
@@ -84,6 +108,8 @@ export function CapaModal({
   z = "z-50",
   className = "",
   children,
+  encabezado,
+  pie,
   etiquetaAria,
   sinManejarEsc = false,
 }: CapaModalProps) {
@@ -183,13 +209,27 @@ export function CapaModal({
     >
       <div
         ref={caja}
-        className={className}
+        // Con ranuras la caja es una COLUMNA FLEX y el scroll lo tiene
+        // el cuerpo, no la caja. Sin ranuras queda como estaba, para no
+        // tocar los otros cien modales.
+        className={[className, encabezado || pie ? "flex flex-col overflow-hidden" : ""]
+          .join(" ")
+          .trim()}
         // El clic adentro no sube al fondo. Hace falta igual en los de
         // formulario: el fondo no cierra, pero el de consulta sí, y la
         // caja es la misma.
         onClick={(e) => e.stopPropagation()}
       >
-        {children}
+        {encabezado && <div className="flex-shrink-0">{encabezado}</div>}
+        {encabezado || pie ? (
+          // `min-h-0` es lo que hace que un hijo flex pueda encogerse por
+          // debajo de su contenido; sin él, el cuerpo empuja el pie
+          // fuera de la caja y el scroll no aparece nunca.
+          <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+        ) : (
+          children
+        )}
+        {pie && <div className="flex-shrink-0">{pie}</div>}
       </div>
 
       {preguntando && (

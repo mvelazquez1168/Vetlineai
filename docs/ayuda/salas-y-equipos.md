@@ -20,9 +20,34 @@ que por omisión es el administrador.
 
 1. *Administración › Clínica › **Salas y equipos***.
 2. **+ Nueva sala**: el nombre («Quirófano 1», «Consultorio 2») y el tipo.
-3. **+ Nuevo equipo**: el nombre, la categoría y **cuántos hay**.
-4. Para que la agenda los use, hay que **exigirlos en un tipo de cita**: *Administración › Clínica
-   › Agenda › Tipos de cita*.
+3. **+ Nuevo equipo**: el **nombre del equipo**, la **categoría** —de una lista: Diagnóstico por
+   imagen, Laboratorio, Cirugía, Anestesia, Odontología, Otro— y **cuántos hay**. Si su categoría
+   no está, **Otra…** la agrega al catálogo de la clínica y queda disponible para la próxima vez.
+4. Para que la agenda los **exija sola**, hay que pedirlos en un tipo de cita: *Administración ›
+   Clínica › Agenda › Tipos de cita*. Pero no hace falta esperar a eso: desde el 28 de noviembre de
+   2026 **cualquier cita puede tomar un equipo a mano** (vea
+   [Reservar un equipo en una cita](#reservar-un-equipo-en-una-cita), más abajo).
+
+### Reservar un equipo en una cita
+
+En **Nueva cita** y **Editar cita**, al lado de *Sala*, hay un campo **Equipos** con los equipos
+activos de la clínica:
+
+- Los que **exige el tipo de cita** aparecen marcados y dicen *requerido por el tipo*. No se pueden
+  desmarcar: una «Ecografía abdominal» sin ecógrafo no es una ecografía. Si hace falta cambiarlo, se
+  cambia el tipo de cita.
+- Los demás se marcan y desmarcan con un clic. Es el caso de todos los días: la consulta en la que
+  **la necesidad aparece en el momento**.
+- Si de un equipo **hay más de uno**, el chip lo dice.
+
+Al elegir la hora, si la sala o algún equipo están ocupados, aparece un aviso que dice **qué** está
+ocupado y **a qué hora sí se puede**, con un botón para mover la cita a ese horario. Se puede
+guardar igual: la agenda avisa, no impide.
+
+### Ver la ocupación de un equipo
+
+En la agenda, el panel de filtros tiene **Equipo**. Eligiendo uno se muestran **solo las citas que
+lo reservaron**: es la forma de responder «¿cómo viene la ocupación del ultrasonido esta semana?».
 
 ## Un ejemplo con números
 
@@ -36,7 +61,9 @@ A las 10:00 ya hay una cirugía: la agenda **no ofrece** otra cirugía a esa hor
 ## Qué pasa después
 
 - Los huecos que la agenda ofrece pasan a tener en cuenta la sala y el equipo.
-- En el detalle de una cita se ve qué sala y qué equipo quedaron reservados.
+- En el detalle de una cita se ve qué sala y **qué equipos** quedaron reservados. Antes del 28 de
+  noviembre de 2026 la cita ocupaba los equipos y no los mostraba: para saber cuál había quedado
+  tomado había que entrar a editarla.
 - Un médico con el permiso de **sobrecarga** puede agendar igual sobre un recurso ocupado,
   diciendo por qué. Queda registrado.
 
@@ -54,6 +81,15 @@ se podía apagar, nunca volver a encender; ya no.
 **¿Para qué sirve «cuántos hay»?**
 Es lo que permite agendar en paralelo. Con cantidad 1, el equipo es un cuello de botella y la
 agenda lo trata así. Con cantidad 3, acepta tres citas simultáneas que lo necesiten.
+
+**¿Puedo agregar un equipo a una cita que no lo exige?**
+Sí, y es para lo que se construyó: se marca en el campo **Equipos** de la cita. Bloquea el horario
+igual que uno exigido por el tipo — el motor no distingue de dónde salió.
+
+**Agregué una categoría de equipo y desaparecieron las demás.**
+No debería: al guardar la primera categoría propia, el sistema **copia** las de Vetline al catálogo
+de la clínica, así que quedan todas. Si ve que falta alguna, está en *Administración › Catálogos ›
+Categorías de equipo*, probablemente desactivada.
 
 **Cargué los equipos y la agenda no cambió nada.**
 Falta la otra mitad: hay que decir **qué tipo de cita los exige**. Un equipo que ningún tipo de

@@ -89,6 +89,22 @@ agendada, con su nombre y ese motivo adentro.
 
 ## Preguntas frecuentes y errores comunes
 
+**El modal de Nueva cita me propone una fecha que ya pasó.**
+Era un defecto, corregido el 30 de noviembre de 2026. Ahora, cuando la cita no se abre desde un
+espacio del calendario, la fecha y la hora por defecto son **el próximo horario libre** del médico
+elegido.
+
+**«Esa fecha ya pasó».**
+Una cita nueva no se agenda para atrás: los recordatorios saldrían por algo que ya ocurrió y
+entraría en la ocupación de los próximos días. Si lo que quiere es **cargar una consulta que ya se
+atendió** y no se había agendado, el aviso ofrece *Registrar una cita ya ocurrida*: hace falta el
+permiso de **sobrecargar la agenda** y un motivo, que queda registrado con su nombre.
+
+La hora que se compara es **la de la clínica**, no la del dispositivo: a las 17:00 en Costa Rica una
+cita de las 16:00 ya pasó, aunque el reloj del servidor marque otra cosa.
+
+
+
 **No configuré el horario y la agenda me deja agendar a cualquier hora.**
 Es a propósito: sin horario configurado no se bloquea nada. Un control que nace prohibiendo todo es
 un control que se apaga el primer día.

@@ -48,9 +48,45 @@ const EXCEPCIONES = {
 };
 
 const CAMPOS = /<(Input|Select|Textarea|textarea|input|BreedCombobox|ClinicaCombobox|CountryCombobox|PanelFirma)\b/;
+/**
+ * LO QUE NO ES UN CAMPO DE FORMULARIO aunque sea un `input`: los
+ * filtros, los buscadores y los interruptores de «ver también los
+ * desactivados». Nadie pierde datos por marcar un filtro.
+ *
+ * Es el MISMO criterio que usa `useFormularioSucio` en vivo —ignora lo
+ * marcado `data-sin-guardar="no"`, los `type="search"` y las etiquetas
+ * que empiezan con «buscar» o «filtr»—, escrito acá para que el
+ * verificador y el hook no opinen distinto.
+ *
+ * Hizo falta el 2026-11-30: «Salas y equipos» tiene todos sus campos
+ * dentro de modales, pero arriba tiene una casilla de filtro, y el
+ * verificador la tomaba como el primer campo de la pantalla. Decía
+ * «tiene campos sueltos» sobre una pantalla que no los tiene.
+ */
+const CAMPO_QUE_NO_CUENTA =
+  /<input[^>]*type="(checkbox|radio|search)"|data-sin-guardar="no"/;
 const ESCRIBE = /"(POST|PATCH|PUT)"|\.crear[A-Z]|\.guardar[A-Z]?|\.actualizar[A-Z]?|\.registrar[A-Z]/;
 const MODAL = /<(Modal|CapaModal)\b/;
 const HOOK = /useCambiosSinGuardar/;
+
+/**
+ * La posición del primer campo que SÍ es de formulario. Recorre los
+ * campos en orden y saltea los que son filtros.
+ */
+function primerCampoDeVerdad(texto) {
+  let desde = 0;
+  for (;;) {
+    const resto = texto.slice(desde);
+    const rel = resto.search(CAMPOS);
+    if (rel === -1) return -1;
+    const pos = desde + rel;
+    // La etiqueta completa: desde el `<` hasta el `>` que la cierra.
+    const cierre = texto.indexOf(">", pos);
+    const etiqueta = texto.slice(pos, cierre === -1 ? pos + 200 : cierre + 1);
+    if (!CAMPO_QUE_NO_CUENTA.test(etiqueta)) return pos;
+    desde = pos + 1;
+  }
+}
 
 const archivos = [];
 (function recorrer(dir) {
@@ -86,7 +122,20 @@ for (const ruta of archivos) {
   // posición: si el primer campo aparece DESPUÉS de la primera etiqueta
   // de modal, no hay campos sueltos en la pantalla.
   const primerModal = texto.search(MODAL);
-  const primerCampo = texto.search(CAMPOS);
+  const primerCampo = primerCampoDeVerdad(texto);
+
+  // SIN NINGÚN CAMPO QUE CUENTE no hay nada que perder, y por lo tanto
+  // nada que exigir. Pasa en pantallas cuyos únicos «campos» son
+  // filtros o casillas —«Personas», que elige roles con casillas dentro
+  // de un modal—. Hizo falta decirlo explícito el 2026-11-30: al
+  // enseñarle al verificador a saltear los filtros, estas pantallas
+  // quedaban con `primerCampo === -1`, y «-1 > posición del modal» es
+  // falso, así que las reportaba por no tener campos.
+  if (primerCampo === -1) {
+    cubiertos.push(`${rel} — sus únicos campos son filtros o casillas: no hay texto que perder`);
+    continue;
+  }
+
   if (primerModal !== -1 && primerCampo > primerModal) {
     cubiertos.push(`${rel} — sus campos viven dentro de un Modal`);
     continue;
@@ -94,7 +143,7 @@ for (const ruta of archivos) {
 
   fallos.push(
     `${rel}: tiene campos editables y escribe, y no usa useCambiosSinGuardar ` +
-      `ni está dentro de un Modal. Agregá el hook, o la excepción con su motivo.`
+      `ni está dentro de un Modal. Agregue el hook, o la excepción con su motivo.`
   );
 }
 

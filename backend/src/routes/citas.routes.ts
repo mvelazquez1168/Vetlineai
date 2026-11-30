@@ -12,7 +12,8 @@ import {
   moverCita,
   vincularCasoACita,
 } from "../agenda/citas";
-import { huecosLibres } from "../agenda/disponibilidad";
+import { huecosLibres, sePuedeCitar } from "../agenda/disponibilidad";
+import { fechaHoyEnZona, horaAhoraEnZona, zonaDeLaClinica } from "../fecha";
 
 // ---------------------------------------------------------------------
 // Citas — SOLO HTTP. El dominio vive en `agenda/citas.ts`, que es el
@@ -82,6 +83,59 @@ export function autorizarFueraDeHorario(
 }
 
 /**
+ * UNA CITA NUEVA NO SE AGENDA EN EL PASADO — punto 7 del paquete de la
+ * noche del 2026-11-27.
+ *
+ * El defecto reportado: el modal proponía el 24/11/2026, que ya había
+ * pasado. Agendar «para ayer» no es una cita, es un registro de algo que
+ * ya ocurrió, y las dos cosas son legítimas pero no son la misma: una
+ * cita pasada dispara recordatorios que no tienen sentido y entra en los
+ * indicadores de ocupación futura.
+ *
+ * LA HORA ES LA DE LA CLÍNICA, no la del servidor. Es el defecto que ya
+ * se corrigió en veinte sitios el 2026-11-27: con UTC, una cita de las
+ * 17:00 en Costa Rica está «en el pasado» a las 23:00 UTC del mismo día.
+ *
+ * SE PERMITE CON LA MISMA LLAVE que sobrecargar la agenda
+ * (`agenda.sobrecarga`) y por el mismo camino: `forzarFueraDeHorario`
+ * con su motivo. No se inventa un permiso nuevo —es la misma clase de
+ * excepción, «sé lo que hago y queda registrado»— y así el motivo
+ * también queda escrito en la cita.
+ */
+export async function rechazarSiEstaEnElPasado(
+  req: Request,
+  body: CrearCitaInput
+): Promise<{ estado: number; cuerpo: Record<string, unknown> } | null> {
+  // Si ya viene autorizada, no hay nada que mirar: `autorizarFueraDeHorario`
+  // corre antes y ya validó el permiso y el motivo.
+  if (body.fueraDeHorario) return null;
+
+  const zona = await zonaDeLaClinica(req.db!, req.auth!.tenantId!);
+  const hoy = fechaHoyEnZona(zona);
+  const ahora = horaAhoraEnZona(zona);
+  const enElPasado =
+    body.fecha < hoy || (body.fecha === hoy && body.horaInicio.slice(0, 5) < ahora.slice(0, 5));
+  if (!enElPasado) return null;
+
+  return {
+    estado: 409,
+    cuerpo: {
+      error:
+        body.fecha < hoy
+          ? `Esa fecha ya pasó (hoy es ${hoy} en la clínica).`
+          : `Esa hora ya pasó (en la clínica son las ${ahora.slice(0, 5)}).`,
+      // La pantalla distingue este 409 de los otros por esta marca, y
+      // ofrece «Registrar una cita ya ocurrida» en vez de proponer otro
+      // horario: proponer horario para algo que ya pasó no ayuda.
+      enElPasado: true,
+      hoyEnLaClinica: hoy,
+      ahoraEnLaClinica: ahora.slice(0, 5),
+      puedeRegistrarla: tienePermiso(req, "agenda.sobrecarga"),
+    },
+  };
+}
+
+/**
  * EL 409 DE «NO SE PUEDE AGENDAR AHÍ»: no es un error del sistema, es
  * una pregunta.
  *
@@ -134,6 +188,17 @@ citasRouter.get("/", async (req, res) => {
       condiciones.push(`c.paciente_id = $${valores.length}`);
     }
 
+    // FILTRO POR EQUIPO (punto 6). El filtro por sala ya existía; este
+    // es el que responde «¿cómo viene la ocupación del ultrasonido?»,
+    // que es la pregunta por la que se compró el ultrasonido.
+    if (typeof req.query.equipo_id === "string" && req.query.equipo_id) {
+      valores.push(req.query.equipo_id);
+      condiciones.push(
+        `EXISTS (SELECT 1 FROM cita_equipos ce
+                  WHERE ce.cita_id = c.id AND ce.equipo_id = $${valores.length})`
+      );
+    }
+
     const where = condiciones.length > 0 ? `WHERE ${condiciones.join(" AND ")}` : "";
     const result = await req.db!.query(
       `SELECT c.*, p.nombre AS paciente_nombre, p.especie,
@@ -141,7 +206,25 @@ citasRouter.get("/", async (req, res) => {
               -- cita necesita preguntar por dónde se le puede avisar
               -- (anexo 07-03, B4), y con el nombre no se puede.
               prop.id AS propietario_id, prop.nombre AS propietario_nombre,
-              m.nombre AS medico_nombre, s.nombre AS sala_nombre
+              m.nombre AS medico_nombre, s.nombre AS sala_nombre,
+              -- LOS EQUIPOS RESERVADOS (punto 6 del paquete de la noche
+              -- del 2026-11-27). La cita los ocupaba desde que existe
+              -- «cita_equipos», pero nunca los devolvía: el panel de
+              -- detalle decía la sala y no decía qué equipo quedó
+              -- tomado, así que la ocupación del ecógrafo solo se podía
+              -- averiguar entrando a editar la cita.
+              COALESCE(
+                (SELECT array_agg(e.nombre ORDER BY e.nombre)
+                   FROM cita_equipos ce
+                   JOIN agenda_equipos e ON e.id = ce.equipo_id
+                  WHERE ce.cita_id = c.id),
+                ARRAY[]::text[]
+              ) AS equipo_nombres,
+              COALESCE(
+                (SELECT array_agg(ce.equipo_id::text ORDER BY ce.equipo_id)
+                   FROM cita_equipos ce WHERE ce.cita_id = c.id),
+                ARRAY[]::text[]
+              ) AS equipo_ids
        FROM citas c
        JOIN pacientes p ON p.id = c.paciente_id
        JOIN propietarios prop ON prop.id = p.propietario_id
@@ -169,6 +252,12 @@ citasRouter.post("/", async (req, res) => {
 
   const rechazo = autorizarFueraDeHorario(req, body);
   if (rechazo) return res.status(rechazo.estado).json(rechazo.cuerpo);
+
+  // SOLO AL CREAR. Editar una cita que ya pasó es normal —marcarla como
+  // no presentada, corregir el motivo—, y bloquearlo rompería el trabajo
+  // del día siguiente.
+  const enElPasado = await rechazarSiEstaEnElPasado(req, body);
+  if (enElPasado) return res.status(enElPasado.estado).json(enElPasado.cuerpo);
 
   try {
     const { cita, conflictos } = await crearCita(req.db!, req.auth!.tenantId!, body);
@@ -300,6 +389,49 @@ citasRouter.delete("/:id", async (req, res) => {
 });
 
 // ---------------------------------------------------------------------
+// GET /api/citas/disponibilidad — «¿se puede citar esto?», sin escribir
+// nada (punto 6 del paquete de la noche del 2026-11-27).
+//
+// POR QUÉ HACÍA FALTA. El modal de cita avisaba de conflictos ANTES de
+// guardar, y para eso RE-DERIVABA el solapamiento en el navegador: se
+// traía las citas del día y comparaba horas a mano. Funcionaba para el
+// médico y la sala, y no podía funcionar para los equipos —que se
+// cuentan, porque puede haber dos ecógrafos—, así que agregarles el
+// chequeo ahí habría sido una tercera copia de la misma regla.
+//
+// Esta ruta devuelve el veredicto de `sePuedeCitar`, que es LA MISMA
+// función que decide al guardar: el motivo en castellano, con qué choca
+// y los huecos más cercanos. Así la pantalla deja de tener su propia
+// idea de qué es un conflicto.
+//
+// NO ESCRIBE NADA y no bloquea nada: la agenda de esta clínica informa,
+// no impide (prompt 05). Quien agenda decide.
+// ---------------------------------------------------------------------
+citasRouter.get("/disponibilidad", async (req, res) => {
+  const { fecha, horaInicio, duracionMinutos, medicoId, salaId, tipoCitaId, equipoIds, excluirCitaId } =
+    req.query as Record<string, string | undefined>;
+  if (!fecha || !horaInicio || !medicoId) {
+    return res.status(400).json({ error: "Faltan fecha, horaInicio y medicoId." });
+  }
+  try {
+    const veredicto = await sePuedeCitar(req.db!, req.auth!.tenantId!, {
+      fecha,
+      horaInicio,
+      duracionMinutos: Number(duracionMinutos ?? 30),
+      medicoId,
+      salaId: salaId ?? null,
+      tipoCitaId: tipoCitaId ?? null,
+      equipoIds: equipoIds ? equipoIds.split(",").filter(Boolean) : undefined,
+      excluirCitaId: excluirCitaId ?? null,
+    });
+    res.json({ veredicto });
+  } catch (err) {
+    console.error("GET /citas/disponibilidad", err);
+    res.status(500).json({ error: "Error al consultar la disponibilidad." });
+  }
+});
+
+// ---------------------------------------------------------------------
 // GET /api/citas/huecos — los huecos libres de un día (prompt 05, §1 y §2)
 //
 // La misma función que decide si una cita se puede agendar es la que los
@@ -307,10 +439,8 @@ citasRouter.delete("/:id", async (req, res) => {
 // rechaza.
 // ---------------------------------------------------------------------
 citasRouter.get("/huecos", async (req, res) => {
-  const { fecha, medicoId, duracionMinutos, salaId, tipoCitaId } = req.query as Record<
-    string,
-    string | undefined
-  >;
+  const { fecha, medicoId, duracionMinutos, salaId, tipoCitaId, equipoIds } =
+    req.query as Record<string, string | undefined>;
   if (!fecha || !medicoId) {
     return res.status(400).json({ error: "Faltan fecha y medicoId." });
   }
@@ -321,6 +451,12 @@ citasRouter.get("/huecos", async (req, res) => {
       duracionMinutos: Number(duracionMinutos ?? 30),
       salaId: salaId ?? null,
       tipoCitaId: tipoCitaId ?? null,
+      // LOS EQUIPOS, que faltaban (punto 6). `huecosLibres` ya los
+      // aceptaba y esta ruta no los pasaba, así que «el próximo horario
+      // libre» podía caer justo sobre el único ecógrafo ocupado — y el
+      // hueco que se ofrecía se rechazaba al guardar. Vienen separados
+      // por coma porque es un GET.
+      equipoIds: equipoIds ? equipoIds.split(",").filter(Boolean) : undefined,
     });
     res.json({ huecos });
   } catch (err) {

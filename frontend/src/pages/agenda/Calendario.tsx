@@ -14,9 +14,12 @@ import {
   MedicoLigero,
   Sala,
   salasApi,
+  equiposApi,
+  Equipo,
 } from "../../lib/agendaApi";
 import { workspaceApi } from "../../lib/workspaceApi";
 import { CitaDetallePanel } from "./CitaDetallePanel";
+import { Select } from "../../components/ui/Select";
 import { NuevaCitaModal, PrellenadoCita } from "./NuevaCitaModal";
 import { etiqueta } from "../../lib/etiquetas";
 
@@ -113,6 +116,17 @@ export function Calendario() {
 
   const [medicos, setMedicos] = useState<MedicoLigero[]>([]);
   const [salas, setSalas] = useState<Sala[]>([]);
+  // LOS EQUIPOS (punto 6 del paquete de la noche del 2026-11-27). Se
+  // cargan junto con las salas y se le pasan al modal: pedirlos otra vez
+  // adentro serían dos respuestas para la misma pregunta.
+  const [equipos, setEquipos] = useState<Equipo[]>([]);
+  /**
+   * El filtro por equipo. Es distinto del de salas: el de salas esconde
+   * citas, este MUESTRA SOLO las que usan ese equipo, porque la pregunta
+   * que responde es «¿cómo viene la ocupación del ultrasonido?» y no
+   * «¿qué pasa en esta sala?». Vacío = todas.
+   */
+  const [equipoFiltrado, setEquipoFiltrado] = useState("");
   const [medicosVisibles, setMedicosVisibles] = useState<Set<string>>(new Set());
   const [salasVisibles, setSalasVisibles] = useState<Set<string>>(new Set());
 
@@ -146,15 +160,19 @@ export function Calendario() {
           nombrePropio = null;
         }
       }
-      const [listaMedicos, salasData] = await Promise.all([
+      const [listaMedicos, salasData, equiposData] = await Promise.all([
         listarMedicosLigero(esAdminClinica, user ? { id: user.userId, nombre: nombrePropio ? `${nombrePropio} (usted)` : "Usted" } : null),
         salasApi.listar(),
+        // Que no carguen no puede romper la agenda: sin equipos, el modal
+        // no muestra el campo y todo lo demás sigue igual.
+        equiposApi.listar().catch(() => ({ equipos: [] })),
       ]);
       if (cancelado) return;
       setMedicos(listaMedicos);
       setMedicosVisibles(new Set(listaMedicos.map((m) => m.id)));
       setSalas(salasData.salas);
       setSalasVisibles(new Set(salasData.salas.map((s) => s.id)));
+      setEquipos(equiposData.equipos);
     }
     cargarFiltros();
     return () => {
@@ -188,9 +206,14 @@ export function Calendario() {
   const citasVisibles = useMemo(
     () =>
       citas.filter(
-        (c) => medicosVisibles.has(c.medico_id) && (!c.sala_id || salasVisibles.has(c.sala_id))
+        (c) =>
+          medicosVisibles.has(c.medico_id) &&
+          (!c.sala_id || salasVisibles.has(c.sala_id)) &&
+          // El filtro por equipo: si hay uno elegido, solo las citas que
+          // lo reservaron.
+          (!equipoFiltrado || (c.equipo_ids ?? []).includes(equipoFiltrado))
       ),
-    [citas, medicosVisibles, salasVisibles]
+    [citas, medicosVisibles, salasVisibles, equipoFiltrado]
   );
 
   // Color por médico: dentro de la lista "medicos" cargada (siempre
@@ -368,6 +391,34 @@ export function Calendario() {
               )}
             </div>
           </div>
+
+          {/* FILTRO POR EQUIPO (punto 6). Es un selector y no casillas
+              como las salas, a propósito: lo que se quiere ver es LA
+              OCUPACIÓN DE UNO —«¿cómo viene el ultrasonido?»—, no
+              esconder varios. Con casillas habría que desmarcar siete
+              para ver uno. */}
+          {equipos.length > 0 && (
+            <div className="rounded-2xl border border-black/5 bg-surface p-4">
+              <p className="text-xs font-bold uppercase tracking-wide text-primary">Equipo</p>
+              <Select
+                className="mt-3"
+                value={equipoFiltrado}
+                onChange={(e) => setEquipoFiltrado(e.target.value)}
+                options={[
+                  { value: "", label: "Todas las citas" },
+                  ...equipos.map((eq) => ({
+                    value: eq.id,
+                    label: eq.cantidad > 1 ? `${eq.nombre} (hay ${eq.cantidad})` : eq.nombre,
+                  })),
+                ]}
+              />
+              {equipoFiltrado && (
+                <p className="mt-2 text-xs text-text-muted">
+                  Se muestran solo las citas que reservaron este equipo.
+                </p>
+              )}
+            </div>
+          )}
         </aside>
 
         <div>
@@ -536,6 +587,7 @@ export function Calendario() {
         onGuardada={alGuardarCita}
         medicos={medicos}
         salas={salas}
+        equipos={equipos}
         prellenado={prellenadoModal}
         citaExistente={citaEnEdicion}
         fechaInicial={slotPrellenado?.fecha}

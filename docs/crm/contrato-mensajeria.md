@@ -131,3 +131,88 @@ que nada haya cambiado, que es la peor clase de verificador.
   conversación, y eso cambia **qué** se puede mandar, no **si** se puede. El punto único del CRM
   seguirá contestando lo mismo.
 - El reintento y la cola, si el proveedor los necesita.
+
+---
+
+## 6. Lo que el CRM completo (prompt 14) necesita del proveedor real
+
+Actualizado el 30 de noviembre de 2026, al cerrar el prompt 14. **Converza sigue sin conectarse**:
+es la decisión de Miguel del 27 de noviembre, y todo el CRM —campañas, oportunidades y bandeja del
+día— funciona hoy contra `MensajeriaSimulada`. Lo de abajo es lo que falta del lado del proveedor
+para que la misma interfaz empiece a mandar mensajes de verdad.
+
+### 6.1 Los dos estados que hoy NO existen
+
+`crm_mensajes.estado` admite `enviado`, `fallido`, `bloqueado` y `reprogramado`. **No hay
+`entregado` ni `leido`**, y eso no es un olvido: los dos los informa el proveedor por webhook,
+después del envío, y con el simulado no hay quién los informe.
+
+Consecuencia concreta, y está así en el código: la medición de una campaña devuelve
+`entregados: null` y `leidos: null` mientras el proveedor sea el simulado. **No devuelve cero.** Un
+cero se lee como «nadie lo abrió», que es una afirmación falsa; `null` dice «no se sabe», que es la
+verdadera, y la pantalla escribe «no se sabe» con su explicación.
+
+Cuando Converza se conecte hacen falta:
+
+1. **Dos valores nuevos en el CHECK de `crm_mensajes.estado`**: `entregado` y `leido`. Se agregan
+   con el patrón de la migración 175 —leer el CHECK de `pg_constraint` y extenderlo—, nunca
+   reescribiendo la lista a mano.
+2. **El webhook firmado** que los trae, con su verificación de firma. Sin firma, cualquiera puede
+   decir que un mensaje se leyó.
+3. **El orden no garantizado**: un `leido` puede llegar antes que su `entregado`. El código que los
+   aplique no puede asumir secuencia; lo que vale es el estado más avanzado recibido.
+
+### 6.2 La ventana de 24 horas y las plantillas
+
+WhatsApp solo deja mandar texto libre dentro de las 24 horas siguientes al último mensaje del
+cliente. Fuera de esa ventana hace falta una **plantilla aprobada por Meta**.
+
+Qué significa para el CRM, que ya está construido:
+
+- **Las campañas siempre caen fuera de la ventana.** Una campaña le escribe a alguien que no
+  escribió primero, así que cada campaña necesita su plantilla aprobada. El cuerpo con variables
+  que hoy se escribe en la pantalla de campañas es exactamente lo que hay que registrar como
+  plantilla: `{{cliente}}`, `{{mascota}}` y `{{clinica}}` son los tres parámetros.
+- **Los tres recordatorios comerciales también**: `recompra_sugerida`,
+  `preventivo_por_vencer` y `control_no_agendado`. Cada uno es una plantilla.
+- **Las respuestas a un cliente sí van dentro de la ventana**, así que la bandeja del día puede
+  contestar con texto libre.
+
+Lo que NO cambia: el punto único (`puedeEnviar`) sigue decidiendo lo mismo. La plantilla cambia
+**qué** se puede escribir, no **si** se puede escribir.
+
+Lo que hace falta del lado del modelo: una tabla de plantillas aprobadas por clínica, con el
+identificador que Meta devuelve y el estado de aprobación. Una campaña con plantilla no aprobada no
+se puede enviar, y la pantalla tiene que decirlo antes de aprobar, no al fallar el envío.
+
+### 6.3 El enlace a la conversación
+
+La ficha 360 del cliente muestra la conversación de WhatsApp **con un enlace para abrirla en
+Converza**, y no copia los mensajes. Es deliberado: dos copias de una conversación divergen, y la
+que vale es la del canal.
+
+Lo que hace falta: una URL por conversación o por cliente, estable. Hoy `crm_mensajes` guarda
+`proveedor_mensaje_id`, que alcanza para correlacionar pero no para construir un enlace.
+
+### 6.4 El costo real
+
+`crm.costo_whatsapp` es una política de la clínica, con 25 colones por omisión (migración 185). Es
+un orden de magnitud, no el número de la factura. Al conectar, hay que poner el real: la pantalla de
+campañas muestra el costo del envío **antes** de aprobar, y con un costo mal puesto esa pantalla
+miente en la dirección más cara.
+
+Meta cobra por **conversación iniciada** y no por mensaje, y el precio cambia por país y por
+categoría (utilidad, marketing, autenticación, servicio). Si esa distinción importa para la
+clínica, la política tiene que volverse una por categoría —y entonces el costo estimado de una
+campaña depende de qué categoría declare su plantilla.
+
+### 6.5 Lo que ya está y no hay que volver a hacer
+
+- El punto único: `puedeEnviar()` con sus siete motivos de bloqueo, incluido el que se agregó el 30
+  de noviembre —**una promoción no sale a un cliente sin ninguna mascota activa**—.
+- El registro de todo mensaje, enviado o bloqueado, en `crm_mensajes`.
+- La línea de tiempo: `crm_interacciones`, con `mensaje_enviado`, `mensaje_respondido` y
+  `campana_enviada`.
+- Las respuestas entrantes: `recibirRespuesta()`, con la detección de palabras de baja.
+- El envío escalonado por lotes, con `puedeEnviar()` reevaluado en cada envío.
+- La foto de destinatarios de cada campaña, con su grupo de control determinista.

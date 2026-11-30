@@ -1,0 +1,98 @@
+# La bandeja del día: a quién llamar hoy y por qué
+
+## Para qué sirve
+
+Para abrir una pantalla en la mañana y saber **a quién contactar hoy**, ordenado por valor y
+urgencia, sin tener que acordarse de nada.
+
+Cuatro bloques:
+
+1. **Oportunidades** — plata que se puede vender, detectada por el sistema: un preventivo vencido,
+   un alimento que se le está acabando, un control que nadie agendó.
+2. **Tareas que vencen** — pendientes que alguien escribió.
+3. **Respuestas sin atender** — lo que los clientes contestaron y nadie miró.
+4. **Clientes en riesgo alto** — los que dejaron de venir.
+
+Al final del día, la bandeja muestra qué se hizo y qué quedó para mañana.
+
+## Cuándo se usa
+
+Todos los días, al abrir. Es la pantalla de inicio del CRM.
+
+## Quién puede usarla
+
+**Recepción y el administrador** (permiso `crm.ver`). El **contador no ve el CRM**, y el médico
+tampoco: el CRM habla con los clientes, y eso es trabajo de recepción.
+
+## Paso a paso
+
+1. **CRM** › pestaña **Hoy**.
+2. Las cuatro tarjetas de arriba dicen cuánto hay para hoy y cuánto ya se hizo.
+3. En cada oportunidad, dos botones:
+   - **Contacté** — queda registrada la fecha y aparece en la línea de tiempo del cliente.
+   - **Descartar** — pide el motivo, y es obligatorio.
+4. En cada tarea: **Hecha** o **Ya no aplica**, las dos con el resultado escrito.
+5. En cada respuesta: **Atendida**, cuando ya se hizo lo que el cliente pedía.
+
+### Una oportunidad por cliente, la de mayor valor
+
+Si un cliente tiene cinco cosas pendientes, en la bandeja aparece **una sola**: la de mayor valor.
+Las otras cuatro no desaparecen — están en su ficha, en espera.
+
+Es a propósito. Un cliente que recibe cinco mensajes en una semana deja de leer el sexto, y
+entonces el sistema deja de servir.
+
+### Por qué el motivo del descarte es obligatorio
+
+Porque una oportunidad descartada sin motivo **se vuelve a detectar el mes que viene**, y alguien la
+vuelve a descartar. Con el motivo escrito —«ya lo compra afuera», «se mudó», «no contesta»— la
+próxima persona sabe qué pasó.
+
+## Un ejemplo con números
+
+Lunes a las 8:00. La bandeja muestra:
+
+- **12 oportunidades**, la primera de ₡85 000: el presupuesto de la profilaxis de Rocky que el
+  dueño aceptó hace diez días y nadie convirtió.
+- **3 tareas** que vencen hoy.
+- **1 respuesta** sin atender: «sí, el jueves me queda bien».
+- **4 clientes en riesgo alto**, el primero con 14 meses sin venir cuando antes venía cada 4.
+
+A las 11:00, después de llamar: 5 contactadas, 2 tareas cerradas, la respuesta atendida y una cita
+agendada. Esa cita, al día siguiente, **convierte** la oportunidad del presupuesto: el sistema la
+liga a la cita y la cuenta como resuelta.
+
+## Qué pasa después
+
+- **«Contacté»** escribe la fecha y el evento en la línea de tiempo del cliente. No manda ningún
+  mensaje: lo que hizo fue llamar.
+- **Una cita o una venta dentro de los 60 días** siguientes a la detección **convierte** la
+  oportunidad automáticamente y queda ligada a ese registro. Así se puede ver cuánto vendió el
+  motor, con el comprobante al lado.
+- Lo que se resolvió **sin que nadie contactara** cuenta como resuelto, pero **no como mérito del
+  CRM**: el cliente vino por su cuenta. La pantalla de oportunidades distingue las dos cosas.
+- **Nada caduca de un día para otro.** Una oportunidad vive al menos una semana desde que se
+  detecta, y se vence 30 días después de su fecha límite.
+
+## Preguntas frecuentes y errores comunes
+
+**La bandeja está vacía y la clínica tiene 400 clientes.**
+El motor detecta de noche. Si acaba de habilitarse el CRM, use **Detectar ahora** en la pestaña
+Oportunidades.
+
+**Dice «sin estimar» en el valor.**
+No hay precio vigente cargado para ese producto, o es un control —cuyo precio depende del tipo de
+consulta—. Se deja vacío antes que inventar un monto: una lista ordenada por valores inventados
+está mal ordenada.
+
+**Un cliente aparece en riesgo alto y vino la semana pasada.**
+Mire las visitas: con menos de tres no se calcula riesgo, dice «sin historial suficiente». Si tiene
+tres o más, el cálculo compara con **su propio** intervalo habitual, no con un promedio general.
+
+**Llamé y no contesta. ¿Descarto?**
+Mejor cree una tarea para volver a llamar en unos días. Descartar cierra la oportunidad; la tarea la
+mantiene viva con responsable y fecha.
+
+**No veo el CRM en el menú.**
+O la clínica no tiene el módulo habilitado, o su rol no tiene `crm.ver`. Lo segundo lo arregla el
+administrador en *Administración › Roles y permisos*.

@@ -45,6 +45,13 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [El cliente: sus datos, cómo nos conoció y por dónde se le escribe](clientes-datos-y-contacto.md) | Identificación con autocompletar, fuente de referencia, canal preferido y consentimientos. |
 | [Clientes y mascotas repetidos](clientes-duplicados.md) | Unificar fichas duplicadas sin perder la historia de ninguna de las dos. |
 
+## El CRM: a quién contactar y con qué
+
+| Página | De qué trata |
+|---|---|
+| [La bandeja del día](crm-bandeja-del-dia.md) | A quién llamar hoy y por qué, con la acción a un clic y el cierre del día. |
+| [Segmentos y campañas](crm-segmentos-y-campanas.md) | Armar un grupo de clientes con una regla, escribirle, y medir cuánto vendió de verdad. |
+
 ## La caja y la facturación
 
 | Página | De qué trata |

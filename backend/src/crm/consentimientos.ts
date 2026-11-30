@@ -500,6 +500,41 @@ async function evaluarCanal(
     // El lugar preparado para «hospitalizada o en tratamiento delicado»:
     // ese estado todavía no existe en `pacientes`, y cuando exista se
     // decide acá, en el mismo punto, sin tocar a los que llaman.
+  } else if (s.finalidad === "promociones") {
+    // ---------------------------------------------------------------
+    // UNA PROMOCIÓN A QUIEN YA NO TIENE NINGUNA MASCOTA VIVA, NO SALE.
+    //
+    // Hueco real, encontrado por el verificador del 14: una CAMPAÑA se
+    // dirige al CLIENTE y no a una mascota, así que llega acá sin
+    // `pacienteId` — y el chequeo de arriba, que es por paciente, no se
+    // ejecuta. El resultado era que al dueño de la mascota que acaba de
+    // morir le llegaba la promoción de alimento.
+    //
+    // La regla es por finalidad y no general: un aviso de SALUD o de
+    // servicio —su comprobante, el saldo que debe, el informe que
+    // pidió— tiene que llegarle igual. Lo que no corresponde es
+    // venderle algo para una mascota que no tiene.
+    //
+    // «Ninguna viva» incluye al cliente que nunca registró una: una
+    // promoción de veterinaria a alguien sin mascota tampoco tiene
+    // sentido, y si la clínica quiere saludarlo, eso es finalidad de
+    // servicio.
+    // ---------------------------------------------------------------
+    const vivas = await db.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM pacientes
+        WHERE propietario_id = $1 AND COALESCE(estado, 'activo') = 'activo'`,
+      [s.propietarioId]
+    );
+    if (vivas.rows[0].n === "0") {
+      return {
+        puede: false,
+        motivo: "mascota_de_baja",
+        explicacion:
+          "Este cliente no tiene ninguna mascota activa: no se le manda una promoción. " +
+          "Los avisos de salud y de servicio le siguen llegando.",
+        canal,
+      };
+    }
   }
 
   // 2. EL CONSENTIMIENTO para ese canal y esa finalidad.

@@ -187,6 +187,15 @@ const GRUPOS: Grupo[] = [
         permiso: "reportes.ver",
       },
       {
+        // Prompt 14: la bandeja del día, las oportunidades, los
+        // segmentos y las campañas. Recepción y administrador.
+        to: "/admin/crm",
+        etiqueta: "CRM",
+        icono: "crm",
+        permiso: "crm.ver",
+        modulo: "crm",
+      },
+      {
         // Prompt 13b: volumen, estacionalidad, tendencia y proyección.
         // Permiso propio: lo ven la dirección y el contador.
         to: "/reportes/ventas-estacionalidad",

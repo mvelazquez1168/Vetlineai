@@ -1,0 +1,1157 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  Badge,
+  Button,
+  Card,
+  CardDescription,
+  CardTitle,
+  EmptyState,
+  LoadingState,
+  PageHeader,
+  Select,
+  Table,
+  Tabs,
+  useToast,
+} from "../../components/ui";
+import { KpiCard } from "../../components/ui/KpiCard";
+import { Modal } from "../../components/ui/Modal";
+import {
+  Bandeja,
+  Campana,
+  Medicion,
+  Oportunidad,
+  Previsualizacion,
+  Regla,
+  Segmento,
+  Tarea,
+  crmGestionApi,
+} from "../../lib/crmGestionApi";
+import { ETIQUETA_LINEA_NEGOCIO, LineaNegocio } from "../../lib/paletaDatos";
+
+// ---------------------------------------------------------------------
+// CRM — prompt 14.
+//
+// Cuatro pestañas: Hoy (la bandeja), Oportunidades, Segmentos y
+// Campañas. Detrás de `crm.ver`.
+//
+// ---------------------------------------------------------------------
+// LO QUE ESTA PANTALLA NO PUEDE DEJAR DE DECIR
+// ---------------------------------------------------------------------
+//
+//   1. QUE EL WHATSAPP ES SIMULADO, mientras lo sea (§5). Un «enviado»
+//      que no salió a ningún lado es la clase de cosa que se descubre
+//      tarde y mal.
+//   2. CUÁNTOS NO SE PUEDEN CONTACTAR Y POR QUÉ, antes de aprobar una
+//      campaña. Con el detalle por motivo, que es lo que permite
+//      arreglar la causa.
+//   3. QUE UNA DIFERENCIA SOBRE POCOS CLIENTES NO ES CONCLUYENTE. Es la
+//      misma regla del 13, y acá se aplica al grupo de control.
+//   4. QUE «ENTREGADO» Y «LEÍDO» NO SE SABEN con el proveedor simulado.
+//      Un 0 se lee como «nadie lo abrió»; «no se sabe» es la verdad.
+// ---------------------------------------------------------------------
+
+const etiquetaLinea = (l: string) =>
+  ETIQUETA_LINEA_NEGOCIO[l as LineaNegocio] ?? (l === "sin_linea" ? "Sin línea" : l);
+
+const colones = (n: number) =>
+  new Intl.NumberFormat("es-CR", {
+    style: "currency",
+    currency: "CRC",
+    maximumFractionDigits: 0,
+  }).format(n);
+
+const ETIQUETA_ORIGEN: Record<string, string> = {
+  preventivo_vencido: "Preventivo vencido",
+  preventivo_por_vencer: "Preventivo por vencer",
+  recompra: "Se le está acabando",
+  control_no_agendado: "Control sin agendar",
+  presupuesto_sin_convertir: "Presupuesto sin convertir",
+  cambio_etapa_vida: "Cambió de etapa",
+  capacidad_ociosa: "Hueco en la agenda",
+  inventario_por_vencer: "Producto por vencer",
+};
+
+function AvisoSimulado({ simulado }: { simulado: boolean }) {
+  if (!simulado) return null;
+  return (
+    <div className="rounded-xl border border-warning/30 bg-warning/5 p-3 text-sm text-text-primary">
+      <strong>El WhatsApp está simulado.</strong> Los mensajes se registran, cambian de estado y
+      aparecen en la línea de tiempo del cliente exactamente como lo harían con el proveedor real,
+      pero <strong>no salen</strong> a ningún teléfono. Conectar Converza es agregar el proveedor
+      real detrás de la misma interfaz; hasta entonces, acá dice «simulado».
+    </div>
+  );
+}
+
+export function Crm() {
+  return (
+    <div>
+      <PageHeader
+        titulo="CRM"
+        subtitulo="A quién contactar hoy y por qué, los segmentos vivos y las campañas con su resultado."
+      />
+      <div className="mt-4">
+        <Tabs
+          pestanas={[
+            { clave: "hoy", etiqueta: "Hoy" },
+            { clave: "oportunidades", etiqueta: "Oportunidades" },
+            { clave: "segmentos", etiqueta: "Segmentos" },
+            { clave: "campanas", etiqueta: "Campañas" },
+          ]}
+          porDefecto="hoy"
+        >
+          {(activa) => (
+            <>
+              {activa === "hoy" && <Hoy />}
+              {activa === "oportunidades" && <Oportunidades />}
+              {activa === "segmentos" && <Segmentos />}
+              {activa === "campanas" && <Campanas />}
+            </>
+          )}
+        </Tabs>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// 1. HOY — LA BANDEJA (§7)
+// ---------------------------------------------------------------------
+
+function Hoy() {
+  const toast = useToast();
+  const [b, setB] = useState<Bandeja | null>(null);
+  const [cargando, setCargando] = useState(true);
+  const [descartando, setDescartando] = useState<Oportunidad | null>(null);
+  const [motivo, setMotivo] = useState("");
+
+  const cargar = () => {
+    setCargando(true);
+    crmGestionApi
+      .hoy()
+      .then(setB)
+      .catch((e) => toast.error((e as Error).message))
+      .finally(() => setCargando(false));
+  };
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(cargar, []);
+
+  if (cargando) return <LoadingState />;
+  if (!b) return <EmptyState titulo="No se pudo cargar la bandeja." />;
+
+  return (
+    <div className="space-y-4">
+      <AvisoSimulado simulado={b.simulado} />
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard titulo="Para hoy" valor={String(b.hoy.pendientesParaManana)} metrica="citas" />
+        <KpiCard titulo="Tareas cerradas hoy" valor={String(b.hoy.tareasCerradas)} metrica="atenciones" />
+        <KpiCard
+          titulo="Contactadas hoy"
+          valor={String(b.hoy.oportunidadesContactadas)}
+          metrica="clientes_nuevos"
+        />
+        <KpiCard
+          titulo="Convertidas hoy"
+          valor={String(b.hoy.oportunidadesConvertidas)}
+          metrica="ingresos"
+        />
+      </div>
+
+      <div className="rounded-xl border border-info/30 bg-info/5 p-3 text-sm text-text-primary">
+        {b.lectura}
+      </div>
+
+      <Card>
+        <CardTitle>Oportunidades</CardTitle>
+        <CardDescription>
+          Una por cliente: la de mayor valor. Si el cliente tiene otras, se ven en su ficha. Cinco
+          mensajes en una semana y deja de leer el sexto.
+        </CardDescription>
+        <div className="mt-3">
+          <Table<Oportunidad>
+            columns={[
+              {
+                key: "cliente",
+                header: "Cliente",
+                render: (o) => (
+                  <Link className="text-primary hover:underline" to={`/propietarios/${o.propietarioId}`}>
+                    {o.cliente}
+                  </Link>
+                ),
+              },
+              { key: "titulo", header: "Por qué", render: (o) => o.titulo },
+              {
+                key: "origen",
+                header: "Origen",
+                render: (o) => <Badge variant="neutral">{ETIQUETA_ORIGEN[o.origen] ?? o.origen}</Badge>,
+              },
+              {
+                key: "valorEstimado",
+                header: "Valor",
+                render: (o) =>
+                  o.valorEstimado > 0 ? (
+                    colones(o.valorEstimado)
+                  ) : (
+                    <span className="text-text-muted" title="Sin precio vigente cargado para ese ítem">
+                      sin estimar
+                    </span>
+                  ),
+              },
+              { key: "fechaLimite", header: "Límite", render: (o) => o.fechaLimite ?? "—" },
+              {
+                key: "acciones",
+                header: "",
+                render: (o) => (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="secondary"
+                      onClick={async () => {
+                        try {
+                          await crmGestionApi.contactada(o.id, "Contactado desde la bandeja del día");
+                          toast.exito("Marcada como contactada.");
+                          cargar();
+                        } catch (err) {
+                          toast.error((err as Error).message);
+                        }
+                      }}
+                    >
+                      Contacté
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        setDescartando(o);
+                        setMotivo("");
+                      }}
+                    >
+                      Descartar
+                    </Button>
+                  </div>
+                ),
+              },
+            ]}
+            data={b.oportunidades}
+            rowKey={(o) => o.id}
+            emptyMessage="Nada que ofrecer hoy. El motor detecta de noche."
+          />
+        </div>
+      </Card>
+
+      <Card>
+        <CardTitle>Tareas que vencen</CardTitle>
+        <div className="mt-3">
+          <TablaTareas tareas={b.tareas} alCerrar={cargar} />
+        </div>
+      </Card>
+
+      <Card>
+        <CardTitle>Respuestas sin atender</CardTitle>
+        <CardDescription>
+          Lo que los clientes contestaron y nadie miró todavía.
+        </CardDescription>
+        <div className="mt-3">
+          <Table<Bandeja["respuestasSinAtender"][number]>
+            columns={[
+              { key: "cliente", header: "Cliente", render: (r) => r.cliente },
+              { key: "canal", header: "Canal", render: (r) => r.canal },
+              { key: "texto", header: "Dijo", render: (r) => r.texto },
+              {
+                key: "acciones",
+                header: "",
+                render: (r) => (
+                  <Button
+                    variant="secondary"
+                    onClick={async () => {
+                      try {
+                        await crmGestionApi.atenderRespuesta(r.respuestaId, "Atendida desde la bandeja");
+                        toast.exito("Marcada como atendida.");
+                        cargar();
+                      } catch (err) {
+                        toast.error((err as Error).message);
+                      }
+                    }}
+                  >
+                    Atendida
+                  </Button>
+                ),
+              },
+            ]}
+            data={b.respuestasSinAtender}
+            rowKey={(r) => r.respuestaId}
+            emptyMessage="Ninguna respuesta pendiente."
+          />
+        </div>
+      </Card>
+
+      <Card>
+        <CardTitle>Clientes en riesgo alto</CardTitle>
+        <CardDescription>
+          Comparado con <strong>su propio</strong> intervalo, no con un promedio: alguien que venía
+          cada cuatro meses y lleva catorce está en riesgo, y alguien que viene una vez al año no.
+        </CardDescription>
+        <div className="mt-3">
+          <Table<Bandeja["enRiesgo"][number]>
+            columns={[
+              {
+                key: "cliente",
+                header: "Cliente",
+                render: (r) => (
+                  <Link className="text-primary hover:underline" to={`/propietarios/${r.propietarioId}`}>
+                    {r.cliente}
+                  </Link>
+                ),
+              },
+              { key: "visitas", header: "Visitas", render: (r) => String(r.visitas) },
+              { key: "lectura", header: "Por qué", render: (r) => r.lectura },
+            ]}
+            data={b.enRiesgo}
+            rowKey={(r) => r.propietarioId}
+            emptyMessage="Ningún cliente se salió de su ritmo."
+          />
+        </div>
+      </Card>
+
+      <Modal
+        open={descartando !== null}
+        onClose={() => setDescartando(null)}
+        title="Descartar la oportunidad"
+      >
+        <p className="text-sm text-text-muted">
+          Escriba por qué se descarta. Es obligatorio: una oportunidad descartada sin motivo se
+          vuelve a detectar el mes que viene y alguien la vuelve a descartar.
+        </p>
+        <input
+          type="text"
+          autoFocus
+          value={motivo}
+          onChange={(e) => setMotivo(e.target.value)}
+          placeholder="Ya lo compró afuera / no contesta / se mudó"
+          className="mt-3 w-full rounded-lg border border-black/10 bg-background px-3 py-2 text-sm"
+        />
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setDescartando(null)}>
+            Cancelar
+          </Button>
+          <Button
+            onClick={async () => {
+              if (!descartando) return;
+              try {
+                await crmGestionApi.descartar(descartando.id, motivo);
+                toast.exito("Descartada.");
+                setDescartando(null);
+                cargar();
+              } catch (err) {
+                toast.error((err as Error).message);
+              }
+            }}
+          >
+            Descartar
+          </Button>
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+function TablaTareas({ tareas, alCerrar }: { tareas: Tarea[]; alCerrar: () => void }) {
+  const toast = useToast();
+  const [cerrando, setCerrando] = useState<Tarea | null>(null);
+  const [resultado, setResultado] = useState("");
+
+  return (
+    <>
+      <Table<Tarea>
+        columns={[
+          { key: "titulo", header: "Tarea", render: (t) => t.titulo },
+          { key: "cliente", header: "Cliente", render: (t) => t.cliente ?? "—" },
+          { key: "vence", header: "Vence", render: (t) => t.vence ?? "sin fecha" },
+          { key: "responsable", header: "Responsable", render: (t) => t.responsable ?? "sin asignar" },
+          {
+            key: "acciones",
+            header: "",
+            render: (t) => (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setCerrando(t);
+                  setResultado("");
+                }}
+              >
+                Cerrar
+              </Button>
+            ),
+          },
+        ]}
+        data={tareas}
+        rowKey={(t) => t.id}
+        emptyMessage="Ninguna tarea vence hoy."
+      />
+
+      <Modal open={cerrando !== null} onClose={() => setCerrando(null)} title="Cerrar la tarea">
+        <p className="text-sm text-text-muted">
+          Escriba qué pasó. Es lo único que queda para quien venga después.
+        </p>
+        <input
+          type="text"
+          autoFocus
+          value={resultado}
+          onChange={(e) => setResultado(e.target.value)}
+          placeholder="Agendó para el jueves / no contesta"
+          className="mt-3 w-full rounded-lg border border-black/10 bg-background px-3 py-2 text-sm"
+        />
+        <div className="mt-4 flex justify-end gap-2">
+          <Button
+            variant="secondary"
+            onClick={async () => {
+              if (!cerrando) return;
+              try {
+                await crmGestionApi.cerrarTarea(cerrando.id, "descartada", resultado);
+                toast.exito("Descartada.");
+                setCerrando(null);
+                alCerrar();
+              } catch (err) {
+                toast.error((err as Error).message);
+              }
+            }}
+          >
+            Ya no aplica
+          </Button>
+          <Button
+            onClick={async () => {
+              if (!cerrando) return;
+              try {
+                await crmGestionApi.cerrarTarea(cerrando.id, "hecha", resultado);
+                toast.exito("Hecha.");
+                setCerrando(null);
+                alCerrar();
+              } catch (err) {
+                toast.error((err as Error).message);
+              }
+            }}
+          >
+            Hecha
+          </Button>
+        </div>
+      </Modal>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------
+// 2. OPORTUNIDADES (§3)
+// ---------------------------------------------------------------------
+
+function Oportunidades() {
+  const toast = useToast();
+  const [lista, setLista] = useState<Oportunidad[]>([]);
+  const [resumen, setResumen] = useState<Awaited<ReturnType<typeof crmGestionApi.resumen>> | null>(
+    null
+  );
+  const [cargando, setCargando] = useState(true);
+  const [detectando, setDetectando] = useState(false);
+  const [soloPrincipales, setSoloPrincipales] = useState(false);
+
+  const cargar = () => {
+    setCargando(true);
+    Promise.all([
+      crmGestionApi.oportunidades({ principales: soloPrincipales }),
+      crmGestionApi.resumen(),
+    ])
+      .then(([o, r]) => {
+        setLista(o.oportunidades);
+        setResumen(r);
+      })
+      .catch((e) => toast.error((e as Error).message))
+      .finally(() => setCargando(false));
+  };
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(cargar, [soloPrincipales]);
+
+  if (cargando) return <LoadingState />;
+
+  return (
+    <div className="space-y-4">
+      {resumen ? (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <KpiCard titulo="Abiertas" valor={String(resumen.abiertas)} metrica="citas" />
+            <KpiCard titulo="Valor abierto" valor={colones(resumen.valorAbierto)} metrica="ingresos" />
+            <KpiCard
+              titulo="Resueltas (30 días)"
+              valor={String(resumen.convertidas30)}
+              metrica="atenciones"
+            />
+            <KpiCard
+              titulo="Con contacto previo"
+              valor={`${resumen.convertidasConContacto30} de ${resumen.convertidas30}`}
+              metrica="clientes_nuevos"
+            />
+          </div>
+          <div className="rounded-xl border border-info/30 bg-info/5 p-3 text-sm text-text-primary">
+            {resumen.lectura}
+          </div>
+        </>
+      ) : null}
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={soloPrincipales}
+            onChange={(e) => setSoloPrincipales(e.target.checked)}
+          />
+          Solo la de mayor valor por cliente
+        </label>
+        <Button
+          variant="secondary"
+          disabled={detectando}
+          onClick={async () => {
+            setDetectando(true);
+            try {
+              const r = await crmGestionApi.detectar();
+              toast.exito(
+                `${r.detectadas} nueva(s), ${r.yaExistian} ya existían, ${r.vencidas} vencida(s), ` +
+                  `${r.convertidas} convertida(s). Avisos: ${r.avisados} enviado(s), ` +
+                  `${r.bloqueados} bloqueado(s), ${r.apagados} con el aviso apagado.`
+              );
+              cargar();
+            } catch (err) {
+              toast.error((err as Error).message);
+            } finally {
+              setDetectando(false);
+            }
+          }}
+        >
+          {detectando ? "Detectando…" : "Detectar ahora"}
+        </Button>
+      </div>
+
+      <Table<Oportunidad>
+        columns={[
+          {
+            key: "cliente",
+            header: "Cliente",
+            render: (o) => (
+              <Link className="text-primary hover:underline" to={`/propietarios/${o.propietarioId}`}>
+                {o.cliente}
+              </Link>
+            ),
+          },
+          { key: "titulo", header: "Por qué", render: (o) => o.titulo },
+          {
+            key: "origen",
+            header: "Origen",
+            render: (o) => <Badge variant="neutral">{ETIQUETA_ORIGEN[o.origen] ?? o.origen}</Badge>,
+          },
+          {
+            key: "valorEstimado",
+            header: "Valor",
+            render: (o) => (o.valorEstimado > 0 ? colones(o.valorEstimado) : "sin estimar"),
+          },
+          {
+            key: "estado",
+            header: "Estado",
+            render: (o) =>
+              o.enEspera ? (
+                <Badge variant="neutral" title="El cliente tiene otra de mayor valor">
+                  en espera
+                </Badge>
+              ) : (
+                <Badge variant={o.estado === "contactada" ? "info" : "warning"}>{o.estado}</Badge>
+              ),
+          },
+        ]}
+        data={lista}
+        rowKey={(o) => o.id}
+        emptyMessage="Sin oportunidades abiertas."
+      />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// 3. SEGMENTOS (§2)
+// ---------------------------------------------------------------------
+
+function Segmentos() {
+  const toast = useToast();
+  const [segmentos, setSegmentos] = useState<Segmento[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [elegido, setElegido] = useState<Segmento | null>(null);
+  const [resultado, setResultado] = useState<Awaited<
+    ReturnType<typeof crmGestionApi.evaluarSegmento>
+  > | null>(null);
+  const [evaluando, setEvaluando] = useState(false);
+
+  const cargar = () => {
+    setCargando(true);
+    crmGestionApi
+      .segmentos()
+      .then((r) => setSegmentos(r.segmentos))
+      .catch((e) => toast.error((e as Error).message))
+      .finally(() => setCargando(false));
+  };
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(cargar, []);
+
+  const evaluar = async (s: Segmento) => {
+    setElegido(s);
+    setEvaluando(true);
+    try {
+      setResultado(await crmGestionApi.evaluarSegmento(s.reglas));
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setEvaluando(false);
+    }
+  };
+
+  if (cargando) return <LoadingState />;
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-info/30 bg-info/5 p-3 text-sm text-text-primary">
+        <strong>Un segmento es una regla, no una lista.</strong> «Perros senior sin chequeo en 12
+        meses» significa lo mismo dentro de seis meses, con otros perros: se evalúa cada vez que se
+        abre. Lo que sí queda congelado es a quién se le mandó una campaña, para poder medirla.
+      </div>
+
+      <Table<Segmento>
+        columns={[
+          { key: "nombre", header: "Segmento", render: (s) => s.nombre },
+          { key: "descripcion", header: "Qué busca", render: (s) => s.descripcion ?? "—" },
+          {
+            key: "deFabrica",
+            header: "",
+            render: (s) =>
+              s.deFabrica ? (
+                <Badge variant="neutral" title="Viene con el sistema. Al editarlo pasa a ser suyo.">
+                  sugerido
+                </Badge>
+              ) : null,
+          },
+          {
+            key: "acciones",
+            header: "",
+            render: (s) => (
+              <Button variant="secondary" onClick={() => void evaluar(s)}>
+                Ver quiénes caen
+              </Button>
+            ),
+          },
+        ]}
+        data={segmentos}
+        rowKey={(s) => s.id}
+        emptyMessage="Todavía no hay segmentos."
+      />
+
+      {elegido ? (
+        <Card>
+          <CardTitle>{elegido.nombre}</CardTitle>
+          <CardDescription>{elegido.descripcion}</CardDescription>
+          {evaluando ? (
+            <LoadingState />
+          ) : resultado ? (
+            <>
+              <p className="mt-3 text-sm text-text-primary">
+                <strong>{resultado.total}</strong> cliente(s) caen en este segmento ahora mismo.
+                {resultado.total > resultado.filas.length
+                  ? ` Se muestran los ${resultado.filas.length} de mayor gasto.`
+                  : ""}
+              </p>
+              <div className="mt-3">
+                <Table<(typeof resultado.filas)[number]>
+                  columns={[
+                    {
+                      key: "nombre",
+                      header: "Cliente",
+                      render: (f) => (
+                        <Link
+                          className="text-primary hover:underline"
+                          to={`/propietarios/${f.propietarioId}`}
+                        >
+                          {f.nombre}
+                        </Link>
+                      ),
+                    },
+                    { key: "mascotas", header: "Mascotas", render: (f) => String(f.mascotas) },
+                    {
+                      key: "ultimaVisita",
+                      header: "Última visita",
+                      render: (f) => f.ultimaVisita ?? "nunca",
+                    },
+                    { key: "gastoTotal", header: "Gasto", render: (f) => colones(f.gastoTotal) },
+                    {
+                      key: "contacto",
+                      header: "Contacto",
+                      render: (f) => f.telefono ?? f.email ?? "sin datos",
+                    },
+                  ]}
+                  data={resultado.filas}
+                  rowKey={(f) => f.propietarioId}
+                  emptyMessage="Ningún cliente cae en este segmento hoy."
+                />
+              </div>
+            </>
+          ) : null}
+        </Card>
+      ) : null}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// 4. CAMPAÑAS (§4)
+// ---------------------------------------------------------------------
+
+function Campanas() {
+  const toast = useToast();
+  const [campanas, setCampanas] = useState<Campana[]>([]);
+  const [segmentos, setSegmentos] = useState<Segmento[]>([]);
+  const [variables, setVariables] = useState<Array<{ clave: string; descripcion: string }>>([]);
+  const [simulado, setSimulado] = useState(false);
+  const [cargando, setCargando] = useState(true);
+  const [medicion, setMedicion] = useState<Medicion | null>(null);
+  const [nueva, setNueva] = useState(false);
+
+  const cargar = () => {
+    setCargando(true);
+    Promise.all([crmGestionApi.campanas(), crmGestionApi.segmentos()])
+      .then(([c, s]) => {
+        setCampanas(c.campanas);
+        setVariables(c.variables);
+        setSimulado(c.simulado);
+        setSegmentos(s.segmentos);
+      })
+      .catch((e) => toast.error((e as Error).message))
+      .finally(() => setCargando(false));
+  };
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(cargar, []);
+
+  if (cargando) return <LoadingState />;
+
+  return (
+    <div className="space-y-4">
+      <AvisoSimulado simulado={simulado} />
+
+      <div className="flex justify-end">
+        <Button onClick={() => setNueva(true)}>Nueva campaña</Button>
+      </div>
+
+      <Table<Campana>
+        columns={[
+          { key: "nombre", header: "Campaña", render: (c) => c.nombre },
+          { key: "segmento", header: "Segmento", render: (c) => c.segmento ?? "—" },
+          { key: "canal", header: "Canal", render: (c) => c.canal },
+          {
+            key: "estado",
+            header: "Estado",
+            render: (c) => (
+              <Badge
+                variant={
+                  c.estado === "enviada"
+                    ? "success"
+                    : c.estado === "aprobada" || c.estado === "enviando"
+                      ? "info"
+                      : "neutral"
+                }
+              >
+                {c.estado}
+              </Badge>
+            ),
+          },
+          {
+            key: "controlPct",
+            header: "Control",
+            render: (c) => (c.controlPct > 0 ? `${c.controlPct} %` : "sin control"),
+          },
+          {
+            key: "costoEstimado",
+            header: "Costo",
+            render: (c) => (c.costoEstimado === null ? "—" : colones(c.costoEstimado)),
+          },
+          {
+            key: "quien",
+            header: "Creó / aprobó",
+            render: (c) => `${c.creadoPor ?? "—"} / ${c.aprobadaPor ?? "pendiente"}`,
+          },
+          {
+            key: "acciones",
+            header: "",
+            render: (c) => (
+              <div className="flex flex-wrap gap-2">
+                {c.estado === "borrador" ? (
+                  <Button
+                    variant="secondary"
+                    onClick={async () => {
+                      try {
+                        const r = await crmGestionApi.aprobar(c.id);
+                        toast.exito(
+                          `Aprobada: ${r.contactables} contactables de ${r.total}; ` +
+                            `${r.aEnviar} reciben, ${r.control} en el grupo de control, ` +
+                            `${r.excluidos} excluidos.`
+                        );
+                        cargar();
+                      } catch (err) {
+                        toast.error((err as Error).message);
+                      }
+                    }}
+                  >
+                    Aprobar
+                  </Button>
+                ) : null}
+                {c.estado === "aprobada" || c.estado === "enviando" ? (
+                  <Button
+                    variant="secondary"
+                    onClick={async () => {
+                      try {
+                        const r = await crmGestionApi.enviarCampana(c.id);
+                        toast.exito(
+                          `${r.enviados} enviado(s)${r.simulado ? " (simulado)" : ""}, ` +
+                            `${r.bloqueados} bloqueado(s), ${r.reprogramados} reprogramado(s). ` +
+                            (r.pendientes > 0 ? `Quedan ${r.pendientes}: envíe otro lote.` : "Listo.")
+                        );
+                        cargar();
+                      } catch (err) {
+                        toast.error((err as Error).message);
+                      }
+                    }}
+                  >
+                    Enviar lote
+                  </Button>
+                ) : null}
+                <Button
+                  variant="secondary"
+                  onClick={async () => {
+                    try {
+                      setMedicion(await crmGestionApi.medicion(c.id));
+                    } catch (err) {
+                      toast.error((err as Error).message);
+                    }
+                  }}
+                >
+                  Medir
+                </Button>
+              </div>
+            ),
+          },
+        ]}
+        data={campanas}
+        rowKey={(c) => c.id}
+        emptyMessage="Todavía no hay campañas."
+      />
+
+      {medicion ? <PanelMedicion m={medicion} /> : null}
+
+      <NuevaCampana
+        abierto={nueva}
+        segmentos={segmentos}
+        variables={variables}
+        onCerrar={() => setNueva(false)}
+        onGuardada={() => {
+          setNueva(false);
+          cargar();
+        }}
+      />
+    </div>
+  );
+}
+
+function PanelMedicion({ m }: { m: Medicion }) {
+  return (
+    <Card>
+      <CardTitle>{m.nombre}: cuánto vendió</CardTitle>
+      <CardDescription>{m.lectura}</CardDescription>
+
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiCard titulo="Enviados" valor={String(m.enviados)} metrica="citas" />
+        <KpiCard
+          titulo="Entregados"
+          valor={m.entregados === null ? "no se sabe" : String(m.entregados)}
+          metrica="citas"
+          detalle={
+            m.entregados === null
+              ? "Lo informa el webhook del proveedor real. Con el simulado no hay confirmación."
+              : undefined
+          }
+        />
+        <KpiCard titulo="Respondieron" valor={String(m.respondidos)} metrica="clientes_nuevos" />
+        <KpiCard
+          titulo="Excluidos"
+          valor={String(m.excluidos)}
+          metrica="saldo"
+          detalle="No se les pudo escribir. Vea el detalle por motivo al aprobar."
+        />
+      </div>
+
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <div className="rounded-lg border border-black/5 bg-background p-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
+            Grupo que recibió
+          </p>
+          <p className="mt-1 text-lg font-semibold">{colones(m.promedioEnvio)} por cliente</p>
+          <p className="text-xs text-text-muted">
+            {colones(m.ventaEnvio)} en total · {m.citasEnvio} cita(s)
+          </p>
+        </div>
+        <div className="rounded-lg border border-black/5 bg-background p-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
+            Grupo de control
+          </p>
+          <p className="mt-1 text-lg font-semibold">
+            {m.control === 0 ? "sin grupo de control" : `${colones(m.promedioControl)} por cliente`}
+          </p>
+          <p className="text-xs text-text-muted">
+            {m.control === 0
+              ? "Sin él no se puede saber cuánto agregó la campaña."
+              : `${m.control} clientes · ${colones(m.ventaControl)} · ${m.citasControl} cita(s)`}
+          </p>
+        </div>
+      </div>
+
+      {m.ventaIncremental !== null ? (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <KpiCard
+            titulo="Venta que agregó"
+            valor={colones(m.ventaIncremental)}
+            metrica="ingresos"
+          />
+          <KpiCard
+            titulo="Neto, descontando costos"
+            valor={m.neto === null ? "—" : colones(m.neto)}
+            valorEstado={m.neto !== null && m.neto > 0 ? "exito" : "error"}
+            metrica="utilidad"
+          />
+        </div>
+      ) : (
+        <div className="mt-3 rounded-xl border border-warning/30 bg-warning/5 p-3 text-sm">
+          {m.control === 0
+            ? "Sin grupo de control no hay venta incremental: se sabe cuánto apareció, no cuánto apareció POR la campaña."
+            : "El grupo de control es demasiado chico para que la diferencia sea concluyente."}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function NuevaCampana({
+  abierto,
+  segmentos,
+  variables,
+  onCerrar,
+  onGuardada,
+}: {
+  abierto: boolean;
+  segmentos: Segmento[];
+  variables: Array<{ clave: string; descripcion: string }>;
+  onCerrar: () => void;
+  onGuardada: () => void;
+}) {
+  const toast = useToast();
+  const [nombre, setNombre] = useState("");
+  const [segmentoId, setSegmentoId] = useState("");
+  const [canal, setCanal] = useState<"whatsapp" | "correo">("whatsapp");
+  const [asunto, setAsunto] = useState("");
+  const [cuerpo, setCuerpo] = useState("");
+  const [descuento, setDescuento] = useState("");
+  const [controlPct, setControlPct] = useState("10");
+  const [previa, setPrevia] = useState<Previsualizacion | null>(null);
+  const [trabajando, setTrabajando] = useState(false);
+
+  const seg = segmentos.find((s) => s.id === segmentoId);
+
+  const oferta = descuento
+    ? { tipo: "descuento" as const, porcentaje: Number(descuento.replace(",", ".")) }
+    : null;
+
+  const previsualizar = async () => {
+    if (!seg) {
+      toast.aviso("Elija el segmento primero.");
+      return;
+    }
+    setTrabajando(true);
+    try {
+      setPrevia(
+        await crmGestionApi.previsualizar({
+          reglas: seg.reglas as Regla,
+          canal,
+          cuerpo,
+          oferta,
+          controlPct: Number(controlPct),
+        })
+      );
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setTrabajando(false);
+    }
+  };
+
+  return (
+    <Modal open={abierto} onClose={onCerrar} title="Nueva campaña">
+      <div className="space-y-3">
+        <label className="block text-sm">
+          <span className="font-semibold text-text-primary">Nombre</span>
+          <input
+            type="text"
+            value={nombre}
+            onChange={(e) => setNombre(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-black/10 bg-background px-3 py-2 text-sm"
+          />
+        </label>
+
+        <Select
+          label="Segmento"
+          value={segmentoId}
+          onChange={(e) => setSegmentoId(e.target.value)}
+          options={[
+            { value: "", label: "Elija un segmento" },
+            ...segmentos.map((s) => ({ value: s.id, label: s.nombre })),
+          ]}
+        />
+
+        <Select
+          label="Canal"
+          value={canal}
+          onChange={(e) => setCanal(e.target.value === "correo" ? "correo" : "whatsapp")}
+          options={[
+            { value: "whatsapp", label: "WhatsApp (simulado)" },
+            { value: "correo", label: "Correo" },
+          ]}
+        />
+
+        {canal === "correo" ? (
+          <label className="block text-sm">
+            <span className="font-semibold text-text-primary">Asunto</span>
+            <input
+              type="text"
+              value={asunto}
+              onChange={(e) => setAsunto(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-black/10 bg-background px-3 py-2 text-sm"
+            />
+          </label>
+        ) : null}
+
+        <label className="block text-sm">
+          <span className="font-semibold text-text-primary">Mensaje</span>
+          <textarea
+            rows={4}
+            value={cuerpo}
+            onChange={(e) => setCuerpo(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-black/10 bg-background px-3 py-2 text-sm"
+          />
+          <span className="mt-1 block text-xs text-text-muted">
+            Variables:{" "}
+            {variables.map((v) => (
+              <code key={v.clave} className="mr-2">
+                {v.clave}
+              </code>
+            ))}
+          </span>
+        </label>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="block text-sm">
+            <span className="font-semibold text-text-primary">Descuento (opcional)</span>
+            <input
+              type="number"
+              value={descuento}
+              onChange={(e) => setDescuento(e.target.value)}
+              placeholder="10"
+              className="mt-1 w-full rounded-lg border border-black/10 bg-background px-3 py-2 text-sm"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="font-semibold text-text-primary">Grupo de control (%)</span>
+            <input
+              type="number"
+              value={controlPct}
+              onChange={(e) => setControlPct(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-black/10 bg-background px-3 py-2 text-sm"
+            />
+            <span className="mt-1 block text-xs text-text-muted">
+              Los que NO reciben nada, para poder medir cuánto agregó la campaña.
+            </span>
+          </label>
+        </div>
+
+        <Button variant="secondary" disabled={trabajando} onClick={() => void previsualizar()}>
+          {trabajando ? "Calculando…" : "Ver a quiénes llega y cuánto cuesta"}
+        </Button>
+
+        {previa ? (
+          <div className="space-y-2 rounded-xl border border-black/5 bg-background p-3 text-sm">
+            <p>
+              <strong>{previa.total}</strong> en el segmento · <strong>{previa.contactables}</strong>{" "}
+              contactables · <strong>{previa.recibirian}</strong> reciben ·{" "}
+              <strong>{previa.control}</strong> en el grupo de control.
+            </p>
+            {previa.noContactables.length > 0 ? (
+              <ul className="list-disc pl-5 text-text-muted">
+                {previa.noContactables.map((n) => (
+                  <li key={n.motivo}>
+                    {n.cuantos} — {n.explicacion}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <p>
+              <strong>Costo del envío:</strong> {colones(previa.costoEstimado)}
+            </p>
+            <p className="text-text-muted">{previa.lecturaImpacto}</p>
+            <p className={previa.controlConcluyente ? "text-text-muted" : "text-warning"}>
+              {previa.lecturaControl}
+            </p>
+            {previa.ejemplo ? (
+              <p className="rounded-lg bg-surface p-2">
+                <strong>Así se va a ver:</strong> {previa.ejemplo}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onCerrar}>
+            Cancelar
+          </Button>
+          <Button
+            disabled={trabajando}
+            onClick={async () => {
+              setTrabajando(true);
+              try {
+                await crmGestionApi.guardarCampana({
+                  nombre,
+                  segmentoId,
+                  canal,
+                  asunto: canal === "correo" ? asunto : null,
+                  cuerpo,
+                  oferta,
+                  desde: new Date().toISOString().slice(0, 10),
+                  controlPct: Number(controlPct),
+                });
+                toast.exito(
+                  "Campaña guardada como borrador. La tiene que aprobar OTRA persona con permiso " +
+                    "de aprobación antes de enviarla."
+                );
+                onGuardada();
+              } catch (err) {
+                toast.error((err as Error).message);
+              } finally {
+                setTrabajando(false);
+              }
+            }}
+          >
+            Guardar borrador
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

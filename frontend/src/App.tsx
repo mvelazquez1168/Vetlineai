@@ -25,6 +25,7 @@ import { ReportesVentas } from "./pages/ventas/ReportesVentas";
 import { Dashboards } from "./pages/reportes/Dashboards";
 import { Analisis } from "./pages/reportes/Analisis";
 import { VentasEstacionalidad } from "./pages/reportes/VentasEstacionalidad";
+import { Crm } from "./pages/crm/Crm";
 import { FirmarADistancia } from "./pages/FirmarADistancia";
 import { VerificarCertificado } from "./pages/VerificarCertificado";
 import { ListaDeMetrica } from "./pages/reportes/ListaDeMetrica";
@@ -269,6 +270,17 @@ export const rutasDeLaApp = (
           path="administracion"
           element={
             <ConPermiso permiso={["catalogos.editar", "cumplimiento.gestionar", "auditoria.ver", "personal.gestionar", "comisiones.ver_todas", "procedimientos.editar", "controlados.registrar"]}><AdministracionCompleta /></ConPermiso>
+          }
+        />
+        {/* Prompt 14: el CRM completo —bandeja del día, oportunidades,
+            segmentos y campañas—. Detrás de `crm.ver`, que tienen
+            recepción y el administrador. El contador no. */}
+        <Route
+          path="crm"
+          element={
+            <ConPermiso permiso="crm.ver">
+              <Crm />
+            </ConPermiso>
           }
         />
         <Route

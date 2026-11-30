@@ -1,0 +1,136 @@
+# Segmentos y campañas
+
+## Para qué sirve
+
+Para escribirle a un grupo concreto de clientes —no a todos— y poder decir después **cuánto vendió
+esa campaña**, no cuántos mensajes salieron.
+
+Dos piezas:
+
+1. **Un segmento** es una regla: «perros senior sin chequeo en 12 meses». Se evalúa cada vez que se
+   abre, así que dentro de seis meses significa lo mismo con otros perros.
+2. **Una campaña** es un mensaje a un segmento, con su oferta opcional, su costo y su medición.
+
+## Cuándo se usa
+
+Cuando hay algo concreto que ofrecer a un grupo concreto: la temporada de antiparasitarios, el mes
+flojo que hay que llenar, los clientes de grooming que nunca compraron alimento.
+
+## Quién puede usarla
+
+- **Ver segmentos y campañas**: recepción y administrador (`crm.ver`).
+- **Crear o editar segmentos**: `crm.segmentos.editar`.
+- **Crear campañas**: `crm.campanas.crear`.
+- **Aprobar y enviar campañas**: `crm.campanas.aprobar`.
+
+**Quien crea una campaña no la puede aprobar.** Es el mismo criterio de cuatro ojos del arqueo de
+caja: una campaña le escribe a trescientos clientes y puede llevar un descuento.
+
+## Paso a paso · segmentos
+
+1. **CRM** › pestaña **Segmentos**.
+2. La clínica arranca con cuatro sugeridos: perros senior sin chequeo, gatos con vacuna vencida,
+   clientes de grooming sin compra de alimento, y clientes que se espaciaron.
+3. **Ver quiénes caen** muestra cuántos son **ahora mismo** y la lista de los de mayor gasto.
+4. Al editar un sugerido deja de estar marcado como sugerido: pasa a ser suyo.
+
+## Paso a paso · campañas
+
+1. **CRM** › pestaña **Campañas** › **Nueva campaña**.
+2. Nombre, segmento, canal (WhatsApp o correo) y el mensaje. En el mensaje se pueden usar tres
+   variables: `{{cliente}}`, `{{mascota}}` y `{{clinica}}`.
+3. Opcional: un **descuento**, que no puede pasar el tope de la clínica.
+4. El **grupo de control**: un porcentaje que **no** va a recibir nada. Es lo que permite medir.
+5. **Ver a quiénes llega y cuánto cuesta** — antes de guardar nada. Muestra:
+   - cuántos hay en el segmento y cuántos son **contactables**;
+   - **el detalle de los que no**, con el motivo de cada uno;
+   - el **costo del envío**;
+   - **cuánto margen cuesta la oferta**, con su supuesto escrito;
+   - si el grupo de control alcanza para que la diferencia sea concluyente;
+   - **cómo se va a ver el mensaje** con las variables resueltas.
+6. **Guardar borrador.**
+7. **Otra persona** con permiso de aprobación la abre y la **aprueba**. Ahí se toma la foto: quién
+   recibe, quién queda en el grupo de control y quién queda excluido y por qué.
+8. **Enviar lote.** Se envía en lotes y se puede repetir hasta que no queden pendientes.
+9. **Medir**, cuando pasó la ventana.
+
+### Los que no se pueden contactar
+
+Siete motivos, y todos se muestran con su explicación:
+
+| Motivo | Qué significa |
+|---|---|
+| No autorizó promociones | Nunca dio consentimiento, por ningún canal. |
+| Su mascota está dada de baja | Falleció, se extravió o se transfirió. También cuando **no tiene ninguna mascota activa**: una promoción de veterinaria a alguien sin mascota no corresponde. |
+| No tiene teléfono ni correo | Falta el dato de contacto. |
+| Fuera de la franja horaria | Se reprograma, no se pierde. |
+| Llegó al tope del mes | Ya recibió el máximo de mensajes promocionales. |
+| Ya recibió uno igual hace poco | La ventana de duplicados. |
+| Mascota en tratamiento delicado | Está internada: la clínica ya habla con el dueño todos los días. |
+
+Los tres primeros se arreglan: pedir el consentimiento, cargar el teléfono. Para eso está el detalle.
+
+## Un ejemplo con números
+
+Segmento: **clientes de grooming sin compra de alimento**. Caen **48**.
+
+Previsualización con un 10 % de descuento y un 20 % de grupo de control:
+
+- **48** en el segmento;
+- **31** contactables. Los 17 que no: 11 sin consentimiento, 4 sin teléfono ni correo, 2 con la
+  mascota dada de baja;
+- **6** al grupo de control, **25** reciben;
+- **costo del envío**: 25 × ₡25 = **₡625**;
+- **costo en margen de la oferta**: los 25 gastaron en promedio ₡120 000 en el último año; con un
+  10 % y suponiendo que lo use 1 de cada 5, son **₡60 000**;
+- el grupo de control de 6 **no es concluyente**: hacen falta 30 en cada grupo.
+
+Un mes después, la medición:
+
+- los 25 que recibieron gastaron ₡18 000 por cliente;
+- los 6 del control, ₡11 000 por cliente;
+- la diferencia es ₡7 000 por cliente → la campaña **parece** haber agregado ₡175 000…
+- …pero con 6 clientes en el control **la pantalla no da ese número**: dice que no es concluyente.
+
+Con un segmento de 400 y un control de 40, el mismo cálculo sí se muestra, y descontando ₡625 de
+envío y ₡60 000 de oferta queda el neto.
+
+## Qué pasa después
+
+- **El segmento sigue vivo.** La campaña guardó la foto de a quién le escribió, para poder medir;
+  el segmento sigue cambiando con los clientes.
+- **Los del grupo de control no reciben nada.** Si recibieran, no habría con qué comparar.
+- **Cada envío vuelve a pasar por el filtro**, aunque ya pasó al aprobar: entre la aprobación y el
+  envío el cliente pudo haber pedido la baja.
+- **Las respuestas vuelven a la línea de tiempo** del cliente y aparecen en la bandeja del día.
+- **El WhatsApp está simulado** mientras la pantalla lo diga: los mensajes se registran y cambian de
+  estado como lo harían de verdad, pero no salen a ningún teléfono.
+
+## Preguntas frecuentes y errores comunes
+
+**¿Por qué no puedo aprobar mi propia campaña?**
+Porque quien la escribió ya decidió que estaba bien. La aprobación sirve si la hace otra persona.
+
+**Aprobé la campaña y ahora quiero cambiarle una palabra.**
+Una campaña aprobada no se edita: el que aprobó aprobó un texto concreto. Duplíquela, cámbiela y
+pídale que apruebe la nueva.
+
+**«Entregados: no se sabe».**
+Con el WhatsApp simulado nadie informa la entrega ni la lectura: esos dos datos los manda el
+proveedor real por webhook. Mostrar un 0 diría «nadie lo abrió», que sería falso.
+
+**La campaña dice que no se pagó.**
+Compare el neto con el costo. Si el descuento costó más margen que la venta que agregó, la campaña
+no se pagó — y eso es un resultado útil: la próxima va sin descuento, o con uno menor.
+
+**¿Para qué sirve un grupo de control si pierdo esas ventas?**
+No se pierden: esos clientes pueden venir igual, y de hecho es lo que se está midiendo. Sin control,
+toda la venta del mes se le atribuye a la campaña, incluida la que habría ocurrido igual.
+
+**El descuento que quiero poner no me lo acepta.**
+Pasa el tope de descuento de la clínica (*Administración › Políticas*). Una campaña no puede ser la
+forma de saltearse el tope del mostrador.
+
+**Quiero el mismo segmento que la lista de «grooming sin productos» del módulo de análisis.**
+Es exactamente el tercer segmento sugerido. Los dos salen de la misma base de datos de uso por
+línea, así que dan el mismo número.

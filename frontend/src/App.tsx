@@ -72,6 +72,7 @@ import { ReporteAtenciones } from "./pages/admin/ReporteAtenciones";
 import { CasoDetalleAdmin } from "./pages/admin/CasoDetalleAdmin";
 import { Clinica } from "./pages/admin/Clinica";
 import { Finanzas } from "./pages/finanzas/Finanzas";
+import { Gestion } from "./pages/finanzas/Gestion";
 import { PersonasContainer } from "./pages/admin/Personas.container";
 import { CalidadDeDatos } from "./pages/admin/CalidadDeDatos";
 import { SalasYEquipos } from "./pages/admin/SalasYEquipos";
@@ -455,6 +456,19 @@ export const rutasDeLaApp = (
         }
       >
         <Route index element={<Finanzas />} />
+        {/* Prompt 10b. Detrás de `finanzas.resultados.ver`, que por
+            omisión tienen la dirección y el contador; las pestañas de
+            rentabilidad y simulador piden además su propio permiso del
+            lado del backend, y la pantalla muestra el mensaje del 403
+            en vez de una tabla vacía. */}
+        <Route
+          path="gestion"
+          element={
+            <ConPermiso permiso="finanzas.resultados.ver">
+              <Gestion />
+            </ConPermiso>
+          }
+        />
       </Route>
 
       {/* Agenda de Citas — accesible tanto a medico como a admin_clinica

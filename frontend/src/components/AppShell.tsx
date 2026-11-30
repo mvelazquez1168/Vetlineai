@@ -127,6 +127,17 @@ const GRUPOS: Grupo[] = [
         modulo: "finanzas",
         permiso: "finanzas.ver",
       },
+      // Prompt 10b. Entrada propia y no una pestaña más de Finanzas:
+      // son otras preguntas (cuánto gané, qué me deja margen, cuánta
+      // plata voy a tener) y otro permiso. El contador entra acá y NO
+      // ve el simulador ni la rentabilidad, que el backend le niega.
+      {
+        to: "/finanzas/gestion",
+        etiqueta: "Resultados y rentabilidad",
+        icono: "reportes",
+        modulo: "finanzas",
+        permiso: "finanzas.resultados.ver",
+      },
     ],
   },
   {

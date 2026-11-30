@@ -70,6 +70,9 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [Lo que la clínica debe, y cómo se paga](finanzas-cuentas-por-pagar.md) | Cuentas por pagar, vencimientos, pagos que cubren varias facturas y notas de crédito. |
 | [Los gastos de la clínica](finanzas-gastos.md) | Clasificar un recibo como gasto sin retipearlo, y los gastos fijos de cada mes. |
 | [Lo que le deben a la clínica, y el cierre del día](finanzas-cobranza-y-cierre.md) | Cobranza amable por deudor, y conciliar los SINPE y los depósitos del día. |
+| [Cuánto gana la clínica, y con qué](resultados-y-rentabilidad.md) | El estado de resultados por línea, el reparto de gastos generales, los márgenes por producto, servicio y médico, los cuadrantes y las alertas de erosión. |
+| [Cuánta plata voy a tener, la meta y el IVA](flujo-presupuesto-y-iva.md) | La proyección semanal con su semana de alerta, el presupuesto con semáforo y el resumen del IVA para el contador. |
+| [El simulador: ¿qué pasaría si…?](simulador-de-escenarios.md) | Probar un cambio de precio, de costo o de volumen antes de tomarlo, con las palancas y sus supuestos. |
 
 ## La administración de la clínica
 

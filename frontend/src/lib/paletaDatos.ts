@@ -290,6 +290,16 @@ const SINONIMOS_METRICA: Record<string, string> = {
   egresos: "gastos",
   pagos: "gastos",
   condicion: "condicion_corporal",
+  // Del 10b. El margen y el resultado operativo son la misma familia que
+  // «utilidad», y el costo directo y los fijos son gasto: no se agregan
+  // colores nuevos para no multiplicar significados en el mismo tablero.
+  margen: "utilidad",
+  margen_de_contribucion: "utilidad",
+  resultado: "utilidad",
+  resultado_operativo: "utilidad",
+  costo_directo: "gastos",
+  costos_fijos: "gastos",
+  costo: "gastos",
 };
 
 /**

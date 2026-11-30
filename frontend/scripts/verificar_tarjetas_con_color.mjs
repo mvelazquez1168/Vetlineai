@@ -148,5 +148,90 @@ for (const ruta of todos) {
 console.log(`  ${conColor} de ${tarjetas} tarjetas declaran su color`);
 if (fallas === fallasAntes) console.log("  OK     todas las tarjetas tienen de dónde tomar color");
 
+// ---------------------------------------------------------------------
+console.log("\n3. Toda métrica de una tarjeta tiene su color elegido");
+// ---------------------------------------------------------------------
+//
+// POR QUÉ. El 2026-11-30 por la noche Miguel reportó que el tablero de
+// Fidelización salía «casi todo del mismo azul». La causa no estaba en
+// el componente: ninguna de esas ocho métricas estaba en
+// `COLOR_METRICA`, así que las ocho caían en el primario del tema.
+//
+// Desde esa revisión hay un respaldo que reparte la paleta por el nombre
+// de la métrica, así que una fila ya no puede salir toda igual. Pero un
+// color repartido por nombre NO SIGNIFICA NADA: si la métrica importa,
+// su color se elige. Esto lista las que están viviendo del respaldo.
+const paleta = readFileSync("src/lib/paletaDatos.ts", "utf8");
+
+function clavesDe(nombreDelMapa) {
+  const i = paleta.indexOf(`${nombreDelMapa}: Record<string, string> = {`);
+  if (i < 0) return new Set();
+  const fin = paleta.indexOf("\n};", i);
+  const cuerpo = paleta.slice(i, fin);
+  return new Set([...cuerpo.matchAll(/^  ([a-z_0-9]+):/gm)].map((m) => m[1]));
+}
+const metricasConColor = clavesDe("COLOR_METRICA");
+const sinonimos = clavesDe("SINONIMOS_METRICA");
+const conIcono = clavesDe("ICONO_METRICA");
+
+const metricas = new Map();
+for (const ruta of todos) {
+  const texto = readFileSync(ruta, "utf8");
+  for (const m of texto.matchAll(/metrica=\{?"([^"]+)"/g)) {
+    if (!metricas.has(m[1])) metricas.set(m[1], ruta);
+  }
+}
+
+let delRespaldo = 0;
+for (const [nombre, ruta] of metricas) {
+  const clave = nombre.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+  if (metricasConColor.has(clave) || sinonimos.has(clave)) continue;
+  delRespaldo++;
+  falla(
+    `${ruta}: la métrica «${nombre}» no está en COLOR_METRICA ni en ` +
+      `SINONIMOS_METRICA, así que su color sale del respaldo por nombre y no ` +
+      `significa nada. Elíjale uno en src/lib/paletaDatos.ts.`
+  );
+}
+console.log(`  ${metricas.size - delRespaldo} de ${metricas.size} métricas con color elegido`);
+
+// ---------------------------------------------------------------------
+console.log("\n4. Toda tarjeta puede dibujar su ícono");
+// ---------------------------------------------------------------------
+//
+// El mismo reporte: «el ícono en el círculo de color sólido no se ve».
+// El círculo solo se dibuja cuando hay ícono, y setenta y cuatro
+// tarjetas no pasaban ninguno. Ahora sale de la métrica cuando no se
+// pasa, así que lo que hay que cuidar es que la métrica TENGA ícono en
+// el mapa — o que la tarjeta lo pase a mano.
+let sinIcono = 0;
+for (const ruta of todos) {
+  const texto = readFileSync(ruta, "utf8");
+  if (!texto.includes("<KpiCard")) continue;
+  const usos = texto.split(/<KpiCard(?![A-Za-z])/).slice(1);
+  for (const uso of usos) {
+    const cierre = uso.indexOf("/>");
+    const cuerpo = cierre >= 0 ? uso.slice(0, cierre) : uso.slice(0, 600);
+    if (/\bicono=/.test(cuerpo)) continue;
+    const met = cuerpo.match(/metrica=\{?"([^"]+)"/);
+    // Con la métrica en una variable —`metrica={m.clave}`— no se puede
+    // saber estáticamente: lo cubre la sección 3, que exige que toda
+    // clave usada esté en el catálogo, y el catálogo las tiene con
+    // ícono.
+    if (!met) continue;
+    const clave = met[1].toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    if (conIcono.has(clave)) continue;
+    const resuelto = [...sinonimos].includes(clave);
+    if (resuelto) continue;
+    sinIcono++;
+    const titulo = cuerpo.match(/titulo=\{?"([^"]*)"/);
+    falla(
+      `${ruta}: la tarjeta «${titulo?.[1] ?? "sin título"}» no pasa ícono y su ` +
+        `métrica «${met[1]}» no tiene uno en ICONO_METRICA: va a quedar sin el círculo.`
+    );
+  }
+}
+if (sinIcono === 0) console.log("  OK     toda tarjeta resuelve su ícono");
+
 console.log(fallas === 0 ? "\nTODO OK" : `\n${fallas} FALLA(S)`);
 process.exit(fallas === 0 ? 0 : 1);

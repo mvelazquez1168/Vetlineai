@@ -258,6 +258,37 @@ export const COLOR_METRICA: Record<string, string> = {
   peso: paleta.datos1,
   temperatura: paleta.datos5,
   condicion_corporal: paleta.datos8,
+  // Fidelización y encuestas (§1 de la revisión de la noche del
+  // 2026-11-30). Estas ocho métricas NO estaban en el mapa, y por eso
+  // el tablero de Fidelización salía casi entero del mismo azul: la
+  // pantalla resolvía el color con un `metrica={clave.includes("ingreso")
+  // ? "ingresos" : "atenciones"}`, así que ocho tarjetas distintas
+  // compartían el color de «atenciones».
+  //
+  // LOS COLORES SE ELIGIERON PARA QUE NO CHOQUEN DENTRO DE ESA PANTALLA,
+  // que es lo que pide la regla: en un grupo de tarjetas, cada una de un
+  // color mientras los colores alcancen. Y el dinero sigue siendo el
+  // color del dinero: lo recuperado es `ingresos` y lo que cuestan los
+  // beneficios es `gastos`.
+  // LOS COLORES SE ELIGIERON MIRANDO LA PANTALLA: las nueve tarjetas del
+  // tablero de Fidelizacion son `retencion_anual`, `frecuencia`,
+  // `regreso_90_con`, `regreso_90_sin`, `en_secuencia`, `recuperados`,
+  // `ingreso_recuperado`, `detractores_vencidas` y `nps`, y las nueve
+  // reciben un color distinto de la paleta. Las tres restantes
+  // —satisfaccion, costo de beneficios, voz— solo salen en la tabla.
+  retencion: paleta.datos2,
+  frecuencia: paleta.datos8,
+  regreso: paleta.datos5,
+  regreso_sin: paleta.datos10,
+  en_secuencia: paleta.datos4,
+  recuperados: paleta.datos3,
+  detractores: paleta.datos9,
+  nps: paleta.datos7,
+  satisfaccion: paleta.datos3,
+  voz: paleta.datos9,
+  comentarios: paleta.datos4,
+  inscripciones: paleta.datos8,
+  referidos: paleta.datos6,
   // Las cuatro semánticas. Ver la nota de arriba.
   ausencias: "#B42318", // = error
   cargos_fugados: "#B42318", // = error: es plata que se escapó
@@ -293,6 +324,18 @@ const SINONIMOS_METRICA: Record<string, string> = {
   // Del 10b. El margen y el resultado operativo son la misma familia que
   // «utilidad», y el costo directo y los fijos son gasto: no se agregan
   // colores nuevos para no multiplicar significados en el mismo tablero.
+  // Las claves tal como las nombra el backend del 15a. Se mapean en vez
+  // de agregar colores nuevos: «retención anual» y «retención» son la
+  // misma medición.
+  retencion_anual: "retencion",
+  regreso_90_con: "regreso",
+  regreso_con_bienvenida: "regreso",
+  regreso_90_sin: "regreso_sin",
+  detractores_vencidas: "detractores",
+  ingreso_recuperado: "ingresos",
+  costo_beneficios: "gastos",
+  voz_en_plazo: "voz",
+  satisfaccion_visita: "satisfaccion",
   margen: "utilidad",
   margen_de_contribucion: "utilidad",
   resultado: "utilidad",
@@ -318,4 +361,105 @@ const SINONIMOS_METRICA: Record<string, string> = {
 export function colorDeMetrica(nombre: string): string | undefined {
   const clave = claveDeMetrica(nombre);
   return COLOR_METRICA[SINONIMOS_METRICA[clave] ?? clave];
+}
+
+// ---------------------------------------------------------------------
+// EL RESPALDO: UN COLOR ESTABLE PARA UNA MÉTRICA QUE NO ESTÁ EN EL MAPA
+// ---------------------------------------------------------------------
+//
+// Hasta la revisión de la noche del 2026-11-30, una métrica que no
+// estaba en `COLOR_METRICA` dejaba la tarjeta con el primario del tema.
+// Eso es correcto para UNA tarjeta y es el defecto reportado para una
+// FILA: si cinco métricas de la misma pantalla faltan en el mapa, las
+// cinco salen del mismo azul y la fila se lee como cinco veces lo mismo.
+//
+// El respaldo reparte la paleta por el NOMBRE de la métrica, no por su
+// posición en la pantalla. Dos propiedades que importan:
+//
+//   · ES ESTABLE: la misma métrica cae siempre en el mismo color, acá y
+//     en la otra pantalla donde aparezca. Repartir por orden de
+//     aparición haría que el color de una métrica cambiara al agregar
+//     una tarjeta arriba;
+//   · ES DISTINTO, en la práctica, para nombres distintos.
+//
+// NO REEMPLAZA AL CATÁLOGO, y el verificador de tarjetas lo recuerda: un
+// color repartido por nombre no SIGNIFICA nada. Si la métrica importa,
+// va en `COLOR_METRICA` con su color elegido.
+const DATOS_EN_ORDEN = [
+  paleta.datos1,
+  paleta.datos2,
+  paleta.datos3,
+  paleta.datos4,
+  paleta.datos5,
+  paleta.datos6,
+  paleta.datos7,
+  paleta.datos8,
+  paleta.datos9,
+  paleta.datos10,
+];
+
+export function colorDeRespaldo(nombre: string): string {
+  const clave = claveDeMetrica(nombre);
+  let h = 0;
+  for (let i = 0; i < clave.length; i += 1) h = (h * 31 + clave.charCodeAt(i)) % 100000;
+  return DATOS_EN_ORDEN[h % DATOS_EN_ORDEN.length];
+}
+
+/** ¿Esta métrica tiene color elegido, o cae en el respaldo? */
+export function metricaEnElCatalogo(nombre: string): boolean {
+  return colorDeMetrica(nombre) !== undefined;
+}
+
+// ---------------------------------------------------------------------
+// EL ÍCONO DE CADA MÉTRICA — §1 de la revisión de la noche.
+// ---------------------------------------------------------------------
+//
+// «El ícono en el círculo de color sólido no se ve en Fidelización ›
+// Tablero: las tarjetas solo muestran la franja.» No era un problema de
+// contraste: esas tarjetas NO PASABAN `icono`, y el círculo solo se
+// dibuja cuando hay uno. Setenta y cuatro tarjetas del sistema estaban
+// igual.
+//
+// Se resuelve donde ya se resuelve el color —en la métrica— y no
+// escribiendo un ícono en setenta y cuatro lugares: el mismo dato que
+// decide el color decide el dibujo, así que no pueden separarse. Quien
+// quiera otro ícono lo pasa explícitamente y gana el suyo.
+export const ICONO_METRICA: Record<string, string> = {
+  ingresos: "caja",
+  facturacion_atribuida: "caja",
+  gastos: "caja",
+  utilidad: "reportes",
+  ticket_promedio: "comprobante",
+  saldo: "comprobante",
+  citas: "cita",
+  ocupacion: "hora",
+  atenciones: "clinico",
+  pacientes_nuevos: "paciente",
+  clientes_nuevos: "propietario",
+  consumo: "agente",
+  peso: "clinico",
+  temperatura: "clinico",
+  condicion_corporal: "clinico",
+  retencion: "personas",
+  frecuencia: "hora",
+  regreso: "personas",
+  regreso_sin: "personas",
+  en_secuencia: "crm",
+  recuperados: "propietario",
+  detractores: "aviso",
+  nps: "campana",
+  satisfaccion: "check",
+  voz: "chat",
+  comentarios: "chat",
+  inscripciones: "crm",
+  referidos: "personas",
+  ausencias: "aviso",
+  cargos_fugados: "aviso",
+  vencido: "aviso",
+  saldo_en_contra: "aviso",
+};
+
+export function iconoDeMetrica(nombre: string): string | undefined {
+  const clave = claveDeMetrica(nombre);
+  return ICONO_METRICA[SINONIMOS_METRICA[clave] ?? clave];
 }

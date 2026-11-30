@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Sparkline } from "./charts";
 import { Icono, NombreIcono } from "./Icono";
-import { colorDeMetrica } from "../../lib/paletaDatos";
+import { colorDeMetrica, colorDeRespaldo, iconoDeMetrica } from "../../lib/paletaDatos";
 
 // ---------------------------------------------------------------------
 // KpiCard — valor, variación contra el período anterior, y sparkline.
@@ -256,7 +256,12 @@ function ambiente(
       tenido: true,
     };
   }
-  const hex = metrica ? colorDeMetrica(metrica) : undefined;
+  // EL RESPALDO EVITA LA FILA DE UN SOLO COLOR (§1 de la revisión de la
+  // noche del 2026-11-30): una métrica que no está en el catálogo ya no
+  // cae en el primario del tema —con cinco así, las cinco tarjetas
+  // salían del mismo azul—, sino en un color estable repartido por su
+  // nombre. Ver `colorDeRespaldo`.
+  const hex = metrica ? (colorDeMetrica(metrica) ?? colorDeRespaldo(metrica)) : undefined;
   if (hex) {
     return {
       claseFondoTarjeta: "",
@@ -334,6 +339,10 @@ export function KpiCard({
   const clickeable = typeof alClic === "function";
   const Contenedor = clickeable ? "button" : "div";
   const color = ambiente(estado, metrica, modulo);
+  // El ícono efectivo: el que pasó la pantalla, o el de la métrica.
+  const iconoDeLaTarjeta = (icono ?? (metrica ? iconoDeMetrica(metrica) : undefined)) as
+    | NombreIcono
+    | undefined;
 
   return (
     <Contenedor
@@ -353,7 +362,14 @@ export function KpiCard({
       ].join(" ")}
     >
       <div className="flex items-start gap-3">
-        {icono && (
+        {/* TODA TARJETA LLEVA SU ÍCONO (§1 de la revisión de la noche del
+            2026-11-30). El círculo solo se dibujaba cuando la pantalla
+            pasaba `icono`, y setenta y cuatro tarjetas del sistema no lo
+            pasaban —entre ellas las del tablero de Fidelización, que es
+            donde se reportó—. Ahora, si no viene, sale de la MÉTRICA:
+            el mismo dato que decide el color decide el dibujo, así que
+            no pueden separarse. El pasado explícito gana. */}
+        {iconoDeLaTarjeta && (
           <span
             style={color.estiloFondoIcono}
             className={[
@@ -367,7 +383,7 @@ export function KpiCard({
             {/* Con color de métrica el ícono hereda el `color` del
                 contenedor (va en el estilo en línea); con módulo o
                 estado lo lleva su clase. `currentColor` cubre los dos. */}
-            <Icono nombre={icono} tamano={20} className={color.claseIcono} />
+            <Icono nombre={iconoDeLaTarjeta} tamano={20} className={color.claseIcono} />
           </span>
         )}
         {/* EL RÓTULO SE AJUSTA, NO SE SALE (revisión del 2026-11-30,

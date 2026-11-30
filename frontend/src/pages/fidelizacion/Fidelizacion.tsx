@@ -557,13 +557,26 @@ function TableroVista() {
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {t.metricas.slice(0, 8).map((m) => (
+        {/* LA MÉTRICA ES LA CLAVE DEL BACKEND (§1 de la revisión de la
+            noche del 2026-11-30). Lo que había era
+            `metrica={clave.includes("ingreso") ? "ingresos" : "atenciones"}`:
+            ocho métricas distintas compartían el color de «atenciones» y
+            el tablero salía casi entero del mismo azul. Las claves están
+            en `COLOR_METRICA` con un color elegido cada una, así que la
+            pantalla no decide nada —solo dice qué mide cada tarjeta—.
+
+            Y LAS QUE PIDEN ATENCIÓN GANAN: una tarea de detractor vencida
+            es roja aunque su métrica tenga color propio. */}
+        {t.metricas.slice(0, 9).map((m) => (
           <KpiCard
             key={m.clave}
             titulo={m.nombre}
             valor={formatear(m.valor, m.formato)}
             detalle={m.salvedad ? "Vea la salvedad abajo" : undefined}
-            metrica={m.clave.includes("ingreso") ? "ingresos" : "atenciones"}
+            metrica={m.clave}
+            estado={
+              m.clave === "detractores_vencidas" && (m.valor ?? 0) > 0 ? "error" : undefined
+            }
           />
         ))}
       </div>

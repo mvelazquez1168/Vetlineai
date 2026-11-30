@@ -1,6 +1,7 @@
 import { PoolClient } from "pg";
 import { Periodo } from "./diccionario";
 import { FuerzaEvidencia, fuerza, minimos } from "./analisis";
+import { controlEstacionalParaSemanas } from "../estacionalidad/indices";
 
 // ---------------------------------------------------------------------
 // ANÁLISIS: GASTO POSTERIOR Y CORRELACIÓN TEMPORAL — prompt 13, §3 y §4.
@@ -487,6 +488,38 @@ export function correlacionParcial(xs: number[], ys: number[], zs: number[]): nu
 }
 
 /**
+ * Residuos quitando VARIOS controles, uno después del otro.
+ *
+ * Es ortogonalización secuencial: se quita el primer control, y al
+ * residuo que queda se le quita el segundo. Con controles lineales da el
+ * mismo resultado que una regresión múltiple, y se escribe en tres
+ * líneas en vez de resolver un sistema.
+ *
+ * POR QUÉ HACEN FALTA DOS CONTROLES (13b, §6): el total de visitas de la
+ * semana explica que dos líneas suban juntas porque vino más gente. No
+ * explica que suban juntas porque es diciembre con la MISMA cantidad de
+ * gente —el aguinaldo cambia qué compra cada uno, no cuántos vienen—.
+ * El índice estacional del mes controla eso.
+ */
+export function residuosMultiples(xs: number[], controles: number[][]): number[] {
+  let r = xs.slice();
+  for (const z of controles) {
+    if (z.length !== xs.length) continue;
+    r = residuos(r, z);
+  }
+  return r;
+}
+
+/** Correlación de x e y controlando todo lo que venga en `controles`. */
+export function correlacionParcialMultiple(
+  xs: number[],
+  ys: number[],
+  controles: number[][]
+): number {
+  return spearman(residuosMultiples(xs, controles), residuosMultiples(ys, controles));
+}
+
+/**
  * p aproximado de una correlación, por la transformación t.
  *
  * APROXIMADO Y DICHO: con n semanas chico la aproximación normal no es
@@ -604,12 +637,45 @@ export async function mapaDeCorrelacion(
     (s) => vis.rows.find((f) => f.semana === s)?.visitas ?? 0
   );
 
+  // EL SEGUNDO CONTROL: el índice estacional del mes, del 13b.
+  //
+  // `semanas` viene como «IYYY-IW» —año y número de semana ISO— y el
+  // índice es por mes, así que hace falta la fecha del lunes de cada
+  // semana para saber de qué mes es. Se pide a la base y no se calcula
+  // acá: el cálculo de la semana ISO ya lo hizo Postgres y repetirlo en
+  // JavaScript es la clase de duplicación que termina difiriendo en el
+  // cambio de año.
+  const lunes = await db.query<{ semana: string; lunes: string }>(
+    `SELECT to_char(date_trunc('week', dia), 'IYYY-IW') AS semana,
+            min(date_trunc('week', dia))::date::text AS lunes
+       FROM analisis_uso_linea
+      WHERE tenant_id = $1 AND dia BETWEEN $2::date AND $3::date
+      GROUP BY 1`,
+    [tenantId, p.desde, p.hasta]
+  );
+  const porSemana = new Map(lunes.rows.map((f) => [f.semana, f.lunes]));
+  const estacional = await controlEstacionalParaSemanas(
+    db,
+    tenantId,
+    semanas.map((s) => porSemana.get(s) ?? `${s.slice(0, 4)}-01-01`)
+  );
+
+  // SIN ÍNDICES CONFIABLES NO SE AGREGA EL CONTROL. Una columna de unos
+  // en la regresión no controla nada y, peor, haría decir en el método
+  // que se controló por estacionalidad cuando no se controló.
+  const controles = estacional === null ? [visitas] : [visitas, estacional];
+
   const metodo =
     `Correlación de Spearman entre las series SEMANALES de ingresos de cada par de líneas, ` +
     `sobre ${semanas.length} semana(s). La columna «controlada» se calcula sobre los RESIDUOS: ` +
     `a cada serie se le quita por mínimos cuadrados la parte que explica el total de visitas de ` +
-    `la semana, y se correlaciona lo que queda. Dos líneas pueden subir juntas solo porque viene ` +
-    `más gente. Se destaca un par solo si su correlación controlada pasa el umbral ` +
+    `la semana` +
+    (estacional === null
+      ? ` —el índice estacional del 13b no se usó como segundo control porque todavía no hay ` +
+        `índices con confianza suficiente—`
+      : ` y, después, la parte que explica el índice estacional del mes (del 13b)`) +
+    `, y se correlaciona lo que queda. Dos líneas pueden subir juntas solo porque viene ` +
+    `más gente, o solo porque es diciembre. Se destaca un par solo si su correlación controlada pasa el umbral ` +
     `de Benjamini-Hochberg al 5 %, que corrige por hacer muchas comparaciones a la vez ` +
     `(${(lineas.length * (lineas.length - 1)) / 2} pares).`;
 
@@ -645,7 +711,7 @@ export async function mapaDeCorrelacion(
       const xs = serie.get(lineas[i])!;
       const ys = serie.get(lineas[j])!;
       const cruda = spearman(xs, ys);
-      const controlada = correlacionParcial(xs, ys, visitas);
+      const controlada = correlacionParcialMultiple(xs, ys, controles);
       pares.push({
         a: lineas[i],
         b: lineas[j],
@@ -673,10 +739,13 @@ export async function mapaDeCorrelacion(
       datosInsuficientes: null,
       lectura:
         `Sin control, las dos series se mueven juntas ${(x.cruda * 100).toFixed(0)} %. ` +
-        `Controlando el total de visitas de la semana, ${(x.controlada * 100).toFixed(0)} %. ` +
+        `Controlando el volumen${estacional === null ? "" : " y la época del año"}, ` +
+        `${(x.controlada * 100).toFixed(0)} %. ` +
         (pasa[k]
           ? "La relación se sostiene al controlar el volumen."
-          : "Al controlar el volumen, la relación no se sostiene: probablemente las dos dependían de que viniera más gente."),
+          : estacional === null
+            ? "Al controlar el volumen, la relación no se sostiene: probablemente las dos dependían de que viniera más gente."
+            : "Al controlar el volumen y la época, la relación no se sostiene: probablemente las dos dependían de que viniera más gente o de que fuera esa época del año."),
     })),
   };
 }

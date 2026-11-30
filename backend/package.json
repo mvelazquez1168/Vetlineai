@@ -26,6 +26,7 @@
     "acceso-por-rol": "ts-node src/scripts/verificar_acceso_por_rol.ts",
     "certificado-vacunas": "ts-node src/scripts/verificar_certificado_vacunas.ts",
     "estacionalidad-13b": "ts-node src/scripts/verificar_estacionalidad_13b.ts",
+    "estacionalidad:recalcular": "ts-node --transpile-only src/scripts/recalcular_estacionalidad.ts",
     "antes-del-despliegue": "npm run rutas-sin-sesion && npm run acceso-por-rol && npm run purga-pendiente"
   },
   "dependencies": {

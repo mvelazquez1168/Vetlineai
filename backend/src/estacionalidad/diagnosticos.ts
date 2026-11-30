@@ -9,6 +9,9 @@ import {
   minimos,
   quiebresDe,
 } from "./indices";
+// Reexportado: el 13 lo importa, y vive en `indices.ts` porque es donde
+// vive `indicesDe`.
+export { controlEstacionalParaSemanas } from "./indices";
 import {
   calcularPronostico,
   errorReal,
@@ -844,35 +847,6 @@ export async function presupuestoEstacionalizado(
           `(${sinIndice.map((m) => ETIQUETA_MES[m - 1]).join(", ")}): a esos les tocó el ` +
           `reparto parejo de la parte que les corresponde. Los demás se repartieron por su índice.`,
   };
-}
-
-/**
- * EL CONTROL ESTACIONAL PARA EL 13.
- *
- * El 13 controla sus correlaciones por el volumen de visitas de la
- * semana. Esto le agrega el índice estacional del mes como SEGUNDO
- * control: dos líneas pueden moverse juntas porque las dos siguen el
- * calendario, incluso con el volumen de visitas constante.
- *
- * Devuelve el vector de índices alineado con las semanas que el 13 ya
- * tiene, o `null` si no hay índices con confianza suficiente —y en ese
- * caso el 13 sigue con su control de siempre en vez de usar unos
- * mentirosos—.
- */
-export async function controlEstacionalParaSemanas(
-  db: PoolClient,
-  tenantId: string,
-  semanas: string[]
-): Promise<number[] | null> {
-  const idx = await indicesDe(db, tenantId, "total", "");
-  const utiles = idx.mes.filter((i) => i.confianza !== "baja");
-  if (utiles.length < 8) return null;
-  const porMes = new Map(utiles.map((i) => [Number(i.periodo), i.indice]));
-  const vector = semanas.map((s) => porMes.get(Number(s.slice(5, 7))) ?? 1);
-  // Si casi todo quedó en el neutro, el control no controla nada y
-  // decirlo es mejor que agregar una columna de unos a la regresión.
-  const distintos = new Set(vector.map((v) => v.toFixed(3)));
-  return distintos.size >= 3 ? vector : null;
 }
 
 /**

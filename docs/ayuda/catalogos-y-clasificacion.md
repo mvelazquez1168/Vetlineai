@@ -88,3 +88,44 @@ vender es lo que alcanza en los componentes.
 **¿Por qué no me deja poner un kit dentro de sí mismo?**
 Porque venderlo intentaría descontar infinito. El sistema lo rechaza aunque el ciclo sea largo (A
 lleva B y B lleva A).
+
+## Las bodegas
+
+**Inventario › Bodegas.** Una bodega es **dónde está guardado** cada producto: la farmacia, el
+quirófano, la segunda sede.
+
+- Cada bodega tiene un **código corto** —FARM, QUIR— porque es con lo que se la elige al mover
+  stock, y opcionalmente su **sede** y su **responsable**.
+- **Una es la principal.** Un movimiento que no elige bodega va ahí; sin una principal no tendría a
+  dónde ir, así que el sistema no deja desactivarla sin nombrar otra.
+- La lista muestra **qué tiene adentro cada una**. Una bodega con existencia **no se puede
+  desactivar**: lo que queda en una bodega inactiva es inventario que nadie va a encontrar.
+  Primero se traslada.
+- Para mover stock entre bodegas: **Inventario › Movimientos › Traslado**. Queda como una salida y
+  una entrada ligadas, con su responsable y su motivo.
+
+## Los insumos de un servicio
+
+**Inventario › Servicios**, en cada servicio. Es la «receta de insumos»: qué consume la clínica
+cada vez que presta ese servicio —las gasas de una curación, el sedante de una profilaxis—, con
+**cantidad fraccionaria** (0,5 de un frasco).
+
+Sirve para dos cosas:
+
+1. **el costo real del servicio**, que es lo que hace que el margen de la pantalla de rentabilidad
+   no sea solo el precio;
+2. **la descarga del inventario** al cerrar la atención.
+
+Lo segundo se puede apagar: **Administración › Políticas › «Descargar del inventario los insumos
+del servicio»**. Apáguelo si su clínica todavía no lleva esos insumos en el sistema —si no, el
+cierre le va a descontar existencias que nunca cargó—. Con la política apagada, el costo del
+servicio queda sin la parte de los insumos y las pantallas de rentabilidad lo dicen.
+
+## El catálogo de razas
+
+**Hay uno solo, y es el mismo que usa Vetline Ai** para las predisposiciones raciales. El selector
+de raza de la ficha del paciente, de la atención y de cualquier filtro lee de ahí, y la raza se
+valida contra la especie: a un gato no se le puede poner «Labrador».
+
+Si una raza no está en el catálogo, se puede dejar el campo vacío: es mejor que escribir una raza
+que después nadie puede cruzar con nada.

@@ -70,6 +70,7 @@ export function SeccionesInventario() {
           { a: "/inventario/compras", etiqueta: "Compras", icono: "caja" },
           { a: "/inventario/precios", etiqueta: "Precios", icono: "plan" },
           { a: "/inventario/servicios", etiqueta: "Servicios", icono: "clinico" },
+          { a: "/inventario/bodegas", etiqueta: "Bodegas", icono: "producto" },
         ]}
         indicadores={
           <>

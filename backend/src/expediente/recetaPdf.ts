@@ -52,7 +52,12 @@ export async function recetaDeAtencionEnPdf(
     instrucciones_propietario: string | null;
   }>(
     `SELECT r.id, r.peso_kg, r.instrucciones_generales, r.instrucciones_propietario,
-            pa.id AS paciente_id, pa.nombre AS paciente_nombre, pa.especie, pa.raza, pa.sexo,
+            pa.id AS paciente_id, pa.nombre AS paciente_nombre, pa.especie,
+            -- LA RAZA SALE DEL CATÁLOGO (revisión del 2026-11-30, §4): la
+            -- columna de texto vieja llega vacía desde que el alta usa
+            -- «raza_id», así que la receta salía SIN RAZA para todo
+            -- paciente creado con el catálogo.
+            COALESCE(rz.nombre, pa.raza) AS raza, pa.sexo,
             pa.edad_anios,
             pro.id AS propietario_id,
             COALESCE(pro.nombre, 'Sin propietario registrado') AS propietario_nombre,
@@ -61,6 +66,7 @@ export async function recetaDeAtencionEnPdf(
             t.zona_horaria, t.logo_url AS tenant_logo_url, t.id AS tenant_id
        FROM recetas r
        JOIN pacientes pa ON pa.id = r.paciente_id
+       LEFT JOIN razas rz ON rz.id = pa.raza_id
        LEFT JOIN propietarios pro ON pro.id = pa.propietario_id
        LEFT JOIN personas me ON me.id = r.medico_id
        JOIN tenants t ON t.id = r.tenant_id

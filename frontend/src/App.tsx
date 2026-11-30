@@ -49,6 +49,7 @@ import { MovimientosInventario } from "./pages/inventario/MovimientosInventario"
 import { ProductoEditor } from "./pages/inventario/ProductoEditor";
 import { ProductoFicha } from "./pages/inventario/ProductoFicha";
 import { SeccionesInventario } from "./pages/inventario/SeccionesInventario";
+import { Bodegas } from "./pages/inventario/Bodegas";
 import { SinClasificar } from "./pages/inventario/SinClasificar";
 import { Servicios as ServiciosInventario } from "./pages/inventario/Servicios";
 import { VentaMostrador } from "./pages/inventario/VentaMostrador";
@@ -602,6 +603,10 @@ export const rutasDeLaApp = (
         <Route element={<SeccionesInventario />}>
           <Route index element={<CatalogoProductos />} />
           <Route path="servicios" element={<ServiciosInventario />} />
+        {/* Las bodegas (revisión del 30/11, §4). Sin `ConPermiso`: verlas
+            es de todo el personal de inventario; editarlas pide
+            `clinica.configurar` y la pantalla esconde los botones. */}
+        <Route path="bodegas" element={<Bodegas />} />
           <Route path="precios" element={<ListasPrecio />} />
           <Route path="movimientos" element={<MovimientosInventario />} />
           <Route path="kardex" element={<KardexGeneral />} />

@@ -38,6 +38,17 @@ export interface Bodega {
   nombre: string;
   es_default: boolean;
   activo: boolean;
+  /** Dónde está físicamente (revisión del 2026-11-30, §4). */
+  sede?: string | null;
+  responsable_id?: string | null;
+  responsable?: string | null;
+  /**
+   * QUÉ TIENE ADENTRO. Va con la bodega y no en otra llamada: es lo que
+   * decide si se puede desactivar, y preguntarlo aparte haría que la
+   * pantalla ofrezca desactivar algo que el backend va a rechazar.
+   */
+  productos?: number;
+  unidades?: string;
 }
 
 export interface ProductoListado {
@@ -258,8 +269,31 @@ export const inventarioApi = {
       tipo,
     }),
   bodegas: () => pedir<{ bodegas: Bodega[] }>("/inventario/bodegas"),
-  crearBodega: (d: { codigo: string; nombre: string; esDefault?: boolean }) =>
-    json<{ id: string }>("/inventario/bodegas", "POST", d),
+  crearBodega: (d: {
+    codigo: string;
+    nombre: string;
+    sede?: string;
+    responsableId?: string;
+    esDefault?: boolean;
+  }) => json<{ id: string }>("/inventario/bodegas", "POST", d),
+
+  /**
+   * Corregir una bodega. Los campos que no vienen no se tocan.
+   *
+   * `activo: false` y `esDefault` pueden ser rechazados con un 409 que
+   * trae el motivo escrito —existencia pendiente, o es la principal—:
+   * la pantalla lo muestra tal cual.
+   */
+  actualizarBodega: (
+    id: string,
+    d: {
+      nombre?: string;
+      sede?: string;
+      responsableId?: string;
+      esDefault?: boolean;
+      activo?: boolean;
+    }
+  ) => json<{ ok: true }>(`/inventario/bodegas/${id}`, "PATCH", d),
 
   productos: (f: Record<string, string | number | undefined> = {}) => {
     const q = new URLSearchParams();

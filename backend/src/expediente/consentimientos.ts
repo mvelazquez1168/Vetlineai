@@ -112,9 +112,14 @@ export async function prepararConsentimiento(
     cliente: string | null;
     identificacion: string | null;
   }>(
-    `SELECT pa.nombre AS paciente, pa.especie, pa.raza,
+    `SELECT pa.nombre AS paciente, pa.especie,
+            -- LA RAZA SALE DEL CATÁLOGO (revisión del 2026-11-30, §4): el
+            -- consentimiento salía sin raza para todo paciente creado con
+            -- el catálogo, porque leía la columna de texto vieja.
+            COALESCE(rz.nombre, pa.raza) AS raza,
             pr.nombre AS cliente, pr.numero_identificacion AS identificacion
        FROM pacientes pa
+       LEFT JOIN razas rz ON rz.id = pa.raza_id
        LEFT JOIN propietarios pr ON pr.id = pa.propietario_id
       WHERE pa.id = $1`,
     [datos.pacienteId]
@@ -338,9 +343,11 @@ export async function consentimientosDePaciente(db: PoolClient, pacienteId: stri
 
 export async function consentimiento(db: PoolClient, id: string) {
   const r = await db.query(
-    `SELECT c.*, pa.nombre AS paciente, pa.especie, pa.raza
+    `SELECT c.*, pa.nombre AS paciente, pa.especie,
+            COALESCE(rz.nombre, pa.raza) AS raza
        FROM exp_consentimientos c
        JOIN pacientes pa ON pa.id = c.paciente_id
+       LEFT JOIN razas rz ON rz.id = pa.raza_id
       WHERE c.id = $1`,
     [id]
   );

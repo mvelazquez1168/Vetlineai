@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { politicaBooleana } from "../clinica/politicas";
 import { sellarIngreso } from "./estancia";
 import { fechaHoyEnZona, horaAhoraEnZona, zonaDeLaClinica } from "../fecha";
 import { registrarInteraccion } from "../crm/interacciones";
@@ -1128,7 +1129,12 @@ export async function cerrarAtencion(
     // costo está en el precio del servicio—, pero el stock tiene que
     // bajar. Es el «incluida la receta de insumos de cada servicio» del
     // prompt.
-    if (item.servicio_id) {
+    // LA POLÍTICA DECIDE (revisión del 2026-11-30, §4). Hasta hoy la
+    // descarga era incondicional: para una clínica que no cargó sus
+    // insumos, eso era un movimiento de stock que nadie pidió y que le
+    // dejaba existencias negativas. Por omisión sigue encendida —es lo
+    // que el sistema hacía—, así que nada cambia para quien ya la usa.
+    if (item.servicio_id && (await politicaBooleana(db, tenantId, "inventario.descargar_insumos_servicio"))) {
       movimientos += await descargarInsumos(db, tenantId, {
         servicioId: item.servicio_id,
         veces: Number(item.cantidad),

@@ -166,9 +166,18 @@ function compilar(
     case "raza":
       // Coincidencia parcial sin acentos: el usuario escribe «labrador»
       // y la ficha dice «Labrador Retriever».
+      // LA RAZA SALE DEL CATÁLOGO (revisión del 2026-11-30, §4).
+      //
+      // DEFECTO REAL: esta regla miraba `pa.raza` —la columna de texto
+      // vieja—, que desde que el alta usa el catálogo llega vacía. Un
+      // segmento «labradores» devolvía CERO clientes y parecía que la
+      // clínica no tuviera ninguno. El `COALESCE` con la subconsulta al
+      // catálogo mantiene las fichas viejas, que todavía tienen texto.
       return `EXISTS (${MASCOTAS_VIVAS} AND EXISTS (
                 SELECT 1 FROM unnest(${p(regla.valores)}::text[]) AS buscada
-                 WHERE inmutable_unaccent(lower(pa.raza)) LIKE '%' || inmutable_unaccent(lower(buscada)) || '%'
+                 WHERE inmutable_unaccent(lower(
+                         COALESCE((SELECT rz.nombre FROM razas rz WHERE rz.id = pa.raza_id), pa.raza)
+                       )) LIKE '%' || inmutable_unaccent(lower(buscada)) || '%'
               ))`;
 
     case "etapa_vida":

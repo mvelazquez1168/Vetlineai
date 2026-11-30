@@ -82,9 +82,11 @@ export async function contextoDelPaciente(
     fecha_nacimiento: string | null;
     peso: string | null;
   }>(
-    `SELECT a.paciente_id, p.especie, p.raza, p.sexo, p.edad_anios,
+    `SELECT a.paciente_id, p.especie, COALESCE(rz.nombre, p.raza) AS raza, p.sexo, p.edad_anios,
             p.fecha_nacimiento::text AS fecha_nacimiento, a.peso
-       FROM atenciones a JOIN pacientes p ON p.id = a.paciente_id
+       FROM atenciones a
+       JOIN pacientes p ON p.id = a.paciente_id
+       LEFT JOIN razas rz ON rz.id = p.raza_id
       WHERE a.id = $1`,
     [atencionId]
   );

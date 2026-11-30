@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { sqlNivelDeRiesgo } from "./indicadores";
 
 // ---------------------------------------------------------------------
 // SEGMENTOS DINÁMICOS — prompt 14, §2.
@@ -71,7 +72,36 @@ export type Condicion =
    * el segmento que la usa se llama con la fecha en el nombre, y por eso
    * los ids pasan igual que todo lo demás, como parámetro.
    */
-  | { campo: "en_lista"; ids: string[] };
+  | { campo: "en_lista"; ids: string[] }
+  /**
+   * Cuándo entró a la clínica. Las dos puntas son opcionales.
+   *
+   * Lo agregaron los filtros del fichero de clientes (ajustes del
+   * 2026-11-30, §5) y no una campaña, pero vive acá por la razón de
+   * siempre: si el fichero filtrara por su cuenta, «clientes que
+   * entraron este año» daría un número en el fichero y otro en la
+   * campaña armada sobre lo mismo.
+   */
+  | { campo: "fecha_ingreso"; desde?: string | null; hasta?: string | null }
+  /** Cuántas mascotas vivas tiene. */
+  | { campo: "cantidad_mascotas"; op: "mayor" | "menor" | "igual"; valor: number }
+  /**
+   * Nivel de riesgo de abandono — EL INDICADOR DEL 14, no otro.
+   *
+   * La cuenta no se repite acá: sale de `sqlNivelDeRiesgo` en
+   * `indicadores.ts`, que es la misma que usa la ficha del cliente y la
+   * bandeja del día.
+   */
+  | { campo: "riesgo_abandono"; niveles: Array<"alto" | "medio" | "bajo" | "sin_historial"> }
+  /**
+   * Texto libre sobre los datos de contacto.
+   *
+   * Es la búsqueda que el fichero de clientes ya tenía. Entró al motor
+   * para que «lo que estoy viendo» y «el segmento que guardo» sean la
+   * MISMA regla: antes el texto se aplicaba afuera y un segmento
+   * guardado desde la pantalla perdía la búsqueda sin avisar.
+   */
+  | { campo: "texto"; valor: string };
 
 /** Un grupo: todas (Y) o alguna (O). Se pueden anidar. */
 export type Regla =
@@ -295,6 +325,50 @@ function compilar(
       // toda la clínica.
       return regla.ids.length === 0 ? "false" : `base.id = ANY(${p(regla.ids)}::uuid[])`;
 
+    case "fecha_ingreso": {
+      const partes: string[] = [];
+      if (regla.desde) partes.push(`p_ing.creado_en >= ${p(regla.desde)}::date`);
+      // HASTA INCLUYE EL DÍA: `creado_en` es un instante, y «hasta el
+      // 30» con un `<=` a medianoche deja afuera a todo el que entró
+      // ese día. Es el error que hace que un rango de un solo día
+      // devuelva cero.
+      if (regla.hasta)
+        partes.push(`p_ing.creado_en < (${p(regla.hasta)}::date + interval '1 day')`);
+      if (partes.length === 0) return "true";
+      return `EXISTS (SELECT 1 FROM propietarios p_ing
+                       WHERE p_ing.id = base.id AND ${partes.join(" AND ")})`;
+    }
+
+    case "cantidad_mascotas": {
+      const cuantas = `(
+        SELECT count(*)::int FROM pacientes pa
+         WHERE pa.propietario_id = base.id AND pa.tenant_id = $1
+           AND COALESCE(pa.estado, 'activo') = 'activo'
+      )`;
+      const op = regla.op === "mayor" ? ">" : regla.op === "menor" ? "<" : "=";
+      return `${cuantas} ${op} ${p(regla.valor)}`;
+    }
+
+    case "riesgo_abandono":
+      if (regla.niveles.length === 0) return "true";
+      return `${sqlNivelDeRiesgo("$1", "base.id")} = ANY(${p(regla.niveles)}::text[])`;
+
+    case "texto": {
+      const t = regla.valor.trim();
+      if (t.length === 0) return "true";
+      // Sin acentos, como la búsqueda tolerante del resto del sistema:
+      // quien escribe «Nunez» tiene que encontrar a «Núñez».
+      const v = p(t);
+      return `EXISTS (
+        SELECT 1 FROM propietarios p_txt
+         WHERE p_txt.id = base.id
+           AND (inmutable_unaccent(lower(p_txt.nombre)) LIKE '%' || inmutable_unaccent(lower(${v})) || '%'
+             OR p_txt.telefono ILIKE '%' || ${v} || '%'
+             OR p_txt.email ILIKE '%' || ${v} || '%'
+             OR p_txt.numero_identificacion ILIKE '%' || ${v} || '%')
+      )`;
+    }
+
     case "saldo": {
       // El saldo de la cuenta corriente: lo cobrado menos lo pagado. Se
       // lee de las cuentas abiertas con cargos sin cobrar.
@@ -307,6 +381,41 @@ function compilar(
       return `${saldo} ${regla.op === "mayor" ? ">" : "<"} ${p(regla.valor)}`;
     }
   }
+}
+
+/**
+ * EL PREDICADO COMPILADO, para que otra pantalla arme su propio SELECT.
+ *
+ * ---------------------------------------------------------------------
+ * POR QUÉ SE EXPONE ESTO Y NO SOLO `listar()`
+ * ---------------------------------------------------------------------
+ *
+ * El fichero de clientes (ajustes del 2026-11-30, §5) muestra otras
+ * columnas que la pantalla de segmentos —la identificación, por
+ * ejemplo— y además pagina. Si para reusar el motor tuviera que
+ * conformarse con las columnas de `listar()`, el camino cómodo sería
+ * escribir su propio `WHERE`, y ahí nacería la segunda definición de
+ * «clientes en riesgo alto».
+ *
+ * Lo que se comparte es la CONDICIÓN; la proyección es de cada pantalla.
+ * `cte` ya trae el universo `base` con el cliente canónico resuelto, así
+ * que el llamador escribe `FROM base JOIN propietarios …`.
+ *
+ * `$1` es el tenant y viene puesto en `args`.
+ */
+export interface PredicadoSegmento {
+  /** El `WITH …` que define `base`. Va al principio de la consulta. */
+  cte: string;
+  /** La condición, para el `WHERE`. */
+  donde: string;
+  /** Los parámetros, con el tenant ya en `$1`. */
+  args: unknown[];
+}
+
+export function predicado(tenantId: string, regla: Regla): PredicadoSegmento {
+  const args: unknown[] = [tenantId];
+  const donde = compilar(regla, args);
+  return { cte: CANONICO, donde, args };
 }
 
 /**

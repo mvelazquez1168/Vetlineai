@@ -273,8 +273,14 @@ estacionalidadRouter.get(
         aviso: rec.lectura,
       };
 
+      // LA MARCA, ANTES DE ELEGIR EL FORMATO (revisión del 2026-11-30).
+      // DEFECTO REAL: estaba resuelta DEBAJO de esta rama, así que el
+      // PDF salía con el logo de la clínica y el Excel del mismo botón
+      // salía anónimo. Los dos son el mismo documento en dos formatos.
+      const marca = await marcaDeLaClinica(req.db!, req.auth!.tenantId!);
+      const usuario = await nombreDeQuienPide(req);
       if (formato === "excel") {
-        const buf = await aExcel(tabla);
+        const buf = await aExcel(tabla, { marca, usuario });
         res.setHeader(
           "Content-Type",
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -285,8 +291,7 @@ estacionalidadRouter.get(
         );
         return res.send(buf);
       }
-      const marca = await marcaDeLaClinica(req.db!, req.auth!.tenantId!);
-      const pdf = await aPdf(tabla, { marca, usuario: await nombreDeQuienPide(req) });
+      const pdf = await aPdf(tabla, { marca, usuario });
       res.setHeader("Content-Type", "application/pdf");
       res.setHeader(
         "Content-Disposition",

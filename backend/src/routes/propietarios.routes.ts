@@ -13,6 +13,10 @@ import {
   consultarIdentificacion,
   formatoValido,
 } from "../clientes/proveedorIdentificacionActivo";
+import { Regla, predicado } from "../crm/segmentos";
+import { sqlNivelDeRiesgo } from "../crm/indicadores";
+import { aExcel, aPdf, nombreDeArchivo } from "../exportacion/tabla";
+import { marcaYAutor } from "../marca/marcaDeLaSolicitud";
 
 export const propietariosRouter = Router();
 
@@ -246,37 +250,179 @@ propietariosRouter.get("/buscar", async (req, res) => {
 // ---------------------------------------------------------------------
 const PROPIETARIOS_POR_PAGINA = 20;
 
-propietariosRouter.get("/", async (req, res) => {
-  const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
-  const pagina = Math.max(1, parseInt(String(req.query.pagina ?? "1"), 10) || 1);
+// ---------------------------------------------------------------------
+// LOS FILTROS DEL FICHERO SON UN SEGMENTO (ajustes del 2026-11-30, §5)
+// ---------------------------------------------------------------------
+//
+// El pedido tenía una condición explícita: «no dupliques el CRM». Así
+// que la pantalla no manda un `WHERE`, manda filtros, y acá se traducen
+// a una REGLA del motor del 14 — el mismo que alimenta las campañas, los
+// segmentos guardados y los dashboards.
+//
+// Las consecuencias, que son el motivo de hacerlo así:
+//
+//   · «riesgo alto» significa lo mismo en el fichero, en la ficha del
+//     cliente y en la bandeja del día, porque es la misma cuenta
+//     (`sqlNivelDeRiesgo`, en `crm/indicadores.ts`);
+//   · la combinación que el usuario armó se puede GUARDAR como segmento
+//     tal cual, sin reinterpretarla: la regla ya está escrita;
+//   · la exportación sale con los mismos filtros que la pantalla, porque
+//     es la misma regla, no una consulta parecida.
+//
+// Y una decisión chica con consecuencia grande: la BÚSQUEDA POR TEXTO
+// también entró al motor. Si se aplicara afuera, un segmento guardado
+// desde la pantalla perdería la búsqueda en silencio y el usuario
+// descubriría la diferencia recién al contar las filas.
 
-  // El filtro del absorbido va en las DOS ramas (anexo 07-03, B1): el
-  // fichero sin búsqueda es el que más se mira, y dejarlo ahí sería
-  // mostrar las fichas muertas justo en la pantalla donde se cuentan
-  // los clientes de la clínica.
-  const condicion = q
-    ? `WHERE p.unificado_hacia_id IS NULL
-         AND (p.nombre ILIKE '%' || $1 || '%'
-        OR p.telefono ILIKE '%' || $1 || '%'
-        OR p.email ILIKE '%' || $1 || '%'
-        OR p.numero_identificacion ILIKE '%' || $1 || '%')`
-    : "WHERE p.unificado_hacia_id IS NULL";
-  const params = q ? [q] : [];
+export interface FiltrosDeFichero {
+  texto?: string;
+  ingresoDesde?: string;
+  ingresoHasta?: string;
+  mascotasMin?: number;
+  mascotasMax?: number;
+  diasSinVisitaMin?: number;
+  diasSinVisitaMax?: number;
+  riesgo?: Array<"alto" | "medio" | "bajo" | "sin_historial">;
+}
+
+const NIVELES_DE_RIESGO = ["alto", "medio", "bajo", "sin_historial"] as const;
+/** La etiqueta en castellano, para el archivo y la pantalla. */
+export const ETIQUETA_DE_RIESGO: Record<string, string> = {
+  alto: "Alto",
+  medio: "Medio",
+  bajo: "Bajo",
+  sin_historial: "Sin historial",
+};
+
+
+function entero(valor: unknown): number | undefined {
+  if (valor === undefined || valor === null || valor === "") return undefined;
+  const n = Number(valor);
+  return Number.isFinite(n) ? Math.trunc(n) : undefined;
+}
+
+/** `YYYY-MM-DD` o nada. Una fecha a medias no filtra: se ignora. */
+function fecha(valor: unknown): string | undefined {
+  const t = typeof valor === "string" ? valor.trim() : "";
+  return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : undefined;
+}
+
+export function filtrosDeLaConsulta(query: Record<string, unknown>): FiltrosDeFichero {
+  const crudo = query.riesgo;
+  const niveles = (Array.isArray(crudo) ? crudo : typeof crudo === "string" ? crudo.split(",") : [])
+    .map((v) => String(v).trim())
+    .filter((v): v is (typeof NIVELES_DE_RIESGO)[number] =>
+      (NIVELES_DE_RIESGO as readonly string[]).includes(v)
+    );
+  return {
+    texto: typeof query.q === "string" ? query.q.trim() : undefined,
+    ingresoDesde: fecha(query.ingresoDesde),
+    ingresoHasta: fecha(query.ingresoHasta),
+    mascotasMin: entero(query.mascotasMin),
+    mascotasMax: entero(query.mascotasMax),
+    diasSinVisitaMin: entero(query.diasSinVisitaMin),
+    diasSinVisitaMax: entero(query.diasSinVisitaMax),
+    riesgo: niveles.length > 0 ? niveles : undefined,
+  };
+}
+
+/**
+ * Los filtros, como regla del motor de segmentos.
+ *
+ * Los mínimos y máximos se escriben con las condiciones que YA existen
+ * (`cantidad_mascotas`, `dias_sin_visita`) corridas en uno: «al menos 2
+ * mascotas» es `cantidad_mascotas > 1`. Es fiel y no agrega un operador
+ * nuevo al motor para decir lo mismo.
+ */
+export function reglaDeLosFiltros(f: FiltrosDeFichero): Regla {
+  const reglas: Regla[] = [];
+  if (f.texto) reglas.push({ campo: "texto", valor: f.texto });
+  if (f.ingresoDesde || f.ingresoHasta)
+    reglas.push({
+      campo: "fecha_ingreso",
+      desde: f.ingresoDesde ?? null,
+      hasta: f.ingresoHasta ?? null,
+    });
+  if (f.mascotasMin !== undefined)
+    reglas.push({ campo: "cantidad_mascotas", op: "mayor", valor: f.mascotasMin - 1 });
+  if (f.mascotasMax !== undefined)
+    reglas.push({ campo: "cantidad_mascotas", op: "menor", valor: f.mascotasMax + 1 });
+  if (f.diasSinVisitaMin !== undefined)
+    reglas.push({ campo: "dias_sin_visita", op: "mayor", valor: f.diasSinVisitaMin });
+  if (f.diasSinVisitaMax !== undefined)
+    reglas.push({ campo: "dias_sin_visita", op: "menor", valor: f.diasSinVisitaMax });
+  if (f.riesgo) reglas.push({ campo: "riesgo_abandono", niveles: f.riesgo });
+  return { todas: reglas };
+}
+
+/** Qué filtros estaban puestos, en una frase. Va impresa en el archivo. */
+export function describirFiltros(f: FiltrosDeFichero): string {
+  const partes: string[] = [];
+  if (f.texto) partes.push(`texto «${f.texto}»`);
+  if (f.ingresoDesde || f.ingresoHasta)
+    partes.push(
+      `ingreso ${f.ingresoDesde ? `desde ${f.ingresoDesde}` : ""}` +
+        `${f.ingresoDesde && f.ingresoHasta ? " " : ""}` +
+        `${f.ingresoHasta ? `hasta ${f.ingresoHasta}` : ""}`.trim()
+    );
+  if (f.mascotasMin !== undefined) partes.push(`al menos ${f.mascotasMin} mascota(s)`);
+  if (f.mascotasMax !== undefined) partes.push(`como máximo ${f.mascotasMax} mascota(s)`);
+  if (f.diasSinVisitaMin !== undefined)
+    partes.push(`más de ${f.diasSinVisitaMin} día(s) sin venir`);
+  if (f.diasSinVisitaMax !== undefined)
+    partes.push(`menos de ${f.diasSinVisitaMax} día(s) sin venir`);
+  if (f.riesgo) partes.push(`riesgo ${f.riesgo.join(" o ")}`);
+  return partes.length === 0 ? "Todos los clientes de la clínica" : partes.join("; ");
+}
+
+/**
+ * Las columnas del fichero, UNA SOLA VEZ: las usa la pantalla y las usa
+ * la exportación. Dos listas separadas serían una planilla con otras
+ * columnas que la tabla que el usuario estaba mirando.
+ */
+const SELECT_DEL_FICHERO = `
+  SELECT p.id, p.nombre, p.telefono, p.email, p.numero_identificacion,
+         ti.etiqueta AS tipo_identificacion_etiqueta,
+         p.creado_en::date::text AS ingreso,
+         (SELECT COUNT(*) FROM pacientes pa
+           WHERE pa.propietario_id = p.id
+             AND COALESCE(pa.estado, 'activo') = 'activo') AS cantidad_pacientes,
+         (SELECT max(a.cerrada_en)::date::text FROM atenciones a
+            JOIN pacientes pa ON pa.id = a.paciente_id
+           WHERE pa.propietario_id = p.id AND a.estado = 'cerrada') AS ultima_visita,
+         -- EL NIVEL DE RIESGO VIENE EN LA FILA, siempre, aunque no se
+         -- esté filtrando por él: es la columna que hace que el usuario
+         -- entienda por qué el filtro le devolvió a estos clientes.
+         ${sqlNivelDeRiesgo("$1", "p.id")} AS riesgo
+    FROM base JOIN propietarios p ON p.id = base.id
+    LEFT JOIN tipos_identificacion ti ON ti.id = p.tipo_identificacion_id`;
+
+
+propietariosRouter.get("/", async (req, res) => {
+  const pagina = Math.max(1, parseInt(String(req.query.pagina ?? "1"), 10) || 1);
+  const filtros = filtrosDeLaConsulta(req.query as Record<string, unknown>);
+  const regla = reglaDeLosFiltros(filtros);
 
   try {
-    const totalResult = await req.db!.query(`SELECT COUNT(*) FROM propietarios p ${condicion}`, params);
-    const total = Number(totalResult.rows[0].count);
+    // EL UNIVERSO `base` DEL MOTOR YA EXCLUYE AL ABSORBIDO (anexo 07-03,
+    // B1). Antes esa exclusión estaba escrita a mano en las dos ramas de
+    // esta consulta; ahora viene de la CTE del motor, que es también la
+    // que usan las campañas — así que no puede volver a quedar en una
+    // rama y no en la otra.
+    const { cte, donde, args } = predicado(req.auth!.tenantId!, regla);
+
+    const totalResult = await req.db!.query<{ n: number }>(
+      `${cte} SELECT count(*)::int AS n FROM base WHERE ${donde}`,
+      args
+    );
+    const total = totalResult.rows[0].n;
 
     const result = await req.db!.query(
-      `SELECT p.id, p.nombre, p.telefono, p.email, p.numero_identificacion,
-              ti.etiqueta AS tipo_identificacion_etiqueta,
-              (SELECT COUNT(*) FROM pacientes pa WHERE pa.propietario_id = p.id) AS cantidad_pacientes
-       FROM propietarios p
-       LEFT JOIN tipos_identificacion ti ON ti.id = p.tipo_identificacion_id
-       ${condicion}
-       ORDER BY p.nombre
-       LIMIT ${PROPIETARIOS_POR_PAGINA} OFFSET ${(pagina - 1) * PROPIETARIOS_POR_PAGINA}`,
-      params
+      `${cte} ${SELECT_DEL_FICHERO}
+        WHERE ${donde}
+        ORDER BY p.nombre
+        LIMIT ${PROPIETARIOS_POR_PAGINA} OFFSET ${(pagina - 1) * PROPIETARIOS_POR_PAGINA}`,
+      args
     );
 
     res.json({
@@ -284,12 +430,108 @@ propietariosRouter.get("/", async (req, res) => {
       total,
       pagina,
       porPagina: PROPIETARIOS_POR_PAGINA,
+      // LA REGLA APLICADA VUELVE A LA PANTALLA, y con eso el botón de
+      // «guardar como segmento» no tiene que volver a traducir los
+      // filtros: manda esta misma regla al CRM. Si la tradujera por su
+      // cuenta, el segmento guardado podría no ser el que el usuario
+      // estaba viendo.
+      regla,
+      filtrosAplicados: describirFiltros(filtros),
     });
   } catch (err) {
     console.error("GET /propietarios", err);
     res.status(500).json({ error: "Error al listar los propietarios." });
   }
 });
+
+// ---------------------------------------------------------------------
+// GET /api/propietarios/exportar?formato=pdf|excel&…los mismos filtros
+//
+// SE GENERA EN EL BACKEND con la MISMA regla que la pantalla (§4.6 de la
+// guía y el encabezado de `exportacion/tabla.ts`): un archivo armado en
+// el navegador exportaría la página que está cargada —veinte filas— y
+// nadie lo nota hasta que alguien cuenta.
+// ---------------------------------------------------------------------
+const TOPE_DE_EXPORTACION = 5000;
+
+propietariosRouter.get("/exportar", async (req, res) => {
+  const formato = req.query.formato === "pdf" ? "pdf" : "excel";
+  const filtros = filtrosDeLaConsulta(req.query as Record<string, unknown>);
+  const regla = reglaDeLosFiltros(filtros);
+
+  try {
+    const { cte, donde, args } = predicado(req.auth!.tenantId!, regla);
+    const r = await req.db!.query(
+      `${cte} ${SELECT_DEL_FICHERO}
+        WHERE ${donde}
+        ORDER BY p.nombre
+        LIMIT ${TOPE_DE_EXPORTACION + 1}`,
+      args
+    );
+
+    const seCorto = r.rows.length > TOPE_DE_EXPORTACION;
+    const filas = r.rows.slice(0, TOPE_DE_EXPORTACION).map((f) => ({
+      nombre: f.nombre,
+      identificacion: f.numero_identificacion
+        ? `${f.tipo_identificacion_etiqueta ?? ""} ${f.numero_identificacion}`.trim()
+        : "",
+      telefono: f.telefono ?? "",
+      email: f.email ?? "",
+      mascotas: Number(f.cantidad_pacientes),
+      ingreso: f.ingreso,
+      ultimaVisita: f.ultima_visita ?? "",
+      riesgo: ETIQUETA_DE_RIESGO[String(f.riesgo)] ?? String(f.riesgo),
+    }));
+
+    const tabla = {
+      titulo: "Clientes de la clínica",
+      subtitulo: describirFiltros(filtros),
+      columnas: [
+        { clave: "nombre", titulo: "Cliente" },
+        { clave: "identificacion", titulo: "Identificación" },
+        { clave: "telefono", titulo: "Teléfono" },
+        { clave: "email", titulo: "Correo" },
+        { clave: "mascotas", titulo: "Mascotas", tipo: "numero" as const },
+        { clave: "ingreso", titulo: "Ingresó" },
+        { clave: "ultimaVisita", titulo: "Última visita" },
+        { clave: "riesgo", titulo: "Riesgo de abandono" },
+      ],
+      filas,
+      // EL TOPE SE DICE ADENTRO DEL ARCHIVO. Una planilla cortada en
+      // silencio se usa para contar clientes y da un número menor que
+      // el real, sin ninguna señal.
+      aviso: seCorto
+        ? `Se exportaron las primeras ${TOPE_DE_EXPORTACION} filas de un total mayor. ` +
+          `Afine los filtros para que entren todas.`
+        : undefined,
+    };
+
+    const opciones = await marcaYAutor(req);
+    if (formato === "pdf") {
+      const pdf = await aPdf(tabla, opciones);
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${nombreDeArchivo("clientes", "pdf", req.auth?.zonaHoraria)}"`
+      );
+      return res.send(pdf);
+    }
+    const xlsx = aExcel(tabla, opciones);
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${nombreDeArchivo("clientes", "xlsx", req.auth?.zonaHoraria)}"`
+    );
+    res.send(xlsx);
+  } catch (err) {
+    console.error("GET /propietarios/exportar", err);
+    res.status(500).json({ error: "No se pudo generar la exportación." });
+  }
+});
+
 
 // ---------------------------------------------------------------------
 // POST /api/propietarios

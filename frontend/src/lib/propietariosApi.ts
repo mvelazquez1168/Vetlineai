@@ -1,5 +1,6 @@
 import { getStoredToken } from "../hooks/useAuth";
-import { apiFetch } from "./api";
+import { apiFetch, apiFetchFile } from "./api";
+import { Regla } from "./crmGestionApi";
 import { Propietario } from "./workspaceApi";
 
 export interface PropietarioListado {
@@ -10,6 +11,46 @@ export interface PropietarioListado {
   numero_identificacion: string | null;
   tipo_identificacion_etiqueta: string | null;
   cantidad_pacientes: number;
+  /** Cuándo entró a la clínica (ajustes del 2026-11-30, §5). */
+  ingreso: string | null;
+  ultima_visita: string | null;
+  /** El indicador del 14, calculado con la MISMA cuenta. */
+  riesgo: NivelDeRiesgo;
+}
+
+export type NivelDeRiesgo = "alto" | "medio" | "bajo" | "sin_historial";
+
+/**
+ * Los filtros del fichero.
+ *
+ * Viajan como parámetros sueltos y el BACKEND los traduce a una regla
+ * del motor de segmentos del 14. La pantalla no arma la regla a
+ * propósito: si la armara acá, habría dos traducciones —una para ver y
+ * otra para exportar— y el día que difieran, el archivo no va a coincidir
+ * con la tabla que el usuario estaba mirando.
+ */
+export interface FiltrosDelFichero {
+  q?: string;
+  ingresoDesde?: string;
+  ingresoHasta?: string;
+  mascotasMin?: string;
+  mascotasMax?: string;
+  diasSinVisitaMin?: string;
+  diasSinVisitaMax?: string;
+  riesgo?: NivelDeRiesgo[];
+}
+
+export function parametrosDelFichero(f: FiltrosDelFichero): URLSearchParams {
+  const params = new URLSearchParams();
+  if (f.q?.trim()) params.set("q", f.q.trim());
+  if (f.ingresoDesde) params.set("ingresoDesde", f.ingresoDesde);
+  if (f.ingresoHasta) params.set("ingresoHasta", f.ingresoHasta);
+  if (f.mascotasMin) params.set("mascotasMin", f.mascotasMin);
+  if (f.mascotasMax) params.set("mascotasMax", f.mascotasMax);
+  if (f.diasSinVisitaMin) params.set("diasSinVisitaMin", f.diasSinVisitaMin);
+  if (f.diasSinVisitaMax) params.set("diasSinVisitaMax", f.diasSinVisitaMax);
+  if (f.riesgo && f.riesgo.length > 0) params.set("riesgo", f.riesgo.join(","));
+  return params;
 }
 
 function authedFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -87,12 +128,39 @@ export const propietariosApi = {
   // Fichero de clientes de la clínica — pantalla de listado, distinta del
   // typeahead de 10 resultados que ya usa el wizard de casos/citas
   // (workspaceApi.buscarPropietarios).
-  listar: (q: string, pagina: number) => {
-    const params = new URLSearchParams({ pagina: String(pagina) });
-    if (q) params.set("q", q);
-    return authedFetch<{ propietarios: PropietarioListado[]; total: number; pagina: number; porPagina: number }>(
-      `/propietarios?${params.toString()}`
-    );
+  listar: (filtros: FiltrosDelFichero, pagina: number) => {
+    const params = parametrosDelFichero(filtros);
+    params.set("pagina", String(pagina));
+    return authedFetch<{
+      propietarios: PropietarioListado[];
+      total: number;
+      pagina: number;
+      porPagina: number;
+      /**
+       * LA REGLA QUE EL BACKEND APLICÓ.
+       *
+       * Vuelve para que «guardar como segmento» mande exactamente esto
+       * al CRM, sin volver a traducir los filtros en la pantalla. Es lo
+       * que hace que el segmento guardado sea el que el usuario estaba
+       * viendo y no uno parecido.
+       */
+      regla: Regla;
+      filtrosAplicados: string;
+    }>(`/propietarios?${params.toString()}`);
+  },
+
+  /**
+   * La exportación, con los MISMOS filtros y en el backend.
+   *
+   * No se arma en el navegador: acá solo hay la página cargada —veinte
+   * filas— y un archivo con veinte filas se usa para contar clientes.
+   */
+  exportar: (filtros: FiltrosDelFichero, formato: "excel" | "pdf") => {
+    const params = parametrosDelFichero(filtros);
+    params.set("formato", formato);
+    return apiFetchFile(`/propietarios/exportar?${params.toString()}`, {
+      token: getStoredToken(),
+    });
   },
 
   obtener: (id: string) => authedFetch<{ propietario: Propietario }>(`/propietarios/${id}`),

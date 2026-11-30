@@ -52,6 +52,14 @@ const COLOR_PROPIO_PERMITIDO = new Map([
  * del color, que es lo contrario de lo que este verificador cuida.
  */
 const COLORES_QUE_NO_SON_MARCA = new Set([
+  // Los RELLENOS del aviso y del error, que acompañan a sus bordes de
+  // abajo (revisión del 2026-11-30: estaban dando falso positivo en el
+  // consentimiento, que los usa para el recuadro de advertencia).
+  "#FEF3C7", // fondo del aviso en ámbar
+  "#7C2D12", // texto sobre el fondo ámbar
+  "#FEE2E2", // fondo del error en rojo
+  "#7F1D1D", // texto sobre el fondo rojo
+  "#888888", // el gris de la línea de la firma
   "#B45309", // ámbar de aviso
   "#b06000", // ámbar de aviso en las tablas
   "#DC2626", // rojo de error
@@ -82,6 +90,44 @@ function llamadaCompleta(texto: string, posParentesis: number): string {
     }
   }
   return texto.slice(posParentesis);
+}
+
+/**
+ * ¿El segundo argumento es una VARIABLE que lleva la marca?
+ *
+ * Revisión del 2026-11-30: el chequeo exigía la palabra «marca» dentro
+ * del paréntesis, y `aPdf(tabla, opciones)` —con `opciones` resuelto
+ * arriba por `marcaYAutor(req)`— quedaba reportado como si exportara sin
+ * logo. Era un FALSO POSITIVO, y un verificador que acusa al código
+ * correcto enseña a ignorarlo.
+ *
+ * Se resuelve una indirección, no más: si el nombre se declara en el
+ * mismo archivo a partir de `marcaYAutor` o de `marcaDeLaClinica`, la
+ * llamada pasa. Dos saltos ya no se persiguen a propósito — a esa altura
+ * conviene escribir `{ marca, usuario }` y que se lea.
+ */
+function opcionesDeMarca(texto: string, llamada: string): boolean {
+  const args = llamada.slice(1, -1);
+  // El último argumento, si es un identificador solo.
+  const nivelCero: string[] = [];
+  let nivel = 0;
+  let desde = 0;
+  for (let i = 0; i < args.length; i++) {
+    const c = args[i];
+    if (c === "(" || c === "{" || c === "[") nivel++;
+    else if (c === ")" || c === "}" || c === "]") nivel--;
+    else if (c === "," && nivel === 0) {
+      nivelCero.push(args.slice(desde, i));
+      desde = i + 1;
+    }
+  }
+  nivelCero.push(args.slice(desde));
+  const ultimo = (nivelCero[nivelCero.length - 1] ?? "").trim();
+  if (!/^[A-Za-z_$][\w$]*$/.test(ultimo)) return false;
+  const declara = new RegExp(
+    `(?:const|let|var)\\s+${ultimo}\\s*(?::[^=]+)?=\\s*(?:await\\s+)?(marcaYAutor|marcaDeLaClinica)\\s*\\(`
+  );
+  return declara.test(texto);
 }
 
 function archivosTs(dir: string, acumulado: string[] = []): string[] {
@@ -124,7 +170,7 @@ async function main() {
       // la reportaba como si le faltara la marca: un falso positivo que
       // enseña a ignorar al verificador.
       const trozo = llamadaCompleta(texto, m.index! + m[0].length - 1);
-      if (!/marca/.test(trozo)) {
+      if (!/marca/.test(trozo) && !opcionesDeMarca(texto, trozo)) {
         sinMarca++;
         const linea = texto.slice(0, m.index!).split("\n").length;
         console.log(

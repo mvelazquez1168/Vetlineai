@@ -106,3 +106,59 @@ en amarillo.
 **¿Por qué «¿Cómo nos conoció?» está a la vista y la dirección plegada?**
 Porque la dirección se puede cargar en cualquier momento y la fuente no: es la única oportunidad de
 preguntarla. Plegada, nadie la abre, y la pregunta se queda sin datos para siempre.
+
+---
+
+## Buscar y filtrar el fichero de clientes
+
+**Dónde:** menú lateral › **Propietarios**.
+
+Arriba de la lista hay un buscador y un botón **Filtros**. El buscador mira el nombre, el teléfono,
+el correo y el número de identificación, y no le importan los acentos: escribiendo «nunez» aparece
+«Núñez».
+
+El botón **Filtros** abre cinco filtros más:
+
+| Filtro | Qué hace |
+|---|---|
+| **Ingresó desde / hasta** | Cuándo entró el cliente a la clínica. El «hasta» incluye ese día completo. |
+| **Mascotas (mín. / máx.)** | Cuántas mascotas **vivas** tiene. Las dadas de baja no cuentan. |
+| **Sin venir, más de / menos de** | Días desde su última atención cerrada. Quien nunca vino no entra en ninguno de los dos: para eso está el filtro de riesgo, con «sin historial». |
+| **Riesgo de abandono** | Los cuatro niveles. Se pueden marcar varios a la vez. |
+
+Abajo del panel dice cuántos clientes quedaron y qué filtros están puestos. **Quitar los filtros**
+los borra todos y le deja la búsqueda que estaba escribiendo.
+
+### Qué significa «riesgo de abandono»
+
+No es «hace mucho que no viene». Se compara contra **el intervalo habitual de cada cliente**, que es
+la mediana de los días entre sus visitas:
+
+- **Alto** — lleva más de **tres veces** su intervalo habitual sin venir.
+- **Medio** — más de **dos veces**.
+- **Bajo** — está en su ritmo.
+- **Sin historial** — tiene **menos de tres visitas**, así que no hay un intervalo habitual con el
+  que comparar. No es «bajo»: es que todavía no se puede decir.
+
+Por eso quien viene cada cuatro meses y lleva catorce aparece en alto, y quien viene una vez al año
+y lleva catorce, no. Es el mismo número que muestra la ficha del cliente y el que usa la bandeja del
+día: si difirieran, uno de los dos estaría mintiendo.
+
+### Guardar la combinación como segmento
+
+Con los filtros puestos, el botón **Guardar como segmento** la deja disponible en
+**CRM › Segmentos**, lista para una campaña. Pide permiso de editar segmentos.
+
+Lo que se guarda es la **regla**, no la lista de clientes: dentro de seis meses, «dos mascotas y
+riesgo alto» va a significar lo mismo con los clientes que correspondan entonces. Es exactamente la
+regla que la pantalla estaba aplicando, no una traducción parecida.
+
+### Exportar a Excel o a PDF
+
+El botón **Exportar** (arriba a la derecha) baja la lista **con los filtros puestos**, no la página
+que está viendo. El archivo sale con el nombre y el logo de la clínica, lleva impresos los filtros
+aplicados, la fecha y quién lo generó; las ocho columnas son las de la pantalla, con el nivel de
+riesgo en palabras.
+
+Si el resultado pasa de **5000 clientes**, se exportan los primeros 5000 y el archivo lo dice
+adentro. Nunca se corta en silencio.

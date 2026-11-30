@@ -176,7 +176,7 @@ export async function riesgoDeAbandono(
   );
   const dias = r.rows.map((f) => f.dia);
 
-  if (dias.length < 3) {
+  if (dias.length < VISITAS_MINIMAS_PARA_RIESGO) {
     return {
       nivel: "sin_historial",
       visitas: dias.length,
@@ -213,7 +213,8 @@ export async function riesgoDeAbandono(
   );
 
   const razon = habitual > 0 ? sinVenir / habitual : 0;
-  const nivel: NivelRiesgo = razon >= 3 ? "alto" : razon >= 2 ? "medio" : "bajo";
+  const nivel: NivelRiesgo =
+    razon >= CORTE_RIESGO_ALTO ? "alto" : razon >= CORTE_RIESGO_MEDIO ? "medio" : "bajo";
 
   const meses = (d: number) => (d / 30).toFixed(d >= 60 ? 0 : 1);
 
@@ -346,6 +347,65 @@ export async function indicadoresDe(
  * mediana de los intervalos y el corte en 3×— y por eso está escrita al
  * lado, para que se vea que es la misma cuenta.
  */
+// ---------------------------------------------------------------------
+// LOS CORTES Y LA CUENTA DEL RIESGO, EN UN SOLO LUGAR
+// ---------------------------------------------------------------------
+//
+// Revisión del 2026-11-30: la cuenta ya vivía en dos formas —la de
+// TypeScript, cliente por cliente, y la de SQL de `clientesEnRiesgo`—
+// y los §5 de los ajustes pedían una TERCERA: filtrar el fichero de
+// clientes por nivel de riesgo. Tres copias de «la mediana de los
+// intervalos, corte en 3×» es la receta para que un día el fichero diga
+// «riesgo alto» y la ficha del mismo cliente diga «bajo».
+//
+// Así que los cortes son constantes y la cuenta en SQL es una función
+// que devuelve la EXPRESIÓN. La versión de TypeScript se queda porque
+// explica su resultado en una frase —que es el requisito del 14— pero
+// usa los mismos dos números.
+
+/** A partir de dos veces su intervalo habitual, el riesgo es medio. */
+export const CORTE_RIESGO_MEDIO = 2;
+/** A partir de tres, alto. */
+export const CORTE_RIESGO_ALTO = 3;
+/** Con menos de tres visitas no hay intervalo habitual que comparar. */
+export const VISITAS_MINIMAS_PARA_RIESGO = 3;
+
+/**
+ * El nivel de riesgo como EXPRESIÓN SQL, para una clínica y un cliente
+ * que el llamador escribe (pueden ser `$1` y `base.id`, o literales de
+ * una CTE).
+ *
+ * Devuelve 'alto' | 'medio' | 'bajo' | 'sin_historial', los mismos
+ * cuatro valores de `NivelRiesgo`.
+ */
+export function sqlNivelDeRiesgo(tenantExpr: string, clienteExpr: string): string {
+  const visitas = `
+    SELECT DISTINCT a.cerrada_en::date AS dia
+      FROM atenciones a JOIN pacientes pa ON pa.id = a.paciente_id
+     WHERE a.tenant_id = ${tenantExpr} AND pa.propietario_id = ${clienteExpr}
+       AND a.estado = 'cerrada'`;
+  return `(
+    SELECT CASE
+      WHEN v.n < ${VISITAS_MINIMAS_PARA_RIESGO} THEN 'sin_historial'
+      WHEN v.habitual IS NULL OR v.habitual <= 0 THEN 'sin_historial'
+      WHEN v.sin_venir >= v.habitual * ${CORTE_RIESGO_ALTO} THEN 'alto'
+      WHEN v.sin_venir >= v.habitual * ${CORTE_RIESGO_MEDIO} THEN 'medio'
+      ELSE 'bajo'
+    END
+    FROM (
+      SELECT count(*)::int AS n,
+             (CURRENT_DATE - max(d.dia))::int AS sin_venir,
+             -- LA MEDIANA, no el promedio: una urgencia al día
+             -- siguiente de un control mete un intervalo de 1 día.
+             (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY x.dias)
+                FROM (SELECT d2.dia - lag(d2.dia) OVER (ORDER BY d2.dia) AS dias
+                        FROM (${visitas}) d2) x
+               WHERE x.dias IS NOT NULL) AS habitual
+        FROM (${visitas}) d
+    ) v
+  )`;
+}
+
 export async function clientesEnRiesgo(
   db: PoolClient,
   tenantId: string,
@@ -390,9 +450,9 @@ export async function clientesEnRiesgo(
      SELECT p.id, p.nombre, r.visitas, r.sin_venir, r.habitual::text
        FROM resumen r
        JOIN propietarios p ON p.id = r.cliente_id
-      WHERE r.visitas >= 3
+      WHERE r.visitas >= ${VISITAS_MINIMAS_PARA_RIESGO}
         AND r.habitual IS NOT NULL AND r.habitual > 0
-        AND r.sin_venir >= r.habitual * 3
+        AND r.sin_venir >= r.habitual * ${CORTE_RIESGO_ALTO}
         AND p.unificado_hacia_id IS NULL
       ORDER BY r.sin_venir::numeric / r.habitual DESC
       LIMIT ${Math.max(1, Math.min(500, limite))}`,

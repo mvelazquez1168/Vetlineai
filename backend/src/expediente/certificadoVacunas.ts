@@ -254,7 +254,10 @@ async function dibujar(
   // --- El paciente y su dueño -------------------------------------
   const linea = (etiqueta: string, valor: string | null) => {
     if (!valor) return;
-    doc.font("Helvetica-Bold").fontSize(9).fillColor("#121E36").text(`${etiqueta}: `, {
+    // EL RÓTULO VA EN EL COLOR DE LA CLÍNICA (revisión del 2026-11-30):
+    // acá había un azul propio escrito a mano, que en una clínica con
+    // paleta violeta salía azul igual.
+    doc.font("Helvetica-Bold").fontSize(9).fillColor(marca.primario).text(`${etiqueta}: `, {
       continued: true,
     });
     doc.font("Helvetica").text(valor);
@@ -272,7 +275,7 @@ async function dibujar(
 
   // --- Las dosis ---------------------------------------------------
   doc.moveDown(0.8);
-  doc.font("Helvetica-Bold").fontSize(11).fillColor("#121E36").text("Dosis aplicadas");
+  doc.font("Helvetica-Bold").fontSize(11).fillColor(marca.primario).text("Dosis aplicadas");
   doc.moveDown(0.3);
 
   const X = [48, 112, 196, 340, 410, 480];
@@ -291,7 +294,7 @@ async function dibujar(
       d.proxima ?? "—",
       d.aplicadaPor ?? "—",
     ];
-    doc.font("Helvetica").fontSize(8).fillColor("#121E36");
+    doc.font("Helvetica").fontSize(8).fillColor("#000000");
     valores.forEach((t, i) =>
       doc.text(t, X[i], y, { width: (X[i + 1] ?? 564) - X[i] - 4, lineBreak: false })
     );
@@ -322,7 +325,7 @@ async function dibujar(
   // --- La firma y el QR -------------------------------------------
   doc.moveDown(1.2);
   const yFirma = doc.y;
-  doc.font("Helvetica").fontSize(9).fillColor("#121E36");
+  doc.font("Helvetica").fontSize(9).fillColor("#000000");
   doc.text("______________________________", 48, yFirma);
   doc.text(c.medico.nombre, 48, yFirma + 14);
   if (c.medico.colegiatura) {

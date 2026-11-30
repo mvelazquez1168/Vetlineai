@@ -72,7 +72,9 @@ export interface Oportunidad {
   responsable: string | null;
   titulo: string;
   detalle: string | null;
-  valorEstimado: number;
+  /** `null` = no se sabe cuánto vale. NO es cero. */
+  valorEstimado: number | null;
+  valorOrigen?: string | null;
   fechaLimite: string | null;
   estado: string;
   motivoDescarte: string | null;
@@ -85,13 +87,40 @@ export interface Oportunidad {
   enEspera: boolean;
 }
 
+/**
+ * El rótulo de cada origen de oportunidad.
+ *
+ * Vive acá y no en la pantalla (revisión de la tarde del 2026-11-30,
+ * §3): lo usan la lista del CRM, la ficha 360 y la pestaña de Calidad de
+ * datos, y la tercera fue la que mostró que estaba escrito dentro de
+ * `Crm.tsx`. Tres copias de ocho rótulos es tres lugares donde uno dice
+ * «Cambió de etapa» y otro «Cambió de etapa de vida».
+ */
+export const ETIQUETA_ORIGEN: Record<string, string> = {
+  preventivo_vencido: "Preventivo vencido",
+  preventivo_por_vencer: "Preventivo por vencer",
+  recompra: "Se le está acabando",
+  control_no_agendado: "Control sin agendar",
+  presupuesto_sin_convertir: "Presupuesto sin convertir",
+  cambio_etapa_vida: "Cambió de etapa",
+  capacidad_ociosa: "Hueco en la agenda",
+  inventario_por_vencer: "Producto por vencer",
+};
+
 export interface ResumenOportunidades {
   abiertas: number;
+  /** Cuántas abiertas no tienen valor porque falta un precio. */
+  sinEstimar: number;
   valorAbierto: number;
   convertidas30: number;
   valorConvertido30: number;
   convertidasConContacto30: number;
-  porOrigen: Array<{ origen: string; abiertas: number; valor: number }>;
+  porOrigen: Array<{
+    origen: string;
+    abiertas: number;
+    valor: number | null;
+    sinEstimar: number;
+  }>;
   lectura: string;
 }
 
@@ -299,6 +328,64 @@ export const crmGestionApi = {
       `/crm/oportunidades/${id}/asignar`,
       { responsableId },
       "PATCH"
+    ),
+
+  // --- LAS ACCIONES DEL §3 (revisión de la tarde del 2026-11-30) -----
+
+  /**
+   * El mensaje que se le va a mandar, y las llamadas que ya se le
+   * hicieron. Van juntos en una llamada porque los dos modales los
+   * necesitan y son del mismo trabajo.
+   */
+  mensajeDeOportunidad: (id: string) =>
+    pedir<{
+      mensaje: { asunto: string; cuerpo: string } | null;
+      llamadas: Array<{
+        resultado: string;
+        nota: string | null;
+        quien: string | null;
+        cuando: string;
+      }>;
+    }>(`/crm/oportunidades/${id}/mensaje`),
+
+  contactarOportunidad: (id: string, mensaje?: string) =>
+    enviarJson<{ enviado: boolean; motivo?: string; asunto: string }>(
+      `/crm/oportunidades/${id}/contactar`,
+      { mensaje }
+    ),
+
+  registrarLlamada: (id: string, resultado: string, nota?: string) =>
+    enviarJson<{ llamadaId: string; estado: string; lectura: string }>(
+      `/crm/oportunidades/${id}/llamada`,
+      { resultado, nota }
+    ),
+
+  /** Alias explícito: la pantalla descarta de a una con este nombre. */
+  descartarOportunidad: (id: string, motivo: string) =>
+    enviarJson<{ descartada: boolean }>(`/crm/oportunidades/${id}/descartar`, { motivo }, "PATCH"),
+
+  asignarVarias: (ids: string[], responsableId: string | null) =>
+    enviarJson<{ tocadas: number; salteadas: number; avisos: string[] }>(
+      "/crm/oportunidades/asignar-varias",
+      { ids, responsableId }
+    ),
+
+  descartarVarias: (ids: string[], motivo: string) =>
+    enviarJson<{ tocadas: number; salteadas: number; avisos: string[] }>(
+      "/crm/oportunidades/descartar-varias",
+      { ids, motivo }
+    ),
+
+  segmentoDesdeOportunidades: (ids: string[], nombre: string) =>
+    enviarJson<{ segmentoId: string; clientes: number }>("/crm/oportunidades/segmento", {
+      ids,
+      nombre,
+    }),
+
+  /** Lo que no se pudo valorar, para Calidad de datos. */
+  oportunidadesSinEstimar: () =>
+    pedir<{ faltan: Array<{ origen: string; cuantas: number; falta: string }> }>(
+      "/crm/oportunidades/sin-estimar"
     ),
 
   cliente: (id: string) =>

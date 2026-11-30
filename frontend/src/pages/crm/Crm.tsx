@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
 import { NombreDeCliente } from "../../components/crm/NombreDeCliente";
+import {
+  AccionesDeOportunidad,
+  BarraDeSeleccion,
+  EtiquetaDeEstado,
+} from "../../components/crm/AccionesDeOportunidad";
+import { PersonaDeLaClinica, clinicaApi } from "../../lib/clinicaApi";
+import { ETIQUETA_ORIGEN } from "../../lib/crmGestionApi";
 import type { ReglaDeAprobacion } from "../../lib/crmGestionApi";
 import { CalendarioDePicos } from "../../components/crm/CalendarioDePicos";
 import { Link } from "react-router-dom";
@@ -63,17 +70,6 @@ const colones = (n: number) =>
     currency: "CRC",
     maximumFractionDigits: 0,
   }).format(n);
-
-const ETIQUETA_ORIGEN: Record<string, string> = {
-  preventivo_vencido: "Preventivo vencido",
-  preventivo_por_vencer: "Preventivo por vencer",
-  recompra: "Se le está acabando",
-  control_no_agendado: "Control sin agendar",
-  presupuesto_sin_convertir: "Presupuesto sin convertir",
-  cambio_etapa_vida: "Cambió de etapa",
-  capacidad_ociosa: "Hueco en la agenda",
-  inventario_por_vencer: "Producto por vencer",
-};
 
 function AvisoSimulado({ simulado }: { simulado: boolean }) {
   if (!simulado) return null;
@@ -197,10 +193,13 @@ function Hoy() {
                 key: "valorEstimado",
                 header: "Valor",
                 render: (o) =>
-                  o.valorEstimado > 0 ? (
+                  o.valorEstimado !== null ? (
                     colones(o.valorEstimado)
                   ) : (
-                    <span className="text-text-muted" title="Sin precio vigente cargado para ese ítem">
+                    <span
+                      className="text-text-muted"
+                      title="Falta el precio del ítem en el catálogo. Está listado en Calidad de datos."
+                    >
                       sin estimar
                     </span>
                   ),
@@ -460,6 +459,12 @@ function Oportunidades() {
   const [cargando, setCargando] = useState(true);
   const [detectando, setDetectando] = useState(false);
   const [soloPrincipales, setSoloPrincipales] = useState(false);
+  // LA SELECCION MULTIPLE (revision de la tarde del 2026-11-30, §3).
+  // Un Set y no un array: marcar y desmarcar cincuenta filas con
+  // `includes` es cuadratico, y esta es la pantalla que se usa con
+  // cincuenta filas.
+  const [elegidas, setElegidas] = useState<Set<string>>(new Set());
+  const [personas, setPersonas] = useState<PersonaDeLaClinica[]>([]);
 
   const cargar = () => {
     setCargando(true);
@@ -478,6 +483,21 @@ function Oportunidades() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(cargar, [soloPrincipales]);
 
+  useEffect(() => {
+    clinicaApi
+      .personas()
+      .then((r) => setPersonas(r.personas))
+      .catch(() => setPersonas([]));
+  }, []);
+
+  const alternar = (id: string) =>
+    setElegidas((previas) => {
+      const copia = new Set(previas);
+      if (copia.has(id)) copia.delete(id);
+      else copia.add(id);
+      return copia;
+    });
+
   if (cargando) return <LoadingState />;
 
   return (
@@ -486,7 +506,18 @@ function Oportunidades() {
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <KpiCard titulo="Abiertas" valor={String(resumen.abiertas)} metrica="citas" />
-            <KpiCard titulo="Valor abierto" valor={colones(resumen.valorAbierto)} metrica="ingresos" />
+            <KpiCard
+              titulo="Valor abierto"
+              valor={colones(resumen.valorAbierto)}
+              metrica="ingresos"
+              // CUANTAS NO SE PUDIERON VALORAR, EN LA TARJETA. Sin esto,
+              // el total parece ser de las 55 y es de 40.
+              detalle={
+                resumen.sinEstimar > 0
+                  ? `${resumen.sinEstimar} sin estimar: falta un precio en el catálogo`
+                  : undefined
+              }
+            />
             <KpiCard
               titulo="Resueltas (30 días)"
               valor={String(resumen.convertidas30)}
@@ -537,8 +568,27 @@ function Oportunidades() {
         </Button>
       </div>
 
+      <BarraDeSeleccion
+        ids={[...elegidas]}
+        personas={personas}
+        onLimpiar={() => setElegidas(new Set())}
+        onCambio={cargar}
+      />
+
       <Table<Oportunidad>
         columns={[
+          {
+            key: "elegir",
+            header: "",
+            render: (o) => (
+              <input
+                type="checkbox"
+                aria-label={`Elegir la oportunidad de ${o.cliente}`}
+                checked={elegidas.has(o.id)}
+                onChange={() => alternar(o.id)}
+              />
+            ),
+          },
           {
             key: "cliente",
             header: "Cliente",
@@ -559,19 +609,30 @@ function Oportunidades() {
           {
             key: "valorEstimado",
             header: "Valor",
-            render: (o) => (o.valorEstimado > 0 ? colones(o.valorEstimado) : "sin estimar"),
+            render: (o) =>
+              o.valorEstimado === null ? (
+                // «SIN ESTIMAR» CON SU MOTIVO. Antes decia lo mismo para
+                // un cero real y para un «no se», y el total sumaba los
+                // dos como si fueran plata.
+                <span
+                  className="text-text-muted"
+                  title="Falta el precio del item en el catalogo. Esta listado en Calidad de datos."
+                >
+                  sin estimar
+                </span>
+              ) : (
+                colones(o.valorEstimado)
+              ),
           },
           {
             key: "estado",
             header: "Estado",
-            render: (o) =>
-              o.enEspera ? (
-                <Badge variant="neutral" title="El cliente tiene otra de mayor valor">
-                  en espera
-                </Badge>
-              ) : (
-                <Badge variant={o.estado === "contactada" ? "info" : "warning"}>{o.estado}</Badge>
-              ),
+            render: (o) => <EtiquetaDeEstado oportunidad={o} />,
+          },
+          {
+            key: "acciones",
+            header: "",
+            render: (o) => <AccionesDeOportunidad oportunidad={o} onCambio={cargar} />,
           },
         ]}
         data={lista}

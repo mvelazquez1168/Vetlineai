@@ -6,6 +6,7 @@ import { detectar, listarOportunidades, marcarContactada } from "../crm/oportuni
 import { sembrarSugeridos } from "../crm/segmentos";
 import { avisoActivo, emitirNotificacion } from "../notificaciones";
 import { puedeEnviar } from "../crm/consentimientos";
+import { TIPO_POR_ORIGEN, datosDelCorreo } from "../crm/accionesOportunidad";
 import type { TipoCorreo } from "../correos";
 import { moduloHabilitado } from "../tenantModulos";
 
@@ -43,54 +44,17 @@ import { moduloHabilitado } from "../tenantModulos";
 // tres preventivos vencidos recibiría tres WhatsApp la misma madrugada.
 // ---------------------------------------------------------------------
 
-const TIPO_POR_ORIGEN: Record<
-  string,
-  { aviso: Parameters<typeof avisoActivo>[2]; tipo: TipoCorreo } | undefined
-> = {
-  recompra: { aviso: "recompra_activo", tipo: "recompra_sugerida" },
-  preventivo_por_vencer: {
-    aviso: "preventivo_por_vencer_activo",
-    tipo: "preventivo_por_vencer",
-  },
-  control_no_agendado: {
-    aviso: "control_no_agendado_activo",
-    tipo: "control_no_agendado",
-  },
-};
-
-/**
- * Los datos del correo, desde `crm_oportunidades.datos`.
- *
- * SE VALIDA LO QUE HACE FALTA Y SE SALTEA LO QUE NO LLEGÓ. Una
- * oportunidad vieja —detectada antes de la migración 186— no tiene
- * `datos`, y armar el correo con «undefined» en el nombre de la mascota
- * es peor que no mandarlo.
- */
-function datosDelCorreo(
-  tipo: TipoCorreo,
-  datos: Record<string, unknown> | null
-): Record<string, unknown> | null {
-  if (!datos) return null;
-  const texto = (k: string) => (typeof datos[k] === "string" ? (datos[k] as string) : null);
-  if (tipo === "recompra_sugerida") {
-    const n = texto("nombrePaciente");
-    const p = texto("producto");
-    const f = texto("seAcaba");
-    return n && p && f ? { nombrePaciente: n, producto: p, seAcaba: f } : null;
-  }
-  if (tipo === "preventivo_por_vencer") {
-    const n = texto("nombrePaciente");
-    const q = texto("que");
-    const v = texto("vence");
-    return n && q && v ? { nombrePaciente: n, que: q, vence: v } : null;
-  }
-  if (tipo === "control_no_agendado") {
-    const n = texto("nombrePaciente");
-    const pr = texto("propuesto");
-    return n && pr ? { nombrePaciente: n, propuesto: pr, motivo: texto("motivo") } : null;
-  }
-  return null;
-}
+// EL MAPA DE ORIGEN A TIPO DE CORREO Y `datosDelCorreo` SE MUDARON a
+// `crm/accionesOportunidad.ts` (revision de la tarde del 2026-11-30,
+// §3). El §3 agrego el boton de «contactar» en la pantalla, que manda el
+// MISMO correo de a uno; dejarlos aca habria dejado dos redacciones del
+// mismo mensaje —una para la madrugada y otra para el boton— y el dia
+// que alguien mejore una, la otra queda vieja.
+//
+// Este job los importa. El unico cambio de comportamiento: el mapa ahora
+// incluye `preventivo_vencido`, que antes quedaba sin correo por estar
+// escrito como un origen distinto del «por vencer» aunque use la misma
+// plantilla.
 
 export interface ResultadoCrm {
   clinica: string;

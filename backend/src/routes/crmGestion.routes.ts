@@ -1,4 +1,14 @@
 import { Request, Response, Router } from "express";
+import {
+  asignarVarias,
+  contactarPorCorreo,
+  descartarVarias,
+  llamadasDe,
+  mensajeSugerido,
+  registrarLlamada,
+  segmentoDesdeOportunidades,
+} from "../crm/accionesOportunidad";
+import { oportunidadesSinEstimar } from "../crm/valorOportunidad";
 import { reglaDeAprobacion } from "../crm/aprobacionCampana";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { exigirPermiso, soloPersonalDeLaClinica } from "../permisos";
@@ -271,6 +281,158 @@ crmGestionRouter.patch(
       res.json({ descartada: true });
     } catch (err) {
       fallo(res, err, "oportunidades/descartar");
+    }
+  }
+);
+
+// ---------------------------------------------------------------------
+// LAS ACCIONES SOBRE UNA OPORTUNIDAD (revisión de la tarde del
+// 2026-11-30, §3)
+//
+// Todas detrás de `crm.contactar`, el mismo permiso que ya gateaba
+// «marcar contactada» y «descartar»: son el mismo trabajo.
+//
+// La de ASIGNAR usa `crm.oportunidades.asignar`, que es otro: decidir a
+// quién le toca un cliente es una decisión de quien reparte el trabajo,
+// no de quien lo hace.
+// ---------------------------------------------------------------------
+
+crmGestionRouter.get(
+  "/oportunidades/:id/mensaje",
+  exigirPermiso("crm.contactar"),
+  async (req, res) => {
+    try {
+      const o = await req.db!.query<{ origen: string; datos: Record<string, unknown> | null }>(
+        `SELECT origen, datos FROM crm_oportunidades WHERE id = $1 AND tenant_id = $2`,
+        [req.params.id, req.auth!.tenantId!]
+      );
+      if (o.rows.length === 0) return res.status(404).json({ error: "No existe." });
+      // EL MENSAJE QUE SE VA A MANDAR, no uno parecido: sale de la misma
+      // plantilla que el envío.
+      const mensaje = await mensajeSugerido(
+        req.db!,
+        req.auth!.tenantId!,
+        o.rows[0].origen,
+        o.rows[0].datos
+      );
+      res.json({
+        mensaje,
+        llamadas: await llamadasDe(req.db!, String(req.params.id)),
+      });
+    } catch (err) {
+      fallo(res, err, "oportunidades/mensaje");
+    }
+  }
+);
+
+crmGestionRouter.post(
+  "/oportunidades/:id/contactar",
+  exigirPermiso("crm.contactar"),
+  async (req, res) => {
+    try {
+      res.json(
+        await contactarPorCorreo(req.db!, req.auth!.tenantId!, {
+          oportunidadId: String(req.params.id),
+          mensaje: req.body?.mensaje ? String(req.body.mensaje) : null,
+          personaId: req.auth!.userId ?? null,
+        })
+      );
+    } catch (err) {
+      fallo(res, err, "oportunidades/contactar");
+    }
+  }
+);
+
+crmGestionRouter.post(
+  "/oportunidades/:id/llamada",
+  exigirPermiso("crm.contactar"),
+  async (req, res) => {
+    try {
+      res.json(
+        await registrarLlamada(req.db!, req.auth!.tenantId!, {
+          oportunidadId: String(req.params.id),
+          resultado: req.body?.resultado,
+          nota: req.body?.nota ? String(req.body.nota) : null,
+          personaId: req.auth!.userId ?? null,
+        })
+      );
+    } catch (err) {
+      fallo(res, err, "oportunidades/llamada");
+    }
+  }
+);
+
+// --- Las acciones en bloque ------------------------------------------
+
+crmGestionRouter.post(
+  "/oportunidades/asignar-varias",
+  exigirPermiso("crm.oportunidades.asignar"),
+  async (req, res) => {
+    try {
+      res.json(
+        await asignarVarias(
+          req.db!,
+          req.auth!.tenantId!,
+          Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [],
+          req.body?.responsableId ? String(req.body.responsableId) : null
+        )
+      );
+    } catch (err) {
+      fallo(res, err, "oportunidades/asignar-varias");
+    }
+  }
+);
+
+crmGestionRouter.post(
+  "/oportunidades/descartar-varias",
+  exigirPermiso("crm.contactar"),
+  async (req, res) => {
+    try {
+      res.json(
+        await descartarVarias(
+          req.db!,
+          req.auth!.tenantId!,
+          Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [],
+          String(req.body?.motivo ?? ""),
+          req.auth!.userId ?? null
+        )
+      );
+    } catch (err) {
+      fallo(res, err, "oportunidades/descartar-varias");
+    }
+  }
+);
+
+crmGestionRouter.post(
+  "/oportunidades/segmento",
+  exigirPermiso("crm.segmentos.editar"),
+  async (req, res) => {
+    try {
+      res.json(
+        await segmentoDesdeOportunidades(
+          req.db!,
+          req.auth!.tenantId!,
+          Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [],
+          {
+            nombre: String(req.body?.nombre ?? "Oportunidades"),
+            personaId: req.auth!.userId ?? null,
+          }
+        )
+      );
+    } catch (err) {
+      fallo(res, err, "oportunidades/segmento");
+    }
+  }
+);
+
+crmGestionRouter.get(
+  "/oportunidades/sin-estimar",
+  exigirPermiso("crm.ver"),
+  async (req, res) => {
+    try {
+      res.json({ faltan: await oportunidadesSinEstimar(req.db!, req.auth!.tenantId!) });
+    } catch (err) {
+      fallo(res, err, "oportunidades/sin-estimar");
     }
   }
 );

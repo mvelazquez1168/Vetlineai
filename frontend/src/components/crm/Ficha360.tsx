@@ -230,7 +230,7 @@ export function Ficha360({
                     <p className="text-xs text-text-muted">
                       {o.paciente ? `${o.paciente} · ` : ""}
                       {o.origen}
-                      {o.valorEstimado > 0 ? ` · ${colones(Number(o.valorEstimado))}` : ""}
+                      {o.valorEstimado !== null ? ` · ${colones(o.valorEstimado)}` : " · sin estimar"}
                       {o.responsable ? ` · ${o.responsable}` : " · sin responsable"}
                     </p>
                     {o.detalle && <p className="mt-1 text-sm text-text-primary">{o.detalle}</p>}

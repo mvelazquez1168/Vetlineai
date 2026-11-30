@@ -85,10 +85,21 @@ export type TipoInteraccion =
   // `crm_tipos_evento`, y eso es una duplicación conocida: esta unión no
   // se puede derivar de la base en tiempo de compilación.
   //
-  // Lo que cierra el agujero no es un comentario: es
-  // `verificar_tipos_interaccion.ts`, que lee las dos listas y falla si
-  // difieren. Se agregó junto con estos nueve tipos, después de que
+  // Lo que cierra el agujero no es un comentario: es la sección 10 de
+  // `verificar_crm_14.ts`, que exige que los nueve estén en
+  // `crm_tipos_evento`. Se agregó junto con estos tipos, después de que
   // «documento_adjunto» ya hubiera quedado atrás una vez.
+  //
+  // CORRECCIÓN DEL 2026-11-30: este comentario decía
+  // «verificar_tipos_interaccion.ts», un archivo QUE NO EXISTE. Lo
+  // encontré buscándolo para correrlo. El chequeo sí existe —está en el
+  // verificador del 14— pero un comentario que nombra un archivo
+  // inexistente hace perder el tiempo a quien lo busca, y es el mismo
+  // defecto que «los nombres deben describir lo real».
+  //
+  // LO QUE SIGUE FALTANDO, y queda dicho: ese chequeo mira solo los
+  // NUEVE del 14. Un tipo agregado después a esta unión y no al catálogo
+  // de la base no lo detecta nadie.
   | "oportunidad_detectada"
   | "oportunidad_contactada"
   | "oportunidad_convertida"

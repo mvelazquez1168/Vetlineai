@@ -489,7 +489,14 @@ async function main() {
       { convertidas: res.convertidas30, conContacto: res.convertidasConContacto30 }
     );
     assert(
-      res.lectura.includes("se resolvió sola"),
+      // LA FRASE SE REESCRIBIO (revision de la tarde del 2026-11-30,
+      // §3): Miguel reporto que «el resto se resolvio sola, asi que el
+      // motor no se las puede atribuir» no se entiende. Lo que la
+      // asercion cuida es lo MISMO —que la lectura diga que el cliente
+      // volvio por su cuenta y que todavia no hay con que medir el
+      // CRM—, con las palabras nuevas.
+      res.lectura.includes("por su cuenta") &&
+        res.lectura.includes("no hay con qu"),
       "y la lectura lo dice con palabras",
       res.lectura.slice(0, 160)
     );

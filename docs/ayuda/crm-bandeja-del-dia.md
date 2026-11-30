@@ -115,3 +115,72 @@ sus indicadores, sus oportunidades y sus tareas.
 
 Se abre como una ventana sobre la lista, no como otra página: quien está recorriendo la bandeja abre
 un cliente, lo mira, lo cierra y sigue con el siguiente sin perder el lugar.
+
+---
+
+## Trabajar una oportunidad
+
+**Dónde:** CRM › **Oportunidades**. Cada fila tiene cuatro acciones, sin salir de la lista.
+
+### Contactar
+
+Muestra **el correo tal como lo va a recibir el cliente** —con el nombre y el logo de su clínica— y
+recién entonces lo manda. Antes de salir se comprueban dos cosas, y si alguna falla se lo dice en vez
+de fallar en silencio:
+
+- que el cliente haya **consentido** recibir promociones;
+- que la clínica tenga **encendido** ese tipo de aviso (Administración › Notificaciones).
+
+Algunos tipos de oportunidad **no tienen correo automático** —el presupuesto sin convertir, el
+producto por vencer, el hueco en la agenda—. Esos se trabajan llamando, y la pantalla lo dice.
+
+### Llamar y registrar el resultado
+
+Cinco resultados, y cada uno deja la oportunidad en un lugar distinto:
+
+| Resultado | Qué pasa con la oportunidad |
+|---|---|
+| **Contestó** | Queda contactada y **sigue abierta**: hablar no es cerrar. |
+| **Contestó y agendó** | Queda contactada. La conversión se marca sola **cuando la cita exista** — así «el CRM vendió esto» se puede comprobar contra una cita de verdad. |
+| **No le interesa** | Se **descarta** con ese motivo. Un no del cliente se respeta. |
+| **Número equivocado** | **Sigue abierta.** El dato malo es el teléfono: corríjalo en la ficha del cliente y vuelva a llamar. |
+| **No contesta** | **Sigue abierta** y queda el intento. La próxima persona va a ver que ya se llamó dos veces. |
+
+Los intentos se acumulan y se muestran al abrir la ventana: «ya se intentó 3 veces» es lo que evita
+la cuarta llamada.
+
+### Agendar
+
+Abre la agenda con **el cliente y la mascota cargados**. La oportunidad **no** se marca como
+convertida al agendar: la marca la cita cuando exista. Es a propósito — si la marcara el clic, «el
+CRM vendió esto» no se podría comprobar contra nada.
+
+### Descartar
+
+Pide el motivo. No es trámite: es lo que le dice a la próxima persona por qué esa oportunidad ya no
+está en la lista.
+
+## Trabajar varias a la vez
+
+Las casillas de la izquierda permiten elegir varias filas. Arriba aparece una barra con tres
+acciones en bloque:
+
+- **Asignar a…** una persona. Las oportunidades ya cerradas **no** se reasignan, y la pantalla dice
+  cuántas se saltearon.
+- **Guardar como segmento.** Los clientes de las oportunidades elegidas quedan como un segmento del
+  CRM, listo para armarle una campaña. **Es una foto, no una regla:** a diferencia de los demás
+  segmentos no se recalcula, y por eso el nombre lleva la fecha.
+- **Descartar** todas con el mismo motivo. Si los motivos son distintos, conviene de a una.
+
+## El valor de una oportunidad, y «sin estimar»
+
+El valor sale del **precio vigente** del ítem: el producto de la vacuna o de la recompra, el total
+del presupuesto, o el precio de la consulta cuando es un control.
+
+Cuál es «la consulta de control» no hay que configurarlo: el sistema usa el servicio de la línea
+*consulta* que su clínica **más cobró en el último año**. Si tiene dos consultas parecidas y quiere
+elegir, marque una con *es consulta de control* en el catálogo de servicios.
+
+Cuando el precio **no está cargado**, la oportunidad queda **«sin estimar»** — no en ₡0. El total de
+arriba suma solo lo que sabe y dice cuántas no pudo valorar. Todas ellas se listan, agrupadas por
+tipo y con lo que falta, en **Administración › Calidad de datos › Oportunidades sin precio**.

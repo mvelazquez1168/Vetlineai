@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { valorDeLaOportunidad } from "./valorOportunidad";
 import { registrarInteraccion } from "./interacciones";
 
 // ---------------------------------------------------------------------
@@ -69,7 +70,10 @@ export interface Oportunidad {
   responsable: string | null;
   titulo: string;
   detalle: string | null;
-  valorEstimado: number;
+  /** `null` = no se sabe cuánto vale. NO es cero. */
+  valorEstimado: number | null;
+  /** De dónde salió el número, para poder explicarlo. */
+  valorOrigen: string | null;
   fechaLimite: string | null;
   estado: EstadoOportunidad;
   motivoDescarte: string | null;
@@ -124,17 +128,21 @@ const PACIENTE_CONTACTABLE = `
 `;
 
 /** Precio vigente de un producto, por su presentación. Igual que el 13. */
-const PRECIO_VIGENTE = `
-  (SELECT lp.precio
-     FROM inv_lista_precio_items lp
-     JOIN inv_listas_precio l ON l.id = lp.lista_id
-     JOIN inv_presentaciones pres ON pres.id = lp.presentacion_id
-    WHERE pres.producto_id = %PRODUCTO%
-      AND l.activo
-      AND l.vigente_desde <= CURRENT_DATE
-      AND (l.vigente_hasta IS NULL OR l.vigente_hasta >= CURRENT_DATE)
-    ORDER BY l.vigente_desde DESC LIMIT 1)
-`;
+// EL PRECIO NO SE CALCULA ACA (revision de la tarde del 2026-11-30, §3).
+//
+// Aca vivia un fragmento SQL llamado `PRECIO_VIGENTE` que miraba SOLO
+// las listas de precio. El punto unico —`precioVigente()` en
+// `inventario/precios.ts`— hace otra cosa: la lista REEMPLAZA al precio
+// base, y sin lista aplicable devuelve EL BASE.
+//
+// La consecuencia era que en una clinica que no usa listas de precio
+// —la mayoria— ese fragmento devolvia NULL para todo, y TODAS las
+// oportunidades valian cero. No faltaban precios: estaban en
+// `inv_presentaciones.precio_venta` y el CRM no los miraba.
+//
+// Ahora el valor lo resuelve `crm/valorOportunidad.ts`, que llama al
+// punto unico. Los detectores devuelven el ID del producto; el precio
+// lo pone un solo lugar.
 
 interface Candidata {
   origen: OrigenOportunidad;
@@ -142,7 +150,17 @@ interface Candidata {
   pacienteId: string | null;
   titulo: string;
   detalle: string;
-  valorEstimado: number;
+  /**
+   * De donde sale el valor, no el valor.
+   *
+   * Cada detector sabe QUE cosa se cobraria —este producto, este
+   * presupuesto, una consulta— y `valorOportunidad.ts` sabe CUANTO. Con
+   * el numero calculado en cada detector, cada uno elegia su propia
+   * manera de no saber (cero, null, el total del presupuesto) y la
+   * pantalla no podia explicar ningun total.
+   */
+  productoId?: string | null;
+  totalPresupuesto?: number | null;
   fechaLimite: string | null;
   claveDedupe: string;
   /**
@@ -179,13 +197,13 @@ async function detectarPreventivos(
     que: string | null;
     prox: string;
     dias: number;
-    monto: string | null;
+    producto_id: string | null;
   }>(
     `SELECT pa.propietario_id, pa.id AS paciente_id, pa.nombre AS paciente,
             cp.tipo, COALESCE(cp.vacuna, cp.producto_desparasitacion) AS que,
             cp.fecha_proxima_recomendada::text AS prox,
             (cp.fecha_proxima_recomendada - CURRENT_DATE)::int AS dias,
-            ${PRECIO_VIGENTE.replace("%PRODUCTO%", "cp.producto_id")}::text AS monto
+            cp.producto_id
        FROM cuidados_preventivos cp
        JOIN pacientes pa ON pa.id = cp.paciente_id
       WHERE cp.tenant_id = $1
@@ -216,9 +234,7 @@ async function detectarPreventivos(
         (vencido
           ? "Cuanto más tiempo pasa, más probable es que el dueño la dé por perdida."
           : "Avisar antes de que venza evita la conversación incómoda de después."),
-      // Sin precio vigente cargado el valor es cero, y se dice: no se
-      // inventa un monto para que la oportunidad «valga algo».
-      valorEstimado: f.monto !== null ? Number(f.monto) : 0,
+      productoId: f.producto_id,
       fechaLimite: f.prox,
       claveDedupe: `preventivo:${f.paciente_id}:${f.tipo}:${f.que ?? ""}:${f.prox}`,
       datos: { nombrePaciente: f.paciente, que, vence: f.prox, tipo: f.tipo },
@@ -256,7 +272,6 @@ async function detectarRecompra(
     producto_id: string;
     se_acaba: string;
     dias: number;
-    monto: string | null;
   }>(
     `SELECT pa.propietario_id, pa.id AS paciente_id, pa.nombre AS paciente,
             COALESCE(pr.nombre, ri.nombre_impreso, ri.texto_libre) AS producto,
@@ -273,7 +288,7 @@ async function detectarRecompra(
                     WHEN 'dias' THEN 'days' WHEN 'semanas' THEN 'weeks'
                     WHEN 'meses' THEN 'months' ELSE 'days' END)::interval
             )::date - CURRENT_DATE)::int AS dias,
-            ${PRECIO_VIGENTE.replace("%PRODUCTO%", "pr.id")}::text AS monto
+            pr.id AS producto_id_precio
        FROM receta_items ri
        JOIN recetas re ON re.id = ri.receta_id
        JOIN pacientes pa ON pa.id = re.paciente_id
@@ -303,7 +318,7 @@ async function detectarRecompra(
       detalle:
         `Según la receta, el tratamiento alcanzaba hasta el ${f.se_acaba}. ` +
         "La cuenta sale de la duración que el médico indicó, no de cuántos frascos se llevó.",
-      valorEstimado: f.monto !== null ? Number(f.monto) : 0,
+      productoId: f.producto_id,
       fechaLimite: f.se_acaba,
       claveDedupe: `recompra:${f.paciente_id}:${f.producto_id ?? f.producto}:${f.se_acaba}`,
       datos: {
@@ -365,10 +380,11 @@ async function detectarControles(db: PoolClient, tenantId: string): Promise<Cand
     detalle:
       (f.motivo ? `Motivo: ${f.motivo}. ` : "") +
       "Lo recomendó el médico al cerrar la consulta y nadie lo agendó.",
-    // SIN PRECIO: un control es una consulta, y el precio de la consulta
-    // depende del tipo. Se deja en cero antes que inventar uno; el valor
-    // real lo pone quien agenda.
-    valorEstimado: 0,
+    // EL VALOR ES EL DE UNA CONSULTA, y lo resuelve
+    // `valorOportunidad.ts`: el servicio de la linea «consulta» que la
+    // clinica mas cobro en el ultimo ano. Antes se dejaba en cero, y
+    // «55 oportunidades por ₡0» es la clase de total que ensena a no
+    // mirar el total.
     fechaLimite: f.propuesto,
     claveDedupe: `control:${f.paciente_id}:${f.propuesto}`,
     datos: {
@@ -417,7 +433,7 @@ async function detectarPresupuestos(db: PoolClient, tenantId: string): Promise<C
       f.estado === "aceptado"
         ? "El cliente lo aceptó y todavía no se hizo. Es la oportunidad más barata de cerrar: ya dijo que sí."
         : "Se le envió y no respondió. Una llamada corta suele bastar.",
-    valorEstimado: Number(f.total),
+    totalPresupuesto: Number(f.total),
     fechaLimite: f.vence,
     claveDedupe: `presupuesto:${f.numero}`,
     datos: { numero: f.numero, vence: f.vence, total: Number(f.total) },
@@ -476,7 +492,6 @@ async function detectarEtapaDeVida(db: PoolClient, tenantId: string): Promise<Ca
       f.etapa === "senior"
         ? `Cumplió el ${f.cumplio}. A esta edad conviene un perfil de sangre anual y revisar la dieta.`
         : `Cumplió el ${f.cumplio}. Pasa de cachorro a adulto: cambia el alimento y el esquema de refuerzos.`,
-    valorEstimado: 0,
     fechaLimite: null,
     claveDedupe: `etapa:${f.paciente_id}:${f.etapa}`,
     datos: { nombrePaciente: f.paciente, etapa: f.etapa, cumplio: f.cumplio },
@@ -528,8 +543,7 @@ async function detectarInventarioPorVencer(
           AND c.creado_en > CURRENT_DATE - interval '18 months'
      )
      SELECT co.propietario_id, lo.producto, lo.producto_id,
-            lo.vence::text AS vence, lo.cantidad::text,
-            ${PRECIO_VIGENTE.replace("%PRODUCTO%", "lo.producto_id")}::text AS monto
+            lo.vence::text AS vence, lo.cantidad::text
        FROM lotes lo
        JOIN compradores co ON co.producto_id = lo.producto_id
       WHERE co.propietario_id IS NOT NULL`,
@@ -544,7 +558,7 @@ async function detectarInventarioPorVencer(
     detalle:
       `Quedan ${Number(f.cantidad).toFixed(0)} en inventario con vencimiento el ${f.vence}. ` +
       "Ofrecérselo a quien ya lo compra es venta; dejarlo vencer es pérdida.",
-    valorEstimado: f.monto !== null ? Number(f.monto) : 0,
+    productoId: f.producto_id,
     fechaLimite: f.vence,
     claveDedupe: `invvence:${f.propietario_id}:${f.producto_id}:${f.vence}`,
     datos: { producto: f.producto, vence: f.vence, cantidad: Number(f.cantidad) },
@@ -556,6 +570,8 @@ async function detectarInventarioPorVencer(
 // ---------------------------------------------------------------------
 
 export interface ResultadoDeteccion {
+  /** Cuántas quedaron sin valor porque falta un precio en el catálogo. */
+  sinEstimar?: number;
   detectadas: number;
   yaExistian: number;
   porOrigen: Record<string, number>;
@@ -599,12 +615,24 @@ export async function detectar(
   let yaExistian = 0;
   const porOrigen: Record<string, number> = {};
 
+  let sinEstimar = 0;
   for (const c of candidatas) {
+    // EL VALOR, EN UN SOLO LUGAR (revisión de la tarde del 2026-11-30,
+    // §3). Cada detector dice QUÉ se cobraría; `valorOportunidad.ts`
+    // dice CUÁNTO, llamando al punto único de precios. Y `null` es
+    // «no sé», que no es cero.
+    const valor = await valorDeLaOportunidad(db, tenantId, {
+      origen: c.origen,
+      productoId: c.productoId,
+      totalPresupuesto: c.totalPresupuesto,
+    });
+    if (valor.valor === null) sinEstimar++;
+
     const r = await db.query<{ id: string }>(
       `INSERT INTO crm_oportunidades
          (tenant_id, origen, propietario_id, paciente_id, titulo, detalle,
-          valor_estimado, fecha_limite, clave_dedupe, datos)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10::jsonb)
+          valor_estimado, valor_origen, fecha_limite, clave_dedupe, datos)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::date, $10, $11::jsonb)
        ON CONFLICT (tenant_id, clave_dedupe) WHERE estado IN ('detectada', 'contactada')
        DO NOTHING
        RETURNING id`,
@@ -615,7 +643,8 @@ export async function detectar(
         c.pacienteId,
         c.titulo.slice(0, 160),
         c.detalle,
-        c.valorEstimado,
+        valor.valor,
+        valor.origen,
         c.fechaLimite,
         c.claveDedupe.slice(0, 160),
         JSON.stringify(c.datos),
@@ -644,7 +673,7 @@ export async function detectar(
     }
   }
 
-  return { detectadas, yaExistian, porOrigen, vencidas, convertidas };
+  return { detectadas, yaExistian, porOrigen, vencidas, convertidas, sinEstimar };
 }
 
 /**
@@ -790,7 +819,8 @@ export async function listarOportunidades(
     responsable: string | null;
     titulo: string;
     detalle: string | null;
-    valor_estimado: string;
+    valor_estimado: string | null;
+    valor_origen: string | null;
     fecha_limite: string | null;
     estado: EstadoOportunidad;
     motivo_descarte: string | null;
@@ -805,7 +835,7 @@ export async function listarOportunidades(
     `SELECT o.id, o.origen, o.propietario_id, p.nombre AS cliente,
             o.paciente_id, pa.nombre AS paciente,
             o.responsable_id, per.nombre AS responsable,
-            o.titulo, o.detalle, o.valor_estimado::text, o.fecha_limite::text,
+            o.titulo, o.detalle, o.valor_estimado::text, o.valor_origen, o.fecha_limite::text,
             o.estado, o.motivo_descarte, o.detectada_en, o.contactada_en,
             o.cita_id, o.cuenta_id, o.monto_real::text, o.datos,
             row_number() OVER (
@@ -833,7 +863,10 @@ export async function listarOportunidades(
     responsable: f.responsable,
     titulo: f.titulo,
     detalle: f.detalle,
-    valorEstimado: Number(f.valor_estimado),
+    // NULL SIGUE SIENDO NULL hasta la pantalla: convertirlo a cero acá
+    // sería volver a meter «no sé» dentro de un número.
+    valorEstimado: f.valor_estimado === null ? null : Number(f.valor_estimado),
+    valorOrigen: f.valor_origen,
     fechaLimite: f.fecha_limite,
     estado: f.estado,
     motivoDescarte: f.motivo_descarte,
@@ -935,13 +968,21 @@ export async function descartar(
 }
 
 export interface ResumenOportunidades {
+  /** Cuántas abiertas no tienen valor porque falta un precio. */
+  sinEstimar: number;
   abiertas: number;
   valorAbierto: number;
   convertidas30: number;
   valorConvertido30: number;
   /** De las convertidas, cuántas se habían contactado antes. */
   convertidasConContacto30: number;
-  porOrigen: Array<{ origen: string; abiertas: number; valor: number }>;
+  porOrigen: Array<{
+    origen: string;
+    abiertas: number;
+    /** `null` si NINGUNA de ese origen tiene precio. */
+    valor: number | null;
+    sinEstimar: number;
+  }>;
   lectura: string;
 }
 
@@ -960,13 +1001,21 @@ export async function resumen(
   const r = await db.query<{
     abiertas: number;
     valor_abierto: string;
+    sin_estimar: number;
     convertidas: number;
     valor_convertido: string;
     con_contacto: number;
   }>(
     `SELECT count(*) FILTER (WHERE estado IN ('detectada','contactada'))::int AS abiertas,
+            -- SE SUMA LO QUE SE SABE Y SE CUENTA LO QUE NO (revisión de
+            -- la tarde del 2026-11-30, §3). La suma de SQL ya ignora los
+            -- NULL; lo que faltaba era DECIR cuantos ignoro, porque «840 000
+            -- de 55 oportunidades» y «₡840 000 de 40, y 15 sin precio»
+            -- son dos frases distintas y solo la segunda es honesta.
             COALESCE(sum(valor_estimado) FILTER (WHERE estado IN ('detectada','contactada')), 0)
               ::numeric(14,2)::text AS valor_abierto,
+            count(*) FILTER (WHERE estado IN ('detectada','contactada')
+              AND valor_estimado IS NULL)::int AS sin_estimar,
             count(*) FILTER (WHERE estado = 'convertida' AND cerrada_en > now() - interval '30 days')::int
               AS convertidas,
             COALESCE(sum(COALESCE(monto_real, valor_estimado))
@@ -979,35 +1028,108 @@ export async function resumen(
   );
   const f = r.rows[0];
 
-  const porOrigen = await db.query<{ origen: string; n: number; valor: string }>(
+  const porOrigen = await db.query<{
+    origen: string;
+    n: number;
+    valor: string | null;
+    sin_estimar: number;
+  }>(
     `SELECT origen, count(*)::int AS n,
-            COALESCE(sum(valor_estimado), 0)::numeric(14,2)::text AS valor
+            sum(valor_estimado)::numeric(14,2)::text AS valor,
+            count(*) FILTER (WHERE valor_estimado IS NULL)::int AS sin_estimar
        FROM crm_oportunidades
       WHERE tenant_id = $1 AND estado IN ('detectada','contactada')
-      GROUP BY 1 ORDER BY 3 DESC`,
+      GROUP BY 1 ORDER BY sum(valor_estimado) DESC NULLS LAST`,
     [tenantId]
   );
 
   return {
     abiertas: f.abiertas,
     valorAbierto: Number(f.valor_abierto),
+    sinEstimar: f.sin_estimar,
     convertidas30: f.convertidas,
     valorConvertido30: Number(f.valor_convertido),
     convertidasConContacto30: f.con_contacto,
     porOrigen: porOrigen.rows.map((x) => ({
       origen: x.origen,
       abiertas: x.n,
-      valor: Number(x.valor),
+      valor: x.valor === null ? null : Number(x.valor),
+      sinEstimar: x.sin_estimar,
     })),
-    lectura:
-      `Hay ${f.abiertas} oportunidad(es) abierta(s) por ${moneda(Number(f.valor_abierto))}. ` +
-      `En los últimos 30 días se resolvieron ${f.convertidas}, por ` +
-      `${moneda(Number(f.valor_convertido))}` +
-      (f.convertidas > 0
-        ? `, y ${f.con_contacto} de esas se habían contactado antes: el resto se resolvió sola, ` +
-          `así que el motor no se las puede atribuir.`
-        : "."),
+    lectura: lecturaDelResumen({
+      abiertas: f.abiertas,
+      valorAbierto: Number(f.valor_abierto),
+      sinEstimar: f.sin_estimar,
+      convertidas: f.convertidas,
+      valorConvertido: Number(f.valor_convertido),
+      conContacto: f.con_contacto,
+    }),
   };
+}
+
+/**
+ * LA FRASE DE ARRIBA DE LA PANTALLA, escrita para quien NO conoce el
+ * motor — revisión de la tarde del 2026-11-30, §3.
+ *
+ * Lo que decía antes: «se resolvieron 50, y 0 de esas se habían
+ * contactado antes: el resto se resolvió sola, así que el motor no se
+ * las puede atribuir». Miguel reportó que no se entiende, y tenía razón:
+ * «el resto se resolvió sola» habla de un sujeto que el lector no tiene
+ * —«el motor»— y mezcla tres ideas en una oración.
+ *
+ * Las tres ideas, cada una en su frase:
+ *
+ *   1. CUÁNTO TRABAJO HAY. «Hay 55 oportunidades abiertas por ₡X»; y si
+ *      algunas no tienen precio, se dice, porque si no el total parece
+ *      ser de las 55.
+ *   2. QUÉ PASÓ SIN HACER NADA. «50 clientes volvieron por su cuenta»:
+ *      es información buena, no un fracaso.
+ *   3. QUÉ SE PUEDE MEDIR. Si nadie contactó a nadie desde el CRM, no
+ *      hay con qué medir si el CRM vende: eso es lo que hay que decir,
+ *      en vez de «el motor no se las puede atribuir».
+ */
+export function lecturaDelResumen(d: {
+  abiertas: number;
+  valorAbierto: number;
+  sinEstimar: number;
+  convertidas: number;
+  valorConvertido: number;
+  conContacto: number;
+}): string {
+  const partes: string[] = [];
+
+  if (d.abiertas === 0) {
+    partes.push("No hay oportunidades abiertas.");
+  } else {
+    const conPrecio = d.abiertas - d.sinEstimar;
+    partes.push(
+      d.sinEstimar > 0
+        ? `Hay ${d.abiertas} oportunidades abiertas. Las ${conPrecio} que tienen precio suman ` +
+          `${moneda(d.valorAbierto)}; las otras ${d.sinEstimar} no se pueden valorar porque falta ` +
+          `un precio en el catálogo (están listadas en Calidad de datos).`
+        : `Hay ${d.abiertas} oportunidades abiertas por ${moneda(d.valorAbierto)}.`
+    );
+  }
+
+  if (d.convertidas === 0) {
+    partes.push("En los últimos 30 días no se resolvió ninguna.");
+  } else if (d.conContacto === 0) {
+    partes.push(
+      `En los últimos 30 días, ${d.convertidas} clientes volvieron por su cuenta y eso cerró ` +
+        `${moneda(d.valorConvertido)}. Todavía no se contactó a nadie desde el CRM, así que no hay ` +
+        `con qué medir cuánto vende el CRM: para eso hace falta contactar primero y ver qué pasa ` +
+        `después.`
+    );
+  } else {
+    const solos = d.convertidas - d.conContacto;
+    partes.push(
+      `En los últimos 30 días se resolvieron ${d.convertidas} por ${moneda(d.valorConvertido)}: ` +
+        `${d.conContacto} después de que alguien las contactara desde el CRM` +
+        (solos > 0 ? `, y ${solos} porque el cliente volvió por su cuenta.` : ".")
+    );
+  }
+
+  return partes.join(" ");
 }
 
 function moneda(n: number): string {

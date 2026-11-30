@@ -21,6 +21,8 @@ import {
 import { workspaceApi } from "../../lib/workspaceApi";
 import { CitaDetallePanel } from "./CitaDetallePanel";
 import { Select } from "../../components/ui/Select";
+import { useSearchParams } from "react-router-dom";
+import { pacientesApi } from "../../lib/pacientesApi";
 import { NuevaCitaModal, PrellenadoCita } from "./NuevaCitaModal";
 import { etiqueta } from "../../lib/etiquetas";
 
@@ -271,7 +273,60 @@ export function Calendario() {
     cargarCitas();
   };
 
-  const prellenadoModal: PrellenadoCita | undefined = undefined;
+  // ---------------------------------------------------------------
+  // AGENDAR DESDE EL CRM (revision de la tarde del 2026-11-30, §3)
+  // ---------------------------------------------------------------
+  //
+  // El §3 pide que «agendar» en una oportunidad abra la agenda con el
+  // cliente, la mascota y el servicio cargados. El enlace trae
+  // `?paciente=<id>` y, cuando lo hay, `?oportunidad=<id>`.
+  //
+  // DOS COSAS QUE ESTO ARREGLA DE PASO:
+  //
+  //   1. `prellenadoModal` ESTABA DECLARADO SIEMPRE EN `undefined`. El
+  //      modal ya sabia recibir un prellenado —lo usa la lista de
+  //      espera— y esta pantalla nunca se lo pasaba, asi que la mitad
+  //      del camino ya existia sin consumidor.
+  //   2. La conversion de la oportunidad NO SE MARCA ACA. La decide la
+  //      cita: `conciliarConversiones` liga la cita del paciente dentro
+  //      de la ventana y recien entonces la oportunidad pasa a
+  //      «convertida». Marcarla al abrir el modal diria que el CRM
+  //      vendio algo por un clic, y eso es justo lo que no se puede
+  //      auditar.
+  const [parametros, setParametros] = useSearchParams();
+  const [prellenadoModal, setPrellenadoModal] = useState<PrellenadoCita | undefined>(undefined);
+
+  useEffect(() => {
+    const pacienteId = parametros.get("paciente");
+    if (!pacienteId) return;
+    let vivo = true;
+    pacientesApi
+      .obtener(pacienteId)
+      .then((f) => {
+        if (!vivo) return;
+        setPrellenadoModal({
+          pacienteId: f.paciente.id,
+          pacienteNombre: f.paciente.nombre,
+          propietarioNombre: f.paciente.propietario_nombre,
+          motivo: parametros.get("motivo") ?? undefined,
+        });
+        setModalAbierto(true);
+        // LOS PARAMETROS SE LIMPIAN despues de usarlos: si quedaran, al
+        // cerrar el modal y volver a abrirlo por otra via el prellenado
+        // reaparecería, y nadie entendería por qué.
+        const limpio = new URLSearchParams(parametros);
+        limpio.delete("paciente");
+        limpio.delete("propietario");
+        limpio.delete("oportunidad");
+        limpio.delete("motivo");
+        setParametros(limpio, { replace: true });
+      })
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Grilla desktop: columnas por día, bloques posicionados por
   // hora_inicio/duracion_minutos dentro de una franja fija

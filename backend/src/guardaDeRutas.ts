@@ -47,6 +47,12 @@ const SIN_AUTENTICACION_GLOBAL = new Set([
   // cuenta. Solo lee, solo con el token, y solo el contenido que el
   // papel ya mostraba. Ver certificadoPublico.routes.ts.
   "/api/certificado",
+  // Las páginas públicas por token del 15a: la encuesta, el seguimiento
+  // del día 3, la calificación de la visita y la sugerencia. Las abre el
+  // CLIENTE de la clínica, que no tiene cuenta en Vetline. El tenant se
+  // resuelve desde el token y lo que se expone es el nombre de la
+  // clínica y el de la mascota. Ver respuestaPublica.routes.ts.
+  "/api/respuesta",
   "/api/webhooks",
   // Autentican por ruta, no por router.
   "/api/citas",

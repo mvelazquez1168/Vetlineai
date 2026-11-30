@@ -112,6 +112,42 @@ const MUESTRAS: { [K in TipoCorreo]: DatosPlantilla[K] } = {
     propuesto: "5 de diciembre",
     motivo: "control de la herida",
   },
+  recuperacion_cliente: {
+    nombreCliente: "Marcela Ureña",
+    nombrePaciente: "Toby",
+    cuerpo: "Vimos que a Toby le falta la vacuna polivalente.",
+    enlace: "https://ejemplo.test/r/voz/abc",
+  },
+  bienvenida_cliente: {
+    nombreCliente: "Marcela Ureña",
+    nombrePaciente: "Toby",
+    cuerpo: "Gracias por traer a Toby. Estamos en el 2222-2222.",
+    enlace: null,
+  },
+  aniversario_cliente: {
+    nombreCliente: "Marcela Ureña",
+    nombrePaciente: "Toby",
+    cuerpo: "Hoy se cumple un ano desde que trajo a Toby por primera vez.",
+    enlace: null,
+  },
+  cambio_etapa_vida: {
+    nombreCliente: "Marcela Ureña",
+    nombrePaciente: "Toby",
+    cuerpo: "Toby cumplio siete anos y entra en chequeos de senior.",
+    enlace: "https://ejemplo.test/r/voz/abc",
+  },
+  condolencia: {
+    nombreCliente: "Marcela Ureña",
+    nombrePaciente: "Toby",
+    cuerpo: "Lamentamos mucho la partida de Toby. Fue un gusto acompanarlos.",
+    enlace: null,
+  },
+  encuesta_satisfaccion: {
+    nombreCliente: "Marcela Ureña",
+    nombrePaciente: "Toby",
+    cuerpo: "Nos gustaria saber como le fue con Toby. Son dos preguntas.",
+    enlace: "https://ejemplo.test/r/encuesta/abc",
+  },
   certificado_vacunas: {
     nombrePaciente: "Toby",
     enlace: "http://localhost:5174/certificado/prueba",

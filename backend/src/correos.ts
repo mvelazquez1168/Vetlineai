@@ -60,7 +60,34 @@ export type TipoCorreo =
   | "recompra_sugerida"
   | "preventivo_por_vencer"
   | "control_no_agendado"
+  // LOS SEIS DE FIDELIZACION (prompt 15a). Los seis comparten la misma
+  // forma de datos y la misma plantilla, con un titulo distinto cada
+  // uno: el cuerpo lo escribe la CLINICA en la configuracion del
+  // programa, con sus variables ya resueltas. Seis plantillas con el
+  // mismo HTML y texto distinto serian seis copias del mismo layout.
+  | "recuperacion_cliente"
+  | "bienvenida_cliente"
+  | "aniversario_cliente"
+  | "cambio_etapa_vida"
+  | "condolencia"
+  | "encuesta_satisfaccion"
   | "recordatorio_saldo";
+
+/**
+ * Lo que necesitan los seis correos de fidelizacion.
+ *
+ * EL CUERPO VIENE ARMADO. Lo escribio la clinica en la configuracion
+ * del programa y el motor ya le resolvio las variables; la plantilla
+ * solo lo envuelve. Es deliberado: el texto de un mensaje de
+ * recuperacion es una decision de la clinica, no nuestra, y una
+ * plantilla que lo reescriba le quitaria el control.
+ */
+export interface DatosFidelizacion {
+  nombreCliente: string;
+  nombrePaciente: string;
+  cuerpo: string;
+  enlace: string | null;
+}
 
 export interface DatosPlantilla {
   invitacion_medico: { nombreClinica: string; enlace: string; vigenciaDias: number; nombreMedico?: string | null };
@@ -154,6 +181,15 @@ export interface DatosPlantilla {
     propuesto: string;
     motivo: string | null;
   };
+  // LOS SEIS DE FIDELIZACION comparten forma: el cuerpo ya viene
+  // armado por el programa, con sus variables resueltas, y el enlace
+  // —cuando lo hay— es el de la pagina publica por token.
+  recuperacion_cliente: DatosFidelizacion;
+  bienvenida_cliente: DatosFidelizacion;
+  aniversario_cliente: DatosFidelizacion;
+  cambio_etapa_vida: DatosFidelizacion;
+  condolencia: DatosFidelizacion;
+  encuesta_satisfaccion: DatosFidelizacion;
   // EL CERTIFICADO DE VACUNAS. El cuerpo NO repite la lista de dosis:
   // está en el PDF, que es el documento que vale. Lo que sí lleva es el
   // enlace de verificación, porque quien recibe el certificado —un
@@ -674,6 +710,39 @@ Su código de verificación es ${d.codigo}.
           `El control de ${d.nombrePaciente} quedó sin agendar`,
           cuerpo
         ),
+      };
+    }
+    case "recuperacion_cliente":
+    case "bienvenida_cliente":
+    case "aniversario_cliente":
+    case "cambio_etapa_vida":
+    case "condolencia":
+    case "encuesta_satisfaccion": {
+      const d = datos as DatosFidelizacion;
+      const titulos: Record<string, string> = {
+        recuperacion_cliente: `Sobre ${d.nombrePaciente}`,
+        bienvenida_cliente: `Gracias por confiarnos a ${d.nombrePaciente}`,
+        aniversario_cliente: "Un ano con nosotros",
+        cambio_etapa_vida: `${d.nombrePaciente} cambio de etapa`,
+        condolencia: `Por ${d.nombrePaciente}`,
+        encuesta_satisfaccion: "Como le fue en su visita",
+      };
+      const titulo = titulos[tipo] ?? "Un mensaje de su veterinaria";
+      const parrafos = d.cuerpo
+        .split(/\n\s*\n/)
+        .map((x) => `<p>${x.replace(/\n/g, "<br>")}</p>`)
+        .join("");
+      // CON ENLACE SE USA EL LAYOUT CON BOTON; sin enlace, el
+      // informativo. La condolencia NUNCA lleva boton: un mensaje de
+      // condolencia con un boton de agendar es exactamente lo que no se
+      // debe mandar.
+      return {
+        asunto: titulo,
+        texto: d.enlace ? `${d.cuerpo}\n\n${d.enlace}` : d.cuerpo,
+        html:
+          d.enlace && tipo !== "condolencia"
+            ? envolverLayout(titulo, parrafos, "Abrir", d.enlace)
+            : envolverLayoutInformativo(titulo, parrafos),
       };
     }
     case "certificado_vacunas": {

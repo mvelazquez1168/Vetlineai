@@ -12,6 +12,7 @@ import { iniciarJobSaldoProveedorIa } from "./jobs/saldoProveedorIa.job";
 import { iniciarJobAnalisis } from "./jobs/analisis.job";
 import { iniciarJobEstacionalidad } from "./jobs/estacionalidad.job";
 import { iniciarJobCrm } from "./jobs/crm.job";
+import { iniciarJobFidelizacion } from "./jobs/fidelizacion.job";
 import { iniciarJobPresupuestos } from "./jobs/presupuestos.job";
 import { iniciarJobColaFacturacion } from "./jobs/facturacionCola.job";
 import { iniciarJobAudioDictado } from "./jobs/dictadoAudio.job";
@@ -29,6 +30,8 @@ import { atencionesRouter } from "./routes/atenciones.routes";
 import { clinicRouter } from "./routes/clinic.routes";
 import { crmRouter } from "./routes/crm.routes";
 import { crmGestionRouter } from "./routes/crmGestion.routes";
+import { respuestaPublicaRouter } from "./routes/respuestaPublica.routes";
+import { fidelizacionRouter } from "./routes/fidelizacion.routes";
 import { clinicaRouter } from "./routes/clinica.routes";
 import { inicioRouter } from "./routes/inicio.routes";
 import { dictadoRouter } from "./routes/dictado.routes";
@@ -197,6 +200,10 @@ app.use("/api/crm", crmRouter);
 // El CRM completo (prompt 14) en el mismo prefijo: ver el encabezado de
 // crmGestion.routes.ts para por qué son dos routers y no uno.
 app.use("/api/crm", crmGestionRouter);
+// SIN authenticate a propósito: las abre el cliente de la clínica con su
+// enlace. Declarado en SIN_AUTENTICACION_GLOBAL con su motivo.
+app.use("/api/respuesta", respuestaPublicaRouter);
+app.use("/api/fidelizacion", fidelizacionRouter);
 app.use("/api/clinica", clinicaRouter);
 // Los indicadores del inicio y del menu (prompt 01c): una sola consulta
 // agregada que el menu pide en cada carga.
@@ -256,6 +263,7 @@ const server = process.env.SOLO_RUTAS === "1" ? null : app.listen(config.port, (
 iniciarJobAnalisis();
 iniciarJobEstacionalidad();
 iniciarJobCrm();
+iniciarJobFidelizacion();
   iniciarJobPresupuestos();
   iniciarJobColaFacturacion();
   iniciarJobAudioDictado();

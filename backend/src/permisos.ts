@@ -192,6 +192,33 @@ async function nombreDelPermiso(codigo: string): Promise<string> {
  * EL MENSAJE DICE QUÉ FALTA, no «no autorizado»: quien lo lee tiene que
  * poder pedirle a su administrador exactamente eso.
  */
+/**
+ * Exige AL MENOS UNO de varios permisos.
+ *
+ * Hace falta cuando una misma pantalla la miran dos roles por motivos
+ * distintos: la lista de programas de fidelización la ve quien los
+ * configura (`fidelizacion.configurar`) y quien mira el tablero
+ * (`fidelizacion.ver_tablero`), y no tiene sentido pedirle los dos a
+ * ninguno.
+ *
+ * EL MENSAJE DE ERROR NOMBRA LOS DOS, porque si nombrara solo el
+ * primero, quien tiene el segundo y no entra no entendería por qué.
+ */
+export function exigirAlgunPermiso(codigos: string[]) {
+  return async function guarda(req: Request, res: Response, next: NextFunction) {
+    const auth = authDe(req);
+    if (!auth) return res.status(401).json({ error: "No autenticado." });
+    if (codigos.some((c) => auth.permisos?.has(c))) return next();
+    const nombres = await Promise.all(codigos.map((c) => nombreDelPermiso(c)));
+    return res.status(403).json({
+      error:
+        `No tenés permiso para esto. Hace falta alguno de: ` +
+        `${nombres.map((n) => `«${n}»`).join(" o ")}. Pedíselo a un administrador de la clínica.`,
+      permisoFaltante: codigos[0],
+    });
+  };
+}
+
 export function exigirPermiso(codigo: string) {
   return async function guarda(req: Request, res: Response, next: NextFunction) {
     const auth = authDe(req);

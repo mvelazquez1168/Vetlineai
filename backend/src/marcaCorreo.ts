@@ -77,6 +77,16 @@ export const TIPOS_MARCA_COMERCIO: ReadonlySet<TipoCorreo> = new Set<TipoCorreo>
   "recompra_sugerida",
   "preventivo_por_vencer",
   "control_no_agendado",
+  // LOS SEIS DE FIDELIZACION (prompt 15a). Van al CLIENTE de la
+  // clinica. La condolencia es la que lo hace mas evidente: un mensaje
+  // de condolencia con la marca de Vetline en el encabezado seria
+  // grotesco.
+  "recuperacion_cliente",
+  "bienvenida_cliente",
+  "aniversario_cliente",
+  "cambio_etapa_vida",
+  "condolencia",
+  "encuesta_satisfaccion",
 ]);
 
 export interface MarcaCorreo {

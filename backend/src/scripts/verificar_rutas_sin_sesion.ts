@@ -65,6 +65,14 @@ const PUBLICAS: Array<{ prefijo: string; porque: string }> = [
       "mascotas, que no tiene cuenta; solo devuelve el contenido que el papel ya mostraba",
   },
   {
+    prefijo: "/api/respuesta",
+    porque:
+      "las cuatro páginas por token del 15a —la encuesta, el seguimiento del día 3, la " +
+      "calificación de la visita y la sugerencia—: las abre el CLIENTE de la clínica, que no " +
+      "tiene cuenta en Vetline. El tenant se resuelve desde el token y lo que se expone es el " +
+      "nombre de la clínica y el de la mascota, nada más",
+  },
+  {
     prefijo: "/api/webhooks",
     porque: "los llama la pasarela de pagos, que no tiene sesión; se validan por firma",
   },

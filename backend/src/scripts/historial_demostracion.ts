@@ -723,11 +723,24 @@ async function main() {
         let neto = 0;
         const precioServicio = Number(servicio.precio);
         await db.query(
+          // EL CABYS SALE DEL CATÁLOGO, con una subconsulta.
+          //
+          // DEFECTO REAL QUE ESTO CIERRA (2026-11-30): este `INSERT`
+          // pasaba `codigo_tarifa_iva` y NO `codigo_cabys`, así que dejó
+          // **4 895 cargos sin código CABYS** en la clínica de
+          // demostración. No se notaba hasta que alguien intentaba
+          // cobrar una de esas cuentas: el facturador rechaza el
+          // comprobante entero por una línea sin CABYS, y Hacienda lo
+          // exige en cada línea (Nota 17). Lo descubrí vendiendo un
+          // paquete del 15b, que cayó en una cuenta vieja reutilizada.
           `INSERT INTO vta_cargos
              (tenant_id, cuenta_id, origen, origen_id, servicio_id, descripcion, paciente_id,
-              cantidad, precio_unitario, linea_negocio, codigo_tarifa_iva, creado_por,
-              realizado_por, creado_en)
-           VALUES ($1, $2, 'atencion', $3, $4, $5, $6, 1, $7, $8, '08', $9, $9, $10)`,
+              cantidad, precio_unitario, linea_negocio, codigo_cabys, codigo_tarifa_iva,
+              creado_por, realizado_por, creado_en)
+           VALUES ($1, $2, 'atencion', $3, $4, $5, $6, 1, $7, $8,
+                   (SELECT codigo_cabys FROM inv_servicios WHERE id = $4),
+                   COALESCE((SELECT codigo_tarifa_iva FROM inv_servicios WHERE id = $4), '08'),
+                   $9, $9, $10)`,
           [
             tenantId,
             cuenta.rows[0].id,
@@ -791,11 +804,18 @@ async function main() {
             // pantalla tiene que mostrar como «sin costo».
           }
           await db.query(
+            // El CABYS del PRODUCTO, por su presentación. Mismo defecto
+            // que el cargo del servicio, arriba.
             `INSERT INTO vta_cargos
                (tenant_id, cuenta_id, origen, origen_id, presentacion_id, descripcion,
-                paciente_id, cantidad, precio_unitario, linea_negocio, codigo_tarifa_iva,
-                movimiento_id, creado_por, realizado_por, creado_en)
-             VALUES ($1, $2, 'atencion', $3, $4, $5, $6, $7, $8, $9, '08', $10, $11, $11, $12)`,
+                paciente_id, cantidad, precio_unitario, linea_negocio, codigo_cabys,
+                codigo_tarifa_iva, movimiento_id, creado_por, realizado_por, creado_en)
+             VALUES ($1, $2, 'atencion', $3, $4, $5, $6, $7, $8, $9,
+                     (SELECT p.codigo_cabys FROM inv_presentaciones pr
+                        JOIN inv_productos p ON p.id = pr.producto_id WHERE pr.id = $4),
+                     COALESCE((SELECT p.codigo_tarifa_iva FROM inv_presentaciones pr
+                        JOIN inv_productos p ON p.id = pr.producto_id WHERE pr.id = $4), '08'),
+                     $10, $11, $11, $12)`,
             [
               tenantId,
               cuenta.rows[0].id,

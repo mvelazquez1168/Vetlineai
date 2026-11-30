@@ -21,6 +21,7 @@
     "demo:historial": "ts-node src/scripts/historial_demostracion.ts",
     "demo:fidelizacion": "ts-node --transpile-only src/scripts/demo_fidelizacion.ts",
     "demo:paquetes": "ts-node src/scripts/demo_paquetes_referidos.ts",
+    "demo:limpiar-cuentas": "ts-node src/scripts/limpiar_demo_cuentas.ts",
     "cargar-ayuda": "ts-node --transpile-only src/scripts/cargar_ayuda.ts",
     "cargar-ayuda:prod": "node dist/scripts/cargar_ayuda.js",
     "purga-pendiente": "ts-node --transpile-only src/scripts/verificar_purga_pendiente_produccion.ts",

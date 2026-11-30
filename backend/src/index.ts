@@ -12,6 +12,7 @@ import { iniciarJobSaldoProveedorIa } from "./jobs/saldoProveedorIa.job";
 import { iniciarJobAnalisis } from "./jobs/analisis.job";
 import { iniciarJobEstacionalidad } from "./jobs/estacionalidad.job";
 import { iniciarJobCrm } from "./jobs/crm.job";
+import { iniciarJobAsesor } from "./jobs/asesor.job";
 import { iniciarJobFidelizacion } from "./jobs/fidelizacion.job";
 import { iniciarJobPresupuestos } from "./jobs/presupuestos.job";
 import { iniciarJobColaFacturacion } from "./jobs/facturacionCola.job";
@@ -41,6 +42,7 @@ import { inventarioRouter } from "./routes/inventario.routes";
 import { ventasRouter } from "./routes/ventas.routes";
 import { finanzasRouter } from "./routes/finanzas.routes";
 import { resultadosRouter } from "./routes/resultados.routes";
+import { asesorRouter } from "./routes/asesor.routes";
 import { metricasRouter } from "./routes/metricas.routes";
 import { estacionalidadRouter } from "./routes/estacionalidad.routes";
 import { firmaPublicaRouter } from "./routes/firmaPublica.routes";
@@ -219,6 +221,7 @@ app.use("/api/finanzas", finanzasRouter);
 // cuatro permisos son distintos del `finanzas.ver` del 10a, y montarlo
 // adentro obligaría a tener los dos para ver un margen.
 app.use("/api/resultados", resultadosRouter);
+app.use("/api/asesor", asesorRouter);
 app.use("/api/metricas", metricasRouter);
 app.use("/api/estacionalidad", estacionalidadRouter);
 // LA FIRMA A DISTANCIA, SIN AUTENTICAR. Va deliberadamente fuera de
@@ -269,6 +272,9 @@ iniciarJobAnalisis();
 iniciarJobEstacionalidad();
 iniciarJobCrm();
 iniciarJobFidelizacion();
+  // El asesor corre a las 6:00, después del CRM y de fidelización: su
+  // resumen cuenta las tareas y las oportunidades que ellos crean.
+  iniciarJobAsesor();
   iniciarJobPresupuestos();
   iniciarJobColaFacturacion();
   iniciarJobAudioDictado();

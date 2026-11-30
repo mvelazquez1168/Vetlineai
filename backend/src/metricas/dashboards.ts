@@ -283,15 +283,30 @@ async function resultadoDeCampanas(
   );
   if (!existe.rows[0].existe) return null;
 
+  // DEFECTO REAL, ENCONTRADO AL ARRANCAR EL BACKEND EN EL 16b: esta
+  // consulta unía `crm_mensajes.campana_id` y filtraba por
+  // `m.respondido_en`, y **ninguna de las dos columnas existe**. El
+  // chequeo de arriba mira que la TABLA `crm_campanas` exista, y eso
+  // alcanzaba antes del 14; cuando el 14 la creó de verdad, el `EXISTS`
+  // empezó a dar true y la consulta a fallar, así que **el dashboard de
+  // la clínica tiraba 500** —`[metricas] clinica: column m.campana_id
+  // does not exist` en el log—.
+  //
+  // El vínculo real es `crm_campana_destinatarios`, que el 14 llena al
+  // enviar, y «respondieron» se lee de `crm_respuestas` por su
+  // `mensaje_id`. La fecha que acota es la del ENVÍO del destinatario,
+  // no la de creación del mensaje.
   const r = await db.query<{ campana: string; enviados: number; respondieron: number }>(
     `SELECT ca.nombre AS campana,
-            count(m.*)::int AS enviados,
-            count(m.*) FILTER (WHERE m.respondido_en IS NOT NULL)::int AS respondieron
+            count(d.*)::int AS enviados,
+            count(DISTINCT rs.mensaje_id)::int AS respondieron
        FROM crm_campanas ca
-       LEFT JOIN crm_mensajes m ON m.campana_id = ca.id
-        AND m.creado_en::date BETWEEN $2::date AND $3::date
+       JOIN crm_campana_destinatarios d ON d.campana_id = ca.id
+        AND d.grupo = 'tratamiento'
+        AND d.enviado_en::date BETWEEN $2::date AND $3::date
+       LEFT JOIN crm_respuestas rs ON rs.mensaje_id = d.mensaje_id
       WHERE ca.tenant_id = $1
-      GROUP BY 1 HAVING count(m.*) > 0
+      GROUP BY 1
       ORDER BY 2 DESC`,
     [tenantId, p.desde, p.hasta]
   );

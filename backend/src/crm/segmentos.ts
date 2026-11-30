@@ -58,7 +58,20 @@ export type Condicion =
   /** Cómo nos conoció. */
   | { campo: "fuente_referencia"; valores: string[] }
   /** Tiene saldo pendiente. */
-  | { campo: "saldo"; op: "mayor" | "menor"; valor: number };
+  | { campo: "saldo"; op: "mayor" | "menor"; valor: number }
+  /**
+   * Una lista concreta de clientes.
+   *
+   * La agregó el 16b: cuando un diagnóstico devuelve «estos 48 clientes
+   * no vuelven», esa lista tiene que poder convertirse en un segmento
+   * para que la campaña del 14 la use sin inventar un camino nuevo.
+   *
+   * ES LA ÚNICA REGLA QUE NO SE PUEDE RECALCULAR: las demás describen una
+   * condición y se vuelven a resolver cada vez; ésta es una foto. Por eso
+   * el segmento que la usa se llama con la fecha en el nombre, y por eso
+   * los ids pasan igual que todo lo demás, como parámetro.
+   */
+  | { campo: "en_lista"; ids: string[] };
 
 /** Un grupo: todas (Y) o alguna (O). Se pueden anidar. */
 export type Regla =
@@ -265,6 +278,13 @@ function compilar(
           JOIN crm_fuentes_referencia fr ON fr.id = pp.fuente_referencia_id
          WHERE pp.id = base.id AND fr.clave = ANY(${p(regla.valores)})
       )`;
+
+    case "en_lista":
+      // Una lista vacía no es «todos»: es «ninguno». Sin este `false`
+      // explícito, `= ANY('{}')` daría falso igual, pero el día que
+      // alguien «optimice» el ANY esto se convertiría en un segmento de
+      // toda la clínica.
+      return regla.ids.length === 0 ? "false" : `base.id = ANY(${p(regla.ids)}::uuid[])`;
 
     case "saldo": {
       // El saldo de la cuenta corriente: lo cobrado menos lo pagado. Se

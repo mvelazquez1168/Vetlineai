@@ -1,0 +1,463 @@
+import { PoolClient } from "pg";
+import { ContextoAsesor } from "./herramientas";
+import { Periodo, porLineaDeNegocio } from "../metricas/diccionario";
+import { stockMuerto, quiebres } from "../inventario/diagnosticos";
+import { reporteNps } from "../fidelizacion/encuestas";
+
+// ---------------------------------------------------------------------
+// INICIATIVAS Y SEGUIMIENTO — prompt 16b, §4.
+//
+// «Toda recomendación ejecutada queda como iniciativa» con **la métrica
+// que debe moverse, su punto de partida y su horizonte**. Al vencer, el
+// asesor informa el resultado medido con la misma métrica.
+//
+// ---------------------------------------------------------------------
+// POR QUÉ EL PUNTO DE PARTIDA SE CONGELA
+// ---------------------------------------------------------------------
+//
+// `valor_inicial` se mide y se guarda al crear la iniciativa, y no se
+// vuelve a tocar. Si se recalculara al medir, el punto de partida se
+// movería junto con los datos y la mejora siempre sería cero: es el
+// mismo error que haría que un presupuesto revisado a mitad de año
+// esconda el desvío.
+//
+// ---------------------------------------------------------------------
+// Y POR QUÉ LA MEDICIÓN PUEDE DECIR «NO SE PUEDE MEDIR»
+// ---------------------------------------------------------------------
+//
+// Algunas métricas no son medibles con lo que hay: «capital
+// inmovilizado» sí, «clientes recuperados» sí, pero el margen de una
+// campaña depende de la atribución del 14 y puede quedar en null. Una
+// iniciativa que no se puede medir se cierra diciéndolo, no con un cero:
+// un cero diría que la acción no sirvió, y lo que pasa es que no se
+// sabe.
+// ---------------------------------------------------------------------
+
+export interface Iniciativa {
+  id: string;
+  titulo: string;
+  diagnostico: string | null;
+  accion: string;
+  destinoTabla: string | null;
+  destinoId: string | null;
+  lista: unknown[];
+  metrica: string;
+  valorInicial: number | null;
+  horizonteDias: number;
+  venceEn: string;
+  valorFinal: number | null;
+  medidoEn: string | null;
+  resultado: string | null;
+  estado: string;
+  aPedidoDe: string | null;
+  creadoEn: string;
+}
+
+/** Las métricas que una iniciativa puede seguir, y cómo se miden. */
+export const METRICAS: Record<
+  string,
+  { nombre: string; medir: (db: PoolClient, tenantId: string, p: Periodo, iniciativa: Iniciativa) => Promise<number | null>; comoSeLee: string }
+> = {
+  venta_atribuida: {
+    nombre: "Venta atribuida a la campaña",
+    comoSeLee: "sube",
+    medir: async (db, tenantId, p, i) => {
+      if (i.destinoTabla !== "crm_campanas" || !i.destinoId) return null;
+      const r = await db.query<{ total: string }>(
+        `SELECT COALESCE(sum(d.venta_atribuida), 0)::numeric(14,2)::text AS total
+           FROM crm_campana_destinatarios d
+          WHERE d.campana_id = $1 AND d.grupo = 'tratamiento'`,
+        [i.destinoId]
+      );
+      void p;
+      return Number(r.rows[0].total);
+    },
+  },
+  clientes_recuperados: {
+    nombre: "Clientes de la lista que volvieron",
+    comoSeLee: "sube",
+    medir: async (db, tenantId, p, i) => {
+      const ids = (i.lista as string[]).filter((x) => typeof x === "string");
+      if (ids.length === 0) return null;
+      const r = await db.query<{ n: number }>(
+        `SELECT count(DISTINCT pa.propietario_id)::int AS n
+           FROM atenciones a
+           JOIN pacientes pa ON pa.id = a.paciente_id
+          WHERE a.tenant_id = $1 AND a.estado = 'cerrada'
+            AND a.cerrada_en::date BETWEEN $2::date AND $3::date
+            AND pa.propietario_id = ANY($4::uuid[])`,
+        [tenantId, p.desde, p.hasta, ids]
+      );
+      return r.rows[0].n;
+    },
+  },
+  capital_inmovilizado: {
+    nombre: "Capital inmovilizado en stock parado",
+    comoSeLee: "baja",
+    medir: async (db, tenantId) => (await stockMuerto(db, tenantId)).capitalTotal,
+  },
+  venta_perdida: {
+    nombre: "Venta perdida estimada por quiebres",
+    comoSeLee: "baja",
+    medir: async (db, tenantId, p) => (await quiebres(db, tenantId, p)).totalEstimado,
+  },
+  quiebres: {
+    nombre: "Productos que estuvieron sin stock",
+    comoSeLee: "baja",
+    medir: async (db, tenantId, p) => (await quiebres(db, tenantId, p)).filas.length,
+  },
+  margen: {
+    nombre: "Margen de contribución",
+    comoSeLee: "sube",
+    medir: async (db, tenantId, p) =>
+      (await porLineaDeNegocio(db, tenantId, p)).reduce((s, l) => s + l.margen, 0),
+  },
+  items_sin_costo: {
+    nombre: "Ítems vendidos sin costo cargado",
+    comoSeLee: "baja",
+    medir: async (db, tenantId, p) => {
+      const lineas = await porLineaDeNegocio(db, tenantId, p);
+      return lineas.reduce((s, l) => s + l.sin_costo, 0);
+    },
+  },
+  nps: {
+    nombre: "NPS",
+    comoSeLee: "sube",
+    medir: async (db, tenantId, p) => (await reporteNps(db, tenantId, p)).nps,
+  },
+  tareas_cerradas: {
+    nombre: "Tareas de la lista que se cerraron",
+    comoSeLee: "sube",
+    medir: async (db, tenantId, p, i) => {
+      const ids = (i.lista as string[]).filter((x) => typeof x === "string");
+      if (ids.length === 0) return null;
+      const r = await db.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM crm_tareas
+          WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND estado IN ('hecha', 'descartada')`,
+        [tenantId, ids]
+      );
+      void p;
+      return r.rows[0].n;
+    },
+  },
+  oportunidades_convertidas: {
+    nombre: "Oportunidades que se convirtieron",
+    comoSeLee: "sube",
+    medir: async (db, tenantId, p) => {
+      const r = await db.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM crm_oportunidades
+          WHERE tenant_id = $1 AND estado = 'convertida'
+            AND cerrada_en::date BETWEEN $2::date AND $3::date`,
+        [tenantId, p.desde, p.hasta]
+      );
+      return r.rows[0].n;
+    },
+  },
+  clientes_con_segunda_linea: {
+    nombre: "Clientes de la lista que usaron la otra línea",
+    comoSeLee: "sube",
+    medir: async (db, tenantId, p, i) => {
+      const ids = (i.lista as string[]).filter((x) => typeof x === "string");
+      if (ids.length === 0) return null;
+      const r = await db.query<{ n: number }>(
+        `SELECT count(DISTINCT cu.propietario_id)::int AS n
+           FROM vta_cuentas cu JOIN vta_cargos c ON c.cuenta_id = cu.id
+          WHERE cu.tenant_id = $1 AND c.anulado_en IS NULL
+            AND c.creado_en::date BETWEEN $2::date AND $3::date
+            AND cu.propietario_id = ANY($4::uuid[])`,
+        [tenantId, p.desde, p.hasta, ids]
+      );
+      return r.rows[0].n;
+    },
+  },
+  preventivos_al_dia: {
+    nombre: "Preventivos vencidos pendientes",
+    comoSeLee: "baja",
+    medir: async (db, tenantId) => {
+      // La tabla es `cuidados_preventivos` y la fecha es
+      // `fecha_proxima_recomendada`. Los dos nombres los busqué en el
+      // esquema antes de escribirlos: un `.catch(() => 0)` sobre un
+      // nombre mal escrito habría devuelto «cero vencidos» para siempre.
+      const r = await db.query<{ n: number }>(
+        `SELECT count(*)::int AS n
+           FROM cuidados_preventivos cp
+           JOIN pacientes pa ON pa.id = cp.paciente_id
+          WHERE cp.tenant_id = $1
+            AND cp.fecha_proxima_recomendada < CURRENT_DATE
+            AND COALESCE(pa.estado, 'activo') = 'activo'`,
+        [tenantId]
+      );
+      return r.rows[0].n;
+    },
+  },
+  controles_agendados: {
+    nombre: "Controles recomendados con cita",
+    comoSeLee: "sube",
+    medir: async () => null,
+  },
+  comentarios_abiertos: {
+    nombre: "Comentarios abiertos de la voz del cliente",
+    comoSeLee: "baja",
+    medir: async (db, tenantId) => {
+      const r = await db.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM voz_cliente
+          WHERE tenant_id = $1 AND estado <> 'cerrado'`,
+        [tenantId]
+      );
+      return r.rows[0].n;
+    },
+  },
+};
+
+function sumarDias(iso: string, dias: number): string {
+  const d = new Date(iso + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+}
+
+export async function crearIniciativa(
+  db: PoolClient,
+  ctx: ContextoAsesor,
+  d: {
+    titulo: string;
+    diagnostico: string | null;
+    accion: string;
+    destinoTabla: string | null;
+    destinoId: string | null;
+    lista: unknown[];
+    metrica: string;
+    horizonteDias: 30 | 60 | 90;
+    mensajeId: string | null;
+  }
+): Promise<{ id: string; valorInicial: number | null }> {
+  const hoy = new Date().toISOString().slice(0, 10);
+  const periodoPrevio: Periodo = { desde: sumarDias(hoy, -d.horizonteDias), hasta: hoy };
+
+  // EL PUNTO DE PARTIDA SE MIDE AHORA. Sin esto no hay con qué comparar
+  // al vencer, y la iniciativa se convierte en una anécdota.
+  let valorInicial: number | null = null;
+  const def = METRICAS[d.metrica];
+  if (def) {
+    valorInicial = await def
+      .medir(db, ctx.tenantId, periodoPrevio, {
+        id: "",
+        titulo: d.titulo,
+        diagnostico: d.diagnostico,
+        accion: d.accion,
+        destinoTabla: d.destinoTabla,
+        destinoId: d.destinoId,
+        lista: d.lista,
+        metrica: d.metrica,
+        valorInicial: null,
+        horizonteDias: d.horizonteDias,
+        venceEn: hoy,
+        valorFinal: null,
+        medidoEn: null,
+        resultado: null,
+        estado: "en_curso",
+        aPedidoDe: null,
+        creadoEn: hoy,
+      })
+      .catch(() => null);
+  }
+
+  const r = await db.query<{ id: string }>(
+    `INSERT INTO iniciativas
+       (tenant_id, titulo, diagnostico, accion, destino_tabla, destino_id, lista,
+        metrica, valor_inicial, horizonte_dias, vence_en, a_pedido_de, mensaje_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11::date,$12,$13)
+     RETURNING id`,
+    [
+      ctx.tenantId,
+      d.titulo.slice(0, 160),
+      d.diagnostico,
+      d.accion,
+      d.destinoTabla,
+      d.destinoId,
+      JSON.stringify(d.lista),
+      d.metrica,
+      valorInicial,
+      d.horizonteDias,
+      sumarDias(hoy, d.horizonteDias),
+      ctx.personaId,
+      d.mensajeId,
+    ]
+  );
+  return { id: r.rows[0].id, valorInicial };
+}
+
+export async function iniciativas(
+  db: PoolClient,
+  tenantId: string,
+  filtros: { estado?: string } = {}
+): Promise<Array<Iniciativa & { metricaNombre: string; comoSeLee: string; persona: string | null }>> {
+  const r = await db.query<{
+    id: string;
+    titulo: string;
+    diagnostico: string | null;
+    accion: string;
+    destino_tabla: string | null;
+    destino_id: string | null;
+    lista: unknown[];
+    metrica: string;
+    valor_inicial: string | null;
+    horizonte_dias: number;
+    vence_en: string;
+    valor_final: string | null;
+    medido_en: string | null;
+    resultado: string | null;
+    estado: string;
+    a_pedido_de: string | null;
+    persona: string | null;
+    creado_en: string;
+  }>(
+    // DEFECTO REAL, ENCONTRADO POR EL VERIFICADOR: esto decía `i.*`, y
+    // entonces `vence_en`, `medido_en` y `creado_en` volvían como `Date`
+    // aunque el tipo dijera `string`. Dos consecuencias, las dos graves:
+    //
+    //   · `i.venceEn <= hoy` comparaba un Date con un string y daba
+    //     SIEMPRE FALSO, así que `medirVencidas` no medía NUNCA nada y el
+    //     job de la mañana no habría informado un solo resultado;
+    //   · `i.creadoEn.slice(0, 10)` habría explotado sobre un Date.
+    //
+    // Las fechas se castean a texto acá, que es el único lugar donde se
+    // leen. Es la misma clase de error que el repo ya tuvo con
+    // `String(Date)` en las notificaciones.
+    `SELECT i.id, i.titulo, i.diagnostico, i.accion, i.destino_tabla, i.destino_id,
+            i.lista, i.metrica, i.valor_inicial, i.horizonte_dias,
+            i.vence_en::text AS vence_en, i.valor_final,
+            i.medido_en::text AS medido_en, i.resultado, i.estado,
+            i.a_pedido_de, i.creado_en::text AS creado_en,
+            p.nombre AS persona
+       FROM iniciativas i
+       LEFT JOIN personas p ON p.id = i.a_pedido_de
+      WHERE i.tenant_id = $1 AND ($2::varchar IS NULL OR i.estado = $2::varchar)
+      ORDER BY i.creado_en DESC`,
+    [tenantId, filtros.estado ?? null]
+  );
+  return r.rows.map((f) => ({
+    id: f.id,
+    titulo: f.titulo,
+    diagnostico: f.diagnostico,
+    accion: f.accion,
+    destinoTabla: f.destino_tabla,
+    destinoId: f.destino_id,
+    lista: Array.isArray(f.lista) ? f.lista : [],
+    metrica: f.metrica,
+    valorInicial: f.valor_inicial === null ? null : Number(f.valor_inicial),
+    horizonteDias: f.horizonte_dias,
+    venceEn: f.vence_en,
+    valorFinal: f.valor_final === null ? null : Number(f.valor_final),
+    medidoEn: f.medido_en,
+    resultado: f.resultado,
+    estado: f.estado,
+    aPedidoDe: f.a_pedido_de,
+    persona: f.persona,
+    creadoEn: f.creado_en,
+    metricaNombre: METRICAS[f.metrica]?.nombre ?? f.metrica,
+    comoSeLee: METRICAS[f.metrica]?.comoSeLee ?? "sube",
+  }));
+}
+
+/**
+ * Mide las iniciativas que vencieron.
+ *
+ * LA MEDICIÓN ES DEL CÓDIGO, con la misma función que midió el punto de
+ * partida. El modelo no entra: una medición que depende de una
+ * redacción no es una medición.
+ */
+export async function medirVencidas(
+  db: PoolClient,
+  tenantId: string
+): Promise<Array<{ id: string; titulo: string; resultado: string }>> {
+  const pendientes = (await iniciativas(db, tenantId, { estado: "en_curso" })).filter(
+    (i) => i.venceEn <= new Date().toISOString().slice(0, 10)
+  );
+  const salida: Array<{ id: string; titulo: string; resultado: string }> = [];
+
+  for (const i of pendientes) {
+    const def = METRICAS[i.metrica];
+    const periodo: Periodo = { desde: i.creadoEn.slice(0, 10), hasta: i.venceEn };
+    const valor = def ? await def.medir(db, tenantId, periodo, i).catch(() => null) : null;
+
+    let resultado: string;
+    if (valor === null) {
+      // NO SE PUEDE MEDIR NO ES CERO. Se dice, y la iniciativa se cierra
+      // igual: dejarla abierta para siempre sería peor.
+      resultado =
+        `No se pudo medir «${def?.nombre ?? i.metrica}» con los datos que hay. ` +
+        `La iniciativa se cierra sin resultado: un cero diría que no sirvió, y lo que pasa es que no se sabe.`;
+    } else {
+      const inicial = i.valorInicial;
+      const mejoro =
+        inicial === null
+          ? null
+          : def?.comoSeLee === "baja"
+            ? valor < inicial
+            : valor > inicial;
+      resultado =
+        `${def?.nombre ?? i.metrica}: ` +
+        (inicial === null
+          ? `${redondear(valor)} al cierre (no había punto de partida medido).`
+          : `${redondear(inicial)} al empezar y ${redondear(valor)} a los ${i.horizonteDias} días. ` +
+            (mejoro ? "Mejoró." : valor === inicial ? "No cambió." : "Empeoró.")) +
+        ` Es una medición de la métrica, no una prueba de causa: en el mismo período pasaron otras cosas.`;
+    }
+
+    await db.query(
+      `UPDATE iniciativas
+          SET valor_final = $2, medido_en = now(), resultado = $3, estado = 'medida'
+        WHERE id = $1`,
+      [i.id, valor, resultado]
+    );
+    salida.push({ id: i.id, titulo: i.titulo, resultado });
+  }
+  return salida;
+}
+
+function redondear(n: number): string {
+  return Math.abs(n) >= 1000
+    ? `₡${Math.round(n).toLocaleString("es-CR")}`
+    : String(Math.round(n * 100) / 100);
+}
+
+export async function cancelarIniciativa(
+  db: PoolClient,
+  tenantId: string,
+  id: string,
+  motivo: string
+): Promise<void> {
+  await db.query(
+    `UPDATE iniciativas SET estado = 'cancelada', resultado = $3, medido_en = now()
+      WHERE id = $1 AND tenant_id = $2 AND estado = 'en_curso'`,
+    [id, tenantId, `Cancelada: ${motivo}`]
+  );
+}
+
+/**
+ * La historia de las iniciativas, para estimar la próxima (§2).
+ *
+ * «El valor estimado de una acción usa la historia de la propia
+ * clínica». Esto es esa historia: de las campañas medidas, cuánta venta
+ * atribuida trajo cada cliente contactado. Si no hay ninguna, devuelve
+ * `null` y quien estima usa el supuesto de la política, DICIÉNDOLO.
+ */
+export async function historiaParaEstimar(
+  db: PoolClient,
+  tenantId: string
+): Promise<{ porCliente: number | null; campanas: number }> {
+  const r = await db.query<{ campanas: number; total: string; contactados: string }>(
+    `SELECT count(DISTINCT i.id)::int AS campanas,
+            COALESCE(sum(i.valor_final), 0)::numeric(14,2)::text AS total,
+            COALESCE(sum(jsonb_array_length(i.lista)), 0)::text AS contactados
+       FROM iniciativas i
+      WHERE i.tenant_id = $1 AND i.estado = 'medida'
+        AND i.accion = 'campana_borrador' AND i.valor_final IS NOT NULL`,
+    [tenantId]
+  );
+  const contactados = Number(r.rows[0].contactados);
+  return {
+    porCliente: contactados > 0 ? Math.round((Number(r.rows[0].total) / contactados) * 100) / 100 : null,
+    campanas: r.rows[0].campanas,
+  };
+}

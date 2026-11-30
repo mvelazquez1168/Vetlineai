@@ -193,6 +193,30 @@ export const config = {
    * después se mueve `MODELO_AYUDA`.
    */
   modeloAyuda: process.env.MODELO_AYUDA ?? "claude-sonnet-4-6",
+
+  /**
+   * LOS DOS MODELOS DEL ASESOR DE GESTIÓN (prompt 16b).
+   *
+   * El prompt pide que «las tareas simples (clasificar la pregunta,
+   * extraer parámetros) usen un modelo liviano» y que «el análisis y la
+   * redacción usen uno más capaz», y que **la elección se documente**.
+   * Es esta:
+   *
+   *   * `modeloAsesorLiviano` — elegir de una lista de treinta preguntas
+   *     cuál es la que alguien escribió. No hay análisis: hay
+   *     coincidencia de intención.
+   *   * `modeloAsesor` — explicar por qué pasó algo y qué hacer, con los
+   *     datos a la vista. Acá sí hace falta razonar.
+   *
+   * HOY LOS DOS APUNTAN AL MISMO MODELO, y es a propósito: es el único
+   * con tarifa cargada. Apuntar el liviano a uno más barato sin cargar
+   * su tarifa haría que `registrarUsoApi` lo registre con costo cero y
+   * NO cobrable, y la plataforma dejaría de cobrar ese consumo sin que
+   * nadie se entere. Es la misma lección que ya está escrita arriba para
+   * la ayuda: primero la tarifa en Platform Admin, después la variable.
+   */
+  modeloAsesor: process.env.MODELO_ASESOR ?? "claude-sonnet-4-6",
+  modeloAsesorLiviano: process.env.MODELO_ASESOR_LIVIANO ?? "claude-sonnet-4-6",
 };
 
 // Mismo patrón que validarCredencialesPaisesHabilitados (pagos/credencialesPasarela.ts)

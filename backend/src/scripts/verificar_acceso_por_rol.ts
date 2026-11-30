@@ -109,6 +109,14 @@ const ENDPOINTS: Array<{ ruta: string; permiso: string; que: string }> = [
     permiso: "finanzas.simulador.usar",
     que: "el simulador de escenarios",
   },
+  // EL 16b: el asesor. `asesor.usar` es configurable y por omisión solo
+  // lo tiene la dirección, pero lo que el asesor CONTESTA depende de los
+  // demás permisos de la persona —el catálogo de preguntas se filtra y
+  // cada herramienta chequea el suyo—, así que esta fila comprueba la
+  // puerta y no el contenido.
+  { ruta: "/asesor/preguntas", permiso: "asesor.usar", que: "el asesor de gestión" },
+  { ruta: "/asesor/resumen", permiso: "asesor.usar", que: "el resumen de la mañana" },
+  { ruta: "/asesor/iniciativas", permiso: "iniciativas.ver", que: "las iniciativas" },
 ];
 
 let ok = true;

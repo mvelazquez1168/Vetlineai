@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { protocoloDeFallecimiento } from "../fidelizacion/motor";
 import { registrarInteraccion } from "../crm/interacciones";
 import { calcularEdadEfectiva, fechaNacimientoDesdeEdad } from "../edadPaciente";
 import { especieCanonica, validarRazaParaEspecie } from "../especiePaciente";
@@ -495,7 +496,25 @@ pacientesRouter.patch("/:id/estado", async (req, res) => {
     if (result.rows.length === 0) {
       return res.status(404).json({ error: "El paciente no existe o ya está dado de baja." });
     }
-    res.json({ paciente: result.rows[0] });
+
+    // ---------------------------------------------------------------
+    // EL PROTOCOLO DE FALLECIMIENTO, EN LA MISMA TRANSACCIÓN (15a, §6).
+    //
+    // `req.db` es el cliente de la request, así que esto corre dentro de
+    // la misma transacción que acaba de dar de baja al paciente: o pasa
+    // todo o no pasa nada. El prompt lo pide así, y el motivo es
+    // concreto — si la cancelación fallara después de la baja, la
+    // clínica quedaría esperando una cita de una mascota que murió y el
+    // job de la noche podría escribirle al dueño.
+    //
+    // Corre para LOS CUATRO ESTADOS DE BAJA y no solo para «fallecido»:
+    // a una mascota transferida a otra clínica tampoco hay que mandarle
+    // recordatorios. Lo único exclusivo del fallecimiento es la
+    // condolencia y el período de duelo, y eso lo decide el propio
+    // protocolo mirando el estado.
+    const protocolo = await protocoloDeFallecimiento(req.db!, req.auth!.tenantId!, req.params.id);
+
+    res.json({ paciente: result.rows[0], protocolo });
   } catch (err) {
     console.error("PATCH /pacientes/:id/estado", err);
     res.status(500).json({ error: "Error al registrar la baja del paciente." });

@@ -178,6 +178,22 @@ export function semillaCostaRica(anio: number): Semilla[] {
  * ES IDEMPOTENTE y no actualiza lo ya sembrado: `ON CONFLICT DO NOTHING`
  * sobre la clave única (país, clave, año). Si una clínica ya corrigió la
  * fecha de Semana Santa, correr esto de nuevo no se la pisa.
+ *
+ * ---------------------------------------------------------------------
+ * VA EN ALCANCE DE PLATAFORMA, NO DENTRO DE `conAlcanceTenant`.
+ *
+ * Las filas de plataforma tienen `tenant_id IS NULL`, y la política de
+ * RLS de `est_eventos` —igual que la de `exp_catalogos_clinicos`— deja
+ * LEERLAS desde cualquier clínica pero exige que lo que se escriba lleve
+ * el tenant propio. Es lo correcto: si una clínica pudiera escribir una
+ * fila sin tenant, estaría cambiándole el calendario a todas.
+ *
+ * Lo aprendí haciéndolo mal: la primera versión llamaba a esto desde
+ * dentro del alcance del tenant y el verificador se cortó con
+ * «new row violates row-level security policy for table est_eventos».
+ * Mejor un error que lo explique que uno de Postgres, así que la guarda
+ * de abajo revisa el alcance antes de intentar el INSERT.
+ * ---------------------------------------------------------------------
  */
 export async function sembrarEventosPlataforma(
   db: PoolClient,
@@ -185,6 +201,16 @@ export async function sembrarEventosPlataforma(
   desdeAnio: number,
   hastaAnio: number
 ): Promise<number> {
+  const alcance = await db.query<{ tenant: string | null }>(
+    `SELECT current_setting('app.tenant_id', true) AS tenant`
+  );
+  if (alcance.rows[0]?.tenant) {
+    throw new Error(
+      "La semilla de eventos de plataforma se escribe en alcance de plataforma, no dentro de " +
+        "una clínica: las filas sin tenant son de todas y la RLS las protege. Llamá a esta " +
+        "función con el pool, fuera de conAlcanceTenant."
+    );
+  }
   if (pais !== "CR") {
     // No se inventan feriados de un país que no se conoce. Cuando haya
     // otro país, su semilla se escribe acá al lado y esta guarda cae.

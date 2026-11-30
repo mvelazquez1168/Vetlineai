@@ -121,6 +121,17 @@ De los clientes que vinieron en el período anterior, cuántos volvieron en este
 - **No cuenta:** los clientes nuevos de este período: no se puede retener a quien todavía no estaba
 - **Se imputa a:** la fecha de la actividad
 
+## Ventas desestacionalizadas
+
+La venta del mes dividida por su índice estacional: cuánto se habría vendido si hubiera sido un mes promedio. Sirve para saber si la clínica crece de verdad o si solo tuvo un buen diciembre.
+
+- **Fórmula:** venta del mes ÷ índice estacional de ese mes
+- **Se expresa en:** colones
+- **Sale de:** vta_serie_dia, est_indices (prompt 13b)
+- **No cuenta:** los meses que la dirección marcó como atípicos y confirmó; los meses sin índice por falta de historia, que quedan sin valor en vez de contarse como índice 1
+- **Se imputa a:** el día del cargo, igual que el resto de la serie de ventas
+- **Al tocarla se ve:** la serie mensual con su observado, su tendencia y su índice
+
 ## Las listas del drill-down
 
 | Lista | Reproduce la métrica | Suma la columna |

@@ -104,14 +104,37 @@ export function mad(xs: number[]): number {
   return 1.4826 * mediana(xs.map((x) => Math.abs(x - med)));
 }
 
-/** Media móvil centrada de 12 meses, con los extremos recortados. */
+/**
+ * Media móvil centrada de 12 meses, CON LOS BORDES EXTRAPOLADOS.
+ *
+ * La ventana de 12 es par, así que la media móvil simple quedaría
+ * corrida medio mes. La de 2×12 —medio peso en cada extremo— la centra.
+ * Es la descomposición clásica, y por eso hacen falta 6 meses a cada
+ * lado: los primeros y los últimos seis quedan sin tendencia.
+ *
+ * ---------------------------------------------------------------------
+ * POR QUÉ LOS BORDES SE EXTRAPOLAN EN VEZ DE QUEDAR EN NULO
+ *
+ * Porque el borde de la derecha es el presente. Con exactamente cuatro
+ * años de historia, dejar los últimos seis meses sin tendencia hace que
+ * el diciembre MÁS RECIENTE no aporte nada al índice de diciembre: el
+ * índice se calcula sobre tres diciembres y el que falta es el único que
+ * refleja la clínica de hoy.
+ *
+ * Lo encontró el verificador: con agosto de 2024 excluido, el índice de
+ * agosto se calculaba sobre DOS agostos de los cuatro que hay. Dos
+ * perdidos por el borde y uno por la exclusión.
+ *
+ * La extrapolación es LINEAL y usa la pendiente de los últimos doce
+ * valores de tendencia que sí existen. Es un supuesto explícito —«la
+ * tendencia sigue como venía»— y es el que menos daño hace: con una
+ * ventana corta en los bordes, la razón al promedio tiende a 1 y el
+ * patrón estacional se borra, que es peor.
+ * ---------------------------------------------------------------------
+ */
 function tendenciaCentrada(valores: number[]): Array<number | null> {
   const n = valores.length;
   const out: Array<number | null> = new Array(n).fill(null);
-  // La ventana de 12 es par, así que la media móvil simple quedaría
-  // corrida medio mes. La de 2×12 —promediar dos ventanas de 12
-  // consecutivas— la centra. Es la descomposición clásica, y por eso
-  // hacen falta 6 meses a cada lado.
   for (let i = 6; i < n - 6; i++) {
     let suma = 0;
     for (let k = i - 6; k <= i + 6; k++) {
@@ -120,6 +143,43 @@ function tendenciaCentrada(valores: number[]): Array<number | null> {
       suma += valores[k] * (k === i - 6 || k === i + 6 ? 0.5 : 1);
     }
     out[i] = suma / 12;
+  }
+
+  const conValor = out
+    .map((v, i) => ({ i, v }))
+    .filter((x): x is { i: number; v: number } => x.v !== null);
+  // Con menos de dos puntos de tendencia no hay pendiente que
+  // extrapolar, y extrapolar con uno sería repetirlo: mejor dejarlo en
+  // nulo y que el índice diga que no alcanza.
+  if (conValor.length < 2) return out;
+
+  const pendienteDe = (puntos: Array<{ i: number; v: number }>) => {
+    const k = puntos.length;
+    const mx = puntos.reduce((a, p) => a + p.i, 0) / k;
+    const my = puntos.reduce((a, p) => a + p.v, 0) / k;
+    let num = 0;
+    let den = 0;
+    for (const p of puntos) {
+      num += (p.i - mx) * (p.v - my);
+      den += (p.i - mx) ** 2;
+    }
+    return den > 0 ? num / den : 0;
+  };
+
+  const primeros = conValor.slice(0, Math.min(12, conValor.length));
+  const ultimos = conValor.slice(-Math.min(12, conValor.length));
+  const pendIzq = pendienteDe(primeros);
+  const pendDer = pendienteDe(ultimos);
+  const bordeIzq = conValor[0];
+  const bordeDer = conValor[conValor.length - 1];
+
+  for (let i = 0; i < bordeIzq.i; i++) {
+    // Nunca negativo: una tendencia de venta negativa no existe, y
+    // dividir por ella daría un factor con el signo al revés.
+    out[i] = Math.max(0, bordeIzq.v + pendIzq * (i - bordeIzq.i));
+  }
+  for (let i = bordeDer.i + 1; i < n; i++) {
+    out[i] = Math.max(0, bordeDer.v + pendDer * (i - bordeDer.i));
   }
   return out;
 }
@@ -664,10 +724,27 @@ export function detectarQuiebres(
   const MIN_LADO = 6;
 
   if (des.length >= MIN_LADO * 2) {
+    // VENTANAS LOCALES, NO «todo lo de antes contra todo lo de después».
+    //
+    // La primera versión comparaba la mediana de todo lo anterior contra
+    // la de todo lo posterior, y el verificador la encontró mal: con un
+    // escalón sembrado en julio de 2024 reportaba julio de 2025. El
+    // motivo es que la serie TAMBIÉN crece, y en una serie con tendencia
+    // el corte que maximiza la diferencia entre dos mitades se corre
+    // hacia el final, donde la mitad de la derecha es la más alta por
+    // puro crecimiento.
+    //
+    // Con ventanas de seis meses a cada lado, la tendencia aporta medio
+    // año de crecimiento —unos pocos puntos— y un escalón del 60 %
+    // aporta 60. El escalón gana donde está.
     let mejor: { i: number; salto: number } | null = null;
     for (let i = MIN_LADO; i <= des.length - MIN_LADO; i++) {
-      const antes = mediana(des.slice(0, i).map((f) => f.desestacionalizado as number));
-      const despues = mediana(des.slice(i).map((f) => f.desestacionalizado as number));
+      const antes = mediana(
+        des.slice(i - MIN_LADO, i).map((f) => f.desestacionalizado as number)
+      );
+      const despues = mediana(
+        des.slice(i, i + MIN_LADO).map((f) => f.desestacionalizado as number)
+      );
       if (antes <= 0) continue;
       const salto = (despues - antes) / antes;
       if (mejor === null || Math.abs(salto) > Math.abs(mejor.salto)) {

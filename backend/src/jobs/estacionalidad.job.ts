@@ -54,8 +54,29 @@ export interface ResultadoEstacionalidad {
   conIndices: number;
   pronosticos: number;
   sinDatos: number;
-  eventosSembrados: number;
   realesAnotados: number;
+}
+
+/**
+ * El calendario de eventos de plataforma, sembrado UNA VEZ y en alcance
+ * de plataforma.
+ *
+ * Los feriados de Costa Rica son los mismos para todas las clínicas, así
+ * que sembrarlos por clínica sería sembrar lo mismo N veces — y además
+ * la RLS no lo permite, porque una clínica no puede escribir una fila
+ * que es de todas (ver la guarda en `eventos.ts`).
+ *
+ * El rango: desde 2018 —antes del historial más viejo que este sistema
+ * va a recibir, los 8 años de Medicavet— hasta el año próximo, que es el
+ * que la proyección necesita.
+ */
+export async function sembrarCalendario(): Promise<number> {
+  const db = await pool.connect();
+  try {
+    return await sembrarEventosPlataforma(db, "CR", 2018, new Date().getUTCFullYear() + 1);
+  } finally {
+    db.release();
+  }
 }
 
 /** Todo el cálculo de una clínica. Reusado por el job y por el botón. */
@@ -75,17 +96,14 @@ export async function recalcularTodoDe(
       conIndices: 0,
       pronosticos: 0,
       sinDatos: 0,
-      eventosSembrados: 0,
       realesAnotados: 0,
     };
   }
 
-  // 2. Los eventos: desde el primer año con ventas hasta el próximo, que
-  // es el que la proyección va a necesitar.
-  const anioDesde = Number(estado.primerDia.slice(0, 4));
-  const anioHasta = new Date().getUTCFullYear() + 1;
-  const eventosSembrados = await sembrarEventosPlataforma(db, "CR", anioDesde, anioHasta);
-
+  // 2. Los eventos ya están sembrados: los siembra `sembrarCalendario()`
+  // ANTES del bucle por clínica, en alcance de plataforma. No se puede
+  // hacer acá —la RLS lo impide y con razón, ver `eventos.ts`— y además
+  // no haría falta: el calendario de Costa Rica es el mismo para todas.
   const p: Periodo = { desde: estado.primerDia, hasta: estado.ultimoDia };
   const min = await minimos(db, tenantId);
 
@@ -117,7 +135,6 @@ export async function recalcularTodoDe(
     conIndices,
     pronosticos: pron.calculadas,
     sinDatos: pron.sinDatos,
-    eventosSembrados,
     realesAnotados,
   };
 }
@@ -125,6 +142,7 @@ export async function recalcularTodoDe(
 export async function recalcularEstacionalidadDeTodas(): Promise<{
   resultados: ResultadoEstacionalidad[];
   fallaron: string[];
+  eventosSembrados: number;
 }> {
   const r = await pool.query<{ id: string; nombre: string }>(
     `SELECT t.id, t.nombre
@@ -133,6 +151,20 @@ export async function recalcularEstacionalidadDeTodas(): Promise<{
       WHERE COALESCE(s.estado, 'activa') NOT IN ('finalizada', 'ventana_purga')
       ORDER BY t.nombre`
   );
+
+  // La semilla del calendario, antes del bucle y una sola vez.
+  let eventosSembrados = 0;
+  try {
+    eventosSembrados = await sembrarCalendario();
+  } catch (err) {
+    // Sin calendario los índices se calculan igual: lo que se pierde es
+    // la exclusión de los feriados que cierran y el efecto de eventos.
+    // No es motivo para no recalcular nada.
+    console.error(
+      "[estacionalidad] no se pudo sembrar el calendario de eventos:",
+      err instanceof Error ? err.message : err
+    );
+  }
 
   const resultados: ResultadoEstacionalidad[] = [];
   const fallaron: string[] = [];
@@ -147,16 +179,35 @@ export async function recalcularEstacionalidadDeTodas(): Promise<{
       );
     }
   }
-  return { resultados, fallaron };
+  return { resultados, fallaron, eventosSembrados };
 }
 
 export function iniciarJobEstacionalidad(): void {
+  // EL CALENDARIO SE SIEMBRA AL ARRANCAR, no solo de noche: el botón
+  // «Recalcular ahora» de la pantalla no puede sembrarlo —la RLS lo
+  // impide dentro del alcance de una clínica— y sin calendario el índice
+  // por día de la semana cuenta los feriados cerrados como lunes flojos.
+  //
+  // Es idempotente y barato: unos 180 INSERT con ON CONFLICT DO NOTHING
+  // que la segunda vez no escriben nada.
+  void sembrarCalendario()
+    .then((n) => {
+      if (n > 0) console.log(`[estacionalidad] calendario sembrado: ${n} evento(s).`);
+    })
+    .catch((err) => {
+      console.error(
+        "[estacionalidad] no se pudo sembrar el calendario al arrancar:",
+        err instanceof Error ? err.message : err
+      );
+    });
+
   cron.schedule("30 3 * * *", () => {
-    void recalcularEstacionalidadDeTodas().then(({ resultados, fallaron }) => {
+    void recalcularEstacionalidadDeTodas().then(({ resultados, fallaron, eventosSembrados }) => {
       const conHistoria = resultados.filter((x) => x.conIndices > 0).length;
       console.log(
         `[estacionalidad] ${resultados.length} clínica(s) recalculada(s), ` +
-          `${conHistoria} con historia suficiente para índices` +
+          `${conHistoria} con historia suficiente para índices, ` +
+          `${eventosSembrados} evento(s) nuevo(s) en el calendario` +
           (fallaron.length > 0 ? `; fallaron: ${fallaron.join(", ")}` : "")
       );
     });

@@ -30,7 +30,11 @@ export type ClaveMetrica =
   | "por_cobrar"
   | "cargos_fugados"
   | "margen"
-  | "retencion";
+  | "retencion"
+  // Del 13b. Vive acá porque el diccionario es UNA sola lista: una
+  // métrica que existiera solo en su módulo sería una métrica que los
+  // dashboards no pueden mostrar.
+  | "ventas_desestacionalizadas";
 
 export interface DefinicionMetrica {
   clave: ClaveMetrica;
@@ -170,6 +174,19 @@ export const METRICAS: DefinicionMetrica[] = [
     excluye: "los clientes nuevos de este período: no se puede retener a quien todavía no estaba",
     imputacion: "la fecha de la actividad",
     formato: "porcentaje",
+  },
+  {
+    clave: "ventas_desestacionalizadas",
+    nombre: "Ventas desestacionalizadas",
+    descripcion:
+      "La venta del mes dividida por su índice estacional: cuánto se habría vendido si hubiera sido un mes promedio. Sirve para saber si la clínica crece de verdad o si solo tuvo un buen diciembre.",
+    formula: "venta del mes ÷ índice estacional de ese mes",
+    fuente: "vta_serie_dia, est_indices (prompt 13b)",
+    excluye:
+      "los meses que la dirección marcó como atípicos y confirmó; los meses sin índice por falta de historia, que quedan sin valor en vez de contarse como índice 1",
+    imputacion: "el día del cargo, igual que el resto de la serie de ventas",
+    formato: "dinero",
+    drillDown: "la serie mensual con su observado, su tendencia y su índice",
   },
 ];
 

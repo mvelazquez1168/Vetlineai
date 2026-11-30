@@ -95,6 +95,14 @@ export interface MensajeDeChat {
     etiqueta: string | null;
     enlace: string | null;
   } | null;
+  /**
+   * EL ADJUNTO (§2): una imagen o un PDF.
+   *
+   * Es un `archivos` con `chat_conversacion_id`, y su RLS exige ser
+   * PARTICIPANTE —migración 196—. No hace falta filtrarlo acá: si quien
+   * consulta no es participante, no llegó hasta este mensaje.
+   */
+  adjunto: { id: string; nombre: string; tipo: string | null } | null;
 }
 
 /**
@@ -206,18 +214,23 @@ export async function mensajesDe(
     eliminado_en: string | null;
     contexto_tipo: ContextoTipo | null;
     contexto_id: string | null;
+    archivo_id: string | null;
+    nombre_archivo: string | null;
+    archivo_tipo: string | null;
     menciones: string[];
   }>(
     `SELECT m.id, m.autor_id, pe.nombre AS autor, m.contenido, ${creadoEnUtc("m")},
             m.editado_en, m.eliminado_en, m.contexto_tipo, m.contexto_id,
+            ar.id AS archivo_id, ar.nombre_archivo, ar.tipo AS archivo_tipo,
             COALESCE(array_agg(x.persona_id::text) FILTER (WHERE x.persona_id IS NOT NULL), '{}')
               AS menciones
        FROM chat_mensajes m
        JOIN personas pe ON pe.id = m.autor_id
+       LEFT JOIN archivos ar ON ar.id = m.archivo_id
        LEFT JOIN chat_menciones x ON x.mensaje_id = m.id
       WHERE m.conversacion_id = $1
         AND ($2::timestamptz IS NULL OR m.creado_en > $2::timestamptz)
-      GROUP BY m.id, pe.nombre
+      GROUP BY m.id, pe.nombre, ar.id, ar.nombre_archivo, ar.tipo
       ORDER BY m.creado_en ASC
       LIMIT 100`,
     [conversacionId, desde && desde.trim() !== "" ? desde : null]
@@ -246,6 +259,10 @@ export async function mensajesDe(
       mio: f.autor_id === personaId,
       menciones: f.menciones,
       contexto,
+      adjunto:
+        f.archivo_id && !f.eliminado_en
+          ? { id: f.archivo_id, nombre: f.nombre_archivo ?? "Adjunto", tipo: f.archivo_tipo }
+          : null,
     });
   }
   return salida;
@@ -275,6 +292,8 @@ export async function enviar(
     contextoTipo?: ContextoTipo | null;
     contextoId?: string | null;
     menciones?: string[];
+    /** El id de un `archivos` ya subido a ESTA conversación. */
+    archivoId?: string | null;
   }
 ): Promise<{ id: string; creadoEn: string }> {
   const mia = await participacion(db, tenantId, d.conversacionId, personaId);
@@ -284,14 +303,29 @@ export async function enviar(
   if (contenido.length === 0 || contenido.length > MAX_CONTENIDO) {
     throw new ChatInvalido(`El mensaje tiene que tener entre 1 y ${MAX_CONTENIDO} caracteres.`);
   }
+
+  // EL ADJUNTO TIENE QUE SER DE ESTA CONVERSACIÓN. Sin esto, alguien
+  // podría pegar el id de un archivo de otro hilo del que sí es
+  // participante y mostrárselo a quien no lo es: la RLS del archivo lo
+  // dejaría ver, porque la pregunta que hace es «¿sos participante de la
+  // conversación del archivo?», no «¿de esta?».
+  if (d.archivoId) {
+    const suyo = await db.query<{ id: string }>(
+      `SELECT id FROM archivos WHERE id = $1 AND chat_conversacion_id = $2`,
+      [d.archivoId, d.conversacionId]
+    );
+    if (suyo.rowCount === 0) {
+      throw new ChatInvalido("Ese adjunto no es de esta conversación.");
+    }
+  }
   if ((d.contextoTipo && !d.contextoId) || (!d.contextoTipo && d.contextoId)) {
     throw new ChatInvalido("Un contexto ligado necesita su tipo y su id.");
   }
 
   const m = await db.query<{ id: string; creado_en: string }>(
     `INSERT INTO chat_mensajes
-       (tenant_id, conversacion_id, autor_id, contenido, contexto_tipo, contexto_id)
-     VALUES ($1,$2,$3,$4,$5,$6)
+       (tenant_id, conversacion_id, autor_id, contenido, contexto_tipo, contexto_id, archivo_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7)
      RETURNING id, ${creadoEnUtc("chat_mensajes")}`,
     [
       tenantId,
@@ -300,6 +334,7 @@ export async function enviar(
       contenido,
       d.contextoTipo ?? null,
       d.contextoId ?? null,
+      d.archivoId ?? null,
     ]
   );
   const mensajeId = m.rows[0].id;

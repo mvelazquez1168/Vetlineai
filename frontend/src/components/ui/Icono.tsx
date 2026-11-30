@@ -47,6 +47,7 @@ import {
   User,
   Users,
   X,
+  MessageCircle,
 } from "lucide-react";
 
 // ---------------------------------------------------------------------
@@ -125,6 +126,9 @@ const ICONOS = {
   agente: Bot,
   clinico: IconoClinico,
   salir: LogOut,
+  // El chat interno del equipo (prompt 18). Misma biblioteca: lucide ya
+  // está acá y el prompt del marco prohíbe agregar otra.
+  chat: MessageCircle,
   microfono: Mic,
   "microfono-apagado": MicOff,
 } satisfies Record<string, LucideIcon>;

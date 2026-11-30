@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { EnLaClinicaAhora } from "../components/expediente/EnLaClinicaAhora";
 import { ResumenDeLaManana } from "../components/ResumenDeLaManana";
+import { abrirAsesor } from "../lib/comandos";
 import {
   Card,
   CardDescription,
@@ -168,7 +169,13 @@ export function Inicio() {
           {/* EL RESUMEN DE LA MAÑANA (prompt 16b, §5). Solo para quien
               puede usar el asesor: es la lectura de la dirección, no del
               mostrador. Si no hay nada que reportar, no ocupa lugar. */}
-          {puede("asesor.usar") && <ResumenDeLaManana />}
+          {puede("asesor.usar") && (
+            /* EL BOTÓN «PREGUNTARLE AL ASESOR» DE CADA BLOQUE funciona
+               desde el 2026-11-30: antes el resumen se dibujaba sin
+               `onPreguntar`, así que el botón no se mostraba y el
+               resumen no llevaba a ninguna parte. */
+            <ResumenDeLaManana onPreguntar={(codigo) => abrirAsesor({ pregunta: codigo })} />
+          )}
 
           {/* Lo que hay que resolver. Solo aparece lo que de verdad está
               pendiente: una tarjeta que dice «nada pendiente» ocupa el

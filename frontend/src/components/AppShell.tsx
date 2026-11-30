@@ -6,6 +6,8 @@ import { pantallasDisponibles } from "../lib/pantallaDeEntrada";
 import { BarraVentanaPurga } from "./BarraVentanaPurga";
 import { BarraVerificacionCorreo } from "./BarraVerificacionCorreo";
 import { NotificacionesPersonalesBell } from "./NotificacionesPersonalesBell";
+import { IconoChat } from "./chat/IconoChat";
+import { abrirAsesor } from "../lib/comandos";
 import { Icono, LimiteDeError, NombreIcono } from "./ui";
 import { useApariencia } from "../hooks/useApariencia";
 import { useAuth } from "../hooks/useAuth";
@@ -67,6 +69,17 @@ interface Opcion {
    * alguna de sus pestañas, y adentro ve solo las suyas.
    */
   permisoAlguno?: string[];
+  /**
+   * UNA OPCIÓN QUE NO NAVEGA, SINO QUE ABRE UN PANEL.
+   *
+   * El asesor de gestión (16b) es un panel lateral a propósito: se usa
+   * sin salir de la pantalla en la que se está. Pero hasta el 2026-11-30
+   * no tenía NINGUNA entrada visible —solo la tecla `d` y la paleta—, y
+   * un atajo no es una entrada: es un acelerador para quien ya sabe que
+   * la función existe. Con esto el menú lo ofrece como cualquier otra
+   * cosa, y `to` queda como el ancla de la opción activa.
+   */
+  accion?: "asesor";
 }
 
 interface Grupo {
@@ -82,7 +95,14 @@ interface Grupo {
 const GRUPOS: Grupo[] = [
   {
     titulo: "",
-    opciones: [{ to: "/inicio", etiqueta: "Inicio", icono: "inicio" }],
+    opciones: [
+      { to: "/inicio", etiqueta: "Inicio", icono: "inicio" },
+      // EL CHAT DEL EQUIPO (prompt 18). Acá arriba y sin permiso:
+      // coordinarse es de todo el personal, y el ícono de la barra
+      // superior abre el panel —esta opción lleva a la pantalla
+      // completa, que es la que sirve en el teléfono—.
+      { to: "/chat", etiqueta: "Chat del equipo", icono: "chat" },
+    ],
   },
   {
     titulo: "Clínica",
@@ -143,6 +163,15 @@ const GRUPOS: Grupo[] = [
   {
     titulo: "Inteligencia",
     opciones: [
+      {
+        // EL ASESOR DE GESTIÓN (16b). Primero del grupo: es lo que la
+        // dirección abre todas las mañanas.
+        to: "#asesor",
+        accion: "asesor",
+        etiqueta: "Asesor de gestión",
+        icono: "agente",
+        permiso: "asesor.usar",
+      },
       {
         // Los casos de Vetline Ai vistos desde administración. El médico
         // entra a los suyos por su área de trabajo; acá se ven todos, y
@@ -392,6 +421,10 @@ export function AppShell() {
     [tieneModulo, puede]
   );
 
+  // El botón del asesor en la barra superior solo para quien lo puede
+  // usar: un botón que da 403 es peor que no tenerlo.
+  const puedeAsesor = puede("asesor.usar");
+
   const migas = rutaLegible(ubicacion.pathname);
   const anchoMenu = colapsado ? "w-16" : "w-64";
 
@@ -456,25 +489,46 @@ export function AppShell() {
                   )}
                   {!plegado && (
                     <div className="mt-1 flex flex-col gap-0.5" onClick={cerrar}>
-                      {g.opciones.map((o) => (
-                        <NavLink
-                          key={o.to}
-                          to={o.to}
-                          title={colapsado ? o.etiqueta : undefined}
-                          className={({ isActive }) =>
-                            [
+                      {g.opciones.map((o) =>
+                        // LA OPCIÓN QUE ABRE UN PANEL en vez de navegar.
+                        // Se dibuja igual que las demás a propósito: para
+                        // quien usa el menú es una opción más, y que por
+                        // dentro sea un panel es un detalle nuestro.
+                        o.accion === "asesor" ? (
+                          <button
+                            key={o.to}
+                            type="button"
+                            onClick={() => abrirAsesor()}
+                            title={colapsado ? o.etiqueta : undefined}
+                            className={[
                               "flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors",
                               colapsado ? "justify-center" : "",
-                              isActive
-                                ? "bg-sobre-primary/15 text-sobre-primary"
-                                : "text-sobre-primary/80 hover:bg-sobre-primary/10 hover:text-sobre-primary",
-                            ].join(" ")
-                          }
-                        >
-                          <Icono nombre={o.icono} tamano={20} className="flex-shrink-0" />
-                          {!colapsado && <span className="truncate">{o.etiqueta}</span>}
-                        </NavLink>
-                      ))}
+                              "text-sobre-primary/80 hover:bg-sobre-primary/10 hover:text-sobre-primary",
+                            ].join(" ")}
+                          >
+                            <Icono nombre={o.icono} tamano={20} className="flex-shrink-0" />
+                            {!colapsado && <span className="truncate">{o.etiqueta}</span>}
+                          </button>
+                        ) : (
+                          <NavLink
+                            key={o.to}
+                            to={o.to}
+                            title={colapsado ? o.etiqueta : undefined}
+                            className={({ isActive }) =>
+                              [
+                                "flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors",
+                                colapsado ? "justify-center" : "",
+                                isActive
+                                  ? "bg-sobre-primary/15 text-sobre-primary"
+                                  : "text-sobre-primary/80 hover:bg-sobre-primary/10 hover:text-sobre-primary",
+                              ].join(" ")
+                            }
+                          >
+                            <Icono nombre={o.icono} tamano={20} className="flex-shrink-0" />
+                            {!colapsado && <span className="truncate">{o.etiqueta}</span>}
+                          </NavLink>
+                        )
+                      )}
                     </div>
                   )}
                 </div>
@@ -605,6 +659,27 @@ export function AppShell() {
             Buscar
             <kbd className="rounded border border-black/10 bg-background px-1.5 text-xs">Ctrl K</kbd>
           </button>
+
+          {/* EL ASESOR DE GESTIÓN (16b), con su atajo escrito al lado:
+              así la tecla `d` se aprende usando el botón, en vez de
+              quedar en el manual. */}
+          {puedeAsesor && (
+            <button
+              type="button"
+              onClick={() => abrirAsesor()}
+              className="hidden min-h-11 items-center gap-2 rounded-lg border border-black/10 px-3 text-sm text-text-muted hover:bg-black/5 sm:flex"
+            >
+              <Icono nombre="agente" tamano={16} />
+              Asesor
+              <kbd className="rounded border border-black/10 bg-background px-1.5 text-xs">D</kbd>
+            </button>
+          )}
+
+          {/* EL CHAT DEL EQUIPO (prompt 18, §3), al lado de la campana y
+              NO dentro de ella: son dos cosas distintas. La campana es
+              lo que el sistema le avisa; el chat es lo que le dice una
+              persona, y se contesta. */}
+          <IconoChat />
 
           {/* UNA SOLA CAMPANA. Antes Casos mostraba dos: una del layout y
               otra de la pantalla. */}

@@ -113,7 +113,8 @@ async function manejarSubidaArchivo(req: Request, res: Response) {
   // siendo médico; para el paciente lo decide el TIPO de documento
   // (`puedeSubirTipo`).
   const destinoPaciente = !!(req.body as { pacienteId?: string }).pacienteId;
-  if (!destinoPaciente && !req.auth!.esMedico) {
+  const destinoChat = !!(req.body as { chatConversacionId?: string }).chatConversacionId;
+  if (!destinoPaciente && !destinoChat && !req.auth!.esMedico) {
     return res.status(403).json({ error: "Esta sección es solo para médicos." });
   }
 
@@ -135,31 +136,69 @@ async function manejarSubidaArchivo(req: Request, res: Response) {
   //   4. el archivo va al mismo ámbito PRIVADO del almacenamiento, y se
   //      sirve solo por `GET /api/archivos/:id`, con sesión y con el
   //      mismo chequeo de clínica.
-  const { casoId, estudioLabId, pacienteId, tipoDocumento, fechaDocumento, descripcion, atencionId } =
-    req.body as {
-      casoId?: string;
-      estudioLabId?: string;
-      /** TERCER DESTINO: un documento del expediente del paciente. */
-      pacienteId?: string;
-      tipoDocumento?: string;
-      fechaDocumento?: string;
-      descripcion?: string;
-      atencionId?: string;
-    };
+  const {
+    casoId,
+    estudioLabId,
+    pacienteId,
+    chatConversacionId,
+    tipoDocumento,
+    fechaDocumento,
+    descripcion,
+    atencionId,
+  } = req.body as {
+    casoId?: string;
+    estudioLabId?: string;
+    /** TERCER DESTINO: un documento del expediente del paciente. */
+    pacienteId?: string;
+    /**
+     * CUARTO DESTINO: un adjunto del chat interno (prompt 18, §2).
+     *
+     * Es el más restringido de los cuatro: lo ven los PARTICIPANTES de
+     * esa conversación y nadie más —ver la migración 196—. Y no exige
+     * ser médico: coordinarse es de todo el personal, y una foto de una
+     * receta en papel la manda quien la recibió en el mostrador.
+     */
+    chatConversacionId?: string;
+    tipoDocumento?: string;
+    fechaDocumento?: string;
+    descripcion?: string;
+    atencionId?: string;
+  };
 
   if (!req.file) {
     return res.status(400).json({ error: "Falta el archivo." });
   }
-  if (!casoId && !estudioLabId && !pacienteId) {
-    return res.status(400).json({ error: "Falta casoId, estudioLabId o pacienteId." });
+  if (!casoId && !estudioLabId && !pacienteId && !chatConversacionId) {
+    return res
+      .status(400)
+      .json({ error: "Falta casoId, estudioLabId, pacienteId o chatConversacionId." });
   }
-  if ([casoId, estudioLabId, pacienteId].filter(Boolean).length > 1) {
+  if ([casoId, estudioLabId, pacienteId, chatConversacionId].filter(Boolean).length > 1) {
     return res.status(400).json({
-      error: "Un archivo cuelga de un caso, de un estudio o de un paciente: de uno solo.",
+      error:
+        "Un archivo cuelga de un caso, de un estudio, de un paciente o de una conversación: de uno solo.",
     });
   }
   try {
     let pacienteDelEstudio: string | null = null;
+
+    // --- EL ADJUNTO DEL CHAT (prompt 18) --------------------------
+    //
+    // QUIEN SUBE TIENE QUE SER PARTICIPANTE, y se comprueba acá además
+    // de la RLS: la política de la 196 impide VER lo ajeno, y esto
+    // impide ESCRIBIR en una conversación de la que no se es parte. Las
+    // dos cosas hacen falta.
+    if (chatConversacionId) {
+      const parte = await req.db!.query<{ id: string }>(
+        `SELECT id FROM chat_participantes
+          WHERE conversacion_id = $1 AND persona_id = $2 AND tenant_id = $3
+            AND salio_en IS NULL`,
+        [chatConversacionId, req.auth!.userId, req.auth!.tenantId]
+      );
+      if (parte.rows.length === 0) {
+        return res.status(404).json({ error: "No se encontró la conversación." });
+      }
+    }
 
     // --- EL DOCUMENTO DEL EXPEDIENTE ------------------------------
     if (pacienteId) {
@@ -277,10 +316,12 @@ async function manejarSubidaArchivo(req: Request, res: Response) {
     const result = await req.db!.query(
       `INSERT INTO archivos (caso_id, estudio_lab_id, paciente_id, nombre_archivo, tipo, url,
                              file_id_anthropic, subido_por_persona_id,
-                             tipo_documento, fecha_documento, descripcion, atencion_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                             tipo_documento, fecha_documento, descripcion, atencion_id,
+                             chat_conversacion_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
        RETURNING id, nombre_archivo, tipo, url, creado_en, file_id_anthropic,
-                 tipo_documento, fecha_documento, descripcion, atencion_id`,
+                 tipo_documento, fecha_documento, descripcion, atencion_id,
+                 chat_conversacion_id`,
       [
         casoId ?? null,
         estudioLabId ?? null,
@@ -294,6 +335,7 @@ async function manejarSubidaArchivo(req: Request, res: Response) {
         fechaDocumento ?? null,
         descripcion?.trim() || null,
         atencionId ?? null,
+        chatConversacionId ?? null,
       ]
     );
     // La interfaz necesita saberlo en el momento de adjuntar, no después

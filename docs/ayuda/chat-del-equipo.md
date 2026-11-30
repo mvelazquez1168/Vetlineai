@@ -1,0 +1,158 @@
+# El chat del equipo
+
+## Para qué sirve
+
+Para lo que hoy se hace a gritos, por WhatsApp personal o caminando hasta el consultorio: «el
+paciente llegó», «pase a consulta», «la dueña de Toby está en caja, ¿cierra la atención?»,
+«cárgale una consulta y una vacuna».
+
+La diferencia con WhatsApp es el **contexto**: un mensaje del chat puede llevar el enlace al
+paciente, a la atención, a la cita o a la cuenta de la que se está hablando. El que lo recibe no
+tiene que preguntar «¿de cuál Toby?».
+
+> **El chat no es el expediente.** Lo que se dice acá no queda en el expediente clínico. Si un
+> mensaje tiene información que debe quedar registrada —un hallazgo, una indicación—, el médico la
+> copia a la atención. La pantalla lo recuerda cuando el mensaje está ligado a una atención.
+
+## Cuándo se usa
+
+Todo el día, y sobre todo en los tres momentos en que hoy se pierde tiempo:
+
+- **la llegada del paciente** (recepción → médico);
+- **el cierre de la atención** cuando el cliente ya está en caja (caja → médico);
+- **el pedido del médico a la recepción** («cárgale esto»), que tiene su propio flujo más abajo.
+
+## Quién puede usarlo
+
+Todo el personal de la clínica. **El chat no tiene permiso propio**: coordinarse es parte del
+trabajo de cualquiera.
+
+| Qué | Permiso | Quién lo tiene por omisión |
+|---|---|---|
+| Chatear, crear grupos, adjuntar | (ninguno) | Todo el personal |
+| Editar los mensajes rápidos de la clínica | `chat.rapidos_editar` | Dirección |
+| Cargar servicios y productos en una atención abierta | `atencion.cargar_items` | **Nadie: viene apagado** |
+| Transcribir una receta como borrador | `atencion.cargar_items` | **Nadie: viene apagado** |
+| Confirmar una receta transcrita | `receta.emitir` | Los médicos |
+
+**La privacidad es la regla más importante del chat, y conviene leerla completa:**
+
+> La conversación es de quienes están en ella. **Un administrador no lee las conversaciones de sus
+> compañeros por ser administrador.** No hay un botón, una pantalla ni un permiso que lo permita.
+> Leer el hilo de otro no es supervisión: es abrir el correo ajeno.
+
+Si alguna vez hiciera falta por una auditoría formal, tendría que construirse como un camino
+aparte y registrado. Hoy no existe.
+
+## Paso a paso · abrir el chat y escribir
+
+1. El **ícono de chat** en la barra de arriba, al lado de la campana. El número rojo son los
+   mensajes sin leer; si es **ámbar**, alguien lo **mencionó**.
+2. Se abre un **panel al costado**: no lo saca de la pantalla en la que estaba. Puede seguir en la
+   atención o en la caja mientras contesta.
+3. En la lista están sus conversaciones, **las no leídas primero**.
+4. Para escribirle a alguien que todavía no está en la lista, escriba su nombre en **Buscar**:
+   aparece «Escribirle a …».
+5. **Enter** envía. **Mayús+Enter** hace un párrafo.
+
+Para usarlo mucho rato —o en el teléfono— está **Chat del equipo** en el menú, que es la misma
+bandeja a pantalla completa.
+
+## Paso a paso · grupos y el canal de la clínica
+
+- **General** es el canal de la clínica: están todos los que trabajan ahí, y entra solo quien se da
+  de alta. No se agrega ni se quita gente a mano.
+- Un **grupo** lo crea cualquiera: **Nuevo grupo**, un nombre («Cirugía del jueves») y las personas.
+  Después se puede sumar o sacar gente.
+- Si alguien **deja de trabajar** en la clínica, sale de las conversaciones y **sus mensajes
+  quedan**, con su nombre. El historial no se reescribe.
+
+## Paso a paso · hablar de un paciente, una atención o una cuenta
+
+1. En la **ficha del paciente**, el botón **Enviar mensaje sobre esto**.
+2. En **Inicio › En la clínica ahora**, el botón **Avisarle al médico** de cada paciente que está
+   adentro: el mensaje sale con el enlace a la atención y el texto ya escrito.
+3. El chat se abre con el enlace adjunto. Escriba y envíe.
+
+**El enlace respeta los permisos de quien lo recibe.** Si esa persona no puede ver el expediente,
+lee el mensaje y en lugar del enlace ve «un registro de la clínica · sin acceso». El nombre del
+paciente tampoco se filtra: por eso el mensaje guarda la referencia y no una copia del texto.
+
+## Paso a paso · mensajes rápidos, menciones y silenciar
+
+- **Mensajes rápidos**: los botones arriba del cuadro de texto. Vienen cinco («El paciente llegó»,
+  «Pase a consulta», «Cierre la atención, el cliente está en caja», «Necesito ayuda en consulta»,
+  «El resultado de laboratorio llegó») y la dirección puede agregar los de la clínica. Se envían
+  con un clic, con el contexto adjunto si lo hay.
+- **Mencionar**: en un grupo o en el canal, los botones con el nombre de cada persona. Lo que
+  escriba queda con «@Nombre» y a esa persona **le llega aunque tenga la conversación silenciada**.
+- **Silenciar**: el botón arriba del hilo. La conversación deja de pedir atención, los mensajes
+  siguen contándose y **las menciones siguen llegando**. Es la única cosa que atraviesa el silencio.
+- **Corregir**: dentro de los **primeros cinco minutos**, y el mensaje queda marcado «editado».
+- **Eliminar**: el suyo, cuando quiera. Queda «Mensaje eliminado» en lugar del texto, para no
+  dejar un hueco en una conversación que la otra persona ya leyó.
+- **Adjuntar**: imágenes y PDF. Un adjunto del chat **lo ven solo los participantes de esa
+  conversación**, igual que el mensaje.
+
+## Paso a paso · «cárgale esto»: el pedido del médico a la recepción
+
+El médico está en consulta con el animal en la mesa y escribe: «consulta, vacuna y amoxicilina por
+7 días». Lo que pasa después:
+
+1. **Lo que se cobra** —la consulta y la vacuna— lo carga la recepción en la atención abierta, si
+   tiene el permiso `atencion.cargar_items`. **Cada ítem queda con quién lo cargó.**
+2. **La receta no se puede cargar por otra persona**: es un acto médico. Lo que sí se puede es
+   **transcribirla**: la recepción escribe la línea tal como el médico se la dictó y queda marcada
+   **«transcrita por [nombre], pendiente de confirmación del médico»**.
+3. El médico la revisa y **confirma con un clic**, o la corrige. Las validaciones de dosis por peso
+   y de alergias se aplican igual: la transcripción no es una puerta de atrás, es la misma puerta
+   con una marca.
+4. **La atención no se puede cerrar con líneas de receta sin confirmar.** El sistema no lo deja y
+   dice cuáles faltan, con el nombre de quien las escribió.
+
+Es la única cosa que **bloquea** el cierre de una atención. Lo demás que falta —un control sin
+agendar, un cargo sin cobrar— avisa y deja seguir, porque es trabajo pendiente de otra persona.
+Esto no: es la firma de quien receta.
+
+## Qué pasa después
+
+- Los mensajes nuevos **aparecen solos**, sin recargar la pantalla (se revisa cada cinco segundos,
+  y no se revisa cuando la pestaña está en segundo plano).
+- Al **abrir una conversación** se marca como leída: no hay botón de «marcar leído».
+- En una conversación de dos personas se puede ver si la otra ya **leyó**.
+- Los mensajes **se conservan** mientras la clínica exista, salvo que la dirección configure un
+  tiempo de retención en las políticas.
+- Las acciones administrativas —crear o borrar un grupo, cambiar quién está— quedan en la
+  auditoría. **El contenido de los mensajes no se copia a la auditoría.**
+
+## Preguntas frecuentes
+
+**¿Me va a avisar al teléfono?**
+Todavía no. El aviso en el teléfono necesita una pieza que el sistema no tiene aún y queda para la
+app del cliente. Hoy el aviso es el número en el ícono del chat.
+
+**Silencié el canal y no quiero perderme lo urgente.**
+Pídale a quien escribe que lo **mencione**. Una mención atraviesa el silencio.
+
+**Escribí algo con un error y pasaron diez minutos.**
+Ya no se puede corregir: elimine el mensaje y escriba el correcto. La ventana de cinco minutos
+existe para que lo que la otra persona ya leyó no cambie debajo.
+
+**¿Se puede hablar con un cliente por acá?**
+No. Este chat es del equipo. El mensaje al cliente sale por el CRM, con su consentimiento y su
+canal, o por WhatsApp asistido cuando esté.
+
+**Mandé una foto y un compañero dice que no la ve.**
+Los adjuntos del chat los ven **solo los participantes de esa conversación**. Si hace falta que lo
+vea alguien más, súmelo al grupo o mándele el archivo en su conversación.
+
+## Glosario
+
+- **Canal de la clínica** — la conversación «General», con todo el personal activo. La arma el
+  sistema.
+- **Grupo** — una conversación con nombre y participantes elegidos.
+- **Contexto ligado** — el enlace al paciente, la atención, la cita o la cuenta que acompaña a un
+  mensaje. Respeta los permisos de quien lo recibe.
+- **Mención** — nombrar a alguien con «@». Le llega aunque tenga la conversación silenciada.
+- **Transcribir una receta** — escribirla alguien que no es médico, para que el médico la confirme.
+  Hasta que no la confirme, la atención no cierra.

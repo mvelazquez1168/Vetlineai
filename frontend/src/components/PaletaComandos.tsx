@@ -7,6 +7,8 @@ import {
   ATAJO_AYUDA,
   ATAJO_PALETA,
   ATAJO_ASESOR,
+  AbrirAsesorDetalle,
+  EVENTO_ABRIR_ASESOR,
   ATAJO_PREGUNTAR,
   RUTA_ASESOR,
   RUTA_PREGUNTAR,
@@ -110,6 +112,9 @@ export function PaletaComandos() {
   // de atajos de arriba.
   const [preguntarAbierto, setPreguntarAbierto] = useState(false);
   const [asesorAbierto, setAsesorAbierto] = useState(false);
+  // La pregunta con la que se abre, cuando viene de un botón (el resumen
+  // de la mañana manda la suya).
+  const [preguntaDelAsesor, setPreguntaDelAsesor] = useState<string | null>(null);
   const [consulta, setConsulta] = useState("");
   const [indice, setIndice] = useState(0);
   const [pacientes, setPacientes] = useState<PacienteBuscado[]>([]);
@@ -318,6 +323,25 @@ export function PaletaComandos() {
     [cerrar, navigate, registrar]
   );
 
+  // EL ASESOR, ABIERTO DESDE UN BOTÓN. Ver `abrirAsesor` en
+  // `lib/comandos.ts`: el atajo `d` no alcanzaba como única entrada.
+  //
+  // VA ARRIBA DEL `return null`, y no es un detalle de estilo: un hook
+  // debajo de un retorno temprano se llama en unos renders y no en
+  // otros, y React se rompe. Es el MISMO defecto que ya pasó dos veces
+  // en este repositorio —la ficha del paciente en blanco el 27 y el
+  // modal de la cita el 29—, y lo volvió a atrapar ESLint.
+  useEffect(() => {
+    const alAbrir = (e: Event) => {
+      const detalle = (e as CustomEvent<AbrirAsesorDetalle>).detail ?? {};
+      setPreguntarAbierto(false);
+      setPreguntaDelAsesor(detalle.pregunta ?? null);
+      setAsesorAbierto(true);
+    };
+    window.addEventListener(EVENTO_ABRIR_ASESOR, alAbrir);
+    return () => window.removeEventListener(EVENTO_ABRIR_ASESOR, alAbrir);
+  }, []);
+
   if (!esClinica) return null;
 
   return (
@@ -471,7 +495,14 @@ export function PaletaComandos() {
       )}
 
       <PanelAyuda abierto={preguntarAbierto} onCerrar={() => setPreguntarAbierto(false)} />
-      <PanelAsesor abierto={asesorAbierto} onCerrar={() => setAsesorAbierto(false)} />
+      <PanelAsesor
+        abierto={asesorAbierto}
+        preguntaInicial={preguntaDelAsesor}
+        onCerrar={() => {
+          setAsesorAbierto(false);
+          setPreguntaDelAsesor(null);
+        }}
+      />
 
       {ayudaAbierta && (
         <CapaModal

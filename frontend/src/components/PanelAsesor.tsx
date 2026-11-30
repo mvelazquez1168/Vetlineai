@@ -119,7 +119,23 @@ function Bloque({ bloque, onIr }: { bloque: BloqueRespuesta; onIr: (a: string) =
   );
 }
 
-export function PanelAsesor({ abierto, onCerrar }: { abierto: boolean; onCerrar: () => void }) {
+export function PanelAsesor({
+  abierto,
+  preguntaInicial,
+  onCerrar,
+}: {
+  abierto: boolean;
+  /**
+   * El código de una pregunta del catálogo, para dejarla hecha al abrir.
+   *
+   * La manda el botón «Preguntarle al asesor» del resumen de la mañana:
+   * sin esto, el botón abría el panel y la persona tenía que buscar la
+   * misma pregunta a mano, que es exactamente lo que el resumen venía a
+   * evitar.
+   */
+  preguntaInicial?: string | null;
+  onCerrar: () => void;
+}) {
   const ubicacion = useLocation();
   const navigate = useNavigate();
   const [catalogo, setCatalogo] = useState<PreguntaDelCatalogo[]>([]);
@@ -136,9 +152,23 @@ export function PanelAsesor({ abierto, onCerrar }: { abierto: boolean; onCerrar:
     campo.current?.focus();
     asesorApi
       .preguntas()
-      .then((r) => setCatalogo(r.preguntas))
+      .then((r) => {
+        setCatalogo(r.preguntas);
+        // LA PREGUNTA QUE VINO DEL BOTÓN, ya hecha. Se dispara acá y no
+        // en otro efecto porque necesita el catálogo: el código viene
+        // del resumen y el TEXTO —lo que se muestra como pregunta— vive
+        // en el catálogo.
+        if (preguntaInicial) {
+          const p = r.preguntas.find((x) => x.codigo === preguntaInicial);
+          if (p) void preguntarDelCatalogo({ codigo: p.codigo, texto: p.texto, parametros: p.parametros });
+        }
+      })
       .catch(() => setCatalogo([]));
-  }, [abierto]);
+    // `preguntarDelCatalogo` se declara más abajo y no cambia entre
+    // renders de interés; incluirla acá obligaría a envolverla en
+    // `useCallback` para nada.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abierto, preguntaInicial]);
 
   // LAS DEL CONTEXTO PRIMERO: en Inventario, «¿qué tengo que pedir?»
   // antes que «¿cuál es mi punto de equilibrio?».

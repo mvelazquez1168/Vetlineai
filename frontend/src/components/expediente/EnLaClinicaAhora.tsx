@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Badge, Button, Card, CardDescription, CardTitle, useToast } from "../ui";
+import { abrirChat } from "../../lib/chatApi";
 import { atencionApi, expedienteApi, PacienteEnLaClinica } from "../../lib/expedienteApi";
 import { useAuth } from "../../hooks/useAuth";
 import { formatearHora } from "../../lib/formatFecha";
@@ -107,6 +108,24 @@ export function EnLaClinicaAhora() {
               <Badge variant={p.esEstancia ? "warning" : "info"}>
                 {p.esEstancia ? "En estancia" : "En consulta"} · {duracion(p.minutosAdentro)}
               </Badge>
+              {/* AVISARLE AL MÉDICO DE ESTA ATENCIÓN (prompt 18, §4).
+                  Abre el chat con el mensaje y el enlace a la atención ya
+                  puestos: de eso se trata el contexto ligado —que no haya
+                  que explicar de qué paciente se habla—. */}
+              {p.medico && (
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    abrirChat({
+                      contextoTipo: "atencion",
+                      contextoId: p.atencionId,
+                      texto: `Cierre la atención de ${p.paciente}, el cliente está en caja.`,
+                    })
+                  }
+                >
+                  Avisarle al médico
+                </Button>
+              )}
               <Button
                 variant="secondary"
                 disabled={ocupado === p.atencionId}

@@ -380,6 +380,32 @@ export const ATAJO_PREGUNTAR = { tecla: "a", conModificador: false } as const;
  * es la que se acuerda: «datos de mi clínica».
  */
 export const ATAJO_ASESOR = { tecla: "d", conModificador: false } as const;
+
+// ---------------------------------------------------------------------
+// ABRIR EL ASESOR DESDE CUALQUIER PANTALLA — corrección del 2026-11-30.
+//
+// EL DEFECTO QUE ESTO CIERRA, y lo encontró Miguel leyendo la matriz de
+// cobertura: el asesor solo se abría con la tecla `d` o escribiéndolo en
+// la paleta. No había NINGÚN acceso visible —ni una opción de menú, ni un
+// botón—, así que para quien no leyó el manual el asesor no existía. Un
+// atajo de teclado no es una entrada: es un acelerador para quien ya
+// sabe que la función está.
+//
+// Es un evento del navegador y no un estado compartido por el mismo
+// motivo que el chat (`chatApi.abrirChat`): el panel vive en el marco y
+// los botones que lo abren están en pantallas que no son sus hijas.
+// ---------------------------------------------------------------------
+
+export const EVENTO_ABRIR_ASESOR = "vetline:abrir-asesor";
+
+export interface AbrirAsesorDetalle {
+  /** El código de una pregunta del catálogo, para dejarla hecha. */
+  pregunta?: string;
+}
+
+export function abrirAsesor(detalle: AbrirAsesorDetalle = {}): void {
+  window.dispatchEvent(new CustomEvent(EVENTO_ABRIR_ASESOR, { detail: detalle }));
+}
 export const PREFIJO_SECUENCIA = "g";
 
 /**

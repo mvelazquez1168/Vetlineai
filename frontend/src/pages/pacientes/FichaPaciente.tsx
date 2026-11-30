@@ -24,6 +24,7 @@ import {
   pacientesApi,
 } from "../../lib/pacientesApi";
 import { PaqueteDelCliente, paquetesApi } from "../../lib/fidelizacionApi";
+import { abrirChat } from "../../lib/chatApi";
 
 // ---------------------------------------------------------------------
 // vetline-clinic-01, punto 3.3 — la ficha del paciente.
@@ -212,6 +213,17 @@ export function FichaPaciente() {
         }
         secundarias={
           <>
+            {/* PROMPT 18, §2: hablar de ESTE paciente sin tener que
+                explicar de cuál. El mensaje viaja con el enlace, y quien
+                lo recibe lo ve solo si puede ver el expediente. */}
+            <Button
+              variant="secondary"
+              onClick={() =>
+                abrirChat({ contextoTipo: "paciente", contextoId: p.id, texto: `Sobre ${p.nombre}: ` })
+              }
+            >
+              Enviar mensaje sobre esto
+            </Button>
             <Button variant="secondary" onClick={() => setEditando(true)}>
               Editar ficha
             </Button>

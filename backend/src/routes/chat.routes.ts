@@ -220,6 +220,7 @@ chatRouter.post("/conversaciones/:id/mensajes", async (req, res) => {
         contextoTipo: contextoTipo ?? null,
         contextoId: req.body?.contextoId ?? null,
         menciones: Array.isArray(req.body?.menciones) ? req.body.menciones : [],
+        archivoId: req.body?.archivoId ?? null,
       })
     );
   } catch (err) {

@@ -31,6 +31,10 @@ const fuente = readFileSync(RUTA, "utf8");
  */
 const SIN_PERMISO_A_PROPOSITO = {
   "/inicio": "no es una sección: es a donde llega cualquiera que entra al sistema",
+  "/chat":
+    "el chat interno (prompt 18): coordinarse es de todo el personal, así que su router NO pide " +
+    "permiso. La autorización fina es la participación en cada conversación, y la resuelve el " +
+    "backend conversación por conversación",
 };
 
 // El bloque de grupos, acotado para no leer el resto del archivo.

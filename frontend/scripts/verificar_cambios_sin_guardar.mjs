@@ -45,6 +45,11 @@ const EXCEPCIONES = {
   "components/expediente/AtencionActual.tsx":
     "la atención se guarda sola (anexo 07-03, A4) — ver useAutoguardadoAtencion",
   "components/PanelAyuda.tsx": "preguntarle al sistema: la pregunta no es un dato de la clínica",
+  "components/chat/PanelChat.tsx":
+    "el chat del equipo: un mensaje a medio escribir no es un dato de la clínica, y preguntar " +
+    "«¿descarta lo que escribió?» cada vez que alguien navega con media frase en el cuadro sería " +
+    "un aviso que la gente aprende a ignorar",
+  "components/chat/HiloChat.tsx": "el hilo del chat: lo mismo que PanelChat",
 };
 
 const CAMPOS = /<(Input|Select|Textarea|textarea|input|BreedCombobox|ClinicaCombobox|CountryCombobox|PanelFirma)\b/;
@@ -67,7 +72,19 @@ const CAMPO_QUE_NO_CUENTA =
   /<input[^>]*type="(checkbox|radio|search)"|data-sin-guardar="no"/;
 const ESCRIBE = /"(POST|PATCH|PUT)"|\.crear[A-Z]|\.guardar[A-Z]?|\.actualizar[A-Z]?|\.registrar[A-Z]/;
 const MODAL = /<(Modal|CapaModal)\b/;
-const HOOK = /useCambiosSinGuardar/;
+/**
+ * EL HOOK, LLAMADO — no mencionado.
+ *
+ * DEFECTO REAL DEL VERIFICADOR, encontrado el 2026-11-30 al escribir el
+ * chat interno: la expresión era `/useCambiosSinGuardar/` a secas, así
+ * que un archivo que solo NOMBRA el hook en un comentario —«no lleva
+ * useCambiosSinGuardar porque…»— pasaba como si lo usara. Es la peor
+ * clase de falso negativo: el que premia justamente al archivo que
+ * explica por qué no cumple.
+ *
+ * Ahora exige el paréntesis de la llamada.
+ */
+const HOOK = /useCambiosSinGuardar\s*\(/;
 
 /**
  * La posición del primer campo que SÍ es de formulario. Recorre los

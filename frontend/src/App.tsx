@@ -74,6 +74,7 @@ import { CasoDetalleAdmin } from "./pages/admin/CasoDetalleAdmin";
 import { Clinica } from "./pages/admin/Clinica";
 import { Finanzas } from "./pages/finanzas/Finanzas";
 import { Gestion } from "./pages/finanzas/Gestion";
+import { Chat } from "./pages/chat/Chat";
 import { Iniciativas } from "./pages/admin/Iniciativas";
 import { PersonasContainer } from "./pages/admin/Personas.container";
 import { CalidadDeDatos } from "./pages/admin/CalidadDeDatos";
@@ -480,6 +481,24 @@ export const rutasDeLaApp = (
             </ConPermiso>
           }
         />
+      </Route>
+
+      {/* EL CHAT DEL EQUIPO (prompt 18, §3): a pantalla completa para
+          quien lo use mucho y para el teléfono. El panel lateral del
+          ícono de la barra superior usa el MISMO componente.
+
+          SIN `ConPermiso`: el chat no tiene permiso propio —coordinarse
+          es de todo el personal— y la autorización fina es la
+          participación en cada conversación, que vive en el backend. */}
+      <Route
+        path="/chat"
+        element={
+          <ProtectedRoute allowedRoles={["medico", "admin_clinica"]}>
+            <AppShell />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<Chat />} />
       </Route>
 
       {/* Agenda de Citas — accesible tanto a medico como a admin_clinica

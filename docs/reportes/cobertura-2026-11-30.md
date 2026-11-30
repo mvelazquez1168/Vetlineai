@@ -34,7 +34,17 @@ fila dice «completo», dice completo **con esa evidencia**, no con una pasada v
 | 10b · Resultados y simulador | 7 | 7 | — | — |
 | 16b · Asesor de gestión | 7 | 6 | **1** | — |
 | 15b · Paquetes y referidos | 13 | 9 | **4** | — |
-| **Total** | **76** | **63** | **13** | **—** |
+| 18 · Chat interno del equipo | 5 | 4 | **1** | — |
+| **Total** | **81** | **67** | **14** | **—** |
+
+**Un cuarto hallazgo, de Miguel sobre esta misma matriz (2026-11-30, corregido el mismo día):**
+**el asesor de gestión no tenía ningún acceso visible.** Se abría con la tecla `d` o escribiéndolo
+en la paleta de comandos, y nada más: ni opción de menú, ni botón, y el botón «Preguntarle al
+asesor» del resumen de la mañana **no se dibujaba** porque `Inicio` montaba el componente sin su
+manejador. Un atajo de teclado no es una entrada: es un acelerador para quien ya sabe que la
+función existe. Ahora hay tres accesos —la opción **Inteligencia › Asesor de gestión**, el botón
+**Asesor** de la barra superior con su `D` escrito al lado, y el botón del resumen, que además deja
+la pregunta hecha—.
 
 **Los tres hallazgos de esta revisión** (no estaban anotados en ningún informe de la noche):
 
@@ -222,3 +232,15 @@ validar con el contador**.
    `controles_agendados`, `sobreTopePct`— cada una esperando un dato que el sistema todavía no
    registra.
 7. **La pasada visual de todo**, que es la única verificación que este entorno no puede dar.
+
+---
+
+## 18 · Chat interno del equipo
+
+| § | Qué pedía | Estado | Qué falta / con qué se prueba |
+|---|---|---|---|
+| 1 | Conversaciones: directa, grupo y canal, con su privacidad | **completo** | El canal se sincroniza con el personal activo; el administrador NO entra a un hilo ajeno. `verificar_chat_18.ts` (46). |
+| 2 | Mensajes: texto, adjuntos, menciones, contexto ligado, rápidos, editar y eliminar | **completo** | Adjuntos con su propia RLS (migración 196, la más estricta de las tres de `archivos`); el contexto resuelve con los permisos de quien lee. |
+| **3** | Interfaz: ícono con contador, panel lateral, `/chat`, silenciar, tiempo real, avisos | **parcial** | Todo lo visual está (ícono, panel, pantalla completa, silenciar, sondeo de 5 s). **Falta el aviso push**, y por decisión de Miguel del 2026-11-30 no se construye: queda para la app del cliente (17). **Falta la medición con 10 usuarios** que el prompt pide. |
+| 4 | Integración con la atención y la caja | **completo** | «Avisarle al médico» desde Inicio con el enlace; `atencion.cargar_items` apagado por omisión; **receta transcrita que bloquea el cierre** hasta que el médico confirma. |
+| 5 | Retención y auditoría | **completo** | Política `chat.retencion_dias` creada sin plazo (0 = se conservan), y el contenido de los mensajes **no** se copia a la auditoría. |

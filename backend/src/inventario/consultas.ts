@@ -435,9 +435,31 @@ export async function alertasDeInventario(db: PoolClient): Promise<Alertas> {
     existencia: string;
     minimo: string;
     punto_reorden: string;
+    en_camino: string;
   }>(
     `SELECT p.id, p.nombre, p.unidad_base, p.minimo, p.punto_reorden,
-            COALESCE(sum(l.cantidad), 0)::text AS existencia
+            COALESCE(sum(l.cantidad), 0)::text AS existencia,
+            -- LO QUE YA SE PIDIO Y TODAVIA NO LLEGO (revision de la
+            -- tarde del 2026-11-30, §4).
+            --
+            -- Un producto bajo el minimo CON una orden en camino no es
+            -- la misma alerta que uno sin nada pedido: el primero ya
+            -- esta resuelto y solo hay que esperar. Sin este dato, quien
+            -- mira la lista vuelve a pedir lo mismo.
+            --
+            -- VA ACA Y NO EN EL TABLERO porque es un hecho del
+            -- inventario, y el tablero no tiene por que saber que
+            -- estados de una orden significan «en camino». Son estos
+            -- tres: aprobada (ya se decidio), enviada (el proveedor la
+            -- tiene) y recibida_parcial (llego una parte).
+            COALESCE((
+              SELECT sum(li.cantidad_pedida - COALESCE(li.cantidad_recibida_base, 0))
+                FROM inv_orden_compra_lineas li
+                JOIN inv_ordenes_compra oc ON oc.id = li.orden_id
+               WHERE li.producto_id = p.id
+                 AND oc.estado IN ('aprobada', 'enviada', 'recibida_parcial')
+                 AND li.cantidad_pedida > COALESCE(li.cantidad_recibida_base, 0)
+            ), 0)::text AS en_camino
        FROM inv_productos p
        LEFT JOIN inv_lotes l ON l.producto_id = p.id
       WHERE p.activo

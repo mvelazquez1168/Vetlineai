@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { bandejaDeLaClinica, hallazgoDeAfinidad } from "./bandejaDeLaClinica";
 import { alertasDeInventario } from "../inventario/consultas";
 import {
   Periodo,
@@ -64,7 +65,23 @@ export interface DashboardClinica {
   tendencia: Array<{ fecha: string; valor: number }>;
   topPorIngresos: Awaited<ReturnType<typeof topDeItems>>;
   topPorMargen: Awaited<ReturnType<typeof topDeItems>> | null;
-  inventarioCritico: { bajoMinimo: number; porVencer: number; vencidosConExistencia: number };
+  /**
+   * EL INVENTARIO CRITICO, con lo que el diseno del paso 19 pide
+   * (revision de la tarde del 2026-11-30, §4): cuantos estan bajo el
+   * minimo, CUANTOS DE ESOS YA TIENEN UNA ORDEN EN CAMINO, y los que
+   * vencen en 60 dias (el diseno dice 60; antes se mostraban 30).
+   *
+   * `conOrdenEnCamino` es lo que evita volver a pedir lo mismo: un
+   * producto bajo el minimo con orden en camino ya esta resuelto.
+   */
+  inventarioCritico: {
+    bajoMinimo: number;
+    conOrdenEnCamino: number;
+    porVencer: number;
+    vencidosConExistencia: number;
+    /** Los tres mas urgentes, para mostrarlos con nombre. */
+    primeros: Array<{ producto: string; existencia: number; minimo: number; enCamino: number }>;
+  };
   agenda: {
     porMedico: Array<{ medico: string; citas: number; minutos: number; noShow: number }>;
     porSala: Array<{ sala: string; citas: number; minutos: number }>;
@@ -74,6 +91,23 @@ export interface DashboardClinica {
   cobrosPorMedio: Array<{ medio: string; monto: number; cantidad: number }>;
   /** §2: el bloque de campañas solo aparece si YA hay campañas con datos. */
   campanas: Array<{ campana: string; enviados: number; respondieron: number }> | null;
+  /**
+   * ATENCIONES POR DIA, el ultimo mes (revision de la tarde del
+   * 2026-11-30, §4).
+   *
+   * Es otra cosa que `tendencia`, que son INGRESOS. El diseno del paso
+   * 19 las muestra juntas a proposito: un dia de muchas atenciones y
+   * pocos ingresos dice algo que ninguno de los dos numeros dice solo.
+   *
+   * `esHoy` viene del backend y no se calcula en la pantalla: el dia de
+   * hoy es el de la ZONA DE LA CLINICA, y el navegador puede estar en
+   * otra.
+   */
+  atencionesPorDia: Array<{ fecha: string; cantidad: number; esHoy: boolean }>;
+  /** El par de lineas con mas afinidad, con su muestra y su salvedad. */
+  afinidad: Awaited<ReturnType<typeof hallazgoDeAfinidad>>;
+  /** Lo pendiente de hoy en los cinco modulos, cada uno con su enlace. */
+  pendientes: Awaited<ReturnType<typeof bandejaDeLaClinica>>;
 }
 
 export async function dashboardClinica(
@@ -83,6 +117,29 @@ export async function dashboardClinica(
   opciones: OpcionesDashboard
 ): Promise<DashboardClinica> {
   const anterior = periodoAnterior(p);
+  // LAS TRES PIEZAS NUEVAS DEL DISENO (paso 19). Van en orden con las
+  // demas y no en paralelo: `db` es un solo cliente dentro de una
+  // transaccion y no admite dos consultas a la vez.
+  const diasDeAtenciones = await db.query<{ fecha: string; cantidad: number; es_hoy: boolean }>(
+    `WITH dias AS (
+       SELECT generate_series(CURRENT_DATE - interval '29 days', CURRENT_DATE, interval '1 day')
+                ::date AS dia
+     )
+     SELECT d.dia::text AS fecha,
+            (SELECT count(*)::int FROM atenciones a
+              WHERE a.tenant_id = $1 AND a.estado = 'cerrada'
+                AND a.cerrada_en::date = d.dia) AS cantidad,
+            (d.dia = CURRENT_DATE) AS es_hoy
+       FROM dias d ORDER BY d.dia`,
+    [tenantId]
+  );
+  const porDia = diasDeAtenciones.rows.map((f) => ({
+    fecha: f.fecha,
+    cantidad: f.cantidad,
+    esHoy: f.es_hoy,
+  }));
+  const afin = await hallazgoDeAfinidad(db, tenantId, p);
+  const pendientes = await bandejaDeLaClinica(db, tenantId);
 
   // EN ORDEN y no con Promise.all: `db` es un solo cliente de Postgres
   // dentro de una transacción, y no admite dos consultas a la vez.
@@ -191,13 +248,26 @@ export async function dashboardClinica(
     topPorMargen: topMar,
     inventarioCritico: {
       bajoMinimo: alertas.bajoMinimo.length,
-      porVencer: alertas.porVencer30.length,
+      conOrdenEnCamino: alertas.bajoMinimo.filter((p) => Number(p.en_camino ?? 0) > 0).length,
+      // SESENTA DIAS, no treinta: es lo que pide el diseno del paso 19.
+      // La lista de 60 ya existia en `alertasDeInventario` y el tablero
+      // usaba la de 30.
+      porVencer: alertas.porVencer60.length,
       vencidosConExistencia: alertas.lotesVencidosConExistencia.length,
+      primeros: alertas.bajoMinimo.slice(0, 3).map((p) => ({
+        producto: String(p.nombre ?? ""),
+        existencia: Number(p.existencia ?? 0),
+        minimo: Number(p.minimo ?? 0),
+        enCamino: Number(p.en_camino ?? 0),
+      })),
     },
     agenda,
     clientes: { nuevos, recurrentes: Math.max(0, ret.volvieron), retencion: ret.porcentaje },
     cobrosPorMedio: medios,
     campanas,
+    atencionesPorDia: porDia,
+    afinidad: afin,
+    pendientes,
   };
 }
 

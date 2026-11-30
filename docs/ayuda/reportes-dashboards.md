@@ -91,3 +91,68 @@ imputa— está en el diccionario de métricas, al que se llega desde la misma p
 **¿Qué quiere decir exactamente cada número?**
 Toque el **ⓘ** de la tarjeta: muestra la definición en lenguaje simple, la fórmula, lo que **no**
 cuenta y a qué fecha se imputa. Están todas juntas en `docs/metricas/diccionario.md`.
+
+---
+
+## El tablero de la clínica, bloque por bloque
+
+**Dónde:** menú lateral › **Reportes**, pestaña **Clínica**. Arriba se elige el período y se exporta
+a Excel o PDF con el logo de la clínica; todo lo de abajo responde a ese período.
+
+### Ingresos por línea de negocio
+
+Barras horizontales con **el color fijo de cada línea** —el mismo que esa línea tiene en cualquier
+otro gráfico del sistema—. **Clic en una barra** abre el *diagnóstico de esa línea*: cuánto vendió,
+quién la usa y qué cambió. No es una lista de cargos: es la pantalla de análisis de la línea, que ya
+existía y había que buscar en un selector.
+
+### Atenciones por día
+
+El último mes, un día por barra, **con hoy en azul oscuro**. Va al lado de la tendencia de ingresos
+a propósito: un día con muchas atenciones y pocos ingresos dice algo que ninguno de los dos números
+dice solo.
+
+El «hoy» lo decide el servidor con la **zona horaria de la clínica**, no el reloj de la computadora:
+si alguien abre el tablero desde otro país, el día resaltado sigue siendo el de la clínica.
+
+### Afinidad entre líneas
+
+El hallazgo más fuerte del análisis: por ejemplo, *«38 % de los clientes de grooming también usó
+farmacia · lift 1,4»*. Tres cosas acompañan siempre al número:
+
+- **el lift**, que es lo que importa. Si el 38 % de *todos* los clientes compra en farmacia,
+  grooming no arrastra nada: el lift sería 1. Un lift de 1,4 dice que los de grooming compran un
+  40 % más que el resto;
+- **la muestra** (cuántos clientes), porque un porcentaje sobre 7 clientes no es un dato;
+- **la salvedad**: correlación no implica causa. Puede ser el mismo tipo de cliente y no el efecto
+  de una línea sobre la otra.
+
+**Si no hay muestra suficiente, el bloque no aparece.** Es a propósito: un hallazgo con n = 7 es
+ruido con forma de conclusión.
+
+### Inventario crítico
+
+Tres números —bajo el mínimo, por vencer en **60 días**, vencidos con existencia— y debajo **los tres
+más urgentes con nombre**: «Carprofeno 75 mg · quedan 8 · mínimo 20 · **OC en camino (150)**».
+
+La etiqueta *OC en camino* es la que evita volver a pedir lo mismo: un producto bajo el mínimo que ya
+tiene una orden **aprobada, enviada o recibida a medias** está resuelto y solo hay que esperar. El que
+dice *sin pedir* es el que hay que pedir hoy.
+
+### Bandeja del día
+
+Lo que está **abierto en la clínica**, no lo que le toca a una persona —eso es la bandeja del CRM—.
+Cinco cosas, y cada una con su botón para ir a resolverla:
+
+| Pendiente | De dónde sale |
+|---|---|
+| Clientes a contactar | Oportunidades abiertas del CRM. |
+| Atenciones sin cerrar | Del expediente, **solo las de días anteriores**: una atención abierta hoy es una consulta en curso, no un pendiente. |
+| Presupuestos por vencer | Lo convertible que se cae en los próximos días. |
+| Órdenes de compra en camino | Lo pedido que todavía no llegó. |
+| Campañas por aprobar | Las que están en borrador. |
+
+**Si no hay nada pendiente, lo dice.** Una bandeja vacía es una buena noticia, no una pantalla rota.
+
+El ítem de clientes a contactar trae además **«Preguntarle al asesor»**, que abre el asesor con la
+pregunta ya escrita. No hay que redactarla.

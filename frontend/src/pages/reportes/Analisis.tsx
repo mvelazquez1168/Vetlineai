@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NombreDeCliente } from "../../components/crm/NombreDeCliente";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Badge,
   Button,
@@ -714,7 +714,13 @@ function Temporal({ desde, hasta }: { desde: string; hasta: string }) {
 function PorLinea({ desde, hasta }: { desde: string; hasta: string }) {
   const toast = useToast();
   const [lineas, setLineas] = useState<string[]>([]);
-  const [linea, setLinea] = useState("");
+  // LA LÍNEA PUEDE VENIR EN LA URL (revisión de la tarde del 2026-11-30,
+  // §4). El tablero de Reportes › Clínica tiene barras por línea y el
+  // clic en una barra lleva acá, a SU diagnóstico. Con la línea en un
+  // `useState` solo, el enlace caía en la primera línea alfabética y
+  // había que volver a elegir la que se acababa de clickear.
+  const [parametros] = useSearchParams();
+  const [linea, setLinea] = useState(parametros.get("linea") ?? "");
   const [d, setD] = useState<Awaited<ReturnType<typeof analisisApi.diagnostico>> | null>(null);
   const [cargando, setCargando] = useState(false);
 
@@ -723,9 +729,14 @@ function PorLinea({ desde, hasta }: { desde: string; hasta: string }) {
       .afinidad(desde, hasta)
       .then((m) => {
         setLineas(m.lineas);
-        setLinea((l) => l || m.lineas[0] || "");
+        // La de la URL gana, y solo si existe de verdad: un enlace viejo
+        // con una línea que la clínica dejó de usar cae a la primera en
+        // vez de quedarse en blanco.
+        const pedida = parametros.get("linea");
+        setLinea((l) => (pedida && m.lineas.includes(pedida) ? pedida : l || m.lineas[0] || ""));
       })
       .catch(() => setLineas([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [desde, hasta]);
 
   useEffect(() => {

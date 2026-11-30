@@ -48,7 +48,14 @@ export interface DashboardClinica {
   tendencia: Array<{ fecha: string; valor: number }>;
   topPorIngresos: ItemTop[];
   topPorMargen: ItemTop[] | null;
-  inventarioCritico: { bajoMinimo: number; porVencer: number; vencidosConExistencia: number };
+  /** Con «OC en camino» y los 60 días del diseño (tarde del 2026-11-30, §4). */
+  inventarioCritico: {
+    bajoMinimo: number;
+    conOrdenEnCamino: number;
+    porVencer: number;
+    vencidosConExistencia: number;
+    primeros: Array<{ producto: string; existencia: number; minimo: number; enCamino: number }>;
+  };
   agenda: {
     porMedico: Array<{ medico: string; citas: number; minutos: number; noShow: number }>;
     porSala: Array<{ sala: string; citas: number; minutos: number }>;
@@ -57,6 +64,26 @@ export interface DashboardClinica {
   clientes: { nuevos: number; recurrentes: number; retencion: number | null };
   cobrosPorMedio: Array<{ medio: string; monto: number; cantidad: number }>;
   campanas: Array<{ campana: string; enviados: number; respondieron: number }> | null;
+  /** Atenciones cerradas por día, el último mes. `esHoy` lo decide el backend. */
+  atencionesPorDia: Array<{ fecha: string; cantidad: number; esHoy: boolean }>;
+  /** El par de líneas con más afinidad, con su muestra y su salvedad. */
+  afinidad: {
+    origen: string;
+    destino: string;
+    proporcion: number;
+    lift: number;
+    muestra: number;
+    lectura: string;
+  } | null;
+  /** Lo pendiente de hoy en los cinco módulos, cada uno con su enlace. */
+  pendientes: Array<{
+    clave: string;
+    titulo: string;
+    detalle: string;
+    cuantos: number;
+    enlace: string;
+    pregunta?: string;
+  }>;
 }
 
 export interface ItemTop {

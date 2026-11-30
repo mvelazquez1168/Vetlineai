@@ -16,3 +16,7 @@ export { Sparkline } from "./Sparkline";
 export type { SparklineProps } from "./Sparkline";
 export { ALTO_CHART_POR_DEFECTO, formatearNumero } from "./tipos";
 export type { AlClicElemento, PropsChartBase, PuntoDato, SerieDato } from "./tipos";
+// El azul oscuro de los charts. Se exporta porque el tablero resalta
+// «hoy» con él (revisión de la tarde del 2026-11-30, §4): es un color
+// del sistema de gráficos, no uno que la pantalla deba inventar.
+export { COLOR_TEXTO } from "./base";

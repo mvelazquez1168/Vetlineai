@@ -13,9 +13,10 @@ import { MenuExportar } from "../../components/ui/MenuExportar";
 import { ControlSegmentado } from "../../components/ui/ControlSegmentado";
 import { SelectorPeriodo, Periodo, construirPeriodo } from "../../components/ui/SelectorPeriodo";
 import { KpiCard } from "../../components/ui/KpiCard";
-import { ChartBarras, ChartDona, ChartLinea } from "../../components/ui/charts";
+import { ChartBarras, ChartDona, ChartLinea, COLOR_TEXTO } from "../../components/ui/charts";
 import { useToast } from "../../components/ui/Toast";
 import { guardarComoArchivo } from "../../lib/descargas";
+import { abrirAsesor } from "../../lib/comandos";
 import { colorDeLinea, ETIQUETA_LINEA_NEGOCIO, LineaNegocio, colorDeMetrica } from "../../lib/paletaDatos";
 import { fechaHoyEnZona, formatearFechaCorta } from "../../lib/formatFecha";
 
@@ -194,16 +195,33 @@ function PanelClinica({
           />
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Bloque titulo="Ingresos por línea de negocio">
-              <ChartDona
+            {/* BARRAS HORIZONTALES Y NO UNA DONA (revisión de la tarde
+                del 2026-11-30, §4). Es lo que muestra el diseño del
+                paso 19, y la razón se ve al usarlo: con ocho líneas, una
+                dona obliga a leer la leyenda para saber qué sector es
+                cuál, y las barras ordenadas se leen de corrido.
+
+                Y EL CLIC ES POR BARRA, no de toda la gráfica: antes
+                cualquier clic llevaba a la lista general de ingresos.
+                Ahora cada barra lleva al DIAGNÓSTICO DE SU LÍNEA, que ya
+                existe desde el 13 y vivía detrás de un selector que
+                había que buscar. */}
+            <Bloque
+              titulo="Ingresos por línea de negocio"
+              descripcion="Clic en una barra para ver el detalle de esa línea."
+            >
+              <ChartBarras
                 datos={datosLinea}
-                centro={formatearValorDeMetrica(
-                  datos.tarjetas.find((t) => t.clave === "ingresos")?.valor ?? 0,
-                  "dinero"
-                )}
-                centroDetalle="del período"
+                orientacion="horizontal"
                 formatearValor={(v) => formatearValorDeMetrica(v, "dinero")}
-                alClic={() => irALista("ingresos")}
+                alClic={(d) =>
+                  d.clave
+                    ? navigate(
+                        `/reportes/analisis?tab=linea&linea=${encodeURIComponent(d.clave)}` +
+                          `&desde=${periodo.desde}&hasta=${periodo.hasta}`
+                      )
+                    : irALista("ingresos")
+                }
                 mensajeVacio="Sin ventas en el período."
               />
             </Bloque>
@@ -226,6 +244,40 @@ function PanelClinica({
               />
             </Bloque>
           </div>
+
+          {/* ATENCIONES POR DÍA, con hoy resaltado (revisión de la tarde
+              del 2026-11-30, §4).
+
+              Es OTRA COSA que la tendencia de ingresos de arriba, y el
+              diseño las pone juntas a propósito: un día con muchas
+              atenciones y pocos ingresos dice algo que ninguno de los
+              dos números dice solo.
+
+              `esHoy` lo decide el BACKEND: el día de hoy es el de la
+              zona de la clínica, y el navegador puede estar en otra. */}
+          <Bloque
+            titulo="Atenciones por día"
+            descripcion="El último mes. Hoy, en el color del primario de la clínica."
+          >
+            <ChartBarras
+              datos={datos.atencionesPorDia.map((d) => ({
+                etiqueta: formatearFechaCorta(d.fecha, zona),
+                valor: d.cantidad,
+                // HOY EN EL AZUL OSCURO DE LOS CHARTS y el resto en el
+                // color de la métrica.
+                //
+                // `COLOR_TEXTO` y no el primario de la clínica: el
+                // primario es configurable y en una clínica con primario
+                // claro «hoy» quedaría más tenue que los demás días, que
+                // es lo contrario de resaltarlo. Es el mismo azul oscuro
+                // del diseño del paso 19.
+                color: d.esHoy ? COLOR_TEXTO : colorDeMetrica("atenciones"),
+                clave: d.fecha,
+              }))}
+              alClic={() => irALista("atenciones")}
+              mensajeVacio="Sin atenciones cerradas en el último mes."
+            />
+          </Bloque>
 
           {/* EL MARGEN SOLO CON PERMISO (§10). Sin `catalogo.ver_costos`
               el backend no manda el costo, así que acá no hay nada que
@@ -391,7 +443,106 @@ function PanelClinica({
             </Bloque>
           </div>
 
-          <Bloque titulo="Inventario crítico" descripcion="Los mismos números del módulo de Inventario">
+          {/* EL HALLAZGO DE AFINIDAD DESTACADO (revisión de la tarde del
+              2026-11-30, §4).
+
+              El 13 calcula la matriz completa de 56 celdas; el tablero
+              muestra UNA, la más fuerte con muestra suficiente. La
+              salvedad no es cortesía: sin «correlación no implica causa»
+              alguien monta una promoción cruzada sobre un dato que solo
+              dice que es el mismo tipo de cliente.
+
+              SI NO HAY MUESTRA SUFICIENTE, EL BLOQUE NO APARECE. Un
+              hallazgo con n = 7 es ruido con forma de conclusión. */}
+          {datos.afinidad && (
+            <Bloque titulo="Afinidad entre líneas">
+              <div className="flex flex-wrap items-baseline gap-3">
+                <p className="text-4xl font-bold text-primary">
+                  {Math.round(datos.afinidad.proporcion * 100)} %
+                </p>
+                <p className="text-sm text-text-secondary">
+                  de los clientes de <strong>{etiquetaLinea(datos.afinidad.origen)}</strong> también
+                  usó <strong>{etiquetaLinea(datos.afinidad.destino)}</strong> · lift{" "}
+                  {datos.afinidad.lift.toFixed(1)}
+                </p>
+              </div>
+              <p className="mt-2 text-xs text-text-muted">{datos.afinidad.lectura}</p>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="mt-2"
+                onClick={() =>
+                  navigate(
+                    `/reportes/analisis?tab=afinidad&desde=${periodo.desde}&hasta=${periodo.hasta}`
+                  )
+                }
+              >
+                Ver el análisis completo →
+              </Button>
+            </Bloque>
+          )}
+
+          {/* LA BANDEJA DEL DÍA DE LA CLÍNICA (revisión de la tarde del
+              2026-11-30, §4).
+
+              No es la bandeja del CRM: esa es de UNA PERSONA —sus
+              oportunidades, sus tareas—. Esta es de la clínica, con lo
+              pendiente en los cinco módulos y sin dueño. Son dos
+              preguntas distintas: «qué hago yo hoy» y «qué tiene abierto
+              la clínica».
+
+              CADA ÍTEM LLEVA SU ENLACE. Un pendiente sin adónde ir es un
+              reproche. Y el que tiene pregunta al asesor la abre con esa
+              pregunta puesta, sin que nadie la escriba. */}
+          <Bloque
+            titulo="Bandeja del día"
+            descripcion="Lo que está abierto en la clínica, con dónde resolverlo."
+          >
+            {datos.pendientes.length === 0 ? (
+              <EmptyState
+                titulo="Nada pendiente"
+                texto="No hay oportunidades sin contactar, atenciones sin cerrar, presupuestos por vencer, órdenes en camino ni campañas por aprobar."
+                icono="check"
+              />
+            ) : (
+              <ul className="space-y-2">
+                {datos.pendientes.map((x) => (
+                  <li
+                    key={x.clave}
+                    className="flex flex-wrap items-start gap-3 rounded-lg border border-black/5 bg-background p-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-text-primary">{x.titulo}</p>
+                      <p className="mt-0.5 text-sm text-text-secondary">{x.detalle}</p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {x.pregunta && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => abrirAsesor({ pregunta: x.pregunta! })}
+                        >
+                          Preguntarle al asesor
+                        </Button>
+                      )}
+                      <Button variant="secondary" size="sm" onClick={() => navigate(x.enlace)}>
+                        Ir →
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Bloque>
+
+          <Bloque
+            titulo="Inventario crítico"
+            descripcion={
+              datos.inventarioCritico.conOrdenEnCamino > 0
+                ? `Los mismos números del módulo de Inventario. ${datos.inventarioCritico.conOrdenEnCamino} de los que están bajo el mínimo YA tienen una orden en camino: esos no hay que volver a pedirlos.`
+                : "Los mismos números del módulo de Inventario."
+            }
+          >
             {/* Con el componente común (guía §4.7). Los tres son avisos
                 —algo que hay que atender— así que el cero va en verde y
                 cualquier otro número en ámbar: acá el estado ES el dato. */}
@@ -403,7 +554,10 @@ function PanelClinica({
                   icono: "inventario" as const,
                 },
                 {
-                  etiqueta: "Por vencer en 30 días",
+                  // SESENTA, no treinta: es lo que pide el diseño del
+                  // paso 19, y la lista de 60 ya la calculaba
+                  // `alertasDeInventario`.
+                  etiqueta: "Por vencer en 60 días",
                   valor: datos.inventarioCritico.porVencer,
                   icono: "hora" as const,
                 },
@@ -424,6 +578,27 @@ function PanelClinica({
                 />
               ))}
             </div>
+            {/* LOS TRES MÁS URGENTES CON NOMBRE, como en el diseño:
+                «Carprofeno 75 mg · 8 · OC en camino». Un número sin
+                nombre obliga a abrir otra pantalla para saber qué
+                pedir. */}
+            {datos.inventarioCritico.primeros.length > 0 && (
+              <ul className="mt-3 space-y-1 text-sm">
+                {datos.inventarioCritico.primeros.map((x) => (
+                  <li key={x.producto} className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-text-primary">{x.producto}</span>
+                    <span className="text-text-muted">
+                      quedan {x.existencia} · mínimo {x.minimo}
+                    </span>
+                    {x.enCamino > 0 ? (
+                      <Badge variant="info">OC en camino ({x.enCamino})</Badge>
+                    ) : (
+                      <Badge variant="warning">sin pedir</Badge>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
             <Button
               variant="ghost"
               size="sm"

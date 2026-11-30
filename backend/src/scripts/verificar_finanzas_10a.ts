@@ -61,7 +61,7 @@ import {
 import { CUADERNOS, tablaContable } from "../finanzas/exportacionContable";
 import { aExcel } from "../exportacion/tabla";
 import { guardarPolitica } from "../clinica/politicas";
-import { registrarConsentimiento } from "../crm/consentimientos";
+import { guardarPoliticas, registrarConsentimiento } from "../crm/consentimientos";
 
 const PREFIJO = "probe-10a";
 
@@ -700,6 +700,35 @@ async function main() {
       "al principio se le puede recordar"
     );
 
+    // ---------------------------------------------------------------
+    // LA FRANJA HORARIA, FIJADA ANTES DE AFIRMAR -- cierre de D-007
+    // ---------------------------------------------------------------
+    //
+    // `recordarSaldo` pasa por `puedeEnviar`, que no manda nada fuera de
+    // la franja de 08:00 a 20:00: es una politica deliberada del 10a --no
+    // se le escribe a un cliente a las once de la noche--. Este
+    // verificador no la fijaba, asi que durante doce horas de cada dia
+    // afirmaba «el recordatorio sale» y daba rojo.
+    //
+    // Un rojo que depende del reloj no distingue un codigo roto de una
+    // hora, y el dia que ese rojo sea real nadie lo va a mirar. El mismo
+    // defecto se cobro el 2026-11-30 en `verificar_crm_14`: media hora
+    // buscando en el codigo un fallo que era la hora.
+    //
+    // LA OTRA RAMA --que fuera de la franja se rechace-- se afirma al
+    // final de esta seccion y no aca, y el motivo es un hallazgo:
+    // `recordarSaldo` ANOTA el recordatorio aunque no se haya enviado, y
+    // esa fila deja un evento en la linea de tiempo que NO SE PUEDE
+    // BORRAR (los triggers del CRM prohiben el DELETE). Probar el
+    // rechazo primero rompia las aserciones de despues. Ver D-009.
+    const franja = {
+      horaDesde: "00:00",
+      horaHasta: "23:59",
+      topePromocionesMes: 4,
+      ventanaDuplicadoHoras: 24,
+    };
+    await guardarPoliticas(db, tenantId, franja);
+
     const envio = await recordarSaldo(db, tenantId, {
       propietarioId: empresa.rows[0].id,
       mensaje: "Cuando quieras pasá y lo arreglamos.",
@@ -719,6 +748,40 @@ async function main() {
       [empresa.rows[0].id]
     );
     igual(enLaLinea.rows.length, 1, "y en la línea de tiempo del CRM, con su propio tipo de evento");
+
+    // LA OTRA RAMA DE LA FRANJA (cierre de D-007): fijar la franja
+    // prueba el envio, pero no prueba la politica. Va aca, despues de
+    // todo lo que mide el recordatorio exitoso, porque un intento
+    // rechazado deja su fila y su evento igual.
+    const horas = await db.query<{ desde: string; hasta: string; ahora: string }>(
+      `SELECT to_char(now() - interval '2 hours', 'HH24:MI') AS desde,
+              to_char(now() - interval '2 hours' + interval '1 minute', 'HH24:MI') AS hasta,
+              to_char(now(), 'HH24:MI') AS ahora`
+    );
+    await guardarPoliticas(db, tenantId, {
+      ...franja,
+      horaDesde: horas.rows[0].desde,
+      horaHasta: horas.rows[0].hasta,
+      // LA VENTANA DE DUPLICADOS EN CERO: ya salio un recordatorio en
+      // esta misma corrida, y si la ventana siguiera en 24 horas el
+      // rechazo vendria por duplicado y esta asercion no probaria la
+      // franja. Lo que se prueba tiene que ser lo unico que bloquea.
+      ventanaDuplicadoHoras: 0,
+    });
+    await db.query(`DELETE FROM fin_recordatorios_saldo WHERE propietario_id = $1`, [
+      empresa.rows[0].id,
+    ]);
+    const fueraDeHora = await recordarSaldo(db, tenantId, {
+      propietarioId: empresa.rows[0].id,
+      mensaje: "Cuando pueda, pase y lo arreglamos.",
+      personaId,
+    });
+    assert(
+      !fueraDeHora.enviado && (fueraDeHora.motivo ?? "").includes("franja"),
+      "FUERA DE LA FRANJA el recordatorio no sale, y el motivo lo dice",
+      `${horas.rows[0].ahora} contra ${horas.rows[0].desde}-${horas.rows[0].hasta}: ${fueraDeHora.motivo}`
+    );
+    await guardarPoliticas(db, tenantId, franja);
 
     // LA POLÍTICA: no se le puede recordar todos los días.
     const bloqueo = await porQueNoSePuedeRecordar(db, tenantId, empresa.rows[0].id);

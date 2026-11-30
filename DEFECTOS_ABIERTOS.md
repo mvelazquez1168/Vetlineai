@@ -618,7 +618,7 @@ momento en que más importa que funcione.
 
 ---
 
-## D-007 — Una aserción de `verificar_finanzas_10a` depende de la hora de la máquina
+## D-007 — CERRADO el 2026-11-30 — Una aserción de `verificar_finanzas_10a` dependía de la hora de la máquina
 
 **Encontrado** el 2026-11-27, corriendo la batería de regresión del prompt 12 a
 las **20:02 UTC**.
@@ -698,3 +698,61 @@ lote.
 la sección 13 afirma `!!cobroCredito2.comprobanteId` **antes** de usarlo, para
 que un `undefined` se reporte donde nace y no tres funciones más adelante — el
 `!` de TypeScript es lo que hizo que este fallo cueste leerlo.
+
+**CERRADO el 2026-11-30**, y se cobró dos veces antes de cerrarse: el mismo defecto estaba en
+`verificar_crm_14`, donde costó media hora de `git stash` creyendo que un cambio del día había roto
+siete aserciones. A las 18:44 daba TODO OK; a las 20:09, siete fallas, con el mismo código.
+
+Los dos verificadores **fijan la franja** y **afirman las dos ramas**, que era la opción que el
+criterio de cierre marcaba como mejor: con una franja que no incluye la hora actual el envío se
+rechaza con su motivo, y con la franja abierta sale. Fijar la franja prueba el envío; afirmar las dos
+prueba la política, que hasta hoy no estaba probada.
+
+Dos detalles que hicieron falta y valen para el próximo:
+
+- en `verificar_crm_14` el cliente de la prueba **no se fija por índice**: se busca el primero
+  contactable. El primer intento se estrelló con el cliente 0, que tiene la mascota de baja —otra
+  exclusión distinta—;
+- en `verificar_finanzas_10a` la rama del rechazo va **al final**, y con la ventana de duplicados en
+  cero: un intento rechazado deja su fila y su evento igual (ver D-009), y probarlo primero rompía
+  las aserciones de después.
+
+---
+
+## D-009 — Un recordatorio de saldo rechazado por la franja horaria consume la ventana de 14 días
+
+**Encontrado** el 2026-11-30, cerrando D-007.
+
+`recordarSaldo` (`finanzas/cobranza.ts`) escribe la fila de
+`fin_recordatorios_saldo` **aunque el envío no haya salido**, y deja además
+su evento en la línea de tiempo del CRM. Su propio comentario lo declara
+deliberado: *«El recordatorio se anota igual —la clínica intentó— pero se
+devuelve el motivo para que la pantalla lo diga»*.
+
+**Para el caso del consentimiento, la decisión es correcta.** El cliente dijo que no; volver a
+intentarlo mañana no cambia nada, y que quede el intento es información.
+
+**Para la franja horaria no lo es**, y son dos cosas distintas metidas en el mismo camino:
+
+1. La fila consume `cobranza.dias_entre_recordatorios`. Un intento a las 21:00 **gasta el
+   recordatorio de los próximos catorce días sin que al cliente le llegue nada**.
+2. El motivo que devuelve dice *«Se manda a las 08:00»* y **nada lo manda**. Es el mismo patrón que
+   la regla de «los nombres deben describir lo real»: el texto promete un comportamiento que no
+   existe.
+
+Leído y confirmado contra la fuente (regla de admisión R1): `recordarSaldo` inserta la fila después
+de `emitirNotificacion` sin mirar el estado, y no hay ningún job que reintente un
+`recordatorio_saldo` fallido.
+
+### Criterio de cierre
+
+Una de las dos, y la primera es mejor:
+
+- **que el rechazo por franja encole el envío** para la primera hora de la franja, y entonces el
+  mensaje sea verdad; o
+- **que un rechazo por franja no escriba la fila** ni el evento, y que la pantalla diga «fuera de
+  horario, vuelva a intentarlo a partir de las 08:00» sin prometer nada.
+
+Se cierra cuando un intento fuera de la franja, seguido de otro dentro de la franja el mismo día,
+**entregue el recordatorio** — y cuando `verificar_finanzas_10a` pueda afirmar la rama del rechazo
+**sin borrar filas a mano**, que es lo que hoy tiene que hacer.

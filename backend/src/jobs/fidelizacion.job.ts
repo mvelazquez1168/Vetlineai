@@ -15,6 +15,9 @@ import { parametros, programa, sembrarProgramas } from "../fidelizacion/programa
 import { pedirEncuesta } from "../fidelizacion/encuestas";
 import { clasificarComentario, escalarVencidos } from "../fidelizacion/voz";
 import { crearToken, enlacePublico } from "../publico/tokens";
+import { avisosDePaquetes } from "../fidelizacion/avisosPaquetes";
+import { vencerLosQueCorresponden } from "../fidelizacion/operacionesPaquetes";
+import { calificarYOtorgar, vencerBeneficios } from "../fidelizacion/referidos";
 import type { TipoCorreo } from "../correos";
 
 // ---------------------------------------------------------------------
@@ -57,6 +60,14 @@ export interface ResultadoFidelizacion {
   encuestasPedidas: number;
   comentariosClasificados: number;
   escalados: number;
+  // Lo del 15b. Va en ESTE job y no en uno nuevo: es el mismo módulo y
+  // la misma corrida nocturna, y dos jobs de fidelización serían dos
+  // lugares donde mirar por qué un aviso no salió.
+  paquetesVencidos: number;
+  creditosPorVencimiento: number;
+  avisosDePaquete: number;
+  referidosPremiados: number;
+  beneficiosVencidos: number;
 }
 
 /** El tipo de correo de cada programa. */
@@ -393,6 +404,20 @@ export async function correrFidelizacionDe(
   // -------------------------------------------------------------------
   const escalados = await escalarVencidos(db, tenantId);
 
+  // --- LO DEL 15b, en este orden y por este motivo -------------------
+  //
+  //  7. VENCER los paquetes primero: el aviso de «por vencer» no tiene
+  //     que salir para uno que ya venció hoy.
+  //  8. LOS AVISOS después, sobre el estado ya resuelto.
+  //  9. CALIFICAR los referidos: mira cobros, que no dependen de nada
+  //     de arriba.
+  // 10. VENCER los beneficios al final: uno que vence hoy ya tuvo su
+  //     chance de aplicarse.
+  const vencimientos = await vencerLosQueCorresponden(db, tenantId);
+  const avisosPaq = await avisosDePaquetes(db, tenantId);
+  const referidos = await calificarYOtorgar(db, tenantId);
+  const beneficios = await vencerBeneficios(db, tenantId);
+
   return {
     clinica: nombre,
     programasSembrados: sembrados,
@@ -406,6 +431,12 @@ export async function correrFidelizacionDe(
     encuestasPedidas,
     comentariosClasificados,
     escalados,
+    paquetesVencidos: vencimientos.vencidos,
+    creditosPorVencimiento: vencimientos.creditosOtorgados,
+    avisosDePaquete:
+      avisosPaq.saldoBajo + avisosPaq.porVencer + avisosPaq.sesionProgramada + avisosPaq.agotado,
+    referidosPremiados: referidos.premiados,
+    beneficiosVencidos: beneficios.beneficios + beneficios.creditos,
   };
 }
 

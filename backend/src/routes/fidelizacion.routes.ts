@@ -36,6 +36,50 @@ import {
 } from "../fidelizacion/voz";
 import { correrFidelizacionDe } from "../jobs/fidelizacion.job";
 import { tablero } from "../fidelizacion/tablero";
+import { config } from "../config";
+import {
+  activarPlantilla,
+  economia,
+  guardarPlantilla,
+  plantillas,
+  restriccionesIncumplidas,
+  venderPaquete,
+} from "../fidelizacion/paquetes";
+import {
+  coberturas,
+  consumir,
+  consumosDe,
+  paquetesDelCliente,
+} from "../fidelizacion/consumoPaquetes";
+import {
+  ajustarSaldo,
+  calcularReembolso,
+  cancelar,
+  congelar,
+  extender,
+  operacionesDe,
+  paquetesVendidos,
+  reactivar,
+  transferir,
+} from "../fidelizacion/operacionesPaquetes";
+import {
+  beneficiosPendientes,
+  calificarYOtorgar,
+  codigoDe,
+  configuracion as configuracionReferidos,
+  embajadores,
+  guardarConfiguracion as guardarConfiguracionReferidos,
+  marcarBeneficioAplicado,
+  referidosDe,
+  registrar as registrarReferido,
+  reporte as reporteReferidos,
+} from "../fidelizacion/referidos";
+import {
+  ingresoReconocido,
+  pasivo,
+  rentabilidadPorPlantilla,
+} from "../finanzas/paquetesPrepagados";
+import { categoriasDePaquete } from "../fidelizacion/categoriasPaquete";
 
 // ---------------------------------------------------------------------
 // FIDELIZACIÓN — prompt 15a.
@@ -423,6 +467,446 @@ fidelizacionRouter.get(
       res.json(await tablero(req.db!, req.auth!.tenantId!, p));
     } catch (err) {
       fallo(res, err, "tablero");
+    }
+  }
+);
+
+// =====================================================================
+// PAQUETES PREPAGADOS Y REFERIDOS — prompt 15b
+//
+// Van en ESTE router y no en uno nuevo: son fidelización, están detrás
+// del mismo módulo y comparten el `fallo()` de arriba, que ya traduce
+// los errores de validación a 400 con su mensaje.
+//
+// CADA RUTA CON SU PERMISO, y son ocho distintos a propósito (§C):
+// vender un paquete lo hace caja, configurarlo lo hace dirección, y
+// ajustar un saldo a mano es otra cosa que las dos.
+// =====================================================================
+
+// --- Las plantillas ---------------------------------------------------
+
+fidelizacionRouter.get(
+  "/paquetes/plantillas",
+  exigirAlgunPermiso(["paquetes.configurar", "paquetes.vender"]),
+  async (req, res) => {
+    try {
+      res.json({
+        plantillas: await plantillas(req.db!, req.auth!.tenantId!, {
+          soloVigentes: req.query.vigentes === "true",
+        }),
+        categorias: await categoriasDePaquete(req.db!, req.auth!.tenantId!),
+      });
+    } catch (err) {
+      fallo(res, err, "paquetes/plantillas");
+    }
+  }
+);
+
+fidelizacionRouter.post(
+  "/paquetes/plantillas/economia",
+  exigirPermiso("paquetes.configurar"),
+  async (req, res) => {
+    try {
+      res.json(
+        await economia(req.db!, req.auth!.tenantId!, {
+          precio: req.body?.precio ?? null,
+          descuentoPct: req.body?.descuentoPct ?? null,
+          componentes: Array.isArray(req.body?.componentes) ? req.body.componentes : [],
+        })
+      );
+    } catch (err) {
+      fallo(res, err, "paquetes/economia");
+    }
+  }
+);
+
+fidelizacionRouter.post(
+  "/paquetes/plantillas",
+  exigirPermiso("paquetes.configurar"),
+  async (req, res) => {
+    try {
+      res.status(201).json(
+        await guardarPlantilla(req.db!, req.auth!.tenantId!, req.auth!.userId, req.body, {
+          // LA AUTORIZACIÓN ES DE QUIEN GUARDA, y solo vale si tiene el
+          // permiso de configurar: el cuerpo de la petición no puede
+          // nombrar a otra persona como autorizante.
+          autorizadoPor: req.body?.autorizarMargen ? req.auth!.userId : null,
+        })
+      );
+    } catch (err) {
+      fallo(res, err, "paquetes/plantillas POST");
+    }
+  }
+);
+
+fidelizacionRouter.post(
+  "/paquetes/plantillas/:id/activa",
+  exigirPermiso("paquetes.configurar"),
+  async (req, res) => {
+    try {
+      await activarPlantilla(
+        req.db!,
+        req.auth!.tenantId!,
+        req.params.id,
+        Boolean(req.body?.activa)
+      );
+      res.json({ ok: true });
+    } catch (err) {
+      fallo(res, err, "paquetes/activa");
+    }
+  }
+);
+
+// --- La venta y el consumo -------------------------------------------
+
+fidelizacionRouter.get(
+  "/paquetes/restricciones/:plantillaId",
+  exigirPermiso("paquetes.vender"),
+  async (req, res) => {
+    try {
+      res.json({
+        incumplidas: await restriccionesIncumplidas(
+          req.db!,
+          req.auth!.tenantId!,
+          req.params.plantillaId,
+          (req.query.pacienteId as string) || null
+        ),
+      });
+    } catch (err) {
+      fallo(res, err, "paquetes/restricciones");
+    }
+  }
+);
+
+fidelizacionRouter.post("/paquetes/vender", exigirPermiso("paquetes.vender"), async (req, res) => {
+  try {
+    res.status(201).json(
+      await venderPaquete(req.db!, req.auth!.tenantId!, req.auth!.userId, {
+        plantillaId: String(req.body?.plantillaId ?? ""),
+        cuentaId: String(req.body?.cuentaId ?? ""),
+        propietarioId: String(req.body?.propietarioId ?? ""),
+        pacienteId: req.body?.pacienteId ?? null,
+        origen: req.body?.origen === "atencion" ? "atencion" : "mostrador",
+        atencionId: req.body?.atencionId ?? null,
+      })
+    );
+  } catch (err) {
+    fallo(res, err, "paquetes/vender");
+  }
+});
+
+fidelizacionRouter.get("/paquetes/cobertura", async (req, res) => {
+  try {
+    res.json({
+      coberturas: await coberturas(req.db!, req.auth!.tenantId!, {
+        propietarioId: String(req.query.propietarioId ?? ""),
+        pacienteId: (req.query.pacienteId as string) || null,
+        presentacionId: (req.query.presentacionId as string) || null,
+        servicioId: (req.query.servicioId as string) || null,
+      }),
+    });
+  } catch (err) {
+    fallo(res, err, "paquetes/cobertura");
+  }
+});
+
+fidelizacionRouter.post("/paquetes/consumir", async (req, res) => {
+  try {
+    // LA AUTORIZACIÓN DEL INTERVALO MÍNIMO necesita el permiso de
+    // ajustar: saltear la indicación de un producto no es una decisión
+    // de mostrador.
+    const puedeAutorizar = tienePermiso(req, "paquetes.ajustar");
+    res.json(
+      await consumir(req.db!, req.auth!.tenantId!, req.auth!.userId, {
+        paqueteId: String(req.body?.paqueteId ?? ""),
+        componenteId: String(req.body?.componenteId ?? ""),
+        cargoId: req.body?.cargoId ?? null,
+        pacienteId: req.body?.pacienteId ?? null,
+        atencionId: req.body?.atencionId ?? null,
+        cantidad: Number(req.body?.cantidad ?? 1),
+        presentacionId: req.body?.presentacionId ?? null,
+        servicioId: req.body?.servicioId ?? null,
+        autorizadoPor: req.body?.autorizar && puedeAutorizar ? req.auth!.userId : null,
+        autorizacionMotivo: req.body?.autorizacionMotivo ?? null,
+      })
+    );
+  } catch (err) {
+    fallo(res, err, "paquetes/consumir");
+  }
+});
+
+// --- Los paquetes vendidos -------------------------------------------
+
+fidelizacionRouter.get("/paquetes/cliente/:propietarioId", async (req, res) => {
+  try {
+    res.json({
+      paquetes: await paquetesDelCliente(req.db!, req.auth!.tenantId!, req.params.propietarioId),
+      beneficios: await beneficiosPendientes(
+        req.db!,
+        req.auth!.tenantId!,
+        req.params.propietarioId
+      ),
+    });
+  } catch (err) {
+    fallo(res, err, "paquetes/cliente");
+  }
+});
+
+fidelizacionRouter.get(
+  "/paquetes/vendidos",
+  exigirAlgunPermiso(["paquetes.configurar", "paquetes.vender"]),
+  async (req, res) => {
+    try {
+      res.json({
+        paquetes: await paquetesVendidos(req.db!, req.auth!.tenantId!, {
+          plantillaId: (req.query.plantillaId as string) || undefined,
+          estado: (req.query.estado as string) || undefined,
+          venceAntesDe: (req.query.venceAntesDe as string) || undefined,
+        }),
+      });
+    } catch (err) {
+      fallo(res, err, "paquetes/vendidos");
+    }
+  }
+);
+
+fidelizacionRouter.get("/paquetes/:id/detalle", async (req, res) => {
+  try {
+    res.json({
+      consumos: await consumosDe(req.db!, req.auth!.tenantId!, req.params.id),
+      operaciones: await operacionesDe(req.db!, req.auth!.tenantId!, req.params.id),
+      reembolso: await calcularReembolso(req.db!, req.auth!.tenantId!, req.params.id),
+    });
+  } catch (err) {
+    fallo(res, err, "paquetes/detalle");
+  }
+});
+
+// --- Las operaciones --------------------------------------------------
+
+fidelizacionRouter.post(
+  "/paquetes/:id/congelar",
+  exigirPermiso("paquetes.congelar_extender"),
+  async (req, res) => {
+    try {
+      res.json(
+        await congelar(req.db!, req.auth!.tenantId!, req.auth!.userId, {
+          paqueteId: req.params.id,
+          motivo: String(req.body?.motivo ?? ""),
+        })
+      );
+    } catch (err) {
+      fallo(res, err, "paquetes/congelar");
+    }
+  }
+);
+
+fidelizacionRouter.post(
+  "/paquetes/:id/reactivar",
+  exigirPermiso("paquetes.congelar_extender"),
+  async (req, res) => {
+    try {
+      res.json(
+        await reactivar(req.db!, req.auth!.tenantId!, req.auth!.userId, {
+          paqueteId: req.params.id,
+          motivo: String(req.body?.motivo ?? ""),
+        })
+      );
+    } catch (err) {
+      fallo(res, err, "paquetes/reactivar");
+    }
+  }
+);
+
+fidelizacionRouter.post(
+  "/paquetes/:id/extender",
+  exigirPermiso("paquetes.congelar_extender"),
+  async (req, res) => {
+    try {
+      res.json(
+        await extender(req.db!, req.auth!.tenantId!, req.auth!.userId, {
+          paqueteId: req.params.id,
+          dias: Number(req.body?.dias ?? 0),
+          motivo: String(req.body?.motivo ?? ""),
+        })
+      );
+    } catch (err) {
+      fallo(res, err, "paquetes/extender");
+    }
+  }
+);
+
+fidelizacionRouter.post(
+  "/paquetes/:id/transferir",
+  exigirPermiso("paquetes.transferir"),
+  async (req, res) => {
+    try {
+      res.json(
+        await transferir(req.db!, req.auth!.tenantId!, req.auth!.userId, {
+          paqueteId: req.params.id,
+          propietarioId: req.body?.propietarioId ?? null,
+          pacienteId: req.body?.pacienteId ?? null,
+          motivo: String(req.body?.motivo ?? ""),
+        })
+      );
+    } catch (err) {
+      fallo(res, err, "paquetes/transferir");
+    }
+  }
+);
+
+fidelizacionRouter.post(
+  "/paquetes/:id/cancelar",
+  exigirPermiso("paquetes.cancelar"),
+  async (req, res) => {
+    try {
+      res.json(
+        await cancelar(req.db!, req.auth!.tenantId!, req.auth!.userId, {
+          paqueteId: req.params.id,
+          motivo: String(req.body?.motivo ?? ""),
+          comoCredito: Boolean(req.body?.comoCredito),
+        })
+      );
+    } catch (err) {
+      fallo(res, err, "paquetes/cancelar");
+    }
+  }
+);
+
+fidelizacionRouter.post(
+  "/paquetes/:id/ajustar",
+  exigirPermiso("paquetes.ajustar"),
+  async (req, res) => {
+    try {
+      res.json(
+        await ajustarSaldo(req.db!, req.auth!.tenantId!, req.auth!.userId, {
+          paqueteId: req.params.id,
+          componenteId: String(req.body?.componenteId ?? ""),
+          usado: Number(req.body?.usado ?? 0),
+          motivo: String(req.body?.motivo ?? ""),
+        })
+      );
+    } catch (err) {
+      fallo(res, err, "paquetes/ajustar");
+    }
+  }
+);
+
+// --- La contabilidad de los paquetes (§A7) ---------------------------
+
+fidelizacionRouter.get(
+  "/paquetes/finanzas",
+  exigirPermiso("finanzas.resultados.ver"),
+  async (req, res) => {
+    try {
+      const p = periodoDe(req, 12);
+      res.json({
+        pasivo: await pasivo(req.db!, req.auth!.tenantId!, (req.query.aFecha as string) || undefined),
+        ingreso: await ingresoReconocido(req.db!, req.auth!.tenantId!, p),
+        rentabilidad: await rentabilidadPorPlantilla(req.db!, req.auth!.tenantId!, p),
+      });
+    } catch (err) {
+      fallo(res, err, "paquetes/finanzas");
+    }
+  }
+);
+
+// --- Referidos --------------------------------------------------------
+
+fidelizacionRouter.get("/referidos/configuracion", async (req, res) => {
+  try {
+    res.json(await configuracionReferidos(req.db!, req.auth!.tenantId!));
+  } catch (err) {
+    fallo(res, err, "referidos/configuracion");
+  }
+});
+
+fidelizacionRouter.post(
+  "/referidos/configuracion",
+  exigirPermiso("referidos.configurar"),
+  async (req, res) => {
+    try {
+      res.json(
+        await guardarConfiguracionReferidos(req.db!, req.auth!.tenantId!, req.auth!.userId, req.body)
+      );
+    } catch (err) {
+      fallo(res, err, "referidos/configuracion POST");
+    }
+  }
+);
+
+fidelizacionRouter.get("/referidos/codigo/:propietarioId", async (req, res) => {
+  try {
+    const codigo = await codigoDe(req.db!, req.auth!.tenantId!, req.params.propietarioId);
+    res.json({
+      codigo,
+      enlace: `${config.frontendUrl}/r/referido/${encodeURIComponent(codigo)}`,
+      referidos: await referidosDe(req.db!, req.auth!.tenantId!, req.params.propietarioId),
+    });
+  } catch (err) {
+    fallo(res, err, "referidos/codigo");
+  }
+});
+
+fidelizacionRouter.post(
+  "/referidos/registrar",
+  exigirPermiso("referidos.gestionar"),
+  async (req, res) => {
+    try {
+      res.json(
+        await registrarReferido(req.db!, req.auth!.tenantId!, req.auth!.userId, {
+          codigo: req.body?.codigo ?? null,
+          quienRefiereId: req.body?.quienRefiereId ?? null,
+          referidoId: String(req.body?.referidoId ?? ""),
+        })
+      );
+    } catch (err) {
+      fallo(res, err, "referidos/registrar");
+    }
+  }
+);
+
+fidelizacionRouter.post(
+  "/referidos/calificar",
+  exigirPermiso("referidos.gestionar"),
+  async (req, res) => {
+    try {
+      res.json(await calificarYOtorgar(req.db!, req.auth!.tenantId!));
+    } catch (err) {
+      fallo(res, err, "referidos/calificar");
+    }
+  }
+);
+
+fidelizacionRouter.post(
+  "/referidos/beneficios/:id/aplicar",
+  exigirPermiso("referidos.gestionar"),
+  async (req, res) => {
+    try {
+      await marcarBeneficioAplicado(
+        req.db!,
+        req.auth!.tenantId!,
+        req.params.id,
+        req.body?.cargoId ?? null
+      );
+      res.json({ ok: true });
+    } catch (err) {
+      fallo(res, err, "referidos/beneficios/aplicar");
+    }
+  }
+);
+
+fidelizacionRouter.get(
+  "/referidos/reporte",
+  exigirAlgunPermiso(["referidos.configurar", "referidos.gestionar", "crm.ver"]),
+  async (req, res) => {
+    try {
+      res.json({
+        reporte: await reporteReferidos(req.db!, req.auth!.tenantId!),
+        embajadores: await embajadores(req.db!, req.auth!.tenantId!),
+      });
+    } catch (err) {
+      fallo(res, err, "referidos/reporte");
     }
   }
 );

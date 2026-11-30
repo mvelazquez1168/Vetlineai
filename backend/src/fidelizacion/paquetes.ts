@@ -1,0 +1,800 @@
+import { PoolClient } from "pg";
+import { politicaNumero } from "../clinica/politicas";
+import { agregarCargo } from "../ventas/cuentas";
+import { registrarInteraccion } from "../crm/interacciones";
+
+// ---------------------------------------------------------------------
+// PAQUETES PREPAGADOS — prompt 15b, parte A.
+//
+// El cliente paga por adelantado y la clínica le DEBE ese servicio hasta
+// entregarlo. Todo lo que sigue está escrito alrededor de esa idea:
+//
+//   · el saldo se descuenta al CONSUMIR, no al vender;
+//   · el ingreso se reconoce al consumir, por el VALOR DE REFERENCIA;
+//   · lo cobrado y no consumido es un PASIVO, y se puede mirar a una
+//     fecha;
+//   · un paquete vendido conserva las condiciones con que se compró,
+//     aunque la plantilla cambie después.
+//
+// ---------------------------------------------------------------------
+// POR QUÉ LAS PLANTILLAS SE VERSIONAN
+// ---------------------------------------------------------------------
+//
+// Cambiar el precio o los componentes de una plantilla crea una VERSIÓN
+// NUEVA y deja la anterior como no vigente. Los paquetes ya vendidos
+// apuntan a su versión, así que:
+//
+//   · el cliente que compró «5 baños por ₡40 000» sigue teniendo 5 baños
+//     aunque mañana el paquete pase a 4;
+//   · la rentabilidad por plantilla se puede comparar en el tiempo,
+//     porque cada versión es una cosa fija.
+//
+// Lo contrario —editar la plantilla en el lugar— significa que un
+// paquete vendido cambia de contenido sin que nadie lo decida, y eso no
+// se puede explicar a un cliente.
+// ---------------------------------------------------------------------
+
+export type Alcance = "una_mascota" | "compartido" | "cualquier_mascota";
+export type AlVencer = "se_pierde" | "credito" | "gracia";
+export type Cancelacion = "sin_reembolso" | "con_cargo" | "completo";
+export type FacturaAl = "vender" | "consumir";
+
+export interface ComponenteEntrada {
+  id?: string;
+  etiqueta: string;
+  presentacionId?: string | null;
+  servicioId?: string | null;
+  grupo?: { servicios?: string[]; presentaciones?: string[] } | null;
+  cantidad: number;
+  intervaloMinDias?: number | null;
+  calendario?: { tipo: "edad_semanas" | "cada_dias"; valores?: number[]; valor?: number } | null;
+  valorReferencia?: number | null;
+  codigoCabys?: string | null;
+  codigoTarifaIva?: string | null;
+}
+
+export interface PlantillaEntrada {
+  codigo: string;
+  nombre: string;
+  descripcion?: string | null;
+  categoria: string;
+  color?: string | null;
+  precio?: number | null;
+  descuentoPct?: number | null;
+  alcance: Alcance;
+  restricciones?: Record<string, unknown>;
+  vigenciaDias: number;
+  vigenciaDesde: "compra" | "primer_uso";
+  alVencer: AlVencer;
+  alVencerPct?: number | null;
+  graciaDias?: number | null;
+  beneficios?: Array<{ linea?: string; servicioId?: string; porcentaje: number }>;
+  activa?: boolean;
+  ventaDesde?: string | null;
+  ventaHasta?: string | null;
+  cupoMaximo?: number | null;
+  venderEnAtencion?: boolean;
+  permiteCongelar?: boolean;
+  permiteTransferir?: boolean;
+  cancelacion: Cancelacion;
+  cancelacionCargoPct?: number;
+  facturaAl: FacturaAl;
+  codigoCabys?: string | null;
+  codigoTarifaIva?: string | null;
+  lineaNegocio?: string | null;
+  componentes: ComponenteEntrada[];
+}
+
+export class PaqueteInvalido extends Error {}
+
+export interface EconomiaDelPaquete {
+  /** La suma de los componentes a precio de lista. */
+  precioDeLista: number;
+  precio: number;
+  ahorroCliente: number;
+  ahorroPct: number | null;
+  /** Lo que cuesta entregar el paquete completo. */
+  costoEstimado: number;
+  /** Cuántos componentes no tienen costo cargado: el costo está bajo. */
+  componentesSinCosto: number;
+  margen: number;
+  margenPct: number | null;
+  margenMinimo: number;
+  /** `true` cuando hace falta la autorización de dirección. */
+  bajoElMinimo: boolean;
+}
+
+/**
+ * La economía de una plantilla: lista, ahorro, costo y margen.
+ *
+ * SE CALCULA ANTES DE GUARDAR Y SE MUESTRA EN LA PANTALLA. El prompt lo
+ * pide así y tiene un motivo concreto: un paquete es la forma más fácil
+ * de vender a pérdida sin darse cuenta, porque el descuento se reparte
+ * entre varios servicios y ninguno «se ve» barato.
+ *
+ * EL COSTO USA LA MISMA DEFINICIÓN QUE EL 10b —producto del inventario e
+ * insumos de la receta del servicio—, importada de `finanzas/costos.ts`.
+ * Si fuera otra, el margen del paquete y el de la pantalla de
+ * rentabilidad dirían cosas distintas sobre el mismo servicio.
+ */
+export async function economia(
+  db: PoolClient,
+  tenantId: string,
+  p: {
+    precio?: number | null;
+    descuentoPct?: number | null;
+    componentes: ComponenteEntrada[];
+  }
+): Promise<EconomiaDelPaquete> {
+  const margenMinimo = await politicaNumero(db, tenantId, "margen.minimo");
+
+  let lista = 0;
+  let costo = 0;
+  let sinCosto = 0;
+
+  for (const c of p.componentes) {
+    const precioUnitario = await precioDeReferencia(db, tenantId, c);
+    lista += precioUnitario * c.cantidad;
+    const costoUnitario = await costoDeReferencia(db, tenantId, c);
+    if (costoUnitario === null) sinCosto += 1;
+    costo += (costoUnitario ?? 0) * c.cantidad;
+  }
+
+  const precio =
+    p.precio !== null && p.precio !== undefined
+      ? p.precio
+      : Math.round(lista * (1 - (p.descuentoPct ?? 0) / 100) * 100) / 100;
+
+  const margen = Math.round((precio - costo) * 100) / 100;
+  const margenPct = precio > 0 ? Math.round((margen / precio) * 1000) / 10 : null;
+
+  return {
+    precioDeLista: Math.round(lista * 100) / 100,
+    precio: Math.round(precio * 100) / 100,
+    ahorroCliente: Math.round((lista - precio) * 100) / 100,
+    ahorroPct: lista > 0 ? Math.round(((lista - precio) / lista) * 1000) / 10 : null,
+    costoEstimado: Math.round(costo * 100) / 100,
+    componentesSinCosto: sinCosto,
+    margen,
+    margenPct,
+    margenMinimo,
+    // SIN COSTO CARGADO NO SE PUEDE DECIR QUE ESTÁ BAJO EL MÍNIMO: el
+    // margen aparente sería del 100 %. Se exige la autorización solo
+    // cuando el costo es conocido y el margen es bajo de verdad.
+    bajoElMinimo: sinCosto === 0 && margenPct !== null && margenPct < margenMinimo,
+  };
+}
+
+/** El precio de lista de un componente. Con grupo, el promedio del grupo. */
+async function precioDeReferencia(
+  db: PoolClient,
+  tenantId: string,
+  c: ComponenteEntrada
+): Promise<number> {
+  if (c.servicioId) {
+    const r = await db.query<{ precio: string }>(
+      `SELECT precio::text FROM inv_servicios WHERE id = $1 AND tenant_id = $2`,
+      [c.servicioId, tenantId]
+    );
+    return Number(r.rows[0]?.precio ?? 0);
+  }
+  if (c.presentacionId) {
+    const r = await db.query<{ precio: string }>(
+      `SELECT precio_venta::text AS precio FROM inv_presentaciones WHERE id = $1 AND tenant_id = $2`,
+      [c.presentacionId, tenantId]
+    );
+    return Number(r.rows[0]?.precio ?? 0);
+  }
+  // CON UN GRUPO SE USA EL PROMEDIO, no el máximo ni el mínimo: «cualquier
+  // vacuna de esta lista» vale, en promedio, lo que valen las de la
+  // lista. El máximo haría ver un ahorro que no existe y el mínimo
+  // esconderia el costo.
+  const servicios = c.grupo?.servicios ?? [];
+  const presentaciones = c.grupo?.presentaciones ?? [];
+  const r = await db.query<{ promedio: string | null }>(
+    `SELECT avg(precio)::text AS promedio FROM (
+       SELECT precio FROM inv_servicios WHERE tenant_id = $1 AND id = ANY($2::uuid[])
+       UNION ALL
+       SELECT precio_venta FROM inv_presentaciones WHERE tenant_id = $1 AND id = ANY($3::uuid[])
+     ) t`,
+    [tenantId, servicios, presentaciones]
+  );
+  return Number(r.rows[0]?.promedio ?? 0);
+}
+
+/** El costo de un componente. `null` cuando no se puede saber. */
+async function costoDeReferencia(
+  db: PoolClient,
+  tenantId: string,
+  c: ComponenteEntrada
+): Promise<number | null> {
+  if (c.presentacionId) {
+    const r = await db.query<{ costo: string | null }>(
+      `SELECT (pre.factor * cu.costo)::text AS costo
+         FROM inv_presentaciones pre
+         LEFT JOIN LATERAL (
+           SELECT m.costo_unitario AS costo FROM inv_movimientos m
+            WHERE m.tenant_id = $2 AND m.producto_id = pre.producto_id
+              AND m.costo_unitario IS NOT NULL AND m.costo_unitario > 0
+            ORDER BY m.creado_en DESC LIMIT 1
+         ) cu ON true
+        WHERE pre.id = $1 AND pre.tenant_id = $2`,
+      [c.presentacionId, tenantId]
+    );
+    const v = r.rows[0]?.costo;
+    return v === null || v === undefined ? null : Number(v);
+  }
+  if (c.servicioId) {
+    // El costo de un servicio es su receta de insumos, con la misma
+    // definición del 10b.
+    const r = await db.query<{ costo: string | null; incompleto: boolean | null }>(
+      `SELECT sum(si.cantidad * pre.factor * cu.costo)::text AS costo,
+              bool_or(cu.costo IS NULL) AS incompleto
+         FROM inv_servicio_insumos si
+         JOIN inv_presentaciones pre ON pre.id = si.presentacion_id
+         LEFT JOIN LATERAL (
+           SELECT m.costo_unitario AS costo FROM inv_movimientos m
+            WHERE m.tenant_id = $2 AND m.producto_id = pre.producto_id
+              AND m.costo_unitario IS NOT NULL AND m.costo_unitario > 0
+            ORDER BY m.creado_en DESC LIMIT 1
+         ) cu ON true
+        WHERE si.servicio_id = $1 AND si.tenant_id = $2`,
+      [c.servicioId, tenantId]
+    );
+    if (!r.rows[0] || r.rows[0].costo === null) return null;
+    return r.rows[0].incompleto ? null : Number(r.rows[0].costo);
+  }
+  return null;
+}
+
+/**
+ * Guarda una plantilla. Si ya existe el código, crea una VERSIÓN NUEVA.
+ *
+ * Y si el margen queda bajo el mínimo, exige la autorización: es la
+ * misma regla que la caja aplica a un descuento grande, y por el mismo
+ * motivo.
+ */
+export async function guardarPlantilla(
+  db: PoolClient,
+  tenantId: string,
+  personaId: string,
+  p: PlantillaEntrada,
+  opciones: { autorizadoPor?: string | null } = {}
+): Promise<{ id: string; version: number; economia: EconomiaDelPaquete }> {
+  if (!p.codigo?.trim()) throw new PaqueteInvalido("La plantilla necesita un código interno.");
+  if (!p.nombre?.trim()) throw new PaqueteInvalido("La plantilla necesita un nombre.");
+  if (p.componentes.length === 0) {
+    throw new PaqueteInvalido("Un paquete sin componentes no cubre nada.");
+  }
+  for (const c of p.componentes) {
+    const formas = [c.presentacionId, c.servicioId, c.grupo].filter((x) => x).length;
+    if (formas !== 1) {
+      throw new PaqueteInvalido(
+        `El componente «${c.etiqueta}» tiene que cubrir un producto, un servicio o un grupo: una sola de las tres.`
+      );
+    }
+    if (!(c.cantidad > 0)) {
+      throw new PaqueteInvalido(`El componente «${c.etiqueta}» necesita una cantidad mayor que cero.`);
+    }
+  }
+
+  const eco = await economia(db, tenantId, p);
+  if (eco.bajoElMinimo && !opciones.autorizadoPor) {
+    throw new PaqueteInvalido(
+      `Ese paquete deja ${eco.margenPct} % de margen y el mínimo de la clínica es ${eco.margenMinimo} %. ` +
+        `Hace falta la autorización de dirección para guardarlo así.`
+    );
+  }
+
+  const anterior = await db.query<{ id: string; version: number }>(
+    `SELECT id, version FROM fid_paquete_plantillas
+      WHERE tenant_id = $1 AND codigo = $2 ORDER BY version DESC LIMIT 1`,
+    [tenantId, p.codigo.trim()]
+  );
+  const version = (anterior.rows[0]?.version ?? 0) + 1;
+  if (anterior.rowCount) {
+    // LA ANTERIOR DEJA DE SER VIGENTE Y NO SE BORRA: los paquetes
+    // vendidos siguen apuntando a ella.
+    await db.query(
+      `UPDATE fid_paquete_plantillas SET vigente = false
+        WHERE tenant_id = $1 AND codigo = $2`,
+      [tenantId, p.codigo.trim()]
+    );
+  }
+
+  const r = await db.query<{ id: string }>(
+    `INSERT INTO fid_paquete_plantillas
+       (tenant_id, codigo, version, vigente, nombre, descripcion, categoria, color,
+        precio, descuento_pct, margen_autorizado_por, margen_autorizado_en,
+        alcance, restricciones, vigencia_dias, vigencia_desde, al_vencer, al_vencer_pct,
+        gracia_dias, beneficios, activa, venta_desde, venta_hasta, cupo_maximo,
+        vender_en_atencion, permite_congelar, permite_transferir, cancelacion,
+        cancelacion_cargo_pct, factura_al, codigo_cabys, codigo_tarifa_iva, linea_negocio,
+        creado_por)
+     VALUES ($1,$2,$3,true,$4,$5,$6,$7,
+             $8,$9,$10, CASE WHEN $10::uuid IS NULL THEN NULL ELSE now() END,
+             $11,$12::jsonb,$13,$14,$15,$16,
+             $17,$18::jsonb,$19,$20::date,$21::date,$22,
+             $23,$24,$25,$26,
+             $27,$28,$29,$30,$31,
+             $32)
+     RETURNING id`,
+    [
+      tenantId,
+      p.codigo.trim(),
+      version,
+      p.nombre.trim(),
+      p.descripcion ?? null,
+      p.categoria,
+      p.color ?? null,
+      eco.precio,
+      p.descuentoPct ?? null,
+      opciones.autorizadoPor ?? null,
+      p.alcance,
+      JSON.stringify(p.restricciones ?? {}),
+      p.vigenciaDias,
+      p.vigenciaDesde,
+      p.alVencer,
+      p.alVencerPct ?? null,
+      p.graciaDias ?? null,
+      JSON.stringify(p.beneficios ?? []),
+      p.activa ?? true,
+      p.ventaDesde ?? null,
+      p.ventaHasta ?? null,
+      p.cupoMaximo ?? null,
+      p.venderEnAtencion ?? true,
+      p.permiteCongelar ?? true,
+      p.permiteTransferir ?? false,
+      p.cancelacion,
+      p.cancelacionCargoPct ?? 10,
+      p.facturaAl,
+      p.codigoCabys ?? null,
+      p.codigoTarifaIva ?? null,
+      p.lineaNegocio ?? null,
+      personaId,
+    ]
+  );
+  const plantillaId = r.rows[0].id;
+
+  // Los componentes, con su valor de referencia resuelto.
+  for (const [i, c] of p.componentes.entries()) {
+    const precioUnitario = await precioDeReferencia(db, tenantId, c);
+    // EL VALOR DE REFERENCIA POR OMISIÓN ES EL PRECIO DE LISTA CON EL
+    // DESCUENTO DEL PAQUETE: si el cliente pagó un 20 % menos, cada
+    // sesión vale un 20 % menos, y eso es lo que se reconoce como
+    // ingreso y lo que se devuelve si se cancela.
+    const valor =
+      c.valorReferencia ??
+      (eco.precioDeLista > 0
+        ? Math.round(precioUnitario * (eco.precio / eco.precioDeLista) * 100) / 100
+        : 0);
+    await db.query(
+      `INSERT INTO fid_paquete_componentes
+         (tenant_id, plantilla_id, orden, etiqueta, presentacion_id, servicio_id, grupo,
+          cantidad, intervalo_min_dias, calendario, valor_referencia, codigo_cabys, codigo_tarifa_iva)
+       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10::jsonb,$11,$12,$13)`,
+      [
+        tenantId,
+        plantillaId,
+        i + 1,
+        c.etiqueta,
+        c.presentacionId ?? null,
+        c.servicioId ?? null,
+        c.grupo ? JSON.stringify(c.grupo) : null,
+        c.cantidad,
+        c.intervaloMinDias ?? null,
+        c.calendario ? JSON.stringify(c.calendario) : null,
+        valor,
+        c.codigoCabys ?? null,
+        c.codigoTarifaIva ?? null,
+      ]
+    );
+  }
+
+  return { id: plantillaId, version, economia: eco };
+}
+
+export interface PlantillaConTodo {
+  id: string;
+  codigo: string;
+  version: number;
+  vigente: boolean;
+  nombre: string;
+  descripcion: string | null;
+  categoria: string;
+  precio: number;
+  alcance: Alcance;
+  restricciones: Record<string, unknown>;
+  vigenciaDias: number;
+  vigenciaDesde: string;
+  alVencer: string;
+  alVencerPct: number | null;
+  graciaDias: number | null;
+  beneficios: unknown[];
+  activa: boolean;
+  cupoMaximo: number | null;
+  venderEnAtencion: boolean;
+  permiteCongelar: boolean;
+  permiteTransferir: boolean;
+  cancelacion: string;
+  cancelacionCargoPct: number;
+  facturaAl: string;
+  codigoCabys: string | null;
+  codigoTarifaIva: string | null;
+  lineaNegocio: string | null;
+  vendidos: number;
+  componentes: Array<{
+    id: string;
+    etiqueta: string;
+    presentacionId: string | null;
+    servicioId: string | null;
+    grupo: { servicios?: string[]; presentaciones?: string[] } | null;
+    cantidad: number;
+    intervaloMinDias: number | null;
+    calendario: unknown;
+    valorReferencia: number;
+  }>;
+}
+
+export async function plantillas(
+  db: PoolClient,
+  tenantId: string,
+  opciones: { soloVigentes?: boolean } = {}
+): Promise<PlantillaConTodo[]> {
+  const r = await db.query<Record<string, unknown>>(
+    `SELECT p.*, (SELECT count(*) FROM fid_paquetes q WHERE q.plantilla_id = p.id)::int AS vendidos
+       FROM fid_paquete_plantillas p
+      WHERE p.tenant_id = $1 AND ($2::boolean IS NOT TRUE OR p.vigente)
+      ORDER BY p.categoria, p.nombre, p.version DESC`,
+    [tenantId, opciones.soloVigentes ?? false]
+  );
+  const comps = await db.query<Record<string, unknown>>(
+    `SELECT c.* FROM fid_paquete_componentes c
+      WHERE c.tenant_id = $1 ORDER BY c.orden`,
+    [tenantId]
+  );
+  return r.rows.map((f) => ({
+    id: String(f.id),
+    codigo: String(f.codigo),
+    version: Number(f.version),
+    vigente: Boolean(f.vigente),
+    nombre: String(f.nombre),
+    descripcion: (f.descripcion as string) ?? null,
+    categoria: String(f.categoria),
+    precio: Number(f.precio),
+    alcance: f.alcance as Alcance,
+    restricciones: (f.restricciones as Record<string, unknown>) ?? {},
+    vigenciaDias: Number(f.vigencia_dias),
+    vigenciaDesde: String(f.vigencia_desde),
+    alVencer: String(f.al_vencer),
+    alVencerPct: f.al_vencer_pct === null ? null : Number(f.al_vencer_pct),
+    graciaDias: f.gracia_dias === null ? null : Number(f.gracia_dias),
+    beneficios: (f.beneficios as unknown[]) ?? [],
+    activa: Boolean(f.activa),
+    cupoMaximo: f.cupo_maximo === null ? null : Number(f.cupo_maximo),
+    venderEnAtencion: Boolean(f.vender_en_atencion),
+    permiteCongelar: Boolean(f.permite_congelar),
+    permiteTransferir: Boolean(f.permite_transferir),
+    cancelacion: String(f.cancelacion),
+    cancelacionCargoPct: Number(f.cancelacion_cargo_pct),
+    facturaAl: String(f.factura_al),
+    codigoCabys: (f.codigo_cabys as string) ?? null,
+    codigoTarifaIva: (f.codigo_tarifa_iva as string) ?? null,
+    lineaNegocio: (f.linea_negocio as string) ?? null,
+    vendidos: Number(f.vendidos),
+    componentes: comps.rows
+      .filter((c) => c.plantilla_id === f.id)
+      .map((c) => ({
+        id: String(c.id),
+        etiqueta: String(c.etiqueta),
+        presentacionId: (c.presentacion_id as string) ?? null,
+        servicioId: (c.servicio_id as string) ?? null,
+        grupo: (c.grupo as { servicios?: string[]; presentaciones?: string[] }) ?? null,
+        cantidad: Number(c.cantidad),
+        intervaloMinDias: c.intervalo_min_dias === null ? null : Number(c.intervalo_min_dias),
+        calendario: c.calendario ?? null,
+        valorReferencia: Number(c.valor_referencia),
+      })),
+  }));
+}
+
+export async function activarPlantilla(
+  db: PoolClient,
+  tenantId: string,
+  plantillaId: string,
+  activa: boolean
+): Promise<void> {
+  await db.query(
+    `UPDATE fid_paquete_plantillas SET activa = $3 WHERE id = $1 AND tenant_id = $2`,
+    [plantillaId, tenantId, activa]
+  );
+}
+
+// =====================================================================
+// LA VENTA (§A2)
+// =====================================================================
+
+export interface RestriccionIncumplida {
+  motivo: string;
+}
+
+/**
+ * ¿Esta mascota cumple las restricciones de la plantilla?
+ *
+ * Devuelve la lista de motivos por los que NO. Vacía significa que sí.
+ * Se devuelven TODOS y no el primero: quien vende tiene que poder
+ * decirle al cliente «no aplica porque es gato y porque tiene 2 años»,
+ * no enterarse de a uno.
+ */
+export async function restriccionesIncumplidas(
+  db: PoolClient,
+  tenantId: string,
+  plantillaId: string,
+  pacienteId: string | null
+): Promise<string[]> {
+  const p = await db.query<{ restricciones: Record<string, unknown>; alcance: string }>(
+    `SELECT restricciones, alcance FROM fid_paquete_plantillas WHERE id = $1 AND tenant_id = $2`,
+    [plantillaId, tenantId]
+  );
+  if (p.rowCount === 0) throw new PaqueteInvalido("Esa plantilla no existe.");
+  const r = p.rows[0].restricciones ?? {};
+  const motivos: string[] = [];
+
+  if (p.rows[0].alcance === "una_mascota" && !pacienteId) {
+    motivos.push("este paquete es de una mascota: hay que elegir cuál");
+    return motivos;
+  }
+  if (!pacienteId) return motivos;
+
+  const m = await db.query<{
+    especie: string | null;
+    edad_meses: number | null;
+    peso: string | null;
+    estado: string | null;
+  }>(
+    `SELECT pa.especie,
+            CASE WHEN pa.fecha_nacimiento IS NOT NULL
+                 THEN (EXTRACT(YEAR FROM age(pa.fecha_nacimiento)) * 12
+                       + EXTRACT(MONTH FROM age(pa.fecha_nacimiento)))::int
+                 WHEN pa.edad_anios IS NOT NULL THEN pa.edad_anios * 12
+                 ELSE NULL END AS edad_meses,
+            -- EL PESO VIVE EN LA ATENCIÓN, no en el paciente: la tabla
+            -- de pacientes no tiene columna de peso y la que manda es la
+            -- última medición. Es la misma fuente que usa «pesoVigente»
+            -- del 07c para calcular una dosis.
+            (SELECT a.peso::text FROM atenciones a
+              WHERE a.paciente_id = pa.id AND a.peso IS NOT NULL
+              ORDER BY a.creado_en DESC LIMIT 1) AS peso,
+            pa.estado
+       FROM pacientes pa WHERE pa.id = $1 AND pa.tenant_id = $2`,
+    [pacienteId, tenantId]
+  );
+  if (m.rowCount === 0) {
+    motivos.push("esa mascota no existe en la clínica");
+    return motivos;
+  }
+  const paciente = m.rows[0];
+
+  if (paciente.estado && paciente.estado !== "activo") {
+    motivos.push(`la mascota está dada de baja («${paciente.estado}»)`);
+  }
+
+  const especies = (r.especies as string[]) ?? [];
+  if (especies.length > 0 && paciente.especie && !especies.includes(paciente.especie)) {
+    motivos.push(`es para ${especies.join(" o ")} y la mascota es ${paciente.especie}`);
+  }
+
+  const edadMin = r.edadMinMeses as number | undefined;
+  const edadMax = r.edadMaxMeses as number | undefined;
+  if ((edadMin !== undefined || edadMax !== undefined) && paciente.edad_meses === null) {
+    // SIN EDAD NO SE PUEDE DECIR QUE CUMPLE NI QUE NO, y se dice: un
+    // paquete de senior vendido a un cachorro por falta de dato es peor
+    // que una venta que no se hizo.
+    motivos.push("la mascota no tiene edad ni fecha de nacimiento cargada y el paquete pide una edad");
+  } else if (paciente.edad_meses !== null) {
+    if (edadMin !== undefined && paciente.edad_meses < edadMin) {
+      motivos.push(`pide al menos ${Math.round(edadMin / 12)} año(s) y la mascota tiene menos`);
+    }
+    if (edadMax !== undefined && paciente.edad_meses > edadMax) {
+      motivos.push(`es hasta ${Math.round(edadMax / 12)} año(s) y la mascota tiene más`);
+    }
+  }
+
+  const pesoMin = r.pesoMinKg as number | undefined;
+  const pesoMax = r.pesoMaxKg as number | undefined;
+  if (pesoMin !== undefined || pesoMax !== undefined) {
+    const peso = paciente.peso === null ? null : Number(paciente.peso);
+    if (peso === null) {
+      motivos.push("la mascota no tiene peso registrado y el paquete pide un rango de peso");
+    } else {
+      if (pesoMin !== undefined && peso < pesoMin) motivos.push(`pide al menos ${pesoMin} kg`);
+      if (pesoMax !== undefined && peso > pesoMax) motivos.push(`es hasta ${pesoMax} kg`);
+    }
+  }
+
+  return motivos;
+}
+
+export interface PaqueteVendido {
+  id: string;
+  nombre: string;
+  vence: string;
+  saldos: Array<{ componenteId: string; etiqueta: string; total: number; usado: number }>;
+}
+
+/**
+ * Vende un paquete: crea el cargo en la cuenta y el paquete con su saldo.
+ *
+ * EL COBRO NO PASA POR ACÁ. El cargo entra a la cuenta con `agregarCargo`
+ * y la caja lo cobra con su flujo normal: medios de pago, vuelto,
+ * comprobante. Un segundo camino de cobro para los paquetes sería un
+ * segundo lugar donde se puede equivocar el arqueo.
+ */
+export async function venderPaquete(
+  db: PoolClient,
+  tenantId: string,
+  personaId: string,
+  d: {
+    plantillaId: string;
+    cuentaId: string;
+    propietarioId: string;
+    pacienteId?: string | null;
+    origen?: "mostrador" | "atencion";
+    atencionId?: string | null;
+  }
+): Promise<PaqueteVendido> {
+  const p = await db.query<{
+    nombre: string;
+    precio: string;
+    activa: boolean;
+    vigente: boolean;
+    alcance: string;
+    vigencia_dias: number;
+    vigencia_desde: string;
+    cupo_maximo: number | null;
+    vender_en_atencion: boolean;
+    venta_desde: string | null;
+    venta_hasta: string | null;
+    codigo_cabys: string | null;
+    codigo_tarifa_iva: string | null;
+    linea_negocio: string | null;
+    factura_al: string;
+  }>(
+    `SELECT nombre, precio::text, activa, vigente, alcance, vigencia_dias, vigencia_desde,
+            cupo_maximo, vender_en_atencion, venta_desde::text, venta_hasta::text,
+            codigo_cabys, codigo_tarifa_iva, linea_negocio, factura_al
+       FROM fid_paquete_plantillas WHERE id = $1 AND tenant_id = $2`,
+    [d.plantillaId, tenantId]
+  );
+  if (p.rowCount === 0) throw new PaqueteInvalido("Esa plantilla no existe.");
+  const pl = p.rows[0];
+  if (!pl.activa) throw new PaqueteInvalido("Esa plantilla está desactivada.");
+  const hoy = new Date().toISOString().slice(0, 10);
+  if (pl.venta_desde && hoy < pl.venta_desde) {
+    throw new PaqueteInvalido(`Ese paquete se vende desde el ${pl.venta_desde}.`);
+  }
+  if (pl.venta_hasta && hoy > pl.venta_hasta) {
+    throw new PaqueteInvalido(`La promoción de ese paquete terminó el ${pl.venta_hasta}.`);
+  }
+  if (d.origen === "atencion" && !pl.vender_en_atencion) {
+    throw new PaqueteInvalido("Ese paquete no se vende desde la atención.");
+  }
+  if (pl.cupo_maximo !== null) {
+    const v = await db.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM fid_paquetes
+        WHERE plantilla_id = $1 AND estado <> 'cancelado'`,
+      [d.plantillaId]
+    );
+    if (Number(v.rows[0].n) >= pl.cupo_maximo) {
+      throw new PaqueteInvalido(
+        `Ese paquete tiene un cupo de ${pl.cupo_maximo} ventas y ya se vendieron todas.`
+      );
+    }
+  }
+
+  const incumplidas = await restriccionesIncumplidas(
+    db,
+    tenantId,
+    d.plantillaId,
+    d.pacienteId ?? null
+  );
+  if (incumplidas.length > 0) {
+    throw new PaqueteInvalido(`No se le puede vender a esa mascota: ${incumplidas.join("; ")}.`);
+  }
+
+  // EL CARGO, por la puerta única de la caja.
+  const cargo = await agregarCargo(db, tenantId, {
+    cuentaId: d.cuentaId,
+    origen: d.origen === "atencion" ? "atencion" : "mostrador",
+    origenId: d.atencionId ?? undefined,
+    descripcion: `Paquete: ${pl.nombre}`,
+    pacienteId: d.pacienteId ?? undefined,
+    cantidad: 1,
+    precioUnitario: Number(pl.precio),
+    personaId,
+    atencionId: d.atencionId ?? undefined,
+    // Un paquete no mueve inventario al venderse: lo mueve al
+    // consumirse, cada sesión con su lote.
+    sinDescargo: true,
+    codigoCabys: pl.codigo_cabys ?? undefined,
+    codigoTarifaIva: pl.codigo_tarifa_iva ?? undefined,
+    lineaNegocio: pl.linea_negocio ?? undefined,
+  });
+
+  const vence =
+    pl.vigencia_desde === "compra"
+      ? sumarDias(hoy, pl.vigencia_dias)
+      : // CON «desde el primer uso», la fecha se guarda igual para no
+        // dejar la columna nula —el paquete sin usar también vence—, y se
+        // recalcula en el primer consumo. Sin esto, un paquete que nunca
+        // se usa no vencería nunca y el pasivo quedaría abierto para
+        // siempre.
+        sumarDias(hoy, pl.vigencia_dias);
+
+  const paquete = await db.query<{ id: string }>(
+    `INSERT INTO fid_paquetes
+       (tenant_id, plantilla_id, propietario_id, paciente_id, precio_cobrado, cargo_id,
+        comprado_en, vence_en, vendido_por)
+     VALUES ($1,$2,$3,$4,$5,$6,$7::date,$8::date,$9)
+     RETURNING id`,
+    [
+      tenantId,
+      d.plantillaId,
+      d.propietarioId,
+      pl.alcance === "una_mascota" ? (d.pacienteId ?? null) : (d.pacienteId ?? null),
+      Number(pl.precio),
+      cargo.id,
+      hoy,
+      vence,
+      personaId,
+    ]
+  );
+  const paqueteId = paquete.rows[0].id;
+
+  const comps = await db.query<{ id: string; etiqueta: string; cantidad: string; valor_referencia: string }>(
+    `SELECT id, etiqueta, cantidad::text, valor_referencia::text
+       FROM fid_paquete_componentes WHERE plantilla_id = $1 ORDER BY orden`,
+    [d.plantillaId]
+  );
+  for (const c of comps.rows) {
+    await db.query(
+      `INSERT INTO fid_paquete_saldos
+         (tenant_id, paquete_id, componente_id, total, usado, valor_referencia)
+       VALUES ($1,$2,$3,$4,0,$5)`,
+      [tenantId, paqueteId, c.id, Number(c.cantidad), Number(c.valor_referencia)]
+    );
+  }
+
+  await registrarInteraccion(db, {
+    tenantId,
+    propietarioId: d.propietarioId,
+    pacienteId: d.pacienteId ?? null,
+    tipo: "paquete_vendido",
+    nota: `${pl.nombre} por ₡${Math.round(Number(pl.precio)).toLocaleString("es-CR")}, vence el ${vence}`,
+    origenTabla: "fid_paquetes",
+    origenId: paqueteId,
+    personaId,
+  }).catch(() => {
+    // La línea de tiempo no puede tumbar una venta: si el tipo de
+    // interacción no existe todavía, la venta se hizo igual y queda el
+    // paquete, que es el registro que importa.
+  });
+
+  return {
+    id: paqueteId,
+    nombre: pl.nombre,
+    vence,
+    saldos: comps.rows.map((c) => ({
+      componenteId: c.id,
+      etiqueta: c.etiqueta,
+      total: Number(c.cantidad),
+      usado: 0,
+    })),
+  };
+}
+
+export function sumarDias(iso: string, dias: number): string {
+  const d = new Date(iso + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+}

@@ -77,6 +77,14 @@ export const TIPOS_MARCA_COMERCIO: ReadonlySet<TipoCorreo> = new Set<TipoCorreo>
   "recompra_sugerida",
   "preventivo_por_vencer",
   "control_no_agendado",
+  // LOS CINCO DEL 15b (paquetes y referidos). Van al CLIENTE de la
+  // clinica: quien recibe «le quedan 2 banos de Luna» o «gracias por
+  // recomendarnos» no sabe que es Vetline.
+  "paquete_saldo_bajo",
+  "paquete_por_vencer",
+  "paquete_sesion_programada",
+  "paquete_agotado",
+  "referido_premiado",
   // LOS SEIS DE FIDELIZACION (prompt 15a). Van al CLIENTE de la
   // clinica. La condolencia es la que lo hace mas evidente: un mensaje
   // de condolencia con la marca de Vetline en el encabezado seria

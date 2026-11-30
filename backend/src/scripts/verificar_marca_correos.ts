@@ -148,6 +148,38 @@ const MUESTRAS: { [K in TipoCorreo]: DatosPlantilla[K] } = {
     cuerpo: "Nos gustaria saber como le fue con Toby. Son dos preguntas.",
     enlace: "https://ejemplo.test/r/encuesta/abc",
   },
+  // LOS CINCO DEL 15b. Mismo molde que los seis del 15a: el cuerpo lo
+  // escribe la clinica y la plantilla lo envuelve.
+  paquete_saldo_bajo: {
+    nombreCliente: "Marcela Ureña",
+    nombrePaciente: "Luna",
+    cuerpo: "A Luna le queda 1 bano de su paquete de grooming, y vence el 15 de mayo.",
+    enlace: "https://ejemplo.test/agenda",
+  },
+  paquete_por_vencer: {
+    nombreCliente: "Marcela Ureña",
+    nombrePaciente: "Luna",
+    cuerpo: "Su paquete de grooming vence en 15 dias y le quedan 2 banos sin usar.",
+    enlace: "https://ejemplo.test/agenda",
+  },
+  paquete_sesion_programada: {
+    nombreCliente: "Marcela Ureña",
+    nombrePaciente: "Luna",
+    cuerpo: "Le toca la desparasitacion de este mes a Luna, que esta en su paquete.",
+    enlace: "https://ejemplo.test/agenda",
+  },
+  paquete_agotado: {
+    nombreCliente: "Marcela Ureña",
+    nombrePaciente: "Luna",
+    cuerpo: "Luna uso el ultimo bano de su paquete. Si quiere, le renovamos con el mismo precio.",
+    enlace: "https://ejemplo.test/paquetes",
+  },
+  referido_premiado: {
+    nombreCliente: "Marcela Ureña",
+    nombrePaciente: "Luna",
+    cuerpo: "Laura llego con su codigo y ya tiene su beneficio: ₡10 000 a favor para su proxima visita.",
+    enlace: null,
+  },
   certificado_vacunas: {
     nombrePaciente: "Toby",
     enlace: "http://localhost:5174/certificado/prueba",

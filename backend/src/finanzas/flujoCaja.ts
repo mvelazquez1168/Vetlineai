@@ -100,10 +100,20 @@ export async function posicionDerivada(
   db: PoolClient,
   tenantId: string
 ): Promise<{ total: number; componentes: Array<{ concepto: string; monto: number }> }> {
+  // DEFECTO REAL, encontrado construyendo el 15b: esto filtraba
+  // `co.estado = 'cobrado'` y el CHECK de `vta_cobros` solo admite
+  // «aplicado» y «anulado». No fallaba: devolvía CERO. La posición
+  // derivada daba 0 y la venta proyectada del flujo daba 0, así que la
+  // proyección mostraba solo lo comprometido y nadie lo habría notado
+  // —un cero es un número creíble en una clínica nueva—.
+  //
+  // Lo encontró el verificador del 15b al insertar un cobro de prueba y
+  // chocar contra el CHECK. Es el mejor argumento a favor de que los
+  // fixtures inserten por el camino real.
   const cobros = await db.query<{ total: string }>(
     `SELECT COALESCE(sum(co.total), 0)::numeric(14,2)::text AS total
        FROM vta_cobros co
-      WHERE co.tenant_id = $1 AND co.anulado_en IS NULL AND co.estado = 'cobrado'`,
+      WHERE co.tenant_id = $1 AND co.anulado_en IS NULL AND co.estado = 'aplicado'`,
     [tenantId]
   );
   const pagos = await db.query<{ total: string }>(
@@ -227,7 +237,7 @@ export async function proyeccionDeFlujo(
     `WITH semanas AS (
        SELECT date_trunc('week', co.creado_en)::date AS semana, sum(co.total) AS total
          FROM vta_cobros co
-        WHERE co.tenant_id = $1 AND co.anulado_en IS NULL AND co.estado = 'cobrado'
+        WHERE co.tenant_id = $1 AND co.anulado_en IS NULL AND co.estado = 'aplicado'
           AND co.creado_en >= $2::date - ($3::int * 7)
           AND co.creado_en < $2::date
         GROUP BY 1

@@ -32,6 +32,15 @@ export type TipoInteraccion =
   | "cliente_referido"
   /* Dos fichas duplicadas pasaron a ser una (anexo 07-03, B1). */
   | "cliente_unificado"
+  /* Los seis del 15b. Van juntos en la migración 193: esta unión y
+     `crm_tipos_evento` son el mismo dato en dos lugares, y el 109 ya
+     mostró lo que pasa cuando uno se adelanta al otro. */
+  | "paquete_vendido"
+  | "paquete_consumido"
+  | "paquete_vencido"
+  | "paquete_cancelado"
+  | "beneficio_otorgado"
+  | "beneficio_aplicado"
   /* Presupuestos (prompt 08b, A1). */
   | "presupuesto_emitido"
   | "presupuesto_respondido"

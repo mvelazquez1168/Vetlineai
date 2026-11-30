@@ -117,6 +117,20 @@ const ENDPOINTS: Array<{ ruta: string; permiso: string; que: string }> = [
   { ruta: "/asesor/preguntas", permiso: "asesor.usar", que: "el asesor de gestión" },
   { ruta: "/asesor/resumen", permiso: "asesor.usar", que: "el resumen de la mañana" },
   { ruta: "/asesor/iniciativas", permiso: "iniciativas.ver", que: "las iniciativas" },
+  // EL 15b: los paquetes prepagados. `paquetes.vender` es el QUINTO caso
+  // de «no solo el administrador» —vender un paquete es una venta, así
+  // que caja y recepción lo hacen— y por eso esta fila comprueba las dos
+  // caras: que entren los tres y que los demás no.
+  {
+    ruta: "/fidelizacion/paquetes/plantillas",
+    permiso: "paquetes.vender",
+    que: "el catálogo de paquetes",
+  },
+  {
+    ruta: "/fidelizacion/paquetes/finanzas",
+    permiso: "finanzas.resultados.ver",
+    que: "el pasivo de los paquetes",
+  },
 ];
 
 let ok = true;

@@ -113,12 +113,20 @@ export const COSTO_DIRECTO = `
   )
 `;
 
-/** El `FROM` compartido: el cargo con sus tres fuentes de costo. */
+/**
+ * El `FROM` compartido: el cargo con sus tres fuentes de costo y con el
+ * consumo de paquete que le reconoce ingreso.
+ *
+ * El `LEFT JOIN` del consumo es lo que hace que `INGRESO_CARGO` pueda
+ * sumarlo. Va acá y no en cada consulta por el mismo motivo que el
+ * resto: un `FROM` repetido es un `FROM` que se desincroniza.
+ */
 export const FROM_CARGOS_CON_COSTO = `
   FROM vta_cargos c
   LEFT JOIN inv_movimientos m ON m.id = c.movimiento_id
   LEFT JOIN costo_receta cr ON cr.servicio_id = c.servicio_id
   LEFT JOIN comision_cargo cc ON cc.cargo_id = c.id
+  LEFT JOIN fid_paquete_consumos pc ON pc.cargo_id = c.id
 `;
 
 /**
@@ -137,8 +145,22 @@ export const SIN_COSTO = `
   )
 `;
 
+/**
+ * EL INGRESO DE UN CARGO, Y POR QUÉ SUMA EL PAQUETE.
+ *
+ * Un cargo normal es cantidad × precio menos el descuento. Pero desde el
+ * 15b hay cargos **a ₡0 que sí generaron ingreso**: la sesión que el
+ * cliente consume de un paquete prepagado, que pagó hace tres meses.
+ *
+ * Si el ingreso fuera solo el del cargo, una vacuna consumida del
+ * paquete entraría con su COSTO —la vacuna sale del inventario— y con
+ * ingreso cero, y el margen de vacunación se iría a negativo por una
+ * venta que sí se cobró. El valor reconocido del consumo es exactamente
+ * lo que esa sesión vale, congelado al vender el paquete, y se suma acá:
+ * en el único lugar donde se define qué es el ingreso de un cargo.
+ */
 export const INGRESO_CARGO = `
-  ((c.cantidad * c.precio_unitario) - COALESCE(c.descuento, 0))
+  ((c.cantidad * c.precio_unitario) - COALESCE(c.descuento, 0) + COALESCE(pc.valor_reconocido, 0))
 `;
 
 export const CARGOS_DEL_PERIODO = `

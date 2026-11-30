@@ -71,7 +71,17 @@ export type TipoCorreo =
   | "cambio_etapa_vida"
   | "condolencia"
   | "encuesta_satisfaccion"
-  | "recordatorio_saldo";
+  | "recordatorio_saldo"
+  // LOS CINCO DEL 15b. Comparten la misma forma de datos y la misma
+  // plantilla que los seis del 15a, por el mismo motivo: el cuerpo lo
+  // escribe la clinica y la plantilla solo lo envuelve. Cuatro son del
+  // paquete prepagado y el quinto avisa a quien refirio que su
+  // beneficio ya esta.
+  | "paquete_saldo_bajo"
+  | "paquete_por_vencer"
+  | "paquete_sesion_programada"
+  | "paquete_agotado"
+  | "referido_premiado";
 
 /**
  * Lo que necesitan los seis correos de fidelizacion.
@@ -184,6 +194,11 @@ export interface DatosPlantilla {
   // LOS SEIS DE FIDELIZACION comparten forma: el cuerpo ya viene
   // armado por el programa, con sus variables resueltas, y el enlace
   // —cuando lo hay— es el de la pagina publica por token.
+  paquete_saldo_bajo: DatosFidelizacion;
+  paquete_por_vencer: DatosFidelizacion;
+  paquete_sesion_programada: DatosFidelizacion;
+  paquete_agotado: DatosFidelizacion;
+  referido_premiado: DatosFidelizacion;
   recuperacion_cliente: DatosFidelizacion;
   bienvenida_cliente: DatosFidelizacion;
   aniversario_cliente: DatosFidelizacion;
@@ -717,7 +732,12 @@ Su código de verificación es ${d.codigo}.
     case "aniversario_cliente":
     case "cambio_etapa_vida":
     case "condolencia":
-    case "encuesta_satisfaccion": {
+    case "encuesta_satisfaccion":
+    case "paquete_saldo_bajo":
+    case "paquete_por_vencer":
+    case "paquete_sesion_programada":
+    case "paquete_agotado":
+    case "referido_premiado": {
       const d = datos as DatosFidelizacion;
       const titulos: Record<string, string> = {
         recuperacion_cliente: `Sobre ${d.nombrePaciente}`,
@@ -726,6 +746,11 @@ Su código de verificación es ${d.codigo}.
         cambio_etapa_vida: `${d.nombrePaciente} cambio de etapa`,
         condolencia: `Por ${d.nombrePaciente}`,
         encuesta_satisfaccion: "Como le fue en su visita",
+        paquete_saldo_bajo: `Le queda poco de su paquete de ${d.nombrePaciente}`,
+        paquete_por_vencer: `Su paquete de ${d.nombrePaciente} esta por vencer`,
+        paquete_sesion_programada: `Le toca una sesion de ${d.nombrePaciente}`,
+        paquete_agotado: `Se termino el paquete de ${d.nombrePaciente}`,
+        referido_premiado: "Gracias por recomendarnos",
       };
       const titulo = titulos[tipo] ?? "Un mensaje de su veterinaria";
       const parrafos = d.cuerpo

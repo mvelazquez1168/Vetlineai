@@ -56,6 +56,18 @@ export interface LineaCalculada extends LineaReceta {
   /** «12,5 mg/kg × 18 kg = 225 mg», o null si la dosis no es por kilo. */
   explicacionDosis: string | null;
   atencionItemId: string | null;
+  /**
+   * QUIÉN LA ESCRIBIÓ CUANDO NO FUE EL MÉDICO — prompt 18, §4.
+   *
+   * La recepción puede TRANSCRIBIR lo que el médico le dictó por el
+   * chat, y la línea queda marcada «transcrita por [nombre], pendiente
+   * de confirmación». Mientras siga pendiente, la atención no cierra: una
+   * receta es contenido clínico y la firma un médico.
+   */
+  transcritaPor: string | null;
+  transcritaPorNombre: string | null;
+  confirmadaPor: string | null;
+  confirmadaEn: string | null;
 }
 
 // ---------------------------------------------------------------------
@@ -465,11 +477,13 @@ export async function verReceta(
 async function lineasDeReceta(db: PoolClient, recetaId: string): Promise<LineaCalculada[]> {
   const r = await db.query(
     `SELECT ri.*,
-            ri.nombre_impreso AS nombre
+            ri.nombre_impreso AS nombre,
+            tr.nombre AS transcrita_por_nombre
        FROM receta_items ri
        LEFT JOIN medicamentos m ON m.id = ri.medicamento_id
        LEFT JOIN inv_presentaciones pr ON pr.id = ri.presentacion_id
        LEFT JOIN inv_productos p ON p.id = pr.producto_id
+       LEFT JOIN personas tr ON tr.id = ri.transcrita_por
       WHERE ri.receta_id = $1
       ORDER BY ri.orden, ri.id`,
     [recetaId]
@@ -505,8 +519,92 @@ async function lineasDeReceta(db: PoolClient, recetaId: string): Promise<LineaCa
           ? `${formatearNumero(linea.dosisCantidad ?? 0)} ${linea.dosisUnidad ?? ""}/kg × ${formatearNumero(pesoBase)} kg = ${formatearNumero(total)} ${linea.dosisUnidad ?? ""}`.trim()
           : null,
       atencionItemId: (x.atencion_item_id as string) ?? null,
+      transcritaPor: (x.transcrita_por as string) ?? null,
+      transcritaPorNombre: (x.transcrita_por_nombre as string) ?? null,
+      confirmadaPor: (x.confirmada_por as string) ?? null,
+      confirmadaEn: (x.confirmada_en as string) ?? null,
     };
   });
+}
+
+// ---------------------------------------------------------------------
+// LA RECETA TRANSCRITA POR ALGUIEN QUE NO ES MÉDICO — prompt 18, §4.
+//
+// EL PEDIDO REAL: el médico está en consulta con el animal en la mesa y
+// escribe por el chat «consulta, vacuna y amoxicilina por 7 días». Lo que
+// se cobra lo carga la recepción; la receta NO se puede cargar por otra
+// persona, porque es un acto médico.
+//
+// LA SALIDA NO ES PROHIBIRLO: es dejar transcribir y exigir confirmación.
+// Prohibirlo hace que el médico lo escriba después, de memoria, o que la
+// clínica termine recetando por WhatsApp. Transcribir deja el texto listo
+// y la decisión sigue siendo del médico, con su nombre en la línea.
+//
+// LAS VALIDACIONES SE APLICAN IGUAL —dosis por peso, alergias, grupo
+// farmacológico— porque `agregarLinea` es el único camino: la transcripción
+// no es una puerta de atrás, es la misma puerta con una marca.
+// ---------------------------------------------------------------------
+
+/** Las líneas transcritas que el médico todavía no confirmó. */
+export async function lineasSinConfirmar(
+  db: PoolClient,
+  atencionId: string
+): Promise<Array<{ id: string; nombre: string; transcritaPorNombre: string | null }>> {
+  const r = await db.query<{ id: string; nombre: string; quien: string | null }>(
+    `SELECT ri.id, ri.nombre_impreso AS nombre, pe.nombre AS quien
+       FROM receta_items ri
+       JOIN recetas r ON r.id = ri.receta_id
+       LEFT JOIN personas pe ON pe.id = ri.transcrita_por
+      WHERE r.atencion_id = $1
+        AND ri.transcrita_por IS NOT NULL AND ri.confirmada_en IS NULL
+      ORDER BY ri.orden, ri.id`,
+    [atencionId]
+  );
+  return r.rows.map((f) => ({
+    id: f.id,
+    nombre: f.nombre,
+    transcritaPorNombre: f.quien,
+  }));
+}
+
+/**
+ * El médico confirma una línea transcrita, o todas.
+ *
+ * SOLO EL MÉDICO DE LA ATENCIÓN, y se verifica acá y no solo en la ruta:
+ * el permiso `receta.emitir` dice que la persona puede recetar; esto dice
+ * que la receta es SUYA. Un segundo médico con el permiso no confirma la
+ * receta de un colega sin querer.
+ */
+export async function confirmarLineasTranscritas(
+  db: PoolClient,
+  tenantId: string,
+  atencionId: string,
+  personaId: string,
+  lineaId?: string | null
+): Promise<{ confirmadas: number }> {
+  const a = await db.query<{ medico_id: string }>(
+    `SELECT a.medico_id
+       FROM atenciones a
+       JOIN pacientes p ON p.id = a.paciente_id
+      WHERE a.id = $1 AND p.tenant_id = $2`,
+    [atencionId, tenantId]
+  );
+  if (a.rowCount === 0) throw new Error("No existe esa atención.");
+  if (a.rows[0].medico_id !== personaId) {
+    throw new Error(
+      "La receta la confirma el médico de la atención: es su firma la que va en el documento."
+    );
+  }
+
+  const r = await db.query(
+    `UPDATE receta_items ri
+        SET confirmada_por = $3, confirmada_en = now()
+      WHERE ri.receta_id IN (SELECT id FROM recetas WHERE atencion_id = $1)
+        AND ri.transcrita_por IS NOT NULL AND ri.confirmada_en IS NULL
+        AND ($2::uuid IS NULL OR ri.id = $2)`,
+    [atencionId, lineaId ?? null, personaId]
+  );
+  return { confirmadas: r.rowCount ?? 0 };
 }
 
 // ---------------------------------------------------------------------
@@ -523,7 +621,16 @@ export async function agregarLinea(
   tenantId: string,
   atencionId: string,
   linea: LineaReceta,
-  personaId?: string
+  personaId?: string,
+  /**
+   * QUIEN ESCRIBE NO ES EL MÉDICO — prompt 18, §4. La línea entra
+   * marcada como transcrita y pendiente de confirmación, y mientras lo
+   * esté la atención no cierra. Lo decide la ruta a partir del permiso,
+   * no el cuerpo de la solicitud: si el cliente pudiera elegirlo, un
+   * médico podría marcar su propia receta como transcrita y nadie
+   * tendría que confirmarla.
+   */
+  transcrita = false
 ): Promise<LineaCalculada> {
   await exigirBorrador(db, atencionId);
 
@@ -586,8 +693,10 @@ export async function agregarLinea(
         via_administracion, observaciones, orden,
         dosis_cantidad, dosis_unidad, dosis_por_kg, peso_base_kg, dosis_total,
         via_codigo, frecuencia_codigo, duracion_cantidad, duracion_unidad,
-        cantidad_total, indicaciones, dispensado_aqui)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
+        cantidad_total, indicaciones, dispensado_aqui,
+        transcrita_por, transcrita_en)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,
+             $24, CASE WHEN $24::uuid IS NULL THEN NULL ELSE now() END)
      RETURNING id`,
     [
       receta.id,
@@ -613,6 +722,7 @@ export async function agregarLinea(
       cantidadTotal,
       indicaciones,
       linea.dispensadoAqui ?? false,
+      transcrita ? (personaId ?? null) : null,
     ]
   );
 

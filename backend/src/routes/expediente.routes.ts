@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response, Router } from "express";
 import { authenticate, withTenantClient } from "../middleware/auth";
-import { exigirPermiso, soloPersonalDeLaClinica } from "../permisos";
+import { exigirAlgunPermiso, exigirPermiso, soloPersonalDeLaClinica, tienePermiso } from "../permisos";
 import {
   adendasDeAtencion,
   agregarAdenda,
@@ -116,6 +116,8 @@ import {
   recetasAnteriores,
   repetirReceta,
   verReceta,
+  confirmarLineasTranscritas,
+  lineasSinConfirmar,
 } from "../expediente/receta";
 import {
   buscarEnHistoria,
@@ -166,6 +168,16 @@ expedienteRouter.use(
 // firmar una atención, emitir una receta y registrar grooming. Existían
 // en el catálogo del 04 y no los leía nadie.
 const soloMedico = exigirPermiso("expediente.escribir");
+/**
+ * LO QUE SE COBRA LO PUEDE CARGAR LA RECEPCIÓN — prompt 18, §4.
+ *
+ * `atencion.cargar_items` viene APAGADO por omisión y se enciende por
+ * rol. No es lo mismo que escribir el expediente: son los servicios y
+ * los productos de la cuenta, con su precio, y cada ítem queda con
+ * quién lo cargó. La receta NO entra acá: tiene su propia puerta, con
+ * transcripción y confirmación del médico.
+ */
+const puedeCargarItems = exigirAlgunPermiso(["expediente.escribir", "atencion.cargar_items"]);
 const puedeFirmar = exigirPermiso("expediente.firmar");
 const puedeRecetar = exigirPermiso("receta.emitir");
 const puedeGrooming = exigirPermiso("expediente.grooming");
@@ -1179,7 +1191,7 @@ expedienteRouter.post("/atenciones/:id/diagnosticos", soloMedico, async (req, re
   }
 });
 
-expedienteRouter.post("/atenciones/:id/items", soloMedico, async (req, res) => {
+expedienteRouter.post("/atenciones/:id/items", puedeCargarItems, async (req, res) => {
   try {
     res
       .status(201)
@@ -1197,7 +1209,7 @@ expedienteRouter.post("/atenciones/:id/items", soloMedico, async (req, res) => {
   }
 });
 
-expedienteRouter.delete("/atenciones/:id/items/:itemId", soloMedico, async (req, res) => {
+expedienteRouter.delete("/atenciones/:id/items/:itemId", puedeCargarItems, async (req, res) => {
   try {
     await quitarItem(req.db!, req.auth!.tenantId!, req.params.id, req.params.itemId);
     res.json({ quitado: true });
@@ -1351,15 +1363,71 @@ expedienteRouter.get("/atenciones/:id/receta", async (req, res) => {
   }
 });
 
-expedienteRouter.post("/atenciones/:id/receta/lineas", puedeRecetar, async (req, res) => {
-  try {
-    res
-      .status(201)
-      .json(
-        await agregarLinea(req.db!, req.auth!.tenantId!, req.params.id, req.body, req.auth!.userId)
+// LA RECETA LA ESCRIBE EL MÉDICO, O LA TRANSCRIBE QUIEN ÉL LE PIDIÓ
+// (prompt 18, §4).
+//
+// Entra quien pueda emitir recetas Y TAMBIÉN quien tenga
+// `atencion.cargar_items`. La diferencia no está en la puerta sino en la
+// MARCA: si la persona no puede emitir recetas, la línea queda
+// «transcrita, pendiente de confirmación» y la atención no cierra hasta
+// que el médico la confirme.
+//
+// LA MARCA LA DECIDE EL SERVIDOR a partir del permiso, no el cuerpo de la
+// solicitud. Si viniera del cliente, un médico podría marcar su propia
+// receta como transcrita —y entonces nadie tendría que confirmarla— o
+// una recepción podría mandarla sin marca.
+expedienteRouter.post(
+  "/atenciones/:id/receta/lineas",
+  exigirAlgunPermiso(["receta.emitir", "atencion.cargar_items"]),
+  async (req, res) => {
+    try {
+      const esTranscripcion = !tienePermiso(req, "receta.emitir");
+      res.status(201).json(
+        await agregarLinea(
+          req.db!,
+          req.auth!.tenantId!,
+          req.params.id,
+          req.body,
+          req.auth!.userId,
+          esTranscripcion
+        )
       );
+    } catch (err) {
+      fallo(res, err, "POST /expediente/atenciones/:id/receta/lineas");
+    }
+  }
+);
+
+// EL MÉDICO CONFIRMA lo transcrito: sin cuerpo, confirma todas; con
+// `lineaId`, solo esa. Corregir una línea es quitarla y escribirla de
+// nuevo, que es lo que ya hace la pantalla de receta.
+expedienteRouter.post(
+  "/atenciones/:id/receta/confirmar",
+  puedeRecetar,
+  async (req, res) => {
+    try {
+      res.json(
+        await confirmarLineasTranscritas(
+          req.db!,
+          req.auth!.tenantId!,
+          req.params.id,
+          req.auth!.userId,
+          req.body?.lineaId ?? null
+        )
+      );
+    } catch (err) {
+      fallo(res, err, "POST /expediente/atenciones/:id/receta/confirmar");
+    }
+  }
+);
+
+// Lo que falta confirmar, para que la pantalla lo pueda mostrar antes de
+// intentar cerrar y recibir un error.
+expedienteRouter.get("/atenciones/:id/receta/sin-confirmar", async (req, res) => {
+  try {
+    res.json({ lineas: await lineasSinConfirmar(req.db!, req.params.id) });
   } catch (err) {
-    fallo(res, err, "POST /expediente/atenciones/:id/receta/lineas");
+    fallo(res, err, "GET /expediente/atenciones/:id/receta/sin-confirmar");
   }
 });
 

@@ -33,6 +33,7 @@ import { crmRouter } from "./routes/crm.routes";
 import { crmGestionRouter } from "./routes/crmGestion.routes";
 import { respuestaPublicaRouter } from "./routes/respuestaPublica.routes";
 import { referidoPublicoRouter } from "./routes/referidoPublico.routes";
+import { chatRouter } from "./routes/chat.routes";
 import { fidelizacionRouter } from "./routes/fidelizacion.routes";
 import { clinicaRouter } from "./routes/clinica.routes";
 import { inicioRouter } from "./routes/inicio.routes";
@@ -210,6 +211,9 @@ app.use("/api/respuesta", respuestaPublicaRouter);
 // EL 15b §B2: la pagina publica del enlace de referido. Sin sesion, como
 // las del 15a, y el tenant sale del codigo (ver el router).
 app.use("/api/referido", referidoPublicoRouter);
+// EL CHAT INTERNO del equipo (prompt 18). Sin modulo: es infraestructura
+// de la clinica, como la campana.
+app.use("/api/chat", chatRouter);
 app.use("/api/fidelizacion", fidelizacionRouter);
 app.use("/api/clinica", clinicaRouter);
 // Los indicadores del inicio y del menu (prompt 01c): una sola consulta

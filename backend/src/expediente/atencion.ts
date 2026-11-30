@@ -926,6 +926,34 @@ export async function cerrarAtencion(
   if (a.rows.length === 0) throw new Error(`No existe la atención ${atencionId}.`);
   const atencion = a.rows[0];
 
+  // LA RECETA TRANSCRITA TIENE QUE ESTAR CONFIRMADA — prompt 18, §4.
+  //
+  // Va ANTES de cualquier escritura del cierre, y es a propósito: si
+  // estuviera después, la atención quedaría a medio cerrar —con cargos
+  // ya creados— por una línea de receta sin firma. Acá todavía no se
+  // escribió nada.
+  //
+  // Es la única regla que BLOQUEA el cierre. Lo demás que falta (un
+  // control sin agendar, un cargo sin cobrar) avisa y deja seguir,
+  // porque es trabajo pendiente de otra persona. Esto no: es la firma de
+  // quien receta, y sin ella el documento no se puede emitir.
+  if (atencion.estado !== "cerrada") {
+    // Importado acá adentro y no arriba: `receta.ts` ya importa de este
+    // módulo (`agregarItem`), así que un import estático cerraría el
+    // ciclo. Es el mismo patrón que `firmarRecetaDeAtencion`, más abajo.
+    const { lineasSinConfirmar } = await import("./receta");
+    const sinConfirmar = await lineasSinConfirmar(db, atencionId);
+    if (sinConfirmar.length > 0) {
+      const detalle = sinConfirmar
+        .map((l) => `${l.nombre} (transcrita por ${l.transcritaPorNombre ?? "alguien más"})`)
+        .join("; ");
+      throw new Error(
+        `La receta tiene ${sinConfirmar.length} línea(s) transcrita(s) que usted todavía no ` +
+          `confirmó: ${detalle}. Revíselas y confírmelas antes de cerrar la atención.`
+      );
+    }
+  }
+
   if (atencion.cuenta_id) {
     const yaCuenta = await db.query<{ numero: number }>(
       `SELECT numero FROM vta_cuentas WHERE id = $1`,

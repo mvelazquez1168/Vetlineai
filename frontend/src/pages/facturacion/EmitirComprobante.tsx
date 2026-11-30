@@ -9,6 +9,7 @@ import {
   CardTitle,
   Icono,
   Input,
+  ListaFlotante,
   LoadingState,
   Select,
   useToast,
@@ -26,6 +27,7 @@ import {
   facturacionCrApi,
   formatearMonto,
 } from "../../lib/facturacionCrApi";
+import { ventasApi } from "../../lib/ventasApi";
 
 // ---------------------------------------------------------------------
 // Emisión manual de una factura o un tiquete.
@@ -107,6 +109,29 @@ export function EmitirComprobante() {
 
   const [catalogos, setCatalogos] = useState<Catalogos | null>(null);
   const [cabysVacio, setCabysVacio] = useState<{ vacio: boolean; aviso?: string } | null>(null);
+  /**
+   * LA MONEDA DEL COMPROBANTE Y SU TIPO DE CAMBIO — revisión del
+   * 2026-11-30, §3.
+   *
+   * La API ya los aceptaba (`DocumentoVenta.moneda` y `tipoCambio`) y el
+   * XML ya los escribe en `CodigoTipoMoneda`: lo que faltaba era que
+   * esta pantalla los ofreciera. Hasta hoy toda factura salía en colones
+   * aunque el cliente pidiera dólares.
+   *
+   * EL TIPO DE CAMBIO SE PROPONE Y SE PUEDE EDITAR: el del día es un
+   * dato de la clínica (`vta_tipos_cambio`, el mismo que usa el arqueo),
+   * y el que vale en un comprobante es el que las partes acordaron.
+   */
+  const [moneda, setMoneda] = useState("CRC");
+  const [tipoCambio, setTipoCambio] = useState("");
+  const [tipoCambioDelDia, setTipoCambioDelDia] = useState<{
+    valor: number | null;
+    fecha: string | null;
+    fuente: string | null;
+    aviso?: string;
+  } | null>(null);
+  /** El campo que ancla la lista de CABYS (ver `ListaFlotante`). */
+  const [anclaCabys, setAnclaCabys] = useState<HTMLElement | null>(null);
   const [cargando, setCargando] = useState(!!borradorId);
   const [ocupado, setOcupado] = useState(false);
 
@@ -205,6 +230,24 @@ export function EmitirComprobante() {
   }, [borradorId]);
 
 
+  // EL TIPO DE CAMBIO, cuando la moneda no es colones.
+  useEffect(() => {
+    if (moneda === "CRC") return;
+    ventasApi
+      .tipoCambio(moneda)
+      .then((r: { valor: number | null; fecha?: string | null; fuente?: string | null; aviso?: string }) => {
+        setTipoCambioDelDia({
+          valor: r.valor,
+          fecha: r.fecha ?? null,
+          fuente: r.fuente ?? null,
+          aviso: r.aviso,
+        });
+        // Se propone, no se impone: si ya había algo escrito, se respeta.
+        setTipoCambio((t) => (t.trim() === "" && r.valor ? String(r.valor) : t));
+      })
+      .catch(() => setTipoCambioDelDia(null));
+  }, [moneda]);
+
   // --- Búsqueda CABYS -------------------------------------------------
   useEffect(() => {
     if (!buscaCabys || buscaCabys.texto.trim().length < 3) {
@@ -230,6 +273,10 @@ export function EmitirComprobante() {
     return {
       tipoComprobante: tipo,
       condicionVenta,
+      moneda,
+      // En colones NO se manda tipo de cambio: es 1 y escribirlo sería
+      // declarar una conversión que no existe.
+      tipoCambio: moneda === "CRC" ? undefined : tipoCambio || undefined,
       plazoCreditoDias: esCredito && plazoCredito ? Number(plazoCredito) : undefined,
       observaciones: observaciones.trim() || undefined,
       receptorPropietarioId: receptorId ?? undefined,
@@ -496,7 +543,44 @@ export function EmitirComprobante() {
                 placeholder="30"
               />
             )}
+
+            {/* LA MONEDA DEL COMPROBANTE (revisión del 2026-11-30, §3).
+                Hasta hoy toda factura salía en colones aunque el cliente
+                pidiera dólares: la API y el XML ya lo soportaban y esta
+                pantalla no lo ofrecía. */}
+            <Select
+              label="Moneda del comprobante"
+              value={moneda}
+              onChange={(e) => setMoneda(e.target.value)}
+              options={[
+                { value: "CRC", label: "Colones (CRC)" },
+                { value: "USD", label: "Dólares (USD)" },
+              ]}
+            />
+            {moneda !== "CRC" && (
+              <Input
+                label={`Tipo de cambio (₡ por 1 ${moneda})`}
+                value={tipoCambio}
+                onChange={(e) => setTipoCambio(e.target.value)}
+                placeholder="520.00"
+              />
+            )}
           </div>
+
+          {moneda !== "CRC" && (
+            <p className="mt-2 rounded-lg bg-background px-4 py-3 text-xs text-text-muted">
+              {tipoCambioDelDia?.valor
+                ? `Se propuso ₡${tipoCambioDelDia.valor} por ${moneda}, el tipo de cambio ` +
+                  `registrado en la clínica` +
+                  (tipoCambioDelDia.fecha ? ` el ${tipoCambioDelDia.fecha}` : "") +
+                  (tipoCambioDelDia.fuente ? ` (fuente: ${tipoCambioDelDia.fuente})` : "") +
+                  `. Se puede cambiar: el que vale en un comprobante es el que las partes ` +
+                  `acordaron, y queda guardado en el comprobante —Hacienda lo exige y es lo que ` +
+                  `hace la factura reconstruible—.`
+                : `La clínica no tiene un tipo de cambio registrado para ${moneda}. ` +
+                  `Escríbalo acá, o cárguelo en Caja › Configuración para que se proponga solo.`}
+            </p>
+          )}
 
           {/* ------------------------------------------------ Receptor */}
           <CardTitle className="mt-6">Receptor</CardTitle>
@@ -695,7 +779,12 @@ export function EmitirComprobante() {
             <thead>
               <tr className="border-b border-black/5 text-left text-xs uppercase text-text-muted">
                 <th className="w-[190px] py-2 pr-2">CABYS</th>
-                <th className="py-2 pr-2">Detalle</th>
+                {/* EL DETALLE, ANCHO (revisión del 2026-11-30, §3): con
+                    las otras siete columnas en ancho fijo, a esta le
+                    quedaban ~130 px y el nombre de un servicio no se
+                    leía. Ahora tiene un mínimo propio y la tabla se
+                    desplaza si hace falta. */}
+                <th className="min-w-[280px] py-2 pr-2">Detalle</th>
                 <th className="w-[90px] py-2 pr-2">Cantidad</th>
                 <th className="w-[130px] py-2 pr-2">Unidad</th>
                 <th className="w-[120px] py-2 pr-2 text-right">Precio</th>
@@ -725,42 +814,69 @@ export function EmitirComprobante() {
                           className="mt-1 w-full rounded-lg border border-dashed border-black/10 bg-transparent px-2 py-1 text-xs"
                           placeholder="buscar en CABYS…"
                           value={buscaCabys?.indice === i ? buscaCabys.texto : ""}
-                          onChange={(e) => setBuscaCabys({ indice: i, texto: e.target.value })}
+                          onFocus={(e) => setAnclaCabys(e.currentTarget)}
+                          onChange={(e) => {
+                            setAnclaCabys(e.currentTarget);
+                            setBuscaCabys({ indice: i, texto: e.target.value });
+                          }}
                         />
-                        {buscaCabys?.indice === i && resultadosCabys.length > 0 && (
-                          <ul className="absolute z-10 mt-1 max-h-44 w-[320px] overflow-auto rounded-lg border border-black/10 bg-surface text-xs shadow-lg">
-                            {resultadosCabys.map((r) => (
-                              <li key={r.codigo}>
-                                <button
-                                  type="button"
-                                  className="block w-full px-2 py-1.5 text-left hover:bg-black/5"
-                                  onClick={() => {
-                                    actualizarLinea(i, {
-                                      codigoCabys: r.codigo,
-                                      // La tarifa la sugiere el propio
-                                      // catálogo CABYS; se puede cambiar.
-                                      codigoTarifaIva:
-                                        r.codigoTarifaIvaSugerido ?? l.codigoTarifaIva,
-                                    });
-                                    setBuscaCabys(null);
-                                  }}
-                                >
-                                  <span className="font-mono">{r.codigo}</span> — {r.descripcion}
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
+                        {/* LA LISTA VA EN UN PORTAL (revisión del
+                            2026-11-30, §3): la tabla vive dentro de un
+                            `overflow-x-auto`, y una lista `absolute`
+                            dentro de un contenedor con `overflow` SE
+                            RECORTA —el z-index no lo arregla, porque el
+                            recorte no es de apilamiento—. Se veían dos
+                            resultados y medio de diez. */}
+                        {buscaCabys?.indice === i && (
+                          <ListaFlotante
+                            ancla={anclaCabys}
+                            items={resultadosCabys}
+                            claveDe={(r: ResultadoCabys["resultados"][number]) => r.codigo}
+                            vacio={
+                              buscaCabys.texto.trim().length < 3
+                                ? "Escriba al menos tres letras."
+                                : "Ningún código coincide."
+                            }
+                            onCerrar={() => setBuscaCabys(null)}
+                            onElegir={(r: ResultadoCabys["resultados"][number]) => {
+                              actualizarLinea(i, {
+                                codigoCabys: r.codigo,
+                                // La tarifa la sugiere el propio
+                                // catálogo CABYS; se puede cambiar.
+                                codigoTarifaIva: r.codigoTarifaIvaSugerido ?? l.codigoTarifaIva,
+                              });
+                              setBuscaCabys(null);
+                            }}
+                            render={(r: ResultadoCabys["resultados"][number]) => (
+                              <>
+                                <span className="font-mono">{r.codigo}</span> — {r.descripcion}
+                              </>
+                            )}
+                          />
                         )}
                       </div>
                     )}
                   </td>
                   <td className="py-2 pr-2">
-                    <input
-                      className="w-full rounded-lg border border-black/10 bg-surface px-2 py-1.5 text-sm"
+                    {/* UN `textarea` Y NO UN `input`: el detalle de
+                        Hacienda admite 200 caracteres (3 como mínimo,
+                        según el XSD de la 4.4), y en una sola línea de
+                        130 px no se leía ni la mitad. Dos filas y el
+                        contador cuando se acerca al límite: enterarse
+                        del corte al emitir es enterarse tarde. */}
+                    <textarea
+                      rows={2}
+                      maxLength={200}
+                      className="w-full resize-y rounded-lg border border-black/10 bg-surface px-2 py-1.5 text-sm"
                       value={l.detalle}
                       placeholder="Consulta veterinaria general"
                       onChange={(e) => actualizarLinea(i, { detalle: e.target.value })}
                     />
+                    {l.detalle.length > 150 && (
+                      <p className="text-right text-[11px] text-text-muted">
+                        {l.detalle.length}/200
+                      </p>
+                    )}
                   </td>
                   <td className="py-2 pr-2">
                     <input

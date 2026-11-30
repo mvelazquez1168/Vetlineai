@@ -49,6 +49,9 @@ export type { InputProps } from "./Input";
 
 export { LimiteDeError } from "./LimiteDeError";
 
+export { ListaFlotante } from "./ListaFlotante";
+export type { ListaFlotanteProps } from "./ListaFlotante";
+
 export { Modal } from "./Modal";
 export type { ModalProps } from "./Modal";
 

@@ -385,7 +385,19 @@ export const ventasApi = {
   movimientoEfectivo: (sesionId: string, d: Record<string, unknown>) =>
     json<{ id: string }>(`/ventas/sesiones/${sesionId}/efectivo`, "POST", d),
 
-  tipoCambio: () => pedir<{ valor: number | null; aviso?: string }>("/ventas/tipo-cambio"),
+  /**
+   * El tipo de cambio del día, CON SU FECHA Y SU FUENTE (revisión del
+   * 2026-11-30, §3): «₡520» puede ser de hoy o de hace tres semanas, y
+   * en un comprobante esa diferencia la paga alguien.
+   */
+  tipoCambio: (moneda = "USD") =>
+    pedir<{
+      valor: number | null;
+      moneda?: string;
+      fecha?: string | null;
+      fuente?: string | null;
+      aviso?: string;
+    }>(`/ventas/tipo-cambio?moneda=${moneda}`),
   guardarTipoCambio: (valor: number) => json<{ ok: true }>("/ventas/tipo-cambio", "PUT", { valor }),
 
   cuentas: (estado = "abierta") =>

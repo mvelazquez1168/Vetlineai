@@ -325,7 +325,25 @@ ventasRouter.post("/sesiones/:id/efectivo", async (req, res) => {
 // =====================================================================
 ventasRouter.get("/tipo-cambio", async (req, res) => {
   try {
-    res.json({ valor: await tipoDeCambioDelDia(req.db!, req.auth!.tenantId!, "USD") });
+    const moneda = String(req.query.moneda ?? "USD");
+    const valor = await tipoDeCambioDelDia(req.db!, req.auth!.tenantId!, moneda);
+    // LA FECHA Y LA FUENTE VIAJAN CON EL NÚMERO (revisión del
+    // 2026-11-30, §3). Un tipo de cambio sin su fecha no se puede
+    // discutir: «₡520» puede ser de hoy o de hace tres semanas, y en un
+    // comprobante esa diferencia la paga alguien. La fuente dice si lo
+    // cargó una persona o un proveedor.
+    const detalle = await req.db!.query<{ fecha: string; fuente: string }>(
+      `SELECT fecha::text, fuente FROM vta_tipos_cambio
+        WHERE tenant_id = $1 AND moneda = $2 AND fecha <= CURRENT_DATE
+        ORDER BY fecha DESC LIMIT 1`,
+      [req.auth!.tenantId, moneda]
+    );
+    res.json({
+      valor,
+      moneda,
+      fecha: detalle.rows[0]?.fecha ?? null,
+      fuente: detalle.rows[0]?.fuente ?? null,
+    });
   } catch (err) {
     // Que no haya tipo de cambio NO es un error del servidor: es un
     // dato que falta, y la pantalla tiene que poder decirlo.

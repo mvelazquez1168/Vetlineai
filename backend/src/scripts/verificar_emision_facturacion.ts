@@ -411,6 +411,46 @@ async function main() {
   );
 
   // -------------------------------------------------------------------
+  // -------------------------------------------------------------------
+  console.log("\n=== 8b. La moneda y el tipo de cambio llegan al XML ===");
+
+  // LO QUE ESTO CIERRA (revisión del 2026-11-30, §3): la pantalla de
+  // emitir no ofrecía elegir la moneda, así que TODA factura salía en
+  // colones aunque el cliente pidiera dólares. El XML y la API ya lo
+  // soportaban; esta aserción es la que impide que vuelva a quedar sin
+  // usar, porque falla si el documento deja de llevarlo al XML.
+  const enDolares = await emitir(
+    tenantId,
+    documento({ moneda: "USD", tipoCambio: "515.75" })
+  );
+  igual(enDolares.estado, "aceptado", "una factura en dólares se emite igual");
+
+  const xmlDolares = inspeccionar(enDolares.clave)?.xmlRecibido ?? "";
+  assert(
+    xmlDolares.includes("<CodigoMoneda>USD</CodigoMoneda>"),
+    "el XML declara la moneda del comprobante",
+    xmlDolares.match(/<CodigoMoneda>[^<]*<\/CodigoMoneda>/)?.[0]
+  );
+  assert(
+    xmlDolares.includes("<TipoCambio>515.75000</TipoCambio>") ||
+      /<TipoCambio>515\.75/.test(xmlDolares),
+    "y el tipo de cambio con el que se convirtió",
+    xmlDolares.match(/<TipoCambio>[^<]*<\/TipoCambio>/)?.[0]
+  );
+
+  const guardado = await conAlcanceTenant(tenantId, (db) =>
+    db.query<{ moneda: string; tipo_cambio: string }>(
+      `SELECT moneda, tipo_cambio::text FROM fact_comprobantes WHERE id = $1`,
+      [enDolares.comprobanteId]
+    )
+  );
+  igual(guardado.rows[0].moneda, "USD", "el comprobante guarda su moneda");
+  assert(
+    Number(guardado.rows[0].tipo_cambio) === 515.75,
+    "y su tipo de cambio: es lo que hace la factura reconstruible",
+    guardado.rows[0].tipo_cambio
+  );
+
   console.log("\n=== 9. Sin credenciales no se emite ===");
   const t2 = await pool.query<{ id: string }>(
     `INSERT INTO tenants (nombre, estado_suscripcion) VALUES ($1, 'activa') RETURNING id`,

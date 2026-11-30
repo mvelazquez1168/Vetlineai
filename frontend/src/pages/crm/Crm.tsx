@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { CalendarioDePicos } from "../../components/crm/CalendarioDePicos";
 import { Link } from "react-router-dom";
 import {
   Badge,
@@ -740,6 +741,11 @@ function Campanas() {
   return (
     <div className="space-y-4">
       <AvisoSimulado simulado={simulado} />
+
+      {/* EL CALENDARIO DE PICOS Y VALLES (13b §6): «para lanzar
+          campañas un mes antes del pico y llenar los meses flojos». El
+          cálculo existía desde el 13b y el CRM no lo usaba. */}
+      <CalendarioDePicos />
 
       <div className="flex justify-end">
         <Button onClick={() => setNueva(true)}>Nueva campaña</Button>

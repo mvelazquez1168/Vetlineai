@@ -28,14 +28,14 @@ fila dice «completo», dice completo **con esa evidencia**, no con una pasada v
 | Paquete de la noche, puntos 5-7 | 3 | 3 | — | — |
 | 07e · Laboratorio con IA | 2 | 2 | — | — |
 | 13 · Análisis y correlaciones | 7 | 7 | — | — |
-| 13b · Ventas y estacionalidad | 14 | 12 | **2** | — |
+| 13b · Ventas y estacionalidad | 14 | 13 | **1** | — |
 | 14 · CRM completo | 9 | 8 | **1** | — |
 | 15a · Fidelización | 14 | 12 | **2** | — |
 | 10b · Resultados y simulador | 7 | 7 | — | — |
 | 16b · Asesor de gestión | 7 | 6 | **1** | — |
-| 15b · Paquetes y referidos | 13 | 9 | **4** | — |
+| 15b · Paquetes y referidos | 13 | 10 | **3** | — |
 | 18 · Chat interno del equipo | 5 | 4 | **1** | — |
-| **Total** | **81** | **70** | **11** | **—** |
+| **Total** | **81** | **72** | **9** | **—** |
 
 **Un cuarto hallazgo, de Miguel sobre esta misma matriz (2026-11-30, corregido el mismo día):**
 **el asesor de gestión no tenía ningún acceso visible.** Se abría con la tecla `d` o escribiéndolo
@@ -55,7 +55,7 @@ la pregunta hecha—.
 2. ~~**El 13b §3.1 —el calendario de eventos— no se puede editar desde ninguna pantalla.**~~ **CERRADO el 2026-11-30.** La tabla,
    la semilla de Costa Rica y los endpoints están; `guardarEvento` y `borrarEvento` existen en el
    cliente del frontend y **nadie los invoca**. El prompt pide «editable en Administración».
-3. **El 13b §6 —los usos en el resto del sistema— está hecho a medias**, y el detalle está abajo.
+3. ~~**El 13b §6 —los usos en el resto del sistema— está hecho a medias**.~~ **CERRADO el 2026-11-30**: el inventario ajusta la compra sugerida por el mes que el pedido cubre, la agenda avisa de las semanas que se van a saturar, el CRM ve el calendario de picos y el presupuesto se puede repartir por estación.
 
 ---
 
@@ -113,7 +113,7 @@ al modelo a propósito—.
 | 3.3 | Tendencia separada de la estacionalidad | **completo** | Serie desestacionalizada y pendiente por línea. |
 | 4 | Proyección con rango | **completo** | Cobertura del rango del 80 % medida en **0,7998** sobre 93 orígenes. |
 | 5 | Reglas estadísticas | **completo** | Confianza baja no entra al calendario de compras. |
-| **6** | Usos en el resto del sistema | **parcial** | **10b sí** (flujo de caja y simulador usan `indiceDelMes`), **13 sí** (segundo control). **Inventario (06): no** — `backend/src/inventario/` no consulta estacionalidad; el punto de reorden y la cantidad sugerida siguen con el promedio, y lo estacional vive solo en el diagnóstico `compraEstacional`. **Agenda (05): no** — hay `capacidadPorFranja`, pero la agenda no avisa de semanas que se van a saturar. **CRM (14): no** — el calendario de picos existe y el CRM no lo usa; llega por el asesor. **Presupuesto estacionalizado: sin pantalla** — la función y el endpoint están, `estacionalidadApi.presupuesto()` no tiene consumidores. |
+| **6** | Usos en el resto del sistema | **completo** *(2026-11-30)* | **10b** (flujo y simulador) y **13** (segundo control) ya lo usaban. Lo que se cerró hoy: **inventario** — `sugerenciasDeCompra` multiplica el consumo por el índice del **mes que el pedido va a cubrir** (hoy + plazo de entrega), no el de hoy, y la confianza baja no ajusta nada; **agenda** — `semanasQueSeSaturan` y su aviso arriba del calendario, con la capacidad declarada como teórica; **CRM** — el calendario de picos y valles en la pestaña de campañas, con «la campaña que sirve sale un mes antes»; **presupuesto estacionalizado** — «repartir una meta anual por la estación» en el modal de carga del presupuesto del 10b. |
 | 7 | Diagnósticos para el asesor | **completo** | Los siete, consumidos por el 16b (`herramientas.ts`). |
 | 8 | Pantallas | **completo** | Reportes › Ventas y estacionalidad, con sus pestañas; supuestos editables con el hook de cambios sin guardar. |
 | 9 | Rendimiento | **completo** | Job de recálculo; 48 meses × 11 series en una pasada. |
@@ -199,8 +199,8 @@ arranca de un saldo escrito a mano. Decidir si entra un libro de tesorería es d
 | § | Qué pedía | Estado | Qué falta / con qué se prueba |
 |---|---|---|---|
 | A1 | Plantillas con su economía y versionado | **completo** | Constructor con lista/ahorro/costo/margen, autorización bajo el mínimo, versión nueva al editar. `verificar_paquetes_y_referidos_15b.ts` (76). |
-| A2 | Venta en caja y **desde la atención** | **parcial** | En caja, completo. **Desde la atención falta la UI**: el backend acepta `origen: "atencion"` y la plantilla tiene `venderEnAtencion`. |
-| A3 | Consumo automático | **parcial** | En caja, completo —incluido el cargo que baja a ₡0, que cerró un **doble cómputo del ingreso**—. **En la atención falta el botón.** |
+| A2 | Venta en caja y **desde la atención** | **parcial** | En caja, completo. **Vender un paquete desde la atención sigue sin UI** (el backend lo acepta con `origen: "atencion"`); lo que sí quedó es USAR el paquete desde la atención. |
+| A3 | Consumo automático | **completo** *(2026-11-30)* | En caja y **en la atención**: migración 197, el médico marca el ítem y el consumo pasa **en el cierre**, cuando el cargo existe —marcarlo no descuenta nada, porque una atención que se descarta no puede quitarle una sesión al cliente—. Verificado: §22 del verificador, y la sesión sale del paquete que vence antes. |
 | A4 | Visibilidad (ficha, cabecera, agenda, caja, vendidos) | **parcial** | Ficha del cliente, cabecera del paciente, caja y pantalla de vendidos: sí. **La agenda no muestra que el servicio de la cita tiene paquete.** |
 | A5 | Operaciones con motivo | **parcial** | Congelar, reactivar, extender y cancelar desde la pantalla. **Transferir y ajustar solo por API**, aunque el verificador los prueba. |
 | A6 | Avisos | **completo** | Los cuatro, uno por paquete, respetando duelo y fallecimiento. |

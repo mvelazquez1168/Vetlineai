@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { estacionalidadApi } from "../../lib/estacionalidadApi";
 import {
   Badge,
   Button,
@@ -1434,6 +1435,7 @@ function ModalPresupuesto({
   const [nombre, setNombre] = useState("Original");
   const [ajuste, setAjuste] = useState("10");
   const [csv, setCsv] = useState("");
+  const [metaAnual, setMetaAnual] = useState("");
   const [lineas, setLineas] = useState<LineaPresupuesto[]>([]);
   const [errores, setErrores] = useState<Array<{ fila: number; texto: string; motivo: string }>>([]);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -1460,6 +1462,48 @@ function ModalPresupuesto({
       setLineas(r.lineas);
       setErrores([]);
       setAviso(r.aviso);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
+  /**
+   * REPARTIR UNA META ANUAL POR ESTACIÓN — prompt 13b, §6:
+   * «una meta anual se reparte por mes según los índices, en lugar de
+   * dividirla entre 12».
+   *
+   * EL DEFECTO QUE ESTO CIERRA, de la matriz del 2026-11-30: la función
+   * y el endpoint existían desde el 13b
+   * (`estacionalidadApi.presupuesto`) y NINGUNA pantalla los llamaba.
+   * Quien tenía una meta anual solo podía dividirla entre doce a mano, y
+   * un presupuesto así da doce meses en rojo o en verde por la estación
+   * y no por la gestión: enero siempre incumple, diciembre siempre
+   * sobra, y el seguimiento no sirve para decidir nada.
+   */
+  const repartirMeta = async () => {
+    const meta = Number(metaAnual);
+    if (!Number.isFinite(meta) || meta <= 0) {
+      toast.error("Escriba la meta anual de ingresos.");
+      return;
+    }
+    try {
+      const r = await estacionalidadApi.presupuesto(meta, anio);
+      // El reparto viene por mes; el presupuesto del 10b lleva línea y
+      // tipo. Entra como INGRESO de «general»: una meta anual es de toda
+      // la clínica, y repartirla por línea sería inventar una meta por
+      // línea que nadie fijó.
+      setLineas(
+        r.meses.map((m) => ({
+          // `mes` viene como «2027-03»: el presupuesto del 10b quiere el
+          // número del mes.
+          mes: Number(m.mes.slice(5, 7)),
+          linea: "general",
+          tipo: "ingreso" as const,
+          monto: m.meta,
+        }))
+      );
+      setErrores([]);
+      setAviso(r.lectura);
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -1502,6 +1546,27 @@ function ModalPresupuesto({
             />
             <Button variant="secondary" onClick={generar}>
               Generar
+            </Button>
+          </div>
+        </Card>
+
+        <Card>
+          <CardTitle>O repartir una meta anual por la estación</CardTitle>
+          <CardDescription>
+            Si la dirección ya fijó cuánto quiere facturar en el año, acá se reparte mes por mes con
+            los índices estacionales de la clínica —no dividido entre doce—. Dividir entre doce hace
+            que enero siempre incumpla y diciembre siempre sobre: el seguimiento mediría la estación
+            y no la gestión.
+          </CardDescription>
+          <div className="flex items-end gap-3">
+            <Input
+              label="Meta anual de ingresos (₡)"
+              type="number"
+              value={metaAnual}
+              onChange={(e) => setMetaAnual(e.target.value)}
+            />
+            <Button variant="secondary" onClick={repartirMeta}>
+              Repartir
             </Button>
           </div>
         </Card>

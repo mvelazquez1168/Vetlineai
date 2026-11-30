@@ -40,6 +40,7 @@ import {
   ventasContraEstacionalidad,
 } from "../estacionalidad/diagnosticos";
 import { borrarEvento, eventosDe, guardarEvento } from "../estacionalidad/eventos";
+import { semanasQueSeSaturan } from "../estacionalidad/saturacion";
 import { recalcularTodoDe } from "../jobs/estacionalidad.job";
 
 // ---------------------------------------------------------------------
@@ -676,3 +677,19 @@ estacionalidadRouter.get(
     }
   }
 );
+
+// ---------------------------------------------------------------------
+// §6 — LAS SEMANAS QUE SE VAN A SATURAR (para la agenda)
+//
+// `agenda.ver` y NO `ventas.analisis_ver`: esto lo mira la recepción
+// cuando agenda, y la recepción no tiene el permiso de análisis. Lo que
+// devuelve son citas y horas de la clínica, no plata.
+// ---------------------------------------------------------------------
+estacionalidadRouter.get("/saturacion", exigirPermiso("agenda.ver"), async (req, res) => {
+  try {
+    const semanas = Math.min(12, Math.max(1, Number(req.query.semanas ?? 4)));
+    res.json(await semanasQueSeSaturan(req.db!, req.auth!.tenantId!, semanas));
+  } catch (err) {
+    fallo(res, err, "saturacion");
+  }
+});

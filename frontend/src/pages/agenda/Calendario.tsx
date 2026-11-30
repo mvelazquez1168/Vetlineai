@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { KpiCard, PageHeader, TiraIndicadores } from "../../components/ui";
+import { AvisoDeSaturacion } from "../../components/agenda/AvisoDeSaturacion";
 import { apiFetch } from "../../lib/api";
 import { getStoredToken } from "../../hooks/useAuth";
 import { useAuth } from "../../hooks/useAuth";
@@ -348,6 +349,11 @@ export function Calendario() {
           </div>
         </div>
       </div>
+
+      {/* EL AVISO DE SATURACIÓN (13b §6). Arriba del calendario y no
+          en un reporte: acá es donde alguien puede abrir horas, mover
+          una cita o llamar a un médico. */}
+      <AvisoDeSaturacion />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[240px_1fr]">
         {/* Panel lateral: filtros de médicos/salas */}

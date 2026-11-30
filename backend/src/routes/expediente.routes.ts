@@ -1,5 +1,9 @@
 import { NextFunction, Request, Response, Router } from "express";
 import { authenticate, withTenantClient } from "../middleware/auth";
+import {
+  itemsConCobertura,
+  marcarItemConPaquete,
+} from "../fidelizacion/paquetesEnAtencion";
 import { exigirAlgunPermiso, exigirPermiso, soloPersonalDeLaClinica, tienePermiso } from "../permisos";
 import {
   adendasDeAtencion,
@@ -1657,3 +1661,40 @@ expedienteRouter.post("/atenciones/:id/cerrar", puedeFirmar, async (req, res) =>
     fallo(res, err, "POST /expediente/atenciones/:id/cerrar");
   }
 });
+
+// ---------------------------------------------------------------------
+// LOS PAQUETES DENTRO DE LA ATENCIÓN — prompt 15b, §A3.
+//
+// Sin permiso propio: lo usa quien está atendiendo, y ya entró con
+// `expediente.escribir` o con `atencion.cargar_items` para poder tener
+// ítems en la atención. Lo que SÍ se verifica adentro es que el paquete
+// cubra eso y esté vigente.
+// ---------------------------------------------------------------------
+expedienteRouter.get("/atenciones/:id/paquetes", async (req, res) => {
+  try {
+    res.json(await itemsConCobertura(req.db!, req.auth!.tenantId!, req.params.id));
+  } catch (err) {
+    fallo(res, err, "GET /expediente/atenciones/:id/paquetes");
+  }
+});
+
+expedienteRouter.patch(
+  "/atenciones/:id/items/:itemId/paquete",
+  puedeCargarItems,
+  async (req, res) => {
+    try {
+      await marcarItemConPaquete(
+        req.db!,
+        req.auth!.tenantId!,
+        req.params.id,
+        req.params.itemId,
+        req.body?.paqueteId && req.body?.componenteId
+          ? { paqueteId: String(req.body.paqueteId), componenteId: String(req.body.componenteId) }
+          : null
+      );
+      res.json({ ok: true });
+    } catch (err) {
+      fallo(res, err, "PATCH /expediente/atenciones/:id/items/:itemId/paquete");
+    }
+  }
+);

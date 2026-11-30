@@ -389,6 +389,49 @@ export const expedienteApi = {
 
   /** Quién está en la clínica ahora (A2). No es del paciente: es de la clínica. */
   enLaClinica: () => pedir<{ pacientes: PacienteEnLaClinica[] }>("/expediente/en-la-clinica"),
+
+  /**
+   * LOS PAQUETES QUE CUBREN LO DE ESTA ATENCIÓN (15b §A3).
+   *
+   * Devuelve un ítem por cada cosa que un paquete del cliente podría
+   * cubrir, con sus coberturas ordenadas por vencimiento —la primera es
+   * la que vence antes— y con lo que el médico ya eligió.
+   */
+  paquetesDeLaAtencion: (atencionId: string) =>
+    pedir<{
+      items: Array<{
+        itemId: string;
+        descripcion: string;
+        cantidad: number;
+        total: number;
+        paqueteId: string | null;
+        componenteId: string | null;
+        coberturas: Array<{
+          paqueteId: string;
+          paqueteNombre: string;
+          componenteId: string;
+          componenteEtiqueta: string;
+          disponible: number;
+          valorReferencia: number;
+          venceEn: string;
+          bloqueo: string | null;
+          autorizable: boolean;
+        }>;
+      }>;
+      propietarioId: string | null;
+    }>(`/expediente/atenciones/${atencionId}/paquetes`),
+
+  /** Marcar —o desmarcar— que un ítem sale de un paquete. */
+  marcarItemConPaquete: (
+    atencionId: string,
+    itemId: string,
+    eleccion: { paqueteId: string; componenteId: string } | null
+  ) =>
+    json<{ ok: true }>(
+      `/expediente/atenciones/${atencionId}/items/${itemId}/paquete`,
+      "PATCH",
+      eleccion ?? {}
+    ),
 };
 
 // ---------------------------------------------------------------------

@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { indiceDelMes } from "../estacionalidad/indices";
 import { Periodo } from "../metricas/diccionario";
 
 // ---------------------------------------------------------------------
@@ -518,6 +519,21 @@ export interface FilaSugerencia {
   /** Cuánto pedir hoy para llegar al máximo. */
   pedirAhora: number;
   proveedor: string | null;
+  /**
+   * EL AJUSTE ESTACIONAL — prompt 13b, §6: «los puntos de reorden y las
+   * cantidades sugeridas ajustados a la estación: la orden sugerida
+   * antes del pico usa la demanda proyectada, no el promedio».
+   *
+   * Es el índice del mes que el pedido va a cubrir (hoy más el plazo de
+   * entrega), de la línea de negocio del producto. `1` significa «este
+   * mes es un mes normal»; `null`, que no hay índice con confianza
+   * suficiente y la sugerencia quedó con el promedio.
+   */
+  indiceEstacional: number | null;
+  /** El mes que el pedido cubre, para poder decirlo en la pantalla. */
+  mesQueCubre: number;
+  /** `true` cuando el índice movió la cantidad sugerida. */
+  ajustadoPorEstacion: boolean;
 }
 
 /**
@@ -585,6 +601,7 @@ export async function sugerenciasDeCompra(
     minimo: string;
     proveedor_id: string | null;
     proveedor: string | null;
+    linea_negocio: string | null;
   }>(
     `WITH salidas AS (
        SELECT m.producto_id, sum(m.cantidad_base) AS unidades
@@ -602,7 +619,8 @@ export async function sugerenciasDeCompra(
             COALESCE(s.unidades, 0)::text AS salidas,
             COALESCE(pr.minimo, 0)::text AS minimo,
             pr.proveedor_preferido_id AS proveedor_id,
-            pv.nombre AS proveedor
+            pv.nombre AS proveedor,
+            pr.linea_negocio
        FROM inv_productos pr
        LEFT JOIN salidas s ON s.producto_id = pr.id
        LEFT JOIN stock st ON st.producto_id = pr.id
@@ -613,14 +631,46 @@ export async function sugerenciasDeCompra(
     [tenantId, p.desde, p.hasta]
   );
 
+  // LA ESTACIONALIDAD DEL 13b, POR LÍNEA DE NEGOCIO.
+  //
+  // Se piden los índices UNA VEZ —no uno por producto—: son a lo sumo
+  // una docena de líneas, y preguntar por producto serían cientos de
+  // consultas para la misma respuesta.
+  //
+  // EL ÍNDICE QUE IMPORTA NO ES EL DE HOY: es el del mes que el pedido
+  // va a cubrir. Un pedido que tarda 20 días en llegar y dura un mes
+  // abastece noviembre y diciembre; pedir con el índice de octubre deja
+  // a la clínica corta en diciembre, que es justo lo que el §6 pide
+  // evitar («la orden sugerida antes del pico usa la demanda proyectada,
+  // no el promedio»).
+  const lineas = Array.from(new Set(r.rows.map((f) => f.linea_negocio ?? "otros")));
+  const hoy = new Date();
+  const indices = new Map<string, { indice: number; confianza: string; mes: number }>();
+  for (const linea of lineas) {
+    // El mes que el pedido cubre: hoy más el plazo típico de la clínica.
+    const cubre = new Date(hoy.getTime());
+    cubre.setUTCDate(cubre.getUTCDate() + (promedioClinica ?? 7) + diasSeguridad);
+    const mes = cubre.getUTCMonth() + 1;
+    const i = await indiceDelMes(db, tenantId, "linea", linea, mes);
+    indices.set(linea, { indice: i.indice, confianza: i.confianza, mes });
+  }
+
   const filas = r.rows.map((f) => {
     const consumoDiario = Number(f.salidas) / dias;
     const medido = f.proveedor_id !== null && porProveedor.has(f.proveedor_id);
     const plazo = medido
       ? (porProveedor.get(f.proveedor_id as string) as number)
       : (promedioClinica ?? 7);
-    const minimo = Math.ceil(consumoDiario * (plazo + diasSeguridad));
-    const maximo = Math.ceil(minimo + consumoDiario * 30);
+
+    // CONFIANZA BAJA NO AJUSTA NADA. Es la misma regla que el calendario
+    // de compras del 13b: un índice de cinco observaciones movería el
+    // pedido por ruido, y pedir de más por ruido cuesta plata parada.
+    const est = indices.get(f.linea_negocio ?? "otros");
+    const usable = est && est.confianza !== "sin_dato" && est.confianza !== "baja";
+    const factor = usable ? est!.indice : 1;
+
+    const minimo = Math.ceil(consumoDiario * factor * (plazo + diasSeguridad));
+    const maximo = Math.ceil(minimo + consumoDiario * factor * 30);
     const existencia = Number(f.existencia);
     return {
       productoId: f.producto_id,
@@ -634,19 +684,29 @@ export async function sugerenciasDeCompra(
       minimoActual: Number(f.minimo),
       pedirAhora: existencia <= minimo ? Math.max(0, maximo - existencia) : 0,
       proveedor: f.proveedor,
+      indiceEstacional: usable ? Math.round(est!.indice * 100) / 100 : null,
+      mesQueCubre: est?.mes ?? hoy.getUTCMonth() + 1,
+      ajustadoPorEstacion: usable ? Math.abs(est!.indice - 1) >= 0.05 : false,
     };
   });
 
   const aPedir = filas.filter((f) => f.pedirAhora > 0);
+  const ajustados = filas.filter((f) => f.ajustadoPorEstacion);
   return {
     filas,
     diasSeguridad,
     plazoPorOmision: promedioClinica ?? 7,
     lectura:
-      aPedir.length === 0
+      (aPedir.length === 0
         ? "Ningún producto con ventas está en o debajo de su mínimo sugerido."
         : `${aPedir.length} producto(s) hay que pedir: están en o debajo del mínimo sugerido ` +
-          `(consumo diario × (plazo de entrega + ${diasSeguridad} días de seguridad)).`,
+          `(consumo diario × índice del mes que cubre × (plazo de entrega + ${diasSeguridad} ` +
+          `días de seguridad)).`) +
+      (ajustados.length > 0
+        ? ` En ${ajustados.length} de ellos la cantidad está ajustada por la estación del mes que ` +
+          `el pedido va a cubrir; donde el índice no tiene confianza suficiente se usa el promedio.`
+        : " Ninguna cantidad está ajustada por estación: la clínica todavía no tiene índices con" +
+          " confianza suficiente, o el mes que el pedido cubre es un mes normal."),
   };
 }
 

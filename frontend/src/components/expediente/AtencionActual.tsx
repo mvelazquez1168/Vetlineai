@@ -31,6 +31,7 @@ import {
   ProductoClinico,
   SistemaExaminado,
   atencionApi,
+  expedienteApi,
 } from "../../lib/expedienteApi";
 import { inventarioApi } from "../../lib/inventarioApi";
 import { formatearMonto } from "../../lib/ventasApi";
@@ -158,6 +159,17 @@ export function AtencionActual({
 
   const [atencionId, setAtencionId] = useState<string | null>(null);
   const [detalle, setDetalle] = useState<AtencionDetalle | null>(null);
+  /**
+   * LOS PAQUETES QUE CUBREN LO CARGADO — prompt 15b, §A3.
+   *
+   * Se piden aparte del detalle de la atención a propósito: si la
+   * fidelización falla, la consulta se sigue pudiendo escribir y cerrar.
+   * Lo que no puede pasar es que un error del módulo de paquetes deje al
+   * médico sin poder trabajar.
+   */
+  const [coberturas, setCoberturas] = useState<
+    Awaited<ReturnType<typeof expedienteApi.paquetesDeLaAtencion>>["items"]
+  >([]);
   const [cargando, setCargando] = useState(true);
   const [ocupado, setOcupado] = useState(false);
   /** El menú de acciones de la barra fija, por debajo de `lg`. */
@@ -213,6 +225,12 @@ export function AtencionActual({
   const cargar = useCallback(async (id: string) => {
     const d = await atencionApi.detalle(id);
     setDetalle(d);
+    // Las coberturas cambian cada vez que se agrega o se quita un ítem,
+    // así que se piden acá y no una sola vez al montar.
+    expedienteApi
+      .paquetesDeLaAtencion(id)
+      .then((r) => setCoberturas(r.items))
+      .catch(() => setCoberturas([]));
   }, []);
 
   useEffect(() => {
@@ -1195,6 +1213,86 @@ export function AtencionActual({
                     )}
                   </div>
                 </div>
+
+                {/* EL PAQUETE QUE CUBRE ESTE ÍTEM — prompt 15b, §A3.
+                    ES UN BOTÓN Y NO UN AUTOMATISMO, igual que en la
+                    caja: el cliente puede preferir pagar esta vez
+                    aparte y guardarse la sesión. Y LO QUE SE DESCUENTA
+                    PASA EN EL CIERRE, no acá: una sesión descontada por
+                    una atención que después se descarta es una sesión
+                    que el cliente perdió sin recibir nada. */}
+                {!i.cobrado &&
+                  (() => {
+                    const c = coberturas.find((x) => x.itemId === i.id);
+                    if (!c) return null;
+                    const elegida = c.coberturas.find(
+                      (x) => x.paqueteId === c.paqueteId && x.componenteId === c.componenteId
+                    );
+                    const primera = c.coberturas.find((x) => !x.bloqueo);
+                    if (c.paqueteId) {
+                      return (
+                        <p className="mt-1 flex items-center justify-between gap-2 rounded bg-success/15 px-2 py-1 text-xs">
+                          <span>
+                            Sale del paquete
+                            {elegida ? ` «${elegida.paqueteNombre}»` : ""}: al cerrar, esta línea
+                            queda en ₡0.
+                          </span>
+                          <button
+                            type="button"
+                            className="hover:underline"
+                            onClick={() =>
+                              expedienteApi
+                                .marcarItemConPaquete(atencionId as string, i.id, null)
+                                .then(() => cargar(atencionId as string))
+                                .catch((e) =>
+                                  toast.error(
+                                    e instanceof Error ? e.message : "No se pudo quitar."
+                                  )
+                                )
+                            }
+                          >
+                            Cobrarlo aparte
+                          </button>
+                        </p>
+                      );
+                    }
+                    if (!primera) {
+                      // Hay paquete pero no se puede usar: el motivo se
+                      // dice, no se esconde.
+                      const b = c.coberturas[0];
+                      return (
+                        <p className="mt-1 rounded bg-warning/20 px-2 py-1 text-xs">
+                          El paquete «{b.paqueteNombre}» cubre esto y no se puede usar ahora:{" "}
+                          {b.bloqueo}
+                        </p>
+                      );
+                    }
+                    return (
+                      <p className="mt-1 flex items-center justify-between gap-2 rounded bg-background px-2 py-1 text-xs">
+                        <span>
+                          El paquete «{primera.paqueteNombre}» lo cubre: quedan{" "}
+                          {primera.disponible} y vence el {primera.venceEn}.
+                        </span>
+                        <button
+                          type="button"
+                          className="font-semibold text-primary hover:underline"
+                          onClick={() =>
+                            expedienteApi
+                              .marcarItemConPaquete(atencionId as string, i.id, {
+                                paqueteId: primera.paqueteId,
+                                componenteId: primera.componenteId,
+                              })
+                              .then(() => cargar(atencionId as string))
+                              .catch((e) =>
+                                toast.error(e instanceof Error ? e.message : "No se pudo usar.")
+                              )
+                          }
+                        >
+                          Usar del paquete
+                        </button>
+                      </p>
+                    );
+                  })()}
               </div>
             ))}
           </div>

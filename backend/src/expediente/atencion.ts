@@ -1018,10 +1018,16 @@ export async function cerrarAtencion(
     preventivo_subtipo: string | null;
     preventivo_proxima: string | null;
     realizado_por: string | null;
+    paquete_id: string | null;
+    paquete_componente_id: string | null;
   }>(
     `SELECT id, tipo, servicio_id, presentacion_id, lote_id, descripcion, cantidad,
             precio_unitario, descuento, lista_precio_id, dispensado_aqui, preventivo_tipo,
             preventivo_nombre, preventivo_subtipo, preventivo_proxima,
+            -- LO QUE EL MÉDICO DECIDIÓ SOBRE EL PAQUETE (15b §A3). La
+            -- decisión se toma en la atención y el consumo pasa acá,
+            -- cuando el cargo ya existe. Ver «paquetesEnAtencion.ts».
+            paquete_id, paquete_componente_id,
             -- QUIÉN LO HIZO (prompt 08b, A5). El ítem ya lo tenía desde
             -- la migración 105 y el cargo no: el honorario del prompt 11
             -- se liquida sobre el cargo, así que el dato tiene que
@@ -1092,6 +1098,31 @@ export async function cerrarAtencion(
     cargos += 1;
     total += cargo.total;
     if (cargo.movimientoId) movimientos += 1;
+
+    // EL CONSUMO DEL PAQUETE (15b §A3), si el médico lo marcó.
+    //
+    // VA DESPUÉS DEL CARGO Y EN LA MISMA TRANSACCIÓN: `consumir` baja el
+    // cargo a ₡0 y descuenta la sesión, y las dos cosas pasan juntas o
+    // no pasan. Si el paquete venció entre que el médico lo marcó y el
+    // cierre, `consumir` lo rechaza y el cierre entero falla —que es lo
+    // correcto: mejor que el médico se entere ahora que el cliente
+    // pague de nuevo algo que creía cubierto—.
+    //
+    // El `import` es dinámico porque `consumoPaquetes` importa de la
+    // caja y la caja de acá: es el mismo patrón que la receta.
+    if (item.paquete_id && item.paquete_componente_id) {
+      const { consumir } = await import("../fidelizacion/consumoPaquetes");
+      await consumir(db, tenantId, datos.personaId, {
+        paqueteId: item.paquete_id,
+        componenteId: item.paquete_componente_id,
+        cargoId: cargo.id,
+        pacienteId: atencion.paciente_id,
+        atencionId,
+        cantidad: Number(item.cantidad),
+        servicioId: item.servicio_id ?? null,
+        presentacionId: item.presentacion_id ?? null,
+      });
+    }
 
     // LOS INSUMOS DEL SERVICIO: se consumen y no se cobran aparte —su
     // costo está en el precio del servicio—, pero el stock tiene que

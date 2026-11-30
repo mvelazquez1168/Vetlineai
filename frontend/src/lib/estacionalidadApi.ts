@@ -337,6 +337,28 @@ export const estacionalidadApi = {
       { method: "PATCH", token: getStoredToken(), body: JSON.stringify({ excluido }) }
     ),
 
+  /**
+   * LAS SEMANAS QUE SE VAN A SATURAR (13b §6). Detrás de `agenda.ver`:
+   * lo mira la recepción cuando agenda, no la dirección.
+   */
+  saturacion: (semanas = 4) =>
+    pedir<{
+      semanas: Array<{
+        desde: string;
+        hasta: string;
+        agendadas: number;
+        capacidad: number | null;
+        ocupacionPct: number | null;
+        demandaEsperada: number | null;
+        indiceUsado: number | null;
+        confianzaDelIndice: string;
+        riesgo: "saturada" | "al_limite" | "normal" | "sin_datos";
+        lectura: string;
+      }>;
+      horarioConfigurado: boolean;
+      lectura: string;
+    }>(`/estacionalidad/saturacion?semanas=${semanas}`),
+
   presupuesto: (meta: number, anio: number) =>
     pedir<{
       meses: Array<{ mes: string; etiqueta: string; meta: number; indice: number | null }>;

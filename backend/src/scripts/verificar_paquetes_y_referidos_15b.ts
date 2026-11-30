@@ -67,6 +67,11 @@ import { avisosDePaquetes } from "../fidelizacion/avisosPaquetes";
 import { saldoAFavor } from "../ventas/credito";
 import { porLineaDeNegocio } from "../metricas/diccionario";
 import { agregarCargo } from "../ventas/cuentas";
+import { abrirAtencion, agregarItem, cerrarAtencion } from "../expediente/atencion";
+import {
+  itemsConCobertura,
+  marcarItemConPaquete,
+} from "../fidelizacion/paquetesEnAtencion";
 
 const PREFIJO = "probe-paquetes";
 const HOY = new Date().toISOString().slice(0, 10);
@@ -1185,6 +1190,141 @@ async function main() {
       casi(dobleCobro.reconocido, 8000),
       "y el ingreso de esa sesión es UNO solo: el valor de referencia del paquete",
       dobleCobro.reconocido
+    );
+
+    // =================================================================
+    console.log("\n=== 22. Usar el paquete DESDE LA ATENCIÓN (§A2-A3) ===");
+
+    // EL HUECO QUE ESTO CUBRE: el consumo funcionaba en la caja y no en
+    // la atención. El médico marca el ítem y el consumo pasa EN EL
+    // CIERRE, cuando el cargo existe.
+    const enAtencion = await conAlcanceTenant(tenantId, async (db) => {
+      const paquete = await venderPaquete(db, tenantId, f.personaId, {
+        plantillaId: plantilla.id,
+        cuentaId: await abrirCuenta(db, f),
+        propietarioId: f.cliente,
+        pacienteId: f.perro,
+        origen: "mostrador",
+      });
+
+      const cita = await db.query<{ id: string }>(
+        `INSERT INTO citas (tenant_id, paciente_id, medico_id, fecha, hora_inicio, hora_fin,
+                            duracion_minutos, motivo_consulta, estado)
+         VALUES ($1,$2,$3,CURRENT_DATE,'11:00','11:30',30,'Baño','en_consulta') RETURNING id`,
+        [tenantId, f.perro, f.personaId]
+      );
+      const atencion = await abrirAtencion(db, tenantId, {
+        citaId: cita.rows[0].id,
+        medicoId: f.personaId,
+        tipoConsulta: "consulta_general",
+      });
+      await db.query(
+        `UPDATE atenciones SET peso = 18, evaluacion = 'Baño del paquete.' WHERE id = $1`,
+        [atencion.id]
+      );
+      const item = await agregarItem(
+        db,
+        tenantId,
+        atencion.id,
+        { tipo: "servicio", servicioId: f.bano, cantidad: 1 },
+        f.personaId
+      );
+
+      // Lo que la pantalla de la atención ofrece.
+      const cobertura = await itemsConCobertura(db, tenantId, atencion.id);
+      const sugerida = cobertura.items[0]?.coberturas[0];
+
+      // Lo que había consumido ANTES de marcar: el paquete que la
+      // cobertura elige ya tiene consumos de las secciones anteriores,
+      // así que lo que se mide es que marcar NO MUEVA el contador, no
+      // que el contador sea cero.
+      const antesDeMarcar = await db.query<{ usado: string }>(
+        `SELECT usado::text FROM fid_paquete_saldos
+          WHERE paquete_id = $1 AND componente_id = $2`,
+        [sugerida.paqueteId, sugerida.componenteId]
+      );
+
+      // El médico lo marca.
+      await marcarItemConPaquete(db, tenantId, atencion.id, item.id, {
+        paqueteId: sugerida.paqueteId,
+        componenteId: sugerida.componenteId,
+      });
+
+      // ANTES DE CERRAR, NADA SE DESCONTÓ: es la regla.
+      //
+      // Y SE MIRA EL PAQUETE QUE LA COBERTURA ELIGIÓ, no el que se
+      // acaba de vender: este cliente ya tiene paquetes de las secciones
+      // anteriores y la regla es «primero el que vence antes». La
+      // primera versión de esta aserción miraba el paquete nuevo y daba
+      // «usado: 0» con el consumo hecho en el viejo — el verificador
+      // estaba mal, no el código.
+      const antes = await db.query<{ usado: string }>(
+        `SELECT usado::text FROM fid_paquete_saldos
+          WHERE paquete_id = $1 AND componente_id = $2`,
+        [sugerida.paqueteId, sugerida.componenteId]
+      );
+
+      const cierre = await cerrarAtencion(db, tenantId, atencion.id, {
+        personaId: f.personaId,
+        sesionId: f.sesionId,
+        bodegaId: f.bodegaId,
+      });
+
+      const despues = await db.query<{ usado: string }>(
+        `SELECT usado::text FROM fid_paquete_saldos
+          WHERE paquete_id = $1 AND componente_id = $2`,
+        [sugerida.paqueteId, sugerida.componenteId]
+      );
+      const cargo = await db.query<{ precio: string }>(
+        `SELECT g.precio_unitario::text AS precio
+           FROM vta_cargos g
+           JOIN exp_atencion_items i ON i.cargo_id = g.id
+          WHERE i.id = $1`,
+        [item.id]
+      );
+      // ¿El elegido es el que vence antes de todos los que cubren?
+      const todos = cobertura.items[0].coberturas;
+      const masTemprano = todos
+        .map((c) => c.venceEn)
+        .sort()[0];
+      const venceDelNuevo = (
+        await db.query<{ v: string }>(`SELECT vence_en::text AS v FROM fid_paquetes WHERE id = $1`, [
+          paquete.id,
+        ])
+      ).rows[0].v;
+
+      return {
+        ofrecida: sugerida?.paqueteNombre ?? null,
+        marcarNoMovio:
+          Number(antesDeMarcar.rows[0]?.usado ?? -1) === Number(antes.rows[0]?.usado ?? -2),
+        usadoAntes: Number(antes.rows[0]?.usado ?? 0),
+        usadoDespues: Number(despues.rows[0]?.usado ?? 0),
+        precioDelCargo: Number(cargo.rows[0]?.precio ?? -1),
+        cuenta: cierre.cuentaNumero,
+        esElQueVenceAntes: sugerida.venceEn === masTemprano,
+        venceDelNuevo,
+      };
+    });
+
+    assert(
+      enAtencion.ofrecida === "Grooming 5 baños",
+      "la atención ofrece el paquete que cubre el ítem cargado",
+      enAtencion.ofrecida
+    );
+    assert(
+      enAtencion.marcarNoMovio,
+      "MARCARLO NO DESCUENTA NADA: una atención que se descarta no le quita la sesión al cliente",
+      { usadoAlMarcar: enAtencion.usadoAntes }
+    );
+    assert(
+      enAtencion.usadoDespues === enAtencion.usadoAntes + 1 && enAtencion.precioDelCargo === 0,
+      "y al CERRAR se descuenta la sesión y la línea de la cuenta queda en ₡0",
+      enAtencion
+    );
+    assert(
+      enAtencion.esElQueVenceAntes,
+      "y la sesión sale del paquete QUE VENCE ANTES, no del que se acaba de vender",
+      { eligio: enAtencion.ofrecida, vendidoAhora: enAtencion.venceDelNuevo }
     );
 
   } finally {

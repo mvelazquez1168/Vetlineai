@@ -9,6 +9,7 @@ import { iniciarJobCicloCobro } from "./jobs/cicloCobro.job";
 import { iniciarJobTarjetaPorVencer } from "./jobs/tarjetaPorVencer.job";
 import { iniciarJobAuditoriaRls } from "./jobs/auditoriaRls.job";
 import { iniciarJobSaldoProveedorIa } from "./jobs/saldoProveedorIa.job";
+import { iniciarJobAnalisis } from "./jobs/analisis.job";
 import { iniciarJobPresupuestos } from "./jobs/presupuestos.job";
 import { iniciarJobColaFacturacion } from "./jobs/facturacionCola.job";
 import { iniciarJobAudioDictado } from "./jobs/dictadoAudio.job";
@@ -243,6 +244,8 @@ const server = process.env.SOLO_RUTAS === "1" ? null : app.listen(config.port, (
   iniciarJobTarjetaPorVencer();
   iniciarJobAuditoriaRls();
   iniciarJobSaldoProveedorIa();
+// Prompt 13: la base del análisis se recalcula de noche.
+iniciarJobAnalisis();
   iniciarJobPresupuestos();
   iniciarJobColaFacturacion();
   iniciarJobAudioDictado();

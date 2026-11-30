@@ -10,6 +10,11 @@ import { comparativaDeMedicos, dashboardClinica, dashboardMedico } from "../metr
 import { dashboardAPdf } from "../metricas/dashboardPdf";
 import { LISTAS, lista } from "../metricas/listas";
 import { resumenDeCliente, resumenDePaciente } from "../metricas/fichas";
+import {
+  clientesDeLaCelda,
+  matrizDeAfinidad,
+  recalcularBase,
+} from "../metricas/analisis";
 import { consumoDeProducto, trazabilidadDeLote } from "../metricas/trazabilidad";
 import { fechaHoyEnZona } from "../fecha";
 
@@ -197,6 +202,72 @@ metricasRouter.get("/medicos/comparativa", exigirPermiso("reportes.ver"), async 
 // ---------------------------------------------------------------------
 // §4 y §5 — Los resúmenes del cliente y del paciente
 // ---------------------------------------------------------------------
+// =====================================================================
+// ANÁLISIS Y CORRELACIONES (prompt 13)
+//
+// Detrás de `analisis.ver`, que por omisión es solo del administrador:
+// estos números se malinterpretan fácil, y quien los mira tiene que
+// poder leer los avisos de muestra que vienen con ellos.
+// =====================================================================
+
+/** La matriz de afinidad entre líneas, con su n y su evidencia. */
+metricasRouter.get("/analisis/afinidad", exigirPermiso("analisis.ver"), async (req, res) => {
+  try {
+    const p = periodoDe(req);
+    res.json(await matrizDeAfinidad(req.db!, req.auth!.tenantId!, p));
+  } catch (err) {
+    console.error("GET /metricas/analisis/afinidad", err);
+    res.status(500).json({ error: "No se pudo calcular la afinidad." });
+  }
+});
+
+/**
+ * El drill-down de una celda.
+ *
+ * `cuales=nunca` es la lista que sirve para actuar: los clientes de A
+ * que nunca usaron B.
+ */
+metricasRouter.get(
+  "/analisis/afinidad/:origen/:destino",
+  exigirPermiso("analisis.ver"),
+  async (req, res) => {
+    try {
+      const p = periodoDe(req);
+      const cuales = req.query.cuales === "usaron" ? "usaron" : "nunca";
+      res.json({
+        cuales,
+        clientes: await clientesDeLaCelda(
+          req.db!,
+          req.auth!.tenantId!,
+          p,
+          req.params.origen,
+          req.params.destino,
+          cuales
+        ),
+      });
+    } catch (err) {
+      console.error("GET /metricas/analisis/afinidad/:origen/:destino", err);
+      res.status(500).json({ error: "No se pudo listar los clientes." });
+    }
+  }
+);
+
+/**
+ * Recalcula la base a pedido.
+ *
+ * El job nocturno la recalcula sola; esto existe porque quien acaba de
+ * cargar las ventas del día no tiene por qué esperar a la noche para
+ * ver el análisis.
+ */
+metricasRouter.post("/analisis/recalcular", exigirPermiso("analisis.ver"), async (req, res) => {
+  try {
+    res.json(await recalcularBase(req.db!, req.auth!.tenantId!));
+  } catch (err) {
+    console.error("POST /metricas/analisis/recalcular", err);
+    res.status(500).json({ error: "No se pudo recalcular la base del análisis." });
+  }
+});
+
 metricasRouter.get("/cliente/:id", exigirPermiso("cliente.ver"), async (req, res) => {
   try {
     const verCostos = tienePermiso(req, "catalogo.ver_costos");

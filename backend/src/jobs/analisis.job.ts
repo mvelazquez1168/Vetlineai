@@ -1,0 +1,66 @@
+import cron from "node-cron";
+import { pool } from "../db";
+import { conAlcanceTenant } from "../alcanceTenant";
+import { recalcularBase } from "../metricas/analisis";
+
+// ---------------------------------------------------------------------
+// RECÁLCULO NOCTURNO DE LA BASE DEL ANÁLISIS — prompt 13, §1.
+//
+// «Se materializa y se recalcula de noche y a pedido.»
+//
+// DE NOCHE Y NO EN CADA CARGA porque la base cruza todos los cargos de
+// la clínica contra la cadena de clientes unificados: es una pasada
+// completa, no una consulta de pantalla. Y a pedido, porque quien acaba
+// de cargar las ventas del día no tiene por qué esperar a la noche.
+//
+// A LAS 3 DE LA MAÑANA, hora del servidor: después del cierre de
+// cualquier clínica y antes de que alguien abra la pantalla. No se usa
+// la zona de cada clínica —como sí hacen los avisos al cliente— porque
+// acá no hay nadie esperando el resultado a una hora puntual: lo que
+// importa es que esté listo antes de la mañana.
+//
+// CADA CLÍNICA EN SU PROPIA TRANSACCIÓN, y un error en una no detiene a
+// las demás: son clínicas distintas y el análisis de una no depende de
+// la otra. El error se registra con el nombre de la clínica, porque «el
+// job falló» sin decir en cuál obliga a revisarlas todas.
+// ---------------------------------------------------------------------
+
+export async function recalcularAnalisisDeTodas(): Promise<{
+  clinicas: number;
+  fallaron: string[];
+}> {
+  // Solo las clínicas que pueden usar el análisis: una suspendida o en
+  // ventana de purga no necesita que le recalculemos nada.
+  const r = await pool.query<{ id: string; nombre: string }>(
+    `SELECT t.id, t.nombre
+       FROM tenants t
+       LEFT JOIN suscripciones s ON s.id = t.suscripcion_id
+      WHERE COALESCE(s.estado, 'activa') NOT IN ('finalizada', 'ventana_purga')
+      ORDER BY t.nombre`
+  );
+
+  const fallaron: string[] = [];
+  for (const t of r.rows) {
+    try {
+      await conAlcanceTenant(t.id, (db) => recalcularBase(db, t.id));
+    } catch (err) {
+      fallaron.push(t.nombre);
+      console.error(
+        `[analisis] no se pudo recalcular la base de «${t.nombre}»:`,
+        err instanceof Error ? err.message : err
+      );
+    }
+  }
+  return { clinicas: r.rows.length - fallaron.length, fallaron };
+}
+
+export function iniciarJobAnalisis(): void {
+  cron.schedule("0 3 * * *", () => {
+    void recalcularAnalisisDeTodas().then(({ clinicas, fallaron }) => {
+      console.log(
+        `[analisis] base recalculada en ${clinicas} clínica(s)` +
+          (fallaron.length > 0 ? `; fallaron: ${fallaron.join(", ")}` : "")
+      );
+    });
+  });
+}

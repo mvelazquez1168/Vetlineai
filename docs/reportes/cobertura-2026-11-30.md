@@ -1,0 +1,223 @@
+# Matriz de cobertura — lo construido la noche del 2026-11-30
+
+**Qué es esto.** Sección por sección de cada prompt ejecutado esta noche: **completo**, **parcial**
+(con qué falta) o **no hecho**, y con qué se prueba.
+
+**El criterio es estricto, y es el de la guía rectora §12:** *una pantalla a la que no se llega no
+existe*. Entonces:
+
+- **completo** = el backend está, **la pantalla existe y se llega a ella**, hay verificador y hay
+  manual cuando el prompt lo pide;
+- **parcial** = algo de eso falta, aunque el endpoint ande. Un módulo con ruta y sin pantalla es
+  **parcial**, no completo;
+- **no hecho** = no se construyó.
+
+**Lo que vale para todo lo de abajo y no se repite en cada fila:** **ninguna pantalla de esta noche
+se abrió en un navegador.** Lo que hay es verificadores corridos sin `--transpile-only`, el `build`
+real del frontend (ESLint + seis verificadores de pantalla + `tsc -b` + `vite build`),
+`antes-del-despliegue` del backend (rutas sin sesión + acceso por rol por HTTP con usuarios reales
+de Keycloak + purga pendiente), llamadas al backend levantado y consultas a la base. Cuando una
+fila dice «completo», dice completo **con esa evidencia**, no con una pasada visual.
+
+---
+
+## Resumen
+
+| Prompt | Secciones | Completas | Parciales | No hechas |
+|---|---|---|---|---|
+| Paquete de la noche, puntos 5-7 | 3 | 3 | — | — |
+| 07e · Laboratorio con IA | 2 | 2 | — | — |
+| 13 · Análisis y correlaciones | 7 | 7 | — | — |
+| 13b · Ventas y estacionalidad | 12 | 9 | **3** | — |
+| 14 · CRM completo | 8 | 6 | **2** | — |
+| 15a · Fidelización | 13 | 11 | **2** | — |
+| 10b · Resultados y simulador | 7 | 7 | — | — |
+| 16b · Asesor de gestión | 7 | 6 | **1** | — |
+| 15b · Paquetes y referidos | 13 | 9 | **4** | — |
+
+**Los tres hallazgos de esta revisión** (no estaban anotados en ningún informe de la noche):
+
+1. **El 14 §1 —la ficha 360— tiene backend y no tiene pantalla.** `GET /crm/cliente/:id` devuelve
+   indicadores, oportunidades y tareas del cliente, y **ningún componente lo llama**:
+   `crmGestionApi.cliente()` tiene cero consumidores. Lo que la ficha del cliente muestra hoy es el
+   panel del 12 (`metricasApi.cliente()`), que no trae nada de eso.
+2. **El 13b §3.1 —el calendario de eventos— no se puede editar desde ninguna pantalla.** La tabla,
+   la semilla de Costa Rica y los endpoints están; `guardarEvento` y `borrarEvento` existen en el
+   cliente del frontend y **nadie los invoca**. El prompt pide «editable en Administración».
+3. **El 13b §6 —los usos en el resto del sistema— está hecho a medias**, y el detalle está abajo.
+
+---
+
+## Paquete de la noche del 27 — puntos 5, 6 y 7
+
+| § | Qué pedía | Estado | Qué falta / con qué se prueba |
+|---|---|---|---|
+| 5 | Categoría del equipo como catálogo, en Salas y equipos | **completo** | Migración 179, modal, catálogo heredado, manual `salas-y-equipos.md`. Prueba: `verificar_equipos_en_la_cita.ts` (19) y el build. |
+| 6 | Equipos en la cita, con disponibilidad | **completo** | Tipo de cita que exige equipos, aviso de ocupado con el próximo hueco, filtro por equipo, equipos en el detalle. Misma prueba. |
+| 7 | Modal de Nueva cita (encabezado y pie fijos, fecha pasada) | **completo** | `CapaModal` con ranuras, regla del pasado con `agenda.sobrecarga`, hora inicial del próximo hueco. Misma prueba. |
+
+Además: el defecto de los **ocho catálogos clínicos que se veían vacíos** (filtraban
+`tenant_id = $1` y no mostraban los de plataforma) quedó corregido.
+
+> Los puntos **1, 2 y 4** del mismo paquete ya estaban cerrados en noches anteriores; el **3** está
+> en espera por decisión del plan.
+
+---
+
+## 07e · Lectura y análisis con IA del laboratorio
+
+| § | Qué pedía | Estado | Qué falta / con qué se prueba |
+|---|---|---|---|
+| 1 | Leer el informe (PDF o CSV) sin persistir nada | **completo** | `labLectura.ts`, pantalla `LecturaDeInformeLab`, el rango del informe gana sobre el del catálogo, el PDF escaneado se detecta y no llama al modelo. `verificar_lab_ia_07e.ts` (40). |
+| 2 | Interpretación con IA, revisión y publicación | **completo** | `labInterpretacion.ts` + `labModelo.ts` con compuerta de crédito, panel de revisión, explicación para el dueño, correo al dueño. Manual `laboratorio-lectura-y-analisis.md`. |
+
+**Salvedades declaradas:** la interpretación automática al confirmar viene **apagada** (decisión, no
+olvido) y **el costo real de una lectura y de un análisis no está medido** —el verificador no llama
+al modelo a propósito—.
+
+---
+
+## 13 · Análisis y correlaciones
+
+| § | Qué pedía | Estado | Qué falta / con qué se prueba |
+|---|---|---|---|
+| 1 | Base: uso de líneas por cliente | **completo** | `analisis_uso_linea`. `verificar_analisis_13.ts` (56). |
+| 2 | Afinidad por cliente | **completo** | Matriz con lift e IC, celdas sin muestra sin número. |
+| 3 | Efecto posterior | **completo** | Gasto asociado a 30/60/90 días. |
+| 4 | Correlación temporal | **completo** | Control por volumen **y** por índice estacional (13b). Prueba sembrada: cruda 0,97 → controlada −0,23. |
+| 5 | Diagnóstico de ingresos por línea | **completo** | Descomposición precio/volumen/mezcla; identidad verificada (450 000 = 450 000). |
+| 6 | Reglas estadísticas obligatorias | **completo** | Mínimos de muestra, «datos insuficientes» con cuántos faltan, el backend **no manda** la cifra sin muestra. |
+| 7 | Pantalla | **completo** | Reportes › Análisis, cuatro pestañas, aviso de causalidad siempre visible, exportación **por el backend** (lleva el aviso y la marca). Manual `analisis-y-correlaciones.md`. |
+
+---
+
+## 13b · Ventas, estacionalidad y proyección
+
+| § | Qué pedía | Estado | Qué falta / con qué se prueba |
+|---|---|---|---|
+| 1 | Serie de ventas única | **completo** | `verificar_estacionalidad_13b.ts` (94) sobre 4 años sembrados. |
+| 2 | Volumen y detalle | **completo** | Resumen por eje con exportación. |
+| **3.1** | Calendario de eventos, **editable en Administración** | **parcial** | **Falta la pantalla.** Tabla, semilla de Costa Rica (119 eventos), `eventos()`, `guardarEvento()` y `borrarEvento()` existen y **ninguna pantalla los llama**. Una clínica no puede cargar su remodelación ni su cierre por vacaciones. |
+| 3.2 | Índices estacionales | **completo** | Mediana + MAD, `n`, dispersión y confianza por índice; atípicos propuestos y no excluidos. Medido: diciembre de grooming 1,48 contra 1,59 sembrado. |
+| 3.3 | Tendencia separada de la estacionalidad | **completo** | Serie desestacionalizada y pendiente por línea. |
+| 4 | Proyección con rango | **completo** | Cobertura del rango del 80 % medida en **0,7998** sobre 93 orígenes. |
+| 5 | Reglas estadísticas | **completo** | Confianza baja no entra al calendario de compras. |
+| **6** | Usos en el resto del sistema | **parcial** | **10b sí** (flujo de caja y simulador usan `indiceDelMes`), **13 sí** (segundo control). **Inventario (06): no** — `backend/src/inventario/` no consulta estacionalidad; el punto de reorden y la cantidad sugerida siguen con el promedio, y lo estacional vive solo en el diagnóstico `compraEstacional`. **Agenda (05): no** — hay `capacidadPorFranja`, pero la agenda no avisa de semanas que se van a saturar. **CRM (14): no** — el calendario de picos existe y el CRM no lo usa; llega por el asesor. **Presupuesto estacionalizado: sin pantalla** — la función y el endpoint están, `estacionalidadApi.presupuesto()` no tiene consumidores. |
+| 7 | Diagnósticos para el asesor | **completo** | Los siete, consumidos por el 16b (`herramientas.ts`). |
+| 8 | Pantallas | **completo** | Reportes › Ventas y estacionalidad, con sus pestañas; supuestos editables con el hook de cambios sin guardar. |
+| 9 | Rendimiento | **completo** | Job de recálculo; 48 meses × 11 series en una pasada. |
+| 10 | Datos de demostración | **parcial** | El historial pasó de 12 a 48 meses (2 399 citas) y los índices se recalcularon, pero **el efecto de los eventos quedó sin medir**: la semilla del calendario se sembró después del recálculo. |
+| 11 | Permisos | **completo** | Dos rutas nuevas en la matriz, verificadas por HTTP: contador y admin 200, los otros seis 403. |
+| 12 | Manual | **completo** | `ventas-estacionalidad-proyeccion.md`. |
+
+---
+
+## 14 · CRM completo
+
+| § | Qué pedía | Estado | Qué falta / con qué se prueba |
+|---|---|---|---|
+| 0 | Relevamiento y reuso | **completo** | Tabla en la bitácora; no se creó segunda línea de tiempo, ni tabla de clientes, ni segundo punto de envío. |
+| **1** | **Ficha 360 del cliente** (el dashboard del 12 extendido con oportunidades, tareas, indicadores y acciones rápidas) | **parcial** | **Hay backend y no hay pantalla.** `GET /crm/cliente/:id` devuelve los tres bloques y **nadie lo llama**: la ficha del cliente sigue mostrando el panel del 12. Faltan en la pantalla: oportunidades abiertas, tareas con responsable, los indicadores de la §6 con su explicación y las acciones rápidas. |
+| 2 | Segmentos dinámicos | **completo** | Regla guardada (no lista), foto al aprobar, cliente unificado una sola vez. `verificar_crm_14.ts` (75). |
+| 3 | Motor de oportunidades | **parcial** | Siete de los ocho detectores. **`capacidad_ociosa` no genera oportunidades por cliente**: decisión argumentada (nace de un hueco, no de un cliente) y queda como sugerencia. Documentado, no olvidado. |
+| 4 | Campañas | **completo** | Cuatro ojos como CHECK de la base, grupo de control determinista, medición por promedio por cliente, excluidos con su motivo. |
+| 5 | Mensajería simulada, sin Converza | **completo** | Un único punto de envío; Converza no se conecta por decisión. |
+| 6 | Indicadores por cliente | **parcial** | Calculados (`crm/indicadores.ts`: valor de vida, frecuencia, riesgo…) y **sin pantalla que los muestre**, por lo mismo que la §1. |
+| 7 | Bandeja del día | **completo** | CRM › Hoy, con tareas y respuestas. Manual `crm-bandeja-del-dia.md`. |
+| 8 | Permisos | **completo** | `crm.ver`; el médico queda afuera a propósito (el prompt no lo nombra). |
+
+**Defecto real cerrado:** una promoción salía al dueño de una mascota que acababa de morir —
+`puedeEnviar()` solo chequeaba la baja cuando se le pasaba un paciente, y una campaña va al cliente.
+
+---
+
+## 15a · Fidelización: retención
+
+| § | Qué pedía | Estado | Qué falta / con qué se prueba |
+|---|---|---|---|
+| 1 | Reglas comunes | **completo** | Programas apagados por omisión; un solo punto de envío. `verificar_fidelizacion_15a.ts` (88). |
+| 2 | Modelo de datos | **completo** | Migraciones 187 y 188, RLS forzada. |
+| 3 | Recuperación de clientes en riesgo | **completo** | Secuencia con pasos, corte con motivo de lista y bloqueo por 12 meses. |
+| 4 | Bienvenida de los 30 días | **completo** | Con su respuesta «peor» y la tarea urgente al médico tratante. |
+| 5 | Cumpleaños, aniversario, etapa de vida | **completo** | — |
+| 6 | Protocolo de fallecimiento | **completo** | Cancela todo lo pendiente y bloquea los avisos. |
+| 7 | Encuesta posvisita (NPS) y reseñas | **completo** | Clasificación, enlace de reseñas para promotores. |
+| 8 | Página pública de respuestas | **completo** | `/r/:tipo/:token`, con la marca de la clínica, un solo uso. |
+| 8b | Calificación de cada visita | **completo** | — |
+| **8c** | Voz del cliente, **con el cruce** contra ocupación real y ticket | **parcial** | La voz del cliente está entera (bandeja, clasificación con IA como propuesta, borrador revisable, analítica por tema). **El cruce no se construyó**: quejas de espera contra ocupación real de la agenda y de precio contra ticket. Las dos piezas ya existen (13b y 14) y el cruce sigue pendiente. |
+| 9 | Tablero de fidelización | **parcial** | Está, con sus salvedades visibles. **`costoBeneficios` viaja como `null`**: la caja no marca los beneficios de fidelización al cobrar, así que la métrica de la §9 no se puede cerrar. La pantalla dice «no se mide todavía» en vez de un cero. |
+| 10 | Configuración | **completo** | Programas con sus parámetros. |
+| 11 | Datos de demostración | **completo** | `npm run demo:fidelizacion`: clientes en cada paso, un recuperado, un cortado, un fallecimiento, encuestas y ~40 comentarios. |
+| 12 | Manual | **completo** | `fidelizacion-retencion.md`. |
+
+---
+
+## 10b · Resultados, rentabilidad y simulador
+
+| § | Qué pedía | Estado | Qué falta / con qué se prueba |
+|---|---|---|---|
+| 1 | Estado de resultados por línea | **completo** | Con reparto de gastos encendido/apagado y drill-down a los cargos. `verificar_resultados_10b.ts` (103). |
+| 2 | Rentabilidad y márgenes | **completo** | Matriz volumen/margen con cortes por mediana, ABC, top y peores, exige los dos permisos. |
+| 3 | Flujo de caja proyectado | **completo** | Con el índice estacional del 13b. **Acá vivía el defecto que devolvía cero** (estado `'cobrado'` inexistente), corregido durante el 15b. |
+| 4 | Presupuesto contra real | **completo** | Carga por pantalla y semáforo. (El reparto **estacionalizado** del 13b sigue sin pantalla: ver 13b §6.) |
+| 5 | IVA del período | **completo** | Confirmado contra la fuente oficial; la **proporcionalidad no se calcula**, declarado y deliberado. |
+| 6 | Diagnósticos para el agente | **completo** | Consumidos por el 16b. |
+| 7 | Simulador de escenarios | **completo** | Función pura, orden de palancas fijo, tornado, pregunta inversa, capacidad. Manuales `resultados-y-rentabilidad.md`, `flujo-presupuesto-y-iva.md`, `simulador-de-escenarios.md`. |
+
+**Dato que falta, no defecto:** el sistema no guarda el saldo bancario, así que la posición de caja
+arranca de un saldo escrito a mano. Decidir si entra un libro de tesorería es de Miguel.
+
+---
+
+## 16b · Asesor de gestión
+
+| § | Qué pedía | Estado | Qué falta / con qué se prueba |
+|---|---|---|---|
+| 1 | Diagnósticos que el agente ejecuta, no inventa | **completo** | 36 herramientas, cada una a una función existente con su permiso. `verificar_asesor_16b.ts` (64). |
+| 2 | Forma de cada recomendación | **completo** | Cinco partes; las cifras del modelo se verifican contra los datos (`cifrasNoVerificadas`). |
+| 3 | Simulador | **completo** | Es el del 10b §7, llamado como herramienta. |
+| 4 | Iniciativas y seguimiento | **completo** | 13 métricas, línea base congelada, medición al vencer. **`controles_agendados` devuelve `null`**: falta el vínculo recomendación→cita. |
+| 5 | Resumen de la mañana y autonomía | **parcial** | Ocho reglas en código y el modelo solo ordena y redacta. **La autonomía `cita` está en el CHECK y sin acción construida** (proponer un hueco es el 05), y **el resumen por WhatsApp vía Converza no se conecta** por decisión de la sesión. |
+| 6 | Calidad | **completo** | Defensa de inyección probada con datos de clínica hostiles; el 16a sigue 55/55. |
+| 7 | Preguntas predefinidas | **completo** | **30 de 30** desde la migración 194 (la 30 esperaba al 15b). Manuales `asesor-de-gestion.md` e `inventario-que-pedir-y-que-esta-parado.md`. |
+
+---
+
+## 15b · Paquetes prepagados y referidos
+
+| § | Qué pedía | Estado | Qué falta / con qué se prueba |
+|---|---|---|---|
+| A1 | Plantillas con su economía y versionado | **completo** | Constructor con lista/ahorro/costo/margen, autorización bajo el mínimo, versión nueva al editar. `verificar_paquetes_y_referidos_15b.ts` (76). |
+| A2 | Venta en caja y **desde la atención** | **parcial** | En caja, completo. **Desde la atención falta la UI**: el backend acepta `origen: "atencion"` y la plantilla tiene `venderEnAtencion`. |
+| A3 | Consumo automático | **parcial** | En caja, completo —incluido el cargo que baja a ₡0, que cerró un **doble cómputo del ingreso**—. **En la atención falta el botón.** |
+| A4 | Visibilidad (ficha, cabecera, agenda, caja, vendidos) | **parcial** | Ficha del cliente, cabecera del paciente, caja y pantalla de vendidos: sí. **La agenda no muestra que el servicio de la cita tiene paquete.** |
+| A5 | Operaciones con motivo | **parcial** | Congelar, reactivar, extender y cancelar desde la pantalla. **Transferir y ajustar solo por API**, aunque el verificador los prueba. |
+| A6 | Avisos | **completo** | Los cuatro, uno por paquete, respetando duelo y fallecimiento. |
+| A7 | Contabilidad y finanzas | **completo** | Pasivo, ingreso reconocido y rentabilidad por plantilla con su tasa de consumo; identidad cobrado − pasivo = reconocido. |
+| B1 | Configuración del programa | **completo** | Con el tope de descuento de la clínica rigiendo acá. |
+| B2 | Código y enlace público | **completo** | Código derivado del id (estable), página `/r/referido/:codigo` sin sesión, que no escribe nada. |
+| B3 | Registro del referido | **completo** | Cinco rechazos con su motivo. |
+| B4 | Otorgamiento del beneficio | **completo** | Al calificar, los dos beneficios; el crédito como `vta_anticipos` que la caja ya sabe aplicar. |
+| B5 | Reportes | **completo** | Conversión, costo otorgado contra usado, ingreso generado, alertas de abuso y embajadores. |
+| D-E | Demostración y manual | **completo** | `npm run demo:paquetes` (3 plantillas, 5 estados, crédito usado en caja, 2 premiados + 1 pendiente); `paquetes-prepagados.md` y `referidos.md`. |
+
+**Pendiente del propio prompt (§G):** el momento de facturación queda configurable y **marcado para
+validar con el contador**.
+
+---
+
+## Lo que esta matriz deja como trabajo, en orden de lo que más duele
+
+1. **La ficha 360 del CRM (14 §1 y §6)** — es la pantalla que el prompt pone primero y hoy no
+   existe; el backend está listo y sin consumidor. Es media jornada de frontend.
+2. **El calendario de eventos del 13b (§3.1)** — sin pantalla, una clínica no puede cargar su
+   propia remodelación, y los índices por evento quedan con la semilla.
+3. **El consumo y la venta de paquetes desde la atención (15b A2-A3)** — hoy el médico no puede
+   usar el paquete sin pasar por caja.
+4. **El cruce de la §8c del 15a** — ya tiene sus dos piezas.
+5. **La estacionalidad en el inventario y en la agenda (13b §6)** — hoy solo la ve quien le
+   pregunta al asesor.
+6. **Las tres métricas que viajan en `null` a propósito** —`costoBeneficios`,
+   `controles_agendados`, `sobreTopePct`— cada una esperando un dato que el sistema todavía no
+   registra.
+7. **La pasada visual de todo**, que es la única verificación que este entorno no puede dar.

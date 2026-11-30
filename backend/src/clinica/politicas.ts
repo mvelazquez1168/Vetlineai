@@ -177,9 +177,39 @@ export interface PoliticaParaPantalla {
   porRol: Array<{ rol: string; valor: string }>;
   /** El último cambio, para la pantalla. */
   ultimoCambio: { valor_anterior: string | null; cuando: string; quien: string | null } | null;
+  /**
+   * Las opciones, cuando el valor sale de un conjunto cerrado. Con esto
+   * la pantalla dibuja un selector en vez de un campo de texto libre.
+   */
+  opciones?: Array<{ valor: string; etiqueta: string }>;
 }
 
 const ADMITEN_ROL = new Set(["descuento.maximo_sin_autorizacion"]);
+
+/**
+ * LAS POLÍTICAS DE TEXTO CON UN CONJUNTO CERRADO DE VALORES.
+ *
+ * Hizo falta el 2026-11-30 con «Quién aprueba una campaña», que es la
+ * primera política de texto que no es texto libre: sus valores son tres
+ * y cada uno cambia una regla de negocio.
+ *
+ * Sin esto, `guardarPolitica` aceptaba cualquier cadena para una
+ * política de tipo `texto` —el `else if (tipo !== "texto")` la saltea— y
+ * la pantalla la dibujaba como un campo libre. Un dedo que escriba
+ * «obligatorio» en vez de «obligatoria» desactivaría el control de
+ * cuatro ojos SIN NINGÚN AVISO: el código no reconocería el valor y
+ * caería al criterio por omisión.
+ *
+ * La etiqueta va acá, al lado del valor, para que la pantalla muestre
+ * un selector con palabras y no con claves.
+ */
+export const OPCIONES_DE_POLITICA: Record<string, Array<{ valor: string; etiqueta: string }>> = {
+  "crm.aprobacion_campana": [
+    { valor: "automatica", etiqueta: "Automática: según cuánta gente pueda aprobar" },
+    { valor: "obligatoria", etiqueta: "Obligatoria: siempre la revisa otra persona" },
+    { valor: "opcional", etiqueta: "Opcional: quien la arma puede aprobarla" },
+  ],
+};
 
 export async function politicasDeLaClinica(
   db: PoolClient,
@@ -229,6 +259,7 @@ export async function politicasDeLaClinica(
       origen: v.origen,
       porRol,
       ultimoCambio: h.rows[0] ?? null,
+      opciones: OPCIONES_DE_POLITICA[p.clave],
     });
   }
   return salida;
@@ -268,6 +299,15 @@ export async function guardarPolitica(
   if (tipo === "booleano") {
     if (valor !== "true" && valor !== "false") {
       throw new PoliticaInvalida(`«${nombre}» es sí o no.`);
+    }
+  } else if (OPCIONES_DE_POLITICA[datos.clave]) {
+    // CONJUNTO CERRADO: un valor que no está en la lista se rechaza acá
+    // y no en silencio tres capas más adentro.
+    const validas = OPCIONES_DE_POLITICA[datos.clave].map((o) => o.valor);
+    if (!validas.includes(valor)) {
+      throw new PoliticaInvalida(
+        `«${nombre}» admite ${validas.join(", ")} y llegó «${valor}».`
+      );
     }
   } else if (tipo !== "texto") {
     const n = Number(valor);

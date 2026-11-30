@@ -1,4 +1,5 @@
 import { Request, Response, Router } from "express";
+import { reglaDeAprobacion } from "../crm/aprobacionCampana";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { exigirPermiso, soloPersonalDeLaClinica } from "../permisos";
 import { requiereModulo } from "../tenantModulos";
@@ -386,6 +387,11 @@ crmGestionRouter.get("/campanas", exigirPermiso("crm.ver"), async (req, res) => 
       campanas: await campanasDe(req.db!, req.auth!.tenantId!),
       variables: VARIABLES,
       simulado: proveedorMensajeria().nombre === "simulado",
+      // LA REGLA DE APROBACIÓN VIAJA CON LA LISTA (revisión de la tarde
+      // del 2026-11-30, §2) y no en un endpoint propio: la pantalla la
+      // necesita siempre que muestra campañas, y una llamada más sería
+      // una espera más en la pantalla que la gente abre para mandar.
+      aprobacion: await reglaDeAprobacion(req.db!, req.auth!.tenantId!),
     });
   } catch (err) {
     fallo(res, err, "campanas");

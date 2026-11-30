@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { NombreDeCliente } from "../../components/crm/NombreDeCliente";
+import type { ReglaDeAprobacion } from "../../lib/crmGestionApi";
 import { CalendarioDePicos } from "../../components/crm/CalendarioDePicos";
 import { Link } from "react-router-dom";
 import {
@@ -178,9 +180,11 @@ function Hoy() {
                 key: "cliente",
                 header: "Cliente",
                 render: (o) => (
-                  <Link className="text-primary hover:underline" to={`/propietarios/${o.propietarioId}`}>
-                    {o.cliente}
-                  </Link>
+                  <NombreDeCliente
+                    propietarioId={o.propietarioId}
+                    nombre={o.cliente}
+                    onGuardado={cargar}
+                  />
                 ),
               },
               { key: "titulo", header: "Por qué", render: (o) => o.titulo },
@@ -300,9 +304,11 @@ function Hoy() {
                 key: "cliente",
                 header: "Cliente",
                 render: (r) => (
-                  <Link className="text-primary hover:underline" to={`/propietarios/${r.propietarioId}`}>
-                    {r.cliente}
-                  </Link>
+                  <NombreDeCliente
+                    propietarioId={r.propietarioId}
+                    nombre={r.cliente}
+                    onGuardado={cargar}
+                  />
                 ),
               },
               { key: "visitas", header: "Visitas", render: (r) => String(r.visitas) },
@@ -537,9 +543,11 @@ function Oportunidades() {
             key: "cliente",
             header: "Cliente",
             render: (o) => (
-              <Link className="text-primary hover:underline" to={`/propietarios/${o.propietarioId}`}>
-                {o.cliente}
-              </Link>
+              <NombreDeCliente
+                propietarioId={o.propietarioId}
+                nombre={o.cliente}
+                onGuardado={cargar}
+              />
             ),
           },
           { key: "titulo", header: "Por qué", render: (o) => o.titulo },
@@ -672,12 +680,10 @@ function Segmentos() {
                       key: "nombre",
                       header: "Cliente",
                       render: (f) => (
-                        <Link
-                          className="text-primary hover:underline"
-                          to={`/propietarios/${f.propietarioId}`}
-                        >
-                          {f.nombre}
-                        </Link>
+                        <NombreDeCliente
+                          propietarioId={f.propietarioId}
+                          nombre={f.nombre}
+                        />
                       ),
                     },
                     { key: "mascotas", header: "Mascotas", render: (f) => String(f.mascotas) },
@@ -719,6 +725,7 @@ function Campanas() {
   const [cargando, setCargando] = useState(true);
   const [medicion, setMedicion] = useState<Medicion | null>(null);
   const [nueva, setNueva] = useState(false);
+  const [aprobacion, setAprobacion] = useState<ReglaDeAprobacion | null>(null);
 
   const cargar = () => {
     setCargando(true);
@@ -727,6 +734,7 @@ function Campanas() {
         setCampanas(c.campanas);
         setVariables(c.variables);
         setSimulado(c.simulado);
+        setAprobacion(c.aprobacion);
         setSegmentos(s.segmentos);
       })
       .catch((e) => toast.error((e as Error).message))
@@ -746,6 +754,28 @@ function Campanas() {
           campañas un mes antes del pico y llenar los meses flojos». El
           cálculo existía desde el 13b y el CRM no lo usaba. */}
       <CalendarioDePicos />
+
+      {/* CÓMO SE APRUEBA EN ESTA CLÍNICA, a la vista y no escondido en
+          Políticas (revisión de la tarde del 2026-11-30, §2). Una
+          campaña aprobada ya no se edita, así que quien va a apretar
+          «Aprobar» necesita saber antes si puede aprobar la suya. */}
+      {aprobacion && (
+        <div className="rounded-xl border border-black/5 bg-background p-3 text-sm text-text-primary">
+          <span className="font-semibold">
+            {aprobacion.modo === "obligatoria"
+              ? "La aprueba otra persona"
+              : "Puede aprobar la suya"}
+            :
+          </span>{" "}
+          {aprobacion.lectura}
+          {!aprobacion.configurada && (
+            <span className="text-text-muted">
+              {" "}
+              (la clínica no lo eligió: lo decide cuánta gente puede aprobar)
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="flex justify-end">
         <Button onClick={() => setNueva(true)}>Nueva campaña</Button>
@@ -772,6 +802,25 @@ function Campanas() {
                 {c.estado}
               </Badge>
             ),
+          },
+          {
+            key: "aprobacion",
+            header: "Aprobación",
+            render: (c) =>
+              c.aprobadaPor ? (
+                <span>
+                  {c.aprobadaPor}
+                  {c.autoaprobada && (
+                    // LA AUTOAPROBACIÓN ES VISIBLE SIEMPRE, en los dos
+                    // modos: es el rastro de que nadie más la revisó.
+                    <Badge variant="warning" className="ml-1">
+                      se autoaprobó
+                    </Badge>
+                  )}
+                </span>
+              ) : (
+                <span className="text-text-muted">sin aprobar</span>
+              ),
           },
           {
             key: "controlPct",

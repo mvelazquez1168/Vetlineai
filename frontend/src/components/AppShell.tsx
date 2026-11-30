@@ -124,6 +124,27 @@ const GRUPOS: Grupo[] = [
         permiso: "caja.ver",
       },
       {
+        // EL CRM VIVE EN COMERCIAL (revisión de la tarde del
+        // 2026-11-30, §2).
+        //
+        // Estaba en «Administración», que es donde se configura la
+        // clínica. Pero el CRM no se configura: se TRABAJA todos los
+        // días —a quién llamar, qué oportunidad cerrar, qué campaña
+        // mandar—, igual que la caja y el inventario. Quien hace ese
+        // trabajo abre las tres juntas, y tenerlo en el grupo de la
+        // configuración lo escondía detrás de siete opciones que nadie
+        // mira seguido.
+        //
+        // La URL cambió de `/admin/crm` a `/crm` y la vieja REDIRIGE
+        // conservando la pestaña: hay enlaces en el asesor, en las
+        // iniciativas y en la ayuda.
+        to: "/crm",
+        etiqueta: "CRM",
+        icono: "crm",
+        permiso: "crm.ver",
+        modulo: "crm",
+      },
+      {
         to: "/facturacion",
         etiqueta: "Facturación electrónica",
         icono: "comprobante",
@@ -225,15 +246,6 @@ const GRUPOS: Grupo[] = [
         etiqueta: "Reportes",
         icono: "reportes",
         permiso: "reportes.ver",
-      },
-      {
-        // Prompt 14: la bandeja del día, las oportunidades, los
-        // segmentos y las campañas. Recepción y administrador.
-        to: "/admin/crm",
-        etiqueta: "CRM",
-        icono: "crm",
-        permiso: "crm.ver",
-        modulo: "crm",
       },
       {
         // Prompt 16b: las iniciativas del asesor, con su resultado

@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { puedeAprobar } from "./aprobacionCampana";
 import { Regla, evaluar } from "./segmentos";
 import { puedeEnviar } from "./consentimientos";
 import { enviarMensaje, proveedorMensajeria } from "./mensajeria";
@@ -69,6 +70,9 @@ export interface Campana {
   creadaEn: string;
   aprobadaPor: string | null;
   aprobadaEn: string | null;
+  /** La aprobó quien la creó. Visible siempre: es parte del rastro. */
+  autoaprobada?: boolean;
+  autoaprobadaMotivo?: string | null;
   enviadaEn: string | null;
 }
 
@@ -391,6 +395,9 @@ export interface ResultadoAprobacion {
   control: number;
   aEnviar: number;
   excluidos: number;
+  /** La aprobó quien la creó (revisión de la tarde del 2026-11-30, §2). */
+  autoaprobada: boolean;
+  autoaprobadaMotivo: "politica_opcional" | "sin_otro_aprobador" | null;
 }
 
 /**
@@ -430,12 +437,15 @@ export async function aprobar(
   const f = c.rows[0];
   if (f.estado !== "borrador") throw new Error("Esa campaña ya no está en borrador.");
   if (!f.reglas) throw new Error("La campaña no tiene segmento: no hay a quién enviarle.");
-  if (f.creado_por && f.creado_por === personaId) {
-    throw new Error(
-      "No puede aprobar una campaña que usted creó. Pídale a otra persona con permiso de " +
-        "aprobación que la revise: es el mismo criterio de cuatro ojos del arqueo de caja."
-    );
-  }
+  // LA REGLA DE CUATRO OJOS, AHORA CONFIGURABLE (revisión de la tarde
+  // del 2026-11-30, §2). Era incondicional, y en una clínica donde la
+  // dueña es la única con el permiso eso no era un control: era una
+  // campaña que nunca se podía enviar. Ver `crm/aprobacionCampana.ts`.
+  const veredicto = await puedeAprobar(db, tenantId, {
+    creadaPor: f.creado_por,
+    personaId,
+  });
+  if (!veredicto.puede) throw new Error(veredicto.error);
 
   const { clientes, total } = await evaluar(db, tenantId, f.reglas);
 
@@ -495,9 +505,21 @@ export async function aprobar(
   await db.query(
     `UPDATE crm_campanas
         SET estado = 'aprobada', aprobada_por = $3, aprobada_en = now(),
-            reglas_usadas = $4::jsonb, costo_estimado = $5
+            reglas_usadas = $4::jsonb, costo_estimado = $5,
+            -- SE GUARDA EL HECHO, no se deduce comparando con
+            -- la columna de quien la creo: esa comparacion funciona hasta
+            -- que la persona que creo la campana se da de baja.
+            autoaprobada = $6, autoaprobada_motivo = $7
       WHERE id = $2 AND tenant_id = $1`,
-    [tenantId, campanaId, personaId, JSON.stringify(f.reglas), costo]
+    [
+      tenantId,
+      campanaId,
+      personaId,
+      JSON.stringify(f.reglas),
+      costo,
+      veredicto.autoaprobada,
+      veredicto.motivo,
+    ]
   );
 
   return {
@@ -507,6 +529,8 @@ export async function aprobar(
     control: control.length,
     aEnviar: envio.length,
     excluidos,
+    autoaprobada: veredicto.autoaprobada,
+    autoaprobadaMotivo: veredicto.motivo,
   };
 }
 
@@ -914,13 +938,16 @@ export async function campanasDe(
     creada_en: Date;
     aprobada_por: string | null;
     aprobada_en: Date | null;
+    autoaprobada: boolean;
+    autoaprobada_motivo: string | null;
     enviada_en: Date | null;
   }>(
     `SELECT c.id, c.nombre, c.segmento_id, s.nombre AS segmento, c.canal, c.asunto, c.cuerpo,
             c.oferta, c.desde::text, c.hasta::text, c.ventana_dias, c.control_pct, c.estado,
             c.costo_estimado::text, c.impacto_margen::text,
             pc.nombre AS creado_por, c.creado_en AS creada_en,
-            pa.nombre AS aprobada_por, c.aprobada_en, c.enviada_en
+            pa.nombre AS aprobada_por, c.aprobada_en, c.enviada_en,
+            c.autoaprobada, c.autoaprobada_motivo
        FROM crm_campanas c
        LEFT JOIN crm_segmentos s ON s.id = c.segmento_id
        LEFT JOIN personas pc ON pc.id = c.creado_por
@@ -949,6 +976,8 @@ export async function campanasDe(
     creadaEn: f.creada_en.toISOString(),
     aprobadaPor: f.aprobada_por,
     aprobadaEn: f.aprobada_en ? f.aprobada_en.toISOString() : null,
+    autoaprobada: f.autoaprobada,
+    autoaprobadaMotivo: f.autoaprobada_motivo,
     enviadaEn: f.enviada_en ? f.enviada_en.toISOString() : null,
   }));
 }

@@ -134,3 +134,30 @@ forma de saltearse el tope del mostrador.
 **Quiero el mismo segmento que la lista de «grooming sin productos» del módulo de análisis.**
 Es exactamente el tercer segmento sugerido. Los dos salen de la misma base de datos de uso por
 línea, así que dan el mismo número.
+
+---
+
+## Quién aprueba una campaña
+
+Una campaña aprobada **ya no se edita**: la aprobación es el punto donde alguien se hace responsable
+del texto que va a salir. Por eso, por omisión, la revisa otra persona — el mismo criterio de cuatro
+ojos del arqueo de caja.
+
+Eso se puede configurar en **Administración › Políticas**, en «Quién aprueba una campaña»:
+
+| Opción | Qué hace |
+|---|---|
+| **Automática** (la de fábrica) | Lo decide el tamaño de su clínica: con **una sola** persona con permiso de aprobar, puede aprobar las suyas; con **dos o más**, cada campaña la revisa otra persona. |
+| **Obligatoria** | Siempre la revisa otra persona. Si no hay otra persona con el permiso, la dirección puede aprobar la suya — y queda registrado. |
+| **Opcional** | Quien arma la campaña puede aprobarla. También queda registrado. |
+
+En la pestaña **Campañas**, arriba de la lista, dice cuál regla rige hoy y por qué.
+
+### «Se autoaprobó»
+
+Cuando alguien aprueba una campaña que él mismo armó, la columna **Aprobación** lo muestra con una
+etiqueta ámbar. No es un error ni un reproche: es el rastro de que **nadie más la revisó**, y es
+exactamente lo que hace falta ver cuando se audita qué salió a nombre de la clínica.
+
+La marca se guarda en el momento de aprobar. No se deduce comparando después quién creó y quién
+aprobó, porque esa comparación deja de servir el día que una de las dos personas se da de baja.

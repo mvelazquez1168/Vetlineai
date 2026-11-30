@@ -229,6 +229,23 @@ export function Politicas({
                             { value: "false", label: "No" },
                           ]}
                         />
+                      ) : p.opciones ? (
+                        // CONJUNTO CERRADO: un selector, no un campo
+                        // libre. Estas políticas cambian una regla de
+                        // negocio según la palabra exacta, y escribirla
+                        // a mano es una forma de apagar un control por
+                        // error de tipeo.
+                        <Select
+                          value={valor}
+                          onChange={(e) =>
+                            setBorrador((b) => ({ ...b, [p.clave]: e.target.value }))
+                          }
+                          disabled={!puedeConfigurar}
+                          options={p.opciones.map((o) => ({
+                            value: o.valor,
+                            label: o.etiqueta,
+                          }))}
+                        />
                       ) : p.tipo === "texto" ? (
                         <Input
                           value={valor}

@@ -19,10 +19,31 @@ import { RegistroAtencionModal } from "./RegistroAtencionModal";
 import { ResolverCitaModal } from "./ResolverCitaModal";
 import { etiqueta } from "../../lib/etiquetas";
 
+export type PestanaDeLaFicha =
+  | "resumen"
+  | "datos"
+  | "linea"
+  | "consentimientos"
+  | "paquetes"
+  | "crm";
+
 interface FichaPropietarioModalProps {
   propietarioId: string;
   onClose: () => void;
   onGuardado?: (propietario: Propietario) => void;
+  /**
+   * CON QUÉ PESTAÑA ABRE (revisión de la tarde del 2026-11-30, §2).
+   *
+   * El §2 pide que el nombre del cliente en la bandeja del día, en las
+   * oportunidades y en los segmentos abra la ficha DIRECTAMENTE en
+   * «Visión 360 (CRM)». Si abriera en «Resumen», quien está trabajando
+   * la bandeja tendría que dar un clic más en cada cliente, y son
+   * cincuenta clientes por mañana.
+   *
+   * Por omisión sigue siendo «Resumen», que es lo que quiere quien abre
+   * la ficha desde el fichero o desde un caso.
+   */
+  pestanaInicial?: PestanaDeLaFicha;
 }
 
 // Ficha del propietario: datos + mascotas, accesible desde el caso
@@ -34,7 +55,12 @@ interface FichaPropietarioModalProps {
 // Cada mascota enlaza a su ficha (/pacientes/:id), que existe desde
 // vetline-clinic-01. Antes no había adónde ir y este modal era lo único
 // parecido a una ficha de paciente.
-export function FichaPropietarioModal({ propietarioId, onClose, onGuardado }: FichaPropietarioModalProps) {
+export function FichaPropietarioModal({
+  propietarioId,
+  onClose,
+  onGuardado,
+  pestanaInicial = "resumen",
+}: FichaPropietarioModalProps) {
   const { esMedico, user, zonaHoraria } = useAuth();
   const [propietario, setPropietario] = useState<Propietario | null>(null);
   const [pacientes, setPacientes] = useState<PacienteDePropietario[]>([]);
@@ -49,9 +75,7 @@ export function FichaPropietarioModal({ propietarioId, onClose, onGuardado }: Fi
   // «Resumen» primero (prompt 12, §4): lo que alguien quiere saber al
   // abrir la ficha de un cliente es cuánto gasta, qué debe y cómo vienen
   // sus mascotas, no los campos del formulario.
-  const [pestana, setPestana] = useState<
-    "resumen" | "datos" | "linea" | "consentimientos" | "paquetes" | "crm"
-  >("resumen");
+  const [pestana, setPestana] = useState<PestanaDeLaFicha>(pestanaInicial);
   const [recargarPacientes, setRecargarPacientes] = useState(0);
 
   // EL MISMO FORMULARIO QUE EL ALTA (anexo 07-03, A5). Antes esta ficha
@@ -179,7 +203,12 @@ export function FichaPropietarioModal({ propietarioId, onClose, onGuardado }: Fi
               // EL 14 §1 y §6: los indicadores, las oportunidades y las
               // tareas de ESTE cliente. Hasta el 2026-11-30 el endpoint
               // existía y ninguna pantalla lo llamaba.
-              ["crm", "Oportunidades e indicadores"],
+              // «VISIÓN 360 (CRM)» y no «Oportunidades e indicadores»
+              // (revisión de la tarde del 2026-11-30, §2): el rótulo
+              // viejo enumeraba el contenido y no decía para qué sirve.
+              // Lo que esta pestaña responde es «¿qué sé de este
+              // cliente, todo junto?».
+              ["crm", "Visión 360 (CRM)"],
               // EL 15b: sus paquetes, lo que le queda y su codigo de
               // referido. Va acá y no en una pantalla aparte por el
               // mismo motivo que la linea de tiempo.

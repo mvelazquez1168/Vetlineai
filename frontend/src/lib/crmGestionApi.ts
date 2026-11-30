@@ -153,6 +153,15 @@ export interface Oferta {
   descripcion?: string;
 }
 
+/** Cómo se aprueba una campaña en esta clínica. */
+export interface ReglaDeAprobacion {
+  modo: "obligatoria" | "opcional";
+  aprobadores: number;
+  /** `true` si la clínica eligió el modo; `false` si lo decidió su tamaño. */
+  configurada: boolean;
+  lectura: string;
+}
+
 export interface Campana {
   id: string;
   nombre: string;
@@ -173,6 +182,9 @@ export interface Campana {
   creadaEn: string;
   aprobadaPor: string | null;
   aprobadaEn: string | null;
+  /** La aprobó quien la creó (revisión de la tarde del 2026-11-30, §2). */
+  autoaprobada?: boolean;
+  autoaprobadaMotivo?: string | null;
   enviadaEn: string | null;
 }
 
@@ -329,6 +341,8 @@ export const crmGestionApi = {
       campanas: Campana[];
       variables: Array<{ clave: string; descripcion: string }>;
       simulado: boolean;
+      /** Quién puede aprobar, ya resuelto por el backend. */
+      aprobacion: ReglaDeAprobacion;
     }>("/crm/campanas"),
   previsualizar: (datos: {
     reglas: Regla;

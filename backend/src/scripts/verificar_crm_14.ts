@@ -56,7 +56,11 @@ import {
 } from "../crm/campanas";
 import { indicadoresDe, clientesEnRiesgo } from "../crm/indicadores";
 import { bandejaDelDia, crearTarea, cerrarTarea } from "../crm/tareas";
-import { registrarConsentimiento } from "../crm/consentimientos";
+import {
+  guardarPoliticas,
+  puedeEnviar,
+  registrarConsentimiento,
+} from "../crm/consentimientos";
 import { avisoActivo } from "../notificaciones";
 import { correrCrmDe } from "../jobs/crm.job";
 import { recalcularBase } from "../metricas/analisis";
@@ -491,6 +495,107 @@ async function main() {
     );
 
     // =================================================================
+    // =================================================================
+    // LA FRANJA HORARIA, FIJADA ANTES DE MEDIR NADA (D-007, y se cobró
+    // acá el 2026-11-30)
+    // =================================================================
+    //
+    // `puedeEnviar` no manda nada fuera de la franja de 08:00 a 20:00 —
+    // es una política deliberada del 14: no se le escribe a un cliente a
+    // las once de la noche—. El verificador NO la fijaba, así que de
+    // 20:00 a 08:00 UTC las secciones 6, 7 y 10 daban rojo con cero
+    // contactables, y ese rojo no distingue un código roto de un reloj.
+    //
+    // Pasó de verdad: a las 18:44 este archivo daba TODO OK y a las
+    // 20:09 daba siete fallas, con el mismo código. Media hora de
+    // `git stash` para descubrir que el culpable era la hora.
+    //
+    // SE AFIRMAN LAS DOS RAMAS, que es lo que pide el criterio de cierre
+    // de D-007: fijar la franja prueba el envío, pero NO prueba la
+    // política. Una franja de un minuto en el pasado tiene que rechazar.
+    console.log("\n=== 5b. La franja horaria: las dos ramas ===");
+    // ---------------------------------------------------------------
+    // LA FRANJA, FIJADA ANTES DE MEDIR NADA (D-007, y se cobró acá)
+    // ---------------------------------------------------------------
+    //
+    // `puedeEnviar` no manda nada fuera de la franja de 08:00 a 20:00:
+    // es una política deliberada del 14 —no se le escribe a un cliente a
+    // las once de la noche—. Este verificador NO la fijaba, así que de
+    // 20:00 a 08:00 las secciones 6, 7 y 10 daban rojo con cero
+    // contactables, y ese rojo no distingue un código roto de un reloj.
+    //
+    // Pasó de verdad el 2026-11-30: a las 18:44 este archivo daba TODO
+    // OK y a las 20:09 daba siete fallas, con el mismo código. Media
+    // hora de `git stash` para descubrir que el culpable era la hora.
+    //
+    // SE AFIRMAN LAS DOS RAMAS, que es el criterio de cierre de D-007:
+    // fijar la franja prueba el envío, pero no prueba la política. Una
+    // franja que no incluya la hora actual tiene que rechazar.
+    const franjaAbierta = {
+      horaDesde: "00:00",
+      horaHasta: "23:59",
+      topePromocionesMes: 4,
+      ventanaDuplicadoHoras: 24,
+    };
+    await conAlcanceTenant(tenantId, (db) => guardarPoliticas(db, tenantId, franjaAbierta));
+
+    // CUÁL CLIENTE SE USA NO SE FIJA A MANO: se busca el primero que de
+    // verdad se pueda contactar con la franja abierta. Fijar un índice
+    // ataría esta prueba al orden en que la siembra crea los clientes, y
+    // el primer intento se estrelló justo con eso: el cliente 0 tiene la
+    // mascota de baja, que es otra exclusión.
+    let contactable: string | null = null;
+    for (const id of datos.clientes) {
+      const v = await conAlcanceTenant(tenantId, (db) =>
+        puedeEnviar(db, {
+          tenantId,
+          propietarioId: id,
+          canal: "correo",
+          finalidad: "promociones",
+          tipo: "campana",
+        })
+      );
+      if (v.puede) {
+        contactable = id;
+        break;
+      }
+    }
+    assert(
+      contactable !== null,
+      "DENTRO DE LA FRANJA hay al menos un cliente contactable: la política decide, no el reloj"
+    );
+
+    if (contactable) {
+      const cerrada = await pool.query<{ desde: string; hasta: string; ahora: string }>(
+        `SELECT to_char(now() - interval '2 hours', 'HH24:MI') AS desde,
+                to_char(now() - interval '2 hours' + interval '1 minute', 'HH24:MI') AS hasta,
+                to_char(now(), 'HH24:MI') AS ahora`
+      );
+      await conAlcanceTenant(tenantId, (db) =>
+        guardarPoliticas(db, tenantId, {
+          ...franjaAbierta,
+          horaDesde: cerrada.rows[0].desde,
+          horaHasta: cerrada.rows[0].hasta,
+        })
+      );
+      const fuera = await conAlcanceTenant(tenantId, (db) =>
+        puedeEnviar(db, {
+          tenantId,
+          propietarioId: contactable,
+          canal: "correo",
+          finalidad: "promociones",
+          tipo: "campana",
+        })
+      );
+      assert(
+        !fuera.puede && (fuera.motivo ?? "").includes("horario"),
+        "y FUERA DE LA FRANJA ese mismo cliente no se contacta, con su motivo",
+        `${cerrada.rows[0].ahora} contra ${cerrada.rows[0].desde}-${cerrada.rows[0].hasta}: ${fuera.motivo}`
+      );
+      // Se vuelve a abrir: lo que sigue mide el envío, no el reloj.
+      await conAlcanceTenant(tenantId, (db) => guardarPoliticas(db, tenantId, franjaAbierta));
+    }
+
     console.log("\n=== 6. §4: la previsualización cuenta a los NO contactables ===");
 
     const regla = { campo: "usa_linea" as const, linea: "grooming", op: "si" as const };

@@ -96,3 +96,22 @@ mantiene viva con responsable y fecha.
 **No veo el CRM en el menú.**
 O la clínica no tiene el módulo habilitado, o su rol no tiene `crm.ver`. Lo segundo lo arregla el
 administrador en *Administración › Roles y permisos*.
+
+---
+
+## Dónde está el CRM
+
+**Menú lateral › Comercial › CRM.** Antes estaba en *Administración*; se movió porque el CRM no se
+configura, se **trabaja**: a quién llamar hoy, qué oportunidad cerrar, qué campaña mandar. Va junto
+a Caja e Inventario, que es lo que abre la misma persona.
+
+Los enlaces viejos (`/admin/crm`) siguen funcionando: redirigen y conservan la pestaña.
+
+## El nombre del cliente abre su ficha
+
+En la bandeja del día, en los clientes en riesgo, en las oportunidades y en las filas de un
+segmento, **el nombre del cliente abre su ficha en la pestaña «Visión 360 (CRM)»** — la que reúne
+sus indicadores, sus oportunidades y sus tareas.
+
+Se abre como una ventana sobre la lista, no como otra página: quien está recorriendo la bandeja abre
+un cliente, lo mira, lo cierra y sigue con el siguiente sin perder el lugar.

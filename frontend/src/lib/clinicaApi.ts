@@ -73,6 +73,13 @@ export interface PoliticaDeLaClinica {
   origen: string;
   porRol: Array<{ rol: string; valor: string }>;
   ultimoCambio: { valor_anterior: string | null; cuando: string; quien: string | null } | null;
+  /**
+   * Las opciones, cuando el valor sale de un conjunto cerrado (revisión
+   * de la tarde del 2026-11-30, §2). Con esto la pantalla dibuja un
+   * selector y no un campo de texto libre, donde un «obligatorio» en
+   * vez de «obligatoria» desactivaría un control sin avisar.
+   */
+  opciones?: Array<{ valor: string; etiqueta: string }>;
 }
 
 export interface BloqueHorario {

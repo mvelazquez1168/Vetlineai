@@ -238,7 +238,7 @@ async function campana(
     destinoTabla: "crm_campanas",
     destinoId: campanaId,
     iniciativaId: iniciativa.id,
-    pantalla: "/admin/crm?tab=campanas",
+    pantalla: "/crm?tab=campanas",
     nivel: nivelActual,
     advertencias: [
       "Un 10 % de la lista queda como grupo de control, para poder medir si la campaña sirvió.",
@@ -416,7 +416,7 @@ async function tarea(
     destinoTabla: "crm_tareas",
     destinoId: ids[0],
     iniciativaId: iniciativa.id,
-    pantalla: "/admin/crm?tab=hoy",
+    pantalla: "/crm?tab=hoy",
     nivel: nivelActual,
     advertencias:
       d.lista.length > tope

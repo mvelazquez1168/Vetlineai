@@ -214,7 +214,7 @@ export function Iniciativas() {
                   <button
                     type="button"
                     className="text-xs text-primary underline"
-                    onClick={() => navegar("/admin/crm?tab=campanas")}
+                    onClick={() => navegar("/crm?tab=campanas")}
                   >
                     Ver la campaña
                   </button>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { NombreDeCliente } from "../../components/crm/NombreDeCliente";
 import { Link } from "react-router-dom";
 import {
   Badge,
@@ -235,12 +236,7 @@ function Programas() {
                 key: "cliente",
                 header: "Cliente",
                 render: (i) => (
-                  <Link
-                    className="text-primary hover:underline"
-                    to={`/propietarios/${i.propietarioId}`}
-                  >
-                    {i.cliente}
-                  </Link>
+                  <NombreDeCliente propietarioId={i.propietarioId} nombre={i.cliente} />
                 ),
               },
               { key: "tipo", header: "Programa", render: (i) => etiquetas[i.tipo] ?? i.tipo },
@@ -1178,9 +1174,7 @@ function Encuesta() {
                 key: "cliente",
                 header: "Cliente",
                 render: (r) => (
-                  <Link className="text-primary hover:underline" to={`/propietarios/${r.propietarioId}`}>
-                    {r.cliente}
-                  </Link>
+                  <NombreDeCliente propietarioId={r.propietarioId} nombre={r.cliente} />
                 ),
               },
               { key: "puntaje", header: "Puntaje", render: (r) => String(r.puntaje ?? "—") },

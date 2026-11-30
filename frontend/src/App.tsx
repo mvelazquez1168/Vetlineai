@@ -1,4 +1,4 @@
-import { Navigate, Route } from "react-router-dom";
+import { Navigate, Route, useLocation } from "react-router-dom";
 import { useAuth } from "./hooks/useAuth";
 import { Legal } from "./pages/Legal";
 import { Login } from "./pages/Login";
@@ -155,6 +155,20 @@ function IndexRedirect() {
 // permite que el árbol sea estático.
 // ---------------------------------------------------------------------
 
+/**
+ * Una redirección que NO pierde la búsqueda.
+ *
+ * `<Navigate to="/crm" />` descarta el `?tab=campanas`, así que un
+ * enlace viejo del asesor o de la ayuda caía en la pestaña de inicio en
+ * vez de en la que decía. Las redirecciones de este archivo que apuntan
+ * a una pestaña concreta sí pueden usar `Navigate`: ahí el destino ES la
+ * pestaña. Esta es para cuando el destino conserva lo que venía.
+ */
+function RedirigirConBusqueda({ a }: { a: string }) {
+  const ubicacion = useLocation();
+  return <Navigate to={`${a}${ubicacion.search}`} replace />;
+}
+
 export const rutasDeLaApp = (
   <>
       <Route path="/" element={<IndexRedirect />} />
@@ -229,6 +243,27 @@ export const rutasDeLaApp = (
           escritura la gatea el backend con su permiso. Dejarlas detrás
           del guard de administrador haría que la recepción no pueda
           contestar «¿por qué no puedo hacer esto?». */}
+      {/* EL CRM, CON SU PROPIO CONTENEDOR (revisión de la tarde del
+          2026-11-30, §2). Igual que Caja, Inventario y Finanzas: es
+          trabajo diario, no configuración de la clínica. */}
+      <Route
+        path="/crm"
+        element={
+          <ProtectedRoute allowedRoles={["medico", "admin_clinica"]}>
+            <AppShell />
+          </ProtectedRoute>
+        }
+      >
+        <Route
+          index
+          element={
+            <ConPermiso permiso="crm.ver">
+              <Crm />
+            </ConPermiso>
+          }
+        />
+      </Route>
+
       <Route
         path="/admin"
         element={
@@ -288,17 +323,12 @@ export const rutasDeLaApp = (
             </ConPermiso>
           }
         />
-        {/* Prompt 14: el CRM completo —bandeja del día, oportunidades,
-            segmentos y campañas—. Detrás de `crm.ver`, que tienen
-            recepción y el administrador. El contador no. */}
-        <Route
-          path="crm"
-          element={
-            <ConPermiso permiso="crm.ver">
-              <Crm />
-            </ConPermiso>
-          }
-        />
+        {/* EL CRM SE MUDÓ A `/crm` (revisión de la tarde del 2026-11-30,
+            §2). Acá queda la redirección, que CONSERVA LA BÚSQUEDA: hay
+            enlaces a `/admin/crm?tab=campanas` en el asesor, en las
+            iniciativas y en la ayuda, y un `Navigate` a secas los
+            dejaría cayendo en la pestaña de inicio. */}
+        <Route path="crm" element={<RedirigirConBusqueda a="/crm" />} />
         {/* Prompt 15a: los programas, el tablero, la voz del cliente y
             la encuesta. Entra quien tenga alguno de los tres permisos:
             configurar, ver el tablero o ver la voz del cliente. */}

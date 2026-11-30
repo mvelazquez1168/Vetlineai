@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { NombreDeCliente } from "../../components/crm/NombreDeCliente";
 import { Link } from "react-router-dom";
 import {
   Badge,
@@ -416,12 +417,10 @@ function Afinidad({
                       key: "nombre",
                       header: "Cliente",
                       render: (f: Record<string, unknown>) => (
-                        <Link
-                          to={`/propietarios/${f.id}`}
-                          className="font-medium text-primary-texto hover:underline"
-                        >
-                          {String(f.nombre)}
-                        </Link>
+                        <NombreDeCliente
+                          propietarioId={String(f.id)}
+                          nombre={String(f.nombre)}
+                        />
                       ),
                     },
                     {

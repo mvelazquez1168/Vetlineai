@@ -524,7 +524,7 @@ const OTRAS: Herramienta[] = [
           "Es una oportunidad medida sobre el propio historial, no una lista comprada.",
           "Cualquier contacto pasa por el consentimiento del cliente.",
         ],
-        "/admin/crm"
+        "/crm"
       );
     },
   },
@@ -586,7 +586,7 @@ const OTRAS: Herramienta[] = [
         [
           "El riesgo se mide contra el intervalo habitual DE CADA CLIENTE: quien viene cada seis meses no está en riesgo a los tres.",
         ],
-        "/admin/crm"
+        "/crm"
       );
     },
   },
@@ -610,7 +610,7 @@ const OTRAS: Herramienta[] = [
           "El valor estimado usa el precio vigente del servicio o producto, no una promesa de venta.",
           "Una oportunidad por cliente: la de mayor valor, para no contactarlo cinco veces.",
         ],
-        "/admin/crm"
+        "/crm"
       );
     },
   },

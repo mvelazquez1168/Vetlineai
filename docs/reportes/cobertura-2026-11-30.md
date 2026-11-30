@@ -28,14 +28,14 @@ fila dice «completo», dice completo **con esa evidencia**, no con una pasada v
 | Paquete de la noche, puntos 5-7 | 3 | 3 | — | — |
 | 07e · Laboratorio con IA | 2 | 2 | — | — |
 | 13 · Análisis y correlaciones | 7 | 7 | — | — |
-| 13b · Ventas y estacionalidad | 14 | 11 | **3** | — |
-| 14 · CRM completo | 9 | 6 | **3** | — |
+| 13b · Ventas y estacionalidad | 14 | 12 | **2** | — |
+| 14 · CRM completo | 9 | 8 | **1** | — |
 | 15a · Fidelización | 14 | 12 | **2** | — |
 | 10b · Resultados y simulador | 7 | 7 | — | — |
 | 16b · Asesor de gestión | 7 | 6 | **1** | — |
 | 15b · Paquetes y referidos | 13 | 9 | **4** | — |
 | 18 · Chat interno del equipo | 5 | 4 | **1** | — |
-| **Total** | **81** | **67** | **14** | **—** |
+| **Total** | **81** | **70** | **11** | **—** |
 
 **Un cuarto hallazgo, de Miguel sobre esta misma matriz (2026-11-30, corregido el mismo día):**
 **el asesor de gestión no tenía ningún acceso visible.** Se abría con la tecla `d` o escribiéndolo
@@ -48,11 +48,11 @@ la pregunta hecha—.
 
 **Los tres hallazgos de esta revisión** (no estaban anotados en ningún informe de la noche):
 
-1. **El 14 §1 —la ficha 360— tiene backend y no tiene pantalla.** `GET /crm/cliente/:id` devuelve
+1. ~~**El 14 §1 —la ficha 360— tiene backend y no tiene pantalla.**~~ **CERRADO el 2026-11-30.** `GET /crm/cliente/:id` devuelve
    indicadores, oportunidades y tareas del cliente, y **ningún componente lo llama**:
    `crmGestionApi.cliente()` tiene cero consumidores. Lo que la ficha del cliente muestra hoy es el
    panel del 12 (`metricasApi.cliente()`), que no trae nada de eso.
-2. **El 13b §3.1 —el calendario de eventos— no se puede editar desde ninguna pantalla.** La tabla,
+2. ~~**El 13b §3.1 —el calendario de eventos— no se puede editar desde ninguna pantalla.**~~ **CERRADO el 2026-11-30.** La tabla,
    la semilla de Costa Rica y los endpoints están; `guardarEvento` y `borrarEvento` existen en el
    cliente del frontend y **nadie los invoca**. El prompt pide «editable en Administración».
 3. **El 13b §6 —los usos en el resto del sistema— está hecho a medias**, y el detalle está abajo.
@@ -108,7 +108,7 @@ al modelo a propósito—.
 |---|---|---|---|
 | 1 | Serie de ventas única | **completo** | `verificar_estacionalidad_13b.ts` (94) sobre 4 años sembrados. |
 | 2 | Volumen y detalle | **completo** | Resumen por eje con exportación. |
-| **3.1** | Calendario de eventos, **editable en Administración** | **parcial** | **Falta la pantalla.** Tabla, semilla de Costa Rica (119 eventos), `eventos()`, `guardarEvento()` y `borrarEvento()` existen y **ninguna pantalla los llama**. Una clínica no puede cargar su remodelación ni su cierre por vacaciones. |
+| **3.1** | Calendario de eventos, **editable en Administración** | **completo** *(2026-11-30)* | **Administración › Calendario de eventos**: lista por año, los feriados de Vetline marcados como heredados, el aviso de «N por revisar», y el formulario para cargar lo de la clínica —con la casilla «la clínica estuvo cerrada», que el cálculo trata distinto—. Detrás de `calendario_eventos.editar` para escribir y `ventas.analisis_ver` para leer. |
 | 3.2 | Índices estacionales | **completo** | Mediana + MAD, `n`, dispersión y confianza por índice; atípicos propuestos y no excluidos. Medido: diciembre de grooming 1,48 contra 1,59 sembrado. |
 | 3.3 | Tendencia separada de la estacionalidad | **completo** | Serie desestacionalizada y pendiente por línea. |
 | 4 | Proyección con rango | **completo** | Cobertura del rango del 80 % medida en **0,7998** sobre 93 orígenes. |
@@ -128,12 +128,12 @@ al modelo a propósito—.
 | § | Qué pedía | Estado | Qué falta / con qué se prueba |
 |---|---|---|---|
 | 0 | Relevamiento y reuso | **completo** | Tabla en la bitácora; no se creó segunda línea de tiempo, ni tabla de clientes, ni segundo punto de envío. |
-| **1** | **Ficha 360 del cliente** (el dashboard del 12 extendido con oportunidades, tareas, indicadores y acciones rápidas) | **parcial** | **Hay backend y no hay pantalla.** `GET /crm/cliente/:id` devuelve los tres bloques y **nadie lo llama**: la ficha del cliente sigue mostrando el panel del 12. Faltan en la pantalla: oportunidades abiertas, tareas con responsable, los indicadores de la §6 con su explicación y las acciones rápidas. |
+| **1** | **Ficha 360 del cliente** (el dashboard del 12 extendido con oportunidades, tareas, indicadores y acciones rápidas) | **completo** *(2026-11-30)* | **Ficha del cliente › «Oportunidades e indicadores»**: los tres indicadores con su lectura y su supuesto, la propensión declarada como «de los parecidos, no de esta persona», las oportunidades abiertas con «ya lo contacté», las tareas con su responsable y una para crear, y las acciones rápidas (agendar, venderle, mensaje al equipo, registrar llamada o visita). Fila nueva en la matriz de acceso por rol: `crm.ver` → recepción y dirección 200, los otros seis 403. |
 | 2 | Segmentos dinámicos | **completo** | Regla guardada (no lista), foto al aprobar, cliente unificado una sola vez. `verificar_crm_14.ts` (75). |
 | 3 | Motor de oportunidades | **parcial** | Siete de los ocho detectores. **`capacidad_ociosa` no genera oportunidades por cliente**: decisión argumentada (nace de un hueco, no de un cliente) y queda como sugerencia. Documentado, no olvidado. |
 | 4 | Campañas | **completo** | Cuatro ojos como CHECK de la base, grupo de control determinista, medición por promedio por cliente, excluidos con su motivo. |
 | 5 | Mensajería simulada, sin Converza | **completo** | Un único punto de envío; Converza no se conecta por decisión. |
-| 6 | Indicadores por cliente | **parcial** | Calculados (`crm/indicadores.ts`: valor de vida, frecuencia, riesgo…) y **sin pantalla que los muestre**, por lo mismo que la §1. |
+| 6 | Indicadores por cliente | **completo** *(2026-11-30)* | Se muestran en la ficha 360, cada uno con su explicación: el valor proyectado con su supuesto debajo del número, el riesgo con los días sin venir contra su intervalo habitual, y la propensión con su salvedad. |
 | 7 | Bandeja del día | **completo** | CRM › Hoy, con tareas y respuestas. Manual `crm-bandeja-del-dia.md`. |
 | 8 | Permisos | **completo** | `crm.ver`; el médico queda afuera a propósito (el prompt no lo nombra). |
 

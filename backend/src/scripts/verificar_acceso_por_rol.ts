@@ -122,6 +122,13 @@ const ENDPOINTS: Array<{ ruta: string; permiso: string; que: string }> = [
   // que caja y recepción lo hacen— y por eso esta fila comprueba las dos
   // caras: que entren los tres y que los demás no.
   {
+    // LA FICHA 360 DEL CLIENTE (14 §1). Entra con `crm.ver`, igual que
+    // el resto del CRM: la recepción trabaja con esto todos los días.
+    ruta: "/crm/cliente/00000000-0000-0000-0000-000000000000",
+    permiso: "crm.ver",
+    que: "la ficha 360 de un cliente",
+  },
+  {
     ruta: "/fidelizacion/paquetes/plantillas",
     permiso: "paquetes.vender",
     que: "el catálogo de paquetes",

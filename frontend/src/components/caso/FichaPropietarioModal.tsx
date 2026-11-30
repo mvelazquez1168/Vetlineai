@@ -5,6 +5,7 @@ import { PanelConsentimientos } from "../crm/PanelConsentimientos";
 import { Link } from "react-router-dom";
 import { ModalNuevoPaciente } from "../paciente/ModalNuevoPaciente";
 import { PanelPaquetesYReferidos } from "../fidelizacion/PanelPaquetesYReferidos";
+import { Ficha360 } from "../crm/Ficha360";
 import { ResumenDeCliente } from "../metricas/ResumenDeCliente";
 import { Button } from "../ui/Button";
 import {
@@ -49,7 +50,7 @@ export function FichaPropietarioModal({ propietarioId, onClose, onGuardado }: Fi
   // abrir la ficha de un cliente es cuánto gasta, qué debe y cómo vienen
   // sus mascotas, no los campos del formulario.
   const [pestana, setPestana] = useState<
-    "resumen" | "datos" | "linea" | "consentimientos" | "paquetes"
+    "resumen" | "datos" | "linea" | "consentimientos" | "paquetes" | "crm"
   >("resumen");
   const [recargarPacientes, setRecargarPacientes] = useState(0);
 
@@ -144,6 +145,10 @@ export function FichaPropietarioModal({ propietarioId, onClose, onGuardado }: Fi
               ["datos", "Datos y mascotas"],
               ["linea", "Linea de tiempo"],
               ["consentimientos", "Consentimientos"],
+              // EL 14 §1 y §6: los indicadores, las oportunidades y las
+              // tareas de ESTE cliente. Hasta el 2026-11-30 el endpoint
+              // existía y ninguna pantalla lo llamaba.
+              ["crm", "Oportunidades e indicadores"],
               // EL 15b: sus paquetes, lo que le queda y su codigo de
               // referido. Va acá y no en una pantalla aparte por el
               // mismo motivo que la linea de tiempo.
@@ -181,6 +186,12 @@ export function FichaPropietarioModal({ propietarioId, onClose, onGuardado }: Fi
           )}
           {!cargando && propietario && pestana === "paquetes" && (
             <PanelPaquetesYReferidos propietarioId={propietarioId} />
+          )}
+          {!cargando && propietario && pestana === "crm" && (
+            <Ficha360
+              propietarioId={propietarioId}
+              pacientes={pacientes.map((p) => ({ id: p.id, nombre: p.nombre }))}
+            />
           )}
 
           {!cargando && propietario && pestana === "datos" && (

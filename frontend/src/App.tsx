@@ -275,7 +275,7 @@ export const rutasDeLaApp = (
         <Route
           path="administracion"
           element={
-            <ConPermiso permiso={["catalogos.editar", "cumplimiento.gestionar", "auditoria.ver", "personal.gestionar", "comisiones.ver_todas", "procedimientos.editar", "controlados.registrar"]}><AdministracionCompleta /></ConPermiso>
+            <ConPermiso permiso={["catalogos.editar", "cumplimiento.gestionar", "auditoria.ver", "personal.gestionar", "comisiones.ver_todas", "procedimientos.editar", "controlados.registrar", "calendario_eventos.editar", "ventas.analisis_ver"]}><AdministracionCompleta /></ConPermiso>
           }
         />
         {/* Prompt 16b: las iniciativas del asesor y su resultado medido. */}

@@ -32,6 +32,7 @@ import {
 import { clinicaApi, PersonaDeLaClinica } from "../../lib/clinicaApi";
 import { formatearFecha, formatearFechaCorta } from "../../lib/formatFecha";
 import { Link } from "react-router-dom";
+import { PanelCalendarioEventos } from "../../components/admin/PanelCalendarioEventos";
 
 // ---------------------------------------------------------------------
 // ADMINISTRACIÓN COMPLETA — prompt 11.
@@ -43,6 +44,10 @@ import { Link } from "react-router-dom";
 
 const PESTANAS = [
   { clave: "catalogos", etiqueta: "Catálogos" },
+  // EL CALENDARIO DE EVENTOS (13b §3.1). Va acá porque el prompt pide
+  // «editable en Administración», y porque es un catálogo más de la
+  // clínica: lo que pasó esos días.
+  { clave: "eventos", etiqueta: "Calendario de eventos" },
   { clave: "personal", etiqueta: "Personal y turnos" },
   { clave: "comisiones", etiqueta: "Comisiones" },
   { clave: "cumplimiento", etiqueta: "Cumplimiento" },
@@ -89,6 +94,7 @@ export function AdministracionCompleta() {
         {(activa) => (
           <>
             {activa === "catalogos" && <PanelCatalogos />}
+            {activa === "eventos" && <PanelCalendarioEventos />}
             {activa === "personal" && <PanelPersonal />}
             {activa === "comisiones" && <PanelComisiones />}
             {activa === "cumplimiento" && <PanelCumplimiento />}

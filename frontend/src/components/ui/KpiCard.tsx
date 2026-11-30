@@ -281,7 +281,28 @@ export function KpiCard({
             <Icono nombre={icono} tamano={20} className={color.claseIcono} />
           </span>
         )}
-        <p className="text-xs font-bold uppercase tracking-wide text-text-muted">{titulo}</p>
+        {/* EL RÓTULO SE AJUSTA, NO SE SALE (revisión del 2026-11-30,
+            §2). Lo que estaba mal: este `<p>` vivía en un `flex` sin
+            `min-w-0`, y un elemento flex no se encoge por debajo de su
+            contenido salvo que se lo permita. Con «GASTO ACUMULADO» en
+            mayúsculas, `tracking-wide` y una tarjeta angosta —las cinco
+            de la ficha del propietario en una fila—, el texto se salía
+            de la tarjeta.
+
+            Tres cosas lo arreglan, y las tres hacen falta:
+              · `min-w-0` deja que el elemento se encoja;
+              · `break-words` parte una palabra larga antes que
+                desbordar;
+              · `leading-tight` hace que dos líneas quepan donde antes
+                había una, así que el rótulo largo se acomoda en vez de
+                recortarse.
+
+            NO se reduce el tamaño de la letra: 12 píxeles en mayúsculas
+            ya es el mínimo legible, y achicarlo más haría ilegible lo
+            que se quería arreglar. */}
+        <p className="min-w-0 flex-1 break-words text-xs font-bold uppercase leading-tight tracking-wide text-text-muted">
+          {titulo}
+        </p>
         {info && (
           // `span` con rol de botón, por lo mismo que la acción de abajo:
           // cuando la tarjeta entera ya es un botón, un botón adentro es
@@ -301,7 +322,11 @@ export function KpiCard({
                 setInfoAbierta((a) => !a);
               }
             }}
-            className="ml-auto cursor-pointer text-text-muted hover:text-primary"
+            // `flex-shrink-0`: con el rótulo largo ocupando dos líneas,
+            // el ícono de información no se deja encoger —si se encoge,
+            // deja de ser clickeable—. Y `ml-auto` ya no hace falta
+            // porque el rótulo toma el espacio con `flex-1`.
+            className="flex-shrink-0 cursor-pointer text-text-muted hover:text-primary"
           >
             <Icono nombre="info" tamano={16} />
           </span>

@@ -63,6 +63,13 @@ export function FichaPropietarioModal({ propietarioId, onClose, onGuardado }: Fi
   const form = useFormularioPropietario();
   const [guardando, setGuardando] = useState(false);
   const [errorGuardar, setErrorGuardar] = useState<string | null>(null);
+  /**
+   * `true` cuando la persona ya aceptó corregir la identificación de un
+   * cliente que tiene comprobantes emitidos. Arranca en `false` SIEMPRE:
+   * la confirmación es por cambio, no por sesión.
+   */
+  const [confirmarIdentificacion, setConfirmarIdentificacion] = useState(false);
+  const [avisoIdentificacion, setAvisoIdentificacion] = useState<string | null>(null);
   const [guardadoOk, setGuardadoOk] = useState(false);
 
   useEffect(() => {
@@ -85,7 +92,7 @@ export function FichaPropietarioModal({ propietarioId, onClose, onGuardado }: Fi
       .finally(() => setCargando(false));
   }, [propietarioId, recargarPacientes]);
 
-  const guardar = async () => {
+  const guardar = async (conConfirmacion = false) => {
     const problema = form.validar();
     if (problema) {
       setErrorGuardar(problema);
@@ -103,12 +110,27 @@ export function FichaPropietarioModal({ propietarioId, onClose, onGuardado }: Fi
         direccion: campos.direccion ?? undefined,
         fuenteReferenciaId: campos.fuenteReferenciaId,
         referidoPorPropietarioId: campos.referidoPorPropietarioId,
+        // LA IDENTIFICACIÓN YA SE PUEDE CORREGIR (revisión del
+        // 2026-11-30, §2). Si el cliente ya tiene comprobantes
+        // emitidos, el backend responde 409 pidiendo confirmación y acá
+        // se vuelve a mandar con `confirmado`.
+        tipoIdentificacionId: campos.tipoIdentificacionId ?? null,
+        numeroIdentificacion: campos.numeroIdentificacion ?? null,
+        confirmado: conConfirmacion || confirmarIdentificacion,
       });
       setPropietario((prev) => (prev ? { ...prev, ...actualizado } : prev));
       setGuardadoOk(true);
       onGuardado?.(actualizado);
     } catch (err) {
-      setErrorGuardar(err instanceof Error ? err.message : "No pudimos guardar los cambios.");
+      // EL 409 DE CONFIRMACIÓN NO ES UN ERROR: es una pregunta. Se
+      // muestra como aviso con su botón, y no en rojo como un fallo.
+      const mensaje = err instanceof Error ? err.message : "No pudimos guardar los cambios.";
+      if (mensaje.includes("¿Confirma")) {
+        setAvisoIdentificacion(mensaje);
+        setErrorGuardar(null);
+      } else {
+        setErrorGuardar(mensaje);
+      }
     } finally {
       setGuardando(false);
     }
@@ -123,7 +145,16 @@ export function FichaPropietarioModal({ propietarioId, onClose, onGuardado }: Fi
       // esté abierta.
       tipo="formulario"
       hayCambios={form.sucio}
-      className="flex max-h-[85vh] w-full max-w-xl flex-col rounded-2xl bg-surface shadow-2xl"
+      /* MÁS ANCHO (revisión del 2026-11-30, §2): con 576 píxeles el
+         Resumen obligaba a desplazar siempre —cinco tarjetas en una
+         columna—. Con `max-w-5xl` las cuatro tarjetas entran en una
+         fila y los dos bloques de abajo quedan uno al lado del otro, así
+         que en 1366×768 el Resumen se ve completo. En celular el ancho
+         lo manda `w-full` y se desplaza, que ahí está bien.
+
+         `max-h-[92vh]` en vez de 85: son 50 píxeles más de alto útil en
+         una pantalla de 768, y el modal sigue sin tocar los bordes. */
+      className="flex max-h-[92vh] w-full max-w-5xl flex-col rounded-2xl bg-surface shadow-2xl"
     >
         <div className="flex items-center justify-between border-b border-black/5 px-6 py-4">
           <h2 className="text-lg font-bold text-primary">Ficha del propietario</h2>
@@ -196,28 +227,58 @@ export function FichaPropietarioModal({ propietarioId, onClose, onGuardado }: Fi
 
           {!cargando && propietario && pestana === "datos" && (
             <div className="flex flex-col gap-5">
-              {propietario.numero_identificacion && (
-                <div className="rounded-lg bg-background px-4 py-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-                    Identificación (no editable)
-                  </p>
-                  <p className="mt-1 text-sm text-text-primary">
-                    {propietario.tipo_identificacion_etiqueta}: {propietario.numero_identificacion}
-                  </p>
-                </div>
-              )}
+              {/* LA IDENTIFICACIÓN SE PUEDE CORREGIR (revisión del
+                  2026-11-30, §2). Antes se mostraba como «no editable»,
+                  y un cliente dado de alta con la cédula mal tecleada
+                  quedaba así para siempre: la única salida era crear
+                  otro cliente y duplicarle el historial de sus mascotas.
 
+                  Los comprobantes ya emitidos NO cambian: guardan su
+                  propio registro del receptor, que es lo que Hacienda
+                  exige y lo que hace la factura reconstruible. Si hay
+                  comprobantes, el backend pide confirmación y el cambio
+                  queda en la línea de tiempo. */}
               <FormularioPropietario
                 form={form}
-                identificacionEditable={false}
+                identificacionEditable
                 propietarioId={propietarioId}
               />
+
+              {avisoIdentificacion && (
+                <div className="rounded-lg bg-warning/20 px-4 py-3">
+                  <p className="text-sm text-text-primary">{avisoIdentificacion}</p>
+                  <div className="mt-2 flex gap-2">
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        setConfirmarIdentificacion(true);
+                        setAvisoIdentificacion(null);
+                        // Se vuelve a guardar con la confirmación puesta.
+                        void guardar(true);
+                      }}
+                    >
+                      Sí, corregirla
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setAvisoIdentificacion(null)}
+                    >
+                      No
+                    </Button>
+                  </div>
+                </div>
+              )}
 
               {errorGuardar && <p className="text-sm text-error">{errorGuardar}</p>}
               {guardadoOk && <p className="text-sm font-semibold text-success">✓ Cambios guardados</p>}
 
               <div className="flex justify-end">
-                <Button onClick={guardar} disabled={guardando}>
+                {/* `() => guardar()` y no `guardar`: el primer
+                    argumento de un `onClick` es el evento, y pasarlo
+                    directo haría que el evento del clic llegara como
+                    «confirmado». */}
+                <Button onClick={() => void guardar()} disabled={guardando}>
                   {guardando ? "Guardando…" : "Guardar cambios"}
                 </Button>
               </div>

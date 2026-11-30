@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { registrarInteraccion } from "../crm/interacciones";
 import { direccionValida } from "../email";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { soloPersonalDeLaClinica } from "../permisos";
@@ -423,15 +424,29 @@ propietariosRouter.get("/:id", async (req, res) => {
 // identificación es la que ya salió impresa en un comprobante.
 // ---------------------------------------------------------------------
 propietariosRouter.patch("/:id", async (req, res) => {
-  const { nombre, telefono, email, direccion, fuenteReferenciaId, referidoPorPropietarioId } =
-    req.body as {
-      nombre?: string;
-      telefono?: string;
-      email?: string;
-      direccion?: string;
-      fuenteReferenciaId?: string | null;
-      referidoPorPropietarioId?: string | null;
-    };
+  const {
+    nombre,
+    telefono,
+    email,
+    direccion,
+    fuenteReferenciaId,
+    referidoPorPropietarioId,
+    tipoIdentificacionId,
+    numeroIdentificacion,
+    confirmado,
+  } = req.body as {
+    nombre?: string;
+    telefono?: string;
+    email?: string;
+    direccion?: string;
+    fuenteReferenciaId?: string | null;
+    referidoPorPropietarioId?: string | null;
+    /** La identificación ya se puede corregir — revisión del 2026-11-30. */
+    tipoIdentificacionId?: string | null;
+    numeroIdentificacion?: string | null;
+    /** `true` para aceptar cambiarla cuando ya hay comprobantes emitidos. */
+    confirmado?: boolean;
+  };
 
   if (!nombre || !nombre.trim()) {
     return res.status(400).json({ error: "Falta el nombre del propietario." });
@@ -441,6 +456,123 @@ propietariosRouter.patch("/:id", async (req, res) => {
   }
 
   try {
+    // ---------------------------------------------------------------
+    // LA IDENTIFICACIÓN YA NO ES INMUTABLE — revisión del 2026-11-30, §2.
+    //
+    // Lo era por un motivo real: con ella salieron facturas, y cambiarla
+    // haría que un comprobante emitido ya no corresponda a su receptor.
+    // Pero la consecuencia era peor de lo que evitaba: un cliente dado
+    // de alta con la cédula mal tecleada quedaba así para siempre, y la
+    // única salida era crear OTRO cliente —duplicar el historial de sus
+    // mascotas—.
+    //
+    // La regla nueva no es «se puede cambiar»: es **se puede corregir, y
+    // si ya hubo comprobantes hay que confirmarlo y queda escrito**. Los
+    // comprobantes NO se tocan: guardan su propio snapshot del receptor
+    // (`fact_comprobantes.receptor_*`), así que lo emitido sigue
+    // diciendo lo que decía —eso es lo que Hacienda exige y lo que hace
+    // la factura reconstruible—.
+    // ---------------------------------------------------------------
+    const quiereCambiarIdentificacion =
+      tipoIdentificacionId !== undefined || numeroIdentificacion !== undefined;
+
+    let cambioDeIdentificacion: { antes: string; ahora: string } | null = null;
+
+    if (quiereCambiarIdentificacion) {
+      const actual = await req.db!.query<{
+        tipo_identificacion_id: string | null;
+        numero_identificacion: string | null;
+        nombre: string;
+      }>(
+        `SELECT tipo_identificacion_id, numero_identificacion, nombre
+           FROM propietarios WHERE id = $1`,
+        [req.params.id]
+      );
+      if (actual.rows.length === 0) {
+        return res.status(404).json({ error: "Propietario no encontrado." });
+      }
+      const antesTipo = actual.rows[0].tipo_identificacion_id;
+      const antesNumero = actual.rows[0].numero_identificacion;
+      const nuevoTipo = tipoIdentificacionId ?? antesTipo;
+      const nuevoNumero = (numeroIdentificacion ?? antesNumero)?.trim() || null;
+
+      const cambia = nuevoTipo !== antesTipo || nuevoNumero !== antesNumero;
+      if (cambia) {
+        // EL FORMATO, CONTRA EL CATÁLOGO. `tipos_identificacion` tiene
+        // su `formato_regex`: si el tipo lo declara, se valida. Un tipo
+        // sin formato cargado no bloquea —no se inventa una regla—.
+        if (nuevoTipo && nuevoNumero) {
+          const tipo = await req.db!.query<{ etiqueta: string; formato_regex: string | null }>(
+            `SELECT etiqueta, formato_regex FROM tipos_identificacion WHERE id = $1`,
+            [nuevoTipo]
+          );
+          if (tipo.rows.length === 0) {
+            return res.status(400).json({ error: "Ese tipo de identificación no existe." });
+          }
+          const regex = tipo.rows[0].formato_regex;
+          if (regex && !new RegExp(regex).test(nuevoNumero)) {
+            return res.status(400).json({
+              error:
+                `El número no tiene el formato de ${tipo.rows[0].etiqueta}. ` +
+                `Revise los dígitos antes de guardar.`,
+            });
+          }
+
+          // EL DUPLICADO, ANTES DE GUARDAR. La base lo impide con un
+          // índice único, pero un 500 de Postgres no le dice a nadie de
+          // quién es esa cédula.
+          const otro = await req.db!.query<{ id: string; nombre: string }>(
+            `SELECT id, nombre FROM propietarios
+              WHERE tenant_id = $1 AND tipo_identificacion_id = $2
+                AND numero_identificacion = $3 AND id <> $4
+                AND unificado_hacia_id IS NULL`,
+            [req.auth!.tenantId, nuevoTipo, nuevoNumero, req.params.id]
+          );
+          if (otro.rows.length > 0) {
+            return res.status(409).json({
+              error:
+                `Esa identificación ya es de «${otro.rows[0].nombre}». ` +
+                `Si son la misma persona, unifique los dos clientes en vez de repetir el número.`,
+              duplicadoDe: otro.rows[0],
+            });
+          }
+        }
+
+        // ¿YA SE FACTURÓ A NOMBRE DE ESTE CLIENTE? Si sí, hace falta
+        // confirmarlo: es la clase de cambio que alguien tiene que
+        // querer hacer.
+        const emitidos = await req.db!.query<{ n: string }>(
+          `SELECT count(*)::text AS n FROM fact_comprobantes
+            WHERE tenant_id = $1 AND receptor_propietario_id = $2
+              AND estado <> 'rechazado'`,
+          [req.auth!.tenantId, req.params.id]
+        );
+        const cuantos = Number(emitidos.rows[0].n);
+        if (cuantos > 0 && confirmado !== true) {
+          return res.status(409).json({
+            error:
+              `Este cliente ya tiene ${cuantos} comprobante(s) emitido(s) con su identificación ` +
+              `actual. Los comprobantes NO cambian —guardan su propio registro del receptor, y así ` +
+              `lo exige Hacienda—, pero el cambio queda anotado en su línea de tiempo. ` +
+              `¿Confirma que hay que corregirla?`,
+            requiereConfirmacion: true,
+            comprobantes: cuantos,
+          });
+        }
+
+        await req.db!.query(
+          `UPDATE propietarios
+              SET tipo_identificacion_id = $2, numero_identificacion = $3
+            WHERE id = $1`,
+          [req.params.id, nuevoTipo, nuevoNumero]
+        );
+        cambioDeIdentificacion = {
+          antes: antesNumero ?? "sin registrar",
+          ahora: nuevoNumero ?? "sin registrar",
+        };
+      }
+    }
+
     const result = await req.db!.query(
       `UPDATE propietarios
           SET nombre = $1, telefono = $2, email = $3, direccion = $4,
@@ -452,7 +584,7 @@ propietariosRouter.patch("/:id", async (req, res) => {
               referido_por_propietario_id = CASE WHEN $6::uuid = $7::uuid THEN NULL ELSE $6::uuid END
         WHERE id = $7
         RETURNING id, nombre, telefono, email, direccion, numero_identificacion,
-                  fuente_referencia_id, referido_por_propietario_id`,
+                  tipo_identificacion_id, fuente_referencia_id, referido_por_propietario_id`,
       [
         nombre.trim(),
         telefono?.trim() || null,
@@ -466,7 +598,29 @@ propietariosRouter.patch("/:id", async (req, res) => {
     if (!result.rows[0]) {
       return res.status(404).json({ error: "Propietario no encontrado." });
     }
-    res.json({ propietario: result.rows[0] });
+
+    // EN LA LÍNEA DE TIEMPO, y no en un log aparte: es donde alguien va
+    // a buscar «qué pasó con este cliente».
+    if (cambioDeIdentificacion) {
+      await registrarInteraccion(req.db!, {
+        tenantId: req.auth!.tenantId!,
+        propietarioId: req.params.id,
+        // `nota_manual` y no un tipo nuevo: el catálogo de la base
+        // (`crm_tipos_evento`) y la unión de TypeScript son dos listas
+        // del mismo concepto, y `verificar_tipos_interaccion.ts` falla
+        // si difieren. Un tipo nuevo para esto obligaría a tocar las dos
+        // por un evento que ya tiene dónde ir.
+        tipo: "nota_manual",
+        origenTabla: "propietarios",
+        origenId: req.params.id,
+        resumen:
+          `Se corrigió la identificación: ${cambioDeIdentificacion.antes} → ` +
+          `${cambioDeIdentificacion.ahora}.`,
+        personaId: req.auth!.userId,
+      });
+    }
+
+    res.json({ propietario: result.rows[0], identificacionCambiada: cambioDeIdentificacion });
   } catch (err) {
     console.error("PATCH /propietarios/:id", err);
     res.status(500).json({ error: "Error al actualizar el propietario." });

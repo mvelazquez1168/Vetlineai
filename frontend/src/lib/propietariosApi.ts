@@ -134,10 +134,18 @@ export const propietariosApi = {
       telefono?: string;
       email?: string;
       direccion?: string;
-      /* Anexo 07-03, B3. La identificación NO viaja acá a propósito:
-         el PATCH la ignora y la ficha la muestra como no editable. */
       fuenteReferenciaId?: string | null;
       referidoPorPropietarioId?: string | null;
+      /* LA IDENTIFICACIÓN YA VIAJA (revisión del 2026-11-30, §2). Antes
+         no, a propósito: era inmutable. El problema de eso era peor que
+         el que evitaba —una cédula mal tecleada quedaba así para
+         siempre—, así que ahora se puede corregir: con comprobantes
+         emitidos el backend responde 409 pidiendo `confirmado`, los
+         comprobantes no cambian y el cambio queda en la línea de
+         tiempo. */
+      tipoIdentificacionId?: string | null;
+      numeroIdentificacion?: string | null;
+      confirmado?: boolean;
     }
   ) =>
     authedFetch<{ propietario: Propietario }>(`/propietarios/${id}`, {

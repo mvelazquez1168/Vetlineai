@@ -71,7 +71,24 @@ export type TipoInteraccion =
   | "mensaje_enviado"
   | "mensaje_respondido"
   | "consentimiento_cambiado"
-  | "nota_manual";
+  | "nota_manual"
+  // El CRM completo (prompt 14). Los nueve códigos están también en
+  // `crm_tipos_evento`, y eso es una duplicación conocida: esta unión no
+  // se puede derivar de la base en tiempo de compilación.
+  //
+  // Lo que cierra el agujero no es un comentario: es
+  // `verificar_tipos_interaccion.ts`, que lee las dos listas y falla si
+  // difieren. Se agregó junto con estos nueve tipos, después de que
+  // «documento_adjunto» ya hubiera quedado atrás una vez.
+  | "oportunidad_detectada"
+  | "oportunidad_contactada"
+  | "oportunidad_convertida"
+  | "oportunidad_descartada"
+  | "campana_enviada"
+  | "tarea_creada"
+  | "tarea_cerrada"
+  | "llamada_registrada"
+  | "visita_registrada";
 
 export interface SolicitudInteraccion {
   tenantId: string;

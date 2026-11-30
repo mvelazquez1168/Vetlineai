@@ -1,0 +1,529 @@
+import { PoolClient } from "pg";
+
+// ---------------------------------------------------------------------
+// SEGMENTOS DINÁMICOS — prompt 14, §2.
+//
+// UN SEGMENTO ES UNA REGLA, NUNCA UNA LISTA. «Perros senior sin chequeo
+// en 12 meses» tiene que significar lo mismo dentro de seis meses, con
+// otros perros. Lo que se guarda es el árbol de condiciones; la lista se
+// evalúa cada vez que alguien pregunta.
+//
+// Lo que SÍ se congela es la foto de a quién se le mandó una campaña, y
+// eso vive en `crm_campana_destinatarios`. Las dos cosas hacen falta: la
+// regla para volver a usarla, la foto para poder medir.
+//
+// ---------------------------------------------------------------------
+// UNA SOLA DEFINICIÓN, PARA TODO
+// ---------------------------------------------------------------------
+//
+// El mismo segmento alimenta las campañas, los filtros guardados, los
+// dashboards y —cuando llegue— el agente del 16b. Por eso el motor
+// compila a SQL y devuelve ids de cliente: si cada consumidor filtrara
+// por su cuenta, «clientes de grooming sin alimento» daría cuatro
+// números distintos.
+//
+// ---------------------------------------------------------------------
+// EL CLIENTE ES EL CANÓNICO
+// ---------------------------------------------------------------------
+//
+// `propietarios.unificado_hacia_id` encadena los duplicados fusionados
+// (anexo B1), y acá se resuelve la cadena entera igual que en el 13. Sin
+// esto, un cliente unificado aparecería dos veces en el segmento y
+// recibiría el mensaje dos veces — que es justo lo que la unificación
+// vino a evitar.
+// ---------------------------------------------------------------------
+
+/** Una condición simple. El `campo` decide qué más lleva. */
+export type Condicion =
+  /** Especie de alguna de sus mascotas. */
+  | { campo: "especie"; valores: string[] }
+  /** Raza, por coincidencia parcial sin acentos. */
+  | { campo: "raza"; valores: string[] }
+  /** Etapa de vida de alguna mascota: cachorro, adulto, senior. */
+  | { campo: "etapa_vida"; valores: Array<"cachorro" | "adulto" | "senior"> }
+  /** Días desde la última visita. */
+  | { campo: "dias_sin_visita"; op: "mayor" | "menor"; valor: number }
+  /** Cuántas visitas tuvo en total. */
+  | { campo: "visitas"; op: "mayor" | "menor"; valor: number }
+  /** Gasto acumulado en una línea de negocio. */
+  | { campo: "gasto_linea"; linea: string; op: "mayor" | "menor"; valor: number }
+  /** Usa o no usa una línea. Es la lista del 13, como regla. */
+  | { campo: "usa_linea"; linea: string; op: "si" | "no" }
+  /** Tiene preventivos vencidos. */
+  | { campo: "preventivos_vencidos"; op: "mayor"; valor: number }
+  /** Consintió (o no) una finalidad. */
+  | { campo: "consentimiento"; finalidad: "salud" | "promociones"; op: "si" | "no" }
+  /** Canal preferido declarado. */
+  | { campo: "canal_preferido"; valores: Array<"whatsapp" | "correo"> }
+  /** Cómo nos conoció. */
+  | { campo: "fuente_referencia"; valores: string[] }
+  /** Tiene saldo pendiente. */
+  | { campo: "saldo"; op: "mayor" | "menor"; valor: number };
+
+/** Un grupo: todas (Y) o alguna (O). Se pueden anidar. */
+export type Regla =
+  | { todas: Regla[] }
+  | { alguna: Regla[] }
+  | { no: Regla }
+  | Condicion;
+
+export interface ResultadoSegmento {
+  /** Los ids canónicos que cumplen. */
+  clientes: string[];
+  /** Cuántos cumplen. */
+  total: number;
+}
+
+/**
+ * LA RESOLUCIÓN DEL CLIENTE CANÓNICO.
+ *
+ * Es la misma CTE del 13, con el mismo arreglo: se filtra por el
+ * TERMINAL de la cadena —el único que no apunta a nadie— y no por
+ * `max(destino)`, que era no determinista con una fusión encadenada.
+ */
+const CANONICO = `
+  WITH RECURSIVE canonico(id, destino) AS (
+    SELECT p.id, COALESCE(p.unificado_hacia_id, p.id)
+      FROM propietarios p WHERE p.tenant_id = $1
+    UNION
+    SELECT c.id, COALESCE(p.unificado_hacia_id, p.id)
+      FROM canonico c
+      JOIN propietarios p ON p.id = c.destino
+     WHERE p.unificado_hacia_id IS NOT NULL
+  ),
+  final AS (
+    SELECT c.id, c.destino
+      FROM canonico c
+      JOIN propietarios terminal ON terminal.id = c.destino
+     WHERE terminal.unificado_hacia_id IS NULL
+  ),
+  -- El universo: los clientes SOBREVIVIENTES. Un absorbido no es un
+  -- cliente, es un alias.
+  base AS (
+    SELECT p.id
+      FROM propietarios p
+     WHERE p.tenant_id = $1 AND p.unificado_hacia_id IS NULL
+  )
+`;
+
+/**
+ * El compilador. Devuelve el `WHERE` y los parámetros.
+ *
+ * LOS PARÁMETROS VAN SIEMPRE SEPARADOS DEL SQL, incluso los números:
+ * las reglas las escribe un usuario en una pantalla, y una regla con un
+ * texto pegado al SQL sería una inyección con forma de filtro.
+ *
+ * `$1` es el tenant y está reservado; los de la regla empiezan en `$2`.
+ */
+function compilar(
+  regla: Regla,
+  args: unknown[]
+): string {
+  const p = (valor: unknown) => {
+    args.push(valor);
+    return `$${args.length}`;
+  };
+
+  if ("todas" in regla) {
+    if (regla.todas.length === 0) return "true";
+    return `(${regla.todas.map((r) => compilar(r, args)).join(" AND ")})`;
+  }
+  if ("alguna" in regla) {
+    if (regla.alguna.length === 0) return "true";
+    return `(${regla.alguna.map((r) => compilar(r, args)).join(" OR ")})`;
+  }
+  if ("no" in regla) {
+    return `(NOT ${compilar(regla.no, args)})`;
+  }
+
+  // Las mascotas de un cliente: SIEMPRE excluyendo las de baja. Un
+  // segmento que incluya la mascota fallecida de alguien es un mensaje
+  // que no se puede mandar, y el prompt lo pone como exclusión que
+  // «nunca genera oportunidad ni mensaje».
+  const MASCOTAS_VIVAS = `
+    SELECT 1 FROM pacientes pa
+     WHERE pa.propietario_id = base.id
+       AND pa.tenant_id = $1
+       AND COALESCE(pa.estado, 'activo') = 'activo'`;
+
+  switch (regla.campo) {
+    case "especie":
+      return `EXISTS (${MASCOTAS_VIVAS} AND pa.especie = ANY(${p(regla.valores)}))`;
+
+    case "raza":
+      // Coincidencia parcial sin acentos: el usuario escribe «labrador»
+      // y la ficha dice «Labrador Retriever».
+      return `EXISTS (${MASCOTAS_VIVAS} AND EXISTS (
+                SELECT 1 FROM unnest(${p(regla.valores)}::text[]) AS buscada
+                 WHERE inmutable_unaccent(lower(pa.raza)) LIKE '%' || inmutable_unaccent(lower(buscada)) || '%'
+              ))`;
+
+    case "etapa_vida":
+      // LA ETAPA SALE DE LA EDAD, y la edad de `fecha_nacimiento` o de
+      // `edad_anios`. Los cortes son los del expediente: hasta 1 año
+      // cachorro, de 1 a 7 adulto, de 7 en adelante senior. Sin edad
+      // cargada, la mascota NO entra: no se adivina.
+      return `EXISTS (${MASCOTAS_VIVAS} AND (
+                CASE
+                  WHEN pa.fecha_nacimiento IS NOT NULL
+                    THEN CASE
+                      WHEN pa.fecha_nacimiento > CURRENT_DATE - interval '1 year' THEN 'cachorro'
+                      WHEN pa.fecha_nacimiento > CURRENT_DATE - interval '7 years' THEN 'adulto'
+                      ELSE 'senior' END
+                  WHEN pa.edad_anios IS NOT NULL
+                    THEN CASE
+                      WHEN pa.edad_anios < 1 THEN 'cachorro'
+                      WHEN pa.edad_anios < 7 THEN 'adulto'
+                      ELSE 'senior' END
+                  ELSE NULL
+                END
+              ) = ANY(${p(regla.valores)}))`;
+
+    case "dias_sin_visita": {
+      // La última visita: la atención cerrada más reciente de cualquiera
+      // de sus mascotas. Es la misma definición que usa la ficha del
+      // cliente del 12.
+      const ultima = `(
+        SELECT max(a.cerrada_en)::date
+          FROM atenciones a JOIN pacientes pa ON pa.id = a.paciente_id
+         WHERE pa.propietario_id = base.id AND a.tenant_id = $1 AND a.estado = 'cerrada'
+      )`;
+      // SIN VISITAS NO CUMPLE «más de N días», y sí cumple «menos de N»
+      // solo si se interpreta que nunca vino… que no es lo que nadie
+      // quiere decir. Así que sin visitas queda afuera de las dos, y la
+      // regla `visitas` existe para preguntarlo explícitamente.
+      return regla.op === "mayor"
+        ? `(${ultima} IS NOT NULL AND ${ultima} < CURRENT_DATE - (${p(regla.valor)}::int || ' days')::interval)`
+        : `(${ultima} IS NOT NULL AND ${ultima} >= CURRENT_DATE - (${p(regla.valor)}::int || ' days')::interval)`;
+    }
+
+    case "visitas": {
+      const cuenta = `(
+        SELECT count(*) FROM atenciones a JOIN pacientes pa ON pa.id = a.paciente_id
+         WHERE pa.propietario_id = base.id AND a.tenant_id = $1 AND a.estado = 'cerrada'
+      )`;
+      return `${cuenta} ${regla.op === "mayor" ? ">" : "<"} ${p(regla.valor)}`;
+    }
+
+    case "gasto_linea": {
+      // De `analisis_uso_linea`, que es la base del 13: ya tiene el
+      // cliente canónico resuelto y el monto sin IVA. Recalcularlo desde
+      // `vta_cargos` sería un segundo «cuánto gastó este cliente en
+      // grooming».
+      const gasto = `(
+        SELECT COALESCE(sum(u.monto), 0) FROM analisis_uso_linea u
+         WHERE u.tenant_id = $1 AND u.cliente_id = base.id AND u.linea = ${p(regla.linea)}
+      )`;
+      return `${gasto} ${regla.op === "mayor" ? ">" : "<"} ${p(regla.valor)}`;
+    }
+
+    case "usa_linea": {
+      const usa = `EXISTS (
+        SELECT 1 FROM analisis_uso_linea u
+         WHERE u.tenant_id = $1 AND u.cliente_id = base.id AND u.linea = ${p(regla.linea)}
+      )`;
+      return regla.op === "si" ? usa : `NOT ${usa}`;
+    }
+
+    case "preventivos_vencidos": {
+      const vencidos = `(
+        SELECT count(*) FROM cuidados_preventivos cp
+          JOIN pacientes pa ON pa.id = cp.paciente_id
+         WHERE cp.tenant_id = $1 AND pa.propietario_id = base.id
+           AND COALESCE(pa.estado, 'activo') = 'activo'
+           AND cp.fecha_proxima_recomendada IS NOT NULL
+           AND cp.fecha_proxima_recomendada < CURRENT_DATE
+           -- Solo el ÚLTIMO de cada tipo: si la vacuna se volvió a
+           -- aplicar, la anterior no está vencida, está hecha.
+           AND cp.fecha_aplicacion = (
+             SELECT max(cp2.fecha_aplicacion) FROM cuidados_preventivos cp2
+              WHERE cp2.paciente_id = cp.paciente_id AND cp2.tipo = cp.tipo
+                AND COALESCE(cp2.vacuna, '') = COALESCE(cp.vacuna, '')
+           )
+      )`;
+      return `${vencidos} > ${p(regla.valor)}`;
+    }
+
+    case "consentimiento": {
+      const tiene = `EXISTS (
+        SELECT 1 FROM crm_consentimientos c
+         WHERE c.tenant_id = $1 AND c.propietario_id = base.id
+           AND c.finalidad = ${p(regla.finalidad)} AND c.otorgado
+      )`;
+      return regla.op === "si" ? tiene : `NOT ${tiene}`;
+    }
+
+    case "canal_preferido":
+      return `EXISTS (
+        SELECT 1 FROM crm_preferencias_contacto pc
+         WHERE pc.propietario_id = base.id AND pc.canal_preferido = ANY(${p(regla.valores)})
+      )`;
+
+    case "fuente_referencia":
+      return `EXISTS (
+        SELECT 1 FROM propietarios pp
+          JOIN crm_fuentes_referencia fr ON fr.id = pp.fuente_referencia_id
+         WHERE pp.id = base.id AND fr.clave = ANY(${p(regla.valores)})
+      )`;
+
+    case "saldo": {
+      // El saldo de la cuenta corriente: lo cobrado menos lo pagado. Se
+      // lee de las cuentas abiertas con cargos sin cobrar.
+      const saldo = `(
+        SELECT COALESCE(sum((c.cantidad * c.precio_unitario) - COALESCE(c.descuento, 0)), 0)
+          FROM vta_cuentas cu JOIN vta_cargos c ON c.cuenta_id = cu.id
+         WHERE cu.tenant_id = $1 AND cu.propietario_id = base.id
+           AND cu.estado <> 'cobrada' AND c.anulado_en IS NULL
+      )`;
+      return `${saldo} ${regla.op === "mayor" ? ">" : "<"} ${p(regla.valor)}`;
+    }
+  }
+}
+
+/**
+ * Evalúa un segmento y devuelve los clientes que cumplen.
+ *
+ * `limite` acota la lista para la pantalla; `total` es el conteo real
+ * sin acotar, porque «340 clientes, mostrando 50» es distinto de «50».
+ */
+export async function evaluar(
+  db: PoolClient,
+  tenantId: string,
+  regla: Regla,
+  limite?: number
+): Promise<ResultadoSegmento> {
+  const args: unknown[] = [tenantId];
+  const donde = compilar(regla, args);
+
+  const total = await db.query<{ n: number }>(
+    `${CANONICO} SELECT count(*)::int AS n FROM base WHERE ${donde}`,
+    args
+  );
+
+  const lista = await db.query<{ id: string }>(
+    `${CANONICO} SELECT base.id FROM base WHERE ${donde}
+      ORDER BY base.id ${limite ? `LIMIT ${Math.max(1, Math.min(5000, limite))}` : ""}`,
+    args
+  );
+
+  return { clientes: lista.rows.map((f) => f.id), total: total.rows[0].n };
+}
+
+export interface FilaSegmento {
+  propietarioId: string;
+  nombre: string;
+  telefono: string | null;
+  email: string | null;
+  mascotas: number;
+  ultimaVisita: string | null;
+  gastoTotal: number;
+}
+
+/** La lista con los datos que la pantalla muestra. */
+export async function listar(
+  db: PoolClient,
+  tenantId: string,
+  regla: Regla,
+  limite = 200
+): Promise<FilaSegmento[]> {
+  const args: unknown[] = [tenantId];
+  const donde = compilar(regla, args);
+  const r = await db.query<{
+    id: string;
+    nombre: string;
+    telefono: string | null;
+    email: string | null;
+    mascotas: number;
+    ultima: string | null;
+    gasto: string;
+  }>(
+    `${CANONICO}
+     SELECT p.id, p.nombre, p.telefono, p.email,
+            (SELECT count(*)::int FROM pacientes pa
+              WHERE pa.propietario_id = p.id AND COALESCE(pa.estado,'activo') = 'activo') AS mascotas,
+            (SELECT max(a.cerrada_en)::date::text FROM atenciones a
+               JOIN pacientes pa ON pa.id = a.paciente_id
+              WHERE pa.propietario_id = p.id AND a.estado = 'cerrada') AS ultima,
+            (SELECT COALESCE(sum(u.monto), 0)::numeric(14,2)::text FROM analisis_uso_linea u
+              WHERE u.tenant_id = $1 AND u.cliente_id = p.id) AS gasto
+       FROM base JOIN propietarios p ON p.id = base.id
+      WHERE ${donde}
+      ORDER BY (SELECT COALESCE(sum(u.monto), 0) FROM analisis_uso_linea u
+                 WHERE u.tenant_id = $1 AND u.cliente_id = p.id) DESC
+      LIMIT ${Math.max(1, Math.min(2000, limite))}`,
+    args
+  );
+  return r.rows.map((f) => ({
+    propietarioId: f.id,
+    nombre: f.nombre,
+    telefono: f.telefono,
+    email: f.email,
+    mascotas: f.mascotas,
+    ultimaVisita: f.ultima,
+    gastoTotal: Number(f.gasto),
+  }));
+}
+
+// ---------------------------------------------------------------------
+// LOS SEGMENTOS GUARDADOS
+// ---------------------------------------------------------------------
+
+export interface Segmento {
+  id: string;
+  nombre: string;
+  descripcion: string | null;
+  reglas: Regla;
+  deFabrica: boolean;
+  creadoEn: string;
+}
+
+export async function segmentosDe(db: PoolClient, tenantId: string): Promise<Segmento[]> {
+  const r = await db.query<{
+    id: string;
+    nombre: string;
+    descripcion: string | null;
+    reglas: Regla;
+    de_fabrica: boolean;
+    creado_en: Date;
+  }>(
+    `SELECT id, nombre, descripcion, reglas, de_fabrica, creado_en
+       FROM crm_segmentos WHERE tenant_id = $1 ORDER BY de_fabrica DESC, nombre`,
+    [tenantId]
+  );
+  return r.rows.map((f) => ({
+    id: f.id,
+    nombre: f.nombre,
+    descripcion: f.descripcion,
+    reglas: f.reglas,
+    deFabrica: f.de_fabrica,
+    creadoEn: f.creado_en.toISOString(),
+  }));
+}
+
+export async function guardarSegmento(
+  db: PoolClient,
+  tenantId: string,
+  personaId: string | null,
+  datos: { id?: string | null; nombre: string; descripcion?: string | null; reglas: Regla }
+): Promise<string> {
+  const nombre = datos.nombre.trim();
+  if (nombre.length < 3) throw new Error("El segmento necesita un nombre de al menos 3 letras.");
+  // Se valida compilando: una regla con un campo que no existe tiene que
+  // fallar ACÁ, al guardar, y no la primera vez que alguien arma una
+  // campaña sobre ella.
+  compilar(datos.reglas, [tenantId]);
+
+  if (datos.id) {
+    // AL EDITAR, DEJA DE SER DE FÁBRICA. Si la clínica cambió «12 meses»
+    // por «18», el segmento es suyo: mantenerlo marcado como de fábrica
+    // haría creer que es el que el sistema recomienda.
+    const r = await db.query<{ id: string }>(
+      `UPDATE crm_segmentos
+          SET nombre = $3, descripcion = $4, reglas = $5::jsonb,
+              de_fabrica = false, actualizado_en = now()
+        WHERE id = $2 AND tenant_id = $1 RETURNING id`,
+      [tenantId, datos.id, nombre, datos.descripcion ?? null, JSON.stringify(datos.reglas)]
+    );
+    if (r.rows.length === 0) throw new Error("Ese segmento no existe en esta clínica.");
+    return datos.id;
+  }
+
+  const r = await db.query<{ id: string }>(
+    `INSERT INTO crm_segmentos (tenant_id, nombre, descripcion, reglas, creado_por)
+     VALUES ($1, $2, $3, $4::jsonb, $5)
+     ON CONFLICT (tenant_id, nombre) DO UPDATE
+       SET descripcion = $3, reglas = $4::jsonb, de_fabrica = false, actualizado_en = now()
+     RETURNING id`,
+    [tenantId, nombre, datos.descripcion ?? null, JSON.stringify(datos.reglas), personaId]
+  );
+  return r.rows[0].id;
+}
+
+export async function borrarSegmento(
+  db: PoolClient,
+  tenantId: string,
+  id: string
+): Promise<void> {
+  const r = await db.query(`DELETE FROM crm_segmentos WHERE id = $1 AND tenant_id = $2`, [
+    id,
+    tenantId,
+  ]);
+  if (r.rowCount === 0) throw new Error("Ese segmento no existe en esta clínica.");
+}
+
+// ---------------------------------------------------------------------
+// LOS CUATRO SUGERIDOS DE FÁBRICA (§2)
+// ---------------------------------------------------------------------
+
+/**
+ * Los sugeridos del prompt, con su regla escrita.
+ *
+ * Se siembran por clínica y no como filas de plataforma, por una razón:
+ * son EDITABLES. Un segmento de plataforma que la clínica quiere ajustar
+ * obligaría a copiarlo primero, y el mecanismo de copia al primer
+ * cambio ya existe para catálogos — pero un segmento no es un catálogo:
+ * no hay nada que heredar después de la primera vez.
+ */
+export const SUGERIDOS: Array<{ nombre: string; descripcion: string; reglas: Regla }> = [
+  {
+    nombre: "Perros senior sin chequeo en 12 meses",
+    descripcion:
+      "Perros de siete años o más cuyo dueño no trae a nadie hace un año. Es el grupo donde un chequeo encuentra algo.",
+    reglas: {
+      todas: [
+        { campo: "especie", valores: ["Canino", "Perro"] },
+        { campo: "etapa_vida", valores: ["senior"] },
+        { campo: "dias_sin_visita", op: "mayor", valor: 365 },
+      ],
+    },
+  },
+  {
+    nombre: "Gatos con vacuna vencida",
+    descripcion: "Gatos con al menos un preventivo vencido.",
+    reglas: {
+      todas: [
+        { campo: "especie", valores: ["Felino", "Gato"] },
+        { campo: "preventivos_vencidos", op: "mayor", valor: 0 },
+      ],
+    },
+  },
+  {
+    nombre: "Clientes de grooming sin compra de alimento",
+    descripcion:
+      "Usan grooming y nunca compraron en la tienda. Es la lista de afinidad del módulo de análisis, como segmento.",
+    reglas: {
+      todas: [
+        { campo: "usa_linea", linea: "grooming", op: "si" },
+        { campo: "usa_linea", linea: "pet_shop", op: "no" },
+      ],
+    },
+  },
+  {
+    nombre: "Clientes que se espaciaron",
+    descripcion:
+      "Sin visita en nueve meses, con al menos tres visitas antes: venían seguido y dejaron de venir.",
+    reglas: {
+      todas: [
+        { campo: "dias_sin_visita", op: "mayor", valor: 270 },
+        { campo: "visitas", op: "mayor", valor: 2 },
+      ],
+    },
+  },
+];
+
+export async function sembrarSugeridos(
+  db: PoolClient,
+  tenantId: string
+): Promise<number> {
+  let n = 0;
+  for (const s of SUGERIDOS) {
+    const r = await db.query(
+      `INSERT INTO crm_segmentos (tenant_id, nombre, descripcion, reglas, de_fabrica)
+       VALUES ($1, $2, $3, $4::jsonb, true)
+       ON CONFLICT (tenant_id, nombre) DO NOTHING`,
+      [tenantId, s.nombre, s.descripcion, JSON.stringify(s.reglas)]
+    );
+    n += r.rowCount ?? 0;
+  }
+  return n;
+}

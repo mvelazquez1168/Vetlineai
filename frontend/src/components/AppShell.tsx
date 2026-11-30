@@ -196,6 +196,15 @@ const GRUPOS: Grupo[] = [
         modulo: "crm",
       },
       {
+        // Prompt 15a: programas de retención, tablero, voz del cliente
+        // y encuesta. Lo ven recepción (la voz) y dirección (todo).
+        to: "/admin/fidelizacion",
+        etiqueta: "Fidelización",
+        icono: "crm",
+        permiso: "voz_cliente.ver",
+        modulo: "crm",
+      },
+      {
         // Prompt 13b: volumen, estacionalidad, tendencia y proyección.
         // Permiso propio: lo ven la dirección y el contador.
         to: "/reportes/ventas-estacionalidad",

@@ -37,6 +37,13 @@ const PUBLICAS = [
   "/verificacion-correo",
   "/auth",
   "/planes",
+  // Las cuatro páginas por token del 15a: la encuesta, el seguimiento
+  // del día 3, la calificación de la visita y la sugerencia. Las abre el
+  // CLIENTE de la clínica, que no tiene cuenta en Vetline; el backend
+  // las declara en SIN_AUTENTICACION_GLOBAL y el tenant se resuelve
+  // desde el token. Mandar el token de sesión de quien tenga el
+  // navegador abierto sería peor que no mandar nada.
+  "/respuesta",
 ];
 
 const archivos = [];

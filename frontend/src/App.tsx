@@ -26,7 +26,9 @@ import { Dashboards } from "./pages/reportes/Dashboards";
 import { Analisis } from "./pages/reportes/Analisis";
 import { VentasEstacionalidad } from "./pages/reportes/VentasEstacionalidad";
 import { Crm } from "./pages/crm/Crm";
+import { Fidelizacion } from "./pages/fidelizacion/Fidelizacion";
 import { FirmarADistancia } from "./pages/FirmarADistancia";
+import { RespuestaPublica } from "./pages/publico/RespuestaPublica";
 import { VerificarCertificado } from "./pages/VerificarCertificado";
 import { ListaDeMetrica } from "./pages/reportes/ListaDeMetrica";
 import { ConsumoDeProductoPagina } from "./pages/inventario/ConsumoDeProductoPagina";
@@ -280,6 +282,23 @@ export const rutasDeLaApp = (
           element={
             <ConPermiso permiso="crm.ver">
               <Crm />
+            </ConPermiso>
+          }
+        />
+        {/* Prompt 15a: los programas, el tablero, la voz del cliente y
+            la encuesta. Entra quien tenga alguno de los tres permisos:
+            configurar, ver el tablero o ver la voz del cliente. */}
+        <Route
+          path="fidelizacion"
+          element={
+            <ConPermiso
+              permiso={[
+                "fidelizacion.configurar",
+                "fidelizacion.ver_tablero",
+                "voz_cliente.ver",
+              ]}
+            >
+              <Fidelizacion />
             </ConPermiso>
           }
         />
@@ -718,6 +737,10 @@ export const rutasDeLaApp = (
           `ProtectedRoute`: la autorización es el token del enlace, que
           vence y sirve una sola vez. Ver el encabezado de la página. */}
       <Route path="/firmar/:token" element={<FirmarADistancia />} />
+      {/* Prompt 15a, §8: las cuatro páginas públicas por token. Fuera
+          del área autenticada y sin menú, como la firma a distancia:
+          las abre el cliente de la clínica con el enlace que le llegó. */}
+      <Route path="/r/:tipo/:token" element={<RespuestaPublica />} />
 
       {/* VERIFICAR EL QR DEL CERTIFICADO DE VACUNAS — SIN SESIÓN, por el
           mismo motivo: quien lo escanea es una guardería o un hotel de

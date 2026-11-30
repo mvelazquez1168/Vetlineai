@@ -51,6 +51,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 |---|---|
 | [La bandeja del día](crm-bandeja-del-dia.md) | A quién llamar hoy y por qué, con la acción a un clic y el cierre del día. |
 | [Segmentos y campañas](crm-segmentos-y-campanas.md) | Armar un grupo de clientes con una regla, escribirle, y medir cuánto vendió de verdad. |
+| [Fidelización: que el cliente vuelva](fidelizacion-retencion.md) | Los seis programas de retención, la encuesta, la calificación de cada visita y la voz del cliente. |
 
 ## La caja y la facturación
 

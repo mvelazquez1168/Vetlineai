@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AbrirChatDetalle, EVENTO_ABRIR_CHAT, chatApi } from "../../lib/chatApi";
 import { Icono } from "../ui/Icono";
 import { PanelChat } from "./PanelChat";
+import { PanelLateral } from "../ui/PanelLateral";
 
 // ---------------------------------------------------------------------
 // EL ÍCONO DEL CHAT EN LA BARRA SUPERIOR — prompt 18, §3.
@@ -95,25 +96,20 @@ export function IconoChat() {
         )}
       </button>
 
-      {abierto && (
-        <>
-          {/* El fondo cierra el panel, y NO es un modal: debajo se sigue
-              viendo la pantalla en la que estaba trabajando. */}
-          <button
-            type="button"
-            aria-label="Cerrar el chat"
-            className="fixed inset-0 z-40 cursor-default bg-black/10"
-            onClick={() => setAbierto(false)}
-          />
-          <aside
-            className="fixed bottom-0 right-0 top-0 z-50 flex w-full max-w-md flex-col border-l border-black/5 bg-surface shadow-2xl sm:w-[26rem]"
-            role="dialog"
-            aria-label="Chat del equipo"
-          >
-            <PanelChat modo="panel" inicial={inicial} onCerrar={() => setAbierto(false)} />
-          </aside>
-        </>
-      )}
+      {/* EN SU PROPIA CAPA, CON PORTAL (revisión del 2026-11-30). Lo que
+          había era un `aside` con `z-50` DENTRO de la cabecera del marco,
+          que tiene `z-30` y por lo tanto su propio contexto de apilado:
+          el panel entero valía 30 para la página y la cabecera fija de la
+          ficha del paciente lo tapaba. `PanelLateral` lo saca a
+          `document.body`, le pone fondo y lo cierra con Escape. */}
+      <PanelLateral
+        abierto={abierto}
+        titulo="Chat del equipo"
+        etiqueta="el chat"
+        onCerrar={() => setAbierto(false)}
+      >
+        <PanelChat modo="panel" inicial={inicial} onCerrar={() => setAbierto(false)} />
+      </PanelLateral>
     </div>
   );
 }

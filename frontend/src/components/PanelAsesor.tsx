@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Badge, Button, Icono, Input, Table } from "./ui";
+import { Badge, Button, Icono, Input, PanelLateral, Table } from "./ui";
 import {
   BloqueRespuesta,
   CategoriaPregunta,
@@ -281,27 +281,16 @@ export function PanelAsesor({
     }
   }
 
-  if (!abierto) return null;
-
   return (
-    <aside
-      className="fixed inset-y-0 right-0 z-50 flex w-full max-w-lg flex-col border-l border-black/10 bg-surface shadow-xl"
-      role="complementary"
-      aria-label="Asesor de gestión"
+    <PanelLateral
+      abierto={abierto}
+      titulo="Asesor de gestión"
+      subtitulo="Cómo va su clínica, con sus propios datos."
+      etiqueta="el asesor"
+      ancho="medio"
+      onCerrar={onCerrar}
     >
-      <header className="flex items-center justify-between border-b border-black/5 px-4 py-3">
-        <div>
-          <h2 className="text-sm font-bold text-primary">Asesor de gestión</h2>
-          <p className="text-xs text-text-muted">Cómo va su clínica, con sus propios datos.</p>
-        </div>
-        <button
-          onClick={onCerrar}
-          aria-label="Cerrar el asesor"
-          className="rounded-lg px-2 py-1 text-text-muted hover:bg-black/5"
-        >
-          <Icono nombre="cerrar" tamano={16} />
-        </button>
-      </header>
+      <div className="flex h-full min-h-0 flex-col">
 
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         {turnos.length === 0 && (
@@ -579,6 +568,7 @@ export function PanelAsesor({
           </Button>
         )}
       </footer>
-    </aside>
+      </div>
+    </PanelLateral>
   );
 }

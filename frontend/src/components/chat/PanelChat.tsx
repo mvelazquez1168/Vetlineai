@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, EmptyState, Input, LoadingState, useToast } from "../ui";
+import { Link } from "react-router-dom";
 import { Icono } from "../ui/Icono";
 import { HiloChat } from "./HiloChat";
 import {
   AbrirChatDetalle,
+  ContextoParaEnviar,
   ContextoTipo,
   ConversacionDeChat,
   PersonaDeChat,
@@ -58,6 +60,14 @@ export function PanelChat({
   const [elegidos, setElegidos] = useState<string[]>([]);
   const [contexto, setContexto] = useState<{ tipo: ContextoTipo; id: string } | null>(null);
   const [textoInicial, setTextoInicial] = useState<string | undefined>(undefined);
+  // LA FICHA DEL CONTEXTO Y LOS DESTINATARIOS SUGERIDOS (revisión del
+  // 2026-11-30, defecto 2).
+  //
+  // «Enviar mensaje sobre esto» abría el panel con «Sobre Cleo: » en el
+  // cuadro y nada más: el panel no decía sobre qué paciente estaba
+  // hablando —si quien escribía abría la conversación equivocada, el
+  // mensaje salía igual— y había que buscar a mano a quién mandarlo.
+  const [fichaContexto, setFichaContexto] = useState<ContextoParaEnviar | null>(null);
 
   // MEMORIZADO: ver el encabezado. Sin esto, el hilo se recarga solo.
   const recargar = useCallback(() => {
@@ -90,6 +100,16 @@ export function PanelChat({
         : null
     );
     setTextoInicial(inicial.texto);
+    if (inicial.contextoTipo && inicial.contextoId) {
+      chatApi
+        .contexto(inicial.contextoTipo, inicial.contextoId)
+        .then(setFichaContexto)
+        // Si el contexto no se puede resolver, el panel sigue sirviendo
+        // para escribir: lo que se pierde es la ayuda, no la función.
+        .catch(() => setFichaContexto(null));
+    } else {
+      setFichaContexto(null);
+    }
     if (inicial.conversacionId) {
       setAbierta(inicial.conversacionId);
       return;
@@ -112,6 +132,58 @@ export function PanelChat({
     buscar.trim() === "" ? false : p.nombre.toLowerCase().includes(buscar.trim().toLowerCase())
   );
   const laAbierta = conversaciones.find((c) => c.id === abierta) ?? null;
+
+  // LA FICHA DEL CONTEXTO: arriba, en los dos modos, mientras el mensaje
+  // no se haya mandado. Con enlace, porque la pregunta siguiente de
+  // quien lo recibe suele ser «¿y qué dice la ficha?».
+  const fichaDelContexto =
+    contexto && fichaContexto?.etiqueta ? (
+      <div className="mb-2 rounded-lg bg-primary/10 px-3 py-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Sobre</p>
+        <p className="text-sm font-medium text-text-primary">
+          {fichaContexto.enlace ? (
+            <Link to={fichaContexto.enlace} className="underline hover:no-underline">
+              {fichaContexto.etiqueta}
+            </Link>
+          ) : (
+            fichaContexto.etiqueta
+          )}
+        </p>
+        {!abierta && fichaContexto.sugeridos.length > 0 && (
+          <div className="mt-2">
+            <p className="text-xs text-text-muted">¿A quién se lo manda?</p>
+            <div className="mt-1 flex flex-wrap gap-1">
+              {fichaContexto.sugeridos.map((su) => (
+                <button
+                  key={su.personaId}
+                  type="button"
+                  onClick={() =>
+                    chatApi
+                      .abrirDirecta(su.personaId)
+                      .then((r) => {
+                        setAbierta(r.id);
+                        recargar();
+                      })
+                      .catch((e) =>
+                        toast.error(e instanceof Error ? e.message : "No se pudo abrir.")
+                      )
+                  }
+                  className="rounded-full border border-primary/30 bg-surface px-2 py-1 text-xs text-text-primary hover:bg-primary/10"
+                >
+                  {su.nombre}
+                  {/* EL MOTIVO SE MUESTRA: una sugerencia que no se
+                      explica se obedece o se ignora, pero no se evalúa. */}
+                  <span className="text-text-muted"> · {su.motivo}</span>
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-text-muted">
+              O busque a cualquier otra persona o grupo en la lista de abajo.
+            </p>
+          </div>
+        )}
+      </div>
+    ) : null;
 
   const lista = (
     <div className="flex min-h-0 flex-col gap-2">
@@ -267,7 +339,10 @@ export function PanelChat({
   if (modo === "pantalla") {
     return (
       <div className="grid min-h-0 gap-4 lg:grid-cols-[20rem_1fr]">
-        <div className="min-h-0">{lista}</div>
+        <div className="min-h-0">
+          {fichaDelContexto}
+          {lista}
+        </div>
         <div className="min-h-0 rounded-xl border border-black/5 bg-surface">
           {laAbierta ? (
             <HiloChat
@@ -290,25 +365,18 @@ export function PanelChat({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between border-b border-black/5 px-4 py-3">
-        <p className="font-bold text-primary">Chat del equipo</p>
-        <div className="flex items-center gap-2">
-          {laAbierta && (
-            <Button variant="secondary" size="sm" onClick={() => setAbierta(null)}>
-              Volver
-            </Button>
-          )}
-          <button
-            type="button"
-            onClick={onCerrar}
-            aria-label="Cerrar el chat"
-            className="text-text-muted hover:text-error"
-          >
-            ✕
-          </button>
+      {/* LA CABECERA Y LA X LAS PONE `PanelLateral`: tenerlas acá daba
+          dos cabeceras cuando el panel se movió a su propia capa. Lo que
+          queda es «Volver», que es de la bandeja y no del panel. */}
+      {laAbierta && (
+        <div className="flex flex-shrink-0 justify-end px-3 pt-3">
+          <Button variant="secondary" size="sm" onClick={() => setAbierta(null)}>
+            Volver a la lista
+          </Button>
         </div>
-      </div>
-      <div className="min-h-0 flex-1 overflow-hidden px-3 py-3">
+      )}
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+        {fichaDelContexto}
         {laAbierta ? (
           <HiloChat
             conversacion={laAbierta}

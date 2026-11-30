@@ -55,6 +55,8 @@ export type { ListaFlotanteProps } from "./ListaFlotante";
 export { Modal } from "./Modal";
 export type { ModalProps } from "./Modal";
 
+export { PanelLateral } from "./PanelLateral";
+
 export { ProgressBar } from "./ProgressBar";
 export type { ProgressBarProps } from "./ProgressBar";
 

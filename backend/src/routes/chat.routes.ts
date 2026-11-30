@@ -20,6 +20,7 @@ import {
   enviar,
   guardarRapido,
   marcarLeida,
+  contextoParaEnviar,
   mensajesDe,
   rapidosDe,
 } from "../chat/mensajes";
@@ -186,6 +187,30 @@ chatRouter.get("/conversaciones/:id", async (req, res) => {
     res.json(d);
   } catch (err) {
     fallo(res, err, "GET /conversaciones/:id");
+  }
+});
+
+// --- El contexto de «enviar mensaje sobre esto» ------------------------
+
+chatRouter.get("/contexto", async (req, res) => {
+  try {
+    const tipo = String(req.query.tipo ?? "") as ContextoTipo;
+    const id = String(req.query.id ?? "");
+    if (!["paciente", "atencion", "cita", "cuenta"].includes(tipo) || id === "") {
+      return res.status(400).json({ error: "Falta el tipo o el identificador del contexto." });
+    }
+    res.json(
+      await contextoParaEnviar(
+        req.db!,
+        req.auth!.tenantId!,
+        tipo,
+        id,
+        req.auth!.permisos ?? new Set<string>(),
+        req.auth!.userId
+      )
+    );
+  } catch (err) {
+    fallo(res, err, "GET /chat/contexto");
   }
 });
 

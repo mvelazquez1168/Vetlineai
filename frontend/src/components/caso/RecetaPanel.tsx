@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
+import { PanelLateral } from "../ui/PanelLateral";
 import { Badge, BadgeVariant } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import {
@@ -268,7 +269,16 @@ export function RecetaPanel({ origen, pacienteNombre, onClose }: RecetaPanelProp
   };
 
   return (
-    <div ref={refSucio as React.RefObject<HTMLDivElement>} className="fixed inset-y-0 right-0 z-40 flex w-full max-w-md flex-col border-l border-black/10 bg-surface shadow-2xl">
+    // EN SU PROPIA CAPA (revisión del 2026-11-30): ver `PanelLateral`. La
+    // raíz sigue llevando `refSucio`, que es lo que el gancho de cambios
+    // sin guardar necesita para saber si hay algo a medio escribir.
+    <PanelLateral
+      abierto
+      onCerrar={onClose}
+      etiqueta="la receta"
+      refRaiz={refSucio as React.RefObject<HTMLDivElement>}
+    >
+    <div className="flex h-full min-h-0 flex-col">
       {dialogoSalida}
       <div className="border-b border-black/5 px-6 py-4">
         <div className="flex items-center justify-between">
@@ -617,5 +627,6 @@ export function RecetaPanel({ origen, pacienteNombre, onClose }: RecetaPanelProp
         )}
       </div>
     </div>
+    </PanelLateral>
   );
 }

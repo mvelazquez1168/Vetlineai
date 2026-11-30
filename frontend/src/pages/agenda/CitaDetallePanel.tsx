@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { PanelLateral } from "../../components/ui/PanelLateral";
 import { Badge, BadgeVariant } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { RegistroAtencionModal } from "../../components/caso/RegistroAtencionModal";
@@ -109,7 +110,11 @@ export function CitaDetallePanel({ cita, onClose, onEditar, onActualizada, permi
   const transiciones = transicionesValidas(cita.estado);
 
   return (
-    <div className="fixed inset-y-0 right-0 z-40 flex w-full max-w-md flex-col border-l border-black/10 bg-surface shadow-2xl">
+    // EN SU PROPIA CAPA (revisión del 2026-11-30): ver `PanelLateral`.
+    // Conserva su cabecera —lo que le faltaba era la capa, el fondo y
+    // Escape, no un encabezado nuevo—.
+    <PanelLateral abierto onCerrar={onClose} etiqueta="el detalle de la cita">
+    <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center justify-between border-b border-black/5 px-6 py-4">
         <h2 className="text-lg font-bold text-primary">Detalle de la Cita</h2>
         <button type="button" onClick={onClose} className="text-text-muted hover:text-error" aria-label="Cerrar">
@@ -278,5 +283,6 @@ export function CitaDetallePanel({ cita, onClose, onEditar, onActualizada, permi
         />
       )}
     </div>
+    </PanelLateral>
   );
 }

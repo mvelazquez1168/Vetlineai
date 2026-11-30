@@ -72,7 +72,16 @@ bandeja a pantalla completa.
 1. En la **ficha del paciente**, el botón **Enviar mensaje sobre esto**.
 2. En **Inicio › En la clínica ahora**, el botón **Avisarle al médico** de cada paciente que está
    adentro: el mensaje sale con el enlace a la atención y el texto ya escrito.
-3. El chat se abre con el enlace adjunto. Escriba y envíe.
+3. El panel se abre **arriba de la pantalla en la que estaba**, con un fondo que la deja ver. Se
+   cierra con la **X**, con **Escape** o tocando el fondo. En un teléfono ocupa toda la pantalla.
+4. Arriba del panel está la **ficha de lo que se está hablando**: *«Sobre: Cleo · Golden
+   Retriever · N.º 47»*, con enlace a la ficha. Es lo que evita mandar el mensaje correcto a la
+   conversación equivocada.
+5. Debajo, **¿a quién se lo manda?**, con los destinatarios más probables y el motivo de cada uno:
+   *«Dra. Rojas · es quien la atendió»*, *«Juanita · está en recepción»*. Un clic abre esa
+   conversación. Si quiere otra persona o un grupo, búsquelo en la lista.
+6. Escriba y envíe. La ficha del contexto queda **dentro del mensaje**, así que quien lo recibe
+   sabe de qué paciente se trata y puede abrir su ficha desde ahí.
 
 **El enlace respeta los permisos de quien lo recibe.** Si esa persona no puede ver el expediente,
 lee el mensaje y en lugar del enlace ve «un registro de la clínica · sin acceso». El nombre del
@@ -141,6 +150,16 @@ existe para que lo que la otra persona ya leyó no cambie debajo.
 **¿Se puede hablar con un cliente por acá?**
 No. Este chat es del equipo. El mensaje al cliente sale por el CRM, con su consentimiento y su
 canal, o por WhatsApp asistido cuando esté.
+
+**Abrí una conversación y el hilo salió vacío, aunque la lista mostraba el último mensaje.**
+Eso era un defecto y está corregido (30 de noviembre de 2026). Si vuelve a pasar, la pantalla ahora
+lo dice: **«No se pudieron cargar los mensajes»**, con el motivo y un botón **Reintentar**. Antes
+decía «Todavía no hay mensajes», que es una afirmación distinta —y falsa— sobre la conversación.
+
+**El panel del chat queda tapado por la cabecera del paciente.**
+También corregido el 30 de noviembre de 2026, y con él los otros cuatro paneles laterales del
+sistema: la ayuda, el asesor, la receta y el detalle de la cita. Los cinco van ahora en su propia
+capa, con fondo y cierre con Escape.
 
 **Mandé una foto y un compañero dice que no la ve.**
 Los adjuntos del chat los ven **solo los participantes de esa conversación**. Si hace falta que lo

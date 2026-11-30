@@ -113,6 +113,12 @@ export const chatApi = {
   silenciar: (id: string, silenciada: boolean) =>
     enviarJson<{ ok: true }>(`/chat/conversaciones/${id}/silenciar`, { silenciada }, "PATCH"),
 
+  /** La ficha del contexto y a quién proponerle el mensaje (§ «sobre esto»). */
+  contexto: (tipo: ContextoTipo, id: string) =>
+    pedir<ContextoParaEnviar>(
+      `/chat/contexto?tipo=${encodeURIComponent(tipo)}&id=${encodeURIComponent(id)}`
+    ),
+
   mensajes: (id: string, desde?: string | null) =>
     pedir<{ mensajes: MensajeDeChat[] }>(
       `/chat/conversaciones/${id}/mensajes${desde ? `?desde=${encodeURIComponent(desde)}` : ""}`
@@ -183,6 +189,20 @@ export const chatApi = {
 // ---------------------------------------------------------------------
 
 export const EVENTO_ABRIR_CHAT = "vetline:abrir-chat";
+
+export interface SugerenciaDeDestino {
+  personaId: string;
+  nombre: string;
+  /** Por qué se sugiere. Se muestra tal cual, sin reinterpretarlo. */
+  motivo: string;
+}
+
+export interface ContextoParaEnviar {
+  /** «Cleo · Golden Retriever · N.º 47». Null si el permiso no alcanza. */
+  etiqueta: string | null;
+  enlace: string | null;
+  sugeridos: SugerenciaDeDestino[];
+}
 
 export interface AbrirChatDetalle {
   /** La conversación a abrir, si ya se sabe cuál. */

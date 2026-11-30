@@ -78,6 +78,21 @@ export function HiloChat({
   const [texto, setTexto] = useState(textoInicial ?? "");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // EL FALLO DE LA CARGA ES OTRA COSA QUE EL FALLO DE UNA ACCION
+  // (revisión del chat del 2026-11-30, defecto 1).
+  //
+  // Los dos iban al mismo `error`, que se dibuja como una línea chica
+  // abajo, y el cuerpo del hilo seguía diciendo «Todavía no hay
+  // mensajes. Escriba el primero.». Con el `GET` fallando, eso es una
+  // afirmación falsa sobre la conversación: el hilo de «Recepción» tenía
+  // mensajes, la lista de al lado los mostraba, y la pantalla decía que
+  // no había ninguno.
+  //
+  // «No se pudo cargar» y «no hay nada» tienen que verse distinto,
+  // porque lo que hay que hacer es distinto: reintentar o escribir.
+  const [errorCarga, setErrorCarga] = useState<string | null>(null);
+  /** Sube de uno para volver a pedir el hilo (botón Reintentar). */
+  const [intento, setIntento] = useState(0);
   const [rapidos, setRapidos] = useState<Array<{ id: string; texto: string }>>([]);
   const [mencionados, setMencionados] = useState<string[]>([]);
   const [contexto, setContexto] = useState(contextoInicial ?? null);
@@ -113,6 +128,7 @@ export function HiloChat({
     setCargando(true);
     setMensajes([]);
     setError(null);
+    setErrorCarga(null);
     ultimaMarcaRef.current = null;
 
     Promise.all([chatApi.mensajes(conversacion.id), chatApi.detalle(conversacion.id)])
@@ -128,7 +144,16 @@ export function HiloChat({
         }
       })
       .catch((e: unknown) => {
-        if (!cancelado) setError(e instanceof Error ? e.message : "No se pudo abrir la conversación.");
+        if (cancelado) return;
+        // EL MOTIVO TAMBIEN SE ESCRIBE EN LA CONSOLA: el texto de
+        // pantalla es para la recepcionista, y el detalle —un 500 de
+        // Postgres, por ejemplo— es lo que hace falta para arreglarlo.
+        console.error("No se pudieron cargar los mensajes del chat", e);
+        setErrorCarga(
+          e instanceof Error && e.message
+            ? e.message
+            : "No se pudieron cargar los mensajes."
+        );
       })
       .finally(() => {
         if (!cancelado) {
@@ -143,13 +168,18 @@ export function HiloChat({
       cancelado = true;
     };
     // `onCambio` queda afuera a propósito: lo que debe recargar el hilo
-    // es cambiar de conversación. Ver el punto 3 del encabezado.
+    // es cambiar de conversación —o que la persona apriete Reintentar—.
+    // Ver el punto 3 del encabezado.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversacion.id]);
+  }, [conversacion.id, intento]);
 
   /* ---- Sondeo ---- */
   const sondear = useCallback(async () => {
     if (document.hidden) return;
+    // SI LA CARGA FALLO, NO SE SONDEA: el sondeo pide «lo nuevo desde la
+    // última marca», y sin carga inicial no hay marca. Sondear igual
+    // llenaría el log de 500 cada cinco segundos sin mostrar nada.
+    if (errorCarga) return;
     try {
       const r = await chatApi.mensajes(conversacion.id, ultimaMarcaRef.current);
       if (r.mensajes.length === 0) return;
@@ -165,7 +195,7 @@ export function HiloChat({
       // Un sondeo fallido no se reporta: la red va y viene, y un aviso
       // cada cinco segundos sería más molesto que el fallo.
     }
-  }, [conversacion.id, onCambio]);
+  }, [conversacion.id, onCambio, errorCarga]);
 
   useEffect(() => {
     const id = window.setInterval(() => void sondear(), SONDEO_MS);
@@ -284,6 +314,26 @@ export function HiloChat({
             {[1, 2, 3].map((i) => (
               <div key={i} className="h-10 animate-pulse rounded-lg bg-background" />
             ))}
+          </div>
+        ) : errorCarga ? (
+          /* NO SE PUDO CARGAR ≠ NO HAY NADA. Ver el comentario de
+             `errorCarga` arriba. */
+          <div
+            role="alert"
+            className="mx-auto my-10 max-w-sm rounded-lg bg-error/10 px-4 py-4 text-center"
+          >
+            <p className="text-sm font-medium text-text-primary">
+              No se pudieron cargar los mensajes.
+            </p>
+            <p className="mt-1 text-xs text-text-muted">{errorCarga}</p>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="mt-3"
+              onClick={() => setIntento((n) => n + 1)}
+            >
+              Reintentar
+            </Button>
           </div>
         ) : mensajes.length === 0 ? (
           <p className="py-10 text-center text-sm text-text-muted">

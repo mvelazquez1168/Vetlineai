@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Button, Icono, Input } from "./ui";
+import { Button, Icono, Input, PanelLateral } from "./ui";
 import { apiFetch } from "../lib/api";
 import { getStoredToken } from "../hooks/useAuth";
 
@@ -72,28 +72,15 @@ export function PanelAyuda({ abierto, onCerrar }: { abierto: boolean; onCerrar: 
     }
   }
 
-  if (!abierto) return null;
-
   return (
-    <aside
-      className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-black/10 bg-surface shadow-xl"
-      role="complementary"
-      aria-label="Ayuda del sistema"
+    <PanelLateral
+      abierto={abierto}
+      titulo="Ayuda"
+      subtitulo="Cómo se usa Vetline Clinic."
+      etiqueta="la ayuda"
+      onCerrar={onCerrar}
     >
-      <header className="flex items-center justify-between border-b border-black/5 px-4 py-3">
-        <div>
-          <h2 className="text-sm font-bold text-primary">Ayuda</h2>
-          <p className="text-xs text-text-muted">Cómo se usa Vetline Clinic.</p>
-        </div>
-        <button
-          onClick={onCerrar}
-          aria-label="Cerrar la ayuda"
-          className="rounded-lg px-2 py-1 text-text-muted hover:bg-black/5"
-        >
-          <Icono nombre="cerrar" tamano={16} />
-        </button>
-      </header>
-
+      <div className="flex h-full min-h-0 flex-col">
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         {turnos.length === 0 && (
           <div className="space-y-3 text-sm text-text-muted">
@@ -177,6 +164,7 @@ export function PanelAyuda({ abierto, onCerrar }: { abierto: boolean; onCerrar: 
           </Button>
         </div>
       </footer>
-    </aside>
+      </div>
+    </PanelLateral>
   );
 }

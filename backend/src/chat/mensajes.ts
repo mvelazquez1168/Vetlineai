@@ -113,7 +113,7 @@ export interface MensajeDeChat {
  * nombre del paciente: por eso el mensaje guarda el id y no una copia
  * del texto.
  */
-async function resolverContexto(
+export async function resolverContexto(
   db: PoolClient,
   tenantId: string,
   tipo: ContextoTipo,
@@ -123,12 +123,27 @@ async function resolverContexto(
   if (!permisos.has(PERMISO_DEL_CONTEXTO[tipo])) return { etiqueta: null, enlace: null };
 
   if (tipo === "paciente") {
-    const r = await db.query<{ nombre: string }>(
-      `SELECT nombre FROM pacientes WHERE id = $1 AND tenant_id = $2`,
+    // LA ETIQUETA IDENTIFICA AL PACIENTE, no solo lo nombra (revision
+    // del chat del 2026-11-30): «Cleo» a secas no alcanza en una clinica
+    // con tres Cleo. Raza y numero de expediente son lo que la recepcion
+    // usa para estar segura de que hablan del mismo.
+    const r = await db.query<{
+      nombre: string;
+      raza: string | null;
+      especie: string | null;
+      numero_expediente: string | null;
+    }>(
+      `SELECT nombre, raza, especie, numero_expediente::text
+         FROM pacientes WHERE id = $1 AND tenant_id = $2`,
       [id, tenantId]
     );
     if (r.rowCount === 0) return { etiqueta: null, enlace: null };
-    return { etiqueta: r.rows[0].nombre, enlace: `/pacientes/${id}` };
+    const f = r.rows[0];
+    const partes = [f.nombre, f.raza ?? f.especie, f.numero_expediente ? `N.º ${f.numero_expediente}` : null];
+    return {
+      etiqueta: partes.filter((x) => x && String(x).trim() !== "").join(" · "),
+      enlace: `/pacientes/${id}`,
+    };
   }
   if (tipo === "atencion") {
     const r = await db.query<{ paciente: string; medico: string | null; estado: string }>(
@@ -156,7 +171,15 @@ async function resolverContexto(
   }
   if (tipo === "cita") {
     const r = await db.query<{ paciente: string | null; fecha: string }>(
-      `SELECT pa.nombre AS paciente, to_char(c.fecha_hora,'DD/MM HH24:MI') AS fecha
+      // `citas` NO TIENE `fecha_hora`: tiene `fecha` y `hora_inicio` por
+      // separado (defecto real, revisión del 2026-11-30). La consulta
+      // vieja fallaba, y como el contexto se resuelve mensaje por
+      // mensaje dentro de `mensajesDe`, UN SOLO mensaje ligado a una cita
+      // rompía el hilo COMPLETO —el mismo síntoma que el reporte de la
+      // conversación «Recepción»: la lista mostraba el último mensaje y
+      // el hilo salía vacío—.
+      `SELECT pa.nombre AS paciente,
+              to_char(c.fecha, 'DD/MM') || ' ' || to_char(c.hora_inicio, 'HH24:MI') AS fecha
          FROM citas c
          LEFT JOIN pacientes pa ON pa.id = c.paciente_id
         WHERE c.id = $1 AND c.tenant_id = $2`,
@@ -497,4 +520,104 @@ export async function guardarRapido(
        DO UPDATE SET activo = true`,
     [tenantId, texto, d.activo ?? null]
   );
+}
+
+// ---------------------------------------------------------------------
+// EL CONTEXTO ANTES DE ESCRIBIR — revisión del chat del 2026-11-30,
+// defecto 2.
+//
+// El botón «Enviar mensaje sobre esto» abría el panel con el texto
+// «Sobre Cleo: » en el cuadro y nada más: quien lo abría tenía que
+// buscar a mano a quién escribirle, y el panel no decía sobre qué
+// paciente estaba hablando —si se equivocaba de conversación, el mensaje
+// salía igual—.
+//
+// Esto devuelve las dos cosas que el panel necesita para mostrar la
+// ficha del contexto arriba y proponer destinatarios:
+//
+//   · la etiqueta y el enlace, de `resolverContexto`, que es el MISMO
+//     resolvedor que usa el hilo. Dos resolvedores darían dos etiquetas
+//     para el mismo paciente;
+//   · a quién mandarlo, con su motivo escrito. El motivo importa: «es
+//     quien la atendió» explica la sugerencia, y una sugerencia que no
+//     se explica se obedece o se ignora, pero no se evalúa.
+//
+// SIN ACCESO NO HAY SUGERENCIAS NI ETIQUETA: `resolverContexto` ya
+// devuelve nulo cuando el permiso no alcanza, y acá se respeta.
+// ---------------------------------------------------------------------
+
+export interface SugerenciaDeDestino {
+  personaId: string;
+  nombre: string;
+  /** Por qué se sugiere. Se muestra tal cual. */
+  motivo: string;
+}
+
+export async function contextoParaEnviar(
+  db: PoolClient,
+  tenantId: string,
+  tipo: ContextoTipo,
+  id: string,
+  permisos: Set<string>,
+  personaId: string
+): Promise<{ etiqueta: string | null; enlace: string | null; sugeridos: SugerenciaDeDestino[] }> {
+  const base = await resolverContexto(db, tenantId, tipo, id, permisos);
+  if (!base.etiqueta) return { ...base, sugeridos: [] };
+
+  const sugeridos: SugerenciaDeDestino[] = [];
+  const agregar = (s: SugerenciaDeDestino) => {
+    if (s.personaId === personaId) return;
+    if (sugeridos.some((x) => x.personaId === s.personaId)) return;
+    sugeridos.push(s);
+  };
+
+  // EL MÉDICO TRATANTE, que es el destinatario de ocho de cada diez de
+  // estos mensajes. Sale de la atención más reciente del paciente o del
+  // médico de la cita, según de dónde se abrió.
+  const tratante = await db.query<{ id: string; nombre: string }>(
+    tipo === "cita"
+      ? `SELECT pe.id, pe.nombre
+           FROM citas c JOIN personas pe ON pe.id = c.medico_id
+          WHERE c.id = $1 AND c.tenant_id = $2 AND pe.estado = 'activo'`
+      : tipo === "atencion"
+        ? `SELECT pe.id, pe.nombre
+             FROM atenciones a JOIN personas pe ON pe.id = a.medico_id
+            WHERE a.id = $1 AND pe.tenant_id = $2 AND pe.estado = 'activo'`
+        : tipo === "paciente"
+          ? `SELECT pe.id, pe.nombre
+               FROM atenciones a
+               JOIN personas pe ON pe.id = a.medico_id
+              WHERE a.paciente_id = $1 AND pe.tenant_id = $2 AND pe.estado = 'activo'
+              ORDER BY a.creado_en DESC LIMIT 1`
+          : `SELECT pe.id, pe.nombre
+               FROM vta_cuentas cu
+               JOIN atenciones a ON a.id = cu.atencion_id
+               JOIN personas pe ON pe.id = a.medico_id
+              WHERE cu.id = $1 AND pe.tenant_id = $2 AND pe.estado = 'activo'`,
+    [id, tenantId]
+  );
+  if (tratante.rowCount && tratante.rowCount > 0) {
+    agregar({
+      personaId: tratante.rows[0].id,
+      nombre: tratante.rows[0].nombre,
+      motivo: tipo === "cita" ? "es quien la atiende" : "es quien la atendió",
+    });
+  }
+
+  // RECEPCIÓN: el otro destinatario natural —avisar que el cliente está
+  // esperando, que hay que llamarlo, que falta un dato—. Se toman hasta
+  // dos para no convertir la sugerencia en una lista.
+  const recepcion = await db.query<{ id: string; nombre: string }>(
+    `SELECT pe.id, pe.nombre
+       FROM personas pe
+       JOIN persona_roles pr ON pr.persona_id = pe.id AND pr.rol = 'recepcion'
+      WHERE pe.tenant_id = $1 AND pe.estado = 'activo' AND pe.id <> $2
+      ORDER BY pe.nombre LIMIT 2`,
+    [tenantId, personaId]
+  );
+  for (const f of recepcion.rows) {
+    agregar({ personaId: f.id, nombre: f.nombre, motivo: "está en recepción" });
+  }
+
+  return { ...base, sugeridos };
 }

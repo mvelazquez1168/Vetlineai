@@ -1,0 +1,403 @@
+// EL HILO DEL CHAT, ABIERTO POR HTTP DE VERDAD — defecto 1 de la
+// revisión del chat del 2026-11-30.
+//
+//   docker compose exec backend npx ts-node \
+//     src/scripts/verificar_chat_http.ts
+//
+// SIN --transpile-only.
+//
+// ---------------------------------------------------------------------
+// POR QUÉ ESTE VERIFICADOR, HABIENDO UNO DE 46 ASERCIONES
+// ---------------------------------------------------------------------
+//
+// `GET /mensajes` fallaba con «column reference "creado_en" is
+// ambiguous» (42702, posición 67) al abrir la conversación de grupo
+// «Recepción»: el hilo salía vacío aunque la lista mostrara el último
+// mensaje. Y `verificar_chat_18.ts` daba 46/46.
+//
+// LAS DOS COSAS ERAN CIERTAS. El verificador del 18 llama a las
+// funciones del dominio **en su propio proceso**: `ts-node` compila el
+// archivo del disco cada vez que arranca, así que siempre prueba el
+// código de HOY. El servidor, en cambio, corre lo que `ts-node-dev`
+// tenga cargado, y en Windows + Docker no siempre se reinicia solo
+// —está anotado en la bitácora desde el rol binario—. Resultado: el
+// código estaba corregido, el servidor servía la versión vieja, y
+// ninguna prueba del repositorio miraba al servidor.
+//
+// La posición 67 del error lo confirma. En la consulta de hoy:
+//
+//   SELECT m.id, m.autor_id, pe.nombre AS autor, m.contenido, to_char(m.…
+//   .........................................................^ 67
+//
+// El carácter 67 es la `m` de `m.creado_en`. En la versión vieja ese
+// mismo lugar lo ocupaba `creado_en` a secas, que es exactamente lo que
+// Postgres señaló. El fuente ya estaba bien; lo que faltaba era una
+// prueba que pasara por el servidor.
+//
+// ASÍ QUE ESTO NO PRUEBA LA FUNCIÓN: prueba el proceso que atiende. Abre
+// un hilo DIRECTO y un hilo DE GRUPO con un token real, y falla si la
+// respuesta no es 200 con su arreglo de mensajes.
+//
+// Entra al conjunto de antes del despliegue por eso mismo: es la clase
+// de defecto que solo se ve del otro lado de la red.
+
+import { pool } from "../db";
+import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
+import { crearInvitacion } from "../invitaciones";
+import { buscarUsuarioKeycloakPorEmail, eliminarUsuarioKeycloak } from "../keycloakAdmin";
+
+const API = process.env.API_URL ?? "http://localhost:4000/api";
+const PREFIJO = "probe-chathttp";
+const CLAVE = "ProbeChatHttp2026!";
+
+/** Los tres del equipo: dos que conversan y uno que no participa. */
+const GENTE = ["ana", "beto", "ajeno"];
+const correo = (quien: string) => `${PREFIJO}-${quien}@probe.test`;
+
+let ok = true;
+let total = 0;
+function assert(cond: boolean, msg: string, detalle?: unknown) {
+  total += 1;
+  console.log(`[${cond ? "OK" : "FALLO"}] ${msg}`, detalle ?? "");
+  if (!cond) ok = false;
+}
+
+async function limpiar() {
+  for (const quien of GENTE) {
+    const id = await buscarUsuarioKeycloakPorEmail(correo(quien));
+    if (id) await eliminarUsuarioKeycloak(id);
+  }
+  await pool.query(
+    `DELETE FROM uso_api WHERE tenant_id IN (SELECT id FROM tenants WHERE nombre LIKE $1)`,
+    [`${PREFIJO}%`]
+  );
+  await pool.query(`DELETE FROM tenants WHERE nombre LIKE $1`, [`${PREFIJO}%`]);
+}
+
+interface Respuesta {
+  estado: number;
+  cuerpo: Record<string, unknown>;
+}
+
+async function pedir(
+  token: string,
+  ruta: string,
+  opciones: { metodo?: string; cuerpo?: unknown } = {}
+): Promise<Respuesta> {
+  const r = await fetch(`${API}${ruta}`, {
+    method: opciones.metodo ?? "GET",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(opciones.cuerpo ? { "Content-Type": "application/json" } : {}),
+    },
+    body: opciones.cuerpo ? JSON.stringify(opciones.cuerpo) : undefined,
+  });
+  let cuerpo: Record<string, unknown> = {};
+  try {
+    cuerpo = (await r.json()) as Record<string, unknown>;
+  } catch {
+    cuerpo = {};
+  }
+  return { estado: r.status, cuerpo };
+}
+
+async function main() {
+  exigirEntornoDeDesarrollo("verificar_chat_http");
+
+  // EL SERVIDOR TIENE QUE ESTAR ARRIBA, y si no está se dice en vez de
+  // dar una falla que parezca del chat.
+  try {
+    const salud = await fetch(`${API}/health`);
+    if (!salud.ok) throw new Error(`HTTP ${salud.status}`);
+  } catch (err) {
+    console.error(
+      `No hay servidor en ${API}: ${err instanceof Error ? err.message : String(err)}\n` +
+        `Esta prueba va POR LA RED a propósito. Levantá el backend y volvé a correrla.`
+    );
+    process.exit(1);
+  }
+
+  await limpiar();
+
+  const tenantId = (
+    await pool.query<{ id: string }>(
+      `INSERT INTO tenants (nombre, estado_suscripcion, email, pais_codigo, zona_horaria)
+       VALUES ($1,'activa',$2,'CR','America/Costa_Rica') RETURNING id`,
+      [`${PREFIJO}-clinica`, `${PREFIJO}@probe.test`]
+    )
+  ).rows[0].id;
+  for (const m of ["expediente", "ventas", "crm"]) {
+    await pool.query(
+      `INSERT INTO tenant_modulos (tenant_id, modulo, estado)
+       VALUES ($1,$2,'habilitado') ON CONFLICT DO NOTHING`,
+      [tenantId, m]
+    );
+  }
+
+  try {
+    const token: Record<string, string> = {};
+    const personaId: Record<string, string> = {};
+    for (const quien of GENTE) {
+      const inv = await crearInvitacion(
+        pool,
+        tenantId,
+        `${PREFIJO} clínica`,
+        null,
+        correo(quien),
+        `Prueba ${quien}`,
+        ["recepcion"]
+      );
+      if (!inv.ok) throw new Error(`no se pudo invitar a ${quien}: ${inv.motivo}`);
+      const aceptar = await fetch(`${API}/invitaciones/${inv.invitacion.token}/aceptar`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nombre: `Prueba ${quien}`, password: CLAVE }),
+      });
+      const cuerpo = (await aceptar.json()) as { access_token?: string; error?: string };
+      if (!cuerpo.access_token) throw new Error(`sin token para ${quien}: ${cuerpo.error}`);
+      token[quien] = cuerpo.access_token;
+      personaId[quien] = (
+        await pool.query<{ id: string }>(
+          `SELECT id FROM personas WHERE tenant_id = $1 AND email = $2`,
+          [tenantId, correo(quien)]
+        )
+      ).rows[0].id;
+    }
+
+    // =================================================================
+    console.log("\n=== 1. El hilo DIRECTO, por HTTP ===");
+    const directa = await pedir(token.ana, "/chat/directas", {
+      metodo: "POST",
+      cuerpo: { personaId: personaId.beto },
+    });
+    assert(directa.estado === 201, "se abre la conversación directa", directa.cuerpo);
+    const idDirecta = String(directa.cuerpo.id);
+
+    const envio = await pedir(token.ana, `/chat/conversaciones/${idDirecta}/mensajes`, {
+      metodo: "POST",
+      cuerpo: { contenido: "¿Puede ver este mensaje?" },
+    });
+    assert(envio.estado === 200 || envio.estado === 201, "y se manda un mensaje", envio.cuerpo);
+
+    const hiloDirecto = await pedir(token.beto, `/chat/conversaciones/${idDirecta}/mensajes`);
+    assert(
+      hiloDirecto.estado === 200,
+      "ABRIR EL HILO DIRECTO DEVUELVE 200: con la ambigüedad de `creado_en` esto era un 500",
+      hiloDirecto.estado === 200 ? "" : hiloDirecto.cuerpo
+    );
+    const mensajesDirectos = (hiloDirecto.cuerpo.mensajes ?? []) as Array<{
+      contenido: string;
+      creadoEn: string;
+    }>;
+    assert(
+      mensajesDirectos.length === 1 && mensajesDirectos[0].contenido === "¿Puede ver este mensaje?",
+      "y trae el mensaje, no un arreglo vacío",
+      mensajesDirectos.map((m) => m.contenido)
+    );
+    assert(
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(mensajesDirectos[0]?.creadoEn ?? ""),
+      "con su marca de tiempo en microsegundos, que es lo que el sondeo necesita",
+      mensajesDirectos[0]?.creadoEn
+    );
+
+    // =================================================================
+    console.log("\n=== 2. El hilo DE GRUPO, que es donde se vio la falla ===");
+    const grupo = await pedir(token.ana, "/chat/grupos", {
+      metodo: "POST",
+      cuerpo: { nombre: "Recepción", participantes: [personaId.beto] },
+    });
+    assert(grupo.estado === 201, "se crea el grupo «Recepción»", grupo.cuerpo);
+    const idGrupo = String(grupo.cuerpo.id);
+
+    await pedir(token.ana, `/chat/conversaciones/${idGrupo}/mensajes`, {
+      metodo: "POST",
+      cuerpo: { contenido: "Recordatorio para el grupo" },
+    });
+
+    const hiloGrupo = await pedir(token.beto, `/chat/conversaciones/${idGrupo}/mensajes`);
+    assert(
+      hiloGrupo.estado === 200,
+      "ABRIR EL HILO DE GRUPO DEVUELVE 200: es el caso exacto del reporte («Recepción», hilo vacío)",
+      hiloGrupo.estado === 200 ? "" : hiloGrupo.cuerpo
+    );
+    assert(
+      ((hiloGrupo.cuerpo.mensajes ?? []) as unknown[]).length === 1,
+      "y el hilo trae su mensaje",
+      hiloGrupo.cuerpo.mensajes
+    );
+
+    // EL SONDEO, que usa la misma consulta con el parámetro puesto: es
+    // la rama que el `desde` activa, y vale probarla por separado porque
+    // una ambigüedad puede estar solo en esa condición.
+    const sondeo = await pedir(
+      token.beto,
+      `/chat/conversaciones/${idGrupo}/mensajes?desde=${encodeURIComponent(
+        new Date(Date.now() - 60000).toISOString()
+      )}`
+    );
+    assert(
+      sondeo.estado === 200,
+      "y el sondeo con `desde` también responde 200",
+      sondeo.estado === 200 ? "" : sondeo.cuerpo
+    );
+
+    // =================================================================
+    console.log("\n=== 3. Las otras lecturas del módulo, por si otra quedó ambigua ===");
+    for (const [que, ruta] of [
+      ["la lista de conversaciones", "/chat/conversaciones"],
+      ["el contador de no leídos", "/chat/no-leidos"],
+      ["la gente con quien se puede hablar", "/chat/personas"],
+      ["los mensajes rápidos", "/chat/rapidos"],
+      ["el detalle de la conversación", `/chat/conversaciones/${idGrupo}`],
+    ] as Array<[string, string]>) {
+      const r = await pedir(token.ana, ruta);
+      assert(r.estado === 200, `${que} responde 200`, r.estado === 200 ? "" : r.cuerpo);
+    }
+
+    // =================================================================
+    console.log("\n=== 4. Un mensaje LIGADO A UN REGISTRO no rompe el hilo ===");
+    //
+    // El contexto se resuelve MENSAJE POR MENSAJE dentro de `mensajesDe`,
+    // así que una consulta mal escrita en uno solo de los cuatro tipos
+    // tira el hilo COMPLETO. Fue el caso de la cita: `resolverContexto`
+    // leía `citas.fecha_hora`, que no existe —la tabla tiene `fecha` y
+    // `hora_inicio` por separado—. Mismo síntoma que el reporte: la lista
+    // mostraba el último mensaje y el hilo salía vacío.
+    const propietarioId = (
+      await pool.query<{ id: string }>(
+        `INSERT INTO propietarios (tenant_id, nombre, telefono)
+         VALUES ($1,'Dueña de Cleo','88887777') RETURNING id`,
+        [tenantId]
+      )
+    ).rows[0].id;
+    const pacienteId = (
+      await pool.query<{ id: string }>(
+        `INSERT INTO pacientes (tenant_id, propietario_id, nombre, especie, raza,
+                                numero_expediente)
+         VALUES ($1,$2,'Cleo','Canino','Golden Retriever',
+                 (SELECT COALESCE(max(numero_expediente),0)+1 FROM pacientes WHERE tenant_id=$1))
+         RETURNING id`,
+        [tenantId, propietarioId]
+      )
+    ).rows[0].id;
+    const citaId = (
+      await pool.query<{ id: string }>(
+        `INSERT INTO citas (tenant_id, paciente_id, medico_id, fecha, hora_inicio, hora_fin,
+                            duracion_minutos, estado, motivo_consulta)
+         VALUES ($1,$2,$3,CURRENT_DATE,'10:00','10:30',30,'programada','Control')
+         RETURNING id`,
+        [tenantId, pacienteId, personaId.ana]
+      )
+    ).rows[0].id;
+    const atencionId = (
+      await pool.query<{ id: string }>(
+        // `cita_id` ES NOT NULL: toda atencion nace de una cita (el
+        // check-in del anexo 07-03). Por eso se crea la cita primero.
+        `INSERT INTO atenciones (tenant_id, paciente_id, medico_id, cita_id, estado,
+                                 motivo_consulta)
+         VALUES ($1,$2,$3,$4,'borrador','Control') RETURNING id`,
+        [tenantId, pacienteId, personaId.ana, citaId]
+      )
+    ).rows[0].id;
+
+    for (const [tipo, idCtx] of [
+      ["paciente", pacienteId],
+      ["cita", citaId],
+      ["atencion", atencionId],
+    ] as Array<[string, string]>) {
+      const r = await pedir(token.ana, `/chat/conversaciones/${idGrupo}/mensajes`, {
+        metodo: "POST",
+        cuerpo: { contenido: `Sobre esto (${tipo})`, contextoTipo: tipo, contextoId: idCtx },
+      });
+      assert(
+        r.estado === 200 || r.estado === 201,
+        `se manda un mensaje ligado a un ${tipo}`,
+        r.estado === 200 || r.estado === 201 ? "" : r.cuerpo
+      );
+    }
+
+    const conContexto = await pedir(token.beto, `/chat/conversaciones/${idGrupo}/mensajes`);
+    assert(
+      conContexto.estado === 200,
+      "y EL HILO SIGUE ABRIENDO: con `citas.fecha_hora` esto era un 500 por un solo mensaje",
+      conContexto.estado === 200 ? "" : conContexto.cuerpo
+    );
+    const conEtiqueta = ((conContexto.cuerpo.mensajes ?? []) as Array<{
+      contexto: { tipo: string; etiqueta: string | null; enlace: string | null } | null;
+    }>).filter((m) => m.contexto?.etiqueta);
+    assert(
+      conEtiqueta.length === 3,
+      "los tres mensajes traen su ficha del contexto resuelta",
+      conEtiqueta.map((m) => `${m.contexto?.tipo}: ${m.contexto?.etiqueta}`)
+    );
+
+    // =================================================================
+    console.log("\n=== 5. «Sobre esto»: la ficha y a quién mandarlo ===");
+    const ctx = await pedir(
+      token.beto,
+      `/chat/contexto?tipo=paciente&id=${encodeURIComponent(pacienteId)}`
+    );
+    assert(ctx.estado === 200, "el contexto del paciente responde 200", ctx.cuerpo);
+    const etiqueta = String(ctx.cuerpo.etiqueta ?? "");
+    assert(
+      etiqueta.includes("Cleo") &&
+        etiqueta.includes("Golden Retriever") &&
+        etiqueta.includes("N.º"),
+      "LA FICHA IDENTIFICA AL PACIENTE: nombre, raza y número de expediente, no solo «Cleo»",
+      etiqueta
+    );
+    assert(
+      ctx.cuerpo.enlace === `/pacientes/${pacienteId}`,
+      "y trae el enlace a la ficha",
+      ctx.cuerpo.enlace
+    );
+    const sugeridos = (ctx.cuerpo.sugeridos ?? []) as Array<{
+      personaId: string;
+      nombre: string;
+      motivo: string;
+    }>;
+    assert(
+      sugeridos.some((x) => x.personaId === personaId.ana && x.motivo.includes("atendió")),
+      "SE SUGIERE AL MÉDICO TRATANTE, con su motivo escrito: la atención de Cleo la abrió Ana",
+      sugeridos
+    );
+    assert(
+      sugeridos.every((x) => x.personaId !== personaId.beto),
+      "y nunca se sugiere a uno mismo",
+      sugeridos.map((x) => x.nombre)
+    );
+
+    const ctxCita = await pedir(
+      token.beto,
+      `/chat/contexto?tipo=cita&id=${encodeURIComponent(citaId)}`
+    );
+    assert(
+      ctxCita.estado === 200 && String(ctxCita.cuerpo.etiqueta ?? "").includes("Cleo"),
+      "el contexto de una cita también resuelve, con su fecha y su paciente",
+      ctxCita.cuerpo.etiqueta
+    );
+
+    const ctxMalo = await pedir(token.beto, "/chat/contexto?tipo=loquesea&id=x");
+    assert(ctxMalo.estado === 400, "un tipo de contexto inventado da 400, no un 500", ctxMalo.estado);
+
+    // =================================================================
+    console.log("\n=== 6. Quien no participa no entra ===");
+    const ajeno = await pedir(token.ajeno, `/chat/conversaciones/${idGrupo}/mensajes`);
+    assert(
+      ajeno.estado === 403 || ajeno.estado === 404,
+      "alguien de la clínica que no está en la conversación NO lee el hilo",
+      ajeno.estado
+    );
+  } finally {
+    await limpiar();
+    await pool.end();
+  }
+
+  console.log(`\n${ok ? "TODO OK" : "HAY FALLOS"} — ${total} aserciones.`);
+  process.exit(ok ? 0 : 1);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

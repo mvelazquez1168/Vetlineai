@@ -414,6 +414,39 @@ export const ventasApi = {
       "POST",
       d
     ),
+  /**
+   * Editar una línea ya cargada (ajustes del 2026-11-30, §6).
+   *
+   * El permiso de precio lo resuelve el BACKEND: la pantalla esconde el
+   * campo cuando no lo tiene, pero esconder no es prohibir.
+   */
+  editarCargo: (
+    cuentaId: string,
+    cargoId: string,
+    d: {
+      cantidad?: number;
+      precioUnitario?: number;
+      descuento?: number;
+      motivoDescuentoId?: string | null;
+      descripcion?: string;
+    }
+  ) =>
+    json<{
+      cargoId: string;
+      reemplazada: boolean;
+      aviso?: string;
+      totales: TotalesCuenta;
+    }>(`/ventas/cuentas/${cuentaId}/cargos/${cargoId}`, "PATCH", d),
+
+  /** Quitarla. No borra: anula y devuelve el producto a su lote. */
+  quitarCargo: (cuentaId: string, cargoId: string, motivo?: string) =>
+    json<{ cargoAnulado: string; totales: TotalesCuenta }>(
+      `/ventas/cuentas/${cuentaId}/cargos/${cargoId}` +
+        (motivo ? `?motivo=${encodeURIComponent(motivo)}` : ""),
+      "DELETE",
+      {}
+    ),
+
   cobrar: (cuentaId: string, d: Record<string, unknown>) =>
     json<{
       cobroId: string;

@@ -68,11 +68,23 @@ export function PaquetesEnCaja({
   cuentaId,
   cargos,
   onCambio,
+  plantillaSugerida,
 }: {
   propietarioId: string | null;
   cuentaId: string | null;
   cargos: CargoParaPaquete[];
   onCambio: () => void;
+  /**
+   * El paquete que el buscador de la caja eligió (ajustes del
+   * 2026-11-30, §6).
+   *
+   * El buscador único de la caja encuentra productos, servicios y
+   * paquetes, pero un paquete NO se puede agregar desde ahí: necesita
+   * la mascota y pasa por sus restricciones. Así que el buscador lo
+   * preselecciona acá, que es donde eso ya está resuelto, en vez de
+   * duplicar la venta de paquetes en la pantalla de cobro.
+   */
+  plantillaSugerida?: string | null;
 }) {
   const toast = useToast();
   const [paquetes, setPaquetes] = useState<PaqueteDelCliente[]>([]);
@@ -90,6 +102,10 @@ export function PaquetesEnCaja({
   // afuera obligaría a cada pantalla que use este panel a saber de
   // dónde salen.
   const [mascotas, setMascotas] = useState<Array<{ id: string; nombre: string }>>([]);
+
+  useEffect(() => {
+    if (plantillaSugerida) setPlantillaId(plantillaSugerida);
+  }, [plantillaSugerida]);
 
   useEffect(() => {
     if (!propietarioId) {

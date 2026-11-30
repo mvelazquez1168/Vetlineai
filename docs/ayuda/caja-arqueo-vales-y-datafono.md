@@ -98,3 +98,74 @@ costo que nadie cobró.
 **¿El vale necesita el respaldo escaneado?**
 No es obligatorio. Lo que sí queda es quién lo recibió, quién lo registró y el motivo, que es lo
 que se firma.
+
+---
+
+## Armar la cuenta: productos, servicios y paquetes
+
+**Dónde:** Caja › **Cobrar**.
+
+El buscador de arriba encuentra **las tres cosas** del catálogo, con un solo
+cuadro:
+
+- **productos**, por el nombre del producto o de su presentación (y por el lector
+  de código de barras: con el foco en el buscador, el lector escribe solo);
+- **servicios**, por nombre o código — la consulta, el baño, la radiografía;
+- **paquetes prepagados**, que aparecen con su etiqueta.
+
+Un **paquete** no se agrega desde el buscador: necesita saber **para cuál
+mascota** y pasa por sus restricciones de especie, edad y peso. Al elegirlo, el
+buscador lo deja preseleccionado en el panel **Paquetes** de más abajo, donde se
+elige la mascota y se agrega.
+
+**F2** vuelve el foco al buscador. **F4** abre el cobro.
+
+## Corregir una línea ya cargada
+
+Cada línea tiene **Editar** y **Quitar**.
+
+**Editar** abre una ventana con cuatro cosas: la cantidad, el precio (si tiene el
+permiso), el descuento con su motivo, y el detalle que sale impreso en el
+comprobante.
+
+Dos reglas que conviene conocer de antemano:
+
+1. **Bajar el precio se registra como descuento.** Si escribe un precio menor al
+   que tenía la línea, la línea se guarda al precio anterior y la diferencia pasa
+   a la columna de descuento, con su motivo y su código. El comprobante dice
+   «₡15 000 menos ₡1 000» en vez de un ₡14 000 sin explicación: el cliente ve
+   cuánto le rebajaron, y la rebaja respeta el mismo tope que cualquier
+   descuento. Subir el precio sí se guarda como precio.
+2. **Cambiar la cantidad de una línea que ya movió producto** devuelve la línea
+   al lote y la vuelve a cargar con la cantidad nueva. En el kardex van a quedar
+   tres movimientos —salieron 3, volvieron 3, salieron 2— porque eso es lo que
+   de verdad pasó. La línea vieja queda anulada, nunca borrada.
+
+**Quitar** no borra: anula la línea con su motivo y, si movía producto, lo
+devuelve al lote del que salió. Es el mismo camino que una anulación de cobro.
+
+**Lo que no se puede editar**, y por qué:
+
+| Caso | Qué hacer |
+|---|---|
+| La línea la cubre un **paquete prepagado** | Deshaga el consumo desde el panel de paquetes. Editada en la caja, el saldo del paquete quedaría mintiendo. |
+| La cuenta **ya se cobró** | Se anula el cobro. Una línea de una cuenta cobrada ya salió en un comprobante. |
+
+## El permiso de cambiar el precio
+
+Se llama **«Cambiar el precio de una línea al cobrar»** y, por omisión, lo tiene
+solo el administrador de la clínica. Se puede dar a caja, farmacia o a quien
+corresponda desde **Administración › Roles y permisos**.
+
+Sin ese permiso, el campo de precio no aparece y el camino para cobrar menos es
+el descuento, que tiene su tope y su autorización.
+
+## Cobrar
+
+**Cobrar (F4)** abre una ventana con los medios de pago, el comprobante, a nombre
+de quién sale, la moneda y el vuelto. El vuelto va en grande, abajo, al lado del
+botón de confirmar: mal leído es plata perdida en el mostrador.
+
+Se puede pagar con **varios medios a la vez** (efectivo y tarjeta, por ejemplo)
+con *Otro medio*. La ventana no se cierra con un clic afuera, para no perder lo
+cargado; **Esc** o **Cancelar** la cierran.

@@ -647,3 +647,54 @@ motivo. La segunda es mejor: prueba la política, que hoy no está probada.
 
 Se cierra cuando `verificar_finanzas_10a` dé **TODO OK** corriéndolo dos veces
 con el reloj del contenedor puesto en una hora de cada lado de la franja.
+
+---
+
+## D-008 — `verificar_ventas_caja` se corta en su sección 13 (abono con REP)
+
+**Encontrado** el 2026-11-30, corriendo la batería de caja antes de cerrar el §6
+de los ajustes de la revisión.
+
+El verificador llega hasta la sección 12 en verde y muere en la 13 con:
+
+```
+Error: No existe el comprobante undefined.
+    at registrarAbono (/app/src/ventas/credito.ts:243:36)
+```
+
+La segunda venta a crédito (`cobroCredito2`) devuelve **sin** `comprobanteId`,
+mientras la primera —en la sección 12, con la misma forma de llamada— lo devuelve
+y su aserción pasa. Como el abono se arma con `cobroCredito2.comprobanteId!`, el
+`!` tapa el `undefined` y el error aparece recién adentro de `registrarAbono`,
+hablando de un comprobante que nunca existió.
+
+**ES PREVIO A LOS CAMBIOS DEL §6, y está comprobado, no supuesto:** se corrió el
+mismo verificador con `git stash -u` sobre el árbol limpio y falla exactamente
+igual, en la misma línea.
+
+Leído contra la fuente (regla de admisión R1), y lo que quedó **descartado** para
+que la próxima pasada no lo repita:
+
+- No es la idempotencia: la clave es `cuenta:<id>` y las dos ventas son de
+  cuentas distintas. Y el camino de idempotencia de `emision.ts` devuelve
+  `comprobanteId` igual.
+- No es «ya estaba facturada»: `hayQueFacturar` cuenta los cobros **de esa
+  cuenta**, y la segunda cuenta no tiene ninguno.
+- No es una excepción comida: `cobrar` no envuelve la emisión en un `try`, así
+  que un fallo de `emitir` habría cortado la corrida antes.
+
+Lo que falta es ver, con la llamada delante, qué devuelve `emitir` en la segunda
+venta a crédito. Se dejó acá en vez de seguir, por el tope de tiempo de la
+sesión.
+
+**Lo que esto NO invalida:** las secciones 1 a 12 pasan, y el §6 trae su propio
+verificador —`verificar_lineas_en_caja`, 23 aserciones, en verde— que cubre
+servicios cobrables, edición de líneas, el control del precio y la devolución al
+lote.
+
+### Criterio de cierre
+
+`verificar_ventas_caja` da **TODO OK** de punta a punta. Y, aparte del arreglo:
+la sección 13 afirma `!!cobroCredito2.comprobanteId` **antes** de usarlo, para
+que un `undefined` se reporte donde nace y no tres funciones más adelante — el
+`!` de TypeScript es lo que hizo que este fallo cueste leerlo.

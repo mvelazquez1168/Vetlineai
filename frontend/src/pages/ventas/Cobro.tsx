@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PaquetesEnCaja } from "../../components/fidelizacion/PaquetesEnCaja";
+import { EditorDeLinea } from "../../components/ventas/EditorDeLinea";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Badge,
@@ -10,39 +11,74 @@ import {
   Icono,
   Input,
   LoadingState,
+  Modal,
   Select,
   useToast,
 } from "../../components/ui";
+import { Cargo, TotalesCuenta, formatearMonto, ventasApi } from "../../lib/ventasApi";
 import {
-  Cargo,
-  TotalesCuenta,
-  formatearMonto,
-  ventasApi,
-} from "../../lib/ventasApi";
-import { ListaPrecio, ProductoListado, inventarioApi } from "../../lib/inventarioApi";
+  ListaPrecio,
+  ProductoListado,
+  Servicio,
+  inventarioApi,
+} from "../../lib/inventarioApi";
+import { Plantilla, paquetesApi } from "../../lib/fidelizacionApi";
 import {
   EleccionReceptor,
   ResumenReceptor,
   SelectorReceptor,
 } from "../../components/SelectorReceptor";
 import { ReceptorEncontrado, facturacionCrApi } from "../../lib/facturacionCrApi";
+import { useAuth } from "../../hooks/useAuth";
 
 // ---------------------------------------------------------------------
 // LA PANTALLA DE COBRO. Es la más usada de la clínica, así que está
 // hecha para ir rápido:
 //
-//   * **El buscador de producto tiene el foco al entrar** y vuelve a
-//     tenerlo después de cada línea. Un lector de código de barras
-//     funciona como un teclado que escribe y aprieta Enter, así que con
-//     el foco puesto el lector funciona solo, sin configurar nada.
+//   * **El buscador tiene el foco al entrar** y vuelve a tenerlo después
+//     de cada línea. Un lector de código de barras funciona como un
+//     teclado que escribe y aprieta Enter, así que con el foco puesto el
+//     lector funciona solo, sin configurar nada.
 //   * **El total y el vuelto van en grande.** El vuelto mal leído es
 //     plata perdida en el mostrador, y es el número que se lee a un
 //     metro de distancia.
-//   * **Atajos:** F2 busca producto, F4 cobra, Esc cierra el panel de
-//     cobro. Están escritos en pantalla, no escondidos.
+//   * **Atajos:** F2 busca, F4 cobra, Esc cierra el modal de cobro.
+//     Están escritos en pantalla, no escondidos.
 //
 // El total NO se calcula acá: viene del backend con cada cargo. Las
 // reglas de IVA son las del Anexo y tienen que estar en un solo lugar.
+//
+// ---------------------------------------------------------------------
+// LO QUE CAMBIÓ EN LA REVISIÓN DEL 2026-11-30 (§6), Y QUÉ HABÍA ANTES
+// ---------------------------------------------------------------------
+//
+//   1. UN SOLO BUSCADOR PARA TODO EL CATÁLOGO. Antes solo encontraba
+//      presentaciones de producto, aunque el backend acepta `servicioId`
+//      desde que existe `agregarCargo`: la consulta y el baño no se
+//      podían cobrar desde la caja, y eso no era una limitación del
+//      modelo sino de esta pantalla. Ahora busca productos, servicios y
+//      paquetes a la vez.
+//
+//      EL PAQUETE NO SE AGREGA DESDE EL BUSCADOR: necesita la mascota y
+//      pasa por sus restricciones. Lo que hace el buscador es
+//      PRESELECCIONARLO en el panel de paquetes, que es donde eso ya
+//      está resuelto. Duplicar la venta de paquetes acá habría sido un
+//      segundo camino para la misma cosa.
+//
+//   2. LAS LÍNEAS SE EDITAN Y SE QUITAN. Antes, una línea mal cargada
+//      solo se podía arreglar anulando el cobro… que todavía no existía.
+//      El detalle: quitar una línea NO BORRA, devuelve el producto a su
+//      lote por el mismo camino que una anulación.
+//
+//   3. EL TOTAL VA ABAJO DE LAS LÍNEAS, no en una columna a la derecha.
+//      Es el orden en que se trabaja: se carga, se mira lo cargado, se
+//      cobra. Con el total al costado, en una pantalla de portátil la
+//      lista quedaba en un tercio del ancho.
+//
+//   4. COBRAR ABRE UN MODAL. El panel se desplegaba hacia abajo dentro
+//      de la tarjeta del total, así que en una cuenta de diez líneas el
+//      botón de confirmar quedaba fuera de la pantalla y había que
+//      buscarlo con la rueda del mouse, con el cliente esperando.
 // ---------------------------------------------------------------------
 
 interface MedioElegido {
@@ -61,12 +97,37 @@ const MEDIOS = [
   { value: "credito", label: "A crédito" },
 ];
 
+/**
+ * UN RESULTADO DEL BUSCADOR, de cualquiera de los tres tipos.
+ *
+ * Un solo tipo y no tres listas en paralelo: el cajero escribe
+ * «vacuna» y no le interesa si eso es un producto, un servicio o un
+ * paquete — le interesa agregarlo.
+ */
+type Hallazgo =
+  | {
+      tipo: "producto";
+      id: string;
+      titulo: string;
+      detalle: string;
+      precio: number | null;
+      existencia: number;
+      unidad: string;
+      factor: number;
+    }
+  | { tipo: "servicio"; id: string; titulo: string; detalle: string; precio: number | null }
+  | { tipo: "paquete"; id: string; titulo: string; detalle: string; precio: number | null };
+
 export function Cobro() {
   const { id: cuentaIdParam } = useParams();
   const [parametros] = useSearchParams();
   const sesionId = parametros.get("sesion") ?? "";
   const navegar = useNavigate();
   const toast = useToast();
+  const { puede } = useAuth();
+
+  const puedeEditarPrecio = puede("caja.precio_editar");
+  const puedeDescontar = puede("caja.descuento");
 
   const [cuentaId, setCuentaId] = useState(cuentaIdParam ?? "");
   const [cargos, setCargos] = useState<Cargo[]>([]);
@@ -77,8 +138,19 @@ export function Cobro() {
 
   const [productos, setProductos] = useState<ProductoListado[]>([]);
   const [presentaciones, setPresentaciones] = useState<
-    Array<{ id: string; nombre: string; factor: string; precio: string | null; producto: string; existencia: number; unidad: string }>
+    Array<{
+      id: string;
+      nombre: string;
+      factor: string;
+      precio: string | null;
+      producto: string;
+      existencia: number;
+      unidad: string;
+    }>
   >([]);
+  const [servicios, setServicios] = useState<Servicio[]>([]);
+  const [plantillas, setPlantillas] = useState<Plantilla[]>([]);
+  const [plantillaSugerida, setPlantillaSugerida] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState("");
   const [cantidad, setCantidad] = useState("1");
   // LA LISTA DE PRECIO que rige esta venta (nocturno, convenio…). Se
@@ -87,7 +159,10 @@ export function Cobro() {
   // ya emitido a un precio es un hecho, no una preferencia.
   const [listas, setListas] = useState<ListaPrecio[]>([]);
   const [listaId, setListaId] = useState<string>("");
-  const [presentacionId, setPresentacionId] = useState("");
+  const [elegido, setElegido] = useState("");
+  const [editando, setEditando] = useState<Cargo | null>(null);
+  const [quitando, setQuitando] = useState<Cargo | null>(null);
+  const [motivoQuitar, setMotivoQuitar] = useState("");
 
   const [cliente, setCliente] = useState<ReceptorEncontrado | null>(null);
   const [buscaCliente, setBuscaCliente] = useState("");
@@ -130,6 +205,19 @@ export function Cobro() {
 
   useEffect(() => {
     ventasApi.tipoCambio().then((r) => setTipoCambio(r.valor)).catch(() => setTipoCambio(null));
+
+    // EL CATÁLOGO COMPLETO: productos, servicios y paquetes. Los tres se
+    // piden una vez al entrar, porque en el mostrador no se puede
+    // esperar una consulta por tecla.
+    inventarioApi
+      .servicios()
+      .then((r) => setServicios(r.servicios))
+      .catch(() => setServicios([]));
+    paquetesApi
+      .plantillas(true)
+      .then((r) => setPlantillas(r.plantillas.filter((x) => x.activa)))
+      .catch(() => setPlantillas([]));
+
     inventarioApi
       .productos({ porPagina: 100 })
       .then(async (r) => {
@@ -161,15 +249,12 @@ export function Cobro() {
       .catch(() => setProductos([]));
   }, []);
 
-  const recargarCuenta = useCallback(
-    async (id: string) => {
-      const d = await ventasApi.cuenta(id);
-      setCargos(d.cargos.filter((c) => !c.anulado_en));
-      setTotales(d.totales);
-      setNumero(d.cuenta.numero);
-    },
-    []
-  );
+  const recargarCuenta = useCallback(async (id: string) => {
+    const d = await ventasApi.cuenta(id);
+    setCargos(d.cargos.filter((c) => !c.anulado_en));
+    setTotales(d.totales);
+    setNumero(d.cuenta.numero);
+  }, []);
 
   useEffect(() => {
     const preparar = async () => {
@@ -190,6 +275,7 @@ export function Cobro() {
       }
     };
     preparar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // --- Búsqueda de cliente -------------------------------------------
@@ -219,38 +305,79 @@ export function Cobro() {
         e.preventDefault();
         if (totales && totales.saldo > 0) setPanelCobro(true);
       }
-      if (e.key === "Escape") setPanelCobro(false);
     };
     window.addEventListener("keydown", atajo);
     return () => window.removeEventListener("keydown", atajo);
   }, [totales]);
 
-  const coincidencias = useMemo(() => {
+  // --- EL BUSCADOR ÚNICO ----------------------------------------------
+  const coincidencias = useMemo<Hallazgo[]>(() => {
     const q = busqueda.trim().toLowerCase();
     if (q.length < 2) return [];
-    return presentaciones
-      .filter(
-        (p) =>
-          p.producto.toLowerCase().includes(q) ||
-          p.nombre.toLowerCase().includes(q)
-      )
-      .slice(0, 8);
-  }, [busqueda, presentaciones]);
+    const deProductos: Hallazgo[] = presentaciones
+      .filter((p) => p.producto.toLowerCase().includes(q) || p.nombre.toLowerCase().includes(q))
+      .map((p) => ({
+        tipo: "producto" as const,
+        id: p.id,
+        titulo: `${p.producto} — ${p.nombre}`,
+        detalle: `hay ${p.existencia} ${p.unidad}${p.existencia <= 0 ? " · SIN EXISTENCIA" : ""}`,
+        precio: p.precio === null ? null : Number(p.precio),
+        existencia: p.existencia,
+        unidad: p.unidad,
+        factor: Number(p.factor),
+      }));
+    const deServicios: Hallazgo[] = servicios
+      .filter((s) => s.nombre.toLowerCase().includes(q) || s.codigo.toLowerCase().includes(q))
+      .map((s) => ({
+        tipo: "servicio" as const,
+        id: s.id,
+        titulo: s.nombre,
+        detalle: `servicio · ${s.linea_negocio}${s.duracion_min ? ` · ${s.duracion_min} min` : ""}`,
+        precio: Number(s.precio),
+      }));
+    const dePaquetes: Hallazgo[] = plantillas
+      .filter((p) => p.nombre.toLowerCase().includes(q) || p.codigo.toLowerCase().includes(q))
+      .map((p) => ({
+        tipo: "paquete" as const,
+        id: p.id,
+        titulo: p.nombre,
+        detalle: "paquete prepagado · hay que elegir la mascota",
+        precio: Number(p.precio),
+      }));
+    // EL ORDEN IMPORTA: primero los productos, que es lo que más se
+    // cobra en un mostrador y lo que llega por el lector de códigos.
+    return [...deProductos, ...deServicios, ...dePaquetes].slice(0, 10);
+  }, [busqueda, presentaciones, servicios, plantillas]);
 
-  const agregar = async (presId: string) => {
+  const agregar = async (hallazgo: Hallazgo) => {
     if (!cuentaId) return;
-    const pres = presentaciones.find((p) => p.id === presId);
     const cant = Number(cantidad.replace(",", ".")) || 1;
-    if (pres && cant * Number(pres.factor) > pres.existencia) {
+
+    if (hallazgo.tipo === "paquete") {
+      // No se agrega desde acá: necesita la mascota y sus
+      // restricciones. Se preselecciona en el panel que ya sabe eso.
+      setPlantillaSugerida(hallazgo.id);
+      setBusqueda("");
+      toast.info(
+        `«${hallazgo.titulo}» quedó elegido abajo, en el panel de paquetes: falta decir para cuál mascota.`
+      );
+      return;
+    }
+
+    if (hallazgo.tipo === "producto" && cant * hallazgo.factor > hallazgo.existencia) {
       toast.aviso(
-        `Hay ${pres.existencia} ${pres.unidad} y esto descontaría ${cant * Number(pres.factor)}. Se registra igual si el producto lo permite.`
+        `Hay ${hallazgo.existencia} ${hallazgo.unidad} y esto descontaría ` +
+          `${cant * hallazgo.factor}. Se registra igual si el producto lo permite.`
       );
     }
+
     setOcupado(true);
     try {
       const r = await ventasApi.agregarCargo(cuentaId, {
         origen: "mostrador",
-        presentacionId: presId,
+        ...(hallazgo.tipo === "producto"
+          ? { presentacionId: hallazgo.id }
+          : { servicioId: hallazgo.id }),
         cantidad: cant,
         // `null` explícito = a precio base. Sin esto el backend usaría
         // la preseleccionada de la clínica y el cajero no podría
@@ -261,8 +388,24 @@ export function Cobro() {
       await recargarCuenta(cuentaId);
       setBusqueda("");
       setCantidad("1");
-      setPresentacionId("");
+      setElegido("");
       refBusqueda.current?.focus();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const quitar = async () => {
+    if (!cuentaId || !quitando) return;
+    setOcupado(true);
+    try {
+      await ventasApi.quitarCargo(cuentaId, quitando.id, motivoQuitar);
+      await recargarCuenta(cuentaId);
+      toast.exito("Línea quitada. Si movía producto, volvió a su lote.");
+      setQuitando(null);
+      setMotivoQuitar("");
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
@@ -316,7 +459,10 @@ export function Cobro() {
 
   return (
     <div>
-      <Link to={sesionId ? `/ventas/caja/${sesionId}` : "/ventas"} className="text-sm text-text-muted hover:text-primary">
+      <Link
+        to={sesionId ? `/ventas/caja/${sesionId}` : "/ventas"}
+        className="text-sm text-text-muted hover:text-primary"
+      >
         ← Caja
       </Link>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
@@ -324,9 +470,7 @@ export function Cobro() {
           <h2 className="text-xl font-bold text-primary">
             Cobro {numero !== null && <span className="text-text-muted">· cuenta #{numero}</span>}
           </h2>
-          <p className="mt-1 text-xs text-text-muted">
-            F2 buscar producto · F4 cobrar · Esc cerrar
-          </p>
+          <p className="mt-1 text-xs text-text-muted">F2 buscar · F4 cobrar · Esc cerrar</p>
         </div>
         {!sesionId && (
           <Badge variant="warning" dot>
@@ -335,33 +479,39 @@ export function Cobro() {
         )}
       </div>
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-3">
+      <div className="mt-6 flex flex-col gap-4">
         {/* -------------------------------------------- Líneas */}
-        <Card className="lg:col-span-2">
+        <Card>
           <CardTitle>Qué se lleva</CardTitle>
           <CardDescription>
             Escriba el nombre o pase el lector de código de barras: con el foco acá, el lector
-            escribe solo.
+            escribe solo. Encuentra <strong>productos, servicios y paquetes</strong>.
           </CardDescription>
 
           <div className="mt-3 grid gap-2 sm:grid-cols-6">
             <div className="sm:col-span-4">
               <Input
                 ref={refBusqueda}
-                label="Producto"
+                label="Producto, servicio o paquete"
+                name="buscarCatalogo"
+                data-sin-guardar="no"
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && coincidencias.length > 0) {
                     e.preventDefault();
-                    agregar(presentacionId || coincidencias[0].id);
+                    const elegidoAhora =
+                      coincidencias.find((c) => c.id === elegido) ?? coincidencias[0];
+                    void agregar(elegidoAhora);
                   }
                 }}
-                placeholder="amoxicilina, caja, 7501234…"
+                placeholder="amoxicilina, baño, vacunación anual, 7501234…"
               />
             </div>
             <Input
               label="Cantidad"
+              name="cantidadNueva"
+              data-sin-guardar="no"
               value={cantidad}
               onChange={(e) => setCantidad(e.target.value)}
             />
@@ -369,7 +519,11 @@ export function Cobro() {
               <Button
                 className="w-full"
                 disabled={ocupado || coincidencias.length === 0}
-                onClick={() => agregar(presentacionId || coincidencias[0].id)}
+                onClick={() => {
+                  const elegidoAhora =
+                    coincidencias.find((c) => c.id === elegido) ?? coincidencias[0];
+                  void agregar(elegidoAhora);
+                }}
               >
                 Agregar
               </Button>
@@ -381,6 +535,8 @@ export function Cobro() {
               <div className="w-64">
                 <Select
                   label="Lista de precio de esta venta"
+                  name="listaPrecioVenta"
+                  data-sin-guardar="no"
                   value={listaId}
                   onChange={(e) => setListaId(e.target.value)}
                   options={[
@@ -397,24 +553,25 @@ export function Cobro() {
           )}
 
           {coincidencias.length > 0 && (
-            <ul className="mt-2 max-h-48 overflow-auto rounded-lg border border-black/10">
+            <ul className="mt-2 max-h-56 overflow-auto rounded-lg border border-black/10">
               {coincidencias.map((p) => (
-                <li key={p.id}>
+                <li key={`${p.tipo}-${p.id}`}>
                   <button
                     type="button"
-                    onClick={() => agregar(p.id)}
+                    onClick={() => void agregar(p)}
                     className={[
                       "block w-full px-3 py-2 text-left text-sm hover:bg-black/5",
-                      presentacionId === p.id ? "bg-black/5" : "",
+                      elegido === p.id ? "bg-black/5" : "",
                     ].join(" ")}
                   >
-                    <span className="font-medium">
-                      {p.producto} — {p.nombre}
-                    </span>
+                    <span className="font-medium">{p.titulo}</span>
+                    {p.tipo !== "producto" && (
+                      <Badge variant={p.tipo === "paquete" ? "info" : "neutral"} className="ml-2">
+                        {p.tipo === "paquete" ? "Paquete" : "Servicio"}
+                      </Badge>
+                    )}
                     <span className="block text-xs text-text-muted">
-                      {p.precio ? formatearMonto(p.precio) : "sin precio"} · hay {p.existencia}{" "}
-                      {p.unidad}
-                      {p.existencia <= 0 && " · SIN EXISTENCIA"}
+                      {p.precio !== null ? formatearMonto(p.precio) : "sin precio"} · {p.detalle}
                     </span>
                   </button>
                 </li>
@@ -423,7 +580,7 @@ export function Cobro() {
           )}
 
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[560px] text-left text-sm">
+            <table className="w-full min-w-[680px] text-left text-sm">
               <thead>
                 <tr className="border-b border-black/5 text-xs uppercase text-text-muted">
                   <th className="py-2">Detalle</th>
@@ -431,6 +588,7 @@ export function Cobro() {
                   <th className="py-2 text-right">Precio</th>
                   <th className="py-2 text-right">Desc.</th>
                   <th className="py-2 text-right">Total</th>
+                  <th className="py-2" />
                 </tr>
               </thead>
               <tbody>
@@ -438,9 +596,7 @@ export function Cobro() {
                   <tr key={c.id} className="border-b border-black/5">
                     <td className="py-2">
                       {c.descripcion}
-                      {c.paciente && (
-                        <span className="block text-xs text-accent">{c.paciente}</span>
-                      )}
+                      {c.paciente && <span className="block text-xs text-accent">{c.paciente}</span>}
                     </td>
                     <td className="py-2 text-right">{Number(c.cantidad)}</td>
                     <td className="py-2 text-right">
@@ -459,11 +615,32 @@ export function Cobro() {
                         Number(c.cantidad) * Number(c.precio_unitario) - Number(c.descuento)
                       )}
                     </td>
+                    <td className="py-2 text-right">
+                      <div className="flex justify-end gap-1">
+                        <button
+                          type="button"
+                          className="rounded px-2 py-1 text-xs text-text-muted underline hover:text-primary"
+                          onClick={() => setEditando(c)}
+                        >
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          className="rounded px-2 py-1 text-xs text-text-muted underline hover:text-error"
+                          onClick={() => {
+                            setQuitando(c);
+                            setMotivoQuitar("");
+                          }}
+                        >
+                          Quitar
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
                 {cargos.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="py-8 text-center text-text-muted">
+                    <td colSpan={6} className="py-8 text-center text-text-muted">
                       Todavía no hay nada en la cuenta.
                     </td>
                   </tr>
@@ -481,223 +658,286 @@ export function Cobro() {
           propietarioId={cliente?.id ?? null}
           cuentaId={cuentaId}
           cargos={cargos}
+          plantillaSugerida={plantillaSugerida}
           onCambio={() => {
             if (cuentaId) void recargarCuenta(cuentaId);
           }}
         />
 
-        {/* -------------------------------------------- Total */}
+        {/* ---------------------------------- Total, ABAJO de las líneas */}
         <Card>
-          <CardTitle>Total</CardTitle>
-          {totales && (
-            <>
-              <dl className="mt-3 space-y-1 text-sm">
-                <div className="flex justify-between">
-                  <dt className="text-text-muted">Neto</dt>
-                  <dd>{formatearMonto(totales.neto)}</dd>
-                </div>
-                {totales.descuentos > 0 && (
-                  <div className="flex justify-between">
-                    <dt className="text-text-muted">Descuentos</dt>
-                    <dd>−{formatearMonto(totales.descuentos)}</dd>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="min-w-[220px]">
+              <CardTitle>Total</CardTitle>
+              {totales && (
+                <dl className="mt-3 space-y-1 text-sm">
+                  <div className="flex justify-between gap-8">
+                    <dt className="text-text-muted">Neto</dt>
+                    <dd>{formatearMonto(totales.neto)}</dd>
                   </div>
-                )}
-                <div className="flex justify-between">
-                  <dt className="text-text-muted">Impuesto</dt>
-                  <dd>{formatearMonto(totales.impuesto)}</dd>
-                </div>
-              </dl>
+                  {totales.descuentos > 0 && (
+                    <div className="flex justify-between gap-8">
+                      <dt className="text-text-muted">Descuentos</dt>
+                      <dd>−{formatearMonto(totales.descuentos)}</dd>
+                    </div>
+                  )}
+                  <div className="flex justify-between gap-8">
+                    <dt className="text-text-muted">Impuesto</dt>
+                    <dd>{formatearMonto(totales.impuesto)}</dd>
+                  </div>
+                </dl>
+              )}
+            </div>
+            <div className="text-right">
               {/* El total, en grande: es el número que se lee a un metro. */}
-              <p className="mt-3 border-t border-black/5 pt-3 text-3xl font-bold text-primary">
-                {formatearMonto(totales.saldo)}
+              <p className="text-4xl font-bold text-primary">
+                {totales ? formatearMonto(totales.saldo) : "—"}
               </p>
-              {totales.cobrado > 0 && (
+              {totales && totales.cobrado > 0 && (
                 <p className="text-xs text-text-muted">
                   Ya cobrado: {formatearMonto(totales.cobrado)}
                 </p>
               )}
-            </>
-          )}
+              <Button
+                className="mt-3"
+                disabled={!sesionId || !totales || totales.saldo <= 0}
+                onClick={() => setPanelCobro(true)}
+              >
+                Cobrar (F4)
+              </Button>
+            </div>
+          </div>
+        </Card>
+      </div>
 
-          <Button
-            className="mt-4 w-full"
-            disabled={!sesionId || !totales || totales.saldo <= 0}
-            onClick={() => setPanelCobro(true)}
-          >
-            Cobrar (F4)
-          </Button>
+      {/* ------------------------------------------ Editar una línea */}
+      {editando && cuentaId && (
+        <EditorDeLinea
+          cuentaId={cuentaId}
+          cargo={editando}
+          puedeEditarPrecio={puedeEditarPrecio}
+          puedeDescontar={puedeDescontar}
+          onCerrar={() => setEditando(null)}
+          onGuardado={(aviso) => {
+            setEditando(null);
+            if (aviso) toast.aviso(aviso);
+            else toast.exito("Línea actualizada.");
+            void recargarCuenta(cuentaId);
+          }}
+        />
+      )}
 
-          {/* ---------------------------------------- Panel de cobro */}
-          {panelCobro && totales && (
-            <div className="mt-4 border-t border-black/5 pt-4">
-              <CardTitle>Cómo paga</CardTitle>
+      {/* ------------------------------------------- Quitar una línea */}
+      {quitando && (
+        <Modal
+          open
+          onClose={() => setQuitando(null)}
+          title="Quitar la línea"
+          ancho="md"
+          tipo="formulario"
+        >
+          <p className="text-sm text-text-secondary">
+            «{quitando.descripcion}» sale de la cuenta. <strong>No se borra:</strong> queda anulada
+            con su motivo, y si movía producto, vuelve al lote del que salió — el mismo camino que
+            una anulación en caja.
+          </p>
+          <div className="mt-3">
+            <Input
+              label="Motivo (opcional)"
+              name="motivoQuitar"
+              value={motivoQuitar}
+              onChange={(e) => setMotivoQuitar(e.target.value)}
+              placeholder="El cliente cambió de opinión"
+            />
+          </div>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setQuitando(null)}>
+              Cancelar
+            </Button>
+            <Button disabled={ocupado} onClick={() => void quitar()}>
+              Quitarla
+            </Button>
+          </div>
+        </Modal>
+      )}
 
-              <div className="mt-3 space-y-2">
-                <Select
-                  label="Comprobante"
-                  value={tipoComprobante}
-                  onChange={(e) => setTipoComprobante(e.target.value as "01" | "04")}
-                  options={[
-                    { value: "04", label: "Tiquete electrónico" },
-                    { value: "01", label: "Factura (exige cliente identificado)" },
-                  ]}
-                />
-                <div className="rounded-lg border border-black/5 p-2">
-                  <p className="text-sm font-semibold text-text-primary">
-                    A nombre de quién sale
-                  </p>
-                  <p className="mb-2 mt-0.5 text-xs text-text-muted">
-                    Puede no ser el dueño: su empresa, una fundación, un familiar. La cuenta y el
-                    expediente siguen siendo del dueño.
-                  </p>
-                  <SelectorReceptor
-                    propietarioId={cliente?.id ?? null}
-                    propietarioNombre={cliente?.nombre ?? null}
-                    exigeIdentificacion={tipoComprobante === "01"}
-                    onCambio={(eleccion, resumen) => {
-                      setEleccionReceptor(eleccion);
-                      setResumenReceptor(resumen);
-                      // Si no hay con qué facturar, el comprobante baja a
-                      // tiquete solo: es lo que el prompt pide, y mejor
-                      // que un botón que no responde.
-                      if (eleccion.modo === "sin_datos") setTipoComprobante("04");
-                    }}
-                  />
-                  {tipoComprobante === "01" && resumenReceptor?.faltaIdentificacion && (
-                    <p className="mt-2 text-xs text-error">
-                      Falta la identificación: con eso no se puede emitir factura. Cargala o cobrá
-                      con tiquete.
-                    </p>
-                  )}
-                </div>
-                <Select
-                  label="Moneda del comprobante"
-                  value={monedaComprobante}
-                  onChange={(e) => setMonedaComprobante(e.target.value as "CRC" | "USD")}
-                  options={[
-                    { value: "CRC", label: "Colones" },
-                    {
-                      value: "USD",
-                      label: tipoCambio
-                        ? `Dólares (al tipo de cambio ₡${tipoCambio})`
-                        : "Dólares (sin tipo de cambio: no se puede)",
-                    },
-                  ]}
-                />
-                {monedaComprobante === "USD" && (
-                  <p className="text-xs text-text-muted">
-                    El comprobante sale con sus montos en dólares y el tipo de cambio del día
-                    guardado. Lo que el cliente paga puede ser en colones: son dos cosas distintas.
-                  </p>
-                )}
-                <Select
-                  label="Condición de venta"
-                  value={condicionVenta}
-                  onChange={(e) => setCondicionVenta(e.target.value)}
-                  options={[
-                    { value: "01", label: "Contado" },
-                    { value: "10", label: "Crédito hasta 90 días (art. 27 LIVA)" },
-                  ]}
-                />
-
-                {medios.map((m, i) => (
-                  <div key={i} className="rounded-lg border border-black/5 p-2">
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <Select
-                        label="Medio"
-                        value={m.medio}
-                        onChange={(e) =>
-                          setMedios((ms) =>
-                            ms.map((x, j) => (j === i ? { ...x, medio: e.target.value } : x))
-                          )
-                        }
-                        options={MEDIOS}
-                      />
-                      <Select
-                        label="Moneda"
-                        value={m.moneda}
-                        onChange={(e) =>
-                          setMedios((ms) =>
-                            ms.map((x, j) => (j === i ? { ...x, moneda: e.target.value } : x))
-                          )
-                        }
-                        options={[
-                          { value: "CRC", label: "Colones" },
-                          {
-                            value: "USD",
-                            label: tipoCambio ? `Dólares (₡${tipoCambio})` : "Dólares (sin tipo de cambio)",
-                          },
-                        ]}
-                      />
-                      <Input
-                        label="Monto"
-                        value={m.monto}
-                        onChange={(e) =>
-                          setMedios((ms) =>
-                            ms.map((x, j) => (j === i ? { ...x, monto: e.target.value } : x))
-                          )
-                        }
-                      />
-                      {(m.medio === "02" || m.medio === "06") && (
-                        <Input
-                          label={m.medio === "02" ? "Autorización del datáfono" : "Referencia SINPE"}
-                          value={m.referencia}
-                          onChange={(e) =>
-                            setMedios((ms) =>
-                              ms.map((x, j) => (j === i ? { ...x, referencia: e.target.value } : x))
-                            )
-                          }
-                        />
-                      )}
-                    </div>
-                    {medios.length > 1 && (
-                      <button
-                        type="button"
-                        className="mt-1 text-xs text-text-muted underline"
-                        onClick={() => setMedios((ms) => ms.filter((_, j) => j !== i))}
-                      >
-                        quitar
-                      </button>
-                    )}
-                  </div>
-                ))}
-
-                <Button
-                  variant="secondary"
-                  className="w-full"
-                  onClick={() =>
-                    setMedios((ms) => [...ms, { medio: "02", moneda: "CRC", monto: "", referencia: "" }])
-                  }
-                >
-                  <Icono nombre="agregar" className="mr-1 h-4 w-4" />
-                  Otro medio (pago mixto)
-                </Button>
-
-                <div className="rounded-lg bg-background p-3">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-text-muted">Recibido</span>
-                    <span>{formatearMonto(recibidoCrc)}</span>
-                  </div>
-                  {/* El vuelto, en grande: mal leído es plata perdida. */}
-                  <div className="mt-1 flex items-baseline justify-between">
-                    <span className="text-sm font-semibold">Vuelto</span>
-                    <span className="text-2xl font-bold text-success">
-                      {formatearMonto(vuelto)}
-                    </span>
-                  </div>
-                </div>
-
-                <Button className="w-full" disabled={ocupado || recibidoCrc <= 0} onClick={cobrar}>
-                  {ocupado ? "Cobrando…" : "Confirmar el cobro"}
-                </Button>
-                <Button variant="secondary" className="w-full" onClick={() => setPanelCobro(false)}>
+      {/* ------------------------------------------ Cobrar, EN UN MODAL */}
+      {panelCobro && totales && (
+        <Modal
+          open
+          onClose={() => setPanelCobro(false)}
+          title={`Cobrar ${formatearMonto(totales.saldo)}`}
+          ancho="lg"
+          tipo="formulario"
+          footer={
+            <div className="flex w-full flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs text-text-muted">
+                  Recibido {formatearMonto(recibidoCrc)} · vuelto{" "}
+                  <span className="text-lg font-bold text-success">{formatearMonto(vuelto)}</span>
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <Button variant="secondary" onClick={() => setPanelCobro(false)}>
                   Cancelar (Esc)
+                </Button>
+                <Button disabled={ocupado || recibidoCrc <= 0} onClick={() => void cobrar()}>
+                  {ocupado ? "Cobrando…" : "Confirmar el cobro"}
                 </Button>
               </div>
             </div>
-          )}
-        </Card>
-      </div>
+          }
+        >
+          <div className="space-y-2">
+            <Select
+              label="Comprobante"
+              name="tipoComprobante"
+              value={tipoComprobante}
+              onChange={(e) => setTipoComprobante(e.target.value as "01" | "04")}
+              options={[
+                { value: "04", label: "Tiquete electrónico" },
+                { value: "01", label: "Factura (exige cliente identificado)" },
+              ]}
+            />
+            <div className="rounded-lg border border-black/5 p-2">
+              <p className="text-sm font-semibold text-text-primary">A nombre de quién sale</p>
+              <p className="mb-2 mt-0.5 text-xs text-text-muted">
+                Puede no ser el dueño: su empresa, una fundación, un familiar. La cuenta y el
+                expediente siguen siendo del dueño.
+              </p>
+              <SelectorReceptor
+                propietarioId={cliente?.id ?? null}
+                propietarioNombre={cliente?.nombre ?? null}
+                exigeIdentificacion={tipoComprobante === "01"}
+                onCambio={(eleccion, resumen) => {
+                  setEleccionReceptor(eleccion);
+                  setResumenReceptor(resumen);
+                  // Si no hay con qué facturar, el comprobante baja a
+                  // tiquete solo: es lo que el prompt pide, y mejor
+                  // que un botón que no responde.
+                  if (eleccion.modo === "sin_datos") setTipoComprobante("04");
+                }}
+              />
+              {tipoComprobante === "01" && resumenReceptor?.faltaIdentificacion && (
+                <p className="mt-2 text-xs text-error">
+                  Falta la identificación: con eso no se puede emitir factura. Cárguela o cobre con
+                  tiquete.
+                </p>
+              )}
+            </div>
+            <Select
+              label="Moneda del comprobante"
+              name="monedaComprobante"
+              value={monedaComprobante}
+              onChange={(e) => setMonedaComprobante(e.target.value as "CRC" | "USD")}
+              options={[
+                { value: "CRC", label: "Colones" },
+                {
+                  value: "USD",
+                  label: tipoCambio
+                    ? `Dólares (al tipo de cambio ₡${tipoCambio})`
+                    : "Dólares (sin tipo de cambio: no se puede)",
+                },
+              ]}
+            />
+            {monedaComprobante === "USD" && (
+              <p className="text-xs text-text-muted">
+                El comprobante sale con sus montos en dólares y el tipo de cambio del día guardado.
+                Lo que el cliente paga puede ser en colones: son dos cosas distintas.
+              </p>
+            )}
+            <Select
+              label="Condición de venta"
+              name="condicionVenta"
+              value={condicionVenta}
+              onChange={(e) => setCondicionVenta(e.target.value)}
+              options={[
+                { value: "01", label: "Contado" },
+                { value: "10", label: "Crédito hasta 90 días (art. 27 LIVA)" },
+              ]}
+            />
+
+            {medios.map((m, i) => (
+              <div key={i} className="rounded-lg border border-black/5 p-2">
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <Select
+                    label="Medio"
+                    name={`medio-${i}`}
+                    value={m.medio}
+                    onChange={(e) =>
+                      setMedios((ms) =>
+                        ms.map((x, j) => (j === i ? { ...x, medio: e.target.value } : x))
+                      )
+                    }
+                    options={MEDIOS}
+                  />
+                  <Select
+                    label="Moneda"
+                    name={`moneda-${i}`}
+                    value={m.moneda}
+                    onChange={(e) =>
+                      setMedios((ms) =>
+                        ms.map((x, j) => (j === i ? { ...x, moneda: e.target.value } : x))
+                      )
+                    }
+                    options={[
+                      { value: "CRC", label: "Colones" },
+                      {
+                        value: "USD",
+                        label: tipoCambio
+                          ? `Dólares (₡${tipoCambio})`
+                          : "Dólares (sin tipo de cambio)",
+                      },
+                    ]}
+                  />
+                  <Input
+                    label="Monto"
+                    name={`monto-${i}`}
+                    value={m.monto}
+                    onChange={(e) =>
+                      setMedios((ms) =>
+                        ms.map((x, j) => (j === i ? { ...x, monto: e.target.value } : x))
+                      )
+                    }
+                  />
+                  {(m.medio === "02" || m.medio === "06") && (
+                    <Input
+                      label={m.medio === "02" ? "Autorización del datáfono" : "Referencia SINPE"}
+                      name={`referencia-${i}`}
+                      value={m.referencia}
+                      onChange={(e) =>
+                        setMedios((ms) =>
+                          ms.map((x, j) => (j === i ? { ...x, referencia: e.target.value } : x))
+                        )
+                      }
+                    />
+                  )}
+                </div>
+                {medios.length > 1 && (
+                  <button
+                    type="button"
+                    className="mt-1 text-xs text-text-muted underline"
+                    onClick={() => setMedios((ms) => ms.filter((_, j) => j !== i))}
+                  >
+                    quitar
+                  </button>
+                )}
+              </div>
+            ))}
+
+            <Button
+              variant="secondary"
+              className="w-full"
+              onClick={() =>
+                setMedios((ms) => [...ms, { medio: "02", moneda: "CRC", monto: "", referencia: "" }])
+              }
+            >
+              <Icono nombre="agregar" className="mr-1 h-4 w-4" />
+              Otro medio (pago mixto)
+            </Button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

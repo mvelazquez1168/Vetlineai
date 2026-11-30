@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response, Router } from "express";
 import { authenticate, withTenantClient } from "../middleware/auth";
-import { exigirPermiso, soloPersonalDeLaClinica } from "../permisos";
+import { exigirPermiso, soloPersonalDeLaClinica, tienePermiso } from "../permisos";
 import { aExcel, aPdf, nombreDeArchivo } from "../exportacion/tabla";
 import { marcaYAutor } from "../marca/marcaDeLaSolicitud";
 import { esReporteConocido, reporteDeVentas } from "../ventas/reportes";
@@ -15,6 +15,7 @@ import {
   tipoDeCambioDelDia,
 } from "../ventas/caja";
 import { abrirCuenta, agregarCargo, totalDeCuenta } from "../ventas/cuentas";
+import { editarLinea, quitarLinea } from "../ventas/lineas";
 import {
   motivosDeDescuento,
   puedeAutorizarDescuento,
@@ -419,6 +420,41 @@ ventasRouter.post("/cuentas/:id/cargos", async (req, res) => {
     res.status(201).json({ ...r, totales: await totalDeCuenta(req.db!, req.params.id) });
   } catch (err) {
     fallo(res, err, "POST /ventas/cuentas/:id/cargos");
+  }
+});
+
+// ---------------------------------------------------------------------
+// EDITAR Y QUITAR UNA LINEA (ajustes del 2026-11-30, §6)
+//
+// El permiso de precio se resuelve ACA y viaja como un booleano: el
+// modulo no lee la solicitud, y asi la misma funcion sirve para una
+// llamada de la pantalla y para un verificador.
+// ---------------------------------------------------------------------
+ventasRouter.patch("/cuentas/:id/cargos/:cargoId", async (req, res) => {
+  try {
+    const r = await editarLinea(req.db!, req.auth!.tenantId!, {
+      ...req.body,
+      cuentaId: req.params.id,
+      cargoId: req.params.cargoId,
+      personaId: req.auth!.userId,
+      puedeEditarPrecio: tienePermiso(req, "caja.precio_editar"),
+    });
+    res.json({ ...r, totales: await totalDeCuenta(req.db!, req.params.id) });
+  } catch (err) {
+    fallo(res, err, "PATCH /ventas/cuentas/:id/cargos/:cargoId");
+  }
+});
+
+ventasRouter.delete("/cuentas/:id/cargos/:cargoId", async (req, res) => {
+  try {
+    const r = await quitarLinea(req.db!, req.auth!.tenantId!, {
+      cuentaId: req.params.id,
+      cargoId: req.params.cargoId,
+      motivo: typeof req.query.motivo === "string" ? req.query.motivo : undefined,
+    });
+    res.json({ ...r, totales: await totalDeCuenta(req.db!, req.params.id) });
+  } catch (err) {
+    fallo(res, err, "DELETE /ventas/cuentas/:id/cargos/:cargoId");
   }
 });
 

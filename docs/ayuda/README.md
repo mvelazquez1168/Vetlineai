@@ -29,6 +29,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [Vacunas y desparasitaciones](atencion-vacunas-y-desparasitaciones.md) | Aplicarlas durante la consulta, con su lote y su próxima fecha. |
 | [Receta](atencion-receta.md) | La prescripción con dosis, vía, frecuencia y duración; lo que se entrega acá y lo que se compra afuera. |
 | [Estudios de laboratorio](atencion-estudios.md) | Pedir un estudio desde la consulta, acá o en un laboratorio externo. |
+| [Leer el informe y analizarlo con IA](laboratorio-lectura-y-analisis.md) | Subir el PDF del laboratorio, revisar los valores leídos, pedir el análisis y publicárselo al dueño. |
 | [Cerrar la atención](atencion-cierre.md) | Lo que pasa al firmar: los cargos, el inventario, los avisos y la receta. |
 | [Firmar un consentimiento](consentimientos-firma.md) | La firma con el dedo o el mouse, la evidencia, el PDF al cliente y la firma a distancia. |
 | [Imágenes y documentos del paciente](imagenes-y-documentos.md) | Cargar radiografías, ecografías, fotos y papeles del cliente, con su tipo y su fecha. |

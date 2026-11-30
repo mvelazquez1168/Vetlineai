@@ -93,6 +93,10 @@ const MUESTRAS: { [K in TipoCorreo]: DatosPlantilla[K] } = {
     titulo: "Consentimiento informado para cirugía",
     fecha: "27/11/2026",
   },
+  resultado_laboratorio: {
+    nombrePaciente: "Toby",
+    texto: "Los resultados salieron bien." + "\n\n" + "Su veterinario lo va a conversar con usted.",
+  },
   certificado_vacunas: {
     nombrePaciente: "Toby",
     enlace: "http://localhost:5174/certificado/prueba",

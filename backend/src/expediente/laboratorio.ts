@@ -29,6 +29,21 @@ export interface ResultadoCargado {
   valor?: number | string;
   valorTexto?: string;
   unidad?: string;
+  /**
+   * EL RANGO QUE DECLARÓ EL INFORME (prompt 07e, §1).
+   *
+   * Gana sobre el del catálogo por especie, porque es el del laboratorio
+   * que hizo ESA medición: dos laboratorios dan rangos distintos para el
+   * mismo analito, y la bandera de «alterado» tiene que calcularse con
+   * el del papel que el médico está mirando.
+   *
+   * `undefined` = el informe no lo declaró (o la carga es a mano) y
+   * manda el catálogo. `null` = se sabe que no hay rango, ni del informe
+   * ni del catálogo, y entonces no hay bandera: un resultado sin
+   * criterio no es normal ni alterado, es sin referencia.
+   */
+  refMin?: number | null;
+  refMax?: number | null;
 }
 
 export interface EstudioLab {
@@ -294,8 +309,15 @@ export async function cargarResultados(
         )
       : null;
     const a = cat?.rows[0];
-    const refMin = a?.ref_min !== undefined && a?.ref_min !== null ? Number(a.ref_min) : null;
-    const refMax = a?.ref_max !== undefined && a?.ref_max !== null ? Number(a.ref_max) : null;
+    // EL RANGO DEL INFORME MANDA SOBRE EL DEL CATÁLOGO (07e, §1). Si
+    // quien carga no lo pasó (`undefined`), se usa el del catálogo por
+    // especie, que es lo que se hacía antes de este prompt.
+    const delCatalogoMin =
+      a?.ref_min !== undefined && a?.ref_min !== null ? Number(a.ref_min) : null;
+    const delCatalogoMax =
+      a?.ref_max !== undefined && a?.ref_max !== null ? Number(a.ref_max) : null;
+    const refMin = r.refMin !== undefined ? r.refMin : delCatalogoMin;
+    const refMax = r.refMax !== undefined ? r.refMax : delCatalogoMax;
     const bandera = banderaDe(valorNumero, refMin, refMax);
     if (bandera === "alto" || bandera === "bajo") conBandera++;
 

@@ -69,6 +69,36 @@ import {
   emitirCertificadoVacunas,
   enviarCertificadoAlCliente,
 } from "../expediente/certificadoVacunas";
+import multer from "multer";
+import { puedeEnviar } from "../crm/consentimientos";
+import { emitirNotificacion } from "../notificaciones";
+import { leerInforme } from "../expediente/labLectura";
+import { llamarModeloLab, SinCreditoParaIa } from "../expediente/labModelo";
+import {
+  generarExplicacionCliente,
+  generarInterpretacion,
+  InterpretacionSinRevisar,
+  interpretacionesDelEstudio,
+  marcarExplicacionPublicada,
+  NadaQueInterpretar,
+  revisarInterpretacion,
+  textoUtilizable,
+  verInterpretacion,
+} from "../expediente/labInterpretacion";
+
+/**
+ * El informe que se lee, en memoria y acotado.
+ *
+ * EN MEMORIA porque no se guarda: lo que se hace con el archivo es
+ * leerlo y descartarlo —adjuntarlo es otro camino, el de `/archivos`—.
+ * El tope de 15 MB es el mismo que usa el logo: un informe de
+ * laboratorio pesa menos de uno, y lo que no cabe acá es un escaneo de
+ * 200 páginas que además no se podría leer.
+ */
+const subirInforme = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 },
+});
 import {
   TipoClinico,
   estudiosDeAtencion,
@@ -373,6 +403,260 @@ expedienteRouter.post("/pacientes/:id/laboratorio", soloMedico, async (req, res)
   }
 });
 
+// =====================================================================
+// LECTURA E INTERPRETACIÓN CON IA (prompt 07e)
+//
+// TODO ES SOLO MÉDICO. El prompt es explícito: solo el rol médico pide,
+// revisa y publica interpretaciones. No es una restricción de pantalla:
+// quien firma una interpretación se hace responsable de ella.
+// =====================================================================
+
+/**
+ * Lee un informe (PDF o CSV) y devuelve lo que llenará la revisión.
+ *
+ * NO PERSISTE NADA, y por eso es un POST que no crea un recurso: lo que
+ * devuelve va a una pantalla donde el médico corrige antes de confirmar.
+ * El archivo se adjunta por el camino de siempre (`/archivos`), aparte;
+ * esto solo lee.
+ */
+expedienteRouter.post(
+  "/laboratorio/:id/leer-informe",
+  soloMedico,
+  subirInforme.single("archivo"),
+  async (req, res) => {
+    try {
+      const archivo = (req as unknown as { file?: { buffer: Buffer; originalname: string } }).file;
+      if (!archivo) return res.status(400).json({ error: "Falta el archivo del informe." });
+
+      const esp = await req.db!.query<{ especie: string | null }>(
+        `SELECT p.especie
+           FROM exp_estudios_lab e JOIN pacientes p ON p.id = e.paciente_id
+          WHERE e.id = $1`,
+        [req.params.id]
+      );
+
+      const resultado = await leerInforme(
+        req.db!,
+        {
+          contenido: archivo.buffer,
+          nombreArchivo: archivo.originalname,
+          especie: esp.rows[0]?.especie ?? null,
+        },
+        (prompt) =>
+          llamarModeloLab(
+            req.db!,
+            {
+              tenantId: req.auth!.tenantId!,
+              personaId: req.auth!.userId ?? null,
+              funcion: "lectura_labs",
+              // La lectura devuelve JSON con treinta analitos: con 1200
+              // se corta a la mitad y el JSON queda inválido.
+              maxTokens: 2500,
+            },
+            prompt
+          )
+      );
+      res.json(resultado);
+    } catch (err) {
+      if (err instanceof SinCreditoParaIa) {
+        return res.status(402).json({ error: err.message, motivo: err.motivo });
+      }
+      fallo(res, err, "POST /expediente/laboratorio/:id/leer-informe");
+    }
+  }
+);
+
+/** Pide la interpretación. Nace SIN REVISAR. */
+expedienteRouter.post("/laboratorio/:id/interpretar", soloMedico, async (req, res) => {
+  try {
+    const i = await generarInterpretacion(
+      req.db!,
+      req.auth!.tenantId!,
+      req.params.id,
+      req.auth!.userId!,
+      (prompt) =>
+        llamarModeloLab(
+          req.db!,
+          {
+            tenantId: req.auth!.tenantId!,
+            personaId: req.auth!.userId ?? null,
+            funcion: "interpretacion_labs",
+            maxTokens: 1500,
+          },
+          prompt
+        )
+    );
+    res.status(201).json({ interpretacion: i });
+  } catch (err) {
+    // SIN NADA QUE INTERPRETAR NO ES UN ERROR y no se cobró nada: se
+    // responde 200 con el motivo y la lista de lo que quedó afuera, que
+    // es lo que la pantalla tiene que mostrar.
+    if (err instanceof NadaQueInterpretar) {
+      return res.json({
+        interpretacion: null,
+        motivo: err.message,
+        noInterpretados: err.noInterpretados,
+      });
+    }
+    if (err instanceof SinCreditoParaIa) {
+      return res.status(402).json({ error: err.message, motivo: err.motivo });
+    }
+    fallo(res, err, "POST /expediente/laboratorio/:id/interpretar");
+  }
+});
+
+/** Las interpretaciones de un estudio, la más nueva primero. */
+expedienteRouter.get("/laboratorio/:id/interpretaciones", soloMedico, async (req, res) => {
+  try {
+    res.json({
+      interpretaciones: await interpretacionesDelEstudio(
+        req.db!,
+        req.auth!.tenantId!,
+        req.params.id
+      ),
+    });
+  } catch (err) {
+    fallo(res, err, "GET /expediente/laboratorio/:id/interpretaciones");
+  }
+});
+
+/** Guarda el texto editado y la marca revisada. Idempotente en el revisor. */
+expedienteRouter.post(
+  "/laboratorio/interpretaciones/:intId/revisar",
+  soloMedico,
+  async (req, res) => {
+    try {
+      const texto = String(req.body?.texto ?? "").trim();
+      if (!texto) {
+        return res.status(400).json({ error: "Falta el texto revisado." });
+      }
+      const i = await revisarInterpretacion(
+        req.db!,
+        req.auth!.tenantId!,
+        req.params.intId,
+        req.auth!.userId!,
+        texto
+      );
+      if (!i) return res.status(404).json({ error: "Esa interpretación no existe." });
+      res.json({ interpretacion: i });
+    } catch (err) {
+      fallo(res, err, "POST /expediente/laboratorio/interpretaciones/:intId/revisar");
+    }
+  }
+);
+
+/** Genera la explicación para el dueño. Exige que esté revisada. */
+expedienteRouter.post(
+  "/laboratorio/interpretaciones/:intId/explicacion",
+  soloMedico,
+  async (req, res) => {
+    try {
+      const i = await generarExplicacionCliente(
+        req.db!,
+        req.auth!.tenantId!,
+        req.params.intId,
+        (prompt) =>
+          llamarModeloLab(
+            req.db!,
+            {
+              tenantId: req.auth!.tenantId!,
+              personaId: req.auth!.userId ?? null,
+              funcion: "explicacion_cliente_labs",
+              maxTokens: 600,
+            },
+            prompt
+          )
+      );
+      if (!i) return res.status(404).json({ error: "Esa interpretación no existe." });
+      res.json({ interpretacion: i });
+    } catch (err) {
+      if (err instanceof InterpretacionSinRevisar) {
+        return res.status(409).json({ error: err.message });
+      }
+      if (err instanceof SinCreditoParaIa) {
+        return res.status(402).json({ error: err.message, motivo: err.motivo });
+      }
+      fallo(res, err, "POST /expediente/laboratorio/interpretaciones/:intId/explicacion");
+    }
+  }
+);
+
+/**
+ * Le publica la explicación al dueño.
+ *
+ * POR EL MECANISMO ÚNICO: `puedeEnviar()` decide y `emitirNotificacion`
+ * despacha (contrato C4 de los pilares). Hasta que exista la app del
+ * cliente del 17, esto es el canal.
+ */
+expedienteRouter.post(
+  "/laboratorio/interpretaciones/:intId/publicar",
+  soloMedico,
+  async (req, res) => {
+    try {
+      const i = await verInterpretacion(req.db!, req.auth!.tenantId!, req.params.intId);
+      if (!i) return res.status(404).json({ error: "Esa interpretación no existe." });
+      // Exige revisada: lanza si no lo está.
+      textoUtilizable(i);
+      if (!i.explicacion_cliente) {
+        return res.status(409).json({
+          error: "Primero genere la explicación para el dueño, y léala antes de publicarla.",
+        });
+      }
+
+      const datos = await req.db!.query<{
+        paciente_id: string;
+        propietario_id: string | null;
+        paciente: string;
+      }>(
+        `SELECT p.id AS paciente_id, p.propietario_id, p.nombre AS paciente
+           FROM exp_lab_interpretaciones li JOIN pacientes p ON p.id = li.paciente_id
+          WHERE li.id = $1`,
+        [req.params.intId]
+      );
+      const d = datos.rows[0];
+      if (!d?.propietario_id) {
+        return res.status(409).json({
+          error: "El paciente no tiene un cliente asociado: no hay a quién publicárselo.",
+        });
+      }
+
+      const veredicto = await puedeEnviar(req.db!, {
+        tenantId: req.auth!.tenantId!,
+        propietarioId: d.propietario_id,
+        pacienteId: d.paciente_id,
+        finalidad: "salud",
+        tipo: "resultado_laboratorio",
+      });
+      if (!veredicto.puede) {
+        return res.status(409).json({
+          error: `No se le puede escribir al cliente: ${veredicto.explicacion ?? veredicto.motivo}. Entrégueselo en mano.`,
+        });
+      }
+
+      await emitirNotificacion(req.db!, {
+        tenantId: req.auth!.tenantId!,
+        tipo: "resultado_laboratorio",
+        destinatarioTipo: "propietario",
+        destinatarioId: d.propietario_id,
+        pacienteId: d.paciente_id,
+        asunto: `Resultado del laboratorio de ${d.paciente}`,
+        contenido: i.explicacion_cliente,
+        datosCorreo: {
+          nombrePaciente: d.paciente,
+          texto: i.explicacion_cliente,
+        },
+      });
+      await marcarExplicacionPublicada(req.db!, req.auth!.tenantId!, req.params.intId);
+      res.json({ publicada: true });
+    } catch (err) {
+      if (err instanceof InterpretacionSinRevisar) {
+        return res.status(409).json({ error: err.message });
+      }
+      fallo(res, err, "POST /expediente/laboratorio/interpretaciones/:intId/publicar");
+    }
+  }
+);
+
 expedienteRouter.put("/laboratorio/:id/estado", soloMedico, async (req, res) => {
   try {
     await cambiarEstadoEstudio(req.db!, req.params.id, req.body?.estado);
@@ -388,12 +672,58 @@ expedienteRouter.post("/laboratorio/:id/resultados", soloMedico, async (req, res
     if (!Array.isArray(b.resultados) || b.resultados.length === 0) {
       return res.status(400).json({ error: "No hay resultados que cargar." });
     }
-    res.json(
-      await cargarResultados(req.db!, req.auth!.tenantId!, req.params.id, b.resultados, {
-        fechaMuestra: b.fechaMuestra,
-        observaciones: b.observaciones,
-      })
+    const cargado = await cargarResultados(
+      req.db!,
+      req.auth!.tenantId!,
+      req.params.id,
+      b.resultados,
+      { fechaMuestra: b.fechaMuestra, observaciones: b.observaciones }
     );
+
+    // INTERPRETAR AL CONFIRMAR, SI LA CLÍNICA LO PIDIÓ (07e, §2).
+    //
+    // DESACTIVADO POR DEFECTO (migración 180): una llamada al modelo por
+    // cada estudio confirmado es plata que la clínica no pidió gastar.
+    //
+    // Y SI FALLA, NO FALLA LA CARGA. Los resultados ya están guardados y
+    // son el dato clínico; la interpretación es apoyo. Que no haya
+    // crédito, o que el modelo no conteste, no puede hacer que el médico
+    // crea que no se cargó el laboratorio.
+    let interpretacionAutomatica: string | null = null;
+    try {
+      const flag = await req.db!.query<{ activo: boolean }>(
+        `SELECT lab_interpretar_al_confirmar AS activo
+           FROM exp_parametros_clinicos WHERE tenant_id = $1`,
+        [req.auth!.tenantId!]
+      );
+      if (flag.rows[0]?.activo) {
+        const i = await generarInterpretacion(
+          req.db!,
+          req.auth!.tenantId!,
+          req.params.id,
+          req.auth!.userId!,
+          (prompt) =>
+            llamarModeloLab(
+              req.db!,
+              {
+                tenantId: req.auth!.tenantId!,
+                personaId: req.auth!.userId ?? null,
+                funcion: "interpretacion_labs",
+                maxTokens: 1500,
+              },
+              prompt
+            )
+        );
+        interpretacionAutomatica = i.id;
+      }
+    } catch (err) {
+      console.warn(
+        "[laboratorio] la interpretación automática no salió (los resultados sí se cargaron):",
+        err instanceof Error ? err.message : err
+      );
+    }
+
+    res.json({ ...cargado, interpretacionAutomatica });
   } catch (err) {
     fallo(res, err, "POST /expediente/laboratorio/:id/resultados");
   }

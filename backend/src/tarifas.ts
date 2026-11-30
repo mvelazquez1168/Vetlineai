@@ -391,7 +391,20 @@ async function descontarSaldo(
 // sin mantener ningún lock abierto durante la llamada al modelo.
 // ---------------------------------------------------------------------
 
-export type TipoOperacionGeneracion = "chat" | "dashboard" | "informe" | "receta" | "dictado";
+// `laboratorio` se agregó con el 07e: la lectura de un informe y su
+// interpretación son generación de la misma clase que el dictado —un
+// servicio del módulo de expediente, no un agente de Vetline Ai—. Entra
+// a la unión y no se cuela como "chat" porque de este tipo depende una
+// decisión real: en ventana de purga solo pasa `informe`, y un
+// laboratorio de una clínica que se está yendo no tiene por qué gastar
+// crédito.
+export type TipoOperacionGeneracion =
+  | "chat"
+  | "dashboard"
+  | "informe"
+  | "receta"
+  | "dictado"
+  | "laboratorio";
 
 export type MotivoRechazoGeneracion =
   | "sin_saldo"

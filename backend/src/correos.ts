@@ -53,6 +53,7 @@ export type TipoCorreo =
   | "consentimiento_firmado"
   | "consentimiento_a_firmar"
   | "certificado_vacunas"
+  | "resultado_laboratorio"
   | "recordatorio_saldo";
 
 export interface DatosPlantilla {
@@ -120,6 +121,14 @@ export interface DatosPlantilla {
     nombrePaciente: string;
     titulo: string;
     fecha: string;
+  };
+  // EL RESULTADO DEL LABORATORIO, EN LENGUAJE SIMPLE. El texto lo
+  // escribió el modelo, lo REVISÓ EL MÉDICO y el médico decidió
+  // publicarlo: acá no se genera nada ni se reescribe nada, se manda lo
+  // que quedó aprobado.
+  resultado_laboratorio: {
+    nombrePaciente: string;
+    texto: string;
   };
   // EL CERTIFICADO DE VACUNAS. El cuerpo NO repite la lista de dosis:
   // está en el PDF, que es el documento que vale. Lo que sí lleva es el
@@ -573,6 +582,24 @@ Su código de verificación es ${d.codigo}.
 ` +
           `Guárdelo: trae el texto completo, su firma y la huella del documento.`,
         html: envolverLayoutInformativo(d.titulo, cuerpo),
+      };
+    }
+    case "resultado_laboratorio": {
+      const d = datos as DatosPlantilla["resultado_laboratorio"];
+      // El texto va tal cual, partido en párrafos. No se le agrega
+      // nada: lo que el médico revisó es lo que el dueño lee, y una
+      // frase nuestra en medio sería una frase que nadie revisó.
+      const cuerpo = d.texto
+        .split(/\n\s*\n/)
+        .map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`)
+        .join("");
+      return {
+        asunto: `Resultado del laboratorio de ${d.nombrePaciente}`,
+        texto: d.texto,
+        html: envolverLayoutInformativo(
+          `Resultado del laboratorio de ${d.nombrePaciente}`,
+          cuerpo
+        ),
       };
     }
     case "certificado_vacunas": {

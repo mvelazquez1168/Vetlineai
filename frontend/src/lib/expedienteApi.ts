@@ -75,6 +75,39 @@ export interface EventoHistoria {
   historico: boolean;
 }
 
+/** Lo que el informe trae y la pantalla de revisión muestra (07e, §1). */
+export interface LecturaDeInforme {
+  reconocidos: Array<{
+    codigo: string;
+    nombre: string;
+    unidad: string | null;
+    valor: number;
+    referencia: { minimo: number | null; maximo: number | null } | null;
+  }>;
+  /** Lo que NO entró, con el motivo. Se muestra: callarlo sería peor. */
+  noReconocidos: Array<{ etiqueta: string; valor: string; motivo: string }>;
+  avisos: string[];
+  origen: "pdf" | "csv" | "pdf_sin_texto";
+}
+
+/** Una interpretación con IA de un estudio (07e, §2). */
+export interface InterpretacionLab {
+  id: string;
+  estudio_id: string;
+  pedida_en: string;
+  pedida_por_nombre: string | null;
+  modelo: string;
+  texto: string;
+  texto_revisado: string | null;
+  revisada_en: string | null;
+  revisada_por_nombre: string | null;
+  no_interpretados: Array<{ etiqueta: string; valor: string; motivo: string }>;
+  tokens_entrada: number;
+  tokens_salida: number;
+  explicacion_cliente: string | null;
+  explicacion_publicada_en: string | null;
+}
+
 export interface EstudioLab {
   id: string;
   tipo_estudio: string;
@@ -219,6 +252,56 @@ export const expedienteApi = {
       "POST",
       d
     ),
+  /**
+   * Lee el informe adjunto y devuelve los valores PROPUESTOS.
+   *
+   * No guarda nada: lo que vuelve llena la pantalla de revisión. Va por
+   * `FormData` porque es un archivo, así que no usa `json()`.
+   */
+  leerInforme: async (estudioId: string, archivo: File) => {
+    const cuerpo = new FormData();
+    cuerpo.append("archivo", archivo);
+    return apiFetch<LecturaDeInforme>(`/expediente/laboratorio/${estudioId}/leer-informe`, {
+      method: "POST",
+      body: cuerpo,
+      token: getStoredToken(),
+    });
+  },
+  /**
+   * Pide la interpretación.
+   *
+   * `interpretacion: null` con `motivo` NO es un error: es un estudio
+   * sin valores numéricos que interpretar, y no se cobró nada.
+   */
+  interpretarEstudio: (estudioId: string) =>
+    json<{
+      interpretacion: InterpretacionLab | null;
+      motivo?: string;
+      noInterpretados?: Array<{ etiqueta: string; valor: string; motivo: string }>;
+    }>(`/expediente/laboratorio/${estudioId}/interpretar`, "POST", {}),
+  interpretaciones: (estudioId: string) =>
+    pedir<{ interpretaciones: InterpretacionLab[] }>(
+      `/expediente/laboratorio/${estudioId}/interpretaciones`
+    ),
+  revisarInterpretacion: (id: string, texto: string) =>
+    json<{ interpretacion: InterpretacionLab }>(
+      `/expediente/laboratorio/interpretaciones/${id}/revisar`,
+      "POST",
+      { texto }
+    ),
+  explicacionCliente: (id: string) =>
+    json<{ interpretacion: InterpretacionLab }>(
+      `/expediente/laboratorio/interpretaciones/${id}/explicacion`,
+      "POST",
+      {}
+    ),
+  publicarExplicacion: (id: string) =>
+    json<{ publicada: true }>(
+      `/expediente/laboratorio/interpretaciones/${id}/publicar`,
+      "POST",
+      {}
+    ),
+
   marcarVisto: (estudioId: string) =>
     json<{ ok: true }>(`/expediente/laboratorio/${estudioId}/visto`, "POST", {}),
   estudiosSinVer: () =>

@@ -23,6 +23,8 @@ import {
 import { getStoredToken, useAuth } from "../../hooks/useAuth";
 import { AtencionActual } from "./AtencionActual";
 import { ModalLaboratorio } from "./ModalLaboratorio";
+import { LecturaDeInformeLab } from "./LecturaDeInformeLab";
+import { InterpretacionLabPanel } from "./InterpretacionLabPanel";
 import { DondeSeRegistra, ModalHistorico } from "./AccionesClinicas";
 import { PreventivosYGasto } from "../metricas/PreventivosYGasto";
 import { PanelFirma } from "../ui/PanelFirma";
@@ -846,6 +848,8 @@ function Laboratorio({
   const [tendencia, setTendencia] = useState<Tendencia | null>(null);
   const [registrando, setRegistrando] = useState(false);
   const [cerrando, setCerrando] = useState<EstudioLab | null>(null);
+  /** El estudio cuyo informe se está leyendo (prompt 07e, §1). */
+  const [leyendoInforme, setLeyendoInforme] = useState<string | null>(null);
 
   const recargar = () => {
     setCargando(true);
@@ -1057,6 +1061,16 @@ function Laboratorio({
                     Cargar el resultado
                   </Button>
                 )}
+                {/* LEER EL INFORME (prompt 07e, §1). Se ofrece siempre
+                    que el médico pueda cargar resultados: un estudio con
+                    resultados puede recibir un informe corregido, y
+                    volver a leerlo reemplaza los valores en vez de
+                    duplicarlos (lo resuelve `cargarResultados`). */}
+                {esMedico && e.estado !== "cancelado" && (
+                  <Button variant="ghost" onClick={() => setLeyendoInforme(e.id)}>
+                    Leer el informe
+                  </Button>
+                )}
                 {esMedico && e.estado === "resultado_recibido" && !e.visto_en && (
                   <Button variant="secondary" onClick={() => marcarVisto(e.id)}>
                     Marcar visto
@@ -1101,6 +1115,12 @@ function Laboratorio({
                 </table>
               </div>
             )}
+            {/* EL ANÁLISIS CON IA (prompt 07e, §2). Solo con resultados
+                cargados: interpretar un estudio vacío no tiene qué
+                interpretar, y el panel lo diría después de cobrar la
+                llamada. */}
+            {e.resultados.length > 0 && <InterpretacionLabPanel estudioId={e.id} />}
+
             {e.observaciones && (
               <p className="mt-2 text-sm text-text-muted">{e.observaciones}</p>
             )}
@@ -1129,6 +1149,20 @@ function Laboratorio({
           estudio={cerrando}
           onCerrar={() => setCerrando(null)}
           onListo={() => {
+            recargar();
+            onCambio();
+          }}
+        />
+      )}
+
+      {/* LEER EL INFORME (prompt 07e, §1): propone los valores y el
+          médico confirma. Nada se guarda hasta entonces. */}
+      {leyendoInforme && (
+        <LecturaDeInformeLab
+          abierto
+          estudioId={leyendoInforme}
+          onCerrar={() => setLeyendoInforme(null)}
+          onCargado={() => {
             recargar();
             onCambio();
           }}

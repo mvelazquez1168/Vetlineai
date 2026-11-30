@@ -69,6 +69,7 @@ export const TIPOS_MARCA_COMERCIO: ReadonlySet<TipoCorreo> = new Set<TipoCorreo>
   "consentimiento_firmado",
   "consentimiento_a_firmar",
   "certificado_vacunas",
+  "resultado_laboratorio",
 ]);
 
 export interface MarcaCorreo {

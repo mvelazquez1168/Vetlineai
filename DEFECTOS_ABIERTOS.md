@@ -719,7 +719,7 @@ Dos detalles que hicieron falta y valen para el próximo:
 
 ---
 
-## D-009 — Un recordatorio de saldo rechazado por la franja horaria consume la ventana de 14 días
+## D-009 — CERRADO el 2026-11-30 — Un aviso rechazado por la franja horaria se perdía
 
 **Encontrado** el 2026-11-30, cerrando D-007.
 
@@ -756,3 +756,47 @@ Una de las dos, y la primera es mejor:
 Se cierra cuando un intento fuera de la franja, seguido de otro dentro de la franja el mismo día,
 **entregue el recordatorio** — y cuando `verificar_finanzas_10a` pueda afirmar la rama del rechazo
 **sin borrar filas a mano**, que es lo que hoy tiene que hacer.
+
+**CERRADO el 2026-11-30** con la decisión de Miguel: *«encola el recordatorio para la primera hora
+de la franja permitida, salvo que a esa hora ya no tenga sentido (la cita ya pasó, se canceló o se
+reprogramó, o el preventivo ya se aplicó). En ese caso no se envía: queda registrado como vencido con
+su motivo»*.
+
+**Y era más grande que como estaba escrito acá.** D-009 hablaba del recordatorio de saldo, pero la
+franja bloquea **todos** los tipos: un `recordatorio_cita` disparado a las 20:30 se perdía igual, con
+un motivo que decía «se manda a las 08:00» sin que nada lo mandara.
+
+Lo construido (migración 203 y `notificacionesEncoladas.ts`):
+
+- dos estados nuevos: **`encolada`** —con `reintentar_en` y los `datos_correo` guardados, que hacen
+  falta para armar la plantilla después— y **`vencida`**, que no es «fallida»: fallida es «se intentó
+  y no se pudo», vencida es «se dejó de intentar a propósito, y acá está el motivo»;
+- la relevancia se vuelve a preguntar **antes** de mandar, por tipo: la cita tiene que existir, no
+  estar cancelada ni no-presentada y no haber pasado; el preventivo no tiene que haberse aplicado
+  después; el saldo tiene que seguir pendiente;
+- **dos reintentos y se abandona**, para que un aviso no gire en el vacío si la franja nunca abre;
+- el despacho se extrajo a `despacharNotificacion` y la cola lo reusa **sin insertar otra fila**. El
+  primer intento reemitía llamando a `emitirNotificacion` y lo frenó la base:
+  `idx_notificaciones_recordatorio_unico` garantiza una sola notificación de `recordatorio_cita` por
+  cita. El índice tenía razón; lo que estaba mal era el reintento.
+
+**Dos arreglos que la decisión necesitaba y no estaban pedidos:**
+
+1. `porQueNoSePuedeRecordar` contaba **todos** los recordatorios, incluidos los bloqueados. Sin
+   cambiarlo, el encolado llegaba a las 08:00 y se marcaba vencido por «ya se le recordó»: **nunca
+   podría salir**. Ahora «ya se le recordó» significa que el mensaje **salió**.
+2. `recordarSaldo` devolvía `enviado: true` para un aviso encolado —solo distinguía «fallida»—, así
+   que la pantalla le decía «listo» a la recepción y al cliente no le llegaba nada.
+
+**Verificado:** `verificar_notificaciones_encoladas.ts`, **14/14**, con las dos ramas: encola →
+sale; encola → la cita se canceló → **vencida con su motivo**. Más la cita que ya pasó, el
+preventivo ya aplicado, y que un bloqueado no consume su ventana. `verificar_finanzas_10a` quedó en
+verde con su rama de la franja **aislada** (ver abajo).
+
+### La lección de método, que costó dos intentos
+
+La rama «fuera de la franja» de `verificar_finanzas_10a` pasaba por el motivo equivocado: el rechazo
+venía de «ya se le recordó», no de la franja. Los dos arreglos malos fueron **aceptar cualquiera de
+los dos motivos** —debilitar la prueba hasta que pase— y **poner la ventana en cero**, que la propia
+política rechaza porque su mínimo es 1. El bueno fue **moverla** a después de la aserción que ya
+comprueba que la ventana está abierta: **lo que se prueba tiene que ser lo único que bloquea.**

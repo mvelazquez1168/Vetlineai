@@ -749,40 +749,6 @@ async function main() {
     );
     igual(enLaLinea.rows.length, 1, "y en la línea de tiempo del CRM, con su propio tipo de evento");
 
-    // LA OTRA RAMA DE LA FRANJA (cierre de D-007): fijar la franja
-    // prueba el envio, pero no prueba la politica. Va aca, despues de
-    // todo lo que mide el recordatorio exitoso, porque un intento
-    // rechazado deja su fila y su evento igual.
-    const horas = await db.query<{ desde: string; hasta: string; ahora: string }>(
-      `SELECT to_char(now() - interval '2 hours', 'HH24:MI') AS desde,
-              to_char(now() - interval '2 hours' + interval '1 minute', 'HH24:MI') AS hasta,
-              to_char(now(), 'HH24:MI') AS ahora`
-    );
-    await guardarPoliticas(db, tenantId, {
-      ...franja,
-      horaDesde: horas.rows[0].desde,
-      horaHasta: horas.rows[0].hasta,
-      // LA VENTANA DE DUPLICADOS EN CERO: ya salio un recordatorio en
-      // esta misma corrida, y si la ventana siguiera en 24 horas el
-      // rechazo vendria por duplicado y esta asercion no probaria la
-      // franja. Lo que se prueba tiene que ser lo unico que bloquea.
-      ventanaDuplicadoHoras: 0,
-    });
-    await db.query(`DELETE FROM fin_recordatorios_saldo WHERE propietario_id = $1`, [
-      empresa.rows[0].id,
-    ]);
-    const fueraDeHora = await recordarSaldo(db, tenantId, {
-      propietarioId: empresa.rows[0].id,
-      mensaje: "Cuando pueda, pase y lo arreglamos.",
-      personaId,
-    });
-    assert(
-      !fueraDeHora.enviado && (fueraDeHora.motivo ?? "").includes("franja"),
-      "FUERA DE LA FRANJA el recordatorio no sale, y el motivo lo dice",
-      `${horas.rows[0].ahora} contra ${horas.rows[0].desde}-${horas.rows[0].hasta}: ${fueraDeHora.motivo}`
-    );
-    await guardarPoliticas(db, tenantId, franja);
-
     // LA POLÍTICA: no se le puede recordar todos los días.
     const bloqueo = await porQueNoSePuedeRecordar(db, tenantId, empresa.rows[0].id);
     assert(
@@ -815,6 +781,61 @@ async function main() {
       null,
       "y dos días después ya se le puede recordar otra vez"
     );
+
+    // ---------------------------------------------------------------
+    // LA OTRA RAMA DE LA FRANJA — cierre de D-007, ubicada acá a
+    // proposito
+    // ---------------------------------------------------------------
+    //
+    // Va DESPUES de la asercion de arriba y no antes, y la razon es la
+    // leccion que costo dos intentos: LO QUE SE PRUEBA TIENE QUE SER LO
+    // UNICO QUE BLOQUEA.
+    //
+    //   · Puesta antes, el rechazo venia por «ya se le recordo» —el
+    //     recordatorio exitoso de dos parrafos arriba— y la asercion
+    //     pasaba sin probar la franja.
+    //   · El primer arreglo fue aceptar cualquiera de los dos motivos.
+    //     Eso no es aislar: es debilitar la prueba hasta que pase.
+    //   · El segundo fue poner la ventana en cero, y la politica tiene
+    //     minimo 1 (lo rechazo `guardarPolitica`, que para eso valida).
+    //
+    // Acá la ventana ya esta abierta —la asercion de arriba acaba de
+    // comprobarlo—, asi que el unico bloqueo posible es la franja.
+    const horas = await db.query<{ desde: string; hasta: string; ahora: string }>(
+      `SELECT to_char(now() - interval '2 hours', 'HH24:MI') AS desde,
+              to_char(now() - interval '2 hours' + interval '1 minute', 'HH24:MI') AS hasta,
+              to_char(now(), 'HH24:MI') AS ahora`
+    );
+    await guardarPoliticas(db, tenantId, {
+      ...franja,
+      horaDesde: horas.rows[0].desde,
+      horaHasta: horas.rows[0].hasta,
+      ventanaDuplicadoHoras: 0,
+    });
+    const fueraDeHora = await recordarSaldo(db, tenantId, {
+      propietarioId: empresa.rows[0].id,
+      mensaje: "Cuando pueda, pase y lo arreglamos.",
+      personaId,
+    });
+    assert(
+      !fueraDeHora.enviado && (fueraDeHora.motivo ?? "").includes("franja"),
+      "FUERA DE LA FRANJA el recordatorio no sale, y el motivo lo dice",
+      `${horas.rows[0].ahora} contra ${horas.rows[0].desde}-${horas.rows[0].hasta}: ${fueraDeHora.motivo}`
+    );
+    // Y EL AVISO NO SE PERDIO (cierre de D-009): quedo encolado para la
+    // primera hora de la franja, no «fallido».
+    const encolado = await db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM notificaciones
+        WHERE tenant_id = $1 AND tipo = 'recordatorio_saldo' AND estado = 'encolada'
+          AND reintentar_en IS NOT NULL`,
+      [tenantId]
+    );
+    assert(
+      encolado.rows[0].n === 1,
+      "y queda ENCOLADO con su hora, no perdido: es el cierre de D-009",
+      encolado.rows[0].n
+    );
+    await guardarPoliticas(db, tenantId, franja);
 
     // A quien no debe, no se le recuerda.
     const sinSaldo = await recordarSaldo(db, tenantId, {

@@ -184,3 +184,30 @@ elegir, marque una con *es consulta de control* en el catálogo de servicios.
 Cuando el precio **no está cargado**, la oportunidad queda **«sin estimar»** — no en ₡0. El total de
 arriba suma solo lo que sabe y dice cuántas no pudo valorar. Todas ellas se listan, agrupadas por
 tipo y con lo que falta, en **Administración › Calidad de datos › Oportunidades sin precio**.
+
+---
+
+## «Se mandó» y «se va a mandar» no son lo mismo
+
+La clínica tiene una **franja horaria** para escribirle a un cliente —de fábrica, de 08:00 a 20:00—.
+No se le escribe a nadie a las once de la noche.
+
+Cuando un aviso se dispara fuera de esa franja, **no se pierde**: queda en espera y sale solo a la
+primera hora de la franja siguiente. En el historial aparece como **«encolado»**, con la hora a la
+que se va a intentar.
+
+A esa hora el sistema **vuelve a preguntar si todavía tiene sentido**, y si no, no lo manda:
+
+| Si entre medio… | El aviso queda |
+|---|---|
+| la cita se canceló o quedó como no presentada | **vencido**, con ese motivo |
+| la cita ya pasó | **vencido**: un recordatorio que llega después no es un recordatorio |
+| la vacuna o la desparasitación **ya se aplicó** | **vencido**: recordarla le diría al cliente que la clínica no sabe lo que hizo |
+| el cliente ya pagó el saldo | **vencido** |
+| nada de eso | **se manda** |
+
+**«Vencido» no es «falló».** Falló es «se intentó y no se pudo»; vencido es «se dejó de intentar a
+propósito», y el motivo queda escrito al lado.
+
+Si la franja sigue cerrada dos veces seguidas, el aviso se abandona y lo dice: conviene revisar la
+franja en **Administración › Políticas**.

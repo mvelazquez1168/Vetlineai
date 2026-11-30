@@ -1,5 +1,6 @@
 import cron from "node-cron";
 import { pool } from "../db";
+import { conAlcanceTenant } from "../alcanceTenant";
 import { emitirNotificacion, enviarNotificacionPorCorreo } from "../notificaciones";
 
 // ---------------------------------------------------------------------
@@ -456,6 +457,37 @@ async function procesarAvisoCumpleanos() {
   if (creadas > 0) console.log(`[jobs:notificaciones] ${creadas} saludo(s) de cumpleaños creado(s).`);
 }
 
+/**
+ * Los avisos que quedaron esperando la franja horaria (cierre de D-009).
+ *
+ * Recorre los tenants con el modulo de expediente habilitado —son los
+ * que mandan avisos al cliente— y despacha lo que ya se puede mandar.
+ * La relevancia la decide `sigueTeniendoSentido`: una cita que ya paso o
+ * un preventivo que ya se aplico se marcan VENCIDOS con su motivo.
+ */
+async function procesarEncolados() {
+  const { despacharEncoladas } = await import("../notificacionesEncoladas");
+  const tenants = await pool.query<{ id: string; nombre: string }>(
+    `SELECT DISTINCT t.id, t.nombre
+       FROM tenants t
+       JOIN notificaciones n ON n.tenant_id = t.id
+      WHERE n.estado = 'encolada' AND n.reintentar_en <= now()`
+  );
+  for (const t of tenants.rows) {
+    try {
+      const r = await conAlcanceTenant(t.id, (db) => despacharEncoladas(db, t.id));
+      if (r.revisadas > 0) {
+        console.log(
+          `[jobs:notificaciones] ${t.nombre}: ${r.revisadas} encolado(s) — ` +
+            `${r.enviadas} enviado(s), ${r.vencidas} vencido(s), ${r.reencoladas} reencolado(s).`
+        );
+      }
+    } catch (err) {
+      console.error(`[jobs:notificaciones] encolados de ${t.nombre}`, err);
+    }
+  }
+}
+
 export async function ejecutarJobNotificaciones() {
   try {
     await procesarRecordatoriosCita();
@@ -465,6 +497,11 @@ export async function ejecutarJobNotificaciones() {
     await procesarSeguimientosPosteriores();
     await procesarAgendaDiaSiguiente();
     await procesarAvisoCumpleanos();
+    // LO QUE QUEDO ESPERANDO LA FRANJA (cierre de D-009). Va en este job
+    // y no en un cron propio: las dos cosas son «lo que hay que avisar
+    // hoy», y dos relojes para lo mismo son dos horarios que un dia no
+    // coinciden.
+    await procesarEncolados();
   } catch (err) {
     console.error("[jobs:notificaciones] Error al ejecutar el job de notificaciones", err);
   }

@@ -94,6 +94,16 @@ export interface EmitirNotificacionParams<T extends TipoCorreo> {
    * que sin su PDF es un correo que no sirve para nada.
    */
   adjuntos?: AdjuntoEmail[];
+  /**
+   * CUANDO ESTE ENVIO ES EL REINTENTO DE OTRO (cierre de D-009).
+   *
+   * Lo pasa `despacharEncoladas` al reemitir un aviso que habia quedado
+   * esperando la franja horaria. Sirve para dos cosas: dejar el enlace
+   * con la fila vieja, y arrastrar el contador de reintentos para que un
+   * aviso no gire en el vacio si la franja nunca abre.
+   */
+  reintentoDe?: string;
+  reintentos?: number;
 }
 
 // Inserta la notificación (registro interno — campanita, historial) y
@@ -169,6 +179,41 @@ export async function emitirNotificacion<T extends TipoCorreo>(
   const notificacionId = insertado.rows[0].id as string;
 
   if (bloqueo) {
+    // ---------------------------------------------------------------
+    // LA FRANJA HORARIA NO ES UN FALLO: ES UN «TODAVIA NO»
+    // ---------------------------------------------------------------
+    //
+    // Cierre de D-009, con la decision de Miguel del 2026-11-30. Hasta
+    // hoy TODO bloqueo dejaba la fila en «fallida» y nadie la volvia a
+    // mirar: un `recordatorio_cita` disparado a las 20:30 se perdia, y
+    // el motivo decia «se manda a las 08:00» SIN QUE NADA LO MANDARA.
+    //
+    // Los otros bloqueos —el cliente no consintio, el tope del mes, un
+    // duplicado— SI son definitivos: no cambian por esperar unas horas,
+    // y reintentarlos seria insistirle a alguien que dijo que no.
+    const esPorLaFranja = /franja|horario/i.test(bloqueo);
+    if (esPorLaFranja && (params.reintentos ?? 0) <= 2) {
+      const { proximaAperturaDeLaFranja } = await import("./notificacionesEncoladas");
+      const cuando = await proximaAperturaDeLaFranja(db as PoolClient, params.tenantId);
+      await db.query(
+        `UPDATE notificaciones
+            SET estado = 'encolada', error = $2, reintentar_en = $3,
+                reintentos = $4, datos_correo = $5::jsonb
+          WHERE id = $1`,
+        [
+          notificacionId,
+          `Encolado: ${bloqueo}`,
+          cuando,
+          params.reintentos ?? 0,
+          JSON.stringify(params.datosCorreo ?? {}),
+        ]
+      );
+      console.log(
+        `[notificaciones] ${params.tipo} encolado para ${cuando.toISOString()}: ${bloqueo}`
+      );
+      return notificacionId;
+    }
+
     await db.query(`UPDATE notificaciones SET estado = 'fallida', error = $2 WHERE id = $1`, [
       notificacionId,
       `No se envió: ${bloqueo}`,
@@ -184,63 +229,117 @@ export async function emitirNotificacion<T extends TipoCorreo>(
     return notificacionId;
   }
 
-  // EL DESPACHO, POR EL CANAL DEL VEREDICTO.
-  //
-  // WhatsApp va por `crm/mensajeria.ts`, que es el único que tiene
-  // proveedor (simulado en desarrollo, con el setter que se niega a
-  // usar uno real sin ENVIOS_REALES=1). El correo sigue por donde
-  // siempre, con su plantilla y su marca de clínica: el mensaje de
-  // WhatsApp es texto, no tiene plantilla HTML, y por eso NO se puede
-  // mandar lo mismo por los dos lados.
-  if (canalElegido === "whatsapp") {
+  await despacharNotificacion(db, notificacionId, {
+    tenantId: params.tenantId,
+    tipo: params.tipo,
+    destinatarioTipo: params.destinatarioTipo,
+    destinatarioId: params.destinatarioId,
+    pacienteId: params.pacienteId ?? null,
+    asunto: params.asunto,
+    contenido: params.contenido,
+    datosCorreo: params.datosCorreo,
+    adjuntos: params.adjuntos,
+    canal: canalElegido,
+    canalAlternativo,
+  });
+
+  return notificacionId;
+}
+
+/**
+ * EL DESPACHO, POR EL CANAL DEL VEREDICTO.
+ *
+ * WhatsApp va por `crm/mensajeria.ts`, que es el único que tiene
+ * proveedor (simulado en desarrollo, con el setter que se niega a usar
+ * uno real sin ENVIOS_REALES=1). El correo sigue por donde siempre, con
+ * su plantilla y su marca de clínica: el mensaje de WhatsApp es texto,
+ * no tiene plantilla HTML, y por eso NO se puede mandar lo mismo por los
+ * dos lados.
+ *
+ * ---------------------------------------------------------------------
+ * POR QUÉ ESTO ES UNA FUNCIÓN APARTE (cierre de D-009)
+ * ---------------------------------------------------------------------
+ *
+ * Porque la cola de avisos encolados tiene que mandar una fila QUE YA
+ * EXISTE, sin insertar otra.
+ *
+ * El primer intento fue reemitir llamando otra vez a
+ * `emitirNotificacion`, y lo frenó la base:
+ * `idx_notificaciones_recordatorio_unico` garantiza UNA sola
+ * notificación de `recordatorio_cita` por cita, y el reintento habría
+ * sido la segunda. El índice tiene razón —«una sola notificación de
+ * recordatorio por cita, nunca duplicada»— así que lo que estaba mal era
+ * el reintento.
+ *
+ * Con el despacho acá, la fila encolada CAMBIA DE ESTADO en vez de
+ * duplicarse: «el recordatorio de esta cita» sigue siendo una cosa, y la
+ * garantía de la base sigue en pie.
+ */
+export async function despacharNotificacion(
+  db: EjecutorSql,
+  notificacionId: string,
+  datos: {
+    tenantId: string;
+    tipo: TipoCorreo;
+    destinatarioTipo: "propietario" | "medico";
+    destinatarioId: string;
+    pacienteId: string | null;
+    asunto: string;
+    contenido: string;
+    datosCorreo: unknown;
+    adjuntos?: unknown;
+    canal: "correo" | "whatsapp";
+    canalAlternativo: boolean;
+  }
+): Promise<void> {
+  if (datos.canal === "whatsapp") {
     const { enviarMensaje } = await import("./crm/mensajeria");
-    await enviarMensaje(db as PoolClient, params.tenantId, {
-      propietarioId: params.destinatarioId,
-      pacienteId: params.pacienteId ?? null,
+    await enviarMensaje(db as PoolClient, datos.tenantId, {
+      propietarioId: datos.destinatarioId,
+      pacienteId: datos.pacienteId,
       canal: "whatsapp",
       finalidad: "salud",
-      tipo: params.tipo,
-      texto: `${params.asunto}\n\n${params.contenido}`,
+      tipo: datos.tipo,
+      texto: `${datos.asunto}\n\n${datos.contenido}`,
     });
-    await db.query(`UPDATE notificaciones SET estado = 'enviada', enviada_en = now() WHERE id = $1`, [
-      notificacionId,
-    ]);
-    if (canalAlternativo) {
+    await db.query(
+      `UPDATE notificaciones SET estado = 'enviada', enviada_en = now() WHERE id = $1`,
+      [notificacionId]
+    );
+    if (datos.canalAlternativo) {
       console.log(
-        `[notificaciones] ${params.tipo} salió por WhatsApp y no por el canal preferido del cliente.`
+        `[notificaciones] ${datos.tipo} salió por WhatsApp y no por el canal preferido del cliente.`
       );
     }
-    return notificacionId;
+    return;
   }
 
   await enviarNotificacionPorCorreo(
     db,
-    params.tenantId,
+    datos.tenantId,
     notificacionId,
-    params.destinatarioTipo,
-    params.destinatarioId,
-    params.tipo,
-    params.datosCorreo,
-    params.adjuntos
+    datos.destinatarioTipo,
+    datos.destinatarioId,
+    datos.tipo,
+    datos.datosCorreo as never,
+    datos.adjuntos as never
   );
 
   // El correo, anotado en el registro del CRM: es sobre esa tabla que se
   // cuentan el tope y la ventana de duplicados.
-  if (params.destinatarioTipo === "propietario") {
+  if (datos.destinatarioTipo === "propietario") {
     const envio = await db.query<{ estado: string; correo_enviado_id: string | null }>(
       `SELECT estado, correo_enviado_id FROM notificaciones WHERE id = $1`,
       [notificacionId]
     );
-    await anotarCorreoDeNotificacion(db as PoolClient, params.tenantId, {
-      propietarioId: params.destinatarioId,
-      pacienteId: params.pacienteId ?? null,
-      tipo: params.tipo,
+    await anotarCorreoDeNotificacion(db as PoolClient, datos.tenantId, {
+      propietarioId: datos.destinatarioId,
+      pacienteId: datos.pacienteId,
+      tipo: datos.tipo,
       estado: envio.rows[0]?.estado === "fallida" ? "fallido" : "enviado",
       correoEnviadoId: envio.rows[0]?.correo_enviado_id ?? null,
     });
   }
-
-  return notificacionId;
 }
 
 // Lee el toggle de un aviso para un tenant — configuracion_notificaciones

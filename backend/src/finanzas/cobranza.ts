@@ -122,10 +122,26 @@ export async function porQueNoSePuedeRecordar(
   propietarioId: string
 ): Promise<string | null> {
   const dias = await politicaNumero(db, tenantId, "cobranza.dias_entre_recordatorios");
+  // SOLO CUENTAN LOS RECORDATORIOS QUE DE VERDAD SALIERON (cierre de
+  // D-009).
+  //
+  // DEFECTO QUE ESTO CIERRA: `recordarSaldo` escribe su fila aunque el
+  // envío quede bloqueado —«la clínica intentó»—, y esta consulta las
+  // contaba todas. Resultado: un intento a las 21:00, rechazado por la
+  // franja horaria, GASTABA el recordatorio de los próximos catorce días
+  // sin que al cliente le llegara nada. Y con el encolado de D-009 era
+  // peor: el aviso esperaba hasta las 08:00 y entonces se marcaba
+  // vencido por «ya se le recordó», o sea que nunca podía salir.
+  //
+  // «Ya se le recordó» significa que el mensaje SALIÓ. Los bloqueados y
+  // los encolados siguen en la fila, visibles en el historial, y no
+  // consumen la ventana.
   const r = await db.query<{ hace: number }>(
-    `SELECT (CURRENT_DATE - max(enviado_en)::date)::int AS hace
-       FROM fin_recordatorios_saldo
-      WHERE tenant_id = $1 AND propietario_id = $2`,
+    `SELECT (CURRENT_DATE - max(rs.enviado_en)::date)::int AS hace
+       FROM fin_recordatorios_saldo rs
+       LEFT JOIN notificaciones n ON n.id = rs.notificacion_id
+      WHERE rs.tenant_id = $1 AND rs.propietario_id = $2
+        AND (n.id IS NULL OR n.estado IN ('enviada', 'simulada'))`,
     [tenantId, propietarioId]
   );
   const hace = r.rows[0]?.hace;
@@ -216,6 +232,22 @@ export async function recordarSaldo(
 
   if (fila?.estado === "fallida") {
     return { enviado: false, motivo: fila.error ?? "No se pudo enviar." };
+  }
+  // ENCOLADO NO ES ENVIADO (cierre de D-009).
+  //
+  // Hasta hoy esta función solo distinguía «fallida» de todo lo demás,
+  // así que un aviso que quedó esperando la franja horaria se reportaba
+  // como enviado. La pantalla le decía a la recepción «listo» y al
+  // cliente no le llegaba nada hasta las 08:00 del día siguiente —si
+  // llegaba—.
+  if (fila?.estado === "encolada") {
+    return {
+      enviado: false,
+      motivo:
+        fila.error ??
+        "Quedó encolado para la primera hora de la franja: se manda solo, si todavía corresponde.",
+      canal: fila?.canal,
+    };
   }
   return { enviado: true, canal: fila?.canal };
 }

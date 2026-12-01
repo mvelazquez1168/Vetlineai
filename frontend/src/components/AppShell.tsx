@@ -7,6 +7,7 @@ import { BarraVentanaPurga } from "./BarraVentanaPurga";
 import { BarraVerificacionCorreo } from "./BarraVerificacionCorreo";
 import { NotificacionesPersonalesBell } from "./NotificacionesPersonalesBell";
 import { IconoChat } from "./chat/IconoChat";
+import { engancharDesbloqueoDeAudio } from "../lib/avisoSonoro";
 import { useChatNoLeidos } from "../hooks/useChatNoLeidos";
 import { abrirAsesor } from "../lib/comandos";
 import { Icono, LimiteDeError, NombreIcono } from "./ui";
@@ -386,8 +387,18 @@ const CLAVE_GRUPOS = "vetline:menu-grupos";
 const CLAVE_COLAPSADO = "vetline:menu-colapsado";
 
 export function AppShell() {
-  const { user, logout, esMedico, esAdminClinica, puede, modulos, pantallaInicio, elegirPantallaInicio } =
-    useAuth();
+  const {
+    user,
+    logout,
+    esMedico,
+    esAdminClinica,
+    puede,
+    modulos,
+    pantallaInicio,
+    elegirPantallaInicio,
+    avisoSonoro,
+    elegirAvisoSonoro,
+  } = useAuth();
   const { tieneModulo } = useModulos();
   const { apariencia, colorDeModulo } = useApariencia();
   const { abierto, alternar, cerrar } = useMenuColapsable();
@@ -395,6 +406,15 @@ export function AppShell() {
   // dos, así no pueden mostrar números distintos.
   const chatNoLeidos = useChatNoLeidos();
   const ubicacion = useLocation();
+
+  // EL AUDIO SE DESBLOQUEA CON LA PRIMERA INTERACCION DEL USUARIO.
+  //
+  // No es una eleccion nuestra: Chrome y Safari prohiben que una pestaña
+  // suene antes de que alguien la toque —una pestaña que suena sola es
+  // publicidad— y no hay forma de saltearlo. Va acá, en el marco, porque
+  // es el componente que envuelve todo y porque el aviso puede llegar
+  // desde cualquier pantalla, no solo desde el chat.
+  useEffect(() => engancharDesbloqueoDeAudio(), []);
 
   // El estado de los grupos y del modo colapsado se recuerda POR
   // USUARIO, que es lo que pide el prompt: quien trabaja en caja todo el
@@ -615,6 +635,41 @@ export function AppShell() {
                   </option>
                 ))}
               </select>
+
+              {/* EL AVISO SONORO DEL CHAT (prompt 18, pedido del
+                  2026-11-30). Va acá por lo mismo que la pantalla de
+                  entrada: es la preferencia de ESTA persona, y este es
+                  el único lugar del sistema donde viven sus
+                  preferencias. No hay pantalla de perfil, y crear una
+                  para dos selectores sería más pantalla que preferencia.
+
+                  TRES OPCIONES Y NO UNA CASILLA: en una clínica con el
+                  chat activo, un bip por mensaje se vuelve ruido y la
+                  persona termina apagándolo todo —y ahí deja de llegar
+                  lo urgente—. «Solo cuando me nombran» es la opción que
+                  hace que el aviso sobreviva al primer día. */}
+              <label className="mt-3 block text-xs text-sobre-primary/75" htmlFor="aviso-sonoro">
+                Avisarme con un sonido
+              </label>
+              <select
+                id="aviso-sonoro"
+                value={avisoSonoro}
+                onChange={(e) => void elegirAvisoSonoro(e.target.value as typeof avisoSonoro)}
+                className="mt-1 min-h-11 w-full rounded-lg border border-sobre-primary/20 bg-sobre-primary/10 px-2 text-sm text-sobre-primary"
+              >
+                <option value="menciones" className="text-text-primary">
+                  Solo cuando me nombran
+                </option>
+                <option value="todos" className="text-text-primary">
+                  En cada mensaje nuevo
+                </option>
+                <option value="ninguno" className="text-text-primary">
+                  Nunca
+                </option>
+              </select>
+              <p className="mt-1 text-xs text-sobre-primary/60">
+                No suena la conversación que tenga abierta, ni una que haya silenciado.
+              </p>
             </>
           )}
           <div className={["mt-3 flex items-center gap-2", colapsado ? "flex-col" : ""].join(" ")}>

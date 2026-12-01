@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { ApiError, apiFetch } from "../lib/api";
+import { PreferenciaDeSonido } from "../lib/avisosQueSuenan";
+import { fijarPreferenciaDeSonido } from "./useChatNoLeidos";
 import { keycloakAuth, KeycloakTokenResponse } from "../lib/keycloakAuth";
 import {
   decodeJwtPayload,
@@ -107,6 +109,15 @@ interface AuthContextValue {
   pantallaInicio: string | null;
   /** Guarda la elección. `null` vuelve a la derivada del rol y los módulos. */
   elegirPantallaInicio: (ruta: string | null) => Promise<void>;
+  /**
+   * Si el chat del equipo suena para ESTE usuario, y con qué alcance.
+   *
+   * Vive en la base (`personas.chat_aviso_sonoro`) y no en el navegador,
+   * por lo mismo que la pantalla de entrada: la misma persona entra
+   * desde el mostrador y desde la sala.
+   */
+  avisoSonoro: PreferenciaDeSonido;
+  elegirAvisoSonoro: (aviso: PreferenciaDeSonido) => Promise<void>;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<AuthUser>;
   /**
@@ -149,6 +160,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [modulos, setModulos] = useState<Modulo[]>([]);
   const [pantallaInicio, setPantallaInicio] = useState<string | null>(null);
+  const [avisoSonoro, setAvisoSonoro] = useState<PreferenciaDeSonido>("menciones");
   const [isLoading, setIsLoading] = useState(true);
 
   // Al montar, restauramos el snapshot ya resuelto (evita esperar un
@@ -224,13 +236,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let me: {
       auth: AuthUser;
       modulos?: Modulo[];
-      persona?: { pantalla_inicio?: string | null } | null;
+      persona?: {
+        pantalla_inicio?: string | null;
+        chat_aviso_sonoro?: PreferenciaDeSonido | null;
+      } | null;
     };
     try {
       me = await apiFetch<{
         auth: AuthUser;
         modulos?: Modulo[];
-        persona?: { pantalla_inicio?: string | null } | null;
+        persona?: {
+        pantalla_inicio?: string | null;
+        chat_aviso_sonoro?: PreferenciaDeSonido | null;
+      } | null;
       }>("/auth/me", {
         token: tokens.access_token,
       });
@@ -249,6 +267,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setModulos(modulosDeLaSesion);
     guardarPantallaInicio(me.persona?.pantalla_inicio ?? null);
     setPantallaInicio(me.persona?.pantalla_inicio ?? null);
+    // EL SONDEO DEL CHAT ES UN SINGLETON DE MÓDULO y no lee el contexto
+    // de React: se le pasa la preferencia en cuanto se resuelve la
+    // sesión. Sin esto, el aviso usaría el valor de arranque hasta que
+    // el usuario tocara el control.
+    const pref = me.persona?.chat_aviso_sonoro ?? "menciones";
+    setAvisoSonoro(pref);
+    fijarPreferenciaDeSonido(pref);
     return me.auth;
   };
 
@@ -294,6 +319,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const elegirAvisoSonoro = async (aviso: PreferenciaDeSonido) => {
+    // Optimista y con vuelta atrás, igual que la pantalla de entrada:
+    // esperar la respuesta hace que el clic parezca no haber pasado.
+    const antes = avisoSonoro;
+    setAvisoSonoro(aviso);
+    fijarPreferenciaDeSonido(aviso);
+    try {
+      await apiFetch("/auth/mi-aviso-sonoro", {
+        method: "PUT",
+        token: getStoredToken(),
+        body: JSON.stringify({ aviso }),
+      });
+    } catch (err) {
+      setAvisoSonoro(antes);
+      fijarPreferenciaDeSonido(antes);
+      console.error("No se pudo guardar el aviso sonoro:", err);
+    }
+  };
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -310,6 +354,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       zonaHoraria: user?.zonaHoraria ?? null,
       modulos,
       pantallaInicio,
+      avisoSonoro,
+      elegirAvisoSonoro,
       elegirPantallaInicio,
       isLoading,
       login,

@@ -102,6 +102,42 @@ paciente tampoco se filtra: por eso el mensaje guarda la referencia y no una cop
 - Si pasan **15 minutos** con un «Avisar al médico» sin leer, el sistema **vuelve a avisar** con un
   mensaje en pantalla. La cuenta la lleva el servidor, así que recargar la página no la reinicia.
 
+## El aviso sonoro
+
+Un contador que sube no sirve si nadie está mirando la pantalla, y en una clínica nadie la está
+mirando: el médico está con el paciente y quien atiende el mostrador está con un cliente.
+
+**Dónde se configura.** En la barra lateral, abajo, en su bloque de sesión —el mismo lugar donde
+elige a dónde ir al entrar—, está **«Avisarme con un sonido»** con tres opciones:
+
+| Opción | Qué suena |
+|---|---|
+| **Solo cuando me nombran** | Una mención con «@» o un «Avisar al médico». Es la opción de arranque. |
+| **En cada mensaje nuevo** | Cualquier mensaje sin leer. |
+| **Nunca** | Nada, ni las menciones. |
+
+Viene en **«solo cuando me nombran»** a propósito: un bip por cada mensaje se vuelve ruido en una
+clínica con el chat activo, y entonces la persona lo apaga todo —y ahí deja de llegar lo urgente—.
+
+**La elección es suya, no de la computadora.** Queda guardada con su usuario, así que vale igual
+desde el mostrador, desde la sala y desde el teléfono.
+
+**Se oyen distinto.** Un mensaje común es un bip corto; una mención o un «Avisar al médico» son dos
+notas que suben. Se distinguen sin mirar la pantalla, que es el único punto de tener dos.
+
+**Lo que nunca suena:**
+
+- la conversación que tiene **abierta** en ese momento: la está leyendo;
+- una conversación que **silenció** —salvo que lo nombren o lo llamen, que atraviesan el silencio
+  igual que en el contador—;
+- lo que ya estaba sin leer **cuando entró**: al abrir el sistema hay mensajes de ayer, y sonar ahí
+  sería avisar de algo que no acaba de pasar.
+
+**El primer sonido llega después del primer clic.** Los navegadores no dejan que una página suene
+antes de que alguien la toque; como entrar al sistema es escribir usuario y contraseña, en la
+práctica ya está habilitado cuando llega el primer mensaje. Si abre el sistema y lo deja quieto sin
+tocar nada, el primer aviso puede no sonar.
+
 ## Los adjuntos: verlos sin salir del chat
 
 | Qué mandó | Qué se ve en el mensaje | Qué pasa al tocarlo |
@@ -202,6 +238,20 @@ capa, con fondo y cierre con Escape.
 Los adjuntos del chat los ven **solo los participantes de esa conversación**. Si hace falta que lo
 vea alguien más, súmelo al grupo o mándele el archivo en su conversación.
 
+**No me suena nada.**
+Mire tres cosas, en este orden: que **«Avisarme con un sonido»** no esté en *Nunca*; que la
+conversación no esté **silenciada** (si lo está, pida que lo mencionen); y que haya **tocado la
+página** al menos una vez desde que la abrió —el navegador no deja sonar antes—. Si con eso sigue
+sin sonar, revise el volumen del equipo: el sistema no puede saber si el parlante está apagado.
+
+**Me suena por mensajes que no me importan.**
+Cambie a **«solo cuando me nombran»**. Lo urgente le va a llegar igual: una mención y un «Avisar al
+médico» suenan en las dos opciones.
+
+**Suena aunque tengo el chat abierto.**
+De la conversación que está leyendo no suena. Sí suena una **otra** conversación: el panel está
+abierto, pero ese mensaje no lo está viendo.
+
 ## Glosario
 
 - **Canal de la clínica** — la conversación «General», con todo el personal activo. La arma el
@@ -209,6 +259,7 @@ vea alguien más, súmelo al grupo o mándele el archivo en su conversación.
 - **Grupo** — una conversación con nombre y participantes elegidos.
 - **Contexto ligado** — el enlace al paciente, la atención, la cita o la cuenta que acompaña a un
   mensaje. Respeta los permisos de quien lo recibe.
-- **Mención** — nombrar a alguien con «@». Le llega aunque tenga la conversación silenciada.
+- **Mención** — nombrar a alguien con «@». Le llega aunque tenga la conversación silenciada, y
+  **suena distinto** que un mensaje común.
 - **Transcribir una receta** — escribirla alguien que no es médico, para que el médico la confirme.
   Hasta que no la confirme, la atención no cierra.

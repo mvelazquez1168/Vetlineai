@@ -3,6 +3,7 @@ import { Badge, Button, EmptyState, Input, LoadingState, useToast } from "../ui"
 import { Link } from "react-router-dom";
 import { Icono } from "../ui/Icono";
 import { HiloChat } from "./HiloChat";
+import { fijarConversacionAbierta } from "../../hooks/useChatNoLeidos";
 import {
   AbrirChatDetalle,
   ContextoParaEnviar,
@@ -52,6 +53,19 @@ export function PanelChat({
   const toast = useToast();
   const [conversaciones, setConversaciones] = useState<ConversacionDeChat[]>([]);
   const [abierta, setAbierta] = useState<string | null>(null);
+
+  // LO QUE ESTÁ ABIERTO NO SUENA (pedido del 2026-11-30). El sondeo de
+  // los no leídos vive en un singleton de módulo y no sabe nada de esta
+  // pantalla; acá se le dice qué conversación está leyendo el usuario,
+  // para que el aviso sonoro no le avise de lo que tiene delante.
+  //
+  // Y SE LIMPIA AL DESMONTAR: si el panel se cierra con una conversación
+  // abierta y nadie avisara, esa conversación quedaría muda para siempre
+  // en esa pestaña.
+  useEffect(() => {
+    fijarConversacionAbierta(abierta);
+    return () => fijarConversacionAbierta(null);
+  }, [abierta]);
   const [cargando, setCargando] = useState(true);
   const [buscar, setBuscar] = useState("");
   const [personas, setPersonas] = useState<PersonaDeChat[]>([]);

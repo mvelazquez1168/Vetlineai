@@ -521,6 +521,132 @@ async function main() {
       "alguien de la clínica que no está en la conversación NO lee el hilo",
       ajeno.estado
     );
+
+    // =================================================================
+    console.log("\n=== 9. El aviso sonoro: la preferencia y el detalle ===");
+
+    // LA PREFERENCIA ES DE LA PERSONA Y VIVE EN LA BASE. Se prueba el
+    // viaje completo —guardar y volver a leer en `/auth/me`— porque es
+    // justo lo que falla cuando una preferencia se guarda en el
+    // `localStorage`: funciona en la computadora donde se eligió.
+    const comoNace = (await pedir(token.ana, "/auth/me")).cuerpo as {
+      persona?: { chat_aviso_sonoro?: string };
+    };
+    assert(
+      comoNace.persona?.chat_aviso_sonoro === "menciones",
+      "NACE EN «solo cuando me nombran»: el bip de cada mensaje se vuelve ruido",
+      comoNace.persona?.chat_aviso_sonoro
+    );
+
+    const guardado = await pedir(token.ana, "/auth/mi-aviso-sonoro", {
+      metodo: "PUT",
+      cuerpo: { aviso: "todos" },
+    });
+    assert(guardado.estado === 200, "la preferencia se guarda", guardado.estado);
+    const releido = (await pedir(token.ana, "/auth/me")).cuerpo as {
+      persona?: { chat_aviso_sonoro?: string };
+    };
+    assert(
+      releido.persona?.chat_aviso_sonoro === "todos",
+      "y vuelve en la sesión: la misma persona la encuentra desde otra computadora",
+      releido.persona?.chat_aviso_sonoro
+    );
+
+    const inventado = await pedir(token.ana, "/auth/mi-aviso-sonoro", {
+      metodo: "PUT",
+      cuerpo: { aviso: "a-veces" },
+    });
+    assert(
+      inventado.estado === 400,
+      "un valor inventado da 400 y no entra a la base",
+      inventado.estado
+    );
+
+    // EL DETALLE POR CONVERSACIÓN. Sin esto el aviso no puede decidir:
+    // «subió de 2 a 3» no dice en cuál subió, y la conversación abierta
+    // en la pantalla no tiene que sonar.
+    await pedir(token.ana, `/chat/conversaciones/${idGrupo}/mensajes`, {
+      metodo: "POST",
+      cuerpo: { contenido: "Un mensaje para el detalle." },
+    });
+    const conDetalle = (await pedir(token.beto, "/chat/no-leidos")).cuerpo as {
+      total: number;
+      detalle?: Array<{
+        conversacionId: string;
+        noLeidos: number;
+        mencion: boolean;
+        aviso: boolean;
+        silenciada: boolean;
+      }>;
+    };
+    assert(
+      Array.isArray(conDetalle.detalle) && conDetalle.detalle.length > 0,
+      "«no leídos» trae el detalle conversación por conversación",
+      conDetalle.detalle?.length
+    );
+    const delGrupo = conDetalle.detalle?.find((d) => d.conversacionId === idGrupo);
+    assert(
+      delGrupo !== undefined && delGrupo.noLeidos > 0,
+      "y la conversación del mensaje nuevo está ahí con su conteo",
+      delGrupo
+    );
+
+    // SILENCIADA: no suma al total y el detalle lo dice.
+    //
+    // Se compara el total ANTES y DESPUES, no contra cero: beto tiene
+    // mensajes sin leer de las secciones anteriores en otras
+    // conversaciones, y exigir cero seria exigir que esta prueba corra
+    // sola. Lo que importa es que el mensaje nuevo NO lo mueva.
+    await pedir(token.beto, `/chat/conversaciones/${idGrupo}/leer`, { metodo: "PATCH" });
+    await pedir(token.beto, `/chat/conversaciones/${idGrupo}/silenciar`, {
+      metodo: "PATCH",
+      cuerpo: { silenciada: true },
+    });
+    const totalAntesDelSilencio = (
+      (await pedir(token.beto, "/chat/no-leidos")).cuerpo as { total: number }
+    ).total;
+    await pedir(token.ana, `/chat/conversaciones/${idGrupo}/mensajes`, {
+      metodo: "POST",
+      cuerpo: { contenido: "Otro mensaje, con la conversación silenciada." },
+    });
+    const silenciado = (await pedir(token.beto, "/chat/no-leidos")).cuerpo as {
+      total: number;
+      detalle?: Array<{ conversacionId: string; silenciada: boolean; noLeidos: number }>;
+    };
+    const silDetalle = silenciado.detalle?.find((d) => d.conversacionId === idGrupo);
+    assert(
+      silDetalle?.silenciada === true,
+      "EL DETALLE DICE QUE ESTÁ SILENCIADA: es lo que el aviso necesita para callarse",
+      silDetalle
+    );
+    assert(
+      silenciado.total === totalAntesDelSilencio,
+      "y un mensaje en una silenciada NO mueve el total",
+      { antes: totalAntesDelSilencio, despues: silenciado.total }
+    );
+
+    // LA MENCIÓN ATRAVIESA EL SILENCIO, que es la regla que ya tenía el
+    // contador y que el aviso respeta: lo urgente llega igual.
+    await pedir(token.ana, `/chat/conversaciones/${idGrupo}/mensajes`, {
+      metodo: "POST",
+      cuerpo: { contenido: "@beto esto sí importa.", menciones: [personaId.beto] },
+    });
+    const conMencion = (await pedir(token.beto, "/chat/no-leidos")).cuerpo as {
+      total: number;
+      menciones: number;
+      detalle?: Array<{ conversacionId: string; mencion: boolean; silenciada: boolean }>;
+    };
+    const menDetalle = conMencion.detalle?.find((d) => d.conversacionId === idGrupo);
+    assert(
+      menDetalle?.mencion === true && menDetalle?.silenciada === true,
+      "una mención en una silenciada queda marcada como mención: por eso suena",
+      menDetalle
+    );
+    assert(
+      conMencion.total > totalAntesDelSilencio,
+      "y vuelve a sumar al total, aunque la conversación esté silenciada",
+      { antes: totalAntesDelSilencio, conMencion: conMencion.total }
+    );
   } finally {
     await limpiar();
     await pool.end();

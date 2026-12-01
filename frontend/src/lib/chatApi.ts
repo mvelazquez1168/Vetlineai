@@ -1,4 +1,5 @@
 import { getStoredToken } from "../hooks/useAuth";
+import { NoLeidoDeConversacion } from "./avisosQueSuenan";
 import { apiFetch, apiFetchBlob } from "./api";
 
 // ---------------------------------------------------------------------
@@ -97,6 +98,12 @@ export const chatApi = {
       avisos: number;
       /** Hace cuántos minutos espera el aviso más viejo. */
       avisoEsperandoMinutos: number | null;
+      /**
+       * Lo mismo, conversación por conversación. Es lo que usa el aviso
+       * sonoro para saber EN CUÁL subió: el número agregado no alcanza,
+       * porque la conversación abierta en la pantalla no suena.
+       */
+      detalle?: NoLeidoDeConversacion[];
     }>("/chat/no-leidos"),
 
   personas: () => pedir<{ personas: PersonaDeChat[] }>("/chat/personas"),

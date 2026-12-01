@@ -34,7 +34,7 @@ authRouter.get("/me", authenticate, withTenantClient, async (req, res) => {
     }
 
     const result = await req.db!.query(
-      `SELECT id, nombre, email, es_admin_clinica, pantalla_inicio
+      `SELECT id, nombre, email, es_admin_clinica, pantalla_inicio, chat_aviso_sonoro
          FROM personas WHERE id = $1`,
       [req.auth!.userId]
     );
@@ -101,5 +101,44 @@ authRouter.put("/mi-pantalla-inicio", authenticate, withTenantClient, async (req
   } catch (err) {
     console.error("PUT /api/auth/mi-pantalla-inicio", err);
     res.status(500).json({ error: "No se pudo guardar la pantalla de entrada." });
+  }
+});
+
+// ---------------------------------------------------------------------
+// PUT /api/auth/mi-aviso-sonoro — si el chat del equipo suena para ESTE
+// usuario (prompt 18, pedido del 2026-11-30).
+//
+// Es del usuario y no del navegador, por lo mismo que la pantalla de
+// entrada: la misma persona entra desde el mostrador y desde la sala, y
+// eligió una vez. En el `localStorage` tendría que apagarlo en cada
+// equipo de la clínica.
+//
+// Los tres valores están explicados en la migración 216. El de arranque
+// es `menciones`.
+// ---------------------------------------------------------------------
+
+const AVISOS_SONOROS = ["todos", "menciones", "ninguno"];
+
+authRouter.put("/mi-aviso-sonoro", authenticate, withTenantClient, async (req, res) => {
+  const pedido = req.body?.aviso;
+  if (!AVISOS_SONOROS.includes(pedido)) {
+    return res
+      .status(400)
+      .json({ error: `"${pedido}" no es una opción de aviso sonoro válida.` });
+  }
+  if (!req.auth!.userId) {
+    return res
+      .status(403)
+      .json({ error: "Solo una persona de una clínica tiene aviso sonoro del chat." });
+  }
+  try {
+    await req.db!.query(`UPDATE personas SET chat_aviso_sonoro = $2 WHERE id = $1`, [
+      req.auth!.userId,
+      pedido,
+    ]);
+    res.json({ aviso: pedido });
+  } catch (err) {
+    console.error("PUT /api/auth/mi-aviso-sonoro", err);
+    res.status(500).json({ error: "No se pudo guardar el aviso sonoro." });
   }
 });

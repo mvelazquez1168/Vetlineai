@@ -356,6 +356,29 @@ export async function noLeidosDe(
    * ninguno.
    */
   avisoEsperandoMinutos: number | null;
+  /**
+   * LO MISMO, CONVERSACIÓN POR CONVERSACIÓN. Es lo que hace posible el
+   * aviso sonoro (pedido del 2026-11-30) sin que el navegador tenga que
+   * pedir la lista entera de conversaciones cada veinte segundos.
+   *
+   * El número agregado no alcanza para decidir si suena: «subió de 2 a
+   * 3» no dice en cuál conversación subió, y la regla es justamente eso
+   * —no suena la que el usuario tiene abierta en la pantalla, porque la
+   * está leyendo—. Con el detalle, cada subida se atribuye a su
+   * conversación y se decide una por una.
+   *
+   * Son pocas filas: las conversaciones de una persona en una clínica.
+   */
+  detalle: Array<{
+    conversacionId: string;
+    noLeidos: number;
+    /** Hay una mención a esta persona sin leer. */
+    mencion: boolean;
+    /** Hay un «Avisar al médico» sin leer. */
+    aviso: boolean;
+    /** La conversación está silenciada por esta persona. */
+    silenciada: boolean;
+  }>;
 }> {
   const r = await db.query<{
     total: string;
@@ -383,12 +406,37 @@ export async function noLeidosDe(
     [tenantId, personaId]
   );
   const f = r.rows[0];
+
+  // SOLO LAS QUE TIENEN ALGO SIN LEER: la lista existe para decidir si
+  // suena, y una conversación en cero no dispara nada.
+  const det = await db.query<{
+    conversacion_id: string;
+    no_leidos: number;
+    mencion_pendiente: boolean;
+    aviso_pendiente: boolean;
+    silenciada: boolean;
+  }>(
+    `SELECT p.conversacion_id, p.no_leidos, p.mencion_pendiente, p.aviso_pendiente, p.silenciada
+       FROM chat_participantes p
+       JOIN chat_conversaciones c ON c.id = p.conversacion_id
+      WHERE p.tenant_id = $1 AND p.persona_id = $2 AND p.salio_en IS NULL AND c.activa
+        AND (p.no_leidos > 0 OR p.mencion_pendiente OR p.aviso_pendiente)`,
+    [tenantId, personaId]
+  );
+
   return {
     total: Number(f.total),
     conversaciones: Number(f.conversaciones),
     menciones: Number(f.menciones),
     avisos: Number(f.avisos),
     avisoEsperandoMinutos: f.espera === null ? null : Number(f.espera),
+    detalle: det.rows.map((d) => ({
+      conversacionId: d.conversacion_id,
+      noLeidos: Number(d.no_leidos),
+      mencion: d.mencion_pendiente,
+      aviso: d.aviso_pendiente,
+      silenciada: d.silenciada,
+    })),
   };
 }
 

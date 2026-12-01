@@ -33,6 +33,12 @@ export interface PersonaDeLaClinica {
   creado_en: string;
   /** El backend lo devuelve null a propósito: `personas` no lo registra. */
   ultimo_acceso: null;
+  /**
+   * Si atiende pacientes (`personas.es_medico`), que es lo que decide si
+   * se le pueden asignar agentes clínicos. No es lo mismo que tener el
+   * rol «médico»: son independientes.
+   */
+  es_medico: boolean;
   /** Para avisar al desactivar: hay citas que alguien tiene que reasignar. */
   citas_futuras: number;
 }

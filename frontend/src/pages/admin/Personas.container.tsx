@@ -2,7 +2,7 @@ import { PageHeader, Tabs } from "../../components/ui";
 import { useAuth } from "../../hooks/useAuth";
 import { Personas } from "./Personas";
 import { RolesPermisos } from "./RolesPermisos";
-import { Medicos } from "./Medicos";
+import { Invitaciones } from "./Invitaciones";
 
 // ---------------------------------------------------------------------
 // PERSONAS — reorganización del menú de Administración (punto 6 del
@@ -49,7 +49,7 @@ export function PersonasContainer() {
       <Tabs pestanas={pestanas} porDefecto="personal">
         {(activa) =>
           activa === "invitaciones" ? (
-            <Medicos sinEncabezado />
+            <Invitaciones sinEncabezado />
           ) : activa === "roles" ? (
             <RolesPermisos sinEncabezado />
           ) : (

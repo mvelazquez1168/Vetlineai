@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Badge } from "../../components/ui/Badge";
+import { Button } from "../../components/ui/Button";
 import { NotificacionesPersonalesBell } from "../../components/NotificacionesPersonalesBell";
 import { useAuth } from "../../hooks/useAuth";
 import { saludoMedico } from "../../lib/saludoMedico";
@@ -97,14 +98,39 @@ export function AgentSelector() {
 
       {error && <p className="mt-6 text-sm text-error">{error}</p>}
 
+      {/* EL VACÍO DICE DÓNDE SE RESUELVE — regresión del 2026-12-01.
+          Antes nombraba la pantalla vieja de gestión de médicos, que
+          dejó de existir cuando el prompt 04 la reemplazó por Personas.
+          Un mensaje que manda a un lugar inexistente es peor que no
+          decir nada: el médico pide algo que el administrador no
+          encuentra.
+
+          El nombre viejo no se escribe ni acá: el chequeo de pantalla
+          busca esa cadena en todo el archivo, y es a propósito —una
+          regla simple que de vez en cuando obliga a reescribir un
+          comentario es mejor que una regla astuta que se puede
+          esquivar—. */}
       {!error && agentes.length === 0 && (
         <div className="mt-12 max-w-md rounded-2xl border border-black/5 bg-surface p-8 text-center">
           <h3 className="text-lg font-bold text-primary">Todavía no tiene agentes asignados</h3>
           <p className="mt-2 text-sm text-text-muted">
             Tiene acceso a la plataforma, pero todavía no hay ningún agente clínico habilitado
-            para usted. Pídale al administrador de su clínica que le asigne uno desde Gestión de
-            Médicos.
+            para usted. Se asignan en{" "}
+            <strong>Administración › Personas › su nombre › Agentes de IA</strong>.
           </p>
+          {esAdminClinica ? (
+            // SI ES ADMINISTRADORA, EL BOTÓN LA LLEVA. Es el caso de
+            // quien es médica Y administradora —que existe y es
+            // frecuente en una clínica chica—: puede resolverlo sola sin
+            // pedírselo a nadie.
+            <Button className="mt-4" onClick={() => navigate("/admin/personas")}>
+              Ir a Personas
+            </Button>
+          ) : (
+            <p className="mt-3 text-xs text-text-muted">
+              Pídaselo al administrador de su clínica.
+            </p>
+          )}
         </div>
       )}
 

@@ -190,7 +190,37 @@ export function Agentes() {
                   </div>
                   <h3 className="mt-4 text-lg font-bold text-primary">{agente.nombre}</h3>
                   <p className="mt-2 line-clamp-2 text-sm text-text-muted">{agente.descripcion}</p>
-                  <div className="mt-6 flex items-center justify-between border-t border-black/5 pt-4">
+
+                  {/* A QUIÉNES ESTÁ ASIGNADO (§3 del prompt del
+                      2026-12-01). Un agente habilitado en la clínica y
+                      sin ningún médico asignado es un cupo pagado que
+                      nadie usa, y hasta hoy no había forma de verlo:
+                      la tarjeta mostraba casos procesados y nada más.
+
+                      SE DICE EL CASO VACÍO, que es el que importa: es
+                      el que tenía All Pets con sus tres agentes. */}
+                  <div className="mt-4 border-t border-black/5 pt-3">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
+                      Médicos con acceso
+                    </p>
+                    {(agente.medicos?.length ?? 0) === 0 ? (
+                      <p className="mt-1 text-sm text-warning">
+                        Ninguno todavía: este agente está habilitado y nadie lo puede usar.
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-sm text-text-primary">
+                        {agente.medicos!.join(" · ")}
+                      </p>
+                    )}
+                    <Link
+                      to="/admin/personas"
+                      className="mt-1 inline-block text-sm font-semibold text-primary hover:underline"
+                    >
+                      Asignar médicos
+                    </Link>
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-between border-t border-black/5 pt-4">
                     <p className="text-sm text-text-muted">{agente.casos_count} casos procesados</p>
                     <button
                       type="button"

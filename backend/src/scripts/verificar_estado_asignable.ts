@@ -195,6 +195,44 @@ function main() {
     "y el tiquete tiene sus dos acciones arriba: «Nueva venta» no existia"
   );
 
+  // =================================================================
+  console.log("\n5. Los agentes de IA se asignan desde donde se buscan");
+
+  // Regresion del 2026-12-01: la funcion no se habia perdido, estaba en
+  // la pestaña «Invitaciones» dentro de una columna «Especialidades».
+  // Nadie iba a buscar ahi «asignarle un agente a la doctora».
+  const personas = readFileSync(join(RAIZ, "pages/admin/Personas.tsx"), "utf8");
+  assert(
+    /AgentesDelMedico/.test(personas) && /Agentes de IA/.test(personas),
+    "Personas tiene la seccion «Agentes de IA» de cada medico"
+  );
+  assert(
+    /obtenerAccesos\(/.test(personas),
+    "y muestra los que ya tiene sin abrir nada: asi se vio que la Dra. Demo no tenia ninguno"
+  );
+
+  const selector = readFileSync(join(RAIZ, "pages/workspace/AgentSelector.tsx"), "utf8");
+  assert(
+    / Personas . su nombre /.test(selector) &&
+      !/Gestión de Médicos/.test(selector),
+    "el vacio del area de trabajo manda al lugar que EXISTE, no a «Gestion de Medicos»"
+  );
+
+  const agentesIa = readFileSync(join(RAIZ, "pages/admin/Agentes.tsx"), "utf8");
+  assert(
+    /Asignar médicos/.test(agentesIa) && /Médicos con acceso/.test(agentesIa),
+    "y la tarjeta del agente dice a quienes esta asignado, con su atajo"
+  );
+
+  // UNA SOLA PANTALLA (seccion 5 del prompt): `Medicos.tsx` se retiro.
+  let quedaLaVieja = true;
+  try {
+    readFileSync(join(RAIZ, "pages/admin/Medicos.tsx"), "utf8");
+  } catch {
+    quedaLaVieja = false;
+  }
+  assert(!quedaLaVieja, "y no quedan dos pantallas para lo mismo: Medicos.tsx se retiro");
+
   console.log("\n" + (ok ? `TODO OK — ${total} aserciones.` : `HAY FALLOS — ${total} aserciones.`));
   process.exit(ok ? 0 : 1);
 }

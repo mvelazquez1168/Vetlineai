@@ -11,6 +11,8 @@ import {
 } from "../../components/ui";
 import { useAuth } from "../../hooks/useAuth";
 import { clinicaApi, PersonaDeLaClinica, RolDeLaClinica } from "../../lib/clinicaApi";
+import { AccesoAgente, adminApi } from "../../lib/adminApi";
+import { AgentesDelMedico, EtiquetasDeAgentes } from "../../components/admin/AgentesDelMedico";
 import { formatearFechaCorta } from "../../lib/formatFecha";
 
 // ---------------------------------------------------------------------
@@ -52,6 +54,25 @@ export function Personas({
   const [porDesactivar, setPorDesactivar] = useState<PersonaDeLaClinica | null>(null);
   const [trabajando, setTrabajando] = useState(false);
   const [recargar, setRecargar] = useState(0);
+  /**
+   * LOS AGENTES DE IA DE CADA MÉDICO — regresión del 2026-12-01.
+   *
+   * La función existía y estaba donde nadie la busca: en la pestaña
+   * «Invitaciones», dentro de una columna «Especialidades». Acá, en el
+   * personal de la clínica, es donde alguien va a buscar «asignarle un
+   * agente a la doctora».
+   *
+   * SE PIDEN TODOS DE UNA, y no uno por fila al abrir el modal, porque
+   * la columna tiene que mostrar qué agentes ya tiene cada médico sin
+   * que haya que abrir nada: eso es lo que hacía falta para darse cuenta
+   * de que la Dra. Demo no tenía ninguno.
+   *
+   * SI FALLA, LA PANTALLA SIGUE. Los agentes son de Vetline Ai y el
+   * personal es de la clínica: un error de uno no puede dejar sin
+   * administrar al otro.
+   */
+  const [agentesPorPersona, setAgentesPorPersona] = useState<Record<string, AccesoAgente[]>>({});
+  const [editandoAgentes, setEditandoAgentes] = useState<PersonaDeLaClinica | null>(null);
 
   const puedeAdministrar = puede("personas.administrar");
 
@@ -63,6 +84,22 @@ export function Personas({
         if (!vivo) return;
         setPersonas(p.personas);
         setRoles(m.roles);
+
+        // Los accesos, solo de los médicos: a quien no atiende no se le
+        // asignan agentes clínicos.
+        const medicos = p.personas.filter((x) => x.es_medico);
+        const porPersona: Record<string, AccesoAgente[]> = {};
+        await Promise.all(
+          medicos.map(async (med) => {
+            try {
+              const r = await adminApi.obtenerAccesos(med.id);
+              porPersona[med.id] = r.accesos;
+            } catch {
+              // Uno que falle no deja sin datos a los demás.
+            }
+          })
+        );
+        if (vivo) setAgentesPorPersona(porPersona);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "No se pudo cargar el personal.");
       } finally {
@@ -208,6 +245,16 @@ export function Personas({
               render: (p) => p.colegiatura ?? "—",
             },
             {
+              key: "agentes",
+              header: "Agentes de IA",
+              render: (p) =>
+                !p.es_medico ? (
+                  <span className="text-xs text-text-muted">—</span>
+                ) : (
+                  <EtiquetasDeAgentes accesos={agentesPorPersona[p.id] ?? []} />
+                ),
+            },
+            {
               key: "creado_en",
               header: "Desde",
               render: (p) => formatearFechaCorta(p.creado_en, zonaHoraria),
@@ -223,6 +270,18 @@ export function Personas({
                         <Button variant="secondary" size="sm" onClick={() => abrirRoles(p)}>
                           Roles
                         </Button>
+                        {/* SOLO A LOS MÉDICOS. Un agente clínico asiste
+                            a quien atiende: ofrecérselo a la recepción
+                            sería ofrecer algo que no va a poder usar. */}
+                        {p.es_medico && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setEditandoAgentes(p)}
+                          >
+                            Agentes de IA
+                          </Button>
+                        )}
                         <Button
                           variant="ghost"
                           size="sm"
@@ -345,6 +404,15 @@ export function Personas({
           )}
         </div>
       </Modal>
+      {editandoAgentes && (
+        <AgentesDelMedico
+          personaId={editandoAgentes.id}
+          nombre={editandoAgentes.nombre}
+          abierto={true}
+          onCerrar={() => setEditandoAgentes(null)}
+          onGuardado={() => setRecargar((n) => n + 1)}
+        />
+      )}
     </div>
   );
 }

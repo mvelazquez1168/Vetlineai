@@ -45,11 +45,22 @@ export interface PersonaDeLaClinica {
    */
   ultimo_acceso: null;
   citas_futuras: number;
+  /**
+   * SI ATIENDE PACIENTES. Es la columna `personas.es_medico`, y no «si
+   * tiene el rol médico»: son dos cosas independientes desde el arreglo
+   * del rol binario —alguien puede ser administradora Y médica—, y lo
+   * que decide si se le pueden asignar agentes clínicos de Vetline Ai es
+   * si atiende, no qué permisos tiene.
+   *
+   * Hacía falta para la regresión del 2026-12-01: la pantalla no podía
+   * saber a quién ofrecerle «Agentes de IA».
+   */
+  es_medico: boolean;
 }
 
 export async function personasDeLaClinica(db: PoolClient): Promise<PersonaDeLaClinica[]> {
   const r = await db.query<PersonaDeLaClinica>(
-    `SELECT p.id, p.nombre, p.email, p.estado, p.colegiatura,
+    `SELECT p.id, p.nombre, p.email, p.estado, p.colegiatura, p.es_medico,
             p.universidad_egreso, p.anio_graduacion, p.creado_en::text,
             COALESCE(
               (SELECT array_agg(pr.rol ORDER BY r.orden)

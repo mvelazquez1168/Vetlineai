@@ -318,9 +318,24 @@ adminRouter.get("/agentes", async (req, res) => {
          a.id, a.nombre, a.descripcion, a.icono, a.estado_catalogo,
          a.estado, a.motivo_mantenimiento, a.retorno_estimado,
          ta.estado AS estado_tenant, ta.habilitado_en, ta.deshabilitado_en, ta.periodo_ultimo_cambio,
+         -- SOLO LOS HABILITADOS. Antes contaba toda fila de
+         -- medico_agente, incluidas las que tienen habilitado en false:
+         -- el numero decia «3 medicos asignados» cuando a los tres se
+         -- les habia quitado el acceso. (Sin comillas invertidas: esto
+         -- vive dentro de una plantilla de texto de TypeScript.)
          (SELECT COUNT(*) FROM medico_agente ma
             JOIN personas p ON p.id = ma.persona_id
-            WHERE ma.agente_id = a.id AND p.tenant_id = $1) AS medicos_asignados,
+            WHERE ma.agente_id = a.id AND p.tenant_id = $1
+              AND ma.habilitado) AS medicos_asignados,
+         -- QUIÉNES, para que la tarjeta lo diga sin abrir nada (§3 del
+         -- prompt del 2026-12-01). Un contador no alcanza: lo que hacía
+         -- falta ver era que la Dra. Demo NO estaba en ninguno.
+         COALESCE((SELECT array_agg(p.nombre ORDER BY p.nombre)
+                     FROM medico_agente ma
+                     JOIN personas p ON p.id = ma.persona_id
+                    WHERE ma.agente_id = a.id AND p.tenant_id = $1
+                      AND ma.habilitado AND p.estado = 'activo'),
+                  '{}') AS medicos,
          (SELECT COUNT(*) FROM casos c WHERE c.agente_id = a.id AND c.tenant_id = $1) AS casos_count
        FROM agentes a
        LEFT JOIN tenant_agentes ta ON ta.agente_id = a.id AND ta.tenant_id = $1

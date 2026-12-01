@@ -77,6 +77,34 @@ El cambio surte efecto en su siguiente pantalla: **no hace falta que cierre sesi
 1. *Administración › Personas › Personal* › en su fila, **Desactivar**.
 2. Confirme.
 
+## Los agentes de IA de cada médico
+
+**Dónde:** Administración › **Personas** › pestaña **Personal** › en la fila del médico, botón
+**Agentes de IA**.
+
+Los agentes clínicos de Vetline Ai —cardiología, gastroenterología, medicina general— se habilitan
+**médico por médico**. Un agente habilitado en la clínica no lo usa nadie hasta que alguien lo
+asigna, y es lo primero que hay que hacer con un médico nuevo: **entra sin ningún agente**.
+
+1. La columna **Agentes de IA** muestra los que ya tiene, sin abrir nada.
+2. El botón abre la lista de los agentes **activos de la clínica**, con un interruptor por cada uno.
+3. Abajo dice cuántos cupos ocupa esta persona, cuántos el resto de la clínica y cuántos incluye el
+   plan. **Si se pasa del plan, lo dice antes de guardar**, con el precio del cupo extra: enterarse
+   después de apretar es la forma de que a nadie le cuadre la factura.
+4. **Guardar accesos.** El médico los ve en su área de trabajo al recargar la pantalla, **sin
+   volver a iniciar sesión**.
+
+El botón aparece **solo en los médicos**. Un agente clínico asiste a quien atiende; ofrecérselo a
+la recepción sería ofrecer algo que no va a poder usar.
+
+**Desde el otro lado:** en Administración › **Agentes IA**, cada tarjeta dice **a qué médicos está
+asignada** y tiene el atajo **Asignar médicos**. Un agente habilitado con «ninguno todavía» es un
+cupo pagado que nadie usa.
+
+> Hasta el 1.º de diciembre de 2026 esto estaba donde nadie lo buscaba: en la pestaña
+> **Invitaciones**, dentro de una columna llamada **Especialidades**. Un médico recién invitado
+> quedaba sin agentes y el aviso de su área de trabajo lo mandaba a una pantalla que ya no existía.
+
 ## Un ejemplo
 
 Entra Dani, que va a estar en el mostrador y además va a cobrar.
@@ -105,6 +133,15 @@ Si vuelve, **Reactivar** la deja entrar otra vez, con el rol más básico. Hay q
 sus roles: el sistema no adivina los que tenía hace seis meses.
 
 ## Preguntas frecuentes y errores comunes
+
+**Un médico ve «Todavía no tiene agentes asignados».**
+Es lo normal al entrar: **nadie nace con agentes**. Se le asignan en Personas › Personal › su fila
+› **Agentes de IA**. Si el médico es además administrador, el propio aviso le da el botón para ir.
+
+**¿Dónde se invita a alguien, ahora?**
+En la pestaña **Invitaciones** de la misma pantalla. Ahí se invita, se copia el enlace de alta, se
+reenvía y se cancela. Lo que cambió es que las personas ya existentes y sus agentes se administran
+en **Personal**, para que no haya dos listas de la misma gente.
 
 **«Es la única persona con el rol de administrador activa en la clínica».**
 No se puede dejar la clínica sin administrador, ni desactivando a la última ni quitándole el rol.

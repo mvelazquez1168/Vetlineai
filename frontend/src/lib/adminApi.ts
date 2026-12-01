@@ -82,7 +82,10 @@ export interface AgenteAdmin {
   habilitado_en: string | null;
   deshabilitado_en: string | null;
   periodo_ultimo_cambio: string | null;
+  /** Cuántos médicos ACTIVOS lo tienen habilitado. */
   medicos_asignados: number;
+  /** Quiénes, para decirlo en la tarjeta sin abrir nada (§3). */
+  medicos?: string[];
   casos_count: number;
 }
 

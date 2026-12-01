@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { facturacionCrApi, ReceptorEncontrado } from "../../lib/facturacionCrApi";
+import { inventarioApi } from "../../lib/inventarioApi";
 import {
   Badge,
   Button,
@@ -315,6 +316,22 @@ function ConstructorDePlantilla({
     String(plantilla?.cancelacionCargoPct ?? 10)
   );
   const [facturaAl, setFacturaAl] = useState(plantilla?.facturaAl ?? "vender");
+  // LOS DOS CAMPOS FISCALES, que la pantalla NO TENÍA (defecto del
+  // 2026-12-01). El modelo los guardaba desde el 15b y el editor no los
+  // pedía, así que toda plantilla nacía sin tarifa y el paquete se
+  // vendía sin IVA. Es el mismo patrón que los tipos de cita sin
+  // servicio: no faltaba el setter, faltaba el campo.
+  const [codigoCabys, setCodigoCabys] = useState(plantilla?.codigoCabys ?? "");
+  const [codigoTarifaIva, setCodigoTarifaIva] = useState(plantilla?.codigoTarifaIva ?? "");
+  // LAS TARIFAS SALEN DEL CATALOGO DE LA BASE, no de una lista escrita
+  // acá: son las once de Hacienda y cambian por ley, no por pantalla.
+  const [tarifas, setTarifas] = useState<Array<{ codigo: string; nombre: string }>>([]);
+  useEffect(() => {
+    inventarioApi
+      .catalogos()
+      .then((c) => setTarifas(c.tarifasIva.map((t) => ({ codigo: t.codigo, nombre: t.nombre }))))
+      .catch(() => setTarifas([]));
+  }, []);
   const [permiteCongelar, setPermiteCongelar] = useState(plantilla?.permiteCongelar ?? true);
   const [permiteTransferir, setPermiteTransferir] = useState(plantilla?.permiteTransferir ?? false);
   const [venderEnAtencion, setVenderEnAtencion] = useState(plantilla?.venderEnAtencion ?? true);
@@ -366,6 +383,8 @@ function ConstructorDePlantilla({
       cancelacion,
       cancelacionCargoPct: Number(cancelacionCargoPct),
       facturaAl,
+      codigoCabys: codigoCabys.trim() || null,
+      codigoTarifaIva: codigoTarifaIva || null,
       permiteCongelar,
       permiteTransferir,
       venderEnAtencion,
@@ -387,6 +406,8 @@ function ConstructorDePlantilla({
       cancelacion,
       cancelacionCargoPct,
       facturaAl,
+      codigoCabys,
+      codigoTarifaIva,
       permiteCongelar,
       permiteTransferir,
       venderEnAtencion,
@@ -731,7 +752,45 @@ function ConstructorDePlantilla({
               { value: "consumir", label: "A medida que se consume" },
             ]}
           />
+          <Input
+            label="Código CABYS"
+            name="codigoCabys"
+            value={codigoCabys}
+            onChange={(e) => setCodigoCabys(e.target.value)}
+            maxLength={13}
+            placeholder="8312300000000"
+          />
+          <Select
+            label="Tarifa de impuesto"
+            name="codigoTarifaIva"
+            value={codigoTarifaIva}
+            onChange={(e) => setCodigoTarifaIva(e.target.value)}
+            options={[
+              { value: "", label: "Sin elegir" },
+              ...tarifas.map((t) => ({ value: t.codigo, label: t.nombre })),
+            ]}
+          />
         </div>
+
+        {/* POR QUÉ NO SE PUEDE ACTIVAR SIN ESTO, dicho antes de que el
+            guardado falle. El backend lo valida igual —es él el que
+            manda— y acá se explica, que es lo que el prompt pide. */}
+        {facturaAl === "vender" && (!codigoCabys.trim() || !codigoTarifaIva) && (
+          <p className="rounded-lg border border-warning/40 bg-warning/5 px-4 py-3 text-xs text-text-primary">
+            <strong>Este paquete no se va a poder activar.</strong> Facturando al vender, el
+            paquete es una línea del comprobante: Hacienda le exige el <strong>CABYS</strong> y
+            una <strong>tarifa de impuesto</strong>. Sin la tarifa se cobraría sin IVA y el
+            comprobante lo declararía igual. Si el paquete de verdad no lleva IVA, la tarifa es{" "}
+            <strong>exenta</strong>, que también se declara.
+          </p>
+        )}
+        {facturaAl === "consumir" && (
+          <p className="rounded-lg bg-background px-4 py-3 text-xs text-text-muted">
+            Facturando al consumir, la venta entra como <strong>saldo a favor del cliente, sin
+            IVA</strong>, y el impuesto lo paga cada sesión con la tarifa del servicio que se
+            usa. Por eso acá el CABYS y la tarifa del paquete no hacen falta.
+          </p>
+        )}
 
         {/* EL AVISO DEL CONTADOR: el prompt lo deja configurable y
             marcado a propósito, y la pantalla es el lugar donde eso

@@ -67,7 +67,30 @@ paquete, y no tiene por qué poder cambiarle el precio.
    de la clínica, hay que autorizarlo con su usuario; queda registrado quién lo autorizó.
 5. **Las reglas:** para qué mascotas, vigencia, qué pasa al vencer, política de cancelación y
    cuándo se factura.
-6. **Guardar.**
+6. **El CABYS y la tarifa de impuesto** — ver abajo. Sin ellos el paquete **no se puede activar**
+   si factura al vender.
+7. **Guardar.**
+
+### El impuesto del paquete
+
+**Cuándo se factura** decide quién paga el IVA y cuándo, y son dos caminos distintos:
+
+| | Al vender el paquete | A medida que se consume |
+|---|---|---|
+| La venta | Es una **línea del comprobante**, con su CABYS y su tarifa | Entra como **saldo a favor del cliente, sin IVA** |
+| El IVA | Se cobra **de una vez**, al venderlo | Lo paga **cada sesión**, con la tarifa del servicio que se usa |
+| Cada sesión usada | La línea queda en **₡0**: ya se pagó | La línea queda en **su valor de referencia, con su IVA** |
+| Hace falta CABYS y tarifa | **Sí**, obligatorios | No: la venta no es una línea de factura |
+
+**Cuál elegir es una decisión de su contador, no de software.** Vetline hace las dos.
+
+**Facturando al vender, el paquete no se activa sin CABYS y sin tarifa**, y la pantalla lo avisa
+mientras lo arma. No es burocracia: sin la tarifa el paquete se cobraría sin impuesto y el
+comprobante lo declararía igual, así que la clínica le quedaría debiendo a Hacienda un impuesto que
+nunca cobró. **Si el paquete de verdad no lleva IVA, la tarifa es «exenta»**, que también se
+declara: no declarar nada no es lo mismo que no cobrar IVA.
+
+Un paquete que ya está **apagado siempre se puede dejar apagado**: lo que se valida es encenderlo.
 
 **Editar un paquete que ya se vendió crea una versión nueva.** Quien compró «5 baños» sigue
 teniendo 5 aunque mañana el paquete pase a 4. La pantalla lo avisa antes de guardar.
@@ -179,6 +202,16 @@ sesión. Vetline la **reserva**:
 Guardar dos veces la misma cita no compromete dos sesiones.
 
 ## Preguntas frecuentes
+
+**El paquete se vendió sin IVA.**
+Pasaba hasta el 1.º de diciembre de 2026 y era un defecto: las plantillas no tenían tarifa porque
+la pantalla no pedía ese dato. Ya se pide, y una plantilla que factura al vender no se activa sin
+él. Los paquetes vendidos antes **quedaron como están**: no se les cambia el precio a una venta ya
+cobrada. Si hay que regularizar el impuesto de esas ventas, es una conversación con el contador, no
+un botón.
+
+**«Este paquete no se va a poder activar».**
+Le falta el CABYS o la tarifa de impuesto, y factura al vender. El aviso dice cuál de los dos.
 
 **¿Por qué la línea del paquete queda en ₡0 y no desaparece?**
 Porque el servicio se entregó y tiene que quedar registrado: en el expediente de la mascota, en el

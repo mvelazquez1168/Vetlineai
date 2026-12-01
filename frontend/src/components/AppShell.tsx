@@ -8,6 +8,7 @@ import { BarraVerificacionCorreo } from "./BarraVerificacionCorreo";
 import { NotificacionesPersonalesBell } from "./NotificacionesPersonalesBell";
 import { IconoChat } from "./chat/IconoChat";
 import { engancharDesbloqueoDeAudio } from "../lib/avisoSonoro";
+import { VolverArriba } from "./VolverArriba";
 import { useChatNoLeidos } from "../hooks/useChatNoLeidos";
 import { abrirAsesor } from "../lib/comandos";
 import { Icono, LimiteDeError, NombreIcono } from "./ui";
@@ -780,7 +781,12 @@ export function AppShell() {
         <BarraVerificacionCorreo />
         <BarraVentanaPurga />
 
-        <main className="min-w-0 flex-1 p-4 sm:p-6">
+        <main id="contenido-principal" className="min-w-0 flex-1 p-4 sm:p-6">
+          {/* AL CAMBIAR DE PANTALLA SE EMPIEZA DE ARRIBA. Va dentro del
+              marco y no en cada pantalla: el defecto del tiquete de caja
+              —«parece en blanco»— era el desplazamiento heredado de la
+              pantalla anterior, y pasaba en TODAS las navegaciones. */}
+          <VolverArriba />
           {/* EL MARCO SOBREVIVE A LA PANTALLA (defecto del 2026-11-27).
               Si la pantalla explota, el menú y la navegación siguen en
               pie y se puede ir a otra parte, en vez de quedar con la

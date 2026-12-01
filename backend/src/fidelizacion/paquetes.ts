@@ -499,12 +499,79 @@ export async function plantillas(
   }));
 }
 
+/**
+ * Lo que le falta a una plantilla para poder venderse.
+ *
+ * Lista vacia = se puede activar. Son FRASES, no codigos: las lee quien
+ * configura el catalogo, no un programa.
+ *
+ * POR QUE EXISTE (2026-12-01): las tres plantillas de demostracion
+ * estaban activas con `codigo_tarifa_iva` en NULL, y por eso el paquete
+ * se vendia sin impuesto. Validar al activar es lo que impide que vuelva
+ * a pasar; `TARIFA_IVA_POR_OMISION` en la caja es el piso para que una
+ * linea vieja no declare mas de lo que cobra, no un permiso para no
+ * declarar.
+ *
+ * SOLO CUANDO FACTURA AL VENDER. Con `factura_al = consumir` la venta no
+ * es una linea de factura —entra como anticipo— y el impuesto lo lleva
+ * cada sesion con la tarifa del servicio consumido: exigirle una tarifa
+ * a la plantilla ahi seria pedir un dato que nadie va a usar.
+ */
+export function faltaParaVender(pl: {
+  facturaAl: string;
+  codigoCabys?: string | null;
+  codigoTarifaIva?: string | null;
+}): string[] {
+  if (pl.facturaAl !== "vender") return [];
+  const falta: string[] = [];
+  if (!pl.codigoCabys) {
+    falta.push(
+      "el codigo CABYS: Hacienda lo exige en cada linea del comprobante y el paquete es una linea"
+    );
+  }
+  if (!pl.codigoTarifaIva) {
+    falta.push(
+      "la tarifa de IVA: sin ella el paquete se cobraria sin impuesto y el comprobante lo " +
+        "declararia igual. Si el paquete no lleva IVA, la tarifa es «exenta» (10), que tambien " +
+        "se declara"
+    );
+  }
+  return falta;
+}
+
 export async function activarPlantilla(
   db: PoolClient,
   tenantId: string,
   plantillaId: string,
   activa: boolean
 ): Promise<void> {
+  // DESACTIVAR SIEMPRE SE PUEDE. Lo que se valida es ENCENDER: una
+  // plantilla a medias que ya esta apagada no le hace daño a nadie, y
+  // bloquear el apagado dejaria a la clinica sin poder sacar de la venta
+  // un paquete mal configurado.
+  if (activa) {
+    const pl = await db.query<{
+      nombre: string;
+      factura_al: string;
+      codigo_cabys: string | null;
+      codigo_tarifa_iva: string | null;
+    }>(
+      `SELECT nombre, factura_al, codigo_cabys, codigo_tarifa_iva
+         FROM fid_paquete_plantillas WHERE id = $1 AND tenant_id = $2`,
+      [plantillaId, tenantId]
+    );
+    if (pl.rowCount === 0) throw new PaqueteInvalido("Esa plantilla no existe.");
+    const falta = faltaParaVender({
+      facturaAl: pl.rows[0].factura_al,
+      codigoCabys: pl.rows[0].codigo_cabys,
+      codigoTarifaIva: pl.rows[0].codigo_tarifa_iva,
+    });
+    if (falta.length > 0) {
+      throw new PaqueteInvalido(
+        `«${pl.rows[0].nombre}» factura al vender y le falta ${falta.join("; y ")}.`
+      );
+    }
+  }
   await db.query(
     `UPDATE fid_paquete_plantillas SET activa = $3 WHERE id = $1 AND tenant_id = $2`,
     [plantillaId, tenantId, activa]
@@ -617,6 +684,12 @@ export interface PaqueteVendido {
   nombre: string;
   vence: string;
   saldos: Array<{ componenteId: string; etiqueta: string; total: number; usado: number }>;
+  /** Cómo se cobró: una línea de factura o un anticipo sin IVA. */
+  facturaAl?: "vender" | "consumir";
+  /** El anticipo, cuando factura al consumir. */
+  anticipoId?: string | null;
+  /** La leyenda para la pantalla, ya escrita. `null` cuando no hace falta. */
+  leyenda?: string | null;
 }
 
 /**
@@ -699,24 +772,62 @@ export async function venderPaquete(
     throw new PaqueteInvalido(`No se le puede vender a esa mascota: ${incumplidas.join("; ")}.`);
   }
 
-  // EL CARGO, por la puerta única de la caja.
-  const cargo = await agregarCargo(db, tenantId, {
-    cuentaId: d.cuentaId,
-    origen: d.origen === "atencion" ? "atencion" : "mostrador",
-    origenId: d.atencionId ?? undefined,
-    descripcion: `Paquete: ${pl.nombre}`,
-    pacienteId: d.pacienteId ?? undefined,
-    cantidad: 1,
-    precioUnitario: Number(pl.precio),
-    personaId,
-    atencionId: d.atencionId ?? undefined,
-    // Un paquete no mueve inventario al venderse: lo mueve al
-    // consumirse, cada sesión con su lote.
-    sinDescargo: true,
-    codigoCabys: pl.codigo_cabys ?? undefined,
-    codigoTarifaIva: pl.codigo_tarifa_iva ?? undefined,
-    lineaNegocio: pl.linea_negocio ?? undefined,
-  });
+  // CÓMO SE COBRA EL PAQUETE: las dos formas del §1 del prompt del
+  // 2026-12-01. `factura_al` existía desde el 15b y no tenía lectores.
+  //
+  //   vender    el paquete ES una línea de factura, con su CABYS y su
+  //             tarifa de IVA. El impuesto se paga al venderlo.
+  //   consumir  la venta es plata recibida por adelantado —un ANTICIPO,
+  //             sin IVA— y el impuesto lo paga cada sesión cuando el
+  //             servicio se presta, con la tarifa de ESE servicio.
+  //
+  // El segundo modo existe porque es lo que un contador puede pedir: el
+  // IVA se devenga cuando el servicio se presta, no cuando se cobra. Y
+  // es también lo que hace que no haya que inventarle una tarifa a un
+  // paquete que cubre servicios con tarifas distintas.
+  let cargoId: string | null = null;
+  let anticipoId: string | null = null;
+
+  if (pl.factura_al === "consumir") {
+    // SIN IVA, y con el motivo escrito en el anticipo: es lo que el
+    // cajero y el contador van a leer después en la cuenta corriente
+    // del cliente.
+    const a = await db.query<{ id: string }>(
+      `INSERT INTO vta_anticipos
+         (tenant_id, propietario_id, monto, aplicado, estado, motivo, medio, moneda,
+          recibido_por)
+       VALUES ($1,$2,$3,0,'disponible',$4,'01','CRC',$5)
+       RETURNING id`,
+      [
+        tenantId,
+        d.propietarioId,
+        Number(pl.precio),
+        `Paquete: ${pl.nombre} — IVA al consumir`,
+        personaId,
+      ]
+    );
+    anticipoId = a.rows[0].id;
+  } else {
+    // EL CARGO, por la puerta única de la caja.
+    const cargo = await agregarCargo(db, tenantId, {
+      cuentaId: d.cuentaId,
+      origen: d.origen === "atencion" ? "atencion" : "mostrador",
+      origenId: d.atencionId ?? undefined,
+      descripcion: `Paquete: ${pl.nombre}`,
+      pacienteId: d.pacienteId ?? undefined,
+      cantidad: 1,
+      precioUnitario: Number(pl.precio),
+      personaId,
+      atencionId: d.atencionId ?? undefined,
+      // Un paquete no mueve inventario al venderse: lo mueve al
+      // consumirse, cada sesión con su lote.
+      sinDescargo: true,
+      codigoCabys: pl.codigo_cabys ?? undefined,
+      codigoTarifaIva: pl.codigo_tarifa_iva ?? undefined,
+      lineaNegocio: pl.linea_negocio ?? undefined,
+    });
+    cargoId = cargo.id;
+  }
 
   const vence =
     pl.vigencia_desde === "compra"
@@ -731,8 +842,8 @@ export async function venderPaquete(
   const paquete = await db.query<{ id: string }>(
     `INSERT INTO fid_paquetes
        (tenant_id, plantilla_id, propietario_id, paciente_id, precio_cobrado, cargo_id,
-        comprado_en, vence_en, vendido_por)
-     VALUES ($1,$2,$3,$4,$5,$6,$7::date,$8::date,$9)
+        anticipo_id, comprado_en, vence_en, vendido_por)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::date,$9::date,$10)
      RETURNING id`,
     [
       tenantId,
@@ -740,7 +851,8 @@ export async function venderPaquete(
       d.propietarioId,
       pl.alcance === "una_mascota" ? (d.pacienteId ?? null) : (d.pacienteId ?? null),
       Number(pl.precio),
-      cargo.id,
+      cargoId,
+      anticipoId,
       hoy,
       vence,
       personaId,
@@ -781,6 +893,14 @@ export async function venderPaquete(
     id: paqueteId,
     nombre: pl.nombre,
     vence,
+    // CÓMO QUEDÓ COBRADO, para que la pantalla lo diga en vez de que el
+    // cajero lo deduzca de que no aparece una línea en la cuenta.
+    facturaAl: pl.factura_al as "vender" | "consumir",
+    anticipoId,
+    leyenda:
+      pl.factura_al === "consumir"
+        ? "Entró como saldo a favor, sin IVA: el impuesto lo paga cada sesión al usarse."
+        : null,
     saldos: comps.rows.map((c) => ({
       componenteId: c.id,
       etiqueta: c.etiqueta,

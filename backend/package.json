@@ -39,7 +39,8 @@
     "estacionalidad:recalcular": "ts-node --transpile-only src/scripts/recalcular_estacionalidad.ts",
     "estado-asignable": "ts-node src/scripts/verificar_estado_asignable.ts",
     "cliente-de-la-cuenta": "ts-node src/scripts/verificar_cliente_de_la_cuenta.ts",
-    "antes-del-despliegue": "npm run rutas-sin-sesion && npm run acceso-por-rol && npm run chat-por-http && npm run dia-de-la-clinica && npm run accion-del-asesor && npm run purga-pendiente && npm run estado-asignable && npm run cliente-de-la-cuenta"
+    "iva-del-paquete": "ts-node src/scripts/verificar_iva_del_paquete.ts",
+    "antes-del-despliegue": "npm run rutas-sin-sesion && npm run acceso-por-rol && npm run chat-por-http && npm run dia-de-la-clinica && npm run accion-del-asesor && npm run purga-pendiente && npm run estado-asignable && npm run cliente-de-la-cuenta && npm run iva-del-paquete"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",

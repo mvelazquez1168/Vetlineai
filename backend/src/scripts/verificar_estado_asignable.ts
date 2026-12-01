@@ -176,6 +176,25 @@ function main() {
     "y la cita dice si su servicio sale de un paquete: `reservaDeLaCita` no tenia lectores"
   );
 
+  // =================================================================
+  console.log("\n4. El tiquete de caja se ve y se puede seguir trabajando");
+
+  // El sintoma era «al generar el tiquete la pagina parece en blanco», y
+  // la causa no era del tiquete: NINGUNA navegacion reiniciaba el
+  // desplazamiento, asi que una pantalla corta a la que se llegaba desde
+  // una larga aparecia vacia. Se arreglo en el marco, una vez.
+  const marco = readFileSync(join(RAIZ, "components/AppShell.tsx"), "utf8");
+  assert(
+    /<VolverArriba \/>/.test(marco),
+    "al cambiar de pantalla se empieza de arriba, y esta en el MARCO: no era del tiquete"
+  );
+
+  const tiquete = readFileSync(join(RAIZ, "pages/ventas/TiqueteTermico.tsx"), "utf8");
+  assert(
+    /Imprimir/.test(tiquete) && /Nueva venta/.test(tiquete),
+    "y el tiquete tiene sus dos acciones arriba: «Nueva venta» no existia"
+  );
+
   console.log("\n" + (ok ? `TODO OK — ${total} aserciones.` : `HAY FALLOS — ${total} aserciones.`));
   process.exit(ok ? 0 : 1);
 }

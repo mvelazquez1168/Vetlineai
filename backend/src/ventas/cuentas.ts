@@ -540,6 +540,40 @@ export interface TotalCuenta {
 }
 
 /**
+ * LA TARIFA DE IVA CUANDO LA LÍNEA NO DECLARA NINGUNA.
+ *
+ * DEFECTO DEL 2026-12-01, y es de plata. Había DOS criterios distintos
+ * para el mismo dato faltante:
+ *
+ *   - `totalDeCuenta` usaba `COALESCE(t.tarifa, 0)`: la cuenta cobraba
+ *     CERO de impuesto;
+ *   - `lineasParaFacturar` usaba `?? "08"`: el comprobante declaraba el
+ *     13 % a Hacienda.
+ *
+ * O sea: en un paquete de ₡50 000 sin tarifa, la caja cobraba ₡50 000 y
+ * el comprobante declaraba ₡56 500. La clínica le quedaba debiendo el
+ * impuesto a Hacienda de una plata que nunca cobró, y nada lo avisaba.
+ * Se vio por el síntoma que reportó Miguel —«el paquete se vende sin
+ * IVA»—, pero no es de los paquetes: es de CUALQUIER cargo sin tarifa.
+ *
+ * SE ELIGE LA GENERAL Y NO EL CERO, por tres razones:
+ *
+ *   1. Es lo que el comprobante ya declaraba, así que alinear la cuenta
+ *      es corregir, no asumir un riesgo nuevo: el impuesto ya se debía.
+ *   2. Una línea sin impuesto declarado hace que Hacienda RECHACE el
+ *      comprobante. «No declaré nada» no es lo mismo que «no cobré IVA»:
+ *      para no cobrar IVA existe la tarifa exenta (10), que se declara.
+ *   3. Cobrar de más a un cliente es visible y se corrige; declarar de
+ *      menos a Hacienda no se ve y se paga.
+ *
+ * Lo correcto sigue siendo que cada línea traiga su tarifa. Por eso una
+ * plantilla de paquete que factura al vender NO SE PUEDE ACTIVAR sin
+ * ella (ver `fidelizacion/paquetes.ts`), y por eso este valor es un
+ * piso, no una política.
+ */
+export const TARIFA_IVA_POR_OMISION = "08";
+
+/**
  * El total de una cuenta, calculado de sus cargos.
  *
  * Es una **estimación de referencia para la pantalla**: el total que
@@ -558,9 +592,15 @@ export async function totalDeCuenta(db: PoolClient, cuentaId: string): Promise<T
             COALESCE(sum((c.cantidad * c.precio_unitario - c.descuento)
                          * COALESCE(t.tarifa, 0) / 100), 0)::text AS impuesto
        FROM vta_cargos c
-       LEFT JOIN fact_cat_tarifa_iva t ON t.codigo = c.codigo_tarifa_iva
+       -- LA MISMA TARIFA POR OMISION QUE EL COMPROBANTE. Antes el join
+       -- era contra codigo_tarifa_iva pelado y una linea sin tarifa no
+       -- sumaba impuesto, mientras el comprobante declaraba el 13 %:
+       -- ver TARIFA_IVA_POR_OMISION (sin comillas invertidas: estamos
+       -- dentro de una plantilla de texto de TypeScript).
+       LEFT JOIN fact_cat_tarifa_iva t
+              ON t.codigo = COALESCE(c.codigo_tarifa_iva, $2)
       WHERE c.cuenta_id = $1 AND c.anulado_en IS NULL`,
-    [cuentaId]
+    [cuentaId, TARIFA_IVA_POR_OMISION]
   );
   const cob = await db.query<{ total: string }>(
     `SELECT COALESCE(sum(total), 0)::text AS total FROM vta_cobros
@@ -658,10 +698,12 @@ export async function lineasParaFacturar(db: PoolClient, cuentaId: string) {
             },
           ]
         : undefined,
-    // Sin tarifa declarada se usa la general: una línea sin impuesto
-    // declarado hace que Hacienda rechace el comprobante, y "no declaré
-    // nada" no es lo mismo que "no cobré IVA".
-    impuestos: [{ codigo: "01", codigoTarifaIva: c.codigo_tarifa_iva ?? "08" }],
+    // Sin tarifa declarada se usa la general, y es LA MISMA CONSTANTE
+    // que usa `totalDeCuenta`: tener el literal escrito en los dos
+    // lugares fue justamente lo que dejó que divergieran.
+    impuestos: [
+      { codigo: "01", codigoTarifaIva: c.codigo_tarifa_iva ?? TARIFA_IVA_POR_OMISION },
+    ],
   }));
 }
 

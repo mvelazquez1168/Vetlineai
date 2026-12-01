@@ -152,6 +152,18 @@ cuenta se cierra sola cuando el saldo llega a cero, así que cobrar el precio de
 deja la cuenta abierta por la diferencia. Si ve una cuenta que debería estar cerrada, ábrala y mire
 el saldo: va a estar ahí.
 
+## Después de cobrar: el tiquete
+
+Al terminar el cobro, el sistema muestra el **tiquete de caja** con sus dos acciones arriba, a la
+vista: **Imprimir** y **Nueva venta**.
+
+El tiquete sale a 80 mm y **cualquiera se puede reimprimir** desde Caja, diciendo lo mismo que el
+original —el contenido lo arma el servidor, no la pantalla—.
+
+> Hasta el 1.º de diciembre de 2026, al generar el tiquete la pantalla **parecía en blanco**: el
+> tiquete estaba más arriba y la página se quedaba donde estaba la cuenta anterior, que era larga.
+> No era del tiquete: ninguna pantalla volvía arriba al navegar. Ya lo hacen todas.
+
 ## El cliente de la cuenta
 
 **Dónde:** Caja › **Cobrar** › tarjeta **Cliente de la cuenta**, arriba de «Qué se lleva».

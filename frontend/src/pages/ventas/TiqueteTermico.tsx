@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { Button, LoadingState, useToast } from "../../components/ui";
 import { formatearMonto, ventasApi } from "../../lib/ventasApi";
 
@@ -39,6 +39,7 @@ const ESTILOS_IMPRESION = `
 
 export function TiqueteTermico() {
   const { id = "" } = useParams();
+  const navegar = useNavigate();
   const toast = useToast();
   const [datos, setDatos] = useState<Awaited<ReturnType<typeof ventasApi.tiquete>> | null>(null);
   const [cargando, setCargando] = useState(true);
@@ -65,9 +66,23 @@ export function TiqueteTermico() {
         <Link to="/ventas" className="text-sm text-text-muted hover:text-primary">
           ← Caja
         </Link>
-        <div className="mt-2 flex items-center justify-between">
+        {/* LAS DOS ACCIONES, ARRIBA Y JUNTAS (§2 del prompt del
+            2026-12-01). «Nueva venta» no existía: después de cobrar, el
+            camino de vuelta a la caja era el enlace de migas o el botón
+            de atrás del navegador, y el cajero que atiende al siguiente
+            cliente lo hace treinta veces por día.
+
+            Van en el encabezado y no al pie del tiquete a propósito: el
+            tiquete mide 320 px de ancho y lo que hay debajo se ve recién
+            después de desplazarse. */}
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xl font-bold text-primary">Tiquete de caja</h2>
-          <Button onClick={() => window.print()}>Imprimir</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => window.print()}>Imprimir</Button>
+            <Button variant="secondary" onClick={() => navegar("/ventas/cobro")}>
+              Nueva venta
+            </Button>
+          </div>
         </div>
         <p className="mt-1 text-sm text-text-muted">
           Sale a 80 mm. Cualquier tiquete se puede reimprimir desde acá, y dice lo mismo que el

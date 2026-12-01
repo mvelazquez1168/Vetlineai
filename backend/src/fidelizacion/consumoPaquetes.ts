@@ -83,6 +83,7 @@ export async function coberturas(
     etiqueta: string;
     disponible: string;
     valor_referencia: string;
+    factura_al: string;
     vence_en: string;
     intervalo_min_dias: number | null;
     ultimo_uso_en: string | null;
@@ -235,8 +236,10 @@ export async function consumir(
     vigencia_dias: number;
     primer_uso_en: string | null;
     nombre: string;
+    /** Como factura la plantilla: decide si la linea va a 0 o con su IVA. */
+    factura_al: string;
   }>(
-    `SELECT s.id, s.total::text, s.usado::text, s.valor_referencia::text,
+    `SELECT s.id, s.total::text, s.usado::text, s.valor_referencia::text, pl.factura_al,
             c.intervalo_min_dias, s.ultimo_uso_en::text,
             q.estado, q.vence_en::text, q.propietario_id, q.primer_uso_en::text,
             pl.vigencia_desde, pl.vigencia_dias, pl.nombre
@@ -336,21 +339,60 @@ export async function consumir(
   // SOLO SI LA CUENTA SIGUE ABIERTA: un cargo ya cobrado no se cambia
   // —eso sería reescribir una factura emitida—, y en ese caso el
   // consumo queda igual registrado y el aviso lo dice.
+  //
+  // CON «factura_al = consumir» LA LÍNEA NO VA A ₡0: va a su valor de
+  // referencia, con la tarifa de IVA del servicio que se consume (§1 del
+  // prompt del 2026-12-01).
+  //
+  // Es la contrapartida de haber cobrado la venta como ANTICIPO sin
+  // IVA: el impuesto se devenga cuando el servicio se presta. La plata
+  // ya está —es el saldo a favor del cliente— y la línea se paga con
+  // ese saldo en la caja, pero el comprobante tiene que declarar el
+  // servicio y su impuesto, porque es ahora cuando se prestó.
+  //
+  // Si la línea quedara en ₡0 en este modo, el servicio se habría
+  // prestado sin que Hacienda lo viera nunca: el paquete entró sin IVA
+  // y la sesión tampoco lo declararía.
   if (d.cargoId) {
-    const cambiado = await db.query(
-      `UPDATE vta_cargos c
-          SET precio_unitario = 0
-        WHERE c.id = $1 AND c.tenant_id = $2
-          AND EXISTS (
-            SELECT 1 FROM vta_cuentas u
-             WHERE u.id = c.cuenta_id AND u.estado = 'abierta'
-          )`,
-      [d.cargoId, tenantId]
-    );
+    const alConsumir = s.factura_al === "consumir";
+    const cambiado = alConsumir
+      ? await db.query(
+          `UPDATE vta_cargos c
+              SET precio_unitario = $3,
+                  codigo_tarifa_iva = COALESCE(
+                    (SELECT sv.codigo_tarifa_iva FROM inv_servicios sv WHERE sv.id = c.servicio_id),
+                    (SELECT pr.codigo_tarifa_iva
+                       FROM inv_presentaciones pp
+                       JOIN inv_productos pr ON pr.id = pp.producto_id
+                      WHERE pp.id = c.presentacion_id),
+                    c.codigo_tarifa_iva
+                  )
+            WHERE c.id = $1 AND c.tenant_id = $2
+              AND EXISTS (
+                SELECT 1 FROM vta_cuentas u
+                 WHERE u.id = c.cuenta_id AND u.estado = 'abierta'
+              )`,
+          [d.cargoId, tenantId, Number(s.valor_referencia)]
+        )
+      : await db.query(
+          `UPDATE vta_cargos c
+              SET precio_unitario = 0
+            WHERE c.id = $1 AND c.tenant_id = $2
+              AND EXISTS (
+                SELECT 1 FROM vta_cuentas u
+                 WHERE u.id = c.cuenta_id AND u.estado = 'abierta'
+              )`,
+          [d.cargoId, tenantId]
+        );
     if (cambiado.rowCount === 0) {
       avisos.push(
         "El cargo ya estaba cobrado, así que no se le cambió el precio: el consumo quedó " +
           "registrado, pero revise si corresponde devolverle el dinero al cliente."
+      );
+    } else if (alConsumir) {
+      avisos.push(
+        `Este paquete factura al consumir: la línea queda en su valor de referencia con su IVA, ` +
+          `y se paga con el saldo a favor del cliente.`
       );
     }
   }

@@ -3,7 +3,7 @@ import { cuentasAbiertasAtrasadas } from "../ventas/cuentas";
 import { requerirAnthropic } from "../anthropic";
 import { config } from "../config";
 import { registrarUsoApi, verificarAntesDeGenerar } from "../tarifas";
-import { fechaHoyEnZona } from "../fecha";
+import { fechaEnZona, fechaHoyEnZona } from "../fecha";
 import { Periodo, cargosFugados, porCobrar } from "../metricas/diccionario";
 import { alertasDeInventario } from "../inventario/consultas";
 import { controlesNoAgendados } from "../metricas/diagnosticoLinea";
@@ -241,8 +241,18 @@ export async function bloquesDelDia(
   // 8. EL ESTADO DE LAS INICIATIVAS.
   const abiertas = await iniciativas(db, tenantId, { estado: "en_curso" });
   const vencidas = abiertas.filter((i) => i.venceEn <= hoy);
+  // «MEDIDA HOY» EN EL DÍA DE LA CLÍNICA, no en el del servidor (defecto
+  // real encontrado el 2026-11-30 a las 19:50 de Costa Rica).
+  //
+  // `medidoEn` viene como el texto del `timestamptz`, que Postgres
+  // escribe en UTC, y `hoy` sale de `fechaHoyEnZona`. A las 19:50 de
+  // Costa Rica son las 01:50 UTC del día siguiente, así que
+  // `slice(0, 10)` daba «2026-12-01» contra un «2026-11-30»: entre las
+  // 18:00 y la medianoche, una iniciativa medida hoy NO entraba en el
+  // resumen. Lo encontró el verificador del 16b, que a esa hora empezó
+  // a fallar sin que nadie hubiera tocado su código.
   const medidasHoy = (await iniciativas(db, tenantId, { estado: "medida" })).filter(
-    (i) => (i.medidoEn ?? "").slice(0, 10) === hoy
+    (i) => i.medidoEn !== null && fechaEnZona(new Date(i.medidoEn), zonaHoraria) === hoy
   );
   if (abiertas.length > 0 || medidasHoy.length > 0) {
     bloques.push({

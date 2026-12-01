@@ -800,3 +800,65 @@ venía de «ya se le recordó», no de la franja. Los dos arreglos malos fueron 
 los dos motivos** —debilitar la prueba hasta que pase— y **poner la ventana en cero**, que la propia
 política rechaza porque su mínimo es 1. El bueno fue **moverla** a después de la aserción que ya
 comprueba que la ventana está abierta: **lo que se prueba tiene que ser lo único que bloquea.**
+
+
+---
+
+## D-010 — «Hoy» en UTC: 26 lugares del backend usan el día del servidor
+
+**Encontrado** el 2026-11-30 a las 19:50 de Costa Rica, mientras se verificaba otra cosa.
+**No corregido** salvo los tres casos que se cruzaron en el camino.
+
+### Qué pasa
+
+`backend/src/fecha.ts` existe justamente para esto, y su primer comentario lo dice:
+
+> Único punto para "hoy" en la zona horaria de la clínica — **nunca**
+> `new Date().toISOString().slice(0, 10)`, que da el día en UTC.
+
+Hay **26 usos de ese patrón** en 17 archivos del backend —sin contar los scripts—, y 19 archivos
+del frontend con la misma forma. El contenedor corre en UTC, así que **entre las 18:00 y la
+medianoche de Costa Rica «hoy» es mañana**.
+
+### Cómo se descubrió, y por qué importa
+
+El verificador del 16b empezó a fallar a las 19:50 sin que nadie hubiera tocado su código: el bloque
+de iniciativas del resumen de la mañana comparaba `medidoEn.slice(0, 10)` —texto del `timestamptz`,
+que Postgres escribe en UTC— contra un `hoy` sacado de `fechaHoyEnZona`. Entre las 18:00 y la
+medianoche, **una iniciativa medida hoy no entraba en el resumen**. Ese caso quedó corregido.
+
+Es la misma familia que los dos defectos de zona corregidos el mismo día: la franja de silencio
+juzgada con la hora del servidor, y los verificadores que simulaban horas con `setHours`.
+
+### Los archivos
+
+```
+asesor/acciones.ts          crm/tareas.ts                  finanzas/flujoCaja.ts
+asesor/asesor.ts            fidelizacion/avisosPaquetes.ts finanzas/paquetesPrepagados.ts
+asesor/herramientas.ts      fidelizacion/consumoPaquetes.ts finanzas/rentabilidad.ts
+asesor/iniciativas.ts       fidelizacion/operacionesPaquetes.ts routes/crmGestion.routes.ts
+fecha.ts (el respaldo)      fidelizacion/paquetes.ts       routes/respuestaPublica.routes.ts
+                            fidelizacion/referidos.ts
+                            fidelizacion/voz.ts
+```
+
+No todos pesan lo mismo. Los que deciden **si algo venció** —un paquete, un beneficio, un
+presupuesto— se corren un día entero para cualquier clínica al oeste de Greenwich, y los que solo
+etiquetan un registro con la fecha de creación molestan menos.
+
+### Criterio de cierre
+
+1. Ningún archivo del backend fuera de `fecha.ts` contiene
+   `new Date().toISOString().slice(0, 10)`; el que necesita «hoy» llama a `fechaHoyEnZona` con la
+   zona de la clínica —`req.auth!.zonaHoraria` en las rutas, `zonaDeLaClinica` en el dominio—.
+2. Un verificador que falle si el patrón reaparece, del mismo estilo que el de las tarjetas: es la
+   única forma de que no vuelva, porque escribirlo es más corto que la forma correcta.
+3. Una prueba que corra con el reloj simulado a las 20:00 de Costa Rica y afirme que «hoy» sigue
+   siendo el día de la clínica. Sin esa prueba, el defecto solo se ve de noche — que es exactamente
+   cómo apareció.
+
+### Por qué no se corrigió ahora
+
+Son 26 puntos en 17 archivos, cada uno con su propia manera de conseguir la zona de la clínica, y
+apareció en el medio de la cola de la revisión del 30 de noviembre. Cambiarlos a las apuradas, sin
+el verificador que los cuide, sería gastar el esfuerzo sin ganar la garantía.

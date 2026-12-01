@@ -164,6 +164,20 @@ export interface RespuestaItems {
     }>;
     conteo: Record<Cuadrante, number>;
     sinClasificar: number;
+    /**
+     * Los cuatro cuadrantes, con su nombre clásico de la ingeniería de
+     * menú, su explicación y la acción sugerida.
+     *
+     * VIENEN DEL BACKEND, no se escriben acá: la pantalla tenía su propia
+     * copia de los cuatro nombres y el asesor leía otra, así que el
+     * nombre que el usuario veía dependía de dónde lo mirara.
+     */
+    cuadrantes: Array<{
+      clave: Cuadrante;
+      nombre: string;
+      explicacion: string;
+      accion: string;
+    }>;
   };
 }
 

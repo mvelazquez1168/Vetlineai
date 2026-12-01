@@ -299,11 +299,95 @@ export interface ItemDeMatriz {
   sinCosto: boolean;
 }
 
+/**
+ * LOS CUATRO CUADRANTES, CON SU NOMBRE CLÁSICO — pedido de Miguel del
+ * 2026-11-30.
+ *
+ * Son los nombres de la **ingeniería de menú**, la técnica con la que un
+ * restaurante decide qué hacer con cada plato cruzando cuánto se vende
+ * con cuánto deja. La idea es la misma acá, y usar su vocabulario tiene
+ * una ventaja concreta: «Caballo de batalla» es una expresión que ya
+ * significa algo —el que sostiene el día aunque no luzca— y «Volumen sin
+ * margen» hay que traducirla cada vez que se lee.
+ *
+ * CADA UNO LLEVA SU ACCIÓN, y eso es la mitad del valor del cuadro: un
+ * ítem clasificado y sin qué hacer con él es una etiqueta. La acción
+ * dice qué se decide, no qué se mira.
+ *
+ * LAS CLAVES NO CAMBIAN —`volumen_sin_margen`, `margen_sin_volumen`—
+ * porque describen el criterio con el que el código clasifica, que es
+ * exactamente lo que tienen que describir. El nombre clásico es para
+ * quien lee la pantalla. La equivalencia vive acá y en ningún otro lado.
+ *
+ * ESTE ES EL ÚNICO LUGAR donde están escritos: la pantalla de Finanzas
+ * tenía su propia copia de los cuatro nombres y el asesor leía la de
+ * acá, así que eran dos listas que podían separarse —y el nombre que el
+ * usuario viera dependería de dónde lo mirara—.
+ */
+export interface DescripcionCuadrante {
+  clave: Cuadrante;
+  /** El nombre clásico de la ingeniería de menú. */
+  nombre: string;
+  /** Qué significa, en una línea. */
+  explicacion: string;
+  /** Qué se hace con lo que cae acá. */
+  accion: string;
+}
+
+export const CUADRANTES: DescripcionCuadrante[] = [
+  {
+    clave: "estrella",
+    nombre: "Estrella",
+    explicacion: "Se vende mucho y deja buen margen.",
+    accion: "Cuidar: que no falte, que no baje de calidad y que no se le toque el precio sin pensar.",
+  },
+  {
+    clave: "volumen_sin_margen",
+    nombre: "Caballo de batalla",
+    explicacion: "Se vende mucho, deja poco.",
+    accion:
+      "Revisar precio o costo: es lo que sostiene el día, así que un punto de margen acá vale " +
+      "más que en cualquier otro cuadrante.",
+  },
+  {
+    clave: "margen_sin_volumen",
+    nombre: "Enigma",
+    explicacion: "Deja buen margen, se vende poco.",
+    accion: "Promover: si se vendiera más, sería una estrella. Averiguar por qué no se vende.",
+  },
+  {
+    clave: "a_revisar",
+    nombre: "Perro",
+    explicacion: "Se vende poco y deja poco.",
+    accion:
+      "Evaluar si se mantiene: a veces hay que tenerlo igual —un medicamento que salva una " +
+      "vida al año— y entonces la decisión es tenerlo a sabiendas.",
+  },
+];
+
+const POR_CLAVE: Record<Cuadrante, DescripcionCuadrante> = {
+  estrella: CUADRANTES[0],
+  volumen_sin_margen: CUADRANTES[1],
+  margen_sin_volumen: CUADRANTES[2],
+  a_revisar: CUADRANTES[3],
+};
+
+/** El cuadrante, para mostrarlo. */
+export function cuadrante(clave: Cuadrante): DescripcionCuadrante {
+  return POR_CLAVE[clave];
+}
+
+/**
+ * El nombre con su explicación, en una línea.
+ *
+ * Es lo que usan el asesor y las exportaciones, donde no hay espacio
+ * para dos renglones: «Caballo de batalla (se vende mucho, deja poco)».
+ */
 export const NOMBRE_CUADRANTE: Record<Cuadrante, string> = {
-  estrella: "Estrellas: mucho volumen y buen margen",
-  volumen_sin_margen: "Volumen sin margen: se venden mucho y dejan poco",
-  margen_sin_volumen: "Margen sin volumen: dejan bien y se venden poco",
-  a_revisar: "A revisar: poco volumen y poco margen",
+  estrella: `${POR_CLAVE.estrella.nombre} (se vende mucho y deja buen margen)`,
+  volumen_sin_margen: `${POR_CLAVE.volumen_sin_margen.nombre} (se vende mucho, deja poco)`,
+  margen_sin_volumen: `${POR_CLAVE.margen_sin_volumen.nombre} (deja buen margen, se vende poco)`,
+  a_revisar: `${POR_CLAVE.a_revisar.nombre} (se vende poco y deja poco)`,
 };
 
 /**
@@ -324,6 +408,14 @@ export function matriz(items: ItemRentable[]): {
   items: ItemDeMatriz[];
   conteo: Record<Cuadrante, number>;
   sinClasificar: number;
+  /**
+   * Los cuatro cuadrantes con su nombre, su explicación y su acción.
+   *
+   * VIAJAN CON LOS DATOS para que la pantalla no tenga su propia copia
+   * de los nombres —la tenía, y una lista en dos lugares es una lista
+   * que un día dice dos cosas—.
+   */
+  cuadrantes: DescripcionCuadrante[];
 } {
   const clasificables = items.filter((i) => !i.sinCosto && i.margenUnitario !== null);
   const corteVolumen = mediana(clasificables.map((i) => i.volumen));
@@ -361,6 +453,7 @@ export function matriz(items: ItemRentable[]): {
     items: salida,
     conteo,
     sinClasificar: salida.filter((i) => i.sinCosto).length,
+    cuadrantes: CUADRANTES,
   };
 }
 

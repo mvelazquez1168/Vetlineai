@@ -130,12 +130,11 @@ const COLOR_SEMAFORO: Record<string, "success" | "warning" | "error" | "neutral"
   sin_meta: "neutral",
 };
 
-const NOMBRE_CUADRANTE: Record<Cuadrante, string> = {
-  estrella: "Estrella",
-  volumen_sin_margen: "Volumen sin margen",
-  margen_sin_volumen: "Margen sin volumen",
-  a_revisar: "A revisar",
-};
+// LOS NOMBRES DE LOS CUADRANTES YA NO SE ESCRIBEN ACÁ (pedido de Miguel
+// del 2026-11-30): vienen con los datos, en `matriz.cuadrantes`, con su
+// nombre clásico de la ingeniería de menú, su explicación y la acción
+// sugerida. Esta pantalla tenía su propia copia de los cuatro y el
+// asesor leía la del backend: dos listas que podían separarse.
 
 /**
  * Las salvedades, a la vista.
@@ -810,18 +809,31 @@ function PanelRentabilidad({ periodo }: { periodo: { desde: string; hasta: strin
               {items.matriz.sinClasificar > 0 &&
                 ` ${items.matriz.sinClasificar} ítem(s) no se clasifican porque no tienen costo cargado.`}
             </CardDescription>
+            {/* CADA CUADRANTE CON SU NOMBRE, SU EXPLICACIÓN Y SU ACCIÓN.
+                El nombre solo —«Enigma»— no dice nada a quien no conoce
+                la técnica, y la clasificación sin acción es una
+                etiqueta: lo que el cuadro tiene que contestar es qué
+                hacer con lo que cayó ahí. */}
             <div className="grid gap-3 sm:grid-cols-2">
-              {(Object.keys(NOMBRE_CUADRANTE) as Cuadrante[]).map((c) => (
+              {items.matriz.cuadrantes.map((c) => (
                 <button
-                  key={c}
+                  key={c.clave}
                   type="button"
-                  onClick={() => setCuadrante(cuadrante === c ? null : c)}
+                  onClick={() => setCuadrante(cuadrante === c.clave ? null : c.clave)}
                   className={`rounded-lg border p-3 text-left ${
-                    cuadrante === c ? "border-primary bg-primary/5" : "border-black/5 bg-surface"
+                    cuadrante === c.clave
+                      ? "border-primary bg-primary/5"
+                      : "border-black/5 bg-surface"
                   }`}
                 >
-                  <p className="text-sm font-medium text-text">{NOMBRE_CUADRANTE[c]}</p>
-                  <p className="text-2xl font-semibold text-text">{items.matriz.conteo[c]}</p>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="text-sm font-semibold text-text">{c.nombre}</p>
+                    <p className="text-2xl font-semibold text-text">
+                      {items.matriz.conteo[c.clave]}
+                    </p>
+                  </div>
+                  <p className="text-xs text-text-muted">{c.explicacion}</p>
+                  <p className="mt-1 text-xs text-text-secondary">{c.accion}</p>
                 </button>
               ))}
             </div>

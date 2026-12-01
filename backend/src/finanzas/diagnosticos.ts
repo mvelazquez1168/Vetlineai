@@ -12,7 +12,7 @@ import {
   rentabilidadPor,
   itemsSinCosto,
   variacion,
-  NOMBRE_CUADRANTE,
+  cuadrante,
 } from "./rentabilidad";
 
 // ---------------------------------------------------------------------
@@ -242,14 +242,28 @@ export async function diagnostico(
     const par = pareto(items);
     return {
       ...base,
+      // LOS NOMBRES CLÁSICOS, Y SU ACCIÓN (pedido de Miguel del
+      // 2026-11-30). La lectura decía «con volumen sin margen», que hay
+      // que traducir cada vez que se lee; «caballo de batalla» ya
+      // significa algo. Y cada cuadrante llega con qué hacer: un ítem
+      // clasificado y sin decisión es una etiqueta.
       lectura:
         `${par.lectura} En la matriz: ${m.conteo.estrella} estrella(s), ` +
-        `${m.conteo.volumen_sin_margen} con volumen sin margen, ${m.conteo.margen_sin_volumen} con ` +
-        `margen sin volumen y ${m.conteo.a_revisar} a revisar.`,
-      datos: m.items.map((i) => ({ ...i, cuadranteNombre: NOMBRE_CUADRANTE[i.cuadrante] })),
+        `${m.conteo.volumen_sin_margen} caballo(s) de batalla, ${m.conteo.margen_sin_volumen} ` +
+        `enigma(s) y ${m.conteo.a_revisar} perro(s).`,
+      datos: m.items.map((i) => ({
+        ...i,
+        cuadranteNombre: cuadrante(i.cuadrante).nombre,
+        cuadranteExplicacion: cuadrante(i.cuadrante).explicacion,
+        accionSugerida: cuadrante(i.cuadrante).accion,
+      })),
       supuestos: [
         `Los cortes son las medianas del catálogo: volumen ${m.cortes.volumen}, margen unitario ₡${m.cortes.margenUnitario}.`,
         `${m.sinClasificar} ítem(s) no se clasificaron porque no tienen costo cargado.`,
+        // LOS NOMBRES SE EXPLICAN EN EL SUPUESTO: quien pregunta esto al
+        // asesor puede no conocer la ingeniería de menú, y cuatro
+        // nombres sin glosario son cuatro adivinanzas.
+        ...m.cuadrantes.map((c) => `${c.nombre}: ${c.explicacion} ${c.accion}`),
       ],
     };
   }

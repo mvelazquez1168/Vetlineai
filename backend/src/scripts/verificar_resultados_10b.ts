@@ -767,6 +767,27 @@ async function main() {
       "y los tres con costo sí quedan clasificados",
       mat.items.filter((i) => !i.sinCosto).map((i) => `${i.nombre}:${i.cuadrante}`)
     );
+    // LOS NOMBRES CLÁSICOS DE LA INGENIERÍA DE MENÚ, con su acción
+    // (pedido de Miguel del 2026-11-30). Viajan CON los datos: la
+    // pantalla tenía su propia copia de los cuatro nombres y el asesor
+    // leía otra lista, así que podían decir cosas distintas.
+    assert(
+      mat.cuadrantes.map((c) => c.nombre).join(" · ") ===
+        "Estrella · Caballo de batalla · Enigma · Perro",
+      "LA MATRIZ VIAJA CON SUS CUATRO NOMBRES: Estrella, Caballo de batalla, Enigma y Perro",
+      mat.cuadrantes.map((c) => c.nombre)
+    );
+    assert(
+      mat.cuadrantes.every((c) => c.explicacion.length > 10 && c.accion.length > 10),
+      "y cada uno con su explicación y su ACCIÓN: un cuadrante sin qué hacer es una etiqueta",
+      mat.cuadrantes.map((c) => `${c.nombre}: ${c.accion.slice(0, 30)}…`)
+    );
+    const caballo = mat.cuadrantes.find((c) => c.clave === "volumen_sin_margen");
+    assert(
+      caballo?.nombre === "Caballo de batalla" && /precio o costo/i.test(caballo?.accion ?? ""),
+      "«volumen sin margen» es el caballo de batalla, y su acción es revisar precio o costo",
+      caballo
+    );
 
     const desc = await conAlcanceTenant(tenantId, (db) => impactoDeDescuentos(db, tenantId, MES));
     assert(casi(desc.total, 600), "el descuento del mes son ₡600", desc.total);

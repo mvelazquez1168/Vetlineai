@@ -79,16 +79,21 @@ se toman decisiones.
 5. **Clientes y equilibrio** — el punto de equilibrio y el margen por cliente.
 6. **Sin costo** — la lista de lo que hay que completar.
 
-### La matriz de cuadrantes
+### La matriz de volumen y margen
 
-Cuatro cajones, y cada uno pide algo distinto:
+Cuatro cajones, y cada uno pide algo distinto. Los nombres son los de la **ingeniería de menú**, la
+técnica con la que un restaurante decide qué hacer con cada plato cruzando cuánto se vende con
+cuánto deja. Acá la idea es la misma:
 
-| Cuadrante | Qué es | Qué suele convenir |
+| Cuadrante | Qué es | Acción sugerida |
 |---|---|---|
-| **Estrella** | Se vende mucho y deja buen margen. | No tocarle el precio. |
-| **Volumen sin margen** | Se vende mucho y deja poco. | Revisar el costo o el precio: mueve mucha plata. |
-| **Margen sin volumen** | Deja bien y se vende poco. | Ofrecerlo más. |
-| **A revisar** | Poco de las dos cosas. | Preguntarse si vale tenerlo. |
+| **Estrella** | Se vende mucho y deja buen margen. | **Cuidar**: que no falte, que no baje de calidad y que no se le toque el precio sin pensar. |
+| **Caballo de batalla** | Se vende mucho, deja poco. | **Revisar precio o costo**: es lo que sostiene el día, así que un punto de margen acá vale más que en cualquier otro cuadrante. |
+| **Enigma** | Deja buen margen, se vende poco. | **Promover**: si se vendiera más, sería una estrella. Averiguar por qué no se vende. |
+| **Perro** | Se vende poco y deja poco. | **Evaluar si se mantiene**: a veces hay que tenerlo igual —un medicamento que salva una vida al año— y entonces la decisión es tenerlo a sabiendas. |
+
+Los nombres, la explicación y la acción salen del backend y son los mismos en la pantalla y en las
+respuestas del asesor: no hay dos listas que puedan separarse.
 
 Los cortes son **las medianas del catálogo**, no promedios: un solo producto de volumen enorme
 correría el promedio y mandaría a todo el catálogo al cuadrante de «poco volumen».

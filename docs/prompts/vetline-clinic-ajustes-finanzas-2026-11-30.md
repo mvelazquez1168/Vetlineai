@@ -25,6 +25,31 @@ Hoy el período anterior se calcula siempre por cantidad de días (`periodoAnter
 - **Hoy el orden está roto:** "Javier Obando" con ₡9 000 aparece antes que "Patricia Zúñiga" con ₡85 043. Parece un orden **como texto** ("9…" va después de "8…"), no como número. Corrige el orden numérico en el componente común de tabla para todas las columnas de montos, porcentajes y fechas del sistema, y agrega una prueba.
 - **Cliente cancelado con reembolso:** "Demo 15b · Cancelado con reembolso" figura con ₡90 000 de ingresos y margen del período. Una venta cancelada con reembolso no debe contar como ingreso ni como margen (en esta tabla, en el estado de resultados y en el valor de vida del CRM). Revísalo junto con la cuenta #2694 que aparece abierta en la caja (paquete de la noche, §4).
 
+### Presupuesto: la meta general no se puede guardar (defecto)
+
+En Finanzas › Presupuesto › Cargar un presupuesto, se escribe una meta anual para toda la clínica (₡150 000 000), se pulsa **Repartir** y el sistema la reparte bien entre los doce meses según el índice estacional (12 filas con línea «general»). Al pulsar **Guardar** aparece: **"La línea de negocio «general» no existe."**
+
+- La propia pantalla ofrece «general» como "toda la clínica" (en el repartidor y en las instrucciones de pegar desde Excel), pero el backend lo rechaza porque lo busca como una línea de negocio. Hay dos definiciones distintas de lo mismo.
+- El presupuesto debe aceptar metas **generales** (de toda la clínica) y metas **por línea**, en la misma carga, y el "presupuesto contra real" compara la general contra el total y cada línea contra la suya.
+- Los mensajes de error se escriben para quien usa la pantalla: nunca nombres internos entre comillas. Si algo no se puede guardar, dice qué fila, qué valor y qué hacer.
+- El aviso de error tapa parte del botón **Guardar**: los avisos no se ubican encima de las acciones principales (regla de la guía para los avisos).
+- Prueba: guardar una meta general repartida, una por línea y una mezcla de ambas.
+- **Repartir también por línea de negocio.** El repartidor ofrece tres modos:
+  1. **Meta general por meses** (lo de hoy): un monto anual para toda la clínica, repartido entre los meses según el índice estacional del total.
+  2. **Meta general por línea y por mes:** el monto anual se reparte primero **entre las líneas de negocio según su participación** en los últimos 12 meses (editable antes de guardar: por ejemplo, subir grooming y bajar farmacia) y luego cada línea **entre los meses según su propio índice estacional** (el grooming pesa más en diciembre, los antiparasitarios en época lluviosa).
+  3. **Meta anual por línea:** se escribe un monto anual para cada línea y cada una se reparte entre los meses con su propio índice estacional.
+  - Atajo de crecimiento: "lo real de los últimos 12 meses **más X %**", general o por línea, como punto de partida.
+  - Vista previa en una tabla línea × mes con totales por fila y columna, editable celda por celda antes de guardar; los totales siempre cuadran con la meta.
+  - Si una línea no tiene historia suficiente para su índice estacional, se reparte en partes iguales y se indica.
+- **Plantilla descargable** junto a "O pegarlo desde Excel": un botón **Descargar plantilla** que baja un Excel (.xlsx) listo para llenar, con:
+  - las columnas mes, línea, tipo y monto, con sus encabezados;
+  - las filas ya armadas para los 12 meses, con «general» y **las líneas de negocio reales de la clínica** (consulta, grooming, cirugía…) y los tipos ingreso y gasto, de modo que solo haya que escribir los montos;
+  - listas desplegables en las columnas línea y tipo, para que no se escriban valores que el sistema no reconoce;
+  - opcionalmente, una columna de referencia con lo real del mismo mes del año anterior, para orientarse;
+  - una hoja de instrucciones breve.
+- Además de pegar, se puede **subir el archivo** de la plantilla llena directamente (arrastrar y soltar o elegir el archivo), sin pasar por "Guardar como CSV". Antes de guardar, muestra la vista previa con las filas leídas y marca las que tienen errores, diciendo qué corregir.
+- Prueba: descargar la plantilla, llenarla, subirla y guardar; y un archivo con una línea inexistente que se rechaza con un mensaje claro por fila.
+
 ## 3. "Por qué cambió el margen": la mezcla en ₡0
 
 - La columna **Por mezcla** da ₡0 en todas las líneas. En líneas con muchos ítems (cirugía, farmacia, consulta) la mezcla casi nunca es cero: verifica que la descomposición se calcule a **nivel de ítem** dentro de cada línea (volumen y margen unitario por producto o servicio; la mezcla como el efecto de cambiar la proporción entre ellos), no con la línea como si fuera un solo ítem. Prueba con datos sembrados donde la mezcla sea conocida y distinta de cero.

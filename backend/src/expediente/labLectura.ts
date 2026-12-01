@@ -76,6 +76,12 @@ export interface ReferenciaDeclarada {
 }
 
 export interface AnalitoDelCatalogo {
+  /** numerico, cualitativo o texto (migración 213). */
+  tipoResultado?: "numerico" | "cualitativo" | "texto";
+  /** Las opciones, cuando es cualitativo. */
+  opciones?: string[] | null;
+  /** Los textos de informe ya asociados a este analito en esta clínica. */
+  sinonimos?: string[] | null;
   codigo: string;
   nombre: string;
   unidad: string | null;
@@ -86,7 +92,17 @@ export interface FilaReconocida {
   codigo: string;
   nombre: string;
   unidad: string | null;
-  valor: number;
+  /**
+   * El valor numérico. `null` cuando el analito NO se mide con un número.
+   *
+   * Era obligatorio, y eso es lo que mandaba al limbo a un cultivo o a
+   * una tinción: el informe decía «negativo» y la fila entera se
+   * descartaba como «no reconocida».
+   */
+  valor: number | null;
+  /** Lo que dijo el informe, cuando el resultado es cualitativo o texto. */
+  valorTexto: string | null;
+  tipoResultado: "numerico" | "cualitativo" | "texto";
   /** Lo que el informe imprimía al lado. Null = no lo declaraba. */
   referencia: ReferenciaDeclarada | null;
 }
@@ -102,6 +118,17 @@ export interface ResultadoLectura {
   reconocidos: FilaReconocida[];
   noReconocidos: FilaNoReconocida[];
   avisos: string[];
+  /**
+   * Qué clase de estudio parece ser el informe, según lo que dice.
+   *
+   * ES DEL §5: un estudio registrado como «Hemograma» cuyo informe es
+   * micología y citología de piel está mal clasificado, y eso ensucia
+   * todo lo que después se agrupe por tipo. El sistema lo avisa y
+   * propone corregirlo; no lo cambia solo.
+   */
+  tipoDetectado?: string | null;
+  /** `true` cuando lo detectado no se parece a lo registrado. */
+  tipoDiscrepa?: boolean;
   /** Qué se leyó: un PDF con texto, un CSV, o un PDF sin texto. */
   origen: "pdf" | "csv" | "pdf_sin_texto";
   /** Lo que costó la lectura, para el medidor. 0 en el CSV. */
@@ -214,6 +241,10 @@ export function leerCsv(texto: string, catalogo: AnalitoDelCatalogo[]): Resultad
       nombre: conocido.nombre,
       unidad: conocido.unidad,
       valor,
+      valorTexto: null,
+      // Un CSV de dos columnas es siempre numérico: la columna es un
+      // número o la fila no entra.
+      tipoResultado: "numerico" as const,
       // Un CSV de dos columnas no trae rango: manda el del catálogo.
       referencia: null,
     });
@@ -238,8 +269,29 @@ export function construirPromptLectura(
   catalogo: AnalitoDelCatalogo[],
   especie: string | null
 ): string {
+  // EL CATÁLOGO LE DICE AL MODELO CÓMO SE MIDE CADA COSA. Sin esto, el
+  // modelo veía «CULT_HONGOS: Cultivo para hongos» y un informe que dice
+  // «negativo», y no tenía forma de saber que «negativo» ES el
+  // resultado: lo mandaba a «no reconocidos» y la pantalla quedaba
+  // trabada con «No se cargaron · 3».
+  //
+  // Y LOS SINÓNIMOS YA APRENDIDOS van en la misma línea: es lo que hace
+  // que la segunda lectura del mismo laboratorio reconozca lo que la
+  // primera no.
   const lineas = catalogo
-    .map((a) => `${a.codigo}: ${a.nombre}${a.unidad ? ` (${a.unidad})` : ""}`)
+    .map((a) => {
+      const tipo = a.tipoResultado ?? "numerico";
+      const como =
+        tipo === "cualitativo"
+          ? ` [cualitativo: ${(a.opciones ?? []).join(" / ")}]`
+          : tipo === "texto"
+            ? " [texto libre]"
+            : a.unidad
+              ? ` (${a.unidad})`
+              : "";
+      const sin = (a.sinonimos ?? []).length > 0 ? ` — también: ${(a.sinonimos ?? []).join(", ")}` : "";
+      return `${a.codigo}: ${a.nombre}${como}${sin}`;
+    })
     .join("\n");
 
   return `Sos un asistente de laboratorio veterinario. Se te da el texto extraído de un informe de laboratorio y un catálogo de analitos. Tu tarea es identificar los valores presentes en el texto y asociarlos al código correcto del catálogo.
@@ -264,14 +316,21 @@ Instrucciones:
 4. NO inventes un rango que el informe no muestre, ni lo completes con lo que sepas de ese analito. Un rango inventado decide si un valor sale marcado como alterado: si no está en el papel, es null.
 5. Copiá el valor tal como lo dice el informe. No conviertas unidades: si la unidad del informe no es la del catálogo, dejá el valor como está y el médico lo corrige.
 6. Si un analito del informe no corresponde a ningún código del catálogo, incluilo en «no_reconocidos» con su etiqueta y su valor tal cual. No lo fuerces a un código parecido.
-7. Un valor que el informe da como «< 5», «negativo» o «no reactivo» no es un número medido: va en «no_reconocidos».
+7. Los analitos marcados [cualitativo] o [texto libre] NO se miden con un número. Para ellos, copiá en «valor_texto» lo que el informe dice —«negativo», «positivo», «crecimiento moderado», la descripción completa de una citología— y dejá «valor» en null. Un «negativo» de un analito cualitativo ES el resultado, no un dato faltante.
+7b. Un «< 5» o un «> 200» en un analito NUMÉRICO no es un valor medido: va en «no_reconocidos» con su texto.
 8. No incluyas analitos que el informe no menciona.
 9. Devolvé ÚNICAMENTE JSON válido, sin texto adicional y sin cercas de markdown.
 
+10. Decí además qué CLASE de estudio parece ser el informe, en dos o tres palabras y en minúsculas: «hemograma», «química sanguínea», «urianálisis», «citología de piel», «micología», «coprológico», «antibiograma». Es para avisar si el estudio quedó registrado con otro tipo.
+
 Formato:
 {
-  "reconocidos": [{ "codigo": "HTO", "valor": 42.0, "referencia": { "minimo": 37.0, "maximo": 55.0 } }],
-  "no_reconocidos": [{ "etiqueta": "Reticulocitos", "valor": "1.2" }]
+  "reconocidos": [
+    { "codigo": "HTO", "valor": 42.0, "referencia": { "minimo": 37.0, "maximo": 55.0 } },
+    { "codigo": "CULT_HONGOS", "valor": null, "valor_texto": "negativo", "referencia": null }
+  ],
+  "no_reconocidos": [{ "etiqueta": "Reticulocitos", "valor": "1.2" }],
+  "tipo_estudio": "citología de piel"
 }
 
 referencia puede ser null si el informe no muestra rango para ese analito.`;
@@ -280,6 +339,16 @@ referencia puede ser null si el informe no muestra rango para ese analito.`;
 // ---------------------------------------------------------------------
 // SANEO DE LO QUE DEVUELVE EL MODELO
 // ---------------------------------------------------------------------
+
+/** Para comparar nombres: sin tildes, sin mayúsculas, sin ruido. */
+function normalizar(x: string): string {
+  return x
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ");
+}
 
 /** Extrae el objeto JSON de la respuesta, tolerando cercas de markdown. */
 function recortarJson(texto: string): string {
@@ -332,7 +401,7 @@ export function aReferencia(bruto: unknown): ReferenciaDeclarada | null {
 export function interpretarLectura(
   salida: string,
   catalogo: AnalitoDelCatalogo[]
-): Omit<ResultadoLectura, "origen" | "tokensEntrada" | "tokensSalida"> {
+): Omit<ResultadoLectura, "origen" | "tokensEntrada" | "tokensSalida" | "tipoDiscrepa"> {
   const obj = JSON.parse(recortarJson(salida)) as Record<string, unknown>;
   const porCodigo = new Map(catalogo.map((a) => [a.codigo.toLowerCase(), a]));
   const reconocidos: FilaReconocida[] = [];
@@ -349,6 +418,9 @@ export function interpretarLectura(
     const conocido = porCodigo.get(codigo.toLowerCase());
     const valor = aNumero(fila["valor"]);
     const referencia = aReferencia(fila["referencia"]);
+    const texto =
+      typeof fila["valor_texto"] === "string" ? fila["valor_texto"].trim().slice(0, 500) : "";
+    const tipo = conocido?.tipoResultado ?? "numerico";
 
     // Un código que el catálogo no tiene es el modelo inventando: se
     // muestra con su etiqueta para que no se pierda, pero no entra.
@@ -357,6 +429,35 @@ export function interpretarLectura(
         etiqueta: codigo,
         valor: valor === null ? String(fila["valor"] ?? "") : String(valor),
         motivo: "el código no existe en el catálogo de la clínica",
+      });
+      continue;
+    }
+    // UN ANALITO QUE NO SE MIDE CON UN NÚMERO NO NECESITA UNO (§3 y §4).
+    // Era la causa del callejón sin salida: el informe decía «negativo»
+    // y la fila se descartaba porque `aNumero` devolvía null.
+    if (tipo !== "numerico") {
+      const dicho = texto || String(fila["valor"] ?? "").trim();
+      if (dicho === "") {
+        noReconocidos.push({
+          etiqueta: conocido.nombre,
+          valor: "",
+          motivo: "el informe no dice qué resultado tuvo",
+        });
+        continue;
+      }
+      // UNA OPCIÓN QUE NO ESTÁ EN LA LISTA NO SE FUERZA: se guarda tal
+      // cual y la pantalla la muestra para que el médico elija. Mapearla
+      // «a la más parecida» sería inventar un resultado clínico.
+      if (vistos.has(conocido.codigo)) continue;
+      vistos.add(conocido.codigo);
+      reconocidos.push({
+        codigo: conocido.codigo,
+        nombre: conocido.nombre,
+        unidad: null,
+        valor: null,
+        valorTexto: dicho,
+        tipoResultado: tipo,
+        referencia: null,
       });
       continue;
     }
@@ -379,8 +480,25 @@ export function interpretarLectura(
       nombre: conocido.nombre,
       unidad: conocido.unidad,
       valor,
+      valorTexto: null,
+      tipoResultado: "numerico",
       referencia,
     });
+  }
+
+  // EL SINÓNIMO RESCATA LO QUE EL MODELO NO SUPO UBICAR.
+  //
+  // El prompt ya lleva los sinónimos, pero el modelo puede ignorarlos:
+  // esto es el cinturón. Si la etiqueta que vino coincide con un texto
+  // que esta clínica ya asoció, la fila entra con su código en vez de
+  // caer en «no reconocidos» otra vez. Es la mitad que hace que
+  // «asociar a un analito existente» sirva para algo.
+  const porSinonimo = new Map<string, AnalitoDelCatalogo>();
+  for (const a of catalogo) {
+    for (const t of a.sinonimos ?? []) porSinonimo.set(normalizar(t), a);
+    // El nombre del catálogo también: el modelo a veces devuelve el
+    // nombre en vez del código.
+    porSinonimo.set(normalizar(a.nombre), a);
   }
 
   const sueltos = Array.isArray(obj["no_reconocidos"]) ? (obj["no_reconocidos"] as unknown[]) : [];
@@ -388,14 +506,57 @@ export function interpretarLectura(
     const fila = (bruto ?? {}) as Record<string, unknown>;
     const etiqueta = typeof fila["etiqueta"] === "string" ? fila["etiqueta"].trim() : "";
     if (etiqueta === "") continue;
+    const crudo = String(fila["valor"] ?? "").trim();
+
+    const porNombre = porSinonimo.get(normalizar(etiqueta));
+    if (porNombre && !vistos.has(porNombre.codigo)) {
+      const tipo = porNombre.tipoResultado ?? "numerico";
+      const n = aNumero(crudo);
+      if (tipo === "numerico" && n !== null && n >= 0 && n <= VALOR_MAXIMO) {
+        vistos.add(porNombre.codigo);
+        reconocidos.push({
+          codigo: porNombre.codigo,
+          nombre: porNombre.nombre,
+          unidad: porNombre.unidad,
+          valor: n,
+          valorTexto: null,
+          tipoResultado: "numerico",
+          referencia: null,
+        });
+        avisos.push(
+          `«${etiqueta}» se reconoció como «${porNombre.nombre}» por un sinónimo ya guardado.`
+        );
+        continue;
+      }
+      if (tipo !== "numerico" && crudo !== "") {
+        vistos.add(porNombre.codigo);
+        reconocidos.push({
+          codigo: porNombre.codigo,
+          nombre: porNombre.nombre,
+          unidad: null,
+          valor: null,
+          valorTexto: crudo.slice(0, 500),
+          tipoResultado: tipo,
+          referencia: null,
+        });
+        avisos.push(
+          `«${etiqueta}» se reconoció como «${porNombre.nombre}» por un sinónimo ya guardado.`
+        );
+        continue;
+      }
+    }
+
     noReconocidos.push({
       etiqueta,
-      valor: String(fila["valor"] ?? ""),
+      valor: crudo,
       motivo: "el informe lo trae pero no corresponde a ningún analito del catálogo",
     });
   }
 
-  return { reconocidos, noReconocidos, avisos };
+  const tipoDetectado =
+    typeof obj["tipo_estudio"] === "string" ? obj["tipo_estudio"].trim().slice(0, 60) : null;
+
+  return { reconocidos, noReconocidos, avisos, tipoDetectado };
 }
 
 // ---------------------------------------------------------------------
@@ -413,15 +574,29 @@ export function interpretarLectura(
  */
 export async function catalogoDeAnalitos(
   db: PoolClient,
-  especie: string | null
+  especie: string | null,
+  tenantId?: string | null
 ): Promise<AnalitoDelCatalogo[]> {
+  // TRES COSAS NUEVAS (ajustes del 2026-11-30):
+  //
+  //   · los analitos PROPIOS de la clínica, los que alguien agregó desde
+  //     el modal cuando la lectura trajo algo que el catálogo no tenía;
+  //   · el TIPO de resultado, para que el prompt sepa que un cultivo no
+  //     se pide como número —era la causa del «No se cargaron · 3»—;
+  //   · los SINÓNIMOS ya aprendidos, que es lo que hace que la segunda
+  //     lectura del mismo laboratorio reconozca lo que la primera no.
   const r = await db.query<AnalitoDelCatalogo>(
-    `SELECT DISTINCT ON (codigo) codigo, nombre, unidad, especie
-       FROM exp_analitos
-      WHERE activo
-        AND ($1::text IS NULL OR especie IS NULL OR lower(especie) = lower($1))
-      ORDER BY codigo, (especie IS NOT NULL) DESC`,
-    [especie]
+    `SELECT DISTINCT ON (a.codigo)
+            a.codigo, a.nombre, a.unidad, a.especie, a.tipo_resultado AS "tipoResultado",
+            a.opciones,
+            (SELECT array_agg(s.texto) FROM exp_analito_sinonimos s
+              WHERE s.analito_id = a.id) AS sinonimos
+       FROM exp_analitos a
+      WHERE a.activo
+        AND ($2::uuid IS NULL OR a.tenant_id = $2 OR a.tenant_id IS NULL)
+        AND ($1::text IS NULL OR a.especie IS NULL OR lower(a.especie) = lower($1))
+      ORDER BY a.codigo, (a.tenant_id IS NOT NULL) DESC, (a.especie IS NOT NULL) DESC`,
+    [especie, tenantId ?? null]
   );
   return r.rows;
 }
@@ -443,10 +618,14 @@ export async function leerInforme(
     contenido: Buffer;
     nombreArchivo: string;
     especie: string | null;
+    /** Para traer también los analitos propios y los sinónimos. */
+    tenantId?: string | null;
+    /** Lo que el estudio dice que es, para avisar si el informe es otra cosa (§5). */
+    tipoEstudio?: string | null;
   },
   llamarModelo: (prompt: string) => Promise<{ texto: string; entrada: number; salida: number }>
 ): Promise<ResultadoLectura> {
-  const catalogo = await catalogoDeAnalitos(db, datos.especie);
+  const catalogo = await catalogoDeAnalitos(db, datos.especie, datos.tenantId ?? null);
 
   // El CSV no necesita modelo: es dos columnas.
   if (/\.csv$/i.test(datos.nombreArchivo)) {
@@ -481,9 +660,25 @@ export async function leerInforme(
   const salida = await llamarModelo(prompt);
   try {
     const leido = interpretarLectura(salida.texto, catalogo);
+    // ¿EL INFORME ES DE OTRA COSA? (§5) Un estudio registrado como
+    // «Hemograma» cuyo informe es micología y citología de piel está mal
+    // clasificado, y eso ensucia todo lo que después se agrupe por tipo.
+    // SE AVISA Y SE PROPONE; no se cambia solo: el tipo lo eligió una
+    // persona y puede tener razón.
+    const discrepa = tipoDiscrepante(datos.tipoEstudio ?? null, leido.tipoDetectado ?? null);
     return {
       ...leido,
-      avisos: [...avisosPrevios, ...leido.avisos],
+      avisos: [
+        ...avisosPrevios,
+        ...leido.avisos,
+        ...(discrepa
+          ? [
+              `El estudio está registrado como «${datos.tipoEstudio}» y el informe parece ser de ` +
+                `«${leido.tipoDetectado}». Revise el tipo antes de guardar.`,
+            ]
+          : []),
+      ],
+      tipoDiscrepa: discrepa,
       origen: "pdf",
       tokensEntrada: salida.entrada,
       tokensSalida: salida.salida,
@@ -517,3 +712,31 @@ export async function leerInforme(
  * alcanzaría; se usa el mismo que la ayuda porque es el que tiene tarifa.
  */
 export const MODELO_LECTURA = config.modeloAyuda;
+
+/**
+ * ¿Lo que el informe parece ser no se parece a lo que el estudio dice?
+ *
+ * SE COMPARA POR PALABRAS, no por igualdad: «química sanguínea» y
+ * «Química» son lo mismo, y «Hemograma» y «citología de piel» no.
+ * Cualquiera de los dos vacío significa que no hay nada que comparar, y
+ * entonces no se avisa: un aviso sin fundamento se aprende a ignorar.
+ */
+export function tipoDiscrepante(
+  registrado: string | null,
+  detectado: string | null
+): boolean {
+  if (!registrado?.trim() || !detectado?.trim()) return false;
+  const palabras = (x: string) =>
+    new Set(
+      normalizar(x)
+        .split(/[^a-z0-9]+/)
+        .filter((p) => p.length >= 4)
+    );
+  const a = palabras(registrado);
+  const b = palabras(detectado);
+  if (a.size === 0 || b.size === 0) return false;
+  for (const p of a) if (b.has(p)) return false;
+  // Y al revés, por si una está contenida en la otra con otra forma.
+  for (const p of b) if (a.has(p)) return false;
+  return true;
+}

@@ -95,6 +95,32 @@ export function banderaDe(
 }
 
 /**
+ * Normal o alterado, cuando el resultado NO es un número.
+ *
+ * UN CUALITATIVO TAMBIÉN TIENE «FUERA DE RANGO»: un cultivo positivo lo
+ * está, y el médico necesita verlo con el mismo color que un hematocrito
+ * bajo. Lo que no tiene es «alto» y «bajo» —no hay una recta—, así que
+ * la bandera es `alterado`.
+ *
+ * SIN VALOR NORMAL EN EL CATÁLOGO NO HAY BANDERA, y eso se dice: una
+ * citología descriptiva no es normal ni anormal por sí misma, la
+ * interpreta el médico.
+ */
+export function banderaCualitativa(
+  valorTexto: string | null,
+  valorNormal: string | null
+): "alterado" | "normal" | null {
+  if (!valorTexto?.trim() || !valorNormal?.trim()) return null;
+  const limpio = (x: string) =>
+    x
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+  return limpio(valorTexto) === limpio(valorNormal) ? "normal" : "alterado";
+}
+
+/**
  * Pide un estudio. Es la ORDEN: nace sin resultado.
  *
  * `atencionId` es opcional porque un estudio puede pedirse sin visita
@@ -295,17 +321,31 @@ export async function cargarResultados(
       throw new Error(`${r.analito} no trae ni valor ni texto: no hay resultado que guardar.`);
     }
 
+    // EL CATÁLOGO ES DE LA PLATAFORMA Y DE LA CLÍNICA, y la especie
+    // puede ser NULL = «todas» (migración 213). El orden decide la
+    // precedencia: primero la fila de ESTA clínica, después la de la
+    // plataforma; y dentro de cada una, primero la de la especie del
+    // paciente y después la general. Sin esto, un analito descriptivo
+    // —que no tiene especie— no se encontraba y el resultado se guardaba
+    // como texto libre sin código, o sea fuera de toda serie.
     const cat = r.codigo
       ? await db.query<{
           id: string;
           nombre: string;
-          unidad: string;
+          unidad: string | null;
           ref_min: string | null;
           ref_max: string | null;
+          tipo_resultado: string;
+          valor_normal: string | null;
         }>(
-          `SELECT id, nombre, unidad, ref_min, ref_max FROM exp_analitos
-            WHERE codigo = $1 AND especie = $2 AND activo`,
-          [r.codigo, especie]
+          `SELECT id, nombre, unidad, ref_min, ref_max, tipo_resultado, valor_normal
+             FROM exp_analitos
+            WHERE codigo = $1 AND activo
+              AND (tenant_id = $3 OR tenant_id IS NULL)
+              AND (especie = $2 OR especie IS NULL)
+            ORDER BY tenant_id NULLS LAST, especie NULLS LAST
+            LIMIT 1`,
+          [r.codigo, especie, tenantId]
         )
       : null;
     const a = cat?.rows[0];
@@ -318,8 +358,16 @@ export async function cargarResultados(
       a?.ref_max !== undefined && a?.ref_max !== null ? Number(a.ref_max) : null;
     const refMin = r.refMin !== undefined ? r.refMin : delCatalogoMin;
     const refMax = r.refMax !== undefined ? r.refMax : delCatalogoMax;
-    const bandera = banderaDe(valorNumero, refMin, refMax);
-    if (bandera === "alto" || bandera === "bajo") conBandera++;
+    // LA BANDERA DEPENDE DEL TIPO: un número se compara con su rango;
+    // un cualitativo, con su valor normal; un texto libre no lleva
+    // bandera —lo interpreta el médico—.
+    const bandera =
+      valorNumero !== null
+        ? banderaDe(valorNumero, refMin, refMax)
+        : a?.tipo_resultado === "cualitativo"
+          ? banderaCualitativa(r.valorTexto ?? null, a.valor_normal)
+          : null;
+    if (bandera === "alto" || bandera === "bajo" || bandera === "alterado") conBandera++;
 
     await db.query(
       `INSERT INTO exp_lab_resultados (tenant_id, estudio_id, analito_id, analito_texto, valor,

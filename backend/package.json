@@ -31,6 +31,7 @@
     "chat-por-http": "ts-node src/scripts/verificar_chat_http.ts",
     "dia-de-la-clinica": "ts-node src/scripts/verificar_dia_de_la_clinica.ts",
     "accion-del-asesor": "ts-node src/scripts/verificar_accion_del_asesor.ts",
+    "laboratorio-ajustes": "ts-node src/scripts/verificar_laboratorio_ajustes.ts",
     "certificado-vacunas": "ts-node src/scripts/verificar_certificado_vacunas.ts",
     "estacionalidad-13b": "ts-node src/scripts/verificar_estacionalidad_13b.ts",
     "crm-14": "ts-node src/scripts/verificar_crm_14.ts",

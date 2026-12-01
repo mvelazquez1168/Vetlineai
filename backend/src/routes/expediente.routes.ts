@@ -77,6 +77,14 @@ import multer from "multer";
 import { puedeEnviar } from "../crm/consentimientos";
 import { emitirNotificacion } from "../notificaciones";
 import { leerInforme } from "../expediente/labLectura";
+import { almacenamientoPrivado } from "../almacenamiento";
+import {
+  CatalogoInvalido,
+  agregarAnalito,
+  asociarSinonimo,
+  catalogoDeAnalitos,
+  seriesDelPaciente,
+} from "../expediente/labCatalogo";
 import { llamarModeloLab, SinCreditoParaIa } from "../expediente/labModelo";
 import {
   generarExplicacionCliente,
@@ -397,6 +405,21 @@ expedienteRouter.get("/pacientes/:id/laboratorio", async (req, res) => {
   }
 });
 
+/**
+ * TODAS las series del paciente, en una llamada (§7).
+ *
+ * Reemplaza al par «lista de analitos + una llamada por botón»: para una
+ * tabla de cuarenta analitos eso eran cuarenta viajes, y por eso la
+ * pantalla mostraba botones en vez de una tabla.
+ */
+expedienteRouter.get("/pacientes/:id/laboratorio/analitica", async (req, res) => {
+  try {
+    res.json(await seriesDelPaciente(req.db!, req.auth!.tenantId!, req.params.id));
+  } catch (err) {
+    fallo(res, err, "GET /expediente/pacientes/:id/laboratorio/analitica");
+  }
+});
+
 expedienteRouter.get("/pacientes/:id/laboratorio/tendencia/:codigo", async (req, res) => {
   try {
     res.json(await tendenciaDeAnalito(req.db!, req.params.id, req.params.codigo));
@@ -444,8 +467,8 @@ expedienteRouter.post(
       const archivo = (req as unknown as { file?: { buffer: Buffer; originalname: string } }).file;
       if (!archivo) return res.status(400).json({ error: "Falta el archivo del informe." });
 
-      const esp = await req.db!.query<{ especie: string | null }>(
-        `SELECT p.especie
+      const esp = await req.db!.query<{ especie: string | null; tipo_estudio: string }>(
+        `SELECT p.especie, e.tipo_estudio
            FROM exp_estudios_lab e JOIN pacientes p ON p.id = e.paciente_id
           WHERE e.id = $1`,
         [req.params.id]
@@ -457,6 +480,10 @@ expedienteRouter.post(
           contenido: archivo.buffer,
           nombreArchivo: archivo.originalname,
           especie: esp.rows[0]?.especie ?? null,
+          // CON EL TENANT, el catálogo trae los analitos propios de la
+          // clínica y los sinónimos ya aprendidos (§4).
+          tenantId: req.auth!.tenantId!,
+          tipoEstudio: esp.rows[0]?.tipo_estudio ?? null,
         },
         (prompt) =>
           llamarModeloLab(
@@ -481,6 +508,148 @@ expedienteRouter.post(
     }
   }
 );
+
+/**
+ * Lee el informe QUE YA ESTÁ ADJUNTO al estudio (§2 de los ajustes del
+ * 2026-11-30).
+ *
+ * EL DEFECTO QUE CIERRA: se registraba el estudio con su PDF y, para
+ * leerlo, el sistema pedía **volver a subir el informe**. El archivo
+ * estaba ahí —`archivos.estudio_lab_id`, desde la migración 123— y
+ * nadie lo iba a buscar.
+ *
+ * NO DUPLICA LA LECTURA: llama al mismo `leerInforme` con el contenido
+ * que saca del almacenamiento. Lo único distinto es de dónde salen los
+ * bytes.
+ */
+expedienteRouter.post("/laboratorio/:id/leer-adjunto", soloMedico, async (req, res) => {
+  try {
+    const arch = await req.db!.query<{ nombre_archivo: string; url: string }>(
+      // EL ÚLTIMO ADJUNTO DEL ESTUDIO: si el laboratorio mandó una
+      // corrección, es la que vale.
+      `SELECT a.nombre_archivo, a.url
+         FROM archivos a
+         JOIN exp_estudios_lab e ON e.id = a.estudio_lab_id
+        WHERE a.estudio_lab_id = $1 AND e.tenant_id = $2
+        ORDER BY a.creado_en DESC LIMIT 1`,
+      [req.params.id, req.auth!.tenantId!]
+    );
+    if (arch.rows.length === 0) {
+      return res.status(404).json({
+        error:
+          "Ese estudio no tiene ningún informe adjunto. Suba el archivo y se lee en el momento.",
+      });
+    }
+    const { nombre_archivo: nombre, url } = arch.rows[0];
+    let contenido: Buffer;
+    try {
+      contenido = await almacenamientoPrivado.leer(url.replace(/^\/uploads\//, ""));
+    } catch {
+      return res.status(404).json({
+        error: "El archivo adjunto ya no está disponible en el almacenamiento.",
+      });
+    }
+
+    const esp = await req.db!.query<{ especie: string | null; tipo_estudio: string }>(
+      `SELECT p.especie, e.tipo_estudio
+         FROM exp_estudios_lab e JOIN pacientes p ON p.id = e.paciente_id
+        WHERE e.id = $1`,
+      [req.params.id]
+    );
+
+    const resultado = await leerInforme(
+      req.db!,
+      {
+        contenido,
+        nombreArchivo: nombre,
+        especie: esp.rows[0]?.especie ?? null,
+        tenantId: req.auth!.tenantId!,
+        tipoEstudio: esp.rows[0]?.tipo_estudio ?? null,
+      },
+      (prompt) =>
+        llamarModeloLab(
+          req.db!,
+          {
+            tenantId: req.auth!.tenantId!,
+            personaId: req.auth!.userId ?? null,
+            funcion: "lectura_labs",
+            maxTokens: 2500,
+          },
+          prompt
+        )
+    );
+    res.json({ ...resultado, archivo: nombre });
+  } catch (err) {
+    if (err instanceof SinCreditoParaIa) {
+      return res.status(402).json({ error: err.message, motivo: err.motivo });
+    }
+    fallo(res, err, "POST /expediente/laboratorio/:id/leer-adjunto");
+  }
+});
+
+// --- El catálogo de analitos (§3 y §4) --------------------------------
+
+expedienteRouter.get("/laboratorio/catalogo", async (req, res) => {
+  try {
+    res.json({
+      analitos: await catalogoDeAnalitos(
+        req.db!,
+        req.auth!.tenantId!,
+        typeof req.query.especie === "string" ? req.query.especie : null
+      ),
+    });
+  } catch (err) {
+    fallo(res, err, "GET /expediente/laboratorio/catalogo");
+  }
+});
+
+/**
+ * Agregar un analito desde el modal de carga.
+ *
+ * NO ES SOLO MÉDICO: el §4 dice «pueden usarlo el médico o el
+ * administrador». Quien carga un informe en el mostrador también
+ * necesita poder resolver un nombre que el catálogo no tiene, y lo que
+ * crea es una fila de catálogo, no un dato clínico.
+ */
+expedienteRouter.post("/laboratorio/catalogo", async (req, res) => {
+  try {
+    res.status(201).json(
+      await agregarAnalito(req.db!, req.auth!.tenantId!, req.auth!.userId ?? null, {
+        codigo: req.body?.codigo ?? null,
+        nombre: String(req.body?.nombre ?? ""),
+        tipoResultado: req.body?.tipoResultado ?? "numerico",
+        unidad: req.body?.unidad ?? null,
+        refMin: req.body?.refMin ?? null,
+        refMax: req.body?.refMax ?? null,
+        opciones: Array.isArray(req.body?.opciones) ? req.body.opciones : null,
+        valorNormal: req.body?.valorNormal ?? null,
+        grupo: req.body?.grupo ?? null,
+        especie: req.body?.especie ?? null,
+      })
+    );
+  } catch (err) {
+    if (err instanceof CatalogoInvalido) {
+      return res.status(400).json({ error: err.message });
+    }
+    fallo(res, err, "POST /expediente/laboratorio/catalogo");
+  }
+});
+
+expedienteRouter.post("/laboratorio/catalogo/sinonimo", async (req, res) => {
+  try {
+    res.json(
+      await asociarSinonimo(req.db!, req.auth!.tenantId!, req.auth!.userId ?? null, {
+        analitoId: String(req.body?.analitoId ?? ""),
+        texto: String(req.body?.texto ?? ""),
+      })
+    );
+  } catch (err) {
+    if (err instanceof CatalogoInvalido) {
+      return res.status(400).json({ error: err.message });
+    }
+    fallo(res, err, "POST /expediente/laboratorio/catalogo/sinonimo");
+  }
+});
 
 /** Pide la interpretación. Nace SIN REVISAR. */
 expedienteRouter.post("/laboratorio/:id/interpretar", soloMedico, async (req, res) => {

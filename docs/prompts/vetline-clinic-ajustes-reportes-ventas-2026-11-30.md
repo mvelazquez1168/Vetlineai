@@ -28,7 +28,19 @@
   - la caída ocurrió antes de la ventana graficada, y entonces la gráfica debe poder ampliarse a 24 o 48 meses; o
   - hay un error en alguno de los dos cálculos.
 
-  Deja anotado en la bitácora cuál de las dos fue, con las cifras.
+  Deja anotado en la bitácora cuál de las dos fue, con las cifras. La pestaña Proyección sugiere la primera opción: la venta estuvo más alta en 2024 y la primera mitad de 2025, y bajó desde jul 25.
+
+## 3b. Proyección — "Lo real y lo proyectado"
+
+- **Defecto: el valor "más probable" queda fuera de su propio rango.** La tarjeta dice "Lo más probable · dic 26: ₡1.783.644" y "Rango del 80%: ₡1.852.505 – ₡2.048.003". El valor central siempre tiene que estar dentro del rango. Revisa si las tarjetas toman meses distintos (por ejemplo, el valor de dic 26 y el rango de otro mes) o si el rango se calcula sobre otra serie. Agrega una prueba que lo garantice para cada mes proyectado.
+- **El mes en ₡0 (ago 24) distorsiona el modelo.** Un mes sin ventas registradas en una clínica abierta es un hueco de datos, no una venta de cero. Detéctalo y trátalo como dato faltante: se excluye o se interpola para ajustar el modelo y se marca en la gráfica como "sin datos". Avisa en pantalla cuántos meses se trataron así.
+- **Eje vertical sin cifras cortadas** (hoy dice "200 000", "400 000"…): usa formato compacto (₡3,2 M), igual que en el §3.
+- **Colores de la leyenda.** Real, Más probable, Rango 80% y Rango 95% se ven del mismo color oscuro.
+  - Real: el mismo color fuerte que el Desestacionalizado del §3.
+  - Más probable: el mismo tono, en trazos.
+  - Rango 80%: franja de ese tono con transparencia media.
+  - Rango 95%: la misma franja con más transparencia.
+- **Tarjetas en palabras.** "Error en validación 9,7%" lleva una nota corta: "En los meses de prueba, la proyección se desvió en promedio 9,7% de lo real". "Método elegido" explica en una línea por qué ese método.
 
 ## 4. Revisión de las demás gráficas de la sección
 

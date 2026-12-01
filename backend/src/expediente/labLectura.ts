@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { almacenamientoPrivado } from "../almacenamiento";
 import { config } from "../config";
 
 // ---------------------------------------------------------------------
@@ -219,11 +220,51 @@ export function leerCsv(texto: string, catalogo: AnalitoDelCatalogo[]): Resultad
       });
       continue;
     }
+    // UN ANALITO DESCRIPTIVO NO TIENE NÚMERO, Y ESO NO ES UN ERROR DEL
+    // ARCHIVO (§2 y §6 de los ajustes del 2026-11-30).
+    //
+    // Hasta acá, cualquier fila sin número se descartaba con «no es un
+    // número medido», y era correcto cuando el catálogo solo tenía
+    // analitos numéricos. Desde la migración 213 el catálogo sabe cómo
+    // se mide cada uno: para un cultivo, un Gram o un KOH, «positivo»
+    // ES el resultado. Lo que sigue siendo un error es un «negativo» en
+    // una fila de hematocrito —ahí sí no hay nada que comparar—.
+    // `tipoResultado` es opcional en el tipo del catalogo —hay lectores
+    // viejos que no lo traen— y «sin tipo» se lee como numerico, que es
+    // lo que era todo antes de la migracion 213.
+    const tipoDelCatalogo = conocido.tipoResultado ?? "numerico";
+    if (valor === null && tipoDelCatalogo !== "numerico") {
+      if (bruto === "") {
+        noReconocidos.push({
+          etiqueta: conocido.nombre,
+          valor: "—",
+          motivo: "la fila vino vacía: no hay resultado que guardar",
+        });
+        continue;
+      }
+      if (vistos.has(conocido.codigo)) {
+        avisos.push(`«${conocido.nombre}» aparece más de una vez; se tomó el primero.`);
+        continue;
+      }
+      vistos.add(conocido.codigo);
+      reconocidos.push({
+        codigo: conocido.codigo,
+        nombre: conocido.nombre,
+        unidad: null,
+        valor: null,
+        valorTexto: bruto,
+        tipoResultado: tipoDelCatalogo,
+        referencia: null,
+      });
+      continue;
+    }
     if (valor === null) {
       noReconocidos.push({
         etiqueta: conocido.nombre,
         valor: bruto,
-        motivo: "no es un número medido (un «< 5» o un «negativo» no se puede comparar)",
+        motivo:
+          `«${conocido.nombre}» se mide con un número y el archivo trae texto: ` +
+          "un «< 5» o un «negativo» no se puede comparar con su rango",
       });
       continue;
     }
@@ -242,8 +283,6 @@ export function leerCsv(texto: string, catalogo: AnalitoDelCatalogo[]): Resultad
       unidad: conocido.unidad,
       valor,
       valorTexto: null,
-      // Un CSV de dos columnas es siempre numérico: la columna es un
-      // número o la fila no entra.
       tipoResultado: "numerico" as const,
       // Un CSV de dos columnas no trae rango: manda el del catálogo.
       referencia: null,
@@ -739,4 +778,75 @@ export function tipoDiscrepante(
   // Y al revés, por si una está contenida en la otra con otra forma.
   for (const p of b) if (a.has(p)) return false;
   return true;
+}
+
+// ---------------------------------------------------------------------
+// LEER EL INFORME QUE YA ESTÁ ADJUNTO
+// ---------------------------------------------------------------------
+//
+// Vivía dentro de `POST /laboratorio/:id/leer-adjunto` y por eso no
+// había forma de probarlo sin levantar un servidor y un token: la
+// prueba del prompt —«lectura del archivo ya adjunto»— solo podía
+// reescribir la misma consulta, que es probar la copia y no el camino.
+//
+// Acá es una función, la ruta la llama y la prueba la llama igual.
+
+export class SinInformeAdjunto extends Error {}
+export class AdjuntoNoDisponible extends Error {}
+
+export interface LecturaDelAdjunto extends ResultadoLectura {
+  /** El nombre del archivo que se leyó. La pantalla lo muestra. */
+  archivo: string;
+}
+
+/**
+ * Lee el ÚLTIMO informe adjunto del estudio: si el laboratorio mandó
+ * una corrección, es la que vale.
+ */
+export async function leerInformeAdjunto(
+  db: PoolClient,
+  tenantId: string,
+  estudioId: string,
+  llamarModelo: (prompt: string) => Promise<{ texto: string; entrada: number; salida: number }>
+): Promise<LecturaDelAdjunto> {
+  const arch = await db.query<{ nombre_archivo: string; url: string }>(
+    `SELECT a.nombre_archivo, a.url
+       FROM archivos a
+       JOIN exp_estudios_lab e ON e.id = a.estudio_lab_id
+      WHERE a.estudio_lab_id = $1 AND e.tenant_id = $2
+      ORDER BY a.creado_en DESC LIMIT 1`,
+    [estudioId, tenantId]
+  );
+  if (arch.rows.length === 0) {
+    throw new SinInformeAdjunto(
+      "Ese estudio no tiene ningún informe adjunto. Suba el archivo y se lee en el momento."
+    );
+  }
+  const { nombre_archivo: nombre, url } = arch.rows[0];
+  let contenido: Buffer;
+  try {
+    contenido = await almacenamientoPrivado.leer(url.replace(/^\/uploads\//, ""));
+  } catch {
+    throw new AdjuntoNoDisponible("El archivo adjunto ya no está disponible en el almacenamiento.");
+  }
+
+  const esp = await db.query<{ especie: string | null; tipo_estudio: string }>(
+    `SELECT p.especie, e.tipo_estudio
+       FROM exp_estudios_lab e JOIN pacientes p ON p.id = e.paciente_id
+      WHERE e.id = $1`,
+    [estudioId]
+  );
+
+  const resultado = await leerInforme(
+    db,
+    {
+      contenido,
+      nombreArchivo: nombre,
+      especie: esp.rows[0]?.especie ?? null,
+      tenantId,
+      tipoEstudio: esp.rows[0]?.tipo_estudio ?? null,
+    },
+    llamarModelo
+  );
+  return { ...resultado, archivo: nombre };
 }

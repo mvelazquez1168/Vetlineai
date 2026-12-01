@@ -76,7 +76,12 @@ import {
 import multer from "multer";
 import { puedeEnviar } from "../crm/consentimientos";
 import { emitirNotificacion } from "../notificaciones";
-import { leerInforme } from "../expediente/labLectura";
+import {
+  AdjuntoNoDisponible,
+  leerInforme,
+  leerInformeAdjunto,
+  SinInformeAdjunto,
+} from "../expediente/labLectura";
 import { almacenamientoPrivado } from "../almacenamiento";
 import {
   CatalogoInvalido,
@@ -524,48 +529,10 @@ expedienteRouter.post(
  */
 expedienteRouter.post("/laboratorio/:id/leer-adjunto", soloMedico, async (req, res) => {
   try {
-    const arch = await req.db!.query<{ nombre_archivo: string; url: string }>(
-      // EL ÚLTIMO ADJUNTO DEL ESTUDIO: si el laboratorio mandó una
-      // corrección, es la que vale.
-      `SELECT a.nombre_archivo, a.url
-         FROM archivos a
-         JOIN exp_estudios_lab e ON e.id = a.estudio_lab_id
-        WHERE a.estudio_lab_id = $1 AND e.tenant_id = $2
-        ORDER BY a.creado_en DESC LIMIT 1`,
-      [req.params.id, req.auth!.tenantId!]
-    );
-    if (arch.rows.length === 0) {
-      return res.status(404).json({
-        error:
-          "Ese estudio no tiene ningún informe adjunto. Suba el archivo y se lee en el momento.",
-      });
-    }
-    const { nombre_archivo: nombre, url } = arch.rows[0];
-    let contenido: Buffer;
-    try {
-      contenido = await almacenamientoPrivado.leer(url.replace(/^\/uploads\//, ""));
-    } catch {
-      return res.status(404).json({
-        error: "El archivo adjunto ya no está disponible en el almacenamiento.",
-      });
-    }
-
-    const esp = await req.db!.query<{ especie: string | null; tipo_estudio: string }>(
-      `SELECT p.especie, e.tipo_estudio
-         FROM exp_estudios_lab e JOIN pacientes p ON p.id = e.paciente_id
-        WHERE e.id = $1`,
-      [req.params.id]
-    );
-
-    const resultado = await leerInforme(
+    const resultado = await leerInformeAdjunto(
       req.db!,
-      {
-        contenido,
-        nombreArchivo: nombre,
-        especie: esp.rows[0]?.especie ?? null,
-        tenantId: req.auth!.tenantId!,
-        tipoEstudio: esp.rows[0]?.tipo_estudio ?? null,
-      },
+      req.auth!.tenantId!,
+      req.params.id,
       (prompt) =>
         llamarModeloLab(
           req.db!,
@@ -578,8 +545,13 @@ expedienteRouter.post("/laboratorio/:id/leer-adjunto", soloMedico, async (req, r
           prompt
         )
     );
-    res.json({ ...resultado, archivo: nombre });
+    res.json(resultado);
   } catch (err) {
+    // LOS DOS «NO HAY ARCHIVO» SON 404 Y NO 500: no hay nada roto, falta
+    // el informe. Los distingue el mensaje, que es lo que ve el médico.
+    if (err instanceof SinInformeAdjunto || err instanceof AdjuntoNoDisponible) {
+      return res.status(404).json({ error: err.message });
+    }
     if (err instanceof SinCreditoParaIa) {
       return res.status(402).json({ error: err.message, motivo: err.motivo });
     }

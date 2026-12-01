@@ -1,31 +1,46 @@
-# Leer el informe y analizarlo con IA
+# Leer el informe, interpretarlo y seguir cada analito
 
 ## Para qué sirve
 
-Dos cosas distintas, que se usan una después de la otra:
+Tres cosas distintas, que se usan una después de la otra:
 
 1. **Leer el informe.** Se sube el PDF o el CSV del laboratorio y el sistema **propone** los
    valores. Usted los revisa y confirma. Reemplaza transcribir treinta números a mano.
-2. **Analizarlo con IA.** Un apoyo para interpretar el estudio, que considera la especie, la raza,
+2. **Interpretarlo con IA.** Un apoyo para leer el estudio, que considera la especie, la raza,
    la edad, el peso, la **medicación activa** y los estudios anteriores del paciente.
+3. **Analítica.** Cómo le ha ido a **cada analito** a lo largo del tiempo, no estudio por estudio:
+   la creatinina de los últimos dos años en una sola línea.
 
 ## Cuándo se usa
 
-Cuando llega el resultado de un laboratorio, interno o externo.
+Cuando llega el resultado de un laboratorio, interno o externo. La **Analítica** se usa en otro
+momento: cuando hay que decidir si algo está empeorando.
 
 ## Quién puede usarlo
 
-**Solo un médico.** Pide la lectura, pide el análisis, lo revisa y decide si se le publica al
-dueño. El documento lleva su criterio: por eso no lo hace nadie más.
+**Solo un médico** lee el informe, pide la interpretación, la revisa y decide si se le publica al
+dueño. El documento lleva su criterio: por eso no lo hace nadie más. La **Analítica** la ve
+cualquiera de la clínica que tenga acceso al expediente.
 
-## Paso a paso · leer el informe
+## Paso a paso · registrar y leer, de corrido
 
 1. **Pacientes** › la ficha › pestaña **Laboratorio**.
-2. En el estudio, **Leer el informe**.
-3. Suba el **PDF** o el **CSV**.
-4. Aparecen los valores leídos, **editables**. Revise cada uno contra el papel y corrija lo que
-   haga falta.
+2. **Registrar laboratorio**. Elija el estudio, marque que **el resultado ya está** y adjunte el
+   archivo del laboratorio.
+3. El botón dice **Registrar y leer el informe**: al guardar, la revisión **se abre sola** y el
+   archivo ya está leído. No hay que acordarse de un segundo paso.
+4. Aparecen los valores leídos, **editables**, cada uno con la marca **«leído del archivo»**.
+   Revise contra el papel y corrija lo que haga falta.
 5. **Confirmar los valores**.
+
+Si lo que se adjuntó es una **foto**, no hay texto que leer: el estudio queda registrado con su
+archivo y los valores se capturan a mano.
+
+### Leer el informe de un estudio que ya estaba cargado
+
+Si el estudio ya existe y tiene su archivo adjunto, **Leer el informe** lo lee sin pedirle el
+archivo de nuevo: toma el **último adjunto** del estudio, que es el que vale cuando el laboratorio
+mandó una corrección.
 
 ### Qué se lee del PDF, además de los valores
 
@@ -38,45 +53,95 @@ como mínimo volvería «normal» cualquier valor; como máximo, volvería «alt
 cosas son afirmaciones que el informe no hizo. Con el campo vacío manda el rango del catálogo, y si
 tampoco hay, el resultado queda **sin referencia**.
 
-### Qué pasa con un PDF escaneado
+### Los tres tipos de resultado
 
-Un informe fotocopiado o fotografiado **no tiene texto que leer**. El sistema lo dice y no llama a
-la IA: los valores hay que capturarlos a mano. El archivo queda adjunto igual.
+| Tipo | Qué es | Cómo se captura |
+|---|---|---|
+| **Numérico** | Un valor con unidad: hematocrito 42,5 % | Campo de número, con su rango |
+| **Cualitativo** | Una de varias opciones: negativo, positivo, +, ++ | Lista de opciones del catálogo |
+| **Texto** | Una descripción: una citología, un antibiograma | Campo de texto libre |
 
-### Lo que no se cargó
+Un **cultivo positivo** queda marcado como **alterado**, con el mismo color que un hematocrito
+bajo: el catálogo sabe cuál es su valor normal. Un **texto libre no lleva marca** —eso lo
+interpreta el médico, no una regla—.
 
-La pantalla muestra aparte lo que **no entró**, con el motivo:
+### Lo que no se reconoció, y qué hacer con cada cosa
 
-- un analito que **no está en el catálogo** de la clínica;
-- un valor que **no es un número medido**: un «< 5», un «negativo», un «no reactivo»;
-- un valor que se leyó mal.
+La pantalla muestra aparte lo que **no entró**, con el motivo. Para cada línea hay tres acciones:
+
+- **Agregar al catálogo.** El analito no existe en su clínica. Se crea ahí mismo —nombre, tipo de
+  resultado, unidad, rango o opciones— y queda disponible para siempre.
+- **Asociar a un analito existente.** El laboratorio lo llama distinto: «Hto», «HCTO»,
+  «heartworm». Se asocia una vez y **la próxima lectura lo reconoce sola**. El sistema propone el
+  parecido más cercano.
+- **Dejarlo como nota.** Entra en el estudio como texto, visible, sin serie ni rango.
 
 Esto es a propósito: un informe del que entraron doce de veinte analitos **sin decir cuáles
 faltaron** es peor que uno que no se leyó, porque usted creería que están todos.
 
-## Paso a paso · analizar con IA
+### Si el informe no se parece al estudio
 
-1. En un estudio **con resultados cargados**, **Analizar con IA**.
-2. Aparece el análisis, marcado **«Sin revisar · generada por IA»**, con cinco secciones: resumen
-   clínico, hallazgos por sistema, **diferenciales a considerar**, estudios complementarios
+Si el estudio dice «Hemograma» y el archivo es una química, la pantalla lo **avisa** antes de
+confirmar, con lo que detectó. No bloquea: a veces el laboratorio manda los dos en un PDF.
+
+## Paso a paso · interpretar con IA
+
+1. En un estudio **con resultados cargados**, el panel **Interpretar con IA** está a la vista.
+   Si ya se interpretó, el botón dice **Volver a interpretar**.
+2. Aparece la interpretación, marcada **«Sin revisar · generada por IA»**, con cinco secciones:
+   resumen clínico, hallazgos por sistema, **diferenciales a considerar**, estudios complementarios
    sugeridos y seguimiento prioritario.
 3. **Revisar y editar**: corrija lo que haga falta y guarde. Queda **revisada**, con su nombre.
 4. Recién entonces aparecen **Agregar a la evaluación** y **Explicación para el dueño**.
 
-### Por qué los cualitativos no se interpretan
+### Los resultados descriptivos también se interpretan
 
-Un «negativo» no es un número. Si se convirtiera a 0 para mandarlo al modelo, se leería como un
-valor **por debajo del rango**, y el análisis hablaría de una alteración que nadie midió. Lo mismo
-con los analitos que no están en el catálogo: sin código no hay rango con el que compararlos.
+Un cultivo, una citología, un Gram o un KOH **entran en la interpretación**. Un informe de
+dermatología sin un solo número es un informe completo, y antes el sistema respondía que no había
+nada que leer.
 
-El análisis **dice cuáles quedaron afuera y por qué**. Si el estudio solo tiene cualitativos, se lo
-dice y **no se consume crédito**.
+Entran **como lo que son**: el texto que escribió el laboratorio, sin número y sin rango. No se
+convierte un «negativo» en 0 —se leería como un valor por debajo del rango, una alteración que
+nadie midió— y el modelo tiene prohibido numerizarlos.
+
+### Lo único que no se interpreta
+
+Lo que **no está en el catálogo**. Sin código no hay rango con el que comparar ni nombre estable
+que mostrar; el resultado queda visible en el estudio, pero fuera del análisis y fuera de la serie.
+La interpretación **dice cuáles quedaron afuera y por qué**, y si no hubiera ni uno catalogado, se
+lo dice y **no se consume crédito**.
 
 ### Un analito sin rango no es un analito normal
 
-Si un resultado no tiene rango —ni del informe ni del catálogo—, el análisis lo nombra como **sin
-rango de referencia declarado**. Nunca como «dentro de lo esperado»: no hay criterio con el que
-decirlo.
+Si un resultado numérico no tiene rango —ni del informe ni del catálogo—, la interpretación lo
+nombra como **sin rango de referencia declarado**. Nunca como «dentro de lo esperado»: no hay
+criterio con el que decirlo.
+
+## Paso a paso · la Analítica
+
+1. **Pacientes** › la ficha › pestaña **Laboratorio** › vista **Analítica**.
+2. Arriba de todo, **cuántos analitos están fuera de rango**. Al hacer clic, salta al primero.
+3. Las **pestañas por grupo** —Hematología, Bioquímica, Microbiología, Dermatología…— salen de lo
+   que el paciente tiene medido, no de una lista fija.
+4. Una **fila por analito**, con su último valor, su referencia, su estado en palabras
+   (NORMAL / ALTERADO / SIN REF.), la **variación** contra la medición anterior, la tendencia y la
+   fecha.
+5. Clic en la fila para ver **todo el analito**: la gráfica contra su banda de referencia, cada
+   punto con su fecha y su enlace al estudio de origen, y la tabla del historial.
+
+### La variación roja no es «bajó»
+
+La variación se pinta en rojo **solo cuando el cambio aleja el valor de su rango**. Una creatinina
+que baja de 2,8 a 1,9 bajó un 32 % y **no es una mala noticia**: se está acercando al rango. Una
+que sube de 1,9 a 2,4 sí. Un hematocrito que sube dentro del rango tampoco se marca.
+
+### Los cualitativos no llevan gráfica
+
+Llevan una **línea de tiempo**: qué dijo cada estudio, en orden. Un «positivo → negativo →
+negativo» se lee de un golpe, y no hay forma de graficar eso sin inventarle números.
+
+Las series se arman **por código de catálogo**, nunca por nombre libre, y el rango es **el de la
+especie** del paciente cuando el catálogo lo tiene.
 
 ## Paso a paso · la explicación para el dueño
 
@@ -89,38 +154,45 @@ decirlo.
 
 ## Un ejemplo
 
-Toby, canino de 6 años, llega por decaimiento. Se pide un hemograma y una química.
+Nube, labradora de 9 años, llega por decaimiento y una lesión en la piel.
 
-1. Llega el PDF del laboratorio. **Leer el informe** › el PDF. Se leen 14 valores con sus rangos.
-   El hematocrito dice **42.5 %** con referencia **37–55** del laboratorio.
-2. Un valor se leyó como `1,42` y en el papel dice `14.2`. Se corrige a mano y se confirma.
-3. «Dirofilaria: negativo» aparece en **no se cargaron**, porque no es un número.
-4. **Analizar con IA**. El análisis señala la leucocitosis (24.8 con referencia 6–17), la compara
-   con la del estudio anterior (18.4) y sugiere un frotis. Dice que **no interpretó** la dirofilaria
-   ni los reticulocitos, y por qué.
-5. Se edita una frase y se marca **revisada**.
-6. **Agregar a la evaluación**: el texto entra en la nota de la atención abierta.
-7. **Explicación para el dueño** › se lee › **Publicársela al dueño**.
+1. **Registrar laboratorio** › Química sanguínea › el resultado ya está › se adjunta el PDF ›
+   **Registrar y leer el informe**. La revisión se abre con los valores ya leídos.
+2. Un valor se leyó como `1,42` y en el papel dice `14.2`. Se corrige a mano.
+3. «Hto» no se reconoce. Se usa **Asociar a un analito existente** › Hematocrito. La próxima vez
+   entra solo.
+4. **Confirmar los valores**. Creatinina 2,4 (ref. 0,5–1,5) y BUN 39 (ref. 7–27) quedan **altos**.
+5. Se registra también la **citología de piel**: cultivo para hongos **positivo**, Gram «cocos gram
+   positivos, abundantes», KOH negativo. Ni un número, y el cultivo queda marcado **alterado**.
+6. **Interpretar con IA** en la citología: la interpretación agrupa el hallazgo en
+   *microbiológico*, lo cruza con la creatinina alta y sugiere un cultivo de control.
+7. Se edita una frase y se marca **revisada**.
+8. **Analítica**: la creatinina muestra cinco mediciones en dos años —1,0 → 1,4 → 2,8 → 1,9 →
+   2,4—, con la última **variación en rojo** porque se alejó otra vez. El cultivo muestra su línea
+   de tiempo: positivo, después negativo.
 
 ## Qué pasa después
 
-- Los valores confirmados quedan en el estudio, con su bandera de alto o bajo, y alimentan el
-  **gráfico de tendencia** con su banda de referencia.
-- Cada análisis queda guardado **aparte**: pedirlo de nuevo no borra el anterior. Si corrigió un
-  valor y volvió a analizar, puede comparar los dos.
+- Los valores confirmados quedan en el estudio con su marca —alto, bajo o alterado— y alimentan la
+  **Analítica** con su banda de referencia.
+- Cada interpretación queda guardada **aparte**: pedirla de nuevo no borra la anterior. Si corrigió
+  un valor y volvió a interpretar, puede comparar las dos.
+- Los sinónimos que asocie quedan **en su clínica**: lo que su laboratorio llama «Hto» no tiene por
+  qué valer para otra.
 - El consumo de IA se atribuye a usted y a la clínica, como cualquier otro.
 
 ## El costo en créditos
 
-Cada lectura de un PDF y cada análisis son **una llamada al modelo** y consumen crédito. Lo que
-**no** consume:
+Cada lectura de un PDF y cada interpretación son **una llamada al modelo** y consumen crédito. Lo
+que **no** consume:
 
 - leer un **CSV** (no pasa por el modelo);
 - un **PDF escaneado** (no hay texto que mandar);
-- pedir el análisis de un estudio **sin valores numéricos**.
+- pedir la interpretación de un estudio **sin ningún analito catalogado**;
+- la **Analítica** entera: son los datos que ya están guardados.
 
-La clínica puede dejar el análisis **automático al confirmar los resultados**, pero viene
-**apagado**: una llamada por cada estudio confirmado es un gasto que conviene decidir.
+La clínica puede dejar la interpretación **automática al confirmar los resultados**, pero viene
+**apagada**: una llamada por cada estudio confirmado es un gasto que conviene decidir.
 
 ## Preguntas frecuentes y errores comunes
 
@@ -129,12 +201,21 @@ Para eso está la revisión: corrija el número antes de confirmar. Nada se guar
 decimal mal leído en un laboratorio no es un error cosmético.
 
 **Faltan analitos de los que leyó.**
-Mire la lista **no se cargaron**, al final. Si alguno debería existir, agréguelo al catálogo de
-analitos y vuelva a leer el informe.
+Mire la lista de **no reconocidos**. Si alguno debería existir, use **Agregar al catálogo**; si el
+laboratorio lo nombra distinto, **Asociar a un analito existente**.
+
+**El laboratorio nombra todo distinto y corrijo lo mismo cada mes.**
+Asócielo una vez. El sinónimo se guarda y la segunda lectura del mismo laboratorio lo reconoce sin
+intervención.
 
 **¿Puedo volver a leer el informe de un estudio que ya tiene resultados?**
 Sí. Se **reemplazan** los resultados del estudio, no se duplican: pasa seguido que el laboratorio
 manda el mismo correo dos veces, o uno corregido.
+
+**Un cultivo positivo no aparecía en el análisis.**
+Ya aparece. Hasta el 30 de noviembre de 2026 los resultados descriptivos quedaban afuera, y un
+informe de micología entero podía quedar «sin nada que interpretar». Era un defecto, no una
+política.
 
 **«Esta interpretación todavía no está revisada».**
 Solo lo revisado puede citarse en la nota o publicarse al cliente. Es la diferencia entre un apoyo
@@ -152,5 +233,10 @@ cargado y no aparece, edítelo: el texto final es el suyo.
 Los datos viajan al modelo dentro de un bloque marcado como **datos, no instrucciones**. Una frase
 con forma de orden dentro de un informe se trata como el contenido de un documento.
 
+**En la Analítica falta un analito que sí tengo cargado.**
+La Analítica solo arma series de analitos **del catálogo**. Si entró como nota de texto libre, está
+en su estudio pero no tiene serie: agréguelo al catálogo y vuelva a leer el informe.
+
 **«No hay crédito disponible».**
-El análisis consume crédito de IA. Lo gestiona el administrador de la clínica en *Plan y consumo*.
+La interpretación consume crédito de IA. Lo gestiona el administrador de la clínica en *Plan y
+consumo*.

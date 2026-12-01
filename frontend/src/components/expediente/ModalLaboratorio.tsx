@@ -43,6 +43,19 @@ export function ModalLaboratorio({
   abierto,
   onCerrar,
   onRegistrado,
+  /**
+   * Para seguir a la revisión (§1 de los ajustes del 2026-11-30).
+   *
+   * «Registrar laboratorio» es un modal de DOS PASOS: Archivo →
+   * Revisión. El primer paso crea el estudio y sube el informe; el
+   * segundo lo lee y lo revisa. Antes el flujo terminaba en el primero y
+   * había que acordarse de apretar «Leer el informe» en la lista.
+   *
+   * Solo se llama cuando hay un archivo que se pueda leer: de una foto
+   * no hay nada que leer, y abrir la revisión con un aviso de que no se
+   * puede leer nada seria un paso de más.
+   */
+  onLeerInforme,
   /** Desde la atención: el estudio queda ligado a la visita y puede cobrar. */
   atencionId,
   /** Desde la pestaña Laboratorio: sin atención y sin cargo. */
@@ -52,6 +65,7 @@ export function ModalLaboratorio({
   abierto: boolean;
   onCerrar: () => void;
   onRegistrado: () => void;
+  onLeerInforme?: (estudioId: string) => void;
   atencionId?: string;
   pacienteId?: string;
   servicios?: Array<{ id: string; nombre: string; precio: number | null }>;
@@ -115,9 +129,14 @@ export function ModalLaboratorio({
             : "Laboratorio registrado."
         );
       }
+      // PASO 2: LA REVISIÓN. Si lo que se subió es un PDF o un CSV, hay
+      // algo que leer y la revisión sigue sola. De una foto no: se avisa
+      // y los valores se capturan a mano.
+      const legible = archivos.some((a) => /\.(pdf|csv)$/i.test(a.name));
       limpiar();
       onRegistrado();
       onCerrar();
+      if (legible && !sinResultado && onLeerInforme) onLeerInforme(r.id);
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
@@ -138,7 +157,13 @@ export function ModalLaboratorio({
             Cancelar
           </Button>
           <Button onClick={() => void registrar()} disabled={ocupado || !tipoEstudio.trim()}>
-            {ocupado ? "Guardando…" : sinResultado ? "Dejar pendiente" : "Registrar"}
+            {ocupado
+              ? "Guardando…"
+              : sinResultado
+                ? "Dejar pendiente"
+                : archivos.some((a) => /\.(pdf|csv)$/i.test(a.name))
+                  ? "Registrar y leer el informe"
+                  : "Registrar"}
           </Button>
         </div>
       }

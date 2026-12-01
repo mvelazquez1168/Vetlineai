@@ -19,7 +19,8 @@
 //
 //   1. El rango que trae el informe GANA sobre el del catálogo, y vacío
 //      es null y no cero.
-//   2. Un CUALITATIVO no va al modelo, y se dice por qué.
+//   2. Un CUALITATIVO CATALOGADO sí va al modelo, sin número y sin
+//      rango inventado (regla cambiada el 2026-11-30; antes no iba).
 //   3. Un analito SIN CATALOGAR no va al modelo, y se dice por qué.
 //   4. Un analito SIN RANGO no se describe como normal: el prompt lo
 //      declara «sin rango de referencia declarado».
@@ -152,8 +153,8 @@ async function main() {
         { codigo: "HTO", analito: "Hematocrito", valor: 42.5, refMin: 30, refMax: 40 },
         // Sin rango en el informe (undefined): manda el catálogo.
         { codigo: "HB", analito: "Hemoglobina", valor: 14.2 },
-        // CUALITATIVO: no tiene que ir al modelo.
-        { analito: "Dirofilaria", valorTexto: "negativo" },
+        // CUALITATIVO CATALOGADO: desde el 2026-11-30 SI va al modelo.
+        { codigo: "DIROFILARIA", analito: "Dirofilaria", valorTexto: "negativo" },
         // SIN CATALOGAR: tampoco.
         { analito: "Reticulocitos", valor: 1.2 },
       ])
@@ -197,21 +198,41 @@ async function main() {
     );
 
     // =============================================================
-    console.log("\n=== 2 y 3. El cualitativo y el no catalogado no van al modelo ===");
+    console.log("\n=== 2 y 3. El cualitativo SI va al modelo; el no catalogado no ===");
 
+    // REGLA CAMBIADA EL 2026-11-30 (seccion 6 de los ajustes de laboratorio).
+    //
+    // Hasta ese dia, aca se afirmaba lo contrario: el cualitativo NO va
+    // al modelo. Era la regla del 07e y dejaba un informe de micologia
+    // entero sin nada que interpretar. El corte verdadero no es
+    // numerico/cualitativo: es catalogado / sin catalogar, porque lo que
+    // no esta en el catalogo no tiene con que compararse.
     const datos = await conAlcanceTenant(tenantId, (db) =>
       datosParaInterpretar(db, tenantId, estudioId)
     );
+    const dirofilaria = datos.analitos.find((a) => a.nombre.startsWith("Dirofilaria"));
     assert(
-      datos.analitos.every((a) => a.nombre !== "Dirofilaria"),
-      "el cualitativo NO está entre los analitos que van al modelo"
+      dirofilaria !== undefined,
+      "el cualitativo SI esta entre los analitos que van al modelo",
+      datos.analitos.map((a) => a.nombre)
     );
     assert(
-      datos.noInterpretados.some(
-        (n) => n.etiqueta === "Dirofilaria" && n.motivo.includes("cualitativo")
-      ),
-      "y se dice por qué quedó afuera",
-      datos.noInterpretados
+      dirofilaria?.valor === null && (dirofilaria?.valorTexto ?? "") !== "",
+      "y viaja como lo que es: sin numero y con el texto del informe",
+      { valor: dirofilaria?.valor, valorTexto: dirofilaria?.valorTexto }
+    );
+    assert(
+      dirofilaria?.estado === "sin_referencia" &&
+        dirofilaria?.minimo === null &&
+        dirofilaria?.maximo === null,
+      "sin rango inventado: nadie midio un numero que comparar",
+      { estado: dirofilaria?.estado, minimo: dirofilaria?.minimo }
+    );
+    const promptConCualitativo = construirPromptInterpretacion(datos.paciente, datos.analitos);
+    assert(
+      promptConCualitativo.includes("Dirofilaria") &&
+        promptConCualitativo.includes("resultado descriptivo, sin rango"),
+      "y el prompt lo escribe como resultado descriptivo"
     );
     assert(
       datos.noInterpretados.some(
@@ -257,8 +278,15 @@ async function main() {
     );
 
     // =============================================================
-    console.log("\n=== 5. Sin nada que interpretar NO se llama al modelo ===");
+    console.log("\n=== 5. Solo cualitativos SÍ se interpreta; sin catalogar NO ===");
 
+    // LA MITAD POSITIVA DE ESTA SECCIÓN ES NUEVA (§6 del 2026-11-30).
+    //
+    // Hasta ese día acá se afirmaba lo contrario —«un estudio solo con
+    // cualitativos no se interpreta»— y era el defecto: un cultivo con
+    // su antibiograma y su Gram es un informe entero, y el sistema
+    // respondía que no había nada que leer. Ahora se interpreta, y lo
+    // que no se interpreta es lo que no está en el catálogo.
     const estudioSoloCualitativo = await conAlcanceTenant(tenantId, async (db) => {
       const e = await solicitarEstudio(db, tenantId, {
         pacienteId: base.pacienteId,
@@ -268,8 +296,42 @@ async function main() {
       } as never);
       const id = (e as { id: string }).id;
       await cargarResultados(db, tenantId, id, [
-        { analito: "Dirofilaria", valorTexto: "negativo" },
-        { analito: "Ehrlichia", valorTexto: "no reactivo" },
+        { codigo: "DIROFILARIA", analito: "Dirofilaria", valorTexto: "negativo" },
+        { codigo: "EHRLICHIA", analito: "Ehrlichia", valorTexto: "no reactivo" },
+      ]);
+      return id;
+    });
+    llamadas = 0;
+    const interpretacionCualitativa = await conAlcanceTenant(tenantId, (db) =>
+      generarInterpretacion(db, tenantId, estudioSoloCualitativo, base.medicoId, modeloFalso)
+    );
+    assert(
+      !!interpretacionCualitativa && llamadas === 1,
+      "un estudio SOLO de cualitativos se interpreta: se llamó al modelo una vez",
+      llamadas
+    );
+    assert(
+      ultimoPrompt.includes("Dirofilaria") && ultimoPrompt.includes("Ehrlichia"),
+      "y los dos resultados descriptivos llegaron al prompt"
+    );
+    assert(
+      !/Dirofilaria[^\n]*\d+(\.\d+)?\s*(mg|g|%)/.test(ultimoPrompt),
+      "sin unidad ni número pegados a un resultado que nadie midió"
+    );
+
+    // LA MITAD NEGATIVA: sin NADA catalogado no hay con qué comparar, y
+    // tampoco hay nombre estable que mostrarle al modelo.
+    const estudioSinCatalogo = await conAlcanceTenant(tenantId, async (db) => {
+      const e = await solicitarEstudio(db, tenantId, {
+        pacienteId: base.pacienteId,
+        tipoEstudio: "Otro",
+        esExterno: true,
+        personaId: base.medicoId,
+      } as never);
+      const id = (e as { id: string }).id;
+      await cargarResultados(db, tenantId, id, [
+        { analito: "Parámetro raro del laboratorio", valor: 3.3 },
+        { analito: "Otro parámetro sin catalogar", valorTexto: "presente" },
       ]);
       return id;
     });
@@ -277,7 +339,7 @@ async function main() {
     let lanzo = false;
     try {
       await conAlcanceTenant(tenantId, (db) =>
-        generarInterpretacion(db, tenantId, estudioSoloCualitativo, base.medicoId, modeloFalso)
+        generarInterpretacion(db, tenantId, estudioSinCatalogo, base.medicoId, modeloFalso)
       );
     } catch (e) {
       lanzo = e instanceof NadaQueInterpretar;
@@ -289,7 +351,7 @@ async function main() {
         );
       }
     }
-    assert(lanzo, "un estudio solo con cualitativos no se interpreta");
+    assert(lanzo, "un estudio sin ningún analito catalogado no se interpreta");
     assert(llamadas === 0, "y NO se llamó al modelo: no se cobró nada", llamadas);
 
     // =============================================================

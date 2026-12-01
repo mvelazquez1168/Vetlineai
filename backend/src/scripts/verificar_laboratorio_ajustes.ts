@@ -39,7 +39,18 @@ import {
   catalogoDeAnalitos,
   seriesDelPaciente,
 } from "../expediente/labCatalogo";
-import { interpretarLectura, tipoDiscrepante } from "../expediente/labLectura";
+import {
+  interpretarLectura,
+  leerInformeAdjunto,
+  SinInformeAdjunto,
+  tipoDiscrepante,
+} from "../expediente/labLectura";
+import { almacenamientoPrivado } from "../almacenamiento";
+import {
+  datosParaInterpretar,
+  generarInterpretacion,
+  verInterpretacion,
+} from "../expediente/labInterpretacion";
 
 const PREFIJO = "probe-lab";
 
@@ -367,6 +378,157 @@ async function main() {
       alRevés.alterados >= 2,
       "y el encabezado sabe cuántos están fuera de rango",
       alRevés.alterados
+    );
+
+    // =================================================================
+    console.log("\n=== 7. Un estudio SOLO descriptivo se interpreta (§6) ===");
+
+    // ES EL CASO QUE EL §6 NOMBRA Y QUE NO FUNCIONABA: el estudio de
+    // piel de la §2 —cultivo, Gram y KOH, ni un número— devolvía «no hay
+    // nada que interpretar». Se reusa ese mismo estudio a propósito: es
+    // el informe real de una consulta de dermatología.
+    let llamadas = 0;
+    let prompt = "";
+    const modeloFalso = async (p: string) => {
+      llamadas++;
+      prompt = p;
+      return {
+        texto:
+          "RESUMEN CLÍNICO\nDermatitis con cultivo positivo.\n\nHALLAZGOS RELEVANTES\n" +
+          "Microbiológico: cultivo positivo.\n\nDIFERENCIALES A CONSIDERAR\nDermatofitosis.\n\n" +
+          "ESTUDIOS COMPLEMENTARIOS SUGERIDOS\nCultivo de control.\n\n" +
+          "SEGUIMIENTO PRIORITARIO\nRevisar en 21 días.",
+        entrada: 900,
+        salida: 240,
+        modelo: "modelo-de-prueba",
+      };
+    };
+
+    const datosPiel = await conAlcanceTenant(tenantId, (db) =>
+      datosParaInterpretar(db, tenantId, estudioPiel.id)
+    );
+    assert(
+      datosPiel.analitos.length === 3 && datosPiel.noInterpretados.length === 0,
+      "LOS TRES DESCRIPTIVOS VAN AL MODELO: ninguno queda afuera",
+      { van: datosPiel.analitos.length, afuera: datosPiel.noInterpretados.length }
+    );
+    assert(
+      datosPiel.analitos.every((a) => a.valor === null && (a.valorTexto ?? "") !== ""),
+      "y viajan sin número, con el texto del informe",
+      datosPiel.analitos.map((a) => [a.nombre, a.valor, a.valorTexto])
+    );
+
+    const interpPiel = await conAlcanceTenant(tenantId, (db) =>
+      generarInterpretacion(db, tenantId, estudioPiel.id, medico, modeloFalso)
+    );
+    assert(
+      llamadas === 1,
+      "SE INTERPRETA: antes lanzaba «no hay nada que interpretar» sin llamar",
+      llamadas
+    );
+    assert(
+      prompt.includes("Cultivo para hongos: positivo (resultado descriptivo, sin rango)") &&
+        prompt.includes("Cocos gram positivos") &&
+        prompt.includes("KOH"),
+      "los tres llegan al prompt, con el texto del laboratorio y sin rango inventado"
+    );
+    assert(
+      prompt.includes("NUNCA lo convirtás en un número"),
+      "y el prompt le prohíbe al modelo numerizar un resultado descriptivo"
+    );
+    const guardadaPiel = await conAlcanceTenant(tenantId, (db) =>
+      verInterpretacion(db, tenantId, interpPiel.id)
+    );
+    assert(
+      guardadaPiel !== null && guardadaPiel.revisada_en === null,
+      "y nace SIN REVISAR, igual que la de un hemograma",
+      guardadaPiel?.revisada_en
+    );
+
+    // =================================================================
+    console.log("\n=== 8. Lectura del archivo YA ADJUNTO (§1) ===");
+
+    // ES EL CAMINO DE LA PANTALLA, no una copia de su consulta: la ruta
+    // `POST /laboratorio/:id/leer-adjunto` llama a esta misma función.
+    //
+    // Con un CSV a propósito: el CSV no pasa por el modelo —son dos
+    // columnas— y así la prueba ejerce el camino completo (buscar el
+    // adjunto, bajarlo del almacenamiento, reconocer contra el catálogo)
+    // sin pagar una llamada ni depender de una salida no determinista.
+    const estudioAdjunto = await conAlcanceTenant(tenantId, (db) =>
+      solicitarEstudio(db, tenantId, {
+        pacienteId: paciente,
+        tipoEstudio: "Hemograma",
+        personaId: medico,
+      })
+    );
+
+    let sinAdjunto = false;
+    try {
+      await conAlcanceTenant(tenantId, (db) =>
+        leerInformeAdjunto(db, tenantId, estudioAdjunto.id, async () => {
+          throw new Error("no se debe llamar al modelo");
+        })
+      );
+    } catch (e) {
+      sinAdjunto = e instanceof SinInformeAdjunto;
+    }
+    assert(
+      sinAdjunto,
+      "sin archivo adjunto lo dice, y no es un error del sistema",
+      sinAdjunto
+    );
+
+    const claveCsv = `probe/${PREFIJO}-informe.csv`;
+    await almacenamientoPrivado.guardar(
+      claveCsv,
+      // DOS COLUMNAS, que es lo que el lector de CSV promete leer: el
+      // rango lo pone el catálogo por especie.
+      Buffer.from(
+        "analito,valor\nHematocrito,38.5\nCultivo para hongos,positivo\n",
+        "utf8"
+      ),
+      "text/csv"
+    );
+    await conAlcanceTenant(tenantId, (db) =>
+      db.query(
+        // `archivos` NO tiene tenant_id: su tenant sale del caso, del
+        // paciente o de la conversacion a la que cuelga, y la RLS pasa
+        // por ahi. `estudio_lab_id` SOLO no alcanza —la politica no lo
+        // contempla—, y por eso va tambien `paciente_id`: es lo mismo
+        // que escribe la ruta real de subida (`pacienteDelEstudio`).
+        `INSERT INTO archivos (estudio_lab_id, paciente_id, nombre_archivo, url, tipo,
+                               tamano_bytes, subido_por_persona_id)
+         VALUES ($1,$2,'informe-del-laboratorio.csv',$3,'documento',120,$4)`,
+        [estudioAdjunto.id, paciente, `/uploads/${claveCsv}`, medico]
+      )
+    );
+
+    const leido = await conAlcanceTenant(tenantId, (db) =>
+      leerInformeAdjunto(db, tenantId, estudioAdjunto.id, async () => {
+        throw new Error("un CSV no necesita modelo");
+      })
+    );
+    assert(
+      leido.archivo === "informe-del-laboratorio.csv",
+      "LEE EL ARCHIVO QUE YA ESTABA ADJUNTO, y dice cuál leyó",
+      leido.archivo
+    );
+    assert(
+      leido.reconocidos.some((r) => r.codigo === "HTO" && r.valor === 38.5),
+      "el numérico se reconoce con su código de catálogo",
+      leido.reconocidos.map((r) => [r.codigo, r.valor])
+    );
+    assert(
+      leido.reconocidos.some(
+        (r) =>
+          r.codigo === "CULT_HONGOS" &&
+          r.valor === null &&
+          r.valorTexto === "positivo" &&
+          r.tipoResultado === "cualitativo"
+      ),
+      "y el cualitativo también: sin número, con su texto y con su tipo",
+      leido.reconocidos.map((r) => [r.codigo, r.valor, r.valorTexto, r.tipoResultado])
     );
   } finally {
     await limpiar();

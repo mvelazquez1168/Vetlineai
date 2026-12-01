@@ -25,6 +25,7 @@ import {
 import { getStoredToken, useAuth } from "../../hooks/useAuth";
 import { AtencionActual } from "./AtencionActual";
 import { ModalLaboratorio } from "./ModalLaboratorio";
+import { AnaliticaDeAnalitos } from "./AnaliticaDeAnalitos";
 import { LecturaDeInformeLab } from "./LecturaDeInformeLab";
 import { InterpretacionLabPanel } from "./InterpretacionLabPanel";
 import { DondeSeRegistra, ModalHistorico } from "./AccionesClinicas";
@@ -950,92 +951,17 @@ function Laboratorio({
           recargar();
           onCambio();
         }}
+        // ARCHIVO → REVISIÓN, de corrido (§1): el estudio queda
+        // registrado con su informe y la revisión se abre sola, leyendo
+        // el archivo que acaba de subir.
+        onLeerInforme={(estudioId) => setLeyendoInforme(estudioId)}
       />
 
-      {analitos.length > 0 && (
-        <Card>
-          <CardTitle>Tendencias</CardTitle>
-          <CardDescription>
-            La evolución de un valor a lo largo de las visitas, con su rango de referencia por
-            especie marcado.
-          </CardDescription>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {analitos.map((a) => (
-              <Button key={a.codigo} variant="secondary" onClick={() => verTendencia(a.codigo)}>
-                {a.nombre} ({a.mediciones})
-              </Button>
-            ))}
-          </div>
-
-          {tendencia && (
-            <div className="mt-4">
-              <p className="text-sm font-semibold text-text-primary">
-                {tendencia.nombre} {tendencia.unidad ? `(${tendencia.unidad})` : ""}
-                {tendencia.refMin !== null || tendencia.refMax !== null ? (
-                  <span className="ml-2 text-xs font-normal text-text-muted">
-                    rango {tendencia.refMin ?? "—"}–{tendencia.refMax ?? "—"}
-                  </span>
-                ) : (
-                  <span className="ml-2 text-xs font-normal text-text-muted">
-                    sin rango de referencia cargado
-                  </span>
-                )}
-              </p>
-              {/* EL GRÁFICO, que el texto de arriba prometía desde que
-                  se escribió y no existía: decía «con su rango de
-                  referencia por especie marcado» y lo único que había
-                  era esta tabla. Corregido el 2026-11-28.
-
-                  La banda sale del rango que informó el laboratorio con
-                  el resultado, no de un catálogo nuestro, y los puntos
-                  que caen afuera se pintan en rojo. Con un solo punto no
-                  se dibuja: una línea de un punto se lee como «viene
-                  estable», que es una afirmación que nadie midió.
-
-                  LA TABLA SE QUEDA debajo. El gráfico muestra la forma;
-                  la tabla es el dato exacto, y es la que se puede leer
-                  con un lector de pantalla. */}
-              {tendencia.puntos.length >= 2 && (
-                <div className="mt-3">
-                  <ChartTendencia
-                    alto={200}
-                    metrica={tendencia.nombre ?? tendencia.codigo}
-                    unidad={tendencia.unidad}
-                    etiquetas={tendencia.puntos.map((p) => fechaCorta(p.fecha))}
-                    valores={tendencia.puntos.map((p) => p.valor)}
-                    referencia={{
-                      min: tendencia.refMin,
-                      max: tendencia.refMax,
-                      fuente: "informado por el laboratorio con el resultado",
-                    }}
-                  />
-                  <LeyendaReferencia
-                    referencia={{ min: tendencia.refMin, max: tendencia.refMax }}
-                    unidad={tendencia.unidad}
-                  />
-                </div>
-              )}
-              <table className="mt-2 w-full text-left text-sm">
-                <tbody>
-                  {tendencia.puntos.map((p, i) => (
-                    <tr key={i} className="border-b border-black/5">
-                      <td className="py-1">{fechaCorta(p.fecha)}</td>
-                      <td className="py-1 text-right font-medium">{p.valor}</td>
-                      <td className="py-1 pl-3">
-                        {p.bandera && p.bandera !== "normal" ? (
-                          <Badge variant="error">{p.bandera}</Badge>
-                        ) : (
-                          <span className="text-xs text-success">normal</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Card>
-      )}
+      {/* LA VISTA ANALÍTICA (§7 de los ajustes del 2026-11-30) reemplaza
+          a la tarjeta «Tendencias», que era un botón por analito y
+          mostraba una serie a la vez. Para saber si la creatinina venía
+          subiendo había que acordarse de que ese botón existía. */}
+      <AnaliticaDeAnalitos pacienteId={pacienteId} />
 
       {cargando ? (
         <LoadingState forma="tarjetas" cantidad={2} />
@@ -1131,7 +1057,14 @@ function Laboratorio({
                             : "sin rango"}
                         </td>
                         <td className="py-1">
-                          {r.bandera === "alto" || r.bandera === "bajo" ? (
+                          {/* «ALTERADO» TAMBIÉN SE PINTA (migración 213).
+                              Es la bandera de un cualitativo fuera de su
+                              valor normal —un cultivo positivo— y antes
+                              no entraba en esta condición: la fila se
+                              veía igual que un resultado normal. */}
+                          {r.bandera === "alto" ||
+                          r.bandera === "bajo" ||
+                          r.bandera === "alterado" ? (
                             <Badge variant="error">{r.bandera}</Badge>
                           ) : null}
                         </td>

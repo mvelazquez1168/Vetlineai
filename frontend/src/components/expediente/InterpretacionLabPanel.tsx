@@ -15,11 +15,17 @@ import { useAuth } from "../../hooks/useAuth";
 //   1. NACE «SIN REVISAR» y se muestra marcada como generada por IA.
 //   2. SOLO LO REVISADO se puede agregar a la evaluación de la atención
 //      o publicarle al dueño. Los botones no existen antes de eso.
-//   3. SE DICE QUÉ NO SE INTERPRETÓ Y POR QUÉ. Los cualitativos y los
-//      analitos sin catalogar no van al modelo —un «negativo»
-//      convertido en 0 se leería como un valor fuera de rango—, y un
-//      análisis que calla la mitad del informe sin avisar es peor que
-//      ninguno.
+//   3. SE DICE QUÉ NO SE INTERPRETÓ Y POR QUÉ. Lo que no está en el
+//      catálogo no va al modelo —no hay con qué compararlo ni nombre
+//      estable que mostrarle—, y un análisis que calla la mitad del
+//      informe sin avisar es peor que ninguno.
+//
+// LOS CUALITATIVOS Y LOS DE TEXTO SÍ VAN (§6 de los ajustes del
+// 2026-11-30). Hasta ese día este comentario decía lo contrario, y era
+// el defecto: un cultivo con su antibiograma y su Gram es un informe
+// entero, y el panel respondía que no había nada que interpretar.
+// Viajan como lo que son, sin número y sin rango inventado: lo que
+// nadie midió no se compara con nada.
 //
 // SI NO HAY NADA QUE INTERPRETAR, se dice, y no se cobró la llamada.
 // ---------------------------------------------------------------------
@@ -116,14 +122,19 @@ export function InterpretacionLabPanel({
     <div className="mt-4 rounded-xl border border-black/5 bg-background p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold text-text-primary">Análisis con IA</p>
+          <p className="text-sm font-semibold text-text-primary">Interpretar con IA</p>
           <p className="text-xs text-text-muted">
-            Apoyo al médico: considera la especie, la raza, la edad, la medicación activa y los
-            estudios anteriores. Nace sin revisar.
+            Apoyo al médico: considera la especie, la raza, la edad, la medicación activa, los
+            estudios anteriores y los resultados descriptivos —un cultivo, una citología—, no solo
+            los números. Nace sin revisar.
           </p>
         </div>
         <Button variant="secondary" onClick={analizar} disabled={generando}>
-          {generando ? "Analizando…" : lista.length > 0 ? "Analizar de nuevo" : "Analizar con IA"}
+          {generando
+            ? "Interpretando…"
+            : lista.length > 0
+              ? "Volver a interpretar"
+              : "Interpretar con IA"}
         </Button>
       </div>
 
@@ -147,7 +158,7 @@ export function InterpretacionLabPanel({
 
       {!cargando && lista.length === 0 && !sinNadaQueInterpretar && (
         <p className="mt-3 text-sm text-text-muted">
-          Este estudio todavía no se analizó.
+          Este estudio todavía no se interpretó.
         </p>
       )}
 

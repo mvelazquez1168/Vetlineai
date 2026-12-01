@@ -62,7 +62,17 @@ export type EstadoAnalito = "normal" | "alterado" | "sin_referencia";
 
 export interface AnalitoInterpretable {
   nombre: string;
-  valor: number;
+  /**
+   * El número medido. `null` cuando el resultado NO es un número (§6 de
+   * los ajustes del 2026-11-30): un cultivo, una citología, un KOH.
+   *
+   * Era obligatorio, y por eso un informe de micología entero quedaba
+   * «sin nada que interpretar» —lo más importante del informe estaba
+   * justamente en lo que no era un número—.
+   */
+  valor: number | null;
+  /** Lo que dijo el informe, cuando no es un número. */
+  valorTexto?: string | null;
   unidad: string | null;
   minimo: number | null;
   maximo: number | null;
@@ -113,6 +123,13 @@ export function construirPromptInterpretacion(
     .map((a) => {
       const previo = a.anterior !== null ? ` [anterior: ${a.anterior} ${a.unidad ?? ""}]` : "";
       const marca = a.estado === "alterado" ? " [FUERA DE RANGO]" : "";
+      // LO QUE NO ES UN NÚMERO SE ESCRIBE COMO LO DIJO EL INFORME (§6):
+      // «Cultivo para hongos: positivo», sin unidad y sin rango. Ponerle
+      // un rango inventado sería pedirle al modelo que compare lo que
+      // nadie midió.
+      if (a.valor === null) {
+        return `- ${a.nombre}: ${a.valorTexto ?? "—"} (resultado descriptivo, sin rango)`;
+      }
       return `- ${a.nombre}: ${a.valor} ${a.unidad ?? ""}${describirRango(a)}${marca}${previo}`;
     })
     .join("\n");
@@ -151,7 +168,7 @@ RESUMEN CLÍNICO
 Los hallazgos principales, en dos o tres frases.
 
 HALLAZGOS RELEVANTES
-Los valores alterados, agrupados POR SISTEMA (hematológico, renal, hepático, metabólico, electrolítico, según corresponda), con su significado.
+Los hallazgos alterados, agrupados POR SISTEMA (hematológico, renal, hepático, metabólico, electrolítico, microbiológico, citológico, dermatológico, según corresponda), con su significado. Los resultados descriptivos van en el grupo que les corresponde, no en una lista aparte.
 
 DIFERENCIALES A CONSIDERAR
 Las posibilidades compatibles con este patrón, de la más a la menos probable. NUNCA un diagnóstico definitivo: estos son valores de laboratorio, no un paciente examinado.
@@ -163,6 +180,8 @@ SEGUIMIENTO PRIORITARIO
 Qué conviene repetir o vigilar, y en qué plazo.
 
 Reglas:
+- Un resultado marcado «resultado descriptivo, sin rango» es el texto del laboratorio tal como lo informó: un cultivo, una citología, un raspado, un antibiograma. Leelo como hallazgo —positivo, negativo, lo que describe— y NUNCA lo convirtás en un número ni le atribuyas un valor de referencia que nadie midió.
+- Si un resultado descriptivo y los números apuntan a lo mismo, decilo junto: un cultivo positivo con leucocitosis no son dos hallazgos sueltos.
 - Un analito marcado «sin rango de referencia declarado» NO está confirmado como normal: no hay criterio con el que decirlo. Si lo mencionás, decilo así; nunca lo describas como dentro de lo esperado.
 - Hablá solo de los analitos de la lista. No supongas resultados que no aparecen, y no menciones analitos que no están.
 - Tené en cuenta la especie, la raza, la edad y la medicación activa: varios fármacos alteran valores de laboratorio.
@@ -313,12 +332,49 @@ export async function datosParaInterpretar(
   const noInterpretados: NoInterpretado[] = [];
 
   for (const f of res.rows) {
-    // CUALITATIVO: no va. Es la regla que más importa de este módulo.
+    // LOS CUALITATIVOS Y LOS DE TEXTO SÍ ENTRAN (§6 de los ajustes del
+    // 2026-11-30).
+    //
+    // La regla anterior decía lo contrario: «cualitativo: no va», porque
+    // no tiene un número que comparar con un rango. Era cierto y dejaba
+    // afuera lo más importante de un informe de piel: un cultivo
+    // positivo, una citología con cocos, un KOH negativo. Un estudio de
+    // micología entero quedaba «sin nada que interpretar».
+    //
+    // ENTRAN COMO LO QUE SON —texto, sin rango— y el prompt lo dice: no
+    // se les inventa un valor de referencia. Lo que el modelo tiene que
+    // hacer con ellos es leerlos junto al resto, que es lo que hace un
+    // médico.
     if (f.valor === null) {
-      noInterpretados.push({
-        etiqueta: f.nombre,
-        valor: f.valor_texto ?? "—",
-        motivo: "es un resultado cualitativo: no tiene un número que comparar con un rango",
+      const dicho = (f.valor_texto ?? "").trim();
+      if (dicho === "") {
+        noInterpretados.push({
+          etiqueta: f.nombre,
+          valor: "—",
+          motivo: "el resultado quedó vacío: no hay nada que leer",
+        });
+        continue;
+      }
+      if (!f.codigo) {
+        noInterpretados.push({
+          etiqueta: f.nombre,
+          valor: dicho,
+          motivo: "el analito no está en el catálogo: se muestra en el estudio pero no se interpreta",
+        });
+        continue;
+      }
+      analitos.push({
+        nombre: f.nombre,
+        valor: null,
+        valorTexto: dicho,
+        unidad: null,
+        minimo: null,
+        maximo: null,
+        // SIN RANGO NO HAY ESTADO QUE CALCULAR: la bandera del resultado
+        // ya dice si es normal o alterado, y acá se deja «sin
+        // referencia» para que el prompt no afirme nada.
+        estado: "sin_referencia",
+        anterior: null,
       });
       continue;
     }
@@ -433,9 +489,12 @@ export class NadaQueInterpretar extends Error {
  * verifica QUÉ se le manda y QUÉ se guarda sin gastar una llamada, que
  * es donde están las reglas de este módulo.
  *
- * SI NO HAY NADA QUE INTERPRETAR, LANZA ANTES DE LLAMAR. Un estudio con
- * solo cualitativos no es un error del médico y no se le cobra: se le
- * dice que no hay valores numéricos y cuáles quedaron afuera.
+ * SI NO HAY NADA QUE INTERPRETAR, LANZA ANTES DE LLAMAR, y «nada» es
+ * «ningún analito del catálogo»: un estudio solo de cualitativos SÍ se
+ * interpreta desde el §6 de los ajustes del 2026-11-30 —un cultivo con
+ * su antibiograma es un informe entero—. Lo que queda afuera es lo que
+ * no está catalogado, y entonces no se cobra la llamada: se dice cuáles
+ * quedaron afuera y por qué.
  */
 export async function generarInterpretacion(
   db: PoolClient,
@@ -450,8 +509,9 @@ export async function generarInterpretacion(
 
   if (datos.analitos.length === 0) {
     throw new NadaQueInterpretar(
-      "Este estudio no tiene valores numéricos que interpretar. Los resultados cualitativos y " +
-        "los analitos sin catalogar no se interpretan automáticamente.",
+      "Este estudio no tiene ningún resultado catalogado que interpretar. Los analitos que no " +
+        "están en el catálogo se muestran en el estudio, pero no se interpretan: sin catálogo no " +
+        "hay con qué compararlos.",
       datos.noInterpretados
     );
   }

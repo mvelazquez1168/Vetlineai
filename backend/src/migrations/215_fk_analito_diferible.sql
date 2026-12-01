@@ -1,0 +1,23 @@
+-- ---------------------------------------------------------------------
+-- 215 — La FK del analito, diferible (D-006)
+-- ---------------------------------------------------------------------
+--
+-- Lo encontró el chequeo de esquema de `antes-del-despliegue`, no una
+-- persona: «la migración 092 NO está aplicada todavía: 1 FK sin diferir
+-- entre tablas que la purga borra».
+--
+-- POR QUÉ APARECIÓ AHORA. `exp_analitos` era un catálogo de plataforma
+-- —una sola fila por analito, sin dueño— y la purga de una clínica no lo
+-- tocaba. La migración 213 le agregó `tenant_id` para que cada clínica
+-- pueda tener los suyos, y con eso entró en la familia de tablas que la
+-- purga borra. Desde ese momento la FK de `exp_lab_resultados.analito_id`
+-- quedó siendo una de las que traban el borrado: la purga no puede elegir
+-- un orden que satisfaga 43 referencias a la vez, y por eso la 092 las
+-- difiere en bloque.
+--
+-- Es exactamente el caso que la auditoría de D-006 anticipó: una tabla
+-- nueva —o una que pasa a tener tenant_id— llega sin diferir, y el
+-- chequeo lo dice ANTES de desplegar en vez de que la purga falle en
+-- producción.
+ALTER TABLE exp_lab_resultados
+  ALTER CONSTRAINT exp_lab_resultados_analito_id_fkey DEFERRABLE INITIALLY DEFERRED;

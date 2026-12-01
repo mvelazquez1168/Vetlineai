@@ -76,18 +76,75 @@ export interface EventoHistoria {
 }
 
 /** Lo que el informe trae y la pantalla de revisión muestra (07e, §1). */
+export type TipoResultadoAnalito = "numerico" | "cualitativo" | "texto";
+
 export interface LecturaDeInforme {
   reconocidos: Array<{
     codigo: string;
     nombre: string;
     unidad: string | null;
-    valor: number;
+    /** `null` cuando el analito no se mide con un número. */
+    valor: number | null;
+    /** Lo que dijo el informe, para los cualitativos y los de texto. */
+    valorTexto: string | null;
+    tipoResultado: TipoResultadoAnalito;
     referencia: { minimo: number | null; maximo: number | null } | null;
   }>;
   /** Lo que NO entró, con el motivo. Se muestra: callarlo sería peor. */
   noReconocidos: Array<{ etiqueta: string; valor: string; motivo: string }>;
   avisos: string[];
   origen: "pdf" | "csv" | "pdf_sin_texto";
+  /** Qué clase de estudio parece ser el informe (§5). */
+  tipoDetectado?: string | null;
+  /** `true` cuando lo detectado no se parece a lo registrado. */
+  tipoDiscrepa?: boolean;
+  /** El nombre del archivo que se leyó, cuando salió del adjunto. */
+  archivo?: string;
+}
+
+/** Un analito del catálogo, con su forma de medirse (migración 213). */
+export interface AnalitoDeCatalogo {
+  id: string;
+  codigo: string;
+  nombre: string;
+  tipoResultado: TipoResultadoAnalito;
+  unidad: string | null;
+  refMin: number | null;
+  refMax: number | null;
+  opciones: string[] | null;
+  valorNormal: string | null;
+  grupo: string | null;
+  /** `true` cuando lo agregó esta clínica, no la plataforma. */
+  propio: boolean;
+  sinonimos: string[];
+}
+
+/** Un analito con toda su historia, para la vista Analítica (§7). */
+export interface SerieDeAnalito {
+  codigo: string;
+  nombre: string;
+  grupo: string | null;
+  tipoResultado: TipoResultadoAnalito;
+  unidad: string | null;
+  refMin: number | null;
+  refMax: number | null;
+  ultimo: PuntoDeSerieLab | null;
+  anterior: PuntoDeSerieLab | null;
+  estado: "normal" | "alterado" | "sin_referencia";
+  variacionPct: number | null;
+  /** El cambio ALEJA el valor del rango: subir no es malo por sí mismo. */
+  empeora: boolean;
+  mediciones: number;
+  puntos: PuntoDeSerieLab[];
+}
+
+export interface PuntoDeSerieLab {
+  fecha: string;
+  valor: number | null;
+  valorTexto: string | null;
+  bandera: string | null;
+  estudioId: string;
+  tipoEstudio: string;
 }
 
 /** Una interpretación con IA de un estudio (07e, §2). */
@@ -130,7 +187,13 @@ export interface EstudioLab {
     unidad: string | null;
     ref_min: number | null;
     ref_max: number | null;
-    bandera: "alto" | "bajo" | "normal" | null;
+    /**
+     * «alterado» es la bandera de un cualitativo fuera de su valor
+     * normal —un cultivo positivo— y la agrego la migracion 213. El
+     * tipo no la tenia, y por eso la tabla de resultados no la podia
+     * ni comparar: un cultivo positivo se veia igual que un normal.
+     */
+    bandera: "alto" | "bajo" | "normal" | "alterado" | null;
   }>;
 }
 
@@ -244,6 +307,38 @@ export const expedienteApi = {
     }>(`/expediente/pacientes/${pacienteId}/laboratorio`),
   tendencia: (pacienteId: string, codigo: string) =>
     pedir<Tendencia>(`/expediente/pacientes/${pacienteId}/laboratorio/tendencia/${codigo}`),
+
+  /** TODAS las series del paciente, en una llamada (§7 de los ajustes). */
+  analitica: (pacienteId: string) =>
+    pedir<{ series: SerieDeAnalito[]; grupos: string[]; alterados: number }>(
+      `/expediente/pacientes/${pacienteId}/laboratorio/analitica`
+    ),
+
+  /** El catálogo de analitos de la clínica, con los tres tipos. */
+  catalogoAnalitos: (especie?: string | null) =>
+    pedir<{ analitos: AnalitoDeCatalogo[] }>(
+      `/expediente/laboratorio/catalogo${especie ? `?especie=${encodeURIComponent(especie)}` : ""}`
+    ),
+
+  /** Agregar un analito desde el modal de carga (§4). */
+  agregarAnalito: (d: {
+    codigo?: string | null;
+    nombre: string;
+    tipoResultado: TipoResultadoAnalito;
+    unidad?: string | null;
+    refMin?: number | null;
+    refMax?: number | null;
+    opciones?: string[] | null;
+    valorNormal?: string | null;
+    grupo?: string | null;
+  }) => json<AnalitoDeCatalogo>("/expediente/laboratorio/catalogo", "POST", d),
+
+  /** «Asociar a un analito existente»: el texto del informe queda aprendido. */
+  asociarSinonimo: (analitoId: string, texto: string) =>
+    json<{ texto: string }>("/expediente/laboratorio/catalogo/sinonimo", "POST", {
+      analitoId,
+      texto,
+    }),
   solicitarEstudio: (pacienteId: string, d: Record<string, unknown>) =>
     json<{ id: string }>(`/expediente/pacientes/${pacienteId}/laboratorio`, "POST", d),
   cargarResultados: (estudioId: string, d: Record<string, unknown>) =>
@@ -258,6 +353,16 @@ export const expedienteApi = {
    * No guarda nada: lo que vuelve llena la pantalla de revisión. Va por
    * `FormData` porque es un archivo, así que no usa `json()`.
    */
+  /**
+   * Lee el informe QUE YA ESTÁ ADJUNTO (§2 de los ajustes del
+   * 2026-11-30).
+   *
+   * Es la que se llama al abrir la revisión: antes el sistema pedía
+   * volver a subir un archivo que ya tenía.
+   */
+  leerAdjunto: (estudioId: string) =>
+    json<LecturaDeInforme>(`/expediente/laboratorio/${estudioId}/leer-adjunto`, "POST", {}),
+
   leerInforme: async (estudioId: string, archivo: File) => {
     const cuerpo = new FormData();
     cuerpo.append("archivo", archivo);

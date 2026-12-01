@@ -43,6 +43,17 @@
   - Rango 95%: la misma franja con más transparencia.
 - **Tarjetas en palabras.** "Error en validación 9,7%" lleva una nota corta: "En los meses de prueba, la proyección se desvió en promedio 9,7% de lo real". "Método elegido" explica en una línea por qué ese método.
 
+## 3c. Calendario de picos — confirmar y agregar fechas sin salir
+
+El aviso "12 fecha(s) por confirmar… confírmelas o corríjalas en Administración › Calendario de eventos" no da forma de hacerlo desde aquí. El usuario lo busca en la misma pantalla y no lo encuentra.
+
+- El aviso lleva un botón **"Revisar las 12 fechas"** que abre un panel lateral **en la misma pantalla**. El panel reutiliza `PanelCalendarioEventos`: lista de fechas por confirmar, con **Confirmar**, **Corregir** (fecha de inicio y de fin) y **Agregar un evento de la clínica** (nombre, fechas, tipo: feriado, vacaciones escolares, temporada, campaña propia, cierre de la clínica u otro).
+- Botón **"Confirmar todas"** para las que están bien, con una confirmación previa que dice cuántas se confirman.
+- Al guardar, el calendario de picos y la proyección se recalculan y el aviso se actualiza ("3 por confirmar") o desaparece.
+- El texto del aviso en Administración es un **enlace directo** a la pestaña Calendario de eventos.
+- Sin el permiso `calendario_eventos.editar`, el botón no aparece y el aviso dice quién puede hacerlo ("La dirección de la clínica puede confirmarlas"), en lugar de mandar a una pantalla donde no podrá editar.
+- Revisa que el rol con el que entra Miguel (`admin_clinica`) tenga el permiso efectivo, también en la sesión activa.
+
 ## 4. Revisión de las demás gráficas de la sección
 
 Aplica el mismo criterio a Día y hora, Proyección y Calendario de picos:

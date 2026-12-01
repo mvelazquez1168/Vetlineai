@@ -381,7 +381,140 @@ async function main() {
     assert(ctxMalo.estado === 400, "un tipo de contexto inventado da 400, no un 500", ctxMalo.estado);
 
     // =================================================================
-    console.log("\n=== 6. Quien no participa no entra ===");
+    console.log("\n=== 6. Los no leídos: suben al recibir y bajan al abrir ===");
+    const contar = async (quien: string) =>
+      (await pedir(token[quien], "/chat/no-leidos")).cuerpo as {
+        total: number;
+        conversaciones: number;
+        menciones: number;
+        avisos: number;
+        avisoEsperandoMinutos: number | null;
+      };
+
+    const antes = await contar("ajeno");
+    const directaAjeno = await pedir(token.ana, "/chat/directas", {
+      metodo: "POST",
+      cuerpo: { personaId: personaId.ajeno },
+    });
+    const idAjeno = String(directaAjeno.cuerpo.id);
+    for (const texto of ["Uno", "Dos"]) {
+      await pedir(token.ana, `/chat/conversaciones/${idAjeno}/mensajes`, {
+        metodo: "POST",
+        cuerpo: { contenido: texto },
+      });
+    }
+    const despues = await contar("ajeno");
+    assert(
+      despues.total === antes.total + 2,
+      "EL CONTADOR SUBE AL RECIBIR: dos mensajes, dos no leídos",
+      { antes: antes.total, despues: despues.total }
+    );
+    assert(
+      despues.conversaciones === antes.conversaciones + 1,
+      "y la conversación se cuenta una vez, no dos",
+      { antes: antes.conversaciones, despues: despues.conversaciones }
+    );
+
+    // EL TOTAL DE LA BARRA ES LA SUMA DE LA LISTA. Son dos consultas
+    // distintas —una agrega, la otra trae fila por fila— y si se
+    // separaran, el ícono diría 5 y las conversaciones sumarían 4.
+    const lista = (await pedir(token.ajeno, "/chat/conversaciones")).cuerpo as {
+      conversaciones: Array<{ id: string; noLeidos: number; silenciada: boolean }>;
+    };
+    const suma = lista.conversaciones
+      .filter((c) => !c.silenciada)
+      .reduce((t, c) => t + c.noLeidos, 0);
+    assert(
+      suma === despues.total,
+      "EL TOTAL DE LA BARRA ES LA SUMA DE LA LISTA: dos consultas distintas que tienen que coincidir",
+      { barra: despues.total, suma }
+    );
+
+    await pedir(token.ajeno, `/chat/conversaciones/${idAjeno}/leer`, { metodo: "PATCH" });
+    const alLeer = await contar("ajeno");
+    assert(
+      alLeer.total === antes.total,
+      "ABRIR LA CONVERSACIÓN ES LEERLA: el contador vuelve a donde estaba",
+      { antes: antes.total, alLeer: alLeer.total }
+    );
+
+    // =================================================================
+    console.log("\n=== 7. Un adjunto: lo abre quien participa, y nadie más ===");
+    const archivo = await (async () => {
+      // EL CAMPO VA ANTES DEL ARCHIVO: `multer` arma `req.body` leyendo
+      // el `multipart` en orden, y con el archivo primero la ruta no
+      // sabía todavía a qué conversación pertenece.
+      const forma = new FormData();
+      forma.append("chatConversacionId", idDirecta);
+      forma.append(
+        "archivo",
+        new Blob(["%PDF-1.4 prueba"], { type: "application/pdf" }),
+        "indicaciones.pdf"
+      );
+      const r = await fetch(`${API}/archivos`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token.ana}` },
+        body: forma,
+      });
+      return { estado: r.status, cuerpo: (await r.json()) as Record<string, unknown> };
+    })();
+    assert(archivo.estado === 200 || archivo.estado === 201, "se sube el adjunto", archivo.cuerpo);
+    const archivoId = String(
+      (archivo.cuerpo.archivo as Record<string, unknown> | undefined)?.id ?? archivo.cuerpo.id
+    );
+    assert(
+      Number(
+        (archivo.cuerpo.archivo as Record<string, unknown> | undefined)?.tamano_bytes ??
+          archivo.cuerpo.tamano_bytes ??
+          0
+      ) > 0,
+      "Y QUEDA SU TAMAÑO (migración 210): es lo que deja decir «PDF · 2,4 MB» antes de abrirlo",
+      (archivo.cuerpo.archivo as Record<string, unknown> | undefined)?.tamano_bytes ??
+        archivo.cuerpo.tamano_bytes
+    );
+
+    await pedir(token.ana, `/chat/conversaciones/${idDirecta}/mensajes`, {
+      metodo: "POST",
+      cuerpo: { contenido: "Le dejo las indicaciones", archivoId },
+    });
+    const conAdjunto = await pedir(token.beto, `/chat/conversaciones/${idDirecta}/mensajes`);
+    const mensajeConAdjunto = ((conAdjunto.cuerpo.mensajes ?? []) as Array<{
+      adjunto: { id: string; nombre: string; tipo: string | null; tamano: number | null } | null;
+    }>).find((m) => m.adjunto);
+    assert(
+      mensajeConAdjunto?.adjunto?.tamano !== null &&
+        mensajeConAdjunto?.adjunto?.tipo === "pdf",
+      "el mensaje llega con el tipo y el tamaño del adjunto, que es lo que la pantalla necesita para dibujarlo",
+      mensajeConAdjunto?.adjunto
+    );
+
+    const bajaElParticipante = await fetch(`${API}/archivos/${archivoId}`, {
+      headers: { Authorization: `Bearer ${token.beto}` },
+    });
+    assert(
+      bajaElParticipante.status === 200,
+      "UN PARTICIPANTE LO ABRE: la ruta pide el token y comprueba la conversación",
+      bajaElParticipante.status
+    );
+
+    const bajaElAjeno = await fetch(`${API}/archivos/${archivoId}`, {
+      headers: { Authorization: `Bearer ${token.ajeno}` },
+    });
+    assert(
+      bajaElAjeno.status === 403 || bajaElAjeno.status === 404,
+      "Y QUIEN NO ESTÁ EN LA CONVERSACIÓN NO: nunca un enlace público",
+      bajaElAjeno.status
+    );
+
+    const sinSesion = await fetch(`${API}/archivos/${archivoId}`);
+    assert(
+      sinSesion.status === 401,
+      "ni sin sesión: el adjunto no es una dirección que se pueda mandar por WhatsApp",
+      sinSesion.status
+    );
+
+    // =================================================================
+    console.log("\n=== 8. Quien no participa no entra ===");
     const ajeno = await pedir(token.ajeno, `/chat/conversaciones/${idGrupo}/mensajes`);
     assert(
       ajeno.estado === 403 || ajeno.estado === 404,

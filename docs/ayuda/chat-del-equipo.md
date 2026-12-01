@@ -87,6 +87,37 @@ bandeja a pantalla completa.
 lee el mensaje y en lugar del enlace ve «un registro de la clínica · sin acceso». El nombre del
 paciente tampoco se filtra: por eso el mensaje guarda la referencia y no una copia del texto.
 
+## Lo que está sin leer, a la vista
+
+- En la lista de conversaciones, la que tiene mensajes sin leer va con el **nombre en negrita** y un
+  **círculo con la cantidad**: rojo para los mensajes comunes, **ámbar** cuando lo que espera es una
+  **mención** o un **«Avisar al médico»** —los dos que atraviesan el silencio—.
+- El **ícono del chat** de la barra superior y la opción **Chat del equipo** del menú muestran el
+  **total**. Es el mismo número en los dos lugares: sale de una sola consulta, así que no pueden
+  decir cosas distintas.
+- **Abrir una conversación es leerla.** No hay botón de «marcar leído»: el contador baja solo, y la
+  barra y el menú se actualizan con el mismo sondeo del chat, sin recargar la página.
+- La **campana** muestra las menciones y los avisos del equipo —no los mensajes comunes, que ya
+  tienen su contador—. Un clic abre el chat.
+- Si pasan **15 minutos** con un «Avisar al médico» sin leer, el sistema **vuelve a avisar** con un
+  mensaje en pantalla. La cuenta la lleva el servidor, así que recargar la página no la reinicia.
+
+## Los adjuntos: verlos sin salir del chat
+
+| Qué mandó | Qué se ve en el mensaje | Qué pasa al tocarlo |
+|---|---|---|
+| **Una foto** (jpg, png, gif, webp) | La **miniatura**, dentro del mensaje | Se abre **en grande**, con zoom (− / +) y botón de descargar |
+| **Un PDF** | Ícono con el **nombre y el tamaño** | Se abre una **vista previa dentro del sistema**, con descarga |
+| **Cualquier otro archivo** | Nombre, tamaño y **botón de descargar** | Se descarga |
+
+El tamaño aparece en los adjuntos subidos desde el 30 de noviembre de 2026 en adelante; los
+anteriores muestran solo el nombre.
+
+**Los adjuntos no son enlaces públicos.** Cada uno se pide al sistema con la sesión de quien mira,
+y solo lo abren **los participantes de esa conversación**. Alguien de la clínica que no está en el
+hilo recibe un «no encontrado», y sin sesión no se abre nada: no hay una dirección que se pueda
+copiar y mandar por WhatsApp.
+
 ## Paso a paso · mensajes rápidos, menciones y silenciar
 
 - **Mensajes rápidos**: los botones arriba del cuadro de texto. Vienen cinco («El paciente llegó»,
@@ -138,7 +169,13 @@ Esto no: es la firma de quien receta.
 
 **¿Me va a avisar al teléfono?**
 Todavía no. El aviso en el teléfono necesita una pieza que el sistema no tiene aún y queda para la
-app del cliente. Hoy el aviso es el número en el ícono del chat.
+app del cliente. Hoy el aviso es el número en el ícono del chat, el de la opción del menú y la
+campana —y, si un «Avisar al médico» lleva 15 minutos sin leerse, un recordatorio en pantalla—.
+
+**Mandé una foto y el compañero dice que no la ve.**
+Si está en la conversación, tiene que verla: la miniatura aparece dentro del mensaje. Si no está en
+la conversación, no la va a ver nunca —los adjuntos son de los participantes—: súmelo al grupo o
+mándesela en su conversación.
 
 **Silencié el canal y no quiero perderme lo urgente.**
 Pídale a quien escribe que lo **mencione**. Una mención atraviesa el silencio.

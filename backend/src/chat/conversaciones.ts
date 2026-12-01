@@ -37,6 +37,8 @@ export interface ConversacionEnLista {
   noLeidos: number;
   silenciada: boolean;
   mencionPendiente: boolean;
+  /** Tiene un «Avisar al médico» sin leer (migración 211). */
+  avisoPendiente: boolean;
   participantes: number;
 }
 
@@ -278,6 +280,7 @@ export async function conversacionesDe(
     no_leidos: number;
     silenciada: boolean;
     mencion_pendiente: boolean;
+    aviso_pendiente: boolean;
     participantes: number;
   }>(
     `SELECT c.id, c.tipo, c.nombre,
@@ -291,7 +294,7 @@ export async function conversacionesDe(
               AS ultimo_mensaje_en,
             m.contenido AS ultimo_contenido,
             m.autor AS ultimo_autor,
-            p.no_leidos, p.silenciada, p.mencion_pendiente,
+            p.no_leidos, p.silenciada, p.mencion_pendiente, p.aviso_pendiente,
             (SELECT count(*)::int FROM chat_participantes x
               WHERE x.conversacion_id = c.id AND x.salio_en IS NULL) AS participantes
        FROM chat_participantes p
@@ -321,6 +324,7 @@ export async function conversacionesDe(
     noLeidos: Number(f.no_leidos),
     silenciada: f.silenciada,
     mencionPendiente: f.mencion_pendiente,
+    avisoPendiente: f.aviso_pendiente,
     participantes: Number(f.participantes),
   }));
 }
@@ -337,14 +341,42 @@ export async function noLeidosDe(
   db: PoolClient,
   tenantId: string,
   personaId: string
-): Promise<{ total: number; conversaciones: number; menciones: number }> {
-  const r = await db.query<{ total: string; conversaciones: string; menciones: string }>(
-    `SELECT COALESCE(sum(CASE WHEN NOT p.silenciada OR p.mencion_pendiente
+): Promise<{
+  total: number;
+  conversaciones: number;
+  menciones: number;
+  /** Conversaciones con un aviso de «Avisar al médico» sin leer. */
+  avisos: number;
+  /**
+   * Hace cuántos minutos espera el aviso más viejo sin leer.
+   *
+   * ES LO QUE HACE POSIBLE INSISTIR A LOS 15 MINUTOS sin que el servidor
+   * tenga que recordar a quién ya le insistió: el navegador pregunta
+   * cada veinte segundos, ve el número y decide. Null cuando no hay
+   * ninguno.
+   */
+  avisoEsperandoMinutos: number | null;
+}> {
+  const r = await db.query<{
+    total: string;
+    conversaciones: string;
+    menciones: string;
+    avisos: string;
+    espera: string | null;
+  }>(
+    `SELECT COALESCE(sum(CASE WHEN NOT p.silenciada OR p.mencion_pendiente OR p.aviso_pendiente
                               THEN p.no_leidos ELSE 0 END), 0)::text AS total,
             count(*) FILTER (WHERE p.no_leidos > 0
-                               AND (NOT p.silenciada OR p.mencion_pendiente))::text
+                               AND (NOT p.silenciada OR p.mencion_pendiente
+                                    OR p.aviso_pendiente))::text
               AS conversaciones,
-            count(*) FILTER (WHERE p.mencion_pendiente)::text AS menciones
+            count(*) FILTER (WHERE p.mencion_pendiente)::text AS menciones,
+            -- EL AVISO ATRAVIESA EL SILENCIO, igual que la mención: una
+            -- conversación silenciada sigue sumando si la caja avisó que
+            -- el cliente está esperando.
+            count(*) FILTER (WHERE p.aviso_pendiente)::text AS avisos,
+            floor(EXTRACT(EPOCH FROM (now() - min(p.aviso_desde)
+              FILTER (WHERE p.aviso_pendiente))) / 60)::text AS espera
        FROM chat_participantes p
        JOIN chat_conversaciones c ON c.id = p.conversacion_id
       WHERE p.tenant_id = $1 AND p.persona_id = $2 AND p.salio_en IS NULL AND c.activa`,
@@ -355,6 +387,8 @@ export async function noLeidosDe(
     total: Number(f.total),
     conversaciones: Number(f.conversaciones),
     menciones: Number(f.menciones),
+    avisos: Number(f.avisos),
+    avisoEsperandoMinutos: f.espera === null ? null : Number(f.espera),
   };
 }
 

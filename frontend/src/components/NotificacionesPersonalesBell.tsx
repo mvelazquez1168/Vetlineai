@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
+import { useChatNoLeidos } from "../hooks/useChatNoLeidos";
 import { adminApi, NotificacionUso } from "../lib/adminApi";
 import { formatearFecha, formatearFechaRelativa } from "../lib/formatFecha";
 import { NotificacionMia, notificacionesApi } from "../lib/workspaceApi";
@@ -39,6 +40,7 @@ export function NotificacionesPersonalesBell() {
   const [uso, setUso] = useState<NotificacionUso[]>([]);
   const [abierto, setAbierto] = useState(false);
   const contenedorRef = useRef<HTMLDivElement>(null);
+  const navegar = useNavigate();
 
   useEffect(() => {
     // Solo el rol médico puede ser destinatario_tipo='medico' hoy — evita
@@ -81,7 +83,20 @@ export function NotificacionesPersonalesBell() {
   }, [abierto]);
 
   const usoNoLeidas = uso.filter((n) => !n.leida).length;
-  const pendientes = noLeidas + usoNoLeidas;
+  // LO QUE EL CHAT RECLAMA TAMBIÉN SUENA EN LA CAMPANA (pedido del
+  // 2026-11-30), y solo lo que reclama: una mención o un «Avisar al
+  // médico». Los mensajes comunes tienen su propio contador en el ícono
+  // del chat, y duplicarlos acá convertiría la campana en una segunda
+  // bandeja de entrada.
+  //
+  // NO SE INSERTA UNA FILA EN `notificaciones`: esa tabla es el camino
+  // de los correos y los WhatsApp, con su CHECK de tipos y su
+  // despachador. Un aviso que solo vive en la pantalla no tiene por qué
+  // pasar por ahí —y si pasara, un día alguien le mandaría un correo al
+  // médico por cada mención—.
+  const chat = useChatNoLeidos();
+  const reclamaChat = chat.menciones + chat.avisos;
+  const pendientes = noLeidas + usoNoLeidas + reclamaChat;
 
   const marcarLeida = async (id: string) => {
     setNotificaciones((prev) => prev.map((n) => (n.id === id ? { ...n, leida: true } : n)));
@@ -140,7 +155,38 @@ export function NotificacionesPersonalesBell() {
           </div>
 
           <div className="max-h-[26rem] overflow-y-auto">
-            {notificaciones.length === 0 && uso.length === 0 ? (
+            {reclamaChat > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAbierto(false);
+                  navegar("/chat");
+                }}
+                className="flex w-full items-start gap-2 border-t border-black/5 bg-warning/10 px-4 py-3 text-left"
+              >
+                <span
+                  className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-warning"
+                  aria-hidden="true"
+                />
+                <div>
+                  <p className="text-sm font-medium text-text-primary">
+                    {chat.avisos > 0
+                      ? `${chat.avisos} aviso(s) del equipo sin leer`
+                      : `${chat.menciones} mención(es) en el chat`}
+                  </p>
+                  <p className="mt-0.5 text-xs text-text-secondary">
+                    {chat.avisos > 0
+                      ? chat.avisoEsperandoMinutos !== null
+                        ? `Alguien espera su respuesta desde hace ${chat.avisoEsperandoMinutos} minuto(s).`
+                        : "Alguien espera su respuesta."
+                      : "Le escribieron nombrándolo: atraviesa el silencio de la conversación."}
+                  </p>
+                  <p className="mt-1 text-xs text-text-muted">Abrir el chat del equipo</p>
+                </div>
+              </button>
+            )}
+
+            {notificaciones.length === 0 && uso.length === 0 && reclamaChat === 0 ? (
               <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
                 <p className="text-sm text-text-muted">No tiene notificaciones pendientes.</p>
               </div>

@@ -245,6 +245,17 @@ async function manejarSubidaArchivo(req: Request, res: Response) {
       if (casoResult.rows[0].estado === "completado") {
         return res.status(409).json({ error: "El caso está cerrado — no se pueden adjuntar archivos nuevos." });
       }
+    } else if (chatConversacionId) {
+      // EL ADJUNTO DEL CHAT YA SE VALIDÓ ARRIBA —se comprobó que quien
+      // sube es participante de esa conversación y de esta clínica—, así
+      // que acá no hay nada más que mirar.
+      //
+      // ESTA RAMA FALTABA, y era un defecto real (encontrado el
+      // 2026-11-30 por el verificador que va por HTTP): sin ella, un
+      // adjunto del chat caía en el `else` de abajo —el del laboratorio—
+      // y la respuesta era «Ese estudio no existe». El camino nunca
+      // funcionó desde el navegador; lo que se había verificado era la
+      // función del dominio, que no pasa por acá.
     } else {
       // EL ESTUDIO TIENE QUE SER DE ESTA CLÍNICA. `exp_estudios_lab`
       // tiene `tenant_id` y RLS, así que el filtro explícito y la
@@ -314,14 +325,17 @@ async function manejarSubidaArchivo(req: Request, res: Response) {
     }
 
     const result = await req.db!.query(
+      // EL TAMAÑO SE GUARDA AL SUBIR (migración 210): es lo que deja
+      // decir «PDF · 2,4 MB» antes de que alguien lo toque. Sale del
+      // buffer que ya está en memoria, así que no cuesta nada.
       `INSERT INTO archivos (caso_id, estudio_lab_id, paciente_id, nombre_archivo, tipo, url,
                              file_id_anthropic, subido_por_persona_id,
                              tipo_documento, fecha_documento, descripcion, atencion_id,
-                             chat_conversacion_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                             chat_conversacion_id, tamano_bytes)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        RETURNING id, nombre_archivo, tipo, url, creado_en, file_id_anthropic,
                  tipo_documento, fecha_documento, descripcion, atencion_id,
-                 chat_conversacion_id`,
+                 chat_conversacion_id, tamano_bytes`,
       [
         casoId ?? null,
         estudioLabId ?? null,
@@ -336,6 +350,7 @@ async function manejarSubidaArchivo(req: Request, res: Response) {
         descripcion?.trim() || null,
         atencionId ?? null,
         chatConversacionId ?? null,
+        req.file.size ?? req.file.buffer.length,
       ]
     );
     // La interfaz necesita saberlo en el momento de adjuntar, no después
@@ -502,13 +517,42 @@ archivosRouter.get("/:id", async (req, res) => {
       // clínica. Por eso el filtro es explícito y exige que el archivo
       // pertenezca a un caso de esta clínica o a un estudio de esta
       // clínica: si no cumple ninguna de las dos, no existe.
+      // LOS CUATRO ORIGENES, NO DOS (defecto real del 2026-11-30).
+      //
+      // Esta consulta probaba la clinica por el caso o por el estudio.
+      // Despues se agregaron dos destinos mas —el documento del
+      // paciente y el adjunto del chat— y esta ruta no se entero: un
+      // archivo de cualquiera de los dos no cumplia NINGUNA de las dos
+      // condiciones, asi que la respuesta era «Archivo no encontrado».
+      // Los adjuntos del chat NUNCA se pudieron abrir desde el
+      // navegador, y lo encontro el verificador que va por HTTP.
+      //
+      // EL DEL CHAT PIDE ADEMAS SER PARTICIPANTE. No alcanza con ser de
+      // la clinica: una foto que dos personas se mandan en una directa
+      // no la ve el resto del equipo, que es la regla de la migracion
+      // 196.
       `SELECT a.nombre_archivo, a.url
        FROM archivos a
        LEFT JOIN casos c            ON c.id = a.caso_id
        LEFT JOIN exp_estudios_lab e ON e.id = a.estudio_lab_id
+       LEFT JOIN pacientes pa       ON pa.id = a.paciente_id
+       LEFT JOIN chat_conversaciones cc ON cc.id = a.chat_conversacion_id
        WHERE a.id = $1
-         AND (c.tenant_id = $2 OR e.tenant_id = $2)`,
-      [req.params.id, req.auth!.tenantId]
+         AND (
+           c.tenant_id = $2
+           OR e.tenant_id = $2
+           OR pa.tenant_id = $2
+           OR (
+             cc.tenant_id = $2
+             AND EXISTS (
+               SELECT 1 FROM chat_participantes cp
+                WHERE cp.conversacion_id = cc.id
+                  AND cp.persona_id = $3
+                  AND cp.salio_en IS NULL
+             )
+           )
+         )`,
+      [req.params.id, req.auth!.tenantId, req.auth!.userId]
     );
     if (result.rows.length === 0) {
       return res.status(404).json({ error: "Archivo no encontrado." });

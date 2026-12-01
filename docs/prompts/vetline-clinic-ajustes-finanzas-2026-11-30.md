@@ -50,6 +50,15 @@ En Finanzas › Presupuesto › Cargar un presupuesto, se escribe una meta anual
 - Además de pegar, se puede **subir el archivo** de la plantilla llena directamente (arrastrar y soltar o elegir el archivo), sin pasar por "Guardar como CSV". Antes de guardar, muestra la vista previa con las filas leídas y marca las que tienen errores, diciendo qué corregir.
 - Prueba: descargar la plantilla, llenarla, subirla y guardar; y un archivo con una línea inexistente que se rechaza con un mensaje claro por fila.
 
+### Simulador: la cuenta completa y de dónde salen los costos fijos
+
+- **Cascada visible:** el simulador muestra, para la base y para el escenario, uno al lado del otro: ingresos → costos variables → margen de contribución → costos fijos → resultado operativo. Hoy solo muestra ingresos y resultado, y la diferencia entre ambos no se entiende.
+- **Origen de los costos fijos:** hoy son la suma de todos los gastos registrados en Finanzas (`fin_gastos` con estado real) en el período. Eso tiene dos problemas: (1) cuenta como fijo cualquier gasto, aunque sea variable; (2) si la planilla, el alquiler o los servicios no están registrados como gastos, no aparecen (la demostración da ₡44 450 de costos fijos en un mes).
+  - Cada gasto y cada categoría de gasto se marca como **fijo** o **variable** (con un valor por defecto por categoría: alquiler, planilla, servicios públicos, seguros → fijo; compras de insumos no inventariables → variable). Solo los fijos entran como costos fijos; los variables se suman a los costos variables.
+  - Los **gastos recurrentes** de Finanzas (alquiler, planilla, servicios) entran aunque en el período todavía no se hayan registrado, con su monto mensual, marcados como "previsto".
+  - La tarjeta de costos fijos muestra el **desglose** al tocarla (por categoría, con enlace a los gastos) y avisa si faltan categorías habituales sin ningún gasto en el período ("No hay gastos de planilla ni de alquiler registrados: el resultado puede estar sobrestimado").
+- Los avisos de error se cierran al cambiar de pestaña o de pantalla (el de "«general» no existe" del presupuesto quedó visible en el simulador).
+
 ## 3. "Por qué cambió el margen": la mezcla en ₡0
 
 - La columna **Por mezcla** da ₡0 en todas las líneas. En líneas con muchos ítems (cirugía, farmacia, consulta) la mezcla casi nunca es cero: verifica que la descomposición se calcule a **nivel de ítem** dentro de cada línea (volumen y margen unitario por producto o servicio; la mezcla como el efecto de cambiar la proporción entre ellos), no con la línea como si fuera un solo ítem. Prueba con datos sembrados donde la mezcla sea conocida y distinta de cero.

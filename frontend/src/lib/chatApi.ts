@@ -34,6 +34,8 @@ export interface ConversacionDeChat {
   noLeidos: number;
   silenciada: boolean;
   mencionPendiente: boolean;
+  /** Tiene un «Avisar al médico» sin leer. */
+  avisoPendiente?: boolean;
   participantes: number;
 }
 
@@ -59,7 +61,13 @@ export interface MensajeDeChat {
     etiqueta: string | null;
     enlace: string | null;
   } | null;
-  adjunto: { id: string; nombre: string; tipo: string | null } | null;
+  adjunto: {
+    id: string;
+    nombre: string;
+    tipo: string | null;
+    /** Bytes. `null` en los adjuntos anteriores a la migración 210. */
+    tamano: number | null;
+  } | null;
 }
 
 export interface PersonaDeChat {
@@ -81,7 +89,15 @@ export const chatApi = {
     pedir<{ conversaciones: ConversacionDeChat[] }>("/chat/conversaciones"),
 
   noLeidos: () =>
-    pedir<{ total: number; conversaciones: number; menciones: number }>("/chat/no-leidos"),
+    pedir<{
+      total: number;
+      conversaciones: number;
+      menciones: number;
+      /** Conversaciones con un «Avisar al médico» sin leer. */
+      avisos: number;
+      /** Hace cuántos minutos espera el aviso más viejo. */
+      avisoEsperandoMinutos: number | null;
+    }>("/chat/no-leidos"),
 
   personas: () => pedir<{ personas: PersonaDeChat[] }>("/chat/personas"),
 

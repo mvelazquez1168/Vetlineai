@@ -59,6 +59,10 @@ export async function avisarAlMedicoDeLaAtencion(
     contenido,
     contextoTipo: "atencion",
     contextoId: atencionId,
+    // ES UN AVISO, y por eso se distingue del resto (migración 211): el
+    // contador lo cuenta aparte, la campana lo muestra y, si pasan 15
+    // minutos sin que el médico lo lea, se le vuelve a avisar.
+    esAviso: true,
   });
 
   return { conversacionId, mensajeId: mensaje.id, medico: f.medico ?? "" };

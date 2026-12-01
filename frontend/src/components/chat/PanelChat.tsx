@@ -286,11 +286,34 @@ export function PanelChat({
                   />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
-                      <span className="truncate font-semibold text-text-primary">{c.titulo}</span>
+                      {/* NEGRITA CUANDO HAY SIN LEER. El nombre en negrita
+                          es lo que hace que la fila se encuentre de
+                          reojo; el número solo obliga a leer la lista
+                          entera. */}
+                      <span
+                        className={[
+                          "truncate text-text-primary",
+                          c.noLeidos > 0 ? "font-bold" : "font-medium",
+                        ].join(" ")}
+                      >
+                        {c.titulo}
+                      </span>
+                      {/* EL CÍRCULO ROJO CON LA CANTIDAD, y ámbar cuando
+                          lo que espera es una mención o un «Avisar al
+                          médico»: son los dos que atraviesan el silencio
+                          y los que hay que contestar ahora. */}
                       {c.noLeidos > 0 && (
-                        <Badge variant={c.mencionPendiente ? "warning" : "info"}>
-                          {c.noLeidos}
-                        </Badge>
+                        <span
+                          className={[
+                            "inline-flex min-w-5 items-center justify-center rounded-full px-1.5",
+                            "text-[11px] font-bold leading-5",
+                            c.mencionPendiente || c.avisoPendiente
+                              ? "bg-warning text-text-primary"
+                              : "bg-error text-white",
+                          ].join(" ")}
+                        >
+                          {c.noLeidos > 99 ? "99+" : c.noLeidos}
+                        </span>
                       )}
                       {c.silenciada && <span className="text-xs text-text-muted">silenciada</span>}
                     </span>

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AbrirChatDetalle, EVENTO_ABRIR_CHAT, chatApi } from "../../lib/chatApi";
+import { AbrirChatDetalle, EVENTO_ABRIR_CHAT } from "../../lib/chatApi";
+import { refrescarNoLeidos, useChatNoLeidos } from "../../hooks/useChatNoLeidos";
+import { useToast } from "../ui";
 import { Icono } from "../ui/Icono";
 import { PanelChat } from "./PanelChat";
 import { PanelLateral } from "../ui/PanelLateral";
@@ -13,44 +15,48 @@ import { PanelLateral } from "../ui/PanelLateral";
 // la diferencia entre un chat que se usa y uno que obliga a abandonar lo
 // que se estaba haciendo.
 //
-// EL CONTADOR SE SONDEA CADA 20 SEGUNDOS, no cada 5: un número en una
-// barra no necesita la misma frescura que un hilo abierto, y son todas
-// las pestañas de la clínica preguntando. El hilo abierto sí va a cinco.
-//
-// NO SONDEA CON LA PESTAÑA OCULTA (`document.hidden`): una clínica deja
-// el sistema abierto todo el día en tres computadoras.
+// EL CONTADOR SE SONDEA CADA 20 SEGUNDOS y lo hace `useChatNoLeidos`,
+// una sola vez para toda la pantalla: el ícono y la opción del menú
+// muestran el mismo número y no pueden decir cosas distintas. El hilo
+// abierto va a cinco segundos, que es otra cosa.
 //
 // EL PANEL ES EL MISMO COMPONENTE QUE LA PANTALLA `/chat`. Ver
 // `PanelChat`.
 // ---------------------------------------------------------------------
 
-const SONDEO_CONTADOR_MS = 20_000;
-
 export function IconoChat() {
-  const [noLeidos, setNoLeidos] = useState(0);
-  const [menciones, setMenciones] = useState(0);
+  // EL CONTADOR ES COMPARTIDO (pedido del 2026-11-30): el mismo número
+  // que muestra la opción «Chat del equipo» del menú, de un solo sondeo.
+  // Antes este componente tenía el suyo.
+  const n = useChatNoLeidos();
+  const noLeidos = n.total;
+  const menciones = n.menciones;
   const [abierto, setAbierto] = useState(false);
   const [inicial, setInicial] = useState<AbrirChatDetalle | null>(null);
   const contenedorRef = useRef<HTMLDivElement>(null);
+  const toast = useToast();
 
-  const contar = useCallback(() => {
-    if (document.hidden) return;
-    chatApi
-      .noLeidos()
-      .then((r) => {
-        setNoLeidos(r.total);
-        setMenciones(r.menciones);
-      })
-      // Un contador que no carga no puede romper la barra superior: el
-      // resto del sistema tiene que seguir funcionando igual.
-      .catch(() => undefined);
-  }, []);
+  const contar = useCallback(() => refrescarNoLeidos(), []);
 
+  // SI UN AVISO LLEVA 15 MINUTOS SIN LEERSE, SE VUELVE A AVISAR.
+  //
+  // «Avisar al médico» lo manda la caja con el cliente delante: un
+  // número en un ícono alcanza para un mensaje y no para esto. Se
+  // insiste UNA VEZ POR VENTANA de quince minutos —no en cada sondeo—,
+  // y la cuenta vive en el servidor (`avisoEsperandoMinutos`), así que
+  // recargar la página no la reinicia.
+  const ultimoReaviso = useRef(0);
   useEffect(() => {
-    contar();
-    const id = window.setInterval(contar, SONDEO_CONTADOR_MS);
-    return () => window.clearInterval(id);
-  }, [contar]);
+    const espera = n.avisoEsperandoMinutos;
+    if (n.avisos === 0 || espera === null || espera < 15) return;
+    const ventana = Math.floor(espera / 15);
+    if (ventana === ultimoReaviso.current) return;
+    ultimoReaviso.current = ventana;
+    toast.aviso(
+      `Hace ${espera} minutos que tiene un aviso sin leer en el chat. ` +
+        `Alguien está esperando su respuesta.`
+    );
+  }, [n.avisos, n.avisoEsperandoMinutos, toast]);
 
   // «Enviar mensaje sobre esto» desde cualquier pantalla.
   useEffect(() => {

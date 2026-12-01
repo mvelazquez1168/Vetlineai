@@ -7,6 +7,7 @@ import { BarraVentanaPurga } from "./BarraVentanaPurga";
 import { BarraVerificacionCorreo } from "./BarraVerificacionCorreo";
 import { NotificacionesPersonalesBell } from "./NotificacionesPersonalesBell";
 import { IconoChat } from "./chat/IconoChat";
+import { useChatNoLeidos } from "../hooks/useChatNoLeidos";
 import { abrirAsesor } from "../lib/comandos";
 import { Icono, LimiteDeError, NombreIcono } from "./ui";
 import { useApariencia } from "../hooks/useApariencia";
@@ -60,7 +61,7 @@ interface Opcion {
    */
   permiso?: string;
   /** De dónde sale el contador, cuando tiene. */
-  contador?: "citasHoy" | "casosPendientes" | "aprobaciones";
+  contador?: "citasHoy" | "casosPendientes" | "aprobaciones" | "chatNoLeidos";
   /**
    * Varios permisos de los que alcanza con tener uno.
    *
@@ -101,7 +102,7 @@ const GRUPOS: Grupo[] = [
       // coordinarse es de todo el personal, y el ícono de la barra
       // superior abre el panel —esta opción lleva a la pantalla
       // completa, que es la que sirve en el teléfono—.
-      { to: "/chat", etiqueta: "Chat del equipo", icono: "chat" },
+      { to: "/chat", etiqueta: "Chat del equipo", icono: "chat", contador: "chatNoLeidos" },
     ],
   },
   {
@@ -390,6 +391,9 @@ export function AppShell() {
   const { tieneModulo } = useModulos();
   const { apariencia, colorDeModulo } = useApariencia();
   const { abierto, alternar, cerrar } = useMenuColapsable();
+  // EL MISMO CONTADOR QUE EL ÍCONO DE LA BARRA: un solo sondeo para los
+  // dos, así no pueden mostrar números distintos.
+  const chatNoLeidos = useChatNoLeidos();
   const ubicacion = useLocation();
 
   // El estado de los grupos y del modo colapsado se recuerda POR
@@ -538,6 +542,26 @@ export function AppShell() {
                           >
                             <Icono nombre={o.icono} tamano={20} className="flex-shrink-0" />
                             {!colapsado && <span className="truncate">{o.etiqueta}</span>}
+                            {/* EL TOTAL DE NO LEÍDOS DEL CHAT, EN ROJO
+                                (pedido del 2026-11-30). Es el mismo
+                                número del ícono de la barra superior:
+                                los dos salen de `useChatNoLeidos`, de un
+                                solo sondeo, así que no pueden decir
+                                cosas distintas. Colapsada la barra, el
+                                círculo igual se ve. */}
+                            {o.contador === "chatNoLeidos" && chatNoLeidos.total > 0 && (
+                              <span
+                                className={[
+                                  "ml-auto inline-flex min-w-5 items-center justify-center",
+                                  "rounded-full px-1.5 text-[11px] font-bold leading-5",
+                                  chatNoLeidos.menciones > 0 || chatNoLeidos.avisos > 0
+                                    ? "bg-warning text-text-primary"
+                                    : "bg-error text-white",
+                                ].join(" ")}
+                              >
+                                {chatNoLeidos.total > 99 ? "99+" : chatNoLeidos.total}
+                              </span>
+                            )}
                           </NavLink>
                         )
                       )}

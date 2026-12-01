@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Badge, Button, useToast } from "../ui";
+import { AdjuntoDelMensaje } from "./AdjuntoDelMensaje";
 import { Icono } from "../ui/Icono";
 import {
   ContextoTipo,
@@ -401,21 +402,13 @@ export function HiloChat({
                   {/* EL ADJUNTO. Se abre con el token de la sesión —la
                       ruta lo exige—, así que es un botón y no un
                       `<a href>`: un enlace directo daría 401. */}
-                  {m.adjunto && (
-                    <button
-                      type="button"
-                      className="mt-1 flex items-center gap-1 text-xs underline"
-                      onClick={() =>
-                        chatApi
-                          .adjunto(m.adjunto!.id)
-                          .then((blob) => window.open(URL.createObjectURL(blob), "_blank"))
-                          .catch(() => toast.error("No se pudo abrir el adjunto."))
-                      }
-                    >
-                      <Icono nombre="pdf" className="h-3 w-3" />
-                      {m.adjunto.nombre}
-                    </button>
-                  )}
+                  {/* EL ADJUNTO, ABRIBLE (pedido del 2026-11-30). Lo que
+                      había era un enlace que bajaba el blob y lo abría
+                      en otra pestaña con `window.open`: el bloqueador de
+                      ventanas emergentes lo frena y, como el clic sí
+                      descargó, parece que el botón está roto. Ver
+                      `AdjuntoDelMensaje`. */}
+                  {m.adjunto && <AdjuntoDelMensaje adjunto={m.adjunto} mio={m.mio} />}
 
                   {/* EL CONTEXTO LIGADO. «Sin acceso» cuando el permiso
                       de quien lee no alcanza: el mensaje llega igual. */}

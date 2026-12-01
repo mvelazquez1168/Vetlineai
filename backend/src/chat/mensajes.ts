@@ -102,7 +102,7 @@ export interface MensajeDeChat {
    * PARTICIPANTE —migración 196—. No hace falta filtrarlo acá: si quien
    * consulta no es participante, no llegó hasta este mensaje.
    */
-  adjunto: { id: string; nombre: string; tipo: string | null } | null;
+  adjunto: { id: string; nombre: string; tipo: string | null; tamano: number | null } | null;
 }
 
 /**
@@ -240,11 +240,13 @@ export async function mensajesDe(
     archivo_id: string | null;
     nombre_archivo: string | null;
     archivo_tipo: string | null;
+    archivo_tamano: string | null;
     menciones: string[];
   }>(
     `SELECT m.id, m.autor_id, pe.nombre AS autor, m.contenido, ${creadoEnUtc("m")},
             m.editado_en, m.eliminado_en, m.contexto_tipo, m.contexto_id,
             ar.id AS archivo_id, ar.nombre_archivo, ar.tipo AS archivo_tipo,
+            ar.tamano_bytes::text AS archivo_tamano,
             COALESCE(array_agg(x.persona_id::text) FILTER (WHERE x.persona_id IS NOT NULL), '{}')
               AS menciones
        FROM chat_mensajes m
@@ -284,7 +286,14 @@ export async function mensajesDe(
       contexto,
       adjunto:
         f.archivo_id && !f.eliminado_en
-          ? { id: f.archivo_id, nombre: f.nombre_archivo ?? "Adjunto", tipo: f.archivo_tipo }
+          ? {
+              id: f.archivo_id,
+              nombre: f.nombre_archivo ?? "Adjunto",
+              tipo: f.archivo_tipo,
+              // NULL EN LOS ANTERIORES A LA MIGRACION 210: la pantalla
+              // muestra el nombre sin el tamano en vez de inventar uno.
+              tamano: f.archivo_tamano === null ? null : Number(f.archivo_tamano),
+            }
           : null,
     });
   }
@@ -315,6 +324,14 @@ export async function enviar(
     contextoTipo?: ContextoTipo | null;
     contextoId?: string | null;
     menciones?: string[];
+    /**
+     * Lo mandó «Avisar al médico»: alguien espera una respuesta ahora.
+     *
+     * NO SE DEDUCE DEL CONTEXTO —un mensaje sobre una atención puede ser
+     * cualquier cosa—: lo declara quien lo manda, y hoy el único que lo
+     * declara es `avisarAlMedicoDeLaAtencion`.
+     */
+    esAviso?: boolean;
     /** El id de un `archivos` ya subido a ESTA conversación. */
     archivoId?: string | null;
   }
@@ -347,8 +364,9 @@ export async function enviar(
 
   const m = await db.query<{ id: string; creado_en: string }>(
     `INSERT INTO chat_mensajes
-       (tenant_id, conversacion_id, autor_id, contenido, contexto_tipo, contexto_id, archivo_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7)
+       (tenant_id, conversacion_id, autor_id, contenido, contexto_tipo, contexto_id, archivo_id,
+        es_aviso)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
      RETURNING id, ${creadoEnUtc("chat_mensajes")}`,
     [
       tenantId,
@@ -358,6 +376,7 @@ export async function enviar(
       d.contextoTipo ?? null,
       d.contextoId ?? null,
       d.archivoId ?? null,
+      d.esAviso ?? false,
     ]
   );
   const mensajeId = m.rows[0].id;
@@ -375,6 +394,21 @@ export async function enviar(
       WHERE conversacion_id = $1 AND persona_id <> $2 AND salio_en IS NULL`,
     [d.conversacionId, personaId]
   );
+
+  // UN AVISO ES OTRA CLASE DE MENSAJE (migración 211). «Avisar al
+  // médico» lo manda la caja con el cliente delante: no es «cuando
+  // pueda». Se marca por participante, igual que la mención, y se
+  // guarda DESDE CUÁNDO, que es lo que hace posible insistir a los 15
+  // minutos. `aviso_desde` solo se escribe si estaba vacío: lo que
+  // importa es cuánto lleva esperando el PRIMERO, no el último.
+  if (d.esAviso) {
+    await db.query(
+      `UPDATE chat_participantes
+          SET aviso_pendiente = true, aviso_desde = COALESCE(aviso_desde, now())
+        WHERE conversacion_id = $1 AND persona_id <> $2 AND salio_en IS NULL`,
+      [d.conversacionId, personaId]
+    );
+  }
 
   const mencionados = Array.from(new Set(d.menciones ?? [])).filter((x) => x !== personaId);
   if (mencionados.length > 0) {
@@ -418,7 +452,10 @@ export async function marcarLeida(
   if (!mia) throw new ChatInvalido("No se encontró la conversación.");
   await db.query(
     `UPDATE chat_participantes
-        SET no_leidos = 0, mencion_pendiente = false, ultimo_leido_en = now()
+        SET no_leidos = 0, mencion_pendiente = false, ultimo_leido_en = now(),
+            -- EL AVISO SE APAGA AL LEER, con su reloj: si llega otro
+            -- después, los 15 minutos vuelven a contar desde ese.
+            aviso_pendiente = false, aviso_desde = NULL, avisado_en = NULL
       WHERE id = $1 AND tenant_id = $2`,
     [mia.id, tenantId]
   );

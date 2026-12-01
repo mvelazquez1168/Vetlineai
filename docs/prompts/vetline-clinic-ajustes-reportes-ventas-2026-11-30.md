@@ -1,0 +1,49 @@
+# Vetline Clinic — Ajustes de Reportes › Ventas y estacionalidad · 30 nov 2026
+
+> Prompt para Claude Code. Revisión visual de Miguel sobre `/reportes/ventas-estacionalidad`. Se agrega a la cola **junto con los ajustes de Finanzas**; no cambia las demás prioridades.
+> Regla de la guía: las cifras las calcula el sistema; la pantalla siempre dice contra qué compara.
+
+## 1. Resumen — "¿Por qué cambió la venta?" y "Contra el año anterior"
+
+- **Decir contra qué se compara.** Debajo del título de la tarjeta y en la tarjeta "Contra el año anterior" van las fechas exactas de la base y sus totales. Ejemplo: "Comparado con 1 dic 2024 – 30 nov 2025: ₡29,9 M en 1.468 transacciones (ticket ₡20.370)".
+- **Base de comparación elegible:** "Mismo período del año anterior" (por defecto) o "Período inmediatamente anterior". Usa las mismas funciones `mismoPeriodoAnioAnterior` y `periodoAnterior` de `metricas/diccionario.ts` que usa Finanzas; no crees una tercera regla.
+- **Sin días duplicados.** El rango por defecto va del 1 dic 2025 al 1 dic 2026, así que el 1 dic 2025 entra en los dos períodos. El rango por defecto pasa a ser los últimos 12 meses cerrados, o 365 días exactos que terminan hoy (hoy en la hora de la clínica, ver D-010). La base nunca se solapa con el período.
+- Si la base no tiene ventas, el sistema lo dice y sugiere otra base en lugar de mostrar 0% o un infinito.
+
+## 2. Estacionalidad — "Por mes del año"
+
+- **Línea de referencia horizontal en 1,00**, rotulada "mes normal".
+- **El color comunica el índice.** Arriba de 1 va un tono intenso; abajo de 1, el mismo tono más tenue o un tono contrastante. Se acaba un color distinto por mes, que no significa nada. Usa la paleta de datos del sistema (`lib/paletaDatos.ts`).
+- El tooltip muestra el índice y su lectura en palabras ("+24% sobre un mes normal").
+
+## 3. Tendencia — "Lo observado y lo desestacionalizado"
+
+- **Colores con contraste claro.** Hoy las dos líneas, vino y café oscuro, se ven prácticamente iguales.
+  - **Observado:** gris azulado medio, más delgada, porque es el dato crudo y sirve de contexto.
+  - **Desestacionalizado:** un color fuerte del sistema, por ejemplo azul intenso o el primario, más gruesa, porque es la línea que se lee.
+  - Si la paleta no tiene ese par, usa azul y rojo/naranja. Verifica contraste suficiente en modo claro y oscuro y que se distingan con daltonismo (no rojo contra verde).
+  - Además del color, distinguir por estilo: Observado punteada o con puntos, Desestacionalizado sólida.
+- **Eje vertical sin cifras cortadas.** Hoy se lee "600 000" y "950 000" donde va ₡2.600.000 y ₡1.950.000. Usa formato compacto (₡2,6 M, ₡1,95 M) o deja margen suficiente.
+- **Verificar la coherencia con el Resumen.** El Resumen dice -24,7% contra el año anterior, pero la línea desestacionalizada se ve casi plana y todas las líneas "oscilan". Revisa con los datos demo si:
+  - la caída ocurrió antes de la ventana graficada, y entonces la gráfica debe poder ampliarse a 24 o 48 meses; o
+  - hay un error en alguno de los dos cálculos.
+
+  Deja anotado en la bitácora cuál de las dos fue, con las cifras.
+
+## 4. Revisión de las demás gráficas de la sección
+
+Aplica el mismo criterio a Día y hora, Proyección y Calendario de picos:
+- toda serie distinguible por color y estilo;
+- ejes sin cortes;
+- referencia visible cuando hay un "normal".
+
+## Verificación y entrega
+
+- Pruebas:
+  - fechas de la base sin solape;
+  - cambio de base de comparación;
+  - lectura de la base en la tarjeta;
+  - formato compacto del eje.
+- Capturas antes y después en la bitácora.
+- Manual de Ventas y estacionalidad actualizado.
+- Un commit por sección; nada a producción ni a `main`.

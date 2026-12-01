@@ -609,6 +609,77 @@ export async function paquetesVendidos(
 }
 
 /** Las operaciones de un paquete, para su detalle. */
+/**
+ * Los saldos del paquete, componente por componente.
+ *
+ * Existe para que la pantalla pueda CORREGIR un saldo (A5): ajustar
+ * necesita saber qué componentes hay y cuántas sesiones lleva cada uno,
+ * y hasta ahora eso solo se sabía por API. Una operación a la que no se
+ * llega desde la pantalla no existe para la clínica (§12 de la guía).
+ *
+ * Trae también `permiteTransferir` y el dueño actual: son los dos datos
+ * que deciden si el botón de transferir corresponde. Con eso el botón no
+ * existe cuando no corresponde, en vez de existir y contestar «esa
+ * plantilla no permite transferir».
+ */
+export async function saldosDe(
+  db: PoolClient,
+  tenantId: string,
+  paqueteId: string
+): Promise<{
+  propietarioId: string;
+  pacienteId: string | null;
+  permiteTransferir: boolean;
+  saldos: Array<{
+    componenteId: string;
+    etiqueta: string;
+    usado: number;
+    total: number;
+    valorReferencia: number;
+  }>;
+}> {
+  const q = await db.query<{
+    propietario_id: string;
+    paciente_id: string | null;
+    permite_transferir: boolean;
+  }>(
+    `SELECT q.propietario_id, q.paciente_id, pl.permite_transferir
+       FROM fid_paquetes q
+       JOIN fid_paquete_plantillas pl ON pl.id = q.plantilla_id
+      WHERE q.id = $1 AND q.tenant_id = $2`,
+    [paqueteId, tenantId]
+  );
+  if (q.rowCount === 0) throw new OperacionInvalida("Ese paquete no existe en esta clínica.");
+
+  const r = await db.query<{
+    componente_id: string;
+    etiqueta: string;
+    usado: string;
+    total: string;
+    valor_referencia: string;
+  }>(
+    `SELECT s.componente_id, c.etiqueta, s.usado::text, s.total::text,
+            s.valor_referencia::text
+       FROM fid_paquete_saldos s
+       JOIN fid_paquete_componentes c ON c.id = s.componente_id
+      WHERE s.paquete_id = $1 AND s.tenant_id = $2
+      ORDER BY c.etiqueta`,
+    [paqueteId, tenantId]
+  );
+  return {
+    propietarioId: q.rows[0].propietario_id,
+    pacienteId: q.rows[0].paciente_id,
+    permiteTransferir: q.rows[0].permite_transferir,
+    saldos: r.rows.map((f) => ({
+      componenteId: f.componente_id,
+      etiqueta: f.etiqueta,
+      usado: Number(f.usado),
+      total: Number(f.total),
+      valorReferencia: Number(f.valor_referencia),
+    })),
+  };
+}
+
 export async function operacionesDe(
   db: PoolClient,
   tenantId: string,

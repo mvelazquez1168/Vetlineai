@@ -415,7 +415,29 @@ function normalizarItem(i: ItemListaEspera): ItemListaEspera {
   return { ...i, fecha_solicitud: soloFecha(i.fecha_solicitud) };
 }
 
+/** La reserva de sesión que cubre una cita (15b, A4). */
+export interface ReservaDeLaCita {
+  paqueteId: string;
+  paqueteNombre: string;
+  componenteEtiqueta: string;
+  disponible: number;
+  reservadas: number;
+  total: number;
+  venceEn: string;
+  /** La frase ya escrita: dice cuántas quedan, cuántas están comprometidas y de qué total. */
+  lectura: string;
+}
+
 export const citasApi = {
+  /**
+   * Si el servicio de esta cita sale de un paquete del cliente.
+   *
+   * Se pide al abrir UNA cita y no en el listado: son cuatro joins por
+   * cita y el calendario de una semana trae más de cien.
+   */
+  paqueteDeLaCita: (id: string) =>
+    authedFetch<{ reserva: ReservaDeLaCita | null }>(`/citas/${id}/paquete`),
+
   listar: async (filtros: {
     desde?: string;
     hasta?: string;

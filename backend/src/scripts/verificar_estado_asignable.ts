@@ -147,6 +147,35 @@ function main() {
     "la pantalla lee el cliente DE LA CUENTA: así una cuenta que viene de una atención llega con el suyo"
   );
 
+  // =================================================================
+  console.log("\n3. Las operaciones que vivian solo por API (15b, A2 y A5)");
+
+  // MISMA REGLA QUE EL COBRO: una operacion a la que no se llega desde
+  // la pantalla no existe para la clinica (seccion 12 de la guia). Estas
+  // cuatro estaban construidas y probadas por API, y la matriz de
+  // cobertura las tenia como parciales por eso.
+  const paquetes = readFileSync(join(RAIZ, "pages/fidelizacion/PaquetesPestana.tsx"), "utf8");
+  assert(
+    /paquetesApi\.transferir\(/.test(paquetes),
+    "TRANSFERIR se puede hacer desde la pantalla de paquetes"
+  );
+  assert(
+    /paquetesApi\.ajustar\(/.test(paquetes),
+    "y CORREGIR EL SALDO tambien: las dos existian solo por API"
+  );
+
+  const atencion = readFileSync(join(RAIZ, "components/expediente/AtencionActual.tsx"), "utf8");
+  assert(
+    /paquetesApi\.vender\(/.test(atencion) && /origen: "atencion"/.test(atencion),
+    "VENDER UN PAQUETE desde la atencion, que es donde se conversa el plan"
+  );
+
+  const cita = readFileSync(join(RAIZ, "pages/agenda/CitaDetallePanel.tsx"), "utf8");
+  assert(
+    /paqueteDeLaCita\(/.test(cita),
+    "y la cita dice si su servicio sale de un paquete: `reservaDeLaCita` no tenia lectores"
+  );
+
   console.log("\n" + (ok ? `TODO OK — ${total} aserciones.` : `HAY FALLOS — ${total} aserciones.`));
   process.exit(ok ? 0 : 1);
 }

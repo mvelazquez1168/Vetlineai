@@ -1,5 +1,5 @@
 import { Request, Response, Router } from "express";
-import { reservarAlAgendar } from "../fidelizacion/reservaDeSesion";
+import { reservaDeLaCita, reservarAlAgendar } from "../fidelizacion/reservaDeSesion";
 import { soloPersonalDeLaClinica, tienePermiso } from "../permisos";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import {
@@ -304,6 +304,29 @@ citasRouter.put("/:id", async (req, res) => {
     if (err instanceof CitaNoEncontrada) return res.status(404).json({ error: err.message });
     console.error("PUT /citas/:id", err);
     res.status(500).json({ error: "Error al editar la cita." });
+  }
+});
+
+// ---------------------------------------------------------------------
+// GET /api/citas/:id/paquete — si el servicio de esta cita sale de un
+// paquete del cliente (15b, A4).
+//
+// FALTABA ESTO Y NADA MÁS. `reservaDeLaCita` estaba construida y no
+// tenía un solo lector: la reserva se anunciaba al agendar, en un toast
+// que se va, y después no había dónde verla. Quien atendía el teléfono
+// al día siguiente no podía contestar «¿esta cita me la cubre el
+// paquete?» sin entrar a la ficha del cliente.
+//
+// Es un endpoint aparte y no una columna del listado a propósito: son
+// cuatro joins por cita, y el calendario de una semana trae ciento
+// veinte. Se pide cuando alguien abre UNA cita.
+// ---------------------------------------------------------------------
+citasRouter.get("/:id/paquete", async (req, res) => {
+  try {
+    res.json({ reserva: await reservaDeLaCita(req.db!, req.params.id) });
+  } catch (err) {
+    console.error("GET /citas/:id/paquete", err);
+    res.status(500).json({ error: "Error al consultar el paquete de la cita." });
   }
 });
 

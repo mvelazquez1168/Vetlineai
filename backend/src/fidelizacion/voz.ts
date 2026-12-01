@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { capacidadPorFranja } from "../estacionalidad/diagnosticos";
 import { hoyEnLaClinica} from "../fecha";
 import { requerirAnthropic } from "../anthropic";
 import {
@@ -855,6 +856,240 @@ export interface AnaliticaVoz {
     lectura: string;
   };
   criticos: number;
+  /**
+   * EL CRUCE CONTRA LOS DATOS (§8c del prompt 15a).
+   *
+   * Para qué: «14 comentarios de espera» no dice si la clínica tiene un
+   * problema de espera o si catorce personas distintas tuvieron mala
+   * suerte el mismo sábado. El tema solo es una hipótesis; la ocupación
+   * real de la agenda, el ticket y el volumen del médico son los datos
+   * que la confirman o la descartan.
+   *
+   * `apoya` es deliberadamente de tres valores:
+   *   true   el dato acompaña la queja —hay de qué agarrarse—;
+   *   false  el dato NO la acompaña, y eso también es información: la
+   *          causa es otra y buscarla en la agenda es perder el tiempo;
+   *   null   no se puede saber con lo que hay cargado, y se dice cuál
+   *          es el dato que falta en vez de inventar una conclusión.
+   */
+  cruce: Array<{
+    tema: string;
+    menciones: number;
+    /** Qué se fue a mirar. */
+    dato: "ocupacion_agenda" | "ticket" | "volumen_medico";
+    apoya: boolean | null;
+    lectura: string;
+  }>;
+}
+
+/**
+ * El CRUCE de los temas contra los datos reales (§8c).
+ *
+ * Tres preguntas concretas, una por cada tema que la clínica puede
+ * confundir con mala suerte:
+ *
+ *   espera  → ¿la agenda estuvo de verdad saturada en el período?
+ *   precio  → ¿el ticket promedio subió contra el período anterior?
+ *   médico  → ¿el médico mencionado atiende más que el resto, o es un
+ *             caso aislado?
+ *
+ * NO LLAMA AL MODELO. Es aritmética sobre datos que ya existen, y por
+ * eso se puede afirmar: un cruce redactado por el modelo sería una
+ * opinión sobre números que nadie calculó.
+ *
+ * REUSA lo que ya está construido —`capacidadPorFranja` del 13b para la
+ * ocupación, la serie de ventas para el ticket— en vez de volver a
+ * medirlo acá. Dos definiciones de «ocupación» que no coinciden es
+ * exactamente lo que no puede pasar entre dos pantallas de la misma
+ * clínica.
+ */
+async function cruzarConDatos(
+  db: PoolClient,
+  tenantId: string,
+  p: { desde: string; hasta: string },
+  porTema: Array<{ tema: string; menciones: number }>
+): Promise<AnaliticaVoz["cruce"]> {
+  const salida: AnaliticaVoz["cruce"] = [];
+  const dePeriodo = { desde: p.desde, hasta: p.hasta };
+
+  // Un tema con una sola mención no se cruza: cruzar un caso contra una
+  // estadística es darle peso de tendencia a una anécdota.
+  const MINIMO_PARA_CRUZAR = 2;
+  const relevantes = porTema.filter((t) => t.menciones >= MINIMO_PARA_CRUZAR);
+
+  const tieneTema = (clave: string) =>
+    relevantes.find((t) => t.tema.toLowerCase().includes(clave));
+
+  // ---------------- ESPERA contra la ocupación de la agenda ----------
+  const espera = tieneTema("espera");
+  if (espera) {
+    const cap = await capacidadPorFranja(db, tenantId, dePeriodo);
+    const saturadas = cap.franjas.filter((f) => f.clase === "saturada");
+    if (!cap.horarioConfigurado) {
+      salida.push({
+        tema: espera.tema,
+        menciones: espera.menciones,
+        dato: "ocupacion_agenda",
+        apoya: null,
+        lectura:
+          `${espera.menciones} comentarios de espera, y no se puede cruzar contra la ocupación: ` +
+          `la clínica no tiene su horario cargado. Cárguelo en Administración › Clínica › Horario ` +
+          `y este cruce se contesta solo.`,
+      });
+    } else if (saturadas.length > 0) {
+      const peores = saturadas
+        .slice(0, 3)
+        .map((f) => `${f.dia} a las ${String(f.hora).padStart(2, "0")}:00`);
+      salida.push({
+        tema: espera.tema,
+        menciones: espera.menciones,
+        dato: "ocupacion_agenda",
+        apoya: true,
+        lectura:
+          `${espera.menciones} comentarios de espera, y la agenda confirma: ` +
+          `${saturadas.length} franja(s) saturada(s) —${peores.join(", ")}—. ` +
+          `La espera tiene dónde buscarse.`,
+      });
+    } else {
+      salida.push({
+        tema: espera.tema,
+        menciones: espera.menciones,
+        dato: "ocupacion_agenda",
+        apoya: false,
+        lectura:
+          `${espera.menciones} comentarios de espera y NINGUNA franja saturada en el período. ` +
+          `La causa no es la cantidad de citas: puede ser el orden de la sala, una consulta que ` +
+          `se alarga o la puntualidad del arranque. Buscarlo en la agenda es perder el tiempo.`,
+      });
+    }
+  }
+
+  // ---------------- PRECIO contra el ticket promedio -----------------
+  const precio = tieneTema("precio");
+  if (precio) {
+    const dias = Math.max(
+      1,
+      Math.round(
+        (new Date(`${p.hasta}T00:00:00Z`).getTime() - new Date(`${p.desde}T00:00:00Z`).getTime()) /
+          86400000
+      )
+    );
+    const t = await db.query<{ actual: string | null; anterior: string | null }>(
+      `SELECT avg(total) FILTER (WHERE creado_en::date BETWEEN $2::date AND $3::date)::text
+                AS actual,
+              avg(total) FILTER (
+                WHERE creado_en::date BETWEEN ($2::date - ($4::int || ' days')::interval)
+                                          AND ($2::date - interval '1 day')
+              )::text AS anterior
+         FROM vta_cobros
+        WHERE tenant_id = $1 AND anulado_en IS NULL AND estado = 'aplicado'`,
+      [tenantId, p.desde, p.hasta, dias]
+    );
+    const actual = t.rows[0]?.actual === null ? null : Number(t.rows[0].actual);
+    const anterior = t.rows[0]?.anterior === null ? null : Number(t.rows[0].anterior);
+    if (actual === null || anterior === null || anterior === 0) {
+      salida.push({
+        tema: precio.tema,
+        menciones: precio.menciones,
+        dato: "ticket",
+        apoya: null,
+        lectura:
+          `${precio.menciones} comentarios de precio, y no hay con qué comparar el ticket: ` +
+          `falta historia de cobros en uno de los dos períodos.`,
+      });
+    } else {
+      const variacion = (actual - anterior) / anterior;
+      const subio = variacion > 0.05;
+      salida.push({
+        tema: precio.tema,
+        menciones: precio.menciones,
+        dato: "ticket",
+        apoya: subio,
+        lectura: subio
+          ? `${precio.menciones} comentarios de precio, y el ticket promedio pasó de ` +
+            `${Math.round(anterior).toLocaleString("es-CR")} a ` +
+            `${Math.round(actual).toLocaleString("es-CR")} colones ` +
+            `(${(variacion * 100).toFixed(0)} % más). El cliente está notando algo que pasó.`
+          : `${precio.menciones} comentarios de precio y el ticket promedio NO subió ` +
+            `(${Math.round(anterior).toLocaleString("es-CR")} → ` +
+            `${Math.round(actual).toLocaleString("es-CR")} colones). ` +
+            `Lo que cambió no es cuánto se cobra: puede ser qué se cobra, o cómo se explica.`,
+      });
+    }
+  }
+
+  // ---------------- UN MÉDICO contra su volumen ----------------------
+  //
+  // Es el cruce que más importa de los tres, porque es el único que
+  // habla de una persona: tres quejas de quien atiende la mitad de la
+  // clínica y tres de quien atiende una tarde por semana no son lo
+  // mismo, y tratarlas igual es injusto en los dos sentidos.
+  const porMedico = await db.query<{
+    medico: string;
+    medico_id: string;
+    menciones: number;
+    atenciones: number;
+    atenciones_clinica: number;
+  }>(
+    `WITH mencionados AS (
+       SELECT v.medico_id, count(*)::int AS menciones
+         FROM voz_cliente v
+        WHERE v.tenant_id = $1 AND v.medico_id IS NOT NULL
+          AND v.creado_en::date BETWEEN $2::date AND $3::date
+          AND COALESCE(v.tipo, v.ia_tipo) = 'queja'
+        GROUP BY v.medico_id
+       HAVING count(*) >= 2
+     )
+     SELECT per.nombre AS medico, m.medico_id, m.menciones,
+            (SELECT count(*) FROM atenciones a
+              WHERE a.tenant_id = $1 AND a.medico_id = m.medico_id
+                AND a.creado_en::date BETWEEN $2::date AND $3::date)::int AS atenciones,
+            (SELECT count(*) FROM atenciones a
+              WHERE a.tenant_id = $1
+                AND a.creado_en::date BETWEEN $2::date AND $3::date)::int AS atenciones_clinica
+       FROM mencionados m
+       JOIN personas per ON per.id = m.medico_id`,
+    [tenantId, p.desde, p.hasta]
+  );
+
+  for (const m of porMedico.rows) {
+    if (m.atenciones === 0) {
+      salida.push({
+        tema: `Quejas sobre ${m.medico}`,
+        menciones: m.menciones,
+        dato: "volumen_medico",
+        apoya: null,
+        lectura:
+          `${m.menciones} queja(s) mencionan a ${m.medico} y no tiene atenciones registradas en ` +
+          `el período: las menciones pueden ser de visitas anteriores, o la atención no se cerró.`,
+      });
+      continue;
+    }
+    const porCada = m.menciones / m.atenciones;
+    const participacion =
+      m.atenciones_clinica > 0 ? m.atenciones / m.atenciones_clinica : null;
+    // Una queja por cada diez atenciones es la línea: por debajo es
+    // ruido de volumen, por encima es un patrón que merece una
+    // conversación.
+    const patron = porCada >= 0.1;
+    salida.push({
+      tema: `Quejas sobre ${m.medico}`,
+      menciones: m.menciones,
+      dato: "volumen_medico",
+      apoya: patron,
+      lectura: patron
+        ? `${m.menciones} queja(s) sobre ${m.medico} en ${m.atenciones} atención(es): ` +
+          `una cada ${(1 / porCada).toFixed(0)}. Es un patrón, no un caso aislado.`
+        : `${m.menciones} queja(s) sobre ${m.medico}, que atendió ${m.atenciones} ` +
+          `vez(ces) en el período` +
+          (participacion !== null
+            ? ` —el ${Math.round(participacion * 100)} % de la clínica—`
+            : "") +
+          `: una cada ${(1 / porCada).toFixed(0)} atenciones. Es volumen, no un patrón.`,
+    });
+  }
+
+  return salida;
 }
 
 /**
@@ -938,8 +1173,16 @@ export async function analiticaVoz(
   const b = buzon.rows[0];
   const atendidos = b.en_plazo + b.fuera;
 
+  const cruce = await cruzarConDatos(
+    db,
+    tenantId,
+    p,
+    temas.rows.map((f) => ({ tema: f.tema, menciones: f.n }))
+  );
+
   return {
     periodo: p,
+    cruce,
     total: b.total,
     porTema: temas.rows.map((f) => {
       const variacion = f.anterior > 0 ? (f.n - f.anterior) / f.anterior : null;

@@ -55,6 +55,7 @@ import {
 } from "../estacionalidad/serie";
 import {
   atipicosDe,
+  efectoDeEventos,
   detectarQuiebres,
   indicesDe,
   mad,
@@ -139,6 +140,31 @@ const ESTACION_VACUNACION: Record<number, number> = {
 const ESTACION_CONSULTA: Record<number, number> = {
   1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1, 9: 1, 10: 1, 11: 1, 12: 1,
 };
+
+/**
+ * La línea que lleva EL EFECTO DEL AGUINALDO (§10 del prompt).
+ *
+ * Es `pet_shop`, que ya existe en el catálogo de líneas de negocio de
+ * la plataforma. La primera versión inventó una línea «tienda» y chocó
+ * con su llave foránea: las líneas de negocio son un catálogo cerrado,
+ * no un texto libre, y eso está bien —si fuera libre, cada clínica
+ * tendría «grooming», «Grooming» y «peluqueria» como tres líneas—.
+ *
+ * Es una línea aparte y no un recargo sobre grooming por una razón
+ * concreta: el efecto del evento se mide sobre la venta de TODA la
+ * clínica, pero el índice MENSUAL se mide línea por línea, y subirle la
+ * primera quincena de diciembre a grooming habría movido su índice de
+ * diciembre —que esta misma prueba verifica contra el 1,59 sembrado—.
+ * Dos patrones sembrados en la misma serie no se pueden recuperar por
+ * separado.
+ *
+ * Plana todo el año, con el salto SOLO en los días que caen dentro de
+ * la ventana del aguinaldo (1 al 20 de diciembre). Así el efecto del
+ * evento existe y es atribuible, y la estacionalidad mensual de la
+ * tienda queda como lo que es: el reflejo de ese mismo salto.
+ */
+const TIENDA_BASE = 40000;
+const TIENDA_AGUINALDO = 2.5;
 
 /** Tendencias anuales sembradas. */
 const TENDENCIA = { grooming: 1.2, imagen: 0.8, consulta: 1.0, vacunacion: 1.0 };
@@ -349,6 +375,17 @@ async function main() {
               db, i++, "imagen", fecha, 16,
               Math.round(70000 * TENDENCIA.imagen ** aniosDesdeInicio * salto * ruido())
             );
+            // LA TIENDA, con el salto del aguinaldo. Dentro de la
+            // ventana del 1 al 20 de diciembre vende 2,5 veces; el 26 de
+            // diciembre —fuera de la ventana, mismo mes— vende normal.
+            // Eso es lo que hace que el efecto sea del EVENTO y no del
+            // mes: si subiera todo diciembre, el índice mensual se lo
+            // llevaría entero y el evento mediría 1.
+            const enAguinaldo = mes === 12 && dia <= 20;
+            await cargar(
+              db, i++, "pet_shop", fecha, 12,
+              Math.round(TIENDA_BASE * (enAguinaldo ? TIENDA_AGUINALDO : 1) * salto * ruido())
+            );
             void k;
           }
         }
@@ -452,8 +489,8 @@ async function main() {
       seriesAModelar(db, tenantId, PERIODO, min.montoProducto)
     );
     assert(
-      series.some((s) => s.alcance === "total") && series.filter((s) => s.alcance === "linea").length === 5,
-      "las series a modelar son el total y las cinco líneas sembradas",
+      series.some((s) => s.alcance === "total") && series.filter((s) => s.alcance === "linea").length === 6,
+      "las series a modelar son el total y las seis líneas sembradas",
       series.map((s) => `${s.alcance}:${s.clave}`)
     );
 
@@ -762,6 +799,85 @@ async function main() {
     );
 
     // =================================================================
+    // =================================================================
+    console.log("\n=== 8 bis. §10: el efecto del aguinaldo, MEDIDO ===");
+
+    // ESTO FALTABA, y la matriz de cobertura lo decía: «el efecto de los
+    // eventos quedó sin medir». El cálculo existía —`efectoDeEventos`— y
+    // el calendario se sembraba después del recálculo, así que nunca se
+    // comprobó que el módulo RECUPERE lo sembrado, que es lo único que
+    // el §10 pide.
+    //
+    // CÓMO SE MIDE UN EVENTO, y por qué no se compara contra el año: el
+    // aguinaldo cae en diciembre, que ya tiene su propio índice mensual.
+    // El motor compara los días DENTRO de la ventana contra los mismos
+    // días de la semana en los 28 días de alrededor, así que lo que mide
+    // es el salto del evento y no el del mes.
+    const efectos = await conAlcanceTenant(tenantId, (db) =>
+      efectoDeEventos(db, tenantId, PERIODO)
+    );
+    const efAguinaldo = efectos.find((e) => e.periodo === "aguinaldo");
+    assert(
+      efAguinaldo !== undefined,
+      "el aguinaldo tiene un efecto medido",
+      efectos.map((e) => `${e.periodo}:${e.indice}`)
+    );
+    assert(
+      (efAguinaldo?.n ?? 0) === ANIO_HASTA - ANIO_DESDE + 1,
+      "con una observación por año sembrado: cuatro aguinaldos, no uno",
+      efAguinaldo?.n
+    );
+    assert(
+      (efAguinaldo?.indice ?? 0) > 1.15,
+      "Y EL SALTO SE RECUPERA: la tienda vende 2,5 veces dentro de la ventana",
+      efAguinaldo?.indice
+    );
+
+    // LA BANDA ES ANCHA A PROPÓSITO y no por falta de rigor. El índice
+    // del evento es de TODA la clínica —la tienda es una de seis líneas—
+    // así que el 2,5 sembrado llega diluido, y la base de comparación
+    // mezcla noviembre, el 26 de diciembre y enero, cada uno con su
+    // propio índice mensual. Afirmar un número exacto sería afirmar la
+    // aritmética de la mezcla, no que el efecto se recupera.
+    //
+    // LO QUE SÍ ES EXACTO ES EL CONTROL: un evento igual de largo, en un
+    // tramo donde NO se sembró ningún salto, tiene que dar ~1. Sin esta
+    // mitad, un índice de 1,2 no distingue «hay efecto» de «el método
+    // infla todo».
+    await conAlcanceTenant(tenantId, async (db) => {
+      for (let anio = ANIO_DESDE; anio <= ANIO_HASTA; anio++) {
+        await db.query(
+          `INSERT INTO est_eventos (tenant_id, pais, clave, nombre, tipo, anio, desde, hasta, cierra)
+           VALUES ($1,'CR','control_sin_efecto','Tramo de control','temporada',$2::int,
+                   ($2::text || '-06-01')::date, ($2::text || '-06-20')::date, false)`,
+          [tenantId, String(anio)]
+        );
+      }
+    });
+    const conControl = await conAlcanceTenant(tenantId, (db) =>
+      efectoDeEventos(db, tenantId, PERIODO)
+    );
+    const efControl = conControl.find((e) => e.periodo === "control_sin_efecto");
+    assert(
+      efControl !== undefined && Math.abs((efControl?.indice ?? 0) - 1) < 0.15,
+      "EL CONTROL DA ~1: donde no se sembró nada, el método no inventa un efecto",
+      efControl
+    );
+    assert(
+      (conControl.find((e) => e.periodo === "aguinaldo")?.indice ?? 0) >
+        (efControl?.indice ?? 0) * 1.1,
+      "y el aguinaldo queda claramente por encima del control",
+      {
+        aguinaldo: conControl.find((e) => e.periodo === "aguinaldo")?.indice,
+        control: efControl?.indice,
+      }
+    );
+    assert(
+      efAguinaldo?.confianza !== undefined && efAguinaldo?.confianza !== null,
+      "y el efecto viaja con su confianza: cuatro observaciones no son treinta",
+      efAguinaldo?.confianza
+    );
+
     console.log("\n=== 9. §4: el backtesting elige, y nada viaja sin rango ===");
 
     // Sobre una serie estacional PERFECTA, el estacional ingenuo tiene
@@ -1093,7 +1209,13 @@ async function main() {
         { desde: "2024-01-01", hasta: "2024-12-31" }
       )
     );
-    assert(porLinea.length === 5, "el resumen por línea trae las cinco líneas", porLinea.map((f) => f.clave));
+    // Seis desde el 2026-12-01: `pet_shop` se sumó al fixture para
+    // llevar el efecto del aguinaldo (ver la sección 8 bis).
+    assert(
+      porLinea.length === 6,
+      "el resumen por línea trae las seis líneas",
+      porLinea.map((f) => f.clave)
+    );
     assert(
       porLinea.every((f) => f.margen !== null),
       "sin cargos de inventario, no hay cargos sin costo y el margen sale"

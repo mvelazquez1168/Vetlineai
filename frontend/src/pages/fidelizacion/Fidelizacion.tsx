@@ -792,6 +792,57 @@ function Voz() {
               />
             </div>
           </Card>
+
+          {/* EL CRUCE CONTRA LOS DATOS (§8c). Va justo debajo de los
+              temas porque es la pregunta que sigue: «¿y esto es un
+              problema de la clínica o fueron catorce personas con mala
+              suerte el mismo sábado?».
+
+              SE MUESTRA TAMBIÉN LO QUE NO APOYA LA QUEJA. Un cruce que
+              solo mostrara las confirmaciones sería un buscador de
+              razones para lo que ya se creía: saber que la agenda NO
+              estuvo saturada ahorra la semana que alguien iba a pasar
+              moviendo horarios. */}
+          {analitica.cruce.length > 0 && (
+            <Card>
+              <CardTitle>Lo que dicen los datos</CardTitle>
+              <CardDescription>
+                Cada tema contra el dato que lo confirma o lo descarta: la ocupación real de la
+                agenda, el ticket promedio y el volumen del médico mencionado.
+              </CardDescription>
+              <ul className="mt-3 space-y-2">
+                {analitica.cruce.map((c, i) => (
+                  <li
+                    key={i}
+                    className={[
+                      "rounded-lg border p-3 text-sm",
+                      c.apoya === true
+                        ? "border-error/30 bg-error/5"
+                        : c.apoya === false
+                          ? "border-success/30 bg-success/5"
+                          : "border-black/10 bg-background",
+                    ].join(" ")}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong className="text-text-primary">{c.tema}</strong>
+                      <Badge
+                        variant={
+                          c.apoya === true ? "error" : c.apoya === false ? "success" : "neutral"
+                        }
+                      >
+                        {c.apoya === true
+                          ? "los datos lo confirman"
+                          : c.apoya === false
+                            ? "los datos no lo explican"
+                            : "falta el dato"}
+                      </Badge>
+                    </div>
+                    <p className="mt-1 text-text-primary">{c.lectura}</p>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
         </>
       ) : null}
 

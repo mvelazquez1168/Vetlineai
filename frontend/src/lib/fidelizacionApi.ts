@@ -185,6 +185,20 @@ export interface AnaliticaVoz {
     lectura: string;
   };
   criticos: number;
+  /**
+   * El cruce de cada tema contra los datos reales (§8c).
+   *
+   * `apoya` tiene tres valores: `true` el dato acompaña la queja,
+   * `false` NO la acompaña —y eso también es información—, `null` no se
+   * puede saber con lo que hay cargado.
+   */
+  cruce: Array<{
+    tema: string;
+    menciones: number;
+    dato: "ocupacion_agenda" | "ticket" | "volumen_medico";
+    apoya: boolean | null;
+    lectura: string;
+  }>;
 }
 
 // --- Tablero ----------------------------------------------------------
@@ -746,6 +760,19 @@ export const paquetesApi = {
       consumos: ConsumoDePaquete[];
       operaciones: OperacionDePaquete[];
       reembolso: Reembolso;
+      /** El dueño actual, para no ofrecerle transferirle a sí mismo. */
+      propietarioId: string;
+      pacienteId: string | null;
+      /** Si la plantilla lo permite. El botón no existe cuando no. */
+      permiteTransferir: boolean;
+      /** Los saldos por componente, para poder corregir uno (A5). */
+      saldos: Array<{
+        componenteId: string;
+        etiqueta: string;
+        usado: number;
+        total: number;
+        valorReferencia: number;
+      }>;
     }>(`/fidelizacion/paquetes/${id}/detalle`),
 
   // --- Las operaciones, todas con motivo -----------------------------

@@ -1070,6 +1070,89 @@ async function main() {
     );
     assert(analitica.criticos === 1, "y cuenta el crítico", analitica.criticos);
 
+    // -----------------------------------------------------------------
+    // EL CRUCE CONTRA LOS DATOS (§8c). Era la mitad que faltaba: la
+    // matriz de cobertura lo decía —«el cruce no se construyó»—.
+    //
+    // Lo que se prueba no es que el cruce exista, es que DISTINGA. Un
+    // cruce que siempre contesta «los datos lo confirman» es un
+    // buscador de razones para lo que ya se creía, y es peor que no
+    // tenerlo: manda a alguien a mover horarios una semana.
+    // -----------------------------------------------------------------
+
+    // Tres quejas de espera y DOS de precio, para pasar el mínimo de dos
+    // menciones (una sola es una anécdota, no un tema).
+    const temasDisponibles = await conAlcanceTenant(tenantId, (db) => temasDe(db, tenantId));
+    const temaDeEspera = temasDisponibles.find((t) => /espera/i.test(t.etiqueta));
+    const temaDePrecio = temasDisponibles.find((t) => /precio/i.test(t.etiqueta));
+    assert(
+      temaDeEspera !== undefined && temaDePrecio !== undefined,
+      "el catálogo de temas trae «espera» y «precio», que son los que se cruzan",
+      temasDisponibles.map((t) => t.etiqueta)
+    );
+
+    await conAlcanceTenant(tenantId, async (db) => {
+      for (let k = 0; k < 3; k++) {
+        await db.query(
+          `INSERT INTO voz_cliente
+             (tenant_id, propietario_id, canal, texto, origen, estado, tema_id, tipo)
+           VALUES ($1,$2,'publico',$3,'sugerencia','nuevo',$4,'queja')`,
+          [tenantId, datos.clientes[0], `Esperé mucho, visita ${k + 1}.`, temaDeEspera!.id]
+        );
+      }
+      for (let k = 0; k < 2; k++) {
+        await db.query(
+          `INSERT INTO voz_cliente
+             (tenant_id, propietario_id, canal, texto, origen, estado, tema_id, tipo)
+           VALUES ($1,$2,'publico',$3,'sugerencia','nuevo',$4,'queja')`,
+          [tenantId, datos.clientes[0], `Me pareció caro, vez ${k + 1}.`, temaDePrecio!.id]
+        );
+      }
+    });
+
+    const conCruce = await conAlcanceTenant(tenantId, (db) =>
+      analiticaVoz(db, tenantId, { desde: enDias(-30), hasta: enDias(1) })
+    );
+    assert(
+      conCruce.cruce.length >= 2,
+      "el cruce sale para los temas con dos menciones o más",
+      conCruce.cruce.map((c) => `${c.dato}:${c.apoya}`)
+    );
+    const cEspera = conCruce.cruce.find((c) => c.dato === "ocupacion_agenda");
+    assert(
+      cEspera !== undefined,
+      "la espera se cruza contra la ocupación REAL de la agenda, no contra una impresión",
+      cEspera
+    );
+    assert(
+      cEspera?.apoya === false || cEspera?.apoya === null,
+      "y en esta clínica sin franjas saturadas, el cruce NO confirma la queja: " +
+        "es el caso que vale, porque ahorra la semana de mover horarios",
+      cEspera
+    );
+    assert(
+      (cEspera?.lectura ?? "").length > 60,
+      "con la lectura escrita, que es lo que una persona va a leer",
+      cEspera?.lectura
+    );
+    const cPrecio = conCruce.cruce.find((c) => c.dato === "ticket");
+    assert(
+      cPrecio !== undefined,
+      "el precio se cruza contra el ticket promedio del período anterior",
+      cPrecio
+    );
+    assert(
+      cPrecio?.apoya === false || cPrecio?.apoya === null,
+      "y dice si el ticket se movió de verdad o no",
+      cPrecio?.lectura
+    );
+    assert(
+      conCruce.cruce.every((c) => c.menciones >= 2),
+      "NINGÚN TEMA DE UNA SOLA MENCIÓN se cruza: una anécdota contra una estadística " +
+        "le da peso de tendencia a un caso",
+      conCruce.cruce.map((c) => c.menciones)
+    );
+
     const tab = await conAlcanceTenant(tenantId, (db) =>
       tablero(db, tenantId, { desde: enDias(-365), hasta: enDias(1) })
     );

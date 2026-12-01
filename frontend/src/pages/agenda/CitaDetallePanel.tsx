@@ -5,7 +5,15 @@ import { Badge, BadgeVariant } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { RegistroAtencionModal } from "../../components/caso/RegistroAtencionModal";
 import { useAuth } from "../../hooks/useAuth";
-import { Cita, citasApi, EstadoCita, etiquetaEstadoCita, PrioridadCita, transicionesValidas } from "../../lib/agendaApi";
+import {
+  Cita,
+  citasApi,
+  EstadoCita,
+  etiquetaEstadoCita,
+  PrioridadCita,
+  ReservaDeLaCita,
+  transicionesValidas,
+} from "../../lib/agendaApi";
 import { etiqueta } from "../../lib/etiquetas";
 import { crmApi } from "../../lib/crmApi";
 
@@ -37,6 +45,27 @@ const PRIORIDAD_BADGE: Record<PrioridadCita, BadgeVariant> = {
 // Slide-over propio — mismo patrón que RecetaPanel.tsx (fixed a la
 // derecha, no el Modal centrado genérico) para el detalle de una cita.
 export function CitaDetallePanel({ cita, onClose, onEditar, onActualizada, permitirEditar = true }: CitaDetallePanelProps) {
+  // EL PAQUETE QUE CUBRE ESTA CITA (15b, A4).
+  //
+  // La reserva se anunciaba al agendar, en un aviso que se va, y después
+  // no había dónde verla: quien atendía el teléfono al día siguiente no
+  // podía contestar «¿esta cita me la cubre el paquete?» sin entrar a la
+  // ficha del cliente.
+  const [reservaDelPaquete, setReservaDelPaquete] = useState<ReservaDeLaCita | null>(null);
+
+  useEffect(() => {
+    if (!cita?.id) {
+      setReservaDelPaquete(null);
+      return;
+    }
+    citasApi
+      .paqueteDeLaCita(cita.id)
+      // Si la fidelización falla, la cita se sigue viendo: un error del
+      // módulo de paquetes no puede dejar la agenda sin funcionar.
+      .then((r) => setReservaDelPaquete(r.reserva))
+      .catch(() => setReservaDelPaquete(null));
+  }, [cita?.id]);
+
   const { esMedico, zonaHoraria } = useAuth();
   const [cambiando, setCambiando] = useState<EstadoCita | null>(null);
   const [pidiendoMotivo, setPidiendoMotivo] = useState(false);
@@ -172,6 +201,22 @@ export function CitaDetallePanel({ cita, onClose, onEditar, onActualizada, permi
               <p className="text-xs font-semibold uppercase text-text-muted">Equipos</p>
               <p className="mt-0.5 font-medium text-text-primary">
                 {cita.equipo_nombres!.join(" · ")}
+              </p>
+            </div>
+          )}
+          {/* EL PAQUETE QUE CUBRE LA CITA (15b, A4). Ocupa las dos
+              columnas porque es una frase, no un dato de una palabra, y
+              lleva color porque es plata: quien ve esta cita tiene que
+              saber que no se cobra sin tener que abrir otra pantalla. */}
+          {reservaDelPaquete && (
+            <div className="col-span-2 rounded-lg border border-success/30 bg-success/5 p-2">
+              <p className="text-xs font-semibold uppercase text-text-muted">Paquete</p>
+              <p className="mt-0.5 font-medium text-text-primary">
+                {reservaDelPaquete.lectura}
+              </p>
+              <p className="mt-0.5 text-xs text-text-muted">
+                La sesión está <strong>reservada</strong> para esta cita y se descuenta cuando el
+                servicio se realice. Si la cita se cancela, vuelve al paquete.
               </p>
             </div>
           )}

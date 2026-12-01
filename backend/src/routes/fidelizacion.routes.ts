@@ -63,6 +63,7 @@ import {
   extender,
   operacionesDe,
   paquetesVendidos,
+  saldosDe,
   reactivar,
   transferir,
 } from "../fidelizacion/operacionesPaquetes";
@@ -680,6 +681,9 @@ fidelizacionRouter.get("/paquetes/:id/detalle", async (req, res) => {
       consumos: await consumosDe(req.db!, req.auth!.tenantId!, req.params.id),
       operaciones: await operacionesDe(req.db!, req.auth!.tenantId!, req.params.id),
       reembolso: await calcularReembolso(req.db!, req.auth!.tenantId!, req.params.id),
+      // Lo que la pantalla necesita para TRANSFERIR y CORREGIR EL SALDO
+      // (A5): sin esto las dos operaciones existían solo por API.
+      ...(await saldosDe(req.db!, req.auth!.tenantId!, req.params.id)),
     });
   } catch (err) {
     fallo(res, err, "paquetes/detalle");

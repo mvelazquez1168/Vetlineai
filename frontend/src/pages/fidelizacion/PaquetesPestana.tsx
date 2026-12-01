@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { facturacionCrApi, ReceptorEncontrado } from "../../lib/facturacionCrApi";
 import {
   Badge,
   Button,
@@ -956,12 +957,30 @@ function DetalleDePaquete({
   const [operaciones, setOperaciones] = useState<OperacionDePaquete[]>([]);
   const [reembolso, setReembolso] = useState<Reembolso | null>(null);
   const [cargando, setCargando] = useState(true);
-  const [accion, setAccion] = useState<"congelar" | "reactivar" | "extender" | "cancelar" | null>(
-    null
-  );
+  const [accion, setAccion] = useState<
+    "congelar" | "reactivar" | "extender" | "cancelar" | "transferir" | "ajustar" | null
+  >(null);
   const [motivo, setMotivo] = useState("");
   const [dias, setDias] = useState("30");
   const [comoCredito, setComoCredito] = useState(true);
+  // TRANSFERIR Y AJUSTAR existían solo por API (A5 quedó parcial por
+  // eso). El verificador las probaba, así que funcionaban; pero por la
+  // §12 de la guía, una operación a la que no se llega desde la pantalla
+  // no existe para la clínica.
+  const [aQuien, setAQuien] = useState<ReceptorEncontrado | null>(null);
+  const [buscaDestino, setBuscaDestino] = useState("");
+  const [destinos, setDestinos] = useState<ReceptorEncontrado[]>([]);
+  const [componenteId, setComponenteId] = useState("");
+  const [usado, setUsado] = useState("0");
+  // Los saldos y los dos permisos salen del DETALLE y no de la fila de
+  // la lista: la lista trae lo que se muestra en una tabla, y pedirle
+  // además lo que hace falta para operar la habría hecho cargar siete
+  // columnas más para todas las filas.
+  const [detalle, setDetalle] = useState<{
+    propietarioId: string;
+    permiteTransferir: boolean;
+    saldos: Array<{ componenteId: string; etiqueta: string; usado: number; total: number }>;
+  } | null>(null);
   const [trabajando, setTrabajando] = useState(false);
 
   useEffect(() => {
@@ -972,10 +991,32 @@ function DetalleDePaquete({
         setConsumos(r.consumos);
         setOperaciones(r.operaciones);
         setReembolso(r.reembolso);
+        setDetalle({
+          propietarioId: r.propietarioId,
+          permiteTransferir: r.permiteTransferir,
+          saldos: r.saldos,
+        });
       })
       .catch((e) => toast.error(e instanceof Error ? e.message : "No se pudo cargar el detalle."))
       .finally(() => setCargando(false));
   }, [paquete.id, toast]);
+
+  // A quién se le transfiere. Mismo buscador tolerante que el resto del
+  // sistema —por nombre, cédula, teléfono o mascota—: un paquete se
+  // transfiere a un cliente, no a un texto.
+  useEffect(() => {
+    if (buscaDestino.trim().length < 2) {
+      setDestinos([]);
+      return;
+    }
+    const t = setTimeout(() => {
+      facturacionCrApi
+        .buscarClientes(buscaDestino)
+        .then((r) => setDestinos(r.clientes))
+        .catch(() => setDestinos([]));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [buscaDestino]);
 
   const ejecutar = async () => {
     if (motivo.trim().length < 4) {
@@ -990,6 +1031,28 @@ function DetalleDePaquete({
         toast.exito(`Reactivado. Vence el ${r.venceEn} (se le sumaron ${r.diasCongelado} días).`);
       }
       if (accion === "extender") await paquetesApi.extender(paquete.id, Number(dias), motivo);
+      if (accion === "transferir") {
+        if (!aQuien) {
+          toast.error("Elija a quién se le transfiere.");
+          setTrabajando(false);
+          return;
+        }
+        await paquetesApi.transferir(paquete.id, { propietarioId: aQuien.id, motivo });
+        toast.exito(`Transferido a ${aQuien.nombre}.`);
+      }
+      if (accion === "ajustar") {
+        if (!componenteId) {
+          toast.error("Elija qué componente se ajusta.");
+          setTrabajando(false);
+          return;
+        }
+        await paquetesApi.ajustar(paquete.id, {
+          componenteId,
+          usado: Number(usado),
+          motivo,
+        });
+        toast.exito("Saldo ajustado. Queda asentado con su nombre y su motivo.");
+      }
       if (accion === "cancelar") {
         const r = await paquetesApi.cancelar(paquete.id, { motivo, comoCredito });
         toast.exito(
@@ -1061,6 +1124,18 @@ function DetalleDePaquete({
                 <Button variant="secondary" onClick={() => setAccion("extender")}>
                   Extender la vigencia
                 </Button>
+                {/* SOLO SI LA PLANTILLA LO PERMITE. El botón no existe
+                    cuando no corresponde, en vez de existir y contestar
+                    «esa plantilla no permite transferir». */}
+                {detalle?.permiteTransferir &&
+                  (paquete.estado === "vigente" || paquete.estado === "congelado") && (
+                    <Button variant="secondary" onClick={() => setAccion("transferir")}>
+                      Transferir a otro cliente
+                    </Button>
+                  )}
+                <Button variant="ghost" onClick={() => setAccion("ajustar")}>
+                  Corregir el saldo
+                </Button>
                 <Button variant="secondary" onClick={() => setAccion("cancelar")}>
                   Cancelar el paquete
                 </Button>
@@ -1075,7 +1150,21 @@ function DetalleDePaquete({
                 {accion === "reactivar" && "Reactivarlo (se le suman los días congelados)"}
                 {accion === "extender" && "Extender la vigencia"}
                 {accion === "cancelar" && "Cancelar el paquete"}
+                {accion === "transferir" && "Transferir el paquete a otro cliente"}
+                {accion === "ajustar" && "Corregir el saldo de un componente"}
               </p>
+              {accion === "transferir" && (
+                <p className="mt-1 text-xs text-text-muted">
+                  Lo que ya se usó <strong>no se mueve</strong>: queda en el historial de quien lo
+                  usó. Lo que se transfiere es el saldo que queda.
+                </p>
+              )}
+              {accion === "ajustar" && (
+                <p className="mt-1 text-xs text-text-muted">
+                  Para cuando una sesión se registró mal o se dio sin descontar. No borra el
+                  consumo: deja un asiento con el antes, el después y su motivo.
+                </p>
+              )}
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 {accion === "extender" && (
                   <Input
@@ -1085,6 +1174,75 @@ function DetalleDePaquete({
                     value={dias}
                     onChange={(e) => setDias(e.target.value)}
                   />
+                )}
+                {accion === "transferir" && (
+                  <div className="relative">
+                    <Input
+                      label="A quién"
+                      name="destino"
+                      value={aQuien?.nombre ?? buscaDestino}
+                      onChange={(e) => {
+                        setAQuien(null);
+                        setBuscaDestino(e.target.value);
+                      }}
+                      placeholder="Nombre, cédula, teléfono o mascota"
+                    />
+                    {!aQuien && destinos.length > 0 && (
+                      <ul className="absolute z-10 mt-1 max-h-40 w-full overflow-auto rounded-lg border border-black/10 bg-surface shadow-lg">
+                        {destinos
+                          .filter((c) => c.id !== detalle?.propietarioId)
+                          .map((c) => (
+                            <li key={c.id}>
+                              <button
+                                type="button"
+                                className="block w-full px-3 py-2 text-left text-sm hover:bg-black/5"
+                                onClick={() => {
+                                  setAQuien(c);
+                                  setDestinos([]);
+                                }}
+                              >
+                                {c.nombre}
+                                <span className="block text-xs text-text-muted">
+                                  {c.paciente_coincide
+                                    ? `dueño de ${c.paciente_coincide}`
+                                    : (c.numero_identificacion ?? "sin identificación")}
+                                </span>
+                              </button>
+                            </li>
+                          ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+                {accion === "ajustar" && (
+                  <>
+                    <Select
+                      label="Componente"
+                      name="componente"
+                      value={componenteId}
+                      onChange={(e) => {
+                        setComponenteId(e.target.value);
+                        const s = (detalle?.saldos ?? []).find(
+                          (x) => x.componenteId === e.target.value
+                        );
+                        if (s) setUsado(String(s.usado));
+                      }}
+                      options={[
+                        { value: "", label: "Elija el componente" },
+                        ...(detalle?.saldos ?? []).map((x) => ({
+                          value: x.componenteId,
+                          label: `${x.etiqueta} — usadas ${x.usado} de ${x.total}`,
+                        })),
+                      ]}
+                    />
+                    <Input
+                      label="Cuántas usó en realidad"
+                      name="usado"
+                      type="number"
+                      value={usado}
+                      onChange={(e) => setUsado(e.target.value)}
+                    />
+                  </>
                 )}
                 <Input
                   label="Motivo (queda asentado con su nombre)"

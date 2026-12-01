@@ -7,6 +7,7 @@ import {
   useAutoguardadoAtencion,
 } from "../../hooks/useAutoguardadoAtencion";
 import { useAuth } from "../../hooks/useAuth";
+import { paquetesApi } from "../../lib/fidelizacionApi";
 import { ContextoDelPaciente } from "./ContextoDelPaciente";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { formatearHora } from "../../lib/formatFecha";
@@ -155,7 +156,7 @@ export function AtencionActual({
 }: Props) {
   const toast = useToast();
   const navegar = useNavigate();
-  const { user: usuario, zonaHoraria } = useAuth();
+  const { user: usuario, zonaHoraria, puede } = useAuth();
 
   const [atencionId, setAtencionId] = useState<string | null>(null);
   const [detalle, setDetalle] = useState<AtencionDetalle | null>(null);
@@ -180,6 +181,22 @@ export function AtencionActual({
   >([]);
   const [tipoConsulta, setTipoConsulta] = useState("consulta_general");
 
+  // VENDER UN PAQUETE DESDE LA ATENCIÓN (15b, A2).
+  //
+  // El backend lo aceptaba desde el principio —`origen: "atencion"`— y
+  // no había dónde hacerlo: era el momento en que más sentido tiene
+  // ofrecerlo, con el animal en la mesa y el plan de cinco baños recién
+  // conversado, y había que mandar al cliente al mostrador.
+  //
+  // SOLO LAS PLANTILLAS QUE LA CLÍNICA HABILITÓ PARA ESTO: la bandera
+  // `venderEnAtencion` existe en la plantilla porque no todo paquete se
+  // vende en el consultorio —uno de hotelería no—.
+  const [plantillasDePaquete, setPlantillasDePaquete] = useState<
+    Array<{ id: string; nombre: string; precio: number | null; categoria: string }>
+  >([]);
+  const [restriccionesPaquete, setRestriccionesPaquete] = useState<string[]>([]);
+  const [plantillaElegida, setPlantillaElegida] = useState<string>("");
+
   const [servicios, setServicios] = useState<
     Array<{ id: string; nombre: string; precio: string; linea_negocio: string | null }>
   >([]);
@@ -195,6 +212,7 @@ export function AtencionActual({
     | "estudio"
     | "cerrar"
     | "diagnostico"
+    | "paquete"
   >(
     null
   );
@@ -222,6 +240,68 @@ export function AtencionActual({
   const refBusqueda = useRef<HTMLInputElement>(null);
 
   // --- Carga ----------------------------------------------------------
+  // Las plantillas vendibles en la atención, una sola vez.
+  useEffect(() => {
+    if (!puede("paquetes.vender")) return;
+    paquetesApi
+      .plantillas(true)
+      .then((r) =>
+        setPlantillasDePaquete(
+          r.plantillas
+            .filter((pl) => pl.venderEnAtencion && pl.activa)
+            .map((pl) => ({
+              id: pl.id,
+              nombre: pl.nombre,
+              precio: pl.precio,
+              categoria: pl.categoria,
+            }))
+        )
+      )
+      .catch(() => setPlantillasDePaquete([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // LAS RESTRICCIONES SE CONSULTAN AL BACKEND y no se evalúan acá: la
+  // especie, la edad y el peso los decide `restricciones`, que es la
+  // misma función que usa la caja. Dos criterios de «a quién se le
+  // puede vender» es exactamente lo que no puede pasar.
+  useEffect(() => {
+    if (!plantillaElegida) {
+      setRestriccionesPaquete([]);
+      return;
+    }
+    paquetesApi
+      .restricciones(plantillaElegida, pacienteId)
+      .then((r) => setRestriccionesPaquete(r.incumplidas))
+      .catch(() => setRestriccionesPaquete([]));
+  }, [plantillaElegida, pacienteId]);
+
+  const venderPaquete = async () => {
+    if (!plantillaElegida || !detalle) return;
+    setOcupado(true);
+    try {
+      const r = await paquetesApi.vender({
+        plantillaId: plantillaElegida,
+        // El id de la cuenta y el dueno salen de la cabecera de la
+        // atencion, que es la que ya los trae: pedirlos aparte seria
+        // una consulta mas para un dato que esta en pantalla.
+        cuentaId: String(detalle.atencion.cuenta_id ?? ""),
+        propietarioId: String(detalle.atencion.propietario_id ?? ""),
+        pacienteId,
+        origen: "atencion",
+        atencionId: atencionId ?? null,
+      });
+      toast.exito(`«${r.nombre}» vendido. Vence el ${r.vence} y ya está en la cuenta.`);
+      setPanel(null);
+      setPlantillaElegida("");
+      await cargar(atencionId as string);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo vender el paquete.");
+    } finally {
+      setOcupado(false);
+    }
+  };
+
   const cargar = useCallback(async (id: string) => {
     const d = await atencionApi.detalle(id);
     setDetalle(d);
@@ -712,6 +792,9 @@ export function AtencionActual({
     { etiqueta: "Desparasitación", atajo: "Alt+D", abrir: () => setPanel("desparasitacion") },
     { etiqueta: "Receta", atajo: "Alt+R", abrir: () => setPanel("receta") },
     { etiqueta: "Laboratorio", atajo: "Alt+E", abrir: () => setPanel("estudio") },
+    ...(puede("paquetes.vender") && plantillasDePaquete.length > 0
+      ? [{ etiqueta: "Vender un paquete", abrir: () => setPanel("paquete") }]
+      : []),
     { etiqueta: "Adjuntar", abrir: () => setAdjuntando(true) },
     {
       etiqueta: "Presupuesto",
@@ -1401,6 +1484,65 @@ export function AtencionActual({
       {!cerrada && esMedico && <div className="h-24 lg:hidden" />}
 
       {/* ------------------------------------------------- Modales */}
+      {/* VENDER UN PAQUETE, desde la atención (15b, A2). */}
+      <Modal
+        open={panel === "paquete"}
+        onClose={() => {
+          setPanel(null);
+          setPlantillaElegida("");
+        }}
+        title="Vender un paquete"
+        description="Queda en la cuenta de la atención, con su vigencia desde hoy. Las sesiones se usan en esta consulta o en las que vengan."
+      >
+        <ul className="max-h-72 overflow-auto rounded-lg border border-black/10">
+          {plantillasDePaquete.map((pl) => (
+            <li key={pl.id}>
+              <button
+                type="button"
+                onClick={() => setPlantillaElegida(pl.id)}
+                className={[
+                  "block w-full px-3 py-2 text-left text-sm hover:bg-black/5",
+                  plantillaElegida === pl.id ? "bg-primary/10" : "",
+                ].join(" ")}
+              >
+                <span className="font-medium">{pl.nombre}</span>
+                <span className="block text-xs text-text-muted">
+                  {pl.precio !== null ? formatearMonto(pl.precio) : "precio por descuento"} ·{" "}
+                  {pl.categoria}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        {/* LOS MOTIVOS SON FRASES, no códigos: salen escritas para poder
+            leérselas al dueño con el animal delante. */}
+        {restriccionesPaquete.length > 0 && (
+          <div className="mt-3 rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm">
+            <p className="font-semibold text-text-primary">
+              A este paciente no se le puede vender:
+            </p>
+            <ul className="mt-1 list-disc pl-5 text-text-muted">
+              {restriccionesPaquete.map((m, i) => (
+                <li key={i}>{m}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div className="mt-3 flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setPanel(null)}>
+            Cancelar
+          </Button>
+          <Button
+            onClick={venderPaquete}
+            disabled={ocupado || !plantillaElegida || restriccionesPaquete.length > 0}
+          >
+            {ocupado ? "Vendiendo…" : "Vender y cargar a la cuenta"}
+          </Button>
+        </div>
+      </Modal>
+
       <Modal
         open={panel === "servicio"}
         onClose={() => setPanel(null)}

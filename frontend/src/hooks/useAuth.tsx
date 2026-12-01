@@ -194,11 +194,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             // autoriza, y el próximo login trae los permisos.
           });
       }
-      // Mismo criterio que el snapshot del usuario: se restaura lo ya
-      // resuelto para no esperar un viaje de red solo para decidir qué
-      // secciones pintar. La lista se refresca en el próximo login o
-      // refresco de sesión; habilitar un módulo se ve al recargar.
+      // Se restaura lo ya resuelto para no esperar un viaje de red solo
+      // para decidir qué secciones pintar.
       setModulos(leerModulosGuardados() as Modulo[]);
+
+      // Y SE RELEE DE LA BASE, EN SEGUNDO PLANO (§4 del ajuste del
+      // 2026-12-01).
+      //
+      // DEFECTO QUE ESTO CIERRA: el comentario que estaba acá decía
+      // «habilitar un módulo se ve al recargar», y no era cierto —al
+      // recargar se restauraba esta misma copia del navegador—. Los
+      // módulos solo se refrescaban al volver a iniciar sesión, así que
+      // el administrador de plataforma habilitaba finanzas y la clínica
+      // seguía sin verlo hasta que alguien cerrara sesión. Con el módulo
+      // habilitándose por comando el efecto se notaba menos; con un
+      // interruptor en la pantalla, no se puede pedirle a la clínica que
+      // reentre.
+      //
+      // Es una consulta corta y en segundo plano: el menú ya se pintó
+      // con la copia, y si la lista cambió se vuelve a pintar. Si falla,
+      // la sesión sigue con lo que tenía —el backend es el que autoriza
+      // con `requiereModulo`, así que un menú de más no da acceso a
+      // nada—.
+      apiFetch<{ modulos?: Modulo[] }>("/auth/me", { token: accessToken })
+        .then((me) => {
+          const frescos = me.modulos ?? [];
+          guardarModulos(frescos);
+          setModulos(frescos);
+        })
+        .catch(() => {
+          // Ídem: lo que ya estaba sigue valiendo.
+        });
       setPantallaInicio(leerPantallaInicioGuardada());
     } else {
       limpiarSesion();

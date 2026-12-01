@@ -1,5 +1,6 @@
 import cron from "node-cron";
 import { pool } from "../db";
+import { clinicasConModulo } from "../tenantModulos";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { recalcularBase } from "../metricas/analisis";
 
@@ -31,13 +32,14 @@ export async function recalcularAnalisisDeTodas(): Promise<{
 }> {
   // Solo las clínicas que pueden usar el análisis: una suspendida o en
   // ventana de purga no necesita que le recalculemos nada.
-  const r = await pool.query<{ id: string; nombre: string }>(
-    `SELECT t.id, t.nombre
-       FROM tenants t
-       LEFT JOIN suscripciones s ON s.id = t.suscripcion_id
-      WHERE COALESCE(s.estado, 'activa') NOT IN ('finalizada', 'ventana_purga')
-      ORDER BY t.nombre`
-  );
+  // SOLO LAS CLÍNICAS CON EL MÓDULO ENCENDIDO (§3 del ajuste del
+  // 2026-12-01). El análisis de ventas y correlaciones es del módulo de ventas: una
+  // clínica que lo tiene apagado no tiene por qué gastar tiempo de
+  // servidor todas las noches en algo que no va a ver.
+  //
+  // El filtro de suscripción sigue siendo el mismo, dentro de
+  // `clinicasConModulo`: finalizada o en ventana de purga no trabaja.
+  const r = { rows: await clinicasConModulo(pool, "ventas") };
 
   const fallaron: string[] = [];
   for (const t of r.rows) {

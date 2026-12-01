@@ -4,6 +4,7 @@ import { Badge, BadgeVariant } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card, CardTitle } from "../../components/ui/Card";
 import { Modal } from "../../components/ui/Modal";
+import { ModulosDeLaClinica } from "./ModulosDeLaClinica";
 import { formatearFecha } from "../../lib/formatFecha";
 import { DetalleClinicaConsumo as DetalleData, EventoCicloVida, platformAdminApi } from "../../lib/platformAdminApi";
 import { plural } from "../../lib/plural";
@@ -60,6 +61,7 @@ type AccionCicloVida = "suspender" | "reactivar" | "bloquear" | "desbloquear" | 
 
 export function DetalleClinicaConsumo() {
   const { tenantId } = useParams<{ tenantId: string }>();
+  const [pestana, setPestana] = useState<"consumo" | "modulos">("consumo");
   const navigate = useNavigate();
   const [detalle, setDetalle] = useState<DetalleData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -162,6 +164,42 @@ export function DetalleClinicaConsumo() {
         <Button onClick={() => setModalAjuste(true)}>Ajustar saldo manualmente</Button>
       </div>
 
+      {/* LOS MODULOS DE VETLINE CLINIC (ajuste del 2026-12-01).
+          Va en pestañas porque esta pantalla ya tiene tres tarjetas de
+          consumo y control: sumar seis modulos mas abajo haria que
+          nadie los encuentre, que es justo el defecto que este ajuste
+          corrige en otra pantalla.
+
+          LOS MODALES QUEDAN AFUERA de la pestaña a proposito: uno
+          dentro se desmontaria al cambiar de pestaña con la
+          confirmacion abierta. */}
+      <div className="mt-6 flex gap-2 border-b border-black/5">
+        {([
+          ["consumo", "Consumo y control"],
+          ["modulos", "Modulos"],
+        ] as const).map(([clave, etiqueta]) => (
+          <button
+            key={clave}
+            type="button"
+            onClick={() => setPestana(clave)}
+            className={[
+              "px-3 py-2 text-sm font-semibold",
+              pestana === clave
+                ? "border-b-2 border-primary text-primary"
+                : "text-text-muted hover:text-text-primary",
+            ].join(" ")}
+          >
+            {etiqueta}
+          </button>
+        ))}
+      </div>
+
+      {pestana === "modulos" ? (
+        <div className="mt-4">
+          <ModulosDeLaClinica tenantId={tenantId ?? ""} />
+        </div>
+      ) : (
+        <>
       <Card className="mt-6">
         <CardTitle>Acciones de Control</CardTitle>
         <p className="mt-1 text-sm text-text-muted">
@@ -302,6 +340,8 @@ export function DetalleClinicaConsumo() {
           )}
         </div>
       </Card>
+        </>
+      )}
 
       <Modal
         open={modalAjuste}

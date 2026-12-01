@@ -432,7 +432,64 @@ export function esArchivoPdf(archivoRef: string): boolean {
   return archivoRef.toLowerCase().endsWith(".pdf");
 }
 
+/** Un módulo de Vetline Clinic en una clínica (ajuste del 2026-12-01). */
+export interface ModuloDeClinica {
+  modulo: string;
+  etiqueta: string;
+  habilitado: boolean;
+  /** De qué módulos se alimenta este. */
+  seAlimentaDe: string[];
+  /** Los que se apagan con él, porque se alimentan de él. */
+  loUsan: string[];
+}
+
 export const platformAdminApi = {
+  /**
+   * Los módulos de una clínica, con su historial.
+   *
+   * Vive en el router de plataforma a propósito: un administrador de
+   * clínica recibe 403 y no puede habilitarse módulos a sí mismo. Es el
+   * motivo de seguridad del prompt 01, que no cambió.
+   */
+  modulosDeClinica: (tenantId: string) =>
+    authedFetch<{
+      clinica: string;
+      modulos: ModuloDeClinica[];
+      historial: Array<{
+        modulo: string;
+        accion: string;
+        estado: string;
+        origen: string;
+        motivo: string | null;
+        arrastradoPor: string | null;
+        quien: string | null;
+        cuando: string;
+      }>;
+    }>(`/platform-admin/clinicas/${tenantId}/modulos`),
+
+  /**
+   * Enciende o apaga un módulo.
+   *
+   * Sin `confirmado`, cuando el cambio arrastra otros módulos, contesta
+   * **409** con lo que se va a arrastrar: no es un error, es la
+   * pregunta. La pantalla la muestra y vuelve a llamar con `confirmado`.
+   */
+  cambiarModuloDeClinica: (
+    tenantId: string,
+    modulo: string,
+    datos: { habilitado: boolean; confirmado?: boolean; motivo?: string }
+  ) =>
+    authedFetch<{ aplicados: Array<{ modulo: string; estado: string }>; modulos: string[] }>(
+      `/platform-admin/clinicas/${tenantId}/modulos/${modulo}`,
+      { method: "PUT", body: JSON.stringify(datos) }
+    ),
+
+  /** Los módulos habilitados de TODAS las clínicas, para la lista. */
+  modulosPorClinica: () =>
+    authedFetch<{ clinicas: Array<{ tenant_id: string; modulos: string[] }> }>(
+      "/platform-admin/clinicas-modulos"
+    ),
+
   // agente: undefined = sin filtro, null = solo compartidos, string = ese agente.
   listarDocumentos: (agente?: string | null) => {
     const query = agente === null ? "?agente=null" : agente ? `?agente=${agente}` : "";

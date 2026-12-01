@@ -233,6 +233,46 @@ function main() {
   }
   assert(!quedaLaVieja, "y no quedan dos pantallas para lo mismo: Medicos.tsx se retiro");
 
+  // =================================================================
+  console.log("\n6. Los modulos se habilitan desde la pantalla de plataforma");
+
+  // Ajuste del 2026-12-01: se revierte la decision del prompt 01 de
+  // habilitarlos solo por comando. El motivo de seguridad se mantiene y
+  // se prueba por HTTP en `verificar_modulos_plataforma`: un admin de
+  // clinica recibe 403.
+  const detalleClinica = readFileSync(
+    join(RAIZ, "pages/platform-admin/DetalleClinicaConsumo.tsx"),
+    "utf8"
+  );
+  assert(
+    /ModulosDeLaClinica/.test(detalleClinica),
+    "el detalle de la clinica tiene la pestaña de modulos"
+  );
+  const pantallaModulos = readFileSync(
+    join(RAIZ, "pages/platform-admin/ModulosDeLaClinica.tsx"),
+    "utf8"
+  );
+  assert(
+    /cambiarModuloDeClinica\(/.test(pantallaModulos),
+    "y el interruptor llama al backend: no es un estado que se queda en la pantalla"
+  );
+  assert(
+    /no borra nada/.test(pantallaModulos),
+    "la pantalla dice que apagar NO borra datos: es lo que el cliente va a preguntar"
+  );
+
+  const listaClinicas = readFileSync(join(RAIZ, "pages/platform-admin/Clinicas.tsx"), "utf8");
+  assert(
+    /modulosPorClinica/.test(listaClinicas) && /Solo Vetline Ai/.test(listaClinicas),
+    "la lista de clinicas muestra sus modulos, y «solo Vetline Ai» no es un dato que falta"
+  );
+
+  const auth = readFileSync(join(RAIZ, "hooks/useAuth.tsx"), "utf8");
+  assert(
+    /"\/auth\/me"/.test(auth) && /guardarModulos\(frescos\)/.test(auth),
+    "y los modulos se releen de la base al cargar: antes solo se refrescaban al reentrar"
+  );
+
   console.log("\n" + (ok ? `TODO OK — ${total} aserciones.` : `HAY FALLOS — ${total} aserciones.`));
   process.exit(ok ? 0 : 1);
 }

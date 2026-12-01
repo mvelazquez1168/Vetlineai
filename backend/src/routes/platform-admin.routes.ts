@@ -6,7 +6,18 @@ import { almacenamientoPrivado } from "../almacenamiento";
 import { contentTypePorExtension } from "../almacenamiento/contentType";
 import { registrarEventoFacturacion } from "../facturacion";
 import { extraerTexto } from "../lib/extraccion";
+import { pool } from "../db";
 import { registrarLecturaSensible } from "../middleware/auditoria";
+import {
+  cambiarModulo,
+  esModuloValido,
+  ETIQUETA_MODULO,
+  historialDeModulos,
+  MODULOS,
+  modulosHabilitados,
+  SE_ALIMENTA_DE,
+  seAlimentanDe,
+} from "../tenantModulos";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { requerirStripe } from "../stripe";
 import { calcularCicloActual, calcularConsumoCiclo } from "../usoIa";
@@ -39,6 +50,125 @@ platformAdminRouter.use((req, res, next) => {
       .json({ error: "Esta sección es solo para soporte senior o super admin." });
   }
   next();
+});
+
+// =====================================================================
+// LOS MÓDULOS DE VETLINE CLINIC DE UNA CLÍNICA
+// =====================================================================
+//
+// Ajuste del 2026-12-01: se revierte la decisión del prompt 01 de que
+// los módulos solo se habilitaran por comando. **El motivo de seguridad
+// no cambia** —que el rol de la aplicación de una clínica no pueda
+// habilitarse módulos a sí mismo— y se sostiene en tres cosas, no en
+// una:
+//
+//   1. la ruta vive en ESTE router, que exige `super_admin` o
+//      `soporte_senior` y ni siquiera llega para una cuenta de clínica;
+//   2. escribe con el POOL ADMINISTRATIVO (`pool`), no con `req.db`:
+//      igual que el comando, y por eso una conexión de clínica no puede
+//      llegar a estas filas ni con la consulta correcta;
+//   3. la pantalla «Estado de Vetline Clinic» de la clínica sigue siendo
+//      de solo lectura.
+//
+// El comando se conserva como respaldo de operación (§6) y pasa por la
+// misma función, con `origen: "comando"`.
+
+platformAdminRouter.get("/clinicas/:tenantId/modulos", async (req, res) => {
+  try {
+    const t = await pool.query<{ nombre: string }>(`SELECT nombre FROM tenants WHERE id = $1`, [
+      req.params.tenantId,
+    ]);
+    if (t.rows.length === 0) return res.status(404).json({ error: "No existe esa clínica." });
+
+    const habilitados = new Set(await modulosHabilitados(pool, req.params.tenantId));
+    res.json({
+      clinica: t.rows[0].nombre,
+      modulos: MODULOS.map((m) => ({
+        modulo: m,
+        etiqueta: ETIQUETA_MODULO[m],
+        habilitado: habilitados.has(m),
+        seAlimentaDe: SE_ALIMENTA_DE[m],
+        // Los que se apagarían con este, para que la pantalla lo diga
+        // antes de que alguien lo toque.
+        loUsan: seAlimentanDe(m),
+      })),
+      historial: await historialDeModulos(pool, req.params.tenantId),
+    });
+  } catch (err) {
+    console.error("GET /platform-admin/clinicas/:tenantId/modulos", err);
+    res.status(500).json({ error: "Error al obtener los módulos de la clínica." });
+  }
+});
+
+platformAdminRouter.put("/clinicas/:tenantId/modulos/:modulo", async (req, res) => {
+  const { tenantId, modulo } = req.params;
+  if (!esModuloValido(modulo)) {
+    return res.status(400).json({ error: `«${modulo}» no es un módulo de Vetline Clinic.` });
+  }
+  const habilitado = req.body?.habilitado;
+  if (typeof habilitado !== "boolean") {
+    return res.status(400).json({ error: "Falta decir si se habilita o se deshabilita." });
+  }
+
+  try {
+    const r = await cambiarModulo(
+      pool,
+      tenantId,
+      modulo,
+      habilitado ? "habilitado" : "deshabilitado",
+      {
+        confirmado: req.body?.confirmado === true,
+        staffId: req.auth!.userId ?? null,
+        motivo: typeof req.body?.motivo === "string" ? req.body.motivo : null,
+        origen: "pantalla",
+      }
+    );
+
+    if (!r.ok && r.motivo === "tenant_inexistente") {
+      return res.status(404).json({ error: "No existe esa clínica." });
+    }
+    if (!r.ok && r.motivo === "falta_confirmar") {
+      // 409 Y NO 400: la petición es válida, lo que falta es que alguien
+      // acepte el arrastre. La pantalla lo muestra y vuelve a llamar con
+      // `confirmado`.
+      return res.status(409).json({
+        error: r.aviso,
+        requiereConfirmacion: true,
+        tambienSeEncienden: r.tambienSeEncienden,
+        tambienSeApagan: r.tambienSeApagan,
+      });
+    }
+    if (!r.ok) return res.status(400).json({ error: "No se pudo cambiar el módulo." });
+
+    res.json({
+      aplicados: r.cambio.aplicados,
+      modulos: await modulosHabilitados(pool, tenantId),
+    });
+  } catch (err) {
+    console.error("PUT /platform-admin/clinicas/:tenantId/modulos/:modulo", err);
+    res.status(500).json({ error: "Error al cambiar el módulo." });
+  }
+});
+
+/** Los módulos de TODAS las clínicas, para la columna de la lista. */
+platformAdminRouter.get("/clinicas-modulos", async (_req, res) => {
+  try {
+    const r = await pool.query<{ tenant_id: string; modulos: string[] }>(
+      `SELECT t.id AS tenant_id,
+              COALESCE(
+                (SELECT array_agg(tm.modulo ORDER BY tm.modulo)
+                   FROM tenant_modulos tm
+                  WHERE tm.tenant_id = t.id AND tm.estado = 'habilitado'),
+                '{}'
+              ) AS modulos
+         FROM tenants t
+        ORDER BY t.nombre`
+    );
+    res.json({ clinicas: r.rows });
+  } catch (err) {
+    console.error("GET /platform-admin/clinicas-modulos", err);
+    res.status(500).json({ error: "Error al obtener los módulos por clínica." });
+  }
 });
 
 // =====================================================================

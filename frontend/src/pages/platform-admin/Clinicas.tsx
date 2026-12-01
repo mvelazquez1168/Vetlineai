@@ -7,9 +7,23 @@ import { Input } from "../../components/ui/Input";
 import { Modal } from "../../components/ui/Modal";
 import { Table, TableColumn } from "../../components/ui/Table";
 import { ClinicaResumen, platformApi } from "../../lib/platformApi";
+import { platformAdminApi } from "../../lib/platformAdminApi";
 
 export function Clinicas() {
   const [clinicas, setClinicas] = useState<ClinicaResumen[]>([]);
+  /**
+   * LOS MÓDULOS DE VETLINE CLINIC DE CADA CLÍNICA (ajuste del
+   * 2026-12-01).
+   *
+   * Una sola llamada para toda la lista, y no una por fila: con treinta
+   * clínicas serían treinta peticiones para pintar unos chips.
+   *
+   * Si falla, la lista se muestra igual sin la columna: saber qué plan
+   * tiene cada clínica no puede depender de que la consulta de módulos
+   * conteste.
+   */
+  const [modulosPorClinica, setModulosPorClinica] = useState<Record<string, string[]>>({});
+  const [filtroModulo, setFiltroModulo] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [busqueda, setBusqueda] = useState("");
   const [filtroPais, setFiltroPais] = useState("");
@@ -33,6 +47,17 @@ export function Clinicas() {
   };
 
   useEffect(cargar, [busqueda, filtroPais, filtroPlan]);
+
+  useEffect(() => {
+    platformAdminApi
+      .modulosPorClinica()
+      .then((r) =>
+        setModulosPorClinica(
+          Object.fromEntries(r.clinicas.map((c) => [c.tenant_id, c.modulos]))
+        )
+      )
+      .catch(() => setModulosPorClinica({}));
+  }, []);
 
   // Opciones de los selects derivadas de lo que ya está cargado — mismo
   // criterio que ConsumoClinicas.tsx: cascadean con los otros filtros en
@@ -94,6 +119,31 @@ export function Clinicas() {
     { key: "agentes", header: "Agentes habilitados", render: (c) => c.agentes_habilitados },
     { key: "medicos", header: "Médicos activos", render: (c) => c.medicos_activos },
     {
+      key: "modulos",
+      header: "Vetline Clinic",
+      render: (c) => {
+        const suyos = modulosPorClinica[c.id] ?? [];
+        // «Solo Vetline Ai» y no «—»: es una configuración soportada, no
+        // un dato que falta. La guía rectora lo dice desde el
+        // 2026-12-01.
+        if (suyos.length === 0) {
+          return <span className="text-xs text-text-muted">Solo Vetline Ai</span>;
+        }
+        return (
+          <div className="flex flex-wrap gap-1">
+            {suyos.map((m) => (
+              <span
+                key={m}
+                className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
+              >
+                {m}
+              </span>
+            ))}
+          </div>
+        );
+      },
+    },
+    {
       key: "acciones",
       header: "",
       render: (c) => (
@@ -129,6 +179,20 @@ export function Clinicas() {
             onChange: setFiltroPlan,
             opciones: [{ value: "", label: "Plan: Todos" }, ...planesDisponibles.map((p) => ({ value: p, label: p }))],
           },
+          {
+            // Las opciones salen de los modulos REALMENTE habilitados en
+            // alguna clinica, no de la lista completa: filtrar por uno
+            // que nadie tiene devuelve una tabla vacia y parece roto.
+            value: filtroModulo,
+            onChange: setFiltroModulo,
+            opciones: [
+              { value: "", label: "Modulo: Todos" },
+              { value: "ninguno", label: "Solo Vetline Ai" },
+              ...[...new Set(Object.values(modulosPorClinica).flat())]
+                .sort()
+                .map((m) => ({ value: m, label: m })),
+            ],
+          },
         ]}
       />
 
@@ -136,7 +200,20 @@ export function Clinicas() {
         {isLoading ? (
           <p className="text-text-muted">Cargando…</p>
         ) : (
-          <Table columns={columns} data={clinicas} rowKey={(c) => c.id} emptyMessage="No hay clínicas para estos filtros." />
+          <Table
+            columns={columns}
+            data={
+              filtroModulo
+                ? clinicas.filter((c) =>
+                    filtroModulo === "ninguno"
+                      ? (modulosPorClinica[c.id] ?? []).length === 0
+                      : (modulosPorClinica[c.id] ?? []).includes(filtroModulo)
+                  )
+                : clinicas
+            }
+            rowKey={(c) => c.id}
+            emptyMessage="No hay clínicas para estos filtros."
+          />
         )}
       </div>
 

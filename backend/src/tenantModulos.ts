@@ -51,6 +51,91 @@ export const MODULOS = [
 
 export type Modulo = (typeof MODULOS)[number];
 
+/**
+ * DE QUÉ MÓDULO SE ALIMENTA CADA UNO.
+ *
+ * Un solo lugar, al lado de `MODULOS`, como pide el §2 del prompt del
+ * 2026-12-01. Lo usan la pantalla de plataforma, el endpoint y el
+ * comando.
+ *
+ * LO QUE ENCONTRÓ EL RELEVAMIENTO, y conviene que esté escrito porque
+ * contradice el supuesto del prompt: **hoy no hay ninguna combinación
+ * técnicamente inválida**. Cada módulo protege sus rutas con
+ * `requiereModulo` y trabaja sobre sus propias tablas; las lecturas
+ * cruzadas son oportunistas y todas tienen su camino sin el otro:
+ *
+ *   - un cargo de caja puede ser MANUAL —descripción, precio y CABYS—,
+ *     así que ventas no necesita el catálogo de inventario para
+ *     funcionar;
+ *   - `POST /facturacion/comprobantes` emite sin pasar por una cuenta,
+ *     así que facturación no necesita ventas;
+ *   - finanzas sin ventas no se rompe: muestra ceros.
+ *
+ * ASÍ QUE ESTO NO ES UNA LISTA DE REQUISITOS: es de qué se alimenta cada
+ * módulo. Encender ventas sin inventario deja una caja donde todo se
+ * carga a mano; encender finanzas sin ventas deja tableros en cero.
+ * Ninguna de las dos cosas está prohibida —una clínica que solo factura
+ * es un caso real— y por eso la pantalla **ofrece y advierte** en vez de
+ * bloquear, y el backend **exige que la decisión sea explícita** en vez
+ * de inventar una restricción que no existe.
+ *
+ * Inventarle una dependencia dura a facturación habría impedido
+ * exactamente el caso que la guía rectora ahora protege: que una clínica
+ * contrate una parte y nada más.
+ */
+export const SE_ALIMENTA_DE: Record<Modulo, Modulo[]> = {
+  // El expediente clínico se sostiene solo: es el eje del sistema.
+  expediente: [],
+  // El catálogo de productos y servicios, también.
+  inventario: [],
+  // La caja cobra productos y servicios del catálogo, y recibe los
+  // cargos de una atención. Sin inventario, todo se carga a mano.
+  ventas: ["inventario", "expediente"],
+  // El comprobante sale de los cargos de una cuenta.
+  facturacion: ["ventas"],
+  // El CRM segmenta por lo que el cliente compró y por sus visitas.
+  crm: ["ventas", "expediente"],
+  // Rentabilidad, flujo y margen salen de lo vendido y de lo que costó.
+  finanzas: ["ventas", "inventario"],
+};
+
+/**
+ * Los módulos que se alimentan de este, directa o indirectamente.
+ *
+ * Es el reverso de `SE_ALIMENTA_DE`, calculado y no escrito aparte: dos
+ * listas que hay que mantener en espejo terminan diciendo cosas
+ * distintas.
+ */
+export function seAlimentanDe(modulo: Modulo): Modulo[] {
+  const salida = new Set<Modulo>();
+  let crecio = true;
+  while (crecio) {
+    crecio = false;
+    for (const m of MODULOS) {
+      if (salida.has(m)) continue;
+      const suyas = SE_ALIMENTA_DE[m];
+      if (suyas.includes(modulo) || suyas.some((d) => salida.has(d))) {
+        salida.add(m);
+        crecio = true;
+      }
+    }
+  }
+  return [...salida];
+}
+
+/** Lo que hace falta encender junto con este, en cascada. */
+export function requiereEncender(modulo: Modulo): Modulo[] {
+  const salida = new Set<Modulo>();
+  const porVer: Modulo[] = [...SE_ALIMENTA_DE[modulo]];
+  while (porVer.length > 0) {
+    const m = porVer.pop()!;
+    if (salida.has(m)) continue;
+    salida.add(m);
+    porVer.push(...SE_ALIMENTA_DE[m]);
+  }
+  return [...salida];
+}
+
 export function esModuloValido(valor: string): valor is Modulo {
   return (MODULOS as readonly string[]).includes(valor);
 }
@@ -199,4 +284,224 @@ export async function fijarEstadoModulo(
   );
 
   return { ok: true, estadoAnterior };
+}
+
+// ---------------------------------------------------------------------
+// CAMBIAR UN MÓDULO, CON SUS COMPAÑEROS Y SU RASTRO
+// ---------------------------------------------------------------------
+//
+// Ajuste del 2026-12-01: el prompt 01 había decidido que los módulos se
+// habilitaran SOLO por comando, para que el rol de la aplicación de una
+// clínica no pudiera habilitarse módulos a sí mismo. **Ese motivo no
+// cambia**: lo que cambia es que el administrador de PLATAFORMA pueda
+// hacerlo con un clic, porque hacerle escribir un comando a quien
+// contrata un módulo es una fricción sin dueño.
+//
+// La protección sigue siendo la misma y vive en tres lados a la vez:
+// el endpoint está en las rutas de plataforma, exige ese rol, y escribe
+// con el pool administrativo —nunca con la conexión de la clínica—. La
+// pantalla de la clínica sigue siendo de solo lectura.
+//
+// LA DECISIÓN TIENE QUE SER EXPLÍCITA, y eso lo valida el backend y no
+// la pantalla: encender ventas cuando inventario está apagado, o apagar
+// inventario cuando ventas y finanzas se alimentan de él, pide
+// `confirmado: true`. No es un bloqueo —el relevamiento encontró que no
+// hay combinaciones inválidas, ver `SE_ALIMENTA_DE`— es la diferencia
+// entre elegir y que pase sin que nadie lo vea.
+
+export interface CambioDeModulo {
+  /** Qué se cambió de verdad, en orden de aplicación. */
+  aplicados: Array<{ modulo: Modulo; estado: "habilitado" | "deshabilitado" }>;
+}
+
+export type ResultadoCambio =
+  | { ok: true; cambio: CambioDeModulo }
+  | { ok: false; motivo: "tenant_inexistente" }
+  | {
+      ok: false;
+      motivo: "falta_confirmar";
+      /** Los que se encenderían junto con este. */
+      tambienSeEncienden: Modulo[];
+      /** Los que se apagarían con este, porque se alimentan de él. */
+      tambienSeApagan: Modulo[];
+      aviso: string;
+    };
+
+/**
+ * Enciende o apaga un módulo, arrastrando lo que corresponda.
+ *
+ * `confirmado` es la respuesta a la pregunta que devuelve este mismo
+ * método cuando hay arrastre: se llama dos veces —una para preguntar y
+ * otra para hacer—, que es lo que permite que la pantalla y el comando
+ * muestren el mismo aviso sin escribirlo cada uno.
+ *
+ * NO BORRA NINGÚN DATO. Apagar un módulo esconde su menú y sus rutas, y
+ * detiene sus procesos automáticos; las tablas quedan como estaban y al
+ * encenderlo otra vez todo reaparece.
+ */
+export async function cambiarModulo(
+  db: EjecutorSql,
+  tenantId: string,
+  modulo: Modulo,
+  estado: "habilitado" | "deshabilitado",
+  opciones: {
+    confirmado?: boolean;
+    /** Quién lo hizo, para la bitácora. */
+    staffId?: string | null;
+    motivo?: string | null;
+    /** `pantalla` o `comando`: el §6 pide distinguirlos. */
+    origen: "pantalla" | "comando";
+  }
+): Promise<ResultadoCambio> {
+  const tenant = await db.query(`SELECT 1 FROM tenants WHERE id = $1`, [tenantId]);
+  if (tenant.rows.length === 0) return { ok: false, motivo: "tenant_inexistente" };
+
+  const habilitados = new Set(await modulosHabilitados(db, tenantId));
+
+  // Qué arrastra este cambio.
+  const tambienSeEncienden =
+    estado === "habilitado" ? requiereEncender(modulo).filter((m) => !habilitados.has(m)) : [];
+  const tambienSeApagan =
+    estado === "deshabilitado" ? seAlimentanDe(modulo).filter((m) => habilitados.has(m)) : [];
+
+  if ((tambienSeEncienden.length > 0 || tambienSeApagan.length > 0) && !opciones.confirmado) {
+    const nombres = (ms: Modulo[]) => ms.map((m) => ETIQUETA_MODULO[m]).join(" y ");
+    return {
+      ok: false,
+      motivo: "falta_confirmar",
+      tambienSeEncienden,
+      tambienSeApagan,
+      aviso:
+        estado === "habilitado"
+          ? `${ETIQUETA_MODULO[modulo]} se alimenta de ${nombres(tambienSeEncienden)}: ` +
+            `se habilitan ${tambienSeEncienden.length + 1} módulos.`
+          : `${nombres(tambienSeApagan)} se alimenta${tambienSeApagan.length > 1 ? "n" : ""} de ` +
+            `${ETIQUETA_MODULO[modulo]} y se apaga${tambienSeApagan.length > 1 ? "n" : ""} con él. ` +
+            `Ningún dato se borra: deja de verse el menú y se detienen sus envíos automáticos.`,
+    };
+  }
+
+  // EL ORDEN IMPORTA. Al encender, primero lo que alimenta; al apagar,
+  // primero lo que se alimenta. Así la clínica nunca pasa por un estado
+  // intermedio donde un módulo encendido no tiene de dónde leer.
+  const aAplicar: Modulo[] =
+    estado === "habilitado" ? [...tambienSeEncienden, modulo] : [...tambienSeApagan, modulo];
+
+  const aplicados: CambioDeModulo["aplicados"] = [];
+  for (const m of aAplicar) {
+    const r = await fijarEstadoModulo(db, tenantId, m, estado);
+    if (!r.ok) return r;
+    // Lo que no cambió no se asienta: una bitácora con cien «habilitado
+    // → habilitado» es una bitácora que nadie lee.
+    if (r.estadoAnterior !== estado) {
+      aplicados.push({ modulo: m, estado });
+      await db.query(
+        // `entidad_id` ES UUID: el nombre del modulo no va ahi —se
+        // intento y Postgres lo rechazo con «invalid input syntax for
+        // type uuid»—. El modulo viaja en `detalle`, que es jsonb y es
+        // donde ya estan el origen, el motivo y el arrastre.
+        `INSERT INTO bitacora_auditoria (tenant_id, staff_id, accion, entidad, entidad_id, detalle)
+         VALUES ($1,$2,$3,'tenant_modulos',NULL,$4::jsonb)`,
+        [
+          tenantId,
+          opciones.staffId ?? null,
+          estado === "habilitado" ? "modulo_habilitado" : "modulo_deshabilitado",
+          JSON.stringify({
+            modulo: m,
+            estadoAnterior: r.estadoAnterior,
+            estado,
+            origen: opciones.origen,
+            motivo: opciones.motivo ?? null,
+            // Si vino arrastrado, se dice por quién: dentro de un mes
+            // nadie se acuerda de por qué se apagó finanzas.
+            arrastradoPor: m === modulo ? null : modulo,
+          }),
+        ]
+      );
+    }
+  }
+
+  return { ok: true, cambio: { aplicados } };
+}
+
+/** El historial de cambios de módulos de una clínica, para la pantalla. */
+export async function historialDeModulos(
+  db: EjecutorSql,
+  tenantId: string,
+  limite = 50
+): Promise<
+  Array<{
+    modulo: string;
+    accion: string;
+    estado: string;
+    origen: string;
+    motivo: string | null;
+    arrastradoPor: string | null;
+    quien: string | null;
+    cuando: string;
+  }>
+> {
+  const r = await db.query<{
+    accion: string;
+    detalle: Record<string, unknown>;
+    quien: string | null;
+    creado_en: string;
+  }>(
+    `SELECT b.accion, b.detalle, s.nombre AS quien, b.creado_en::text
+       FROM bitacora_auditoria b
+       LEFT JOIN staff_plataforma s ON s.id = b.staff_id
+      WHERE b.tenant_id = $1 AND b.entidad = 'tenant_modulos'
+      ORDER BY b.creado_en DESC
+      LIMIT $2`,
+    [tenantId, limite]
+  );
+  return r.rows.map((f) => ({
+    modulo: String(f.detalle?.modulo ?? ""),
+    accion: f.accion,
+    estado: String(f.detalle?.estado ?? ""),
+    origen: String(f.detalle?.origen ?? "desconocido"),
+    motivo: (f.detalle?.motivo as string) ?? null,
+    arrastradoPor: (f.detalle?.arrastradoPor as string) ?? null,
+    quien: f.quien,
+    cuando: f.creado_en,
+  }));
+}
+
+/**
+ * Las clínicas que tienen ESTE módulo encendido y pueden trabajar.
+ *
+ * Para los trabajos nocturnos. El §3 del prompt del 2026-12-01 pide que
+ * los procesos automáticos de un módulo se detengan para la clínica que
+ * lo tiene apagado, y el relevamiento encontró que **tres de catorce
+ * jobs** lo miraban: `asesor`, `crm` y `fidelizacion`. Los demás
+ * recorrían TODAS las clínicas.
+ *
+ * Qué significaba eso en la práctica: una clínica con ventas apagado
+ * seguía recalculando su estacionalidad y sus índices de análisis todas
+ * las noches. No se le mostraba —el menú está oculto— pero se le gastaba
+ * tiempo de servidor y, en los jobs que escriben avisos, podía mandarle
+ * un correo de un módulo que no contrató.
+ *
+ * SE FILTRA ACÁ Y NO EN CADA JOB para que el criterio sea uno: el mismo
+ * motivo por el que `moduloHabilitado` es el único lector de
+ * `tenant_modulos`. Y se mantiene el filtro de suscripción que los jobs
+ * ya tenían: una clínica finalizada o en ventana de purga no trabaja,
+ * tenga el módulo o no.
+ */
+export async function clinicasConModulo(
+  db: EjecutorSql,
+  modulo: Modulo
+): Promise<Array<{ id: string; nombre: string }>> {
+  const r = await db.query<{ id: string; nombre: string }>(
+    `SELECT t.id, t.nombre
+       FROM tenants t
+       LEFT JOIN suscripciones s ON s.id = t.suscripcion_id
+       JOIN tenant_modulos tm ON tm.tenant_id = t.id
+                             AND tm.modulo = $1
+                             AND tm.estado = 'habilitado'
+      WHERE COALESCE(s.estado, 'activa') NOT IN ('finalizada', 'ventana_purga')
+      ORDER BY t.nombre`,
+    [modulo]
+  );
+  return r.rows;
 }

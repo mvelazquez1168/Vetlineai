@@ -4,7 +4,7 @@ import {
   MODULOS,
   Modulo,
   esModuloValido,
-  fijarEstadoModulo,
+  cambiarModulo,
   modulosHabilitados,
 } from "./tenantModulos";
 
@@ -56,6 +56,12 @@ async function listar(tenantId: string) {
   }
 }
 
+/** `--motivo "texto"`, opcional, para que la auditoría diga por qué. */
+function motivoDe(args: string[]): string | null {
+  const i = args.indexOf("--motivo");
+  return i >= 0 && args[i + 1] ? args[i + 1] : null;
+}
+
 async function main() {
   // process.argv: [node, script, ...args]. `npm run ... -- a b` llega acá
   // como argv[2]=a, argv[3]=b.
@@ -78,8 +84,26 @@ async function main() {
   const modulo: Modulo = moduloCrudo;
   const estado = args.includes("--deshabilitar") ? "deshabilitado" : "habilitado";
 
-  const resultado = await fijarEstadoModulo(pool, tenantId, modulo, estado);
-  if (!resultado.ok) {
+  // POR LA MISMA PUERTA QUE LA PANTALLA (§6 del ajuste del 2026-12-01).
+  //
+  // Antes llamaba a `fijarEstadoModulo` directo, que escribe una fila y
+  // nada más. Ahora pasa por `cambiarModulo`, así el comando tiene la
+  // misma validación de dependencias y deja el mismo registro de
+  // auditoría —con `origen: "comando"`, que es lo que permite
+  // distinguirlos después—.
+  //
+  // `--si` es la confirmación del arrastre. Sin ella, el comando
+  // IMPRIME qué se va a arrastrar y no hace nada: es el equivalente de
+  // la pantalla preguntando, y vale igual para quien opera a las tres de
+  // la mañana sin nadie a quien consultarle.
+  const confirmado = args.includes("--si");
+  const resultado = await cambiarModulo(pool, tenantId, modulo, estado, {
+    confirmado,
+    origen: "comando",
+    motivo: motivoDe(args),
+  });
+
+  if (!resultado.ok && resultado.motivo === "tenant_inexistente") {
     console.error(`No existe ninguna clínica con el id ${tenantId}.`);
     process.exit(1);
   }
@@ -87,11 +111,30 @@ async function main() {
   const tenant = await pool.query(`SELECT nombre FROM tenants WHERE id = $1`, [tenantId]);
   const nombre = tenant.rows[0].nombre;
 
-  if (resultado.estadoAnterior === estado) {
+  if (!resultado.ok && resultado.motivo === "falta_confirmar") {
+    console.log(`\n${resultado.aviso}\n`);
+    if (resultado.tambienSeEncienden.length > 0) {
+      console.log(`  Se encienden con él: ${resultado.tambienSeEncienden.join(", ")}`);
+    }
+    if (resultado.tambienSeApagan.length > 0) {
+      console.log(`  Se apagan con él:    ${resultado.tambienSeApagan.join(", ")}`);
+    }
+    console.log(`\nNo se cambió nada. Volvé a correrlo con --si para hacerlo.`);
+    await listar(tenantId);
+    process.exit(0);
+  }
+
+  if (!resultado.ok) {
+    console.error("No se pudo cambiar el módulo.");
+    process.exit(1);
+  }
+
+  if (resultado.cambio.aplicados.length === 0) {
     console.log(`"${ETIQUETA_MODULO[modulo]}" ya estaba ${estado} en ${nombre}. Sin cambios.`);
   } else {
-    const desde = resultado.estadoAnterior === "ausente" ? "no habilitado" : resultado.estadoAnterior;
-    console.log(`"${ETIQUETA_MODULO[modulo]}" en ${nombre}: ${desde} → ${estado}.`);
+    for (const a of resultado.cambio.aplicados) {
+      console.log(`"${ETIQUETA_MODULO[a.modulo]}" en ${nombre}: → ${a.estado}.`);
+    }
   }
 
   await listar(tenantId);

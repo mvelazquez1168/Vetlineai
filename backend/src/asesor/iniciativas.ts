@@ -230,7 +230,34 @@ export async function crearIniciativa(
     horizonteDias: 30 | 60 | 90;
     mensajeId: string | null;
   }
-): Promise<{ id: string; valorInicial: number | null }> {
+): Promise<{ id: string; valorInicial: number | null; yaExistia: boolean; venceEn: string }> {
+  // UNA SOLA POR RESPUESTA Y ACCIÓN (migración 212). Miguel apretó el
+  // botón tres veces —porque no pasaba nada visible— y quedaron tres
+  // iniciativas idénticas con sus tres campañas.
+  //
+  // SE BUSCA ANTES DE INSERTAR y además hay un índice único: lo primero
+  // cubre el doble clic, que es el caso real; lo segundo cubre dos
+  // transacciones simultáneas, que es el caso raro. El índice todavía no
+  // existe en esta base —las tres duplicadas siguen ahí y Miguel las
+  // cancela a mano—, y por eso esto no se puede escribir como un
+  // `ON CONFLICT`.
+  if (d.mensajeId) {
+    const ya = await db.query<{ id: string; valor_inicial: string | null; vence_en: string }>(
+      `SELECT id, valor_inicial::text, vence_en::text FROM iniciativas
+        WHERE tenant_id = $1 AND mensaje_id = $2 AND accion = $3
+        ORDER BY creado_en LIMIT 1`,
+      [ctx.tenantId, d.mensajeId, d.accion]
+    );
+    if (ya.rows.length > 0) {
+      return {
+        id: ya.rows[0].id,
+        valorInicial: ya.rows[0].valor_inicial === null ? null : Number(ya.rows[0].valor_inicial),
+        yaExistia: true,
+        venceEn: ya.rows[0].vence_en,
+      };
+    }
+  }
+
   // LA ZONA VIENE EN EL CONTEXTO, que la rutas arman con
   // `req.auth!.zonaHoraria`: no hace falta ir a la base por ella.
   const hoy = fechaHoyEnZona(ctx.zonaHoraria);
@@ -264,12 +291,12 @@ export async function crearIniciativa(
       .catch(() => null);
   }
 
-  const r = await db.query<{ id: string }>(
+  const r = await db.query<{ id: string; vence_en: string }>(
     `INSERT INTO iniciativas
        (tenant_id, titulo, diagnostico, accion, destino_tabla, destino_id, lista,
         metrica, valor_inicial, horizonte_dias, vence_en, a_pedido_de, mensaje_id)
      VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11::date,$12,$13)
-     RETURNING id`,
+     RETURNING id, vence_en::text`,
     [
       ctx.tenantId,
       d.titulo.slice(0, 160),
@@ -286,7 +313,12 @@ export async function crearIniciativa(
       d.mensajeId,
     ]
   );
-  return { id: r.rows[0].id, valorInicial };
+  return {
+    id: r.rows[0].id,
+    valorInicial,
+    yaExistia: false,
+    venceEn: r.rows[0].vence_en,
+  };
 }
 
 export async function iniciativas(
@@ -466,4 +498,85 @@ export async function historiaParaEstimar(
     porCliente: contactados > 0 ? Math.round((Number(r.rows[0].total) / contactados) * 100) / 100 : null,
     campanas: r.rows[0].campanas,
   };
+}
+
+/**
+ * La iniciativa que esta respuesta del asesor ya creó, si la creó.
+ *
+ * SE PREGUNTA ANTES DE HACER NADA, y por eso vive acá y no dentro de
+ * `crearIniciativa`: la campaña se arma en tres pasos —segmento,
+ * campaña, iniciativa— y descubrir el duplicado en el último paso deja
+ * un segmento y una campaña de más. Fue exactamente lo que pasó: tres
+ * clics dejaron tres de cada cosa.
+ */
+export async function iniciativaDeLaRespuesta(
+  db: PoolClient,
+  tenantId: string,
+  mensajeId: string | null | undefined,
+  accion: string
+): Promise<{
+  id: string;
+  destinoTabla: string | null;
+  destinoId: string | null;
+  venceEn: string;
+  clientes: number;
+} | null> {
+  if (!mensajeId) return null;
+  const r = await db.query<{
+    id: string;
+    destino_tabla: string | null;
+    destino_id: string | null;
+    vence_en: string;
+    clientes: number;
+  }>(
+    `SELECT id, destino_tabla, destino_id, vence_en::text,
+            COALESCE(jsonb_array_length(lista), 0)::int AS clientes
+       FROM iniciativas
+      WHERE tenant_id = $1 AND mensaje_id = $2 AND accion = $3
+      ORDER BY creado_en LIMIT 1`,
+    [tenantId, mensajeId, accion]
+  );
+  if (r.rows.length === 0) return null;
+  const f = r.rows[0];
+  return {
+    id: f.id,
+    destinoTabla: f.destino_tabla,
+    destinoId: f.destino_id,
+    venceEn: f.vence_en,
+    clientes: f.clientes,
+  };
+}
+
+/**
+ * ¿Ya hay una iniciativa EN CURSO con esta misma acción y esta misma
+ * lista de clientes?
+ *
+ * No es lo mismo que la de arriba: esto atrapa el caso de dos respuestas
+ * distintas del asesor —dos preguntas, dos mensajes— que terminan
+ * proponiendo lo mismo. Ahí no se bloquea: se avisa y se deja decidir,
+ * porque repetir una campaña a los mismos clientes puede ser deliberado.
+ */
+export async function iniciativaIgualEnCurso(
+  db: PoolClient,
+  tenantId: string,
+  accion: string,
+  ids: string[]
+): Promise<{ id: string; desde: Date } | null> {
+  if (ids.length === 0) return null;
+  // EL INSTANTE, NO SU TEXTO: con `creado_en::text` la fecha llegaba
+  // en UTC y el aviso decía un día de más a partir de las 18:00 de Costa
+  // Rica (D-010). Quien lo muestra la convierte a la zona de la clinica.
+  const r = await db.query<{ id: string; creado_en: Date }>(
+    `SELECT id, creado_en
+       FROM iniciativas
+      WHERE tenant_id = $1 AND accion = $2 AND estado = 'en_curso'
+        -- LA MISMA LISTA, sin importar el orden: los dos sentidos del
+        -- «contiene» es la forma de preguntar «son iguales como
+        -- conjunto» en jsonb.
+        AND lista @> $3::jsonb AND lista <@ $3::jsonb
+      ORDER BY creado_en DESC LIMIT 1`,
+    [tenantId, accion, JSON.stringify(ids)]
+  );
+  if (r.rows.length === 0) return null;
+  return { id: r.rows[0].id, desde: r.rows[0].creado_en };
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { alCambiarIniciativas } from "../../lib/asesorApi";
 import { fechaHoyEnZona } from "../../lib/formatFecha";
 import { NombreDeCliente } from "../../components/crm/NombreDeCliente";
 import {
@@ -137,6 +138,13 @@ function Hoy() {
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(cargar, []);
+
+  // LA CAMPAÑA NACE CON LA INICIATIVA (defecto del 2026-11-30): cuando
+  // el asesor ejecuta «crear campaña», esta lista tiene que mostrarla
+  // sin que nadie recargue. Es el mismo aviso que escucha la pantalla de
+  // Iniciativas.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => alCambiarIniciativas(cargar), []);
 
   if (cargando) return <LoadingState />;
   if (!b) return <EmptyState titulo="No se pudo cargar la bandeja." />;

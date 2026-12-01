@@ -268,6 +268,9 @@ asesorRouter.post("/accion", exigirPermiso("asesor.ejecutar"), async (req, res) 
         responsableId: req.body?.responsableId ?? null,
         metrica: req.body?.metrica ?? null,
         horizonteDias: req.body?.horizonteDias ?? 30,
+        // «Crear otra de todos modos»: la respuesta a la pregunta que
+        // devuelve `requiereConfirmacion`.
+        forzar: Boolean(req.body?.forzar),
       })
     );
   } catch (err) {

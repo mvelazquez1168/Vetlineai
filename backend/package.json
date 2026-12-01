@@ -30,12 +30,13 @@
     "acceso-por-rol": "ts-node src/scripts/verificar_acceso_por_rol.ts",
     "chat-por-http": "ts-node src/scripts/verificar_chat_http.ts",
     "dia-de-la-clinica": "ts-node src/scripts/verificar_dia_de_la_clinica.ts",
+    "accion-del-asesor": "ts-node src/scripts/verificar_accion_del_asesor.ts",
     "certificado-vacunas": "ts-node src/scripts/verificar_certificado_vacunas.ts",
     "estacionalidad-13b": "ts-node src/scripts/verificar_estacionalidad_13b.ts",
     "crm-14": "ts-node src/scripts/verificar_crm_14.ts",
     "fidelizacion-15a": "ts-node src/scripts/verificar_fidelizacion_15a.ts",
     "estacionalidad:recalcular": "ts-node --transpile-only src/scripts/recalcular_estacionalidad.ts",
-    "antes-del-despliegue": "npm run rutas-sin-sesion && npm run acceso-por-rol && npm run chat-por-http && npm run dia-de-la-clinica && npm run purga-pendiente"
+    "antes-del-despliegue": "npm run rutas-sin-sesion && npm run acceso-por-rol && npm run chat-por-http && npm run dia-de-la-clinica && npm run accion-del-asesor && npm run purga-pendiente"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",

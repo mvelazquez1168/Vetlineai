@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Badge, Button, Icono, Input, PanelLateral, Table } from "./ui";
+import { formatearFechaCorta } from "../lib/formatFecha";
+import { useAuth } from "../hooks/useAuth";
 import {
   BloqueRespuesta,
   CategoriaPregunta,
@@ -8,7 +10,9 @@ import {
   Interpretacion,
   PreguntaDelCatalogo,
   RespuestaAsesor,
+  ResultadoAccion,
   asesorApi,
+  avisarIniciativasCambiaron,
 } from "../lib/asesorApi";
 
 // ---------------------------------------------------------------------
@@ -138,6 +142,9 @@ export function PanelAsesor({
 }) {
   const ubicacion = useLocation();
   const navigate = useNavigate();
+  // LA ZONA DE LA CLÍNICA, para fechar «se mide el …» en su reloj
+  // (D-010).
+  const { zonaHoraria } = useAuth();
   const [catalogo, setCatalogo] = useState<PreguntaDelCatalogo[]>([]);
   const [busqueda, setBusqueda] = useState("");
   const [texto, setTexto] = useState("");
@@ -238,10 +245,39 @@ export function PanelAsesor({
     }
   }
 
-  async function ejecutar(turno: Turno, accion: { accion: string; etiqueta: string; lista: number }) {
+  // ------------------------------------------------------------------
+  // EL BOTÓN DE ACCIÓN DA RESPUESTA, Y UNA SOLA VEZ — defecto del
+  // 2026-11-30.
+  //
+  // Lo que pasaba: al apretarlo no aparecía NADA. El resultado se
+  // agregaba como un turno nuevo al final de la conversación —fuera de
+  // la vista, sin aviso y sin desplazamiento—, así que Miguel apretó
+  // tres veces y quedaron tres iniciativas idénticas con sus tres
+  // campañas.
+  //
+  // Ahora el estado vive JUNTO A LA ACCIÓN que lo produjo: «Creando…»
+  // mientras trabaja, la confirmación debajo del botón cuando termina, y
+  // el botón en «Ejecutada ✓» sin poder volver a apretarse. El
+  // duplicado, además, lo frena el backend: la misma acción sobre la
+  // misma respuesta devuelve la que ya existe.
+  // ------------------------------------------------------------------
+  const [estadoAccion, setEstadoAccion] = useState<
+    Record<string, { estado: "creando" | "hecha" | "error"; resultado?: ResultadoAccion; error?: string }>
+  >({});
+
+  const claveAccion = (turnoIdx: number, accion: string) => `${turnoIdx}:${accion}`;
+
+  async function ejecutar(
+    turno: Turno,
+    turnoIdx: number,
+    accion: { accion: string; etiqueta: string; lista: number },
+    forzar = false
+  ) {
     const r = turno.respuesta;
     if (!r) return;
+    const clave = claveAccion(turnoIdx, accion.accion);
     const filas = r.bloques.find((b) => b.filas && b.filas.length > 0)?.filas ?? [];
+    setEstadoAccion((e) => ({ ...e, [clave]: { estado: "creando" } }));
     try {
       const resultado = await asesorApi.accion({
         accion: accion.accion,
@@ -251,33 +287,30 @@ export function PanelAsesor({
         lista: filas,
         metrica: r.medicion?.metrica ?? null,
         horizonteDias: (r.medicion?.horizonteDias as 30 | 60 | 90) ?? 30,
+        forzar,
       });
-      setTurnos((t) => [
-        ...t,
-        {
-          pregunta: accion.etiqueta,
-          error: undefined,
-          respuesta: {
-            ...r,
-            hallazgo: resultado.descripcion,
-            porQue: null,
-            accion: null,
-            bloques: [],
-            acciones: [],
-            siguientes: r.siguientes,
-            supuestos: resultado.advertencias,
-            pantallas: resultado.pantalla ? [resultado.pantalla] : [],
-            cifrasNoVerificadas: [],
-            glosario: null,
-            medicion: null,
-          },
+      setEstadoAccion((e) => ({
+        ...e,
+        [clave]: {
+          // CON `requiereConfirmacion` NO QUEDA EJECUTADA: el botón
+          // vuelve a estar disponible, y al lado aparece la pregunta.
+          estado: resultado.requiereConfirmacion ? "error" : "hecha",
+          resultado,
+          error: resultado.requiereConfirmacion ? resultado.descripcion : undefined,
         },
-      ]);
+      }));
+      // TODA VISTA ABIERTA SE ACTUALIZA: Iniciativas, sus tarjetas y las
+      // campañas del CRM. Sin esto había que recargar con F5 para ver la
+      // iniciativa que uno acababa de crear.
+      if (!resultado.requiereConfirmacion) avisarIniciativasCambiaron();
     } catch (err) {
-      setTurnos((t) => [
-        ...t,
-        { pregunta: accion.etiqueta, error: err instanceof Error ? err.message : "No se pudo." },
-      ]);
+      setEstadoAccion((e) => ({
+        ...e,
+        [clave]: {
+          estado: "error",
+          error: err instanceof Error ? err.message : "No se pudo ejecutar la acción.",
+        },
+      }));
     }
   }
 
@@ -415,15 +448,95 @@ export function PanelAsesor({
                         «{t.respuesta.medicion.metrica}».
                       </p>
                     )}
-                    {t.respuesta.acciones.map((a) => (
-                      <Button
-                        key={a.accion}
-                        size="sm"
-                        onClick={() => ejecutar(t, a)}
-                      >
-                        {a.etiqueta} ({a.lista})
-                      </Button>
-                    ))}
+                    {t.respuesta.acciones.map((a) => {
+                      const est = estadoAccion[claveAccion(i, a.accion)];
+                      const hecha = est?.estado === "hecha";
+                      const creando = est?.estado === "creando";
+                      return (
+                        <div key={a.accion} className="space-y-2">
+                          <Button
+                            size="sm"
+                            variant={hecha ? "secondary" : "primary"}
+                            disabled={creando || hecha}
+                            onClick={() => void ejecutar(t, i, a)}
+                          >
+                            {hecha
+                              ? "Ejecutada ✓"
+                              : creando
+                                ? "Creando…"
+                                : `${a.etiqueta} (${a.lista})`}
+                          </Button>
+
+                          {/* LA CONFIRMACIÓN, EN LA MISMA RESPUESTA. Lo
+                              que hay que leer después de apretar está
+                              debajo del botón que se apretó, no en otro
+                              lugar de la conversación. */}
+                          {hecha && est?.resultado && (
+                            <div className="rounded-lg bg-success/15 px-3 py-2 text-xs">
+                              <p className="font-medium text-text-primary">
+                                {est.resultado.yaEstaba
+                                  ? "Ya estaba hecha: no se creó nada nuevo."
+                                  : `Listo: ${est.resultado.descripcion}`}
+                              </p>
+                              {est.resultado.venceEn && (
+                                <p className="mt-0.5 text-text-secondary">
+                                  Queda como iniciativa; se mide el{" "}
+                                  {formatearFechaCorta(est.resultado.venceEn, zonaHoraria)}.
+                                </p>
+                              )}
+                              <div className="mt-1 flex flex-wrap gap-3">
+                                {est.resultado.pantalla && (
+                                  <Link
+                                    to={est.resultado.pantalla}
+                                    className="text-primary underline"
+                                    onClick={onCerrar}
+                                  >
+                                    {est.resultado.destinoTabla === "crm_campanas"
+                                      ? "Ver la campaña"
+                                      : "Ver lo creado"}
+                                  </Link>
+                                )}
+                                {est.resultado.iniciativaId && (
+                                  <Link
+                                    to="/admin/iniciativas"
+                                    className="text-primary underline"
+                                    onClick={onCerrar}
+                                  >
+                                    Ver la iniciativa
+                                  </Link>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* LA PREGUNTA DE «YA HAY UNA IGUAL», con su
+                              botón: no se bloquea, se pregunta. */}
+                          {est?.estado === "error" && est.error && (
+                            <div className="rounded-lg bg-warning/15 px-3 py-2 text-xs">
+                              <p className="text-text-primary">{est.error}</p>
+                              {est.resultado?.requiereConfirmacion && (
+                                <div className="mt-2 flex flex-wrap gap-2">
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    onClick={() => void ejecutar(t, i, a, true)}
+                                  >
+                                    Crear otra de todos modos
+                                  </Button>
+                                  <Link
+                                    to="/admin/iniciativas"
+                                    className="self-center text-primary underline"
+                                    onClick={onCerrar}
+                                  >
+                                    Ver la que ya existe
+                                  </Link>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 

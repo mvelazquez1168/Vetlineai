@@ -1,11 +1,15 @@
 import { PoolClient } from "pg";
-import { fechaHoyEnZona} from "../fecha";
+import { fechaCortaEnZona, fechaHoyEnZona } from "../fecha";
 import { ContextoAsesor } from "./herramientas";
 import { guardarSegmento } from "../crm/segmentos";
 import { guardarCampana } from "../crm/campanas";
 import { crearTarea } from "../crm/tareas";
 import { crearOrden } from "../inventario/compras";
-import { crearIniciativa } from "./iniciativas";
+import {
+  crearIniciativa,
+  iniciativaDeLaRespuesta,
+  iniciativaIgualEnCurso,
+} from "./iniciativas";
 
 // ---------------------------------------------------------------------
 // LAS ACCIONES DEL ASESOR — prompt 16b, §2.4 y §5.
@@ -50,9 +54,27 @@ export interface ResultadoAccion {
   ejecutada: boolean;
   /** Qué se hizo, o qué se haría. */
   descripcion: string;
-  destinoTabla?: string;
-  destinoId?: string;
+  destinoTabla?: string | null;
+  destinoId?: string | null;
   iniciativaId?: string;
+  /**
+   * Ya se había ejecutado antes: no se creó nada nuevo.
+   *
+   * La pantalla lo usa para decirlo así en vez de felicitar por algo que
+   * no pasó.
+   */
+  yaEstaba?: boolean;
+  /**
+   * Hay una iniciativa igual en curso y hace falta confirmar.
+   *
+   * No es un error: es una pregunta. Quien llama la repite con
+   * `forzar: true` si la respuesta es sí.
+   */
+  requiereConfirmacion?: boolean;
+  /** Cuándo se mide la iniciativa, para decirlo en la confirmación. */
+  venceEn?: string;
+  /** Cuántos clientes quedaron en la lista. */
+  clientes?: number;
   /** A dónde ir a verlo. */
   pantalla?: string;
   nivel: string;
@@ -128,6 +150,13 @@ export async function ejecutarAccion(
     /** La medición de la iniciativa. */
     metrica?: string | null;
     horizonteDias?: 30 | 60 | 90;
+    /**
+     * Crear otra aunque ya haya una iniciativa igual en curso.
+     *
+     * Es la respuesta a la pregunta que devuelve `requiereConfirmacion`:
+     * la pantalla la hace y, si la persona dice que sí, repite con esto.
+     */
+    forzar?: boolean;
   }
 ): Promise<ResultadoAccion> {
   if (!ctx.permisos.has("asesor.ejecutar")) {
@@ -192,6 +221,55 @@ async function campana(
       "Esa lista no trae clientes: no se puede armar una campaña con ella. (Las listas de productos van a una orden de compra.)"
     );
   }
+  // ¿YA SE EJECUTÓ ESTA MISMA ACCIÓN SOBRE ESTA MISMA RESPUESTA?
+  //
+  // Se pregunta ANTES de crear el segmento: descubrirlo al final dejaba
+  // un segmento y una campaña de más por cada clic. Miguel apretó tres
+  // veces y quedaron tres de cada cosa.
+  const ya = await iniciativaDeLaRespuesta(db, ctx.tenantId, d.mensajeId, "campana_borrador");
+  if (ya) {
+    return {
+      accion: "campana_borrador",
+      ejecutada: true,
+      yaEstaba: true,
+      descripcion:
+        `Esta acción ya se había ejecutado: la campaña y la iniciativa existen, con ` +
+        `${ya.clientes} cliente(s). No se creó nada nuevo.`,
+      destinoTabla: ya.destinoTabla,
+      destinoId: ya.destinoId,
+      iniciativaId: ya.id,
+      venceEn: ya.venceEn,
+      clientes: ya.clientes,
+      pantalla: "/crm?tab=campanas",
+      nivel: nivelActual,
+      advertencias: [],
+    };
+  }
+
+  // ¿Y HAY UNA IGUAL EN CURSO, de otra respuesta? Ahí no se bloquea: se
+  // avisa y se deja decidir, porque repetirle una campaña a los mismos
+  // clientes puede ser deliberado.
+  if (!d.forzar) {
+    const igual = await iniciativaIgualEnCurso(db, ctx.tenantId, "campana_borrador", ids);
+    if (igual) {
+      return {
+        accion: "campana_borrador",
+        ejecutada: false,
+        requiereConfirmacion: true,
+        descripcion:
+          `Ya hay una iniciativa igual en curso desde el ` +
+          `${fechaCortaEnZona(igual.desde, ctx.zonaHoraria)}, con los ` +
+          `mismos ${ids.length} cliente(s). ¿Crear otra de todos modos?`,
+        destinoTabla: null,
+        destinoId: null,
+        iniciativaId: igual.id,
+        pantalla: "/admin/iniciativas",
+        nivel: nivelActual,
+        advertencias: [],
+      };
+    }
+  }
+
   // LA ZONA VIENE EN EL CONTEXTO (D-010): el nombre de la campaña
   // lleva la fecha, y a las 19:00 de Costa Rica decía la de mañana.
   const hoy = fechaHoyEnZona(ctx.zonaHoraria);
@@ -234,6 +312,8 @@ async function campana(
   return {
     accion: "campana_borrador",
     ejecutada: true,
+    venceEn: iniciativa.venceEn,
+    clientes: ids.length,
     descripcion:
       `Segmento con ${ids.length} cliente(s) y campaña EN BORRADOR creados. ` +
       `No se envió nada: la campaña necesita que alguien la apruebe, y en el CRM la aprueba ` +

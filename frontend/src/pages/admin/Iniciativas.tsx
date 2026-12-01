@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { fechaHoyEnZona } from "../../lib/formatFecha";
+import { abrirAsesor } from "../../lib/comandos";
+import { fechaHoyEnZona, formatearFechaCorta} from "../../lib/formatFecha";
 import { useNavigate } from "react-router-dom";
 import {
   Badge,
@@ -17,7 +18,7 @@ import {
   useToast,
 } from "../../components/ui";
 import { useAuth } from "../../hooks/useAuth";
-import { Iniciativa, asesorApi } from "../../lib/asesorApi";
+import { Iniciativa, alCambiarIniciativas, asesorApi, avisarIniciativasCambiaron} from "../../lib/asesorApi";
 
 // ---------------------------------------------------------------------
 // LAS INICIATIVAS — prompt 16b, §4.
@@ -59,7 +60,7 @@ const valor = (n: number | null) =>
 export function Iniciativas() {
   const toast = useToast();
   const navegar = useNavigate();
-  const { puede } = useAuth();
+  const { puede, zonaHoraria } = useAuth();
   const [estado, setEstado] = useState("todas");
   const [datos, setDatos] = useState<{
     iniciativas: Iniciativa[];
@@ -76,6 +77,15 @@ export function Iniciativas() {
   };
 
   useEffect(cargar, [estado]);
+
+  // SE ACTUALIZA SOLA (defecto del 2026-11-30). Al crear una iniciativa
+  // desde el asesor y volver acá, no aparecía hasta recargar con F5: la
+  // pantalla pedía los datos una vez y nadie le avisaba. Ahora escucha
+  // el aviso que dispara el asesor al ejecutar una acción —y esta misma
+  // pantalla al cancelar—, que es el mismo mecanismo de eventos que usan
+  // el chat y el asesor para abrirse.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => alCambiarIniciativas(cargar), [estado]);
 
   if (!datos) return <LoadingState forma="tabla" />;
 
@@ -180,10 +190,15 @@ export function Iniciativas() {
               <span>
                 {i.horizonteDias} días
                 <span className="block text-xs text-text-muted">
+                  {/* FECHAS LEGIBLES: decía «vence el 2026-12-31», que
+                      es la forma en que la base la guarda, no la forma
+                      en que una persona la lee. El formato es el común
+                      del sistema, y se calcula en la zona de la clínica
+                      (D-010). */}
                   {i.estado === "en_curso"
-                    ? `vence el ${i.venceEn.slice(0, 10)}`
+                    ? `vence el ${formatearFechaCorta(i.venceEn, zonaHoraria)}`
                     : i.medidoEn
-                      ? `medida el ${i.medidoEn.slice(0, 10)}`
+                      ? `medida el ${formatearFechaCorta(i.medidoEn, zonaHoraria)}`
                       : ""}
                 </span>
               </span>
@@ -247,7 +262,7 @@ export function Iniciativas() {
         ]}
         data={datos.iniciativas}
         rowKey={(i) => i.id}
-        emptyMessage="Todavía no se ejecutó ninguna recomendación del asesor."
+        emptyMessage="Las iniciativas nacen cuando ejecuta una recomendación del asesor."
       />
 
       {medidas.length > 0 && (
@@ -271,6 +286,15 @@ export function Iniciativas() {
             ))}
           </ul>
         </Card>
+      )}
+
+      {/* Y CÓMO LLEGAR AL ASESOR. Un estado vacío que explica de dónde
+          salen las iniciativas y no da el camino deja a la persona
+          buscando el asesor por el menú. */}
+      {datos.iniciativas.length === 0 && (
+        <div className="flex justify-center">
+          <Button onClick={() => abrirAsesor({})}>Abrir el asesor</Button>
+        </div>
       )}
 
       {cancelando && (
@@ -306,6 +330,9 @@ export function Iniciativas() {
                       toast.exito("Iniciativa cancelada.");
                       setCancelando(null);
                       cargar();
+                      // TODA VISTA ABIERTA SE ACTUALIZA, no solo esta:
+                      // la tarjeta de arriba, el CRM y lo que venga.
+                      avisarIniciativasCambiaron();
                     })
                     .catch((e) => toast.error((e as Error).message))
                 }

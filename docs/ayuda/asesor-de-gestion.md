@@ -88,6 +88,28 @@ Cuando la respuesta trae una lista, trae también un botón:
 regla de cuatro ojos del CRM—; la orden nace sugerida y hay que revisarla. El asesor prepara; la
 clínica decide.
 
+### Lo que se ve al apretar el botón
+
+1. El botón se **deshabilita** y dice **«Creando…»**.
+2. Cuando termina, **debajo del mismo botón** aparece la confirmación: qué se creó, con cuántos
+   clientes, y **cuándo se mide** («se mide el 30 dic 2026»), con los enlaces **Ver la campaña** y
+   **Ver la iniciativa**.
+3. El botón queda en **«Ejecutada ✓»** y no se puede volver a apretar.
+
+**Y si se aprieta dos veces, no se duplica.** La misma acción sobre la misma respuesta del asesor
+crea **una sola** campaña y una sola iniciativa: la segunda vez el sistema devuelve la que ya existe
+y lo dice («Ya estaba hecha: no se creó nada nuevo»). Eso vale aunque sean dos pestañas distintas.
+
+**Si ya hay una iniciativa igual en curso** —la misma acción, los mismos clientes, de otra
+pregunta— el sistema **no la bloquea: pregunta**. «Ya hay una iniciativa igual en curso desde el 30
+nov, con los mismos 23 clientes. ¿Crear otra de todos modos?», con el botón para insistir y el
+enlace para ver la que ya existe. Repetirle una campaña a los mismos clientes puede ser deliberado,
+y esa decisión es de la clínica.
+
+> Hasta el 30 de noviembre de 2026 el botón **no daba ninguna respuesta visible**: el resultado se
+> agregaba al final de la conversación, fuera de la vista. Apretarlo tres veces dejaba tres
+> iniciativas idénticas con sus tres campañas.
+
 **Por omisión, todo pide confirmación.** El asesor muestra qué haría y no lo hace hasta que alguien
 aprieta el botón. En la configuración se puede cambiar acción por acción:
 
@@ -100,6 +122,21 @@ aprieta el botón. En la configuración se puede cambiar acción por acción:
 **Lo que el asesor no puede hacer con ninguna configuración:** escribir en el expediente, mover
 saldo de medicamentos controlados, anular, dar descuentos, registrar pagos y mandar mensajes fuera
 del CRM y sus consentimientos. No es una opción apagada: no existe.
+
+## Las iniciativas
+
+**Dónde:** Administración › **Iniciativas**.
+
+Cada recomendación ejecutada queda ahí, con su horizonte —**«30 días · vence el 30 dic 2026»**— y su
+estado. Al vencer se mide sola, con la misma función que midió el punto de partida.
+
+- La pantalla **se actualiza sola**: si crea una iniciativa desde el asesor y vuelve, ya está ahí.
+  No hay que recargar con F5. Lo mismo al cancelar una, y lo mismo en la lista de campañas del CRM
+  —la campaña nace con la iniciativa—.
+- Si no hay ninguna, la pantalla lo explica: **«Las iniciativas nacen cuando ejecuta una
+  recomendación del asesor»**, con un botón para **abrir el asesor**.
+- **Cancelar** pide el motivo. Una iniciativa cancelada no se mide, y el motivo es lo que le dice a
+  la próxima persona por qué.
 
 ## Un ejemplo con números
 

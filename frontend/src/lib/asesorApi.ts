@@ -101,6 +101,14 @@ export interface ResultadoAccion {
   pantalla?: string;
   nivel: string;
   advertencias: string[];
+  /** Ya se había ejecutado: no se creó nada nuevo. */
+  yaEstaba?: boolean;
+  /** Hay una igual en curso: la pantalla pregunta antes de insistir. */
+  requiereConfirmacion?: boolean;
+  /** Cuándo se mide la iniciativa. */
+  venceEn?: string;
+  /** Cuántos clientes quedaron en la lista. */
+  clientes?: number;
 }
 
 export interface Iniciativa {
@@ -185,6 +193,8 @@ export const asesorApi = {
     lista: Array<Record<string, unknown>>;
     metrica?: string | null;
     horizonteDias?: 30 | 60 | 90;
+    /** «Crear otra de todos modos», cuando ya hay una igual en curso. */
+    forzar?: boolean;
   }) => enviar<ResultadoAccion>("/asesor/accion", d),
   autonomia: () =>
     pedir<{ autonomia: Array<{ accion: string; nivel: string }> }>("/asesor/autonomia"),
@@ -207,3 +217,34 @@ export const asesorApi = {
       "/asesor/sin-pregunta"
     ),
 };
+
+// ---------------------------------------------------------------------
+// «LAS INICIATIVAS CAMBIARON» — defecto del 2026-11-30.
+//
+// Al crear una iniciativa desde el asesor y volver a la pantalla, no
+// aparecía hasta recargar con F5. Y al cancelar una, la tarjeta se
+// quedaba.
+//
+// EL AVISO ES UN EVENTO DE LA VENTANA, igual que el de abrir el chat y
+// el de abrir el asesor: el que crea no conoce a los que miran, y los
+// que miran no tienen por qué estar montados. Un estado global para
+// esto sería un almacén entero para un solo «volvé a pedir».
+//
+// QUIÉN LO DISPARA: ejecutar una acción del asesor y cancelar una
+// iniciativa. QUIÉN ESCUCHA: la pantalla de Iniciativas y la lista de
+// campañas del CRM —la campaña nace con la iniciativa—.
+// ---------------------------------------------------------------------
+
+export const EVENTO_INICIATIVAS = "vetline:iniciativas";
+
+export function avisarIniciativasCambiaron(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(EVENTO_INICIATIVAS));
+}
+
+/** Para los que muestran iniciativas o campañas: `useEffect` de una línea. */
+export function alCambiarIniciativas(cb: () => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  window.addEventListener(EVENTO_INICIATIVAS, cb);
+  return () => window.removeEventListener(EVENTO_INICIATIVAS, cb);
+}

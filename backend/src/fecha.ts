@@ -174,3 +174,29 @@ export async function hoyEnLaClinica(
 ): Promise<string> {
   return fechaHoyEnZona(await zonaDeLaClinica(db, tenantId));
 }
+
+/**
+ * «30 nov 2026» — una fecha para que la lea una persona.
+ *
+ * El backend arma algunos textos que van directo a la pantalla —el aviso
+ * de «ya hay una iniciativa igual en curso desde el …»— y ahí una fecha
+ * ISO es la forma en que la base la guarda, no la forma en que alguien
+ * la lee. Mismo formato que `formatearFechaCorta` del frontend.
+ *
+ * RECIBE UN INSTANTE Y LA ZONA: si se le pasara el texto del
+ * `timestamptz` ya cortado, llegaría con el día de UTC y el problema
+ * seguiría (D-010).
+ */
+export function fechaCortaEnZona(
+  instante: Date,
+  zonaHoraria: string | null | undefined
+): string {
+  return new Intl.DateTimeFormat("es-CR", {
+    timeZone: zonaHoraria ?? "America/Costa_Rica",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  })
+    .format(instante)
+    .replace(/\./g, "");
+}

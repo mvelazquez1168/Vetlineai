@@ -77,41 +77,53 @@ export function Modal({
       hayCambios={hayCambios}
       onGuardar={onGuardar}
       etiquetaAria={title}
-      // `max-h-[90vh] overflow-y-auto`: con los anchos grandes el
-      // contenido ya puede pasarse de alto, y sin esto el pie del
-      // modal queda fuera de la pantalla sin forma de llegar.
+      // `max-h-[90vh]`: con los anchos grandes el contenido ya puede
+      // pasarse de alto. El scroll vive en el CUERPO, no en la caja —ver
+      // la nota de las ranuras, abajo—.
       className={[
-        "max-h-[90vh] w-full overflow-y-auto rounded-2xl bg-surface p-8 shadow-xl",
+        "max-h-[90vh] w-full rounded-2xl bg-surface shadow-xl",
         ANCHOS[ancho],
       ].join(" ")}
-    >
-      <>
-        {/* ENCABEZADO Y PIE PEGADOS (prompt 01c, seccion 4). La caja
-            entera tiene scroll —hace falta para que el pie no quede
-            fuera de la pantalla—, y eso hacia que en un modal largo el
-            titulo se fuera hacia arriba y el pie no se viera hasta el
-            final. Ahora el contenido se desplaza en medio. */}
-        <div className="sticky top-0 z-10 -mx-8 -mt-8 flex items-start justify-between gap-3 bg-surface px-8 pb-3 pt-8">
-          <h2 id="modal-title" className="text-xl font-bold text-primary">
-            {title}
-          </h2>
+      // EL ENCABEZADO Y EL PIE VAN EN LAS RANURAS (§2 del paquete de la
+      // noche del 2026-11-30).
+      //
+      // Lo que había: la caja entera con `overflow-y-auto` y un
+      // encabezado `sticky` con márgenes negativos. Cuando el cuerpo es
+      // más alto que la caja, el contenido se desplaza POR DETRÁS del
+      // encabezado y su primera línea asoma arriba del título. Es el
+      // «modal cortado» del reporte, y era el MISMO defecto que ya se
+      // había corregido en Nueva cita —ahí se corrigió en la pantalla, y
+      // los otros cincuenta y un modales se quedaron con el patrón
+      // viejo—.
+      //
+      // Con las ranuras, `CapaModal` arma una columna: encabezado fijo,
+      // cuerpo con su propio scroll, pie fijo. Nada se superpone, así que
+      // nada puede pasar por detrás.
+      encabezado={
+        <div className="flex items-start justify-between gap-3 border-b border-black/5 px-8 py-5">
+          <div className="min-w-0">
+            <h2 id="modal-title" className="text-xl font-bold text-primary">
+              {title}
+            </h2>
+            {description && <p className="mt-1 text-sm text-text-muted">{description}</p>}
+          </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Cerrar"
-            className="-mr-2 -mt-1 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg text-text-muted hover:bg-black/5"
+            className="-mr-2 flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg text-text-muted hover:bg-black/5"
           >
             ✕
           </button>
         </div>
-        {description && <p className="mt-1 text-sm text-text-muted">{description}</p>}
-        {children && <div className="mt-4">{children}</div>}
-        {footer && (
-          <div className="sticky bottom-0 -mx-8 -mb-8 mt-8 flex justify-end gap-3 bg-surface px-8 pb-8 pt-4">
-            {footer}
-          </div>
-        )}
-      </>
+      }
+      pie={
+        footer ? (
+          <div className="flex justify-end gap-3 border-t border-black/5 px-8 py-4">{footer}</div>
+        ) : undefined
+      }
+    >
+      {children ? <div className="px-8 py-6">{children}</div> : <div className="px-8 pb-6" />}
     </CapaModal>
   );
 }

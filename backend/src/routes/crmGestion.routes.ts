@@ -4,7 +4,9 @@ import {
   contactarPorCorreo,
   descartarVarias,
   llamadasDe,
+  guardarPlantillaDeOportunidad,
   mensajeSugerido,
+  plantillasDeOportunidad,
   registrarLlamada,
   segmentoDesdeOportunidades,
 } from "../crm/accionesOportunidad";
@@ -297,24 +299,55 @@ crmGestionRouter.patch(
 // no de quien lo hace.
 // ---------------------------------------------------------------------
 
+// --- Las plantillas de los mensajes (§2 del paquete de la noche) ------
+//
+// VAN ANTES DE `/oportunidades/:id/...`: Express toma la primera ruta
+// que coincide, y `/oportunidades/plantillas` encajaría en
+// `/oportunidades/:id` si estuviera después.
+
+crmGestionRouter.get(
+  "/oportunidades/plantillas",
+  exigirPermiso("crm.ver"),
+  async (req, res) => {
+    try {
+      res.json({ plantillas: await plantillasDeOportunidad(req.db!, req.auth!.tenantId!) });
+    } catch (err) {
+      fallo(res, err, "oportunidades/plantillas");
+    }
+  }
+);
+
+crmGestionRouter.put(
+  "/oportunidades/plantillas/:origen",
+  // NO EXISTE UN PERMISO «crm.configurar»: el que gobierna escribir los
+  // textos que le salen al cliente es el de crear campañas, que es la
+  // misma decisión —qué le dice la clínica a su gente—. Inventar un
+  // permiso nuevo para esto habría dejado a la matriz de roles con una
+  // fila que nadie tiene.
+  exigirPermiso("crm.campanas.crear"),
+  async (req, res) => {
+    try {
+      await guardarPlantillaDeOportunidad(req.db!, req.auth!.tenantId!, req.auth!.userId ?? null, {
+        origen: String(req.params.origen),
+        asunto: String(req.body?.asunto ?? ""),
+        cuerpo: String(req.body?.cuerpo ?? ""),
+      });
+      res.json({ plantillas: await plantillasDeOportunidad(req.db!, req.auth!.tenantId!) });
+    } catch (err) {
+      fallo(res, err, "oportunidades/plantillas/guardar");
+    }
+  }
+);
+
 crmGestionRouter.get(
   "/oportunidades/:id/mensaje",
   exigirPermiso("crm.contactar"),
   async (req, res) => {
     try {
-      const o = await req.db!.query<{ origen: string; datos: Record<string, unknown> | null }>(
-        `SELECT origen, datos FROM crm_oportunidades WHERE id = $1 AND tenant_id = $2`,
-        [req.params.id, req.auth!.tenantId!]
-      );
-      if (o.rows.length === 0) return res.status(404).json({ error: "No existe." });
       // EL MENSAJE QUE SE VA A MANDAR, no uno parecido: sale de la misma
-      // plantilla que el envío.
-      const mensaje = await mensajeSugerido(
-        req.db!,
-        req.auth!.tenantId!,
-        o.rows[0].origen,
-        o.rows[0].datos
-      );
+      // función que el envío, que a su vez sale de la plantilla
+      // configurable de ese tipo (§2 del paquete de la noche).
+      const mensaje = await mensajeSugerido(req.db!, req.auth!.tenantId!, String(req.params.id));
       res.json({
         mensaje,
         llamadas: await llamadasDe(req.db!, String(req.params.id)),
@@ -334,6 +367,7 @@ crmGestionRouter.post(
         await contactarPorCorreo(req.db!, req.auth!.tenantId!, {
           oportunidadId: String(req.params.id),
           mensaje: req.body?.mensaje ? String(req.body.mensaje) : null,
+          asunto: req.body?.asunto ? String(req.body.asunto) : null,
           personaId: req.auth!.userId ?? null,
         })
       );

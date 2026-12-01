@@ -457,6 +457,19 @@ function Oportunidades() {
     null
   );
   const [cargando, setCargando] = useState(true);
+  // QUÉ TIPOS TIENEN MENSAJE CONFIGURADO (§2 del paquete de la noche).
+  // Se pide UNA VEZ para toda la tabla: preguntarlo por fila serían
+  // cincuenta llamadas para saber si un botón se puede apretar.
+  const [origenesConMensaje, setOrigenesConMensaje] = useState<Set<string> | undefined>(undefined);
+
+  useEffect(() => {
+    crmGestionApi
+      .plantillasDeOportunidad()
+      .then((r) => setOrigenesConMensaje(new Set(r.plantillas.map((x) => x.origen))))
+      // Si no se puede saber, el botón se muestra: es lo que había, y
+      // esconderlo por falta de un dato sería peor.
+      .catch(() => setOrigenesConMensaje(undefined));
+  }, []);
   const [detectando, setDetectando] = useState(false);
   const [soloPrincipales, setSoloPrincipales] = useState(false);
   // LA SELECCION MULTIPLE (revision de la tarde del 2026-11-30, §3).
@@ -632,7 +645,13 @@ function Oportunidades() {
           {
             key: "acciones",
             header: "",
-            render: (o) => <AccionesDeOportunidad oportunidad={o} onCambio={cargar} />,
+            render: (o) => (
+              <AccionesDeOportunidad
+                oportunidad={o}
+                onCambio={cargar}
+                origenesConMensaje={origenesConMensaje}
+              />
+            ),
           },
         ]}
         data={lista}

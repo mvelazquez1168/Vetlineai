@@ -6,6 +6,11 @@ import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card, CardDescription, CardTitle } from "../../components/ui/Card";
 import { adminApi, ConfiguracionNotificaciones } from "../../lib/adminApi";
+import {
+  ETIQUETA_ORIGEN,
+  PlantillaDeOportunidad,
+  crmGestionApi,
+} from "../../lib/crmGestionApi";
 
 // prompt_code_notificaciones, PARTE C — pantalla dedicada de configuración
 // de notificaciones. Solo las que realmente envían de verdad (ver
@@ -42,6 +47,124 @@ function SeccionHeader({ titulo, activos, total }: { titulo: string; activos: nu
         {activos} de {total} activos
       </span>
     </div>
+  );
+}
+
+
+// ---------------------------------------------------------------------
+// LOS MENSAJES DE LAS OPORTUNIDADES — §2 del paquete de la noche del
+// 2026-11-30.
+//
+// VIVEN ACÁ y no en una pantalla propia porque son de la misma familia
+// que todo lo de arriba: textos que la clínica le manda a su gente, con
+// su interruptor al lado. Una pantalla aparte obligaría a buscar en dos
+// lugares por qué un cliente recibió —o no recibió— un mensaje.
+//
+// EL BOTÓN «CONTACTAR» DEL CRM LEE ESTO. Un tipo sin mensaje escrito
+// deja ese botón desactivado, con la explicación al pasar el mouse: era
+// el callejón sin salida del reporte.
+// ---------------------------------------------------------------------
+
+function MensajesDeOportunidades() {
+  const [plantillas, setPlantillas] = useState<PlantillaDeOportunidad[]>([]);
+  const [editando, setEditando] = useState<string | null>(null);
+  const [borrador, setBorrador] = useState<{ asunto: string; cuerpo: string }>({
+    asunto: "",
+    cuerpo: "",
+  });
+  const [guardando, setGuardando] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+
+  useEffect(() => {
+    crmGestionApi
+      .plantillasDeOportunidad()
+      .then((r) => setPlantillas(r.plantillas))
+      .catch(() => setPlantillas([]));
+  }, []);
+
+  const guardar = async (origen: string) => {
+    setGuardando(true);
+    try {
+      const r = await crmGestionApi.guardarPlantillaDeOportunidad(origen, borrador);
+      setPlantillas(r.plantillas);
+      setEditando(null);
+      setAviso("Guardado.");
+    } catch (e) {
+      setAviso(e instanceof Error ? e.message : "No se pudo guardar.");
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardTitle>Mensajes de las oportunidades</CardTitle>
+      <CardDescription>
+        Lo que se le propone al cliente cuando alguien aprieta <strong>Contactar</strong> en una
+        oportunidad del CRM. Se puede editar antes de cada envío; lo que se escribe acá es el punto
+        de partida. Las variables disponibles son <code>{"{{cliente}}"}</code>,{" "}
+        <code>{"{{mascota}}"}</code>, <code>{"{{clinica}}"}</code> y <code>{"{{fecha}}"}</code>; lo
+        que no se pueda resolver se borra en vez de salir crudo.
+      </CardDescription>
+      {aviso && <p className="mt-2 text-sm text-text-muted">{aviso}</p>}
+      <div className="mt-3 space-y-2">
+        {plantillas.map((pl) => (
+          <div key={pl.origen} className="rounded-lg border border-black/5 p-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-text-primary">
+                  {ETIQUETA_ORIGEN[pl.origen] ?? pl.origen}
+                </p>
+                {!pl.propia && (
+                  <p className="text-xs text-text-muted">
+                    Todavía es el texto que trae Vetline. Edítelo para que suene a su clínica.
+                  </p>
+                )}
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setEditando(editando === pl.origen ? null : pl.origen);
+                  setBorrador({ asunto: pl.asunto, cuerpo: pl.cuerpo });
+                }}
+              >
+                {editando === pl.origen ? "Cerrar" : "Editar"}
+              </Button>
+            </div>
+            {editando === pl.origen ? (
+              <div className="mt-2 space-y-2">
+                <input
+                  value={borrador.asunto}
+                  onChange={(e) => setBorrador({ ...borrador, asunto: e.target.value })}
+                  className="w-full rounded-lg border border-black/10 bg-background px-3 py-2 text-sm"
+                  placeholder="Asunto"
+                />
+                <textarea
+                  rows={6}
+                  value={borrador.cuerpo}
+                  onChange={(e) => setBorrador({ ...borrador, cuerpo: e.target.value })}
+                  className="w-full rounded-lg border border-black/10 bg-background px-3 py-2 text-sm"
+                />
+                <div className="flex justify-end">
+                  <Button size="sm" disabled={guardando} onClick={() => void guardar(pl.origen)}>
+                    {guardando ? "Guardando…" : "Guardar este mensaje"}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-1">
+                <p className="text-xs font-medium text-text-primary">{pl.asunto}</p>
+                <p className="whitespace-pre-wrap text-xs text-text-muted">{pl.cuerpo}</p>
+              </div>
+            )}
+          </div>
+        ))}
+        {plantillas.length === 0 && (
+          <p className="text-sm text-text-muted">No se pudieron cargar los mensajes.</p>
+        )}
+      </div>
+    </Card>
   );
 }
 
@@ -434,6 +557,8 @@ export function Notificaciones({
               </span>
             </div>
           </Card>
+
+          <MensajesDeOportunidades />
         </div>
 
         <div className="flex items-center gap-4">

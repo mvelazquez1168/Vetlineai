@@ -81,7 +81,12 @@ export type TipoCorreo =
   | "paquete_por_vencer"
   | "paquete_sesion_programada"
   | "paquete_agotado"
-  | "referido_premiado";
+  | "referido_premiado"
+  // EL MENSAJE DE UNA OPORTUNIDAD (§2 del paquete de la noche del
+  // 2026-11-30). Mismo molde que los de fidelizacion —la plantilla solo
+  // envuelve el cuerpo— y por el mismo motivo: el texto lo escribe la
+  // clinica, y acá se le agrega que el ASUNTO tambien.
+  | "oportunidad_contacto";
 
 /**
  * Lo que necesitan los seis correos de fidelizacion.
@@ -199,6 +204,9 @@ export interface DatosPlantilla {
   paquete_sesion_programada: DatosFidelizacion;
   paquete_agotado: DatosFidelizacion;
   referido_premiado: DatosFidelizacion;
+  // El asunto viaja con los datos porque lo escribe la clinica, a
+  // diferencia de los de fidelizacion, donde el titulo es fijo por tipo.
+  oportunidad_contacto: DatosFidelizacion & { asunto: string };
   recuperacion_cliente: DatosFidelizacion;
   bienvenida_cliente: DatosFidelizacion;
   aniversario_cliente: DatosFidelizacion;
@@ -737,8 +745,9 @@ Su código de verificación es ${d.codigo}.
     case "paquete_por_vencer":
     case "paquete_sesion_programada":
     case "paquete_agotado":
-    case "referido_premiado": {
-      const d = datos as DatosFidelizacion;
+    case "referido_premiado":
+    case "oportunidad_contacto": {
+      const d = datos as DatosFidelizacion & { asunto?: string };
       const titulos: Record<string, string> = {
         recuperacion_cliente: `Sobre ${d.nombrePaciente}`,
         bienvenida_cliente: `Gracias por confiarnos a ${d.nombrePaciente}`,
@@ -752,7 +761,11 @@ Su código de verificación es ${d.codigo}.
         paquete_agotado: `Se termino el paquete de ${d.nombrePaciente}`,
         referido_premiado: "Gracias por recomendarnos",
       };
-      const titulo = titulos[tipo] ?? "Un mensaje de su veterinaria";
+      // EL ASUNTO DE LA CLINICA GANA, cuando lo hay: es el caso de
+      // «oportunidad_contacto», donde el asunto es parte de la plantilla
+      // configurable y de lo que la persona puede editar antes de
+      // mandar.
+      const titulo = d.asunto?.trim() || titulos[tipo] || "Un mensaje de su veterinaria";
       const parrafos = d.cuerpo
         .split(/\n\s*\n/)
         .map((x) => `<p>${x.replace(/\n/g, "<br>")}</p>`)

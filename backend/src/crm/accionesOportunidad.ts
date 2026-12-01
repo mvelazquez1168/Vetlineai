@@ -294,19 +294,180 @@ export function datosDelCorreo(
 export async function mensajeSugerido(
   db: PoolClient,
   tenantId: string,
-  origen: string,
-  datos: Record<string, unknown> | null
+  oportunidadId: string
 ): Promise<MensajeDeOportunidad | null> {
-  const cfg = TIPO_POR_ORIGEN[origen];
-  if (!cfg) return null;
-  const d = datosDelCorreo(cfg.tipo, datos);
-  if (!d) return null;
-  // LA MARCA HACE FALTA PARA ARMAR EL CORREO, y es la de la clínica: el
-  // mensaje que el usuario previsualiza sale con el nombre de su
-  // clínica, igual que el que va a recibir el cliente.
-  const marca = await resolverMarca(db, cfg.tipo, tenantId);
-  const armado = construirCorreo(cfg.tipo, d as never, marca);
-  return { asunto: armado.asunto, cuerpo: armado.texto };
+  const o = await db.query<{
+    origen: string;
+    cliente: string;
+    mascota: string | null;
+    clinica: string;
+    datos: Record<string, unknown> | null;
+    fecha_limite: string | null;
+  }>(
+    `SELECT o.origen, p.nombre AS cliente, pa.nombre AS mascota, t.nombre AS clinica,
+            o.datos, o.fecha_limite::text
+       FROM crm_oportunidades o
+       JOIN propietarios p ON p.id = o.propietario_id
+       JOIN tenants t ON t.id = o.tenant_id
+       LEFT JOIN pacientes pa ON pa.id = o.paciente_id
+      WHERE o.id = $2 AND o.tenant_id = $1`,
+    [tenantId, oportunidadId]
+  );
+  if (o.rows.length === 0) return null;
+  const f = o.rows[0];
+
+  const plantilla = await plantillaDeOportunidad(db, tenantId, f.origen);
+  if (!plantilla) return null;
+
+  const contexto = {
+    cliente: f.cliente,
+    mascota: f.mascota,
+    clinica: f.clinica,
+    fecha: fechaDelHecho(f.origen, f.datos, f.fecha_limite),
+  };
+  return {
+    asunto: resolverVariables(plantilla.asunto, contexto),
+    cuerpo: resolverVariables(plantilla.cuerpo, contexto),
+  };
+}
+
+
+// =====================================================================
+// LA PLANTILLA CONFIGURABLE DE CADA TIPO — §2 del paquete de la noche
+// del 2026-11-30.
+// =====================================================================
+//
+// QUE REEMPLAZA. «Contactar» abria un modal que solo servia para decir
+// que no se podia hacer nada: los cuatro origenes fuera de
+// `TIPO_POR_ORIGEN` caian en «este caso se trabaja llamando», y una fila
+// sin `datos` —2 de las 19 abiertas de control sin agendar, verificado
+// en la base— tampoco podia armar su correo a medida.
+//
+// Y habia un defecto que nadie reporto: el modal dejaba EDITAR el
+// mensaje y el envio ignoraba lo editado.
+//
+// COMO FUNCIONA AHORA. La clinica tiene una plantilla por tipo
+// (`crm_plantillas_oportunidad`, migracion 208) con asunto y cuerpo, y
+// cuatro variables. El mensaje sugerido sale de ahi, se puede editar, y
+// LO QUE SE MANDA ES LO QUE SE VE.
+//
+// LAS VARIABLES NO RESUELTAS SE BORRAN, no se dejan crudas: es la misma
+// decision del job de fidelizacion. «{{fecha}}» en un correo al cliente
+// es peor que una frase sin fecha.
+
+export interface PlantillaDeOportunidad {
+  origen: string;
+  asunto: string;
+  cuerpo: string;
+  /** `false` cuando sale de la semilla de la plataforma. */
+  propia: boolean;
+}
+
+/**
+ * La plantilla de un origen: la de la clinica, o la de la plataforma.
+ *
+ * `null` cuando ese origen no tiene ninguna. Es lo que hace que el boton
+ * «Contactar» sepa si tiene algo que ofrecer ANTES de abrirse.
+ */
+export async function plantillaDeOportunidad(
+  db: PoolClient,
+  tenantId: string,
+  origen: string
+): Promise<PlantillaDeOportunidad | null> {
+  const r = await db.query<{
+    origen: string;
+    asunto: string;
+    cuerpo: string;
+    propia: boolean;
+  }>(
+    `SELECT origen, asunto, cuerpo, (tenant_id IS NOT NULL) AS propia
+       FROM crm_plantillas_oportunidad
+      WHERE origen = $2 AND activa
+        AND (tenant_id = $1 OR tenant_id IS NULL)
+      ORDER BY tenant_id NULLS LAST
+      LIMIT 1`,
+    [tenantId, origen]
+  );
+  return r.rows[0] ?? null;
+}
+
+/** Todas, para la pantalla de configuracion. */
+export async function plantillasDeOportunidad(
+  db: PoolClient,
+  tenantId: string
+): Promise<PlantillaDeOportunidad[]> {
+  const r = await db.query<{
+    origen: string;
+    asunto: string;
+    cuerpo: string;
+    propia: boolean;
+  }>(
+    `SELECT DISTINCT ON (origen) origen, asunto, cuerpo, (tenant_id IS NOT NULL) AS propia
+       FROM crm_plantillas_oportunidad
+      WHERE activa AND (tenant_id = $1 OR tenant_id IS NULL)
+      ORDER BY origen, tenant_id NULLS LAST`,
+    [tenantId]
+  );
+  return r.rows;
+}
+
+export async function guardarPlantillaDeOportunidad(
+  db: PoolClient,
+  tenantId: string,
+  personaId: string | null,
+  datos: { origen: string; asunto: string; cuerpo: string }
+): Promise<void> {
+  if (datos.asunto.trim().length < 3) {
+    throw new Error("El asunto no puede quedar vacio.");
+  }
+  if (datos.cuerpo.trim().length < 10) {
+    throw new Error("El mensaje no puede quedar vacio.");
+  }
+  await db.query(
+    `INSERT INTO crm_plantillas_oportunidad
+       (tenant_id, origen, asunto, cuerpo, actualizado_por, actualizado_en)
+     VALUES ($1,$2,$3,$4,$5,now())
+     ON CONFLICT (tenant_id, origen) WHERE tenant_id IS NOT NULL
+     DO UPDATE SET asunto = EXCLUDED.asunto, cuerpo = EXCLUDED.cuerpo,
+                   actualizado_por = EXCLUDED.actualizado_por, actualizado_en = now()`,
+    [tenantId, datos.origen, datos.asunto.trim(), datos.cuerpo.trim(), personaId]
+  );
+}
+
+/** Las variables de la plantilla, resueltas con el hecho y el cliente. */
+export function resolverVariables(
+  texto: string,
+  d: {
+    cliente: string;
+    mascota: string | null;
+    clinica: string;
+    fecha: string | null;
+  }
+): string {
+  return texto
+    .replace(/\{\{cliente\}\}/g, d.cliente)
+    .replace(/\{\{mascota\}\}/g, d.mascota ?? "su mascota")
+    .replace(/\{\{clinica\}\}/g, d.clinica)
+    .replace(/\{\{fecha\}\}/g, d.fecha ?? "")
+    // Lo que no se pudo resolver se borra. Ver la nota de arriba.
+    .replace(/\{\{[a-z_]+\}\}/g, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
+/** La fecha del hecho, para la variable: la que cada origen tenga. */
+export function fechaDelHecho(
+  origen: string,
+  datos: Record<string, unknown> | null,
+  fechaLimite: string | null
+): string | null {
+  const texto = (k: string) =>
+    datos && typeof datos[k] === "string" ? (datos[k] as string) : null;
+  const cruda =
+    texto("propuesto") ?? texto("vence") ?? texto("seAcaba") ?? fechaLimite ?? null;
+  if (!cruda) return null;
+  const m = cruda.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : cruda;
 }
 
 export interface ResultadoContacto {
@@ -318,20 +479,23 @@ export interface ResultadoContacto {
 export async function contactarPorCorreo(
   db: PoolClient,
   tenantId: string,
-  datos: { oportunidadId: string; mensaje?: string | null; personaId: string | null }
+  datos: {
+    oportunidadId: string;
+    /** Lo que la persona dejo escrito. Si viene, es lo que se manda. */
+    mensaje?: string | null;
+    asunto?: string | null;
+    personaId: string | null;
+  }
 ): Promise<ResultadoContacto> {
   const o = await db.query<{
     propietario_id: string;
     paciente_id: string | null;
-    cliente: string;
     origen: string;
     titulo: string;
     estado: string;
-    datos: Record<string, unknown> | null;
   }>(
-    `SELECT o.propietario_id, o.paciente_id, p.nombre AS cliente, o.origen, o.titulo, o.estado,
-            o.datos
-       FROM crm_oportunidades o JOIN propietarios p ON p.id = o.propietario_id
+    `SELECT o.propietario_id, o.paciente_id, o.origen, o.titulo, o.estado
+       FROM crm_oportunidades o
       WHERE o.id = $2 AND o.tenant_id = $1`,
     [tenantId, datos.oportunidadId]
   );
@@ -341,41 +505,39 @@ export async function contactarPorCorreo(
     throw new Error(`Esa oportunidad está «${op.estado}»: no se le manda nada.`);
   }
 
-  const cfg = TIPO_POR_ORIGEN[op.origen];
-  if (!cfg) {
+  // EL MENSAJE: el de la plantilla, o el que la persona escribió. Antes
+  // esto se ignoraba —el modal dejaba editar y salía la plantilla—, que
+  // es la clase de defecto que nadie reporta porque el correo se va y
+  // nadie vuelve a mirarlo.
+  const sugerido = await mensajeSugerido(db, tenantId, datos.oportunidadId);
+  if (!sugerido) {
     return {
       enviado: false,
       motivo:
-        `Las oportunidades de tipo «${op.origen}» no tienen un correo automático: este caso se ` +
-        `trabaja llamando. Use «Llamar y registrar el resultado».`,
+        `Las oportunidades de tipo «${op.origen}» no tienen un mensaje configurado. Se escribe ` +
+        `en Administración › Notificaciones › Mensajes de las oportunidades, o trabájelo ` +
+        `llamando con «Llamar y registrar el resultado».`,
       asunto: op.titulo,
     };
   }
-  const datosCorreo = datosDelCorreo(cfg.tipo, op.datos);
-  if (!datosCorreo) {
-    return {
-      enviado: false,
-      motivo:
-        "A esta oportunidad le faltan los datos del hecho (es anterior a la migración 186), así " +
-        "que el correo saldría con huecos. Llámelo, o espere a que se vuelva a detectar.",
-      asunto: op.titulo,
-    };
-  }
-  const marca = await resolverMarca(db, cfg.tipo, tenantId);
-  const sugerido = construirCorreo(cfg.tipo, datosCorreo as never, marca);
+  const asunto = (datos.asunto ?? "").trim() || sugerido.asunto;
+  const cuerpo = (datos.mensaje ?? "").trim() || sugerido.cuerpo;
 
-  // EL AVISO TIENE QUE ESTAR ENCENDIDO, igual que para el job. Si el
-  // botón mandara con el aviso apagado, el interruptor de la clínica
-  // valdría solo de noche.
-  if (!(await avisoActivo(db, tenantId, cfg.aviso, false))) {
-    return {
-      enviado: false,
-      motivo:
-        `La clínica tiene apagado este tipo de aviso («${cfg.aviso}»). Se enciende en ` +
-        `Administración › Notificaciones.`,
-      asunto: sugerido.asunto,
-    };
-  }
+  // EL INTERRUPTOR DEL AVISO AUTOMATICO NO GOBIERNA ESTO, y es un cambio
+  // de criterio del §2 del paquete de la noche del 2026-11-30.
+  //
+  // Antes el boton exigia que el aviso de ese tipo estuviera encendido,
+  // con este argumento: «si el boton mandara con el aviso apagado, el
+  // interruptor de la clinica valdria solo de noche». El argumento era
+  // bueno y la conclusion estaba mal, porque seis de los siete avisos
+  // nacen APAGADOS: el boton fallaba para casi todas las clinicas, y eso
+  // es el mismo callejon sin salida que se vino a arreglar.
+  //
+  // Son dos decisiones distintas. El interruptor dice «mandenlo solo»;
+  // esto es una persona mirando una oportunidad y decidiendo escribirle
+  // a un cliente ahora. Lo que las dos comparten —y lo unico que no se
+  // puede saltear— es el consentimiento, que es del cliente y no de la
+  // clinica.
 
   // EL CONSENTIMIENTO, con el MISMO `puedeEnviar` de las campañas y la
   // misma finalidad «promociones»: si el envío de a una tuviera su
@@ -387,25 +549,44 @@ export async function contactarPorCorreo(
     pacienteId: op.paciente_id,
     canal: "correo",
     finalidad: "promociones",
-    tipo: cfg.tipo,
+    tipo: "oportunidad_contacto",
   });
   if (!veredicto.puede) {
     return {
       enviado: false,
       motivo: veredicto.explicacion ?? veredicto.motivo ?? "No se puede contactar.",
-      asunto: sugerido.asunto,
+      asunto,
     };
   }
 
+  const nombres = await db.query<{ cliente: string; mascota: string | null }>(
+    `SELECT p.nombre AS cliente, pa.nombre AS mascota
+       FROM crm_oportunidades o
+       JOIN propietarios p ON p.id = o.propietario_id
+       LEFT JOIN pacientes pa ON pa.id = o.paciente_id
+      WHERE o.id = $1`,
+    [datos.oportunidadId]
+  );
+
   await emitirNotificacion(db, {
     tenantId,
-    tipo: cfg.tipo,
+    // UN TIPO PROPIO (migración 208): el cuerpo lo escribió la clínica,
+    // así que la plantilla del correo solo lo envuelve —el mismo molde
+    // que los seis de fidelización—. Con el tipo a medida, el texto
+    // editado no habría llegado: esa plantilla arma el cuerpo sola.
+    tipo: "oportunidad_contacto",
     destinatarioTipo: "propietario",
     destinatarioId: op.propietario_id,
     pacienteId: op.paciente_id,
-    asunto: sugerido.asunto,
-    contenido: sugerido.texto,
-    datosCorreo: datosCorreo as never,
+    asunto,
+    contenido: cuerpo,
+    datosCorreo: {
+      nombreCliente: nombres.rows[0]?.cliente ?? "",
+      nombrePaciente: nombres.rows[0]?.mascota ?? "su mascota",
+      asunto,
+      cuerpo,
+      enlace: null,
+    } as never,
   });
 
   if (op.estado === "detectada") {
@@ -414,10 +595,10 @@ export async function contactarPorCorreo(
       tenantId,
       datos.oportunidadId,
       datos.personaId,
-      "Correo con el mensaje sugerido"
+      "Correo con el mensaje de la oportunidad"
     );
   }
-  return { enviado: true, asunto: sugerido.asunto };
+  return { enviado: true, asunto };
 }
 
 // ---------------------------------------------------------------------

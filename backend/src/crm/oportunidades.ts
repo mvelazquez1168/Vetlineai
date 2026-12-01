@@ -1,5 +1,5 @@
 import { PoolClient } from "pg";
-import { valorDeLaOportunidad } from "./valorOportunidad";
+import { recalcularValoresAbiertos, valorDeLaOportunidad } from "./valorOportunidad";
 import { registrarInteraccion } from "./interacciones";
 
 // ---------------------------------------------------------------------
@@ -602,6 +602,13 @@ export async function detectar(
   const vencidas = await marcarVencidas(db, tenantId);
   const convertidas = await conciliarConversiones(db, tenantId);
 
+  // Y EL RECÁLCULO DE LO ABIERTO (§3 del paquete de la noche del
+  // 2026-11-30): una oportunidad detectada antes de que el servicio
+  // tuviera precio se quedaba con su valor viejo, porque el
+  // `ON CONFLICT` de abajo protege a las abiertas. «Detectar ahora»
+  // ahora también las repasa. Ver `recalcularValoresAbiertos`.
+  const recalculadas = await recalcularValoresAbiertos(db, tenantId);
+
   const candidatas: Candidata[] = [
     ...(await detectarPreventivos(db, tenantId, diasPreventivo)),
     ...(await detectarRecompra(db, tenantId, diasRecompra)),
@@ -628,14 +635,27 @@ export async function detectar(
     });
     if (valor.valor === null) sinEstimar++;
 
-    const r = await db.query<{ id: string }>(
+    const r = await db.query<{ id: string; insertada: boolean }>(
       `INSERT INTO crm_oportunidades
          (tenant_id, origen, propietario_id, paciente_id, titulo, detalle,
           valor_estimado, valor_origen, fecha_limite, clave_dedupe, datos)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::date, $10, $11::jsonb)
+       -- EL VALOR SI SE ACTUALIZA (§3 del paquete de la noche). Con
+       -- «DO NOTHING», una oportunidad abierta se quedaba con el precio
+       -- del dia en que se detecto. Lo que NO se toca es nada de lo que
+       -- una persona haya decidido —estado, asignacion, notas—: por eso
+       -- se actualizan tres columnas y no la fila.
+       --
+       -- «datos» se completa solo si estaba vacio: una fila vieja sin el
+       -- hecho pasa a tenerlo, y una que ya lo tiene no se reescribe.
        ON CONFLICT (tenant_id, clave_dedupe) WHERE estado IN ('detectada', 'contactada')
-       DO NOTHING
-       RETURNING id`,
+       DO UPDATE SET valor_estimado = EXCLUDED.valor_estimado,
+                     valor_origen = EXCLUDED.valor_origen,
+                     datos = COALESCE(crm_oportunidades.datos, EXCLUDED.datos)
+       -- «xmax = 0» distingue la insercion de la actualizacion: sin
+       -- esto, «DO UPDATE» devuelve fila siempre y el contador diria que
+       -- se detectaron oportunidades nuevas que ya existian.
+       RETURNING id, (xmax = 0) AS insertada`,
       [
         tenantId,
         c.origen,
@@ -650,6 +670,12 @@ export async function detectar(
         JSON.stringify(c.datos),
       ]
     );
+    if (r.rows.length > 0 && !r.rows[0].insertada) {
+      // Ya existía y se le actualizó el valor: no es una oportunidad
+      // nueva y no se vuelve a escribir en la línea de tiempo.
+      yaExistian++;
+      continue;
+    }
     if (r.rows.length > 0) {
       detectadas++;
       porOrigen[c.origen] = (porOrigen[c.origen] ?? 0) + 1;

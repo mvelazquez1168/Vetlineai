@@ -64,23 +64,55 @@ const RESULTADOS = [
 export interface AccionesDeOportunidadProps {
   oportunidad: Oportunidad;
   onCambio: () => void;
+  /**
+   * Los tipos de oportunidad que tienen mensaje configurado.
+   *
+   * CON ESTO EL BOTÓN SABE SI TIENE ALGO QUE OFRECER antes de abrirse:
+   * el §2 del paquete de la noche pide que «Contactar» nunca abra un
+   * modal donde no se puede hacer nada. Si no viene —una pantalla que
+   * todavía no lo pasa—, el botón se muestra: es lo que había, y
+   * esconderlo por falta de un dato sería peor.
+   */
+  origenesConMensaje?: Set<string>;
 }
 
-export function AccionesDeOportunidad({ oportunidad, onCambio }: AccionesDeOportunidadProps) {
+export function AccionesDeOportunidad({
+  oportunidad,
+  onCambio,
+  origenesConMensaje,
+}: AccionesDeOportunidadProps) {
   const toast = useToast();
   const navegar = useNavigate();
   const [abierto, setAbierto] = useState<"contactar" | "llamar" | "descartar" | null>(null);
 
   const cerrada = oportunidad.estado !== "detectada" && oportunidad.estado !== "contactada";
+  const puedeContactar = origenesConMensaje
+    ? origenesConMensaje.has(oportunidad.origen)
+    : undefined;
 
   return (
     <>
       <div className="flex flex-wrap justify-end gap-1">
         {!cerrada && (
           <>
+            {/* DESACTIVADO ANTES DE ABRIRSE, no después: con el tipo sin
+                mensaje configurado el botón dice por qué al pasar el
+                mouse, en vez de abrir un modal con «Enviar» apagado. */}
             <button
               type="button"
-              className="rounded px-2 py-1 text-xs text-primary underline hover:text-primary-hover"
+              disabled={puedeContactar === false}
+              title={
+                puedeContactar === false
+                  ? "Este tipo de oportunidad no tiene un mensaje configurado. Se escribe en " +
+                    "Administración › Notificaciones, o trabájelo llamando."
+                  : undefined
+              }
+              className={[
+                "rounded px-2 py-1 text-xs underline",
+                puedeContactar === false
+                  ? "cursor-not-allowed text-text-muted no-underline"
+                  : "text-primary hover:text-primary-hover",
+              ].join(" ")}
               onClick={() => setAbierto("contactar")}
             >
               Contactar
@@ -176,25 +208,48 @@ function ModalContactar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [oportunidad.id]);
 
+  // EL MENSAJE SE EDITA (§2 del paquete de la noche del 2026-11-30). Lo
+  // que había era una vista previa de solo lectura, y el backend tenía
+  // un campo `mensaje` que no se usaba: se podía «editar» en el sentido
+  // de que el parámetro existía, y lo editado no salía nunca.
+
   return (
     <Modal open onClose={onCerrar} title="Contactar por correo" ancho="lg" tipo="formulario">
       {cargando ? (
         <p className="text-sm text-text-muted">Armando el mensaje…</p>
       ) : !mensaje ? (
         <p className="rounded-lg bg-warning/15 px-3 py-2 text-sm text-text-primary">
-          Esta oportunidad no tiene un correo automático: se trabaja llamando. Cierre esta ventana y
-          use <strong>Llamar</strong>.
+          Este tipo de oportunidad no tiene un mensaje configurado. Se escribe una vez en
+          Administración › Notificaciones › «Mensajes de las oportunidades», o se trabaja llamando.
         </p>
       ) : (
         <>
           <p className="text-sm text-text-secondary">
-            Esto es <strong>exactamente</strong> lo que va a recibir {oportunidad.cliente}, con el
-            nombre y el logo de su clínica.
+            Esto es lo que va a recibir {oportunidad.cliente}, con el nombre y el logo de su
+            clínica. <strong>Puede cambiarlo antes de enviarlo</strong>: se manda lo que quede
+            escrito acá.
           </p>
-          <div className="mt-3 rounded-lg border border-black/10 bg-background p-3">
-            <p className="text-sm font-semibold text-text-primary">{mensaje.asunto}</p>
-            <p className="mt-2 whitespace-pre-wrap text-sm text-text-secondary">{mensaje.cuerpo}</p>
+          <div className="mt-3 space-y-2">
+            <Input
+              label="Asunto"
+              name="asuntoContacto"
+              value={mensaje.asunto}
+              onChange={(e) => setMensaje({ ...mensaje, asunto: e.target.value })}
+            />
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium text-text-primary">Mensaje</span>
+              <textarea
+                rows={8}
+                value={mensaje.cuerpo}
+                onChange={(e) => setMensaje({ ...mensaje, cuerpo: e.target.value })}
+                className="w-full rounded-lg border border-black/10 bg-surface px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none"
+              />
+            </label>
           </div>
+          <p className="mt-1 text-xs text-text-muted">
+            El texto base se configura por tipo de oportunidad en Administración › Notificaciones.
+            Lo que escriba acá vale solo para este envío.
+          </p>
           <p className="mt-2 text-xs text-text-muted">
             Antes de salir se comprueban dos cosas: que el cliente haya consentido recibir
             promociones y que la clínica tenga encendido este tipo de aviso. Si alguna falla, no se
@@ -211,7 +266,10 @@ function ModalContactar({
           onClick={async () => {
             setOcupado(true);
             try {
-              const r = await crmGestionApi.contactarOportunidad(oportunidad.id);
+              const r = await crmGestionApi.contactarOportunidad(
+                oportunidad.id,
+                mensaje ? { asunto: mensaje.asunto, cuerpo: mensaje.cuerpo } : undefined
+              );
               if (r.enviado) toast.exito(`Enviado: «${r.asunto}».`);
               else toast.aviso(r.motivo ?? "No se pudo enviar.");
               onHecho();

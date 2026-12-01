@@ -244,3 +244,90 @@ export async function oportunidadesSinEstimar(
   }
   return salida;
 }
+
+// ---------------------------------------------------------------------
+// RECALCULAR LO ABIERTO — §3 del paquete de la noche del 2026-11-30.
+// ---------------------------------------------------------------------
+//
+// «Las oportunidades abiertas recalculan su valor estimado al detectar
+// (y al cambiar el precio del servicio); "Detectar ahora" lo hace al
+// momento.»
+//
+// POR QUÉ HACÍA FALTA. La detección protege a las abiertas con un
+// `ON CONFLICT ... DO NOTHING` —y debe hacerlo: una oportunidad asignada
+// a alguien no se puede reescribir—, así que una fila detectada antes de
+// que el precio existiera se quedaba con su valor viejo para siempre.
+// Eso es lo que Miguel seguía viendo en ₡0.
+//
+// QUÉ RECALCULA, Y QUÉ NO. Los tres orígenes cuyo valor NO depende de
+// datos de la fila: el control sin agendar, el cambio de etapa de vida y
+// la capacidad ociosa valen «una consulta», y eso sale del catálogo de
+// servicios. Los demás —preventivo, recompra, inventario— valen el
+// precio de UN PRODUCTO, y el producto vive en el hecho que los detectó:
+// `crm_oportunidades.datos` guarda el NOMBRE del producto, no su
+// identificador, así que acá no se puede recuperar. Esos se actualizan
+// en la detección, que sí tiene el identificador a mano.
+//
+// Se dice en vez de disimularlo: un recálculo que diga «todo» y arregle
+// la mitad es peor que uno que diga qué arregla.
+export const ORIGENES_QUE_VALEN_UNA_CONSULTA = [
+  "control_no_agendado",
+  "cambio_etapa_vida",
+  "capacidad_ociosa",
+] as const;
+
+export interface ResultadoRecalculo {
+  revisadas: number;
+  cambiadas: number;
+  /** Lo que quedó sin estimar, con su motivo. */
+  sinEstimar: number;
+  lectura: string;
+}
+
+export async function recalcularValoresAbiertos(
+  db: PoolClient,
+  tenantId: string
+): Promise<ResultadoRecalculo> {
+  const filas = await db.query<{ id: string; origen: string; valor_estimado: string | null }>(
+    `SELECT id, origen, valor_estimado::text
+       FROM crm_oportunidades
+      WHERE tenant_id = $1
+        AND estado IN ('detectada', 'contactada')
+        AND origen = ANY($2::text[])`,
+    [tenantId, [...ORIGENES_QUE_VALEN_UNA_CONSULTA]]
+  );
+  if (filas.rows.length === 0) {
+    return { revisadas: 0, cambiadas: 0, sinEstimar: 0, lectura: "No hay nada que recalcular." };
+  }
+
+  // EL VALOR SE CALCULA UNA VEZ para todas: las tres clases valen lo
+  // mismo —una consulta—, y preguntarle el precio al catálogo una vez
+  // por fila serían cien consultas para un solo número.
+  const valor = await valorDeLaOportunidad(db, tenantId, {
+    origen: "control_no_agendado",
+  });
+
+  let cambiadas = 0;
+  for (const f of filas.rows) {
+    const antes = f.valor_estimado === null ? null : Number(f.valor_estimado);
+    if (antes === valor.valor) continue;
+    await db.query(
+      `UPDATE crm_oportunidades
+          SET valor_estimado = $2::numeric, valor_origen = $3
+        WHERE id = $1`,
+      [f.id, valor.valor, valor.origen]
+    );
+    cambiadas += 1;
+  }
+
+  return {
+    revisadas: filas.rows.length,
+    cambiadas,
+    sinEstimar: valor.valor === null ? filas.rows.length : 0,
+    lectura:
+      valor.valor === null
+        ? `${filas.rows.length} oportunidad(es) de consulta quedan sin estimar: ${valor.falta}`
+        : `${cambiadas} de ${filas.rows.length} oportunidad(es) de consulta pasaron a valer ` +
+          `${Math.round(valor.valor).toLocaleString("es-CR")} (${valor.origen}).`,
+  };
+}

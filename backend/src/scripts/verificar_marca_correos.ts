@@ -174,6 +174,15 @@ const MUESTRAS: { [K in TipoCorreo]: DatosPlantilla[K] } = {
     cuerpo: "Luna uso el ultimo bano de su paquete. Si quiere, le renovamos con el mismo precio.",
     enlace: "https://ejemplo.test/paquetes",
   },
+  // El mensaje de una oportunidad (§2 del paquete de la noche del
+  // 2026-11-30): el asunto y el cuerpo los escribe la clinica.
+  oportunidad_contacto: {
+    nombreCliente: "Marcela Ureña",
+    nombrePaciente: "Luna",
+    asunto: "El control de Luna",
+    cuerpo: "A Luna le corresponde su control desde el 04/09. ¿Le buscamos un espacio?",
+    enlace: null,
+  },
   referido_premiado: {
     nombreCliente: "Marcela Ureña",
     nombrePaciente: "Luna",

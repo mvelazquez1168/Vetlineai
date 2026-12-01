@@ -96,6 +96,14 @@ export interface Oportunidad {
  * `Crm.tsx`. Tres copias de ocho rótulos es tres lugares donde uno dice
  * «Cambió de etapa» y otro «Cambió de etapa de vida».
  */
+export interface PlantillaDeOportunidad {
+  origen: string;
+  asunto: string;
+  cuerpo: string;
+  /** `false` cuando todavía es la de la plataforma, sin editar. */
+  propia: boolean;
+}
+
 export const ETIQUETA_ORIGEN: Record<string, string> = {
   preventivo_vencido: "Preventivo vencido",
   preventivo_por_vencer: "Preventivo por vencer",
@@ -348,10 +356,24 @@ export const crmGestionApi = {
       }>;
     }>(`/crm/oportunidades/${id}/mensaje`),
 
-  contactarOportunidad: (id: string, mensaje?: string) =>
+  // SE MANDA LO QUE SE VE (§2 del paquete de la noche del 2026-11-30):
+  // el asunto y el cuerpo viajan editados. Antes la pantalla no mandaba
+  // nada y el backend ignoraba el campo, así que lo editado no salía.
+  contactarOportunidad: (id: string, mensaje?: { asunto: string; cuerpo: string }) =>
     enviarJson<{ enviado: boolean; motivo?: string; asunto: string }>(
       `/crm/oportunidades/${id}/contactar`,
-      { mensaje }
+      mensaje ? { asunto: mensaje.asunto, mensaje: mensaje.cuerpo } : {}
+    ),
+
+  /** Las plantillas de los mensajes, por tipo de oportunidad. */
+  plantillasDeOportunidad: () =>
+    pedir<{ plantillas: PlantillaDeOportunidad[] }>("/crm/oportunidades/plantillas"),
+
+  guardarPlantillaDeOportunidad: (origen: string, datos: { asunto: string; cuerpo: string }) =>
+    enviarJson<{ plantillas: PlantillaDeOportunidad[] }>(
+      `/crm/oportunidades/plantillas/${encodeURIComponent(origen)}`,
+      datos,
+      "PUT"
     ),
 
   registrarLlamada: (id: string, resultado: string, nota?: string) =>

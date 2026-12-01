@@ -14,6 +14,7 @@ import {
 import { abrirCuenta, agregarCargo } from "../ventas/cuentas";
 import { abrirSesion } from "../ventas/caja";
 import { cobrar } from "../ventas/cobros";
+import { totalDeCuenta } from "../ventas/cuentas";
 import { saldoAFavor } from "../ventas/credito";
 import { deudorCliente } from "../ventas/credito";
 
@@ -136,10 +137,19 @@ async function venderYCobrar(
     pacienteId: d.pacienteId,
     origen: "mostrador",
   });
+  // SE COBRA EL SALDO, NO EL PRECIO (hallazgo del §4 del paquete de la
+  // noche del 2026-11-30). Miguel vio la cuenta #2694 «Cancelado con
+  // reembolso» en Cuentas abiertas y preguntó si era un dato mal cerrado
+  // o un defecto del cierre. Era lo primero, y la causa estaba acá: el
+  // demo cobraba el PRECIO del servicio —el neto— y el total de la
+  // cuenta lleva el IVA, asi que quedaban ₡2 000 pendientes y la cuenta
+  // seguia abierta con razon. `cobrar` cierra bien; lo que estaba mal era
+  // el monto.
+  const porPagar = await totalDeCuenta(db, cuenta.id);
   await cobrar(db, c.tenantId, {
     cuentaId: cuenta.id,
     sesionId: c.sesionId,
-    medios: [{ medio: "01", monto: d.precio }],
+    medios: [{ medio: "01", monto: porPagar.saldo }],
     personaId: c.personaId,
   });
   return paquete.id;
@@ -585,7 +595,8 @@ async function main() {
       // EL CRÉDITO ENTRA COMO MEDIO DE PAGO, igual que el efectivo: es
       // el camino que ya existía para los anticipos del 08b. Lo que
       // falte se paga en efectivo.
-      const totalConsulta = ids.c.servicios.get("Consulta general")?.precio ?? 25000;
+      // EL SALDO DE LA CUENTA, con su IVA: ver la nota de `venderYCobrar`.
+      const totalConsulta = (await totalDeCuenta(db, cuenta.id)).saldo;
       const porCredito = Math.min(saldo, totalConsulta);
       const medios = [{ medio: "anticipo", monto: porCredito }];
       if (totalConsulta > porCredito) {
@@ -708,7 +719,7 @@ async function main() {
         origen: "mostrador",
         personaId: c.personaId,
       });
-      const total = c.servicios.get("Consulta general")?.precio ?? 25000;
+      const total = (await totalDeCuenta(db, cuenta.id)).saldo;
       await cobrar(db, tenantId, {
         cuentaId: cuenta.id,
         sesionId: c.sesionId,

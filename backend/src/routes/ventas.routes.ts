@@ -16,6 +16,7 @@ import {
 } from "../ventas/caja";
 import { abrirCuenta, agregarCargo, totalDeCuenta } from "../ventas/cuentas";
 import { editarLinea, quitarLinea } from "../ventas/lineas";
+import { politicaNumero } from "../clinica/politicas";
 import {
   motivosDeDescuento,
   puedeAutorizarDescuento,
@@ -275,6 +276,16 @@ ventasRouter.get("/sesiones/:id", async (req, res) => {
       cobros: cobros.rows,
       movimientos: movimientos.rows,
       cuentasAbiertas: cuentas.rows,
+      // DESDE CUÁNTOS DÍAS UNA CUENTA ABIERTA ESTÁ ATRASADA (§4 del
+      // paquete de la noche del 2026-11-30). Lo decide la clínica en
+      // Políticas, y la pantalla lo recibe en vez de fijar un 3: una
+      // clínica con hospitalizados tiene cuentas de una semana con toda
+      // razón.
+      diasParaAlerta: await politicaNumero(
+        req.db!,
+        req.auth!.tenantId!,
+        "caja.cuenta_abierta_dias"
+      ).catch(() => 3),
       porMedio: [...agrupado.values()]
         .sort((a, b) => Number(b.es_fiscal) - Number(a.es_fiscal) || b.monto_crc - a.monto_crc)
         .map((l) => ({ ...l, monto: l.monto.toFixed(2), monto_crc: l.monto_crc.toFixed(2) })),

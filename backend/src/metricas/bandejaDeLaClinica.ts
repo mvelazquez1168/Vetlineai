@@ -1,5 +1,6 @@
 import { PoolClient } from "pg";
 import { listarPresupuestos } from "../ventas/presupuestos";
+import { cuentasAbiertasAtrasadas } from "../ventas/cuentas";
 import { resumen as resumenOportunidades } from "../crm/oportunidades";
 import { Periodo } from "./diccionario";
 import { matrizDeAfinidad } from "./analisis";
@@ -112,6 +113,26 @@ export async function bandejaDeLaClinica(
         ". Un presupuesto aceptado es la venta más barata de cerrar.",
       cuantos: presupuestos.length,
       enlace: "/ventas/presupuestos",
+    });
+  }
+
+  // 3 bis. CUENTAS ABIERTAS ATRASADAS (§4 del paquete de la noche del
+  //    2026-11-30). Es la venta que ya se entregó y nadie cobró, que es
+  //    peor que una oportunidad sin contactar: el servicio ya costó.
+  const atrasadas = await cuentasAbiertasAtrasadas(db, tenantId);
+  if (atrasadas.cuentas.length > 0) {
+    const plata = atrasadas.cuentas.reduce((t, c) => t + c.total, 0);
+    const vieja = atrasadas.cuentas[0];
+    salida.push({
+      clave: "cuentas_atrasadas",
+      titulo: `${atrasadas.cuentas.length} cuenta(s) abierta(s) hace más de ${atrasadas.dias} día(s)`,
+      detalle:
+        `Suman ₡${Math.round(plata).toLocaleString("es-CR")} sin cobrar. La más vieja es la #${vieja.numero}` +
+        (vieja.cliente ? ` de ${vieja.cliente}` : "") +
+        `, abierta hace ${vieja.dias} día(s). El umbral se cambia en Administración › Clínica › ` +
+        `Políticas.`,
+      cuantos: atrasadas.cuentas.length,
+      enlace: "/ventas/caja",
     });
   }
 

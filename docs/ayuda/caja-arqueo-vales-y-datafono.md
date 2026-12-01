@@ -101,6 +101,46 @@ que se firma.
 
 ---
 
+## La pantalla de la caja, de arriba abajo
+
+Desde el 30 de noviembre de 2026 la caja está ordenada así:
+
+1. **Las tarjetas de arriba**: lo cobrado por medio de pago en esta sesión.
+2. **Dos columnas**: a la izquierda **Lo que debería haber** —calculado por el sistema, para
+   comparar al cerrar—, a la derecha **Movimientos de efectivo** —lo que entra y sale sin ser una
+   venta—.
+3. **A todo el ancho, la lista de cuentas abiertas**, con una fila por cuenta: paciente y cliente,
+   número, cuántos cargos, el detalle recortado (el completo aparece al pasar el mouse), cuánto
+   lleva abierta, el monto y un botón **Cobrar**.
+
+Antes eran tres columnas y la del medio era la lista, que se alargaba tanto como cuentas hubiera:
+con doce cuentas, las dos de al lado quedaban con medio metro de blanco al costado.
+
+La lista se puede **ordenar** por antigüedad o por monto —un clic en la cabecera, otro invierte el
+sentido—, **buscar** por cliente, paciente o número de cuenta, y se **pagina** de diez en diez.
+
+### Las cuentas atrasadas
+
+Una cuenta abierta por más de **3 días** se marca en ámbar, y la pantalla dice cuántas hay. Esos
+días son una política de la clínica: se cambian en **Administración › Clínica › Políticas**, en
+«Alerta de cuentas abiertas». Una clínica con hospitalizados puede subirla; una de mostrador,
+bajarla a 1.
+
+La misma alerta aparece en el **resumen de la mañana** y en la **bandeja del día**, con su monto
+total. De todo lo que esos dos enumeran, es lo único donde la clínica **ya puso la plata**: el
+servicio se entregó y nadie lo cobró.
+
+Una cuenta abierta **sin cargos** no entra en la alerta: no hay nada que cobrar. Esas las limpia el
+cierre.
+
+### Por qué una cuenta pagada puede seguir abierta
+
+Porque le falta una parte. El caso que apareció en la revisión: una cuenta de ₡50 000 de servicios
+con ₡50 000 cobrados **seguía abierta**, y la razón era el **impuesto**: el total era ₡52 000. La
+cuenta se cierra sola cuando el saldo llega a cero, así que cobrar el precio de lista y no el total
+deja la cuenta abierta por la diferencia. Si ve una cuenta que debería estar cerrada, ábrala y mire
+el saldo: va a estar ahí.
+
 ## Armar la cuenta: productos, servicios y paquetes
 
 **Dónde:** Caja › **Cobrar**.

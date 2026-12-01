@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { cuentasAbiertasAtrasadas } from "../ventas/cuentas";
 import { requerirAnthropic } from "../anthropic";
 import { config } from "../config";
 import { registrarUsoApi, verificarAntesDeGenerar } from "../tarifas";
@@ -178,6 +179,28 @@ export async function bloquesDelDia(
       detalle: "Un resultado que nadie miró es un resultado que no sirvió de nada.",
       pantalla: "/pacientes",
       pregunta: null,
+    });
+  }
+
+  // 5 bis. CUENTAS ABIERTAS ATRASADAS (§4 del paquete de la noche del
+  // 2026-11-30). El servicio ya se entregó y nadie lo cobró: de todo lo
+  // que este resumen enumera, es lo único donde la clínica ya puso la
+  // plata. El umbral lo decide la clínica en Políticas y sale de la
+  // misma función que la lista de la caja y la bandeja del día.
+  const atrasadas = await cuentasAbiertasAtrasadas(db, tenantId);
+  if (atrasadas.cuentas.length > 0) {
+    const plata = atrasadas.cuentas.reduce((t, c) => t + c.total, 0);
+    bloques.push({
+      clave: "cuentas_atrasadas",
+      titulo: `Cuentas abiertas hace más de ${atrasadas.dias} día(s)`,
+      valor: `${atrasadas.cuentas.length}`,
+      urgencia: "alta",
+      detalle:
+        `Suman ${colones(plata)} entregados y sin cobrar. La más vieja lleva ` +
+        `${atrasadas.cuentas[0].dias} día(s) abierta.`,
+      pantalla: "/ventas/caja",
+      pregunta: null,
+      filas: atrasadas.cuentas.slice(0, 10) as unknown as Array<Record<string, unknown>>,
     });
   }
 

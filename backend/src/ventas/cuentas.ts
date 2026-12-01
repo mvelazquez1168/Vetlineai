@@ -581,3 +581,75 @@ export async function lineasParaFacturar(db: PoolClient, cuentaId: string) {
     impuestos: [{ codigo: "01", codigoTarifaIva: c.codigo_tarifa_iva ?? "08" }],
   }));
 }
+
+// ---------------------------------------------------------------------
+// LAS CUENTAS ABIERTAS DEMASIADO VIEJAS — §4 del paquete de la noche del
+// 2026-11-30.
+//
+// «Las cuentas abiertas por más de N días se marcan en la lista y entran
+// al resumen de la mañana y a la bandeja del día, para que no queden
+// ventas sin cobrar.»
+//
+// UNA SOLA CUENTA PARA LOS TRES LUGARES. La lista de la caja, el resumen
+// de la mañana y la bandeja del día preguntan lo mismo; con tres
+// consultas, un día dirían tres números distintos y nadie sabría cuál
+// creer.
+//
+// EL UMBRAL ES UNA POLÍTICA (`caja.cuenta_abierta_dias`, migración 209)
+// y se lee acá, no en cada pantalla: si cada una leyera la suya, la
+// pantalla y el aviso podrían usar umbrales distintos.
+//
+// SOLO LAS QUE TIENEN ALGO QUE COBRAR. Una cuenta abierta sin cargos no
+// es una venta perdida: es una cuenta que alguien abrió y no usó. Esas
+// las limpia el cierre, no un aviso.
+// ---------------------------------------------------------------------
+
+export interface CuentaAtrasada {
+  id: string;
+  numero: number;
+  cliente: string | null;
+  paciente: string | null;
+  dias: number;
+  total: number;
+}
+
+export async function cuentasAbiertasAtrasadas(
+  db: PoolClient,
+  tenantId: string
+): Promise<{ dias: number; cuentas: CuentaAtrasada[] }> {
+  const { politicaNumero } = await import("../clinica/politicas");
+  const dias = await politicaNumero(db, tenantId, "caja.cuenta_abierta_dias").catch(() => 3);
+  const r = await db.query<{
+    id: string;
+    numero: number;
+    cliente: string | null;
+    paciente: string | null;
+    dias: string;
+    total: string;
+  }>(
+    `SELECT c.id, c.numero, c.cliente_nombre AS cliente,
+            min(pa.nombre) AS paciente,
+            floor(EXTRACT(EPOCH FROM (now() - c.abierta_en)) / 86400)::text AS dias,
+            sum(g.cantidad * g.precio_unitario - g.descuento)::numeric(14,2)::text AS total
+       FROM vta_cuentas c
+       JOIN vta_cargos g ON g.cuenta_id = c.id AND g.anulado_en IS NULL
+       LEFT JOIN pacientes pa ON pa.id = g.paciente_id
+      WHERE c.tenant_id = $1
+        AND c.estado = 'abierta'
+        AND c.abierta_en < now() - ($2::int || ' days')::interval
+      GROUP BY c.id, c.numero, c.cliente_nombre
+      ORDER BY c.abierta_en`,
+    [tenantId, dias]
+  );
+  return {
+    dias,
+    cuentas: r.rows.map((f) => ({
+      id: f.id,
+      numero: f.numero,
+      cliente: f.cliente,
+      paciente: f.paciente,
+      dias: Number(f.dias),
+      total: Number(f.total),
+    })),
+  };
+}

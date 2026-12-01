@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Badge,
@@ -88,11 +88,27 @@ export function CajaDelDia() {
     cobros: CobroListado[];
     movimientos: MovimientoEfectivo[];
     cuentasAbiertas: CuentaListada[];
+    /** Desde cuántos días una cuenta abierta está atrasada (política). */
+    diasParaAlerta?: number;
     porMedio: LineaPorMedio[];
     comprobantes: { facturas: number; tiquetes: number; sinComprobante: number };
   } | null>(null);
   const [cargando, setCargando] = useState(true);
   const [ocupado, setOcupado] = useState(false);
+  // LA LISTA DE CUENTAS ABIERTAS: búsqueda, orden y página (§4 del
+  // paquete de la noche del 2026-11-30).
+  //
+  // SE FILTRA EN EL NAVEGADOR y no en el servidor, a propósito: la
+  // consulta ya trae todas las cuentas abiertas de la clínica —son las
+  // del día más las que quedaron—, y en una clínica eso son decenas, no
+  // miles. Paginar en el servidor habría significado otra consulta por
+  // cada clic en una columna para ahorrar un trabajo que no existe. Si
+  // alguna clínica llega a cientos, acá hay un comentario que dice dónde
+  // cambiarlo.
+  const [buscarCuenta, setBuscarCuenta] = useState("");
+  const [ordenCuentas, setOrdenCuentas] = useState<"antiguedad" | "monto">("antiguedad");
+  const [ordenAsc, setOrdenAsc] = useState(false);
+  const [paginaCuentas, setPaginaCuentas] = useState(0);
 
   const [abriendo, setAbriendo] = useState(false);
   const [cajaId, setCajaId] = useState("");
@@ -292,6 +308,42 @@ export function CajaDelDia() {
   // (`monto_crc`), no de `total` de cada cobro: un cobro en dolares
   // guarda su total en la moneda del comprobante.
   const totalCobradoCrc = (datos?.porMedio ?? []).reduce((a, l) => a + Number(l.monto_crc), 0);
+
+  // ------------------------------------------------------------------
+  // LA LISTA DE CUENTAS: filtrada, ordenada y paginada (§4 noche).
+  //
+  // `useMemo` no por rendimiento sino para que el orden no se recalcule
+  // en cada tecla del buscador y la página no se mueva sola.
+  // ------------------------------------------------------------------
+  const POR_PAGINA = 10;
+  const diasParaAlerta = datos?.diasParaAlerta ?? 3;
+  const cuentasFiltradas = useMemo(() => {
+    const todas = datos?.cuentasAbiertas ?? [];
+    const texto = buscarCuenta.trim().toLowerCase();
+    const filtradas =
+      texto === ""
+        ? todas
+        : todas.filter(
+            (c) =>
+              (c.cliente_nombre ?? "").toLowerCase().includes(texto) ||
+              (c.primer_paciente ?? "").toLowerCase().includes(texto) ||
+              String(c.numero).includes(texto)
+          );
+    const ordenadas = [...filtradas].sort((a, b) => {
+      const va = ordenCuentas === "monto" ? Number(a.total) : a.antiguedad_segundos;
+      const vb = ordenCuentas === "monto" ? Number(b.total) : b.antiguedad_segundos;
+      return ordenAsc ? va - vb : vb - va;
+    });
+    return ordenadas;
+  }, [datos?.cuentasAbiertas, buscarCuenta, ordenCuentas, ordenAsc]);
+  const paginasDeCuentas = Math.max(1, Math.ceil(cuentasFiltradas.length / POR_PAGINA));
+  const cuentasEnPagina = cuentasFiltradas.slice(
+    paginaCuentas * POR_PAGINA,
+    paginaCuentas * POR_PAGINA + POR_PAGINA
+  );
+  const cuentasAtrasadas = (datos?.cuentasAbiertas ?? []).filter(
+    (c) => Math.floor(c.antiguedad_segundos / 86400) >= diasParaAlerta
+  ).length;
 
   if (cargando) return <LoadingState forma="tarjetas" cantidad={3} />;
 
@@ -518,7 +570,12 @@ export function CajaDelDia() {
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      {/* ARRIBA, DOS COLUMNAS AL 50 % (§4 del paquete de la noche del
+          2026-11-30). Eran tres, y la del medio —«Cuentas abiertas»— se
+          alargaba tanto como cuentas hubiera: con doce cuentas, las dos
+          columnas de al lado quedaban con un metro de blanco al costado.
+          Una lista que crece no va en una columna. */}
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardTitle>Lo que debería haber</CardTitle>
           <CardDescription>Calculado por el sistema. Se compara con lo contado al cerrar.</CardDescription>
@@ -531,67 +588,6 @@ export function CajaDelDia() {
                 <span className="font-medium">{formatearMonto(l.esperado, l.moneda)}</span>
               </li>
             ))}
-          </ul>
-        </Card>
-
-        <Card>
-          <CardTitle>Cuentas abiertas</CardTitle>
-          <CardDescription>
-            Una cuenta puede quedar abierta varios días acumulando cargos.
-          </CardDescription>
-          {/* PACIENTE, PROPIETARIO, CUANTOS CARGOS Y CUANTO SUMAN, con su
-              antiguedad (prompt 01c, seccion 5). Antes decia literalmente
-              «cargo(s)», sin numero: la consulta no traia la cantidad. */}
-          <ul className="mt-3 space-y-2 text-sm">
-            {datos.cuentasAbiertas.map((c) => {
-              const horas = Math.floor(c.antiguedad_segundos / 3600);
-              return (
-                <li key={c.id}>
-                  <Link
-                    to={`/ventas/cobro/${c.id}?sesion=${sesionId}`}
-                    className="block border-b border-black/5 pb-2 hover:bg-black/[0.02]"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="font-medium">
-                        {c.primer_paciente ?? "Mostrador"}
-                        {c.pacientes > 1 && (
-                          <span className="font-normal text-text-muted">
-                            {" "}
-                            y {plural(c.pacientes - 1, "mascota más", "mascotas más")}
-                          </span>
-                        )}
-                      </span>
-                      <span className="whitespace-nowrap font-medium">
-                        {formatearMonto(c.total)}
-                      </span>
-                    </div>
-                    <div className="flex items-start justify-between gap-2 text-xs text-text-muted">
-                      <span>
-                        #{c.numero} · {c.cliente_nombre ?? "Cliente sin registrar"} ·{" "}
-                        {plural(c.cargos, "cargo", "cargos")}
-                      </span>
-                      {horas >= 24 ? (
-                        <Badge variant="warning">
-                          {plural(Math.floor(horas / 24), "día abierta", "días abierta")}
-                        </Badge>
-                      ) : (
-                        <span className="whitespace-nowrap">
-                          {horas < 1 ? "Abierta hace menos de una hora" : plural(horas, "hora", "horas")}
-                        </span>
-                      )}
-                    </div>
-                    {c.resumen && (
-                      <p className="truncate text-xs text-text-muted" title={c.resumen}>
-                        {c.resumen}
-                      </p>
-                    )}
-                  </Link>
-                </li>
-              );
-            })}
-            {datos.cuentasAbiertas.length === 0 && (
-              <li className="text-text-muted">Ninguna cuenta abierta.</li>
-            )}
           </ul>
         </Card>
 
@@ -617,6 +613,166 @@ export function CajaDelDia() {
           </ul>
         </Card>
       </div>
+
+      {/* ABAJO, A TODO EL ANCHO: la lista de cuentas abiertas, en tabla.
+          Cada fila con su botón de cobrar, que es lo que se hace con una
+          cuenta abierta. */}
+      <Card className="mt-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <CardTitle>Cuentas abiertas</CardTitle>
+            <CardDescription>
+              Una cuenta puede quedar abierta varios días acumulando cargos.
+              {cuentasAtrasadas > 0 && (
+                <>
+                  {" "}
+                  <strong className="text-warning">
+                    {cuentasAtrasadas} lleva(n) más de {diasParaAlerta} día(s) sin cobrarse.
+                  </strong>
+                </>
+              )}
+            </CardDescription>
+          </div>
+          <div className="w-full max-w-xs">
+            <Input
+              label="Buscar"
+              name="buscarCuenta"
+              value={buscarCuenta}
+              onChange={(e) => {
+                setBuscarCuenta(e.target.value);
+                setPaginaCuentas(0);
+              }}
+              placeholder="Cliente o paciente"
+            />
+          </div>
+        </div>
+        <div className="mt-3">
+          <Table<CuentaListada>
+            columns={[
+              {
+                key: "paciente",
+                header: "Paciente / cliente",
+                render: (c) => (
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-text-primary">
+                      {c.primer_paciente ?? "Mostrador"}
+                      {c.pacientes > 1 && (
+                        <span className="font-normal text-text-muted">
+                          {" "}
+                          y {plural(c.pacientes - 1, "mascota más", "mascotas más")}
+                        </span>
+                      )}
+                    </p>
+                    <p className="truncate text-xs text-text-muted">
+                      {c.cliente_nombre ?? "Cliente sin registrar"}
+                    </p>
+                  </div>
+                ),
+              },
+              { key: "numero", header: "N.º", render: (c) => `#${c.numero}` },
+              {
+                key: "cargos",
+                header: "Cargos",
+                render: (c) => String(c.cargos),
+              },
+              {
+                key: "resumen",
+                header: "Detalle",
+                // RECORTADO, CON EL COMPLETO AL PASAR EL MOUSE: el §4 lo
+                // pide así porque el detalle de una cuenta de ocho
+                // cargos no cabe en una fila sin romper la tabla.
+                render: (c) => (
+                  <span className="block max-w-[18rem] truncate text-xs" title={c.resumen ?? ""}>
+                    {c.resumen ?? "Sin cargos"}
+                  </span>
+                ),
+              },
+              {
+                key: "antiguedad_segundos",
+                header: "Antigüedad",
+                render: (c) => {
+                  const dias = Math.floor(c.antiguedad_segundos / 86400);
+                  const horas = Math.floor(c.antiguedad_segundos / 3600);
+                  const atrasada = dias >= diasParaAlerta;
+                  const texto =
+                    dias >= 1
+                      ? plural(dias, "día abierta", "días abierta")
+                      : horas < 1
+                        ? "Menos de una hora"
+                        : plural(horas, "hora", "horas");
+                  return atrasada ? <Badge variant="warning">{texto}</Badge> : <span>{texto}</span>;
+                },
+              },
+              {
+                key: "total",
+                header: "Monto",
+                render: (c) => (
+                  <span className="whitespace-nowrap font-medium">{formatearMonto(c.total)}</span>
+                ),
+              },
+              {
+                key: "cobrar",
+                header: "",
+                render: (c) => (
+                  <Link
+                    to={`/ventas/cobro/${c.id}?sesion=${sesionId}`}
+                    className="whitespace-nowrap rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-sobre-primary hover:opacity-90"
+                  >
+                    Cobrar
+                  </Link>
+                ),
+              },
+            ]}
+            data={cuentasEnPagina}
+            rowKey={(c) => c.id}
+            emptyMessage={
+              buscarCuenta.trim() !== ""
+                ? "Ninguna cuenta coincide con la búsqueda."
+                : "Ninguna cuenta abierta."
+            }
+            ordenables={["antiguedad_segundos", "total"]}
+            orden={{
+              key: ordenCuentas === "monto" ? "total" : "antiguedad_segundos",
+              asc: ordenAsc,
+            }}
+            alOrdenar={(key) => {
+              const nueva = key === "total" ? "monto" : "antiguedad";
+              if (nueva === ordenCuentas) setOrdenAsc((v) => !v);
+              else {
+                setOrdenCuentas(nueva);
+                setOrdenAsc(false);
+              }
+              setPaginaCuentas(0);
+            }}
+          />
+        </div>
+        {paginasDeCuentas > 1 && (
+          <div className="mt-3 flex items-center justify-between text-sm">
+            <span className="text-text-muted">
+              {cuentasFiltradas.length} cuenta(s) · página {paginaCuentas + 1} de{" "}
+              {paginasDeCuentas}
+            </span>
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={paginaCuentas === 0}
+                onClick={() => setPaginaCuentas((n) => Math.max(0, n - 1))}
+              >
+                Anterior
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={paginaCuentas >= paginasDeCuentas - 1}
+                onClick={() => setPaginaCuentas((n) => n + 1)}
+              >
+                Siguiente
+              </Button>
+            </div>
+          </div>
+        )}
+      </Card>
 
       <Card className="mt-4">
         <CardTitle>Cobros de la sesión</CardTitle>

@@ -30,6 +30,7 @@
 // ---------------------------------------------------------------------
 
 import { pool } from "../db";
+import { fechaHoyEnZona } from "../fecha";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import {
@@ -84,7 +85,10 @@ async function limpiar() {
   await pool.query(`DELETE FROM tenants WHERE nombre LIKE $1`, [`${PREFIJO}%`]);
 }
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+// EL DIA DE LA CLINICA, igual que el codigo que se esta probando
+// (D-010): `bandejaDelDia` ya no usa el dia UTC, asi que una tarea
+// fechada en UTC vencia «manana» y no aparecia en la bandeja.
+const hoy = () => fechaHoyEnZona("America/Costa_Rica");
 const enDias = (n: number) =>
   new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 

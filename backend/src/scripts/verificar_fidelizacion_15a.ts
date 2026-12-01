@@ -35,6 +35,7 @@
 // ---------------------------------------------------------------------
 
 import { pool } from "../db";
+import { fechaHoyEnZona } from "../fecha";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import {
@@ -99,8 +100,22 @@ async function limpiar() {
   await pool.query(`DELETE FROM tenants WHERE nombre LIKE $1`, [`${PREFIJO}%`]);
 }
 
-const hoy = () => new Date().toISOString().slice(0, 10);
+// EL DIA DE LA CLINICA, igual que el codigo que se esta probando
+// (D-010): la tarea del comentario critico vence «hoy» en el reloj de
+// la clinica, y con el dia UTC la asercion comparaba contra manana a
+// partir de las 18:00 de Costa Rica.
+const hoy = () => fechaHoyEnZona("America/Costa_Rica");
 const enDias = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+
+// LOS PERIODOS DE LECTURA LLEGAN HASTA MAÑANA, a proposito, y hay que
+// decir por que: las consultas que leen por fecha filtran con
+// `creado_en::date`, que Postgres resuelve en la zona de la SESION
+// —UTC—, asi que un dato creado a las 21:00 de Costa Rica cae en el dia
+// siguiente y un periodo que termina «hoy» lo deja afuera. Es la capa
+// SQL de D-010, anotada como D-011: son 74 consultas con el mismo
+// `::date` y no se tocan desde aca.
+//
+// Lo que estas pruebas miden son los NUMEROS, no el filtro de fechas.
 
 async function main() {
   exigirEntornoDeDesarrollo("verificar_fidelizacion_15a");
@@ -277,6 +292,24 @@ async function main() {
         configuracion: { ...nps.configuracion, enlaceResenas: "https://g.page/ejemplo" },
       });
     });
+
+    // LA FRANJA, ABIERTA A PROPOSITO (D-007). `puedeEnviar` no manda
+    // nada fuera de 08:00-20:00 de la clinica, asi que este verificador
+    // pasaba o fallaba segun la hora a la que se corriera: a las 21:00
+    // de Costa Rica la inscripcion se excluia por «fuera_de_horario» y
+    // la seccion entera moria. La franja se prueba donde corresponde
+    // —el verificador del 14, con sus dos ramas—, no aca.
+    {
+      const { guardarPoliticas } = await import("../crm/consentimientos");
+      await conAlcanceTenant(tenantId, (db) =>
+        guardarPoliticas(db, tenantId, {
+          horaDesde: "00:00",
+          horaHasta: "23:59",
+          topePromocionesMes: 8,
+          ventanaDuplicadoHoras: 1,
+        })
+      );
+    }
 
     // =================================================================
     console.log("\n=== 3. §3: la secuencia completa y el corte al agendar ===");
@@ -756,7 +789,7 @@ async function main() {
     );
 
     const rep = await conAlcanceTenant(tenantId, (db) =>
-      reporteNps(db, tenantId, { desde: enDias(-1), hasta: hoy() })
+      reporteNps(db, tenantId, { desde: enDias(-1), hasta: enDias(1) })
     );
     assert(
       rep.nps === -100,
@@ -770,7 +803,7 @@ async function main() {
     );
 
     const sat = await conAlcanceTenant(tenantId, (db) =>
-      reporteSatisfaccion(db, tenantId, { desde: enDias(-1), hasta: hoy() })
+      reporteSatisfaccion(db, tenantId, { desde: enDias(-1), hasta: enDias(1) })
     );
     assert(sat.promedio === 2, "la satisfacción de la visita es 2 de 5", sat.promedio);
 
@@ -1024,7 +1057,7 @@ async function main() {
     console.log("\n=== 13. §8c y §9: la analítica y el tablero ===");
 
     const analitica = await conAlcanceTenant(tenantId, (db) =>
-      analiticaVoz(db, tenantId, { desde: enDias(-30), hasta: hoy() })
+      analiticaVoz(db, tenantId, { desde: enDias(-30), hasta: enDias(1) })
     );
     assert(analitica.total >= 4, "la analítica ve los comentarios", analitica.total);
     assert(
@@ -1038,7 +1071,7 @@ async function main() {
     assert(analitica.criticos === 1, "y cuenta el crítico", analitica.criticos);
 
     const tab = await conAlcanceTenant(tenantId, (db) =>
-      tablero(db, tenantId, { desde: enDias(-365), hasta: hoy() })
+      tablero(db, tenantId, { desde: enDias(-365), hasta: enDias(1) })
     );
     assert(tab.metricas.length >= 11, "el tablero trae sus métricas", tab.metricas.length);
     assert(

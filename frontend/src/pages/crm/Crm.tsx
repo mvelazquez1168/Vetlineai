@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { fechaHoyEnZona } from "../../lib/formatFecha";
 import { NombreDeCliente } from "../../components/crm/NombreDeCliente";
 import {
   AccionesDeOportunidad,
@@ -1268,7 +1269,7 @@ function NuevaCampana({
                   asunto: canal === "correo" ? asunto : null,
                   cuerpo,
                   oferta,
-                  desde: new Date().toISOString().slice(0, 10),
+                  desde: fechaHoyEnZona(undefined),
                   controlPct: Number(controlPct),
                 });
                 toast.exito(

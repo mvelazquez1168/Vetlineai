@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { fechaHoyEnZona} from "../fecha";
 import { requerirAnthropic } from "../anthropic";
 import { config } from "../config";
 import { mensajeRechazoGeneracion, registrarUsoApi, verificarAntesDeGenerar } from "../tarifas";
@@ -167,7 +168,15 @@ export async function preguntas(
 /** Traduce el período de la pregunta a fechas. */
 export function periodoDesdeParametros(
   parametros: Record<string, unknown>,
-  hoy = new Date().toISOString().slice(0, 10)
+  /**
+   * El día de HOY, en la zona de la clínica.
+   *
+   * SIN VALOR POR OMISIÓN a propósito (D-010): el que había usaba el
+   * día del servidor, y a las 19:00 de Costa Rica «este mes» podía
+   * arrancar en el mes siguiente. Quien llama tiene la zona —está en
+   * el contexto del asesor— y por eso la tiene que pasar.
+   */
+  hoy: string
 ): Periodo {
   const nombre = String(parametros.periodo ?? "mes");
   const d = new Date(hoy + "T00:00:00Z");
@@ -197,7 +206,12 @@ function parametrosDeHerramienta(
   parametros: Record<string, unknown>,
   ctx: ContextoAsesor
 ): ParametrosHerramienta {
-  const p: ParametrosHerramienta = { periodo: periodoDesdeParametros(parametros) };
+  const p: ParametrosHerramienta = {
+    periodo: periodoDesdeParametros(parametros, fechaHoyEnZona(ctx.zonaHoraria)),
+    // LA ZONA SIGUE VIAJANDO: las herramientas que resuelven su propio
+    // período la necesitan (ver `periodoDe`).
+    zonaHoraria: ctx.zonaHoraria,
+  };
   if (typeof parametros.linea === "string") p.linea = parametros.linea;
   if (typeof parametros.dias === "number") p.dias = parametros.dias;
   if (typeof parametros.anio === "number") p.anio = parametros.anio;

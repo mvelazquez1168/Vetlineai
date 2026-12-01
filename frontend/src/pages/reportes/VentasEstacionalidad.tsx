@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { fechaHoyEnZona } from "../../lib/formatFecha";
 import {
   Badge,
   Button,
@@ -107,7 +108,7 @@ export function VentasEstacionalidad() {
     d.setMonth(d.getMonth() - 12);
     return d.toISOString().slice(0, 10);
   });
-  const [hasta, setHasta] = useState(() => new Date().toISOString().slice(0, 10));
+  const [hasta, setHasta] = useState(() => fechaHoyEnZona(undefined));
 
   const cargarEstado = () => {
     estacionalidadApi
@@ -479,7 +480,7 @@ function Estacionalidad() {
     // Las líneas disponibles salen del resumen del último año: es la
     // lista que ya existe, y pedir un endpoint propio para esto sería
     // una segunda fuente de «qué líneas tiene la clínica».
-    const hoy = new Date().toISOString().slice(0, 10);
+    const hoy = fechaHoyEnZona(undefined);
     const hace = new Date();
     hace.setFullYear(hace.getFullYear() - 1);
     estacionalidadApi

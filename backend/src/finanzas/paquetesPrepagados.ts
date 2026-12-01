@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { hoyEnLaClinica} from "../fecha";
 import { Periodo } from "../metricas/diccionario";
 
 // ---------------------------------------------------------------------
@@ -45,8 +46,12 @@ export interface PasivoDePaquetes {
 export async function pasivo(
   db: PoolClient,
   tenantId: string,
-  aFecha = new Date().toISOString().slice(0, 10)
+  aFechaPedida?: string
 ): Promise<PasivoDePaquetes> {
+  // EL DÍA DE LA CLÍNICA, no el del servidor (D-010). Era un valor
+  // por omisión en la firma, que es donde no se puede esperar a una
+  // consulta: por eso se resuelve adentro.
+  const aFecha = aFechaPedida ?? (await hoyEnLaClinica(db, tenantId));
   const r = await db.query<{
     plantilla: string;
     paquetes: number;

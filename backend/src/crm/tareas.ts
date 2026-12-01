@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { hoyEnLaClinica} from "../fecha";
 import { registrarInteraccion } from "./interacciones";
 import { clientesEnRiesgo } from "./indicadores";
 import { listarOportunidades } from "./oportunidades";
@@ -297,7 +298,7 @@ export async function bandejaDelDia(
           (o) => o.responsableId === null
         );
 
-  const hoyIso = new Date().toISOString().slice(0, 10);
+  const hoyIso = await hoyEnLaClinica(db, tenantId);
   const tareas = await tareasDe(db, tenantId, {
     responsableId: personaId,
     venceHasta: hoyIso,

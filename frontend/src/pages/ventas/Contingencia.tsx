@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { fechaHoraParaInput } from "../../lib/formatFecha";
 import { Link } from "react-router-dom";
 import {
   Badge,
@@ -42,7 +43,9 @@ export function Contingencia() {
   const [reg, setReg] = useState({
     numeroProvisional: "",
     cuentaId: "",
-    fechaVenta: new Date().toISOString().slice(0, 16),
+    // LA HORA DE LA CLÍNICA, no la UTC (D-010): prellenaba seis
+    // horas adelante y una hora plausible no se ve mal.
+    fechaVenta: fechaHoraParaInput(undefined),
     tipoComprobante: "04",
   });
 

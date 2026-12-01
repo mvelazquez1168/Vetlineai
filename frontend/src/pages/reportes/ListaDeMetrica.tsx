@@ -11,7 +11,7 @@ import { Pagination } from "../../components/ui/Pagination";
 import { useToast } from "../../components/ui/Toast";
 import { guardarComoArchivo } from "../../lib/descargas";
 import { ListaMetrica, metricasApi } from "../../lib/metricasApi";
-import { formatearFechaCorta } from "../../lib/formatFecha";
+import { fechaHoyEnZona, formatearFechaCorta} from "../../lib/formatFecha";
 import { useAuth } from "../../hooks/useAuth";
 
 // ---------------------------------------------------------------------
@@ -57,8 +57,8 @@ export function ListaDeMetrica() {
   const toast = useToast();
   const { zonaHoraria } = useAuth();
 
-  const desde = params.get("desde") ?? new Date().toISOString().slice(0, 10);
-  const hasta = params.get("hasta") ?? new Date().toISOString().slice(0, 10);
+  const desde = params.get("desde") ?? fechaHoyEnZona(zonaHoraria);
+  const hasta = params.get("hasta") ?? fechaHoyEnZona(zonaHoraria);
   const pagina = Number(params.get("pagina") ?? 1);
 
   const [datos, setDatos] = useState<ListaMetrica | null>(null);

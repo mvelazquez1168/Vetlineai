@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { fechaHoyEnZona } from "../../lib/formatFecha";
 import { Link } from "react-router-dom";
 import {
   Card,
@@ -51,7 +52,7 @@ export function ReportesVentas() {
   const toast = useToast();
   const [cual, setCual] = useState("ventas");
   const [desde, setDesde] = useState(haceUnMes());
-  const [hasta, setHasta] = useState(new Date().toISOString().slice(0, 10));
+  const [hasta, setHasta] = useState(fechaHoyEnZona(undefined));
   const [titulo, setTitulo] = useState("");
   const [columnas, setColumnas] = useState<Columna[]>([]);
   const [filas, setFilas] = useState<Array<Record<string, string | number | null>>>([]);

@@ -2,6 +2,7 @@ import cron from "node-cron";
 import { PoolClient } from "pg";
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
+import { hoyEnLaClinica } from "../fecha";
 import { moduloHabilitado } from "../tenantModulos";
 import { emitirNotificacion } from "../notificaciones";
 import { crearTarea } from "../crm/tareas";
@@ -103,6 +104,7 @@ export async function correrFidelizacionDe(
   // eso viene gratis: la función ya los excluye.
   // -------------------------------------------------------------------
   let inscritosRecuperacion = 0;
+  const mesDeLaClinica = (await hoyEnLaClinica(db, tenantId)).slice(0, 7);
   const progRec = await programa(db, tenantId, "recuperacion");
   if (progRec.activo) {
     const enRiesgo = await clientesEnRiesgo(db, tenantId, 200);
@@ -130,7 +132,11 @@ export async function correrFidelizacionDe(
       const r = await inscribir(db, tenantId, {
         tipo: "recuperacion",
         propietarioId: c.propietarioId,
-        claveDedupe: `recuperacion:${c.propietarioId}:${new Date().toISOString().slice(0, 7)}`,
+        // EL MES DE LA CLÍNICA (D-010): con el del servidor, el último
+        // día del mes después de las 18:00 de Costa Rica la clave
+        // cambiaba de mes y el mismo cliente se podía volver a
+        // inscribir.
+        claveDedupe: `recuperacion:${c.propietarioId}:${mesDeLaClinica}`,
         finalidad: "salud",
       });
       if (r.inscripcion) inscritosRecuperacion++;

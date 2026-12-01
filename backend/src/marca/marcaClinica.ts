@@ -1,5 +1,6 @@
 import { PoolClient } from "pg";
 import { almacenamientoPublico, claveLogoDesdeValorGuardado } from "../almacenamiento";
+import { fechaEnZona, horaEnZona } from "../fecha";
 
 // ---------------------------------------------------------------------
 // EL PUNTO ÚNICO DE LA MARCA DE LA CLÍNICA, para los dos formatos.
@@ -152,8 +153,24 @@ export async function marcaDeLaClinica(
   return { nombre, logo, logoTipo, logoMedidas, primario, tenue: TENUE };
 }
 
-/** El pie de todo documento exportado: fecha, hora y quién lo generó. */
-export function pieDeExportacion(usuario?: string | null): string {
-  const cuando = new Date().toISOString().slice(0, 16).replace("T", " ");
-  return `Generado el ${cuando} UTC${usuario ? ` por ${usuario}` : ""}`;
+/**
+ * El pie de todo documento exportado: fecha, hora y quién lo generó.
+ *
+ * LA HORA ES LA DE LA CLÍNICA (D-010). Decía «... UTC», así que no
+ * mentía —y por eso no era urgente—, pero a las 19:45 de Costa Rica un
+ * reporte salía fechado «2026-12-01 01:45 UTC»: quien lo archiva tiene
+ * que restar seis horas para saber de qué día es su reporte.
+ *
+ * SIN ZONA SIGUE DICIENDO UTC, en vez de inventar una: hay un par de
+ * llamadas que no tienen de dónde sacarla y es mejor un documento que
+ * dice en qué reloj está que uno que no.
+ */
+export function pieDeExportacion(
+  usuario?: string | null,
+  zonaHoraria?: string | null
+): string {
+  const cuando = zonaHoraria
+    ? `${fechaEnZona(new Date(), zonaHoraria)} ${horaEnZona(new Date(), zonaHoraria)}`
+    : `${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`;
+  return `Generado el ${cuando}${usuario ? ` por ${usuario}` : ""}`;
 }

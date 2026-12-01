@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { fechaHoyEnZona } from "../../lib/formatFecha";
 import { Button, Input, Modal, Select, useToast } from "../ui";
 import { atencionApi } from "../../lib/expedienteApi";
 
@@ -61,7 +62,7 @@ export function ModalLaboratorio({
   const [laboratorio, setLaboratorio] = useState("");
   const [servicioId, setServicioId] = useState("");
   const [observaciones, setObservaciones] = useState("");
-  const [fechaMuestra, setFechaMuestra] = useState(new Date().toISOString().slice(0, 10));
+  const [fechaMuestra, setFechaMuestra] = useState(fechaHoyEnZona(undefined));
   const [archivos, setArchivos] = useState<File[]>([]);
   const [sinResultado, setSinResultado] = useState(false);
   const [ocupado, setOcupado] = useState(false);

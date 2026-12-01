@@ -1,4 +1,5 @@
 import { plural } from "../../lib/plural";
+import { fechaHoyEnZona } from "../../lib/formatFecha";
 import { TextoMarkdown } from "../ui/TextoMarkdown";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
@@ -1213,7 +1214,7 @@ function ModalCerrarPendiente({
   onListo: () => void;
 }) {
   const toast = useToast();
-  const [fechaMuestra, setFechaMuestra] = useState(new Date().toISOString().slice(0, 10));
+  const [fechaMuestra, setFechaMuestra] = useState(fechaHoyEnZona(undefined));
   const [observaciones, setObservaciones] = useState(estudio.observaciones ?? "");
   const [archivos, setArchivos] = useState<File[]>([]);
   const [ocupado, setOcupado] = useState(false);

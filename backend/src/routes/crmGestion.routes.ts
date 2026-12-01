@@ -1,4 +1,5 @@
 import { Request, Response, Router } from "express";
+import { fechaHoyEnZona} from "../fecha";
 import {
   asignarVarias,
   contactarPorCorreo,
@@ -624,7 +625,9 @@ crmGestionRouter.post("/campanas", exigirPermiso("crm.campanas.crear"), async (r
       asunto: req.body?.asunto ?? null,
       cuerpo: String(req.body?.cuerpo ?? ""),
       oferta: (req.body?.oferta ?? null) as Oferta | null,
-      desde: String(req.body?.desde ?? new Date().toISOString().slice(0, 10)),
+      // EL DÍA DE LA CLÍNICA (D-010): una campaña creada a las 19:00
+      // de Costa Rica arrancaba mañana.
+      desde: String(req.body?.desde ?? fechaHoyEnZona(req.auth!.zonaHoraria)),
       hasta: req.body?.hasta ?? null,
       ventanaDias: Number(req.body?.ventanaDias ?? 30),
       controlPct: Number(req.body?.controlPct ?? 0),

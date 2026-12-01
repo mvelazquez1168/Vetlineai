@@ -29,7 +29,7 @@ import {
   ResumenGastos,
   ResumenPorPagar,
 } from "../../lib/finanzasApi";
-import { formatearFechaCorta } from "../../lib/formatFecha";
+import { fechaHoyEnZona, formatearFechaCorta} from "../../lib/formatFecha";
 import { getStoredToken } from "../../hooks/useAuth";
 
 // ---------------------------------------------------------------------
@@ -74,7 +74,7 @@ function colones(n: number | string): string {
 }
 
 function hoyISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  return fechaHoyEnZona(undefined);
 }
 
 export function Finanzas() {

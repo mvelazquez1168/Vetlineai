@@ -149,3 +149,28 @@ export async function proximaVezQueSeanLasHoras(
   );
   return r.rows[0].cuando;
 }
+
+/**
+ * «Hoy» en la clínica, leyendo su zona de la base.
+ *
+ * ES LA FORMA CORTA DE `fechaHoyEnZona(await zonaDeLaClinica(...))`,
+ * y existe para que el dominio no tenga excusa: la forma incorrecta
+ * —`new Date().toISOString().slice(0, 10)`— era más corta de escribir
+ * que la correcta, y con eso bastó para que apareciera en 25 lugares
+ * (D-010). Ahora la correcta es igual de corta.
+ *
+ * EN LAS RUTAS NO HACE FALTA: ahí está `req.auth!.zonaHoraria`, ya
+ * resuelto por solicitud, y volver a pedirlo sería una consulta por
+ * pantalla.
+ */
+export async function hoyEnLaClinica(
+  db: {
+    query: (
+      sql: string,
+      params?: unknown[]
+    ) => Promise<{ rows: Array<{ zona_horaria: string | null }> }>;
+  },
+  tenantId: string
+): Promise<string> {
+  return fechaHoyEnZona(await zonaDeLaClinica(db, tenantId));
+}

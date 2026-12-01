@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { hoyEnLaClinica} from "../fecha";
 import { requerirAnthropic } from "../anthropic";
 import {
   mensajeRechazoGeneracion,
@@ -469,7 +470,7 @@ export async function clasificarComentario(
         `Lo que dijo: «${c.rows[0].texto.slice(0, 500)}»\n\n` +
         `Esto lo marcó la IA y puede equivocarse: léalo y decida. Si no era crítico, ` +
         `corrija la clasificación.`,
-      vence: new Date().toISOString().slice(0, 10),
+      vence: await hoyEnLaClinica(db, tenantId),
       origen: "voz_critico",
     }).catch(() => undefined);
   }
@@ -683,7 +684,7 @@ export async function escalarVencidos(
       detalle:
         `Venció el ${new Date(v.vence_en).toLocaleString("es-CR")}.\n\n` +
         `Lo que dijo: «${v.texto.slice(0, 400)}»`,
-      vence: new Date().toISOString().slice(0, 10),
+      vence: await hoyEnLaClinica(db, tenantId),
       origen: "voz_escalado",
     }).catch(() => undefined);
     await db.query(`UPDATE voz_cliente SET escalado_en = now() WHERE id = $1`, [v.id]);

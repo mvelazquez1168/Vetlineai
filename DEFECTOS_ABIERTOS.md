@@ -804,10 +804,11 @@ comprueba que la ventana está abierta: **lo que se prueba tiene que ser lo úni
 
 ---
 
-## D-010 — «Hoy» en UTC: 26 lugares del backend usan el día del servidor
+## D-010 — «Hoy» en UTC — **CERRADO** el 2026-11-30
 
 **Encontrado** el 2026-11-30 a las 19:50 de Costa Rica, mientras se verificaba otra cosa.
-**No corregido** salvo los tres casos que se cruzaron en el camino.
+**Corregido el mismo día, a pedido de Miguel.** Se deja escrito porque la forma de cerrarlo
+es lo que impide que vuelva, y porque dejó una capa más abierta (D-011).
 
 ### Qué pasa
 
@@ -857,8 +858,68 @@ etiquetan un registro con la fecha de creación molestan menos.
    siendo el día de la clínica. Sin esa prueba, el defecto solo se ve de noche — que es exactamente
    cómo apareció.
 
-### Por qué no se corrigió ahora
+### Cómo se cerró
 
-Son 26 puntos en 17 archivos, cada uno con su propia manera de conseguir la zona de la clínica, y
-apareció en el medio de la cola de la revisión del 30 de noviembre. Cambiarlos a las apuradas, sin
-el verificador que los cuide, sería gastar el esfuerzo sin ganar la garantía.
+- **Una sola función, y más corta que la incorrecta.** `hoyEnLaClinica(db, tenantId)` en el
+  dominio y `fechaHoyEnZona(req.auth!.zonaHoraria)` en las rutas. Que la forma correcta sea igual
+  de corta que la mala es parte del arreglo: la mala apareció 44 veces porque se escribía rápido.
+- **Los 25 usos del backend y los 18 del frontend, reemplazados.** Tres casos no eran un `hoy`
+  suelto y se resolvieron distinto: el `periodoDesdeParametros` del asesor perdió su valor por
+  omisión —ahora quien llama pasa el día de la clínica, que tiene en el contexto—, `periodoDe`
+  recibe la zona en sus parámetros, y el pie de las exportaciones fecha en el reloj de la clínica
+  cuando lo sabe.
+- **Tres defectos más, encontrados por el barrido:** la clave de deduplicación del programa de
+  recuperación usaba el mes UTC —el último día del mes, después de las 18:00, el mismo cliente se
+  podía volver a inscribir—; la proyección de flujo podía arrancar una semana tarde un domingo a
+  la noche; y el registro de una venta en contingencia prellenaba la hora **seis horas adelante**.
+- **Dos guardias, porque la regla sin guardia se olvida:** una regla de ESLint
+  (`no-restricted-syntax`) que **rompe el build** del frontend, y `verificar_dia_de_la_clinica.ts`
+  para el backend —que no tiene ESLint—, dentro de `antes-del-despliegue`. Las dos distinguen
+  `new Date()` sin argumentos de `new Date(unaFecha)`: la segunda es correcta y la primera no.
+- **La prueba que el pedido nombra:** las 19:00 y las 23:59 de Costa Rica siguen siendo hoy, y la
+  prueba además afirma que en UTC esas dos horas caen en otro día —si no, pasaría por el motivo
+  equivocado—. Y que una clínica en Madrid obtiene otro día: la zona es de cada clínica.
+- **Una sola excepción, con su motivo escrito:** el pie de una exportación sin zona conocida
+  imprime la hora UTC y lo dice en el documento.
+
+**Regresiones que destapó, todas de fixtures:** tres verificadores fechaban sus datos en UTC y
+comparaban contra el día de la clínica. Y el del 15a pasaba o fallaba **según la hora a la que se
+corriera**, porque dependía de la franja 08:00–20:00 sin abrirla (D-007).
+
+---
+
+## D-011 — El mismo problema, una capa más abajo: `::date` en SQL
+
+**Encontrado** el 2026-11-30 al cerrar D-010. **No corregido.**
+
+### Qué pasa
+
+Hay **74 consultas** en el backend que filtran o agrupan con `algo::date BETWEEN ...` sobre una
+columna `timestamptz`. Ese `::date` lo resuelve Postgres **en la zona de la sesión**, que es UTC:
+un consumo registrado a las 21:00 de Costa Rica cuenta como del día siguiente.
+
+Se ve en los reportes por período: el ingreso de una tarde se mueve al día siguiente, y el último
+día del mes se mueve al mes siguiente. El efecto es sistemático en todo lo que se mire por día.
+
+### Cómo apareció
+
+Al pasar los fixtures de tres verificadores al día de la clínica, sus lecturas por período
+quedaron en cero: los datos que acababan de crear estaban fechados «mañana» para la consulta.
+Esos fixtures ahora leen hasta mañana **con el motivo escrito al lado**, y ese comentario es el
+recordatorio de que esto sigue abierto.
+
+### Criterio de cierre
+
+1. Las consultas que agrupan o filtran por día usan la zona de la clínica:
+   `(creado_en AT TIME ZONE z.zona)::date`, con la zona leída del tenant —el patrón ya está escrito
+   en `estacionalidad/serie.ts` y en `proximaVezQueSeanLasHoras`—.
+2. Un verificador que compruebe, con datos creados a una hora conocida de la tarde, que el reporte
+   del día los cuenta en el día correcto.
+3. Los fixtures que hoy leen «hasta mañana» vuelven a leer hasta hoy: son el síntoma, y cuando
+   dejen de hacer falta es que está cerrado.
+
+### Por qué no se corrigió con D-010
+
+Son 74 consultas, cada una con su propio `FROM`, y el arreglo no es textual: hay que meter la zona
+del tenant en la consulta, que en varias implica un `JOIN` nuevo. Es un trabajo propio, y hacerlo
+a las apuradas dentro de otro cambia reportes de plata sin una prueba que los cuide.

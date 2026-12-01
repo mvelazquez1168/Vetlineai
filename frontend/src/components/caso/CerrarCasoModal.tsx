@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { fechaHoyEnZona } from "../../lib/formatFecha";
 import { Button } from "../ui/Button";
 import { CapaModal } from "../ui/CapaModal";
 import { Select } from "../ui/Select";
@@ -20,7 +21,7 @@ const DESENLACE_OPTIONS: { value: Desenlace; label: string }[] = [
 ];
 
 function hoyIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return fechaHoyEnZona(undefined);
 }
 
 // prompt_code_cierre_caso.md, Paso 2 — un solo componente, usado tanto por

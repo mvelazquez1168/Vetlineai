@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { fechaHoyEnZona} from "../fecha";
 import { Periodo, periodoAnterior } from "../metricas/diccionario";
 import { politicaNumero } from "../clinica/politicas";
 // 10b
@@ -94,6 +95,8 @@ export interface ContextoAsesor {
 
 export interface ParametrosHerramienta {
   periodo?: Periodo;
+  /** La zona de la clínica, para resolver «hoy» cuando no hay período. */
+  zonaHoraria?: string | null;
   linea?: string | null;
   productoId?: string | null;
   servicioId?: string | null;
@@ -142,7 +145,10 @@ export interface Herramienta {
 /** El período por omisión: el mes en curso. */
 function periodoDe(p: ParametrosHerramienta): Periodo {
   if (p.periodo) return p.periodo;
-  const hoy = new Date().toISOString().slice(0, 10);
+  // EL MES EN CURSO EN LA CLÍNICA (D-010): con el día del servidor,
+  // el 30 de noviembre a las 19:00 de Costa Rica el «mes en curso»
+  // pasaba a ser diciembre.
+  const hoy = fechaHoyEnZona(p.zonaHoraria);
   return { desde: `${hoy.slice(0, 7)}-01`, hasta: hoy };
 }
 

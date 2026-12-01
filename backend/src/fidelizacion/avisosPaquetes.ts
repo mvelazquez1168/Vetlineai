@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { hoyEnLaClinica} from "../fecha";
 import { emitirNotificacion } from "../notificaciones";
 import { politicaNumero } from "../clinica/politicas";
 import { config } from "../config";
@@ -105,7 +106,7 @@ export async function avisosDePaquetes(
   db: PoolClient,
   tenantId: string
 ): Promise<ResultadoAvisos> {
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = await hoyEnLaClinica(db, tenantId);
   const saldoBajoUmbral = await politicaNumero(db, tenantId, "paquetes.aviso_saldo_bajo").catch(
     () => 1
   );

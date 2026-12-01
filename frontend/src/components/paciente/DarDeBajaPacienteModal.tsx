@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { fechaHoyEnZona } from "../../lib/formatFecha";
 import { Button, Input, Modal, Select, useToast } from "../ui";
 import { useCatalogosClinicos } from "../expediente/AccionesClinicas";
 import { EstadoPaciente, PacienteFicha, pacientesApi } from "../../lib/pacientesApi";
@@ -39,7 +40,7 @@ export function DarDeBajaPacienteModal({
   const [estado, setEstado] = useState<Exclude<EstadoPaciente, "activo">>("fallecido");
   const [motivoCatalogo, setMotivoCatalogo] = useState("");
   const [motivoLibre, setMotivoLibre] = useState("");
-  const [fecha, setFecha] = useState(new Date().toISOString().slice(0, 10));
+  const [fecha, setFecha] = useState(fechaHoyEnZona(undefined));
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

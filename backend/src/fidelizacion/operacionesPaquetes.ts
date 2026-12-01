@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { hoyEnLaClinica} from "../fecha";
 import { registrarInteraccion } from "../crm/interacciones";
 import { sumarDias } from "./paquetes";
 
@@ -99,7 +100,7 @@ export async function congelar(
   if (q.estado !== "vigente") {
     throw new OperacionInvalida(`El paquete está «${q.estado}»: solo se congela uno vigente.`);
   }
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = await hoyEnLaClinica(db, tenantId);
   await db.query(
     `UPDATE fid_paquetes SET estado = 'congelado', congelado_desde = $2::date WHERE id = $1`,
     [d.paqueteId, hoy]
@@ -125,7 +126,7 @@ export async function reactivar(
   if (q.estado !== "congelado") {
     throw new OperacionInvalida("Ese paquete no está congelado.");
   }
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = await hoyEnLaClinica(db, tenantId);
   const desde = q.congelado_desde ?? hoy;
   // LOS DÍAS CONGELADOS SE DEVUELVEN. Si el cliente no pudo usarlo
   // porque la mascota estaba internada, el tiempo no corre contra él.
@@ -445,7 +446,7 @@ export async function vencerLosQueCorresponden(
   db: PoolClient,
   tenantId: string
 ): Promise<ResultadoVencimientos> {
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = await hoyEnLaClinica(db, tenantId);
   const r = await db.query<{
     id: string;
     propietario_id: string;

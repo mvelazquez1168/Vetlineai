@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { hoyEnLaClinica} from "../fecha";
 import { politicaNumero } from "../clinica/politicas";
 import { agregarCargo } from "../ventas/cuentas";
 import { registrarInteraccion } from "../crm/interacciones";
@@ -665,7 +666,7 @@ export async function venderPaquete(
   if (p.rowCount === 0) throw new PaqueteInvalido("Esa plantilla no existe.");
   const pl = p.rows[0];
   if (!pl.activa) throw new PaqueteInvalido("Esa plantilla está desactivada.");
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = await hoyEnLaClinica(db, tenantId);
   if (pl.venta_desde && hoy < pl.venta_desde) {
     throw new PaqueteInvalido(`Ese paquete se vende desde el ${pl.venta_desde}.`);
   }

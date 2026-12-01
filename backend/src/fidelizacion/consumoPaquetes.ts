@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { hoyEnLaClinica} from "../fecha";
 import { registrarInteraccion } from "../crm/interacciones";
 
 // ---------------------------------------------------------------------
@@ -127,7 +128,7 @@ export async function coberturas(
     [tenantId, d.propietarioId, d.presentacionId ?? null, d.servicioId ?? null]
   );
 
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = await hoyEnLaClinica(db, tenantId);
   return r.rows.map((f) => {
     let bloqueo: string | null = null;
     let autorizable = false;
@@ -249,7 +250,7 @@ export async function consumir(
   );
   if (saldo.rowCount === 0) throw new ConsumoInvalido("Ese paquete no cubre eso.");
   const s = saldo.rows[0];
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = await hoyEnLaClinica(db, tenantId);
 
   if (s.estado !== "vigente") {
     throw new ConsumoInvalido(`El paquete está «${s.estado}»: no se puede usar.`);

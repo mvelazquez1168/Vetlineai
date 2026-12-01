@@ -1,4 +1,5 @@
 import { plural } from "../../lib/plural";
+import { fechaHoyEnZona } from "../../lib/formatFecha";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -43,7 +44,7 @@ function haceUnAnio(): string {
   d.setFullYear(d.getFullYear() - 1);
   return d.toISOString().slice(0, 10);
 }
-const HOY = new Date().toISOString().slice(0, 10);
+const HOY = fechaHoyEnZona(undefined);
 
 export function ProductoFicha() {
   const { id = "" } = useParams();

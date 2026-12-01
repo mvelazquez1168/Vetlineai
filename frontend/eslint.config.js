@@ -41,6 +41,39 @@ export default [
       // Avisa, no rompe: hay dependencias omitidas a propósito en el
       // código ya escrito y arreglarlas a ciegas cambia comportamiento.
       "react-hooks/exhaustive-deps": "warn",
+
+      // «HOY» NO SE CALCULA EN UTC — D-010, 2026-11-30.
+      //
+      // `new Date().toISOString().slice(0, 10)` da el día en UTC. En
+      // Costa Rica eso significa que entre las 18:00 y la medianoche
+      // «hoy» es MAÑANA: una cita del día desaparecía de la lista, el
+      // mes en curso pasaba a ser el siguiente y una iniciativa medida
+      // hoy no entraba en el resumen de la mañana.
+      //
+      // El patrón se escribe más corto que la forma correcta, y por eso
+      // aparecía en 26 lugares del backend y 18 del frontend. Esta regla
+      // es lo que impide que vuelva: `fechaHoyEnZona(zonaHoraria)` en el
+      // frontend, `hoyEnLaClinica(db, tenantId)` en el backend.
+      //
+      // ROMPE EL BUILD, no avisa: es un defecto de datos, no de estilo.
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            // `new Date()` SIN ARGUMENTOS, que es «ahora». Un
+            // `new Date(unaFecha).toISOString().slice(0, 10)` es otra
+            // cosa —dar formato a una fecha ya calculada— y es correcto:
+            // la primera versión de esta regla los marcaba a los dos.
+            "CallExpression[callee.property.name='slice']" +
+            "[callee.object.callee.property.name='toISOString']" +
+            "[callee.object.callee.object.callee.name='Date']" +
+            "[callee.object.callee.object.arguments.length=0]",
+          message:
+            "«hoy» en UTC (D-010). Use fechaHoyEnZona(zonaHoraria) de lib/formatFecha: " +
+            "new Date().toISOString().slice(0, 10) da el día en UTC, y en Costa Rica " +
+            "entre las 18:00 y la medianoche eso es mañana.",
+        },
+      ],
     },
   },
 ];

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { fechaHoyEnZona } from "../../lib/formatFecha";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
 import {
@@ -60,7 +61,7 @@ export function ConfiguracionCaja() {
     marca: "",
     comisionPct: "",
     comisionFija: "0",
-    vigenteDesde: new Date().toISOString().slice(0, 10),
+    vigenteDesde: fechaHoyEnZona(undefined),
   });
 
   useEffect(() => {

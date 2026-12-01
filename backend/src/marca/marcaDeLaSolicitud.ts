@@ -17,6 +17,15 @@ import { MarcaDeClinica, marcaDeLaClinica } from "./marcaClinica";
 export interface MarcaYAutor {
   marca: MarcaDeClinica;
   usuario: string;
+  /**
+   * La zona de la clínica, para fechar el documento en SU reloj (D-010).
+   *
+   * Viaja con la marca y el autor porque los tres se usan juntos y en el
+   * mismo lugar: quien exporta pasa este objeto entero a `aPdf` y a
+   * `aExcel`, y así no hay que acordarse de agregar la zona en cada
+   * llamada.
+   */
+  zonaHoraria: string | null;
 }
 
 export async function marcaYAutor(req: Request): Promise<MarcaYAutor> {
@@ -25,5 +34,9 @@ export async function marcaYAutor(req: Request): Promise<MarcaYAutor> {
     `SELECT nombre FROM personas WHERE id = $1`,
     [req.auth!.userId]
   );
-  return { marca, usuario: r.rows[0]?.nombre ?? "—" };
+  return {
+    marca,
+    usuario: r.rows[0]?.nombre ?? "—",
+    zonaHoraria: req.auth!.zonaHoraria ?? null,
+  };
 }

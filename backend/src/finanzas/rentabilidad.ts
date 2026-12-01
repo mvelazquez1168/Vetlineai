@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { hoyEnLaClinica} from "../fecha";
 import { Periodo, periodoAnterior, porLineaDeNegocio } from "../metricas/diccionario";
 import { politicaNumero } from "../clinica/politicas";
 import {
@@ -577,7 +578,11 @@ export async function erosion(
   }
 
   // 2. Servicios debajo del margen mínimo de la política.
-  const servicios = await costoDeServicios(db, tenantId, new Date().toISOString().slice(0, 10));
+  const servicios = await costoDeServicios(
+    db,
+    tenantId,
+    await hoyEnLaClinica(db, tenantId)
+  );
   for (const s of servicios) {
     if (s.precio <= 0) continue;
     // Un servicio sin ningún costo cargado NO entra: no se puede decir

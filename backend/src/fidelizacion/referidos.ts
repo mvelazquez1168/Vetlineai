@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { hoyEnLaClinica} from "../fecha";
 import { registrarInteraccion } from "../crm/interacciones";
 import { politicaNumero } from "../clinica/politicas";
 
@@ -422,7 +423,7 @@ export async function registrar(
     };
   }
 
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = await hoyEnLaClinica(db, tenantId);
   const hasta = sumar(hoy, cfg.diasParaCalificar);
   const r = await db.query<{ id: string }>(
     `INSERT INTO fid_referidos
@@ -495,7 +496,7 @@ export async function calificarYOtorgar(
   const cfg = await configuracion(db, tenantId);
   if (!cfg.activo) return { premiados: 0, vencidos: 0, beneficios: 0 };
 
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = await hoyEnLaClinica(db, tenantId);
 
   // 1. LOS QUE VENCIERON SIN CALIFICAR.
   const vencidos = await db.query(
@@ -581,7 +582,7 @@ async function otorgar(
   }
 ): Promise<number> {
   if (d.beneficio.tipo === "ninguno") return 0;
-  const vence = sumar(new Date().toISOString().slice(0, 10), d.venceDias);
+  const vence = sumar(await hoyEnLaClinica(db, tenantId), d.venceDias);
 
   let anticipoId: string | null = null;
   if (d.beneficio.tipo === "credito") {
@@ -648,7 +649,7 @@ export async function beneficiosPendientes(
     texto: string;
   }>
 > {
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = await hoyEnLaClinica(db, tenantId);
   const r = await db.query<{
     id: string;
     tipo: string;
@@ -729,7 +730,7 @@ export async function vencerBeneficios(
   db: PoolClient,
   tenantId: string
 ): Promise<{ beneficios: number; creditos: number }> {
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = await hoyEnLaClinica(db, tenantId);
   const b = await db.query(
     `UPDATE fid_beneficios SET estado = 'vencido'
       WHERE tenant_id = $1 AND estado = 'pendiente' AND vence_en < $2::date`,

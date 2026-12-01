@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { fechaHoyEnZona} from "../fecha";
 import { ContextoAsesor } from "./herramientas";
 import { guardarSegmento } from "../crm/segmentos";
 import { guardarCampana } from "../crm/campanas";
@@ -191,7 +192,9 @@ async function campana(
       "Esa lista no trae clientes: no se puede armar una campaña con ella. (Las listas de productos van a una orden de compra.)"
     );
   }
-  const hoy = new Date().toISOString().slice(0, 10);
+  // LA ZONA VIENE EN EL CONTEXTO (D-010): el nombre de la campaña
+  // lleva la fecha, y a las 19:00 de Costa Rica decía la de mañana.
+  const hoy = fechaHoyEnZona(ctx.zonaHoraria);
   const nombre = `${d.titulo} — ${hoy}`.slice(0, 120);
 
   const segmentoId = await guardarSegmento(db, ctx.tenantId, ctx.personaId, {

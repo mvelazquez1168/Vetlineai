@@ -326,6 +326,15 @@ export interface OpcionesExportacion {
   marca?: MarcaDeClinica;
   /** Quién lo generó. Va impreso: un reporte sin autor no se puede auditar. */
   usuario?: string;
+  /**
+   * La zona de la clínica, para fechar el documento en SU reloj (D-010).
+   *
+   * Sin ella el pie dice la hora UTC y lo aclara, que es lo que hacía
+   * siempre: un reporte generado a las 19:45 de Costa Rica salía fechado
+   * «2026-12-01 01:45 UTC» y había que restar seis horas para saber de
+   * qué día era.
+   */
+  zonaHoraria?: string | null;
 }
 
 /** @deprecated Usá `OpcionesExportacion`: vale para los dos formatos. */
@@ -381,8 +390,12 @@ export function aPdf(tabla: TablaExportable, opciones: OpcionesExportacion = {})
     }
     doc.font("Helvetica").fontSize(9).fillColor("#555555");
     doc.text(
-      `${tabla.filas.length} fila(s) · generado el ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC` +
-        (opciones.usuario ? ` · por ${opciones.usuario}` : "")
+      // LA HORA DE LA CLÍNICA cuando se sabe cuál es (D-010): ver
+      // `pieDeExportacion`, que es la misma frase para el Excel.
+      `${tabla.filas.length} fila(s) · ${pieDeExportacion(
+        opciones.usuario,
+        opciones.zonaHoraria
+      ).toLowerCase()}`
     );
     if (tabla.aviso) doc.fillColor("#b06000").text(tabla.aviso);
     doc.fillColor("#000000").moveDown(0.6);

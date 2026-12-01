@@ -20,7 +20,7 @@ import { MenuExportar } from "../../components/ui/MenuExportar";
 import { guardarComoArchivo } from "../../lib/descargas";
 import { analisisApi, MatrizAfinidad, CeldaAfinidad } from "../../lib/analisisApi";
 import { ETIQUETA_LINEA_NEGOCIO, LineaNegocio, colorDeLinea } from "../../lib/paletaDatos";
-import { formatearFechaCorta } from "../../lib/formatFecha";
+import { fechaHoyEnZona, formatearFechaCorta} from "../../lib/formatFecha";
 import { useAuth } from "../../hooks/useAuth";
 
 // ---------------------------------------------------------------------
@@ -79,7 +79,7 @@ export function Analisis() {
     d.setMonth(d.getMonth() - 12);
     return d.toISOString().slice(0, 10);
   });
-  const [hasta, setHasta] = useState(() => new Date().toISOString().slice(0, 10));
+  const [hasta, setHasta] = useState(() => fechaHoyEnZona(zonaHoraria));
   const [recalculando, setRecalculando] = useState(false);
 
   return (

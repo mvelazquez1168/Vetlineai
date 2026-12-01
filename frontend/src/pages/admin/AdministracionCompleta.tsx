@@ -30,7 +30,7 @@ import {
   Turno,
 } from "../../lib/administracionApi";
 import { clinicaApi, PersonaDeLaClinica } from "../../lib/clinicaApi";
-import { formatearFecha, formatearFechaCorta } from "../../lib/formatFecha";
+import { fechaHoyEnZona, formatearFecha, formatearFechaCorta} from "../../lib/formatFecha";
 import { Link } from "react-router-dom";
 import { PanelCalendarioEventos } from "../../components/admin/PanelCalendarioEventos";
 
@@ -73,7 +73,7 @@ const CON_HORA: Intl.DateTimeFormatOptions = {
 };
 
 function hoyISO(): string {
-  return new Date().toISOString().slice(0, 10);
+  return fechaHoyEnZona(undefined);
 }
 
 function colones(n: number | string): string {

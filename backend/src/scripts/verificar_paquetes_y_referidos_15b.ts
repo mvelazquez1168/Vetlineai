@@ -19,6 +19,7 @@
 
 import { PoolClient } from "pg";
 import { pool } from "../db";
+import { fechaHoyEnZona } from "../fecha";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import {
@@ -74,7 +75,11 @@ import {
 } from "../fidelizacion/paquetesEnAtencion";
 
 const PREFIJO = "probe-paquetes";
-const HOY = new Date().toISOString().slice(0, 10);
+// EL DIA DE LA CLINICA, igual que el codigo que se esta probando
+// (D-010). Con el dia UTC, a partir de las 18:00 de Costa Rica el
+// fixture fechaba todo un dia adelante y las aserciones de vencimiento
+// fallaban sin que nada estuviera roto.
+const HOY = fechaHoyEnZona("America/Costa_Rica");
 
 let numeroDeCuenta = 950000;
 const siguienteNumero = () => ++numeroDeCuenta;
@@ -690,7 +695,18 @@ async function main() {
 
     const pas = await conAlcanceTenant(tenantId, (db) => pasivo(db, tenantId));
     const ing = await conAlcanceTenant(tenantId, (db) =>
-      ingresoReconocido(db, tenantId, { desde: sumarDias(HOY, -1), hasta: HOY })
+      // EL RANGO SE AMPLIA UN DIA A PROPOSITO, y hay que decir por que:
+      // la consulta de `ingresoReconocido` filtra con `creado_en::date`,
+      // que Postgres resuelve en la zona de la SESION —UTC—, asi que un
+      // consumo registrado a las 19:00 de Costa Rica cae en el dia
+      // siguiente. Es la capa SQL de D-010, anotada como D-011: son 74
+      // consultas con el mismo `::date` y no se tocan desde acá.
+      //
+      // Lo que esta prueba mide son los MONTOS, no el filtro de fechas.
+      ingresoReconocido(db, tenantId, {
+        desde: sumarDias(HOY, -1),
+        hasta: sumarDias(HOY, 1),
+      })
     );
     // Vivos: GROOM5 #2 (₡40 000 cobrados, 1 consumo) y DESPAR (₡24 000, 2 consumos).
     assert(
@@ -721,7 +737,7 @@ async function main() {
 
     // El margen de la línea no se va a negativo por el consumo.
     const lineas = await conAlcanceTenant(tenantId, (db) =>
-      porLineaDeNegocio(db, tenantId, { desde: sumarDias(HOY, -1), hasta: HOY })
+      porLineaDeNegocio(db, tenantId, { desde: sumarDias(HOY, -1), hasta: sumarDias(HOY, 1) })
     );
     const grooming = lineas.find((l) => l.linea === "grooming");
     assert(
@@ -731,7 +747,7 @@ async function main() {
     );
 
     const rent = await conAlcanceTenant(tenantId, (db) =>
-      rentabilidadPorPlantilla(db, tenantId, { desde: sumarDias(HOY, -1), hasta: HOY })
+      rentabilidadPorPlantilla(db, tenantId, { desde: sumarDias(HOY, -1), hasta: sumarDias(HOY, 1) })
     );
     const rentGroom = rent.find((x) => x.plantilla === "Grooming 5 baños");
     assert(
@@ -831,7 +847,7 @@ async function main() {
       { antes: saldoAntes, despues: saldoDespues }
     );
     const ingVenc = await conAlcanceTenant(tenantId, (db) =>
-      ingresoReconocido(db, tenantId, { desde: sumarDias(HOY, -1), hasta: HOY })
+      ingresoReconocido(db, tenantId, { desde: sumarDias(HOY, -1), hasta: sumarDias(HOY, 1) })
     );
     assert(
       casi(ingVenc.porVencimiento, 16000) && casi(ingVenc.aCredito, 50000),

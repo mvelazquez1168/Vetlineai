@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { fechaHoyEnZona } from "../../lib/formatFecha";
 import { useNavigate } from "react-router-dom";
 import {
   Badge,
@@ -80,7 +81,7 @@ export function Iniciativas() {
 
   const enCurso = datos.iniciativas.filter((i) => i.estado === "en_curso");
   const medidas = datos.iniciativas.filter((i) => i.estado === "medida");
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = fechaHoyEnZona(undefined);
 
   return (
     <div className="space-y-6">

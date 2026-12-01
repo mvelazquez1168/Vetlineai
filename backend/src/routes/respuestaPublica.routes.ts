@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { hoyEnLaClinica} from "../fecha";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { TokenInvalido, abrirToken } from "../publico/tokens";
 import { responderEncuesta } from "../fidelizacion/encuestas";
@@ -167,7 +168,7 @@ respuestaPublicaRouter.post("/seguimiento/:token", async (req, res) => {
             (req.body?.comentario ? `El dueño dice: «${String(req.body.comentario)}». ` : "") +
             "Lo contestó en el seguimiento de la bienvenida. Llamar hoy.",
           responsableId: medico.rows[0]?.medico_id ?? null,
-          vence: new Date().toISOString().slice(0, 10),
+          vence: await hoyEnLaClinica(db, t.tenantId),
           origen: "fid_bienvenida_peor",
         }).catch(() => undefined);
       }

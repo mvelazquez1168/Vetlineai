@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { fechaHoyEnZona, hoyEnLaClinica } from "../fecha";
 import { ContextoAsesor } from "./herramientas";
 import { Periodo, porLineaDeNegocio } from "../metricas/diccionario";
 import { stockMuerto, quiebres } from "../inventario/diagnosticos";
@@ -230,7 +231,9 @@ export async function crearIniciativa(
     mensajeId: string | null;
   }
 ): Promise<{ id: string; valorInicial: number | null }> {
-  const hoy = new Date().toISOString().slice(0, 10);
+  // LA ZONA VIENE EN EL CONTEXTO, que la rutas arman con
+  // `req.auth!.zonaHoraria`: no hace falta ir a la base por ella.
+  const hoy = fechaHoyEnZona(ctx.zonaHoraria);
   const periodoPrevio: Periodo = { desde: sumarDias(hoy, -d.horizonteDias), hasta: hoy };
 
   // EL PUNTO DE PARTIDA SE MIDE AHORA. Sin esto no hay con qué comparar
@@ -370,8 +373,11 @@ export async function medirVencidas(
   db: PoolClient,
   tenantId: string
 ): Promise<Array<{ id: string; titulo: string; resultado: string }>> {
+  // EL DÍA DE LA CLÍNICA (D-010): con el del servidor, una iniciativa
+  // que vence mañana se medía hoy a partir de las 18:00 de Costa Rica.
+  const hoy = await hoyEnLaClinica(db, tenantId);
   const pendientes = (await iniciativas(db, tenantId, { estado: "en_curso" })).filter(
-    (i) => i.venceEn <= new Date().toISOString().slice(0, 10)
+    (i) => i.venceEn <= hoy
   );
   const salida: Array<{ id: string; titulo: string; resultado: string }> = [];
 

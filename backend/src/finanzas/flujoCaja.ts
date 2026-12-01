@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { hoyEnLaClinica} from "../fecha";
 import { politicaNumero } from "../clinica/politicas";
 import { indiceDelMes } from "../estacionalidad/indices";
 import { resumenIva } from "./iva";
@@ -151,7 +152,11 @@ export async function proyeccionDeFlujo(
   const saldoMinimo = await politicaNumero(db, tenantId, "flujo.saldo_minimo");
   const semanasPromedio = await politicaNumero(db, tenantId, "flujo.semanas_promedio");
 
-  const hoy = opciones.desde ?? new Date().toISOString().slice(0, 10);
+  // EL DÍA DE LA CLÍNICA (D-010): la proyección arranca el lunes de
+  // ESTA semana, y a las 19:00 de Costa Rica el día del servidor ya es
+  // mañana —en un domingo a la noche, eso corría la proyección una
+  // semana entera—.
+  const hoy = opciones.desde ?? (await hoyEnLaClinica(db, tenantId));
   const primerLunes = lunesDe(new Date(hoy + "T00:00:00Z"));
   const limite = sumarDias(primerLunes, semanasPedidas * 7);
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { fechaHoyEnZona } from "../../lib/formatFecha";
 import { estacionalidadApi } from "../../lib/estacionalidadApi";
 import {
   Badge,
@@ -120,7 +121,7 @@ const etiquetaLinea = (l: string | null) =>
     ? "Toda la clínica"
     : (ETIQUETA_LINEA_NEGOCIO[l as LineaNegocio] ?? (l === "sin_linea" ? "Sin línea" : l));
 
-const hoyISO = () => new Date().toISOString().slice(0, 10);
+const hoyISO = () => fechaHoyEnZona(undefined);
 const primeroDelMes = () => `${hoyISO().slice(0, 7)}-01`;
 
 const COLOR_SEMAFORO: Record<string, "success" | "warning" | "error" | "neutral"> = {

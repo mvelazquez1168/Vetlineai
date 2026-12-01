@@ -96,3 +96,25 @@ export function formatearFechaRelativa(fecha: string, zonaHoraria: string | null
     minute: "2-digit",
   });
 }
+
+/**
+ * «AAAA-MM-DDTHH:MM» en la zona de la clínica, para un `datetime-local`.
+ *
+ * D-010: lo que había era `new Date().toISOString().slice(0, 16)`, que
+ * da la fecha Y LA HORA en UTC. En el registro de una venta en
+ * contingencia eso prellenaba seis horas adelante, y quien lo mira no
+ * tiene por qué notarlo: una hora plausible no se ve mal.
+ */
+export function fechaHoraParaInput(zonaHoraria: string | null | undefined): string {
+  const partes = new Intl.DateTimeFormat("en-CA", {
+    timeZone: zonaHoraria ?? "America/Costa_Rica",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date());
+  const v = (t: string) => partes.find((p) => p.type === t)?.value ?? "00";
+  return `${v("year")}-${v("month")}-${v("day")}T${v("hour")}:${v("minute")}`;
+}

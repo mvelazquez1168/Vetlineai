@@ -42,12 +42,28 @@ export interface PropietarioEncontrado {
   /** El código del catálogo de la clínica. Para CR coincide con la Nota 4 de Hacienda. */
   tipo_identificacion_codigo: string | null;
   cantidad_pacientes: number;
+  /**
+   * El nombre de la mascota que hizo coincidir, cuando se buscó por
+   * mascota. `null` cuando la coincidencia fue por el cliente.
+   *
+   * La pantalla lo muestra —«dueña de Nube»— porque sin eso una
+   * búsqueda por mascota devuelve una lista de nombres de personas que
+   * no se parecen en nada a lo que se escribió, y parece un error.
+   */
+  paciente_coincide: string | null;
   puntaje: number;
 }
 
 /**
- * Busca clientes por nombre (tolerante a errores de tipeo), teléfono o
- * número de identificación.
+ * Busca clientes por nombre (tolerante a errores de tipeo), teléfono,
+ * número de identificación o NOMBRE DE SU MASCOTA.
+ *
+ * Por la mascota desde el 2026-12-01: en una clínica el cliente se
+ * nombra por su animal —«la dueña de Nube»— mucho más seguido que por
+ * su apellido, y quien atiende el mostrador tiene el nombre del animal
+ * en la boca del dueño. Se agregó acá, en la única función de búsqueda
+ * de clientes, y no en la pantalla que lo necesitaba: así lo gana todo
+ * el sistema y no hay dos buscadores que encuentran cosas distintas.
  *
  * `db` tiene que ser el cliente de una transacción con `app.tenant_id`
  * ya seteado: el umbral se fija como configuración LOCAL a esa
@@ -73,10 +89,26 @@ export async function buscarPropietariosTolerante(
             ti.codigo AS tipo_identificacion_codigo,
             (SELECT count(*) FROM pacientes pa WHERE pa.propietario_id = pr.id)::int
               AS cantidad_pacientes,
+            -- LA MASCOTA QUE COINCIDIÓ, si fue por ahí. Se elige la de
+            -- mejor parecido, no la primera: un cliente con cuatro
+            -- animales tiene que mostrar el que se buscó.
+            (SELECT pa.nombre FROM pacientes pa
+              WHERE pa.propietario_id = pr.id
+                AND inmutable_unaccent(lower(pa.nombre)) % inmutable_unaccent(lower($1))
+              ORDER BY similarity(inmutable_unaccent(lower(pa.nombre)),
+                                  inmutable_unaccent(lower($1))) DESC
+              LIMIT 1) AS paciente_coincide,
             GREATEST(
               similarity(inmutable_unaccent(lower(pr.nombre)), inmutable_unaccent(lower($1))),
               CASE WHEN pr.telefono LIKE $1 || '%' THEN 0.9 ELSE 0 END,
-              CASE WHEN pr.numero_identificacion LIKE $1 || '%' THEN 0.9 ELSE 0 END
+              CASE WHEN pr.numero_identificacion LIKE $1 || '%' THEN 0.9 ELSE 0 END,
+              -- LA MASCOTA PESA MENOS QUE EL CLIENTE, a propósito: quien
+              -- escribe «Mora» y hay una clienta Mora y un perro Mora
+              -- está buscando a la clienta. El perro aparece debajo, no
+              -- en lugar de ella.
+              COALESCE((SELECT max(similarity(inmutable_unaccent(lower(pa.nombre)),
+                                              inmutable_unaccent(lower($1)))) * 0.95
+                          FROM pacientes pa WHERE pa.propietario_id = pr.id), 0)
             ) AS puntaje
        FROM propietarios pr
        LEFT JOIN tipos_identificacion ti ON ti.id = pr.tipo_identificacion_id
@@ -88,7 +120,10 @@ export async function buscarPropietariosTolerante(
       WHERE pr.unificado_hacia_id IS NULL
         AND (inmutable_unaccent(lower(pr.nombre)) % inmutable_unaccent(lower($1))
          OR pr.telefono LIKE $1 || '%'
-         OR pr.numero_identificacion LIKE $1 || '%')
+         OR pr.numero_identificacion LIKE $1 || '%'
+         OR EXISTS (SELECT 1 FROM pacientes pa
+                     WHERE pa.propietario_id = pr.id
+                       AND inmutable_unaccent(lower(pa.nombre)) % inmutable_unaccent(lower($1))))
       ORDER BY puntaje DESC, pr.nombre ASC
       LIMIT $2`,
     [texto, limite]

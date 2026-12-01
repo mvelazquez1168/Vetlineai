@@ -164,7 +164,29 @@ export function Cobro() {
   const [quitando, setQuitando] = useState<Cargo | null>(null);
   const [motivoQuitar, setMotivoQuitar] = useState("");
 
+  // EL CLIENTE DE LA CUENTA. Vive en la cuenta, en el backend, y acá se
+  // refleja: ver `asignarClienteDeCuenta`.
+  //
+  // DEFECTO DEL 2026-12-01 (cuenta #2703): el commit que separó el
+  // receptor del comprobante se llevó el buscador de cliente y no lo
+  // reemplazó. `setCliente` quedó sin quien lo llamara, así que en una
+  // venta de mostrador el cliente era siempre nulo, y con eso quedaron
+  // inútiles los paquetes prepagados, los beneficios de referidos, el
+  // saldo a favor y la cuenta corriente. Todo estaba probado por API.
   const [cliente, setCliente] = useState<ReceptorEncontrado | null>(null);
+  /**
+   * `true` cuando el cliente llegó con la cuenta —de una atención, de
+   * una cita o de la cuenta que ya tenía abierta— y no lo eligió el
+   * cajero en esta pantalla.
+   *
+   * Cambia lo que se ve: si llegó solo, se muestra el nombre con
+   * «Cambiar»; si no hay ninguno, el buscador está abierto y a la vista,
+   * porque eso es lo que falta hacer.
+   */
+  const [clienteDeLaCuenta, setClienteDeLaCuenta] = useState(false);
+  const [cambiandoCliente, setCambiandoCliente] = useState(false);
+  const [guardandoCliente, setGuardandoCliente] = useState(false);
+  const [ventaSinCliente, setVentaSinCliente] = useState(false);
   // EL SALDO A FAVOR, A LA VISTA ANTES DE ELEGIR CON QUE PAGA (revision
   // de la tarde del 2026-11-30, §5).
   //
@@ -262,6 +284,33 @@ export function Cobro() {
     setCargos(d.cargos.filter((c) => !c.anulado_en));
     setTotales(d.totales);
     setNumero(d.cuenta.numero);
+
+    // EL CLIENTE SALE DE LA CUENTA, no del estado de la pantalla. Una
+    // cuenta abierta desde una atención o una cita ya lo trae
+    // (`abrirCuenta` lo escribe con el dueño del paciente), y al
+    // recargar la pantalla tiene que seguir ahí.
+    //
+    // No se sobreescribe lo que el cajero acaba de elegir: la recarga
+    // corre después de cada cargo, y pisar su elección con el valor
+    // viejo sería el mismo defecto con otra cara.
+    if (d.cuenta.propietario_id) {
+      setCliente((previo) =>
+        previo?.id === d.cuenta.propietario_id
+          ? previo
+          : ({
+              id: d.cuenta.propietario_id!,
+              nombre: d.cuenta.cliente_nombre ?? "Cliente de la cuenta",
+              telefono: null,
+              email: null,
+              numero_identificacion: null,
+              tipo_identificacion_etiqueta: null,
+              tipo_identificacion_codigo: null,
+              cantidad_pacientes: 0,
+            } as ReceptorEncontrado)
+      );
+      setClienteDeLaCuenta(true);
+      setVentaSinCliente(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -311,6 +360,38 @@ export function Cobro() {
       .then((r) => setSaldoAFavor(Number(r.saldoAFavor ?? 0)))
       .catch(() => setSaldoAFavor(null));
   }, [cliente?.id]);
+
+  /**
+   * Asocia el cliente A LA CUENTA, en el backend.
+   *
+   * `null` es «venta sin cliente (contado)»: un caso legítimo del
+   * mostrador, no un dato faltante.
+   */
+  const elegirCliente = async (elegido: ReceptorEncontrado | null) => {
+    if (!cuentaId) return;
+    setGuardandoCliente(true);
+    try {
+      await ventasApi.asignarClienteDeCuenta(cuentaId, elegido?.id ?? null);
+      setCliente(elegido);
+      setClienteDeLaCuenta(false);
+      setCambiandoCliente(false);
+      setVentaSinCliente(elegido === null);
+      setBuscaCliente("");
+      setClientes([]);
+      // El receptor por defecto es el mismo cliente; si el cajero ya
+      // había elegido otro a propósito, el selector lo conserva —esto
+      // solo limpia lo que correspondía al cliente anterior—.
+      setEleccionReceptor(null);
+      setResumenReceptor(null);
+    } catch (err) {
+      // SE DICE EN PANTALLA. El caso más común es «ya tiene otra cuenta
+      // abierta», que el cajero tiene que poder leer: es el aviso que
+      // evita repartir los cargos de una visita en dos cuentas.
+      toast.error((err as Error).message);
+    } finally {
+      setGuardandoCliente(false);
+    }
+  };
 
   // --- Atajos ---------------------------------------------------------
   useEffect(() => {
@@ -499,6 +580,102 @@ export function Cobro() {
       </div>
 
       <div className="mt-6 flex flex-col gap-4">
+        {/* ------------------------------------ Cliente de la cuenta */}
+        <Card>
+          <CardTitle>Cliente de la cuenta</CardTitle>
+          <CardDescription>
+            De quién es la cuenta: sus <strong>paquetes</strong>, su <strong>saldo a favor</strong>,
+            sus <strong>beneficios</strong> y su <strong>cuenta corriente</strong>. No es lo mismo
+            que a nombre de quién sale el comprobante, que se elige abajo.
+          </CardDescription>
+
+          {cliente && !cambiandoCliente ? (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <div>
+                <p className="font-semibold text-text-primary">{cliente.nombre}</p>
+                {clienteDeLaCuenta && (
+                  <p className="text-xs text-text-muted">
+                    Llegó con la cuenta: la abrió una atención o una cita.
+                  </p>
+                )}
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => setCambiandoCliente(true)}>
+                Cambiar
+              </Button>
+            </div>
+          ) : ventaSinCliente && !cambiandoCliente ? (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <Badge>Venta sin cliente (contado)</Badge>
+              <Button variant="ghost" size="sm" onClick={() => setCambiandoCliente(true)}>
+                Asociar un cliente
+              </Button>
+            </div>
+          ) : (
+            <div className="relative mt-3 max-w-md">
+              <Input
+                label="Buscar el cliente"
+                value={buscaCliente}
+                onChange={(e) => setBuscaCliente(e.target.value)}
+                placeholder="Nombre, cédula, teléfono o nombre de la mascota"
+                disabled={guardandoCliente}
+              />
+              {clientes.length > 0 && (
+                <ul className="absolute z-10 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-black/10 bg-surface shadow-lg">
+                  {clientes.map((c) => (
+                    <li key={c.id}>
+                      <button
+                        type="button"
+                        className="block w-full px-3 py-2 text-left text-sm hover:bg-black/5"
+                        onClick={() => void elegirCliente(c)}
+                      >
+                        {c.nombre}
+                        <span className="block text-xs text-text-muted">
+                          {/* POR QUÉ APARECIÓ: sin esto, buscar «Nube» devuelve
+                              nombres de personas que no se parecen a lo escrito
+                              y parece un error del buscador. */}
+                          {c.paciente_coincide
+                            ? `dueño de ${c.paciente_coincide}`
+                            : (c.numero_identificacion ?? "sin identificación")}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void elegirCliente(null)}
+                  disabled={guardandoCliente}
+                >
+                  Venta sin cliente (contado)
+                </Button>
+                {(cliente || ventaSinCliente) && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setCambiandoCliente(false);
+                      setBuscaCliente("");
+                      setClientes([]);
+                    }}
+                  >
+                    Cancelar
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {cliente && saldoAFavor !== null && saldoAFavor > 0 && (
+            <p className="mt-3 text-sm text-text-primary">
+              Tiene <strong>{formatearMonto(saldoAFavor)}</strong> de saldo a favor. Se puede usar
+              como medio de pago.
+            </p>
+          )}
+        </Card>
+
         {/* -------------------------------------------- Líneas */}
         <Card>
           <CardTitle>Qué se lleva</CardTitle>

@@ -172,6 +172,89 @@ export async function abrirCuenta(
 }
 
 /**
+ * El cliente de una cuenta YA ABIERTA.
+ *
+ * DEFECTO DEL 2026-12-01 (cuenta #2703), y es de los caros: el commit
+ * `b0c031a` —«el receptor de la factura puede no ser el dueño»— quitó el
+ * buscador de cliente de la pantalla de cobro y no lo reemplazó. El
+ * receptor del comprobante quedó bien resuelto y el CLIENTE DE LA CUENTA
+ * se perdió: `setCliente` dejó de tener quien lo llamara, así que en una
+ * venta de mostrador el cliente era siempre nulo.
+ *
+ * Con el cliente en nulo no funcionaba nada de lo que cuelga de él —los
+ * paquetes prepagados (vender y usar), los beneficios de referidos, el
+ * saldo a favor como medio de pago y la cuenta corriente—, y todo eso
+ * estaba entregado y probado por API. Es el ejemplo exacto de por qué
+ * una prueba de API no reemplaza una de pantalla.
+ *
+ * SON DOS COSAS DISTINTAS Y LAS DOS EXISTEN: el cliente de la cuenta es
+ * de quién es la cuenta —sus paquetes, su saldo, su crédito—; el receptor
+ * es a nombre de quién sale el comprobante, que puede ser su empresa o
+ * una fundación. Confundirlos fue lo que produjo este defecto.
+ *
+ * `null` es «venta sin cliente (contado)», que es un caso legítimo del
+ * mostrador y no un dato faltante.
+ */
+export async function asignarClienteDeCuenta(
+  db: PoolClient,
+  tenantId: string,
+  cuentaId: string,
+  propietarioId: string | null
+): Promise<{ propietarioId: string | null; clienteNombre: string | null }> {
+  const cuenta = await db.query<{ estado: string; numero: number }>(
+    `SELECT estado, numero FROM vta_cuentas WHERE id = $1 AND tenant_id = $2`,
+    [cuentaId, tenantId]
+  );
+  if (cuenta.rows.length === 0) throw new Error("No existe esa cuenta.");
+  // UNA CUENTA COBRADA NO CAMBIA DE DUEÑO. Lo que se cobró se cobró, y
+  // el comprobante ya salió: moverle el cliente después cambiaría a quién
+  // se le descontó un paquete o un saldo.
+  if (cuenta.rows[0].estado !== "abierta") {
+    throw new Error(
+      `La cuenta #${cuenta.rows[0].numero} ya está ${cuenta.rows[0].estado}: no se le puede cambiar el cliente.`
+    );
+  }
+
+  let nombre: string | null = null;
+  if (propietarioId) {
+    const p = await db.query<{ nombre: string }>(
+      `SELECT nombre FROM propietarios WHERE id = $1 AND tenant_id = $2`,
+      [propietarioId, tenantId]
+    );
+    if (p.rows.length === 0) throw new Error("Ese cliente no existe en esta clínica.");
+    nombre = p.rows[0].nombre;
+
+    // SI EL CLIENTE YA TIENE OTRA CUENTA ABIERTA, SE AVISA Y NO SE
+    // ASIGNA. Es el mismo invariante que `abrirCuenta` defiende desde el
+    // defecto de Kira: dos cuentas abiertas del mismo cliente reparten
+    // los cargos de una visita, en caja se cobra una y la otra queda ahí.
+    //
+    // Se avisa en vez de fusionar: fusionar dos cuentas es mover cargos
+    // de plata y eso lo decide una persona, no un clic de un buscador.
+    const otra = await db.query<{ numero: number }>(
+      `SELECT numero FROM vta_cuentas
+        WHERE tenant_id = $1 AND propietario_id = $2 AND estado = 'abierta' AND id <> $3
+        ORDER BY abierta_en LIMIT 1`,
+      [tenantId, propietarioId, cuentaId]
+    );
+    if (otra.rows.length > 0) {
+      throw new Error(
+        `${nombre} ya tiene la cuenta #${otra.rows[0].numero} abierta. ` +
+          "Cóbrela o ciérrela antes de usar esta, o siga cargando en esa: " +
+          "dos cuentas abiertas del mismo cliente reparten los cargos de la misma visita."
+      );
+    }
+  }
+
+  await db.query(
+    `UPDATE vta_cuentas SET propietario_id = $2, cliente_nombre = $3
+      WHERE id = $1 AND tenant_id = $4`,
+    [cuentaId, propietarioId, nombre, tenantId]
+  );
+  return { propietarioId, clienteNombre: nombre };
+}
+
+/**
  * La lista de precio que la caja tiene preseleccionada. Es un parámetro
  * de la clínica, no del cajero: si cada cajero pudiera elegir en
  * silencio, el mismo producto saldría a dos precios el mismo día.

@@ -1,0 +1,154 @@
+// Verificador: NINGÚN ESTADO DE PANTALLA QUEDA SIN QUIEN LO ASIGNE.
+//
+//   docker compose exec backend npx ts-node \
+//     src/scripts/verificar_estado_asignable.ts
+//
+// Corre dentro de `npm run antes-del-despliegue`.
+//
+// POR QUÉ EXISTE — el defecto del 2026-12-01, cuenta #2703.
+//
+// El commit `b0c031a` separó el receptor del comprobante del dueño de la
+// mascota, y de paso se llevó el buscador de cliente de la pantalla de
+// cobro sin reemplazarlo. `setCliente` quedó declarado y SIN UN SOLO
+// LLAMADOR, así que `cliente` era siempre `null`.
+//
+// Con eso quedaron inútiles cuatro entregas cerradas y probadas: los
+// paquetes prepagados (vender y usar), los beneficios de referidos, el
+// saldo a favor como medio de pago y la cuenta corriente. Todas tenían
+// sus pruebas de API en verde, porque por API el cliente se pasa como
+// parámetro. Lo que faltaba era la pantalla.
+//
+// QUÉ MIRA. Dos cosas, y la primera es la general:
+//
+//   1. Un `useState` cuyo setter NO SE LLAMA en ninguna parte de su
+//      archivo. Es un estado que nació con un valor y no puede cambiar:
+//      o sobra, o —como acá— alguien se llevó quien lo cambiaba. El
+//      compilador no lo ve: declarar y no usar un setter es válido.
+//   2. Que la pantalla de cobro, específicamente, pueda asignar el
+//      cliente de la cuenta y GUARDARLO en el backend. Es lo que pidió
+//      Miguel y es lo que la regla general no puede afirmar: que el
+//      setter se llame no prueba que lo que elige se persista.
+//
+// Lee las fuentes del frontend por un montaje de solo lectura
+// (`/app/frontend-src`), igual que el agente de ayuda lee `docs/ayuda`.
+// Si el montaje no está, lo dice y falla: un chequeo que se saltea en
+// silencio no es un chequeo.
+
+import { readdirSync, readFileSync, statSync } from "fs";
+import { join } from "path";
+
+const RAIZ = "/app/frontend-src";
+
+let ok = true;
+let total = 0;
+function assert(cond: boolean, msg: string, detalle?: unknown) {
+  total++;
+  console.log(`  ${cond ? "OK   " : "FALLO"}  ${msg}`, detalle ?? "");
+  if (!cond) ok = false;
+}
+
+/**
+ * Los estados que pueden quedar sin setter a propósito.
+ *
+ * NO HAY NINGUNO TODAVÍA, y la lista está vacía a propósito: cada
+ * excepción tiene que venir con su motivo escrito acá, no con un
+ * comentario en el archivo que nadie vuelve a leer.
+ */
+const EXCEPCIONES: Array<{ archivo: string; estado: string; motivo: string }> = [];
+
+function archivosTsx(dir: string, salida: string[] = []): string[] {
+  for (const entrada of readdirSync(dir)) {
+    const ruta = join(dir, entrada);
+    if (statSync(ruta).isDirectory()) {
+      archivosTsx(ruta, salida);
+    } else if (entrada.endsWith(".tsx") || entrada.endsWith(".ts")) {
+      salida.push(ruta);
+    }
+  }
+  return salida;
+}
+
+function main() {
+  console.log("\nESTADO DE PANTALLA SIN QUIEN LO ASIGNE\n" + "-".repeat(72));
+
+  try {
+    statSync(RAIZ);
+  } catch {
+    console.error(
+      `\nNo existe ${RAIZ}.\n` +
+        "Este chequeo lee las fuentes del frontend por un montaje de solo lectura.\n" +
+        "Agregalo en docker-compose.yml (servicio backend):\n" +
+        "  - ./frontend/src:/app/frontend-src:ro\n" +
+        "y recreá el contenedor: docker compose up -d --force-recreate backend"
+    );
+    process.exit(1);
+  }
+
+  const archivos = archivosTsx(RAIZ);
+  console.log(`\n1. ${archivos.length} archivo(s) del frontend`);
+
+  // `const [algo, setAlgo] = useState...`
+  const DECL = /const\s*\[\s*([A-Za-z0-9_]+)\s*,\s*(set[A-Za-z0-9_]+)\s*\]\s*=\s*useState/g;
+  const huerfanos: Array<{ archivo: string; estado: string; setter: string }> = [];
+
+  for (const ruta of archivos) {
+    const fuente = readFileSync(ruta, "utf8");
+    const relativa = ruta.slice(RAIZ.length + 1).replace(/\\/g, "/");
+    for (const m of fuente.matchAll(DECL)) {
+      const [, estado, setter] = m;
+      // Cuántas veces aparece el setter en todo el archivo. Una sola es
+      // la declaración: nadie lo llama.
+      const usos = fuente.split(setter).length - 1;
+      if (usos > 1) continue;
+      if (EXCEPCIONES.some((e) => relativa.endsWith(e.archivo) && e.estado === estado)) continue;
+      huerfanos.push({ archivo: relativa, estado, setter });
+    }
+  }
+
+  assert(
+    huerfanos.length === 0,
+    "ningún estado quedó con su setter sin llamar",
+    huerfanos.length === 0 ? "" : huerfanos
+  );
+
+  // =================================================================
+  console.log("\n2. Caja › Cobro: el cliente de la cuenta se asigna y se guarda");
+
+  const cobro = readFileSync(join(RAIZ, "pages/ventas/Cobro.tsx"), "utf8");
+
+  assert(
+    /setCliente\(/.test(cobro),
+    "`setCliente` tiene quien lo llame: es el defecto exacto de la cuenta #2703"
+  );
+  assert(
+    /Cliente de la cuenta/.test(cobro),
+    "el campo está rotulado «Cliente de la cuenta», distinto del receptor del comprobante"
+  );
+  assert(
+    /Venta sin cliente/.test(cobro),
+    "«Venta sin cliente (contado)» existe: es un caso del mostrador, no un dato faltante"
+  );
+  assert(
+    /asignarClienteDeCuenta\(/.test(cobro),
+    "LO GUARDA EN EL BACKEND: sin esto, al recargar la pantalla el cliente se pierde"
+  );
+  assert(
+    /mascota/i.test(cobro),
+    "se puede buscar por el nombre de la mascota, que es como el cliente se nombra en una clínica"
+  );
+  assert(
+    /A nombre de quién sale/.test(cobro),
+    "y el receptor del comprobante sigue existiendo aparte: son dos cosas, las dos hacen falta"
+  );
+
+  // El viaje de ida y vuelta del dato: la pantalla lo lee de la cuenta.
+  assert(
+    /cuenta\.propietario_id/.test(cobro),
+    "la pantalla lee el cliente DE LA CUENTA: así una cuenta que viene de una atención llega con el suyo"
+  );
+
+  console.log("\n" + (ok ? `TODO OK — ${total} aserciones.` : `HAY FALLOS — ${total} aserciones.`));
+  process.exit(ok ? 0 : 1);
+}
+
+main();

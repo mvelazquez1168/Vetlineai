@@ -101,6 +101,17 @@ que se firma.
 
 ---
 
+**No me aparecen los paquetes del cliente, ni su saldo a favor.**
+Mire si la cuenta tiene **cliente asociado** —la tarjeta de arriba—. Sin cliente, la caja no sabe
+de quién son los paquetes, y la sección no tiene nada que mostrar. Hasta el 1.º de diciembre de
+2026 esto pasaba **siempre** en una venta de mostrador, porque la pantalla no tenía dónde
+asociarlo: era un defecto, no una configuración.
+
+**Busco al cliente por el nombre de su perro y no lo encuentro.**
+Escriba al menos dos letras del nombre del animal. Si aparece una lista de personas que no se
+parecen a lo que escribió, mire la línea de abajo de cada una: dice *«dueño de …»* y ahí está el
+animal que coincidió.
+
 ## La pantalla de la caja, de arriba abajo
 
 Desde el 30 de noviembre de 2026 la caja está ordenada así:
@@ -140,6 +151,50 @@ con ₡50 000 cobrados **seguía abierta**, y la razón era el **impuesto**: el 
 cuenta se cierra sola cuando el saldo llega a cero, así que cobrar el precio de lista y no el total
 deja la cuenta abierta por la diferencia. Si ve una cuenta que debería estar cerrada, ábrala y mire
 el saldo: va a estar ahí.
+
+## El cliente de la cuenta
+
+**Dónde:** Caja › **Cobrar** › tarjeta **Cliente de la cuenta**, arriba de «Qué se lleva».
+
+**De quién es la cuenta.** De ahí salen cuatro cosas que no funcionan sin él:
+
+- sus **paquetes prepagados** —venderle uno y usar una sesión—;
+- sus **beneficios de referidos**;
+- su **saldo a favor** como medio de pago;
+- su **cuenta corriente**.
+
+**Cómo se asocia.** Escriba en el buscador: encuentra por **nombre**, **cédula**, **teléfono** y
+**nombre de la mascota**. Lo último es lo que más se usa en el mostrador —«la dueña de Nube»—, y
+cuando la coincidencia vino por ahí, la lista lo dice: *«dueño de Nube»*.
+
+**Venta sin cliente (contado).** Es un botón, no un olvido: una venta de mostrador a alguien que
+pasa no necesita cliente. La cuenta queda marcada así y se cobra igual.
+
+**Si la cuenta viene de una atención o de una cita**, el cliente **ya llega puesto** —lo pone el
+sistema con el dueño del paciente— y la tarjeta lo muestra con un botón **Cambiar**.
+
+**Queda guardado en la cuenta**, no en la pantalla: si recarga, se va y vuelve, o la cobra otra
+persona desde otra computadora, el cliente sigue asociado.
+
+### «Marta ya tiene la cuenta #118 abierta»
+
+Si al asociar un cliente el sistema avisa eso, es a propósito y hay que decidir: **cóbrele o
+cierre** esa cuenta, o **siga cargando en ella**. Dos cuentas abiertas del mismo cliente reparten
+los cargos de una misma visita, y en caja se cobra una sola: la otra queda ahí con servicio
+entregado y sin cobrar.
+
+### El cliente de la cuenta no es el receptor de la factura
+
+Son dos cosas, y las dos están en la pantalla:
+
+| | Qué decide | Dónde está |
+|---|---|---|
+| **Cliente de la cuenta** | De quién es la cuenta: paquetes, saldo, beneficios, crédito | Arriba, antes de las líneas |
+| **A nombre de quién sale** | Qué datos van en el comprobante | Abajo, en el panel de cobro |
+
+Lo normal es que sean el mismo, y por eso el receptor viene propuesto con el cliente. Pero la
+factura puede salir a nombre de **su empresa, una fundación o un familiar** sin que la cuenta ni el
+expediente cambien de dueño.
 
 ## Armar la cuenta: productos, servicios y paquetes
 

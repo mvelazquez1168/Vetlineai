@@ -75,6 +75,12 @@ export interface MovimientoEfectivo {
 export interface CuentaListada {
   id: string;
   numero: number;
+  /**
+   * El cliente de la cuenta. Llega del backend —`vta_cuentas`— y no del
+   * estado de la pantalla: una cuenta que viene de una atención trae su
+   * cliente, y al recargar la pantalla tiene que seguir ahí.
+   */
+  propietario_id: string | null;
   cliente_nombre: string | null;
   estado: string;
   abierta_en: string;
@@ -464,6 +470,20 @@ export const ventasApi = {
       medios: Array<Record<string, string | null>>;
       lineas: Array<Record<string, string>>;
     }>(`/ventas/cobros/${cobroId}/tiquete`),
+
+  /**
+   * El cliente DE LA CUENTA (no el receptor del comprobante).
+   *
+   * Se guarda en el backend y no solo en la pantalla: al recargar o
+   * reabrir la cuenta tiene que seguir asociado, con sus paquetes, su
+   * saldo a favor y su crédito.
+   */
+  asignarClienteDeCuenta: (cuentaId: string, propietarioId: string | null) =>
+    json<{ propietarioId: string | null; clienteNombre: string | null }>(
+      `/ventas/cuentas/${cuentaId}/cliente`,
+      "PATCH",
+      { propietarioId }
+    ),
 
   cuentaCorriente: (propietarioId: string) =>
     pedir<{

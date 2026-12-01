@@ -294,6 +294,12 @@ export interface ReceptorEncontrado {
   tipo_identificacion_etiqueta: string | null;
   tipo_identificacion_codigo: string | null;
   cantidad_pacientes: number;
+  /**
+   * El nombre de la mascota que hizo coincidir, cuando se buscó por
+   * mascota. La lista lo muestra: sin eso, buscar «Nube» devuelve
+   * nombres de personas que no se parecen a lo escrito.
+   */
+  paciente_coincide?: string | null;
 }
 
 /**

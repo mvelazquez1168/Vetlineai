@@ -14,7 +14,12 @@ import {
   registrarTipoCambio,
   tipoDeCambioDelDia,
 } from "../ventas/caja";
-import { abrirCuenta, agregarCargo, totalDeCuenta } from "../ventas/cuentas";
+import {
+  abrirCuenta,
+  agregarCargo,
+  asignarClienteDeCuenta,
+  totalDeCuenta,
+} from "../ventas/cuentas";
 import { editarLinea, quitarLinea } from "../ventas/lineas";
 import { politicaNumero } from "../clinica/politicas";
 import {
@@ -418,6 +423,28 @@ ventasRouter.post("/cuentas", async (req, res) => {
     res.status(201).json(await abrirCuenta(req.db!, req.auth!.tenantId!, req.body ?? {}));
   } catch (err) {
     fallo(res, err, "POST /ventas/cuentas");
+  }
+});
+
+// EL CLIENTE DE LA CUENTA, en la cuenta y no en la pantalla.
+//
+// Antes solo se podía fijar al ABRIR la cuenta (`abrirCuenta`), así que
+// una venta de mostrador —que abre la cuenta vacía— no tenía forma de
+// asociarlo nunca. Y como vivía solo en el estado del navegador, al
+// recargar la pantalla se perdía.
+ventasRouter.patch("/cuentas/:id/cliente", async (req, res) => {
+  try {
+    const propietarioId = req.body?.propietarioId ?? null;
+    res.json(
+      await asignarClienteDeCuenta(
+        req.db!,
+        req.auth!.tenantId!,
+        req.params.id,
+        propietarioId === null || propietarioId === "" ? null : String(propietarioId)
+      )
+    );
+  } catch (err) {
+    fallo(res, err, "PATCH /ventas/cuentas/:id/cliente");
   }
 });
 

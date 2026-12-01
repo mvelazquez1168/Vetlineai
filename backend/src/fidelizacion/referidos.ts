@@ -105,12 +105,32 @@ export async function configuracion(
   };
 }
 
+/**
+ * Guarda la configuración del programa de referidos.
+ *
+ * ACEPTA UNA PARTE Y COMPLETA CON LO QUE YA HAY. Antes pedía el objeto
+ * entero y la ruta le pasaba `req.body` tal cual: un cuerpo sin
+ * `topeAnual` escribía NULL en una columna NOT NULL y el endpoint
+ * contestaba 500 «no se pudo completar la operación», sin decir qué
+ * faltaba. El tipo del cliente ya declaraba `Partial<ConfigReferidos>`,
+ * así que las dos puntas no coincidían.
+ *
+ * Lo encontró `verificar_cliente_de_la_cuenta.ts` el 2026-12-01: una
+ * prueba que solo mirara el código 200 lo habría dejado pasar.
+ *
+ * COMPLETAR CON LO QUE YA HAY, y no con los valores de arranque, es lo
+ * correcto: encender el programa no tiene por qué devolverle el tope
+ * anual a 10 porque quien lo encendió no mandó ese campo.
+ */
 export async function guardarConfiguracion(
   db: PoolClient,
   tenantId: string,
   personaId: string,
-  c: ConfigReferidos
+  cambios: Partial<ConfigReferidos>
 ): Promise<ConfigReferidos> {
+  const actual = await configuracion(db, tenantId);
+  const c: ConfigReferidos = { ...actual, ...limpiar(cambios) };
+
   const validarBeneficio = (b: Beneficio, quien: string) => {
     if (b.tipo === "credito" && !(b.monto && b.monto > 0)) {
       throw new ReferidoInvalido(`El crédito para ${quien} necesita un monto mayor que cero.`);
@@ -177,6 +197,22 @@ export async function guardarConfiguracion(
     ]
   );
   return configuracion(db, tenantId);
+}
+
+/**
+ * Quita del cambio las claves ausentes.
+ *
+ * `undefined` es «no lo mandé» y tiene que caer al valor actual;
+ * `null` es «lo quiero vacío» y sí se escribe —`montoMinimo` y
+ * `textoParaCompartir` aceptan null a propósito—. Sin esta distinción,
+ * el `...spread` metería `undefined` encima del valor bueno.
+ */
+function limpiar(c: Partial<ConfigReferidos>): Partial<ConfigReferidos> {
+  const salida: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(c)) {
+    if (v !== undefined) salida[k] = v;
+  }
+  return salida as Partial<ConfigReferidos>;
 }
 
 // =====================================================================

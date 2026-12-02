@@ -8,6 +8,10 @@
    - Muestra la ruta cruda, cuando el urgente pedía siempre el nombre legible.
    - No pasa al modelo con el contexto de la pantalla, que era el respaldo pedido.
    - Hay que escribir la explicación de Inicio y revisar qué otras pantallas del menú no tienen la suya.
-2. **Sugerencias plegadas después de la primera pregunta.** Se pliegan detrás de «Preguntas sugeridas» y quedan cerradas por defecto. Así lo pidió el 16b §7, pero en la prueba parecieron desaparecidas. Opciones: dejar visibles las 3 o 4 tarjetas principales, o que el plegado sea más evidente.
+2. **Al conversar, «Preguntas sugeridas» queda vacía.**
+   - Con la conversación iniciada, el panel solo muestra `deLaPantalla` (`PanelAsesor.tsx`, rama `conversando`). Si la pantalla no tiene preguntas propias en el catálogo, como Inicio, al desplegar no aparece nada.
+   - Corrección: que la lista desplegada muestre siempre algo. Primero las de la pantalla; si no hay, las favoritas, las recientes y las principales por categoría.
+   - Inicio necesita preguntas propias: «¿Cómo va la clínica hoy?», «¿Qué es lo más urgente?», «¿Cómo voy este mes contra el pasado?».
+   - El título plegado tiene que verse como un control: que muestre la cantidad, por ejemplo «Preguntas sugeridas (6)».
 3. **«El resumen de la mañana» muestra el markdown crudo.** Se ven los asteriscos: `**Lo más urgente: …**`. El texto de la IA no se renderiza.
 4. **«En consulta · 113 h 42 min».** Hay pacientes de demostración que llevan días «en consulta». Revisar si la demo debería cerrar esas atenciones o si la tarjeta debería marcar las atenciones abiertas demasiado tiempo.

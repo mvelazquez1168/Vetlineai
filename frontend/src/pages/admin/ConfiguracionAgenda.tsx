@@ -1,3 +1,4 @@
+import { EstadoDeCalendarios } from "../../components/agenda/EstadoDeCalendarios";
 import { useEffect, useState } from "react";
 import { inventarioApi } from "../../lib/inventarioApi";
 import { formatearMonto } from "../../lib/ventasApi";
@@ -297,6 +298,11 @@ export function ConfiguracionAgenda({
           { clave: "excepciones", etiqueta: "Feriados y bloqueos" },
           { clave: "tipos", etiqueta: "Tipos de cita" },
           { clave: "numeraciones", etiqueta: "Numeraciones" },
+          // EL ESTADO DE LOS CALENDARIOS (prompt 05, §4). Va acá y no en
+          // una pantalla nueva porque es configuración de la agenda, y
+          // porque quien pregunta «¿por qué no le aparecen las citas en
+          // su Google?» ya está en esta pantalla.
+          { clave: "calendarios", etiqueta: "Calendarios" },
         ]}
       >
         {(pestana) => (
@@ -551,6 +557,17 @@ export function ConfiguracionAgenda({
             generaría números repetidos en documentos que ya se entregaron. Los consecutivos de
             Hacienda son aparte y no se tocan desde acá.
           </p>
+        </div>
+      )}
+
+      {/* --- Calendarios conectados --- */}
+      {pestana === "calendarios" && (
+        <div className="space-y-3">
+          <p className="text-sm text-text-muted">
+            Cada persona conecta <strong>su propio</strong> calendario desde «Mi calendario», en el
+            menú. Nadie puede conectar ni desconectar el de otra: acá se ve el estado.
+          </p>
+          <EstadoDeCalendarios />
         </div>
       )}
           </>

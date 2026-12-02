@@ -671,6 +671,19 @@ export function AppShell() {
               <p className="mt-1 text-xs text-sobre-primary/60">
                 No suena la conversación que tenga abierta, ni una que haya silenciado.
               </p>
+
+              {/* MI CALENDARIO (prompt 05, §3). Acá y no en el menú de
+                  módulos porque no es una pantalla de la clínica: es de
+                  esta persona, como las dos preferencias de arriba. Lo
+                  que no cabía en un `select` es el flujo de autorizar
+                  una cuenta de otro sistema, así que es un enlace. */}
+              <Link
+                to="/mi-perfil/calendario"
+                className="mt-3 flex min-h-11 items-center gap-2 rounded-lg bg-sobre-primary/10 px-3 text-sm font-medium hover:bg-sobre-primary/20"
+              >
+                <Icono nombre="cita" tamano={16} />
+                Mi calendario
+              </Link>
             </>
           )}
           <div className={["mt-3 flex items-center gap-2", colapsado ? "flex-col" : ""].join(" ")}>

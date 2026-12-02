@@ -225,12 +225,21 @@ citasRouter.get("/", async (req, res) => {
                 (SELECT array_agg(ce.equipo_id::text ORDER BY ce.equipo_id)
                    FROM cita_equipos ce WHERE ce.cita_id = c.id),
                 ARRAY[]::text[]
-              ) AS equipo_ids
+              ) AS equipo_ids,
+              -- EL TIPO DE CITA CON SU COLOR Y SU LÍNEA (prompt 05, §2).
+              -- La agenda pinta por tipo de cita y el color lo elige la
+              -- clínica en «Tipos de cita»; sin esto, el color se
+              -- configuraba y la agenda seguía pintando por médico, que
+              -- es el mismo defecto que el margen entre citas que se
+              -- guardaba y nadie leía.
+              tc.nombre AS tipo_cita_nombre, tc.color AS tipo_cita_color,
+              tc.linea_negocio AS tipo_cita_linea
        FROM citas c
        JOIN pacientes p ON p.id = c.paciente_id
        JOIN propietarios prop ON prop.id = p.propietario_id
        JOIN personas m ON m.id = c.medico_id
        LEFT JOIN salas s ON s.id = c.sala_id
+       LEFT JOIN tipos_cita tc ON tc.id = c.tipo_cita_id
        ${where}
        ORDER BY c.fecha ASC, c.hora_inicio ASC`,
       valores
@@ -240,6 +249,48 @@ citasRouter.get("/", async (req, res) => {
     console.error("GET /citas", err);
     res.status(500).json({ error: "Error al listar las citas." });
   }
+});
+
+// ---------------------------------------------------------------------
+// LAS PREFERENCIAS DE LA AGENDA (prompt 05, §2): «filtros guardados por
+// usuario».
+//
+// SON DE LA PERSONA, no de la clínica: por eso la clave de
+// `agenda_preferencias` es `persona_id` y estas dos rutas no reciben
+// ninguno. Que la recepción esconda a un médico de su vista no puede
+// cambiarle la vista al médico.
+//
+// El contenido es un `jsonb` opaco a propósito —vista, agrupación, qué
+// médicos, qué salas, qué tipos—: la pantalla va a sumar filtros y no
+// queremos una migración por filtro. Lo que el backend garantiza es que
+// sea un objeto y que no crezca sin límite.
+// ---------------------------------------------------------------------
+citasRouter.get("/agenda/preferencias", async (req, res) => {
+  const r = await req.db!.query<{ filtros: unknown }>(
+    `SELECT filtros FROM agenda_preferencias WHERE persona_id = $1`,
+    [req.auth!.userId]
+  );
+  res.json({ filtros: r.rows[0]?.filtros ?? {} });
+});
+
+citasRouter.put("/agenda/preferencias", async (req, res) => {
+  const filtros = (req.body ?? {}).filtros;
+  if (typeof filtros !== "object" || filtros === null || Array.isArray(filtros)) {
+    return res.status(400).json({ error: "Las preferencias tienen que ser un objeto." });
+  }
+  // UN TOPE. Sin él, esto es un lugar donde cualquiera con sesión puede
+  // escribir lo que quiera y todo lo que quiera.
+  if (JSON.stringify(filtros).length > 4000) {
+    return res.status(400).json({ error: "Las preferencias son demasiado grandes." });
+  }
+  await req.db!.query(
+    `INSERT INTO agenda_preferencias (persona_id, tenant_id, filtros)
+     VALUES ($1, $2, $3::jsonb)
+     ON CONFLICT (persona_id) DO UPDATE
+       SET filtros = EXCLUDED.filtros, actualizado_en = now()`,
+    [req.auth!.userId, req.auth!.tenantId, JSON.stringify(filtros)]
+  );
+  res.json({ filtros });
 });
 
 // ---------------------------------------------------------------------

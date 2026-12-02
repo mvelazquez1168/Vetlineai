@@ -50,6 +50,11 @@ const EXCEPCIONES = {
     "«¿descarta lo que escribió?» cada vez que alguien navega con media frase en el cuadro sería " +
     "un aviso que la gente aprende a ignorar",
   "components/chat/HiloChat.tsx": "el hilo del chat: lo mismo que PanelChat",
+  "pages/agenda/Calendario.tsx":
+    "la agenda no tiene formulario: los campos son filtros (qué médicos, qué salas, qué equipo) " +
+    "y la vista. Nada de eso es un dato a medio escribir —se guarda solo, por persona, en " +
+    "`agenda_preferencias`— y preguntar «¿descarta los cambios?» al salir de la agenda sería un " +
+    "aviso sin sentido. Lo que SÍ escribe datos es el modal de cita, que tiene su propio aviso",
 };
 
 const CAMPOS = /<(Input|Select|Textarea|textarea|input|BreedCombobox|ClinicaCombobox|CountryCombobox|PanelFirma)\b/;

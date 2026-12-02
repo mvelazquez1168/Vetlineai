@@ -110,6 +110,7 @@ import { CasosSinActividad as WorkspaceCasosSinActividad } from "./pages/workspa
 import { Muestrario } from "./pages/dev/Muestrario";
 import { ProtectedRoute } from "./routes/ProtectedRoute";
 import { ConPermiso } from "./routes/ConPermiso";
+import { MiCalendario } from "./pages/MiCalendario";
 
 function IndexRedirect() {
   const { user, isLoading, modulos, pantallaInicio } = useAuth();
@@ -232,6 +233,25 @@ export const rutasDeLaApp = (
         }
       >
         <Route index element={<Inicio />} />
+      </Route>
+
+      {/* MI CALENDARIO (prompt 05, §3). Es de la persona, no de la
+          clínica: cualquiera del equipo puede conectar EL SUYO, y el
+          backend exige `calendario.conectar_propio` para escribir. La
+          ruta se llama `/mi-perfil/calendario` porque es la que el
+          prompt nombra y porque es la que vuelve del OAuth; no hay (ni
+          hace falta) una pantalla de perfil completa: las otras
+          preferencias de cada persona viven en el menú lateral. */}
+      <Route
+        path="/mi-perfil"
+        element={
+          <ProtectedRoute allowedRoles={["medico", "admin_clinica"]}>
+            <AppShell />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<Navigate to="/mi-perfil/calendario" replace />} />
+        <Route path="calendario" element={<MiCalendario />} />
       </Route>
 
       {/* ADMINISTRACIÓN QUE VE TODO EL PERSONAL (prompt 04).

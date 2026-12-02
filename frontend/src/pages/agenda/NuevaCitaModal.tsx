@@ -281,10 +281,10 @@ export function NuevaCitaModal({
           // El primero que no haya pasado ya: `huecos` devuelve los del
           // día entero, y a las 15:00 los de la mañana son inútiles.
           const ahora = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-          const primero = r.huecos.find((h) => dias > 0 || h.hora_inicio >= ahora);
+          const primero = r.huecos.find((h) => dias > 0 || h.horaInicio >= ahora);
           if (primero && vivo) {
             setFecha(dia);
-            setHora(primero.hora_inicio.slice(0, 5));
+            setHora(primero.horaInicio.slice(0, 5));
             return;
           }
         } catch {

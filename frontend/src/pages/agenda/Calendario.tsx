@@ -25,8 +25,22 @@ import { useSearchParams } from "react-router-dom";
 import { pacientesApi } from "../../lib/pacientesApi";
 import { NuevaCitaModal, PrellenadoCita } from "./NuevaCitaModal";
 import { etiqueta } from "../../lib/etiquetas";
+import { CitaConTipo, EjeDeAgenda, GrillaAgenda } from "./GrillaAgenda";
 
 type Vista = "dia" | "semana" | "mes";
+
+/**
+ * Cómo se reparten las columnas (prompt 05, §2).
+ *
+ * «Medicavet trabaja por ubicación —consultorio, anestesias, grooming—»,
+ * y por médico. Antes los médicos y las salas solo servían para ESCONDER
+ * citas; ahora pueden ser el eje, que es como se mira un día de trabajo
+ * real: una columna por consultorio, o una por médico.
+ *
+ * Solo en la vista de día: en la semana las columnas son los días y
+ * meter médicos adentro daría treinta y cinco columnas.
+ */
+type Agrupar = "ninguno" | "medico" | "sala";
 
 const PALETA_MEDICOS = [
   "bg-blue-500",
@@ -115,7 +129,17 @@ export function Calendario() {
   const esAdminClinica = rol === "admin_clinica";
 
   const [vista, setVista] = useState<Vista>("semana");
+  const [agrupar, setAgrupar] = useState<Agrupar>("ninguno");
   const [fechaBase, setFechaBase] = useState(hoyISO());
+  /**
+   * Si las preferencias guardadas ya se leyeron.
+   *
+   * Hace falta porque el guardado escucha los mismos valores que la
+   * lectura escribe: sin esta puerta, el primer render guardaría los
+   * valores por omisión encima de los de la persona. Es el defecto
+   * clásico de «cargar y guardar en el mismo estado».
+   */
+  const [preferenciasLeidas, setPreferenciasLeidas] = useState(false);
 
   const [medicos, setMedicos] = useState<MedicoLigero[]>([]);
   const [salas, setSalas] = useState<Sala[]>([]);
@@ -130,8 +154,12 @@ export function Calendario() {
    * «¿qué pasa en esta sala?». Vacío = todas.
    */
   const [equipoFiltrado, setEquipoFiltrado] = useState("");
-  const [medicosVisibles, setMedicosVisibles] = useState<Set<string>>(new Set());
-  const [salasVisibles, setSalasVisibles] = useState<Set<string>>(new Set());
+  // SE GUARDA LO OCULTO Y NO LO VISIBLE. Con la lista de visibles, el
+  // médico que entra mañana a la clínica nace escondido —no estaba en la
+  // lista el día que se guardó la preferencia— y nadie entiende por qué
+  // su agenda está vacía.
+  const [medicosOcultos, setMedicosOcultos] = useState<Set<string>>(new Set());
+  const [salasOcultas, setSalasOcultas] = useState<Set<string>>(new Set());
 
   const [citas, setCitas] = useState<Cita[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -172,9 +200,7 @@ export function Calendario() {
       ]);
       if (cancelado) return;
       setMedicos(listaMedicos);
-      setMedicosVisibles(new Set(listaMedicos.map((m) => m.id)));
       setSalas(salasData.salas);
-      setSalasVisibles(new Set(salasData.salas.map((s) => s.id)));
       setEquipos(equiposData.equipos);
     }
     cargarFiltros();
@@ -184,6 +210,43 @@ export function Calendario() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // LAS PREFERENCIAS DE LA PERSONA (§2: «filtros guardados por
+  // usuario»). Se leen una vez al entrar y se guardan cuando cambian.
+  // La tabla `agenda_preferencias` existía desde la migración 166 y
+  // nadie la leía ni la escribía.
+  useEffect(() => {
+    citasApi
+      .preferencias()
+      .then((r) => {
+        const f = r.filtros ?? {};
+        if (f.vista === "dia" || f.vista === "semana" || f.vista === "mes") setVista(f.vista);
+        if (f.agrupar === "medico" || f.agrupar === "sala" || f.agrupar === "ninguno") {
+          setAgrupar(f.agrupar);
+        }
+        if (typeof f.equipoFiltrado === "string") setEquipoFiltrado(f.equipoFiltrado);
+        if (Array.isArray(f.medicosOcultos)) setMedicosOcultos(new Set(f.medicosOcultos));
+        if (Array.isArray(f.salasOcultas)) setSalasOcultas(new Set(f.salasOcultas));
+      })
+      .catch(() => undefined)
+      .finally(() => setPreferenciasLeidas(true));
+  }, []);
+
+  useEffect(() => {
+    if (!preferenciasLeidas) return;
+    void citasApi
+      .guardarPreferencias({
+        vista,
+        agrupar,
+        equipoFiltrado,
+        // SE GUARDA LO OCULTO, NO LO VISIBLE. Guardar la lista de
+        // visibles esconde al médico que entre mañana: no estaba en la
+        // lista cuando se guardó. Con los ocultos, lo nuevo aparece.
+        medicosOcultos: [...medicosOcultos],
+        salasOcultas: [...salasOcultas],
+      })
+      .catch(() => undefined);
+  }, [preferenciasLeidas, vista, agrupar, equipoFiltrado, medicosOcultos, salasOcultas]);
+
   const dias = useMemo(() => {
     if (vista === "dia") return [fechaBase];
     if (vista === "semana") {
@@ -192,6 +255,58 @@ export function Calendario() {
     }
     return [];
   }, [vista, fechaBase]);
+
+  /**
+   * LAS COLUMNAS DE LA GRILLA (§2).
+   *
+   * En la semana son los días. En el día pueden ser los médicos o las
+   * salas, que es como se mira un día de trabajo: una columna por
+   * consultorio. La agrupación solo existe en la vista de día, porque
+   * siete días por cinco médicos son treinta y cinco columnas y ninguna
+   * se puede leer.
+   */
+  const ejes = useMemo<EjeDeAgenda[]>(() => {
+    if (vista === "dia" && agrupar === "medico") {
+      return medicos
+        .filter((m) => !medicosOcultos.has(m.id))
+        .map((m) => ({
+          clave: `m-${m.id}`,
+          titulo: m.nombre,
+          subtitulo: formatoCorto(fechaBase),
+          fecha: fechaBase,
+          medicoId: m.id,
+        }));
+    }
+    if (vista === "dia" && agrupar === "sala") {
+      return [
+        ...salas
+          .filter((x) => !salasOcultas.has(x.id))
+          .map((x) => ({
+            clave: `s-${x.id}`,
+            titulo: x.nombre,
+            subtitulo: formatoCorto(fechaBase),
+            fecha: fechaBase,
+            salaId: x.id as string | null,
+          })),
+        // LA COLUMNA «SIN SALA» NO ES UN ADORNO: hoy la mayoría de las
+        // citas no tienen sala asignada, y sin esta columna la vista por
+        // sala se vería vacía y parecería rota.
+        {
+          clave: "s-ninguna",
+          titulo: "Sin sala",
+          subtitulo: "Citas sin sala asignada",
+          fecha: fechaBase,
+          salaId: null as string | null,
+        },
+      ];
+    }
+    return dias.map((dia) => ({
+      clave: dia,
+      titulo: formatoCorto(dia),
+      subtitulo: formatoDiaSemana(dia),
+      fecha: dia,
+    }));
+  }, [vista, agrupar, medicos, salas, medicosOcultos, salasOcultas, fechaBase, dias]);
 
   const cargarCitas = () => {
     if (dias.length === 0) return;
@@ -210,13 +325,13 @@ export function Calendario() {
     () =>
       citas.filter(
         (c) =>
-          medicosVisibles.has(c.medico_id) &&
-          (!c.sala_id || salasVisibles.has(c.sala_id)) &&
+          !medicosOcultos.has(c.medico_id) &&
+          (!c.sala_id || !salasOcultas.has(c.sala_id)) &&
           // El filtro por equipo: si hay uno elegido, solo las citas que
           // lo reservaron.
           (!equipoFiltrado || (c.equipo_ids ?? []).includes(equipoFiltrado))
       ),
-    [citas, medicosVisibles, salasVisibles, equipoFiltrado]
+    [citas, medicosOcultos, salasOcultas, equipoFiltrado]
   );
 
   // Color por médico: dentro de la lista "medicos" cargada (siempre
@@ -233,8 +348,11 @@ export function Calendario() {
     return idx >= 0 ? PALETA_MEDICOS[idx % PALETA_MEDICOS.length] : hashColor(medicoId);
   };
 
-  const toggleMedico = (id: string) => {
-    setMedicosVisibles((prev) => {
+  const alternar = (
+    poner: React.Dispatch<React.SetStateAction<Set<string>>>,
+    id: string
+  ) => {
+    poner((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -242,14 +360,8 @@ export function Calendario() {
     });
   };
 
-  const toggleSala = (id: string) => {
-    setSalasVisibles((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
+  const toggleMedico = (id: string) => alternar(setMedicosOcultos, id);
+  const toggleSala = (id: string) => alternar(setSalasOcultas, id);
 
   const navegar = (direccion: -1 | 1) => {
     const salto = vista === "dia" ? 1 : 7;
@@ -391,6 +503,38 @@ export function Calendario() {
               </button>
             ))}
           </div>
+          {/* VER POR (§2). Solo con la vista de día puesta: en la
+              semana las columnas ya son los días. Se deshabilita en vez
+              de esconderse para que se entienda que existe. */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-text-muted">Ver por</span>
+            <div className="flex rounded-lg border border-black/10 bg-surface p-1">
+              {(
+                [
+                  ["ninguno", "Día"],
+                  ["medico", "Médico"],
+                  ["sala", "Sala"],
+                ] as Array<[Agrupar, string]>
+              ).map(([valor, texto]) => (
+                <button
+                  key={valor}
+                  onClick={() => {
+                    setAgrupar(valor);
+                    // Agrupar por médico o por sala solo tiene sentido en
+                    // un día: se cambia la vista junto con el eje en vez
+                    // de dejar un control que no hace nada.
+                    if (valor !== "ninguno") setVista("dia");
+                  }}
+                  className={[
+                    "rounded-md px-3 py-1.5 text-xs font-semibold",
+                    agrupar === valor ? "bg-accent text-white" : "text-text-muted hover:bg-black/5",
+                  ].join(" ")}
+                >
+                  {texto}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="flex items-center gap-1">
             <button onClick={() => navegar(-1)} className="rounded-lg px-2 py-1 text-text-muted hover:bg-black/5" aria-label="Anterior">
               ‹
@@ -418,7 +562,7 @@ export function Calendario() {
             <div className="mt-3 flex flex-col gap-2">
               {medicos.map((m) => (
                 <label key={m.id} className="flex cursor-pointer items-center gap-2 text-sm">
-                  <input type="checkbox" checked={medicosVisibles.has(m.id)} onChange={() => toggleMedico(m.id)} />
+                  <input type="checkbox" checked={!medicosOcultos.has(m.id)} onChange={() => toggleMedico(m.id)} />
                   <span className={["h-2.5 w-2.5 rounded-full", colorMedico(m.id)].join(" ")} />
                   <span className="text-text-primary">{m.nombre}</span>
                 </label>
@@ -431,7 +575,7 @@ export function Calendario() {
             <div className="mt-3 flex flex-col gap-2">
               {salas.map((s) => (
                 <label key={s.id} className="flex cursor-pointer items-center gap-2 text-sm">
-                  <input type="checkbox" checked={salasVisibles.has(s.id)} onChange={() => toggleSala(s.id)} />
+                  <input type="checkbox" checked={!salasOcultas.has(s.id)} onChange={() => toggleSala(s.id)} />
                   <span className="text-text-primary">{s.nombre}</span>
                 </label>
               ))}
@@ -491,89 +635,24 @@ export function Calendario() {
             </div>
           ) : (
             <>
-              {/* Desktop / tablet: grilla con columnas por día */}
-              <div className="hidden overflow-x-auto rounded-2xl border border-black/5 bg-surface sm:block">
-                <div
-                  className="grid"
-                  style={{ gridTemplateColumns: `56px repeat(${dias.length}, minmax(140px, 1fr))` }}
-                >
-                  <div className="border-b border-r border-black/5" />
-                  {dias.map((dia) => (
-                    <div key={dia} className="border-b border-l border-black/5 px-2 py-2 text-center">
-                      <p className="text-xs font-semibold uppercase text-text-muted">{formatoDiaSemana(dia)}</p>
-                      <p className={["text-sm font-bold", dia === hoyISO() ? "text-accent" : "text-primary"].join(" ")}>
-                        {formatoCorto(dia)}
-                      </p>
-                    </div>
-                  ))}
-
-                  <div className="relative border-r border-black/5" style={{ height: alturaGrid }}>
-                    {horasGrid.map((h) => (
-                      <div
-                        key={h}
-                        className="absolute right-1 -translate-y-2 text-right text-xs text-text-muted"
-                        style={{ top: (h - HORA_INICIO_GRID) * PX_POR_HORA }}
-                      >
-                        {pad(h)}:00
-                      </div>
-                    ))}
-                  </div>
-
-                  {dias.map((dia) => {
-                    const citasDelDia = citasVisibles.filter((c) => c.fecha === dia);
-                    return (
-                      <div
-                        key={dia}
-                        className="relative cursor-pointer border-l border-black/5"
-                        style={{ height: alturaGrid }}
-                        onClick={(e) => {
-                          if (e.target !== e.currentTarget) return;
-                          const rect = (e.target as HTMLElement).getBoundingClientRect();
-                          const y = e.clientY - rect.top;
-                          const minutos = HORA_INICIO_GRID * 60 + y / PX_POR_MINUTO;
-                          const horaClic = `${pad(Math.floor(minutos / 60))}:${pad(Math.round((minutos % 60) / 15) * 15 === 60 ? 0 : Math.round((minutos % 60) / 15) * 15)}`;
-                          abrirNuevaCita(dia, horaClic);
-                        }}
-                      >
-                        {horasGrid.map((h) => (
-                          <div
-                            key={h}
-                            className="absolute inset-x-0 border-t border-black/5"
-                            style={{ top: (h - HORA_INICIO_GRID) * PX_POR_HORA }}
-                          />
-                        ))}
-                        {citasDelDia.map((cita) => {
-                          const inicio = horaAMinutos(cita.hora_inicio);
-                          const top = Math.max(0, (inicio - HORA_INICIO_GRID * 60) * PX_POR_MINUTO);
-                          const alto = Math.max(20, cita.duracion_minutos * PX_POR_MINUTO - 2);
-                          return (
-                            <button
-                              key={cita.id}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setCitaSeleccionada(cita);
-                              }}
-                              className={[
-                                "absolute inset-x-1 overflow-hidden rounded-md px-1.5 py-0.5 text-left text-[11px] leading-tight text-white shadow-sm",
-                                colorMedico(cita.medico_id),
-                                cita.estado === "cancelada" || cita.estado === "no_show" ? "opacity-40" : "",
-                              ].join(" ")}
-                              style={{ top, height: alto }}
-                            >
-                              <p className="truncate font-semibold">
-                                {cita.paciente_nombre} · {etiqueta(cita.especie)}
-                              </p>
-                              <p className="truncate">
-                                {cita.hora_inicio.slice(0, 5)} · {iniciales(cita.medico_nombre)}
-                              </p>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              {/* La grilla vive en `GrillaAgenda`: columnas por día, por
+                  médico o por sala, con los huecos libres pintados y
+                  arrastrar para mover. El motivo de sacarla de acá está
+                  escrito en ese archivo. */}
+              <GrillaAgenda
+                ejes={ejes}
+                citas={citasVisibles as CitaConTipo[]}
+                colorMedico={colorMedico}
+                // Los huecos se piden por médico: en la vista por sala o
+                // por día no hay un médico por columna y pintar los de
+                // uno sería mentir sobre los demás.
+                mostrarHuecos={vista === "dia" && agrupar === "medico"}
+                duracionSugerida={30}
+                onAbrirCita={(c) => setCitaSeleccionada(c)}
+                onNuevaCita={(fecha, hora) => abrirNuevaCita(fecha, hora)}
+                onMovida={cargarCitas}
+                onError={setError}
+              />
 
               {/* Móvil: tira de días + tarjetas apiladas */}
               <div className="sm:hidden">

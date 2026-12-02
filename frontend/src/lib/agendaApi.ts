@@ -508,7 +508,13 @@ export const citasApi = {
     if (filtros.salaId) params.set("salaId", filtros.salaId);
     if (filtros.tipoCitaId) params.set("tipoCitaId", filtros.tipoCitaId);
     if (filtros.equipoIds?.length) params.set("equipoIds", filtros.equipoIds.join(","));
-    return authedFetch<{ huecos: Array<{ hora_inicio: string; hora_fin: string }> }>(
+    // CAMELCASE, que es lo que el backend devuelve de verdad
+    // (`huecosLibres` arma `{horaInicio, horaFin}`). Este tipo decía
+    // `hora_inicio` y nadie lo notó porque el único lugar que lo usaba
+    // —la propuesta de «próximo horario libre» del modal de cita—
+    // leía `undefined`, no encontraba ninguno y se iba en silencio por
+    // su `catch`. El campo quedaba vacío y parecía que no había huecos.
+    return authedFetch<{ huecos: Array<{ horaInicio: string; horaFin: string }> }>(
       `/citas/huecos?${params.toString()}`
     );
   },
@@ -550,6 +556,22 @@ export const citasApi = {
     return { cita: normalizarCita(r.cita) };
   },
   borrar: (id: string) => authedFetch<void>(`/citas/${id}`, { method: "DELETE" }),
+
+  /**
+   * LAS PREFERENCIAS DE LA AGENDA, por persona (prompt 05, §2).
+   *
+   * El contenido es libre a propósito —`filtros` es un `jsonb`—: la
+   * pantalla va a sumar filtros y no queremos una migración por filtro.
+   * Lo que no es libre es de quién son: la ruta no recibe ninguna
+   * persona, usa la de la sesión.
+   */
+  preferencias: () =>
+    authedFetch<{ filtros: Record<string, any> }>("/citas/agenda/preferencias"),
+  guardarPreferencias: (filtros: Record<string, unknown>) =>
+    authedFetch<{ filtros: Record<string, unknown> }>("/citas/agenda/preferencias", {
+      method: "PUT",
+      body: JSON.stringify({ filtros }),
+    }),
   // prompt_code_registro_atencion.md, Paso 6 — ligar una cita de hoy ya
   // agendada (sin caso) al caso desde el que se abrió el Registro de
   // Atención. Nunca pisa un vínculo existente (ver PATCH /citas/:id/caso).

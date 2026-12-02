@@ -64,6 +64,11 @@ export const PANTALLA = {
   reportes: "/reportes",
   reportesAnalisis: "/reportes/analisis",
   saludDelNegocio: "/reportes/analisis?tab=salud",
+
+  /** El calendario externo de cada persona (prompt 05, §3). */
+  miCalendario: "/mi-perfil/calendario",
+  /** El estado de los calendarios conectados, para quien administra (§4). */
+  estadoDeCalendarios: "/admin/clinica?tab=agenda",
   cargosFugados: "/reportes/lista/cargos_fugados",
   ventasEstacionalidad: "/reportes/ventas-estacionalidad",
   ventasTendencia: "/reportes/ventas-estacionalidad?tab=tendencia",

@@ -1,4 +1,6 @@
 import { PoolClient } from "pg";
+import { clientesConActividad } from "../metricas/diccionario";
+import { fechaHoyEnZona } from "../fecha";
 import { reporteNps, reporteSatisfaccion } from "./encuestas";
 import { analiticaVoz } from "./voz";
 import { costoDeBeneficios } from "./costoDeBeneficios";
@@ -69,35 +71,33 @@ export async function tablero(
   p: { desde: string; hasta: string }
 ): Promise<Tablero> {
   // -------------------------------------------------------------------
-  // RETENCIÓN ANUAL: de los clientes activos hace 12 meses, cuántos
+  // RETENCION ANUAL: de los clientes activos hace 12 meses, cuantos
   // siguen activos.
   //
-  // «ACTIVO» ES «TUVO UNA ATENCIÓN CERRADA», la misma definición que la
-  // métrica de retención del diccionario del 12. No se inventa otra: dos
-  // definiciones de «cliente activo» darían dos tasas de retención.
-  // -------------------------------------------------------------------
-  const ret = await db.query<{ antes: number; siguen: number }>(
-    `WITH activos_antes AS (
-       SELECT DISTINCT pa.propietario_id
-         FROM atenciones a JOIN pacientes pa ON pa.id = a.paciente_id
-        WHERE a.tenant_id = $1 AND a.estado = 'cerrada'
-          AND a.cerrada_en BETWEEN now() - interval '24 months' AND now() - interval '12 months'
-          AND pa.propietario_id IS NOT NULL
-     ),
-     activos_ahora AS (
-       SELECT DISTINCT pa.propietario_id
-         FROM atenciones a JOIN pacientes pa ON pa.id = a.paciente_id
-        WHERE a.tenant_id = $1 AND a.estado = 'cerrada'
-          AND a.cerrada_en > now() - interval '12 months'
-          AND pa.propietario_id IS NOT NULL
-     )
-     SELECT (SELECT count(*)::int FROM activos_antes) AS antes,
-            (SELECT count(*)::int FROM activos_antes a
-              WHERE EXISTS (SELECT 1 FROM activos_ahora b WHERE b.propietario_id = a.propietario_id))
-              AS siguen`
-    ,
-    [tenantId]
-  );
+  // LA DEFINICION DE «ACTIVO» ES UNA SOLA Y VIVE EN EL DICCIONARIO
+  // (`clientesConActividad`): atencion O venta. Hasta el 2026-12-02 aca
+  // habia una consulta propia que contaba **solo atenciones cerradas**,
+  // con un comentario que afirmaba ser la misma del 12 y advertia que
+  // «dos definiciones de cliente activo darian dos tasas de retencion».
+  // No era la misma: el comentario describia la intencion.
+  //
+  // En la clinica de demostracion las dos daban lo mismo —ahi todas las
+  // atenciones estan cerradas— asi que la divergencia no se veia. Se
+  // encontro leyendo, relevando el 16c, donde la retencion pasa a ser
+  // la metrica guia del potencial de crecimiento.
+  const hoy = fechaHoyEnZona(null);
+  const haceUnAnio = new Date(hoy);
+  haceUnAnio.setUTCFullYear(haceUnAnio.getUTCFullYear() - 1);
+  const haceDosAnios = new Date(hoy);
+  haceDosAnios.setUTCFullYear(haceDosAnios.getUTCFullYear() - 2);
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const [activosAntes, activosAhora] = await Promise.all([
+    clientesConActividad(db, tenantId, { desde: iso(haceDosAnios), hasta: iso(haceUnAnio) }),
+    clientesConActividad(db, tenantId, { desde: iso(haceUnAnio), hasta: hoy }),
+  ]);
+  let siguenActivos = 0;
+  for (const id of activosAntes) if (activosAhora.has(id)) siguenActivos += 1;
+  const retencionAnual = { antes: activosAntes.size, siguen: siguenActivos };
 
   // FRECUENCIA: visitas por cliente activo en los últimos 12 meses.
   const frec = await db.query<{ visitas: string; clientes: number }>(
@@ -197,7 +197,7 @@ export async function tablero(
     [tenantId]
   );
 
-  const f = ret.rows[0];
+  const f = retencionAnual;
   const g = frec.rows[0];
   const h = regreso.rows[0];
   const d = det.rows[0];
@@ -212,9 +212,13 @@ export async function tablero(
       nombre: "Retención anual",
       valor: f.antes > 0 ? Math.round((f.siguen / f.antes) * 100) / 100 : null,
       formato: "porcentaje",
+      // EL TEXTO DICE LO QUE SE MIDE: «atención o venta», que es la
+      // definición única de cliente activo. Decía «una atención» y la
+      // consulta contaba solo eso; ahora cuenta las dos cosas y el
+      // texto lo dice, en vez de quedar describiendo lo de antes.
       definicion:
-        `De los ${f.antes} cliente(s) que tuvieron una atención entre hace 24 y hace 12 meses, ` +
-        `${f.siguen} volvieron a tenerla en los últimos 12.`,
+        `De los ${f.antes} cliente(s) con una atención o una venta entre hace 24 y hace 12 meses, ` +
+        `${f.siguen} volvieron a tener una en los últimos 12.`,
       salvedad:
         f.antes === 0
           ? "No hay clientes de ese período, así que no hay retención que medir."

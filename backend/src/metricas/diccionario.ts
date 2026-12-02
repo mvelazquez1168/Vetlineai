@@ -753,8 +753,31 @@ export async function listaDePorCobrar(
   }));
 }
 
-/** Clientes con actividad en un período. Base de la retención. */
-async function clientesConActividad(
+/**
+ * CLIENTES ACTIVOS EN UN PERIODO — la definicion, una sola vez.
+ *
+ * Un cliente esta ACTIVO si en el periodo tuvo **una atencion o una
+ * venta**. Las dos cosas: una venta de mostrador sin consulta es un
+ * cliente que vino, y una atencion sin cobrar tambien.
+ *
+ * POR QUE ESTA EXPORTADA, y es un hallazgo del relevamiento del 16c:
+ * habia DOS definiciones vivas. Esta, y la del tablero de fidelizacion
+ * (15a), que contaba **solo atenciones cerradas** mientras su propio
+ * comentario afirmaba ser «la misma definicion que la metrica de
+ * retencion del 12» y advertia que «dos definiciones de cliente activo
+ * darian dos tasas de retencion». No era la misma: el comentario
+ * describia la intencion, no el codigo.
+ *
+ * En la clinica de demostracion las dos daban 57 -> 40, pero coinciden
+ * por casualidad —ahi todas las atenciones estan cerradas y todo
+ * cliente con venta tiene atencion—. En una clinica real divergen con
+ * la primera venta de mostrador a alguien que no paso por consulta.
+ *
+ * Importa mas que de costumbre porque la retencion es la metrica guia
+ * del 16c: dos tasas distintas serian dos potenciales de crecimiento
+ * distintos.
+ */
+export async function clientesConActividad(
   db: PoolClient,
   tenantId: string,
   p: Periodo

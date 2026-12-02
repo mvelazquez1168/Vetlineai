@@ -47,6 +47,21 @@ export function AgentesDelMedico({
 }: AgentesDelMedicoProps) {
   const toast = useToast();
   const [cargando, setCargando] = useState(true);
+  /**
+   * EL ERROR REAL, Y NO UN VACÍO FALSO — defecto del 2026-12-01.
+   *
+   * La primera versión de esto hacía `.catch(() => toast.error(...))` y
+   * dejaba `accesos` en `[]`, así que la ventana concluía «la clínica no
+   * tiene ningún agente activo todavía». Miguel vio ese texto en una
+   * clínica con TRES agentes activos: el endpoint contestaba 404
+   * «Médico no encontrado» y la pantalla lo traducía a «no hay nada».
+   *
+   * Un vacío falso es peor que un error: manda a buscar el problema al
+   * lugar equivocado —fui a mirar si los agentes estaban habilitados— en
+   * vez de decir qué pasó. La guía rectora lo pide así: los errores
+   * dicen qué pasó.
+   */
+  const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [accesos, setAccesos] = useState<AccesoAgente[]>([]);
   const [cupos, setCupos] = useState<{
@@ -58,6 +73,7 @@ export function AgentesDelMedico({
   useEffect(() => {
     if (!abierto) return;
     setCargando(true);
+    setError(null);
     Promise.all([adminApi.obtenerAccesos(personaId), adminApi.obtenerUsoFacturacion()])
       .then(([a, uso]) => {
         setAccesos(a.accesos);
@@ -71,9 +87,11 @@ export function AgentesDelMedico({
           precioExtraUsd: uso.suscripcion.plan.precioCupoExtraUsd ?? null,
         });
       })
-      .catch((e) =>
-        toast.error(e instanceof Error ? e.message : "No se pudieron cargar los agentes.")
-      )
+      .catch((e) => {
+        const motivo = e instanceof Error ? e.message : "No se pudieron cargar los agentes.";
+        setError(motivo);
+        toast.error(motivo);
+      })
       .finally(() => setCargando(false));
   }, [abierto, personaId]);
 
@@ -115,6 +133,45 @@ export function AgentesDelMedico({
     >
       {cargando ? (
         <LoadingState forma="lineas" cantidad={3} />
+      ) : error !== null ? (
+        // TRES SITUACIONES DISTINTAS, tres mensajes distintos: cargando,
+        // falló, y de verdad no hay ninguno. Antes las dos últimas se
+        // veían iguales.
+        <div className="rounded-lg border border-error/40 bg-error/5 p-3">
+          <p className="text-sm font-semibold text-text-primary">
+            No se pudieron cargar los agentes de {nombre}.
+          </p>
+          <p className="mt-1 text-sm text-text-muted">{error}</p>
+          <Button
+            variant="secondary"
+            className="mt-3"
+            onClick={() => {
+              setError(null);
+              setCargando(true);
+              // Se vuelve a pedir con el mismo id: reintentar es parte
+              // de decir qué pasó, no una alternativa a decirlo.
+              Promise.all([
+                adminApi.obtenerAccesos(personaId),
+                adminApi.obtenerUsoFacturacion(),
+              ])
+                .then(([a, uso]) => {
+                  setAccesos(a.accesos);
+                  const habilitadosDeEstaPersona = a.accesos.filter((x) => x.habilitado).length;
+                  setCupos({
+                    incluidos: uso.cupos.incluidos,
+                    usadosPorOtros: uso.cupos.usados - habilitadosDeEstaPersona,
+                    precioExtraUsd: uso.suscripcion.plan.precioCupoExtraUsd ?? null,
+                  });
+                })
+                .catch((e) =>
+                  setError(e instanceof Error ? e.message : "No se pudieron cargar los agentes.")
+                )
+                .finally(() => setCargando(false));
+            }}
+          >
+            Volver a intentar
+          </Button>
+        </div>
       ) : accesos.length === 0 ? (
         <p className="text-sm text-text-muted">
           La clínica no tiene ningún agente activo todavía. Se habilitan desde{" "}

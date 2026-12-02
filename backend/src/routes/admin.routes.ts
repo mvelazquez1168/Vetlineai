@@ -78,7 +78,11 @@ adminRouter.get("/medicos", async (req, res) => {
        FROM personas p
        LEFT JOIN medico_agente ma ON ma.persona_id = p.id
        LEFT JOIN agentes a ON a.id = ma.agente_id
-       WHERE p.es_admin_clinica = false
+       -- MEDICO ES es_medico, no «no es administrador»: en una clinica
+       -- chica la dueña atiende Y administra, y con el criterio viejo
+       -- quedaba fuera de su propia lista de medicos. (Sin comillas
+       -- invertidas: esto vive dentro de una plantilla de TypeScript.)
+       WHERE p.es_medico
        GROUP BY p.id
        ORDER BY p.nombre`
     );
@@ -193,7 +197,7 @@ adminRouter.patch("/medicos/:id/estado", async (req, res) => {
   try {
     const result = await req.db!.query(
       `UPDATE personas SET estado = $1
-       WHERE id = $2 AND es_admin_clinica = false
+       WHERE id = $2 AND es_medico
        RETURNING id, nombre, estado`,
       [estado, req.params.id]
     );
@@ -217,7 +221,10 @@ adminRouter.patch("/medicos/:id/estado", async (req, res) => {
 adminRouter.get("/medicos/:personaId/accesos", async (req, res) => {
   try {
     const personaResult = await req.db!.query(
-      `SELECT id FROM personas WHERE id = $1 AND es_admin_clinica = false`,
+      // `es_medico` Y NO `es_admin_clinica = false`. Con el criterio
+      // viejo, los cuatro médicos de All Pets —todos admin Y médicos—
+      // recibían 404 «Médico no encontrado» al abrir sus agentes.
+      `SELECT id FROM personas WHERE id = $1 AND es_medico`,
       [req.params.personaId]
     );
     if (personaResult.rows.length === 0) {
@@ -278,7 +285,10 @@ adminRouter.put("/medicos/:personaId/accesos", async (req, res) => {
 
   try {
     const personaResult = await req.db!.query(
-      `SELECT id FROM personas WHERE id = $1 AND es_admin_clinica = false`,
+      // `es_medico` Y NO `es_admin_clinica = false`. Con el criterio
+      // viejo, los cuatro médicos de All Pets —todos admin Y médicos—
+      // recibían 404 «Médico no encontrado» al abrir sus agentes.
+      `SELECT id FROM personas WHERE id = $1 AND es_medico`,
       [req.params.personaId]
     );
     if (personaResult.rows.length === 0) {
@@ -695,11 +705,11 @@ adminRouter.get("/clinica", async (req, res) => {
 
     const medicosActivos = await req.db!.query(
       `SELECT COUNT(*) FROM personas
-       WHERE tenant_id = $1 AND es_admin_clinica = false AND estado = 'activo'`,
+       WHERE tenant_id = $1 AND es_medico AND estado = 'activo'`,
       [req.auth!.tenantId]
     );
     const medicosTotal = await req.db!.query(
-      `SELECT COUNT(*) FROM personas WHERE tenant_id = $1 AND es_admin_clinica = false`,
+      `SELECT COUNT(*) FROM personas WHERE tenant_id = $1 AND es_medico`,
       [req.auth!.tenantId]
     );
 

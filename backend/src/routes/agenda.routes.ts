@@ -110,7 +110,10 @@ async function calcularCargaTrabajo(db: any, tenantId: string, fecha: string) {
   const diaSemana = new Date(`${fecha}T00:00:00Z`).getUTCDay();
 
   const medicosResult = await db.query(
-    `SELECT id, nombre FROM personas WHERE tenant_id = $1 AND es_admin_clinica = false AND estado = 'activo'`,
+    // MÉDICO ES `es_medico`. Con el criterio viejo, una dueña que
+    // atiende y administra no aparecía en la lista de médicos de una
+    // cita: no se le podía agendar nada.
+    `SELECT id, nombre FROM personas WHERE tenant_id = $1 AND es_medico AND estado = 'activo'`,
     [tenantId]
   );
 

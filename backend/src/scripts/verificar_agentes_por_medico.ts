@@ -138,7 +138,11 @@ async function main() {
     const tokenAdmin = await invitarYAceptar(tenantId, ADMIN, "Admin de agentes", [
       "admin_clinica",
     ]);
-    const tokenMedica = await invitarYAceptar(tenantId, MEDICA, "Dra. de prueba", ["medico"]);
+    // LA MÉDICA ES TAMBIÉN ADMINISTRADORA, que es el caso que fallaba en
+    const tokenMedica = await invitarYAceptar(tenantId, MEDICA, "Dra. de prueba", [
+      "medico",
+      "admin_clinica",
+    ]);
 
     const medicaId = (
       await pool.query<{ id: string }>(
@@ -168,7 +172,21 @@ async function main() {
       lista.map((p) => `${p.nombre}:${p.es_medico}`)
     );
 
-    // =================================================================
+    assert(
+      laMedica?.es_medico === true,
+      "LA MÉDICA ES TAMBIÉN ADMINISTRADORA y sigue siendo médica: es el caso de All Pets",
+      laMedica
+    );
+    const dobleRol = await pool.query<{ es_medico: boolean; es_admin_clinica: boolean }>(
+      `SELECT es_medico, es_admin_clinica FROM personas WHERE id = $1`,
+      [medicaId]
+    );
+    assert(
+      dobleRol.rows[0].es_medico && dobleRol.rows[0].es_admin_clinica,
+      "y en la base tiene los dos roles, que es lo que rompía el endpoint",
+      dobleRol.rows[0]
+    );
+
     console.log("\n=== 2. La médica arranca sin agentes, y lo ve ===");
 
     const antes = await pedir(tokenMedica, "/workspace/agentes");
@@ -178,7 +196,19 @@ async function main() {
       antes.cuerpo.agentes
     );
 
-    const accesos = await pedir(tokenAdmin, `/admin/medicos/${medicaId}/accesos`);
+    // CON EL ID QUE MANDA LA PANTALLA, no con uno que la prueba ya tenía.
+    const idDeLaPantalla = laMedica!.id;
+    assert(
+      idDeLaPantalla === medicaId,
+      "el id que trae el personal ES el de la persona: no hay dos identificadores",
+      { pantalla: idDeLaPantalla, base: medicaId }
+    );
+    const accesos = await pedir(tokenAdmin, `/admin/medicos/${idDeLaPantalla}/accesos`);
+    assert(
+      accesos.estado === 200,
+      "Y EL ENDPOINT CONTESTA 200 CON ESE ID: antes daba 404 «Médico no encontrado»",
+      { estado: accesos.estado, cuerpo: accesos.cuerpo }
+    );
     const deLaClinica = (accesos.cuerpo.accesos ?? []) as Array<{
       agenteId: string;
       agenteNombre: string;

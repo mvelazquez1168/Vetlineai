@@ -2,6 +2,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import { BackdropMenuMovil } from "../../components/BackdropMenuMovil";
 import { BotonMenuMovil } from "../../components/BotonMenuMovil";
 import { useAuth } from "../../hooks/useAuth";
+import { decodeJwtPayload, leerAccessToken } from "../../lib/session";
 import { useMenuColapsable } from "../../hooks/useMenuColapsable";
 
 const NAV_ITEMS = [
@@ -20,8 +21,30 @@ const NAV_ITEMS = [
   { to: "/platform-admin/consumo-clinicas", label: "Consumo por clínica", soloSuperAdmin: true },
 ];
 
+/**
+ * El rol, dicho como lo diría una persona.
+ *
+ * Los tres roles de plataforma existen en el backend y hasta hoy ninguno
+ * se mostraba: la barra traía un nivel fijo escrito a mano, igual para
+ * los tres.
+ */
+const ETIQUETA_ROL: Record<string, string> = {
+  super_admin: "Super admin",
+  soporte_senior: "Soporte senior",
+  soporte: "Soporte",
+};
+
 export function PlatformAdminLayout() {
   const { logout, rol } = useAuth();
+  // Lo que Keycloak pone en el token. `name` cuando el usuario tiene
+  // nombre y apellido cargados; `preferred_username` —que es el correo—
+  // cuando no.
+  const nombreDeLaSesion = (() => {
+    const t = leerAccessToken();
+    if (!t) return null;
+    const c = decodeJwtPayload(t);
+    return (c?.name as string) ?? (c?.preferred_username as string) ?? null;
+  })();
   const { abierto, alternar, cerrar } = useMenuColapsable();
 
   // 'soporte' básico no ve Base de Conocimiento; Legal es todavía más
@@ -77,8 +100,26 @@ export function PlatformAdminLayout() {
             </nav>
           </div>
 
+          {/* EL ROL REAL DE LA SESIÓN — defecto del 2026-12-01.
+              Traía un nivel de soporte escrito a mano, igual para
+              cualquiera. Un rótulo que siempre dice lo mismo no
+              informa: informa mal, porque quien entra con el rol más
+              básico se veía con el más alto.
+
+              El nombre viejo no se escribe ni en este comentario: el
+              chequeo de pantalla busca esa cadena en todo el archivo, y
+              es a propósito.
+
+              El NOMBRE sale del token —`name` o `preferred_username` de
+              Keycloak— y no de la base: `staff_plataforma` no viaja en la
+              sesión y pedirlo seria una consulta para pintar una línea.
+              Si el token no lo trae, se muestra solo el rol en vez de un
+              nombre inventado. */}
           <div className="border-t border-white/10 pt-4">
-            <p className="text-sm font-semibold">Soporte Nivel 3</p>
+            {nombreDeLaSesion && (
+              <p className="truncate text-sm font-semibold">{nombreDeLaSesion}</p>
+            )}
+            <p className="text-sm text-white/70">{ETIQUETA_ROL[rol ?? "soporte"] ?? rol}</p>
             <button onClick={logout} className="mt-2 text-sm text-white/60 hover:text-white">
               Cerrar sesión
             </button>

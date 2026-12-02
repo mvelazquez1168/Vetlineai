@@ -273,6 +273,44 @@ function main() {
     "y los modulos se releen de la base al cargar: antes solo se refrescaban al reentrar"
   );
 
+  // =================================================================
+  console.log("\n7. Nada de estados vacios falsos, y el rol real");
+
+  // Defecto del 2026-12-01 encontrado en el navegador: la ventana de
+  // agentes decia «la clinica no tiene ningun agente activo» cuando el
+  // endpoint contestaba 404. Un vacio falso manda a buscar el problema
+  // al lugar equivocado.
+  const ventanaAgentes = readFileSync(
+    join(RAIZ, "components/admin/AgentesDelMedico.tsx"),
+    "utf8"
+  );
+  assert(
+    /error !== null \?/.test(ventanaAgentes),
+    "la ventana de agentes distingue «fallo» de «no hay ninguno»"
+  );
+  assert(
+    /Volver a intentar/.test(ventanaAgentes),
+    "y ofrece reintentar en vez de dejar a la persona sin salida"
+  );
+
+  const layoutPlataforma = readFileSync(
+    join(RAIZ, "pages/platform-admin/PlatformAdminLayout.tsx"),
+    "utf8"
+  );
+  assert(
+    !/Soporte Nivel 3/.test(layoutPlataforma) && /ETIQUETA_ROL/.test(layoutPlataforma),
+    "el panel de plataforma muestra el rol REAL: «Soporte Nivel 3» era fijo para todos"
+  );
+
+  const pantallaModulos2 = readFileSync(
+    join(RAIZ, "pages/platform-admin/ModulosDeLaClinica.tsx"),
+    "utf8"
+  );
+  assert(
+    /puedeCambiar/.test(pantallaModulos2),
+    "y el boton de modulos esta desactivado con su explicacion para quien no tiene permiso"
+  );
+
   console.log("\n" + (ok ? `TODO OK — ${total} aserciones.` : `HAY FALLOS — ${total} aserciones.`));
   process.exit(ok ? 0 : 1);
 }

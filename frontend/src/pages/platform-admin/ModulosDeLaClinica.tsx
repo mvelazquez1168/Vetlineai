@@ -4,6 +4,7 @@ import { Button } from "../../components/ui/Button";
 import { Card, CardDescription, CardTitle } from "../../components/ui/Card";
 import { Modal } from "../../components/ui/Modal";
 import { useToast } from "../../components/ui";
+import { useAuth } from "../../hooks/useAuth";
 import { formatearFechaCorta } from "../../lib/formatFecha";
 import { ApiError } from "../../lib/api";
 import { ModuloDeClinica, platformAdminApi } from "../../lib/platformAdminApi";
@@ -29,6 +30,12 @@ import { ModuloDeClinica, platformAdminApi } from "../../lib/platformAdminApi";
 
 export function ModulosDeLaClinica({ tenantId }: { tenantId: string }) {
   const toast = useToast();
+  // QUIÉN PUEDE CAMBIARLOS. El backend ya lo exige —`super_admin` o
+  // `soporte_senior`— y acá se dice ANTES de dejar intentar: un botón
+  // que contesta 403 es un botón que no debería haber estado habilitado.
+  const { rol } = useAuth();
+  const puedeCambiar = rol === "super_admin" || rol === "soporte_senior";
+  const POR_QUE_NO = "Solo soporte senior o super admin puede cambiar módulos.";
   const [cargando, setCargando] = useState(true);
   const [modulos, setModulos] = useState<ModuloDeClinica[]>([]);
   const [historial, setHistorial] = useState<
@@ -112,6 +119,12 @@ export function ModulosDeLaClinica({ tenantId }: { tenantId: string }) {
           todo reaparece como estaba.
         </CardDescription>
 
+        {!puedeCambiar && (
+          <p className="mt-3 rounded-lg border border-black/10 bg-background px-3 py-2 text-xs text-text-muted">
+            <strong>Solo de lectura.</strong> {POR_QUE_NO}
+          </p>
+        )}
+
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           {modulos.map((m) => (
             <div
@@ -132,7 +145,8 @@ export function ModulosDeLaClinica({ tenantId }: { tenantId: string }) {
                 <Button
                   variant={m.habilitado ? "ghost" : "primary"}
                   size="sm"
-                  disabled={trabajando === m.modulo}
+                  disabled={trabajando === m.modulo || !puedeCambiar}
+                  title={puedeCambiar ? undefined : POR_QUE_NO}
                   onClick={() => void cambiar(m, !m.habilitado)}
                 >
                   {trabajando === m.modulo ? "…" : m.habilitado ? "Deshabilitar" : "Habilitar"}

@@ -90,6 +90,22 @@ Antifraude:
 - desde esa lista, "Crear iniciativa": por ejemplo, un empujón a quienes van en 8 de 10;
 - en la ficha del cliente en el CRM, su progreso en cada programa y sus premios.
 
+## 5b. Cada banner dice si compartirlo da beneficio
+
+El cliente tiene que saber, antes de compartir, si ese banner le suma o no. Cada banner compartible muestra un indicador, en el carrusel de Inicio, en Promociones y en el detalle:
+
+| Estado para ese cliente | Indicador |
+|---|---|
+| Suma en uno o más programas activos donde participa | «+1 en el reto de diciembre» (si suma en varios: «+1 en 2 retos», con el detalle al tocar) |
+| Ya sumó (compartido verificado) | «✓ Ya compartido · sumó en el reto» |
+| Compartido, esperando verificación | «Compartido · esperando la primera visita» |
+| El programa donde sumaría está agotado este período o el cliente ya llegó a su tope | «Reto agotado este mes: compartir no suma» |
+| No aplica a ningún programa | Sin indicador de reto. Se puede compartir igual, sin beneficio |
+
+- La API de banners del 17 (`GET /api/app-cliente/banners`) devuelve, por banner y para el cliente que consulta, este estado y los programas en que suma. La app no lo calcula.
+- En la clínica, el editor del banner muestra en qué programas cuenta ese banner, para que quien publica sepa qué promete.
+- Verificación: se suma a `verificar_comparte_programa` un caso por cada estado de la tabla.
+
 ## 6. Resultados del programa
 
 - Por período: participantes, compartidos verificados, visitas a enlaces, **clientes nuevos que llegaron por esos enlaces** (primera cita o compra en 30 días), premios emitidos y canjeados, costo de los premios y venta de los clientes nuevos.

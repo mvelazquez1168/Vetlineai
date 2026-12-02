@@ -87,7 +87,7 @@ Si el banner está marcado como compartible:
 
 Con autenticación del cliente de la app. Mientras no exista la app, la vista previa (sección 7) la usa con un cliente de prueba.
 
-- `GET /api/app-cliente/banners?ubicacion=inicio|promociones`: banners activos ahora para ese cliente, según fechas, segmento y orden, con el destino resuelto. Para un PDF devuelve un enlace firmado que vence.
+- `GET /api/app-cliente/banners?ubicacion=inicio|promociones`: banners activos ahora para ese cliente, según fechas, segmento y orden, con el destino resuelto y, para los compartibles, el estado de reto del cliente que define el 17b (§5b): suma, ya sumó, esperando verificación, agotado o no aplica. Para un PDF devuelve un enlace firmado que vence.
 - `GET /api/app-cliente/banners/:id/contenido`: la página de detalle (tipo 1).
 - `POST /api/app-cliente/banners/:id/eventos`: recibe `vista`, `clic`, `contenido_abierto` y `compartido`. Aplica la deduplicación de vistas y rechaza eventos de banners que el cliente no podía ver.
 - La redirección del enlace personal registra `visita_enlace` y lleva a la página pública de la clínica en `<shortname>.vetlineai.com`.

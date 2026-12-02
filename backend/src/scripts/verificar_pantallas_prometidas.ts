@@ -221,6 +221,24 @@ function archivoDelComponente(app: string, componente: string): string | null {
 // 2. LO QUE EL BACKEND PROMETE
 // =====================================================================
 
+/**
+ * Las pantallas del frontend: `.tsx` además de `.ts`.
+ *
+ * `archivosTs` mira solo `.ts` porque el backend no tiene otra cosa, y
+ * usarla sobre el frontend devolvía CERO pantallas: el chequeo de
+ * pestañas anidadas pasaba sin mirar nada. Lo descubrí probando que la
+ * regla FALLARA al quitar el arreglo, que es la única forma de saber
+ * que un chequeo chequea.
+ */
+function archivosDelFrontend(dir: string, salida: string[] = []): string[] {
+  for (const entrada of readdirSync(dir)) {
+    const ruta = join(dir, entrada);
+    if (statSync(ruta).isDirectory()) archivosDelFrontend(ruta, salida);
+    else if (entrada.endsWith(".tsx") || entrada.endsWith(".ts")) salida.push(ruta);
+  }
+  return salida;
+}
+
 function archivosTs(dir: string, salida: string[] = []): string[] {
   for (const entrada of readdirSync(dir)) {
     const ruta = join(dir, entrada);
@@ -243,6 +261,48 @@ const MODULOS_CON_ENLACES = ["asesor", "metricas", "finanzas", "estacionalidad",
 const LITERAL_DE_RUTA = /"(\/(?:admin|agenda|crm|fidelizacion|finanzas|inventario|pacientes|reportes|ventas)[a-z0-9/:?=&_-]*)"/g;
 
 async function main() {
+  console.log("\n5. Dos pestañas anidadas no comparten el parámetro de la URL");
+  // EL DEFECTO (2026-12-02, visto en el navegador): `ConfiguracionAgenda`
+  // se dibuja DENTRO de las pestañas de `Clinica`, y las dos usaban
+  // `tab`. Al tocar «Tipos de cita» la URL quedaba en `?tab=tipos` —que
+  // para las pestañas de afuera no existe— y la página entera volvía a
+  // «Datos».
+  //
+  // NO SE PUEDE VER LEYENDO UNA PANTALLA SOLA: las dos están bien por
+  // separado. Hay que mirar quién dibuja a quién, y por eso el chequeo
+  // vive acá, donde ya se recorre el frontend entero.
+  // `archivosTs` solo mira `.ts`, y las pantallas son `.tsx`: con esa
+  // funcion la lista daba CERO y el chequeo pasaba sin mirar nada.
+  // Lo descubri probando que la regla FALLARA al quitar el arreglo, que
+  // es la unica forma de saber que un chequeo chequea.
+  const conPestanas = archivosDelFrontend(FRONT).filter((r: string) =>
+    readFileSync(r, "utf8").includes("<Tabs")
+  );
+  const parametroDe = (fuente: string) =>
+    fuente.match(/<Tabs[\s\S]{0,300}?parametro="([^"]+)"/)?.[1] ?? "tab";
+  const anidadosMalos: string[] = [];
+  for (const padre of conPestanas) {
+    const fuentePadre = readFileSync(padre, "utf8");
+    for (const hijo of conPestanas) {
+      if (hijo === padre) continue;
+      const nombre = (hijo.split(/[\\/]/).pop() ?? "").replace(/\.tsx$/, "");
+      // El padre lo IMPORTA y lo DIBUJA: las dos cosas, porque importar
+      // un tipo no anida nada.
+      if (!new RegExp(`from "[^"]*${nombre}"`).test(fuentePadre)) continue;
+      if (!new RegExp(`<${nombre}[\\s/>]`).test(fuentePadre)) continue;
+      if (parametroDe(fuentePadre) === parametroDe(readFileSync(hijo, "utf8"))) {
+        anidadosMalos.push(
+          `${(padre.split(/[\\/]/).pop() ?? "")} dibuja a ${nombre} y las dos usan «?${parametroDe(fuentePadre)}=»`
+        );
+      }
+    }
+  }
+  assert(
+    anidadosMalos.length === 0,
+    `las ${conPestanas.length} pantallas con pestañas no se pisan entre sí`,
+    anidadosMalos
+  );
+
   console.log("\nTODA PANTALLA QUE EL BACKEND PROMETE EXISTE\n" + "-".repeat(72));
 
   try {

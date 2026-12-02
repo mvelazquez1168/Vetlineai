@@ -1,5 +1,5 @@
 import { PoolClient } from "pg";
-import { fechaHoyEnZona } from "../fecha";
+import { fechaHoyEnZona, hoyEnLaClinica } from "../fecha";
 import { ESTADOS_DE_VENTA, MONTO_SIN_IVA, clientesConActividad } from "./diccionario";
 
 // ---------------------------------------------------------------------
@@ -496,7 +496,12 @@ export async function listaDeClientesPerdidos(
   /** El dia de corte. El mismo con el que se calculo la salud. */
   hoy?: string
 ): Promise<Array<Record<string, unknown>>> {
-  const corte = hoy ?? new Date().toISOString().slice(0, 10);
+  // EL CORTE ES EL DIA DE LA CLINICA, NO EL DE UTC. Con el dia de UTC,
+  // una clinica de Costa Rica que abra esta lista despues de las 6 de la
+  // tarde corta por el dia siguiente y mueve el umbral de 12 meses un dia
+  // entero: un cliente que volvio hace justo 12 meses aparece perdido.
+  // Lo encontro el verificador `dia-de-la-clinica`, no yo.
+  const corte = hoy ?? (await hoyEnLaClinica(db, tenantId));
   const r = await db.query(
     `WITH activos AS (
        SELECT DISTINCT pa.propietario_id AS id

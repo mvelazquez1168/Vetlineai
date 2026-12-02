@@ -284,7 +284,14 @@ export function ConfiguracionAgenda({
         </p>
       )}
 
+      {/* SU PROPIO PARAMETRO EN LA URL (defecto del 2026-12-02).
+          Esta pantalla se dibuja DENTRO de las pestañas de Clinica, y
+          las dos usaban `tab`: al tocar «Tipos de cita» la URL quedaba
+          en `?tab=tipos`, que para las pestañas de afuera no existe, y
+          la pagina entera volvia a «Datos». Dos pestañas anidadas no
+          pueden compartir el parametro. */}
       <Tabs
+        parametro="seccion"
         pestanas={[
           { clave: "horario", etiqueta: "Horario" },
           { clave: "excepciones", etiqueta: "Feriados y bloqueos" },

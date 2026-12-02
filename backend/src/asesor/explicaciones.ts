@@ -430,6 +430,61 @@ export const EXPLICACIONES: Explicacion[] = [
   // =====================================================================
   // ANÁLISIS
   // =====================================================================
+  // =====================================================================
+  // ANALISIS > SALUD DEL NEGOCIO (16c)
+  // =====================================================================
+  {
+    clave: "analisis.salud",
+    pantalla: PANTALLA.saludDelNegocio,
+    titulo: "Salud del negocio",
+    queEs:
+      "La lectura de fondo de la clinica, ano por ano: cuantos clientes vinieron, cuantos eran " +
+      "nuevos, cuantos volvieron, cuanto gasta cada uno y de que vive la venta. No es «cuanto " +
+      "vendi este mes»: es si el negocio esta creciendo o solo facturando.",
+    comoSeLee:
+      "De izquierda a derecha y de arriba hacia abajo. Lo que mas dice no es la venta sino la " +
+      "RETENCION y las VISITAS POR CLIENTE: una clinica puede facturar igual todos los anos " +
+      "mientras pierde clientes y los que quedan vienen menos, y eso solo se ve en esas dos " +
+      "columnas. Los anos incompletos llevan su cantidad de meses al lado y no se comparan con " +
+      "uno entero.",
+    queDecisiones:
+      "Donde esta el problema: si es captacion —pocos nuevos—, retencion —no vuelven—, " +
+      "frecuencia —vienen menos veces— o precio —gastan menos por visita—. Son cuatro problemas " +
+      "distintos con cuatro soluciones distintas, y la tabla dice cual es.",
+    ejemplo:
+      "Venta estable tres anos, retencion que baja de 61 % a 52 % y visitas por cliente de 6,4 a " +
+      "3,9: la clinica no esta creciendo, esta reemplazando clientes que se van con clientes " +
+      "nuevos que cuestan mas de conseguir.",
+    termino: "retencion",
+    diagnosticos: ["salud_del_negocio"],
+    siguientes: ["clientes_que_no_vuelven", "nuevos_y_regresaron", "a_quien_campana"],
+    permiso: "reportes.ver",
+  },
+  {
+    clave: "analisis.potencial",
+    pantalla: PANTALLA.saludDelNegocio,
+    titulo: "Potencial de crecimiento",
+    queEs:
+      "Cuanto mas podria vender la clinica, palanca por palanca, con los numeros de su propia " +
+      "historia y un supuesto a la vista en cada una.",
+    comoSeLee:
+      "**EL TOTAL NO ES LA SUMA DE LAS PALANCAS.** Se pisan entre si: el cliente que vuelve por " +
+      "el recordatorio preventivo es el mismo que mejora la retencion y el mismo al que se le " +
+      "vende el paquete. Por eso se combinan y se multiplican por un factor de traslape. Y hay " +
+      "dos escenarios: realista a 12-18 meses con el extremo bajo de cada palanca, y maduro a " +
+      "2-3 anos con el alto.",
+    queDecisiones:
+      "Por donde empezar. La palanca con el numero mas grande no siempre es la primera: " +
+      "conviene la que ya tiene el dato cargado y el trabajo claro. Cada supuesto se puede " +
+      "cambiar, y el calculo se rehace.",
+    ejemplo:
+      "Seis palancas de 10 % cada una NO dan 60 %: combinadas dan 46,9 %, y con el factor de " +
+      "traslape de 0,7 quedan en 32,8 %.",
+    termino: "potencial de crecimiento",
+    diagnosticos: ["potencial_de_crecimiento"],
+    siguientes: ["clientes_que_no_vuelven", "a_quien_campana", "punto_de_equilibrio"],
+    permiso: "reportes.ver",
+  },
   {
     clave: "analisis.afinidad",
     pantalla: PANTALLA.reportesAnalisis,
@@ -786,6 +841,14 @@ export const GLOSARIO: TerminoGlosario[] = [
       "casi todo, los C son muchos y pesan poco.",
     sinonimos: ["abc", "pareto", "80 20"],
     explicacionDe: "inventario.abc",
+  },
+  {
+    termino: "potencial de crecimiento",
+    explicacion:
+      "Cuanto mas podria vender la clinica si mueve ciertas palancas. Es una estimacion con " +
+      "supuestos, y el total no es la suma de las palancas porque se pisan entre si.",
+    sinonimos: ["cuanto puedo crecer", "cuanto mas podria vender", "potencial"],
+    explicacionDe: "analisis.potencial",
   },
   {
     termino: "flujo de caja",

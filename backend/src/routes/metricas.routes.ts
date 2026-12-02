@@ -1,4 +1,10 @@
 import { Request, Response, Router } from "express";
+import {
+  listaDeClientesPerdidos,
+  listaDeUnaSolaVisita,
+  saludDelNegocio,
+} from "../metricas/saludNegocio";
+import { guardarSupuesto, potencialDeCrecimiento } from "../metricas/potencial";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { exigirPermiso, soloPersonalDeLaClinica, tienePermiso } from "../permisos";
 import { requiereModulo } from "../tenantModulos";
@@ -561,5 +567,86 @@ metricasRouter.get("/listas/:clave/exportar", exigirPermiso("reportes.ver"), asy
     res.send(xlsx);
   } catch (err) {
     fallo(res, err, "listas/exportar");
+  }
+});
+
+// =====================================================================
+// SALUD DEL NEGOCIO Y POTENCIAL DE CRECIMIENTO — prompt 16c
+// =====================================================================
+//
+// Van en este router y no en uno nuevo porque son métricas: comparten
+// la puerta (`reportes.ver`), el módulo y el período. Un router propio
+// habría duplicado las tres cosas.
+
+metricasRouter.get("/salud-del-negocio", exigirPermiso("reportes.ver"), async (req, res) => {
+  try {
+    res.json(
+      await saludDelNegocio(req.db!, req.auth!.tenantId!, {
+        zonaHoraria: req.auth!.zonaHoraria,
+        umbralPerdidoMeses: req.query.umbral ? Number(req.query.umbral) : undefined,
+      })
+    );
+  } catch (err) {
+    fallo(res, err, "salud-del-negocio");
+  }
+});
+
+metricasRouter.get("/potencial", exigirPermiso("reportes.ver"), async (req, res) => {
+  try {
+    res.json(
+      await potencialDeCrecimiento(req.db!, req.auth!.tenantId!, {
+        zonaHoraria: req.auth!.zonaHoraria,
+      })
+    );
+  } catch (err) {
+    fallo(res, err, "potencial");
+  }
+});
+
+/**
+ * Cambiar un supuesto y recalcular, como pide el §2.
+ *
+ * Pide `clinica.configurar`: un supuesto cambia el número que la
+ * dirección usa para decidir, así que no lo mueve cualquiera.
+ */
+metricasRouter.put("/potencial/supuestos", exigirPermiso("clinica.configurar"), async (req, res) => {
+  try {
+    await guardarSupuesto(req.db!, req.auth!.tenantId!, req.auth!.userId, {
+      palanca: String(req.body?.palanca ?? ""),
+      bajo: Number(req.body?.bajo),
+      alto: Number(req.body?.alto),
+      nota: req.body?.nota,
+    });
+    res.json(
+      await potencialDeCrecimiento(req.db!, req.auth!.tenantId!, {
+        zonaHoraria: req.auth!.zonaHoraria,
+      })
+    );
+  } catch (err) {
+    fallo(res, err, "potencial/supuestos");
+  }
+});
+
+/** Los drill-down del §1: cada número abre su lista. */
+metricasRouter.get("/salud-del-negocio/perdidos", exigirPermiso("crm.ver"), async (req, res) => {
+  try {
+    res.json({
+      filas: await listaDeClientesPerdidos(
+        req.db!,
+        req.auth!.tenantId!,
+        req.query.umbral ? Number(req.query.umbral) : 12,
+        fechaHoyEnZona(req.auth!.zonaHoraria)
+      ),
+    });
+  } catch (err) {
+    fallo(res, err, "salud-del-negocio/perdidos");
+  }
+});
+
+metricasRouter.get("/salud-del-negocio/una-sola-visita", exigirPermiso("crm.ver"), async (req, res) => {
+  try {
+    res.json({ filas: await listaDeUnaSolaVisita(req.db!, req.auth!.tenantId!, periodoDe(req)) });
+  } catch (err) {
+    fallo(res, err, "salud-del-negocio/una-sola-visita");
   }
 });

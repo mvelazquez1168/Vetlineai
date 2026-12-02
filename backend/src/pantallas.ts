@@ -63,6 +63,7 @@ export const PANTALLA = {
   // Reportes
   reportes: "/reportes",
   reportesAnalisis: "/reportes/analisis",
+  saludDelNegocio: "/reportes/analisis?tab=salud",
   cargosFugados: "/reportes/lista/cargos_fugados",
   ventasEstacionalidad: "/reportes/ventas-estacionalidad",
   ventasTendencia: "/reportes/ventas-estacionalidad?tab=tendencia",

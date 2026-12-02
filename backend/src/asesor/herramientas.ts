@@ -164,6 +164,8 @@ import {
   rentabilidadPorPlantilla as rentabilidadDePaquetes,
 } from "../finanzas/paquetesPrepagados";
 import { PANTALLA } from "../pantallas";
+import { listaDeClientesPerdidos, saludDelNegocio } from "../metricas/saludNegocio";
+import { potencialDeCrecimiento } from "../metricas/potencial";
 
 export interface Herramienta {
   codigo: string;
@@ -1177,6 +1179,99 @@ const OTRAS: Herramienta[] = [
             "va también la peor diferencia de cada medio.",
         ],
         PANTALLA.caja
+      );
+    },
+  },
+  // --- Del 16c: la lectura integral del negocio ----------------------
+  //
+  // Las dos preguntas que la dueña hace de verdad y que el asesor no
+  // podia contestar. Son DETERMINISTAS: las calcula el motor y el
+  // modelo solo redacta, igual que el resto.
+  {
+    codigo: "salud_del_negocio",
+    titulo: "Salud del negocio",
+    paraQue:
+      "Como esta la clinica de verdad: retencion, frecuencia, venta por cliente, perdidos y mezcla",
+    modulo: "16c",
+    permiso: "reportes.ver",
+    ejecutar: async (db, ctx) => {
+      const s = await saludDelNegocio(db, ctx.tenantId, { zonaHoraria: ctx.zonaHoraria });
+      const u = s.periodos[s.periodos.length - 1];
+      const filas = s.periodos.map((m) => ({
+        periodo: m.periodo.etiqueta + (m.periodo.completo ? "" : ` (${m.periodo.meses} meses)`),
+        venta: Math.round(m.ventaNeta),
+        clientes: m.clientesActivos,
+        nuevos: m.clientesNuevos,
+        retencion: m.retencionPct === null ? null : `${m.retencionPct} %`,
+        visitas_por_cliente: m.visitasPorCliente,
+        venta_por_cliente: m.ventaPorCliente,
+      }));
+      return envolver(
+        "salud_del_negocio",
+        "Salud del negocio",
+        `En los ultimos 12 meses: ${u.clientesActivos} cliente(s) activos, ` +
+          `${u.clientesNuevos} nuevos, retencion ${u.retencionPct ?? "sin medir"} %, ` +
+          `${u.visitasPorCliente ?? "?"} visita(s) por cliente y ${colones(u.ventaPorCliente ?? 0)} ` +
+          `de venta por cliente. ${u.unaSolaVisitaPct ?? 0} % vino una sola vez. ` +
+          `${s.perdidos.cantidad} cliente(s) sin actividad en ${s.perdidos.umbralMeses} meses.`,
+        filas,
+        s.salvedades,
+        PANTALLA.saludDelNegocio
+      );
+    },
+  },
+  {
+    codigo: "potencial_de_crecimiento",
+    titulo: "Potencial de crecimiento",
+    paraQue: "Cuanto mas podria vender la clinica, palanca por palanca y con sus supuestos",
+    modulo: "16c",
+    permiso: "reportes.ver",
+    ejecutar: async (db, ctx) => {
+      const p = await potencialDeCrecimiento(db, ctx.tenantId, { zonaHoraria: ctx.zonaHoraria });
+      const filas = p.palancas.map((x) => ({
+        palanca: x.nombre,
+        supuesto: `${x.supuesto.bajo} a ${x.supuesto.alto}`,
+        impacto_bajo: x.montoBajo,
+        impacto_alto: x.montoAlto,
+        pct_bajo: `${x.pctBajo} %`,
+        que_hacer: x.queHacer,
+      }));
+      return envolver(
+        "potencial_de_crecimiento",
+        "Potencial de crecimiento",
+        `Sobre ${colones(p.ventaBase)} de los ultimos 12 meses: ` +
+          `realista ${p.realista.pct} % (${colones(p.realista.monto)}) en ${p.realista.horizonte}, ` +
+          `maduro ${p.maduro.pct} % (${colones(p.maduro.monto)}) en ${p.maduro.horizonte}. ` +
+          "El total NO es la suma de las palancas: se combinan y se aplica el factor de traslape " +
+          `${p.factorTraslape}.`,
+        filas,
+        [...p.limites, ...(p.avisoDeCapacidad ? [p.avisoDeCapacidad] : [])],
+        PANTALLA.saludDelNegocio
+      );
+    },
+  },
+  {
+    codigo: "clientes_perdidos",
+    titulo: "Clientes perdidos",
+    paraQue: "Quienes dejaron de venir y cuanto facturaban",
+    modulo: "16c",
+    permiso: "crm.ver",
+    ejecutar: async (db, ctx) => {
+      const lista = await listaDeClientesPerdidos(db, ctx.tenantId, 12, fechaHoyEnZona(ctx.zonaHoraria));
+      const valor = lista.reduce((a, f) => a + Number(f.venta_historica ?? 0), 0);
+      return envolver(
+        "clientes_perdidos",
+        "Clientes sin actividad en 12 meses",
+        lista.length === 0
+          ? "Ningun cliente lleva 12 meses sin venir."
+          : `${lista.length} cliente(s) sin actividad en 12 meses. Entre todos facturaron ` +
+            `${colones(valor)} en su historia con la clinica.`,
+        lista,
+        [
+          "«Sin actividad» es sin atencion y sin venta. Un gato sano que viene una vez al ano " +
+            "aparece aca sin estar perdido: la lista se mira, no se manda sola.",
+        ],
+        PANTALLA.saludDelNegocio
       );
     },
   },

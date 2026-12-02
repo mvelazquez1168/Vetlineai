@@ -4,7 +4,7 @@
   "private": true,
   "type": "commonjs",
   "scripts": {
-    "dev": "ts-node-dev --respawn --transpile-only --poll --interval 1000 src/index.ts",
+    "dev": "ts-node-dev --respawn --transpile-only --poll --interval 1000 --debounce 2000 src/index.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/index.js",
     "migrate": "ts-node --transpile-only src/migrate.ts",
@@ -46,7 +46,8 @@
     "pantallas-prometidas": "ts-node src/scripts/verificar_pantallas_prometidas.ts",
     "asesor-contextual": "ts-node src/scripts/verificar_asesor_contextual.ts",
     "salud-negocio": "ts-node src/scripts/verificar_salud_negocio.ts",
-    "antes-del-despliegue": "npm run rutas-sin-sesion && npm run acceso-por-rol && npm run chat-por-http && npm run dia-de-la-clinica && npm run accion-del-asesor && npm run purga-pendiente && npm run estado-asignable && npm run cliente-de-la-cuenta && npm run iva-del-paquete && npm run agentes-por-medico && npm run modulos-plataforma && npm run tipos-cita-servicio && npm run pantallas-prometidas && npm run asesor-contextual && npm run salud-negocio"
+    "potencial": "ts-node src/scripts/verificar_potencial.ts",
+    "antes-del-despliegue": "npm run rutas-sin-sesion && npm run acceso-por-rol && npm run chat-por-http && npm run dia-de-la-clinica && npm run accion-del-asesor && npm run purga-pendiente && npm run estado-asignable && npm run cliente-de-la-cuenta && npm run iva-del-paquete && npm run agentes-por-medico && npm run modulos-plataforma && npm run tipos-cita-servicio && npm run pantallas-prometidas && npm run asesor-contextual && npm run salud-negocio && npm run potencial"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",

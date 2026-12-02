@@ -33,6 +33,16 @@
 
 **Lo que tiene que quedar:** el texto se renderiza con el mismo componente seguro que usa el asesor para sus respuestas: negritas, listas y párrafos, sin HTML crudo. Revisar los demás lugares que muestran texto redactado por la IA (iniciativas, informes, resúmenes) y aplicar lo mismo.
 
+## 4. Lo que apareció al probar «¿Cómo está realmente el negocio?» (16c)
+
+1. **Markdown crudo en la lectura de la IA.** Se ven `**ACCION:**` y `**GLOSARIO:**`. Se corrige con el mismo componente del punto 3.
+2. **Respuesta duplicada.** El párrafo de «ACCION» se repite completo en «Qué hacer». Cada parte de la respuesta sale una sola vez.
+3. **Trato de usted, nunca voseo.** La respuesta dice «podés», «revisá», «tenías». El asesor trata de usted en toda respuesta (Costa Rica, tono de la clínica). Hay que ajustar el prompt del modelo y agregar una aserción en el banco de evaluación que rechace las formas de voseo.
+4. **Recomendación que contradice sus propios datos.** Los datos dicen «0 clientes sin actividad en 12 meses», y la lectura recomienda «filtrar los pacientes sin actividad en los últimos 12 meses». La lectura solo recomienda acciones que tengan clientes detrás; si la lista sale vacía, propone la acción que corresponda (por ejemplo, los que no volvieron este año calendario) o no recomienda esa.
+5. **Coherencia de la retención.** La lectura dice que en años anteriores la retención fue 100 %. Hay que revisar en la clínica de demostración si es real o un efecto del cálculo con pocos datos. Si hay muy pocos clientes en el año base, el diagnóstico lo advierte («pocos datos para medir retención») en lugar de mostrar 100 %.
+6. **Forma de la respuesta.** El 16c pide primero una tabla corta por año (clientes, frecuencia, venta por cliente, retención, nuevos, venta) y después lectura, palancas, límites y métrica a seguir. Hoy sale un párrafo. Tiene que salir con esa estructura.
+7. **Favorita desde la conversación.** Una pregunta del catálogo que se hizo escribiéndola, o desde la conversación, tiene que poder marcarse como favorita ahí mismo: una ☆ junto a la pregunta en el hilo, cuando corresponde a una pregunta del catálogo.
+
 ## Verificación
 
 - **Verificador contextual:**
@@ -44,4 +54,5 @@
 - **Prueba en navegador con capturas:**
   - en Inicio, preguntar «¿Qué estoy viendo aquí?» y desplegar «Preguntas sugeridas»;
   - lo mismo en Agenda;
-  - el resumen de la mañana sin asteriscos.
+  - el resumen de la mañana sin asteriscos;
+  - «¿Cómo está realmente el negocio?» en Análisis › Salud del negocio, con tabla por año, en usted, sin duplicados ni asteriscos, y la ☆ en el hilo.

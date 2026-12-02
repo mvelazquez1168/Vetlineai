@@ -4,6 +4,7 @@ import { cuentasAbiertasAtrasadas } from "../ventas/cuentas";
 import { resumen as resumenOportunidades } from "../crm/oportunidades";
 import { Periodo } from "./diccionario";
 import { matrizDeAfinidad } from "./analisis";
+import { PANTALLA } from "../pantallas";
 
 // ---------------------------------------------------------------------
 // LA BANDEJA DEL DÍA DE LA CLÍNICA Y EL HALLAZGO DESTACADO
@@ -62,7 +63,7 @@ export async function bandejaDeLaClinica(
           ? `${crm.abiertas - crm.sinEstimar} con valor estimado; ${crm.sinEstimar} sin precio cargado.`
           : "Oportunidades abiertas del CRM.",
       cuantos: crm.abiertas,
-      enlace: "/crm?tab=oportunidades",
+      enlace: PANTALLA.crmOportunidades,
       pregunta: "clientes_que_no_vuelven",
     });
   }
@@ -93,7 +94,7 @@ export async function bandejaDeLaClinica(
         `${f.quien ? `${f.quien} · ` : ""}la más vieja del ${f.desde}. ` +
         `Mientras no se cierran, su cuenta no entra a caja y el inventario no se descarga.`,
       cuantos: f.n,
-      enlace: "/pacientes",
+      enlace: PANTALLA.pacientes,
     });
   }
 
@@ -112,7 +113,7 @@ export async function bandejaDeLaClinica(
         (primero.vence_el ? `, vence el ${String(primero.vence_el).slice(0, 10)}` : "") +
         ". Un presupuesto aceptado es la venta más barata de cerrar.",
       cuantos: presupuestos.length,
-      enlace: "/ventas/presupuestos",
+      enlace: PANTALLA.presupuestosDeVenta,
     });
   }
 
@@ -132,7 +133,7 @@ export async function bandejaDeLaClinica(
         `, abierta hace ${vieja.dias} día(s). El umbral se cambia en Administración › Clínica › ` +
         `Políticas.`,
       cuantos: atrasadas.cuentas.length,
-      enlace: "/ventas/caja",
+      enlace: PANTALLA.caja,
     });
   }
 
@@ -158,7 +159,7 @@ export async function bandejaDeLaClinica(
         (f.proveedor ? ` a ${f.proveedor}` : "") +
         ". Lo que está en camino no cuenta como existencia hasta recibirlo.",
       cuantos: f.n,
-      enlace: "/inventario/compras",
+      enlace: PANTALLA.inventarioCompras,
     });
   }
 
@@ -179,7 +180,7 @@ export async function bandejaDeLaClinica(
         `${campanas.rows[0].nombre ?? ""}. Una campaña aprobada ya no se edita: la aprobación es ` +
         `donde alguien se hace responsable del texto que sale.`,
       cuantos: campanas.rows[0].n,
-      enlace: "/crm?tab=campanas",
+      enlace: PANTALLA.crmCampanas,
     });
   }
 

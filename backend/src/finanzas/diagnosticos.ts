@@ -14,6 +14,7 @@ import {
   variacion,
   cuadrante,
 } from "./rentabilidad";
+import { PANTALLA } from "../pantallas";
 
 // ---------------------------------------------------------------------
 // DIAGNÓSTICOS PARA EL ASESOR — prompt 10b, §6.
@@ -74,7 +75,9 @@ export const DIAGNOSTICOS: Array<{ clave: ClaveDiagnostico; titulo: string; grup
   { clave: "sin_costo_cargado", titulo: "Ítems sin costo cargado", grupo: "no_rentables" },
 ];
 
-const PANTALLA = "/finanzas/rentabilidad";
+// Los doce diagnosticos de rentabilidad se ven en la misma pantalla.
+// Decia `/finanzas/rentabilidad`, que no es una ruta: ver `pantallas.ts`.
+const PANTALLA_DE_RENTABILIDAD = PANTALLA.rentabilidad;
 
 export async function diagnostico(
   db: PoolClient,
@@ -83,7 +86,7 @@ export async function diagnostico(
   clave: ClaveDiagnostico
 ): Promise<Diagnostico> {
   const titulo = DIAGNOSTICOS.find((d) => d.clave === clave)?.titulo ?? clave;
-  const base = { clave, titulo, pantalla: PANTALLA };
+  const base = { clave, titulo, pantalla: PANTALLA_DE_RENTABILIDAD };
 
   if (clave === "margen_por_linea" || clave === "margen_por_medico") {
     const filas = await rentabilidadPor(db, tenantId, p, clave === "margen_por_linea" ? "linea" : "medico");

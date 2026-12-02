@@ -127,6 +127,7 @@ import {
   pasivo as pasivoDePaquetes,
   rentabilidadPorPlantilla as rentabilidadDePaquetes,
 } from "../finanzas/paquetesPrepagados";
+import { PANTALLA } from "../pantallas";
 
 export interface Herramienta {
   codigo: string;
@@ -227,7 +228,7 @@ const OTRAS: Herramienta[] = [
           "Los ingresos salen de los cargos por su fecha, que es la definición del diccionario del 12.",
           "Un período sin datos devuelve «no hay con qué comparar», no un 0 %.",
         ],
-        "/reportes"
+        PANTALLA.reportes
       );
     },
   },
@@ -257,7 +258,7 @@ const OTRAS: Herramienta[] = [
           "«Nuevo» es su primera visita en la clínica, no su primera visita del período.",
           "La retención excluye a los nuevos: no se puede retener a quien todavía no estaba.",
         ],
-        "/reportes"
+        PANTALLA.reportes
       );
     },
   },
@@ -277,7 +278,7 @@ const OTRAS: Herramienta[] = [
           : `Quedaron ${colones(r.total)} en cargos hechos y no cobrados.`,
         r,
         ["Son cargos de cuentas que se cerraron sin cobrarse o que siguen abiertas."],
-        "/reportes/lista/cargos_fugados"
+        PANTALLA.cargosFugados
       );
     },
   },
@@ -297,7 +298,7 @@ const OTRAS: Herramienta[] = [
           : `${colones(r.total)} por cobrar, repartidos en ${r.documentos} cliente(s).`,
         r,
         ["Es un saldo de hoy, no del período: una deuda no se imputa a un mes."],
-        "/finanzas?tab=por-cobrar"
+        PANTALLA.finanzasPorCobrar
       );
     },
   },
@@ -320,7 +321,7 @@ const OTRAS: Herramienta[] = [
           "El índice estacional sale de la historia de ESTA clínica, no de un promedio de la industria.",
           "Con menos de 24 meses de historia no hay índice y la respuesta lo dice.",
         ],
-        "/reportes/ventas-estacionalidad"
+        PANTALLA.ventasEstacionalidad
       );
     },
   },
@@ -351,7 +352,7 @@ const OTRAS: Herramienta[] = [
           "Ningún pronóstico viaja sin su rango: el número del medio solo, sin la banda, se lee como una promesa.",
           `Método elegido por backtesting: ${pr.metodo}.`,
         ],
-        "/reportes/ventas-estacionalidad?tab=proyeccion"
+        PANTALLA.ventasProyeccion
       );
     },
   },
@@ -376,7 +377,7 @@ const OTRAS: Herramienta[] = [
         [
           "La tendencia se mide sobre la serie DESESTACIONALIZADA: sin eso, todas las líneas «crecen» en diciembre.",
         ],
-        "/reportes/ventas-estacionalidad?tab=tendencia"
+        PANTALLA.ventasTendencia
       );
     },
   },
@@ -398,7 +399,7 @@ const OTRAS: Herramienta[] = [
           : [
               "La clínica no tiene horario configurado: la ocupación se calcula sobre las horas con citas, no sobre la capacidad real.",
             ],
-        "/reportes/ventas-estacionalidad?tab=dia-hora"
+        PANTALLA.ventasDiaHora
       );
     },
   },
@@ -435,7 +436,7 @@ const OTRAS: Herramienta[] = [
         [
           "Solo entran los productos con suficiente historia y suficiente monto: un patrón sobre tres ventas no es un patrón.",
         ],
-        "/reportes/ventas-estacionalidad?tab=estacionalidad"
+        PANTALLA.ventasEstacional
       );
     },
   },
@@ -456,7 +457,7 @@ const OTRAS: Herramienta[] = [
             `${r.filter((x) => x.clase === "valle").length} valle(s) identificados en el año.`,
         r,
         ["Los picos se miden contra el promedio de la propia clínica."],
-        "/reportes/ventas-estacionalidad?tab=calendario"
+        PANTALLA.ventasCalendario
       );
     },
   },
@@ -481,7 +482,7 @@ const OTRAS: Herramienta[] = [
           r.capacidad.lectura,
           `Calculado el ${r.calculadoEn.slice(0, 10)}.`,
         ],
-        "/reportes/ventas-estacionalidad"
+        PANTALLA.ventasEstacionalidad
       );
     },
   },
@@ -505,7 +506,7 @@ const OTRAS: Herramienta[] = [
         [
           "Ingresos = clientes × frecuencia × ticket. La descomposición dice cuál de los tres cambió.",
         ],
-        "/reportes/analisis"
+        PANTALLA.reportesAnalisis
       );
     },
   },
@@ -530,7 +531,7 @@ const OTRAS: Herramienta[] = [
           "Es una oportunidad medida sobre el propio historial, no una lista comprada.",
           "Cualquier contacto pasa por el consentimiento del cliente.",
         ],
-        "/crm"
+        PANTALLA.crm
       );
     },
   },
@@ -548,7 +549,7 @@ const OTRAS: Herramienta[] = [
         r.length === 0 ? "No hay preventivos vencidos." : `${r.length} preventivo(s) vencidos.`,
         r,
         ["Solo cuenta a pacientes activos: los dados de baja no entran."],
-        "/agenda"
+        PANTALLA.agenda
       );
     },
   },
@@ -568,7 +569,7 @@ const OTRAS: Herramienta[] = [
           : `${r.length} control(es) recomendados no tienen cita.`,
         r,
         ["Sale de lo que el médico indicó al cerrar la atención."],
-        "/agenda"
+        PANTALLA.agenda
       );
     },
   },
@@ -592,7 +593,7 @@ const OTRAS: Herramienta[] = [
         [
           "El riesgo se mide contra el intervalo habitual DE CADA CLIENTE: quien viene cada seis meses no está en riesgo a los tres.",
         ],
-        "/crm"
+        PANTALLA.crm
       );
     },
   },
@@ -616,7 +617,7 @@ const OTRAS: Herramienta[] = [
           "El valor estimado usa el precio vigente del servicio o producto, no una promesa de venta.",
           "Una oportunidad por cliente: la de mayor valor, para no contactarlo cinco veces.",
         ],
-        "/crm"
+        PANTALLA.crm
       );
     },
   },
@@ -641,7 +642,7 @@ const OTRAS: Herramienta[] = [
           "El NPS es el porcentaje de promotores menos el de detractores, no el promedio de los puntajes.",
           "Con pocas respuestas el número se mueve mucho: la cantidad va al lado del número.",
         ],
-        "/admin/fidelizacion"
+        PANTALLA.fidelizacion
       );
     },
   },
@@ -672,7 +673,7 @@ const OTRAS: Herramienta[] = [
           "Un médico no ve los comentarios sobre sí mismo: los revisa otra persona.",
           "El tema que propuso la IA está marcado como propuesta hasta que alguien lo confirma.",
         ],
-        "/admin/fidelizacion?tab=voz"
+        PANTALLA.fidelizacionVoz
       );
     },
   },
@@ -690,7 +691,7 @@ const OTRAS: Herramienta[] = [
         `${r.metricas.length} métrica(s) de retención en el período.`,
         r,
         r.metricas.filter((m) => m.salvedad).map((m) => `${m.nombre}: ${m.salvedad}`),
-        "/admin/fidelizacion?tab=tablero"
+        PANTALLA.fidelizacionTablero
       );
     },
   },
@@ -713,7 +714,7 @@ const OTRAS: Herramienta[] = [
               .join(", ")}.`,
         r,
         r[0] ? [r[0].salvedad] : [],
-        "/finanzas/gestion?tab=rentabilidad"
+        PANTALLA.rentabilidad
       );
     },
   },
@@ -734,7 +735,7 @@ const OTRAS: Herramienta[] = [
             `${colones(r[0].margenAcumulado)} en toda su historia.`,
         r,
         ["El margen acumulado es de toda la historia del cliente, no del período."],
-        "/finanzas/gestion?tab=rentabilidad"
+        PANTALLA.rentabilidad
       );
     },
   },
@@ -757,7 +758,7 @@ const OTRAS: Herramienta[] = [
           "Dos clasificaciones: por margen y por valor en stock. Un producto A de valor y C de margen es el peor caso.",
           "Los cortes son los clásicos: A hasta el 80 % acumulado, B hasta el 95 %.",
         ],
-        "/inventario"
+        PANTALLA.inventario
       );
     },
   },
@@ -778,7 +779,7 @@ const OTRAS: Herramienta[] = [
           "El denominador es el stock de HOY: el sistema no guarda el valor del inventario día por día, así que el promedio del período no es reconstruible.",
           "La rotación está anualizada para que sea comparable entre períodos.",
         ],
-        "/inventario"
+        PANTALLA.inventario
       );
     },
   },
@@ -800,7 +801,7 @@ const OTRAS: Herramienta[] = [
           `«Parado» es sin ninguna salida en ${dias} días. Un producto que nunca salió cuenta, y es el peor caso.`,
           "El capital inmovilizado está valorado al costo de sus lotes, no al precio de venta.",
         ],
-        "/inventario"
+        PANTALLA.inventario
       );
     },
   },
@@ -812,7 +813,7 @@ const OTRAS: Herramienta[] = [
     permiso: "inventario.ver",
     ejecutar: async (db, ctx, p) => {
       const r = await quiebres(db, ctx.tenantId, periodoDe(p));
-      return envolver("quiebres", "Quiebres de stock", r.lectura, r.filas, [r.metodo], "/inventario");
+      return envolver("quiebres", "Quiebres de stock", r.lectura, r.filas, [r.metodo], PANTALLA.inventario);
     },
   },
   {
@@ -832,7 +833,7 @@ const OTRAS: Herramienta[] = [
           `Mínimo = consumo diario × (plazo de entrega + ${r.diasSeguridad} días de seguridad).`,
           "El plazo de entrega se MIDE en las órdenes de compra de cada proveedor. Donde no hay órdenes recibidas, la fila lo dice.",
         ],
-        "/inventario"
+        PANTALLA.inventario
       );
     },
   },
@@ -859,7 +860,7 @@ const OTRAS: Herramienta[] = [
         [
           "El vencimiento efectivo es el menor entre el del lote y el de su apertura: un frasco abierto vence antes.",
         ],
-        "/inventario"
+        PANTALLA.inventario
       );
     },
   },
@@ -871,7 +872,7 @@ const OTRAS: Herramienta[] = [
     permiso: "inventario.ver",
     ejecutar: async (db, ctx, p) => {
       const r = await mermas(db, ctx.tenantId, periodoDe(p));
-      return envolver("mermas", "Mermas", r.lectura, r.filas, [], "/inventario");
+      return envolver("mermas", "Mermas", r.lectura, r.filas, [], PANTALLA.inventario);
     },
   },
 
@@ -891,7 +892,7 @@ const OTRAS: Herramienta[] = [
           `operativo ${colones(r.totales.resultadoOperativo)}.`,
         r,
         r.salvedades,
-        "/finanzas/gestion"
+        PANTALLA.resultados
       );
     },
   },
@@ -903,7 +904,7 @@ const OTRAS: Herramienta[] = [
     permiso: "finanzas.resultados.ver",
     ejecutar: async (db, ctx) => {
       const r = await proyeccionDeFlujo(db, ctx.tenantId, {});
-      return envolver("flujo_de_caja", "Flujo de caja", r.lectura, r.semanas, r.supuestos, "/finanzas/gestion?tab=flujo");
+      return envolver("flujo_de_caja", "Flujo de caja", r.lectura, r.semanas, r.supuestos, PANTALLA.flujo);
     },
   },
   {
@@ -924,7 +925,7 @@ const OTRAS: Herramienta[] = [
           : `${rojos} mes(es) en rojo contra el presupuesto «${r.presupuestoNombre}».`,
         r,
         r.salvedades,
-        "/finanzas/gestion?tab=presupuesto"
+        PANTALLA.presupuesto
       );
     },
   },
@@ -943,7 +944,7 @@ const OTRAS: Herramienta[] = [
           `diferencia estimada ${colones(r.diferenciaEstimada)}.`,
         r,
         r.advertencias,
-        "/finanzas/gestion?tab=iva"
+        PANTALLA.iva
       );
     },
   },
@@ -971,7 +972,7 @@ const OTRAS: Herramienta[] = [
             `${colones(e.diferencia.resultadoOperativo)}).`,
         { escenario: e, tornado: t, palancas, base: { periodo: per, modo: modelo.modo } },
         [...e.supuestos, ...e.advertencias, e.capacidad.mensaje],
-        "/finanzas/gestion?tab=simulador"
+        PANTALLA.simulador
       );
     },
   },
@@ -1003,7 +1004,7 @@ const OTRAS: Herramienta[] = [
           "Se resuelve con el margen unitario del ítem y se redondea hacia arriba.",
           ...(r.capacidad ? [r.capacidad] : []),
         ],
-        "/finanzas/gestion?tab=simulador"
+        PANTALLA.simulador
       );
     },
   },
@@ -1033,7 +1034,7 @@ const OTRAS: Herramienta[] = [
           `${Math.round(pas.pasivo)} en servicios pagados y no entregados. ${ing.lectura}`,
         { pasivo: pas, ingreso: ing },
         pas.salvedades,
-        "/fidelizacion?tab=paquetes"
+        PANTALLA.fidelizacionPaquetes
       );
     },
   },
@@ -1065,7 +1066,7 @@ const OTRAS: Herramienta[] = [
             "comprometido al lado.",
           ...(r[0]?.salvedad ? [r[0].salvedad] : []),
         ],
-        "/fidelizacion?tab=paquetes"
+        PANTALLA.fidelizacionPaquetes
       );
     },
   },

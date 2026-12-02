@@ -10,6 +10,7 @@ import {
   iniciativaDeLaRespuesta,
   iniciativaIgualEnCurso,
 } from "./iniciativas";
+import { PANTALLA } from "../pantallas";
 
 // ---------------------------------------------------------------------
 // LAS ACCIONES DEL ASESOR — prompt 16b, §2.4 y §5.
@@ -240,7 +241,7 @@ async function campana(
       iniciativaId: ya.id,
       venceEn: ya.venceEn,
       clientes: ya.clientes,
-      pantalla: "/crm?tab=campanas",
+      pantalla: PANTALLA.crmCampanas,
       nivel: nivelActual,
       advertencias: [],
     };
@@ -263,7 +264,7 @@ async function campana(
         destinoTabla: null,
         destinoId: null,
         iniciativaId: igual.id,
-        pantalla: "/admin/iniciativas",
+        pantalla: PANTALLA.iniciativas,
         nivel: nivelActual,
         advertencias: [],
       };
@@ -321,7 +322,7 @@ async function campana(
     destinoTabla: "crm_campanas",
     destinoId: campanaId,
     iniciativaId: iniciativa.id,
-    pantalla: "/crm?tab=campanas",
+    pantalla: PANTALLA.crmCampanas,
     nivel: nivelActual,
     advertencias: [
       "Un 10 % de la lista queda como grupo de control, para poder medir si la campaña sirvió.",
@@ -441,7 +442,7 @@ async function orden(
     destinoTabla: "inv_ordenes_compra",
     destinoId: creada.id,
     iniciativaId: iniciativa.id,
-    pantalla: "/inventario?tab=compras",
+    pantalla: PANTALLA.inventarioCompras,
     nivel: nivelActual,
     advertencias:
       afuera > 0
@@ -499,7 +500,7 @@ async function tarea(
     destinoTabla: "crm_tareas",
     destinoId: ids[0],
     iniciativaId: iniciativa.id,
-    pantalla: "/crm?tab=hoy",
+    pantalla: PANTALLA.crmHoy,
     nivel: nivelActual,
     advertencias:
       d.lista.length > tope

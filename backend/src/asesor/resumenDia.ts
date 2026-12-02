@@ -9,6 +9,7 @@ import { alertasDeInventario } from "../inventario/consultas";
 import { controlesNoAgendados } from "../metricas/diagnosticoLinea";
 import { tendenciaPorLinea } from "../estacionalidad/diagnosticos";
 import { iniciativas } from "./iniciativas";
+import { PANTALLA } from "../pantallas";
 
 // ---------------------------------------------------------------------
 // EL RESUMEN DE LA MAÑANA — prompt 16b, §5.
@@ -95,7 +96,7 @@ export async function bloquesDelDia(
         (agenda.rows[0].sin_confirmar > 0
           ? ` ${agenda.rows[0].sin_confirmar} sin confirmar.`
           : " Todas confirmadas."),
-      pantalla: "/agenda",
+      pantalla: PANTALLA.agenda,
       pregunta: null,
     });
   }
@@ -110,7 +111,7 @@ export async function bloquesDelDia(
       valor: colones(fugados.total),
       urgencia: fugados.total > 50000 ? "alta" : "media",
       detalle: "Son servicios o productos entregados que no entraron en ninguna cuenta cobrada.",
-      pantalla: "/reportes/lista/cargos_fugados",
+      pantalla: PANTALLA.cargosFugados,
       pregunta: null,
     });
   }
@@ -124,7 +125,7 @@ export async function bloquesDelDia(
       valor: colones(cobrar.total),
       urgencia: "media",
       detalle: `Repartidos en ${cobrar.documentos} cliente(s).`,
-      pantalla: "/finanzas?tab=por-cobrar",
+      pantalla: PANTALLA.finanzasPorCobrar,
       pregunta: null,
     });
   }
@@ -140,7 +141,7 @@ export async function bloquesDelDia(
       detalle:
         `${inv.bajoMinimo.length} producto(s) debajo del mínimo y ${inv.enPuntoReorden.length} en ` +
         `punto de reorden. «Bajo el mínimo» es que ya es tarde; «reorden» es que hay que pedir.`,
-      pantalla: "/inventario",
+      pantalla: PANTALLA.inventario,
       pregunta: "que_pedir",
       filas: inv.bajoMinimo.slice(0, 10) as unknown as Array<Record<string, unknown>>,
     });
@@ -155,7 +156,7 @@ export async function bloquesDelDia(
         inv.lotesVencidosConExistencia.length > 0
           ? `Y hay ${inv.lotesVencidosConExistencia.length} lote(s) YA VENCIDOS con existencia: eso no se puede vender ni aplicar.`
           : "Todavía hay tiempo de rotarlos.",
-      pantalla: "/inventario",
+      pantalla: PANTALLA.inventario,
       pregunta: "que_se_vence",
     });
   }
@@ -177,7 +178,7 @@ export async function bloquesDelDia(
       valor: `${labs.rows[0].n}`,
       urgencia: "alta",
       detalle: "Un resultado que nadie miró es un resultado que no sirvió de nada.",
-      pantalla: "/pacientes",
+      pantalla: PANTALLA.pacientes,
       pregunta: null,
     });
   }
@@ -198,7 +199,7 @@ export async function bloquesDelDia(
       detalle:
         `Suman ${colones(plata)} entregados y sin cobrar. La más vieja lleva ` +
         `${atrasadas.cuentas[0].dias} día(s) abierta.`,
-      pantalla: "/ventas/caja",
+      pantalla: PANTALLA.caja,
       pregunta: null,
       filas: atrasadas.cuentas.slice(0, 10) as unknown as Array<Record<string, unknown>>,
     });
@@ -213,7 +214,7 @@ export async function bloquesDelDia(
       valor: `${controles.length}`,
       urgencia: "media",
       detalle: "El médico los indicó al cerrar la atención y nadie los agendó.",
-      pantalla: "/agenda",
+      pantalla: PANTALLA.agenda,
       pregunta: null,
       filas: controles.slice(0, 10) as unknown as Array<Record<string, unknown>>,
     });
@@ -233,7 +234,7 @@ export async function bloquesDelDia(
       detalle:
         `Baja sostenida sobre la serie desestacionalizada, no un mes flojo: ` +
         cayendo.map((t) => t.lectura).join(" "),
-      pantalla: "/reportes/ventas-estacionalidad?tab=tendencia",
+      pantalla: PANTALLA.ventasTendencia,
       pregunta: "por_que_bajaron_ventas",
     });
   }
@@ -265,7 +266,7 @@ export async function bloquesDelDia(
         (medidasHoy.length > 0
           ? medidasHoy.map((i) => `${i.titulo}: ${i.resultado}`).join(" ")
           : ""),
-      pantalla: "/admin/iniciativas",
+      pantalla: PANTALLA.iniciativas,
       pregunta: null,
     });
   }

@@ -14,7 +14,7 @@ Carpeta fuera del repo: `C:\AI-VET\importaciones\`.
 
 - `ventas-medicavet-digitalvet.xlsx`, hoja Detalle: 49 005 líneas de venta, de feb 2020 a nov 2026, con documento, fecha, cliente, ítem, cantidad, precio, costo e IVA. Las fuentes originales están en `digitalvet-ventas/`.
 - `expedientes-medicavet-digitalvet.xlsx`: 4 522 consultas de 1 275 pacientes, de 2020 a 2026 (reporte «Consulta diaria con seguimiento»). Las fuentes están en `digitalvet-expedientes/`.
-- Si Medicavet consigue un reporte de vacunas y desparasitaciones de Digital Vet con fecha y paciente, se usa como fuente principal de la sección 3. Si no, se aplica la derivación de la sección 3.
+- Digital Vet no tiene un registro estructurado de vacunas y desparasitaciones: se reconstruyen con el cruce de la sección 3.
 
 ## 1. Visitas históricas
 
@@ -33,17 +33,33 @@ Cada línea es una **venta importada** a nombre del cliente, con fecha, document
 - Las ventas de contado sin cliente se cargan sin cliente y cuentan en los totales.
 - **Validación por totales:** la suma por mes y por año tiene que coincidir con las hojas «Totales por mes» y «Totales por año» del archivo.
 
-## 3. Vacunas y desparasitaciones
+## 3. Vacunas y desparasitaciones: cruce de ventas y expedientes
 
-**Derivación desde ventas**, si no hay reporte propio:
-- una línea de venta de un producto o servicio de vacuna o desparasitante es una aplicación en esa fecha;
-- la lista de ítems que cuentan como vacuna o desparasitante se arma con el catálogo y la valida la clínica antes de aplicar;
-- si el cliente tiene **una sola mascota** de la especie correspondiente, se asigna a esa;
-- si tiene varias, queda en la cola «Aplicaciones por asignar» de Calidad de datos, con candidatas.
+Digital Vet no las guarda de forma estructurada, pero hay dos fuentes que se complementan:
 
-Con eso se calcula el **próximo vencimiento** según el esquema configurado del producto. El carné y los recordatorios usan estas fechas.
+| Fuente | Qué aporta | Qué le falta |
+|---|---|---|
+| Ventas (3 812 líneas de vacuna y 3 255 de desparasitante, 2020–2026) | Qué producto y en qué fecha, de forma estructurada | A qué mascota: la venta es del cliente |
+| Expedientes (unas 1 465 consultas mencionan vacunas y unas 1 032 desparasitación) | A qué mascota y en qué fecha | Es texto libre; a veces dice «Pendiente: Vac Rabia», que no es una aplicación |
 
-**Regla de arranque:** los vencimientos ya pasados **no** generan recordatorios. Solo los que venzan después de la fecha de importación entran a los recordatorios, y únicamente cuando la clínica encienda ese correo.
+**Cruce:**
+1. **Ítems de vacuna y desparasitante:** lista armada desde el catálogo y las ventas (ej.: «1035 VACUNA MULTIPLE», «1036 VACUNA RABIA», «VACUNA ANUAL CANINA (MULTIPLE + RABIA)» = dos aplicaciones, «1040 VACUNA TOS BORDETELLA», Bravecto, Nexgard, Drontal, Ovistop…). Cada ítem queda mapeado a su tipo de vacuna o desparasitación y a su esquema de vencimiento. La clínica valida la lista antes de aplicar.
+2. **Extracción del texto del expediente** (motivo, plan de tratamiento, recomendaciones, seguimiento, notas):
+   - con reglas para lo evidente;
+   - con el modelo para el resto, con salida estructurada (tipo, producto si se nombra, aplicada o pendiente);
+   - menciones como «pendiente», «próxima», «recomendar» o «refuerzo en» **no** son aplicaciones;
+   - el costo de IA de la extracción se mide y se informa.
+3. **Cruce por cliente y fecha** (misma fecha o ±1 día):
+   - **venta + expediente coinciden:** aplicación confirmada, con la mascota del expediente;
+   - **solo venta, y el cliente tiene una sola mascota** de la especie: confirmada;
+   - **solo venta, con varias mascotas:** cola «Aplicaciones por asignar», con las candidatas y el texto del expediente de ese día si existe;
+   - **solo expediente**, sin venta (cortesía, paquete, producto del cliente): aplicación «probable», a la cola de revisión.
+4. **Confianza visible:** cada aplicación queda con su origen (venta, expediente o ambos) y su confianza. Las probables se marcan para **confirmar en la próxima visita**: al hacer check-in, el expediente muestra «Verificar vacunas importadas».
+5. **Prioridad de revisión:** solo importa la **última** aplicación de cada tipo por mascota, porque esa fija el próximo vencimiento. La cola se ordena por pacientes activos (atendidos desde junio de 2025, unos 270 con vacunas) y por vencimientos próximos. Lo antiguo ya superado por una aplicación posterior no necesita revisión.
+
+**Regla de arranque:** los vencimientos ya pasados no generan recordatorios. Solo los que venzan después de la fecha de importación, y únicamente cuando la clínica encienda ese correo.
+
+El informe dice cuántas aplicaciones quedaron confirmadas, por asignar y probables, y la estimación del trabajo de revisión para la clínica.
 
 ## 4. Informe y pantallas
 

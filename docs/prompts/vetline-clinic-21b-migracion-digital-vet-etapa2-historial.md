@@ -61,6 +61,41 @@ Digital Vet no las guarda de forma estructurada, pero hay dos fuentes que se com
 
 El informe dice cuántas aplicaciones quedaron confirmadas, por asignar y probables, y la estimación del trabajo de revisión para la clínica.
 
+## 3b. Estudios de laboratorio e imágenes
+
+Digital Vet guarda qué estudio se hizo y la conclusión del médico, no los valores numéricos.
+
+| Fuente | Qué aporta |
+|---|---|
+| Ventas (unas 3 114 líneas de estudios) | Tipo de estudio exacto, fecha y laboratorio. Ej.: «Hemograma Completo», «ULTRASONIDO VETERINARIA», «Perfil Geriátrico + Electrolit», «Albeitar Urianalisis», «Vetlab Perfil Adulto», «TEST PARVO + GIARDIA», «TEST FELV / FIV» |
+| Expedientes: campo «Exámenes de laboratorio» (574 consultas de 416 pacientes) y menciones en otros campos (unas 515) | La mascota y la interpretación del médico en texto. Ej.: «Hemograma: hemoconcentración, monocitopenia · Bioquímicas: hipofosfatemia leve». Solo unas 11 traen valores con unidades |
+
+**Lo que tiene que quedar:**
+- **Historial de estudios por mascota:** tipo, fecha, laboratorio (Albeitar, Vetlab, propio o «colega») y la conclusión del médico tal como la escribió. Se cruza por cliente y fecha con el mismo método de la sección 3 (confirmado, por asignar o probable).
+- Los estudios importados se ven en la pestaña de laboratorio del expediente, con la marca «Importado de Digital Vet, sin valores».
+- **No se inventan valores.** Las pocas consultas que traen valores con unidades se cargan como valores solo si la extracción es inequívoca; si no, quedan en el texto.
+- Las gráficas de evolución de analitos empiezan con los estudios nuevos.
+- **Carga opcional de PDF históricos:** para pacientes con seguimiento, la clínica puede subir después los PDF de laboratorio que conserve, y la lectura de laboratorio de Vetline extrae los valores con su fecha original. Se deja documentado en la ayuda; no es parte de la migración automática.
+
+## 3c. Prescripciones y tratamientos
+
+| Fuente | Qué aporta |
+|---|---|
+| Expedientes: «Plan de tratamiento» (2 503 consultas) y «Recomendaciones» (911) | El tratamiento en texto. Unas 466 traen medicamento, dosis, frecuencia y duración completos. Ej.: «Amoxipets 250 mg: 1/2 tab cada 12 horas por 7 días» |
+| Ventas (unas 10 590 líneas de medicamentos) | Producto exacto, cantidad y fecha. Distingue inyectables aplicados en la clínica de lo que se lleva a casa |
+| Expedientes: «Patología permanente» (26 pacientes) | Condiciones crónicas |
+
+**Lo que tiene que quedar:**
+- **El plan de tratamiento y las recomendaciones de cada consulta, tal cual,** dentro de la atención histórica (sección 1). Es lo más valioso para el médico y no se interpreta.
+- **Recetas históricas estructuradas,** extraídas con reglas y el modelo con salida estructurada: medicamento, concentración, dosis, vía, frecuencia, duración. Solo cuando la consulta lo trae claro; si no, queda en el texto.
+  - Cada medicamento se intenta ligar al producto del catálogo y se confirma con la venta del mismo día cuando existe.
+  - Marcadas «Histórica, importada»: **nunca activas**, no generan recordatorios de dosis ni aparecen como tratamiento en curso.
+- **Medicamentos aplicados en la clínica:** las ventas de inyectables y aplicaciones (meloxicam inyectable, amoxicilina LA, Cerenia, lidocaína…) quedan como aplicaciones históricas en la atención de ese día.
+- **Antecedentes:** el expediente muestra un resumen por mascota de antiinflamatorios, antibióticos y corticoides recibidos, con la fecha del último.
+- **Patologías permanentes** a las alertas del expediente (la franja de alertas del 07), marcadas como importadas para que el médico las confirme en la próxima visita.
+- **Medicamentos controlados:** lo histórico (metadona y otros) queda solo como antecedente. El registro legal del 19 empieza con lo que se registre en Vetline y no se alimenta de la migración.
+- El costo de IA de la extracción se mide y se informa, junto con el de la sección 3.
+
 ## 4. Informe y pantallas
 
 - **Informe** en `docs/migracion/digital-vet-etapa2-informe.md`, sin datos personales:
@@ -68,6 +103,9 @@ El informe dice cuántas aplicaciones quedaron confirmadas, por asignar y probab
   - médicos mapeados y no mapeados;
   - ventas por mes contra el origen;
   - aplicaciones derivadas y por asignar;
+  - estudios importados por tipo, confirmados y por asignar;
+  - planes de tratamiento cargados, recetas estructuradas extraídas y su tasa de ligado al catálogo;
+  - patologías permanentes llevadas a alertas;
   - ítems sin ligar al catálogo.
 - **Calidad de datos** suma las colas «Aplicaciones por asignar» e «Ítems de venta sin catálogo».
 
@@ -79,6 +117,9 @@ El informe dice cuántas aplicaciones quedaron confirmadas, por asignar y probab
   - totales por mes;
   - vacuna derivada con una mascota y con varias;
   - vencimiento pasado que no genera recordatorio;
+  - estudio importado sin valores inventados;
+  - receta histórica que nunca queda activa ni genera recordatorios;
+  - controlado histórico fuera del registro legal;
   - reejecución sin duplicados.
 - Ensayo en vacío en el ambiente de producción, después del deploy, sobre los archivos reales, con el informe en la bitácora.
 - Aplicación en producción solo con la confirmación de Miguel, y revisión en la interfaz.

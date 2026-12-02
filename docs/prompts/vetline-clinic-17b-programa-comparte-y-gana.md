@@ -87,7 +87,7 @@ Antifraude:
 **En la clínica**, en el detalle de cada programa:
 - una barra general de premios emitidos y canjeados contra el cupo del período;
 - la lista de participantes con su barra de progreso individual, ordenada por quién está más cerca de la meta, con filtros (cerca de ganar, ganaron, sin avance);
-- desde esa lista, "Crear iniciativa": por ejemplo, un empujón a quienes van en 8 de 10;
+- desde esa lista, "Crear iniciativa" con los filtrados (ver §5c);
 - en la ficha del cliente en el CRM, su progreso en cada programa y sus premios.
 
 ## 5b. Cada banner dice si compartirlo da beneficio
@@ -105,6 +105,47 @@ El cliente tiene que saber, antes de compartir, si ese banner le suma o no. Cada
 - La API de banners del 17 (`GET /api/app-cliente/banners`) devuelve, por banner y para el cliente que consulta, este estado y los programas en que suma. La app no lo calcula.
 - En la clínica, el editor del banner muestra en qué programas cuenta ese banner, para que quien publica sepa qué promete.
 - Verificación: se suma a `verificar_comparte_programa` un caso por cada estado de la tabla.
+
+## 5c. Iniciativas desde el programa: avisar a quien está cerca
+
+El progreso de cada cliente en cada programa queda disponible para el CRM, para generar iniciativas que lo empujen a compartir.
+
+**Segmentos nuevos en el CRM** (se usan en Iniciativas y Campañas como cualquier segmento):
+
+| Segmento | Criterio (parametrizable) |
+|---|---|
+| Cerca de la meta | Le faltan N compartidos o menos (por defecto ≤ 3) y todavía no ganó en este período |
+| Quedan pocos premios | El cupo restante del período es ≤ M (por defecto 5) y el cliente tiene avance pero no llegó a la meta |
+| Se acaba el período | Faltan D días o menos para el cierre (por defecto 5) y el cliente tiene avance sin premio |
+| Empezó y se detuvo | Tiene avance pero no suma un compartido verificado hace X días |
+| Sin avance | Participa (tiene la app) y no ha compartido nada en el período |
+| Compartidos sin verificar | Compartió pero sus enlaces no recibieron visitas: se le sugiere compartir con alguien que lo abra |
+
+**Iniciativas sugeridas automáticas.** Al cruzar un umbral, el sistema propone una iniciativa en Iniciativas, para que la clínica la apruebe y no se envíe sola. Ejemplos: «7 clientes están a 2 o menos de ganar el grooming», «Quedan 3 premios: 12 clientes con avance». Cada sugerencia trae:
+- la lista de clientes;
+- el mensaje propuesto con sus datos;
+- el canal: notificación de la app y correo; WhatsApp cuando exista.
+
+**Mensajes con datos reales al momento de enviar:**
+- Las plantillas usan variables: `{faltan}`, `{meta}`, `{premio}`, `{quedan_premios}`, `{dias_para_cierre}`, `{publicacion_sugerida}`. Ejemplo: «Ana, le faltan 2 compartidos para ganar el grooming de Luna y quedan 3 premios este mes».
+- Las variables se calculan **en el momento del envío**, no al crear la iniciativa.
+- Si al enviar el cliente ya ganó, ya llegó a su tope o el cupo se agotó, ese cliente se **excluye** solo y la iniciativa lo informa («3 excluidos: ya ganaron»).
+- El mensaje lleva un enlace directo a «Comparte y gana» con la siguiente publicación que le suma.
+
+**Límites para no cansar al cliente:**
+- como máximo 1 aviso de reto por cliente cada 7 días (configurable);
+- respeta el interruptor de comunicaciones de la clínica y las preferencias del cliente: el aviso de retos se apaga en «Mi cuenta», en la línea de promociones;
+- todo envío pasa por `puedeEnviar()`.
+
+**Resultado de la iniciativa:** cuántos clientes avisados sumaron compartidos en los 7 días siguientes, cuántos ganaron y cuántos clientes nuevos trajeron sus enlaces. Así la clínica sabe si avisar funciona.
+
+**Verificación:** se suma a `verificar_comparte_programa`:
+- cada segmento con sus umbrales;
+- la sugerencia automática al cruzar el umbral;
+- las variables calculadas al enviar;
+- la exclusión de quien ya ganó o quedó sin cupo;
+- el límite de un aviso cada 7 días;
+- el respeto de `puedeEnviar()` y de la preferencia del cliente.
 
 ## 6. Resultados del programa
 

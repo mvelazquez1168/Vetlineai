@@ -13,6 +13,7 @@
 // decide con él, y el backend viejo no lo manda.
 import { pool } from "../db";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
+import { estadoDelBackend } from "./backendAlDia";
 import { crearInvitacion } from "../invitaciones";
 import {
   buscarUsuarioKeycloakPorEmail,
@@ -57,6 +58,11 @@ async function limpiar() {
 
 async function main() {
   exigirEntornoDeDesarrollo("diagnosticar_asesor_sin_respuesta");
+  // NO CORTA: este script existe justamente para diagnosticar, y uno de
+  // los diagnosticos posibles es «el backend esta viejo». Lo dice y
+  // sigue.
+  const estado = await estadoDelBackend();
+  console.log(estado.alDia ? `[OK] ${estado.mensaje}` : `[OJO] ${estado.mensaje}`);
   await limpiar();
 
   // La clínica de demostración, que es la que tiene el módulo y los datos.

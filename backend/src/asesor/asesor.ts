@@ -1508,3 +1508,4 @@ export function catalogoDeHerramientas(permisos: Set<string>) {
     permiso: h.permiso,
   }));
 }
+

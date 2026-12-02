@@ -121,13 +121,30 @@ app.use(auditoria);
 // Verifica también la base de datos, no solo que el proceso esté vivo: un
 // orquestador que solo comprueba "el proceso responde" no detecta una base
 // caída ni saca al contenedor de servicio en ese caso.
+/**
+ * DESDE CUÁNDO CORRE ESTE PROCESO.
+ *
+ * No es una curiosidad: en Windows con Docker, `ts-node-dev` no siempre
+ * se entera de que un archivo cambió —los eventos del sistema de
+ * archivos del host no cruzan el montaje— y el servidor sigue sirviendo
+ * la versión anterior. Pasó tres veces, y la tercera costó un defecto
+ * reportado desde el navegador: el panel del asesor recibía un cuerpo
+ * sin un campo que el código nuevo sí manda, y se quedaba mudo.
+ *
+ * Con esto, cualquier script de prueba puede comparar esta hora con la
+ * del archivo más reciente de `src/` y **decir que el backend está
+ * viejo** en vez de entregar un resultado falso. Ver
+ * `scripts/backendAlDia.ts`.
+ */
+const ARRANCADO_EN = new Date().toISOString();
+
 app.get("/api/health", async (_req, res) => {
   try {
     await pool.query("SELECT 1");
-    res.json({ status: "ok" });
+    res.json({ status: "ok", arrancadoEn: ARRANCADO_EN });
   } catch (err) {
     console.error("GET /api/health — base de datos no responde", err);
-    res.status(503).json({ status: "error" });
+    res.status(503).json({ status: "error", arrancadoEn: ARRANCADO_EN });
   }
 });
 

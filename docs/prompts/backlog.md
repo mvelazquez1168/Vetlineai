@@ -17,3 +17,19 @@
    - El título plegado tiene que verse como un control: que muestre la cantidad, por ejemplo «Preguntas sugeridas (6)».
 3. **«El resumen de la mañana» muestra el markdown crudo.** Se ven los asteriscos: `**Lo más urgente: …**`. El texto de la IA no se renderiza.
 4. **«En consulta · 113 h 42 min».** Hay pacientes de demostración que llevan días «en consulta». Revisar si la demo debería cerrar esas atenciones o si la tarjeta debería marcar las atenciones abiertas demasiado tiempo.
+
+## 16c restante, para enero
+
+El 16c quedó cerrado con A, B y C (`d006f9f`). Lo construido está verificado por cadena y build;
+lo que falta es **la pasada visual**, que Miguel decidió no bloquear:
+
+- **Reportes › Análisis › Salud del negocio** — leer la tabla por período, cambiar un supuesto y
+  ver recalcular, abrir las dos listas (clientes perdidos y de una sola visita), comprobar que el
+  aviso de cambios sin guardar aparece al salir con un supuesto a medio escribir.
+- **Las cinco preguntas del asesor** (migración 222) — que aparezcan en «De esta pantalla» estando
+  en `/reportes/analisis` y que el botón «ver de dónde sale» caiga en la pestaña correcta.
+- **El manual** `docs/ayuda/salud-del-negocio.md` — ya escrito y en el índice; falta leerlo contra
+  la pantalla real para que no prometa un botón que no está donde dice.
+
+Queda además una decisión de producto, no de código: **qué fuente se cita como referente del
+sector** para la retención. `referentes_sector` está creada y vacía a propósito.

@@ -30,6 +30,8 @@
 
   Deja anotado en la bitácora cuál de las dos fue, con las cifras. La pestaña Proyección sugiere la primera opción: la venta estuvo más alta en 2024 y la primera mitad de 2025, y bajó desde jul 25.
 
+- **El mes en curso no se grafica como completo.** Hoy diciembre 2026, con dos días, cae a ₡0 y parece un desplome. El mes incompleto queda fuera de la línea, o se dibuja punteado con la etiqueta «parcial, al día X»; nunca como un mes cerrado. Lo mismo en las demás gráficas mensuales de la sección (§4).
+
 ## 3b. Proyección — "Lo real y lo proyectado"
 
 - **Defecto: el valor "más probable" queda fuera de su propio rango.** La tarjeta dice "Lo más probable · dic 26: ₡1.783.644" y "Rango del 80%: ₡1.852.505 – ₡2.048.003". El valor central siempre tiene que estar dentro del rango. Revisa si las tarjetas toman meses distintos (por ejemplo, el valor de dic 26 y el rango de otro mes) o si el rango se calcula sobre otra serie. Agrega una prueba que lo garantice para cada mes proyectado.

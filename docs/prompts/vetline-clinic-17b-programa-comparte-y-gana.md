@@ -69,7 +69,7 @@ Es un reto propio: **«Siga a @clinica en Instagram»**, con premio configurable
 **Integración con Meta (por clínica):**
 - La clínica conecta su cuenta profesional de Instagram desde la configuración del módulo `app_cliente`.
 - Se usan la API de mensajería de Instagram y sus webhooks: mensajes, referidos de mensajería y menciones en historias.
-- Antes de construir, el relevamiento revisa la integración con Meta que ya existe en **Converza** (mensajería, App Review, manejo de tokens). Se reutiliza su enfoque o su módulo; no se rehace. El informe dice qué se reutilizó.
+- La integración se construye **dentro de Vetline**, sin depender de otros productos. El relevamiento revisa solo lo que ya exista en este repo (por ejemplo, la integración de WhatsApp del 20, si ya está) para compartir el manejo de tokens y webhooks de Meta.
 - Se documenta qué permisos y qué revisión de Meta requiere. Mientras la app de Meta no tenga la revisión aprobada, el reto de seguir y la verificación por mención quedan desactivados, y la pantalla dice por qué.
 
 **Cómo se verifica el seguimiento:**

@@ -27,6 +27,8 @@ import {
   desactivarTipoDeCita,
   guardarNumeracion,
   guardarTipoDeCita,
+  ligarTiposSugeridos,
+  tiposSinServicio,
   numeraciones,
   tiposDeCita,
 } from "../clinica/agendaConfig";
@@ -270,6 +272,35 @@ clinicaRouter.get("/tipos-cita", async (req, res) => {
     fallo(res, err, "GET /clinica/tipos-cita");
   }
 });
+
+// LOS TIPOS SIN SERVICIO, Y EL LIGADO MASIVO (defecto del 2026-12-01).
+//
+// Son 108 en la base y ninguno tenia servicio: la reserva de paquetes al
+// agendar nunca funciono. Ligarlos de a uno en dieciocho clinicas es
+// pedir que no se haga, y por eso hay una propuesta por nombre.
+clinicaRouter.get("/tipos-cita/sin-servicio", async (req, res) => {
+  try {
+    res.json({ tipos: await tiposSinServicio(req.db!, req.auth!.tenantId!) });
+  } catch (err) {
+    fallo(res, err, "GET /clinica/tipos-cita/sin-servicio");
+  }
+});
+
+clinicaRouter.post(
+  "/tipos-cita/ligar-sugeridos",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    try {
+      // LA LISTA EXPLICITA que la pantalla mostro, no un «liga todo lo
+      // que puedas»: lo que se aplica tiene que ser lo que la persona
+      // vio.
+      const pares = Array.isArray(req.body?.pares) ? req.body.pares : [];
+      res.json(await ligarTiposSugeridos(req.db!, req.auth!.tenantId!, pares));
+    } catch (err) {
+      fallo(res, err, "POST /clinica/tipos-cita/ligar-sugeridos");
+    }
+  }
+);
 
 clinicaRouter.post("/tipos-cita", exigirPermiso("clinica.configurar"), async (req, res) => {
   try {

@@ -311,6 +311,73 @@ function main() {
     "y el boton de modulos esta desactivado con su explicacion para quien no tiene permiso"
   );
 
+  // =================================================================
+  console.log("\n8. Todo vinculo que una funcion lee tiene un campo que lo llena");
+
+  // LA REGLA QUE PIDIO MIGUEL, y la que faltaba: el chequeo de estados
+  // huerfanos no ve este defecto, porque no hay un `useState` sin setter
+  // cuando el formulario simplemente NO TIENE el campo.
+  //
+  // Dos casos reales, los dos del mismo dia:
+  //
+  //   - `tipos_cita.servicio_id` lo lee la reserva de paquetes al
+  //     agendar, y el formulario de tipos pedia nombre, duracion y
+  //     color: 108 tipos en la base, cero con servicio;
+  //   - `fid_paquete_plantillas.codigo_tarifa_iva` lo lee el calculo del
+  //     IVA, y el editor de paquetes no lo pedia: las tres plantillas de
+  //     demostracion estaban sin tarifa y el paquete se vendia sin
+  //     impuesto.
+  //
+  // El chequeo es por lista EXPLICITA y no por descubrimiento: una
+  // heuristica que busque todas las columnas `*_id` del esquema marcaria
+  // cientos de vinculos internos que ninguna pantalla tiene por que
+  // llenar. Lo que vale la pena cuidar es lo que una funcion lee para
+  // decidir dinero o reservas, y eso se escribe y se razona una vez.
+  const VINCULOS: Array<{
+    columna: string;
+    loLee: string;
+    pantalla: string;
+    campo: RegExp;
+  }> = [
+    {
+      columna: "tipos_cita.servicio_id",
+      loLee: "la reserva de sesion al agendar (reservaDeSesion.ts)",
+      pantalla: "pages/admin/ConfiguracionAgenda.tsx",
+      campo: /servicio_id/,
+    },
+    {
+      columna: "fid_paquete_plantillas.codigo_tarifa_iva",
+      loLee: "el IVA de la linea del paquete (ventas/cuentas.ts)",
+      pantalla: "pages/fidelizacion/PaquetesPestana.tsx",
+      campo: /codigoTarifaIva/,
+    },
+    {
+      columna: "fid_paquete_componentes.servicio_id",
+      loLee: "que componente del paquete cubre un cargo (consumoPaquetes.ts)",
+      pantalla: "pages/fidelizacion/PaquetesPestana.tsx",
+      campo: /servicioId/,
+    },
+    {
+      columna: "vta_cuentas.propietario_id",
+      loLee: "los paquetes, el saldo a favor y el credito del cliente",
+      pantalla: "pages/ventas/Cobro.tsx",
+      campo: /asignarClienteDeCuenta/,
+    },
+  ];
+
+  for (const v of VINCULOS) {
+    let fuente = "";
+    try {
+      fuente = readFileSync(join(RAIZ, v.pantalla), "utf8");
+    } catch {
+      // Si la pantalla no existe, la asercion falla con su nombre.
+    }
+    assert(
+      v.campo.test(fuente),
+      `${v.columna} tiene campo en ${v.pantalla} — lo lee ${v.loLee}`
+    );
+  }
+
   console.log("\n" + (ok ? `TODO OK — ${total} aserciones.` : `HAY FALLOS — ${total} aserciones.`));
   process.exit(ok ? 0 : 1);
 }

@@ -511,9 +511,17 @@ export async function paquetesDelCliente(
     reservado: string;
     valor_referencia: string;
     ultimo_uso_en: string | null;
+    servicio_id: string | null;
+    presentacion_id: string | null;
   }>(
     `SELECT s.paquete_id, s.componente_id, c.etiqueta, s.total::text, s.usado::text,
-            s.reservado::text, s.valor_referencia::text, s.ultimo_uso_en::text
+            s.reservado::text, s.valor_referencia::text, s.ultimo_uso_en::text,
+            -- QUÉ CUBRE CADA COMPONENTE. Hacía falta para que la agenda
+            -- pueda marcar el tipo de cita cubierto por un paquete: sin
+            -- esto, quien agenda no tiene forma de saber que «Baño y
+            -- corte» descuenta una sesión, y el componente solo traía su
+            -- etiqueta, que es texto para leer y no un vínculo.
+            c.servicio_id, c.presentacion_id
        FROM fid_paquete_saldos s
        JOIN fid_paquete_componentes c ON c.id = s.componente_id
       WHERE s.paquete_id = ANY($1::uuid[])
@@ -535,6 +543,8 @@ export async function paquetesDelCliente(
         disponible: Number(s.total) - Number(s.usado) - Number(s.reservado),
         valorReferencia: Number(s.valor_referencia),
         ultimoUsoEn: s.ultimo_uso_en,
+        servicioId: s.servicio_id,
+        presentacionId: s.presentacion_id,
       }));
     // EL PASIVO CUENTA LO RESERVADO COMO PENDIENTE, no como gastado: la
     // clínica le sigue debiendo esa sesión al cliente hasta que el

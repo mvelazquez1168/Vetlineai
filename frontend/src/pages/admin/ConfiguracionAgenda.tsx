@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { inventarioApi } from "../../lib/inventarioApi";
+import { formatearMonto } from "../../lib/ventasApi";
 import {
   Badge,
   Button,
@@ -79,6 +81,26 @@ export function ConfiguracionAgenda({
     horaHasta: string;
   } | null>(null);
   const [tipoEnEdicion, setTipoEnEdicion] = useState<Partial<TipoDeCita> | null>(null);
+  /**
+   * El catalogo de servicios activos, para ligar el tipo de cita.
+   *
+   * Se piden una sola vez al montar: el catalogo no cambia mientras
+   * alguien configura la agenda, y pedirlo al abrir cada tipo seria una
+   * consulta por clic.
+   */
+  const [servicios, setServicios] = useState<
+    Array<{ id: string; nombre: string; precio: number; duracion_min: number | null }>
+  >([]);
+  /** Los tipos sin servicio, con su propuesta por nombre. */
+  const [sinServicio, setSinServicio] = useState<
+    Array<{
+      id: string;
+      nombre: string;
+      sugerido: { id: string; nombre: string; precio: number; duracionMin: number | null } | null;
+      parecido: number | null;
+    }>
+  >([]);
+  const [ligando, setLigando] = useState(false);
 
   const puedeConfigurar = puede("clinica.configurar");
 
@@ -92,6 +114,51 @@ export function ConfiguracionAgenda({
     setExcepciones(h.excepciones);
     setTipos(t.tipos);
     setNumeraciones(n.numeraciones);
+
+    // LOS SERVICIOS Y LOS TIPOS SIN LIGAR. Van aparte y con su propio
+    // catch: si el catálogo de servicios falla, el horario y los tipos
+    // se siguen configurando. Un módulo que no contesta no puede dejar
+    // sin administrar a otro.
+    inventarioApi
+      .servicios()
+      .then((r) =>
+        setServicios(
+          // El endpoint ya devuelve solo los activos: filtrar de nuevo
+          // aca seria un segundo criterio de «activo».
+          r.servicios
+            .map((x) => ({
+              id: x.id,
+              nombre: x.nombre,
+              precio: Number(x.precio),
+              duracion_min: x.duracion_min ?? null,
+            }))
+        )
+      )
+      .catch(() => setServicios([]));
+    clinicaApi
+      .tiposSinServicio()
+      .then((r) => setSinServicio(r.tipos))
+      .catch(() => setSinServicio([]));
+  }
+
+  /** Liga de una vez los que tienen propuesta. */
+  async function ligarSugeridos() {
+    const pares = sinServicio
+      .filter((t) => t.sugerido !== null)
+      .map((t) => ({ tipoId: t.id, servicioId: t.sugerido!.id }));
+    if (pares.length === 0) return;
+    setLigando(true);
+    try {
+      const r = await clinicaApi.ligarTiposSugeridos(pares);
+      toast.exito(
+        `${r.ligados} tipo(s) de cita ligados a su servicio. Ya reservan paquetes al agendar.`
+      );
+      await cargar();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudieron ligar.");
+    } finally {
+      setLigando(false);
+    }
   }
 
   useEffect(() => {
@@ -181,6 +248,9 @@ export function ConfiguracionAgenda({
         nombre: tipoEnEdicion.nombre,
         duracionMinutos: Number(tipoEnEdicion.duracion_minutos ?? 30),
         color: tipoEnEdicion.color ?? null,
+        // Se manda el servicio: el backend lo aceptaba desde siempre y
+        // la pantalla no lo enviaba.
+        servicioId: tipoEnEdicion.servicio_id ?? null,
         activo: tipoEnEdicion.activo ?? true,
         orden: tipoEnEdicion.orden ?? 100,
       });
@@ -324,6 +394,59 @@ export function ConfiguracionAgenda({
       {/* --- Tipos de cita --- */}
       {pestana === "tipos" && (
         <div className="space-y-3">
+          {/* LOS TIPOS SIN SERVICIO — defecto del 2026-12-01.
+              La reserva de paquetes al agendar sale de `servicio_id`, y
+              el formulario nunca pidió ese campo: en la base había 108
+              tipos de cita y NINGUNO con servicio, así que esa reserva
+              no funcionó nunca para nadie.
+
+              El aviso va arriba y no al pie: es lo que hay que resolver
+              antes de seguir configurando. Y se ofrece ligar de una vez
+              porque pedirle a la clínica que edite seis tipos a mano, en
+              cada clínica, es pedirle que no lo haga.
+
+              SE MUESTRA LA PROPUESTA ANTES DE APLICARLA: ligar «Control»
+              con el servicio equivocado es cobrar de más en cada cita de
+              control. */}
+          {sinServicio.length > 0 && (
+            <div className="rounded-xl border border-warning/40 bg-warning/5 p-4">
+              <p className="text-sm font-semibold text-text-primary">
+                {sinServicio.length} tipo(s) de cita sin servicio
+              </p>
+              <p className="mt-1 text-sm text-text-muted">
+                Un tipo sin servicio <strong>no reserva paquetes al agendar</strong> y no se cobra
+                solo. Ligarlo es lo que hace que una cita de «Baño y corte» descuente la sesión del
+                paquete del cliente.
+              </p>
+              <ul className="mt-3 space-y-1 text-sm">
+                {sinServicio.map((t) => (
+                  <li key={t.id} className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-text-primary">{t.nombre}</span>
+                    {t.sugerido ? (
+                      <>
+                        <span className="text-text-muted">→ {t.sugerido.nombre}</span>
+                        <Badge variant={(t.parecido ?? 0) >= 0.9 ? "success" : "warning"}>
+                          {(t.parecido ?? 0) >= 0.9 ? "coincide" : "parecido, revíselo"}
+                        </Badge>
+                      </>
+                    ) : (
+                      <span className="text-xs text-text-muted">
+                        ningún servicio se parece: elíjalo a mano
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {puedeConfigurar && sinServicio.some((t) => t.sugerido !== null) && (
+                <Button className="mt-3" onClick={ligarSugeridos} disabled={ligando}>
+                  {ligando
+                    ? "Ligando…"
+                    : `Ligar ${sinServicio.filter((t) => t.sugerido !== null).length} sugeridos`}
+                </Button>
+              )}
+            </div>
+          )}
+
           {puedeConfigurar && (
             <Button onClick={() => setTipoEnEdicion({ duracion_minutos: 30, activo: true })}>
               Agregar un tipo de cita
@@ -524,6 +647,39 @@ export function ConfiguracionAgenda({
               onChange={(e) =>
                 setTipoEnEdicion({ ...tipoEnEdicion, duracion_minutos: Number(e.target.value) })
               }
+            />
+            {/* EL SERVICIO QUE COBRA ESTE TIPO — defecto del 2026-12-01.
+                El formulario pedía nombre, duración y color, y la
+                reserva de paquetes al agendar sale de este campo: en la
+                base había 108 tipos de cita y ninguno con servicio, así
+                que la reserva no funcionó nunca para nadie.
+
+                ES OPCIONAL. Un «Control» que no se cobra solo es
+                legítimo; lo que no es legítimo es que no se pueda
+                elegir. */}
+            <Select
+              label="Servicio que cobra (opcional)"
+              name="servicioDelTipo"
+              value={tipoEnEdicion.servicio_id ?? ""}
+              onChange={(e) => {
+                const servicioId = e.target.value || null;
+                const srv = servicios.find((x) => x.id === servicioId);
+                setTipoEnEdicion({
+                  ...tipoEnEdicion,
+                  servicio_id: servicioId,
+                  // LA DURACIÓN SE PROPONE DEL SERVICIO Y QUEDA
+                  // EDITABLE: el baño dura lo que dura, pero una clínica
+                  // puede reservar más tiempo del que factura.
+                  duracion_minutos: srv?.duracion_min ?? tipoEnEdicion.duracion_minutos ?? 30,
+                });
+              }}
+              options={[
+                { value: "", label: "Sin servicio: no reserva paquetes ni se cobra solo" },
+                ...servicios.map((x) => ({
+                  value: x.id,
+                  label: `${x.nombre} — ${formatearMonto(x.precio)}`,
+                })),
+              ]}
             />
             <Input
               label="Color"

@@ -59,7 +59,42 @@ El feriado **no se borra**: se sigue viendo en la lista, pero deja de bloquear l
 **Los tipos de cita**
 
 1. *Configuración de la agenda › Tipos de cita*.
-2. **Agregar un tipo de cita**, con su nombre, su duración y su color.
+2. **Agregar un tipo de cita**, con su nombre, su duración, su color y —lo que más importa— el
+   **servicio que cobra**.
+
+### El servicio que cobra el tipo de cita
+
+Es opcional, y decide tres cosas:
+
+- si la cita **reserva una sesión** del paquete prepagado del cliente al agendarla;
+- si la cita **se cobra sola** cuando el servicio se realiza;
+- qué **duración** se propone: al elegir el servicio, la duración viene de ahí y se puede cambiar
+  —el baño dura lo que dura, pero una clínica puede reservar más tiempo del que factura—.
+
+Un tipo **sin servicio** es legítimo: un «Control» que no se cobra. Lo que no conviene es que un
+tipo que sí se cobra no lo diga, porque entonces la cita no reserva nada y el paquete del cliente
+queda intacto hasta que alguien lo descuente a mano en caja.
+
+**Al elegir el tipo en una cita**, el selector muestra qué cobra cada uno. Si el cliente tiene un
+paquete que cubre alguno, **ese tipo aparece primero** con la marca *cubierto por paquete*. Y si el
+tipo elegido no tiene servicio, la cita se guarda igual con el aviso de que no reserva.
+
+### «Ligar sugeridos»
+
+Si hay tipos sin servicio, arriba de la lista aparece el aviso con **cuántos son** y la propuesta
+para cada uno, por coincidencia de nombre:
+
+- **coincide** — el nombre es el mismo o casi;
+- **parecido, revíselo** — se parece, pero vale una mirada;
+- *ningún servicio se parece* — se liga a mano.
+
+El botón **Ligar N sugeridos** los liga en un paso. La propuesta **se muestra antes de aplicarla** a
+propósito: ligar «Control» con el servicio equivocado es cobrar de más en cada cita de control.
+
+> Hasta el 1.º de diciembre de 2026 este campo no existía en el formulario: había **108 tipos de
+> cita** en la base y **ninguno** con servicio, así que la reserva de paquetes al agendar no
+> funcionaba para nadie. Si su clínica viene de antes de esa fecha, el aviso le va a aparecer: eso
+> es lo que hay que ligar una vez.
 
 Al agendar, elegir el tipo **precarga la duración**, y se puede cambiar.
 

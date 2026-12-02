@@ -511,6 +511,9 @@ export interface PaqueteDelCliente {
     disponible: number;
     valorReferencia: number;
     ultimoUsoEn: string | null;
+    /** Qué cubre: hace falta para marcar el tipo de cita cubierto. */
+    servicioId: string | null;
+    presentacionId: string | null;
   }>;
   insignia: string;
 }

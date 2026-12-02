@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { paquetesApi } from "../../lib/fidelizacionApi";
 import { CapaModal } from "../../components/ui/CapaModal";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
@@ -100,6 +101,19 @@ export function NuevaCitaModal({
   const [buscandoPropietarios, setBuscandoPropietarios] = useState(false);
   const [resultadosPropietarios, setResultadosPropietarios] = useState<Propietario[]>([]);
   const [propietarioSeleccionado, setPropietarioSeleccionado] = useState<Propietario | null>(null);
+  /**
+   * LOS SERVICIOS QUE EL PAQUETE DEL CLIENTE CUBRE (defecto del
+   * 2026-12-01).
+   *
+   * Sirve para poner primero el tipo de cita cubierto y marcarlo. Se
+   * pide al elegir el cliente y no al abrir el modal: sin cliente no hay
+   * paquetes que mirar.
+   *
+   * Si falla, la cita se agenda igual sin la marca: la reserva la hace
+   * el backend al guardar, así que lo que se pierde es el aviso, no el
+   * descuento.
+   */
+  const [cubiertos, setCubiertos] = useState<Set<string>>(new Set());
   const [pacientesDelPropietario, setPacientesDelPropietario] = useState<PacienteDePropietario[]>([]);
   const [cargandoPacientes, setCargandoPacientes] = useState(false);
   const [formNuevaMascotaAbierto, setFormNuevaMascotaAbierto] = useState(false);
@@ -362,6 +376,20 @@ export function NuevaCitaModal({
 
   const seleccionarPropietario = (p: Propietario) => {
     setPropietarioSeleccionado(p);
+    // Los servicios que sus paquetes cubren, para marcar el tipo.
+    paquetesApi
+      .delCliente(p.id)
+      .then((r) =>
+        setCubiertos(
+          new Set(
+            r.paquetes
+              .filter((q) => q.estado === "vigente")
+              .flatMap((q) => q.componentes.map((c) => c.servicioId ?? ""))
+              .filter(Boolean)
+          )
+        )
+      )
+      .catch(() => setCubiertos(new Set()));
     setPacienteId("");
     setCargandoPacientes(true);
     workspaceApi
@@ -835,24 +863,54 @@ export function NuevaCitaModal({
             </div>
 
             {tipos.length > 0 && (
-              <Select
-                label="Tipo de cita"
-                value={tipoCitaId}
-                onChange={(e) => {
-                  setTipoCitaId(e.target.value);
-                  // La duración del tipo es una sugerencia, no una
-                  // imposición: se precarga y se puede cambiar abajo.
-                  const t = tipos.find((x) => x.id === e.target.value);
-                  if (t) setDuracion(t.duracion_minutos);
-                }}
-                options={[
-                  { value: "", label: "Sin especificar" },
-                  ...tipos.map((t) => ({
-                    value: t.id,
-                    label: `${t.nombre} (${t.duracion_minutos} min)`,
-                  })),
-                ]}
-              />
+              <>
+                {/* EL TIPO DICE QUÉ COBRA, Y LO CUBIERTO VA PRIMERO
+                    (defecto del 2026-12-01).
+                    Antes el selector decía solo el nombre y los minutos,
+                    así que quien agendaba no tenía forma de saber que
+                    «Baño y corte» descuenta una sesión del paquete del
+                    cliente —ni que «Control» no cobra nada—. */}
+                <Select
+                  label="Tipo de cita"
+                  value={tipoCitaId}
+                  onChange={(e) => {
+                    setTipoCitaId(e.target.value);
+                    // La duración del tipo es una sugerencia, no una
+                    // imposición: se precarga y se puede cambiar abajo.
+                    const t = tipos.find((x) => x.id === e.target.value);
+                    if (t) setDuracion(t.duracion_minutos);
+                  }}
+                  options={[
+                    { value: "", label: "Sin especificar" },
+                    ...[...tipos]
+                      // LOS CUBIERTOS POR UN PAQUETE, PRIMERO. Es lo que
+                      // quien atiende el teléfono necesita ver sin
+                      // buscar: «de eso le queda una sesión».
+                      .sort((a, b) => {
+                        const ca = cubiertos.has(a.servicio_id ?? "") ? 0 : 1;
+                        const cb = cubiertos.has(b.servicio_id ?? "") ? 0 : 1;
+                        return ca - cb;
+                      })
+                      .map((t) => ({
+                        value: t.id,
+                        label:
+                          `${t.nombre} (${t.duracion_minutos} min)` +
+                          (t.servicio_nombre ? ` · cobra ${t.servicio_nombre}` : "") +
+                          (cubiertos.has(t.servicio_id ?? "") ? " · cubierto por paquete" : ""),
+                      })),
+                  ]}
+                />
+
+                {/* NO BLOQUEA: la cita se guarda igual. Lo que no puede
+                    pasar es que nadie sepa que ese tipo no reserva. */}
+                {tipoCitaId !== "" &&
+                  !tipos.find((t) => t.id === tipoCitaId)?.servicio_id && (
+                    <p className="rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-text-primary">
+                      Este tipo <strong>no está ligado a un servicio</strong>: no reserva paquetes
+                      ni se cobra solo. Se liga en Administración › Agenda › Tipos de cita.
+                    </p>
+                  )}
+              </>
             )}
 
             <Select

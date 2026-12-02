@@ -347,6 +347,24 @@ function ConstructorDePlantilla({
       valorReferencia: Number(c.valorReferencia),
     })) ?? [{ etiqueta: "", cantidad: 1 }]
   );
+  /**
+   * El catalogo de servicios activos, para que cada componente cubra uno
+   * de verdad y no una etiqueta escrita a mano.
+   */
+  const [servicios, setServicios] = useState<
+    Array<{ id: string; nombre: string; precio: number }>
+  >([]);
+  useEffect(() => {
+    inventarioApi
+      .servicios()
+      .then((r) =>
+        setServicios(
+          r.servicios.map((x) => ({ id: x.id, nombre: x.nombre, precio: Number(x.precio) }))
+        )
+      )
+      .catch(() => setServicios([]));
+  }, []);
+
   const [economia, setEconomia] = useState<EconomiaDelPaquete | null>(null);
   const [autorizarMargen, setAutorizarMargen] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -516,8 +534,52 @@ function ConstructorDePlantilla({
             {componentes.map((c, i) => (
               <div key={i} className="grid gap-2 rounded-lg bg-background p-3 sm:grid-cols-12">
                 <div className="sm:col-span-5">
+                  {/* QUÉ CUBRE, DEL CATÁLOGO — defecto del 2026-12-01.
+                      «Qué es» era texto libre y nunca fijaba
+                      `servicioId`, pero el backend exige que cada
+                      componente cubra un producto, un servicio o un
+                      grupo: un paquete armado desde esta pantalla nacía
+                      con componentes que no cubrían nada, así que la
+                      caja no podía descontar una sesión contra ellos.
+
+                      Es el mismo patrón que el tipo de cita sin
+                      servicio: el modelo guardaba el vínculo y la
+                      pantalla pedía una etiqueta.
+
+                      LA ETIQUETA SIGUE EXISTIENDO y se precarga del
+                      servicio: es lo que el cliente lee en su paquete, y
+                      una clínica puede querer llamarle «Baño grande» a
+                      lo que en el catálogo es «Baño y corte». */}
+                  <Select
+                    label="Qué cubre"
+                    name={`comp-servicio-${i}`}
+                    value={c.servicioId ?? ""}
+                    onChange={(e) => {
+                      const servicioId = e.target.value || null;
+                      const srv = servicios.find((x) => x.id === servicioId);
+                      setComponentes((cs) =>
+                        cs.map((x, j) =>
+                          i === j
+                            ? {
+                                ...x,
+                                servicioId,
+                                etiqueta: x.etiqueta?.trim() ? x.etiqueta : (srv?.nombre ?? ""),
+                                valorReferencia: x.valorReferencia ?? srv?.precio ?? null,
+                              }
+                            : x
+                        )
+                      );
+                    }}
+                    options={[
+                      { value: "", label: "Elija el servicio del catálogo" },
+                      ...servicios.map((x) => ({
+                        value: x.id,
+                        label: `${x.nombre} — ${colones(x.precio)}`,
+                      })),
+                    ]}
+                  />
                   <Input
-                    label="Qué es"
+                    label="Cómo se llama en el paquete"
                     name={`comp-etiqueta-${i}`}
                     value={c.etiqueta}
                     onChange={(e) =>

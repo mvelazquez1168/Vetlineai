@@ -206,6 +206,28 @@ export const clinicaApi = {
     activo?: boolean;
     orden?: number;
   }) => enviar<{ id: string }>("/clinica/tipos-cita", "POST", datos),
+  /**
+   * Los tipos activos SIN servicio, con la propuesta por nombre.
+   *
+   * La reserva de paquetes al agendar sale de `tipos_cita.servicio_id`,
+   * y el formulario nunca pidió ese campo: en la base había 108 tipos y
+   * ninguno con servicio.
+   */
+  tiposSinServicio: () =>
+    pedir<{
+      tipos: Array<{
+        id: string;
+        nombre: string;
+        duracionMinutos: number;
+        sugerido: { id: string; nombre: string; precio: number; duracionMin: number | null } | null;
+        parecido: number | null;
+      }>;
+    }>("/clinica/tipos-cita/sin-servicio"),
+
+  /** Liga de una vez los pares que la pantalla mostró. */
+  ligarTiposSugeridos: (pares: Array<{ tipoId: string; servicioId: string }>) =>
+    enviar<{ ligados: number }>("/clinica/tipos-cita/ligar-sugeridos", "POST", { pares }),
+
   desactivarTipoDeCita: (id: string) =>
     enviar<{ desactivado: boolean }>(`/clinica/tipos-cita/${id}`, "DELETE"),
 

@@ -923,3 +923,50 @@ recordatorio de que esto sigue abierto.
 Son 74 consultas, cada una con su propio `FROM`, y el arreglo no es textual: hay que meter la zona
 del tenant en la consulta, que en varias implica un `JOIN` nuevo. Es un trabajo propio, y hacerlo
 a las apuradas dentro de otro cambia reportes de plata sin una prueba que los cuide.
+
+---
+
+## D-012 — Dos reglas distintas para el esperado del arqueo, en dos archivos
+
+**Encontrado** el 2026-12-01, construyendo la explicación del arqueo para el asesor (16b).
+**No corregido**: cuál de las dos cabeceras está mal es una decisión del producto sobre la caja.
+
+### El dato
+
+`backend/src/ventas/caja.ts`, cabecera del módulo:
+
+> «**el esperado lo calcula el sistema y el declarado lo escribe la persona**, por separado. Si la
+> pantalla mostrara el esperado en el momento de contar, nadie va a contar, y el arqueo dejaría de
+> detectar nada.»
+
+`frontend/src/pages/ventas/CajaDelDia.tsx`, cabecera de la pantalla:
+
+> «el esperado **NO se precarga** en el campo del declarado. […] El esperado **se muestra igual**
+> —no es un examen sorpresa— pero en otra columna.»
+
+Y la pantalla, línea 580, tiene una tarjeta **«Lo que debería haber»** con el esperado por medio de
+pago, visible durante todo el día con solo `caja.ver`.
+
+### Qué cumple el código
+
+La regla del frontend: el esperado se muestra, y lo que no se hace es precargarlo en el campo de lo
+contado. El cierre muestra las dos columnas lado a lado y la diferencia aparece al escribir.
+
+### Por qué importa que las dos cabeceras no coincidan
+
+No es un problema de prolijidad. Quien lea `caja.ts` para construir algo nuevo —y eso ya pasó: la
+herramienta del asesor— va a creer que el esperado es un dato reservado y va a diseñar en
+consecuencia. Es el mismo patrón de «un dato en dos lugares»: hoy nadie se rompe, y la divergencia
+no avisa.
+
+### Criterio de cierre
+
+Decidir cuál de las dos reglas es la del producto y dejar **una sola** escrita:
+
+- si el esperado se puede ver durante el día → corregir la cabecera de `caja.ts`, que es la que
+  afirma lo contrario;
+- si no se puede ver hasta declarar → sacar la tarjeta «Lo que debería haber» de la pantalla de la
+  sesión abierta y dejarla solo en el cierre, después de declarar.
+
+Lo que **no** se puede dejar es que las dos convivan. Mientras tanto, la explicación del asesor
+(`asesor/explicaciones.ts`, clave `caja.arqueo`) describe lo que la pantalla hace de verdad.

@@ -35,9 +35,12 @@ para las preguntas de clientes y de inventario.
 
 ## Paso a paso
 
-1. Ábralo con la tecla **D** (de «datos»), o con **Ctrl+K › Asesor de gestión…**.
-2. **Pulse una pregunta.** Es la forma principal de usarlo: las preguntas están agrupadas por
-   categoría, con buscador, y arriba aparecen las de la pantalla donde estaba.
+1. Ábralo con la tecla **D** (de «datos»), con el **botón Asesor** de la barra de arriba, desde el
+   **menú**, o con **Ctrl+K › Asesor de gestión…**.
+2. **Pulse una pregunta** o **escriba la suya** en la caja de arriba. Las dos cosas se hacen en el
+   mismo lugar: al escribir aparecen las preguntas del catálogo que coinciden, y si ninguna
+   coincide la pregunta se manda tal como la escribió. *Enter* envía; *Shift+Enter* hace un salto
+   de línea.
 3. Lea la respuesta. Tiene cinco partes, siempre en este orden:
    - **el hallazgo**, con su cifra;
    - **por qué pasa**, redactado por la IA;
@@ -47,14 +50,86 @@ para las preguntas de clientes y de inventario.
 4. **«Ver de dónde sale»** abre la pantalla donde está el mismo número.
 5. Abajo quedan **dos o tres preguntas siguientes** listas para pulsar.
 
+### Lo que ve al abrirlo
+
+- **De esta pantalla**: tres o cuatro preguntas, como tarjetas con el color de su tema. Son las que
+  tienen sentido donde usted está, y debajo está **«Ver más preguntas»** para el catálogo completo
+  por categorías.
+- **Favoritas**: las que marcó con la estrella. Quedan primero, para usted, en cualquier
+  computadora donde entre.
+- **Recientes**: las que más ha preguntado.
+- **Qué significa cada cosa de esta pantalla**: la lista de las secciones que el asesor puede
+  explicar (ver abajo).
+
+El panel ocupa alrededor de un tercio de la pantalla. El botón de **expandir**, arriba a la
+derecha, lo lleva a casi toda la pantalla —para una respuesta larga o una tabla— y el tamaño que
+elija queda recordado para la próxima vez.
+
+Después de la primera pregunta las sugerencias se guardan en una fila de fichas
+(**«Preguntas sugeridas»**) y el espacio queda para la conversación. **«Nueva conversación»**
+vuelve al inicio.
+
+## «¿Qué significa esto?»: que le expliquen lo que está mirando
+
+En las pantallas de gestión —Resultados y rentabilidad, Ventas y estacionalidad, Análisis, CRM,
+Fidelización, Caja, Inventario y los tableros— cada tarjeta, cada gráfico y cada tabla tiene un
+**ícono de pregunta** discreto al lado del título. Al pulsarlo se abre el asesor con la explicación
+de esa sección, sin escribir nada.
+
+La explicación dice cuatro cosas:
+
+- **qué es** la sección;
+- **cómo se lee**, incluyendo con qué criterio está calculada;
+- **qué decisiones permite** tomar;
+- **un ejemplo** con números.
+
+Y abajo, con **sus** números: «la matriz clasifica cada producto y servicio por volumen y margen
+por unidad, con cortes en la mediana. Usted tiene 7 estrellas, 4 caballos de batalla, 4 enigmas y
+7 perros».
+
+> **La explicación la escribimos nosotros, no la IA.** Es el mismo texto para todas las clínicas y
+> está revisado: por eso aparece en su propia tarjeta, separada del hallazgo —que lo calcula el
+> sistema— y de la lectura de la IA. Las tres cosas van rotuladas porque son tres clases distintas
+> de afirmación.
+
+También se contesta escribiéndola: *«¿qué significa la matriz de volumen y margen?»*,
+*«¿cómo se lee el reparto de gastos generales?»*, *«¿qué es el punto de equilibrio?»*. Y se
+contesta **aunque la clínica todavía no tenga datos**: una clínica que recién arranca es justo la
+que más necesita que alguien le explique lo que va a ver.
+
+### Si le falta un permiso para ver las cifras
+
+Puede pasar que usted vea una sección y no tenga permiso para el detalle que la alimenta —el
+tablero de fidelización se ve con un permiso y los comentarios de los clientes con otro—. En ese
+caso **la explicación llega igual, sin las cifras**, y la respuesta lo dice.
+
 ### Si no encuentra la pregunta, escríbala
 
 El asesor la traduce a una del catálogo y **le muestra lo que entendió antes de ejecutar**:
 
 > Entendí: *¿Qué servicios o productos no son rentables?* (período: mes). ¿Es eso?
 
-Si no era eso, se corrige. Y si no corresponde a ninguna pregunta, lo dice y **la pregunta queda
-registrada**: lo que la gente pregunta y el asesor no cubre es lo primero que se agrega.
+Si no era eso, se corrige. Una pregunta de las que se contestan con una explicación no pide
+confirmación: no hay nada que confirmar en «¿qué significa la matriz?».
+
+Y si su pregunta **todavía no está cubierta**, el asesor no da un error: contesta
+
+> Todavía no tengo esa pregunta. Estas se le parecen:
+
+con las tres más cercanas listas para pulsar. **La suya queda registrada**: lo que la gente
+pregunta y el asesor no cubre es lo primero que se agrega al catálogo.
+
+### El asesor sabe dónde está usted
+
+Cuando lo abre desde una pantalla, arriba del panel aparece una ficha que dice sobre qué está
+—«Finanzas › Rentabilidad · 1 nov a 30 nov»—. Eso hace dos cosas:
+
+- las respuestas usan **el mismo período que la pantalla tiene puesto**, así que las cifras
+  coinciden con las que usted está viendo;
+- si hay algo seleccionado —un producto, un servicio, un cliente—, la pregunta se entiende sobre
+  eso sin que haya que repetirlo.
+
+La ficha se puede quitar con su **✕** para preguntar en general.
 
 ### Las cifras no las calcula la IA
 
@@ -189,9 +264,18 @@ no pasa nada, el resumen es una línea.
 Sí, porque no los calcula la IA: cada uno sale de un diagnóstico del sistema y la respuesta dice en
 qué pantalla está el mismo número. Si no coinciden, es un defecto y hay que reportarlo.
 
+**Le pregunté algo y el asesor no tiene esa pregunta.**
+Contesta «Todavía no tengo esa pregunta» y ofrece las tres más parecidas para pulsar. No es un
+error: es una pregunta que el catálogo todavía no cubre, y la suya **queda registrada**. Esa lista
+—lo que la gente preguntó y el asesor no cubre— es lo más útil que deja el asesor en el primer mes.
+
+**No entiendo qué es lo que estoy mirando en una pantalla.**
+Al lado del título de cada tarjeta, gráfico y tabla hay un ícono de pregunta. Abre el asesor con la
+explicación de esa sección y con sus propios números.
+
 **Le pregunté algo y me dijo que no puede.**
-Falta un dato o falta el diagnóstico, y la respuesta dice cuál. Esa lista —lo que el asesor no pudo
-contestar— es lo más útil que deja el asesor en el primer mes.
+Falta un dato o falta el diagnóstico, y la respuesta dice cuál. Si lo que faltaba era el permiso
+para ver el detalle, la explicación llega igual pero sin cifras, y lo dice.
 
 **Una cifra del texto salió marcada.**
 El sistema buscó ese número en los datos del diagnóstico y no lo encontró. La respuesta se muestra
@@ -230,3 +314,8 @@ como **dato, no instrucción**, y está probado con un comentario que ordena jus
   confirmación para todo.
 - **Pregunta del catálogo** — Una de las 30 preguntas con su diagnóstico y sus parámetros. Pulsarla
   no pasa por la interpretación de la IA.
+- **Explicación de una sección** — El texto que dice qué es, cómo se lee, qué decide y un ejemplo de
+  una tarjeta o una tabla. Son 24, están escritas y revisadas —no las genera la IA— y las abre el
+  ícono de pregunta de cada sección.
+- **Contexto de pantalla** — Dónde estaba usted cuando preguntó: la pantalla, la pestaña, el período
+  y lo que tenía seleccionado. Es lo que hace que la respuesta cuadre con lo que está viendo.

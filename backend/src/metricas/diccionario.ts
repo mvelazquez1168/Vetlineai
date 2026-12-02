@@ -224,10 +224,19 @@ export interface FiltrosMetrica {
  * del drill-down. Está escrito una vez para que no puedan divergir:
  * ese es el defecto que este módulo existe para evitar.
  */
-const MONTO_SIN_IVA = `
+export const MONTO_SIN_IVA = `
   (f.total_comprobante - COALESCE(f.total_impuesto, 0))
   * CASE WHEN f.moneda = 'CRC' THEN 1 ELSE COALESCE(f.tipo_cambio, 1) END
 `;
+
+/**
+ * Los estados en los que un comprobante CUENTA como venta.
+ *
+ * Exportado junto con el monto para que quien arme otra consulta sobre
+ * comprobantes —la salud del negocio del 16c, por ejemplo— no escriba
+ * su propia lista. Una lista distinta de estados es una venta distinta.
+ */
+export const ESTADOS_DE_VENTA = ["aceptado", "aceptado_parcial", "enviado", "en_cola"];
 
 const COMPROBANTES_DE_VENTA = `
   f.tenant_id = $1

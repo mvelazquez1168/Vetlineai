@@ -1,0 +1,66 @@
+# Vetline Clinic — 21b · Migración desde Digital Vet, etapa 2: historial
+
+> Va después del 21 (etapa 1: clientes, pacientes y catálogo). Forma parte del arranque de Medicavet: piloto el 9 de diciembre, arranque el 16. Aplica **todas** las reglas del 21: datos reales fuera del repo, marca de migración en curso con todo envío apagado, tablas intermedias, ensayo en vacío, reejecución segura e informe sin datos personales.
+
+## Por qué existe
+
+Sin historial, el expediente arranca vacío, los recordatorios de vacuna y desparasitación no tienen fechas, el carné sale en blanco, y el CRM, la estacionalidad y la salud del negocio (16c) no tienen con qué trabajar.
+
+## 0. Archivos de origen
+
+Carpeta fuera del repo: `C:\AI-VET\importaciones\`.
+
+- `ventas-medicavet-digitalvet.xlsx`, hoja Detalle: 49 005 líneas de venta, de feb 2020 a nov 2026, con documento, fecha, cliente, ítem, cantidad, precio, costo e IVA. Las fuentes originales están en `digitalvet-ventas/`.
+- `expedientes-medicavet-digitalvet.xlsx`: 4 522 consultas de 1 275 pacientes, de 2020 a 2026 (reporte «Consulta diaria con seguimiento»). Las fuentes están en `digitalvet-expedientes/`.
+- Si Medicavet consigue un reporte de vacunas y desparasitaciones de Digital Vet con fecha y paciente, se usa como fuente principal de la sección 3. Si no, se aplica la derivación de la sección 3.
+
+## 1. Visitas históricas
+
+Cada consulta importada queda como **atención histórica** del paciente:
+- fecha, médico (por nombre, mapeado a su usuario; los que no tengan usuario quedan como «Médico de Digital Vet: nombre»), motivo, diagnóstico y notas y seguimiento tal como vengan;
+- **solo lectura**, con la marca «Importado de Digital Vet»;
+- se ve en la línea de tiempo del expediente;
+- no dispara seguimientos, encuestas ni avisos.
+
+## 2. Ventas históricas
+
+Cada línea es una **venta importada** a nombre del cliente, con fecha, documento, ítem (ligado al producto o servicio del catálogo cuando coincide; si no, como texto con su categoría), cantidad, montos e IVA.
+
+- **No mueve inventario, no pasa por caja y no genera comprobantes.**
+- Alimenta el CRM (vista 360, valor del cliente, última visita), el análisis, la estacionalidad y la salud del negocio.
+- Las ventas de contado sin cliente se cargan sin cliente y cuentan en los totales.
+- **Validación por totales:** la suma por mes y por año tiene que coincidir con las hojas «Totales por mes» y «Totales por año» del archivo.
+
+## 3. Vacunas y desparasitaciones
+
+**Derivación desde ventas**, si no hay reporte propio:
+- una línea de venta de un producto o servicio de vacuna o desparasitante es una aplicación en esa fecha;
+- la lista de ítems que cuentan como vacuna o desparasitante se arma con el catálogo y la valida la clínica antes de aplicar;
+- si el cliente tiene **una sola mascota** de la especie correspondiente, se asigna a esa;
+- si tiene varias, queda en la cola «Aplicaciones por asignar» de Calidad de datos, con candidatas.
+
+Con eso se calcula el **próximo vencimiento** según el esquema configurado del producto. El carné y los recordatorios usan estas fechas.
+
+**Regla de arranque:** los vencimientos ya pasados **no** generan recordatorios. Solo los que venzan después de la fecha de importación entran a los recordatorios, y únicamente cuando la clínica encienda ese correo.
+
+## 4. Informe y pantallas
+
+- **Informe** en `docs/migracion/digital-vet-etapa2-informe.md`, sin datos personales:
+  - consultas cargadas por año;
+  - médicos mapeados y no mapeados;
+  - ventas por mes contra el origen;
+  - aplicaciones derivadas y por asignar;
+  - ítems sin ligar al catálogo.
+- **Calidad de datos** suma las colas «Aplicaciones por asignar» e «Ítems de venta sin catálogo».
+
+## Verificación
+
+- Tests con archivos sintéticos:
+  - consulta histórica de solo lectura;
+  - venta importada sin movimiento de inventario ni comprobante;
+  - totales por mes;
+  - vacuna derivada con una mascota y con varias;
+  - vencimiento pasado que no genera recordatorio;
+  - reejecución sin duplicados.
+- Ensayo en vacío en local sobre los archivos reales, con el informe en la bitácora.
+- Aplicación en local, revisión en la interfaz y después en el ambiente de producción, con la confirmación de Miguel.

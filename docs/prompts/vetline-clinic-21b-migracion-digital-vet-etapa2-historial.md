@@ -1,5 +1,7 @@
 # Vetline Clinic — 21b · Migración desde Digital Vet, etapa 2: historial
 
+> **Decisión del 2 de diciembre: los datos reales se cargan una sola vez, directamente en la nube, después del deploy (23).** En local solo se construye el guion y se prueba con archivos sintéticos; no se cargan los archivos reales de Medicavet en local. El ensayo en vacío y la aplicación con los archivos reales se hacen en el ambiente de producción, con la confirmación de Miguel.
+
 > Va después del 21 (etapa 1: clientes, pacientes y catálogo). Forma parte del arranque de Medicavet: piloto el 9 de diciembre, arranque el 16. Aplica **todas** las reglas del 21: datos reales fuera del repo, marca de migración en curso con todo envío apagado, tablas intermedias, ensayo en vacío, reejecución segura e informe sin datos personales.
 
 ## Por qué existe
@@ -62,5 +64,5 @@ Con eso se calcula el **próximo vencimiento** según el esquema configurado del
   - vacuna derivada con una mascota y con varias;
   - vencimiento pasado que no genera recordatorio;
   - reejecución sin duplicados.
-- Ensayo en vacío en local sobre los archivos reales, con el informe en la bitácora.
-- Aplicación en local, revisión en la interfaz y después en el ambiente de producción, con la confirmación de Miguel.
+- Ensayo en vacío en el ambiente de producción, después del deploy, sobre los archivos reales, con el informe en la bitácora.
+- Aplicación en producción solo con la confirmación de Miguel, y revisión en la interfaz.

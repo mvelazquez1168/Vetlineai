@@ -1,8 +1,10 @@
 # Vetline Clinic — 21 · Migración desde Digital Vet, etapa 1: clientes, pacientes y catálogo de servicios
 
+> **Decisión del 2 de diciembre: los datos reales se cargan una sola vez, directamente en la nube, después del deploy (23).** En local solo se construye el guion y se prueba con archivos sintéticos; no se cargan los archivos reales de Medicavet en local. El ensayo en vacío y la aplicación con los archivos reales se hacen en el ambiente de producción, con la confirmación de Miguel.
+
 > Prompt para Claude Code. Repo: `vetplatform`. Lee antes `docs/prompts/vetline-clinic-00-guia-rectora.md` y `docs/prompts/vetline-clinic-00b-pilares-de-crecimiento.md` (sección 5, requisitos previos).
 > **Datos reales de clientes de Medicavet.** Las reglas de privacidad y de "ningún envío" de este prompt no son opcionales.
-> Va **después del despliegue de hoy y antes del 07e**. Se ejecuta primero en local y, verificado, en el ambiente de AWS.
+> Va **después del despliegue de hoy y antes del 07e**. Se construye y prueba en local con datos sintéticos; los datos reales se cargan solo en la nube, después del deploy.
 
 ## Por qué existe
 
@@ -115,6 +117,6 @@ Guion `backend/scripts/migracion/digital-vet-etapa1.ts` con parámetros `--carpe
 ## Verificación y entrega
 
 - Tests con archivos de ejemplo **sintéticos** (nunca los reales en el repo): lectura del HTML con entidades, normalización de teléfonos e identificaciones, unión por nombre (único, ambiguo, ninguno), reejecución sin duplicados, conflicto con un campo editado en Vetline, fallecido sin condolencia, y la prueba de "ningún envío" con la marca de migración.
-- Ensayo en vacío en local sobre los archivos reales y el informe en la bitácora (conteos, sin datos personales).
-- Aplicación en local, revisión en la interfaz, y solo después en AWS.
+- Ensayo en vacío en el ambiente de producción, después del deploy, sobre los archivos reales; el informe en la bitácora (conteos, sin datos personales).
+- Aplicación en producción solo con la confirmación de Miguel, y revisión en la interfaz.
 - Nada a producción sin mi confirmación; nada a `main` sin revisión.

@@ -43,7 +43,7 @@
 - correo de salida configurado con dominio verificado;
 - usuarios y roles del equipo de Medicavet;
 - tenant de Medicavet con el modo de arranque;
-- migración 21 y 21b aplicadas y verificadas;
+- **carga de datos reales en la nube**, después de que el servidor esté arriba: ensayo en vacío del 21 y del 21b con los archivos reales copiados de forma segura al servidor, informe a Miguel, aplicación con su confirmación, verificación por totales y borrado de los archivos del servidor;
 - prueba completa de un día: agenda, check-in, atención, receta, vacuna, laboratorio, cierre, importación del día y correos a una cuenta de prueba.
 
 **Plan de contingencia** en el mismo documento: qué hacer si el sistema no está disponible en horario de atención (hoja de papel por paciente, carga posterior) y a quién llamar.

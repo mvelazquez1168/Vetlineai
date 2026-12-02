@@ -75,25 +75,13 @@ Los eventos se registran en una tabla `app_banner_eventos`: clínica, banner, **
   - **"Exportar"** a Excel;
   - el nombre de cada cliente abre su ficha del CRM, donde también aparece el evento ("Tocó el banner X el 3 dic").
 
-## 5. Compartir y premiar
+## 5. Banners compartibles
 
 Si el banner está marcado como compartible:
 
-- La app muestra el botón **Compartir**, que abre el menú para compartir del teléfono con la imagen del banner y el **enlace personal del cliente** (su código de referido).
-- **Premio configurable en el banner.** El tipo, inicialmente, es **porcentaje de descuento** o **monto en colones** de crédito. También se configuran:
-  - qué se premia: "por compartir", o "por resultado" (X visitas al enlace, o un amigo que viene por primera vez);
-  - el tope por cliente: una vez, o una vez por período;
-  - la vigencia del premio: por ejemplo, 60 días para usarlo.
-
-  El premio se emite con el motor de beneficios de fidelización. No se crea otro.
-- **Todo queda a nombre del cliente:**
-  - cada compartido (evento `compartido`);
-  - cada visita a su enlace (`visita_enlace`, con la fecha y sin datos del visitante);
-  - cada premio emitido, con su evidencia (qué reto, qué eventos lo justifican, cuándo).
-
-  En el CRM, el cliente muestra sus compartidos y sus premios.
-- **Regla para Facebook:** el premio "por compartir" se ofrece solo cuando el destino es Instagram o WhatsApp. Para Facebook, solo se ofrece "por resultado". Lo explica la ayuda: Facebook prohíbe premiar el compartir en el perfil personal.
-- **Fuera de este prompt** (se dejan los ganchos, no se construyen): verificar que el cliente sigue a la clínica en Instagram y recibir sus menciones en historias, con la integración de Meta. Va en un prompt posterior.
+- La app muestra el botón **Compartir**, que abre el menú para compartir del teléfono con la imagen del banner y el **enlace personal del cliente** (su código de referido, con el identificador del banner).
+- Cada compartido queda registrado a nombre del cliente (evento `compartido`). Cada visita a su enlace también (`visita_enlace`, con fecha, el origen según el referer —Instagram, WhatsApp, Facebook u otro— y un identificador anónimo del visitante, sin datos personales).
+- Los premios por compartir **no** van en este prompt. Los define el programa **Comparte y gana** (`vetline-clinic-17b-programa-comparte-y-gana.md`), que usa estos eventos. Aquí solo se registran bien.
 
 ## 6. API para la app del cliente
 
@@ -129,13 +117,8 @@ La plantilla de términos y privacidad de la app del cliente (fase 17) incluye q
   - que los eventos de prueba no cuenten;
   - que un evento de un banner no visible se rechace;
   - RLS entre clínicas.
-- **Verificador `verificar_banner_premios`:**
-  - premio por compartir y premio por resultado;
-  - tope por cliente;
-  - porcentaje y monto;
-  - que el premio salga del motor de fidelización y quede con su evidencia;
-  - que Facebook no ofrezca "por compartir".
-- **Ayuda:** `docs/ayuda/app-cliente-banners.md`, con el estándar de la guía: para qué sirve, cómo crear un banner paso a paso, cada tipo de destino con un ejemplo (el de referidos con su PDF), cómo leer las métricas y la lista de quiénes, cómo crear una iniciativa desde ahí, premios y la regla de Facebook.
+- **Verificador de compartibles:** evento `compartido` a nombre del cliente; `visita_enlace` con su origen e identificador anónimo; que un banner no compartible no acepte `compartido`.
+- **Ayuda:** `docs/ayuda/app-cliente-banners.md`, con el estándar de la guía: para qué sirve, cómo crear un banner paso a paso, cada tipo de destino con un ejemplo (el de referidos con su PDF), cómo leer las métricas y la lista de quiénes, y cómo crear una iniciativa desde ahí.
 - Se respetan las reglas de la guía rectora: avisos que no quedan anclados, errores que dicen qué pasó, color en las listas y estados.
-- **Prueba en navegador con capturas:** crear un banner de referidos con destino PDF y premio de ₡2 000 por resultado; verlo como cliente; tocarlo, abrir el PDF y compartir; ver en el detalle el clic a nombre del cliente y crear una iniciativa con esa lista.
+- **Prueba en navegador con capturas:** crear un banner de referidos compartible con destino PDF; verlo como cliente; tocarlo, abrir el PDF y compartir; ver en el detalle el clic a nombre del cliente y crear una iniciativa con esa lista.
 - **Informe:** qué se reutilizó, dónde quedó en el menú, endpoints, resultados de los verificadores, capturas y las dependencias pendientes con la fase 17.

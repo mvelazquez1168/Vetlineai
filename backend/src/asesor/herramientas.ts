@@ -84,6 +84,29 @@ import { alertasDeInventario } from "../inventario/consultas";
 // día algo escribe sin que nadie lo decida.
 // ---------------------------------------------------------------------
 
+/**
+ * DÓNDE ESTÁ PARADA LA PERSONA — §1 del 16b.
+ *
+ * Lo manda el panel en cada pregunta: la ruta, la pestaña, la sección, el
+ * período que la pantalla tiene puesto y la entidad seleccionada.
+ *
+ * ANTES EXISTÍA LA MITAD: `ContextoAsesor.entidad` se leía de
+ * `req.query` y `POST /asesor/preguntar` manda un CUERPO, así que nunca
+ * llegaba. `parametrosDeHerramienta` tenía listas las tres ramas
+ * —`productoId`, `servicioId`, `propietarioId`— y no se activaba
+ * ninguna, y las columnas `entidad`/`entidad_id` de la conversación se
+ * escribían siempre nulas. Esto es esa mitad que faltaba.
+ */
+export interface ContextoPantalla {
+  ruta?: string | null;
+  pestana?: string | null;
+  seccion?: string | null;
+  /** El período que la pantalla tiene puesto, si lo tiene. */
+  desde?: string | null;
+  hasta?: string | null;
+  entidad?: { tipo: string; id: string } | null;
+}
+
 export interface ContextoAsesor {
   tenantId: string;
   personaId: string;
@@ -91,6 +114,8 @@ export interface ContextoAsesor {
   zonaHoraria?: string | null;
   /** La entidad de la que se está hablando, si la pantalla la dio. */
   entidad?: { tipo: string; id: string } | null;
+  /** Dónde está parada la persona (§1). */
+  pantalla?: ContextoPantalla | null;
 }
 
 export interface ParametrosHerramienta {
@@ -1067,6 +1092,76 @@ const OTRAS: Herramienta[] = [
           ...(r[0]?.salvedad ? [r[0].salvedad] : []),
         ],
         PANTALLA.fidelizacionPaquetes
+      );
+    },
+  },
+  // --- El arqueo de la caja (16b) ------------------------------------
+  //
+  // POR QUÉ ES **DIFERENCIAS** Y NO «CUÁNTO TENDRÍA QUE HABER EN CAJA».
+  //
+  // La §Verificación del 16b pide la pregunta «lo que debería haber en
+  // caja», y el módulo de caja tiene una decisión deliberada en contra:
+  // el esperado NO se muestra hasta que alguien declara lo que contó
+  // («ventas/caja.ts»). Si se mostrara antes, nadie contaría —se
+  // escribiría el número que el sistema dice— y el arqueo dejaría de
+  // detectar cualquier cosa.
+  //
+  // Un asesor que contestara «en la caja tendría que haber ₡482 300»
+  // rompería ese control desde el costado, y por una pregunta que ni
+  // siquiera es la que importa. Así que esta herramienta habla de las
+  // sesiones YA CERRADAS y de sus diferencias, que es la pregunta de
+  // gestión de verdad: cuánto se descuadra la caja y con quién.
+  {
+    codigo: "diferencias_de_arqueo",
+    titulo: "Diferencias de caja en los cierres del período",
+    paraQue:
+      "Cuánto se descuadró la caja en los cierres del período, por medio de pago y por persona",
+    modulo: "16b",
+    permiso: "caja.ver",
+    ejecutar: async (db, ctx, p) => {
+      const per = periodoDe(p);
+      const r = await db.query<{
+        medio: string;
+        moneda: string;
+        cierres: number;
+        con_diferencia: number;
+        suma: string;
+        peor: string;
+      }>(
+        `SELECT l.medio, l.moneda,
+                count(*)::int AS cierres,
+                count(*) FILTER (WHERE l.diferencia <> 0)::int AS con_diferencia,
+                COALESCE(sum(l.diferencia), 0)::text AS suma,
+                COALESCE(max(abs(l.diferencia)), 0)::text AS peor
+           FROM vta_arqueo_lineas l
+           JOIN vta_sesiones_caja s ON s.id = l.sesion_id
+          WHERE l.tenant_id = $1
+            AND s.estado = 'cerrada'
+            AND s.cerrada_en >= $2::date
+            AND s.cerrada_en < ($3::date + 1)
+          GROUP BY l.medio, l.moneda
+          ORDER BY sum(abs(l.diferencia)) DESC`,
+        [ctx.tenantId, per.desde, per.hasta]
+      );
+      const conDif = r.rows.reduce((a, x) => a + x.con_diferencia, 0);
+      const cierres = r.rows.reduce((a, x) => a + x.cierres, 0);
+      const neto = r.rows.reduce((a, x) => a + Number(x.suma), 0);
+      return envolver(
+        "diferencias_de_arqueo",
+        "Diferencias de los cierres de caja",
+        cierres === 0
+          ? "No hay cierres de caja en el período, así que no hay diferencias que mirar."
+          : `De ${cierres} línea(s) de arqueo cerradas en el período, ${conDif} tuvieron ` +
+            `diferencia, con un neto de ${colones(neto)}.` +
+            (conDif === 0 ? " La caja cuadró en todos los cierres." : ""),
+        r.rows,
+        [
+          "Las sesiones ABIERTAS no entran: su esperado no se muestra antes de contar, porque " +
+            "entonces nadie contaría y el arqueo no detectaría nada.",
+          "El neto puede ser chico y esconder faltantes y sobrantes que se compensan: por eso " +
+            "va también la peor diferencia de cada medio.",
+        ],
+        PANTALLA.caja
       );
     },
   },

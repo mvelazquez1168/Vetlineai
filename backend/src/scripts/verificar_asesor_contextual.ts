@@ -1,0 +1,458 @@
+// Verificador: EL ASESOR CONTESTA SOBRE LA PANTALLA — prompt 16b.
+//
+//   docker compose exec backend npx ts-node \
+//     src/scripts/verificar_asesor_contextual.ts
+//
+// SIN `--transpile-only`: con él se tapan los errores de tipo.
+//
+// ---------------------------------------------------------------------
+// POR QUÉ ASÍ, Y POR QUÉ SIN MODELO
+// ---------------------------------------------------------------------
+//
+// La §Verificación del 16b pide diez preguntas contextuales «cada una
+// con su pantalla de origen», y que el banco compruebe «que las cifras
+// coincidan con la pantalla y que no aparezca ninguna cifra sin fuente».
+//
+// LAS CIFRAS NO LAS ESCRIBE EL MODELO: salen de la `lectura` del
+// diagnóstico, que la escribe el código. Así que las diez se verifican
+// contra su diagnóstico, sin pasar por el modelo, igual que el banco del
+// 16b: cada llamada al modelo consume crédito de una clínica real.
+//
+// Y HAY UNA PRUEBA QUE SOLO SE PUEDE HACER SIN CRÉDITO: la clínica de
+// esta prueba nace SIN suscripción a propósito, para que la compuerta de
+// crédito rechace y se vea lo que pasa entonces. Es el camino del §5
+// —las tres preguntas más parecidas— y el del glosario, que tiene que
+// seguir contestando sin crédito porque está escrito, no generado.
+// ---------------------------------------------------------------------
+import { pool } from "../db";
+import { conAlcanceTenant } from "../alcanceTenant";
+import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
+import { ContextoAsesor, HERRAMIENTAS, HerramientaNoPermitida } from "../asesor/herramientas";
+import {
+  interpretar,
+  parametrosDeHerramienta,
+  preguntas,
+  preguntasDeLaPantalla,
+  responderExplicacion,
+} from "../asesor/asesor";
+import {
+  EXPLICACIONES,
+  GLOSARIO,
+  explicacionPreguntada,
+  explicacionesDePantalla,
+  pideExplicacion,
+  terminoPreguntado,
+} from "../asesor/explicaciones";
+import { PANTALLA } from "../pantallas";
+
+const PREFIJO = "probe-contextual";
+
+let ok = true;
+let total = 0;
+function assert(cond: boolean, msg: string, detalle?: unknown) {
+  total += 1;
+  console.log(`[${cond ? "OK" : "FALLO"}] ${msg}`, detalle ?? "");
+  if (!cond) ok = false;
+}
+
+/**
+ * LAS DIEZ PREGUNTAS CONTEXTUALES DEL BANCO, con su pantalla.
+ *
+ * Son las que pide el prompt, en su orden, y cada una es la explicación
+ * de una sección real: si alguien borra la sección, la clave deja de
+ * existir y esto falla.
+ */
+const BANCO: Array<{ pregunta: string; clave: string; pantalla: string }> = [
+  { pregunta: "¿Puede explicarme la interpretación de la matriz de volumen y margen?", clave: "rentabilidad.matriz", pantalla: PANTALLA.rentabilidad },
+  { pregunta: "¿Qué significa «por qué cambió el margen»?", clave: "rentabilidad.mezcla", pantalla: PANTALLA.rentabilidad },
+  { pregunta: "¿Cómo se lee el reparto de gastos generales?", clave: "resultados.gastos_generales", pantalla: PANTALLA.resultados },
+  { pregunta: "¿Qué es el índice estacional?", clave: "ventas.estacionalidad", pantalla: PANTALLA.ventasEstacional },
+  { pregunta: "¿Qué significa la proyección con rango?", clave: "ventas.proyeccion", pantalla: PANTALLA.ventasProyeccion },
+  { pregunta: "¿Qué es la retención de clientes?", clave: "crm.retencion", pantalla: PANTALLA.reportes },
+  { pregunta: "¿Qué es el NPS?", clave: "fidelizacion.nps", pantalla: PANTALLA.fidelizacionTablero },
+  { pregunta: "¿Qué significa la voz del cliente?", clave: "fidelizacion.voz", pantalla: PANTALLA.fidelizacionVoz },
+  { pregunta: "¿Qué es la bandeja del día?", clave: "crm.bandeja", pantalla: PANTALLA.crmHoy },
+  { pregunta: "¿Qué significa el arqueo de la caja?", clave: "caja.arqueo", pantalla: PANTALLA.caja },
+];
+
+/** Todos los permisos del asesor, para una persona de dirección. */
+const PERMISOS_DIRECCION = new Set([
+  "asesor.usar",
+  "asesor.ejecutar",
+  "reportes.ver",
+  "crm.ver",
+  "inventario.ver",
+  "caja.ver",
+  "caja.cobrar",
+  "fidelizacion.ver_tablero",
+  "finanzas.ver",
+  "finanzas.resultados.ver",
+  "finanzas.rentabilidad.ver",
+  "finanzas.simulador.usar",
+]);
+
+async function limpiar() {
+  await pool.query(
+    `DELETE FROM uso_api WHERE tenant_id IN (SELECT id FROM tenants WHERE nombre LIKE $1)`,
+    [`${PREFIJO}%`]
+  );
+  await pool.query(`DELETE FROM tenants WHERE nombre LIKE $1`, [`${PREFIJO}%`]);
+}
+
+async function main() {
+  exigirEntornoDeDesarrollo("verificar_asesor_contextual");
+  await limpiar();
+
+  console.log("\n1. El catálogo de explicaciones está completo y enchufado");
+
+  const sinParte = EXPLICACIONES.filter(
+    (e) =>
+      !e.titulo.trim() ||
+      !e.queEs.trim() ||
+      !e.comoSeLee.trim() ||
+      !e.queDecisiones.trim() ||
+      !e.ejemplo.trim()
+  );
+  assert(
+    sinParte.length === 0,
+    `las ${EXPLICACIONES.length} explicaciones tienen qué es, cómo se lee, qué decide y un ejemplo`,
+    sinParte.map((e) => e.clave)
+  );
+
+  const claves = EXPLICACIONES.map((e) => e.clave);
+  assert(new Set(claves).size === claves.length, "ninguna clave de explicación está repetida");
+
+  // UN DIAGNÓSTICO QUE NO EXISTE NO FALLA RUIDOSAMENTE: `armarRespuesta`
+  // lo manda a `faltantes` con «todavía no está construido» y la
+  // respuesta sale sin cifras. Un error de tipeo acá sería una
+  // explicación que nunca trae números y nadie se entera.
+  const codigosDeHerramienta = new Set(HERRAMIENTAS.map((h) => h.codigo));
+  const diagnosticosFantasma = EXPLICACIONES.flatMap((e) =>
+    e.diagnosticos.filter((d) => !codigosDeHerramienta.has(d)).map((d) => `${e.clave} → ${d}`)
+  );
+  assert(
+    diagnosticosFantasma.length === 0,
+    "todo diagnóstico declarado por una explicación existe en el catálogo de herramientas",
+    diagnosticosFantasma
+  );
+
+  const valoresDePantalla = new Set<string>(Object.values(PANTALLA));
+  const pantallasFantasma = EXPLICACIONES.filter((e) => !valoresDePantalla.has(e.pantalla));
+  assert(
+    pantallasFantasma.length === 0,
+    "toda explicación apunta a una pantalla del catálogo de pantallas",
+    pantallasFantasma.map((e) => e.clave)
+  );
+
+  // EL PERMISO MAL ESCRITO ES PEOR QUE EL PERMISO FALTANTE: esconde el
+  // ícono para siempre y para todo el mundo, sin un error.
+  const permisosDeclarados = [...new Set(EXPLICACIONES.map((e) => e.permiso).filter(Boolean))];
+  const existentes = await pool.query<{ codigo: string }>(
+    `SELECT codigo FROM permisos WHERE codigo = ANY($1::varchar[])`,
+    [permisosDeclarados]
+  );
+  const faltanPermisos = permisosDeclarados.filter(
+    (p) => !existentes.rows.some((x) => x.codigo === p)
+  );
+  assert(
+    faltanPermisos.length === 0,
+    `los ${permisosDeclarados.length} permisos que piden las explicaciones existen`,
+    faltanPermisos
+  );
+
+  const terminosDeExplicacion = GLOSARIO.map((g) => g.explicacionDe).filter(Boolean) as string[];
+  const glosarioRoto = terminosDeExplicacion.filter((c) => !claves.includes(c));
+  assert(
+    glosarioRoto.length === 0,
+    `los ${terminosDeExplicacion.length} términos del glosario con sección apuntan a una que existe`,
+    glosarioRoto
+  );
+
+  console.log("\n2. La pregunta escrita se reconoce sin pasar por el modelo");
+
+  // EL CASO QUE ABRIÓ EL PROMPT, literal.
+  const matriz = explicacionPreguntada(
+    "¿puedes explicarme la interpretación de la matriz de volumen y margen?",
+    PANTALLA.rentabilidad
+  );
+  assert(
+    matriz?.clave === "rentabilidad.matriz",
+    "«¿puedes explicarme la interpretación de la matriz de volumen y margen?» → la matriz",
+    matriz?.clave
+  );
+
+  for (const b of BANCO) {
+    const e = explicacionPreguntada(b.pregunta, b.pantalla);
+    assert(e?.clave === b.clave, `del banco: «${b.pregunta}» → ${b.clave}`, e?.clave ?? "nada");
+  }
+
+  // Y NO SECUESTRA UNA PREGUNTA DE DIAGNÓSTICO. Es el riesgo real de
+  // resolver esto antes del modelo: que «¿qué productos no son
+  // rentables?» conteste con una definición en vez de con la lista.
+  assert(
+    !pideExplicacion("¿qué productos no son rentables?"),
+    "«¿qué productos no son rentables?» NO es un pedido de explicación"
+  );
+  assert(
+    explicacionPreguntada("¿qué productos no son rentables?", PANTALLA.rentabilidad) === null,
+    "y por eso no devuelve ninguna explicación"
+  );
+  assert(
+    !pideExplicacion("¿cuánto vendí este mes?"),
+    "«¿cuánto vendí este mes?» tampoco"
+  );
+
+  // «¿QUÉ SIGNIFICA ESTO?» CON VARIAS SECCIONES NO SE ADIVINA.
+  assert(
+    explicacionesDePantalla(PANTALLA.resultados).length > 1,
+    "la pantalla de resultados tiene varias secciones explicadas",
+    explicacionesDePantalla(PANTALLA.resultados).length
+  );
+  assert(
+    explicacionPreguntada("¿qué significa esto?", PANTALLA.resultados) === null,
+    "con varias secciones en la pantalla, «¿qué significa esto?» no elige por adivinanza"
+  );
+  assert(
+    explicacionPreguntada("¿qué significa esto?", PANTALLA.caja)?.clave === "caja.arqueo",
+    "con una sola sección, sí"
+  );
+
+  console.log("\n3. El glosario contesta los conceptos (§4)");
+  assert(
+    terminoPreguntado("¿qué es el punto de equilibrio?")?.termino === "punto de equilibrio",
+    "el término por su nombre"
+  );
+  assert(
+    terminoPreguntado("cuánto tengo que vender para no perder")?.termino === "punto de equilibrio",
+    "y por como lo dice la gente, que no es el nombre del libro"
+  );
+  assert(
+    terminoPreguntado("¿qué es el ticket promedio?")?.termino === "ticket promedio",
+    "el ticket promedio"
+  );
+  assert(terminoPreguntado("¿a qué hora abre la clínica?") === null, "y lo que no es un concepto, no");
+
+  console.log("\n4. El contexto de la pantalla entra en los parámetros (§1)");
+  const ctxBase: ContextoAsesor = {
+    tenantId: "00000000-0000-0000-0000-000000000000",
+    personaId: "00000000-0000-0000-0000-000000000000",
+    permisos: PERMISOS_DIRECCION,
+    zonaHoraria: "America/Costa_Rica",
+  };
+  const conPantalla = parametrosDeHerramienta(
+    {},
+    {
+      ...ctxBase,
+      pantalla: {
+        ruta: PANTALLA.rentabilidad,
+        desde: "2026-03-01",
+        hasta: "2026-03-31",
+        entidad: { tipo: "producto", id: "11111111-1111-1111-1111-111111111111" },
+      },
+    }
+  );
+  assert(
+    conPantalla.periodo?.desde === "2026-03-01" && conPantalla.periodo?.hasta === "2026-03-31",
+    "el período que la pantalla tiene puesto manda sobre el de omisión",
+    conPantalla.periodo
+  );
+  assert(
+    conPantalla.productoId === "11111111-1111-1111-1111-111111111111",
+    "la entidad seleccionada llega como parámetro",
+    conPantalla.productoId
+  );
+  // Y LA PREGUNTA EXPLÍCITA GANA SOBRE LA PANTALLA: «¿y el trimestre?»
+  // es una pregunta sobre otra cosa.
+  const conPeriodoPropio = parametrosDeHerramienta(
+    { periodo: "anio" },
+    { ...ctxBase, pantalla: { desde: "2026-03-01", hasta: "2026-03-31" } }
+  );
+  assert(
+    conPeriodoPropio.periodo?.desde !== "2026-03-01",
+    "pero un período explícito en la pregunta gana sobre el de la pantalla",
+    conPeriodoPropio.periodo
+  );
+
+  // ---------------------------------------------------------------
+  // La clínica descartable: SIN suscripción, a propósito.
+  // ---------------------------------------------------------------
+  const tenantId = (
+    await pool.query<{ id: string }>(
+      `INSERT INTO tenants (nombre, estado_suscripcion, email, pais_codigo, zona_horaria)
+       VALUES ($1,'activa',$2,'CR','America/Costa_Rica') RETURNING id`,
+      [`${PREFIJO}-clinica`, `${PREFIJO}@probe.test`]
+    )
+  ).rows[0].id;
+  for (const modulo of ["expediente", "ventas", "inventario", "finanzas", "crm"]) {
+    await pool.query(
+      `INSERT INTO tenant_modulos (tenant_id, modulo, estado) VALUES ($1,$2,'habilitado')
+       ON CONFLICT DO NOTHING`,
+      [tenantId, modulo]
+    );
+  }
+
+  try {
+    await conAlcanceTenant(tenantId, async (db) => {
+      const personaId = (
+        await db.query<{ id: string }>(
+          `INSERT INTO personas (tenant_id, nombre, email, es_medico, es_admin_clinica, colegiatura, password_hash)
+           VALUES ($1,'Dra. de la Dirección',$2,true,true,'VET-16BC','x') RETURNING id`,
+          [tenantId, `${PREFIJO}-medica@probe.test`]
+        )
+      ).rows[0].id;
+      const ctx: ContextoAsesor = {
+        tenantId,
+        personaId,
+        permisos: PERMISOS_DIRECCION,
+        zonaHoraria: "America/Costa_Rica",
+      };
+
+      console.log("\n5. Las preguntas de la pantalla son 3 o 4, no siete (§7.2)");
+      const deResultados = await preguntasDeLaPantalla(db, ctx, PANTALLA.resultados);
+      assert(
+        deResultados.length > 0 && deResultados.length <= 4,
+        "«De esta pantalla» en Resultados devuelve entre 1 y 4",
+        deResultados.length
+      );
+      const todasDeEsaRuta = (await preguntas(db, ctx)).filter(
+        (p) => p.contexto && PANTALLA.resultados.split("?")[0].startsWith(p.contexto)
+      );
+      assert(
+        todasDeEsaRuta.length > 4,
+        "y había más de 4 candidatas, así que el recorte hace algo",
+        todasDeEsaRuta.length
+      );
+      // EL CONTEXTO EXACTO VA PRIMERO: en `/inventario/servicios`, la
+      // pregunta del costo de un servicio antes que las heredadas de
+      // `/inventario`.
+      const deServicios = await preguntasDeLaPantalla(db, ctx, PANTALLA.inventarioServicios);
+      assert(
+        deServicios[0]?.contexto === PANTALLA.inventarioServicios,
+        "en una ruta hija, la pregunta de contexto exacto va primero",
+        deServicios[0]?.codigo
+      );
+
+      console.log("\n6. Explicar una sección: la explicación escrita + las cifras del sistema");
+      const r = await responderExplicacion(db, ctx, "rentabilidad.matriz");
+      assert(r.respondio, "responde", r.motivo);
+      assert(r.explicacion?.clave === "rentabilidad.matriz", "con la explicación de la matriz");
+      assert(
+        (r.explicacion?.comoSeLee ?? "").includes("MEDIANAS"),
+        "y el texto es el nuestro, palabra por palabra"
+      );
+      // SIN CRÉDITO, LA EXPLICACIÓN LLEGA IGUAL. Esta clínica no tiene
+      // suscripción, así que la compuerta rechaza antes del modelo: el
+      // diagnóstico y la explicación salen, y lo que falta es la
+      // redacción. Es la misma decisión del 16b —«el diagnóstico se
+      // entrega igual»— y acá importa más: una explicación escrita no
+      // necesita ningún modelo para servir.
+      assert(
+        r.motivo === "sin_credito" && r.explicacion !== null,
+        "sin crédito, la explicación y las cifras llegan igual",
+        r.motivo
+      );
+      assert(r.accion === null, "lo único que falta es la recomendación del modelo");
+      assert(
+        r.pantallas.includes(PANTALLA.rentabilidad),
+        "y lleva a la pantalla donde se ve",
+        r.pantallas
+      );
+      assert(r.siguientes.length > 0, "con preguntas para seguir", r.siguientes.length);
+      assert(
+        r.siguientes.every((s) => ["no_rentables", "subir_precio", "perdieron_margen"].includes(s.codigo)),
+        "y son las que escribimos con la explicación, no las de la categoría",
+        r.siguientes.map((s) => s.codigo)
+      );
+
+      // SIN NINGUNA CIFRA, LA EXPLICACIÓN SOLA TAMBIÉN ES UNA RESPUESTA.
+      //
+      // El caso real: la voz del cliente se explica con
+      // `fidelizacion.ver_tablero` —el permiso de la pantalla— y sus
+      // comentarios piden `voz_cliente.ver`. Quien ve el tablero y no
+      // los comentarios TIENE que poder preguntar qué significa la
+      // sección que está mirando; lo que no puede es ver los
+      // comentarios. Contestarle «no puedo contestar eso todavía» sería
+      // el defecto que abrió este prompt, con otro disfraz.
+      const soloTexto = await responderExplicacion(
+        db,
+        { ...ctx, permisos: new Set(["asesor.usar", "fidelizacion.ver_tablero"]) },
+        "fidelizacion.voz"
+      );
+      assert(
+        soloTexto.respondio && soloTexto.motivo === "solo_explicacion",
+        "sin acceso al diagnóstico, la explicación sola contesta y lo dice",
+        soloTexto.motivo
+      );
+      assert(soloTexto.explicacion?.clave === "fidelizacion.voz", "con su texto completo");
+      assert(soloTexto.bloques.length === 0, "y sin cifras, que es lo que no se puede mostrar");
+
+      console.log("\n7. El permiso de la sección manda");
+      let negado = false;
+      try {
+        await responderExplicacion(
+          db,
+          { ...ctx, permisos: new Set(["asesor.usar"]) },
+          "rentabilidad.matriz"
+        );
+      } catch (e) {
+        negado = e instanceof HerramientaNoPermitida;
+      }
+      assert(negado, "sin `finanzas.rentabilidad.ver`, la matriz no se explica");
+
+      let inexistente = false;
+      try {
+        await responderExplicacion(db, ctx, "no.existe");
+      } catch {
+        inexistente = true;
+      }
+      assert(inexistente, "una clave inventada falla, no devuelve una respuesta vacía");
+
+      console.log("\n8. Sin cobertura: tres parecidas, no un error (§5)");
+      // ESTA CLÍNICA NO TIENE SUSCRIPCIÓN, así que la compuerta de
+      // crédito rechaza y `interpretar` no llama al modelo. Es
+      // justamente el camino que hay que probar.
+      const nada = await interpretar(db, ctx, "¿cuántos empleados tengo?", PANTALLA.resultados);
+      assert(nada.tipo === "ninguna", "lo que no está cubierto se dice sin inventar", nada.tipo);
+      assert(
+        nada.sugerencias.length === 3,
+        "y vienen TRES preguntas parecidas para pulsar",
+        nada.sugerencias.map((s) => s.codigo)
+      );
+
+      // Y EL GLOSARIO CONTESTA SIN CRÉDITO, porque está escrito.
+      const concepto = await interpretar(db, ctx, "¿qué es el NPS?", PANTALLA.resultados);
+      assert(
+        concepto.tipo === "explicacion" && concepto.explicacion === "fidelizacion.nps",
+        "«¿qué es el NPS?» se contesta sin crédito y sin modelo",
+        `${concepto.tipo} ${concepto.explicacion}`
+      );
+      const sinApi = await pool.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM uso_api WHERE tenant_id = $1`,
+        [tenantId]
+      );
+      assert(sinApi.rows[0].n === "0", "y no se gastó una sola llamada al modelo", sinApi.rows[0].n);
+
+      // LA EXPLICACIÓN NO SE REGISTRA COMO «PREGUNTA QUE FALTA»: la
+      // condición vieja era `codigo === null`, y una explicación no
+      // tiene código. Con esa condición, la lista de lo que falta
+      // agregar se habría llenado de preguntas que el asesor contesta.
+      assert(
+        concepto.codigo === null && concepto.tipo !== "ninguna",
+        "una explicación no tiene código y NO es una pregunta sin cubrir"
+      );
+    });
+  } finally {
+    await limpiar();
+  }
+
+  console.log("\n" + "-".repeat(72));
+  console.log(ok ? `TODO BIEN (${total}/${total})` : "HAY FALLOS");
+  await pool.end();
+  process.exit(ok ? 0 : 1);
+}
+
+main().catch(async (e) => {
+  console.error(e);
+  await limpiar().catch(() => undefined);
+  process.exit(1);
+});

@@ -13,6 +13,16 @@ import {
   herramienta,
   herramientasPara,
 } from "./herramientas";
+import {
+  EXPLICACIONES,
+  Explicacion,
+  TerminoGlosario,
+  explicacion as explicacionDe,
+  explicacionPreguntada,
+  explicacionesDePantalla,
+  parecidoDeFrases,
+  terminoPreguntado,
+} from "./explicaciones";
 
 // ---------------------------------------------------------------------
 // EL ASESOR DE GESTIÓN — prompt 16b.
@@ -103,6 +113,24 @@ export interface RespuestaAsesor {
   cifrasNoVerificadas: string[];
   /** El concepto que la respuesta explica en una línea (§2, «enseñar»). */
   glosario: { termino: string; explicacion: string } | null;
+  /**
+   * La explicación ESCRITA de la sección, cuando la pregunta era «¿qué
+   * significa esto?» (§2).
+   *
+   * Va aparte del `hallazgo` y del `porQue` por el mismo criterio que
+   * los separa entre sí: son tres clases de afirmación. El hallazgo lo
+   * calculó el código, el por qué lo escribió el modelo, y esto lo
+   * escribimos nosotros y es igual para todas las clínicas. La pantalla
+   * lo rotula.
+   */
+  explicacion: {
+    clave: string;
+    titulo: string;
+    queEs: string;
+    comoSeLee: string;
+    queDecisiones: string;
+    ejemplo: string;
+  } | null;
   modelo?: string;
 }
 
@@ -202,7 +230,7 @@ function iso(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-function parametrosDeHerramienta(
+export function parametrosDeHerramienta(
   parametros: Record<string, unknown>,
   ctx: ContextoAsesor
 ): ParametrosHerramienta {
@@ -220,9 +248,26 @@ function parametrosDeHerramienta(
   if (Array.isArray(parametros.palancas)) p.palancas = parametros.palancas as never;
   // EL CONTEXTO DE LA PANTALLA entra como parámetro: es lo que hace que
   // «¿es rentable?» en la ficha de un producto no tenga que repetir cuál.
-  if (ctx.entidad?.tipo === "producto") p.productoId = ctx.entidad.id;
-  if (ctx.entidad?.tipo === "servicio") p.servicioId = ctx.entidad.id;
-  if (ctx.entidad?.tipo === "propietario") p.propietarioId = ctx.entidad.id;
+  //
+  // LA ENTIDAD PUEDE VENIR DE DOS LADOS y es la misma cosa: del contexto
+  // de pantalla del §1 —lo normal desde el 2026-12-01— o de la query,
+  // que es como estaba declarado y nadie llenaba. Se resuelve en un solo
+  // lugar para que no haya dos reglas.
+  const entidad = ctx.pantalla?.entidad ?? ctx.entidad ?? null;
+  if (entidad?.tipo === "producto") p.productoId = entidad.id;
+  if (entidad?.tipo === "servicio") p.servicioId = entidad.id;
+  if (entidad?.tipo === "propietario") p.propietarioId = entidad.id;
+  if (entidad?.tipo === "medico") p.medicoId = entidad.id;
+  // EL PERÍODO DE LA PANTALLA MANDA sobre el de la pregunta, y no al
+  // revés: la respuesta tiene que cuadrar con las cifras que la persona
+  // está mirando. Si no cuadra, el asesor queda contradiciendo a la
+  // pantalla y el que pierde es el asesor.
+  //
+  // Salvo que la pregunta traiga un período explícito distinto del de
+  // omisión —«¿y el trimestre?»—, que es una pregunta sobre otra cosa.
+  if (ctx.pantalla?.desde && ctx.pantalla?.hasta && parametros.periodo === undefined) {
+    p.periodo = { desde: ctx.pantalla.desde, hasta: ctx.pantalla.hasta };
+  }
   return p;
 }
 
@@ -434,6 +479,105 @@ export async function responderPregunta(
   });
 }
 
+// =====================================================================
+// EXPLICAR UNA SECCIÓN DE LA PANTALLA (§2 y §3)
+// =====================================================================
+
+/**
+ * «¿Qué significa esto?» sobre una sección concreta.
+ *
+ * Es el mismo camino que una pregunta del catálogo —misma conversación,
+ * mismos diagnósticos, mismo registro, misma compuerta de crédito— con
+ * la explicación escrita adelante. NO es un camino paralelo: si fuera
+ * otro, en un mes tendría su propio registro, su propia forma de
+ * respuesta y su propio agujero de permisos.
+ *
+ * EL PERMISO ES EL DE LA SECCIÓN. Si la explicación declara uno y la
+ * persona no lo tiene, no hay explicación: el ícono tampoco se le
+ * muestra, pero una URL se puede escribir a mano.
+ */
+export async function responderExplicacion(
+  db: PoolClient,
+  ctx: ContextoAsesor,
+  clave: string,
+  conversacionId?: string | null
+): Promise<RespuestaAsesor> {
+  const exp = explicacionDe(clave);
+  if (!exp) throw new Error(`La explicación «${clave}» no existe.`);
+  if (exp.permiso && !ctx.permisos.has(exp.permiso)) throw new HerramientaNoPermitida(exp.permiso);
+
+  const titulo = `¿Qué significa «${exp.titulo}»?`;
+  const conv = await abrirConversacion(db, ctx, conversacionId, titulo, exp.pantalla);
+  await db.query(
+    `INSERT INTO agente_mensajes (tenant_id, conversacion_id, rol, texto, parametros)
+     VALUES ($1,$2,'usuario',$3,$4::jsonb)`,
+    [ctx.tenantId, conv, titulo, JSON.stringify({ explicacion: clave })]
+  );
+  const mensaje = await db.query<{ id: string }>(
+    `INSERT INTO agente_mensajes (tenant_id, conversacion_id, rol, texto, parametros)
+     VALUES ($1,$2,'asesor','',$3::jsonb) RETURNING id`,
+    [ctx.tenantId, conv, JSON.stringify({ explicacion: clave })]
+  );
+
+  return armarRespuesta(db, ctx, {
+    conversacionId: conv,
+    mensajeId: mensaje.rows[0].id,
+    titulo,
+    categoria: "explicacion",
+    diagnosticos: exp.diagnosticos,
+    parametros: {},
+    entendido: null,
+    explicacion: exp,
+  });
+}
+
+/**
+ * Las explicaciones de una pantalla, filtradas por permiso.
+ *
+ * Las usa el panel para los íconos «¿Qué significa?» y para ofrecerlas
+ * cuando alguien pregunta «¿qué significa esto?» en una pantalla con
+ * varias secciones explicadas.
+ */
+export function explicacionesPara(
+  ctx: ContextoAsesor,
+  ruta?: string | null
+): Array<{ clave: string; titulo: string; pantalla: string; termino?: string }> {
+  const lista = ruta ? explicacionesDePantalla(ruta) : EXPLICACIONES;
+  return lista
+    .filter((e) => !e.permiso || ctx.permisos.has(e.permiso))
+    .map((e) => ({ clave: e.clave, titulo: e.titulo, pantalla: e.pantalla, termino: e.termino }));
+}
+
+/**
+ * LAS 3 O 4 PREGUNTAS DE ESTA PANTALLA (§7.2).
+ *
+ * El panel mostraba todas las que coincidían por `startsWith`, y en
+ * `/finanzas/gestion` y en `/inventario` eso eran SIETE. Siete opciones
+ * con el mismo peso no son un menú: son una lista que nadie lee.
+ *
+ * El orden: primero las favoritas de esta persona, después las de
+ * contexto EXACTO, después las heredadas del padre —`/inventario` en
+ * `/inventario/servicios`—, y dentro de cada grupo el `orden` del
+ * catálogo. La regla vive acá y no en la pantalla para que el ícono, el
+ * panel y el banco de evaluación elijan las mismas.
+ */
+export async function preguntasDeLaPantalla(
+  db: PoolClient,
+  ctx: ContextoAsesor,
+  ruta: string,
+  cuantas = 4
+): Promise<PreguntaDelCatalogo[]> {
+  const todas = await preguntas(db, ctx);
+  const limpia = ruta.split("?")[0];
+  const exactas = todas.filter((p) => p.contexto === limpia);
+  const heredadas = todas.filter(
+    (p) => p.contexto && p.contexto !== limpia && limpia.startsWith(p.contexto)
+  );
+  const ordenar = (lista: PreguntaDelCatalogo[]) =>
+    [...lista].sort((a, b) => Number(b.favorita) - Number(a.favorita));
+  return [...ordenar(exactas), ...ordenar(heredadas)].slice(0, cuantas);
+}
+
 async function abrirConversacion(
   db: PoolClient,
   ctx: ContextoAsesor,
@@ -468,6 +612,8 @@ async function armarRespuesta(
     diagnosticos: string[];
     parametros: Record<string, unknown>;
     entendido: RespuestaAsesor["entendido"];
+    /** La sección que se está explicando (§2), si la pregunta era eso. */
+    explicacion?: Explicacion | null;
   }
 ): Promise<RespuestaAsesor> {
   const parametrosH = parametrosDeHerramienta(d.parametros, ctx);
@@ -507,6 +653,33 @@ async function armarRespuesta(
   // crédito: una respuesta que dice «no se puede» no necesita un modelo
   // que la redacte.
   if (resultados.length === 0) {
+    // UNA EXPLICACIÓN CONTESTA AUNQUE NO HAYA DATOS (§2).
+    //
+    // Es la diferencia con una pregunta de diagnóstico. «¿Qué servicios
+    // no son rentables?» sin datos no se puede contestar. «¿Qué
+    // significa la matriz?» sí: el concepto existe igual, y una clínica
+    // que recién arranca es justo la que más necesita que alguien le
+    // explique qué va a ver. Decirle «no puedo contestar eso» a quien
+    // pregunta qué significa algo es el defecto que abrió este prompt.
+    if (d.explicacion) {
+      return cerrarMensaje(db, ctx, {
+        ...d,
+        respondio: true,
+        motivo: "solo_explicacion",
+        hallazgo:
+          "Todavía no hay números suyos para esta sección" +
+          (faltantes.length > 0 ? ` (${faltantes.join("; ")})` : "") +
+          ", así que va la explicación sola.",
+        porQue: null,
+        accion: null,
+        bloques: [],
+        supuestos: [],
+        pantallas: [d.explicacion.pantalla],
+        cifras: [],
+        glosario: null,
+        modelo: undefined,
+      });
+    }
     return cerrarMensaje(db, ctx, {
       ...d,
       respondio: false,
@@ -595,6 +768,23 @@ async function armarRespuesta(
       max_tokens: 900,
       system: [
         { type: "text", text: INSTRUCCION },
+        // LA EXPLICACIÓN YA ESTÁ ESCRITA Y YA SE MUESTRA (§2): lo que
+        // falta es atarla a estos números. Sin esta instrucción el
+        // modelo vuelve a definir el concepto y la respuesta queda
+        // diciendo dos veces lo mismo, una de ellas sin control.
+        ...(d.explicacion
+          ? [
+              {
+                type: "text" as const,
+                text:
+                  `A la persona ya se le mostró esta explicación, escrita por nosotros, de ` +
+                  `«${d.explicacion.titulo}»:\n\n${d.explicacion.queEs}\n${d.explicacion.comoSeLee}\n` +
+                  `${d.explicacion.queDecisiones}\n\nNO LA REPITAS NI LA CONTRADIGAS. Tu trabajo ` +
+                  `es decir qué significan los números de ESTA clínica a la luz de esa ` +
+                  `explicación, y qué conviene revisar primero.`,
+              },
+            ]
+          : []),
         {
           type: "text",
           // EL BLOQUE MARCADO: si en los datos viene texto de un cliente
@@ -704,6 +894,8 @@ async function cerrarMensaje(
     metrica?: string | null;
     acciones?: RespuestaAsesor["acciones"];
     filas?: Array<Record<string, unknown>>;
+    /** La seccion que se estaba explicando, si la pregunta era eso. */
+    explicacion?: Explicacion | null;
   },
   uso: { entrada: number; salida: number } = { entrada: 0, salida: 0 }
 ): Promise<RespuestaAsesor> {
@@ -741,9 +933,24 @@ async function cerrarMensaje(
         ? { metrica: d.metrica, valorInicial: null, horizonteDias: 30 }
         : null,
     acciones: d.acciones ?? [],
-    siguientes: await siguientes(db, ctx, d.categoria, d.diagnosticos[0]),
+    // LAS SIGUIENTES DE UNA EXPLICACION SON LAS QUE ESCRIBIMOS CON ELLA,
+    // y no las de la categoria: quien acaba de entender la matriz quiere
+    // «que no es rentable» y «y si subo el precio», no otra definicion.
+    siguientes: d.explicacion
+      ? await siguientesDeCodigos(db, ctx, d.explicacion.siguientes)
+      : await siguientes(db, ctx, d.categoria, d.diagnosticos[0]),
     cifrasNoVerificadas: d.cifras,
     glosario: d.glosario,
+    explicacion: d.explicacion
+      ? {
+          clave: d.explicacion.clave,
+          titulo: d.explicacion.titulo,
+          queEs: d.explicacion.queEs,
+          comoSeLee: d.explicacion.comoSeLee,
+          queDecisiones: d.explicacion.queDecisiones,
+          ejemplo: d.explicacion.ejemplo,
+        }
+      : null,
     modelo: d.modelo,
   };
 }
@@ -769,6 +976,22 @@ const PAREJA: Record<string, string> = {
   punto_de_equilibrio: "medico_nuevo",
   nps: "voz_del_cliente",
 };
+
+/** Las preguntas de estos códigos, en este orden, si la persona las puede ver. */
+async function siguientesDeCodigos(
+  db: PoolClient,
+  ctx: ContextoAsesor,
+  codigos: string[]
+): Promise<RespuestaAsesor["siguientes"]> {
+  const disponibles = await preguntas(db, ctx);
+  const salida: RespuestaAsesor["siguientes"] = [];
+  for (const codigo of codigos) {
+    const p = disponibles.find((x) => x.codigo === codigo);
+    if (p) salida.push({ codigo: p.codigo, texto: p.texto, parametros: p.parametros });
+    if (salida.length >= 3) break;
+  }
+  return salida;
+}
 
 async function siguientes(
   db: PoolClient,
@@ -810,6 +1033,30 @@ export interface Interpretacion {
   texto: string | null;
   parametros: Record<string, unknown>;
   confianza: string;
+  /**
+   * Qué clase de pregunta era.
+   *
+   * `pregunta` es una del catálogo —se confirma y se ejecuta—.
+   * `explicacion` es «¿qué significa esto?» y se contesta derecho, sin
+   * pedir confirmación: no hay nada que confirmar en una explicación.
+   * `concepto` es un término del glosario sin sección que lo muestre.
+   * `ninguna` es lo que no está cubierto, y entonces viajan las
+   * sugerencias.
+   */
+  tipo: "pregunta" | "explicacion" | "concepto" | "ninguna";
+  /** Con `tipo: "explicacion"`, la clave de la sección. */
+  explicacion?: string | null;
+  /** Con `tipo: "concepto"`, el término y su explicación de una línea. */
+  concepto?: { termino: string; explicacion: string } | null;
+  /**
+   * LAS TRES MÁS PARECIDAS, cuando no se entendió (§5).
+   *
+   * Antes el panel pintaba «eso todavía no está entre las preguntas que
+   * puedo contestar» en rojo, como si fuera un error. No es un error: es
+   * una pregunta que el catálogo no cubre, y lo único útil que se puede
+   * hacer ahí es ofrecer las que sí.
+   */
+  sugerencias: Array<{ codigo: string; texto: string; categoria: string }>;
 }
 
 /**
@@ -823,15 +1070,89 @@ export interface Interpretacion {
  * devolvió exista y que la persona tenga su permiso. Un modelo que
  * inventa un código se queda en «no entendí».
  */
+/**
+ * LAS TRES PREGUNTAS MÁS PARECIDAS a lo que alguien escribió (§5).
+ *
+ * Se calcula en el código y no con el modelo: cuando llegamos acá el
+ * modelo ya no entendió, o no hay crédito, o falló. Pedirle otra vez lo
+ * mismo sería gastar dos veces para la misma respuesta.
+ *
+ * Si nada se parece —una pregunta sobre algo que el asesor no cubre en
+ * absoluto—, van las de la pantalla donde está parada la persona. Es
+ * mejor que una lista vacía: por lo menos son preguntas que ahí mismo
+ * tienen sentido.
+ */
+async function masParecidas(
+  db: PoolClient,
+  ctx: ContextoAsesor,
+  texto: string,
+  ruta?: string | null
+): Promise<Interpretacion["sugerencias"]> {
+  const disponibles = await preguntas(db, ctx);
+  const conPuntaje = disponibles
+    .map((p) => ({ p, puntaje: parecidoDeFrases(texto, p.texto) }))
+    .filter((x) => x.puntaje > 0)
+    .sort((a, b) => b.puntaje - a.puntaje)
+    .slice(0, 3)
+    .map((x) => x.p);
+  const salida = [...conPuntaje];
+  if (salida.length < 3 && ruta) {
+    for (const p of await preguntasDeLaPantalla(db, ctx, ruta, 4)) {
+      if (salida.length >= 3) break;
+      if (!salida.some((x) => x.codigo === p.codigo)) salida.push(p);
+    }
+  }
+  return salida.map((p) => ({ codigo: p.codigo, texto: p.texto, categoria: p.categoria }));
+}
+
 export async function interpretar(
   db: PoolClient,
   ctx: ContextoAsesor,
-  texto: string
+  texto: string,
+  ruta?: string | null
 ): Promise<Interpretacion> {
-  const disponibles = await preguntas(db, ctx);
-  if (disponibles.length === 0) {
-    return { codigo: null, texto: null, parametros: {}, confianza: "baja" };
+  const nada = async (): Promise<Interpretacion> => ({
+    codigo: null,
+    texto: null,
+    parametros: {},
+    confianza: "baja",
+    tipo: "ninguna",
+    sugerencias: await masParecidas(db, ctx, texto, ruta),
+  });
+  const comoConcepto = (g: TerminoGlosario): Interpretacion => ({
+    codigo: null,
+    texto: g.termino,
+    parametros: {},
+    confianza: "alta",
+    tipo: g.explicacionDe ? "explicacion" : "concepto",
+    explicacion: g.explicacionDe ?? null,
+    concepto: { termino: g.termino, explicacion: g.explicacion },
+    sugerencias: [],
+  });
+
+  // 1. ¿PIDE UNA EXPLICACIÓN? SE RESUELVE SIN MODELO.
+  //
+  // «¿Puede explicarme la interpretación de la matriz?» no necesita que
+  // un modelo elija nada: el nombre de la sección está en la pregunta y
+  // el contexto de pantalla desempata. Es más barato, es instantáneo y
+  // no puede equivocarse con una pregunta de diagnóstico, porque
+  // `pideExplicacion` exige el verbo —«qué significa», «cómo se lee»,
+  // «explicame»—.
+  const exp = explicacionPreguntada(texto, ruta);
+  if (exp && (!exp.permiso || ctx.permisos.has(exp.permiso))) {
+    return {
+      codigo: null,
+      texto: exp.titulo,
+      parametros: {},
+      confianza: "alta",
+      tipo: "explicacion",
+      explicacion: exp.clave,
+      sugerencias: [],
+    };
   }
+
+  const disponibles = await preguntas(db, ctx);
+  if (disponibles.length === 0) return nada();
 
   const verificacion = await verificarAntesDeGenerar(db, {
     tenantId: ctx.tenantId,
@@ -840,7 +1161,11 @@ export async function interpretar(
     disparadoPor: "usuario",
   });
   if (!verificacion.permitido) {
-    return { codigo: null, texto: null, parametros: {}, confianza: "baja" };
+    // SIN CRÉDITO, EL GLOSARIO TODAVÍA CONTESTA: está escrito, no se
+    // genera. Una clínica sin crédito puede seguir preguntando qué
+    // significa una palabra.
+    const g = terminoPreguntado(texto);
+    return g ? comoConcepto(g) : nada();
   }
 
   const lista = disponibles.map((p) => `${p.codigo}: ${p.texto}`).join("\n");
@@ -874,7 +1199,7 @@ export async function interpretar(
       disparadoPor: "usuario",
     });
   } catch {
-    return { codigo: null, texto: null, parametros: {}, confianza: "baja" };
+    return nada();
   }
 
   let elegido: { codigo?: unknown; periodo?: unknown; linea?: unknown; confianza?: unknown } = {};
@@ -882,13 +1207,19 @@ export async function interpretar(
     const json = crudo.slice(crudo.indexOf("{"), crudo.lastIndexOf("}") + 1);
     elegido = JSON.parse(json);
   } catch {
-    return { codigo: null, texto: null, parametros: {}, confianza: "baja" };
+    return nada();
   }
 
   // LA VALIDACIÓN ES DEL CÓDIGO: un código que no está en la lista de
   // ESTA persona no se ejecuta, venga de donde venga.
   const p = disponibles.find((x) => x.codigo === elegido.codigo);
-  if (!p) return { codigo: null, texto: null, parametros: {}, confianza: "baja" };
+  if (!p) {
+    // EL CONCEPTO ES EL ÚLTIMO INTENTO ANTES DE RENDIRSE: «¿qué es el
+    // punto de equilibrio?» no es ninguna de las 30 preguntas, y
+    // contestarlo es mejor que ofrecer tres parecidas.
+    const g = terminoPreguntado(texto);
+    return g ? comoConcepto(g) : nada();
+  }
 
   const parametros: Record<string, unknown> = { ...p.parametros };
   const periodos = ["mes", "mes_anterior", "trimestre", "anio"];
@@ -902,7 +1233,14 @@ export async function interpretar(
   const confianza = ["alta", "media", "baja"].includes(String(elegido.confianza))
     ? String(elegido.confianza)
     : "media";
-  return { codigo: p.codigo, texto: p.texto, parametros, confianza };
+  return {
+    codigo: p.codigo,
+    texto: p.texto,
+    parametros,
+    confianza,
+    tipo: "pregunta",
+    sugerencias: [],
+  };
 }
 
 /** Lo que se escribió y no tiene pregunta: la lista de lo que falta. */

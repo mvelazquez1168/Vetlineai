@@ -44,7 +44,8 @@
     "modulos-plataforma": "ts-node src/scripts/verificar_modulos_plataforma.ts",
     "tipos-cita-servicio": "ts-node src/scripts/verificar_tipos_cita_servicio.ts",
     "pantallas-prometidas": "ts-node src/scripts/verificar_pantallas_prometidas.ts",
-    "antes-del-despliegue": "npm run rutas-sin-sesion && npm run acceso-por-rol && npm run chat-por-http && npm run dia-de-la-clinica && npm run accion-del-asesor && npm run purga-pendiente && npm run estado-asignable && npm run cliente-de-la-cuenta && npm run iva-del-paquete && npm run agentes-por-medico && npm run modulos-plataforma && npm run tipos-cita-servicio && npm run pantallas-prometidas"
+    "asesor-contextual": "ts-node src/scripts/verificar_asesor_contextual.ts",
+    "antes-del-despliegue": "npm run rutas-sin-sesion && npm run acceso-por-rol && npm run chat-por-http && npm run dia-de-la-clinica && npm run accion-del-asesor && npm run purga-pendiente && npm run estado-asignable && npm run cliente-de-la-cuenta && npm run iva-del-paquete && npm run agentes-por-medico && npm run modulos-plataforma && npm run tipos-cita-servicio && npm run pantallas-prometidas && npm run asesor-contextual"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",

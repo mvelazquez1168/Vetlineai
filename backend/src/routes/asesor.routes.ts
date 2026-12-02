@@ -2,13 +2,16 @@ import { Response, Router } from "express";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { exigirPermiso, soloPersonalDeLaClinica } from "../permisos";
 import { requiereModulo } from "../tenantModulos";
-import { ContextoAsesor, HerramientaNoPermitida } from "../asesor/herramientas";
+import { ContextoAsesor, ContextoPantalla, HerramientaNoPermitida } from "../asesor/herramientas";
 import {
   catalogoDeHerramientas,
+  explicacionesPara,
   guardarPreguntaDeLaClinica,
   interpretar,
   marcarFavorita,
   preguntas,
+  preguntasDeLaPantalla,
+  responderExplicacion,
   responderPregunta,
   sinPregunta,
   valorar,
@@ -33,18 +36,48 @@ asesorRouter.use(authenticate, withTenantClient, soloPersonalDeLaClinica());
 asesorRouter.use(requiereModulo("finanzas"));
 asesorRouter.use(exigirPermiso("asesor.usar"));
 
+/**
+ * EL CONTEXTO DE PANTALLA LLEGA POR EL CUERPO, no por la query (§1).
+ *
+ * El defecto que esto cierra, encontrado relevando el panel el
+ * 2026-12-01: `ctxDe` leía la entidad de `req.query` y
+ * `POST /asesor/preguntar` manda un CUERPO. Así que `ctx.entidad` era
+ * siempre nulo, `parametrosDeHerramienta` tenía listas tres ramas que no
+ * se activaban nunca y las columnas `entidad`/`entidad_id` de la
+ * conversación se escribían siempre vacías.
+ *
+ * Se siguen leyendo los de la query para los GET, que es donde el
+ * cuerpo no existe.
+ */
 function ctxDe(req: {
   auth?: { tenantId?: string | null; userId: string; permisos?: Set<string>; zonaHoraria?: string | null };
   query: Record<string, unknown>;
+  body?: Record<string, unknown>;
 }): ContextoAsesor {
   const entidadTipo = req.query.entidad as string | undefined;
   const entidadId = req.query.entidadId as string | undefined;
+  const p = (req.body?.pantalla ?? null) as ContextoPantalla | null;
+  const texto = (v: unknown) => (typeof v === "string" && v.length > 0 ? v : null);
+  const pantalla: ContextoPantalla | null = p
+    ? {
+        ruta: texto(p.ruta),
+        pestana: texto(p.pestana),
+        seccion: texto(p.seccion),
+        desde: texto(p.desde),
+        hasta: texto(p.hasta),
+        entidad:
+          p.entidad && texto(p.entidad.tipo) && texto(p.entidad.id)
+            ? { tipo: p.entidad.tipo, id: p.entidad.id }
+            : null,
+      }
+    : null;
   return {
     tenantId: req.auth!.tenantId!,
     personaId: req.auth!.userId,
     permisos: req.auth!.permisos ?? new Set<string>(),
     zonaHoraria: req.auth!.zonaHoraria,
     entidad: entidadTipo && entidadId ? { tipo: entidadTipo, id: entidadId } : null,
+    pantalla,
   };
 }
 
@@ -75,6 +108,56 @@ asesorRouter.get("/preguntas", async (req, res) => {
     });
   } catch (err) {
     fallo(res, err, "GET /asesor/preguntas");
+  }
+});
+
+/**
+ * LAS 3 O 4 PREGUNTAS DE ESTA PANTALLA (§7.2).
+ *
+ * Existe aparte de `/preguntas` porque la regla de «cuáles son las de
+ * esta pantalla» vive en el backend y no en el panel: antes el panel
+ * filtraba con `startsWith` y en `/finanzas/gestion` eso daba SIETE.
+ */
+asesorRouter.get("/preguntas-de-pantalla", async (req, res) => {
+  try {
+    const ruta = String(req.query.ruta ?? "");
+    if (!ruta.startsWith("/")) return res.status(400).json({ error: "Falta la ruta." });
+    res.json({
+      preguntas: await preguntasDeLaPantalla(req.db!, ctxDe(req), ruta),
+      explicaciones: explicacionesPara(ctxDe(req), ruta),
+    });
+  } catch (err) {
+    fallo(res, err, "GET /asesor/preguntas-de-pantalla");
+  }
+});
+
+/** El catálogo de explicaciones, para los íconos «¿Qué significa?» (§3). */
+asesorRouter.get("/explicaciones", async (req, res) => {
+  try {
+    res.json({ explicaciones: explicacionesPara(ctxDe(req), (req.query.ruta as string) || null) });
+  } catch (err) {
+    fallo(res, err, "GET /asesor/explicaciones");
+  }
+});
+
+/**
+ * «¿Qué significa esto?» (§2 y §3).
+ *
+ * No pide confirmación como el texto libre: en una explicación no hay
+ * nada que confirmar.
+ */
+asesorRouter.post("/explicar", async (req, res) => {
+  try {
+    res.json(
+      await responderExplicacion(
+        req.db!,
+        ctxDe(req),
+        String(req.body?.clave ?? ""),
+        req.body?.conversacionId ?? null
+      )
+    );
+  } catch (err) {
+    fallo(res, err, "POST /asesor/explicar");
   }
 });
 
@@ -115,10 +198,15 @@ asesorRouter.post("/interpretar", async (req, res) => {
   try {
     const texto = String(req.body?.texto ?? "").trim();
     if (texto.length < 4) return res.status(400).json({ error: "Escriba la pregunta." });
-    const r = await interpretar(req.db!, ctxDe(req), texto);
-    if (r.codigo === null) {
-      // SE REGISTRA LO QUE NO SE ENTENDIÓ: es la lista de preguntas que
-      // falta agregar al catálogo.
+    const r = await interpretar(req.db!, ctxDe(req), texto, req.body?.ruta ?? null);
+    // SE REGISTRA LO QUE NO SE PUDO CONTESTAR, Y ESO YA NO ES «SIN
+    // CÓDIGO». Una explicación y un concepto se contestan sin ninguna
+    // pregunta del catálogo detrás: con la condición vieja —`codigo ===
+    // null`— se habrían registrado como preguntas no cubiertas y la
+    // lista de «lo que falta agregar» se habría llenado de preguntas
+    // que el asesor sí contesta.
+    if (r.tipo === "ninguna") {
+      // Es la lista de preguntas que falta agregar al catálogo.
       const conv = await req.db!.query<{ id: string }>(
         `INSERT INTO agente_conversaciones (tenant_id, persona_id, titulo, ruta)
          VALUES ($1,$2,$3,$4) RETURNING id`,

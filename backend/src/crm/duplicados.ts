@@ -182,16 +182,22 @@ export function avisoDeDuplicado(parecidos: ClienteParecido[]): string {
 // ---------------------------------------------------------------------
 
 /**
- * Normaliza un nombre para comparar: minúsculas, sin tildes, sin
+ * Normaliza un texto para comparar: minúsculas, sin tildes, sin
  * puntuación y sin espacios repetidos.
  *
  * `normalize("NFD")` + borrar los diacríticos es el equivalente de
  * `unaccent` sin necesitar la extensión; se usa acá y no
  * `inmutable_unaccent` porque la comparación es entre filas ya traídas y
  * no dentro de la consulta.
+ *
+ * SE LLAMABA `normalizarNombre` hasta el 2026-12-01, y el nombre mentía
+ * a medias: no tiene nada de nombres, y el asesor la necesita para
+ * normalizar la pregunta que alguien escribió. Antes que copiarla —dos
+ * normalizadores que se separan es un defecto que no rompe nada
+ * visible—, se renombró por lo que hace.
  */
-export function normalizarNombre(nombre: string): string {
-  return nombre
+export function normalizarTexto(texto: string): string {
+  return texto
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
@@ -298,7 +304,7 @@ export async function pacientesParecidos(
   // aunque A y C no se parezcan entre sí.
   const porDuenoEspecie = new Map<string, typeof r.rows>();
   for (const fila of r.rows) {
-    const clave = `${fila.propietario_id}|${normalizarNombre(fila.especie ?? "")}`;
+    const clave = `${fila.propietario_id}|${normalizarTexto(fila.especie ?? "")}`;
     const lista = porDuenoEspecie.get(clave) ?? [];
     lista.push(fila);
     porDuenoEspecie.set(clave, lista);
@@ -307,7 +313,7 @@ export async function pacientesParecidos(
   const resultado: GrupoDePacientes[] = [];
   for (const filas of porDuenoEspecie.values()) {
     if (filas.length < 2) continue;
-    const normalizados = filas.map((f) => normalizarNombre(f.nombre));
+    const normalizados = filas.map((f) => normalizarTexto(f.nombre));
     const padre = filas.map((_, i) => i);
     const raiz = (i: number): number => (padre[i] === i ? i : (padre[i] = raiz(padre[i])));
     for (let i = 0; i < filas.length; i++) {

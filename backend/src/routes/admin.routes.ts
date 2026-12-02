@@ -2014,6 +2014,11 @@ adminRouter.get("/casos/sin-actividad", async (req, res) => {
     const result = await req.db!.query(
       `SELECT c.id, c.numero_expediente, c.motivo, c.agente_id, a.nombre AS agente_nombre,
               p.nombre AS paciente_nombre, per.nombre AS medico_nombre,
+              -- EL ID DEL TRATANTE, no solo su nombre: con el nombre no
+              -- se puede decidir a donde lleva el clic (ver
+              -- rutaDelCaso). Una lista de administracion la mira
+              -- seguido alguien que ademas es medico.
+              c.medico_id,
               c.creado_en, c.actualizado_en
        FROM casos c
        JOIN pacientes p ON p.id = c.paciente_id

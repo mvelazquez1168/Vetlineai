@@ -73,6 +73,9 @@ export interface EventoHistoria {
   referencia_id: string;
   /** Cargado de la cartilla, no aplicado en la clinica. */
   historico: boolean;
+  /** Cuando el evento es un caso: su agente y su medico tratante. */
+  caso_agente_id?: string | null;
+  caso_medico_id?: string | null;
 }
 
 /** Lo que el informe trae y la pantalla de revisión muestra (07e, §1). */

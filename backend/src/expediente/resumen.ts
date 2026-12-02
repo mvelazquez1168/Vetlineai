@@ -352,6 +352,15 @@ export interface EventoHistoria {
    * una vacuna cargada de la cartilla es un documento falso.
    */
   historico: boolean;
+  /**
+   * El agente y el medico del caso, cuando el evento es un caso.
+   *
+   * Los usa `rutaDelCaso` en el frontend para decidir a donde lleva el
+   * clic: el medico tratante va a su area de trabajo —y esa ruta
+   * necesita el agente— y el resto a la vista de administracion.
+   */
+  caso_agente_id?: string | null;
+  caso_medico_id?: string | null;
 }
 
 /**
@@ -448,7 +457,14 @@ export async function lineaDeTiempo(
             END AS detalle,
             per.nombre AS medico,
             COALESCE(i.origen_id, i.id) AS referencia_id,
-            COALESCE(cp.historico, false) AS historico
+            COALESCE(cp.historico, false) AS historico,
+            -- EL AGENTE Y EL MEDICO DEL CASO, para decidir a donde
+            -- lleva el clic (ver rutaDelCaso en el frontend). El
+            -- medico tratante va a su area de trabajo, y esa ruta
+            -- necesita el agente; sin estos dos datos la pantalla solo
+            -- podia mandar a todos a la vista de administracion.
+            ca.agente_id AS caso_agente_id,
+            ca.medico_id AS caso_medico_id
        FROM crm_interacciones i
        JOIN crm_tipos_evento te ON te.codigo = i.tipo
        LEFT JOIN personas per ON per.id = i.persona_id
@@ -478,6 +494,11 @@ export async function lineaDeTiempo(
     ]
   );
 
+  // EL MAPEO ES EXPLÍCITO, así que una columna nueva en el SELECT no
+  // llega sola: hay que agregarla acá. Me costó una vuelta de
+  // diagnóstico con el fix del enlace al caso —la columna estaba en la
+  // consulta y llegaba `undefined` al navegador—, y queda dicho para el
+  // que agregue la próxima.
   return r.rows.map((e) => ({
     tipo: TIPO_CRM_A_EXPEDIENTE[e.tipo_crm] ?? e.tipo_crm,
     fecha: e.fecha,
@@ -486,6 +507,8 @@ export async function lineaDeTiempo(
     medico: e.medico,
     referencia_id: e.referencia_id,
     historico: Boolean(e.historico),
+    caso_agente_id: e.caso_agente_id ?? null,
+    caso_medico_id: e.caso_medico_id ?? null,
   }));
 }
 

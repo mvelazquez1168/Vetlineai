@@ -147,6 +147,8 @@ export interface CasoSinActividad {
   agente_nombre: string;
   paciente_nombre: string;
   medico_nombre: string;
+  /** El tratante, para decidir a donde lleva el clic (`rutaDelCaso`). */
+  medico_id?: string;
   creado_en: string;
   actualizado_en: string;
 }

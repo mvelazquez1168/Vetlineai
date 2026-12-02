@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { rutaDelCaso, tituloDelEnlaceAlCaso } from "../../lib/rutaDelCaso";
 import { useNavigate } from "react-router-dom";
 import { Badge, BadgeVariant } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -32,7 +33,16 @@ const ESTADO_OPTIONS = [
 ];
 
 export function Casos() {
-  const { zonaHoraria } = useAuth();
+  // A DONDE LLEVA EL CLIC: el medico tratante va a su area de trabajo
+  // aunque este mirando la lista de administracion —sobre SU caso lo
+  // que quiere hacer es medicina—. La regla vive en `rutaDelCaso`.
+  const { zonaHoraria, esMedico, esAdminClinica, user } = useAuth();
+  const quienMira = { userId: user?.userId, esMedico, esAdminClinica };
+  // SIN RESPALDO A /admin/casos: `rutaDelCaso` ya lo devuelve para
+  // quien administra, y cuando devuelve `null` es porque esa persona no
+  // puede entrar a ninguna de las dos pantallas. Mandarla igual seria
+  // mandarla a /unauthorized con un clic de por medio.
+  const destinoDelCaso = (c: CasoAdmin) => rutaDelCaso(c, quienMira);
   const navigate = useNavigate();
 
   const [casos, setCasos] = useState<CasoAdmin[]>([]);
@@ -158,15 +168,17 @@ export function Casos() {
       header: "Acciones",
       render: (c) => (
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => navigate(`/admin/casos/${c.id}`)}
-            title="Ver caso"
-            aria-label="Ver caso"
-            className="text-text-muted hover:text-accent"
-          >
-            👁
-          </button>
+          {destinoDelCaso(c) && (
+            <button
+              type="button"
+              onClick={() => navigate(destinoDelCaso(c) as string)}
+              title={tituloDelEnlaceAlCaso(c, quienMira)}
+              aria-label="Ver caso"
+              className="text-text-muted hover:text-accent"
+            >
+              👁
+            </button>
+          )}
           <button
             type="button"
             onClick={() => abrirReasignar(c)}

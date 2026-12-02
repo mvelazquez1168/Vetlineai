@@ -1,5 +1,6 @@
 import { PageHeader } from "../../components/ui";
 import { useState } from "react";
+import { rutaDelCaso, tituloDelEnlaceAlCaso } from "../../lib/rutaDelCaso";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
@@ -13,7 +14,10 @@ import { adminApi } from "../../lib/adminApi";
 // corte", a elección. Un solo criterio a la vez: elegir uno limpia el otro
 // para que no quede ambigüedad de cuál manda (el backend solo acepta uno).
 export function CasosSinActividad() {
-  const { zonaHoraria } = useAuth();
+  // El medico tratante va a su area de trabajo; el resto, a la vista de
+  // administracion. La regla vive en `rutaDelCaso`.
+  const { zonaHoraria, esMedico, esAdminClinica, user } = useAuth();
+  const quienMira = { userId: user?.userId, esMedico, esAdminClinica };
   const navigate = useNavigate();
 
   const [meses, setMeses] = useState("3");
@@ -57,13 +61,16 @@ export function CasosSinActividad() {
       key: "acciones",
       header: "Acciones",
       render: (c) => (
-        <button
-          type="button"
-          onClick={() => navigate(`/admin/casos/${c.id}`)}
-          className="text-sm font-semibold text-accent hover:underline"
-        >
-          Abrir
-        </button>
+        rutaDelCaso(c, quienMira) ? (
+          <button
+            type="button"
+            onClick={() => navigate(rutaDelCaso(c, quienMira) as string)}
+            title={tituloDelEnlaceAlCaso(c, quienMira)}
+            className="text-sm font-semibold text-accent hover:underline"
+          >
+            Abrir
+          </button>
+        ) : null
       ),
     },
   ];

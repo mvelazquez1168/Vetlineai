@@ -4,6 +4,11 @@ import { TextoMarkdown } from "../ui/TextoMarkdown";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  rutaDelCaso,
+  tituloDelEnlaceAlCaso,
+} from "../../lib/rutaDelCaso";
 import { apiFetchFile } from "../../lib/api";
 import { ChartTendencia, LeyendaReferencia } from "../ui/charts";
 import { guardarComoArchivo } from "../../lib/descargas";
@@ -698,7 +703,16 @@ function LineaDeTiempo({
   titulo?: string;
 }) {
   const toast = useToast();
-  const { esAdminClinica } = useAuth();
+  // QUIEN MIRA decide a donde lleva el clic en un caso: el medico
+  // tratante a su area de trabajo, el administrador a la vista de
+  // auditoria. La regla vive en `rutaDelCaso`, no aca.
+  const { esAdminClinica, esMedico, user } = useAuth();
+  const quienMira = { userId: user?.userId, esMedico, esAdminClinica };
+  const enlaceDelCaso = (e: EventoHistoria) =>
+    rutaDelCaso(
+      { id: e.referencia_id, agente_id: e.caso_agente_id, medico_id: e.caso_medico_id },
+      quienMira
+    );
   const [eventos, setEventos] = useState<EventoHistoria[]>([]);
   const [cargando, setCargando] = useState(true);
   const [filtros, setFiltros] = useState({ tipo: "", desde: "", hasta: "" });
@@ -815,20 +829,27 @@ function LineaDeTiempo({
             <li key={`${e.tipo}-${e.referencia_id}`} className="border-l-2 border-black/10 pl-3">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="neutral">{ETIQUETA_EVENTO[e.tipo] ?? e.tipo}</Badge>
-                {/* El enlace al caso lo tenía la sección "Casos" de la
-                    ficha antes de las pestañas, y se conserva: el
-                    detalle del caso vive en /admin/casos/:id y es solo
-                    para administrador —un médico entra a sus casos por
-                    su área de trabajo, con una ruta que necesita el
-                    agenteId—. Mandarlo a una ruta que lo va a rebotar
-                    sería peor que no enlazar. */}
-                {e.tipo === "caso" && esAdminClinica ? (
-                  <a
-                    href={`/admin/casos/${e.referencia_id}`}
+                {/* EL CLIC EN UN CASO LLEVA A DONDE LA PERSONA TRABAJA
+                    (fix del 2026-12-02).
+
+                    Antes iba siempre a /admin/casos/:id —la vista de
+                    auditoría— y solo si era administrador; al médico le
+                    mostraba el caso como texto. Con una sesión de doble
+                    rol, la dueña que atiende terminaba en la pantalla
+                    de auditoría de su propio caso.
+
+                    Quién decide: `rutaDelCaso`, en un solo lugar. */}
+                {e.tipo === "caso" && enlaceDelCaso(e) ? (
+                  <Link
+                    to={enlaceDelCaso(e) as string}
+                    title={tituloDelEnlaceAlCaso(
+                      { id: e.referencia_id, agente_id: e.caso_agente_id, medico_id: e.caso_medico_id },
+                      quienMira
+                    )}
                     className="text-sm font-medium text-primary hover:underline"
                   >
                     {e.titulo}
-                  </a>
+                  </Link>
                 ) : (
                   <span className="text-sm font-medium text-text-primary">{e.titulo}</span>
                 )}

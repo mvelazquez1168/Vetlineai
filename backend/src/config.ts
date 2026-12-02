@@ -178,6 +178,28 @@ export const config = {
   // servicio público del Estado.
   identidadProveedor: (process.env.IDENTIDAD_PROVEEDOR ?? "simulado") as "simulado" | "hacienda",
 
+  // --- Calendario externo (prompt 05, §3) ---
+
+  // Qué implementación de calendario corre. MISMO CRITERIO que los tres
+  // de arriba, y acá el default importa más: con el real por omisión, un
+  // ambiente de desarrollo mal configurado escribiría eventos en el
+  // Google Calendar personal de un médico de verdad.
+  calendarioProveedor: (process.env.CALENDARIO_PROVEEDOR ?? "simulado") as "simulado" | "google",
+
+  // Las credenciales del proyecto de Google Cloud. Opcionales: sin
+  // ellas el backend arranca y solo falla el camino de conectar un
+  // calendario, diciendo qué falta.
+  googleClientId: process.env.GOOGLE_CLIENT_ID,
+  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET,
+
+  // A dónde llama Google cuando algo cambia en un calendario (los
+  // avisos push del §4). TIENE QUE SER HTTPS y de un dominio
+  // verificado en Google Cloud: en desarrollo no lo es, así que no se
+  // abre ningún canal y la reconciliación periódica hace ese papel.
+  // Queda sin valor por omisión a propósito: un default inventado haría
+  // creer que los avisos están configurados.
+  backendUrlPublica: process.env.BACKEND_URL_PUBLICA,
+
   /**
    * EL MODELO DE LA AYUDA DEL SISTEMA (prompt 16a).
    *

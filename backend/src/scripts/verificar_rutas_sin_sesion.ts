@@ -37,6 +37,14 @@ const UUID_INVENTADO = "00000000-0000-0000-0000-000000000000";
  */
 const PUBLICAS: Array<{ prefijo: string; porque: string }> = [
   { prefijo: "/api/health", porque: "salud del servicio: la mira el orquestador, sin sesión" },
+  {
+    prefijo: "/api/avisos-calendario",
+    porque:
+      "el aviso push del calendario externo: lo llaman los servidores de Google, que no " +
+      "tienen sesión nuestra. No lee nada del cuerpo del aviso —solo resuelve el canal y " +
+      "dispara una sincronización que SÍ consulta con nuestros tokens—, así que un aviso " +
+      "falso no puede hacer más que provocar una sincronización de más",
+  },
   { prefijo: "/api/auth", porque: "iniciar sesión es lo que pasa ANTES de tener sesión" },
   {
     prefijo: "/api/registro-publico",
@@ -134,6 +142,12 @@ async function main() {
         // un 400 por JSON inválido taparía el 401 que se está buscando.
         headers: r.metodo === "GET" ? {} : { "Content-Type": "application/json" },
         body: r.metodo === "GET" || r.metodo === "HEAD" ? undefined : "{}",
+        // NO SE SIGUEN LAS REDIRECCIONES. Lo que se mide es el estado
+        // de ESTA ruta, no el de donde apunta: una ruta que redirige al
+        // frontend daba «fetch failed» —desde el contenedor del backend
+        // nadie escucha en el puerto del frontend— y parecía una ruta
+        // caída cuando había contestado un 302 perfecto.
+        redirect: "manual",
       });
       estado = resp.status;
     } catch (err) {

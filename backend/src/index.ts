@@ -19,6 +19,8 @@ import { iniciarJobColaFacturacion } from "./jobs/facturacionCola.job";
 import { iniciarJobAudioDictado } from "./jobs/dictadoAudio.job";
 import { anunciarProveedorHacienda } from "./facturacion/proveedorActivo";
 import { anunciarProveedorIdentificacion } from "./clientes/proveedorIdentificacionActivo";
+import { anunciarProveedorCalendario } from "./calendario/proveedorCalendarioActivo";
+import { iniciarJobCalendario } from "./jobs/calendario.job";
 import { validarCredencialesPaisesHabilitados } from "./pagos/credencialesPasarela";
 import { pool } from "./db";
 import { authRouter } from "./routes/auth.routes";
@@ -27,6 +29,7 @@ import { agendaRouter } from "./routes/agenda.routes";
 import { archivosRouter } from "./routes/archivos.routes";
 import { casosRouter } from "./routes/casos.routes";
 import { citasRouter } from "./routes/citas.routes";
+import { avisosCalendarioRouter, calendarioRouter } from "./routes/calendario.routes";
 import { atencionesRouter } from "./routes/atenciones.routes";
 import { clinicRouter } from "./routes/clinic.routes";
 import { crmRouter } from "./routes/crm.routes";
@@ -204,6 +207,12 @@ app.use("/api/salas", salasRouter);
 app.use("/api/equipos", equiposRouter);
 app.use("/api/horarios", horariosRouter);
 app.use("/api/citas", citasRouter);
+app.use("/api/calendario", calendarioRouter);
+// SIN SESIÓN A PROPÓSITO: es el aviso push del proveedor de calendario,
+// que llega desde los servidores de Google sin token nuestro. Va en su
+// propio prefijo para que el router autenticado no tenga una grieta.
+// El motivo está escrito en `verificar_rutas_sin_sesion.ts`.
+app.use("/api/avisos-calendario", avisosCalendarioRouter);
 app.use("/api/atenciones", atencionesRouter);
 // Vetline Clinic — seccion de gestion, gateada por tenant_modulos.
 app.use("/api/clinic", clinicRouter);
@@ -303,8 +312,10 @@ iniciarJobFidelizacion();
   iniciarJobPresupuestos();
   iniciarJobColaFacturacion();
   iniciarJobAudioDictado();
+  iniciarJobCalendario();
   anunciarProveedorHacienda();
   anunciarProveedorIdentificacion();
+  anunciarProveedorCalendario();
   validarFrontendUrlConfigurada();
   validarCredencialesPaisesHabilitados(pool).catch((err) =>
     console.error("[pagos] No se pudo validar las credenciales de pasarela por país al arrancar", err)

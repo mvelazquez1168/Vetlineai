@@ -12,6 +12,8 @@
 // acción y esta interfaz la ejecuta.
 // ---------------------------------------------------------------------
 
+import { createHash } from "crypto";
+
 /** La conexión de una persona, ya con sus tokens descifrados. */
 export interface ConexionDeCalendario {
   id: string;
@@ -26,11 +28,28 @@ export interface ConexionDeCalendario {
   syncToken: string | null;
   /** Reloj del simulado. Ver el comentario de la migración 223. */
   versionVista: string;
+  /** El canal de avisos push abierto, si hay. Lo necesita `cerrarCanal`. */
+  canalId: string | null;
+  canalRecurso: string | null;
+  canalExpira: Date | null;
   incluirCliente: boolean;
 }
 
 /** Lo que se escribe en el calendario externo para una cita. */
 export interface EventoAEscribir {
+  /**
+   * EL ID QUE EL EVENTO VA A TENER, calculado de la cita.
+   *
+   * No es cosmético: es la clave de idempotencia. Sin esto, un envío que
+   * crea el evento y falla al guardar el mapeo deja un evento huérfano, y
+   * el reintento crea OTRO. Lo vi pasar hoy: la huella no cabía en su
+   * columna, el mapeo nunca se guardaba y el verificador encontró OCHO
+   * eventos para la misma cita.
+   *
+   * Con el id derivado de la cita, crear dos veces es crear una vez: el
+   * proveedor rechaza el duplicado y eso se interpreta como «ya estaba».
+   */
+  idPropuesto: string;
   /**
    * El título. Lo arma `contenidoDelEvento`, no cada implementación: el
    * §3 limita qué se puede publicar («Consulta — Toby (Golden)», sin
@@ -197,6 +216,22 @@ export function contenidoDelEvento(datos: {
 }
 
 /**
+ * El id que le corresponde al evento de una cita en un calendario.
+ *
+ * Tiene que ser válido para Google: solo caracteres de `base32hex`
+ * —`0-9` y `a-v`—, entre 5 y 1024. Los dígitos hexadecimales de un UUID
+ * caen todos dentro de ese juego, así que alcanza con quitarle los
+ * guiones y ponerle un prefijo legible.
+ *
+ * Lleva la conexión además de la cita porque la misma cita puede estar
+ * en el calendario de más de una persona, y dos eventos distintos no
+ * pueden compartir id.
+ */
+export function idDelEvento(citaId: string, conexionId: string): string {
+  return `vet${citaId.replace(/-/g, "")}${conexionId.replace(/-/g, "").slice(0, 8)}`;
+}
+
+/**
  * La huella de lo que mandamos, para no reaccionar a nuestro propio
  * cambio.
  *
@@ -206,5 +241,13 @@ export function contenidoDelEvento(datos: {
  * columna `cal_eventos.huella`.
  */
 export function huellaDelEvento(e: EventoAEscribir): string {
-  return [e.titulo, e.desde.toISOString(), e.hasta.toISOString()].join("|");
+  // ES UN RESUMEN, NO EL CONTENIDO. Concatenar título y fechas daba una
+  // cadena de más de ochenta caracteres, y la columna es VARCHAR(80): el
+  // INSERT fallaba, el mapeo no se guardaba y cada reintento creaba un
+  // evento nuevo. Lo encontró `verificar_calendario_05` —ocho eventos
+  // para una cita—, no yo leyendo el código.
+  return createHash("sha256")
+    .update([e.titulo, e.desde.toISOString(), e.hasta.toISOString()].join("|"))
+    .digest("hex")
+    .slice(0, 40);
 }

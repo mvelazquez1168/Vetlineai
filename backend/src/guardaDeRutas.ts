@@ -60,6 +60,15 @@ const SIN_AUTENTICACION_GLOBAL = new Set([
   // quien refiere, el beneficio y los datos de la clínica. No escribe
   // nada. Ver referidoPublico.routes.ts.
   "/api/referido",
+  // El aviso push del calendario externo (prompt 05, §4): lo llaman los
+  // servidores de Google cuando algo cambia en el calendario de un
+  // médico, y esa llamada NO trae sesión nuestra —no hay token ni
+  // tenant—. Lo que lo hace seguro es que no lee NADA del cuerpo del
+  // aviso: resuelve el canal por su id y dispara una sincronización que
+  // sí consulta al proveedor con nuestros tokens. Un aviso falso no
+  // puede hacer más que provocar una sincronización de más. Ver
+  // `avisosCalendarioRouter` en calendario.routes.ts.
+  "/api/avisos-calendario",
   "/api/webhooks",
   // Autentican por ruta, no por router.
   "/api/citas",

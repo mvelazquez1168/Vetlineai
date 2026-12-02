@@ -12,6 +12,7 @@ import {
   preguntas,
   preguntasDeLaPantalla,
   responderExplicacion,
+  responderPantalla,
   responderPregunta,
   sinPregunta,
   valorar,
@@ -62,6 +63,7 @@ function ctxDe(req: {
     ? {
         ruta: texto(p.ruta),
         pestana: texto(p.pestana),
+        pestanaClave: texto(p.pestanaClave),
         seccion: texto(p.seccion),
         desde: texto(p.desde),
         hasta: texto(p.hasta),
@@ -137,6 +139,31 @@ asesorRouter.get("/explicaciones", async (req, res) => {
     res.json({ explicaciones: explicacionesPara(ctxDe(req), (req.query.ruta as string) || null) });
   } catch (err) {
     fallo(res, err, "GET /asesor/explicaciones");
+  }
+});
+
+/**
+ * «Explícame esta pantalla» (urgente del 2026-12-01).
+ *
+ * Recorre las secciones de la pestaña activa. Existe aparte de
+ * `/explicar` porque la pregunta es otra: no «qué es esto» sino «qué hay
+ * acá», y la respuesta es una lista y no una sección.
+ */
+asesorRouter.post("/explicar-pantalla", async (req, res) => {
+  try {
+    const ctx = ctxDe(req);
+    const ruta = String(req.body?.ruta ?? ctx.pantalla?.ruta ?? "");
+    if (!ruta.startsWith("/")) return res.status(400).json({ error: "Falta la ruta." });
+    res.json(
+      await responderPantalla(req.db!, ctx, {
+        ruta,
+        pestana: req.body?.pestanaClave ?? ctx.pantalla?.pestanaClave ?? null,
+        titulo: req.body?.titulo ?? ctx.pantalla?.pestana ?? null,
+        conversacionId: req.body?.conversacionId ?? null,
+      })
+    );
+  } catch (err) {
+    fallo(res, err, "POST /asesor/explicar-pantalla");
   }
 });
 

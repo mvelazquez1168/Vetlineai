@@ -73,3 +73,31 @@ export const ALTO_CHART_POR_DEFECTO = 260;
 export function formatearNumero(valor: number): string {
   return new Intl.NumberFormat("es-CR", { maximumFractionDigits: 0 }).format(valor);
 }
+
+/**
+ * FORMATO CORTO PARA LAS MARCAS DE UN EJE: «2,6 M», «650 k», «820».
+ *
+ * Por que existe, con el dato que lo pidio (urgente del 2026-12-01,
+ * punto 7): en Reportes > Ventas > Tendencia el eje Y mostraba
+ * «600 000, 950 000, 300 000, 650 000» donde los valores eran
+ * 2 600 000, 1 950 000, 1 300 000 y 650 000. El eje tenia un ancho fijo
+ * de 56 px y «2 600 000» no entra: recharts lo recortaba POR LA
+ * IZQUIERDA, que es la peor forma de cortar un numero —el que lee no ve
+ * que falta nada y entiende otra cifra—.
+ *
+ * El numero completo sigue estando donde se necesita: en el tooltip.
+ */
+export function formatearCompacto(valor: number): string {
+  const abs = Math.abs(valor);
+  if (abs >= 1_000_000) {
+    return `${new Intl.NumberFormat("es-CR", { maximumFractionDigits: 1 }).format(
+      valor / 1_000_000
+    )} M`;
+  }
+  if (abs >= 10_000) {
+    return `${new Intl.NumberFormat("es-CR", { maximumFractionDigits: 0 }).format(
+      valor / 1000
+    )} k`;
+  }
+  return formatearNumero(valor);
+}

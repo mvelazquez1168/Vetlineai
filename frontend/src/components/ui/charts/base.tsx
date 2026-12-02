@@ -7,7 +7,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ALTO_CHART_POR_DEFECTO, formatearNumero } from "./tipos";
+import { ALTO_CHART_POR_DEFECTO, formatearCompacto, formatearNumero } from "./tipos";
 
 // ---------------------------------------------------------------------
 // Las piezas que comparten los charts: colores de eje, grilla,
@@ -44,6 +44,27 @@ export function EjeX({ dataKey = "etiqueta" }: { dataKey?: string }) {
   );
 }
 
+/**
+ * EL EJE SE FORMATEA CORTO, SIEMPRE, y conserva el signo del
+ * formateador que recibio.
+ *
+ * El mismo `formatearValor` alimentaba el eje Y y el tooltip, y por eso
+ * el eje heredaba el formato largo del tooltip: «2 600 000» dentro de
+ * 56 px. El tooltip es donde se quiere el numero completo; el eje es
+ * una referencia y se lee mejor corto.
+ *
+ * El prefijo y el sufijo se sacan de una muestra del formateador —«₡»,
+ * «%»— para no tener que pasar un parametro nuevo por siete charts y
+ * treinta pantallas, y para que el dia que alguien agregue un
+ * formateador de otra unidad el eje lo respete sin tocar esto.
+ */
+function compactoComoElFormateador(formatear: (v: number) => string) {
+  const muestra = formatear(1234);
+  const prefijo = muestra.match(/^[^\d-]*/)?.[0] ?? "";
+  const sufijo = muestra.match(/[^\d]*$/)?.[0] ?? "";
+  return (v: number) => `${prefijo}${formatearCompacto(v)}${sufijo}`;
+}
+
 export function EjeY({ formatear = formatearNumero }: { formatear?: (v: number) => string }) {
   return (
     <YAxis
@@ -51,8 +72,10 @@ export function EjeY({ formatear = formatearNumero }: { formatear?: (v: number) 
       stroke={COLOR_GRILLA}
       tickLine={false}
       axisLine={false}
-      tickFormatter={formatear}
-      width={56}
+      tickFormatter={compactoComoElFormateador(formatear)}
+      // 64 y no 56: con el formato corto alcanza de sobra, y el margen
+      // extra evita que un «₡1.234 k» vuelva a recortarse.
+      width={64}
     />
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useContextoDeTabs } from "../../lib/contextoPantalla";
 import { alCambiarIniciativas } from "../../lib/asesorApi";
 import { fechaHoyEnZona } from "../../lib/formatFecha";
 import { NombreDeCliente } from "../../components/crm/NombreDeCliente";
@@ -86,7 +87,18 @@ function AvisoSimulado({ simulado }: { simulado: boolean }) {
   );
 }
 
+// Las pestañas, UNA SOLA VEZ: las dibuja `Tabs` y las traduce el
+// contexto que recibe el asesor.
+const PESTANAS = [
+  { clave: "hoy", etiqueta: "Hoy" },
+  { clave: "oportunidades", etiqueta: "Oportunidades" },
+  { clave: "segmentos", etiqueta: "Segmentos" },
+  { clave: "campanas", etiqueta: "Campañas" },
+];
+
 export function Crm() {
+  // El asesor sabe en qué pestaña está (urgente del 2026-12-01).
+  useContextoDeTabs({ nombre: "CRM", pestanas: PESTANAS, porDefecto: "hoy" });
   return (
     <div>
       <PageHeader
@@ -95,12 +107,7 @@ export function Crm() {
       />
       <div className="mt-4">
         <Tabs
-          pestanas={[
-            { clave: "hoy", etiqueta: "Hoy" },
-            { clave: "oportunidades", etiqueta: "Oportunidades" },
-            { clave: "segmentos", etiqueta: "Segmentos" },
-            { clave: "campanas", etiqueta: "Campañas" },
-          ]}
+          pestanas={PESTANAS}
           porDefecto="hoy"
         >
           {(activa) => (

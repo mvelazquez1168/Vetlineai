@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useContextoDeTabs } from "../../lib/contextoPantalla";
 import { NombreDeCliente } from "../../components/crm/NombreDeCliente";
 import { Link } from "react-router-dom";
 import {
@@ -73,7 +74,26 @@ const formatear = (valor: number | null, formato: string) => {
   return String(valor);
 };
 
+// Las pestañas, UNA SOLA VEZ: las dibuja `Tabs` y las traduce el
+// contexto que recibe el asesor.
+//
+// Los paquetes y los referidos (15b) van acá y no en una pantalla
+// aparte porque son programas de fidelización: el paquete hace que el
+// cliente vuelva porque ya pagó, y el referido hace que traiga a otro.
+// Dos entradas de menú para lo mismo serían dos lugares donde buscar al
+// mismo cliente.
+const PESTANAS = [
+  { clave: "programas", etiqueta: "Programas" },
+  { clave: "tablero", etiqueta: "Tablero" },
+  { clave: "voz", etiqueta: "Voz del cliente" },
+  { clave: "encuesta", etiqueta: "Encuesta" },
+  { clave: "paquetes", etiqueta: "Paquetes" },
+  { clave: "referidos", etiqueta: "Referidos" },
+];
+
 export function Fidelizacion() {
+  // El asesor sabe en qué pestaña está (urgente del 2026-12-01).
+  useContextoDeTabs({ nombre: "Fidelización", pestanas: PESTANAS, porDefecto: "programas" });
   return (
     <div>
       {/* EL ENCABEZADO, COMPLETO COMO EL DE LAS DEMÁS PANTALLAS
@@ -94,19 +114,7 @@ export function Fidelizacion() {
       />
       <div className="mt-4">
         <Tabs
-          pestanas={[
-            { clave: "programas", etiqueta: "Programas" },
-            { clave: "tablero", etiqueta: "Tablero" },
-            { clave: "voz", etiqueta: "Voz del cliente" },
-            { clave: "encuesta", etiqueta: "Encuesta" },
-            // EL 15b. Van acá y no en una pantalla aparte porque son
-            // programas de fidelización: el paquete hace que el cliente
-            // vuelva porque ya pagó, y el referido hace que traiga a
-            // otro. Dos entradas de menú para lo mismo serían dos
-            // lugares donde buscar al mismo cliente.
-            { clave: "paquetes", etiqueta: "Paquetes" },
-            { clave: "referidos", etiqueta: "Referidos" },
-          ]}
+          pestanas={PESTANAS}
           porDefecto="programas"
         >
           {(activa) => (

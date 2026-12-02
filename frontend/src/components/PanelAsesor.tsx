@@ -98,6 +98,15 @@ interface Turno {
   error?: string;
   /** Cuando no hay cobertura: las tres más parecidas (§5). */
   sugerencias?: Interpretacion["sugerencias"];
+  /**
+   * Por qué no se pudo usar la IA, cuando no se pudo.
+   *
+   * Va con las secciones de la pantalla como alternativa: lo escrito
+   * sirve igual sin modelo.
+   */
+  sinIa?: string;
+  /** Las secciones explicadas de esta pantalla, para ofrecerlas. */
+  secciones?: Array<{ clave: string; titulo: string }>;
 }
 
 function Bloque({ bloque, onIr }: { bloque: BloqueRespuesta; onIr: (a: string) => void }) {
@@ -359,6 +368,40 @@ export function PanelAsesor({
   }
 
   /**
+   * «¿Qué estoy viendo aquí?» — el recorrido de la pestaña activa.
+   *
+   * No llama al modelo: recorre las secciones escritas de esta pestaña y
+   * cada una ofrece profundizar. Es la respuesta a la pregunta que el
+   * 2026-12-01 no devolvió nada.
+   */
+  async function explicarPantalla(preguntaMostrada?: string) {
+    if (pensando) return;
+    const ctxActual = contexto;
+    setInterpretacion(null);
+    setTurnos((t) => [
+      ...t,
+      { pregunta: preguntaMostrada ?? "¿Qué estoy viendo aquí?" },
+    ]);
+    setPensando(true);
+    try {
+      const r = await asesorApi.explicarPantalla({
+        ruta: ubicacion.pathname,
+        pestanaClave: ctxActual?.pestanaClave ?? null,
+        titulo: rotuloDelContexto(ctxActual),
+        conversacionId,
+        pantalla: contextoParaEnviar(),
+      });
+      setConversacionId(r.conversacionId);
+      setTurnos((t) => t.map((x, i) => (i === t.length - 1 ? { ...x, respuesta: r } : x)));
+    } catch (err) {
+      const mensaje = err instanceof Error ? err.message : "No se pudo explicar la pantalla.";
+      setTurnos((t) => t.map((x, i) => (i === t.length - 1 ? { ...x, error: mensaje } : x)));
+    } finally {
+      setPensando(false);
+    }
+  }
+
+  /**
    * La caja única: si lo escrito coincide con una pregunta del catálogo
    * se sugiere; si no, se manda como pregunta libre (§7.1).
    */
@@ -443,15 +486,72 @@ export function PanelAsesor({
         setTexto("");
         return;
       }
+      // «EXPLICAME ESTA PANTALLA»: se recorren las secciones de la
+      // pestaña activa, sin pedir confirmación y sin modelo.
+      if (r.tipo === "pantalla") {
+        setTexto("");
+        setPensando(false);
+        await explicarPantalla(q);
+        return;
+      }
       if (r.tipo === "ninguna") {
         // NO ES UN ERROR: es una pregunta que el catálogo no cubre. Se
         // ofrecen las tres más parecidas (§5).
-        setTurnos((t) => [...t, { pregunta: q, sugerencias: r.sugerencias }]);
+        setTurnos((t) => [
+          ...t,
+          { pregunta: q, sugerencias: r.sugerencias, secciones: r.secciones },
+        ]);
         setTexto("");
         setInterpretacion(null);
         return;
       }
-      setInterpretacion(r);
+      // SIN IA: se dice POR QUÉ y se ofrece lo que sí hay escrito.
+      if (r.tipo === "sin_ia") {
+        setTurnos((t) => [
+          ...t,
+          {
+            pregunta: q,
+            sinIa: r.motivo ?? "No se pudo usar la IA.",
+            secciones: r.secciones,
+            sugerencias: r.sugerencias,
+          },
+        ]);
+        setTexto("");
+        setInterpretacion(null);
+        return;
+      }
+      if (r.tipo === "pregunta" && r.codigo) {
+        setInterpretacion(r);
+        return;
+      }
+      // ------------------------------------------------------------
+      // NUNCA UNA RESPUESTA VACÍA — el defecto del 2026-12-01.
+      //
+      // Esto es el fondo del embudo: una respuesta que no encaja en
+      // NINGUNA de las ramas de arriba. Antes caía en
+      // `setInterpretacion(r)` y el bloque de «Entendí:» solo se dibuja
+      // cuando hay código, así que con `codigo: null` el panel se
+      // quedaba mudo: ni respuesta, ni error, ni aviso.
+      //
+      // Pasó de verdad, y por una razón que va a volver a pasar: el
+      // backend servía una versión anterior y devolvía un cuerpo sin el
+      // campo `tipo`. Un panel que depende de que el servidor mande
+      // exactamente lo que espera es un panel que se queda mudo cada
+      // vez que las dos mitades no van al mismo paso.
+      // ------------------------------------------------------------
+      setTurnos((t) => [
+        ...t,
+        {
+          pregunta: q,
+          sinIa:
+            "No pude interpretar esa pregunta y tampoco sé por qué: el servidor contestó algo que " +
+            "no entiendo. Si vuelve a pasar, reportelo.",
+          secciones: r.secciones ?? explicaciones.map((e) => ({ clave: e.clave, titulo: e.titulo })),
+          sugerencias: r.sugerencias ?? [],
+        },
+      ]);
+      setTexto("");
+      setInterpretacion(null);
     } catch (err) {
       setTurnos((t) => [
         ...t,
@@ -541,6 +641,7 @@ export function PanelAsesor({
       subtitulo="Cómo va su clínica, con sus propios datos."
       etiqueta="el asesor"
       ancho={amplio ? "casi-completo" : "tercio"}
+      empujaElContenido={!amplio}
       acciones={
         <button
           type="button"
@@ -672,11 +773,32 @@ export function PanelAsesor({
             </div>
           ) : (
             <div className="space-y-4">
+              <div className="space-y-2">
+                <p className="text-xs font-medium uppercase tracking-wide text-text-muted">
+                  De esta pantalla
+                </p>
+                {/* LA PRIMERA TARJETA ES SIEMPRE ÉSTA (punto 5 del
+                    urgente del 2026-12-01). Quien abre el asesor en una
+                    pantalla de reportes casi siempre quiere esto, y
+                    antes tenía que adivinar cómo pedirlo. */}
+                <button
+                  type="button"
+                  className="flex w-full items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 p-2 text-left hover:border-primary"
+                  onClick={() => void explicarPantalla()}
+                >
+                  <Icono
+                    nombre="que-significa"
+                    tamano={16}
+                    className="mt-0.5 flex-shrink-0 text-primary"
+                  />
+                  <span className="flex-1 text-sm font-medium text-text">
+                    ¿Qué estoy viendo aquí?
+                    {rotulo && <span className="font-normal text-text-muted"> · {rotulo}</span>}
+                  </span>
+                </button>
+              </div>
               {deLaPantalla.length > 0 && (
                 <div className="space-y-2">
-                  <p className="text-xs font-medium uppercase tracking-wide text-text-muted">
-                    De esta pantalla
-                  </p>
                   {deLaPantalla.map((p) => (
                     <TarjetaPregunta
                       key={p.id}
@@ -815,6 +937,35 @@ export function PanelAsesor({
               </p>
               {t.error && <p className="text-sm text-error">{t.error}</p>}
 
+              {/* NO SE PUDO USAR LA IA: se dice por qué y se ofrece lo
+                  que sí hay escrito (punto 4 del urgente). */}
+              {t.sinIa && (
+                <div className="space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3">
+                  <p className="text-sm text-text">
+                    <strong>No pude responder con IA.</strong> {t.sinIa}
+                  </p>
+                  {t.secciones && t.secciones.length > 0 && (
+                    <>
+                      <p className="text-xs text-text-muted">
+                        Lo que sí puedo explicarle de esta pantalla, sin IA:
+                      </p>
+                      <div className="flex flex-wrap gap-1">
+                        {t.secciones.map((s) => (
+                          <button
+                            key={s.clave}
+                            type="button"
+                            className="rounded-full bg-surface px-3 py-1 text-xs text-text hover:bg-primary/10"
+                            onClick={() => void explicar(s.clave, s.titulo)}
+                          >
+                            {s.titulo}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+
               {/* SIN COBERTURA: LAS TRES MÁS PARECIDAS, no un error (§5). */}
               {t.sugerencias && (
                 <div className="space-y-2 rounded-lg border border-black/5 bg-surface p-3">
@@ -870,6 +1021,32 @@ export function PanelAsesor({
                   {t.respuesta.hallazgo && (
                     <div className="rounded-lg border-l-4 border-primary bg-surface p-3">
                       <p className="text-sm text-text">{t.respuesta.hallazgo}</p>
+                    </div>
+                  )}
+
+                  {/* EL RECORRIDO DE LA PANTALLA: una línea por sección,
+                      en lenguaje llano, y cada una ofrece profundizar.
+                      Es la respuesta a «explicame esta pantalla». */}
+                  {t.respuesta.recorrido && t.respuesta.recorrido.length > 0 && (
+                    <div className="space-y-2">
+                      {t.respuesta.recorrido.map((s, k) => (
+                        <div
+                          key={s.clave}
+                          className="rounded-lg border border-black/5 bg-surface p-3"
+                        >
+                          <p className="text-sm font-semibold text-text-primary">
+                            {k + 1}. {s.titulo}
+                          </p>
+                          <p className="mt-1 text-sm text-text">{s.queEs}</p>
+                          <button
+                            type="button"
+                            className="mt-2 text-xs text-primary underline"
+                            onClick={() => void explicar(s.clave, s.titulo)}
+                          >
+                            Explicarme esta con mis números
+                          </button>
+                        </div>
+                      ))}
                     </div>
                   )}
 

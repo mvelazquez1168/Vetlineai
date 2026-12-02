@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useContextoDeTabs } from "../../lib/contextoPantalla";
 import { NombreDeCliente } from "../../components/crm/NombreDeCliente";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -72,7 +73,22 @@ const AVISO_ESTADISTICO =
   "volumen de visitas o de la época del año. Y los clientes que usan una línea la eligieron: " +
   "no son un grupo al azar.";
 
+// Las pestañas, UNA SOLA VEZ: las dibuja `Tabs` y las traduce el
+// contexto que recibe el asesor.
+const PESTANAS = [
+  { clave: "afinidad", etiqueta: "Afinidad" },
+  { clave: "posterior", etiqueta: "Gasto asociado" },
+  { clave: "temporal", etiqueta: "Temporal" },
+  { clave: "linea", etiqueta: "Ingresos por línea" },
+];
+
 export function Analisis() {
+  // El asesor sabe en qué pestaña está (urgente del 2026-12-01).
+  useContextoDeTabs({
+    nombre: "Reportes › Análisis",
+    pestanas: PESTANAS,
+    porDefecto: "afinidad",
+  });
   const { zonaHoraria } = useAuth();
   const toast = useToast();
   const [desde, setDesde] = useState(() => {
@@ -142,12 +158,7 @@ export function Analisis() {
 
       <div className="mt-4">
         <Tabs
-          pestanas={[
-            { clave: "afinidad", etiqueta: "Afinidad" },
-            { clave: "posterior", etiqueta: "Gasto asociado" },
-            { clave: "temporal", etiqueta: "Temporal" },
-            { clave: "linea", etiqueta: "Ingresos por línea" },
-          ]}
+          pestanas={PESTANAS}
           porDefecto="afinidad"
         >
           {(activa) => (

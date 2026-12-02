@@ -21,7 +21,7 @@
 // ---------------------------------------------------------------------
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 // `fileURLToPath` y no `.pathname`: en Windows `.pathname` devuelve
 // `/C:/...` y `readFileSync` lo resuelve como `C:\C:\...`.
 import { fileURLToPath } from "node:url";
@@ -82,6 +82,11 @@ const EQUIVALENCIAS = [
   ["lo que entendió, antes de ejecutar", /Entendí:/],
   ["sin cobertura: las tres parecidas, no un error", /Todavía no tengo esa pregunta/],
   ["el ícono abre la explicación ya pedida", /explicacionInicial/],
+  // Las cuatro del urgente del 2026-12-01.
+  ["«¿Qué estoy viendo aquí?» como primera tarjeta", /¿Qué estoy viendo aquí\?/],
+  ["el recorrido de la pantalla, sección por sección", /respuesta\.recorrido/],
+  ["el aviso de «no pude responder con IA»", /No pude responder con IA/],
+  ["y las secciones como tarjetas cuando no hay IA", /t\.secciones/],
 ];
 
 for (const [que, ...marcas] of EQUIVALENCIAS) {
@@ -89,6 +94,29 @@ for (const [que, ...marcas] of EQUIVALENCIAS) {
     exigir(marca.test(panel), `el panel conserva: ${que}`, String(marca));
   }
 }
+
+// --- 2 bis. El panel dibuja TODOS los tipos que el backend devuelve --
+
+// NUNCA UNA RESPUESTA VACIA, y esto es la mitad que lo cuida desde el
+// frontend. El defecto del 2026-12-01: el backend devolvio un cuerpo sin
+// el campo `tipo` —servia una version anterior— y el panel evaluo sus
+// tres ramas, todas falsas, y no dibujo NADA: ni respuesta, ni error, ni
+// aviso.
+//
+// Dos exigencias, las dos necesarias: que haya una rama por cada tipo
+// que `interpretar` puede devolver, y que exista un fondo de embudo que
+// muestre algo cuando el tipo no es ninguno de los conocidos.
+const TIPOS = ["pregunta", "explicacion", "pantalla", "concepto", "sin_ia", "ninguna"];
+for (const tipo of TIPOS) {
+  exigir(
+    panel.includes(`r.tipo === "${tipo}"`),
+    `el panel tiene una rama para el tipo «${tipo}»`
+  );
+}
+exigir(
+  /NUNCA UNA RESPUESTA VAC/.test(panel),
+  "y un fondo de embudo documentado para lo que no encaja en ninguna rama"
+);
 
 // --- 3. Lo que el rediseño SÍ tenía que sacar ------------------------
 
@@ -112,13 +140,17 @@ exigir(
 
 // --- 4. El contexto de pantalla lo publica alguien -------------------
 
-const pantallasConContexto = archivos(RAIZ).filter((r) =>
-  readFileSync(r, "utf8").includes("useContextoDePantalla(")
-);
+// LAS PANTALLAS DE GESTION PUBLICAN SU CONTEXTO, con pestana y nombre
+// legible (punto 1 del urgente del 2026-12-01). Son las seis que el
+// asesor explica: si una deja de publicarlo, el aviso del panel se queda
+// sin nombre y el asesor sin saber en que pestana esta la persona.
+const pantallasConContexto = archivos(RAIZ)
+  .filter((r) => r.includes(`${sep}pages${sep}`))
+  .filter((r) => /useContextoDe(Tabs|Pantalla)\(/.test(readFileSync(r, "utf8")));
 exigir(
-  pantallasConContexto.length >= 2,
-  "al menos una pantalla publica su contexto, y el panel lo lee",
-  `${pantallasConContexto.length} archivo(s)`
+  pantallasConContexto.length >= 6,
+  "las pantallas de gestion publican su contexto, y el panel lo lee",
+  `${pantallasConContexto.length} pantalla(s)`
 );
 exigir(
   panel.includes("contextoDePantalla()"),

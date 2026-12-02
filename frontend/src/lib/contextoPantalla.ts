@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useLocation, useSearchParams } from "react-router-dom";
 
 // ---------------------------------------------------------------------
 // DÓNDE ESTÁ PARADA LA PERSONA — 16b, §1.
@@ -33,7 +34,10 @@ import { useEffect } from "react";
 export interface ContextoPantalla {
   /** La ruta del frontend. La pone el gancho, no la pantalla. */
   ruta?: string | null;
+  /** El nombre de la pestana TAL COMO LO VE LA PERSONA: «Tendencia». */
   pestana?: string | null;
+  /** La clave del `?tab=`: `tendencia`. Es la que se compara. */
+  pestanaClave?: string | null;
   seccion?: string | null;
   /** El período que la pantalla tiene puesto. */
   desde?: string | null;
@@ -62,13 +66,14 @@ export function contextoDePantalla(): ContextoPantalla | null {
  * siempre.
  */
 export function useContextoDePantalla(c: ContextoPantalla): void {
-  const { ruta, pestana, seccion, desde, hasta, titulo } = c;
+  const { ruta, pestana, pestanaClave, seccion, desde, hasta, titulo } = c;
   const tipo = c.entidad?.tipo ?? null;
   const id = c.entidad?.id ?? null;
   useEffect(() => {
     publicarContextoDePantalla({
       ruta,
       pestana,
+      pestanaClave,
       seccion,
       desde,
       hasta,
@@ -76,7 +81,44 @@ export function useContextoDePantalla(c: ContextoPantalla): void {
       entidad: tipo && id ? { tipo, id } : null,
     });
     return () => publicarContextoDePantalla(null);
-  }, [ruta, pestana, seccion, desde, hasta, titulo, tipo, id]);
+  }, [ruta, pestana, pestanaClave, seccion, desde, hasta, titulo, tipo, id]);
+}
+
+/**
+ * La versión corta para una pantalla con pestañas, que son casi todas
+ * las de gestión.
+ *
+ * Lee la pestaña activa de la URL —donde la guarda `Tabs`— y arma las
+ * tres cosas de una vez: la clave para comparar, el nombre para mostrar
+ * y el título completo. Existe para que las ocho pantallas no copien la
+ * misma lógica ocho veces y se separen.
+ *
+ * LAS PESTAÑAS SE PASAN, no se adivinan: es la MISMA lista que dibuja
+ * las pestañas, así que el nombre que ve la persona en la ficha del
+ * asesor es exactamente el que está leyendo arriba del contenido.
+ */
+export function useContextoDeTabs(d: {
+  /** «Reportes › Ventas y estacionalidad». */
+  nombre: string;
+  pestanas: ReadonlyArray<{ clave: string; etiqueta: string }>;
+  /** La que se muestra cuando la URL no trae `?tab=`. */
+  porDefecto?: string;
+  /** El período que la pantalla tiene puesto, si lo tiene. */
+  desde?: string | null;
+  hasta?: string | null;
+}): void {
+  const [parametros] = useSearchParams();
+  const ubicacion = useLocation();
+  const clave = parametros.get("tab") ?? d.porDefecto ?? d.pestanas[0]?.clave ?? null;
+  const etiqueta = d.pestanas.find((p) => p.clave === clave)?.etiqueta ?? null;
+  useContextoDePantalla({
+    ruta: ubicacion.pathname,
+    pestana: etiqueta,
+    pestanaClave: clave,
+    desde: d.desde ?? null,
+    hasta: d.hasta ?? null,
+    titulo: etiqueta ? `${d.nombre} › ${etiqueta}` : d.nombre,
+  });
 }
 
 /**
@@ -90,5 +132,10 @@ export function rotuloDelContexto(c: ContextoPantalla | null): string | null {
   if (c.titulo) return c.titulo;
   const partes = [c.pestana, c.seccion].filter(Boolean) as string[];
   if (c.desde && c.hasta) partes.push(`${c.desde} – ${c.hasta}`);
-  return partes.length > 0 ? partes.join(" · ") : (c.ruta ?? null);
+  // NUNCA LA RUTA CRUDA (urgente del 2026-12-01, punto 1). El aviso
+  // decia «Sobre: /reportes/ventas-estacionalidad»: una direccion no le
+  // dice nada a nadie, y encima sin la pestana daba a entender que el
+  // asesor no sabia donde estaba la persona. Sin un nombre legible, no
+  // hay ficha: la pantalla que quiera la ficha publica su titulo.
+  return partes.length > 0 ? partes.join(" · ") : null;
 }

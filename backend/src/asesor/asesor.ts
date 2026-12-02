@@ -18,8 +18,11 @@ import {
   Explicacion,
   TerminoGlosario,
   explicacion as explicacionDe,
+  esSobreLaPantalla,
   explicacionPreguntada,
+  explicacionesDeLaPestana,
   explicacionesDePantalla,
+  pideExplicacion,
   parecidoDeFrases,
   terminoPreguntado,
 } from "./explicaciones";
@@ -131,6 +134,16 @@ export interface RespuestaAsesor {
     queDecisiones: string;
     ejemplo: string;
   } | null;
+  /**
+   * El recorrido de las secciones de una pestaña, para «explicame esta
+   * pantalla» (urgente del 2026-12-01).
+   *
+   * Es una lista en el orden de la pantalla, en lenguaje llano, y cada
+   * línea ofrece profundizar. Va aparte de `explicacion` —que es UNA
+   * sección con sus cuatro partes— porque son dos preguntas distintas:
+   * «qué es esto» y «qué hay acá».
+   */
+  recorrido?: Array<{ clave: string; titulo: string; queEs: string }>;
   modelo?: string;
 }
 
@@ -529,6 +542,81 @@ export async function responderExplicacion(
     entendido: null,
     explicacion: exp,
   });
+}
+
+/**
+ * «EXPLICAME ESTA PANTALLA»: las secciones de la pestaña, en orden.
+ *
+ * Es el caso del defecto del 2026-12-01. La respuesta recorre lo que la
+ * persona tiene enfrente en lenguaje llano —el «qué es» de cada
+ * sección— y ofrece profundizar en cada una, que es donde aparecen las
+ * cifras.
+ *
+ * NO LLAMA AL MODELO Y NO EJECUTA DIAGNÓSTICOS. Las dos cosas a
+ * propósito: lo que se pidió es entender la pantalla, no un análisis, y
+ * así la respuesta es instantánea y gratis. El que quiera los números de
+ * una sección los pide con un toque.
+ */
+export async function responderPantalla(
+  db: PoolClient,
+  ctx: ContextoAsesor,
+  d: { ruta: string; pestana?: string | null; titulo?: string | null; conversacionId?: string | null }
+): Promise<RespuestaAsesor> {
+  const secciones = explicacionesDeLaPestana(d.ruta, d.pestana).filter(
+    (e) => !e.permiso || ctx.permisos.has(e.permiso)
+  );
+  const donde = d.titulo?.trim() || d.ruta;
+  const titulo = `¿Qué estoy viendo en ${donde}?`;
+  const conv = await abrirConversacion(db, ctx, d.conversacionId, titulo, d.ruta);
+  await db.query(
+    `INSERT INTO agente_mensajes (tenant_id, conversacion_id, rol, texto, parametros)
+     VALUES ($1,$2,'usuario',$3,$4::jsonb)`,
+    [ctx.tenantId, conv, titulo, JSON.stringify({ pantalla: d.ruta, pestana: d.pestana ?? null })]
+  );
+  const mensaje = await db.query<{ id: string }>(
+    `INSERT INTO agente_mensajes (tenant_id, conversacion_id, rol, texto, respondio, motivo, parametros)
+     VALUES ($1,$2,'asesor',$3,true,'explicacion_de_pantalla',$4::jsonb) RETURNING id`,
+    [
+      ctx.tenantId,
+      conv,
+      secciones.map((e) => `${e.titulo}: ${e.queEs}`).join("\n\n"),
+      JSON.stringify({ secciones: secciones.map((e) => e.clave) }),
+    ]
+  );
+
+  // SI LA PANTALLA NO TIENE NINGUNA SECCIÓN ESCRITA, SE DICE. No se
+  // devuelve una respuesta en blanco, que es el defecto que se está
+  // corrigiendo.
+  const hallazgo =
+    secciones.length > 0
+      ? `Esto es lo que hay en ${donde}, en orden. Toque cualquiera para ver sus números.`
+      : `Todavía no tengo escrita la explicación de ${donde}. Queda registrado para agregarla.`;
+
+  return {
+    conversacionId: conv,
+    mensajeId: mensaje.rows[0].id,
+    respondio: true,
+    motivo: secciones.length > 0 ? "explicacion_de_pantalla" : "pantalla_sin_explicacion",
+    entendido: null,
+    hallazgo,
+    porQue: null,
+    accion: null,
+    bloques: [],
+    supuestos: [],
+    pantallas: [],
+    medicion: null,
+    acciones: [],
+    siguientes: [],
+    cifrasNoVerificadas: [],
+    glosario: null,
+    explicacion: null,
+    // EL RECORRIDO, en el orden de la pantalla.
+    recorrido: secciones.map((e) => ({
+      clave: e.clave,
+      titulo: e.titulo,
+      queEs: e.queEs,
+    })),
+  };
 }
 
 /**
@@ -1039,11 +1127,19 @@ export interface Interpretacion {
    * `pregunta` es una del catálogo —se confirma y se ejecuta—.
    * `explicacion` es «¿qué significa esto?» y se contesta derecho, sin
    * pedir confirmación: no hay nada que confirmar en una explicación.
+   * `pantalla` es «explicame esta pantalla»: se recorren las secciones
+   * de la pestaña activa.
    * `concepto` es un término del glosario sin sección que lo muestre.
+   * `sin_ia` es «no pude responder con IA porque…», con las secciones
+   * de la pantalla como alternativa.
    * `ninguna` es lo que no está cubierto, y entonces viajan las
    * sugerencias.
    */
-  tipo: "pregunta" | "explicacion" | "concepto" | "ninguna";
+  tipo: "pregunta" | "explicacion" | "pantalla" | "concepto" | "sin_ia" | "ninguna";
+  /** Con `tipo: "pantalla"` o `"sin_ia"`: las secciones que se pueden explicar. */
+  secciones?: Array<{ clave: string; titulo: string }>;
+  /** Con `tipo: "sin_ia"`: por qué no se pudo usar el modelo. */
+  motivo?: string | null;
   /** Con `tipo: "explicacion"`, la clave de la sección. */
   explicacion?: string | null;
   /** Con `tipo: "concepto"`, el término y su explicación de una línea. */
@@ -1102,6 +1198,16 @@ async function masParecidas(
       if (!salida.some((x) => x.codigo === p.codigo)) salida.push(p);
     }
   }
+  // Y SI TODAVÍA NO HAY TRES, las primeras del catálogo.
+  //
+  // Antes esto no estaba y la lista podía quedar VACÍA: preguntando algo
+  // que no se parece a nada desde una pantalla sin preguntas de
+  // contexto —`/pacientes`—, el panel mostraba «estas se le parecen:» y
+  // debajo nada. Lo encontró la aserción, no el navegador.
+  for (const p of disponibles) {
+    if (salida.length >= 3) break;
+    if (!salida.some((x) => x.codigo === p.codigo)) salida.push(p);
+  }
   return salida.map((p) => ({ codigo: p.codigo, texto: p.texto, categoria: p.categoria }));
 }
 
@@ -1111,14 +1217,49 @@ export async function interpretar(
   texto: string,
   ruta?: string | null
 ): Promise<Interpretacion> {
+  // LA PESTAÑA DONDE ESTÁ LA PERSONA. Sale del contexto de pantalla, y
+  // si no vino, de la propia ruta: el panel manda `ruta` sin query, pero
+  // una URL pegada a mano puede traer `?tab=`.
+  const pestana =
+    ctx.pantalla?.pestanaClave ??
+    (ruta?.match(/[?&]tab=([^&]+)/)?.[1] ?? null);
+  const rutaActual = ctx.pantalla?.ruta ?? ruta ?? null;
+  const seccionesDeLaPantalla = rutaActual
+    ? explicacionesDeLaPestana(rutaActual, pestana).filter(
+        (e) => !e.permiso || ctx.permisos.has(e.permiso)
+      )
+    : [];
+  const comoSecciones = () =>
+    seccionesDeLaPantalla.map((e) => ({ clave: e.clave, titulo: e.titulo }));
+
   const nada = async (): Promise<Interpretacion> => ({
     codigo: null,
     texto: null,
     parametros: {},
     confianza: "baja",
     tipo: "ninguna",
+    secciones: comoSecciones(),
     sugerencias: await masParecidas(db, ctx, texto, ruta),
   });
+  const sinIa = async (motivo: string): Promise<Interpretacion> => {
+    // NUNCA UNA RESPUESTA VACÍA (§4 del prompt urgente). Si no se pudo
+    // usar el modelo, se dice POR QUÉ y se ofrece lo que sí hay escrito:
+    // las secciones de esta pantalla. Un panel que no muestra nada es
+    // peor que un error, porque nadie sabe si está pensando.
+    if (seccionesDeLaPantalla.length > 0) {
+      return {
+        codigo: null,
+        texto: null,
+        parametros: {},
+        confianza: "baja",
+        tipo: "sin_ia",
+        motivo,
+        secciones: comoSecciones(),
+        sugerencias: [],
+      };
+    }
+    return { ...(await nada()), motivo };
+  };
   const comoConcepto = (g: TerminoGlosario): Interpretacion => ({
     codigo: null,
     texto: g.termino,
@@ -1138,7 +1279,7 @@ export async function interpretar(
   // no puede equivocarse con una pregunta de diagnóstico, porque
   // `pideExplicacion` exige el verbo —«qué significa», «cómo se lee»,
   // «explicame»—.
-  const exp = explicacionPreguntada(texto, ruta);
+  const exp = explicacionPreguntada(texto, rutaActual);
   if (exp && (!exp.permiso || ctx.permisos.has(exp.permiso))) {
     return {
       codigo: null,
@@ -1147,6 +1288,31 @@ export async function interpretar(
       confianza: "alta",
       tipo: "explicacion",
       explicacion: exp.clave,
+      sugerencias: [],
+    };
+  }
+
+  // 1 bis. «EXPLICAME ESTA PANTALLA» — el defecto del 2026-12-01.
+  //
+  // Pide una explicación y NO nombra ninguna sección: lo que quiere es
+  // que le expliquen lo que tiene enfrente. Antes esto se iba al modelo,
+  // que no podía elegir ninguna de las 30 preguntas de datos, y la
+  // respuesta terminaba vacía.
+  //
+  // Va DESPUÉS de la búsqueda por nombre a propósito: si la pregunta
+  // nombra una sección, gana la sección.
+  if (
+    pideExplicacion(texto) &&
+    esSobreLaPantalla(texto) &&
+    seccionesDeLaPantalla.length > 0
+  ) {
+    return {
+      codigo: null,
+      texto: null,
+      parametros: {},
+      confianza: "alta",
+      tipo: "pantalla",
+      secciones: comoSecciones(),
       sugerencias: [],
     };
   }
@@ -1165,7 +1331,8 @@ export async function interpretar(
     // genera. Una clínica sin crédito puede seguir preguntando qué
     // significa una palabra.
     const g = terminoPreguntado(texto);
-    return g ? comoConcepto(g) : nada();
+    if (g) return comoConcepto(g);
+    return sinIa(mensajeRechazoGeneracion(verificacion.motivo!));
   }
 
   const lista = disponibles.map((p) => `${p.codigo}: ${p.texto}`).join("\n");
@@ -1199,7 +1366,7 @@ export async function interpretar(
       disparadoPor: "usuario",
     });
   } catch {
-    return nada();
+    return sinIa("El servicio de IA no respondió.");
   }
 
   let elegido: { codigo?: unknown; periodo?: unknown; linea?: unknown; confianza?: unknown } = {};

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import { fechaHoyEnZona } from "../../lib/formatFecha";
 import { estacionalidadApi } from "../../lib/estacionalidadApi";
 import {
@@ -27,7 +26,7 @@ import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
 import { guardarComoArchivo } from "../../lib/descargas";
 import { QueSignifica } from "../../components/asesor/QueSignifica";
-import { useContextoDePantalla } from "../../lib/contextoPantalla";
+import { useContextoDeTabs } from "../../lib/contextoPantalla";
 import { ETIQUETA_LINEA_NEGOCIO, LineaNegocio, colorDeMetrica } from "../../lib/paletaDatos";
 import {
   AlertaErosion,
@@ -177,17 +176,13 @@ export function Gestion() {
   // EL ASESOR SABE DÓNDE ESTÁ (16b, §1). Lo que más importa acá es el
   // PERÍODO: si el asesor contesta con otras fechas que las que la
   // pantalla tiene puestas, queda contradiciendo a la pantalla, y el que
-  // pierde es el asesor. La pestaña sale de la URL, que es donde `Tabs`
-  // la guarda.
-  const [parametrosDeUrl] = useSearchParams();
-  const pestana = parametrosDeUrl.get("tab") ?? "resultados";
-  useContextoDePantalla({
-    pestana: PESTANAS.find((p) => p.clave === pestana)?.etiqueta ?? pestana,
+  // pierde es el asesor.
+  useContextoDeTabs({
+    nombre: "Finanzas › Resultados y rentabilidad",
+    pestanas: PESTANAS,
+    porDefecto: "resultados",
     desde,
     hasta,
-    titulo: `Finanzas › ${
-      PESTANAS.find((p) => p.clave === pestana)?.etiqueta ?? "Resultados"
-    } · ${desde} a ${hasta}`,
   });
 
   return (

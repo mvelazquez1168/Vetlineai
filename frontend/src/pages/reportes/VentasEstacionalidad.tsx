@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useContextoDeTabs } from "../../lib/contextoPantalla";
 import { fechaHoyEnZona } from "../../lib/formatFecha";
 import {
   Badge,
@@ -100,6 +101,19 @@ const COLOR_CONFIANZA: Record<string, "success" | "warning" | "neutral"> = {
   baja: "neutral",
 };
 
+/**
+ * Las pestañas, UNA SOLA VEZ: las dibuja `Tabs` y las traduce el
+ * contexto que recibe el asesor. Dos listas se separan.
+ */
+const PESTANAS = [
+  { clave: "resumen", etiqueta: "Resumen" },
+  { clave: "estacionalidad", etiqueta: "Estacionalidad" },
+  { clave: "diahora", etiqueta: "Día y hora" },
+  { clave: "tendencia", etiqueta: "Tendencia" },
+  { clave: "proyeccion", etiqueta: "Proyección" },
+  { clave: "picos", etiqueta: "Calendario de picos" },
+];
+
 export function VentasEstacionalidad() {
   const toast = useToast();
   const [estado, setEstado] = useState<RespuestaEstado | null>(null);
@@ -122,6 +136,17 @@ export function VentasEstacionalidad() {
     cargarEstado();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // EL ASESOR SABE EN QUÉ PESTAÑA ESTÁ (urgente del 2026-12-01). Antes
+  // el aviso del panel mostraba la ruta cruda y el asesor no podia saber
+  // que la persona estaba mirando Tendencia.
+  useContextoDeTabs({
+    nombre: "Reportes › Ventas y estacionalidad",
+    pestanas: PESTANAS,
+    porDefecto: "resumen",
+    desde,
+    hasta,
+  });
 
   return (
     <div>
@@ -189,17 +214,7 @@ export function VentasEstacionalidad() {
       </div>
 
       <div className="mt-4">
-        <Tabs
-          pestanas={[
-            { clave: "resumen", etiqueta: "Resumen" },
-            { clave: "estacionalidad", etiqueta: "Estacionalidad" },
-            { clave: "diahora", etiqueta: "Día y hora" },
-            { clave: "tendencia", etiqueta: "Tendencia" },
-            { clave: "proyeccion", etiqueta: "Proyección" },
-            { clave: "picos", etiqueta: "Calendario de picos" },
-          ]}
-          porDefecto="resumen"
-        >
+        <Tabs pestanas={PESTANAS} porDefecto="resumen">
           {(activa) => (
             <>
               {activa === "resumen" && <Resumen desde={desde} hasta={hasta} />}
@@ -834,7 +849,10 @@ function Tendencia({ desde, hasta }: { desde: string; hasta: string }) {
   return (
     <div className="space-y-4">
       <Card>
-        <CardTitle>Lo observado y lo desestacionalizado</CardTitle>
+        <CardTitle>
+          Lo observado y lo desestacionalizado{" "}
+          <QueSignifica clave="ventas.desestacionalizado" que="el gráfico desestacionalizado" />
+        </CardTitle>
         <CardDescription>
           La línea desestacionalizada es la venta de cada mes dividida por su índice: cuánto se
           habría vendido si hubiera sido un mes promedio. Es la que contesta «¿crece de verdad o
@@ -864,7 +882,10 @@ function Tendencia({ desde, hasta }: { desde: string; hasta: string }) {
       </Card>
 
       <Card>
-        <CardTitle>Qué crece y qué cae, por línea</CardTitle>
+        <CardTitle>
+          Qué crece y qué cae, por línea{" "}
+          <QueSignifica clave="ventas.crece_cae" que="la tendencia por línea" />
+        </CardTitle>
         <CardDescription>
           La pendiente se mide sobre la serie desestacionalizada. Lo que no se distingue del ruido
           se dice así, en vez de presentarse como crecimiento.

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useContextoDeTabs } from "../../lib/contextoPantalla";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
 import {
@@ -79,6 +80,8 @@ function hoyISO(): string {
 }
 
 export function Finanzas() {
+  // El asesor sabe en qué pestaña está (urgente del 2026-12-01).
+  useContextoDeTabs({ nombre: "Finanzas", pestanas: PESTANAS, porDefecto: "por-pagar" });
   // NUNCA SE PIERDEN DATOS AL SALIR (guia §4.7). El `ref` va en el
   // contenedor del formulario; lo marcado con `data-sin-guardar="no"`
   // —filtros y buscadores— no cuenta como cambio.

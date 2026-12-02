@@ -36,6 +36,7 @@ import {
   preguntas,
   preguntasDeLaPantalla,
   responderExplicacion,
+  responderPantalla,
 } from "../asesor/asesor";
 import {
   EXPLICACIONES,
@@ -455,7 +456,14 @@ async function main() {
       // ESTA CLÍNICA NO TIENE SUSCRIPCIÓN, así que la compuerta de
       // crédito rechaza y `interpretar` no llama al modelo. Es
       // justamente el camino que hay que probar.
-      const nada = await interpretar(db, ctx, "¿cuántos empleados tengo?", PANTALLA.resultados);
+      //
+      // Y SE PREGUNTA DESDE UNA PANTALLA SIN SECCIONES EXPLICADAS
+      // —`/pacientes`— a propósito: donde SÍ hay secciones, la respuesta
+      // correcta ya no es «tres parecidas» sino el motivo + las
+      // secciones (punto 4 del urgente del 2026-12-01), y eso se
+      // verifica en el punto 12. Acá se prueba el otro camino: cuando no
+      // hay nada escrito de esa pantalla, van las tres parecidas.
+      const nada = await interpretar(db, ctx, "¿cuántos empleados tengo?", PANTALLA.pacientes);
       assert(nada.tipo === "ninguna", "lo que no está cubierto se dice sin inventar", nada.tipo);
       assert(
         nada.sugerencias.length === 3,
@@ -484,6 +492,159 @@ async function main() {
         concepto.codigo === null && concepto.tipo !== "ninguna",
         "una explicación no tiene código y NO es una pregunta sin cubrir"
       );
+      console.log("\n9. «Explicame esta pantalla» — el defecto del 2026-12-01");
+
+      // LAS CINCO FRASES DEL PUNTO 2, en las tres pantallas que pide la
+      // verificación. Ninguna nombra una sección: todas se refieren a lo
+      // que la persona tiene enfrente.
+      const FRASES = [
+        "explicame esta pantalla",
+        "que estoy viendo",
+        "explicame la informacion de la pantalla",
+        "que significa esto",
+        "explicame en lenguaje sencillo no tecnico la informacion de la pantalla",
+      ];
+      const DONDE = [
+        { ruta: PANTALLA.ventasEstacionalidad, tab: "tendencia", como: "Tendencia" },
+        { ruta: PANTALLA.ventasEstacionalidad, tab: "estacionalidad", como: "Estacionalidad" },
+        { ruta: PANTALLA.resultados, tab: "rentabilidad", como: "Rentabilidad" },
+      ];
+      for (const d of DONDE) {
+        const ctxPantalla: ContextoAsesor = {
+          ...ctx,
+          pantalla: { ruta: d.ruta, pestana: d.como, pestanaClave: d.tab },
+        };
+        for (const frase of FRASES) {
+          const r = await interpretar(db, ctxPantalla, frase, d.ruta);
+          // `que significa esto` con una sola sección en la pestaña se
+          // resuelve como esa sección, que es MEJOR que el recorrido: es
+          // más específico. Las dos respuestas son correctas.
+          assert(
+            r.tipo === "pantalla" || r.tipo === "explicacion",
+            `en ${d.como}: «${frase}» → ${r.tipo}`,
+            r.tipo === "pantalla" ? `${r.secciones?.length} seccion(es)` : r.explicacion
+          );
+        }
+      }
+
+      // Y EL RECORRIDO CONTESTA DE VERDAD, con las secciones en orden.
+      const recorrido = await responderPantalla(db, ctx, {
+        ruta: PANTALLA.ventasEstacionalidad,
+        pestana: "tendencia",
+        titulo: "Reportes › Ventas y estacionalidad › Tendencia",
+      });
+      assert(recorrido.respondio, "el recorrido de la pestaña Tendencia responde");
+      assert(
+        (recorrido.recorrido ?? []).length >= 2,
+        "y recorre las secciones de ESA pestaña, no las de la pantalla entera",
+        (recorrido.recorrido ?? []).map((s) => s.clave)
+      );
+      assert(
+        (recorrido.recorrido ?? []).every((s) => s.queEs.length > 40),
+        "cada sección viene con su explicación en lenguaje llano"
+      );
+      // LA PESTAÑA IMPORTA: Estacionalidad no es Tendencia.
+      const otra = await responderPantalla(db, ctx, {
+        ruta: PANTALLA.ventasEstacionalidad,
+        pestana: "estacionalidad",
+      });
+      assert(
+        JSON.stringify((otra.recorrido ?? []).map((s) => s.clave)) !==
+          JSON.stringify((recorrido.recorrido ?? []).map((s) => s.clave)),
+        "dos pestañas de la misma pantalla no explican lo mismo",
+        (otra.recorrido ?? []).map((s) => s.clave)
+      );
+
+      console.log("\n10. La escritura real: sin tildes y con abreviaturas");
+      for (const frase of [
+        "que significa la matriz de volumen y margen",
+        "explicame la interpretacion de la matriz",
+        "q significa la matriz",
+        "como se lee la matriz de volumen y margen",
+      ]) {
+        const r = await interpretar(
+          db,
+          { ...ctx, pantalla: { ruta: PANTALLA.rentabilidad, pestanaClave: "rentabilidad" } },
+          frase,
+          PANTALLA.rentabilidad
+        );
+        assert(
+          r.tipo === "explicacion" && r.explicacion === "rentabilidad.matriz",
+          `«${frase}» → la matriz`,
+          `${r.tipo} ${r.explicacion ?? ""}`
+        );
+      }
+
+      console.log("\n11. NINGUNA pregunta deja el panel sin respuesta");
+      // LA ASERCIÓN QUE FALTABA. El defecto del navegador no fue que la
+      // respuesta estuviera mal: fue que NO HUBO respuesta. Así que lo
+      // que se verifica es la propiedad, no un caso: para cualquier
+      // pregunta, `interpretar` devuelve algo que el panel sabe dibujar.
+      const TIPOS_QUE_EL_PANEL_DIBUJA = [
+        "pregunta",
+        "explicacion",
+        "pantalla",
+        "concepto",
+        "sin_ia",
+        "ninguna",
+      ];
+      const PREGUNTAS_RARAS = [
+        "explicame esta pantalla",
+        "que es el punto de equilibrio",
+        "cuantos empleados tengo",
+        "hola",
+        "asdfgh",
+        "¿cuál es el sentido de la vida?",
+        "mostrame todo",
+        "1234",
+      ];
+      for (const frase of PREGUNTAS_RARAS) {
+        const r = await interpretar(
+          db,
+          { ...ctx, pantalla: { ruta: PANTALLA.rentabilidad, pestanaClave: "rentabilidad" } },
+          frase,
+          PANTALLA.rentabilidad
+        );
+        const dibujable =
+          TIPOS_QUE_EL_PANEL_DIBUJA.includes(r.tipo) &&
+          // Y con contenido: un tipo correcto y todo vacío deja el panel
+          // igual de mudo que antes.
+          (r.tipo === "pregunta"
+            ? Boolean(r.codigo)
+            : r.tipo === "explicacion"
+              ? Boolean(r.explicacion)
+              : r.tipo === "pantalla" || r.tipo === "sin_ia"
+                ? (r.secciones ?? []).length > 0
+                : r.tipo === "concepto"
+                  ? Boolean(r.concepto)
+                  : (r.sugerencias ?? []).length > 0 || (r.secciones ?? []).length > 0);
+        assert(dibujable, `«${frase}» deja algo en pantalla`, `${r.tipo}`);
+      }
+
+      console.log("\n12. Sin crédito: el motivo y las tarjetas, no el vacío");
+      // Esta clínica no tiene suscripción, así que la compuerta rechaza.
+      const sinCredito = await interpretar(
+        db,
+        { ...ctx, pantalla: { ruta: PANTALLA.rentabilidad, pestanaClave: "rentabilidad" } },
+        "cuantos empleados tengo",
+        PANTALLA.rentabilidad
+      );
+      assert(
+        sinCredito.tipo === "sin_ia",
+        "sin crédito, la respuesta dice que no se pudo usar la IA",
+        sinCredito.tipo
+      );
+      assert(
+        Boolean(sinCredito.motivo),
+        "con el motivo escrito",
+        sinCredito.motivo ?? "(ninguno)"
+      );
+      assert(
+        (sinCredito.secciones ?? []).length > 0,
+        "y con las secciones de esta pantalla para pulsar",
+        (sinCredito.secciones ?? []).length
+      );
+
     });
   } finally {
     await limpiar();

@@ -124,6 +124,8 @@ export interface RespuestaAsesor {
     queDecisiones: string;
     ejemplo: string;
   } | null;
+  /** El recorrido de las secciones de una pestana («explicame esta pantalla»). */
+  recorrido?: Array<{ clave: string; titulo: string; queEs: string }>;
   modelo?: string;
 }
 
@@ -140,9 +142,13 @@ export interface Interpretacion {
   parametros: Record<string, unknown>;
   confianza: string;
   /** Que clase de pregunta era. Ver `interpretar` en el backend. */
-  tipo: "pregunta" | "explicacion" | "concepto" | "ninguna";
+  tipo: "pregunta" | "explicacion" | "pantalla" | "concepto" | "sin_ia" | "ninguna";
   explicacion?: string | null;
   concepto?: { termino: string; explicacion: string } | null;
+  /** Con `pantalla` o `sin_ia`: las secciones de esta pestana. */
+  secciones?: Array<{ clave: string; titulo: string }>;
+  /** Con `sin_ia`: por que no se pudo usar el modelo. */
+  motivo?: string | null;
   /** Las tres mas parecidas cuando no esta cubierta (seccion 5). */
   sugerencias: Array<{ codigo: string; texto: string; categoria: string }>;
 }
@@ -242,6 +248,14 @@ export const asesorApi = {
     conversacionId?: string | null;
     pantalla?: ContextoPantalla | null;
   }) => enviar<RespuestaAsesor>("/asesor/explicar", d),
+  /** «Explicame esta pantalla»: recorre las secciones de la pestana. */
+  explicarPantalla: (d: {
+    ruta: string;
+    pestanaClave?: string | null;
+    titulo?: string | null;
+    conversacionId?: string | null;
+    pantalla?: ContextoPantalla | null;
+  }) => enviar<RespuestaAsesor>("/asesor/explicar-pantalla", d),
   /** Las 3 o 4 preguntas de esta pantalla, y sus secciones explicadas. */
   deLaPantalla: (ruta: string) =>
     pedir<{ preguntas: PreguntaDelCatalogo[]; explicaciones: ExplicacionDisponible[] }>(

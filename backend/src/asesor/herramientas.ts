@@ -99,7 +99,18 @@ import { alertasDeInventario } from "../inventario/consultas";
  */
 export interface ContextoPantalla {
   ruta?: string | null;
+  /**
+   * El nombre de la pestaña TAL COMO LO VE LA PERSONA: «Tendencia».
+   *
+   * Va separado de `pestanaClave` —el valor del `?tab=`— porque son dos
+   * cosas distintas: una se le muestra a una persona y la otra se
+   * compara con el catálogo. Mezclarlas fue el defecto del 2026-12-01:
+   * el aviso del panel mostraba `/reportes/ventas-estacionalidad`, que
+   * no es ni una cosa ni la otra.
+   */
   pestana?: string | null;
+  /** La clave del `?tab=`: `tendencia`. Es la que se compara. */
+  pestanaClave?: string | null;
   seccion?: string | null;
   /** El período que la pantalla tiene puesto, si lo tiene. */
   desde?: string | null;

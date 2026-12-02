@@ -87,6 +87,7 @@ export function PanelLateral({
   subtitulo,
   onCerrar,
   ancho = "angosto",
+  empujaElContenido = false,
   etiqueta,
   acciones,
   children,
@@ -106,6 +107,15 @@ export function PanelLateral({
   subtitulo?: string;
   onCerrar: () => void;
   ancho?: keyof typeof ANCHOS;
+  /**
+   * El contenido de atras se corre para que el panel no lo tape.
+   *
+   * Solo tiene sentido en pantallas anchas y con un panel angosto: el
+   * asesor a un tercio (urgente del 2026-12-01, punto 6). Un panel
+   * expandido cubre a proposito, y en un telefono el panel ES la
+   * pantalla.
+   */
+  empujaElContenido?: boolean;
   /** Para los lectores de pantalla, cuando el título no alcanza. */
   etiqueta?: string;
   /** Botones extra a la izquierda de la X. */
@@ -125,6 +135,24 @@ export function PanelLateral({
     document.addEventListener("keydown", alTeclear);
     return () => document.removeEventListener("keydown", alTeclear);
   }, [abierto, onCerrar]);
+
+  // EL ANCHO SE PUBLICA EN UNA VARIABLE DEL ROOT, y el marco la usa
+  // como relleno derecho. Es una variable y no un estado compartido por
+  // el mismo motivo que el resto de este archivo: el panel no conoce al
+  // marco, y el marco no sabe cual de los cinco paneles esta abierto.
+  useEffect(() => {
+    const raiz = document.documentElement;
+    const corresponde =
+      abierto && empujaElContenido && window.matchMedia("(min-width: 1024px)").matches;
+    if (!corresponde) {
+      raiz.style.removeProperty("--panel-lateral");
+      return;
+    }
+    raiz.style.setProperty("--panel-lateral", "calc(38vw + 1.5rem)");
+    return () => {
+      raiz.style.removeProperty("--panel-lateral");
+    };
+  }, [abierto, empujaElContenido]);
 
   if (!abierto) return null;
   if (typeof document === "undefined") return null;

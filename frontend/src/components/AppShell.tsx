@@ -778,10 +778,28 @@ export function AppShell() {
           <NotificacionesPersonalesBell />
         </header>
 
-        <BarraVerificacionCorreo />
-        <BarraVentanaPurga />
+        {/* LAS BARRAS TAMBIEN SE CORREN: con el panel abierto, el
+            aviso de «verifique su correo» quedaba cortado por la mitad,
+            igual que el contenido. */}
+        <div style={{ paddingRight: "var(--panel-lateral, 0px)" }}>
+          <BarraVerificacionCorreo />
+          <BarraVentanaPurga />
+        </div>
 
-        <main id="contenido-principal" className="min-w-0 flex-1 p-4 sm:p-6">
+        {/* EL PANEL LATERAL NO TAPA EL CONTENIDO (urgente del
+            2026-12-01, punto 6). Con el asesor abierto a un tercio, el
+            panel se montaba ENCIMA y cortaba el subtitulo del grafico,
+            la leyenda y la tabla: justo lo que uno esta tratando de que
+            le expliquen.
+
+            `--panel-lateral` la publica `PanelLateral` cuando el panel
+            empuja —el asesor a un tercio— y vale 0 el resto del tiempo.
+            En modo expandido NO empuja: ahi se quiere cubrir. */}
+        <main
+          id="contenido-principal"
+          className="min-w-0 flex-1 p-4 transition-[padding] duration-200 sm:p-6"
+          style={{ paddingRight: "max(1rem, var(--panel-lateral, 0px))" }}
+        >
           {/* AL CAMBIAR DE PANTALLA SE EMPIEZA DE ARRIBA. Va dentro del
               marco y no en cada pantalla: el defecto del tiquete de caja
               —«parece en blanco»— era el desplazamiento heredado de la

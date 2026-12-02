@@ -356,6 +356,58 @@ export const EXPLICACIONES: Explicacion[] = [
     siguientes: ["cuanto_voy_a_vender", "lineas_que_crecen", "cuanto_comprar_estacional"],
     permiso: "reportes.ver",
   },
+  // LAS DOS DE LA PESTAÑA TENDENCIA, que faltaban.
+  //
+  // Es la pestaña donde Miguel preguntó «explicame en lenguaje sencillo
+  // no tecnico la informacion de la pantalla» y el asesor no contestó
+  // nada. Una de las razones era ésta: la pestaña no tenía ninguna
+  // sección explicada, así que no había nada que recorrer.
+  {
+    clave: "ventas.desestacionalizado",
+    pantalla: PANTALLA.ventasTendencia,
+    titulo: "Lo observado y lo desestacionalizado",
+    queEs:
+      "Dos líneas sobre el mismo gráfico: lo que se vendió de verdad cada mes, y lo mismo pero " +
+      "sacándole el efecto de la época del año. La segunda línea es la que muestra si la clínica " +
+      "está creciendo.",
+    comoSeLee:
+      "La línea observada sube y baja con la temporada: diciembre arriba, setiembre abajo, todos " +
+      "los años. La desestacionalizada le quita esa parte dividiéndola por el índice del mes, así " +
+      "que si sube es porque hubo más demanda de la que la época explica. Hace falta más de un año " +
+      "de historia para que tenga sentido.",
+    queDecisiones:
+      "Si la clínica está creciendo o solo está pasando por un buen mes. Un mes récord con la " +
+      "línea desestacionalizada plana es la temporada, no una mejora.",
+    ejemplo:
+      "Diciembre vendió un 25 % más que noviembre y el índice de diciembre es 1,25: " +
+      "desestacionalizado, vendió lo mismo. No hubo crecimiento, hubo diciembre.",
+    termino: "índice estacional",
+    diagnosticos: ["ventas_contra_estacionalidad"],
+    siguientes: ["por_que_bajaron_ventas", "lineas_que_crecen", "cuanto_voy_a_vender"],
+    permiso: "reportes.ver",
+  },
+  {
+    clave: "ventas.crece_cae",
+    pantalla: PANTALLA.ventasTendencia,
+    titulo: "Qué crece y qué cae, por línea",
+    queEs:
+      "La tendencia de cada línea de negocio por separado: cuáles vienen creciendo de verdad, " +
+      "cuáles están planas y cuáles caen.",
+    comoSeLee:
+      "Lo que importa es la DIRECCIÓN sostenida, no el último mes. Una línea chica que crece dos " +
+      "meses seguidos puede ser ruido; la misma creciendo seis meses es un cambio real. La " +
+      "pantalla separa «creció de verdad» de «tuvo un buen mes».",
+    queDecisiones:
+      "Dónde poner la capacidad y el mercadeo. Una línea que crece sostenido y tiene agenda libre " +
+      "es la que conviene empujar; una que cae sostenido se revisa antes de que se note en el " +
+      "resultado.",
+    ejemplo:
+      "Si peluquería crece un 4 % mensual desde junio y consulta está plana, la agenda de los " +
+      "sábados rinde más puesta en peluquería.",
+    diagnosticos: ["tendencia_por_linea"],
+    siguientes: ["lineas_que_crecen", "margen_por_linea", "dias_y_horas_demanda"],
+    permiso: "reportes.ver",
+  },
   {
     clave: "ventas.dia_hora",
     pantalla: PANTALLA.ventasDiaHora,
@@ -785,6 +837,41 @@ export function explicacionesDePantalla(ruta: string): Explicacion[] {
   return EXPLICACIONES.filter((e) => e.pantalla.split("?")[0] === limpia);
 }
 
+/** La pestaña que una pantalla del catálogo declara, o `null`. */
+function pestanaDe(pantalla: string): string | null {
+  const m = pantalla.match(/[?&]tab=([^&]+)/);
+  return m ? m[1] : null;
+}
+
+/**
+ * Las secciones de UNA PESTAÑA, en el orden en que se escribieron.
+ *
+ * Es lo que contesta «explicame esta pantalla»: en Reportes › Ventas la
+ * pestaña Tendencia explica dos cosas y la pestaña Estacionalidad otra,
+ * y mezclarlas sería contestar sobre algo que la persona no está
+ * mirando.
+ *
+ * SIN PESTAÑA SE DEVUELVEN LAS DE LA RUTA. Es el caso de las pantallas
+ * de una sola vista —la caja del día, el catálogo— y también el de
+ * quien abre el panel antes de tocar ninguna pestaña: lo que se ve es
+ * la primera, y la primera es la primera de la lista.
+ */
+export function explicacionesDeLaPestana(ruta: string, pestana?: string | null): Explicacion[] {
+  const deLaRuta = explicacionesDePantalla(ruta);
+  if (!pestana) {
+    // Las que no declaran pestaña, y si todas la declaran, las de la
+    // primera: nunca se devuelve una lista vacía habiendo secciones.
+    const sinPestana = deLaRuta.filter((e) => pestanaDe(e.pantalla) === null);
+    if (sinPestana.length > 0) return sinPestana;
+    const primera = deLaRuta.length > 0 ? pestanaDe(deLaRuta[0].pantalla) : null;
+    return deLaRuta.filter((e) => pestanaDe(e.pantalla) === primera);
+  }
+  const deLaPestana = deLaRuta.filter((e) => pestanaDe(e.pantalla) === pestana);
+  // UNA PESTAÑA SIN SECCIONES PROPIAS cae a las de la ruta: es mejor
+  // explicar la pantalla de al lado que no explicar nada.
+  return deLaPestana.length > 0 ? deLaPestana : deLaRuta;
+}
+
 /**
  * Normalizar para comparar es UNA SOLA FUNCIÓN en todo el backend.
  *
@@ -856,13 +943,46 @@ export function terminoPreguntado(texto: string): TerminoGlosario | null {
  * contestan de formas distintas, y la diferencia está en el verbo. Sin
  * esto, una explicación se le adelantaría a la pregunta de diagnóstico
  * que alguien quería hacer.
+ *
+ * SE RECONOCE LA ESCRITURA REAL, no la del manual. `normalizarTexto`
+ * saca las tildes —«explicame», «informacion», «tecnico» entran igual—
+ * y acá se aceptan además las abreviaturas que la gente escribe de
+ * verdad: «q significa», «q es». El defecto del 2026-12-01 en el
+ * navegador se escribió sin una sola tilde.
  */
 export function pideExplicacion(texto: string): boolean {
   const t = normalizarTexto(texto);
   return (
-    /\bque (es|son|significa|significan|quiere decir)\b/.test(t) ||
+    /\bq(ue)? (es|son|significa|significan|quiere decir)\b/.test(t) ||
     /\bcomo se (lee|leen|interpreta|interpretan|calcula|calculan)\b/.test(t) ||
-    /\b(explic|interpretacion|no entiendo|para que sirve|que mide)/.test(t)
+    /\b(explic|interpretacion|no entiendo|para que sirve|que mide|que mido)/.test(t) ||
+    /\ben (lenguaje|palabras|terminos) (sencillo|simple|sencillas|simples|llano|comun|basico)/.test(t) ||
+    /\b(resumi|resume|resumeme|traduci|traduceme)/.test(t) ||
+    /\bque estoy (viendo|mirando)\b/.test(t)
+  );
+}
+
+/**
+ * ¿La pregunta es sobre LA PANTALLA ENTERA, sin nombrar una sección?
+ *
+ * EL CASO DEL DEFECTO: «explicame en lenguaje sencillo no tecnico la
+ * informacion de la pantalla», en Reportes › Ventas › Tendencia. Pide
+ * una explicación —el verbo está— pero no nombra ninguna sección, así
+ * que la búsqueda por nombre no encontraba nada y la pregunta se iba al
+ * modelo, que tampoco podía elegir una de las 30 preguntas de datos.
+ *
+ * Lo que esa persona quiere es que le expliquen **lo que tiene
+ * enfrente**: la pestaña activa, sección por sección.
+ */
+export function esSobreLaPantalla(texto: string): boolean {
+  const t = normalizarTexto(texto);
+  return (
+    /\b(esta|la|esa) pantalla\b/.test(t) ||
+    /\bque estoy (viendo|mirando)\b/.test(t) ||
+    /\blo que (estoy|esta|veo) /.test(t) ||
+    /\b(informacion|datos|numeros|graficos?|cifras) (de|en) (la |esta )?(pantalla|vista|pagina|pestana)\b/.test(t) ||
+    /\b(esto|aca|aqui|esta vista|esta pestana|esta seccion)\b/.test(t) ||
+    /\ben (lenguaje|palabras|terminos) (sencillo|simple|sencillas|simples|llano|comun|basico)/.test(t)
   );
 }
 

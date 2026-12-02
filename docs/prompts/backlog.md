@@ -4,6 +4,8 @@
 
 ## 2026-12-02 · Asesor en Inicio (prueba en navegador)
 
+> Los puntos 1 a 3 pasaron a `vetline-clinic-ajustes-asesor-cierre-2026-12-02.md`, que va después del 16c. Queda en backlog solo el punto 4.
+
 1. **«¿Qué estoy viendo aquí?» en una pantalla sin explicación escrita.** En `/inicio` responde «Todavía no tengo escrita la explicación de /inicio. Queda registrado para agregarla».
    - Muestra la ruta cruda, cuando el urgente pedía siempre el nombre legible.
    - No pasa al modelo con el contexto de la pantalla, que era el respaldo pedido.

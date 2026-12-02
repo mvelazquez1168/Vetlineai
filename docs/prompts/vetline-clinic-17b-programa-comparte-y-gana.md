@@ -55,12 +55,47 @@ Un compartido cuenta (suma 1) cuando se cumplen las tres condiciones:
    - si el referer viene vacío, se toma como WhatsApp;
 3. **y** esa publicación todavía no había sumado para ese cliente.
 
-El gancho para la verificación por mención en historias de Instagram (integración de Meta) queda listo para un prompt posterior: un compartido con mención detectada también cuenta como verificado.
+Un compartido con **mención a la clínica en una historia de Instagram**, detectada con la integración de la sección 3b, también cuenta como verificado.
 
 Antifraude:
 - visitas repetidas del mismo visitante no cuentan;
 - el dispositivo del propio cliente no cuenta;
 - si a un cliente le llegan muchas visitas en minutos desde el mismo origen, se marca para revisión manual de la clínica en lugar de premiar automáticamente.
+
+## 3b. Seguir a la clínica en Instagram y vincular la cuenta
+
+Es un reto propio: **«Siga a @clinica en Instagram»**, con premio configurable (por defecto, una sola vez por cliente). Para eso hace falta la integración con Instagram de la clínica.
+
+**Integración con Meta (por clínica):**
+- La clínica conecta su cuenta profesional de Instagram desde la configuración del módulo `app_cliente`.
+- Se usan la API de mensajería de Instagram y sus webhooks: mensajes, referidos de mensajería y menciones en historias.
+- Antes de construir, el relevamiento revisa la integración con Meta que ya existe en **Converza** (mensajería, App Review, manejo de tokens). Se reutiliza su enfoque o su módulo; no se rehace. El informe dice qué se reutilizó.
+- Se documenta qué permisos y qué revisión de Meta requiere. Mientras la app de Meta no tenga la revisión aprobada, el reto de seguir y la verificación por mención quedan desactivados, y la pantalla dice por qué.
+
+**Cómo se verifica el seguimiento:**
+1. En la app, el cliente toca **«Verificar»** en el reto. Se abre Instagram con una conversación con la clínica (enlace `ig.me` con un parámetro de referencia único del cliente).
+2. Cuando el cliente envía el mensaje, llega el webhook con su identificador de Instagram (IGSID) y la referencia. El sistema **vincula esa cuenta de Instagram al cliente**: una cuenta por cliente, y una cuenta no puede quedar ligada a dos clientes.
+3. Con el consentimiento que da ese mensaje, se consulta el perfil del usuario y su campo `is_user_follow_business`:
+   - si sigue a la clínica, se cumple el reto y se emite el premio con su evidencia (IGSID, usuario, fecha y resultado de la consulta);
+   - si no la sigue, la clínica responde automáticamente por mensaje: «Síganos y vuelva a tocar Verificar».
+4. Al canjear el premio se puede volver a consultar si todavía sigue a la clínica (configurable).
+
+**La cuenta vinculada también sirve para:**
+- reconocer las **menciones en historias** de ese cliente (webhook de mención de historia), que cuentan como compartido verificado en los programas (sección 3);
+- mostrar en el CRM su usuario de Instagram y si sigue a la clínica.
+
+**Límites que dice la ayuda:**
+- **Facebook no se verifica ni se premia:** Meta no permite saber qué persona sigue una página.
+- Las menciones en historias solo llegan si la cuenta del cliente es pública, o si es privada pero sigue a la clínica.
+- No se guarda el contenido de las historias: solo el registro de la mención (quién, cuándo, identificador). Lo exige Meta.
+
+**Verificación (`verificar_instagram_follow`), con la API de Meta simulada:**
+- vínculo por referencia;
+- cuenta ya ligada a otro cliente, que se rechaza;
+- sigue y no sigue;
+- premio una sola vez;
+- mención en historia que cuenta como compartido verificado;
+- reto desactivado sin revisión de Meta.
 
 ## 4. Premios
 
@@ -176,7 +211,7 @@ El progreso de cada cliente en cada programa queda disponible para el CRM, para 
   - QR en Caja;
   - vencimiento;
   - trazabilidad completa.
-- **Ayuda:** `docs/ayuda/app-cliente-comparte-y-gana.md`, con el estándar de la guía: cómo crear un programa paso a paso, qué es un compartido verificado y por qué, por qué Facebook no cuenta y por qué cada promoción suma una vez, tipos de premio, canje en Caja, cómo leer el progreso y el reporte al patrocinador.
+- **Ayuda:** `docs/ayuda/app-cliente-comparte-y-gana.md`, con el estándar de la guía: cómo crear un programa paso a paso, cómo conectar Instagram y cómo funciona el reto de seguir, qué es un compartido verificado y por qué, por qué Facebook no cuenta y por qué cada promoción suma una vez, tipos de premio, canje en Caja, cómo leer el progreso y el reporte al patrocinador.
 - **Prueba en navegador con capturas**, usando la vista previa como cliente del 17:
   - crear un programa de 3 compartidos mensuales con premio grooming y cupo 5;
   - compartir tres banners y simular visitas;

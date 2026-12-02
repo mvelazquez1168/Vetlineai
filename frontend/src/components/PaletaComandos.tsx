@@ -115,6 +115,9 @@ export function PaletaComandos() {
   // La pregunta con la que se abre, cuando viene de un botón (el resumen
   // de la mañana manda la suya).
   const [preguntaDelAsesor, setPreguntaDelAsesor] = useState<string | null>(null);
+  // La clave de la seccion que el icono «Que significa?» viene a
+  // explicar (16b, seccion 3).
+  const [explicacionDelAsesor, setExplicacionDelAsesor] = useState<string | null>(null);
   const [consulta, setConsulta] = useState("");
   const [indice, setIndice] = useState(0);
   const [pacientes, setPacientes] = useState<PacienteBuscado[]>([]);
@@ -336,6 +339,7 @@ export function PaletaComandos() {
       const detalle = (e as CustomEvent<AbrirAsesorDetalle>).detail ?? {};
       setPreguntarAbierto(false);
       setPreguntaDelAsesor(detalle.pregunta ?? null);
+      setExplicacionDelAsesor(detalle.explicacion ?? null);
       setAsesorAbierto(true);
     };
     window.addEventListener(EVENTO_ABRIR_ASESOR, alAbrir);
@@ -498,9 +502,11 @@ export function PaletaComandos() {
       <PanelAsesor
         abierto={asesorAbierto}
         preguntaInicial={preguntaDelAsesor}
+        explicacionInicial={explicacionDelAsesor}
         onCerrar={() => {
           setAsesorAbierto(false);
           setPreguntaDelAsesor(null);
+          setExplicacionDelAsesor(null);
         }}
       />
 

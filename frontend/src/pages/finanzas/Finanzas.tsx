@@ -18,6 +18,7 @@ import {
 import { useAuth } from "../../hooks/useAuth";
 import { apiFetchBlob } from "../../lib/api";
 import { guardarComoArchivo } from "../../lib/descargas";
+import { QueSignifica } from "../../components/asesor/QueSignifica";
 import {
   CierreDelDia,
   CuentaBanco,
@@ -794,6 +795,10 @@ function PanelPorCobrar({ puedeRegistrar }: { puedeRegistrar: boolean }) {
 
   return (
     <div className="space-y-5">
+      <div className="flex items-center gap-1">
+        <p className="text-sm font-semibold text-text-primary">Lo que esta por cobrar</p>
+        <QueSignifica clave="caja.por_cobrar" que="lo que esta por cobrar" />
+      </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <KpiCard
           titulo="Total por cobrar"

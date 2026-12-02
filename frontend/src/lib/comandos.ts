@@ -401,6 +401,12 @@ export const EVENTO_ABRIR_ASESOR = "vetline:abrir-asesor";
 export interface AbrirAsesorDetalle {
   /** El código de una pregunta del catálogo, para dejarla hecha. */
   pregunta?: string;
+  /**
+   * La clave de una sección explicada, para el ícono «¿Qué significa?»
+   * (16b, §3): abre el panel con la explicación ya pedida, sin escribir
+   * nada.
+   */
+  explicacion?: string;
 }
 
 export function abrirAsesor(detalle: AbrirAsesorDetalle = {}): void {

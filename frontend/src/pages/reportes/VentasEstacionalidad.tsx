@@ -15,6 +15,7 @@ import {
   useToast,
 } from "../../components/ui";
 import { KpiCard } from "../../components/ui/KpiCard";
+import { QueSignifica } from "../../components/asesor/QueSignifica";
 import { MenuExportar } from "../../components/ui/MenuExportar";
 import { ChartBarras, ChartLinea, ChartProyeccion } from "../../components/ui/charts";
 import { guardarComoArchivo } from "../../lib/descargas";
@@ -538,7 +539,10 @@ function Estacionalidad() {
       ) : (
         <>
           <Card>
-            <CardTitle>Por mes del año</CardTitle>
+            <CardTitle>
+              Por mes del año{" "}
+              <QueSignifica clave="ventas.estacionalidad" que="el índice estacional" />
+            </CardTitle>
             <CardDescription>
               Cada mes contra un mes promedio, descontado el crecimiento de la clínica.
             </CardDescription>
@@ -698,7 +702,10 @@ function DiaYHora({ desde, hasta }: { desde: string; hasta: string }) {
       </div>
 
       <Card>
-        <CardTitle>Venta por día y hora</CardTitle>
+        <CardTitle>
+          Venta por día y hora{" "}
+          <QueSignifica clave="ventas.dia_hora" que="el día y la hora de la demanda" />
+        </CardTitle>
         <CardDescription>
           La intensidad es el monto vendido en esa franja. El borde marca lo que la demanda dice
           contra la capacidad: rojo saturada, ámbar ociosa, gris cerrada.
@@ -1094,7 +1101,10 @@ function Proyeccion() {
       </div>
 
       <Card>
-        <CardTitle>Lo real y lo proyectado</CardTitle>
+        <CardTitle>
+          Lo real y lo proyectado{" "}
+          <QueSignifica clave="ventas.proyeccion" que="la proyección con rango" />
+        </CardTitle>
         <CardDescription>
           Línea continua: lo que ya se vendió. Trazos: la proyección. La franja es el rango.
         </CardDescription>

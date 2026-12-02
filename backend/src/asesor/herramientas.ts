@@ -1100,17 +1100,21 @@ const OTRAS: Herramienta[] = [
   // POR QUÉ ES **DIFERENCIAS** Y NO «CUÁNTO TENDRÍA QUE HABER EN CAJA».
   //
   // La §Verificación del 16b pide la pregunta «lo que debería haber en
-  // caja», y el módulo de caja tiene una decisión deliberada en contra:
-  // el esperado NO se muestra hasta que alguien declara lo que contó
-  // («ventas/caja.ts»). Si se mostrara antes, nadie contaría —se
-  // escribiría el número que el sistema dice— y el arqueo dejaría de
-  // detectar cualquier cosa.
+  // caja». Ese número ya está en la pantalla de la caja del día, en su
+  // propia columna, y nunca se precarga en el campo de lo contado: la
+  // regla del arqueo es ésa —«el esperado se muestra igual, no es un
+  // examen sorpresa, pero en otra columna»—.
   //
-  // Un asesor que contestara «en la caja tendría que haber ₡482 300»
-  // rompería ese control desde el costado, y por una pregunta que ni
-  // siquiera es la que importa. Así que esta herramienta habla de las
-  // sesiones YA CERRADAS y de sus diferencias, que es la pregunta de
-  // gestión de verdad: cuánto se descuadra la caja y con quién.
+  // Repetirlo acá no agregaría nada. La pregunta de gestión de verdad es
+  // otra: CUÁNTO SE DESCUADRA LA CAJA, en qué medio y con qué
+  // frecuencia, que es lo que no se ve mirando un cierre por vez. Así
+  // que esta herramienta junta las sesiones YA CERRADAS del período.
+  //
+  // OJO, Y QUEDA REPORTADO: `ventas/caja.ts` dice en su cabecera que «si
+  // la pantalla mostrara el esperado en el momento de contar, nadie va a
+  // contar», y la pantalla lo muestra. La regla que el código cumple es
+  // la del frontend —no precargarlo—; las dos cabeceras dicen cosas
+  // distintas y una de las dos hay que corregir. No es de este alcance.
   {
     codigo: "diferencias_de_arqueo",
     titulo: "Diferencias de caja en los cierres del período",

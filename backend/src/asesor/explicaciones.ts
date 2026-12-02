@@ -527,10 +527,10 @@ export const EXPLICACIONES: Explicacion[] = [
       "La comparación entre lo que el sistema calcula que tiene que haber en la caja y lo que la " +
       "persona contó. La diferencia es el dato.",
     comoSeLee:
-      "EL ASESOR NO LE VA A DECIR CUÁNTO TENDRÍA QUE HABER EN UNA CAJA ABIERTA, y no es una " +
-      "limitación: el esperado se guarda hasta que alguien declara lo que contó. Si se mostrara " +
-      "antes, nadie contaría —se escribiría el número que el sistema dice— y el arqueo dejaría " +
-      "de detectar cualquier cosa. De las cajas ya cerradas sí se habla, y de sus diferencias.",
+      "El esperado se ve en la pantalla de la caja, en su propia columna, y NUNCA se precarga en " +
+      "el campo de lo contado: si se precargara, el cajero confirmaría el número del sistema sin " +
+      "contar y el arqueo dejaría de detectar nada. Acá el asesor habla de las cajas ya " +
+      "cerradas, que es donde la diferencia ya existe y se puede mirar en conjunto.",
     queDecisiones:
       "Una diferencia que se repite en el mismo turno o con la misma persona es un problema de " +
       "proceso: vueltos sin registrar, un medio de pago mal elegido, un cobro que no se cargó.",

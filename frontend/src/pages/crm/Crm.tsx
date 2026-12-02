@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { alCambiarIniciativas } from "../../lib/asesorApi";
 import { fechaHoyEnZona } from "../../lib/formatFecha";
 import { NombreDeCliente } from "../../components/crm/NombreDeCliente";
+import { QueSignifica } from "../../components/asesor/QueSignifica";
 import {
   AccionesDeOportunidad,
   BarraDeSeleccion,
@@ -173,7 +174,10 @@ function Hoy() {
       </div>
 
       <Card>
-        <CardTitle>Oportunidades</CardTitle>
+        <CardTitle>
+          Oportunidades{" "}
+          <QueSignifica clave="crm.bandeja" que="la bandeja del día" />
+        </CardTitle>
         <CardDescription>
           Una por cliente: la de mayor valor. Si el cliente tiene otras, se ven en su ficha. Cinco
           mensajes en una semana y deja de leer el sexto.

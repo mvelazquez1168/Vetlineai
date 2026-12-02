@@ -19,6 +19,7 @@ import {
   useToast,
 } from "../../components/ui";
 import { plural } from "../../lib/plural";
+import { QueSignifica } from "../../components/asesor/QueSignifica";
 import { guardarComoArchivo } from "../../lib/descargas";
 import {
   Caja,
@@ -577,7 +578,10 @@ export function CajaDelDia() {
           Una lista que crece no va en una columna. */}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardTitle>Lo que debería haber</CardTitle>
+          <CardTitle>
+            Lo que debería haber{" "}
+            <QueSignifica clave="caja.arqueo" que="el arqueo de la caja" />
+          </CardTitle>
           <CardDescription>Calculado por el sistema. Se compara con lo contado al cerrar.</CardDescription>
           <ul className="mt-3 space-y-1 text-sm">
             {datos.esperado.map((l) => (

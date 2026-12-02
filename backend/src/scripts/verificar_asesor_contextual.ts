@@ -24,6 +24,8 @@
 // —las tres preguntas más parecidas— y el del glosario, que tiene que
 // seguir contestando sin crédito porque está escrito, no generado.
 // ---------------------------------------------------------------------
+import { readdirSync, readFileSync, statSync } from "fs";
+import { join } from "path";
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
@@ -46,6 +48,18 @@ import {
 import { PANTALLA } from "../pantallas";
 
 const PREFIJO = "probe-contextual";
+
+/** Las fuentes del frontend, por el montaje de solo lectura. */
+const FRONT = "/app/frontend-src";
+
+function archivosTsx(dir: string, salida: string[] = []): string[] {
+  for (const entrada of readdirSync(dir)) {
+    const ruta = join(dir, entrada);
+    if (statSync(ruta).isDirectory()) archivosTsx(ruta, salida);
+    else if (entrada.endsWith(".tsx") || entrada.endsWith(".ts")) salida.push(ruta);
+  }
+  return salida;
+}
 
 let ok = true;
 let total = 0;
@@ -166,6 +180,36 @@ async function main() {
     glosarioRoto.length === 0,
     `los ${terminosDeExplicacion.length} términos del glosario con sección apuntan a una que existe`,
     glosarioRoto
+  );
+
+  // EL ÍCONO «¿QUÉ SIGNIFICA?» DE CADA SECCIÓN (§3), que es la otra
+  // mitad del catálogo y vive en el frontend.
+  //
+  // Se chequea acá y no en el frontend porque ACÁ SE VEN LAS DOS
+  // MITADES: el backend tiene montadas las fuentes del frontend
+  // (`/app/frontend-src`) y el frontend no tiene las del backend. Una
+  // clave mal escrita no rompe ninguna compilación —son dos cadenas de
+  // caracteres en dos repositorios de archivos distintos— y el defecto
+  // aparece recién cuando alguien aprieta el ícono.
+  const claveEnPantallas = new Map<string, string[]>();
+  for (const ruta of archivosTsx(FRONT)) {
+    const fuente = readFileSync(ruta, "utf8");
+    for (const m of fuente.matchAll(/<QueSignifica\s[^>]*clave="([^"]+)"/g)) {
+      const relativa = ruta.slice(FRONT.length + 1).replace(/\\/g, "/");
+      claveEnPantallas.set(m[1], [...(claveEnPantallas.get(m[1]) ?? []), relativa]);
+    }
+  }
+  const sinIcono = claves.filter((c) => !claveEnPantallas.has(c));
+  assert(
+    sinIcono.length === 0,
+    `las ${claves.length} secciones explicadas tienen su ícono «¿Qué significa?» en una pantalla`,
+    sinIcono
+  );
+  const iconosInventados = [...claveEnPantallas.keys()].filter((c) => !claves.includes(c));
+  assert(
+    iconosInventados.length === 0,
+    "ningún ícono apunta a una explicación que no existe",
+    iconosInventados.map((c) => `${c} → ${claveEnPantallas.get(c)?.join(", ")}`)
   );
 
   console.log("\n2. La pregunta escrita se reconoce sin pasar por el modelo");

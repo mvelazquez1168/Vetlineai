@@ -1,5 +1,7 @@
 import { getStoredToken } from "../hooks/useAuth";
 import { apiFetch } from "./api";
+import { ContextoPantalla } from "./contextoPantalla";
+import { NombreIcono } from "../components/ui/Icono";
 
 // ---------------------------------------------------------------------
 // Cliente del asesor de gestión — prompt 16b.
@@ -38,6 +40,32 @@ export const ETIQUETA_CATEGORIA: Record<CategoriaPregunta, string> = {
   clientes: "Clientes",
   simulacion: "Simulación y decisiones",
   mercadeo: "Mercadeo",
+};
+
+/**
+ * El color y el ícono de cada categoría — «Todo lleva color» de la guía.
+ *
+ * Acá y no en el panel porque también los usan las fichas de categoría
+ * y las tarjetas de sugerencia: el mismo color para la misma cosa en los
+ * dos lugares. Los colores son los `modulo-*` del tema, que son los que
+ * la clínica ve en el menú para esos mismos módulos.
+ */
+export const COLOR_CATEGORIA: Record<CategoriaPregunta, { texto: string; fondo: string }> = {
+  ventas: { texto: "text-modulo-caja", fondo: "bg-modulo-caja/10" },
+  rentabilidad: { texto: "text-modulo-facturacion", fondo: "bg-modulo-facturacion/10" },
+  inventario: { texto: "text-modulo-inventario", fondo: "bg-modulo-inventario/10" },
+  clientes: { texto: "text-modulo-pacientes", fondo: "bg-modulo-pacientes/10" },
+  simulacion: { texto: "text-modulo-ia", fondo: "bg-modulo-ia/10" },
+  mercadeo: { texto: "text-modulo-agenda", fondo: "bg-modulo-agenda/10" },
+};
+
+export const ICONO_CATEGORIA: Record<CategoriaPregunta, NombreIcono> = {
+  ventas: "reportes",
+  rentabilidad: "plan",
+  inventario: "inventario",
+  clientes: "personas",
+  simulacion: "panel",
+  mercadeo: "crm",
 };
 
 export interface PreguntaDelCatalogo {
@@ -81,7 +109,29 @@ export interface RespuestaAsesor {
   siguientes: Array<{ codigo: string; texto: string; parametros: Record<string, unknown> }>;
   cifrasNoVerificadas: string[];
   glosario: { termino: string; explicacion: string } | null;
+  /**
+   * La explicacion ESCRITA de la seccion (16b, seccion 2).
+   *
+   * Tercera clase de afirmacion, junto al hallazgo —que lo calculo el
+   * codigo— y al por que —que lo escribio el modelo—. Esta la escribimos
+   * nosotros y es igual para todas las clinicas, y la pantalla lo dice.
+   */
+  explicacion: {
+    clave: string;
+    titulo: string;
+    queEs: string;
+    comoSeLee: string;
+    queDecisiones: string;
+    ejemplo: string;
+  } | null;
   modelo?: string;
+}
+
+export interface ExplicacionDisponible {
+  clave: string;
+  titulo: string;
+  pantalla: string;
+  termino?: string;
 }
 
 export interface Interpretacion {
@@ -89,6 +139,12 @@ export interface Interpretacion {
   texto: string | null;
   parametros: Record<string, unknown>;
   confianza: string;
+  /** Que clase de pregunta era. Ver `interpretar` en el backend. */
+  tipo: "pregunta" | "explicacion" | "concepto" | "ninguna";
+  explicacion?: string | null;
+  concepto?: { termino: string; explicacion: string } | null;
+  /** Las tres mas parecidas cuando no esta cubierta (seccion 5). */
+  sugerencias: Array<{ codigo: string; texto: string; categoria: string }>;
 }
 
 export interface ResultadoAccion {
@@ -175,9 +231,26 @@ export const asesorApi = {
     parametros?: Record<string, unknown>;
     conversacionId?: string | null;
     ruta?: string | null;
+    /** Donde esta parada la persona (seccion 1). */
+    pantalla?: ContextoPantalla | null;
   }) => enviar<RespuestaAsesor>("/asesor/preguntar", d),
-  interpretar: (texto: string, ruta?: string | null) =>
-    enviar<Interpretacion>("/asesor/interpretar", { texto, ruta }),
+  interpretar: (texto: string, ruta?: string | null, pantalla?: ContextoPantalla | null) =>
+    enviar<Interpretacion>("/asesor/interpretar", { texto, ruta, pantalla }),
+  /** «Que significa esto?» sobre una seccion (secciones 2 y 3). */
+  explicar: (d: {
+    clave: string;
+    conversacionId?: string | null;
+    pantalla?: ContextoPantalla | null;
+  }) => enviar<RespuestaAsesor>("/asesor/explicar", d),
+  /** Las 3 o 4 preguntas de esta pantalla, y sus secciones explicadas. */
+  deLaPantalla: (ruta: string) =>
+    pedir<{ preguntas: PreguntaDelCatalogo[]; explicaciones: ExplicacionDisponible[] }>(
+      `/asesor/preguntas-de-pantalla?ruta=${encodeURIComponent(ruta)}`
+    ),
+  explicaciones: (ruta?: string | null) =>
+    pedir<{ explicaciones: ExplicacionDisponible[] }>(
+      `/asesor/explicaciones${ruta ? `?ruta=${encodeURIComponent(ruta)}` : ""}`
+    ),
   valorar: (mensajeId: string, valoracion: 1 | -1) =>
     enviar<{ ok: true }>("/asesor/valorar", { mensajeId, valoracion }),
   favorita: (preguntaId: string, favorita: boolean) =>

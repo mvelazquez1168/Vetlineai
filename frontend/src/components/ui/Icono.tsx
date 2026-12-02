@@ -48,6 +48,11 @@ import {
   Users,
   X,
   MessageCircle,
+  CircleHelp,
+  History,
+  Maximize2,
+  Minimize2,
+  Star,
 } from "lucide-react";
 
 // ---------------------------------------------------------------------
@@ -131,6 +136,13 @@ const ICONOS = {
   chat: MessageCircle,
   microfono: Mic,
   "microfono-apagado": MicOff,
+  // El panel del asesor rediseñado (16b, §7). Misma biblioteca: lucide
+  // ya está acá y el prompt del marco prohíbe agregar otra.
+  "que-significa": CircleHelp,
+  favorita: Star,
+  reciente: History,
+  expandir: Maximize2,
+  contraer: Minimize2,
 } satisfies Record<string, LucideIcon>;
 
 export type NombreIcono = keyof typeof ICONOS;

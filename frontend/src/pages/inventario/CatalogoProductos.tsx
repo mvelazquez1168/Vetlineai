@@ -16,6 +16,7 @@ import {
   TiraIndicadores,
 } from "../../components/ui";
 import { useAuth } from "../../hooks/useAuth";
+import { QueSignifica } from "../../components/asesor/QueSignifica";
 import { formatearFechaCorta } from "../../lib/formatFecha";
 import {
   Bodega,
@@ -257,6 +258,16 @@ export function CatalogoProductos() {
         }
         indicadores={
           resumen && (
+            <div className="space-y-2">
+              {/* 16b, seccion 3: la tira de indicadores no tenia rotulo,
+                  y el icono «Que significa?» necesita de que cosa es. */}
+              <div className="flex items-center gap-1">
+                <p className="text-xs font-medium uppercase tracking-wide text-text-muted">
+                  Existencias y capital
+                </p>
+                <QueSignifica clave="inventario.rotacion" que="la rotacion del inventario" />
+                <QueSignifica clave="inventario.abc" que="la clasificacion ABC" />
+              </div>
             <TiraIndicadores>
               <KpiCard
                 titulo="Valor del inventario"
@@ -297,6 +308,7 @@ export function CatalogoProductos() {
                 alClic={() => navegar("/inventario/movimientos?ver=aprobaciones")}
               />
             </TiraIndicadores>
+            </div>
           )
         }
       />

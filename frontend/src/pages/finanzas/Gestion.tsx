@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { fechaHoyEnZona } from "../../lib/formatFecha";
 import { estacionalidadApi } from "../../lib/estacionalidadApi";
 import {
@@ -25,6 +26,8 @@ import { useAuth } from "../../hooks/useAuth";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
 import { guardarComoArchivo } from "../../lib/descargas";
+import { QueSignifica } from "../../components/asesor/QueSignifica";
+import { useContextoDePantalla } from "../../lib/contextoPantalla";
 import { ETIQUETA_LINEA_NEGOCIO, LineaNegocio, colorDeMetrica } from "../../lib/paletaDatos";
 import {
   AlertaErosion,
@@ -171,6 +174,22 @@ export function Gestion() {
 
   const periodo = { desde, hasta };
 
+  // EL ASESOR SABE DÓNDE ESTÁ (16b, §1). Lo que más importa acá es el
+  // PERÍODO: si el asesor contesta con otras fechas que las que la
+  // pantalla tiene puestas, queda contradiciendo a la pantalla, y el que
+  // pierde es el asesor. La pestaña sale de la URL, que es donde `Tabs`
+  // la guarda.
+  const [parametrosDeUrl] = useSearchParams();
+  const pestana = parametrosDeUrl.get("tab") ?? "resultados";
+  useContextoDePantalla({
+    pestana: PESTANAS.find((p) => p.clave === pestana)?.etiqueta ?? pestana,
+    desde,
+    hasta,
+    titulo: `Finanzas › ${
+      PESTANAS.find((p) => p.clave === pestana)?.etiqueta ?? "Resultados"
+    } · ${desde} a ${hasta}`,
+  });
+
   return (
     <div ref={refSucio as React.RefObject<HTMLDivElement>} className="space-y-6">
       {dialogo}
@@ -258,6 +277,13 @@ function PanelResultados({ periodo }: { periodo: { desde: string; hasta: string 
 
   return (
     <div className="space-y-4">
+      {/* EL ROTULO ES NUEVO (16b, seccion 3): la fila de indicadores no
+          tenia titulo, y el icono «Que significa?» necesita de que cosa
+          es. De paso, la pantalla dice que esta mirando. */}
+      <div className="flex items-center gap-1">
+        <p className="text-sm font-semibold text-text-primary">Estado de resultados del periodo</p>
+        <QueSignifica clave="resultados.estado" que="el estado de resultados" />
+      </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard titulo="Ingresos" valor={colones(t.ingresos)} metrica="ingresos" />
         <KpiCard titulo="Costo directo" valor={colones(t.costoDirecto)} metrica="gastos" />
@@ -286,6 +312,7 @@ function PanelResultados({ periodo }: { periodo: { desde: string; hasta: string 
           valor={estado.reparto.activo ? "con" : "sin"}
           onCambio={(v) => setReparto(v === "con")}
         />
+        <QueSignifica clave="resultados.gastos_generales" que="el reparto de gastos generales" />
         <div className="flex items-center gap-2">
           {puede("clinica.configurar") && (
             <Button variant="secondary" onClick={() => setAbrirConfig(true)}>
@@ -761,7 +788,10 @@ function PanelRentabilidad({ periodo }: { periodo: { desde: string; hasta: strin
           )}
           {variacion && variacion.length > 0 && (
             <Card>
-              <CardTitle>Por qué cambió el margen</CardTitle>
+              <CardTitle>
+                Por qué cambió el margen{" "}
+                <QueSignifica clave="rentabilidad.mezcla" que="la descomposición del margen" />
+              </CardTitle>
               <CardDescription>
                 La descomposición está ordenada: primero el volumen al margen unitario viejo, después
                 el margen unitario al volumen nuevo, y la mezcla es el resto. Otro orden da otros
@@ -802,7 +832,10 @@ function PanelRentabilidad({ periodo }: { periodo: { desde: string; hasta: strin
           </Card>
 
           <Card>
-            <CardTitle>Matriz de volumen y margen</CardTitle>
+            <CardTitle>
+                Matriz de volumen y margen{" "}
+                <QueSignifica clave="rentabilidad.matriz" que="la matriz de volumen y margen" />
+              </CardTitle>
             <CardDescription>
               Los cortes son las medianas del catálogo: volumen {items.matriz.cortes.volumen} y
               margen unitario {colones(items.matriz.cortes.margenUnitario)}. Toque un cuadrante para
@@ -1012,7 +1045,10 @@ function PanelRentabilidad({ periodo }: { periodo: { desde: string; hasta: strin
         <div className="space-y-4">
           {equilibrio && (
             <Card>
-              <CardTitle>Punto de equilibrio</CardTitle>
+              <CardTitle>
+                Punto de equilibrio{" "}
+                <QueSignifica clave="rentabilidad.equilibrio" que="el punto de equilibrio" />
+              </CardTitle>
               <div className="grid gap-3 sm:grid-cols-3">
                 <KpiCard titulo="Costos fijos del período" valor={colones(equilibrio.costosFijos)} metrica="gastos" />
                 <KpiCard
@@ -1075,7 +1111,10 @@ function PanelRentabilidad({ periodo }: { periodo: { desde: string; hasta: strin
 
       {seccion === "sin_costo" && (
         <Card>
-          <CardTitle>Ítems vendidos sin costo cargado</CardTitle>
+          <CardTitle>
+                Ítems vendidos sin costo cargado{" "}
+                <QueSignifica clave="rentabilidad.sin_costo" que="los ítems sin costo" />
+              </CardTitle>
           <CardDescription>
             Mientras falte el costo, su margen es desconocido. Un producto se arregla en su ficha del
             inventario; un servicio, cargándole la receta de insumos.
@@ -1134,6 +1173,10 @@ function PanelFlujo() {
 
   return (
     <div className="space-y-4">
+      <div className="flex items-center gap-1">
+        <p className="text-sm font-semibold text-text-primary">Flujo de caja proyectado</p>
+        <QueSignifica clave="flujo.proyeccion" que="el flujo de caja proyectado" />
+      </div>
       <div className="flex flex-wrap items-end gap-3" data-sin-guardar="no">
         <Select
           label="Semanas a proyectar"
@@ -1310,6 +1353,10 @@ function PanelPresupuesto({ puedeEditar }: { puedeEditar: boolean }) {
       </div>
 
       <Salvedades items={seg.salvedades} />
+      <div className="flex items-center gap-1">
+        <p className="text-sm font-semibold text-text-primary">Avance contra el presupuesto</p>
+        <QueSignifica clave="presupuesto.avance" que="el presupuesto y su avance" />
+      </div>
       <p className="text-sm text-text-muted">
         El semáforo: en ingresos, verde desde el {Math.round(seg.cortes.ingresoAmbar * 100)} % de la
         meta y rojo debajo del {Math.round(seg.cortes.ingresoRojo * 100)} %. En gastos al revés:
@@ -1658,6 +1705,10 @@ function PanelIva({ periodo }: { periodo: { desde: string; hasta: string } }) {
         el sistema de Hacienda, y es él quien decide qué es acreditable.
       </div>
 
+      <div className="flex items-center gap-1">
+        <p className="text-sm font-semibold text-text-primary">IVA del periodo</p>
+        <QueSignifica clave="iva.periodo" que="el IVA del período" />
+      </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard titulo="IVA de ventas" valor={colones(iva.ventas.impuestoNeto)} metrica="ingresos" />
         <KpiCard
@@ -1802,7 +1853,10 @@ function PanelSimulador({ periodo }: { periodo: { desde: string; hasta: string }
       </div>
 
       <Card>
-        <CardTitle>Palancas</CardTitle>
+        <CardTitle>
+          Palancas{" "}
+          <QueSignifica clave="simulador.escenario" que="el simulador de escenarios" />
+        </CardTitle>
         <CardDescription>
           Se combinan. Cada una dice sobre qué actúa: toda la clínica, una línea o un ítem.
         </CardDescription>

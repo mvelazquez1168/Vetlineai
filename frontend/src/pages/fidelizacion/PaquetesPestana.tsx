@@ -16,6 +16,7 @@ import {
   useToast,
 } from "../../components/ui";
 import { KpiCard } from "../../components/ui/KpiCard";
+import { QueSignifica } from "../../components/asesor/QueSignifica";
 import { Modal } from "../../components/ui/Modal";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useAuth } from "../../hooks/useAuth";
@@ -669,7 +670,10 @@ function ConstructorDePlantilla({
         {/* LA ECONOMÍA, ANTES DE GUARDAR */}
         {economia && (
           <Card>
-            <CardTitle>La economía de este paquete</CardTitle>
+            <CardTitle>
+              La economía de este paquete{" "}
+              <QueSignifica clave="fidelizacion.paquetes" que="el pasivo de los paquetes" />
+            </CardTitle>
             <CardDescription>
               Lo que el cliente ahorra y lo que le queda a la clínica, con la misma definición de
               costo que la pantalla de rentabilidad.

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { Tabs } from "../../components/ui/Tabs";
 import { Bloque } from "../../components/metricas/Bloque";
+import { QueSignifica } from "../../components/asesor/QueSignifica";
 import { Table } from "../../components/ui/Table";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -209,6 +210,7 @@ function PanelClinica({
             <Bloque
               titulo="Ingresos por línea de negocio"
               descripcion="Clic en una barra para ver el detalle de esa línea."
+              acciones={<QueSignifica clave="dashboard.clinica" que="el tablero de la clínica" />}
             >
               <ChartBarras
                 datos={datosLinea}
@@ -413,7 +415,10 @@ function PanelClinica({
               />
             </Bloque>
 
-            <Bloque titulo="Clientes">
+            <Bloque
+              titulo="Clientes"
+              acciones={<QueSignifica clave="crm.retencion" que="la retención de clientes" />}
+            >
               <dl className="space-y-3 text-sm">
                 <div className="flex justify-between">
                   <dt className="text-text-muted">Nuevos en el período</dt>

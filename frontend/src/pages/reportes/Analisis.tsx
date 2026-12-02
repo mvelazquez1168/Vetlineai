@@ -16,6 +16,7 @@ import {
   useToast,
 } from "../../components/ui";
 import { KpiCard } from "../../components/ui/KpiCard";
+import { QueSignifica } from "../../components/asesor/QueSignifica";
 import { MenuExportar } from "../../components/ui/MenuExportar";
 import { guardarComoArchivo } from "../../lib/descargas";
 import { analisisApi, MatrizAfinidad, CeldaAfinidad } from "../../lib/analisisApi";
@@ -262,7 +263,10 @@ function Afinidad({
       )}
 
       <Card>
-        <CardTitle>De los clientes de… ¿cuántos usaron…?</CardTitle>
+        <CardTitle>
+          De los clientes de… ¿cuántos usaron…?{" "}
+          <QueSignifica clave="analisis.afinidad" que="la afinidad entre líneas" />
+        </CardTitle>
         <CardDescription>
           Cada celda es una dirección: «de grooming a pet shop» no es lo mismo que al revés. El
           color es la fuerza del arrastre (lift). Toque una celda para ver la lista.

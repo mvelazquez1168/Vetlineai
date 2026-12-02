@@ -16,6 +16,7 @@ import {
   useToast,
 } from "../../components/ui";
 import { KpiCard } from "../../components/ui/KpiCard";
+import { QueSignifica } from "../../components/asesor/QueSignifica";
 import { Modal } from "../../components/ui/Modal";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import {
@@ -582,7 +583,10 @@ function TableroVista() {
       </div>
 
       <Card>
-        <CardTitle>Qué significa cada número</CardTitle>
+        <CardTitle>
+          Qué significa cada número{" "}
+          <QueSignifica clave="fidelizacion.nps" que="el NPS" />
+        </CardTitle>
         <CardDescription>
           Las definiciones van a la vista y no detrás de un ícono: el riesgo de este tablero no es
           que un número esté mal, es que signifique algo distinto de lo que usted cree.
@@ -758,7 +762,10 @@ function Voz() {
           </div>
 
           <Card>
-            <CardTitle>Temas recurrentes</CardTitle>
+            <CardTitle>
+              Temas recurrentes{" "}
+              <QueSignifica clave="fidelizacion.voz" que="la voz del cliente" />
+            </CardTitle>
             <CardDescription>
               Comparado con el período anterior. «14 comentarios de espera» no dice nada; «14, el
               doble que el mes pasado» es una decisión.

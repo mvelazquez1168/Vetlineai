@@ -63,10 +63,22 @@ import { Icono } from "./Icono";
 //     en un teléfono no sirve para escribir.
 // ---------------------------------------------------------------------
 
+// Los dos últimos son del rediseño del panel del asesor (16b, §7.5): «por
+// defecto ocupa alrededor de un tercio de la pantalla (mínimo cómodo para
+// tablas)» y un botón lo lleva a «casi toda la pantalla».
+//
+// `medio` —32 rem— era el del asesor y en un monitor de 1920 px son 512 px,
+// el 27 %: ahí adentro se dibujaban tablas de cinco columnas con los
+// nombres crudos de los campos.
+//
+// `tercio` lleva un mínimo en `lg` para que en pantallas intermedias no
+// quede más angosto que el `medio` que reemplaza.
 const ANCHOS = {
   angosto: "sm:max-w-md",
   medio: "sm:max-w-lg",
   ancho: "sm:max-w-2xl",
+  tercio: "sm:max-w-xl lg:max-w-[38vw] lg:min-w-[34rem]",
+  "casi-completo": "sm:max-w-none lg:max-w-[95vw]",
 } as const;
 
 export function PanelLateral({

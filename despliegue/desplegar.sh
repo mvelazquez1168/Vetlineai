@@ -54,6 +54,32 @@ if [ -n "$(git status --porcelain)" ]; then
   exit 1
 fi
 
+# ---------------------------------------------------------------------
+# 0. ¿HAY LUGAR EN EL DISCO?
+# ---------------------------------------------------------------------
+#
+# QUINTA COSA QUE SALIÓ MAL (2026-12-03, 15:10): el disco del servidor
+# llegó al 100 % —28 GB, 90 MB libres— y el `docker build` murió sin
+# escribir una línea en su registro. El síntoma no se parecía en nada a
+# la causa: primero un «Connection reset by peer» a mitad del SSH y
+# después una construcción que terminaba en silencio sin dejar imagen.
+#
+# Lo que lo llenó: 80 imágenes de despliegues anteriores (20 GB), 2,9 GB
+# de caché de construcción y veinticinco carpetas de fuente de 46 MB. Un
+# despliegue que no limpia lo suyo llena el disco en un mes.
+#
+# Ahora se mira antes de empezar y se limpia al terminar.
+echo "== 0. Espacio en el servidor =="
+LIBRE=$($SSH "df --output=avail -BG / | tail -1 | tr -dc '0-9'")
+echo "   ${LIBRE} GB libres"
+if [ "${LIBRE:-0}" -lt 6 ]; then
+  echo "ABORTA: hacen falta al menos 6 GB libres para construir las dos imágenes."
+  echo "Para hacer lugar, sin tocar lo que está corriendo:"
+  echo "  docker builder prune -af"
+  echo "  docker images --format '{{.Repository}}:{{.Tag}}' | grep vetplatform | grep -v :\$TAG | xargs -r docker rmi -f"
+  exit 1
+fi
+
 echo "== 1. Exportando la fuente (sin conversión de fin de línea) =="
 TMP=$(mktemp -d)
 git -c core.autocrlf=false archive --format=tar.gz -o "$TMP/fuente-$TAG.tar.gz" HEAD
@@ -146,6 +172,26 @@ if [ "$CODIGO" != "200" ] || [ "$ESTADO_BACKEND" != "running" ]; then
   echo "  cd /home/ubuntu && docker compose $COMPOSE_ENV -f docker-compose.prod.yml up -d backend frontend"
   exit 1
 fi
+
+# ---------------------------------------------------------------------
+# 7. LIMPIAR LO QUE ESTE DESPLIEGUE DEJÓ
+# ---------------------------------------------------------------------
+#
+# Se hace DESPUÉS de comprobar que la aplicación responde, nunca antes:
+# si algo salió mal, la imagen anterior tiene que seguir ahí para volver
+# atrás. Se conservan las imágenes de ESTA versión y las de la anterior
+# —la vuelta atrás es a una sola versión— y las dos últimas fuentes.
+echo "== 7. Limpieza =="
+$SSH "
+  ANTERIOR=\$(grep -oP 'vetplatform-backend:\K[A-Za-z0-9._-]+' /home/ubuntu/docker-compose.prod.yml.bak-$TAG 2>/dev/null | head -1)
+  docker images --format '{{.Repository}}:{{.Tag}}' | grep vetplatform \
+    | grep -v \":$TAG\$\" | grep -v \":\${ANTERIOR:-ninguna}\$\" \
+    | xargs -r docker rmi -f > /dev/null 2>&1 || true
+  docker builder prune -af > /dev/null 2>&1 || true
+  ls -d /home/ubuntu/build-* 2>/dev/null | grep -v '$TAG' | xargs -r rm -rf
+  ls -t /home/ubuntu/fuente-*.tar.gz 2>/dev/null | tail -n +3 | xargs -r rm -f
+  echo \"   \$(df --output=avail -BG / | tail -1 | tr -d ' ') libres\"
+" || echo "   (la limpieza falló; no afecta al despliegue)"
 
 echo ""
 echo "DESPLEGADO: $TAG"

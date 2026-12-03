@@ -33,3 +33,52 @@ lo que falta es **la pasada visual**, que Miguel decidió no bloquear:
 
 Queda además una decisión de producto, no de código: **qué fuente se cita como referente del
 sector** para la retención. `referentes_sector` está creada y vacía a propósito.
+
+## 19 — Medicamentos controlados: PARCIAL, se retoma en enero
+
+Miguel lo movió a enero el 2026-12-02: **en diciembre el inventario de Medicavet está apagado** y
+el libro de controlados se activa con la toma física. Se retoma **antes de compras**.
+
+### Lo que ya está hecho y aplicado
+
+- **Migración 224** (`224_medicamentos_controlados.sql`), aplicada en desarrollo:
+  - `ctl_sustancias` — catálogo por país, de plataforma o de la clínica, con semilla de Costa Rica
+    de 10 principios activos **todos marcados «por verificar»** (ketamina, diazepam, midazolam,
+    fenobarbital, butorfanol, buprenorfina, fentanilo, morfina, metadona, tramadol);
+  - `inv_productos.sustancia_controlada_id`, `concentracion`, `unidad_control` — un producto es
+    controlado si tiene sustancia; no hay una bandera aparte que pueda desincronizarse;
+  - `ctl_configuracion` por clínica — país, formulario oficial obligatorio, frecuencia de arqueo,
+    días de envase abierto, bodega de resguardo y responsable;
+  - `ctl_envases` — los frascos abiertos, con su resto y su vencimiento de apertura;
+  - **`ctl_libro`** — solo de inserción, con un trigger que rechaza `UPDATE` y `DELETE`, y otro
+    que calcula el saldo, **rechaza el negativo** y **encadena el hash** (los dos en la base, no
+    en la aplicación: un `INSERT` directo tiene que quedar encadenado igual);
+  - `ctl_arqueos` + `ctl_arqueo_lineas`, `ctl_desechos_pendientes`;
+  - `receta_items.formulario_oficial`, `dispensado_en`, `dispensado_por`;
+  - los **9 permisos** del §3 con su reparto de fábrica;
+  - RLS forzada en todo, y `ctl_sustancias` mixta (plataforma + clínica).
+- **`backend/src/controlados/libro.ts`** — `productoControlado`, conversión entre unidad de
+  inventario y unidad de control, `escribirAsiento` (el único camino), `tipoDeAsientoPara`,
+  `verLibro`, `verificarIntegridad` (recalcula la cadena **en la base**, con la misma fórmula del
+  trigger) y `saldosDelLibro`.
+
+### Lo que falta
+
+Todo lo que toca el resto del sistema, que es la mayor parte:
+
+- **enganchar `registrarMovimiento`** para que escriba el asiento en la misma transacción —hoy
+  `libro.ts` no tiene ningún llamador—;
+- envases abiertos en la atención (§6), testigo de desechos desde su propia sesión, bloqueo del
+  cierre de la atención sin dosis/lote/envase;
+- receta y dispensa con el número de formulario oficial y la leyenda en el PDF (§7);
+- arqueos (§8), alertas (§9) y reportes PDF/Excel con plantilla por país (§10);
+- las pantallas: sustancias, libro de control, arqueos, resguardo;
+- el verificador con los siete tests del §12, los datos de demostración y el manual
+  `docs/ayuda/medicamentos-controlados.md`.
+
+### Lo que hay que mirar al retomar
+
+- **No hay tabla de sedes**: el resguardo cuelga de una bodega. Si para enero existe el concepto
+  de sede, hay que mover `ctl_configuracion.bodega_resguardo_id`.
+- La semilla de sustancias **no está verificada con la Junta de Vigilancia de Drogas ni con el
+  Colegio**. La pantalla tiene que decirlo y la clínica tiene que confirmarla.

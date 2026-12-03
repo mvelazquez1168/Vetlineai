@@ -56,6 +56,10 @@ export interface ResumenEtapa2 {
     medicosSinMapear: string[];
     conPlanDeTratamiento: number;
     patologiasPermanentes: number;
+    /** Mascotas que no estaban en `pacientes.xls` y se crearon del expediente. */
+    pacientesCreados: number;
+    /** De esas, las que no se pudieron colgar de su dueño real. */
+    pacientesSinDuenoReal: number;
   };
   ventas: {
     lineasLeidas: number;
@@ -105,6 +109,8 @@ function vacio(): ResumenEtapa2 {
       medicosSinMapear: [],
       conPlanDeTratamiento: 0,
       patologiasPermanentes: 0,
+      pacientesCreados: 0,
+      pacientesSinDuenoReal: 0,
     },
     ventas: {
       lineasLeidas: 0,

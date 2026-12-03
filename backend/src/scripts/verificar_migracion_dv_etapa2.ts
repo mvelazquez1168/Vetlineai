@@ -63,20 +63,42 @@ ${enc}
 </table></body></html>`;
 }
 
-/** Las consultas. */
+/**
+ * Las consultas, con LAS COLUMNAS REALES del reporte de Medicavet:
+ * `Cliente` y `Mascota` por nombre, además del `No. expediente`, y el
+ * médico en la columna `Usuario`.
+ */
 function expedientesDePrueba(): string {
   const enc =
-    "<tr><th>Id</th><th>Fecha</th><th>Expediente</th><th>Medico</th><th>Motivo</th>" +
-    "<th>Diagnostico</th><th>Plan de tratamiento</th><th>Seguimiento</th>" +
-    "<th>Exámenes de laboratorio</th><th>Patología permanente</th></tr>";
+    "<tr><th>Id</th><th>Cliente</th><th>Mascota</th><th>No. expediente</th><th>Fecha</th>" +
+    "<th>Motivo de consulta</th><th>Diagnóstico presuntivo</th><th>Plan de tratamiento</th>" +
+    "<th>Seguimiento</th><th>Exámenes de laboratorio</th><th>Patología permanente</th>" +
+    "<th>Usuario</th></tr>";
+  const fila = (
+    id: string,
+    cliente: string,
+    mascota: string,
+    exp: string,
+    fecha: string,
+    motivo: string,
+    diag: string,
+    plan: string,
+    lab: string,
+    patologia: string,
+    usuario: string
+  ) =>
+    `<tr><td>${id}</td><td>${cliente}</td><td>${mascota}</td><td>${exp}</td><td>${fecha}</td>` +
+    `<td>${motivo}</td><td>${diag}</td><td>${plan}</td><td></td><td>${lab}</td>` +
+    `<td>${patologia}</td><td>${usuario}</td></tr>`;
+
   return `<html><body><table>
 ${enc}
-<tr><td>C-1</td><td>10/03/2024</td><td>901</td><td>Dra. Ana Lopez</td><td>Vacunacion anual</td><td>Sano</td><td>Se aplica vacuna multiple</td><td></td><td></td><td></td></tr>
-<tr><td>C-2</td><td>25/03/2024</td><td>903</td><td>Dr. Fantasma</td><td>Control</td><td>Sano</td><td>Todo bien</td><td></td><td></td><td></td></tr>
-<tr><td>C-3</td><td>18/03/2024</td><td>901</td><td>Dra. Ana Lopez</td><td>Revision</td><td>Sano</td><td>Pendiente: vacuna rabia el proximo mes</td><td></td><td></td><td></td></tr>
-<tr><td>C-4</td><td>01/02/2024</td><td>904</td><td>Dra. Ana Lopez</td><td>Control</td><td>Sano</td><td>Se desparasito con Drontal</td><td></td><td></td><td>Displasia de cadera</td></tr>
-<tr><td>C-5</td><td>03/04/2024</td><td>999</td><td>Dra. Ana Lopez</td><td>Control</td><td>Sano</td><td>Sin novedad</td><td></td><td></td><td></td></tr>
-<tr><td>C-6</td><td>02/04/2024</td><td>904</td><td>Dra. Ana Lopez</td><td>Decaimiento</td><td>Anemia leve</td><td>Amoxipets 250 mg: 1/2 tab cada 12 horas por 7 dias</td><td></td><td>Hemograma: anemia leve, sin leucocitosis</td><td></td></tr>
+${fila("C-1", "Ana Solano", "Toby", "901", "10/03/2024", "Vacunacion anual", "Sano", "Se aplica vacuna multiple", "", "", "Dra. Ana Lopez")}
+${fila("C-2", "Ana Solano", "Luna", "903", "25/03/2024", "Control", "Sano", "Todo bien", "", "", "Dr. Fantasma")}
+${fila("C-3", "Ana Solano", "Toby", "901", "18/03/2024", "Revision", "Sano", "Pendiente: vacuna rabia el proximo mes", "", "", "Dra. Ana Lopez")}
+${fila("C-4", "Clara Ruiz", "Mía", "904", "01/02/2024", "Control", "Sano", "Se desparasito con Drontal", "", "Displasia de cadera", "Dra. Ana Lopez")}
+${fila("C-5", "Ana Solano", "Pelusa", "999", "03/04/2024", "Control", "Sano", "Sin novedad", "", "", "Dra. Ana Lopez")}
+${fila("C-6", "Clara Ruiz", "Mía", "904", "02/04/2024", "Decaimiento", "Anemia leve", "Amoxipets 250 mg: 1/2 tab cada 12 horas por 7 dias", "Hemograma: anemia leve, sin leucocitosis", "", "Dra. Ana Lopez")}
 </table></body></html>`;
 }
 
@@ -258,7 +280,59 @@ async function main(): Promise<void> {
       )
     ).resumen;
 
-    assert(r.consultas.creadas === 5, "se cargaron 5 consultas: la del expediente que no existe, no", r.consultas.creadas);
+    // LA C-5 apunta al expediente 999, que no existe. Ya no se descarta:
+    // su mascota se crea desde el propio expediente, que es lo que pide
+    // la aprobación de la carga real —el reporte de pacientes trae 526
+    // y los expedientes mencionan 1 275—.
+    assert(
+      r.consultas.creadas === 6,
+      "se cargaron las 6 consultas: la del expediente que faltaba también, creando su mascota",
+      r.consultas.creadas
+    );
+    assert(
+      r.consultas.pacientesCreados === 1,
+      "y se creó UNA mascota que no estaba en el reporte de pacientes",
+      r.consultas.pacientesCreados
+    );
+    const creada = await pool.query<{
+      nombre: string;
+      especie: string | null;
+      faltantes: string[];
+      exp: string | null;
+      dueno: string;
+    }>(
+      `SELECT pa.nombre, pa.especie, pa.expediente_anterior AS exp, pr.nombre AS dueno,
+              pacientes_datos_basicos_faltantes(pa.especie, NULL, pa.raza_id, pa.sexo,
+                pa.estado_reproductivo, pa.fecha_nacimiento, pa.edad_anios) AS faltantes
+         FROM pacientes pa JOIN propietarios pr ON pr.id = pa.propietario_id
+        WHERE pa.tenant_id = $1 AND pa.origen_id = '999'`,
+      [tenantId]
+    );
+    assert(
+      creada.rows[0]?.especie === "",
+      "SIN ESPECIE: no se adivina «perro» porque la mayoría lo sea. Nace con la ficha incompleta",
+      creada.rows[0]?.especie
+    );
+    assert(
+      creada.rows[0]?.dueno === "Ana Solano",
+      "y colgada de su dueño real cuando el nombre de la consulta lo identifica",
+      creada.rows[0]?.dueno
+    );
+    assert(
+      (creada.rows[0]?.faltantes ?? []).includes("especie"),
+      "y el sistema la cuenta como ficha por completar: la cadena vacía NO aparenta ser un dato",
+      creada.rows[0]?.faltantes
+    );
+    const avisoCreada = await pool.query<{ detalle: string }>(
+      `SELECT detalle FROM mig_pendientes
+        WHERE tenant_id = $1 AND origen_id = '999' AND cola = 'paciente_sin_dueno'`,
+      [tenantId]
+    );
+    assert(
+      (avisoCreada.rows[0]?.detalle ?? "").includes("no estaba en el reporte de pacientes"),
+      "con su fila en la cola, diciendo qué le falta",
+      avisoCreada.rows[0]?.detalle?.slice(0, 80)
+    );
     assert(
       r.consultas.medicosSinMapear.includes("Dr. Fantasma"),
       "y el médico que no tiene usuario en Vetline se reporta",
@@ -434,8 +508,8 @@ async function main(): Promise<void> {
       }
     );
     assert(
-      segunda.consultas.yaEstaban === 5 && segunda.ventas.yaEstaban === 7,
-      "y lo dice: 5 consultas y 7 ventas que ya estaban",
+      segunda.consultas.yaEstaban === 6 && segunda.ventas.yaEstaban === 7,
+      "y lo dice: 6 consultas y 7 ventas que ya estaban",
       { consultas: segunda.consultas.yaEstaban, ventas: segunda.ventas.yaEstaban }
     );
 
@@ -544,8 +618,8 @@ async function main(): Promise<void> {
       recetas.rows[0]?.nombre
     );
     assert(
-      r.recetas.textoGuardado === 5 && r.recetas.estructuradas === 1,
-      "cinco planes de tratamiento guardados tal cual, y UNO solo estructurado: " +
+      r.recetas.textoGuardado === 6 && r.recetas.estructuradas === 1,
+      "seis planes de tratamiento guardados tal cual, y UNO solo estructurado: " +
         "una receta a medias estructurada es peor que ninguna",
       { texto: r.recetas.textoGuardado, estructuradas: r.recetas.estructuradas }
     );

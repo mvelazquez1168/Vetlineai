@@ -35,6 +35,8 @@ function vacioLocal(): ResumenEtapa2 {
       medicosSinMapear: [],
       conPlanDeTratamiento: 0,
       patologiasPermanentes: 0,
+      pacientesCreados: 0,
+      pacientesSinDuenoReal: 0,
     },
     ventas: {
       lineasLeidas: 0,
@@ -138,7 +140,18 @@ export function informeEtapa2(r: ResumenEtapa2, modo: "ensayo" | "aplicado"): st
     ["Ya estaban (reejecución)", r.consultas.yaEstaban],
     ["Con plan de tratamiento", r.consultas.conPlanDeTratamiento],
     ["Con patología permanente", r.consultas.patologiasPermanentes],
+    ["**Mascotas creadas desde el expediente**", r.consultas.pacientesCreados],
+    ["De esas, sin dueño identificable", r.consultas.pacientesSinDuenoReal],
   ]);
+  if (r.consultas.pacientesCreados > 0) {
+    l.push("");
+    l.push(
+      "> El reporte de pacientes de Digital Vet trae menos mascotas que las que mencionan los " +
+        "expedientes: las que faltaban se crearon acá, con el nombre, el dueño y el número de " +
+        "expediente que traía la consulta. **Nacen con la ficha incompleta** —sin especie, sin " +
+        "raza, sin sexo— y aparecen en el filtro «Ficha por completar» del listado de pacientes."
+    );
+  }
   l.push(
     `Por año: ${
       Object.entries(r.consultas.porAnio)

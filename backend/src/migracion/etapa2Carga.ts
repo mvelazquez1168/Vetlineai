@@ -259,6 +259,16 @@ export async function cargarConsultas(
     pacientePorNombres.set(clave, [...(pacientePorNombres.get(clave) ?? []), p.id]);
   }
 
+  const clientesTodos = await db.query<{ id: string; nombre: string }>(
+    `SELECT id, nombre FROM propietarios WHERE tenant_id = $1`,
+    [o.tenantId]
+  );
+  const clientePorNombre = new Map<string, string[]>();
+  for (const c of clientesTodos.rows) {
+    const n = normalizarNombre(c.nombre);
+    clientePorNombre.set(n, [...(clientePorNombre.get(n) ?? []), c.id]);
+  }
+
   const mapeados = new Set<string>();
   const sinMapear = new Set<string>();
   const salida: ConsultaImportada[] = [];
@@ -321,6 +331,44 @@ export async function cargarConsultas(
       .filter(Boolean)
       .join(". ");
 
+    // LA MASCOTA QUE NO ESTABA, SE CREA.
+    //
+    // El reporte de pacientes de Digital Vet trae 526 mascotas y los
+    // expedientes mencionan 1 275. La diferencia no es un error del
+    // reporte: son mascotas que la clínica atendió y que su reporte de
+    // pacientes no lista. Descartar sus consultas sería perder el
+    // historial de 749 animales.
+    //
+    // Se crean con lo que la consulta sí tiene —nombre, dueño y número
+    // de expediente— y NADA MÁS: sin especie, sin raza, sin sexo. No se
+    // adivina «perro» porque la mayoría lo sea. Nacen con la ficha
+    // incompleta y aparecen en el filtro «Ficha por completar», que es
+    // exactamente lo que son.
+    //
+    // LA ESPECIE VA VACÍA Y NO NULA porque la columna es obligatoria,
+    // y vacía es lo correcto: `pacientes_datos_basicos_faltantes`
+    // cuenta la cadena vacía como «falta la especie», así que la ficha
+    // se reporta incompleta en vez de aparentar que tiene un dato.
+    if (!pacienteId && o.modo === "aplicado" && mascotaCruda) {
+      pacienteId = await crearPacienteDelExpediente(db, o, resumen, {
+        nombre: mascotaCruda,
+        clienteNombre: clienteCrudo,
+        expedienteOrigen,
+        clientePorNombre,
+      });
+      if (pacienteId) {
+        pacientePorNombres.set(
+          `${normalizarNombre(clienteCrudo ?? "")}|${normalizarNombre(mascotaCruda)}`,
+          [pacienteId]
+        );
+        if (expedienteOrigen) pacientePorOrigen.set(expedienteOrigen, pacienteId);
+      }
+    }
+
+    // EL PUSH VA ACÁ, DESPUÉS DE CREAR LA MASCOTA. Estaba antes, y la
+    // consulta viajaba con `pacienteId` en nulo aunque la mascota se
+    // acabara de crear: el cruce de vacunas, los estudios y las recetas
+    // la salteaban sin que nada fallara.
     salida.push({
       origenId: origenId || `${expedienteOrigen}-${fecha}`,
       pacienteId,
@@ -333,14 +381,14 @@ export async function cargarConsultas(
     });
 
     if (o.modo !== "aplicado" || !pacienteId) {
-      if (!pacienteId) {
+      if (!pacienteId && o.modo === "aplicado") {
         await anotarPendiente(db, o, {
           cola: "paciente_sin_dueno",
           entidad: "paciente",
           origenId: expedienteOrigen || null,
           detalle:
-            `La consulta del ${fecha} es del expediente «${expedienteOrigen}», que no está ` +
-            `entre los pacientes importados. La consulta no se cargó.`,
+            `La consulta del ${fecha} no trae nombre de mascota y su expediente ` +
+            `«${expedienteOrigen}» no está entre los pacientes importados. No se cargó.`,
         });
       }
       if (o.modo === "ensayo") resumen.consultas.creadas += 1;
@@ -397,4 +445,103 @@ export async function cargarConsultas(
     );
   }
   return salida;
+}
+
+
+/**
+ * Crea la mascota que el expediente menciona y el reporte de pacientes
+ * no trae.
+ *
+ * EL DUEÑO ES EL PROBLEMA. La consulta trae su nombre, no su id, y un
+ * nombre puede corresponder a dos clientes. Cuando no se puede
+ * resolver, la mascota se cuelga de la misma ficha de paso que usa la
+ * etapa 1 —«Dueño por identificar (importado)»— y queda en la cola:
+ * tener la mascota con el dueño por asignar es mucho mejor que no
+ * tenerla.
+ */
+async function crearPacienteDelExpediente(
+  db: PoolClient,
+  o: OpcionesEtapa2,
+  resumen: ResumenEtapa2,
+  d: {
+    nombre: string;
+    clienteNombre: string | null;
+    expedienteOrigen: string;
+    clientePorNombre: Map<string, string[]>;
+  }
+): Promise<string | null> {
+  let duenoId: string | null = null;
+  if (d.clienteNombre) {
+    const posibles = d.clientePorNombre.get(normalizarNombre(d.clienteNombre)) ?? [];
+    if (posibles.length === 1) duenoId = posibles[0];
+  }
+
+  if (!duenoId) {
+    const paso = await db.query<{ id: string }>(
+      `SELECT id FROM propietarios WHERE tenant_id = $1 AND nombre = $2 LIMIT 1`,
+      [o.tenantId, "Dueño por identificar (importado)"]
+    );
+    duenoId =
+      paso.rows[0]?.id ??
+      (
+        await db.query<{ id: string }>(
+          `INSERT INTO propietarios (tenant_id, nombre) VALUES ($1, $2) RETURNING id`,
+          [o.tenantId, "Dueño por identificar (importado)"]
+        )
+      ).rows[0].id;
+    resumen.consultas.pacientesSinDuenoReal += 1;
+  }
+
+  // El número de expediente del origen si está libre; si no, el
+  // siguiente de la clínica, igual que en la etapa 1.
+  const libre =
+    /^\d+$/.test(d.expedienteOrigen) &&
+    Number(
+      (
+        await db.query<{ n: string }>(
+          `SELECT count(*)::text AS n FROM pacientes
+            WHERE tenant_id = $1 AND numero_expediente::text = $2`,
+          [o.tenantId, d.expedienteOrigen]
+        )
+      ).rows[0].n
+    ) === 0;
+
+  const siguiente = await db.query<{ n: number }>(
+    `SELECT COALESCE(max(numero_expediente), 0) + 1 AS n FROM pacientes WHERE tenant_id = $1`,
+    [o.tenantId]
+  );
+
+  const creado = await db.query<{ id: string }>(
+    `INSERT INTO pacientes
+       (tenant_id, propietario_id, nombre, especie, estado, numero_expediente,
+        expediente_anterior, origen_sistema, origen_id, importado_en)
+     VALUES ($1,$2,$3,'','activo',$4,$5,'digital_vet',$6,now())
+     ON CONFLICT DO NOTHING
+     RETURNING id`,
+    [
+      o.tenantId,
+      duenoId,
+      d.nombre,
+      libre ? Number(d.expedienteOrigen) : siguiente.rows[0].n,
+      libre ? null : d.expedienteOrigen || null,
+      d.expedienteOrigen || null,
+    ]
+  );
+  if (!creado.rows[0]) return null;
+  resumen.consultas.pacientesCreados += 1;
+
+  await anotarPendiente(db, o, {
+    cola: "paciente_sin_dueno",
+    entidad: "paciente",
+    origenId: d.expedienteOrigen || null,
+    destinoId: creado.rows[0].id,
+    detalle:
+      `«${d.nombre}» no estaba en el reporte de pacientes: se creó desde su expediente. ` +
+      `Le falta la especie, la raza y el sexo` +
+      (resumen.consultas.pacientesSinDuenoReal > 0 && !d.clienteNombre
+        ? ", y el dueño."
+        : "."),
+  });
+
+  return creado.rows[0].id;
 }

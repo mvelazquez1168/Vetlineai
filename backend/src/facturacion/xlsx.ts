@@ -24,12 +24,28 @@ import { unzipSync } from "fflate";
 
 /** Las cinco entidades XML que aparecen en texto de celdas. */
 export function desescapar(s: string): string {
-  return s
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, "&");
+  return (
+    s
+      // LAS REFERENCIAS NUMÉRICAS TAMBIÉN, y faltaban.
+      //
+      // Lo encontró el archivo de ventas de Medicavet: sus encabezados
+      // llegaban como «Compa&#241;&#237;a» y «&#205;tem», así que
+      // cualquier búsqueda de columna por nombre —«Ítem», «Compañía»—
+      // no encontraba nada y la columna se leía vacía. No fallaba: se
+      // perdía.
+      //
+      // Va PRIMERO que `&amp;`, por el mismo motivo que en
+      // `migracion/lectores.ts`: un «&amp;#241;» del origen es un texto
+      // que dice literalmente «&#241;», y desescaparlo antes lo
+      // convertiría en una eñe que nadie escribió.
+      .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
+      .replace(/&#x([0-9a-fA-F]+);/g, (_, n: string) => String.fromCodePoint(parseInt(n, 16)))
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&amp;/g, "&")
+  );
 }
 
 export interface LibroXlsx {
@@ -84,9 +100,20 @@ export function abrirLibro(ruta: string, queEs: string): LibroXlsx {
   );
 
   const libro = leerEntrada("xl/workbook.xml");
-  const nombresDeHoja = Array.from(libro.matchAll(/<sheet name="([^"]+)"/g)).map(([, n]) =>
-    desescapar(n)
-  );
+  // EL `name` NO SIEMPRE ES EL PRIMER ATRIBUTO, y esto buscaba
+  // literalmente `<sheet name="`.
+  //
+  // Lo encontró el 2026-12-03 el archivo de ventas de Medicavet, que
+  // escribe `<sheet xmlns:r="…" name="Detalle" sheetId="1" …>`: el
+  // libro se leía con CERO hojas y `leerHojaXlsx` contestaba «no tiene
+  // la hoja Detalle. Tiene: » —con la lista vacía—, que no se parece en
+  // nada a la causa. Excel pone `name` primero; otras bibliotecas, no.
+  //
+  // Ahora se toma la etiqueta entera y se busca el atributo adentro.
+  const nombresDeHoja = Array.from(libro.matchAll(/<sheet\b([^>]*)\/?>/g))
+    .map(([, atributos]) => /\bname="([^"]*)"/.exec(atributos)?.[1])
+    .filter((n): n is string => n !== undefined)
+    .map(desescapar);
 
   return {
     nombresDeHoja,

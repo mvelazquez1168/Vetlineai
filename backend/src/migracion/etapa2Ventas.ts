@@ -81,20 +81,38 @@ export function leerLineasDeVenta(carpeta: string): FilaLeida[] {
   return leerArchivo(ruta, "Detalle", "el reporte de ventas");
 }
 
+/**
+ * Una línea de venta, con los nombres de columna REALES del reporte.
+ *
+ * Confirmados el 2026-12-03 leyendo los encabezados del archivo de
+ * Medicavet: «No. documento», «Ítem», «Precio unitario», «Total con
+ * IVA»…
+ *
+ * LO QUE NO TRAE ES EL ID DEL CLIENTE: solo su nombre. Por eso el cruce
+ * une por nombre normalizado y, cuando ese nombre corresponde a más de
+ * un cliente, no elige: deja la venta sin cliente y lo reporta.
+ */
 export function normalizarLinea(fila: FilaLeida): LineaDeVenta | null {
-  const fecha = normalizarFecha(col(fila, "fecha", "Fecha"));
-  const item = vacioSiNoAporta(col(fila, "item", "Item", "Descripcion", "Descripción", "Producto"));
+  const fecha = normalizarFecha(col(fila, "Fecha", "fecha"));
+  const item = vacioSiNoAporta(
+    col(fila, "Ítem", "Item", "item", "Descripcion", "Descripción", "Producto")
+  );
   if (!fecha || !item) return null;
   return {
-    documento: (col(fila, "documento", "Documento", "factura", "Factura") || "").trim(),
+    documento: (
+      col(fila, "No. documento", "documento", "Documento", "factura", "Factura") || ""
+    ).trim(),
     fecha,
     clienteOrigenId: (col(fila, "cliente id", "ClienteId", "id cliente") || "").trim() || null,
-    clienteNombre: vacioSiNoAporta(col(fila, "cliente", "Cliente")),
+    clienteNombre: vacioSiNoAporta(col(fila, "Cliente", "cliente")),
     item,
     itemNormalizado: normalizarItem(item),
-    cantidad: numero(col(fila, "cantidad", "Cantidad")) || 1,
-    precio: numero(col(fila, "precio", "Precio", "precio unitario")),
-    iva: numero(col(fila, "iva", "IVA", "impuesto")),
+    cantidad: numero(col(fila, "Cantidad", "cantidad")) || 1,
+    // EL PRECIO ES EL UNITARIO SIN IVA. «Monto cobrado» y «Total con
+    // IVA» son de la línea entera, y multiplicarlos por la cantidad
+    // daría el total al cuadrado.
+    precio: numero(col(fila, "Precio unitario", "precio", "Precio")),
+    iva: numero(col(fila, "IVA", "iva", "impuesto")),
   };
 }
 

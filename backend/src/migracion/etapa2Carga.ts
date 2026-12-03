@@ -214,7 +214,7 @@ export async function cargarConsultas(
     return [];
   }
 
-  const filas = leerArchivo(ruta, "Detalle", "el reporte de expedientes");
+  const filas = leerArchivo(ruta, "Consultas", "el reporte de expedientes");
 
   // Los médicos de Vetline, por nombre normalizado. Lo que no coincida
   // queda como texto: el dato existe y perderlo sería peor que no
@@ -225,13 +225,33 @@ export async function cargarConsultas(
   );
   const medicoPorNombre = new Map(medicos.rows.map((m) => [normalizarNombre(m.nombre), m.id]));
 
-  const pacientes = await db.query<{ id: string; origen_id: string | null; nombre: string }>(
-    `SELECT id, origen_id, nombre FROM pacientes WHERE tenant_id = $1`,
+  // DOS FORMAS DE ENCONTRAR A LA MASCOTA, y hacen falta las dos.
+  //
+  // El reporte real trae `No. expediente` **y** `Mascota` con su
+  // nombre, además del `Cliente`. El expediente es exacto cuando está;
+  // el nombre salva las filas donde no está o donde el número cambió
+  // al importarse —la etapa 1 reasigna el expediente cuando choca con
+  // uno que ya existía en Vetline—.
+  const pacientes = await db.query<{
+    id: string;
+    origen_id: string | null;
+    nombre: string;
+    propietario_nombre: string;
+  }>(
+    `SELECT pa.id, pa.origen_id, pa.nombre, pr.nombre AS propietario_nombre
+       FROM pacientes pa JOIN propietarios pr ON pr.id = pa.propietario_id
+      WHERE pa.tenant_id = $1`,
     [o.tenantId]
   );
   const pacientePorOrigen = new Map(
     pacientes.rows.filter((p) => p.origen_id).map((p) => [p.origen_id as string, p.id])
   );
+  /** «dueño|mascota» normalizado -> ids. Más de uno = ambiguo, no se usa. */
+  const pacientePorNombres = new Map<string, string[]>();
+  for (const p of pacientes.rows) {
+    const clave = `${normalizarNombre(p.propietario_nombre)}|${normalizarNombre(p.nombre)}`;
+    pacientePorNombres.set(clave, [...(pacientePorNombres.get(clave) ?? []), p.id]);
+  }
 
   const mapeados = new Set<string>();
   const sinMapear = new Set<string>();
@@ -247,25 +267,51 @@ export async function cargarConsultas(
     const anio = fecha.slice(0, 4);
     resumen.consultas.porAnio[anio] = (resumen.consultas.porAnio[anio] ?? 0) + 1;
 
-    const medicoCrudo = vacioSiNoAporta(col(fila, "medico", "Médico", "Medico", "Veterinario"));
+    // EL MÉDICO SE LLAMA «Usuario» en el reporte real: es quien escribió
+    // la consulta en Digital Vet.
+    const medicoCrudo = vacioSiNoAporta(
+      col(fila, "Usuario", "medico", "Médico", "Medico", "Veterinario")
+    );
     const medicoId = medicoCrudo ? medicoPorNombre.get(normalizarNombre(medicoCrudo)) ?? null : null;
     if (medicoCrudo) (medicoId ? mapeados : sinMapear).add(medicoCrudo);
 
-    const expedienteOrigen = (col(fila, "expediente", "Expediente") || "").trim();
-    const pacienteId = pacientePorOrigen.get(expedienteOrigen) ?? null;
+    const expedienteOrigen = (
+      col(fila, "No. expediente", "expediente", "Expediente") || ""
+    ).trim();
+    const clienteCrudo = vacioSiNoAporta(col(fila, "Cliente", "cliente"));
+    const mascotaCruda = vacioSiNoAporta(col(fila, "Mascota", "mascota"));
 
-    const motivo = vacioSiNoAporta(col(fila, "motivo", "Motivo", "Motivo Consulta"));
-    const diagnostico = vacioSiNoAporta(col(fila, "diagnostico", "Diagnóstico", "Diagnostico"));
-    const plan = vacioSiNoAporta(col(fila, "plan de tratamiento", "Plan de tratamiento", "plan"));
+    let pacienteId = pacientePorOrigen.get(expedienteOrigen) ?? null;
+    if (!pacienteId && clienteCrudo && mascotaCruda) {
+      const posibles =
+        pacientePorNombres.get(
+          `${normalizarNombre(clienteCrudo)}|${normalizarNombre(mascotaCruda)}`
+        ) ?? [];
+      // UNA SOLA, o ninguna. Dos mascotas del mismo dueño con el mismo
+      // nombre existen —«Luna» y «Luna II»— y elegir una sería adivinar.
+      if (posibles.length === 1) pacienteId = posibles[0];
+    }
+
+    const motivo = vacioSiNoAporta(col(fila, "Motivo de consulta", "motivo", "Motivo"));
+    const diagnostico = vacioSiNoAporta(
+      col(fila, "Diagnóstico presuntivo", "diagnostico", "Diagnóstico")
+    );
+    const plan = vacioSiNoAporta(col(fila, "Plan de tratamiento", "plan de tratamiento", "plan"));
     const recomendaciones = vacioSiNoAporta(col(fila, "recomendaciones", "Recomendaciones"));
     const seguimiento = vacioSiNoAporta(col(fila, "seguimiento", "Seguimiento"));
-    const notas = vacioSiNoAporta(col(fila, "notas", "Notas", "Observaciones"));
-    const patologia = vacioSiNoAporta(col(fila, "patologia permanente", "Patología permanente"));
+    const notas = vacioSiNoAporta(col(fila, "Notas", "notas", "Observaciones"));
+    // «Detalle (anamnesis y examen)» es el texto clínico más largo del
+    // reporte y el que más le sirve al médico: no se pierde.
+    const anamnesis = vacioSiNoAporta(
+      col(fila, "Detalle (anamnesis y examen)", "detalle", "Anamnesis")
+    );
+    const laboratorio = vacioSiNoAporta(col(fila, "Exámenes de laboratorio"));
+    const patologia = vacioSiNoAporta(col(fila, "Patología permanente", "patologia permanente"));
 
     if (plan) resumen.consultas.conPlanDeTratamiento += 1;
     if (patologia) resumen.consultas.patologiasPermanentes += 1;
 
-    const texto = [motivo, diagnostico, plan, recomendaciones, seguimiento, notas]
+    const texto = [motivo, anamnesis, diagnostico, plan, recomendaciones, seguimiento, notas]
       .filter(Boolean)
       .join(". ");
 
@@ -309,20 +355,23 @@ export async function cargarConsultas(
     await db.query(
       `INSERT INTO atenciones
          (tenant_id, paciente_id, medico_id, medico_nombre_origen, estado,
-          motivo_consulta, evaluacion, plan_tratamiento, indicaciones_cliente, nota_medica,
-          creado_en, cerrada_en, origen_sistema, origen_id, importado_en)
-       VALUES ($1,$2,$3,$4,'cerrada',$5,$6,$7,$8,$9,
-               $10::date::timestamptz, $10::date::timestamptz, 'digital_vet', $11, now())`,
+          motivo_consulta, anamnesis, evaluacion, plan_tratamiento, indicaciones_cliente,
+          nota_medica, creado_en, cerrada_en, origen_sistema, origen_id, importado_en)
+       VALUES ($1,$2,$3,$4,'cerrada',$5,$6,$7,$8,$9,$10,
+               $11::date::timestamptz, $11::date::timestamptz, 'digital_vet', $12, now())`,
       [
         o.tenantId,
         pacienteId,
         medicoId,
         medicoId ? null : medicoCrudo,
         motivo,
+        anamnesis,
         diagnostico,
         plan,
         recomendaciones,
-        [seguimiento, notas].filter(Boolean).join("\n\n") || null,
+        [seguimiento, notas, laboratorio ? `Exámenes de laboratorio: ${laboratorio}` : null]
+          .filter(Boolean)
+          .join("\n\n") || null,
         fecha,
         origenId || `${expedienteOrigen}-${fecha}`,
       ]

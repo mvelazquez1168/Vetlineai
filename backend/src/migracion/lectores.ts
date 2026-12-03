@@ -250,6 +250,34 @@ export function normalizarNombre(texto: string): string {
 export function normalizarFecha(crudo: string): string | null {
   const t = (crudo ?? "").trim();
   if (t === "" || /^(nd|n\/d|no registra)$/i.test(t)) return null;
+
+  // EL NÚMERO DE SERIE DE EXCEL, que es como vienen las fechas del
+  // archivo de ventas de Medicavet: «43837», no «14/01/2020».
+  //
+  // SIN ESTO SE PERDÍAN LAS 49 005 LÍNEAS EN SILENCIO. `normalizarLinea`
+  // descarta la fila que no tiene fecha, así que el guion habría leído
+  // el archivo entero, no habría fallado, y habría informado cero
+  // ventas cargadas. Es el peor modo de fallar que tiene una migración:
+  // el que parece que funcionó.
+  //
+  // La época es el 30 de diciembre de 1899 y no el 1 de enero de 1900,
+  // y la diferencia no es un error de dedo: Excel arrastra desde Lotus
+  // 1-2-3 la creencia de que 1900 fue bisiesto, y ese día de más
+  // desplaza toda la cuenta. Restar dos días desde el 1 de enero es lo
+  // que lo compensa.
+  //
+  // El rango 20 000–60 000 cubre de 1954 a 2064. Fuera de eso, un
+  // número suelto en una columna de fecha es más probablemente otra
+  // cosa, y adivinar sería peor que no entenderlo.
+  if (/^\d{5}(\.\d+)?$/.test(t)) {
+    const serie = Number(t);
+    if (serie >= 20000 && serie <= 60000) {
+      const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(serie) * 86400000);
+      return d.toISOString().slice(0, 10);
+    }
+    return null;
+  }
+
   const m = t.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})/);
   if (!m) {
     // Algunas exportaciones ya vienen en ISO.

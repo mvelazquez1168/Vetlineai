@@ -205,6 +205,28 @@ async function main(): Promise<void> {
     assert(normalizarFecha("03/12/2026") === "2026-12-03", "fecha día/mes/año");
     assert(normalizarFecha("3-2-26") === "2026-02-03", "con guiones y año de dos dígitos");
     assert(normalizarFecha("ND") === null, "«ND» no es una fecha");
+    // EL NÚMERO DE SERIE DE EXCEL. Las fechas del archivo de ventas de
+    // Medicavet vienen así, y sin esto se perdían las 49 005 líneas en
+    // silencio: el guion leía el archivo entero, no fallaba, e
+    // informaba cero ventas.
+    assert(
+      normalizarFecha("43837") === "2020-01-07",
+      // El ancla: 2020-01-01 es la serie 43831. Se comprueba contra ese
+      // número y no contra lo que uno recuerda, que es como la primera
+      // versión de esta aserción quedó corrida siete días.
+      "el número de serie de Excel 43837 es el 7 de enero de 2020",
+      normalizarFecha("43837")
+    );
+    assert(
+      normalizarFecha("46022") === "2025-12-31",
+      "y 46022 es el 31 de diciembre de 2025 (46023 es el 1 de enero de 2026)",
+      normalizarFecha("46022")
+    );
+    assert(
+      normalizarFecha("12345") === null,
+      "pero un número fuera del rango de fechas razonables NO se adivina",
+      normalizarFecha("12345")
+    );
     assert(normalizarFecha("31/31/2026") === null, "y una fecha imposible tampoco se adivina");
     assert(vacioSiNoAporta("NO REGISTRA") === null, "«NO REGISTRA» es vacío");
     assert(vacioSiNoAporta("Barrio Escalante") === "Barrio Escalante", "y una dirección no");

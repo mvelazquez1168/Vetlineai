@@ -101,21 +101,32 @@ export interface DatosNuevoUsuarioKeycloak {
   /** Ausente para staff de plataforma (sin tenant). */
   tenantId?: string | null;
   rol: RolKeycloak;
-  /**
-   * Obliga a cambiar la contraseña en el primer ingreso.
+  /*
+   * NO HAY «exigir cambio de contraseña» ACÁ, Y NO ES UN OLVIDO.
    *
-   * El comentario histórico de `generarPasswordAleatoria` decía que
-   * forzar el cambio exigiría «un flujo de primer login que el frontend
-   * no tiene». **Eso ya no es cierto**: desde la migración a Keycloak,
-   * el inicio de sesión ocurre en la pantalla de Keycloak, y la acción
-   * `UPDATE_PASSWORD` la resuelve Keycloak con su propio formulario,
-   * antes de devolver a la persona a Vetline. El frontend no se entera
-   * y no tiene que hacer nada.
+   * Existió por un rato y se sacó el 2026-12-02 después de medirlo
+   * contra el Keycloak de producción. Vetline NO manda a la persona a
+   * la pantalla de Keycloak: tiene su propio formulario de ingreso y el
+   * backend pide el token con un *direct grant*
+   * (`password` grant, ver `autenticarConKeycloak`). Keycloak se niega
+   * a emitir un token por direct grant mientras el usuario tenga una
+   * acción requerida pendiente, y responde:
    *
-   * Default `false` para no cambiar el comportamiento de los caminos
-   * que ya existen —invitaciones, registro— sin que nadie lo pida.
+   *     {"error":"invalid_grant",
+   *      "error_description":"Account is not fully set up"}
+   *
+   * que el frontend muestra como «Correo o contraseña incorrectos».
+   * Es decir: poner `UPDATE_PASSWORD` —o cualquier acción requerida—
+   * sobre un usuario de Vetline lo deja sin poder entrar, con un
+   * mensaje que apunta al lugar equivocado. Lo mismo vale para
+   * `temporary: true` en reset-password, que es lo que crea la acción.
+   *
+   * El cambio obligatorio en el primer ingreso es un requisito de
+   * producto legítimo, pero tiene que vivir en Vetline —una marca en
+   * `personas` y una pantalla propia después del login—, no en una
+   * acción requerida de Keycloak. Mientras eso no exista, la
+   * contraseña del alta es temporal por convención, no por imposición.
    */
-  exigirCambioDeContrasena?: boolean;
   /**
    * Default true (comportamiento histórico) — el único caso que lo pasa en
    * false es el administrador que se autorregistra (ver registro.routes.ts),
@@ -170,7 +181,10 @@ export async function crearUsuarioKeycloak(datos: DatosNuevoUsuarioKeycloak): Pr
       // nativa de Keycloak (no la usamos, ver verificacionCorreo.ts). El
       // único caso que lo pasa en false es el admin autorregistrado.
       emailVerified: datos.emailVerificado ?? true,
-      requiredActions: datos.exigirCambioDeContrasena ? ["UPDATE_PASSWORD"] : [],
+      // SIEMPRE VACÍO. Una acción requerida rompe el direct grant con
+      // el que entra todo Vetline. Ver el bloque largo en
+      // `DatosNuevoUsuarioKeycloak`.
+      requiredActions: [],
       ...(datos.tenantId ? { attributes: { tenant_id: [datos.tenantId] } } : {}),
     }),
   });
@@ -199,10 +213,10 @@ export async function crearUsuarioKeycloak(datos: DatosNuevoUsuarioKeycloak): Pr
       body: JSON.stringify({
         type: "password",
         value: datos.password,
-        // `temporary: true` hace que Keycloak pida el cambio aunque la
-        // acción requerida se borre por cualquier motivo: son dos
-        // frenos para lo mismo y el segundo no cuesta nada.
-        temporary: datos.exigirCambioDeContrasena === true,
+        // SIEMPRE false: `temporary: true` crea la acción requerida
+        // `UPDATE_PASSWORD`, que es exactamente lo que deja al usuario
+        // sin poder entrar por direct grant.
+        temporary: false,
       }),
     });
     if (!passwordResponse.ok) {

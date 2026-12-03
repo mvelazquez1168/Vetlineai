@@ -970,3 +970,49 @@ Decidir cuál de las dos reglas es la del producto y dejar **una sola** escrita:
 
 Lo que **no** se puede dejar es que las dos convivan. Mientras tanto, la explicación del asesor
 (`asesor/explicaciones.ts`, clave `caja.arqueo`) describe lo que la pantalla hace de verdad.
+
+---
+
+## D-013 — Nadie puede cambiar su propia contraseña
+
+**Encontrado** el 2026-12-02, creando a mano el primer usuario de Medicavet en producción.
+**Admitido por R1**: se leyó la fuente, se midió contra el Keycloak de producción y se confirmó la
+ausencia.
+
+### Qué pasa
+
+No hay forma de que una persona que ya entró cambie su contraseña. Los tres caminos imaginables
+están cerrados, cada uno por su motivo:
+
+1. **Una pantalla «cambiar mi contraseña» dentro de la sesión: no existe.** Las únicas pantallas
+   que tocan contraseñas son `Login.tsx`, `RestablecerContrasena.tsx`,
+   `EstablecerContrasenaNueva.tsx`, `InvitacionMedico.tsx` y `Registro.tsx` — todas públicas, todas
+   antes de entrar.
+2. **«Olvidé mi contraseña» manda un correo**, y durante el arranque los envíos están apagados a
+   propósito (`CORREOS_APAGADOS=1`). Con la bandera puesta, `email.ts` simula y no sale nada: el
+   enlace nunca llega.
+3. **Forzar el cambio desde Keycloak deja la cuenta sin poder entrar.** Se intentó: la acción
+   requerida `UPDATE_PASSWORD` sobre el usuario hace que Keycloak rechace el *direct grant* con el
+   que Vetline pide el token desde su propio formulario de ingreso:
+
+   ```
+   {"error":"invalid_grant","error_description":"Account is not fully set up"}
+   ```
+
+   que el frontend muestra como «Correo o contraseña incorrectos», apuntando al lugar equivocado.
+   La opción se quitó de `keycloakAdmin.ts` con la medición escrita al lado.
+
+### Por qué importa ahora
+
+El usuario del arranque de una clínica nace con una contraseña que alguien tecleó en una terminal.
+Hoy esa contraseña es permanente: no hay manera de rotarla sin entrar a la consola de Keycloak.
+
+### Criterio de cierre
+
+Una pantalla propia de Vetline —«Mi perfil › Cambiar contraseña»— que pida la actual, valide la
+nueva con las mismas reglas que `EstablecerContrasenaNueva` y llame a
+`restablecerContrasenaUsuarioKeycloak` con `temporary: false`. No sirve una acción requerida de
+Keycloak: el motivo está medido arriba.
+
+Con eso construido, el «cambio obligatorio en el primer ingreso» pasa a ser una marca en `personas`
+que el frontend respeta después del login, que es donde debió vivir siempre.

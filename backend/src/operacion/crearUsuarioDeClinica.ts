@@ -21,9 +21,20 @@ import {
 // primera cuenta para entrar a ver si todo está bien. De ahí en
 // adelante, el camino normal es la invitación.
 //
-// LA CONTRASEÑA SE IMPRIME UNA VEZ Y NO SE GUARDA EN NINGÚN LADO. Es
-// temporal: Keycloak obliga a cambiarla en el primer ingreso con su
-// propio formulario.
+// LA CONTRASEÑA SE IMPRIME UNA VEZ Y NO SE GUARDA EN NINGÚN LADO.
+//
+// ES TEMPORAL POR CONVENCIÓN, NO POR IMPOSICIÓN, y eso se mide: este
+// guion intentó pedirle a Keycloak la acción requerida `UPDATE_PASSWORD`
+// y el usuario quedó sin poder entrar. Vetline no usa la pantalla de
+// Keycloak; pide el token por *direct grant* desde su propio formulario,
+// y Keycloak se niega mientras haya una acción pendiente:
+//
+//     {"error":"invalid_grant","error_description":"Account is not fully set up"}
+//
+// que en pantalla se lee «Correo o contraseña incorrectos». El detalle
+// está en `keycloakAdmin.ts`. Hasta que exista un cambio obligatorio
+// propio de Vetline, lo correcto es decirle a la persona que la cambie,
+// no mentirle diciendo que el sistema se lo va a exigir.
 // ---------------------------------------------------------------------
 
 function arg(nombre: string): string | null {
@@ -133,7 +144,6 @@ async function main(): Promise<void> {
       // frontend. Lo que la persona puede hacer sale de
       // `persona_roles`, que ya quedó escrito arriba con los dos.
       rol: esAdmin ? "ADMIN" : "VETERINARIO",
-      exigirCambioDeContrasena: true,
     });
   } catch (err) {
     // Si Keycloak falla, la persona queda sin cuenta: se borra para no
@@ -159,10 +169,17 @@ async function main(): Promise<void> {
   console.log(`Roles:    ${roles.join(", ")}`);
   console.log(`Persona:  ${personaId}`);
   console.log("");
-  console.log(`CONTRASEÑA TEMPORAL: ${password}`);
+  console.log(`CONTRASEÑA: ${password}`);
   console.log("");
-  console.log("Keycloak la va a pedir cambiar en el primer ingreso, con su propio formulario.");
   console.log("No queda guardada en ningún archivo: esta línea es la única vez que se muestra.");
+  console.log("");
+  console.log("ESTA CONTRASEÑA NO SE PUEDE CAMBIAR TODAVÍA, y conviene saberlo:");
+  console.log("  · Forzar el cambio con una acción requerida de Keycloak deja la cuenta sin");
+  console.log("    poder entrar (ver el encabezado de este guion).");
+  console.log("  · No hay pantalla de «cambiar mi contraseña» dentro de la sesión.");
+  console.log("  · El único camino, «olvidé mi contraseña», manda un correo — y los envíos");
+  console.log("    están apagados a propósito durante el arranque.");
+  console.log("Trátela como una contraseña de verdad hasta que eso exista (defecto anotado).");
 
   await pool.end();
 }

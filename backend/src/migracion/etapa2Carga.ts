@@ -108,7 +108,13 @@ export async function sembrarItems(
   const porItem = new Map<string, ItemClasificado>();
 
   for (const l of lineas) {
-    const crudo = vacioSiNoAporta(col(l, "item", "Item", "Descripcion", "Descripción", "Producto"));
+    // «Ítem» CON TILDE es el nombre real de la columna, y sin él esta
+    // función no reconocía un solo producto: el ensayo contra los datos
+    // reales informó cero vacunas, cero desparasitantes y cero
+    // estudios sobre 48 851 líneas. No falló: no encontró nada.
+    const crudo = vacioSiNoAporta(
+      col(l, "Ítem", "Item", "item", "Descripcion", "Descripción", "Producto")
+    );
     if (!crudo) continue;
     const norm = normalizarItem(crudo);
     if (norm === "") continue;
@@ -132,6 +138,27 @@ export async function sembrarItems(
   resumen.itemsDeAplicacion.detectados = [...porItem.values()].filter(
     (i) => i.tipo !== "otro"
   ).length;
+
+  // LEER MUCHO Y NO ENTENDER NADA ES UNA SEÑAL, no un resultado.
+  //
+  // El primer ensayo contra los datos reales informó cero vacunas y
+  // cero estudios sobre 48 851 líneas, y el informe no lo decía de
+  // ninguna forma que llamara la atención: la tabla mostraba un cero
+  // como cualquier otro. La causa era una columna buscada con el
+  // nombre equivocado.
+  if (lineas.length > 100 && porItem.size === 0) {
+    resumen.senales.push(
+      `**SE LEYERON ${lineas.length} LÍNEAS DE VENTA Y NO SE RECONOCIÓ NI UN ÍTEM.** Eso no ` +
+        `pasa con datos reales: casi seguro la columna del producto se llama distinto en este ` +
+        `archivo. NO APLIQUE la migración hasta resolverlo.`
+    );
+  } else if (lineas.length > 100 && resumen.itemsDeAplicacion.detectados === 0) {
+    resumen.senales.push(
+      `Se leyeron ${porItem.size} ítems distintos y NINGUNO se reconoció como vacuna, ` +
+        `desparasitante o estudio. Conviene revisarlo antes de aplicar: sin eso no se deriva ` +
+        `ninguna aplicación al expediente.`
+    );
+  }
 
   if (o.modo === "aplicado") {
     for (const i of porItem.values()) {

@@ -62,22 +62,22 @@ escribe ninguna venta**: lo único que puede crear son preventivos que faltaban.
 | Qué | Cuántas |
 |---|---|
 | Aplicaciones en las ventas importadas | **807** |
-| Ya asignadas a una mascota | *(ver el defecto de abajo)* |
-| De clientes **sin ninguna mascota** cargada | **211**, de 29 clientes |
-| Por asignar, con mascotas donde elegir | **596** |
+| Ya asignadas a una mascota por la carga | **416** |
+| De clientes **sin ninguna mascota** cargada | **185**, de 28 clientes |
+| Por asignar, con mascotas donde elegir | **206** |
 
 ### La cascada, y qué resolvió cada regla
 
 | # | Regla | Resolvió |
 |---|---|---|
-| 1 | el cliente tiene una sola mascota | **309** |
+| 1 | el cliente tiene una sola mascota | **14** |
 | 2 | una sola mascota de la especie de la vacuna | **0** |
-| 3 | consulta de esa mascota el mismo día o 3 días antes | **164** |
+| 3 | consulta de esa mascota el mismo día o 3 días antes | **79** |
 | 4 | el nombre de la mascota en la venta o en la consulta | **0** |
-| 5 | la serie previa de esa vacuna en una sola mascota | **35** |
-| — | siguen sin resolverse: quedan en la cola | **88** |
+| 5 | la serie previa de esa vacuna en una sola mascota | **27** |
+| — | siguen sin resolverse: quedan en la cola | **83** |
 
-**508 de 596 (85 %).**
+**120 de 203 (59 %).**
 
 **Las dos reglas que dieron cero, y por qué** —importa, porque son las que uno esperaría que
 ayudaran—:
@@ -135,4 +135,46 @@ de eventos —que solo filtra— habría encontrado **cero** vacunas sin que nad
 
 ## 5. Lo aplicado en producción
 
-*(Se completa al aplicar.)*
+Respaldo verificado antes: `vetplatform-20261203-152427.dump`, restaurado en un Postgres limpio.
+Vuelta atrás: `pg_restore --clean --if-exists --no-owner -d "$DATABASE_URL" <ese archivo>`.
+
+### Antes y después
+
+| Qué | Antes | Después |
+|---|---|---|
+| Preventivos (filas) | 3 064 | **3 184** |
+| Preventivos de los últimos 18 meses | 683 | **803** |
+| Eventos de vacuna y desparasitación | **0** | **3 184** |
+| Eventos de todo tipo en la clínica | 2 940 | **11 930** |
+| Pacientes con algún evento en su ficha | — | **1 252** |
+
+**8 870 eventos creados** por el relleno (2 083 vacunas, 981 desparasitaciones, 4 354 consultas,
+1 440 estudios y 12 recetas) y **120 aplicaciones asignadas** por el recruce, cada una con su
+evento.
+
+### Maylo, el caso que abrió el pedido
+
+| Pestaña | Lo que muestra ahora |
+|---|---|
+| Vacunas | **23** |
+| Desparasitaciones | **29** |
+| Visitas | **15** |
+| Laboratorio | **8** |
+
+Antes: «Nada registrado de este tipo» en las cuatro.
+
+### Lo que queda sin resolver, y es honesto que quede
+
+- **83 aplicaciones** en la cola `aplicacion_por_asignar`, de lo más reciente a lo más antiguo,
+  con sus candidatas. No se asignan al azar.
+- **185 aplicaciones de 28 clientes sin ninguna mascota cargada.** No hay nada que elegir. El
+  pedido decía: si el nombre de la mascota sale de las ventas o los expedientes, crearla; si no,
+  dejar la cola «Completar mascota en la próxima visita». **No se pudo hacer la primera parte:**
+  las descripciones de Digital Vet son el nombre del producto, no el de la mascota, y esos
+  clientes no tienen ninguna consulta importada de donde sacarlo. Crear una mascota sin nombre
+  sería inventarla. Quedan los 28 clientes identificados para completarlos en la próxima visita.
+
+### Lo que NO se verificó
+
+No hubo prueba en navegador: los números salen de la base y de los guiones. Lo que conviene mirar
+con los ojos es la ficha de Maylo (expediente 1015) y su certificado de vacunas.

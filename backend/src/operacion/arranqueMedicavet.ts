@@ -58,8 +58,16 @@ const MOTIVO_BLOQUEO =
 const AVISOS_ENCENDIDOS = [
   "confirmacion_cita_activo",
   "recordatorio_cita_activo",
-  "vacuna_proxima_activo",
-  "desparasitacion_proxima_activo",
+  // Los nombres REALES de las columnas, confirmados contra la base. La
+  // primera corrida pidio `vacuna_proxima_activo` y
+  // `desparasitacion_proxima_activo`, que no existen; el script lo dijo
+  // en vez de encender nada y seguir como si tal cosa.
+  "vacunacion_activo",
+  "desparasitacion_activo",
+  // «Resultados de laboratorio listos» e «informe de la visita» son el
+  // mismo interruptor en este sistema: el informe que se le manda al
+  // dueno cuando el medico lo libera.
+  "informe_disponible_activo",
 ];
 
 async function main(): Promise<void> {

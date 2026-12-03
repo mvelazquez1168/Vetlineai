@@ -1,6 +1,7 @@
-# Hallazgos de pruebas en producción — pendientes de enviar
+# Vetline Clinic — Ajustes de las pruebas en producción (3 de diciembre)
 
-> **No es un prompt para ejecutar.** Es la lista donde se juntan los hallazgos de las pruebas de Miguel en producción. Cuando haya varios, se arma un solo prompt de ajustes con todos. Claude Code: no trabajes sobre este archivo hasta que llegue ese prompt.
+> **Prioridad:** el punto 7 primero, porque bloquea a Miguel: necesita encender temporalmente caja, facturación e inventario en Medicavet desde el panel de plataforma para una demostración antes del piloto del 9. Después, los demás en orden. Al terminar, vuelve a tu cola.
+> Todo en producción va con el procedimiento del deploy (respaldo antes de migraciones, sin tocar datos reales de clínicas, correos apagados). Ninguno de estos ajustes borra datos.
 
 ## Hallazgos
 
@@ -16,3 +17,9 @@
 5. **Tildes faltantes en las plantillas de aviso que trae Vetline** (3 dic 2026). En Notificaciones, los textos por defecto tienen errores: «tambien», «dias», «esta vencido», «correspondia», «todavia», «Respondanos». Corregir todas las plantillas por defecto (en la semilla y en las ya copiadas a clínicas que no las hayan editado), con la misma regla del ajuste de ortografía del 2 de diciembre.
 
 6. **«Unidades de medida» muestra los valores de «Ubicaciones físicas»** (3 dic 2026). En Administración › Catálogos y cumplimiento, al abrir «Unidades de medida» después de «Ubicaciones físicas», el diálogo lista Estante de Alimentos, Estante Ventana, Refrigerador de Vacunas, Urna recepción (las ubicaciones que registró Miguel) y salen los avisos «El módulo "Ventas y caja" no está habilitado» y «Error inesperado». La definición en `backend/src/clinica/catalogos.ts` está bien (`ubicaciones` y `unidades` son claves distintas). Hipótesis: la carga de unidades falla (consulta un módulo apagado, probablemente el catálogo de unidades de Hacienda) y el diálogo se queda con la lista anterior. Que el diálogo limpie su lista al cambiar de catálogo, que muestre el error de carga dentro del diálogo y que unidades no dependa de «Ventas y caja». Mismo patrón que el hallazgo 4.
+
+7. **El detalle de Medicavet en el panel de plataforma no carga («Cargando…» sin fin)** (3 dic 2026). En `/platform-admin/clinicas/0a1815b7-…`, la consola muestra 404 «Clínica no encontrada.». Causa: `GET /platform-admin/clinicas/:tenantId` (`platformConsumoClinicas.routes.ts`, línea ~215) hace `JOIN suscripciones` y `JOIN planes`; Medicavet se creó en modo de arranque sin suscripción, así que la consulta no devuelve fila. Como la pestaña de módulos (`ModulosDeLaClinica`) vive dentro de ese detalle, Miguel no puede encender ni apagar módulos de Medicavet desde la pantalla. Que el detalle use `LEFT JOIN` y muestre «Sin plan · modo de arranque» cuando no hay suscripción; que la pantalla muestre el error en lugar de quedarse cargando; y revisar los demás `JOIN suscripciones` del panel (listado de clínicas, resumen, rentabilidad) para que las clínicas sin suscripción aparezcan.
+
+## Al terminar
+
+Despliega en producción, confirma cada punto en el informe (qué cambió, archivo y commit) y avísame cuando el punto 7 esté arriba, para encender los módulos yo mismo desde el panel. Si algo necesita una decisión mía, anótalo en el informe y sigue con lo demás; no te quedes esperando.

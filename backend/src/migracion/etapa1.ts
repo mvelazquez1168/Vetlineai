@@ -499,6 +499,37 @@ async function cargarClientes(
         ).rows[0]?.id ?? null
       : null;
 
+    // LA IDENTIFICACIÓN ES ÚNICA POR CLÍNICA, y el origen la repite.
+    //
+    // `propietarios_identificacion_unica` cubre (tenant, tipo, número).
+    // En los datos reales de Medicavet hay ocho identificaciones
+    // repetidas en dieciséis filas: dos fichas del mismo documento,
+    // creadas en distintos momentos.
+    //
+    // La primera se queda con el número. Las siguientes **se cargan
+    // igual, sin identificación**, y van a la cola de posibles
+    // duplicados con el número escrito en el detalle. Las alternativas
+    // eran peores: abortar la migración entera por ocho filas, o
+    // descartar a ocho clientes con su historial.
+    //
+    // Esto NO es la unificación automática del prompt §4 —esa exige que
+    // coincidan identificación Y nombre, y la hace la herramienta del
+    // CRM—: es lo que permite que las dos fichas existan hasta que
+    // alguien decida.
+    let numeroFinal = tipoId ? c.identificacion : null;
+    let identificacionRepetida: string | null = null;
+    if (tipoId && c.identificacion) {
+      const ya = await db.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM propietarios
+          WHERE tenant_id = $1 AND tipo_identificacion_id = $2 AND numero_identificacion = $3`,
+        [o.tenantId, tipoId, c.identificacion]
+      );
+      if (Number(ya.rows[0].n) > 0) {
+        identificacionRepetida = c.identificacion;
+        numeroFinal = null;
+      }
+    }
+
     const r = await db.query<{ id: string }>(
       `INSERT INTO propietarios
          (tenant_id, nombre, telefono, email, numero_identificacion, tipo_identificacion_id,
@@ -516,8 +547,8 @@ async function cargarClientes(
         // deducir el tipo, NO SE INVENTA uno: la ficha queda sin
         // identificación y el número crudo viaja a la cola de revisión,
         // donde alguien de la clínica lo completa sabiendo cuál es.
-        tipoId ? c.identificacion : null,
-        tipoId,
+        numeroFinal,
+        numeroFinal === null ? null : tipoId,
         c.direccion,
         origenId,
         // LA ANTIGÜEDAD DEL CLIENTE ES LA DE DIGITAL VET, no la de hoy.
@@ -546,6 +577,22 @@ async function cargarClientes(
     }
     porOrigen.set(origenId, r.rows[0].id);
     resumen.clientes.creados += 1;
+
+    if (identificacionRepetida) {
+      resumen.clientes.duplicadosARevisar += 1;
+      await anotarPendiente(db, {
+        tenantId: o.tenantId,
+        loteId: o.loteId,
+        cola: "posible_duplicado",
+        entidad: "cliente",
+        origenId,
+        destinoId: r.rows[0].id,
+        detalle:
+          `La identificación «${identificacionRepetida}» ya la tenía otra ficha. Esta se cargó ` +
+          `SIN identificación para no perderla. Si son la misma persona, hay que unificarlas; ` +
+          `si no, corregir el número de una de las dos.`,
+      });
+    }
 
     // EL EVENTO ES `cliente_registrado`, NO UNO NUEVO. Es literalmente
     // eso: el cliente se registró, en su fecha real, y el resumen dice

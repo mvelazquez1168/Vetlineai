@@ -75,6 +75,7 @@ ${encabezado}
 <tr><td>1384</td><td>3101123456</td><td>Veterinaria del Sur S.A.</td><td>+506 2222 3333</td><td></td><td>02/08/2021</td></tr>
 ${encabezado}
 <tr><td>1385</td><td>123456</td><td>Juan P&#233;rez</td><td>22-33</td><td>juan@ejemplo.com</td><td></td></tr>
+<tr><td>1386</td><td>1-0888-0999</td><td>Maria Jose Rodriguez Mora</td><td>8888-5555</td><td></td><td>01/06/2022</td></tr>
 <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
 </table></body></html>`;
 }
@@ -136,8 +137,8 @@ async function main(): Promise<void> {
     // =================================================================
     const filas = leerTablaHtml(archivo, "clientes de prueba");
     assert(
-      filas.length === 3,
-      "se leen las 3 filas de datos: el encabezado repetido y la fila vacía no cuentan",
+      filas.length === 4,
+      "se leen las 4 filas de datos: el encabezado repetido y la fila vacía no cuentan",
       filas.length
     );
     assert(
@@ -370,8 +371,8 @@ async function main(): Promise<void> {
       { clientes: await contar("propietarios"), antes: clientesAntes }
     );
     assert(
-      ensayo.resumen.clientes.leidos === 3,
-      "y aun asi cuenta todo: 3 clientes leidos",
+      ensayo.resumen.clientes.leidos === 4,
+      "y aun asi cuenta todo: 4 clientes leidos",
       ensayo.resumen.clientes.leidos
     );
     assert(
@@ -414,6 +415,34 @@ async function main(): Promise<void> {
       `SELECT cola, count(*)::text AS n FROM mig_pendientes WHERE tenant_id = $1 GROUP BY cola ORDER BY cola`,
       [tenantId]
     );
+    // LA IDENTIFICACIÓN REPETIDA: dos fichas con el mismo documento.
+    const repetida = await pool.query<{ n: string; con_numero: string }>(
+      `SELECT count(*)::text AS n,
+              count(*) FILTER (WHERE numero_identificacion = '108880999')::text AS con_numero
+         FROM propietarios WHERE tenant_id = $1 AND origen_id IN ('1383', '1386')`,
+      [tenantId]
+    );
+    assert(
+      repetida.rows[0].n === "2",
+      "LAS DOS FICHAS CON LA MISMA IDENTIFICACIÓN SE CARGAN: descartar una sería perder a un cliente",
+      repetida.rows[0].n
+    );
+    assert(
+      repetida.rows[0].con_numero === "1",
+      "pero solo UNA se queda con el número: el índice único es de la clínica, no del origen",
+      repetida.rows[0].con_numero
+    );
+    const colaDup = await pool.query<{ detalle: string }>(
+      `SELECT detalle FROM mig_pendientes
+        WHERE tenant_id = $1 AND cola = 'posible_duplicado' AND origen_id = '1386'`,
+      [tenantId]
+    );
+    assert(
+      (colaDup.rows[0]?.detalle ?? "").includes("108880999"),
+      "y la otra queda en la cola CON el número escrito, para que alguien decida",
+      colaDup.rows[0]?.detalle?.slice(0, 90)
+    );
+
     assert(
       pendientes.rows.length >= 3,
       "y las colas de Calidad de datos quedaron cargadas",

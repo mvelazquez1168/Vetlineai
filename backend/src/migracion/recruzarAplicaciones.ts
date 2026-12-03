@@ -93,6 +93,20 @@ export interface DiagnosticoAplicaciones {
 
 interface Aplicacion {
   cargoId: string;
+  /**
+   * El número de documento del sistema anterior.
+   *
+   * ES LO QUE ARMA LA CLAVE DE ORIGEN, y tiene que ser EXACTAMENTE la
+   * misma que usó la carga del 21b: `claveDeOrigen(documento || fecha,
+   * ítem normalizado, i)`. Si no coincide, el `ON CONFLICT` no engancha
+   * y cada corrida crearía otra vez los mismos preventivos.
+   *
+   * No es teórico: el primer ensayo contra producción dijo «ya estaban
+   * asignadas: 0» con 683 preventivos ya cargados en esa ventana. Yo
+   * estaba usando el id del cargo, que la carga no conocía. Aplicarlo
+   * así habría duplicado 508 aplicaciones.
+   */
+  documento: string;
   fecha: string;
   descripcion: string;
   propietarioId: string | null;
@@ -128,9 +142,11 @@ async function aplicacionesImportadas(
     fecha: string;
     descripcion: string;
     propietario_id: string | null;
+    documento: string;
   }>(
     `SELECT g.id, to_char(COALESCE(c.cerrada_en, c.abierta_en), 'YYYY-MM-DD') AS fecha,
-            COALESCE(g.descripcion, '') AS descripcion, c.propietario_id
+            COALESCE(g.descripcion, '') AS descripcion, c.propietario_id,
+            COALESCE(c.origen_id, '') AS documento
        FROM vta_cargos g
        JOIN vta_cuentas c ON c.id = g.cuenta_id
       WHERE c.tenant_id = $1 AND c.origen_sistema IS NOT NULL
@@ -145,6 +161,7 @@ async function aplicacionesImportadas(
     if (!regla || (regla.tipo !== "vacunacion" && regla.tipo !== "desparasitacion")) continue;
     salida.push({
       cargoId: f.id,
+      documento: f.documento,
       fecha: f.fecha,
       descripcion: f.descripcion,
       propietarioId: f.propietario_id,
@@ -253,7 +270,7 @@ export async function recruzar(
     const suyas = a.propietarioId ? porDueno.get(a.propietarioId) ?? [] : [];
 
     // ¿Ya está cargada? Entonces no hay nada que cruzar.
-    const clave0 = claveDeOrigen(a.cargoId, normalizarItem(a.descripcion), 0);
+    const clave0 = claveDeOrigen(a.documento || a.fecha, normalizarItem(a.descripcion), 0);
     if (claves.has(clave0)) {
       yaAsignadas += 1;
       continue;
@@ -275,7 +292,7 @@ export async function recruzar(
     if (!opciones.aplicar) continue;
 
     for (let i = 0; i < a.aplicaciones; i += 1) {
-      const origenId = claveDeOrigen(a.cargoId, normalizarItem(a.descripcion), i);
+      const origenId = claveDeOrigen(a.documento || a.fecha, normalizarItem(a.descripcion), i);
       if (claves.has(origenId)) continue;
       claves.add(origenId);
       const proxima = vencimientoDe(a.tipo, a.subtipo, a.fecha);

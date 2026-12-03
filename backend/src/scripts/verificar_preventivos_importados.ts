@@ -29,6 +29,8 @@ import {
   registrarEventosDeLoImportado,
 } from "../migracion/eventosDeLoImportado";
 import { recruzar } from "../migracion/recruzarAplicaciones";
+import { claveDeOrigen } from "../migracion/lectores";
+import { normalizarItem } from "../migracion/etapa2";
 import { lineaDeTiempo } from "../expediente/resumen";
 
 const PREFIJO = "probe-preventivos-imp";
@@ -229,6 +231,55 @@ async function main() {
         dePerro2.length === 0,
         "y la vacuna felina NO se le puso al perro",
         dePerro2.length
+      );
+
+      // =============================================================
+      console.log("\n3 bis. La clave de origen es LA MISMA que usó la carga");
+      // =============================================================
+      //
+      // POR QUÉ ESTA ASERCIÓN EXISTE: el primer ensayo contra producción
+      // dijo «ya estaban asignadas: 0» con 683 preventivos ya cargados
+      // en esa ventana. El recruce estaba armando la clave con el id
+      // del cargo y la carga la había armado con el número de documento
+      // del sistema anterior, así que el `ON CONFLICT` no enganchaba:
+      // aplicarlo habría duplicado 508 aplicaciones.
+      //
+      // Se simula exactamente eso: un preventivo cargado por el 21b, con
+      // SU clave, y una venta que lo representa. El recruce tiene que
+      // reconocerlo como ya asignado y no tocarlo.
+      const cYa = await cliente(`${PREFIJO} Ocho`);
+      const mYa = await mascota(cYa, "Repetida", "canino");
+      await venta(cYa, "2026-11-25", "VACUNA MULTIPLE", 8);
+      // La medida de referencia: con la venta cargada y SIN el
+      // preventivo, esta no cuenta como ya asignada.
+      const base = (await recruzar(db, tenantId, { meses: 18, hoy: HOY })).yaAsignadas;
+      await db.query(
+        `INSERT INTO cuidados_preventivos
+           (tenant_id, paciente_id, tipo, fecha_aplicacion, fecha_proxima_recomendada,
+            vacuna, historico, origen_sistema, origen_id)
+         VALUES ($1,$2,'vacunacion','2026-11-25','2027-11-25','VACUNA MULTIPLE',true,
+                 'digital_vet',$3)`,
+        [tenantId, mYa, claveDeOrigen("probe-doc-8", normalizarItem("VACUNA MULTIPLE"), 0)]
+      );
+      const conRepetida = await recruzar(db, tenantId, { meses: 18, hoy: HOY });
+      assert(
+        conRepetida.yaAsignadas === base + 1,
+        "el recruce reconoce la que ya cargó el 21b por su clave de origen",
+        { antes: base, despues: conRepetida.yaAsignadas }
+      );
+      const antesDeLaRepetida = await db.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM cuidados_preventivos WHERE tenant_id = $1`,
+        [tenantId]
+      );
+      await recruzar(db, tenantId, { meses: 18, hoy: HOY, aplicar: true });
+      const despuesDeLaRepetida = await db.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM cuidados_preventivos WHERE tenant_id = $1`,
+        [tenantId]
+      );
+      assert(
+        antesDeLaRepetida.rows[0].n === despuesDeLaRepetida.rows[0].n,
+        "y aplicando no la vuelve a crear",
+        { antes: antesDeLaRepetida.rows[0].n, despues: despuesDeLaRepetida.rows[0].n }
       );
 
       // =============================================================

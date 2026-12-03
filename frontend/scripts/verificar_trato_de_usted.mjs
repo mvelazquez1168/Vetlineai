@@ -44,8 +44,25 @@ const LETRA = "A-Za-zÁÉÍÓÚÜáéíóúüñÑ";
 const IMPERATIVO = new RegExp(`(?<![${LETRA}])[${LETRA}]{3,}á(?![${LETRA}])`, "g");
 const escapar = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, (c) => `\\${c}`);
 
-/** Terminan en «-á» y no son imperativos de vos. */
-const NO_SON_VERBOS = new Set(["está", "Está", "quizá", "Quizá", "aquél"]);
+/**
+ * Terminan en «-á» y no son imperativos de vos.
+ *
+ * `allá` y `ojalá` se agregaron el 2026-12-02: la regla los marcaba
+ * como imperativos de un verbo que no existe. Son adverbios, igual que
+ * `quizá`, que ya estaba acá por el mismo motivo. `acá` no hace falta:
+ * la regla pide tres letras antes de la «á» y `acá` tiene dos.
+ */
+const NO_SON_VERBOS = new Set([
+  "está",
+  "Está",
+  "quizá",
+  "Quizá",
+  "aquél",
+  "allá",
+  "Allá",
+  "ojalá",
+  "Ojalá",
+]);
 
 /** Conjugaciones y pronombres de vos: lista cerrada. */
 const DE_VOS = [

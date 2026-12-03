@@ -12,6 +12,7 @@ import {
   FormularioPropietario,
   useFormularioPropietario,
 } from "../propietario/FormularioPropietario";
+import { MarcaDeOrigen } from "../migracion/MarcaDeOrigen";
 import { useAuth } from "../../hooks/useAuth";
 import { propietariosApi } from "../../lib/propietariosApi";
 import { PacienteDePropietario, Propietario, workspaceApi } from "../../lib/workspaceApi";
@@ -271,6 +272,12 @@ export function FichaPropietarioModal({
                 form={form}
                 identificacionEditable
                 propietarioId={propietarioId}
+              />
+
+              <MarcaDeOrigen
+                origenSistema={propietario.origen_sistema}
+                origenId={propietario.origen_id}
+                importadoEn={propietario.importado_en}
               />
 
               {avisoIdentificacion && (

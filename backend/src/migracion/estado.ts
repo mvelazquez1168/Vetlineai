@@ -1,0 +1,384 @@
+import { PoolClient } from "pg";
+
+// ---------------------------------------------------------------------
+// LO QUE LA MIGRACIÓN LE MUESTRA A LA CLÍNICA — prompt 21 §8.
+//
+// El guion corre por SSH y lo ve una persona. Lo que queda después es
+// esto: las colas de lo que no se pudo resolver y el interruptor que
+// vuelve a encender los envíos.
+//
+// ---------------------------------------------------------------------
+// POR QUÉ UN SOLO PERMISO, `clinica.configurar`
+// ---------------------------------------------------------------------
+//
+// Se podría afinar —leer las colas con `crm.ver`, resolver con otro,
+// encender los envíos con un tercero— y sería peor. Todo esto vive en
+// Administración, lo usa la misma persona en la misma media hora, y el
+// día que alguien no pueda terminar lo que empezó porque le falta el
+// tercer permiso, nadie va a entender por qué.
+// ---------------------------------------------------------------------
+
+/** Las colas, en el orden en que conviene resolverlas. */
+export const COLAS = [
+  {
+    clave: "paciente_sin_dueno",
+    etiqueta: "Pacientes por asignar dueño",
+    explicacion:
+      "El reporte de pacientes de Digital Vet no trae el id del cliente, solo su nombre. " +
+      "Estos no se pudieron unir con certeza: o el nombre coincide con más de un cliente, " +
+      "o no coincide con ninguno.",
+  },
+  {
+    clave: "posible_duplicado",
+    etiqueta: "Posibles duplicados",
+    explicacion:
+      "Dos o más fichas que parecen la misma persona. Solo se unificaron solas las que " +
+      "coinciden en identificación Y nombre: juntar a dos clientes distintos es mucho más " +
+      "caro que tener dos fichas.",
+  },
+  {
+    clave: "identificacion_por_revisar",
+    etiqueta: "Identificaciones por revisar",
+    explicacion:
+      "El número no tiene un largo que permita saber de qué tipo es (cédula física, jurídica, " +
+      "DIMEX…). La ficha se creó igual; falta completar la identificación.",
+  },
+  {
+    clave: "telefono_invalido",
+    etiqueta: "Teléfonos que no se entendieron",
+    explicacion:
+      "Números de menos de ocho dígitos o con caracteres raros. No se inventó el resto: " +
+      "están acá con lo que traía el origen.",
+  },
+  {
+    clave: "servicio_sin_cabys",
+    etiqueta: "Servicios sin CABYS",
+    explicacion:
+      "Digital Vet no exporta el código CABYS. Hace falta para facturar electrónicamente.",
+  },
+  {
+    clave: "precio_por_revisar",
+    etiqueta: "Precios por revisar",
+    explicacion:
+      "El precio salió de dividir el acumulado del período entre las unidades vendidas: " +
+      "es un promedio que puede incluir descuentos.",
+  },
+  {
+    clave: "raza_sin_mapear",
+    etiqueta: "Razas sin equivalente",
+    explicacion:
+      "La raza quedó escrita tal cual vino, pero no coincide con ninguna del catálogo de " +
+      "Vetline, así que no alimenta las predisposiciones raciales.",
+  },
+  {
+    clave: "conflicto_editado",
+    etiqueta: "Conflictos con lo editado acá",
+    explicacion:
+      "El dato cambió en Digital Vet y en Vetline alguien ya lo había corregido. " +
+      "No se pisó nada: hay que decidir cuál vale.",
+  },
+  {
+    clave: "aplicacion_por_asignar",
+    etiqueta: "Vacunas y desparasitaciones por asignar",
+    explicacion:
+      "La aplicación se reconoció en el historial pero no se pudo ligar a un producto del " +
+      "catálogo.",
+  },
+  {
+    clave: "item_sin_catalogo",
+    etiqueta: "Líneas de venta sin catálogo",
+    explicacion: "Lo vendido no coincide con ningún producto ni servicio del catálogo.",
+  },
+] as const;
+
+export type ClaveCola = (typeof COLAS)[number]["clave"];
+
+export interface ResumenDeCola {
+  clave: string;
+  etiqueta: string;
+  explicacion: string;
+  pendientes: number;
+  resueltos: number;
+}
+
+export async function colasDeMigracion(
+  db: PoolClient,
+  tenantId: string
+): Promise<ResumenDeCola[]> {
+  const r = await db.query<{ cola: string; estado: string; n: string }>(
+    `SELECT cola, estado, count(*)::text AS n
+       FROM mig_pendientes WHERE tenant_id = $1
+      GROUP BY cola, estado`,
+    [tenantId]
+  );
+  const cuenta = (cola: string, estado: string): number =>
+    Number(r.rows.find((x) => x.cola === cola && x.estado === estado)?.n ?? 0);
+
+  // SE DEVUELVEN TODAS, incluso las vacías: una cola en cero es una
+  // respuesta («de esto no hay nada que revisar»), y esconderla obliga
+  // a recordar cuáles existían.
+  return COLAS.map((c) => ({
+    clave: c.clave,
+    etiqueta: c.etiqueta,
+    explicacion: c.explicacion,
+    pendientes: cuenta(c.clave, "pendiente"),
+    resueltos: cuenta(c.clave, "resuelto") + cuenta(c.clave, "descartado"),
+  }));
+}
+
+export interface FilaPendiente {
+  id: string;
+  cola: string;
+  entidad: string;
+  origenId: string | null;
+  destinoId: string | null;
+  destinoNombre: string | null;
+  detalle: string;
+  candidatos: unknown[];
+  estado: string;
+  creadoEn: string;
+}
+
+export async function pendientesDeCola(
+  db: PoolClient,
+  tenantId: string,
+  cola: string,
+  incluirResueltos = false
+): Promise<FilaPendiente[]> {
+  const r = await db.query<{
+    id: string;
+    cola: string;
+    entidad: string;
+    origen_id: string | null;
+    destino_id: string | null;
+    destino_nombre: string | null;
+    detalle: string;
+    candidatos: unknown[];
+    estado: string;
+    creado_en: string;
+  }>(
+    `SELECT p.id, p.cola, p.entidad, p.origen_id, p.destino_id, p.detalle,
+            p.candidatos, p.estado, p.creado_en::text,
+            -- EL NOMBRE SE RESUELVE ACÁ y no se guarda en la fila: si se
+            -- guardara, el día que alguien corrija la ficha la cola
+            -- seguiría mostrando el nombre viejo.
+            COALESCE(pr.nombre, pa.nombre, s.nombre) AS destino_nombre
+       FROM mig_pendientes p
+       LEFT JOIN propietarios pr ON pr.id = p.destino_id AND p.entidad = 'cliente'
+       LEFT JOIN pacientes pa ON pa.id = p.destino_id AND p.entidad = 'paciente'
+       LEFT JOIN inv_servicios s ON s.id = p.destino_id AND p.entidad = 'servicio'
+      WHERE p.tenant_id = $1 AND p.cola = $2
+        AND ($3::boolean OR p.estado = 'pendiente')
+      ORDER BY p.estado, p.creado_en
+      LIMIT 500`,
+    [tenantId, cola, incluirResueltos]
+  );
+  return r.rows.map((x) => ({
+    id: x.id,
+    cola: x.cola,
+    entidad: x.entidad,
+    origenId: x.origen_id,
+    destinoId: x.destino_id,
+    destinoNombre: x.destino_nombre,
+    detalle: x.detalle,
+    candidatos: x.candidatos ?? [],
+    estado: x.estado,
+    creadoEn: x.creado_en,
+  }));
+}
+
+export async function resolverPendiente(
+  db: PoolClient,
+  tenantId: string,
+  id: string,
+  personaId: string,
+  estado: "resuelto" | "descartado"
+): Promise<boolean> {
+  const r = await db.query(
+    `UPDATE mig_pendientes
+        SET estado = $4, resuelto_por = $3, resuelto_en = now()
+      WHERE tenant_id = $1 AND id = $2 AND estado = 'pendiente'`,
+    [tenantId, id, personaId, estado]
+  );
+  return (r.rowCount ?? 0) > 0;
+}
+
+/**
+ * Asigna el dueño de un paciente que la migración no pudo unir.
+ *
+ * Es la única cola que se resuelve CON UNA ACCIÓN y no solo marcándola:
+ * las demás mandan a la pantalla donde se arregla el dato. Acá el dato
+ * que falta es exactamente el que la cola conoce.
+ */
+export async function asignarDuenoDePaciente(
+  db: PoolClient,
+  tenantId: string,
+  pendienteId: string,
+  propietarioId: string,
+  personaId: string
+): Promise<{ ok: boolean; motivo?: string }> {
+  const p = await db.query<{ destino_id: string | null; cola: string }>(
+    `SELECT destino_id, cola FROM mig_pendientes
+      WHERE tenant_id = $1 AND id = $2 AND estado = 'pendiente'`,
+    [tenantId, pendienteId]
+  );
+  const fila = p.rows[0];
+  if (!fila) return { ok: false, motivo: "Esa fila ya no está pendiente." };
+  if (fila.cola !== "paciente_sin_dueno") {
+    return { ok: false, motivo: "Esta cola no se resuelve asignando un dueño." };
+  }
+  if (!fila.destino_id) {
+    return { ok: false, motivo: "La fila no apunta a ningún paciente." };
+  }
+
+  const r = await db.query(`UPDATE pacientes SET propietario_id = $3 WHERE tenant_id = $1 AND id = $2`, [
+    tenantId,
+    fila.destino_id,
+    propietarioId,
+  ]);
+  if ((r.rowCount ?? 0) === 0) return { ok: false, motivo: "No se encontró el paciente." };
+
+  await resolverPendiente(db, tenantId, pendienteId, personaId, "resuelto");
+  return { ok: true };
+}
+
+// =====================================================================
+// EL ESTADO DE LA MIGRACIÓN Y EL INTERRUPTOR DE LOS ENVÍOS
+// =====================================================================
+
+export interface EstadoMigracion {
+  migracionEnCurso: boolean;
+  activadaEn: string | null;
+  liberadaEn: string | null;
+  liberadaPor: string | null;
+  lotes: Array<{
+    id: string;
+    etapa: string;
+    modo: string;
+    archivos: string[];
+    empezadoEn: string;
+    terminadoEn: string | null;
+    resumen: Record<string, unknown>;
+  }>;
+  importados: { clientes: number; pacientes: number; servicios: number };
+  /**
+   * A cuántos clientes se les podría escribir si se encienden los
+   * envíos. ES EL NÚMERO QUE VA EN LA CONFIRMACIÓN: «encender» suena
+   * inofensivo hasta que uno ve que son 2 800 personas.
+   */
+  alcanzablesPorCorreo: number;
+  pendientesSinResolver: number;
+}
+
+export async function estadoDeMigracion(
+  db: PoolClient,
+  tenantId: string
+): Promise<EstadoMigracion> {
+  const t = await db.query<{
+    migracion_en_curso: boolean;
+    migracion_activada_en: string | null;
+    envios_liberados_en: string | null;
+    liberada_por: string | null;
+  }>(
+    `SELECT t.migracion_en_curso, t.migracion_activada_en::text, t.envios_liberados_en::text,
+            p.nombre AS liberada_por
+       FROM tenants t LEFT JOIN personas p ON p.id = t.envios_liberados_por
+      WHERE t.id = $1`,
+    [tenantId]
+  );
+
+  const lotes = await db.query<{
+    id: string;
+    etapa: string;
+    modo: string;
+    archivos: string[];
+    empezado_en: string;
+    terminado_en: string | null;
+    resumen: Record<string, unknown>;
+  }>(
+    `SELECT id, etapa, modo, archivos, empezado_en::text, terminado_en::text, resumen
+       FROM mig_lotes WHERE tenant_id = $1 ORDER BY empezado_en DESC LIMIT 20`,
+    [tenantId]
+  );
+
+  const n = async (sql: string): Promise<number> => {
+    const r = await db.query<{ n: string }>(sql, [tenantId]);
+    return Number(r.rows[0]?.n ?? 0);
+  };
+
+  return {
+    migracionEnCurso: t.rows[0]?.migracion_en_curso ?? false,
+    activadaEn: t.rows[0]?.migracion_activada_en ?? null,
+    liberadaEn: t.rows[0]?.envios_liberados_en ?? null,
+    liberadaPor: t.rows[0]?.liberada_por ?? null,
+    lotes: lotes.rows.map((l) => ({
+      id: l.id,
+      etapa: l.etapa,
+      modo: l.modo,
+      archivos: l.archivos ?? [],
+      empezadoEn: l.empezado_en,
+      terminadoEn: l.terminado_en,
+      resumen: l.resumen ?? {},
+    })),
+    importados: {
+      clientes: await n(
+        `SELECT count(*)::text AS n FROM propietarios WHERE tenant_id = $1 AND origen_id IS NOT NULL`
+      ),
+      pacientes: await n(
+        `SELECT count(*)::text AS n FROM pacientes WHERE tenant_id = $1 AND origen_id IS NOT NULL`
+      ),
+      servicios: await n(
+        `SELECT count(*)::text AS n FROM inv_servicios WHERE tenant_id = $1 AND origen_id IS NOT NULL`
+      ),
+    },
+    alcanzablesPorCorreo: await n(
+      `SELECT count(*)::text AS n FROM propietarios
+        WHERE tenant_id = $1 AND unificado_hacia_id IS NULL
+          AND (email IS NOT NULL AND email <> '')`
+    ),
+    pendientesSinResolver: await n(
+      `SELECT count(*)::text AS n FROM mig_pendientes WHERE tenant_id = $1 AND estado = 'pendiente'`
+    ),
+  };
+}
+
+/**
+ * Enciende los envíos de la clínica.
+ *
+ * NO LO HACE EL GUION AL TERMINAR, y es a propósito. El guion sabe que
+ * cargó 2 800 clientes; no sabe si alguien ya revisó que los teléfonos
+ * estén bien, ni si la clínica quiere empezar a escribirles hoy. Esto
+ * lo aprieta una persona, mirando el número de a cuántos alcanza, y
+ * queda su nombre.
+ */
+export async function liberarEnvios(
+  db: PoolClient,
+  tenantId: string,
+  personaId: string
+): Promise<void> {
+  await db.query(
+    `UPDATE tenants
+        SET migracion_en_curso = false,
+            envios_liberados_por = $2,
+            envios_liberados_en = now()
+      WHERE id = $1`,
+    [tenantId, personaId]
+  );
+}
+
+/** Vuelve a apagarlos. Existe porque equivocarse tiene que ser reversible. */
+export async function volverAApagarEnvios(
+  db: PoolClient,
+  tenantId: string,
+  personaId: string
+): Promise<void> {
+  await db.query(
+    `UPDATE tenants
+        SET migracion_en_curso = true,
+            migracion_activada_en = now(),
+            envios_liberados_por = $2,
+            envios_liberados_en = NULL
+      WHERE id = $1`,
+    [tenantId, personaId]
+  );
+}

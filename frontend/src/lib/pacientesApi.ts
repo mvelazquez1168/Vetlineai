@@ -84,6 +84,13 @@ export interface PacienteFicha {
   /* Qué datos básicos le faltan a la ficha. Lo calcula la base, no la
      pantalla: lo leen el fichero, la ficha y el expediente. */
   datos_basicos_faltantes: string[];
+  /* De dónde salió la ficha, cuando no la escribió nadie de la clínica
+     (prompt 21 §8). `expediente_anterior` es el número que traía el
+     otro sistema cuando chocaba con uno de acá. */
+  origen_sistema: string | null;
+  origen_id: string | null;
+  importado_en: string | null;
+  expediente_anterior: string | null;
   propietario_id: string;
   propietario_nombre: string;
   propietario_telefono: string | null;

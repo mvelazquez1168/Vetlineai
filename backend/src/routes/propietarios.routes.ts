@@ -635,7 +635,11 @@ propietariosRouter.get("/:id", async (req, res) => {
               -- id: sin él la ficha mostraría un UUID o tendría que
               -- pedir otro viaje al servidor para escribir «Marta Vega».
               p.fuente_referencia_id, p.referido_por_propietario_id,
-              r.nombre AS referido_por_nombre
+              r.nombre AS referido_por_nombre,
+              -- De dónde salió esta ficha (prompt 21 §8). Le dice al
+              -- médico que ese dato no lo escribió nadie de la clínica:
+              -- si algo se ve raro, se ve raro porque así vino.
+              p.origen_sistema, p.origen_id, p.importado_en
        FROM propietarios p
        LEFT JOIN tipos_identificacion ti ON ti.id = p.tipo_identificacion_id
        LEFT JOIN propietarios r ON r.id = p.referido_por_propietario_id

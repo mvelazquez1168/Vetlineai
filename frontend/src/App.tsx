@@ -79,6 +79,7 @@ import { Chat } from "./pages/chat/Chat";
 import { Iniciativas } from "./pages/admin/Iniciativas";
 import { PersonasContainer } from "./pages/admin/Personas.container";
 import { CalidadDeDatos } from "./pages/admin/CalidadDeDatos";
+import { EstadoMigracion } from "./pages/admin/EstadoMigracion";
 import { SalasYEquipos } from "./pages/admin/SalasYEquipos";
 import { PlanYSuscripcion } from "./pages/admin/PlanYSuscripcion";
 import { AdministracionCompleta } from "./pages/admin/AdministracionCompleta";
@@ -318,6 +319,14 @@ export const rutasDeLaApp = (
           path="calidad-datos"
           element={
             <ConPermiso permiso="cliente.ver"><CalidadDeDatos /></ConPermiso>
+          }
+        />
+        {/* Prompt 21 §8: de dónde vinieron los datos y el interruptor
+            que vuelve a encender los envíos de la clínica. */}
+        <Route
+          path="migracion"
+          element={
+            <ConPermiso permiso="clinica.configurar"><EstadoMigracion /></ConPermiso>
           }
         />
         <Route

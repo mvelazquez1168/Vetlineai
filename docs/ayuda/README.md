@@ -87,6 +87,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [El horario de la clínica, los feriados y los tipos de cita](horario-y-feriados.md) | Cuándo abre la clínica, qué bloquea la agenda y cómo se cita fuera de horario. |
 | [La agenda: ver por médico o por sala, y mover arrastrando](agenda-vistas-y-arrastrar.md) | Columnas por médico o por consultorio, los ratos libres pintados, arrastrar una cita, los colores por tipo y los filtros que quedan guardados. |
 | [Mi calendario (Google Calendar)](mi-calendario.md) | Conectar su calendario personal, qué se ve y qué no, qué pasa si mueve una cita ahí, y cómo cortarlo. |
+| [Migración y envíos](migracion-y-envios.md) | De dónde salieron los datos cuando vinieron de otro sistema, cómo resolver lo que quedó pendiente, y el interruptor que vuelve a encender los avisos a los clientes. |
 | [Las políticas de la clínica](politicas-de-la-clinica.md) | Los topes y las decisiones que cada clínica toma distinto, con su historial. |
 | [Los catálogos de la clínica](catalogos-y-clasificacion.md) | Familias, marcas, ubicaciones y las listas de cada módulo, en un solo lugar. |
 | [Clasificar los productos del catálogo](inventario-clasificar-productos.md) | El tipo clínico que hace que el médico encuentre cada producto en su acción, y cómo asignarlo en lote. |

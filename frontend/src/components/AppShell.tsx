@@ -351,6 +351,17 @@ const GRUPOS: Grupo[] = [
         permiso: "cliente.ver",
       },
       {
+        // De dónde vinieron los datos de la clínica y el interruptor de
+        // los envíos (prompt 21 §8). No se esconde cuando no hay
+        // migración: una clínica que cargó todo a mano igual necesita
+        // saber si sus envíos están encendidos, y ese es el dato que
+        // esta pantalla contesta primero.
+        to: "/admin/migracion",
+        etiqueta: "Migración y envíos",
+        icono: "recibidos",
+        permiso: "clinica.configurar",
+      },
+      {
         // Plan y consumo · Facturación de la suscripción. Juntas, además,
         // se distinguen de la facturación electrónica de la clínica, que
         // es otra cosa y vive en su módulo.

@@ -935,6 +935,11 @@ pacientesRouter.get("/:id", async (req, res) => {
               p.estado, p.fecha_fallecimiento, p.creado_en,
               p.pelaje, p.caracter, p.habitat, p.tipo_dieta, p.alimentacion_detalle,
               p.pedigri, p.pedigri_registro, p.partos, p.baja_motivo, p.baja_en,
+              -- De dónde salió esta ficha (prompt 21 §8), más el número
+              -- de expediente que traía el otro sistema cuando chocó con
+              -- uno de acá: la clínica va a seguir buscando por el viejo
+              -- durante meses.
+              p.origen_sistema, p.origen_id, p.importado_en, p.expediente_anterior,
               pacientes_datos_basicos_faltantes(p.especie, r.nombre, p.raza_id, p.sexo,
                 p.estado_reproductivo, p.fecha_nacimiento, p.edad_anios)
                 AS datos_basicos_faltantes,

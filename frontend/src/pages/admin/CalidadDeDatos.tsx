@@ -11,6 +11,8 @@ import { useEffect, useState } from "react";
 import { ETIQUETA_ORIGEN, crmGestionApi } from "../../lib/crmGestionApi";
 import { Duplicados } from "./Duplicados";
 import { SinClasificar } from "../inventario/SinClasificar";
+import { ColasDeMigracion } from "../../components/migracion/ColasDeMigracion";
+import { useAuth } from "../../hooks/useAuth";
 
 // ---------------------------------------------------------------------
 // CALIDAD DE DATOS — punto 6 del 2026-11-27.
@@ -31,6 +33,12 @@ import { SinClasificar } from "../inventario/SinClasificar";
 // ---------------------------------------------------------------------
 
 export function CalidadDeDatos() {
+  // LA PESTANA DE LA MIGRACION PIDE `clinica.configurar`, que es lo
+  // que pide su backend. Sin esta condicion, quien entra con
+  // `cliente.ver` veria una pestana que contesta 403 al abrirla: una
+  // pantalla que no deberia verse no deberia verse.
+  const { puede } = useAuth();
+  const veLaMigracion = puede("clinica.configurar");
   return (
     <div>
       <PageHeader
@@ -49,11 +57,22 @@ export function CalidadDeDatos() {
           // del CRM: es un precio que falta en el catálogo, y el lugar
           // de eso es esta pantalla.
           { clave: "precios", etiqueta: "Oportunidades sin precio", icono: "caja" },
+          // LO QUE DEJO LA MIGRACION (prompt 21 §8). Esta acá y no en
+          // una pantalla propia porque es exactamente la misma tarea de
+          // las otras cuatro: algo está incompleto y alguien tiene que
+          // arreglarlo. La diferencia es de dónde vino, no qué hacer.
+          ...(veLaMigracion
+            ? [{ clave: "migracion", etiqueta: "De la migración", icono: "recibidos" as const }]
+            : []),
         ]}
         porDefecto="duplicados"
       >
         {(activa) =>
-          activa === "precios" ? (
+          activa === "migracion" ? (
+            <div className="mt-4">
+              <ColasDeMigracion />
+            </div>
+          ) : activa === "precios" ? (
             <OportunidadesSinPrecio />
           ) : activa === "productos" ? (
             <SinClasificar sinEncabezado />

@@ -39,6 +39,15 @@ import {
 } from "../migracion/lectores";
 import { emitirNotificacion } from "../notificaciones";
 import { correrEtapa1, informeEtapa1 } from "../migracion/etapa1";
+import {
+  COLAS,
+  asignarDuenoDePaciente,
+  colasDeMigracion,
+  estadoDeMigracion,
+  liberarEnvios,
+  pendientesDeCola,
+  volverAApagarEnvios,
+} from "../migracion/estado";
 
 const PREFIJO = "probe-migracion";
 
@@ -57,16 +66,16 @@ function assert(cond: boolean, msg: string, detalle?: unknown) {
  * imprime una vez por página— y los acentos vienen como entidades.
  * Probar con un archivo limpio sería probar otra cosa.
  */
-function tablaDePrueba(): string {
+function tablaDePrueba(celularDeMaria = "8888-1234"): string {
   const encabezado =
-    "<tr><th>Id</th><th>Identificaci&#243;n</th><th>Nombre</th><th>Tel Cel.</th><th>Email</th></tr>";
+    "<tr><th>Id</th><th>Identificaci&#243;n</th><th>Nombre</th><th>Tel Cel.</th><th>Email</th><th>Fecha Ingreso</th></tr>";
   return `<html><body><table id="MainContent_grid_datos">
 ${encabezado}
-<tr><td>1383</td><td>1-0888-0999</td><td>Mar&#237;a Jos&#233; Rodr&#237;guez</td><td>8888-1234</td><td>MARIA@EJEMPLO.COM</td></tr>
-<tr><td>1384</td><td>3101123456</td><td>Veterinaria del Sur S.A.</td><td>+506 2222 3333</td><td></td></tr>
+<tr><td>1383</td><td>1-0888-0999</td><td>Mar&#237;a Jos&#233; Rodr&#237;guez</td><td>${celularDeMaria}</td><td>MARIA@EJEMPLO.COM</td><td>14/03/2019</td></tr>
+<tr><td>1384</td><td>3101123456</td><td>Veterinaria del Sur S.A.</td><td>+506 2222 3333</td><td></td><td>02/08/2021</td></tr>
 ${encabezado}
-<tr><td>1385</td><td>123456</td><td>Juan P&#233;rez</td><td>22-33</td><td>juan@ejemplo.com</td></tr>
-<tr><td></td><td></td><td></td><td></td><td></td></tr>
+<tr><td>1385</td><td>123456</td><td>Juan P&#233;rez</td><td>22-33</td><td>juan@ejemplo.com</td><td></td></tr>
+<tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
 </table></body></html>`;
 }
 
@@ -107,6 +116,17 @@ async function main(): Promise<void> {
       `INSERT INTO tenants (nombre, estado_suscripcion, email, pais_codigo, zona_horaria)
        VALUES ($1,'activa',$2,'CR','America/Costa_Rica') RETURNING id`,
       [`${PREFIJO}-clinica`, `${PREFIJO}@probe.test`]
+    )
+  ).rows[0].id;
+
+  // Quien aprieta el interruptor. Tiene que ser una persona REAL de la
+  // base porque `envios_liberados_por` es una llave foránea: es
+  // justamente lo que hace que la decisión tenga nombre.
+  const personaId = (
+    await pool.query<{ id: string }>(
+      `INSERT INTO personas (tenant_id, nombre, email, password_hash, es_medico, es_admin_clinica, estado)
+       VALUES ($1,'Quien aprieta el boton',$2,'probe',false,true,'activo') RETURNING id`,
+      [tenantId, `${PREFIJO}-admin@probe.test`]
     )
   ).rows[0].id;
 
@@ -196,14 +216,14 @@ async function main(): Promise<void> {
       const p = (
         await db.query<{ id: string }>(
           `INSERT INTO propietarios (tenant_id, nombre, telefono, email, origen_sistema, origen_id, importado_en)
-           VALUES ($1,'Dueño importado','88880003',$2,'digital_vet','1383',now()) RETURNING id`,
+           VALUES ($1,'Dueño importado','88880003',$2,'digital_vet','9001',now()) RETURNING id`,
           [tenantId, `${PREFIJO}-dueno@probe.test`]
         )
       ).rows[0].id;
       await db.query(
         `INSERT INTO pacientes (tenant_id, propietario_id, nombre, especie, estado, numero_expediente,
                                 origen_sistema, origen_id, importado_en)
-         VALUES ($1,$2,'Importado','perro','activo',1,'digital_vet','801',now())`,
+         VALUES ($1,$2,'Importado','perro','activo',1,'digital_vet','9801',now())`,
         [tenantId, p]
       );
       return p;
@@ -258,7 +278,7 @@ async function main(): Promise<void> {
         db
           .query(
             `INSERT INTO propietarios (tenant_id, nombre, telefono, origen_sistema, origen_id)
-             VALUES ($1,'Dueño importado otra vez','88880004','digital_vet','1383')`,
+             VALUES ($1,'Dueño importado otra vez','88880004','digital_vet','9001')`,
             [tenantId]
           )
           .then(() => undefined)
@@ -274,7 +294,7 @@ async function main(): Promise<void> {
     const otroOrigen = await conAlcanceTenant(tenantId, async (db) => {
       const r = await db.query<{ id: string }>(
         `INSERT INTO propietarios (tenant_id, nombre, telefono, origen_sistema, origen_id)
-         VALUES ($1,'Otro importado','88880005','digital_vet','1384') RETURNING id`,
+         VALUES ($1,'Otro importado','88880005','digital_vet','9002') RETURNING id`,
         [tenantId]
       );
       return r.rows[0].id;
@@ -400,6 +420,198 @@ async function main(): Promise<void> {
     assert(
       informe.includes("Sin ningún contacto") && informe.includes("Por asignar dueño"),
       "pero si lo que hay que decidir"
+    );
+
+    // =================================================================
+    console.log("\n=== 8. LA ANTIGÜEDAD DEL CLIENTE ES LA DE DIGITAL VET ===");
+    // =================================================================
+    //
+    // Sin esto, 2 800 clientes de seis años nacen hoy y la bienvenida
+    // del 15a les escribe a todos.
+    const ingreso = await pool.query<{ ingreso: string; nombre: string }>(
+      `SELECT creado_en::date::text AS ingreso, nombre FROM propietarios
+        WHERE tenant_id = $1 AND origen_id = '1383'`,
+      [tenantId]
+    );
+    assert(
+      ingreso.rows[0]?.ingreso === "2019-03-14",
+      "el cliente que Digital Vet dice que entró el 14/03/2019 entra con esa fecha, no con la de hoy",
+      ingreso.rows[0]?.ingreso
+    );
+    const sinFecha = await pool.query<{ ingreso: string }>(
+      `SELECT creado_en::date::text AS ingreso FROM propietarios
+        WHERE tenant_id = $1 AND origen_id = '1385'`,
+      [tenantId]
+    );
+    assert(
+      sinFecha.rows[0]?.ingreso === new Date().toISOString().slice(0, 10),
+      "y el que no trae fecha de ingreso entra con la de hoy, sin inventarse una",
+      sinFecha.rows[0]?.ingreso
+    );
+
+    const evento = await pool.query<{ n: string; resumen: string | null; cuando: string }>(
+      `SELECT count(*)::text AS n, min(i.resumen) AS resumen, min(i.ocurrido_en)::date::text AS cuando
+         FROM crm_interacciones i JOIN propietarios p ON p.id = i.propietario_id
+        WHERE i.tenant_id = $1 AND p.origen_id = '1383' AND i.tipo = 'cliente_registrado'`,
+      [tenantId]
+    );
+    assert(
+      evento.rows[0].n === "1" &&
+        (evento.rows[0].resumen ?? "").includes("Digital Vet") &&
+        evento.rows[0].cuando === "2019-03-14",
+      "y la línea de tiempo tiene UN solo evento de registro, en su fecha real, diciendo de dónde vino",
+      evento.rows[0]
+    );
+
+    // =================================================================
+    console.log("\n=== 9. LA SEGUNDA CORRIDA CON EL ORIGEN CAMBIADO ===");
+    // =================================================================
+    //
+    // Es el caso difícil de la reejecución: el origen cambió un dato y
+    // la clínica, mientras tanto, corrigió otro. Hay que actualizar lo
+    // primero sin pisar lo segundo.
+
+    // (a) El origen cambia el celular de María y NADIE lo tocó acá.
+    fs.writeFileSync(archivo, tablaDePrueba("8888-9999"), "utf8");
+    const segunda = await conAlcanceTenant(tenantId, (db) =>
+      correrEtapa1(db, { carpeta, tenantId, modo: "aplicado" })
+    );
+    const maria = await pool.query<{ telefono: string }>(
+      `SELECT telefono FROM propietarios WHERE tenant_id = $1 AND origen_id = '1383'`,
+      [tenantId]
+    );
+    assert(
+      maria.rows[0]?.telefono === "+50688889999",
+      "el celular que cambió EN EL ORIGEN y que nadie editó acá SE ACTUALIZA",
+      maria.rows[0]?.telefono
+    );
+    assert(
+      segunda.resumen.clientes.actualizados === 1 && segunda.resumen.conflictos === 0,
+      "y se cuenta como actualización, no como conflicto",
+      { actualizados: segunda.resumen.clientes.actualizados, conflictos: segunda.resumen.conflictos }
+    );
+
+    // (b) Ahora la clínica lo corrige a mano Y el origen vuelve a
+    //     cambiar. No se puede pisar el trabajo de la clínica.
+    await pool.query(
+      `UPDATE propietarios SET telefono = '+50677770000' WHERE tenant_id = $1 AND origen_id = '1383'`,
+      [tenantId]
+    );
+    fs.writeFileSync(archivo, tablaDePrueba("8888-7777"), "utf8");
+    const tercera = await conAlcanceTenant(tenantId, (db) =>
+      correrEtapa1(db, { carpeta, tenantId, modo: "aplicado" })
+    );
+    const mariaTrasConflicto = await pool.query<{ telefono: string }>(
+      `SELECT telefono FROM propietarios WHERE tenant_id = $1 AND origen_id = '1383'`,
+      [tenantId]
+    );
+    assert(
+      mariaTrasConflicto.rows[0]?.telefono === "+50677770000",
+      "LO QUE LA CLÍNICA EDITÓ NO SE PISA, aunque el origen traiga otra cosa",
+      mariaTrasConflicto.rows[0]?.telefono
+    );
+    assert(
+      tercera.resumen.conflictos === 1,
+      "y el choque queda reportado como conflicto, no en silencio",
+      tercera.resumen.conflictos
+    );
+    const colaConflicto = await pool.query<{ detalle: string }>(
+      `SELECT detalle FROM mig_pendientes
+        WHERE tenant_id = $1 AND cola = 'conflicto_editado' AND origen_id = '1383'
+        ORDER BY creado_en DESC LIMIT 1`,
+      [tenantId]
+    );
+    assert(
+      (colaConflicto.rows[0]?.detalle ?? "").includes("teléfono"),
+      "con el campo que chocó escrito en castellano",
+      colaConflicto.rows[0]?.detalle?.slice(0, 80)
+    );
+
+    // =================================================================
+    console.log("\n=== 10. LAS COLAS Y EL INTERRUPTOR DE LOS ENVÍOS ===");
+    // =================================================================
+    const colas = await conAlcanceTenant(tenantId, (db) => colasDeMigracion(db, tenantId));
+    assert(
+      colas.length === COLAS.length,
+      "la pantalla recibe TODAS las colas, incluso las vacías: «cero» también es una respuesta",
+      colas.length
+    );
+    assert(
+      (colas.find((c) => c.clave === "paciente_sin_dueno")?.pendientes ?? 0) >= 1,
+      "con su conteo real",
+      colas.find((c) => c.clave === "paciente_sin_dueno")?.pendientes
+    );
+
+    const sinDueno = await conAlcanceTenant(tenantId, (db) =>
+      pendientesDeCola(db, tenantId, "paciente_sin_dueno")
+    );
+    assert(
+      sinDueno.length >= 1 && sinDueno[0].destinoNombre !== null,
+      "y la fila trae el nombre de la ficha RESUELTO AL LEER, no copiado al importar",
+      sinDueno[0]?.destinoNombre
+    );
+
+    const duenoCualquiera = (
+      await pool.query<{ id: string }>(
+        `SELECT id FROM propietarios WHERE tenant_id = $1 AND origen_id = '1384'`,
+        [tenantId]
+      )
+    ).rows[0].id;
+    const asignado = await conAlcanceTenant(tenantId, (db) =>
+      asignarDuenoDePaciente(db, tenantId, sinDueno[0].id, duenoCualquiera, personaId)
+    );
+    assert(asignado.ok, "asignar el dueño desde la cola funciona", asignado.motivo);
+    const yaNo = await conAlcanceTenant(tenantId, (db) =>
+      pendientesDeCola(db, tenantId, "paciente_sin_dueno")
+    );
+    assert(
+      !yaNo.some((f) => f.id === sinDueno[0].id),
+      "y la fila sale de la cola: resolverla es resolverla"
+    );
+    const elPaciente = await pool.query<{ propietario_id: string }>(
+      `SELECT propietario_id FROM pacientes WHERE id = $1`,
+      [sinDueno[0].destinoId]
+    );
+    assert(
+      elPaciente.rows[0]?.propietario_id === duenoCualquiera,
+      "el paciente quedó REALMENTE con ese dueño, no solo marcado como resuelto"
+    );
+
+    // --- El interruptor ---------------------------------------------
+    await pool.query(`UPDATE tenants SET migracion_en_curso = true WHERE id = $1`, [tenantId]);
+    const antes = await conAlcanceTenant(tenantId, (db) => estadoDeMigracion(db, tenantId));
+    assert(antes.migracionEnCurso, "el estado dice que los envíos están apagados");
+    assert(
+      antes.importados.clientes >= 3 && antes.importados.pacientes >= 1,
+      "y cuenta lo importado",
+      antes.importados
+    );
+    assert(
+      antes.alcanzablesPorCorreo >= 1,
+      "LA CONFIRMACIÓN SABE A CUÁNTOS SE LES PODRÍA ESCRIBIR: ese número es la decisión",
+      antes.alcanzablesPorCorreo
+    );
+
+    await conAlcanceTenant(tenantId, (db) => liberarEnvios(db, tenantId, personaId));
+    const despues = await conAlcanceTenant(tenantId, (db) => estadoDeMigracion(db, tenantId));
+    assert(
+      !despues.migracionEnCurso && despues.liberadaEn !== null && despues.liberadaPor !== null,
+      "al encenderlos queda QUIÉN y CUÁNDO: es una decisión con consecuencias y tiene que tener nombre",
+      { quien: despues.liberadaPor, cuando: despues.liberadaEn }
+    );
+
+    const avisoTrasEncender = await intentarAviso();
+    assert(
+      !avisoTrasEncender.includes("Migración en curso"),
+      "y el mismo aviso que antes se frenaba ya no se frena",
+      avisoTrasEncender.slice(0, 60) || "(sin freno)"
+    );
+
+    await conAlcanceTenant(tenantId, (db) => volverAApagarEnvios(db, tenantId, personaId));
+    const reapagado = await intentarAviso();
+    assert(
+      reapagado.includes("Migración en curso"),
+      "EQUIVOCARSE ES REVERSIBLE: se pueden volver a apagar y vuelven a frenar"
     );
   } finally {
     fs.rmSync(carpeta, { recursive: true, force: true });

@@ -188,6 +188,10 @@ export interface Propietario {
   fuente_referencia_id?: string | null;
   referido_por_propietario_id?: string | null;
   referido_por_nombre?: string | null;
+  /** De dónde salió la ficha, cuando no la escribió nadie de la clínica (prompt 21 §8). */
+  origen_sistema?: string | null;
+  origen_id?: string | null;
+  importado_en?: string | null;
 }
 
 export interface TipoIdentificacion {

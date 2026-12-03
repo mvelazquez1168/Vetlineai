@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { MarcaDeOrigen } from "../../components/migracion/MarcaDeOrigen";
 import { Link, useParams } from "react-router-dom";
 import { DarDeBajaPacienteModal } from "../../components/paciente/DarDeBajaPacienteModal";
 import { EditarPacienteModal } from "../../components/paciente/EditarPacienteModal";
@@ -209,6 +210,13 @@ export function FichaPaciente() {
                 <Badge variant="warning">Ficha por completar</Badge>
               </span>
             )}
+            {/* Prompt 21 §8: el expediente que traía del otro sistema.
+                La clínica lo va a seguir buscando por ese número
+                durante meses, y acá es donde se entera de cuál es el
+                nuevo. La marca completa va más abajo, en los datos. */}
+            {p.expediente_anterior && (
+              <Badge variant="neutral">Antes N.º {p.expediente_anterior}</Badge>
+            )}
           </span>
         }
         secundarias={
@@ -328,6 +336,12 @@ export function FichaPaciente() {
               </div>
             )}
           </dl>
+          <MarcaDeOrigen
+            origenSistema={p.origen_sistema}
+            origenId={p.origen_id}
+            importadoEn={p.importado_en}
+            expedienteAnterior={p.expediente_anterior}
+          />
         </Card>
 
         <Card>

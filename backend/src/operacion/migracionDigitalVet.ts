@@ -1,3 +1,5 @@
+import fs from "fs";
+import path from "path";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { pool } from "../db";
 import { correrEtapa1, informeEtapa1 } from "../migracion/etapa1";
@@ -46,7 +48,7 @@ async function main(): Promise<void> {
   if (!carpeta || !tenantId) {
     console.error(
       "Faltan argumentos. Uso:\n" +
-        "  node dist/operacion/migracionDigitalVet.js --carpeta <ruta> --tenant <uuid> [--aplicar]\n\n" +
+        "  node dist/operacion/migracionDigitalVet.js --carpeta <ruta> --tenant <uuid> [--aplicar] [--informe <archivo>]\n\n" +
         "Sin --aplicar hace el ensayo en vacío: calcula todo y no escribe nada."
     );
     process.exit(2);
@@ -88,9 +90,25 @@ async function main(): Promise<void> {
     correrEtapa1(db, { carpeta, tenantId, modo: aplicar ? "aplicado" : "ensayo" })
   );
 
-  console.log(informeEtapa1(resumen, aplicar ? "aplicado" : "ensayo"));
+  const informe = informeEtapa1(resumen, aplicar ? "aplicado" : "ensayo");
+  console.log(informe);
   console.log("");
   console.log(`Lote: ${loteId}`);
+
+  // EL INFORME TAMBIÉN A UN ARCHIVO, porque el de la terminal se pierde.
+  // Este guion corre una vez, por SSH, sobre datos que no se pueden
+  // volver a cargar; el informe es lo único que queda para contrastar
+  // contra el origen, y perderlo porque alguien cerró la ventana sería
+  // caro. No lleva datos personales —eso lo garantiza `informeEtapa1`,
+  // y el verificador lo comprueba—, así que se puede copiar al repo.
+  const destino = argumento("informe") || path.join(carpeta, "digital-vet-etapa1-informe.md");
+  try {
+    fs.writeFileSync(destino, informe + "\n", "utf8");
+    console.log(`Informe escrito en ${destino}`);
+  } catch (err) {
+    console.log(`No se pudo escribir el informe en ${destino}: ${(err as Error).message}`);
+    console.log("No importa para la carga: el informe completo está arriba, en esta misma salida.");
+  }
 
   if (aplicar) {
     console.log("");

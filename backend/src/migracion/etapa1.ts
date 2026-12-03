@@ -11,6 +11,7 @@ import {
   normalizarTelefono,
   vacioSiNoAporta,
 } from "./lectores";
+import { registrarInteraccion } from "../crm/interacciones";
 
 // ---------------------------------------------------------------------
 // ETAPA 1 DE LA MIGRACIÓN: clientes, pacientes y catálogo de servicios.
@@ -245,6 +246,148 @@ function normalizarCliente(fila: FilaLeida): ClienteNormalizado | null {
   };
 }
 
+interface EnLaBase {
+  id: string;
+  nombre: string;
+  telefono: string | null;
+  email: string | null;
+  direccion: string | null;
+}
+
+/**
+ * LA SEGUNDA CORRIDA, que es la difícil.
+ *
+ * La primera corrida es fácil: la ficha no existe y se crea. La segunda
+ * corre semanas después, cuando alguien de la clínica ya le corrigió el
+ * teléfono a tres clientes y Digital Vet, mientras tanto, cambió otros
+ * cinco. Hay que mezclar las dos cosas sin pisar el trabajo de nadie.
+ *
+ * La regla, campo por campo, con tres valores:
+ *
+ * | Lo que trajo el origen antes | Lo que hay en Vetline | Lo que trae el origen ahora | Qué se hace |
+ * |---|---|---|---|
+ * | A | A | A | nada: no cambió nada |
+ * | A | A | B | **se actualiza a B**: nadie lo editó acá |
+ * | A | C | A | nada: lo editaron acá y el origen no cambió |
+ * | A | C | B | **CONFLICTO**: se deja C y se reporta |
+ *
+ * «Lo que trajo el origen antes» sale de `mig_filas`, que guarda la fila
+ * cruda de cada corrida. Esa tabla no está ahí por prolijidad: sin ella
+ * no hay forma de distinguir «lo editaron acá» de «cambió allá», y la
+ * única salida sería pisar siempre o no actualizar nunca.
+ */
+async function reconciliarCliente(
+  db: PoolClient,
+  o: OpcionesEtapa1,
+  resumen: ResumenEtapa1,
+  d: {
+    vetlineId: string;
+    origenId: string;
+    filaDeAhora: FilaLeida;
+    nuevo: ClienteNormalizado;
+    enLaBase: EnLaBase;
+  }
+): Promise<void> {
+  const previa = await db.query<{ cruda: FilaLeida; hash: string }>(
+    `SELECT f.cruda, f.hash
+       FROM mig_filas f JOIN mig_lotes l ON l.id = f.lote_id
+      WHERE f.tenant_id = $1 AND f.entidad = 'cliente' AND f.origen_id = $2
+        AND l.modo = 'aplicado' AND l.id <> $3
+      ORDER BY f.leida_en DESC LIMIT 1`,
+    [o.tenantId, d.origenId, o.loteId]
+  );
+
+  // Sin fila previa no se puede saber qué editó la clínica y qué cambió
+  // el origen. NO SE ACTUALIZA NADA: equivocarse hacia «no toco» deja un
+  // dato viejo; equivocarse hacia «piso» borra el trabajo de alguien.
+  if (!previa.rows[0] || previa.rows[0].hash === hashDeFila(d.filaDeAhora)) {
+    resumen.clientes.sinCambios += 1;
+    return;
+  }
+
+  const antes = normalizarCliente(previa.rows[0].cruda);
+  if (!antes) {
+    resumen.clientes.sinCambios += 1;
+    return;
+  }
+
+  const campos: Array<{
+    columna: string;
+    etiqueta: string;
+    antes: string | null;
+    ahora: string | null;
+    enVetline: string | null;
+  }> = [
+    {
+      columna: "nombre",
+      etiqueta: "nombre",
+      antes: antes.nombre,
+      ahora: d.nuevo.nombre,
+      enVetline: d.enLaBase.nombre,
+    },
+    {
+      columna: "telefono",
+      etiqueta: "teléfono",
+      antes: antes.celular ?? antes.otrosTelefonos[0] ?? null,
+      ahora: d.nuevo.celular ?? d.nuevo.otrosTelefonos[0] ?? null,
+      enVetline: d.enLaBase.telefono,
+    },
+    {
+      columna: "email",
+      etiqueta: "correo",
+      antes: antes.email,
+      ahora: d.nuevo.email,
+      enVetline: d.enLaBase.email,
+    },
+    {
+      columna: "direccion",
+      etiqueta: "dirección",
+      antes: antes.direccion,
+      ahora: d.nuevo.direccion,
+      enVetline: d.enLaBase.direccion,
+    },
+  ];
+
+  const aActualizar = campos.filter(
+    (c) => c.antes !== c.ahora && c.enVetline === c.antes && c.ahora !== null
+  );
+  const enConflicto = campos.filter(
+    (c) => c.antes !== c.ahora && c.enVetline !== c.antes
+  );
+
+  if (aActualizar.length === 0 && enConflicto.length === 0) {
+    resumen.clientes.sinCambios += 1;
+    return;
+  }
+
+  if (aActualizar.length > 0) {
+    const sets = aActualizar.map((c, i) => `${c.columna} = $${i + 2}`).join(", ");
+    await db.query(
+      `UPDATE propietarios SET ${sets} WHERE id = $1`,
+      [d.vetlineId, ...aActualizar.map((c) => c.ahora)]
+    );
+    resumen.clientes.actualizados += 1;
+  }
+
+  for (const c of enConflicto) {
+    resumen.conflictos += 1;
+    await anotarPendiente(db, {
+      tenantId: o.tenantId,
+      loteId: o.loteId,
+      cola: "conflicto_editado",
+      entidad: "cliente",
+      origenId: d.origenId,
+      destinoId: d.vetlineId,
+      detalle:
+        `El ${c.etiqueta} cambió en Digital Vet y en Vetline no es el que trajo la importación ` +
+        `anterior. NO SE PISÓ: la ficha conserva lo que tiene. Alguien tiene que decidir cuál vale.`,
+      candidatos: [
+        { que: c.etiqueta, importadoAntes: c.antes, enVetlineHoy: c.enVetline, enDigitalVetHoy: c.ahora },
+      ],
+    });
+  }
+}
+
 async function cargarClientes(
   db: PoolClient,
   o: OpcionesEtapa1,
@@ -321,15 +464,21 @@ async function cargarClientes(
     }
 
     // --- Reejecución segura -----------------------------------------
-    const existente = await db.query<{ id: string; nombre: string; telefono: string | null }>(
-      `SELECT id, nombre, telefono FROM propietarios
+    const existente = await db.query<EnLaBase>(
+      `SELECT id, nombre, telefono, email, direccion FROM propietarios
         WHERE tenant_id = $1 AND origen_sistema = 'digital_vet' AND origen_id = $2`,
       [o.tenantId, origenId]
     );
 
     if (existente.rows[0]) {
       porOrigen.set(origenId, existente.rows[0].id);
-      resumen.clientes.sinCambios += 1;
+      await reconciliarCliente(db, o, resumen, {
+        vetlineId: existente.rows[0].id,
+        origenId,
+        filaDeAhora: fila,
+        nuevo: c,
+        enLaBase: existente.rows[0],
+      });
       continue;
     }
 
@@ -353,8 +502,9 @@ async function cargarClientes(
     const r = await db.query<{ id: string }>(
       `INSERT INTO propietarios
          (tenant_id, nombre, telefono, email, numero_identificacion, tipo_identificacion_id,
-          direccion, origen_sistema, origen_id, importado_en)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,'digital_vet',$8, now())
+          direccion, origen_sistema, origen_id, importado_en, creado_en)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,'digital_vet',$8, now(),
+               COALESCE($9::date::timestamptz, now()))
        RETURNING id`,
       [
         o.tenantId,
@@ -370,6 +520,16 @@ async function cargarClientes(
         tipoId,
         c.direccion,
         origenId,
+        // LA ANTIGÜEDAD DEL CLIENTE ES LA DE DIGITAL VET, no la de hoy.
+        //
+        // `creado_en` no es «cuándo se insertó la fila»: la pantalla de
+        // clientes ya la muestra como **Ingreso** y el CRM la usa como
+        // el evento `cliente_registrado` de la línea de tiempo. Poner
+        // hoy convertiría a 2 800 clientes de seis años en clientes
+        // nuevos: la bienvenida del 15a les escribiría, el aniversario
+        // les festejaría el primer año y la recuperación del 14 los
+        // daría por «sin historial suficiente».
+        c.clienteDesde,
       ]
     );
 
@@ -386,6 +546,24 @@ async function cargarClientes(
     }
     porOrigen.set(origenId, r.rows[0].id);
     resumen.clientes.creados += 1;
+
+    // EL EVENTO ES `cliente_registrado`, NO UNO NUEVO. Es literalmente
+    // eso: el cliente se registró, en su fecha real, y el resumen dice
+    // de dónde salió. Un tipo propio «importado_de_digital_vet» sería
+    // un segundo evento para el mismo hecho, y la línea de tiempo
+    // mostraría dos registros del mismo cliente.
+    //
+    // Comparte la clave (tipo, origen_tabla, origen_id) con el paso de
+    // `crm/reconstruccion.ts`, así que el que llegue segundo no duplica.
+    await registrarInteraccion(db, {
+      tenantId: o.tenantId,
+      tipo: "cliente_registrado",
+      propietarioId: r.rows[0].id,
+      ocurridoEn: c.clienteDesde ?? undefined,
+      origenTabla: "propietarios",
+      origenId: r.rows[0].id,
+      resumen: `Importado desde Digital Vet (id de origen ${origenId})`,
+    });
 
     if (c.identificacionPorRevisar || (c.identificacion && !tipoId)) {
       resumen.clientes.identificacionesPorRevisar += 1;
@@ -461,6 +639,35 @@ async function cargarClientes(
 // PACIENTES
 // =====================================================================
 
+/** El nombre es el mensaje: quien la vea tiene que saber qué hacer con ella. */
+const DUENO_POR_IDENTIFICAR = "Dueño por identificar (importado)";
+
+/**
+ * La ficha de paso a la que se cuelgan las mascotas cuyo dueño no se
+ * pudo resolver.
+ *
+ * Es UNA SOLA por clínica y se crea la primera vez que hace falta: no
+ * se crea «por las dudas» en una clínica donde todos los dueños se
+ * resolvieron bien.
+ *
+ * NO LLEVA ORIGEN (`origen_sistema`/`origen_id` quedan vacíos) porque
+ * no es un cliente de Digital Vet: es un artefacto nuestro. Si llevara
+ * origen, la reejecución la trataría como un cliente importado más.
+ */
+async function duenoPorIdentificar(db: PoolClient, tenantId: string): Promise<string> {
+  const ya = await db.query<{ id: string }>(
+    `SELECT id FROM propietarios WHERE tenant_id = $1 AND nombre = $2 LIMIT 1`,
+    [tenantId, DUENO_POR_IDENTIFICAR]
+  );
+  if (ya.rows[0]) return ya.rows[0].id;
+
+  const r = await db.query<{ id: string }>(
+    `INSERT INTO propietarios (tenant_id, nombre) VALUES ($1, $2) RETURNING id`,
+    [tenantId, DUENO_POR_IDENTIFICAR]
+  );
+  return r.rows[0].id;
+}
+
 async function cargarPacientes(
   db: PoolClient,
   o: OpcionesEtapa1,
@@ -508,32 +715,32 @@ async function cargarPacientes(
     // mano. Se une por nombre normalizado; lo ambiguo y lo que no
     // coincide van a la cola, nunca se adivina.
     const nombreDueno = normalizarNombre(col(fila, "nombre dueño", "nombre dueno", "Dueño"));
-    const duenoId = duenosPorNombre.get(nombreDueno);
+    const duenoEncontrado = duenosPorNombre.get(nombreDueno);
+    const sinDueno = !duenoEncontrado;
 
-    if (!duenoId) {
+    if (sinDueno) {
       resumen.pacientes.porAsignarDueno += 1;
-      if (o.modo === "aplicado") {
-        await anotarPendiente(db, {
-          tenantId: o.tenantId,
-          loteId: o.loteId,
-          cola: "paciente_sin_dueno",
-          entidad: "paciente",
-          origenId: origenId || null,
-          detalle:
-            nombreDueno === ""
-              ? `La mascota «${nombre}» no trae nombre de dueño.`
-              : `«${nombre}»: el dueño «${nombreDueno}» no coincide con un solo cliente.`,
-          candidatos: [],
-        });
-      }
-      continue;
+    } else {
+      resumen.pacientes.unidosADueno += 1;
     }
 
-    resumen.pacientes.unidosADueno += 1;
     if (o.modo === "ensayo") {
       resumen.pacientes.creados += 1;
       continue;
     }
+
+    // LA MASCOTA SIN DUEÑO SE CARGA IGUAL, colgada de una ficha de
+    // paso. Es la única forma de cumplir «nada se descarta»:
+    // `pacientes.propietario_id` es obligatorio, así que o hay un dueño
+    // o no hay mascota.
+    //
+    // La alternativa era dejar la fila solo en `mig_filas` y crear la
+    // mascota recién al asignarle el dueño. Se descartó: una mascota
+    // que existe en la clínica y no existe en el sistema es una mascota
+    // que alguien va a volver a dar de alta a mano, con otro número de
+    // expediente, el día que entre por la puerta. Así al menos aparece
+    // en la búsqueda, con su expediente y su historial.
+    const duenoId = duenoEncontrado ?? (await duenoPorIdentificar(db, o.tenantId));
 
     const existente = await db.query<{ id: string }>(
       `SELECT id FROM pacientes
@@ -558,12 +765,13 @@ async function cargarPacientes(
       [o.tenantId]
     );
 
-    await db.query(
+    const creado = await db.query<{ id: string }>(
       `INSERT INTO pacientes
          (tenant_id, propietario_id, nombre, especie, raza, sexo, fecha_nacimiento,
           color, estado, numero_expediente, expediente_anterior,
           origen_sistema, origen_id, importado_en)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'digital_vet',$12, now())`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'digital_vet',$12, now())
+       RETURNING id`,
       [
         o.tenantId,
         duenoId,
@@ -584,6 +792,26 @@ async function cargarPacientes(
       ]
     );
     resumen.pacientes.creados += 1;
+
+    if (sinDueno) {
+      // LA COLA SE ANOTA ACÁ Y NO ANTES, para que apunte a la mascota
+      // que acaba de crearse: una fila de revisión sin `destino_id` es
+      // una fila que no se puede resolver desde la pantalla.
+      await anotarPendiente(db, {
+        tenantId: o.tenantId,
+        loteId: o.loteId,
+        cola: "paciente_sin_dueno",
+        entidad: "paciente",
+        origenId: origenId || null,
+        destinoId: creado.rows[0].id,
+        detalle:
+          nombreDueno === ""
+            ? `«${nombre}» no trae nombre de dueño en Digital Vet. Está cargada con una ficha de paso.`
+            : `«${nombre}»: el dueño «${nombreDueno}» no coincide con un solo cliente. ` +
+              `Está cargada con una ficha de paso.`,
+        candidatos: [],
+      });
+    }
   }
 
   resumen.pacientes.razasSinMapear = [...razasSinMapear].sort();
@@ -785,6 +1013,14 @@ export function informeEtapa1(r: ResumenEtapa1, modo: Modo): string {
   l.push(`| Creados | ${r.pacientes.creados} |`);
   l.push(`| Unidos a su dueño | ${r.pacientes.unidosADueno} |`);
   l.push(`| **Por asignar dueño** | ${r.pacientes.porAsignarDueno} |`);
+  if (r.pacientes.porAsignarDueno > 0) {
+    l.push("");
+    l.push(
+      "> Las mascotas por asignar **sí se cargaron**: están colgadas de una ficha de paso " +
+        "llamada «Dueño por identificar (importado)» y aparecen en Calidad de datos › De la " +
+        "migración, con un buscador para darles su dueño real."
+    );
+  }
   l.push(`| Fallecidos | ${r.pacientes.fallecidos} |`);
   l.push("");
   l.push(
@@ -821,12 +1057,11 @@ export function informeEtapa1(r: ResumenEtapa1, modo: Modo): string {
     }.`
   );
   l.push(
-    `- Pacientes: leídos ${r.pacientes.leidos} = creados ${r.pacientes.creados} + por asignar ${r.pacientes.porAsignarDueno} + actualizados ${r.pacientes.actualizados} + sin nombre ${
-      r.pacientes.leidos -
-      r.pacientes.creados -
-      r.pacientes.porAsignarDueno -
+    `- Pacientes: leídos ${r.pacientes.leidos} = creados ${r.pacientes.creados} + actualizados ${
       r.pacientes.actualizados
-    }.`
+    } + sin nombre ${r.pacientes.leidos - r.pacientes.creados - r.pacientes.actualizados}. ` +
+      `De los creados, ${r.pacientes.unidosADueno} se unieron a su dueño y ${r.pacientes.porAsignarDueno} ` +
+      `quedaron con la ficha de paso.`
   );
   return l.join("\n");
 }

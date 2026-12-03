@@ -64,12 +64,29 @@ async function main(): Promise<void> {
     console.error(`No existe la clínica ${tenantId}.`);
     process.exit(2);
   }
-  if (NOMBRES_PROHIBIDOS.test(clinica.nombre)) {
+  // LA GUARDA SE LEVANTA A MANO Y SE DICE POR QUÉ.
+  //
+  // Negarse a cargar sobre una clínica que se llama «Demo» es correcto
+  // mientras lo que se carga sean datos reales. Pero el 21c hace
+  // exactamente lo contrario: carga datos ANONIMIZADOS en una clínica
+  // de demostración, que es su único destino posible.
+  //
+  // Se exige la bandera en vez de mirar el nombre de la carpeta o
+  // adivinar: quien la escribe está afirmando que esos archivos
+  // pasaron por `anonimizarDigitalVet.js`, y esa afirmación queda en el
+  // comando que alguien puede leer después.
+  const anonimizados = process.argv.includes("--datos-anonimizados");
+  if (NOMBRES_PROHIBIDOS.test(clinica.nombre) && !anonimizados) {
     console.error(
       `La clínica se llama «${clinica.nombre}», que parece de demostración o de pruebas.\n` +
-        `Este guion carga datos reales de clientes y se niega a correr sobre ella.`
+        `Este guion carga datos reales de clientes y se niega a correr sobre ella.\n\n` +
+        `Si los archivos YA están anonimizados —salieron de anonimizarDigitalVet.js—,\n` +
+        `agregue --datos-anonimizados.`
     );
     process.exit(2);
+  }
+  if (anonimizados) {
+    console.log("Modo DATOS ANONIMIZADOS: la guarda del nombre de la clínica queda levantada.");
   }
 
   console.log(`Clínica: ${clinica.nombre} (${tenantId})`);

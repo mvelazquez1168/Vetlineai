@@ -2,6 +2,17 @@
 
 > Lo que surge mientras la cola corre. No se ejecuta hasta que Miguel lo priorice. Lo urgente se marca como urgente.
 
+## IMPORTANTE · 2026-12-03 · Soporte para varias sucursales (enero)
+
+> **Pendiente importante de Miguel.** No se ejecuta en diciembre. Va en enero, después de estabilizar Medicavet y **antes** de terminar caja, compras e inventario.
+
+Vetline Clinic hoy es de **una clínica, un local**: no existe la entidad «sede» (lo anotaron las migraciones 017, 183 y 198; en facturación y caja, `sucursal` y `terminal` son solo los códigos de Hacienda). Miguel quiere vender Vetline Clinic a **otras cadenas**, y sin sucursales queda limitado a clínicas de un solo local.
+
+- **Forma elegida:** la sede como dimensión dentro de la clínica (no una clínica por sucursal, que separa clientes y expedientes). Los datos existentes pasan a la «sede principal».
+- **Áreas afectadas:** agenda (salas, médicos, horarios y elegir sede al pedir cita), caja y facturación (sesiones, arqueo y consecutivos por sucursal), inventario (existencias por sede, traslados, bodega central), medicamentos controlados (libro y regencia por establecimiento, obligación legal), personal y permisos por sede, precios por sede, reportes, estacionalidad y asesor con comparación entre sucursales, CRM, campañas y avisos segmentados por sede, y app del cliente (elegir sucursal, horarios y banners por sede).
+- **Para una cadena, en la misma lista:** reportes consolidados, roles de cadena y de sucursal, catálogo central con precio por sede, compras consolidadas, y el importador de Digital Vet empaquetado como argumento de venta.
+- **Primer paso:** un relevamiento (dónde haría falta la sede en cada tabla y pantalla, y el tamaño real), sin construir nada. Estimación inicial de la construcción: 4 a 7 días de trabajo.
+
 ## 2026-12-02 · Asesor en Inicio (prueba en navegador)
 
 > Los puntos 1 a 3 pasaron a `vetline-clinic-ajustes-asesor-cierre-2026-12-02.md`, que va después del 16c. Queda en backlog solo el punto 4.

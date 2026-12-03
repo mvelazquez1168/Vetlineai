@@ -356,6 +356,15 @@ const GRUPOS: Grupo[] = [
         // migración: una clínica que cargó todo a mano igual necesita
         // saber si sus envíos están encendidos, y ese es el dato que
         // esta pantalla contesta primero.
+        // Prompt 22. Entrada propia y no una pestaña de Caja porque
+        // Medicavet tiene Caja APAGADA en diciembre: la pestaña no
+        // existiría justo en la clínica que lo necesita.
+        to: "/admin/importar-ventas",
+        etiqueta: "Importar ventas de Digital Vet",
+        icono: "caja",
+        permiso: "caja.ver",
+      },
+      {
         to: "/admin/migracion",
         etiqueta: "Migración y envíos",
         icono: "recibidos",

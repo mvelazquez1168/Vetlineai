@@ -80,6 +80,7 @@ import { Iniciativas } from "./pages/admin/Iniciativas";
 import { PersonasContainer } from "./pages/admin/Personas.container";
 import { CalidadDeDatos } from "./pages/admin/CalidadDeDatos";
 import { EstadoMigracion } from "./pages/admin/EstadoMigracion";
+import { ImportarVentasDigitalVet } from "./pages/ventas/ImportarVentasDigitalVet";
 import { SalasYEquipos } from "./pages/admin/SalasYEquipos";
 import { PlanYSuscripcion } from "./pages/admin/PlanYSuscripcion";
 import { AdministracionCompleta } from "./pages/admin/AdministracionCompleta";
@@ -323,6 +324,16 @@ export const rutasDeLaApp = (
         />
         {/* Prompt 21 §8: de dónde vinieron los datos y el interruptor
             que vuelve a encender los envíos de la clínica. */}
+        {/* Prompt 22: el puente mientras la caja sigue en Digital Vet.
+            Va bajo /admin aunque sea trabajo de recepción, porque es
+            temporal y no queremos una entrada permanente en Comercial
+            para algo que se apaga en enero. */}
+        <Route
+          path="importar-ventas"
+          element={
+            <ConPermiso permiso="caja.ver"><ImportarVentasDigitalVet /></ConPermiso>
+          }
+        />
         <Route
           path="migracion"
           element={

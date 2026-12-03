@@ -1,6 +1,18 @@
 import { Response, Router } from "express";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { exigirPermiso, soloPersonalDeLaClinica } from "../permisos";
+import multer from "multer";
+import {
+  aplicar as aplicarVentasDiarias,
+  deshacer as deshacerImportacion,
+  diasSinImportar,
+  historial as historialImportaciones,
+  previsualizar as previsualizarVentas,
+} from "../migracion/ventasDiarias";
+import { leerTablaHtml, leerPlanilla } from "../migracion/lectores";
+import fs from "fs";
+import os from "os";
+import path from "path";
 import {
   asignarDuenoDePaciente,
   colasDeMigracion,
@@ -137,3 +149,118 @@ migracionRouter.post("/envios/apagar", exigirPermiso("clinica.configurar"), asyn
     fallo(res, err, "apagar");
   }
 });
+
+
+// =====================================================================
+// IMPORTACIÓN DIARIA DE VENTAS — prompt 22
+// =====================================================================
+//
+// EL ARCHIVO NO SE GUARDA. Se lee, se interpreta y se descarta: lo que
+// queda en la base es la venta, no el archivo. Guardar el archivo
+// significaría guardar nombres y montos de clientes en el almacén de
+// adjuntos, con sus propias reglas de retención, para un dato que ya
+// está en la base de forma estructurada.
+//
+// 8 MB es suficiente: el reporte de un día pesa unos pocos cientos de
+// kilobytes, y el de un año entero menos de dos megas. Un archivo mucho
+// más grande que eso es otra cosa.
+const subida = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
+
+/**
+ * Lee el archivo subido con el mismo criterio que la migración: por su
+ * contenido, no por su nombre.
+ *
+ * `leerPlanilla` quiere una ruta, así que el archivo se escribe a un
+ * temporal y se borra enseguida. Es feo y es lo correcto: la
+ * alternativa era duplicar el lector para que acepte un buffer, y
+ * entonces habría dos lectores que un día no leen igual.
+ */
+function filasDelArchivo(buffer: Buffer, nombre: string) {
+  const tmp = path.join(os.tmpdir(), `importacion-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  fs.writeFileSync(tmp, buffer);
+  try {
+    return leerPlanilla(tmp, "Detalle", nombre);
+  } finally {
+    fs.unlinkSync(tmp);
+  }
+}
+
+migracionRouter.post(
+  "/ventas-diarias/previsualizar",
+  exigirPermiso("caja.ver"),
+  subida.single("archivo"),
+  async (req, res) => {
+    try {
+      if (!req.file) return res.status(400).json({ error: "Falta el archivo." });
+      const filas = filasDelArchivo(req.file.buffer, req.file.originalname);
+      res.json(
+        await previsualizarVentas(req.db!, req.auth!.tenantId!, req.file.originalname, filas)
+      );
+    } catch (err) {
+      const mensaje = err instanceof Error ? err.message : "No se pudo leer el archivo.";
+      res.status(400).json({ error: mensaje });
+    }
+  }
+);
+
+migracionRouter.post(
+  "/ventas-diarias/aplicar",
+  exigirPermiso("caja.cobrar"),
+  subida.single("archivo"),
+  async (req, res) => {
+    try {
+      if (!req.file) return res.status(400).json({ error: "Falta el archivo." });
+      const filas = filasDelArchivo(req.file.buffer, req.file.originalname);
+      res.json(
+        await aplicarVentasDiarias(
+          req.db!,
+          req.auth!.tenantId!,
+          req.auth!.userId!,
+          req.file.originalname,
+          filas
+        )
+      );
+    } catch (err) {
+      const mensaje = err instanceof Error ? err.message : "No se pudo importar.";
+      res.status(400).json({ error: mensaje });
+    }
+  }
+);
+
+migracionRouter.get("/ventas-diarias", exigirPermiso("caja.ver"), async (req, res) => {
+  try {
+    res.json({
+      importaciones: await historialImportaciones(req.db!, req.auth!.tenantId!),
+      diasSinImportar: await diasSinImportar(req.db!, req.auth!.tenantId!),
+    });
+  } catch (err) {
+    fallo(res, err, "ventas-diarias");
+  }
+});
+
+migracionRouter.post(
+  "/ventas-diarias/:id/deshacer",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    try {
+      const motivo = String(req.body?.motivo ?? "").trim();
+      if (motivo.length < 5) {
+        return res.status(400).json({
+          error: "Escriba por qué se deshace: queda en el historial y alguien va a leerlo.",
+        });
+      }
+      res.json(
+        await deshacerImportacion(
+          req.db!,
+          req.auth!.tenantId!,
+          req.params.id,
+          req.auth!.userId!,
+          motivo
+        )
+      );
+    } catch (err) {
+      const mensaje = err instanceof Error ? err.message : "No se pudo deshacer.";
+      res.status(400).json({ error: mensaje });
+    }
+  }
+);

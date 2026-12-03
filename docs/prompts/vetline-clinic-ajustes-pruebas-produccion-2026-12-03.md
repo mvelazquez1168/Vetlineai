@@ -1,6 +1,6 @@
 # Vetline Clinic — Ajustes de las pruebas en producción (3 de diciembre)
 
-> **Prioridad:** el punto 7 primero, porque bloquea a Miguel: necesita encender temporalmente caja, facturación e inventario en Medicavet desde el panel de plataforma para una demostración antes del piloto del 9. Después, los demás en orden. Al terminar, vuelve a tu cola.
+> **Prioridad:** los puntos 7 y 8 primero, juntos, porque bloquea a Miguel: necesita encender temporalmente caja, facturación e inventario en Medicavet desde el panel de plataforma para una demostración antes del piloto del 9. Después, los demás en orden. Al terminar, vuelve a tu cola.
 > Todo en producción va con el procedimiento del deploy (respaldo antes de migraciones, sin tocar datos reales de clínicas, correos apagados). Ninguno de estos ajustes borra datos.
 
 ## Hallazgos
@@ -20,6 +20,13 @@
 
 7. **El detalle de Medicavet en el panel de plataforma no carga («Cargando…» sin fin)** (3 dic 2026). En `/platform-admin/clinicas/0a1815b7-…`, la consola muestra 404 «Clínica no encontrada.». Causa: `GET /platform-admin/clinicas/:tenantId` (`platformConsumoClinicas.routes.ts`, línea ~215) hace `JOIN suscripciones` y `JOIN planes`; Medicavet se creó en modo de arranque sin suscripción, así que la consulta no devuelve fila. Como la pestaña de módulos (`ModulosDeLaClinica`) vive dentro de ese detalle, Miguel no puede encender ni apagar módulos de Medicavet desde la pantalla. Que el detalle use `LEFT JOIN` y muestre «Sin plan · modo de arranque» cuando no hay suscripción; que la pantalla muestre el error en lugar de quedarse cargando; y revisar los demás `JOIN suscripciones` del panel (listado de clínicas, resumen, rentabilidad) para que las clínicas sin suscripción aparezcan.
 
+8. **Medicavet no vence nunca: plan interno permanente** (3 dic 2026). Va **junto con el punto 7**, antes de desplegarlo. Medicavet es la clínica de la hija de Miguel y usa la versión especial de Vetline Clinic: no se le cobra, no tiene prueba y no puede vencer, suspenderse ni bloquearse en ningún momento.
+   - Si para el punto 7 le asignas una suscripción, que sea un plan **interno** (por ejemplo «Interno · sin vencimiento»): sin fecha de fin, sin ciclo de cobro, sin tarjeta, sin crédito de prueba y sin retención de crédito por correo sin verificar. No debe aparecer en los listados comerciales ni en la rentabilidad como cliente que paga.
+   - Que ninguno de los procesos automáticos la toque: `ciclo.job.ts`, `cicloCobro.job.ts`, `tarjetaPorVencer.job.ts`, `saldoProveedorIa.job.ts`, las transiciones de `suspensionBloqueo.ts` y cualquier otro que venza pruebas, suspenda, bloquee o corte el uso de IA por saldo. La exclusión va por una marca explícita en la clínica o en el plan (no por su id fijo en el código), para que sirva también a la clínica de demostración del 21c.
+   - El consumo de IA de Medicavet se sigue registrando (para saber cuánto cuesta), pero nunca la frena.
+   - Test: con el reloj adelantado un año, ningún proceso cambia el estado de Medicavet ni le limita funciones.
+   - En el informe: cómo quedó marcada, qué procesos revisaste y el resultado del test.
+
 ## Al terminar
 
-Despliega en producción, confirma cada punto en el informe (qué cambió, archivo y commit) y avísame cuando el punto 7 esté arriba, para encender los módulos yo mismo desde el panel. Si algo necesita una decisión mía, anótalo en el informe y sigue con lo demás; no te quedes esperando.
+Despliega en producción, confirma cada punto en el informe (qué cambió, archivo y commit) y avísame cuando los puntos 7 y 8 estén arriba, para encender los módulos yo mismo desde el panel. Si algo necesita una decisión mía, anótalo en el informe y sigue con lo demás; no te quedes esperando.

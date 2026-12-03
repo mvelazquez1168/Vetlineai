@@ -317,6 +317,21 @@ export async function cruzarAplicaciones(
   };
 
   const yaEscritas = new Set<string>();
+  /** Las que no se pueden asignar porque el cliente no tiene mascotas. */
+  let sinMascotaConocida = 0;
+  /** Las que una aplicación posterior del mismo tipo ya dejó atrás. */
+  let superadasPorUnaPosterior = 0;
+  /** La última de cada (cliente, tipo): es la única que hay que revisar. */
+  const ultimaPorClienteYTipo = new Map<
+    string,
+    {
+      fecha: string;
+      item: string;
+      documento: string;
+      clienteNombre: string | null;
+      candidatos: Array<{ pacienteId: string; nombre: string; especie: string }>;
+    }
+  >();
 
   for (const l of lineas) {
     const item = items.get(l.itemNormalizado);
@@ -355,16 +370,47 @@ export async function cruzarAplicaciones(
     }
 
     if (!pacienteId) {
+      // ---------------------------------------------------------------
+      // DOS SITUACIONES DISTINTAS, Y SOLO UNA ES TRABAJO
+      // ---------------------------------------------------------------
+      //
+      // El primer ensayo con los datos reales dejó 5 378 filas en esta
+      // cola. Nadie va a revisar 5 378 filas, y la mayoría no se podía
+      // revisar: eran de clientes SIN NINGUNA mascota cargada —el
+      // reporte de pacientes trae 526 para 2 939 clientes—, así que la
+      // fila ofrecía elegir entre cero candidatas.
+      //
+      // Una cola que no se puede trabajar no es una cola: es ruido que
+      // esconde las filas que sí se pueden resolver.
+      //
+      //   · SIN mascotas → se cuenta y se informa junto, una sola línea.
+      //     No hay nada que elegir.
+      //   · CON varias → va a la cola, pero **solo la última de cada
+      //     tipo por cliente**. Es lo que pide el prompt y es la que
+      //     fija el próximo vencimiento; las anteriores ya están
+      //     superadas por esa.
       resumen.aplicaciones.porAsignar += 1;
-      await anotarPendiente(db, o, {
-        cola: "aplicacion_por_asignar",
-        entidad: "paciente",
-        origenId: l.documento || null,
-        detalle:
-          `«${l.item}» del ${l.fecha}${l.clienteNombre ? ` (cliente ${l.clienteNombre})` : ""}: ` +
-          `no se pudo saber a cuál mascota se le aplicó.`,
-        candidatos: suyas.map((s) => ({ pacienteId: s.id, nombre: s.nombre, especie: s.especie })),
-      });
+      if (suyas.length === 0) {
+        sinMascotaConocida += 1;
+        continue;
+      }
+      const clave = `${clienteId}|${item.tipo}`;
+      const anterior = ultimaPorClienteYTipo.get(clave);
+      if (!anterior || l.fecha > anterior.fecha) {
+        ultimaPorClienteYTipo.set(clave, {
+          fecha: l.fecha,
+          item: l.item,
+          documento: l.documento,
+          clienteNombre: l.clienteNombre,
+          candidatos: suyas.map((x) => ({
+            pacienteId: x.id,
+            nombre: x.nombre,
+            especie: x.especie,
+          })),
+        });
+      } else {
+        superadasPorUnaPosterior += 1;
+      }
       continue;
     }
 
@@ -408,6 +454,36 @@ export async function cruzarAplicaciones(
         ]
       );
     }
+  }
+
+  // --- La cola, ya depurada ----------------------------------------
+  for (const [, u] of ultimaPorClienteYTipo) {
+    await anotarPendiente(db, o, {
+      cola: "aplicacion_por_asignar",
+      entidad: "paciente",
+      origenId: u.documento || null,
+      detalle:
+        `«${u.item}» del ${u.fecha}${u.clienteNombre ? ` (cliente ${u.clienteNombre})` : ""}: ` +
+        `no se pudo saber a cuál mascota se le aplicó. Es la ÚLTIMA de su tipo para este ` +
+        `cliente, así que es la que fija el próximo vencimiento.`,
+      candidatos: u.candidatos,
+    });
+  }
+
+  if (sinMascotaConocida > 0) {
+    resumen.senales.push(
+      `${sinMascotaConocida} aplicaciones son de clientes que no tienen NINGUNA mascota ` +
+        `cargada, así que no hay a quién asignárselas. No están en la cola —no habría nada ` +
+        `que elegir—: aparecerán cuando esos clientes traigan a su mascota y se le abra la ` +
+        `ficha. La venta sí quedó registrada.`
+    );
+  }
+  if (superadasPorUnaPosterior > 0) {
+    resumen.senales.push(
+      `${superadasPorUnaPosterior} aplicaciones por asignar quedaron fuera de la cola porque ` +
+        `hay otra posterior del mismo tipo para el mismo cliente: resolver la última es lo que ` +
+        `fija el vencimiento, y lo anterior ya está superado.`
+    );
   }
 
   // --- Lo que solo dice el expediente -------------------------------

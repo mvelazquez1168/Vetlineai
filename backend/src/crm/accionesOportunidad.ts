@@ -7,6 +7,7 @@ import { resolverMarca } from "../marcaCorreo";
 import { avisoActivo } from "../notificaciones";
 import { Regla, guardarSegmento } from "./segmentos";
 import { descartar, marcarContactada } from "./oportunidades";
+import { ETIQUETA_MODULO, Modulo, moduloHabilitado } from "../tenantModulos";
 
 // ---------------------------------------------------------------------
 // LAS ACCIONES SOBRE UNA OPORTUNIDAD — revisión de la tarde del
@@ -355,12 +356,26 @@ export async function mensajeSugerido(
 // decision del job de fidelizacion. «{{fecha}}» en un correo al cliente
 // es peor que una frase sin fecha.
 
-export interface PlantillaDeOportunidad {
+/** El texto en sí, que es lo que necesita quien va a mandar el mensaje. */
+export interface TextoDePlantilla {
   origen: string;
   asunto: string;
   cuerpo: string;
-  /** `false` cuando sale de la semilla de la plataforma. */
   propia: boolean;
+}
+
+/**
+ * El texto MÁS de qué módulo depende, que es lo que necesita la
+ * pantalla de configuración y nadie más. Separados a propósito: quien
+ * va a mandar un mensaje no tiene por qué resolver una consulta de
+ * módulos que no va a mirar.
+ */
+export interface PlantillaDeOportunidad extends TextoDePlantilla {
+  /** De qué módulo sale el hecho que dispara esta oportunidad. */
+  moduloRequerido: string | null;
+  moduloEtiqueta: string | null;
+  /** `true` si no depende de ninguno o si el suyo está encendido. */
+  moduloEncendido: boolean;
 }
 
 /**
@@ -373,7 +388,7 @@ export async function plantillaDeOportunidad(
   db: PoolClient,
   tenantId: string,
   origen: string
-): Promise<PlantillaDeOportunidad | null> {
+): Promise<TextoDePlantilla | null> {
   const r = await db.query<{
     origen: string;
     asunto: string;
@@ -392,6 +407,29 @@ export async function plantillaDeOportunidad(
 }
 
 /** Todas, para la pantalla de configuracion. */
+/**
+ * De qué módulo depende cada oportunidad para EXISTIR.
+ *
+ * No es un permiso: es de dónde sale el hecho. «Se le está acabando»
+ * lo detecta comparando lo vendido contra la duración del producto, así
+ * que en una clínica sin caja ese detector nunca encuentra nada y la
+ * plantilla, por buena que sea, no se va a usar nunca.
+ *
+ * Decirlo es mejor que esconderlo: quien entra a Notificaciones tiene
+ * que entender por qué hay plantillas que no hacen nada todavía, y que
+ * se van a encender solas cuando el módulo se encienda.
+ */
+const MODULO_QUE_LA_ALIMENTA: Record<string, Modulo | null> = {
+  preventivo_vencido: null,
+  preventivo_por_vencer: null,
+  control_no_agendado: null,
+  cambio_etapa_vida: null,
+  capacidad_ociosa: null,
+  recompra: "ventas",
+  presupuesto_sin_convertir: "ventas",
+  inventario_por_vencer: "inventario",
+};
+
 export async function plantillasDeOportunidad(
   db: PoolClient,
   tenantId: string
@@ -408,7 +446,21 @@ export async function plantillasDeOportunidad(
       ORDER BY origen, tenant_id NULLS LAST`,
     [tenantId]
   );
-  return r.rows;
+
+  const filas: PlantillaDeOportunidad[] = [];
+  for (const fila of r.rows) {
+    const modulo = MODULO_QUE_LA_ALIMENTA[fila.origen] ?? null;
+    filas.push({
+      ...fila,
+      moduloRequerido: modulo,
+      moduloEtiqueta: modulo ? ETIQUETA_MODULO[modulo] : null,
+      // Se resuelve acá, en el servidor, y no en la pantalla: la
+      // pantalla tendría que pedir la lista de módulos por su cuenta y
+      // ese pedido es justamente el que no queremos hacer.
+      moduloEncendido: modulo ? await moduloHabilitado(db, tenantId, modulo) : true,
+    });
+  }
+  return filas;
 }
 
 export async function guardarPlantillaDeOportunidad(

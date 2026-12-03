@@ -191,10 +191,10 @@ export async function analizarImportacion(
       );
     }
     if (valores.codigo_tarifa_iva && !tarifas.has(valores.codigo_tarifa_iva)) {
-      errores.push(`la tarifa de IVA "${valores.código_tarifa_iva}" no está en el catálogo`);
+      errores.push(`la tarifa de IVA "${valores.codigo_tarifa_iva}" no está en el catálogo`);
     }
     if (valores.codigo_cabys && !/^[0-9]{13}$/.test(valores.codigo_cabys)) {
-      errores.push(`el código CABYS "${valores.código_cabys}" no son 13 dígitos`);
+      errores.push(`el código CABYS "${valores.codigo_cabys}" no son 13 dígitos`);
     }
 
     for (const [col, queEs] of [

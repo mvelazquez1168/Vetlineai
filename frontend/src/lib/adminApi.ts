@@ -289,6 +289,8 @@ export interface EstadoMiCorreo {
   email: string;
   verificado: boolean;
   rebotado: boolean;
+  /** Solo las clínicas en prueba tienen crédito que retener. */
+  creditoDePruebaRetenido: boolean;
 }
 
 export interface EstadoSuscripcionResumen {

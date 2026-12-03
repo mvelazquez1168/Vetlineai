@@ -109,12 +109,29 @@ function MensajesDeOportunidades() {
       {aviso && <p className="mt-2 text-sm text-text-muted">{aviso}</p>}
       <div className="mt-3 space-y-2">
         {plantillas.map((pl) => (
-          <div key={pl.origen} className="rounded-lg border border-black/5 p-3">
+          <div
+            key={pl.origen}
+            className={[
+              "rounded-lg border border-black/5 p-3",
+              // ATENUADA, NO ESCONDIDA. La plantilla existe, está bien
+              // escrita y va a servir el día que la clínica encienda
+              // el módulo. Esconderla haría que alguien la escriba de
+              // nuevo; mostrarla como si funcionara haría que espere
+              // mensajes que nunca salen.
+              pl.moduloEncendido ? "" : "opacity-60",
+            ].join(" ")}
+          >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-text-primary">
                   {ETIQUETA_ORIGEN[pl.origen] ?? pl.origen}
                 </p>
+                {!pl.moduloEncendido && (
+                  <p className="text-xs text-warning">
+                    Requiere el módulo {pl.moduloEtiqueta}. Hasta que se encienda, esta
+                    oportunidad no se detecta y el mensaje no se usa.
+                  </p>
+                )}
                 {!pl.propia && (
                   <p className="text-xs text-text-muted">
                     Todavía es el texto que trae Vetline. Edítelo para que suene a su clínica.

@@ -214,7 +214,11 @@ export function requiereModulo(modulo: Modulo) {
     try {
       if (!(await moduloHabilitado(req.db, req.auth.tenantId, modulo))) {
         return res.status(403).json({
-          error: `El módulo "${ETIQUETA_MODULO[modulo]}" no está habilitado para tu clínica.`,
+          // EN USTED, como todo el producto, y diciendo qué significa.
+          // «No está habilitado para tu clínica» suena a un error del
+          // sistema; lo que pasa es que la clínica no contrató —o
+          // todavía no encendió— ese módulo.
+          error: `Esta función es del módulo "${ETIQUETA_MODULO[modulo]}", que su clínica no tiene encendido.`,
           code: "MODULO_NO_HABILITADO",
           modulo,
         });

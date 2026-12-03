@@ -102,6 +102,11 @@ export interface PlantillaDeOportunidad {
   cuerpo: string;
   /** `false` cuando todavía es la de la plataforma, sin editar. */
   propia: boolean;
+  /** De qué módulo sale el hecho que dispara esta oportunidad. */
+  moduloRequerido: string | null;
+  moduloEtiqueta: string | null;
+  /** `true` si no depende de ninguno o si el suyo está encendido. */
+  moduloEncendido: boolean;
 }
 
 export const ETIQUETA_ORIGEN: Record<string, string> = {

@@ -120,6 +120,8 @@ function PanelCatalogos() {
   const [cargando, setCargando] = useState(true);
   const [nuevo, setNuevo] = useState("");
   const [trabajando, setTrabajando] = useState(false);
+  const [errorCatalogo, setErrorCatalogo] = useState<string | null>(null);
+  const [cargandoItems, setCargandoItems] = useState(false);
 
   useEffect(() => {
     administracionApi
@@ -129,14 +131,30 @@ function PanelCatalogos() {
       .finally(() => setCargando(false));
   }, []);
 
+  // EL DIÁLOGO LIMPIA SU LISTA ANTES DE PEDIR LA NUEVA.
+  //
+  // Sin esto, abrir «Unidades de medida» justo después de «Ubicaciones
+  // físicas» mostraba las ubicaciones: la carga fallaba y `items` se
+  // quedaba con lo anterior. Y como el aviso salía por un cartel
+  // flotante, lo que se veía era un diálogo con el título correcto, el
+  // contenido equivocado y un error aparte que parecía de otra cosa.
+  //
+  // El error ahora vive DENTRO del diálogo, que es donde pasó.
   async function abrir(clave: string) {
     setAbierto(clave);
     setNuevo("");
+    setItems([]);
+    setErrorCatalogo(null);
+    setCargandoItems(true);
     try {
       const r = await administracionApi.items(clave, true);
       setItems(r.items);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "No se pudo abrir el catálogo.");
+      setErrorCatalogo(
+        err instanceof Error ? err.message : "No se pudo abrir este catálogo."
+      );
+    } finally {
+      setCargandoItems(false);
     }
   }
 
@@ -205,7 +223,26 @@ function PanelCatalogos() {
         ancho="lg"
       >
         <div className="space-y-3">
-          {puedeEditar && (
+          {/* EL ERROR, DENTRO DEL DIÁLOGO Y EN LUGAR DE LA LISTA. Un
+              cartel flotante afuera no dice de qué catálogo habla. */}
+          {errorCatalogo && (
+            <div className="rounded-lg bg-error/10 p-3">
+              <p className="text-sm font-semibold text-error">
+                No se pudo cargar este catálogo.
+              </p>
+              <p className="mt-1 text-sm text-text-secondary">{errorCatalogo}</p>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="mt-2"
+                onClick={() => abierto && abrir(abierto)}
+              >
+                Reintentar
+              </Button>
+            </div>
+          )}
+          {cargandoItems && <p className="text-sm text-text-muted">Cargando…</p>}
+          {puedeEditar && !errorCatalogo && (
             <div className="flex gap-2">
               <Input
                 value={nuevo}

@@ -63,14 +63,23 @@ const ESTILO: Record<VarianteToast, { barra: string; icono: NombreIcono; color: 
 /**
  * Cuánto dura cada uno. `null` = hasta que lo cierren.
  *
- * Los errores se quedan: son los únicos que piden una decisión, y son
- * los que más cuesta leer a tiempo.
+ * Los errores duran MÁS que el resto porque son los que más cuesta leer
+ * a tiempo. Pero ya no duran para siempre, y el motivo lo dio una
+ * prueba en producción: un 403 de fondo —una pantalla pidiendo algo de
+ * un módulo apagado— dejaba un cartel rojo anclado encima del trabajo,
+ * sin nada que decidir y sin forma obvia de sacarlo.
+ *
+ * El argumento original («los errores piden una decisión») vale para
+ * los que SON una decisión, y esos se contestan en mucho menos de
+ * quince segundos. Para los demás, quedarse pegado no es insistencia:
+ * es ruido que enseña a ignorar los carteles rojos. El botón de cerrar
+ * sigue estando.
  */
 const DURACION_MS: Record<VarianteToast, number | null> = {
   exito: 4500,
   info: 4500,
   aviso: 5000,
-  error: null,
+  error: 15000,
 };
 
 interface ToastContextValue {

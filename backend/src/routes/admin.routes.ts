@@ -530,10 +530,30 @@ adminRouter.get("/mi-correo", async (req, res) => {
     );
     const persona = result.rows[0];
     if (!persona) return res.status(404).json({ error: "No se encontró tu usuario." });
+
+    // SI HAY O NO CRÉDITO DE PRUEBA RETENIDO, que es lo que la barra
+    // dice. En Medicavet decía «hasta que lo confirmes, el crédito de
+    // prueba queda retenido» y Medicavet no tiene prueba: tiene un plan
+    // interno. El concepto es del registro con prueba de Vetline Ai, no
+    // de toda clínica.
+    //
+    // Se pregunta por el estado real —la suscripción está en `prueba`—
+    // y no por «la clínica es nueva»: es el mismo dato que mira
+    // `registroPrueba.ts` para retenerlo.
+    const prueba = await req.db!.query<{ en_prueba: boolean }>(
+      `SELECT (s.estado = 'prueba' AND COALESCE(p.interno, false) = false) AS en_prueba
+         FROM tenants t
+         LEFT JOIN suscripciones s ON s.id = t.suscripcion_id
+         LEFT JOIN planes p ON p.id = s.plan_id
+        WHERE t.id = $1`,
+      [req.auth!.tenantId]
+    );
+
     res.json({
       email: persona.email,
       verificado: !!persona.correo_verificado_en,
       rebotado: !!persona.correo_rebotado_en,
+      creditoDePruebaRetenido: prueba.rows[0]?.en_prueba === true,
     });
   } catch (err) {
     console.error("GET /admin/mi-correo", err);

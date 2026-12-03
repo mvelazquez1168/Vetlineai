@@ -446,6 +446,25 @@ function lineaDe(fuente: string, pos: number): string {
  */
 const HUELE_A_CODIGO = /\$\d|::|\b[a-z]+_[a-z]+\b|\b[a-z]+\.[a-z]+\b|=/;
 
+/**
+ * UNA LISTA DE COLUMNAS NO ES UNA FRASE.
+ *
+ * `"id, nombre, codigo, orden, activo"` no tiene `$1`, ni `::`, ni
+ * guiones bajos, ni puntos, ni `=`: pasaba todas las pruebas de arriba
+ * y la corrección le puso la tilde a «codigo». Eso rompió el catálogo
+ * de unidades de medida en producción —«column "código" does not
+ * exist»— y nadie lo vio hasta que Miguel abrió la pantalla.
+ *
+ * La forma que la delata es la ÚNICA que tiene: tres o más palabras
+ * sueltas en minúscula separadas por comas, sin verbo, sin artículos y
+ * sin mayúscula inicial. Una frase en castellano con tres comas tiene
+ * al menos un «de», un «la» o un «y».
+ */
+const PALABRA_SUELTA = "[a-z][a-z0-9_]*";
+const ES_LISTA_DE_COLUMNAS = new RegExp(
+  `^\\s*${PALABRA_SUELTA}(\\s*,\\s*${PALABRA_SUELTA}){2,}\\s*$`
+);
+
 export function trozosDeTexto(fuente: string, esTsx = true): TrozoDeTexto[] {
   const salida: TrozoDeTexto[] = [];
 
@@ -471,6 +490,7 @@ export function trozosDeTexto(fuente: string, esTsx = true): TrozoDeTexto[] {
     if (CLASES.test(contenido)) continue;
     if (contenido.startsWith("/") || contenido.startsWith("http")) continue;
     if (HUELE_A_CODIGO.test(contenido)) continue;
+    if (ES_LISTA_DE_COLUMNAS.test(contenido)) continue;
     // SI QUEDA UN PEDAZO DE INTERPOLACIÓN, la cadena no se leyó entera:
     // una plantilla con comillas adentro engaña a cualquier expresión
     // regular, y lo que quedó en la mano es un trozo de código. Mejor

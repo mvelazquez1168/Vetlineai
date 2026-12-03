@@ -387,8 +387,15 @@ export async function listar(
     );
     return r.rows;
   }
+  // SIN TILDE: ES EL NOMBRE DE LA COLUMNA, no una palabra en castellano.
+  //
+  // La corrección ortográfica del 2026-12-02 le puso la tilde y rompió
+  // el único catálogo con código, «Unidades de medida»: la consulta
+  // fallaba con «column "código" does not exist», la pantalla mostraba
+  // «Error inesperado» y —porque el diálogo no limpiaba su lista— se
+  // quedaba con las ubicaciones físicas de la vez anterior.
   const columnas = t.conCodigo
-    ? "id, nombre, código, orden, activo"
+    ? "id, nombre, codigo, orden, activo"
     : t.tabla === "inv_familias"
       ? "id, nombre, padre_id, orden, activo"
       : "id, nombre, orden, activo";

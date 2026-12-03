@@ -42,17 +42,17 @@ export function BarraVerificacionCorreo() {
     setMensajeReenvio(null);
     try {
       await adminApi.reenviarVerificacionCorreo();
-      setMensajeReenvio("Te mandamos un enlace nuevo — el anterior dejó de funcionar.");
+      setMensajeReenvio("Le mandamos un enlace nuevo — el anterior dejó de funcionar.");
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
         const disponibleEn = (err.data as { disponibleEn?: string } | null)?.disponibleEn;
         setMensajeReenvio(
           disponibleEn
-            ? `Ya pediste el máximo de reenvíos por ahora. Puede volver a intentarlo a partir de las ${formatearHora(
+            ? `Ya pidió el máximo de reenvíos por ahora. Puede volver a intentarlo a partir de las ${formatearHora(
                 disponibleEn,
                 zonaHoraria
               )}.`
-            : "Ya pediste el máximo de reenvíos por ahora — vuelva a intentarlo en un rato."
+            : "Ya pidió el máximo de reenvíos por ahora — vuelva a intentarlo en un rato."
         );
       } else {
         setMensajeReenvio(err instanceof ApiError ? err.message : "No pudimos reenviar el correo. Inténtelo de nuevo.");
@@ -77,12 +77,21 @@ export function BarraVerificacionCorreo() {
             {estado.rebotado ? (
               <>
                 <span className="font-semibold">El correo de verificación rebotó.</span> Revise si{" "}
-                <strong>{estado.email}</strong> está bien escrito — si lo está, pedí que te lo reenvíen.
+                <strong>{estado.email}</strong> está bien escrito — si lo está, pida que se lo
+                reenvíen.
               </>
             ) : (
               <>
-                <span className="font-semibold">Verifice tu correo.</span> Te mandamos un enlace a{" "}
-                <strong>{estado.email}</strong> — hasta que lo confirmes, el crédito de prueba queda retenido.
+                <span className="font-semibold">Verifique su correo.</span> Le mandamos un enlace a{" "}
+                <strong>{estado.email}</strong>
+                {/* EL CRÉDITO DE PRUEBA SOLO EXISTE EN UNA CLÍNICA EN
+                    PRUEBA. En Medicavet —plan interno, sin prueba— la
+                    barra prometía una consecuencia que no era cierta, y
+                    una advertencia falsa enseña a no leer las
+                    advertencias. */}
+                {estado.creditoDePruebaRetenido
+                  ? " — hasta que lo confirme, el crédito de prueba queda retenido."
+                  : ". Confírmelo para que podamos escribirle a esa dirección."}
               </>
             )}
           </p>

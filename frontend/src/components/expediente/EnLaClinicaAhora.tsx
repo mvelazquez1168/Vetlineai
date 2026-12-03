@@ -5,6 +5,7 @@ import { abrirChat } from "../../lib/chatApi";
 import { atencionApi, expedienteApi, PacienteEnLaClinica } from "../../lib/expedienteApi";
 import { useAuth } from "../../hooks/useAuth";
 import { formatearHora } from "../../lib/formatFecha";
+import { QueSignifica } from "../asesor/QueSignifica";
 
 // ---------------------------------------------------------------------
 // QUIÉN ESTÁ EN LA CLÍNICA AHORA — anexo 07-03, A2.
@@ -72,7 +73,10 @@ export function EnLaClinicaAhora() {
 
   return (
     <Card>
-      <CardTitle>En la clínica ahora</CardTitle>
+      <div className="flex items-center gap-1">
+        <CardTitle>En la clínica ahora</CardTitle>
+        <QueSignifica clave="inicio.en_la_clinica" que="quién está en la clínica ahora" tamano={14} />
+      </div>
       <CardDescription>
         Pacientes que entraron y todavía no salieron. No es hospitalización: es quién está adentro y
         desde cuándo.

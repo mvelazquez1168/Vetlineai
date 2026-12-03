@@ -26,6 +26,7 @@ import { pacientesApi } from "../../lib/pacientesApi";
 import { NuevaCitaModal, PrellenadoCita } from "./NuevaCitaModal";
 import { etiqueta } from "../../lib/etiquetas";
 import { CitaConTipo, EjeDeAgenda, GrillaAgenda } from "./GrillaAgenda";
+import { QueSignifica } from "../../components/asesor/QueSignifica";
 
 type Vista = "dia" | "semana" | "mes";
 
@@ -455,6 +456,7 @@ export function Calendario() {
           los numeros. Queda dicho en el informe. */}
       <PageHeader
         titulo="Calendario"
+        secundarias={<QueSignifica clave="agenda.calendario" que="el calendario" />}
         icono="cita"
         modulo="agenda"
         accion={<Button onClick={() => abrirNuevaCita()}>+ Nueva Cita</Button>}

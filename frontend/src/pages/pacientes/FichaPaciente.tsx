@@ -26,6 +26,7 @@ import {
 } from "../../lib/pacientesApi";
 import { PaqueteDelCliente, paquetesApi } from "../../lib/fidelizacionApi";
 import { abrirChat } from "../../lib/chatApi";
+import { QueSignifica } from "../../components/asesor/QueSignifica";
 
 // ---------------------------------------------------------------------
 // vetline-clinic-01, punto 3.3 — la ficha del paciente.
@@ -221,6 +222,10 @@ export function FichaPaciente() {
         }
         secundarias={
           <>
+            {/* LAS DOS SECCIONES EXPLICADAS DE LA FICHA (16b §3): el
+                encabezado y el expediente por pestañas. */}
+            <QueSignifica clave="paciente.encabezado" que="el encabezado del paciente" />
+            <QueSignifica clave="paciente.expediente" que="el expediente por pestañas" />
             {/* PROMPT 18, §2: hablar de ESTE paciente sin tener que
                 explicar de cuál. El mensaje viaja con el enlace, y quien
                 lo recibe lo ve solo si puede ver el expediente. */}

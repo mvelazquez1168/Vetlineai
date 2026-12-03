@@ -7,6 +7,7 @@ import { Card } from "../../components/ui/Card";
 import { ProgressBar } from "../../components/ui/ProgressBar";
 import { Cita, CentroComando as CentroComandoData, agendaApi, citasApi, etiquetaEstadoCita } from "../../lib/agendaApi";
 import { CitaDetallePanel } from "./CitaDetallePanel";
+import { QueSignifica } from "../../components/asesor/QueSignifica";
 
 function pad(n: number): string {
   return String(n).padStart(2, "0");
@@ -79,6 +80,7 @@ export function CentroComando() {
     <div className="flex flex-col gap-6">
       <PageHeader
         titulo="Centro de comando diario"
+        secundarias={<QueSignifica clave="agenda.centro_de_comando" que="el centro de comando" />}
         icono="panel"
         modulo="agenda"
       />

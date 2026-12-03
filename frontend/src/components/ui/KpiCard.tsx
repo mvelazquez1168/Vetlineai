@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { ReactNode, useState } from "react";
 import { Sparkline } from "./charts";
 import { Icono, NombreIcono } from "./Icono";
 import { colorDeMetrica, colorDeRespaldo, iconoDeMetrica } from "../../lib/paletaDatos";
@@ -154,6 +154,22 @@ export interface KpiCardProps {
    * nada sin saber si incluye el IVA y si resta las notas de crédito.
    */
   info?: { descripcion: string; formula: string; excluye?: string; imputacion?: string };
+  /**
+   * El ícono «¿Qué significa?» de esta tarjeta, si la sección tiene una
+   * explicación escrita en el catálogo del asesor.
+   *
+   * ES UNA RANURA Y NO UNA CLAVE a propósito: la pantalla escribe
+   * `<QueSignifica clave="inicio.citas_de_hoy" …/>` con la clave a la
+   * vista, y el verificador del asesor puede comprobar que cada
+   * explicación escrita tenga su ícono en alguna pantalla. Con una
+   * prop `claveExplicacion`, ese literal viviría acá adentro con una
+   * variable y el chequeo no podría verlo.
+   *
+   * Es distinto de `info`, que explica la fórmula de la métrica sin
+   * salir de la tarjeta: esto abre el asesor con los números de la
+   * clínica.
+   */
+  explicacion?: ReactNode;
 }
 
 // Cuatro clases por color: `lavado` es el ambiente de la tarjeta al
@@ -334,6 +350,7 @@ export function KpiCard({
   vacio,
   accion,
   info,
+  explicacion,
 }: KpiCardProps) {
   const [infoAbierta, setInfoAbierta] = useState(false);
   const clickeable = typeof alClic === "function";
@@ -416,6 +433,7 @@ export function KpiCard({
         >
           {titulo}
         </p>
+        {explicacion}
         {info && (
           // `span` con rol de botón, por lo mismo que la acción de abajo:
           // cuando la tarjeta entera ya es un botón, un botón adentro es

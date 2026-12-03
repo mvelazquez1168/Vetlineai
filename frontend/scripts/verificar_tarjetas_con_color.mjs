@@ -113,6 +113,31 @@ for (const ruta of todos) {
 }
 if (fallas === 0) console.log("  OK     ninguna pantalla reimplementa la tarjeta");
 
+/**
+ * El cuerpo de una etiqueta `<KpiCard … />`, con las llaves contadas.
+ *
+ * NO ES `indexOf("/>")`, y la diferencia no es teórica: una prop que
+ * recibe JSX —`explicacion={<QueSignifica … />}`— tiene un `/>` ADENTRO.
+ * Con el recorte ingenuo, el cuerpo se cortaba en esa prop y las que
+ * venían después quedaban invisibles: el 3 de diciembre de 2026 las
+ * cinco tarjetas de Inicio pasaron a «no declara metrica, modulo ni
+ * estado» sin que nadie les hubiera sacado el `modulo`.
+ *
+ * Se cuenta la profundidad de llaves y se corta en el primer `/>` o `>`
+ * que esté en el nivel cero, que es el cierre de la etiqueta de verdad.
+ */
+function cuerpoDeLaEtiqueta(uso) {
+  let llaves = 0;
+  for (let i = 0; i < uso.length; i++) {
+    const c = uso[i];
+    if (c === "{") llaves++;
+    else if (c === "}") llaves--;
+    else if (llaves === 0 && c === "/" && uso[i + 1] === ">") return uso.slice(0, i);
+    else if (llaves === 0 && c === ">") return uso.slice(0, i);
+  }
+  return uso.slice(0, 600);
+}
+
 // ---------------------------------------------------------------------
 console.log("\n2. Toda KpiCard declara de dónde sale su color");
 // ---------------------------------------------------------------------
@@ -130,8 +155,7 @@ for (const ruta of todos) {
   // dentro del propio componente se contaba como un uso.
   const usos = texto.split(/<KpiCard(?![A-Za-z])/).slice(1);
   for (const uso of usos) {
-    const cierre = uso.indexOf("/>");
-    const cuerpo = cierre >= 0 ? uso.slice(0, cierre) : uso.slice(0, 600);
+    const cuerpo = cuerpoDeLaEtiqueta(uso);
     tarjetas++;
     const declara = /\b(metrica|modulo|estado)=/.test(cuerpo);
     if (declara) {
@@ -210,8 +234,7 @@ for (const ruta of todos) {
   if (!texto.includes("<KpiCard")) continue;
   const usos = texto.split(/<KpiCard(?![A-Za-z])/).slice(1);
   for (const uso of usos) {
-    const cierre = uso.indexOf("/>");
-    const cuerpo = cierre >= 0 ? uso.slice(0, cierre) : uso.slice(0, 600);
+    const cuerpo = cuerpoDeLaEtiqueta(uso);
     if (/\bicono=/.test(cuerpo)) continue;
     const met = cuerpo.match(/metrica=\{?"([^"]+)"/);
     // Con la métrica en una variable —`metrica={m.clave}`— no se puede

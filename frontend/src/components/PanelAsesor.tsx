@@ -95,6 +95,20 @@ const CLAVE_ANCHO = "vetline:asesor:ancho";
 
 interface Turno {
   pregunta: string;
+  /**
+   * El código de la pregunta del catálogo, cuando el turno salió de
+   * una.
+   *
+   * Lo pide el punto 4.7 del cierre del asesor: una pregunta que se
+   * escribió a mano y que el asesor reconoció del catálogo tiene que
+   * poder marcarse favorita ahí mismo, en el hilo. Sin esto, la única
+   * forma era volver a la vista inicial y buscarla.
+   *
+   * Es el CÓDIGO y no el id: el id de una pregunta de plataforma es el
+   * mismo para todas las clínicas, pero el estado de favorita es de
+   * cada persona y se resuelve contra el catálogo ya cargado.
+   */
+  codigo?: string;
   respuesta?: RespuestaAsesor;
   error?: string;
   /** Cuando no hay cobertura: las tres más parecidas (§5). */
@@ -320,7 +334,7 @@ export function PanelAsesor({
   }) {
     if (pensando) return;
     setInterpretacion(null);
-    setTurnos((t) => [...t, { pregunta: p.texto }]);
+    setTurnos((t) => [...t, { pregunta: p.texto, codigo: p.codigo }]);
     setPensando(true);
     try {
       const r = await asesorApi.preguntar({
@@ -635,6 +649,44 @@ export function PanelAsesor({
   const conversando = turnos.length > 0;
   const rotulo = rotuloDelContexto(contexto);
 
+  // -------------------------------------------------------------------
+  // LAS SUGERIDAS NUNCA QUEDAN VACÍAS
+  // -------------------------------------------------------------------
+  //
+  // Hallazgo de la prueba en navegador del 2026-12-02: en Inicio, con la
+  // conversación ya empezada, desplegar «Preguntas sugeridas» no
+  // mostraba NADA. La lista era solo `deLaPantalla`, e Inicio no tenía
+  // ni una pregunta con ese contexto.
+  //
+  // El orden es el del prompt y no es caprichoso: primero las de la
+  // pantalla —son las que hablan de lo que la persona está mirando—,
+  // después las suyas (favoritas), después las que ya usó (recientes) y
+  // al final la principal de cada categoría, para que la lista cubra
+  // todo el catálogo sin volverse un listado de treinta.
+  //
+  // El catálogo ya viene filtrado por permiso desde el backend, así que
+  // el respaldo no puede ofrecer algo que la persona no pueda ver.
+  const sugeridas = useMemo(() => {
+    const vistas = new Set<string>();
+    const salida: PreguntaDelCatalogo[] = [];
+    const sumar = (lista: PreguntaDelCatalogo[]) => {
+      for (const p of lista) {
+        if (salida.length >= 8 || vistas.has(p.codigo)) continue;
+        vistas.add(p.codigo);
+        salida.push(p);
+      }
+    };
+    sumar(deLaPantalla);
+    sumar(favoritas);
+    sumar(recientes);
+    // La primera de cada categoría, en el orden en que se muestran.
+    for (const c of ORDEN_CATEGORIAS) {
+      const p = catalogo.find((x) => x.categoria === c && !vistas.has(x.codigo));
+      if (p) sumar([p]);
+    }
+    return salida;
+  }, [deLaPantalla, favoritas, recientes, catalogo]);
+
   return (
     <PanelLateral
       abierto={abierto}
@@ -752,12 +804,15 @@ export function PanelAsesor({
                 className="flex items-center gap-1 text-xs font-medium uppercase tracking-wide text-text-muted hover:text-primary"
                 onClick={() => setSugerenciasAbiertas((v) => !v)}
               >
-                Preguntas sugeridas
+                {/* CON LA CANTIDAD: «Preguntas sugeridas (8)» se lee
+                    como un control que esconde algo; sin número, como
+                    un título que a veces no abre nada. */}
+                Preguntas sugeridas ({sugeridas.length})
                 <Icono nombre={sugerenciasAbiertas ? "chevron-arriba" : "chevron-abajo"} tamano={14} />
               </button>
               {sugerenciasAbiertas && (
                 <div className="mt-2 flex flex-wrap gap-1">
-                  {deLaPantalla.map((p) => (
+                  {sugeridas.map((p) => (
                     <button
                       key={p.id}
                       type="button"
@@ -798,9 +853,35 @@ export function PanelAsesor({
                   </span>
                 </button>
               </div>
+              {/* DE ESTA PANTALLA, SOLO LAS DE ESTA PANTALLA. Si no
+                  tiene ninguna —Inicio hasta el 2026-12-03—, arriba
+                  queda «¿Qué estoy viendo aquí?» sola y lo demás lo
+                  cubren las favoritas, las recientes y las categorías,
+                  que ya estaban más abajo. Rellenar este bloque con
+                  preguntas de otras pantallas sería mentir en el
+                  título. */}
               {deLaPantalla.length > 0 && (
                 <div className="space-y-2">
                   {deLaPantalla.map((p) => (
+                    <TarjetaPregunta
+                      key={p.id}
+                      pregunta={p}
+                      onPreguntar={() => void preguntarDelCatalogo(p)}
+                      onFavorita={() => void alternarFavorita(p)}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {/* Y SI NO HAY NI FAVORITAS NI RECIENTES, las sugeridas
+                  entran acá: en una clínica recién instalada, la vista
+                  inicial de Inicio quedaba con una sola tarjeta. */}
+              {deLaPantalla.length === 0 && favoritas.length === 0 && recientes.length === 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium uppercase tracking-wide text-text-muted">
+                    Para empezar
+                  </p>
+                  {sugeridas.slice(0, 4).map((p) => (
                     <TarjetaPregunta
                       key={p.id}
                       pregunta={p}
@@ -931,11 +1012,38 @@ export function PanelAsesor({
             </div>
           )}
 
-          {turnos.map((t, i) => (
+          {turnos.map((t, i) => {
+            // LA ☆ DEL HILO (punto 4.7). Solo cuando el turno salió de
+            // una pregunta del catálogo: una pregunta escrita que el
+            // asesor no reconoció no se puede marcar favorita porque no
+            // hay nada que guardar, y una estrella que no hace nada es
+            // peor que no tenerla.
+            const delCatalogo = t.codigo ? catalogo.find((x) => x.codigo === t.codigo) : undefined;
+            return (
             <div key={i} className="space-y-2">
-              <p className="rounded-lg bg-primary/10 px-3 py-2 text-sm font-medium text-text">
-                {t.pregunta}
-              </p>
+              <div className="flex items-start gap-2 rounded-lg bg-primary/10 px-3 py-2">
+                <p className="flex-1 text-sm font-medium text-text">{t.pregunta}</p>
+                {delCatalogo && (
+                  <button
+                    type="button"
+                    className="flex-shrink-0 text-text-muted hover:text-warning"
+                    title={
+                      delCatalogo.favorita
+                        ? "Quitar de favoritas"
+                        : "Guardar en favoritas: va arriba de todo la próxima vez"
+                    }
+                    aria-pressed={delCatalogo.favorita}
+                    aria-label={delCatalogo.favorita ? "Quitar de favoritas" : "Marcar como favorita"}
+                    onClick={() => void alternarFavorita(delCatalogo)}
+                  >
+                    <Icono
+                      nombre="favorita"
+                      tamano={16}
+                      className={delCatalogo.favorita ? "text-warning" : ""}
+                    />
+                  </button>
+                )}
+              </div>
               {t.error && <p className="text-sm text-error">{t.error}</p>}
 
               {/* NO SE PUDO USAR LA IA: se dice por qué y se ofrece lo
@@ -1051,8 +1159,29 @@ export function PanelAsesor({
                     </div>
                   )}
 
-                  {/* 2 y 3. EL POR QUÉ Y LA ACCIÓN: los escribió la IA, y
-                      la pantalla lo dice. */}
+                  {/* 2. LOS DATOS, ANTES DE LA LECTURA (punto 4.6 del
+                      cierre del asesor).
+
+                      El 16c pide la tabla por año PRIMERO y después la
+                      interpretación, y estaba al revés: se leía el
+                      párrafo de la IA y recién abajo aparecían los
+                      números de los que hablaba. Quien dirige la
+                      clínica mira la tabla y después decide si le
+                      interesa la lectura; al revés, tiene que creerle
+                      al párrafo para llegar a los datos. */}
+                  {t.respuesta.bloques.map((b, j) => (
+                    <Bloque
+                      key={j}
+                      bloque={b}
+                      onIr={(a) => {
+                        navigate(a);
+                        onCerrar();
+                      }}
+                    />
+                  ))}
+
+                  {/* 3. EL POR QUÉ Y LA ACCIÓN: los escribió la IA, y
+                      la pantalla lo dice. Van DESPUÉS de los datos. */}
                   {(t.respuesta.porQue || t.respuesta.accion) && (
                     <div className="space-y-2 rounded-lg border border-black/5 bg-surface p-3">
                       <p className="text-xs font-medium uppercase tracking-wide text-text-muted">
@@ -1087,18 +1216,6 @@ export function PanelAsesor({
                       )}
                     </div>
                   )}
-
-                  {/* 4. LA LISTA. */}
-                  {t.respuesta.bloques.map((b, j) => (
-                    <Bloque
-                      key={j}
-                      bloque={b}
-                      onIr={(a) => {
-                        navigate(a);
-                        onCerrar();
-                      }}
-                    />
-                  ))}
 
                   {/* 5. LA MEDICIÓN y las acciones. */}
                   {t.respuesta.acciones.length > 0 && (
@@ -1270,7 +1387,8 @@ export function PanelAsesor({
                 </div>
               )}
             </div>
-          ))}
+            );
+          })}
 
           {pensando && <p className="text-sm text-text-muted">Calculando…</p>}
 

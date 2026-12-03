@@ -43,10 +43,14 @@ para las preguntas de clientes y de inventario.
    de línea.
 3. Lea la respuesta. Tiene cinco partes, siempre en este orden:
    - **el hallazgo**, con su cifra;
+   - **la tabla o la lista** de años, clientes, productos o servicios concretos;
    - **por qué pasa**, redactado por la IA;
    - **qué hacer**, concreto;
-   - **la lista** de clientes, productos o servicios concretos;
    - **la medición**: qué métrica tendría que moverse si ejecuta la acción.
+
+   *Los datos van antes que la lectura*: usted mira la tabla y después decide si le interesa la
+   interpretación. Hasta el 3 de diciembre de 2026 estaba al revés, y para llegar a los números
+   había que leer primero el párrafo que hablaba de ellos.
 4. **«Ver de dónde sale»** abre la pantalla donde está el mismo número.
 5. Abajo quedan **dos o tres preguntas siguientes** listas para pulsar.
 
@@ -66,14 +70,47 @@ derecha, lo lleva a casi toda la pantalla —para una respuesta larga o una tabl
 elija queda recordado para la próxima vez.
 
 Después de la primera pregunta las sugerencias se guardan en una fila de fichas
-(**«Preguntas sugeridas»**) y el espacio queda para la conversación. **«Nueva conversación»**
-vuelve al inicio.
+(**«Preguntas sugeridas (8)»**, con la cantidad) y el espacio queda para la conversación.
+**«Nueva conversación»** vuelve al inicio.
+
+**Esa lista nunca queda vacía.** Si la pantalla donde usted está no tiene preguntas propias, se
+completa en este orden y sin repetir: las de la pantalla, sus favoritas, las que más ha preguntado
+y la principal de cada categoría, hasta unas ocho.
+
+> Hasta el 3 de diciembre de 2026, en Inicio la lista salía **en blanco**: solo mostraba las
+> preguntas de la pantalla, y Inicio no tenía ninguna.
+
+**La estrella funciona también dentro de la conversación.** Si una pregunta del catálogo la hizo
+escribiéndola, al lado de su texto en el hilo aparece una **☆** para guardarla en favoritas sin
+volver atrás. Solo aparece cuando la pregunta es del catálogo: una pregunta suelta no se puede
+guardar porque no hay nada que guardar.
+
+## «¿Qué estoy viendo aquí?»: el recorrido de la pantalla
+
+Es la primera tarjeta del panel, en cualquier pantalla. Contesta con **las secciones de lo que
+usted tiene delante**, numeradas y en el orden en que aparecen, cada una con una línea en lenguaje
+llano y un botón **«Explicarme esta con mis números»**.
+
+No gasta crédito y es instantáneo: lo que devuelve está escrito por nosotros, no generado.
+
+**Si la pantalla todavía no tiene explicación escrita**, el asesor se lo dice con todas las letras
+y se la redacta en el momento con lo que sabe de la pantalla —su nombre y su pestaña, no sus
+datos—. La respuesta aclara que esa explicación la redactó él y no está revisada. Y si en ese
+momento no hay crédito o no se puede consultar la IA, lo dice con el motivo y le deja igual las
+preguntas de la pantalla.
+
+**Nunca va a ver una dirección de internet en una respuesta.** El asesor nombra la pantalla como
+la nombra el menú: «Inicio», «Agenda › Lista de espera», «Reportes › Ventas y estacionalidad ›
+Tendencia».
+
+> Hasta el 3 de diciembre de 2026, en Inicio esto contestaba «Todavía no tengo escrita la
+> explicación de **/inicio**». Hoy Inicio tiene sus trece secciones escritas, una por tarjeta.
 
 ## «¿Qué significa esto?»: que le expliquen lo que está mirando
 
-En las pantallas de gestión —Resultados y rentabilidad, Ventas y estacionalidad, Análisis, CRM,
-Fidelización, Caja, Inventario y los tableros— cada tarjeta, cada gráfico y cada tabla tiene un
-**ícono de pregunta** discreto al lado del título. Al pulsarlo se abre el asesor con la explicación
+En Inicio, en la Agenda, en Pacientes y en las pantallas de gestión —Resultados y rentabilidad,
+Ventas y estacionalidad, Análisis, CRM, Fidelización, Caja, Inventario y los tableros— cada
+tarjeta, cada gráfico y cada tabla tiene un **ícono de pregunta** discreto al lado del título. Al pulsarlo se abre el asesor con la explicación
 de esa sección, sin escribir nada.
 
 La explicación dice cuatro cosas:

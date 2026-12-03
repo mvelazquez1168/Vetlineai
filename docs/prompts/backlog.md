@@ -82,3 +82,28 @@ Todo lo que toca el resto del sistema, que es la mayor parte:
   de sede, hay que mover `ctl_configuracion.bodega_resguardo_id`.
 - La semilla de sustancias **no está verificada con la Junta de Vigilancia de Drogas ni con el
   Colegio**. La pantalla tiene que decirlo y la clínica tiene que confirmarla.
+
+---
+
+## Preguntas y explicaciones del asesor que faltan (3 dic 2026)
+
+Del relevamiento del cierre del asesor —ver `docs/reportes/cierre-del-asesor-2026-12-03.md`—.
+Nada de esto está roto: donde falta, «¿Qué estoy viendo aquí?» contesta con el respaldo del
+modelo y lo dice. Se escriben a medida que las pantallas se usen de verdad.
+
+**Preguntas propias que valdría la pena agregar:**
+
+- **Facturación electrónica** — cuánto se emitió en el mes, qué quedó rechazado por Hacienda y
+  desde cuándo.
+- **Propietarios** — quiénes no vuelven y quiénes gastan más. Hoy esas preguntas viven en el CRM.
+
+**Explicaciones escritas que faltan**, por pantalla:
+
+| Pantalla | Qué falta |
+|---|---|
+| Agenda › Horarios, Analíticas, Notificaciones | las tres enteras |
+| Caja | el cobro, los paquetes y el arqueo (hay una: lo que está por cobrar) |
+| CRM | segmentos, campañas y oportunidades (hay una: la bandeja del día) |
+| Inventario | compras, movimientos y alertas (hay dos) |
+| Expediente | las 12 pestañas se explican en bloque; cada una merece la suya |
+| Facturación, Propietarios, Personal, Catálogos, Plan | sin ninguna |

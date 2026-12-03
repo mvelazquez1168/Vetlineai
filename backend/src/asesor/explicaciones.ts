@@ -1,5 +1,5 @@
 import { normalizarTexto } from "../crm/duplicados";
-import { PANTALLA } from "../pantallas";
+import { PANTALLA, normalizarRuta } from "../pantallas";
 
 // ---------------------------------------------------------------------
 // LAS EXPLICACIONES DE CADA SECCIÓN — prompt 16b, §2.
@@ -76,6 +76,435 @@ export interface Explicacion {
 }
 
 export const EXPLICACIONES: Explicacion[] = [
+  // =====================================================================
+  // INICIO — la primera pantalla del día
+  // =====================================================================
+  //
+  // Es la pantalla que más gente abre y la última en tener explicación
+  // escrita: hasta el 2026-12-02, «¿Qué estoy viendo aquí?» contestaba
+  // «Todavía no tengo escrita la explicación de /inicio».
+  //
+  // LO QUE SE VE ACÁ DEPENDE DEL ROL Y DE LOS MÓDULOS ENCENDIDOS, y por
+  // eso cada sección declara su permiso: en una clínica que todavía no
+  // usa caja, «Cobrado hoy» no existe y en su lugar hay «Pacientes
+  // activos». El filtro por permiso hace que el recorrido de la
+  // pantalla sea el de QUIEN PREGUNTA, no el de un Inicio imaginario.
+  {
+    clave: "inicio.citas_de_hoy",
+    pantalla: PANTALLA.inicio,
+    titulo: "Citas de hoy",
+    queEs:
+      "Cuántas citas hay agendadas para hoy en la clínica, y cuántas de esas todavía no están " +
+      "confirmadas. Es lo que hay en la agenda, no lo que ya se atendió.",
+    comoSeLee:
+      "El número grande son todas las citas del día. Abajo dice cuántas quedan sin confirmar, o " +
+      "«Todas confirmadas». Una cita sin confirmar es la que más riesgo tiene de no presentarse.",
+    queDecisiones:
+      "Si quedan varias sin confirmar y el día está lleno, conviene confirmarlas antes de abrir. " +
+      "Si el día está flojo, es el momento de ofrecer los controles que nadie agendó.",
+    ejemplo:
+      "«12 · 3 sin confirmar» quiere decir que la agenda de hoy puede terminar siendo de nueve.",
+    termino: "cita por confirmar",
+    diagnosticos: [],
+    siguientes: ["agenda_controles_sin_agendar", "dias_y_horas_demanda"],
+    permiso: "agenda.ver",
+  },
+  {
+    clave: "inicio.sala_de_espera",
+    pantalla: PANTALLA.inicio,
+    titulo: "En sala de espera",
+    queEs:
+      "Cuántas personas llegaron y todavía no entraron a consulta. Se cuenta desde que alguien " +
+      "marca la llegada en la agenda.",
+    comoSeLee:
+      "Es un número que tiene que bajar durante la mañana. Si sube y se queda arriba, está " +
+      "entrando más gente de la que el consultorio puede atender a ese ritmo.",
+    queDecisiones:
+      "Sirve en el momento, no al cierre: con tres esperando y una consulta larga en curso, es " +
+      "cuando se decide si entra alguien más o si se avisa de la demora.",
+    ejemplo:
+      "«3 · Llegaron y todavía no entran a consulta», con una sola persona atendiendo, son " +
+      "cuarenta minutos de espera para el último.",
+    termino: "llegada",
+    diagnosticos: [],
+    siguientes: ["inicio_lo_mas_urgente"],
+    permiso: "agenda.ver",
+  },
+  {
+    clave: "inicio.cobrado_hoy",
+    pantalla: PANTALLA.inicio,
+    titulo: "Cobrado hoy",
+    queEs:
+      "Lo que entró por caja hoy, con cuántos cobros fueron y cuántas cuentas quedan abiertas. " +
+      "Aparece solo con el módulo de caja encendido; si no, en su lugar va «Pacientes activos».",
+    comoSeLee:
+      "Es lo COBRADO, no lo facturado ni lo vendido: una cuenta abierta que todavía no se pagó " +
+      "no está en este número. Por eso puede quedar por debajo del trabajo del día. Si la caja " +
+      "no está abierta, la tarjeta ofrece abrirla.",
+    queDecisiones:
+      "Comparado con las cuentas abiertas dice cuánto del día quedó sin cobrar. Si la diferencia " +
+      "es grande todos los días, el problema está en el momento del cobro, no en el precio.",
+    ejemplo:
+      "«₡180 000 · 14 cobros · 5 cuentas abiertas» son cinco clientes que ya se atendieron y " +
+      "todavía no pagaron.",
+    termino: "cuenta abierta",
+    diagnosticos: [],
+    siguientes: ["caja_sin_cobrar_hoy", "caja_cuanto_deben"],
+    permiso: "caja.ver",
+  },
+  {
+    clave: "inicio.pacientes_activos",
+    pantalla: PANTALLA.inicio,
+    titulo: "Pacientes activos",
+    queEs:
+      "Cuántos pacientes están activos en la clínica. Ocupa el lugar de «Cobrado hoy» cuando el " +
+      "módulo de caja está apagado.",
+    comoSeLee:
+      "No cuenta a los dados de baja —fallecidos, transferidos, extraviados—, así que es más " +
+      "chico que la cantidad de fichas del expediente, y tiene que serlo.",
+    queDecisiones:
+      "Es la base de cualquier campaña de preventivos: es a cuánta gente se le puede escribir.",
+    ejemplo: "1 308 pacientes activos sobre 1 400 fichas significan 92 bajas registradas.",
+    termino: "paciente activo",
+    diagnosticos: [],
+    siguientes: ["pacientes_preventivos_vencidos", "pacientes_dejaron_de_venir"],
+    permiso: "cliente.ver",
+  },
+  {
+    clave: "inicio.vacunas_por_vencer",
+    pantalla: PANTALLA.inicio,
+    titulo: "Vacunas por vencer",
+    queEs:
+      "Cuántas vacunas están vencidas o vencen dentro de los próximos treinta días, contando " +
+      "solo pacientes activos.",
+    comoSeLee:
+      "No es una lista de pendientes del día: es el tamaño de una oportunidad que se enfría. Una " +
+      "vacuna vencida hace seis meses cuesta mucho más de recuperar que una que vence la semana " +
+      "que viene.",
+    queDecisiones:
+      "Es la materia prima de una campaña de preventivos. Si el número crece mes a mes, los " +
+      "recordatorios no están saliendo o no están llegando.",
+    ejemplo:
+      "«34 · Vencidas o que vencen en 30 días» son treinta y cuatro consultas que ya tienen " +
+      "motivo y que hoy no están en la agenda.",
+    termino: "preventivo vencido",
+    diagnosticos: ["preventivos_vencidos"],
+    siguientes: ["agenda_a_quien_vacunar", "pacientes_preventivos_vencidos"],
+    permiso: "expediente.ver",
+  },
+  {
+    clave: "inicio.en_la_clinica",
+    pantalla: PANTALLA.inicio,
+    titulo: "En la clínica ahora",
+    queEs:
+      "Los pacientes que están físicamente en la clínica en este momento: los que tienen la " +
+      "llegada marcada y todavía no la salida, con cuánto tiempo llevan adentro.",
+    comoSeLee:
+      "El tiempo se cuenta desde la LLEGADA, no desde que entró a consulta. Un paciente en " +
+      "observación aparece acá todo el día, y eso es correcto: está en la clínica. Es lo único " +
+      "de esta pantalla que cambia minuto a minuto.",
+    queDecisiones:
+      "Es lo que permite contestar «¿y Toby?» sin ir a preguntar. Y al cerrar, es la lista de a " +
+      "quién le falta la salida.",
+    ejemplo:
+      "Un paciente con «2 h 40» que se fue hace rato no es una espera: es una salida sin marcar.",
+    termino: "estancia",
+    diagnosticos: [],
+    siguientes: ["inicio_lo_mas_urgente"],
+    permiso: "expediente.ver",
+  },
+  {
+    clave: "inicio.resumen_manana",
+    pantalla: PANTALLA.inicio,
+    titulo: "El resumen de la mañana",
+    queEs:
+      "Lo que el sistema encontró durante la noche: cargos sin cobrar, stock crítico, clientes " +
+      "que no vuelven. Los bloques los arman diagnósticos escritos en código; el párrafo de " +
+      "arriba lo redacta la IA CON ESOS MISMOS NÚMEROS y no puede agregar ninguno.",
+    comoSeLee:
+      "Cada bloque trae su cifra y un botón para preguntarle al asesor por ese tema. Si no " +
+      "aparece nada, es que ningún diagnóstico encontró algo, no que no haya nada que hacer: " +
+      "los diagnósticos miran lo que el sistema puede medir.",
+    queDecisiones:
+      "Es la lista de lo que conviene resolver antes de que arranque el día, y cada bloque lleva " +
+      "a la pantalla donde se arregla.",
+    ejemplo:
+      "«₡84 000 en cargos sin cobrar» es trabajo que ya se hizo y que todavía no se pagó.",
+    termino: "cargo sin cobrar",
+    diagnosticos: [],
+    siguientes: ["inicio_lo_mas_urgente", "inicio_como_va_hoy"],
+    permiso: "asesor.usar",
+  },
+  {
+    clave: "inicio.para_resolver",
+    pantalla: PANTALLA.inicio,
+    titulo: "Para resolver",
+    queEs:
+      "Lo que está esperando a una persona: aprobaciones de caja pendientes, ajustes de " +
+      "inventario por aprobar y casos clínicos abiertos.",
+    comoSeLee:
+      "Cada línea es una cosa concreta con un lugar donde se arregla, no un indicador. La " +
+      "tarjeta no aparece cuando no hay nada de las tres, así que verla ya significa que hay " +
+      "algo que hacer.",
+    queDecisiones:
+      "Las aprobaciones primero: son descuentos o anulaciones que alguien está esperando para " +
+      "poder cobrar, y cada minuto ahí es un cliente parado en el mostrador.",
+    ejemplo:
+      "«2 aprobaciones de caja pendientes» son dos cobros detenidos esperando a quien autoriza.",
+    termino: "aprobación de caja",
+    diagnosticos: [],
+    siguientes: ["inicio_lo_mas_urgente"],
+  },
+  {
+    clave: "inicio.inventario",
+    pantalla: PANTALLA.inicio,
+    titulo: "Inventario",
+    queEs:
+      "Dos avisos: cuántos productos están por debajo de su mínimo y cuántos lotes vencen en " +
+      "sesenta días o menos. Aparece solo con el módulo de inventario encendido.",
+    comoSeLee:
+      "«Bajo el mínimo» compara la existencia contra el mínimo cargado en cada producto: si un " +
+      "producto no tiene mínimo, no puede aparecer acá. «Vence en 60 días» es plata que se va a " +
+      "tirar si no se usa o no se vende antes.",
+    queDecisiones:
+      "Lo que está bajo el mínimo arma la orden de compra; lo que está por vencer decide qué se " +
+      "ofrece primero esta semana.",
+    ejemplo:
+      "Un antibiótico con diez cajas que vencen en tres semanas es una promoción que conviene " +
+      "hacer ahora y no en tres semanas.",
+    termino: "mínimo de un producto",
+    diagnosticos: [],
+    siguientes: ["que_pedir", "que_se_vence"],
+    permiso: "inventario.ver",
+  },
+  {
+    clave: "inicio.como_va_la_clinica",
+    pantalla: PANTALLA.inicio,
+    titulo: "Cómo va la clínica",
+    queEs:
+      "La puerta al dashboard de gestión: ingresos, ticket promedio, ocupación y cargos sin " +
+      "cobrar, cada uno con su detalle.",
+    comoSeLee:
+      "Acá no hay números a propósito. Los de gestión tienen período y detalle, y repetir ocho " +
+      "tarjetas en Inicio daría dos lugares que un día dicen distinto.",
+    queDecisiones:
+      "Es por dónde se entra a revisar el mes cuando algo del resumen de la mañana no cuadra.",
+    ejemplo:
+      "Si «Cobrado hoy» viene flojo toda la semana, el dashboard dice si cayó el ticket o " +
+      "cayeron las visitas, que se arreglan de forma distinta.",
+    diagnosticos: [],
+    siguientes: ["inicio_mes_contra_anio", "ventas_mes_contra_anio"],
+    permiso: "reportes.ver",
+  },
+  {
+    clave: "inicio.lo_tuyo_este_mes",
+    pantalla: PANTALLA.inicio,
+    titulo: "Lo tuyo este mes",
+    queEs:
+      "La puerta al dashboard del médico: sus atenciones, su facturación atribuida, sus " +
+      "seguimientos pendientes y los controles que recomendó y nadie agendó. Solo la ve quien " +
+      "atiende.",
+    comoSeLee:
+      "Es del médico que entró, no de la clínica: dos médicos ven números distintos en la misma " +
+      "pantalla, y eso es lo correcto.",
+    queDecisiones:
+      "Los controles recomendados sin agendar son el punto accionable: ya hay una indicación " +
+      "clínica y solo falta la llamada.",
+    ejemplo:
+      "«6 controles recomendados sin agendar» son seis consultas con motivo que todavía no " +
+      "están en la agenda.",
+    termino: "facturación atribuida",
+    diagnosticos: [],
+    siguientes: ["agenda_controles_sin_agendar"],
+  },
+  {
+    clave: "inicio.su_trabajo_clinico",
+    pantalla: PANTALLA.inicio,
+    titulo: "Su trabajo clínico",
+    queEs:
+      "La entrada al área de trabajo: los agentes de IA asignados al médico y sus casos " +
+      "clínicos abiertos.",
+    comoSeLee:
+      "Es la parte de Vetline Ai, la asistencia clínica, distinta de la gestión de la clínica " +
+      "que ocupa el resto de esta pantalla.",
+    queDecisiones:
+      "Es por donde se sigue un caso abierto o se consulta a un agente sobre un paciente.",
+    ejemplo:
+      "Un caso abierto hace tres semanas sin actividad es un paciente del que no se supo más.",
+    diagnosticos: [],
+    siguientes: ["inicio_lo_mas_urgente"],
+  },
+  {
+    clave: "inicio.apariencia",
+    pantalla: PANTALLA.inicio,
+    titulo: "Apariencia de la clínica",
+    queEs:
+      "La entrada a la configuración del color, el logo y el tema con los que TODO el personal " +
+      "ve el sistema. Solo la ve quien administra la clínica.",
+    comoSeLee:
+      "No es una preferencia personal: lo que se elija acá lo ven todos, y el logo también sale " +
+      "en los correos a los clientes y en los documentos que se imprimen.",
+    queDecisiones:
+      "Es lo primero que conviene dejar listo al arrancar: un recordatorio con el logo de la " +
+      "clínica se lee como de la clínica.",
+    ejemplo:
+      "Cambiar el color primario repinta el menú, los botones y los correos al dueño de la " +
+      "mascota.",
+    diagnosticos: [],
+    siguientes: [],
+  },
+
+  // =====================================================================
+  // AGENDA — las tres pantallas del día
+  // =====================================================================
+  //
+  // La Agenda no tiene pestañas: son seis rutas hermanas
+  // (`/agenda/calendario`, `/agenda/centro-comando`, …) y cada una es
+  // una pantalla. Se explican las tres que se usan todos los días;
+  // Horarios, Analíticas y Notificaciones quedan anotadas en el informe
+  // como pendientes de escribir.
+  {
+    clave: "agenda.calendario",
+    pantalla: PANTALLA.agendaCalendario,
+    titulo: "El calendario",
+    queEs:
+      "La agenda propiamente dicha, en vista de día, semana o mes, con una columna por médico. " +
+      "Arriba, las citas de hoy y cuántas personas hay en sala de espera.",
+    comoSeLee:
+      "Cada bloque es una cita, y su color dice en qué estado está: agendada, confirmada, " +
+      "llegó, en consulta, completada, no se presentó. El alto del bloque es la duración que " +
+      "trae el tipo de cita, no una estimación.",
+    queDecisiones:
+      "Es donde se ve si el día entra: dos bloques pegados sin respiro entre consultas son la " +
+      "razón por la que a las once ya se está media hora atrasado.",
+    ejemplo:
+      "Un martes con la mañana llena y la tarde vacía es el día para ofrecer los controles " +
+      "pendientes, no para contratar a alguien más.",
+    termino: "estado de la cita",
+    diagnosticos: [],
+    siguientes: ["dias_y_horas_demanda", "agenda_controles_sin_agendar"],
+    permiso: "agenda.ver",
+  },
+  {
+    clave: "agenda.centro_de_comando",
+    pantalla: PANTALLA.agendaCentroComando,
+    titulo: "Centro de comando diario",
+    queEs:
+      "Cómo viene UN día, de un vistazo: el total de citas, cuántas están en sala de espera, en " +
+      "progreso y completadas, cuántas no se presentaron o se cancelaron, y la duración " +
+      "promedio de la atención.",
+    comoSeLee:
+      "Es de la fecha que está arriba, que por omisión es hoy pero se puede cambiar: sirve " +
+      "igual para mirar el día en curso que para revisar el lunes pasado. La duración promedio " +
+      "sale de las atenciones realmente cerradas; con pocas, se mueve mucho.",
+    queDecisiones:
+      "Los no-shows son el número que más plata mueve: cada uno es un espacio que estuvo " +
+      "reservado y no produjo nada, y casi siempre se corrige confirmando el día antes.",
+    ejemplo:
+      "Cuatro no-shows sobre veinte citas son un 20 % de la agenda perdido; con un promedio de " +
+      "₡25 000 por consulta, son ₡100 000 de ese día.",
+    termino: "no-show",
+    diagnosticos: [],
+    siguientes: ["dias_y_horas_demanda", "inicio_lo_mas_urgente"],
+    permiso: "agenda.ver",
+  },
+  {
+    clave: "agenda.lista_de_espera",
+    pantalla: PANTALLA.agendaListaEspera,
+    titulo: "Lista de espera",
+    queEs:
+      "Quién quiere venir y todavía no tiene hora. No es la sala de espera: son pedidos sin " +
+      "cita, anotados para llamar cuando se libere un espacio.",
+    comoSeLee:
+      "Cada línea trae al cliente, el motivo, la urgencia y desde cuándo está esperando. Una " +
+      "lista larga con la agenda llena es demanda que no entra; una lista larga con la agenda " +
+      "vacía es que nadie está llamando.",
+    queDecisiones:
+      "Cuando se cancela una cita, esta es la lista de a quién llamar primero. Y si crece mes a " +
+      "mes, es el argumento más honesto para abrir otro horario.",
+    ejemplo:
+      "Seis personas esperando un espacio de peluquería son una tarde de sábado que se paga sola.",
+    termino: "lista de espera",
+    diagnosticos: [],
+    siguientes: ["dias_y_horas_demanda", "abrir_sabados"],
+    permiso: "agenda.ver",
+  },
+
+  // =====================================================================
+  // PACIENTES — el fichero y la ficha
+  // =====================================================================
+  {
+    clave: "pacientes.fichero",
+    pantalla: PANTALLA.pacientes,
+    titulo: "El fichero de pacientes",
+    queEs:
+      "Todos los pacientes de la clínica, con su número de expediente, su especie y su " +
+      "propietario. Se busca por nombre del paciente, número de expediente o nombre del dueño.",
+    comoSeLee:
+      "Las dos tarjetas de arriba son del fichero entero, no de lo que está filtrado: los " +
+      "pacientes activos no cuentan a los fallecidos ni a los dados de baja, y las vacunas por " +
+      "vencer son las vencidas más las que vencen en treinta días.",
+    queDecisiones:
+      "«Solo las fichas por completar» es el filtro que más rinde: son las que nacieron de un " +
+      "alta rápida —desde una cita o desde una importación— y a las que les falta especie, " +
+      "raza, sexo, estado reproductivo o edad. Sin esos datos, el expediente no puede avisar " +
+      "nada ni el agente clínico puede ayudar.",
+    ejemplo:
+      "966 fichas por completar después de una importación son 966 pacientes a los que hoy no " +
+      "se les puede calcular una dosis por peso ni mandarles un recordatorio con sentido.",
+    termino: "ficha por completar",
+    diagnosticos: [],
+    siguientes: ["pacientes_preventivos_vencidos", "pacientes_dejaron_de_venir"],
+    permiso: "cliente.ver",
+  },
+  {
+    clave: "paciente.encabezado",
+    pantalla: PANTALLA.pacienteFicha,
+    titulo: "El encabezado del paciente",
+    queEs:
+      "La identidad del paciente que no se puede perder de vista mientras se trabaja: nombre, " +
+      "número de expediente, especie, raza, sexo, estado reproductivo y edad, más las " +
+      "insignias que avisan algo.",
+    comoSeLee:
+      "Las insignias son lo importante. «Ficha por completar» dice qué dato falta al pasar el " +
+      "mouse. «Antes N.º …» es el número que el paciente tenía en el sistema anterior, para la " +
+      "clínica que lo va a seguir buscando por ese número durante meses. Si el paciente está " +
+      "dado de baja, lo dice con el motivo y la fecha.",
+    queDecisiones:
+      "La edad y el estado reproductivo son los que cambian la conducta clínica, y por eso " +
+      "están arriba y no escondidos en los datos.",
+    ejemplo:
+      "Un paquete vigente anunciado acá evita cobrar dos veces una consulta que el cliente ya " +
+      "pagó por adelantado.",
+    termino: "número de expediente",
+    diagnosticos: [],
+    siguientes: ["pacientes_preventivos_vencidos"],
+    permiso: "expediente.ver",
+  },
+  {
+    clave: "paciente.expediente",
+    pantalla: PANTALLA.pacienteFicha,
+    titulo: "El expediente, por pestañas",
+    queEs:
+      "La historia clínica completa, separada por tipo: Resumen, Atención actual, Línea de " +
+      "tiempo, Visitas, Vacunas, Desparasitaciones, Laboratorio, Imágenes y documentos, " +
+      "Prescripciones, Grooming, Casos de Vetline Ai y Consentimientos.",
+    comoSeLee:
+      "La Línea de tiempo es la que muestra TODO junto y en orden; las demás son la misma " +
+      "historia filtrada por tipo. Lo que se escribe en «Atención actual» entra a la historia " +
+      "recién cuando la atención se cierra.",
+    queDecisiones:
+      "Para ponerse al día con un paciente que hace rato no se ve, la Línea de tiempo; para " +
+      "decidir si toca una vacuna, la pestaña de Vacunas, que trae el vencimiento calculado.",
+    ejemplo:
+      "Una alergia registrada en el Resumen es lo que hace que una prescripción avise antes de " +
+      "emitirse.",
+    termino: "línea de tiempo",
+    diagnosticos: [],
+    siguientes: ["pacientes_controles_pendientes"],
+    permiso: "expediente.ver",
+  },
+
   // =====================================================================
   // FINANZAS › RESULTADOS
   // =====================================================================
@@ -896,8 +1325,10 @@ export function explicacion(clave: string): Explicacion | null {
 
 /** Las de una pantalla, para el ícono «¿Qué significa?» y para el panel. */
 export function explicacionesDePantalla(ruta: string): Explicacion[] {
-  const limpia = ruta.split("?")[0];
-  return EXPLICACIONES.filter((e) => e.pantalla.split("?")[0] === limpia);
+  // CON EL ID AFUERA: la ficha de un paciente llega como
+  // `/pacientes/7f2a…` y el catálogo la tiene como `/pacientes/:id`.
+  const limpia = normalizarRuta(ruta);
+  return EXPLICACIONES.filter((e) => normalizarRuta(e.pantalla) === limpia);
 }
 
 /** La pestaña que una pantalla del catálogo declara, o `null`. */

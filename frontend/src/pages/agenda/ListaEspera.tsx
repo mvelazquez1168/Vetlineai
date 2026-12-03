@@ -17,6 +17,7 @@ import {
 import { PacienteDePropietario, Propietario, workspaceApi } from "../../lib/workspaceApi";
 import { NuevaCitaModal, PrellenadoCita } from "./NuevaCitaModal";
 import { etiqueta } from "../../lib/etiquetas";
+import { QueSignifica } from "../../components/asesor/QueSignifica";
 
 const PRIORIDAD_BADGE: Record<PrioridadListaEspera, BadgeVariant> = {
   alta: "error",
@@ -134,6 +135,7 @@ export function ListaEspera() {
     <div className="flex flex-col gap-6">
       <PageHeader
         titulo="Lista de espera"
+        secundarias={<QueSignifica clave="agenda.lista_de_espera" que="la lista de espera" />}
         icono="hora"
         modulo="agenda"
       />

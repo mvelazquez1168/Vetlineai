@@ -16,6 +16,7 @@ import { getStoredToken, useAuth } from "../hooks/useAuth";
 import { useApariencia } from "../hooks/useApariencia";
 import { apiFetch } from "../lib/api";
 import { plural } from "../lib/plural";
+import { QueSignifica } from "../components/asesor/QueSignifica";
 
 // ---------------------------------------------------------------------
 // INICIO — prompt 01c, secciones 1 y 5.
@@ -95,6 +96,7 @@ export function Inicio() {
             <TiraIndicadores>
               <KpiCard
                 titulo="Citas de hoy"
+                explicacion={<QueSignifica clave="inicio.citas_de_hoy" que="las citas de hoy" tamano={14} comoSpan />}
                 valor={String(datos.citas_hoy)}
                 icono="cita"
                 modulo="agenda"
@@ -108,6 +110,7 @@ export function Inicio() {
               />
               <KpiCard
                 titulo="En sala de espera"
+                explicacion={<QueSignifica clave="inicio.sala_de_espera" que="la sala de espera" tamano={14} comoSpan />}
                 valor={String(datos.en_sala_de_espera)}
                 icono="hora"
                 modulo="agenda"
@@ -119,6 +122,7 @@ export function Inicio() {
               {datos.caja ? (
                 <KpiCard
                   titulo="Cobrado hoy"
+                  explicacion={<QueSignifica clave="inicio.cobrado_hoy" que="lo cobrado hoy" tamano={14} comoSpan />}
                   valor={colones(datos.caja.cobrado_hoy)}
                   icono="caja"
                   modulo="caja"
@@ -138,6 +142,7 @@ export function Inicio() {
               ) : (
                 <KpiCard
                   titulo="Pacientes activos"
+                  explicacion={<QueSignifica clave="inicio.pacientes_activos" que="los pacientes activos" tamano={14} comoSpan />}
                   valor={String(datos.pacientes_activos)}
                   icono="paciente"
                   modulo="pacientes"
@@ -147,6 +152,7 @@ export function Inicio() {
               )}
               <KpiCard
                 titulo="Vacunas por vencer"
+                explicacion={<QueSignifica clave="inicio.vacunas_por_vencer" que="las vacunas por vencer" tamano={14} comoSpan />}
                 valor={String(datos.vacunas_por_vencer)}
                 icono="vacuna"
                 modulo="pacientes"
@@ -184,7 +190,10 @@ export function Inicio() {
             datos.inventario?.ajustes_por_aprobar ||
             datos.casos_pendientes) && (
             <Card>
-              <CardTitle>Para resolver</CardTitle>
+              <div className="flex items-center gap-1">
+                <CardTitle>Para resolver</CardTitle>
+                <QueSignifica clave="inicio.para_resolver" que="lo que hay para resolver" tamano={14} />
+              </div>
               <CardDescription>Lo que está esperando a alguien.</CardDescription>
               <ul className="mt-3 space-y-2 text-sm">
                 {!!datos.caja?.aprobaciones_pendientes && (
@@ -234,7 +243,10 @@ export function Inicio() {
 
           {datos.inventario && (
             <Card>
-              <CardTitle>Inventario</CardTitle>
+              <div className="flex items-center gap-1">
+                <CardTitle>Inventario</CardTitle>
+                <QueSignifica clave="inicio.inventario" que="los avisos de inventario" tamano={14} />
+              </div>
               <CardDescription>Lo que conviene mirar antes de que falte.</CardDescription>
               <ul className="mt-3 space-y-2 text-sm">
                 <li>
@@ -274,7 +286,10 @@ export function Inicio() {
               distinto. */}
           {puede("reportes.ver") && (
             <Card>
-              <CardTitle>Cómo va la clínica</CardTitle>
+              <div className="flex items-center gap-1">
+                <CardTitle>Cómo va la clínica</CardTitle>
+                <QueSignifica clave="inicio.como_va_la_clinica" que="cómo va la clínica" tamano={14} />
+              </div>
               <CardDescription>
                 Ingresos, ticket promedio, ocupación, cargos sin cobrar y el detalle de cada
                 número.
@@ -291,7 +306,10 @@ export function Inicio() {
 
           {esMedico && (
             <Card>
-              <CardTitle>Lo tuyo este mes</CardTitle>
+              <div className="flex items-center gap-1">
+                <CardTitle>Lo tuyo este mes</CardTitle>
+                <QueSignifica clave="inicio.lo_tuyo_este_mes" que="su mes" tamano={14} />
+              </div>
               <CardDescription>
                 Tus atenciones, tu facturación atribuida, tus seguimientos pendientes y los
                 controles que recomendaste y nadie agendó.
@@ -308,7 +326,10 @@ export function Inicio() {
 
           {esMedico && (
             <Card>
-              <CardTitle>Su trabajo clínico</CardTitle>
+              <div className="flex items-center gap-1">
+                <CardTitle>Su trabajo clínico</CardTitle>
+                <QueSignifica clave="inicio.su_trabajo_clinico" que="su trabajo clínico" tamano={14} />
+              </div>
               <CardDescription>
                 El área de trabajo con sus agentes y sus casos abiertos.
               </CardDescription>
@@ -324,7 +345,10 @@ export function Inicio() {
 
           {esAdminClinica && (
             <Card>
-              <CardTitle>Apariencia de la clínica</CardTitle>
+              <div className="flex items-center gap-1">
+                <CardTitle>Apariencia de la clínica</CardTitle>
+                <QueSignifica clave="inicio.apariencia" que="la apariencia de la clínica" tamano={14} />
+              </div>
               <CardDescription>
                 El color, el logo y el tema con los que todo el personal ve el sistema.
               </CardDescription>

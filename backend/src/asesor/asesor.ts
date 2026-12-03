@@ -4,6 +4,7 @@ import { requerirAnthropic } from "../anthropic";
 import { config } from "../config";
 import { mensajeRechazoGeneracion, registrarUsoApi, verificarAntesDeGenerar } from "../tarifas";
 import { Periodo } from "../metricas/diccionario";
+import { nombreDePantalla, normalizarRuta } from "../pantallas";
 import {
   ContextoAsesor,
   HerramientaNoPermitida,
@@ -221,6 +222,11 @@ export function periodoDesdeParametros(
 ): Periodo {
   const nombre = String(parametros.periodo ?? "mes");
   const d = new Date(hoy + "T00:00:00Z");
+  // EL DÍA DE HOY. Lo pide «¿Cómo va la clínica hoy?», la primera
+  // pregunta de Inicio: sin este caso habría contestado con el mes
+  // entero, y una pregunta que dice «hoy» y contesta el mes es peor que
+  // no tener la pregunta.
+  if (nombre === "dia") return { desde: hoy, hasta: hoy };
   if (nombre === "mes_anterior") {
     const primero = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1));
     const ultimo = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 0));
@@ -387,6 +393,50 @@ function filasDe(r: ResultadoHerramienta): Array<Record<string, unknown>> {
     }
   }
   return [];
+}
+
+/**
+ * LAS LISTAS QUE HOY NO TIENEN A NADIE DETRÁS.
+ *
+ * POR QUÉ EXISTE, con el caso que lo pidió (prueba del 2026-12-02 sobre
+ * «¿Cómo está realmente el negocio?»): los datos decían «0 clientes sin
+ * actividad en 12 meses» y la lectura de la IA recomendaba «filtrar los
+ * pacientes sin actividad en los últimos 12 meses». Una recomendación
+ * sobre una lista vacía no es un error de redacción: manda a alguien a
+ * abrir una pantalla donde no hay nada.
+ *
+ * La regla 11 de la instrucción ya se lo prohíbe al modelo. Una regla
+ * que no se verifica es una sugerencia, así que acá el CÓDIGO calcula
+ * cuáles están vacías y se las nombra una por una. Es la diferencia
+ * entre pedirle que no lo haga y decirle cuáles son.
+ *
+ * Se miran dos cosas, las dos verificables sin saber qué diagnóstico es:
+ * un diagnóstico que no devolvió ninguna fila, y un contador en cero
+ * dentro de sus datos (`cantidad`, `total`, `clientes`…).
+ */
+export function listasVacias(resultados: ResultadoHerramienta[]): string[] {
+  const CONTADORES = ["cantidad", "clientes", "total", "items", "productos", "casos"];
+  const salida: string[] = [];
+  for (const r of resultados) {
+    if (filasDe(r).length === 0) {
+      salida.push(`«${r.titulo}» no devolvió ninguna fila`);
+    }
+    const d = r.datos;
+    if (!d || typeof d !== "object" || Array.isArray(d)) continue;
+    for (const [clave, valor] of Object.entries(d as Record<string, unknown>)) {
+      if (Array.isArray(valor) && valor.length === 0) {
+        salida.push(`«${r.titulo}» → ${clave}: lista vacía`);
+      }
+      if (valor && typeof valor === "object" && !Array.isArray(valor)) {
+        for (const [k2, v2] of Object.entries(valor as Record<string, unknown>)) {
+          if (CONTADORES.includes(k2) && v2 === 0) {
+            salida.push(`«${r.titulo}» → ${clave}.${k2}: 0`);
+          }
+        }
+      }
+    }
+  }
+  return salida;
 }
 
 /** La métrica que tiene que moverse si esta recomendación se ejecuta. */
@@ -571,12 +621,21 @@ export async function responderExplicacion(
 export async function responderPantalla(
   db: PoolClient,
   ctx: ContextoAsesor,
-  d: { ruta: string; pestana?: string | null; titulo?: string | null; conversacionId?: string | null }
+  d: {
+    ruta: string;
+    pestana?: string | null;
+    titulo?: string | null;
+    /** Lo que la pantalla tiene a la vista, si lo declaró. */
+    seccion?: string | null;
+    conversacionId?: string | null;
+  }
 ): Promise<RespuestaAsesor> {
   const secciones = explicacionesDeLaPestana(d.ruta, d.pestana).filter(
     (e) => !e.permiso || ctx.permisos.has(e.permiso)
   );
-  const donde = d.titulo?.trim() || d.ruta;
+  // EL NOMBRE, NUNCA LA RUTA. Si la pantalla publicó su título gana el
+  // suyo —trae la pestaña y el período—; si no, el catálogo lo arma.
+  const donde = d.titulo?.trim() || nombreDePantalla(d.ruta, d.pestana);
   const titulo = `¿Qué estoy viendo en ${donde}?`;
   const conv = await abrirConversacion(db, ctx, d.conversacionId, titulo, d.ruta);
   await db.query(
@@ -584,32 +643,171 @@ export async function responderPantalla(
      VALUES ($1,$2,'usuario',$3,$4::jsonb)`,
     [ctx.tenantId, conv, titulo, JSON.stringify({ pantalla: d.ruta, pestana: d.pestana ?? null })]
   );
+
+  // LAS PREGUNTAS DE LA PANTALLA VAN SIEMPRE, haya explicación escrita o
+  // no. Antes iban vacías: la respuesta terminaba sin ninguna salida, y
+  // justo en la pantalla sin explicación —la que más ayuda necesita—
+  // era donde quedaba más seca.
+  const siguientesDeAqui = (await preguntasDeLaPantalla(db, ctx, d.ruta, 3)).map((p) => ({
+    codigo: p.codigo,
+    texto: p.texto,
+    parametros: p.parametros,
+  }));
+
+  if (secciones.length > 0) {
+    const mensaje = await db.query<{ id: string }>(
+      `INSERT INTO agente_mensajes (tenant_id, conversacion_id, rol, texto, respondio, motivo, parametros)
+       VALUES ($1,$2,'asesor',$3,true,'explicacion_de_pantalla',$4::jsonb) RETURNING id`,
+      [
+        ctx.tenantId,
+        conv,
+        secciones.map((e) => `${e.titulo}: ${e.queEs}`).join("\n\n"),
+        JSON.stringify({ secciones: secciones.map((e) => e.clave) }),
+      ]
+    );
+    return {
+      ...vacia(),
+      conversacionId: conv,
+      mensajeId: mensaje.rows[0].id,
+      respondio: true,
+      motivo: "explicacion_de_pantalla",
+      hallazgo: `Esto es lo que hay en ${donde}, en orden. Toque cualquiera para ver sus números.`,
+      siguientes: siguientesDeAqui,
+      // EL RECORRIDO, en el orden de la pantalla.
+      recorrido: secciones.map((e) => ({ clave: e.clave, titulo: e.titulo, queEs: e.queEs })),
+    };
+  }
+
+  // -------------------------------------------------------------------
+  // SIN EXPLICACIÓN ESCRITA: CONTESTA EL MODELO, CON LO QUE LA PERSONA
+  // TIENE DELANTE
+  // -------------------------------------------------------------------
+  //
+  // Antes esto devolvía «Todavía no tengo escrita la explicación de
+  // /inicio. Queda registrado para agregarla»: la ruta cruda y una
+  // promesa para otro día. El respaldo contesta hoy.
+  //
+  // LO QUE SE LE MANDA AL MODELO ES EL CONTEXTO DE LA PANTALLA Y NADA
+  // MÁS —nombre, pestaña, sección—: ni datos de la clínica ni cifras.
+  // No es un diagnóstico, es «dónde estoy y para qué sirve esto», y
+  // por eso tampoco se le pide que recomiende nada.
+  const verificacion = await verificarAntesDeGenerar(db, {
+    tenantId: ctx.tenantId,
+    agenteId: null,
+    tipoOperacion: "chat",
+    disparadoPor: "usuario",
+  });
+
+  let texto = "";
+  let motivo = "explicacion_de_pantalla_redactada";
+  let uso = { entrada: 0, salida: 0 };
+  if (!verificacion.permitido) {
+    motivo = "sin_credito";
+    texto = mensajeRechazoGeneracion(verificacion.motivo!);
+  } else {
+    try {
+      const anthropic = requerirAnthropic();
+      const respuesta = await anthropic.messages.create({
+        model: config.modeloAsesor,
+        max_tokens: 400,
+        system: [
+          {
+            type: "text",
+            text:
+              `Sos el asesor de gestión de una clínica veterinaria de Costa Rica. Alguien está ` +
+              `parado en una pantalla del sistema y pregunta qué está viendo.\n\n` +
+              `Contestá en dos o tres frases, en español de Costa Rica y con TRATO DE USTED ` +
+              `(nunca «vos», «podés», «revisá»). Decí para qué sirve la pantalla y qué ` +
+              `puede hacer ahí. NO inventes cifras, nombres de botones ni secciones: no estás ` +
+              `viendo la pantalla. Si no sabés qué es, decilo en una frase y no rellenes.\n\n` +
+              `No uses encabezados ni listas: es un párrafo corto.`,
+          },
+        ],
+        messages: [
+          {
+            role: "user",
+            content:
+              `Pantalla: ${donde}.` +
+              (d.pestana ? ` Pestaña: ${d.pestana}.` : "") +
+              (d.seccion ? ` Sección a la vista: ${d.seccion}.` : "") +
+              `\nRuta interna (no la menciones): ${d.ruta}`,
+          },
+        ],
+      });
+      const bloque = respuesta.content.find((b) => b.type === "text") as { text: string } | undefined;
+      texto = bloque?.text?.trim() ?? "";
+      uso = { entrada: respuesta.usage.input_tokens, salida: respuesta.usage.output_tokens };
+      if (!texto) {
+        motivo = "sin_modelo";
+        texto = `No tengo escrita la explicación de ${donde} y el asistente no contestó.`;
+      }
+    } catch {
+      motivo = "sin_modelo";
+      texto = `No tengo escrita la explicación de ${donde} y en este momento no puedo consultarlo.`;
+    }
+  }
+
+  if (uso.entrada > 0 || uso.salida > 0) {
+    await registrarUsoApi(db, {
+      tenantId: ctx.tenantId,
+      casoId: null,
+      medicoAgenteId: null,
+      personaId: ctx.personaId,
+      modelo: config.modeloAsesor,
+      tokensEntrada: uso.entrada,
+      tokensSalida: uso.salida,
+      tokensCacheEscritura: 0,
+      tokensCacheLectura: 0,
+      tipoConsumo: "operativo",
+      disparadoPor: "usuario",
+    });
+  }
+
   const mensaje = await db.query<{ id: string }>(
     `INSERT INTO agente_mensajes (tenant_id, conversacion_id, rol, texto, respondio, motivo, parametros)
-     VALUES ($1,$2,'asesor',$3,true,'explicacion_de_pantalla',$4::jsonb) RETURNING id`,
-    [
-      ctx.tenantId,
-      conv,
-      secciones.map((e) => `${e.titulo}: ${e.queEs}`).join("\n\n"),
-      JSON.stringify({ secciones: secciones.map((e) => e.clave) }),
-    ]
+     VALUES ($1,$2,'asesor',$3,true,$4,$5::jsonb) RETURNING id`,
+    [ctx.tenantId, conv, texto, motivo, JSON.stringify({ pantalla: d.ruta, sinExplicacionEscrita: true })]
   );
 
-  // SI LA PANTALLA NO TIENE NINGUNA SECCIÓN ESCRITA, SE DICE. No se
-  // devuelve una respuesta en blanco, que es el defecto que se está
-  // corrigiendo.
-  const hallazgo =
-    secciones.length > 0
-      ? `Esto es lo que hay en ${donde}, en orden. Toque cualquiera para ver sus números.`
-      : `Todavía no tengo escrita la explicación de ${donde}. Queda registrado para agregarla.`;
-
   return {
+    ...vacia(),
     conversacionId: conv,
     mensajeId: mensaje.rows[0].id,
-    respondio: true,
-    motivo: secciones.length > 0 ? "explicacion_de_pantalla" : "pantalla_sin_explicacion",
+    respondio: motivo === "explicacion_de_pantalla_redactada",
+    motivo,
+    // SE DICE QUE NO ESTÁ ESCRITA. Que la haya redactado el modelo no es
+    // lo mismo que una explicación nuestra, y la persona tiene derecho a
+    // saber cuál de las dos está leyendo.
+    hallazgo:
+      motivo === "explicacion_de_pantalla_redactada"
+        ? `Todavía no tengo escrita la explicación de ${donde}, así que esta se la redacté yo.`
+        : `Todavía no tengo escrita la explicación de ${donde}.`,
+    porQue: motivo === "explicacion_de_pantalla_redactada" ? texto : null,
+    accion: null,
+    // Y SIEMPRE QUEDA UNA SALIDA: las preguntas de esta pantalla.
+    siguientes: siguientesDeAqui,
+    recorrido: [],
+  };
+}
+
+/**
+ * El molde de una respuesta sin diagnóstico: todo vacío y explícito.
+ *
+ * Existe para que los dos caminos de `responderPantalla` —la
+ * explicación escrita y el respaldo del modelo— no repitan once campos
+ * en nulo. Un campo que se olvida en una de las dos ramas es
+ * `undefined` donde el tipo promete una lista, y eso revienta en la
+ * pantalla, no acá.
+ */
+function vacia(): Omit<
+  RespuestaAsesor,
+  "conversacionId" | "mensajeId" | "respondio" | "motivo" | "hallazgo" | "siguientes"
+> {
+  // CADA LLAMADA DEVUELVE SUS PROPIAS LISTAS. Con un objeto constante,
+  // el `...` copiaría la MISMA lista a todas las respuestas, y la
+  // primera que le agregara un bloque se lo agregaría a todas.
+  return {
     entendido: null,
-    hallazgo,
     porQue: null,
     accion: null,
     bloques: [],
@@ -617,16 +815,9 @@ export async function responderPantalla(
     pantallas: [],
     medicion: null,
     acciones: [],
-    siguientes: [],
     cifrasNoVerificadas: [],
     glosario: null,
     explicacion: null,
-    // EL RECORRIDO, en el orden de la pantalla.
-    recorrido: secciones.map((e) => ({
-      clave: e.clave,
-      titulo: e.titulo,
-      queEs: e.queEs,
-    })),
   };
 }
 
@@ -667,7 +858,7 @@ export async function preguntasDeLaPantalla(
   cuantas = 4
 ): Promise<PreguntaDelCatalogo[]> {
   const todas = await preguntas(db, ctx);
-  const limpia = ruta.split("?")[0];
+  const limpia = normalizarRuta(ruta);
   const exactas = todas.filter((p) => p.contexto === limpia);
   const heredadas = todas.filter(
     (p) => p.contexto && p.contexto !== limpia && limpia.startsWith(p.contexto)
@@ -857,6 +1048,7 @@ async function armarRespuesta(
     })
     .join("\n\n");
 
+  const vacias = listasVacias(resultados);
   const modelo = config.modeloAsesor;
   let texto = "";
   let uso = { entrada: 0, salida: 0 };
@@ -881,6 +1073,20 @@ async function armarRespuesta(
                   `${d.explicacion.queDecisiones}\n\nNO LA REPITAS NI LA CONTRADIGAS. Tu trabajo ` +
                   `es decir qué significan los números de ESTA clínica a la luz de esa ` +
                   `explicación, y qué conviene revisar primero.`,
+              },
+            ]
+          : []),
+        // LO QUE HOY ESTÁ VACÍO, con nombre y apellido (regla 11).
+        ...(vacias.length > 0
+          ? [
+              {
+                type: "text" as const,
+                text:
+                  `HOY NO HAY NADIE DETRÁS DE ESTAS LISTAS:\n` +
+                  vacias.map((v) => `· ${v}`).join("\n") +
+                  `\n\nNO recomiendes trabajar ninguna de ellas. Si la única acción que se te ` +
+                  `ocurre es sobre una lista vacía, decí que ahí no hay nada que hacer y ` +
+                  `proponé otra cosa que los datos sí sostengan.`,
               },
             ]
           : []),

@@ -177,10 +177,18 @@ async function main() {
       // El cálculo se pide con `hoy` fijo: 2025-12-31. Con «hoy» real,
       // una aserción que pasa hoy falla en enero.
       // -----------------------------------------------------------------
+      //
+      // Y CON EL MÍNIMO DE RETENCIÓN EN 1: esta clínica tiene TRES
+      // clientes inventados, y con el valor de fábrica (10) la
+      // retención sale «sin medir», que es lo correcto en producción y
+      // deja sin probar la aritmética. Las dos mitades se verifican: la
+      // cuenta acá, y la negativa en la sección 3 bis, con otra
+      // llamada y el valor de fábrica.
       const salud = await saludDelNegocio(db, tenantId, {
         zonaHoraria: "America/Costa_Rica",
         anios: 3,
         hoy: "2025-12-31",
+        minimoRetencion: 1,
       });
       const por = (etiqueta: string) =>
         salud.periodos.find((p) => p.periodo.etiqueta === etiqueta)!;
@@ -214,6 +222,34 @@ async function main() {
       // Carla: 2 de 3 = 66,7 %.
       assert(por("2025").retencionPct === 66.7, "2025 retuvo 2 de 3 = 66,7 %", por("2025").retencionPct);
       assert(por("2025").retencionBase === 3, "y la base se informa", por("2025").retencionBase);
+
+      console.log("\n3 bis. Con pocos clientes en el año base NO se mide");
+      // POR QUÉ, con el caso que lo pidió: probando «¿Cómo está
+      // realmente el negocio?» el 2026-12-02, la lectura afirmaba que
+      // en 2023 y 2024 la retención había sido del 100 %. Era cierto en
+      // aritmética y falso como afirmación: la clínica tenía dos
+      // clientes en el año base y los dos volvieron.
+      const conMinimoReal = await saludDelNegocio(db, tenantId, {
+        zonaHoraria: "America/Costa_Rica",
+        anios: 3,
+        hoy: "2025-12-31",
+      });
+      const real2025 = conMinimoReal.periodos.find((p) => p.periodo.etiqueta === "2025")!;
+      assert(
+        real2025.retencionPct === null,
+        "con 3 clientes en el año base, la retención no se mide",
+        real2025.retencionPct
+      );
+      assert(
+        real2025.retencionBase === 3,
+        "pero la base se informa igual, para que se entienda por qué",
+        real2025.retencionBase
+      );
+      assert(
+        conMinimoReal.salvedades.some((x) => x.includes("Pocos datos para medir retención")),
+        "y la salvedad lo dice con todas las letras",
+        conMinimoReal.salvedades.filter((x) => x.includes("retención"))
+      );
 
       console.log("\n4. Lo que divide por cliente excluye el contado");
       // 2025: con cliente son ₡500 000 entre 3 clientes.

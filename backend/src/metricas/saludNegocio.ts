@@ -153,7 +153,9 @@ async function metricasDe(
   db: PoolClient,
   tenantId: string,
   periodo: PeriodoSalud,
-  anterior: { desde: string; hasta: string } | null
+  anterior: { desde: string; hasta: string } | null,
+  /** Ver `MINIMO_PARA_MEDIR_RETENCION` y el comentario de más abajo. */
+  minimoRetencion: number
 ): Promise<MetricasDelPeriodo> {
   // LA VENTA, por cliente y de contado, en una sola pasada.
   const venta = await db.query<{
@@ -216,7 +218,21 @@ async function metricasDe(
   if (anterior) {
     const antes = await clientesConActividad(db, tenantId, anterior);
     retencionBase = antes.size;
-    if (antes.size > 0) {
+    // CON MUY POCOS CLIENTES EN EL AÑO BASE, NO SE MIDE.
+    //
+    // Hallazgo de la prueba del 2026-12-02 sobre «¿Cómo está realmente
+    // el negocio?»: la lectura afirmaba que en 2023 y 2024 la retención
+    // había sido del 100 %. Era cierto en aritmética y falso como
+    // afirmación: la clínica tenía DOS clientes en el año base y los
+    // dos volvieron. Un 100 % así invita a una conclusión —«retenemos
+    // todo, hay que traer gente nueva»— que los datos no sostienen.
+    //
+    // El mínimo es 10 y no 30 a propósito: con diez clientes un punto
+    // pesa diez puntos porcentuales, que ya es grueso pero se puede
+    // leer con la salvedad al lado; con menos, el número es ruido.
+    // Debajo del mínimo se devuelve `null` —«sin medir»—, que es lo que
+    // el resto del sistema ya sabe mostrar.
+    if (antes.size >= minimoRetencion) {
       let siguen = 0;
       for (const id of antes) if (activos.has(id)) siguen += 1;
       retencionPct = Math.round((siguen / antes.size) * 1000) / 10;
@@ -254,6 +270,12 @@ async function metricasDe(
   };
 }
 
+/**
+ * Cuántos clientes tiene que haber en el año base para que la retención
+ * signifique algo. Ver el comentario en `metricasDe`.
+ */
+export const MINIMO_PARA_MEDIR_RETENCION = 10;
+
 export async function saludDelNegocio(
   db: PoolClient,
   tenantId: string,
@@ -268,9 +290,28 @@ export async function saludDelNegocio(
      * que depende del dia real pasa hoy y falla maniana.
      */
     hoy?: string;
+    /**
+     * Cuántos clientes tiene que haber en el año base para medir la
+     * retención. Sin él, `MINIMO_PARA_MEDIR_RETENCION`.
+     *
+     * Existe para el verificador, igual que `hoy`, y por la misma
+     * razón: la clínica de prueba tiene TRES clientes inventados y la
+     * aritmética de la retención se comprueba con ellos. Bajándolo a 1
+     * se verifica que el cálculo da 66,7 %; con el valor de fábrica se
+     * verifica, en la misma corrida, que con tres clientes se niega a
+     * medir. Las dos mitades se prueban, que es lo que haría falta de
+     * todos modos.
+     *
+     * NO ES UNA CONFIGURACIÓN DE LA CLÍNICA: nadie puede cambiarlo
+     * desde ninguna pantalla, y no debería. Un umbral estadístico que
+     * cada clínica elige es un umbral que alguien baja hasta que el
+     * número le gusta.
+     */
+    minimoRetencion?: number;
   } = {}
 ): Promise<SaludDelNegocio> {
   const hoy = opciones.hoy ?? fechaHoyEnZona(opciones.zonaHoraria);
+  const minimoRetencion = opciones.minimoRetencion ?? MINIMO_PARA_MEDIR_RETENCION;
   const umbralPerdidoMeses = opciones.umbralPerdidoMeses ?? 12;
   const periodos = periodosDeSalud(hoy, opciones.anios ?? 4);
 
@@ -289,7 +330,7 @@ export async function saludDelNegocio(
       const a = Number(p.etiqueta) - 1;
       anterior = { desde: `${a}-01-01`, hasta: `${a}-12-31` };
     }
-    metricas.push(await metricasDe(db, tenantId, p, anterior));
+    metricas.push(await metricasDe(db, tenantId, p, anterior, minimoRetencion));
   }
 
   const ultimos12 = metricas[metricas.length - 1];
@@ -443,6 +484,17 @@ export async function saludDelNegocio(
     salvedades.push(
       `${m.periodo.etiqueta} va por ${m.periodo.meses} mes(es), hasta el ${m.periodo.hasta}: ` +
         "no es comparable con un año entero."
+    );
+  }
+  const sinRetencion = metricas.filter(
+    (m) => m.retencionPct === null && m.retencionBase > 0
+  );
+  if (sinRetencion.length > 0) {
+    salvedades.push(
+      `Pocos datos para medir retención en ${sinRetencion
+        .map((m) => `${m.periodo.etiqueta} (${m.retencionBase} cliente(s) en el año base)`)
+        .join(", ")}: hacen falta al menos ${MINIMO_PARA_MEDIR_RETENCION} para que el ` +
+        "porcentaje signifique algo."
     );
   }
   if (totalPreventivo === 0) {

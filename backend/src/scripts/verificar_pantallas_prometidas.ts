@@ -57,7 +57,7 @@
 import { readdirSync, readFileSync, statSync } from "fs";
 import { join } from "path";
 import { pool } from "../db";
-import { PANTALLA } from "../pantallas";
+import { PANTALLA, nombreDePantalla, tieneNombreEscrito } from "../pantallas";
 
 const FRONT = "/app/frontend-src";
 const BACK = join(__dirname, "..");
@@ -398,6 +398,67 @@ async function main() {
     contextosMuertos.length === 0,
     `los ${preguntas.rowCount} contextos del catálogo son rutas reales`,
     contextosMuertos.map((p) => `${p.codigo} → ${p.contexto}`)
+  );
+
+  // ===================================================================
+  // 5. EL NOMBRE LEGIBLE DE CADA PANTALLA
+  // ===================================================================
+  //
+  // POR QUÉ ESTÁ ACÁ: el asesor redacta «¿Qué estoy viendo en X?» con
+  // el nombre que sale de `nombreDePantalla`. Si ese nombre no existe,
+  // la frase sale con la ruta cruda —el defecto del 2026-12-02 en
+  // Inicio—; y si existe pero no coincide con la etiqueta del menú,
+  // son dos nombres para la misma pantalla, que es como empiezan a
+  // divergir.
+  console.log("\n5. El nombre legible de cada pantalla");
+
+  const sinNombre = Object.entries(PANTALLA).filter(([, ruta]) => !tieneNombreEscrito(ruta));
+  assert(
+    sinNombre.length === 0,
+    `las ${Object.keys(PANTALLA).length} pantallas del catálogo tienen nombre escrito`,
+    sinNombre.map(([k, r]) => `${k} → ${r} → «${nombreDePantalla(r)}»`)
+  );
+
+  assert(
+    !Object.values(PANTALLA).some((r) => nombreDePantalla(r).includes("/")),
+    "ningún nombre de pantalla contiene una ruta"
+  );
+
+  // EL MENÚ MANDA. Se leen las etiquetas de `GRUPOS` en AppShell y se
+  // exige que el nombre del backend sea exactamente esa etiqueta.
+  const shell = readFileSync(join(FRONT, "components/AppShell.tsx"), "utf8");
+  const inicioGrupos = shell.indexOf("const GRUPOS");
+  const finGrupos = shell.indexOf("\n];", inicioGrupos);
+  const grupos = shell.slice(inicioGrupos, finGrupos);
+  const opciones: Array<{ to: string; etiqueta: string }> = [];
+  const re = /to:\s*"([^"]+)"[\s\S]{0,400}?etiqueta:\s*"([^"]+)"/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(grupos))) opciones.push({ to: m[1], etiqueta: m[2] });
+  assert(opciones.length >= 25, `se leyeron las opciones del menú`, opciones.length);
+
+  const discrepan = opciones
+    .filter((o) => o.to.startsWith("/"))
+    .filter((o) => nombreDePantalla(o.to) !== o.etiqueta);
+  assert(
+    discrepan.length === 0,
+    "el nombre de cada pantalla es la etiqueta de su opción del menú",
+    discrepan.map((o) => `${o.to}: menú «${o.etiqueta}» ≠ backend «${nombreDePantalla(o.to)}»`)
+  );
+
+  // Y LA PESTAÑA SE PEGA CON «›», que es lo que pide el prompt:
+  // «Reportes › Ventas › Tendencia», nunca una dirección.
+  assert(
+    nombreDePantalla("/reportes/ventas-estacionalidad", "Tendencia") ===
+      "Ventas y estacionalidad › Tendencia",
+    "la pestaña se agrega al nombre con «›»",
+    nombreDePantalla("/reportes/ventas-estacionalidad", "Tendencia")
+  );
+  // Y UNA RUTA CON UN ID ADENTRO se nombra igual que su pantalla.
+  assert(
+    nombreDePantalla("/pacientes/9f3b2c1a-0000-4000-8000-000000000001") ===
+      "Ficha del paciente",
+    "la ficha de un paciente se nombra sin el id",
+    nombreDePantalla("/pacientes/9f3b2c1a-0000-4000-8000-000000000001")
   );
 
   console.log("\n" + "-".repeat(72));

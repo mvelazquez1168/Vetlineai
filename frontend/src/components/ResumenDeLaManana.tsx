@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Badge, Button, Card, CardDescription, CardTitle } from "./ui";
 import { ResumenDelDia, asesorApi } from "../lib/asesorApi";
 import { TextoMarkdown } from "./ui/TextoMarkdown";
+import { QueSignifica } from "./asesor/QueSignifica";
 
 // ---------------------------------------------------------------------
 // EL RESUMEN DE LA MAÑANA — prompt 16b, §5.
@@ -39,7 +40,10 @@ export function ResumenDeLaManana({ onPreguntar }: { onPreguntar?: (codigo: stri
 
   return (
     <Card>
-      <CardTitle>El resumen de la mañana</CardTitle>
+      <div className="flex items-center gap-1">
+        <CardTitle>El resumen de la mañana</CardTitle>
+        <QueSignifica clave="inicio.resumen_manana" que="el resumen de la mañana" tamano={14} />
+      </div>
       <CardDescription>
         Lo detectan reglas del sistema; el texto lo redacta la IA con esos mismos números.
       </CardDescription>

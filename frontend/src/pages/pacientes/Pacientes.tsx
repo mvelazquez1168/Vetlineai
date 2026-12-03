@@ -18,6 +18,7 @@ import { ModalNuevoPaciente } from "../../components/paciente/ModalNuevoPaciente
 import { getStoredToken } from "../../hooks/useAuth";
 import { apiFetch } from "../../lib/api";
 import { ETIQUETA_ESTADO_PACIENTE, PacienteListado, pacientesApi } from "../../lib/pacientesApi";
+import { QueSignifica } from "../../components/asesor/QueSignifica";
 
 // Misma estructura que pages/admin/Propietarios.tsx: título +
 // descripción, un Input de búsqueda con debounce de 300 ms y la Table
@@ -153,6 +154,7 @@ export function Pacientes() {
         icono="paciente"
         modulo="pacientes"
         accion={<Button onClick={() => setAltaAbierta(true)}>+ Nuevo paciente</Button>}
+        secundarias={<QueSignifica clave="pacientes.fichero" que="el fichero de pacientes" />}
         indicadores={
           indicadores && (
             <TiraIndicadores>

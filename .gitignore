@@ -40,3 +40,22 @@ awscliv2.zip
 frontend/vite.config.js
 frontend/vite.config.d.ts
 backend/probe/
+
+# ---------------------------------------------------------------------
+# NOTAS SUELTAS EN LA RAIZ (2026-12-03)
+#
+# `aws login.txt`, `Borrar clinica.txt` y `salida code.txt` estaban
+# COMMITEADOS en la raiz del repo. Ninguno traia una contrasena ni una
+# llave --se revisaron uno por uno-- pero `Borrar clinica.txt` tenia la
+# IP del servidor de produccion, el endpoint de RDS y la ruta de la
+# llave .pem, y eso no va en un repositorio.
+#
+# Lo que servia de ese archivo quedo, reescrito y sin datos de
+# infraestructura, en docs/operacion/borrar-una-clinica.md.
+#
+# El patron es amplio a proposito: la raiz del repo no es el lugar de
+# las notas de trabajo, y un .txt suelto ahi es, casi siempre, algo que
+# no deberia versionarse.
+# ---------------------------------------------------------------------
+/*.txt
+!/CHANGELOG.txt

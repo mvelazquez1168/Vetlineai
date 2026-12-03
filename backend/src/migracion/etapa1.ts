@@ -915,6 +915,22 @@ async function cargarServicios(
     const precio = cantidad > 0 ? Math.round(subtotal / cantidad) : 0;
     const impuesto = col(fila, "% impuesto", "Impuesto", "% Impuesto");
     const tarifa = impuesto.includes("4") ? "03" : "08";
+    // LA TARIFA SOLO SE ESCRIBE SI EXISTE EN EL CATÁLOGO DE HACIENDA.
+    //
+    // `inv_servicios.codigo_tarifa_iva` tiene una clave foránea a
+    // `fact_cat_tarifa_iva`, y en una clínica donde la facturación
+    // electrónica todavía no se encendió ese catálogo está VACÍO. La
+    // primera aplicación en producción abortó justamente ahí, después
+    // de haber cargado los 2 939 clientes y las 526 mascotas.
+    //
+    // El 4 % o el 13 % no se pierden: quedan en la cola de servicios,
+    // junto al CABYS que tampoco viene. Lo que no puede pasar es que
+    // una clínica sin facturación no pueda importar su catálogo.
+    const tarifaValida = await db.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM fact_cat_tarifa_iva WHERE codigo = $1`,
+      [tarifa]
+    );
+    const tarifaFinal = Number(tarifaValida.rows[0].n) > 0 ? tarifa : null;
 
     if (o.modo === "aplicado") {
       await db.query(
@@ -961,7 +977,7 @@ async function cargarServicios(
           origen_sistema, origen_id, importado_en, precio_por_revisar)
        VALUES ($1,$2,$3,'consulta',$4,$5,'digital_vet',$6, now(), true)
        RETURNING id`,
-      [o.tenantId, codigo, nombre, precio, tarifa, nombre.slice(0, 60)]
+      [o.tenantId, codigo, nombre, precio, tarifaFinal, nombre.slice(0, 60)]
     );
 
     await anotarPendiente(db, {
@@ -971,7 +987,13 @@ async function cargarServicios(
       entidad: "servicio",
       origenId: nombre.slice(0, 60),
       destinoId: r.rows[0].id,
-      detalle: `«${nombre}» se cargó sin código CABYS: Digital Vet no lo trae. Hace falta para facturar.`,
+      detalle:
+        `«${nombre}» se cargó sin código CABYS: Digital Vet no lo trae. Hace falta para facturar.` +
+        (tarifaFinal === null
+          ? ` Tampoco se le pudo poner la tarifa de IVA del ${
+              impuesto.includes("4") ? "4" : "13"
+            } % que traía: el catálogo de tarifas de Hacienda todavía no está cargado en esta clínica.`
+          : ""),
     });
     await anotarPendiente(db, {
       tenantId: o.tenantId,

@@ -38,6 +38,7 @@ import {
   vacioSiNoAporta,
 } from "../migracion/lectores";
 import { emitirNotificacion } from "../notificaciones";
+import { correrEtapa1, informeEtapa1 } from "../migracion/etapa1";
 
 const PREFIJO = "probe-migracion";
 
@@ -66,6 +67,30 @@ ${encabezado}
 ${encabezado}
 <tr><td>1385</td><td>123456</td><td>Juan P&#233;rez</td><td>22-33</td><td>juan@ejemplo.com</td></tr>
 <tr><td></td><td></td><td></td><td></td><td></td></tr>
+</table></body></html>`;
+}
+
+/** Pacientes: uno con dueno claro, uno ambiguo, uno fallecido. */
+function pacientesDePrueba(): string {
+  const enc =
+    "<tr><th>expediente</th><th>nombre mascota</th><th>Especie</th><th>Raza</th><th>Sexo</th><th>nombre due&#241;o</th><th>estado mascota</th></tr>";
+  return `<html><body><table>
+${enc}
+<tr><td>801</td><td>Toby</td><td>Perro</td><td>Golden Retriever</td><td>M</td><td>Mar&#237;a Jos&#233; Rodr&#237;guez</td><td></td></tr>
+<tr><td>802</td><td>Luna</td><td>Gato</td><td>SRD</td><td>H</td><td>Nombre Que No Existe</td><td></td></tr>
+<tr><td>803</td><td>Rocky</td><td>Perro</td><td>Pastor Aleman</td><td>M</td><td>Juan P&#233;rez</td><td>FALLECIDO</td></tr>
+</table></body></html>`;
+}
+
+/** Servicios: dos de verdad y la fila de TOTAL, que no lo es. */
+function serviciosDePrueba(): string {
+  const enc =
+    "<tr><th>Servicio</th><th>Cantidad</th><th>Sub Total</th><th>% impuesto</th><th>Total</th></tr>";
+  return `<html><body><table>
+${enc}
+<tr><td>CONSULTA GENERAL</td><td>120</td><td>1,800,000</td><td>4%</td><td>1,872,000</td></tr>
+<tr><td>VACUNA M&#218;LTIPLE</td><td>80</td><td>960,000</td><td>13%</td><td>1,084,800</td></tr>
+<tr><td>TOTAL</td><td>200</td><td>2,760,000</td><td></td><td>2,956,800</td></tr>
 </table></body></html>`;
 }
 
@@ -271,6 +296,110 @@ async function main(): Promise<void> {
     assert(
       Boolean(sinOrigen),
       "dos clientes creados A MANO no chocan entre sí: el índice es parcial, solo para lo importado"
+    );
+    // =================================================================
+    console.log("\n=== 7. El guion completo, de punta a punta ===");
+    // =================================================================
+    //
+    // Con tres archivos sinteticos: clientes, pacientes --uno con dueno
+    // claro, uno ambiguo y uno sin dueno-- y servicios. Se corre primero
+    // el ENSAYO, que no puede escribir ni una fila, y despues la
+    // aplicacion.
+    fs.writeFileSync(path.join(carpeta, "pacientes.xls"), pacientesDePrueba(), "utf8");
+    fs.writeFileSync(path.join(carpeta, "ventasxservicio.xls"), serviciosDePrueba(), "utf8");
+
+    const contar = async (tabla: string): Promise<number> => {
+      const r = await pool.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM ${tabla} WHERE tenant_id = $1`,
+        [tenantId]
+      );
+      return Number(r.rows[0].n);
+    };
+    const clientesAntes = await contar("propietarios");
+    const pacientesAntes = await contar("pacientes");
+
+    const ensayo = await conAlcanceTenant(tenantId, (db) =>
+      correrEtapa1(db, { carpeta, tenantId, modo: "ensayo" })
+    );
+    assert(
+      (await contar("propietarios")) === clientesAntes &&
+        (await contar("pacientes")) === pacientesAntes,
+      "EL ENSAYO NO ESCRIBE NI UNA FILA en las tablas reales",
+      { clientes: await contar("propietarios"), antes: clientesAntes }
+    );
+    assert(
+      ensayo.resumen.clientes.leidos === 3,
+      "y aun asi cuenta todo: 3 clientes leidos",
+      ensayo.resumen.clientes.leidos
+    );
+    assert(
+      ensayo.resumen.pacientes.porAsignarDueno === 1,
+      "y la cola de pacientes sin dueno da EXACTAMENTE 1: solo Luna, cuyo dueno no existe",
+      ensayo.resumen.pacientes.porAsignarDueno
+    );
+    assert(
+      ensayo.resumen.pacientes.unidosADueno === 2,
+      "EL ENSAYO DA LOS MISMOS NUMEROS QUE LA APLICACION: 2 pacientes unidos a su dueno. " +
+        "Miguel decide sobre este informe, asi que no puede asustar de mas",
+      ensayo.resumen.pacientes.unidosADueno
+    );
+
+    const aplicado = await conAlcanceTenant(tenantId, (db) =>
+      correrEtapa1(db, { carpeta, tenantId, modo: "aplicado" })
+    );
+    assert(
+      (await contar("propietarios")) > clientesAntes,
+      "la aplicacion si escribe",
+      await contar("propietarios")
+    );
+    assert(
+      aplicado.resumen.pacientes.creados >= 1,
+      "con su paciente unido al dueno por el nombre",
+      aplicado.resumen.pacientes.creados
+    );
+    assert(
+      aplicado.resumen.pacientes.fallecidos === 1,
+      "el fallecido se reconoce y se carga como fallecido",
+      aplicado.resumen.pacientes.fallecidos
+    );
+    assert(
+      aplicado.resumen.servicios.creados === 2 && aplicado.resumen.servicios.sinCabys === 2,
+      "dos servicios cargados, los dos sin CABYS --la fila de TOTAL no es un servicio--",
+      aplicado.resumen.servicios
+    );
+
+    const pendientes = await pool.query<{ cola: string; n: string }>(
+      `SELECT cola, count(*)::text AS n FROM mig_pendientes WHERE tenant_id = $1 GROUP BY cola ORDER BY cola`,
+      [tenantId]
+    );
+    assert(
+      pendientes.rows.length >= 3,
+      "y las colas de Calidad de datos quedaron cargadas",
+      pendientes.rows.map((x) => `${x.cola}=${x.n}`).join(", ")
+    );
+
+    // --- La segunda corrida no duplica ------------------------------
+    const clientesTrasAplicar = await contar("propietarios");
+    const pacientesTrasAplicar = await contar("pacientes");
+    await conAlcanceTenant(tenantId, (db) =>
+      correrEtapa1(db, { carpeta, tenantId, modo: "aplicado" })
+    );
+    assert(
+      (await contar("propietarios")) === clientesTrasAplicar &&
+        (await contar("pacientes")) === pacientesTrasAplicar,
+      "CORRERLO DOS VECES NO DUPLICA NADA: ni un cliente ni un paciente de mas",
+      { clientes: await contar("propietarios"), pacientes: await contar("pacientes") }
+    );
+
+    // --- El informe no lleva datos personales -----------------------
+    const informe = informeEtapa1(aplicado.resumen, "aplicado");
+    assert(
+      !informe.includes("Rodríguez") && !informe.includes("88881234") && !informe.includes("@"),
+      "EL INFORME NO TIENE DATOS PERSONALES: ni nombres, ni telefonos, ni correos"
+    );
+    assert(
+      informe.includes("Sin ningún contacto") && informe.includes("Por asignar dueño"),
+      "pero si lo que hay que decidir"
     );
   } finally {
     fs.rmSync(carpeta, { recursive: true, force: true });

@@ -102,6 +102,21 @@ export interface DatosNuevoUsuarioKeycloak {
   tenantId?: string | null;
   rol: RolKeycloak;
   /**
+   * Obliga a cambiar la contraseña en el primer ingreso.
+   *
+   * El comentario histórico de `generarPasswordAleatoria` decía que
+   * forzar el cambio exigiría «un flujo de primer login que el frontend
+   * no tiene». **Eso ya no es cierto**: desde la migración a Keycloak,
+   * el inicio de sesión ocurre en la pantalla de Keycloak, y la acción
+   * `UPDATE_PASSWORD` la resuelve Keycloak con su propio formulario,
+   * antes de devolver a la persona a Vetline. El frontend no se entera
+   * y no tiene que hacer nada.
+   *
+   * Default `false` para no cambiar el comportamiento de los caminos
+   * que ya existen —invitaciones, registro— sin que nadie lo pida.
+   */
+  exigirCambioDeContrasena?: boolean;
+  /**
    * Default true (comportamiento histórico) — el único caso que lo pasa en
    * false es el administrador que se autorregistra (ver registro.routes.ts),
    * porque desde el prompt de verificación de correo su emailVerified real
@@ -155,7 +170,7 @@ export async function crearUsuarioKeycloak(datos: DatosNuevoUsuarioKeycloak): Pr
       // nativa de Keycloak (no la usamos, ver verificacionCorreo.ts). El
       // único caso que lo pasa en false es el admin autorregistrado.
       emailVerified: datos.emailVerificado ?? true,
-      requiredActions: [],
+      requiredActions: datos.exigirCambioDeContrasena ? ["UPDATE_PASSWORD"] : [],
       ...(datos.tenantId ? { attributes: { tenant_id: [datos.tenantId] } } : {}),
     }),
   });
@@ -181,7 +196,14 @@ export async function crearUsuarioKeycloak(datos: DatosNuevoUsuarioKeycloak): Pr
   try {
     const passwordResponse = await adminFetch(`/users/${keycloakUserId}/reset-password`, {
       method: "PUT",
-      body: JSON.stringify({ type: "password", value: datos.password, temporary: false }),
+      body: JSON.stringify({
+        type: "password",
+        value: datos.password,
+        // `temporary: true` hace que Keycloak pida el cambio aunque la
+        // acción requerida se borre por cualquier motivo: son dos
+        // frenos para lo mismo y el segundo no cuesta nada.
+        temporary: datos.exigirCambioDeContrasena === true,
+      }),
     });
     if (!passwordResponse.ok) {
       const detalle = await passwordResponse.text().catch(() => "");

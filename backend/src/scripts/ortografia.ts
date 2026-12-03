@@ -513,15 +513,17 @@ export interface Hallazgo {
 export function hallazgosEn(texto: string): Hallazgo[] {
   const salida: Hallazgo[] = [];
   const mapa = palabrasBuscables();
-  // LAS PALABRAS PEGADAS A UN `_` O A UN `.` SON PARTE DE UN
-  // IDENTIFICADOR, no palabras: `receptor_numero_identificacion` es una
-  // columna e `informe_del_medico` es una etiqueta del prompt. Sin esta
-  // regla el verificador pedía acentuarlas, y acentuarlas rompe la
-  // consulta. Lo aprendí corrigiéndolas y teniendo que deshacerlo.
+  // LAS PALABRAS PEGADAS A UN `_`, A UN `.` O A UNA `/` SON PARTE DE UN
+  // IDENTIFICADOR O DE UNA RUTA, no palabras:
+  // `receptor_numero_identificacion` es una columna, `informe_del_medico`
+  // es una etiqueta del prompt y `dist/operacion/migracionDigitalVet.js`
+  // es un camino de archivo. Sin esta regla el verificador pedía
+  // acentuarlas, y acentuar una ruta rompe el comando que alguien va a
+  // copiar y pegar. Lo aprendí corrigiéndolas y teniendo que deshacerlo.
   const palabras = [...texto.matchAll(/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+/g)].filter((m) => {
     const antes = texto[m.index! - 1] ?? "";
     const despues = texto[m.index! + m[0].length] ?? "";
-    return !"_.".includes(antes) && !"_.".includes(despues);
+    return !"_./".includes(antes) && !"_./".includes(despues);
   }).map((m) => m[0]);
   for (const p of palabras) {
     const correcta = mapa[p.toLowerCase()];

@@ -3,6 +3,7 @@ import path from "path";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { pool } from "../db";
 import { correrEtapa1, informeEtapa1 } from "../migracion/etapa1";
+import { correrEtapa2, informeEtapa2 } from "../migracion/etapa2Guion";
 
 // ---------------------------------------------------------------------
 // EL GUION DE LA MIGRACIÓN (prompt 21 §9).
@@ -86,11 +87,26 @@ async function main(): Promise<void> {
     console.log("");
   }
 
-  const { loteId, resumen } = await conAlcanceTenant(tenantId, (db) =>
-    correrEtapa1(db, { carpeta, tenantId, modo: aplicar ? "aplicado" : "ensayo" })
-  );
+  // LA ETAPA SE ELIGE, no se adivina. La 1 carga clientes, pacientes y
+  // servicios; la 2, el historial — y la 2 NECESITA que la 1 ya haya
+  // corrido, porque cruza contra los pacientes y los clientes que esa
+  // dejó. Correrlas juntas por omisión escondería esa dependencia el
+  // día que la 2 haya que repetirla sola.
+  const etapa = argumento("etapa") === "2" ? 2 : 1;
+  console.log(`Etapa: ${etapa}${etapa === 1 ? " (clientes, pacientes y servicios)" : " (historial)"}`);
+  console.log("");
 
-  const informe = informeEtapa1(resumen, aplicar ? "aplicado" : "ensayo");
+  const modo = aplicar ? ("aplicado" as const) : ("ensayo" as const);
+  const corrida =
+    etapa === 2
+      ? await conAlcanceTenant(tenantId, (db) =>
+          correrEtapa2(db, { carpeta, tenantId, modo })
+        ).then((r) => ({ loteId: r.loteId, informe: informeEtapa2(r.resumen, modo) }))
+      : await conAlcanceTenant(tenantId, (db) =>
+          correrEtapa1(db, { carpeta, tenantId, modo })
+        ).then((r) => ({ loteId: r.loteId, informe: informeEtapa1(r.resumen, modo) }));
+
+  const { loteId, informe } = corrida;
   console.log(informe);
   console.log("");
   console.log(`Lote: ${loteId}`);
@@ -101,7 +117,7 @@ async function main(): Promise<void> {
   // contra el origen, y perderlo porque alguien cerró la ventana sería
   // caro. No lleva datos personales —eso lo garantiza `informeEtapa1`,
   // y el verificador lo comprueba—, así que se puede copiar al repo.
-  const destino = argumento("informe") || path.join(carpeta, "digital-vet-etapa1-informe.md");
+  const destino = argumento("informe") || path.join(carpeta, `digital-vet-etapa${etapa}-informe.md`);
   try {
     fs.writeFileSync(destino, informe + "\n", "utf8");
     console.log(`Informe escrito en ${destino}`);

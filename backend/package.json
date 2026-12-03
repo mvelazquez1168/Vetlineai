@@ -47,13 +47,14 @@
     "asesor-contextual": "ts-node src/scripts/verificar_asesor_contextual.ts",
     "salud-negocio": "ts-node src/scripts/verificar_salud_negocio.ts",
     "variables-compose": "ts-node src/scripts/verificar_variables_del_compose.ts",
+    "migracion-dv2": "ts-node src/scripts/verificar_migracion_dv_etapa2.ts",
     "plan-interno": "ts-node src/scripts/verificar_plan_interno.ts",
     "migracion-dv": "ts-node src/scripts/verificar_migracion_dv.ts",
     "modo-arranque": "ts-node src/scripts/verificar_modo_arranque.ts",
     "ortografia": "ts-node src/scripts/verificar_ortografia_textos.ts",
     "calendario-05": "ts-node src/scripts/verificar_calendario_05.ts",
     "potencial": "ts-node src/scripts/verificar_potencial.ts",
-    "antes-del-despliegue": "npm run rutas-sin-sesion && npm run acceso-por-rol && npm run chat-por-http && npm run dia-de-la-clinica && npm run accion-del-asesor && npm run purga-pendiente && npm run estado-asignable && npm run cliente-de-la-cuenta && npm run iva-del-paquete && npm run agentes-por-medico && npm run modulos-plataforma && npm run tipos-cita-servicio && npm run pantallas-prometidas && npm run asesor-contextual && npm run salud-negocio && npm run potencial && npm run calendario-05 && npm run ortografia && npm run modo-arranque && npm run migracion-dv && npm run plan-interno && npm run variables-compose"
+    "antes-del-despliegue": "npm run rutas-sin-sesion && npm run acceso-por-rol && npm run chat-por-http && npm run dia-de-la-clinica && npm run accion-del-asesor && npm run purga-pendiente && npm run estado-asignable && npm run cliente-de-la-cuenta && npm run iva-del-paquete && npm run agentes-por-medico && npm run modulos-plataforma && npm run tipos-cita-servicio && npm run pantallas-prometidas && npm run asesor-contextual && npm run salud-negocio && npm run potencial && npm run calendario-05 && npm run ortografia && npm run modo-arranque && npm run migracion-dv && npm run plan-interno && npm run variables-compose && npm run migracion-dv2"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",

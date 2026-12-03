@@ -832,6 +832,10 @@ casosRouter.get("/:id/cronologia", async (req, res) => {
          FROM atenciones a
          JOIN citas c ON c.id = a.cita_id
          JOIN personas per ON per.id = a.medico_id
+         -- ACÁ EL JOIN SE QUEDA: la condición es «c.caso_id = $1», así
+         -- que una atención sin cita no puede pertenecer a este caso de
+         -- ninguna manera. Un LEFT JOIN no agregaría ninguna fila y
+         -- sugeriría que podría.
          WHERE c.caso_id = $1
          ORDER BY a.actualizado_en`,
         [req.params.id]

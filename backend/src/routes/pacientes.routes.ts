@@ -619,8 +619,15 @@ pacientesRouter.get("/:id/atenciones-sin-caso", async (req, res) => {
       `SELECT a.id AS atencion_id, a.cita_id, a.nota_medica, a.peso, a.temperatura,
               c.fecha, c.hora_inicio, c.hora_fin, per.nombre AS medico_nombre
        FROM atenciones a
-       JOIN citas c ON c.id = a.cita_id
-       JOIN personas per ON per.id = a.medico_id
+       -- LEFT JOIN: UNA ATENCIÓN IMPORTADA NO TIENE CITA (21b).
+       -- Una consulta de 2022 ocurrió, pero no fue una cita de esta
+       -- agenda. Con el JOIN de antes, el historial entero
+       -- desaparecía de esta consulta sin que nada fallara.
+       LEFT JOIN citas c ON c.id = a.cita_id
+       -- Y «personas» también, porque el médico de una consulta
+       -- importada puede no tener usuario: su nombre viaja en
+       -- «medico_nombre_origen».
+       LEFT JOIN personas per ON per.id = a.medico_id
        WHERE a.paciente_id = $1 AND c.caso_id IS NULL
        ORDER BY c.fecha DESC, c.hora_inicio DESC`,
       [req.params.id]
@@ -975,8 +982,12 @@ pacientesRouter.get("/:id", async (req, res) => {
         `SELECT a.id, a.cita_id, c.caso_id, c.fecha, c.hora_inicio,
                 a.nota_medica, a.peso, a.temperatura, per.nombre AS medico_nombre
          FROM atenciones a
-         JOIN citas c ON c.id = a.cita_id
-         JOIN personas per ON per.id = a.medico_id
+       -- LEFT JOIN: UNA ATENCIÓN IMPORTADA NO TIENE CITA (21b).
+       -- Una consulta de 2022 ocurrió, pero no fue una cita de esta
+       -- agenda. Con el JOIN de antes, el historial entero
+       -- desaparecía de esta consulta sin que nada fallara.
+         LEFT JOIN citas c ON c.id = a.cita_id
+         LEFT JOIN personas per ON per.id = a.medico_id
          WHERE a.paciente_id = $1
          ORDER BY c.fecha DESC, c.hora_inicio DESC`,
         [req.params.id]

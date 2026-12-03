@@ -161,7 +161,7 @@ atencionesRouter.post("/:id/recetas", async (req, res) => {
   try {
     const atencionResult = await req.db!.query(
       `SELECT a.id, a.paciente_id, c.caso_id
-       FROM atenciones a JOIN citas c ON c.id = a.cita_id
+       FROM atenciones a LEFT JOIN citas c ON c.id = a.cita_id
        WHERE a.id = $1 AND a.medico_id = $2`,
       [req.params.id, req.auth!.userId]
     );

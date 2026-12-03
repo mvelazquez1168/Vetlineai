@@ -1475,7 +1475,11 @@ export async function atencionCompleta(
             p.nombre AS paciente_nombre, p.especie, p.propietario_id,
             m.nombre AS medico_nombre, cu.numero AS cuenta_numero
        FROM atenciones a
-       JOIN citas c ON c.id = a.cita_id
+       -- LEFT JOIN: UNA ATENCIÓN IMPORTADA NO TIENE CITA (21b).
+       -- Una consulta de 2022 ocurrió, pero no fue una cita de esta
+       -- agenda. Con el JOIN de antes, el historial entero
+       -- desaparecía de esta consulta sin que nada fallara.
+       LEFT JOIN citas c ON c.id = a.cita_id
        JOIN pacientes p ON p.id = a.paciente_id
        LEFT JOIN personas m ON m.id = a.medico_id
        LEFT JOIN vta_cuentas cu ON cu.id = a.cuenta_id

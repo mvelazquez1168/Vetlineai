@@ -1,0 +1,504 @@
+// Verificador: MIGRACIÓN DESDE DIGITAL VET, ETAPA 2 — prompt 21b.
+//
+//   docker compose exec backend npx ts-node \
+//     src/scripts/verificar_migracion_dv_etapa2.ts
+//
+// SIN `--transpile-only`.
+//
+// ---------------------------------------------------------------------
+// SOLO CON ARCHIVOS SINTÉTICOS
+// ---------------------------------------------------------------------
+//
+// Los datos reales de Medicavet no entran a esta máquina. Las tablas de
+// prueba se arman a mano con los casos que importan, que son los que el
+// cruce puede resolver mal:
+//
+//   · un cliente con UNA mascota (la venta alcanza);
+//   · un cliente con DOS mascotas y una consulta que lo desempata;
+//   · un cliente con DOS mascotas y NADA que lo desempate (a la cola);
+//   · una consulta que dice «pendiente: vacuna rabia», que NO es una
+//     aplicación;
+//   · un vencimiento ya pasado, que no puede generar un aviso.
+//
+// LA PRUEBA MÁS IMPORTANTE es la del «pendiente»: cargar una vacuna
+// que no se aplicó deja a una mascota sin proteger con el sistema
+// diciendo que está al día.
+import fs from "fs";
+import os from "os";
+import path from "path";
+import { pool } from "../db";
+import { conAlcanceTenant } from "../alcanceTenant";
+import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
+import { clasificarItem, mencionesDelTexto, normalizarItem, vencimientoDe } from "../migracion/etapa2";
+import { correrEtapa2, informeEtapa2 } from "../migracion/etapa2Guion";
+import {
+  TABLAS_BORRADO_MANUAL_EN_PURGA,
+  TABLAS_BORRADO_MANUAL_SIN_TENANT_ID,
+} from "../tablasTenant";
+
+const PREFIJO = "probe-etapa2";
+
+let ok = true;
+let total = 0;
+function assert(cond: boolean, msg: string, detalle?: unknown) {
+  total += 1;
+  console.log(`[${cond ? "OK" : "FALLO"}] ${msg}`, detalle ?? "");
+  if (!cond) ok = false;
+}
+
+/** Las ventas, como tabla HTML con extensión .xls (lo que exporta la grilla). */
+function ventasDePrueba(): string {
+  const enc =
+    "<tr><th>Documento</th><th>Fecha</th><th>Cliente Id</th><th>Cliente</th><th>Item</th>" +
+    "<th>Cantidad</th><th>Precio</th><th>IVA</th></tr>";
+  return `<html><body><table>
+${enc}
+<tr><td>F-001</td><td>10/03/2024</td><td>5001</td><td>Ana Solano</td><td>1035 VACUNA MULTIPLE</td><td>1</td><td>18000</td><td>0</td></tr>
+<tr><td>F-002</td><td>12/03/2024</td><td>5002</td><td>Beto Mora</td><td>1036 VACUNA RABIA</td><td>1</td><td>12000</td><td>0</td></tr>
+<tr><td>F-003</td><td>15/03/2024</td><td>5003</td><td>Clara Ruiz</td><td>BRAVECTO 20-40 KG</td><td>1</td><td>25000</td><td>0</td></tr>
+<tr><td>F-004</td><td>20/03/2024</td><td>5001</td><td>Ana Solano</td><td>CONSULTA GENERAL</td><td>1</td><td>15000</td><td>1950</td></tr>
+<tr><td>F-005</td><td>22/03/2024</td><td></td><td></td><td>CONSULTA GENERAL</td><td>1</td><td>15000</td><td>1950</td></tr>
+<tr><td>F-006</td><td>05/01/2020</td><td>5003</td><td>Clara Ruiz</td><td>1035 VACUNA MULTIPLE</td><td>1</td><td>14000</td><td>0</td></tr>
+</table></body></html>`;
+}
+
+/** Las consultas. */
+function expedientesDePrueba(): string {
+  const enc =
+    "<tr><th>Id</th><th>Fecha</th><th>Expediente</th><th>Medico</th><th>Motivo</th>" +
+    "<th>Diagnostico</th><th>Plan de tratamiento</th><th>Seguimiento</th></tr>";
+  return `<html><body><table>
+${enc}
+<tr><td>C-1</td><td>10/03/2024</td><td>901</td><td>Dra. Ana Lopez</td><td>Vacunacion anual</td><td>Sano</td><td>Se aplica vacuna multiple</td><td></td></tr>
+<tr><td>C-2</td><td>25/03/2024</td><td>903</td><td>Dr. Fantasma</td><td>Control</td><td>Sano</td><td>Todo bien</td><td></td></tr>
+<tr><td>C-3</td><td>18/03/2024</td><td>901</td><td>Dra. Ana Lopez</td><td>Revision</td><td>Sano</td><td>Pendiente: vacuna rabia el proximo mes</td><td></td></tr>
+<tr><td>C-4</td><td>01/02/2024</td><td>904</td><td>Dra. Ana Lopez</td><td>Control</td><td>Sano</td><td>Se desparasito con Drontal</td><td></td></tr>
+<tr><td>C-5</td><td>03/04/2024</td><td>999</td><td>Dra. Ana Lopez</td><td>Control</td><td>Sano</td><td>Sin novedad</td><td></td></tr>
+</table></body></html>`;
+}
+
+async function limpiar(): Promise<void> {
+  const ids = await pool.query<{ id: string }>(`SELECT id FROM tenants WHERE nombre LIKE $1`, [
+    `${PREFIJO}%`,
+  ]);
+  for (const { id } of ids.rows) {
+    for (const tabla of TABLAS_BORRADO_MANUAL_EN_PURGA) {
+      await pool.query(`DELETE FROM ${tabla} WHERE tenant_id = $1`, [id]);
+    }
+    for (const { sql } of TABLAS_BORRADO_MANUAL_SIN_TENANT_ID) {
+      await pool.query(sql, [id]);
+    }
+  }
+  await pool.query(`DELETE FROM tenants WHERE nombre LIKE $1`, [`${PREFIJO}%`]);
+}
+
+async function main(): Promise<void> {
+  exigirEntornoDeDesarrollo("verificar_migracion_dv_etapa2");
+  await limpiar();
+
+  const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), "mig-dv2-"));
+  fs.writeFileSync(path.join(carpeta, "ventas-prueba.xls"), ventasDePrueba(), "utf8");
+  fs.writeFileSync(path.join(carpeta, "expedientes-prueba.xls"), expedientesDePrueba(), "utf8");
+
+  const tenantId = (
+    await pool.query<{ id: string }>(
+      `INSERT INTO tenants (nombre, estado_suscripcion, email, pais_codigo, zona_horaria)
+       VALUES ($1,'activa',$2,'CR','America/Costa_Rica') RETURNING id`,
+      [`${PREFIJO}-clinica`, `${PREFIJO}@probe.test`]
+    )
+  ).rows[0].id;
+
+  try {
+    // =================================================================
+    console.log("\n=== 1. Las reglas, sin tocar la base ===");
+    // =================================================================
+    assert(
+      clasificarItem("1035 VACUNA MULTIPLE")?.tipo === "vacunacion",
+      "«1035 VACUNA MULTIPLE» es una vacuna"
+    );
+    assert(
+      clasificarItem("VACUNA ANUAL CANINA (MULTIPLE + RABIA)")?.aplicaciones === 2,
+      "y «VACUNA ANUAL CANINA (MULTIPLE + RABIA)» son DOS aplicaciones, no una",
+      clasificarItem("VACUNA ANUAL CANINA (MULTIPLE + RABIA)")?.aplicaciones
+    );
+    assert(
+      clasificarItem("BRAVECTO 20-40 KG")?.subtipo === "externa",
+      "Bravecto es desparasitación EXTERNA"
+    );
+    assert(
+      clasificarItem("DRONTAL PLUS")?.subtipo === "interna",
+      "y Drontal, interna"
+    );
+    assert(clasificarItem("CONSULTA GENERAL") === null, "una consulta no es ninguna de las dos");
+    assert(
+      normalizarItem("1035 VACUNA MULTIPLE") === normalizarItem("VACUNA MULTIPLE"),
+      "el número de código no cambia de qué ítem se habla",
+      normalizarItem("1035 VACUNA MULTIPLE")
+    );
+
+    // --- La regla que más importa ------------------------------------
+    assert(
+      mencionesDelTexto("Se aplica vacuna multiple").length === 1,
+      "«Se aplica vacuna multiple» ES una aplicación"
+    );
+    assert(
+      mencionesDelTexto("Pendiente: vacuna rabia el proximo mes").length === 0,
+      "«PENDIENTE: vacuna rabia» NO ES UNA APLICACIÓN. Cargarla dejaría a una mascota sin " +
+        "proteger con el sistema diciendo que está al día"
+    );
+    assert(
+      mencionesDelTexto("Se recomienda refuerzo en un mes").length === 0,
+      "ni «se recomienda refuerzo en un mes»"
+    );
+    assert(
+      mencionesDelTexto("Se aplica vacuna multiple. Pendiente rabia").length === 1,
+      "y en «Se aplica multiple. Pendiente rabia» cuenta UNA: se mira frase por frase",
+      mencionesDelTexto("Se aplica vacuna multiple. Pendiente rabia").length
+    );
+
+    assert(
+      vencimientoDe("vacunacion", undefined, "2024-03-10") === "2025-03-10",
+      "la vacuna vence en un año"
+    );
+    assert(
+      vencimientoDe("desparasitacion", "externa", "2024-03-15") === "2024-04-15",
+      "la desparasitación externa, en un mes"
+    );
+    assert(
+      vencimientoDe("desparasitacion", "interna", "2024-03-15") === "2024-06-15",
+      "la interna, en tres meses"
+    );
+
+    // =================================================================
+    console.log("\n=== 2. Los clientes y las mascotas de la etapa 1 ===");
+    // =================================================================
+    const ids = await conAlcanceTenant(tenantId, async (db) => {
+      const cliente = async (origen: string, nombre: string) =>
+        (
+          await db.query<{ id: string }>(
+            `INSERT INTO propietarios (tenant_id, nombre, origen_sistema, origen_id, importado_en)
+             VALUES ($1,$2,'digital_vet',$3,now()) RETURNING id`,
+            [tenantId, nombre, origen]
+          )
+        ).rows[0].id;
+      const mascota = async (duenoId: string, nombre: string, exp: string, num: number) =>
+        (
+          await db.query<{ id: string }>(
+            `INSERT INTO pacientes (tenant_id, propietario_id, nombre, especie, estado,
+                                    numero_expediente, origen_sistema, origen_id, importado_en)
+             VALUES ($1,$2,$3,'perro','activo',$4,'digital_vet',$5,now()) RETURNING id`,
+            [tenantId, duenoId, nombre, num, exp]
+          )
+        ).rows[0].id;
+
+      // Ana: DOS mascotas. La consulta del mismo día desempata.
+      const ana = await cliente("5001", "Ana Solano");
+      const toby = await mascota(ana, "Toby", "901", 901);
+      const luna = await mascota(ana, "Luna", "903", 903);
+      // Beto: DOS mascotas y ninguna consulta que lo desempate → cola.
+      const beto = await cliente("5002", "Beto Mora");
+      await mascota(beto, "Rocky", "902", 902);
+      await mascota(beto, "Nala", "905", 905);
+      // Clara: UNA mascota. La venta alcanza.
+      const clara = await cliente("5003", "Clara Ruiz");
+      const mia = await mascota(clara, "Mía", "904", 904);
+
+      // El médico que SÍ existe en Vetline.
+      await db.query(
+        `INSERT INTO personas (tenant_id, nombre, email, password_hash, es_medico, colegiatura, estado)
+         VALUES ($1,'Dra. Ana Lopez',$2,'probe',true,'CMV-9001','activo')`,
+        [tenantId, `${PREFIJO}-medica@probe.test`]
+      );
+      return { ana, toby, luna, beto, clara, mia };
+    });
+
+    // LA CONSULTA C-5 apunta al expediente 999, que no existe entre los
+    // pacientes importados: prueba que una consulta huérfana se reporta
+    // en vez de romper la corrida.
+
+    // =================================================================
+    console.log("\n=== 3. El ensayo no escribe nada ===");
+    // =================================================================
+    const contar = async (tabla: string): Promise<number> =>
+      Number(
+        (
+          await pool.query<{ n: string }>(
+            `SELECT count(*)::text AS n FROM ${tabla} WHERE tenant_id = $1`,
+            [tenantId]
+          )
+        ).rows[0].n
+      );
+
+    const antesAtenciones = await contar("atenciones");
+    const antesCuentas = await contar("vta_cuentas");
+
+    const ensayo = await conAlcanceTenant(tenantId, (db) =>
+      correrEtapa2(db, { carpeta, tenantId, modo: "ensayo" })
+    );
+    assert(
+      (await contar("atenciones")) === antesAtenciones &&
+        (await contar("vta_cuentas")) === antesCuentas,
+      "EL ENSAYO NO ESCRIBE NI UNA FILA"
+    );
+    assert(
+      ensayo.resumen.consultas.leidas === 5 && ensayo.resumen.ventas.lineasLeidas === 6,
+      "y aun así lee todo: 5 consultas y 6 líneas de venta",
+      { consultas: ensayo.resumen.consultas.leidas, ventas: ensayo.resumen.ventas.lineasLeidas }
+    );
+
+    // =================================================================
+    console.log("\n=== 4. La aplicación ===");
+    // =================================================================
+    const r = (
+      await conAlcanceTenant(tenantId, (db) =>
+        correrEtapa2(db, { carpeta, tenantId, modo: "aplicado" })
+      )
+    ).resumen;
+
+    assert(r.consultas.creadas === 4, "se cargaron 4 consultas: la del expediente que no existe, no", r.consultas.creadas);
+    assert(
+      r.consultas.medicosSinMapear.includes("Dr. Fantasma"),
+      "y el médico que no tiene usuario en Vetline se reporta",
+      r.consultas.medicosSinMapear
+    );
+    const conNombre = await pool.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM atenciones
+        WHERE tenant_id = $1 AND medico_nombre_origen IS NOT NULL`,
+      [tenantId]
+    );
+    assert(
+      conNombre.rows[0].n === "1",
+      "su consulta se cargó igual, con el nombre tal como venía: el dato existe y perderlo sería peor",
+      conNombre.rows[0].n
+    );
+
+    const soloLectura = await pool.query<{ estado: string; creado: string }>(
+      `SELECT estado, creado_en::date::text AS creado FROM atenciones
+        WHERE tenant_id = $1 AND origen_sistema = 'digital_vet' ORDER BY creado_en LIMIT 1`,
+      [tenantId]
+    );
+    assert(
+      soloLectura.rows[0]?.estado === "cerrada",
+      "las atenciones importadas quedan CERRADAS: son de solo lectura"
+    );
+    assert(
+      soloLectura.rows[0]?.creado === "2024-02-01",
+      "y con su FECHA REAL, no la de hoy: es lo que ordena la línea de tiempo y alimenta la estacionalidad",
+      soloLectura.rows[0]?.creado
+    );
+
+    // --- Las ventas --------------------------------------------------
+    assert(r.ventas.creadas === 6, "seis documentos de venta cargados", r.ventas.creadas);
+    assert(r.ventas.sinCliente === 1, "uno sin cliente: la venta de mostrador se carga igual", r.ventas.sinCliente);
+    const cuentas = await pool.query<{ sesion: string | null; estado: string; cerrada: string }>(
+      `SELECT sesion_id::text AS sesion, estado, cerrada_en::date::text AS cerrada
+         FROM vta_cuentas WHERE tenant_id = $1 AND origen_sistema = 'digital_vet'`,
+      [tenantId]
+    );
+    assert(
+      cuentas.rows.every((c) => c.sesion === null && c.estado === "cobrada"),
+      "TODAS cobradas y SIN sesión de caja: una venta de 2024 no pertenece al arqueo de hoy"
+    );
+    const movimientos = await pool.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM inv_movimientos WHERE tenant_id = $1`,
+      [tenantId]
+    );
+    assert(
+      movimientos.rows[0].n === "0",
+      "y NO movieron inventario: ni un movimiento",
+      movimientos.rows[0].n
+    );
+    const comprobantes = await pool.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM fact_comprobantes WHERE tenant_id = $1`,
+      [tenantId]
+    );
+    assert(comprobantes.rows[0].n === "0", "ni emitieron comprobantes");
+
+    assert(
+      Math.round(r.ventas.porMes["2024-03"] ?? 0) === 85000,
+      "el total de marzo de 2024 es el que suman las líneas: 18000+12000+25000+15000+15000",
+      r.ventas.porMes["2024-03"]
+    );
+
+    // =================================================================
+    console.log("\n=== 5. EL CRUCE, que es lo que puede salir mal ===");
+    // =================================================================
+    const aplicaciones = await pool.query<{
+      paciente: string;
+      tipo: string;
+      fecha: string;
+      confianza: string;
+      origen_dato: string;
+    }>(
+      `SELECT pa.nombre AS paciente, cp.tipo, cp.fecha_aplicacion::text AS fecha,
+              cp.confianza, cp.origen_dato
+         FROM cuidados_preventivos cp JOIN pacientes pa ON pa.id = cp.paciente_id
+        WHERE cp.tenant_id = $1 AND cp.origen_sistema = 'digital_vet'
+        ORDER BY cp.fecha_aplicacion`,
+      [tenantId]
+    );
+    const dice = (p: string, f: string) =>
+      aplicaciones.rows.find((a) => a.paciente === p && a.fecha === f);
+
+    assert(
+      dice("Toby", "2024-03-10")?.origen_dato === "ambos",
+      "ANA TIENE DOS MASCOTAS y la consulta del mismo día desempata: la vacuna es de Toby",
+      aplicaciones.rows.map((a) => `${a.paciente} ${a.fecha} ${a.origen_dato}`)
+    );
+    assert(
+      !dice("Luna", "2024-03-10"),
+      "y NO se le cargó también a Luna: una venta es una aplicación, no dos"
+    );
+    assert(
+      dice("Mía", "2024-03-15")?.confianza === "confirmada" &&
+        dice("Mía", "2024-03-15")?.origen_dato === "venta",
+      "CLARA TIENE UNA SOLA MASCOTA: la venta alcanza, sin consulta que la respalde"
+    );
+    assert(
+      r.aplicaciones.porAsignar === 1,
+      "BETO TIENE DOS MASCOTAS Y NADA QUE DESEMPATE: va a la cola, no se adivina",
+      r.aplicaciones.porAsignar
+    );
+    const cola = await pool.query<{ detalle: string; candidatos: unknown[] }>(
+      `SELECT detalle, candidatos FROM mig_pendientes
+        WHERE tenant_id = $1 AND cola = 'aplicacion_por_asignar'`,
+      [tenantId]
+    );
+    assert(
+      (cola.rows[0]?.candidatos as Array<{ nombre: string }>)?.length === 2,
+      "con las DOS candidatas, para que alguien elija sin tener que buscarlas",
+      (cola.rows[0]?.candidatos as Array<{ nombre: string }>)?.map((c) => c.nombre)
+    );
+
+    assert(
+      !aplicaciones.rows.some((a) => a.fecha === "2024-03-18"),
+      "LA CONSULTA QUE DICE «PENDIENTE: VACUNA RABIA» NO GENERÓ NINGUNA APLICACIÓN"
+    );
+
+    // --- Solo expediente, sin venta ----------------------------------
+    const soloExpediente = dice("Mía", "2024-02-01");
+    assert(
+      soloExpediente?.confianza === "probable" && soloExpediente?.origen_dato === "expediente",
+      "la desparasitación que solo menciona el expediente queda PROBABLE, para confirmar en la próxima visita",
+      soloExpediente
+    );
+
+    // =================================================================
+    console.log("\n=== 6. Un vencimiento pasado no avisa ===");
+    // =================================================================
+    const vieja = await pool.query<{ proxima: string }>(
+      `SELECT fecha_proxima_recomendada::text AS proxima FROM cuidados_preventivos
+        WHERE tenant_id = $1 AND fecha_aplicacion = '2020-01-05'`,
+      [tenantId]
+    );
+    assert(
+      vieja.rows[0]?.proxima === "2021-01-05",
+      "la vacuna de 2020 tiene su vencimiento en 2021",
+      vieja.rows[0]?.proxima
+    );
+    const hoy = new Date().toISOString().slice(0, 10);
+    const avisables = await pool.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM cuidados_preventivos
+        WHERE tenant_id = $1 AND fecha_proxima_recomendada >= $2::date`,
+      [tenantId, hoy]
+    );
+    assert(
+      avisables.rows[0].n === "0",
+      "y NINGUNA de las importadas vence a futuro, así que el job no tiene a quién escribirle",
+      avisables.rows[0].n
+    );
+
+    // =================================================================
+    console.log("\n=== 7. La reejecución no duplica ===");
+    // =================================================================
+    const atencionesTras = await contar("atenciones");
+    const cuentasTras = await contar("vta_cuentas");
+    const cuidadosTras = await contar("cuidados_preventivos");
+    const segunda = (
+      await conAlcanceTenant(tenantId, (db) =>
+        correrEtapa2(db, { carpeta, tenantId, modo: "aplicado" })
+      )
+    ).resumen;
+    assert(
+      (await contar("atenciones")) === atencionesTras &&
+        (await contar("vta_cuentas")) === cuentasTras &&
+        (await contar("cuidados_preventivos")) === cuidadosTras,
+      "CORRERLO DOS VECES NO DUPLICA NADA",
+      {
+        atenciones: await contar("atenciones"),
+        cuentas: await contar("vta_cuentas"),
+        cuidados: await contar("cuidados_preventivos"),
+      }
+    );
+    assert(
+      segunda.consultas.yaEstaban === 4 && segunda.ventas.yaEstaban === 6,
+      "y lo dice: 4 consultas y 6 ventas que ya estaban",
+      { consultas: segunda.consultas.yaEstaban, ventas: segunda.ventas.yaEstaban }
+    );
+
+    // =================================================================
+    console.log("\n=== 8. Los ítems quedan para que la clínica los valide ===");
+    // =================================================================
+    const items = await pool.query<{ item_origen: string; tipo: string; validado_en: Date | null }>(
+      `SELECT item_origen, tipo, validado_en FROM mig_items_aplicacion
+        WHERE tenant_id = $1 ORDER BY item_origen`,
+      [tenantId]
+    );
+    assert(
+      items.rows.length === 4,
+      "los cuatro ítems distintos quedaron en la tabla de clasificación",
+      items.rows.map((i) => `${i.item_origen}=${i.tipo}`)
+    );
+    assert(
+      r.senales.some((s) => s.includes("Ningún ítem fue validado")),
+      "y el informe avisa que nadie los validó todavía"
+    );
+
+    // La clínica corrige una: la segunda corrida NO la pisa.
+    await pool.query(
+      `UPDATE mig_items_aplicacion
+          SET tipo = 'otro', validado_en = now()
+        WHERE tenant_id = $1 AND item_origen = 'BRAVECTO 20-40 KG'`,
+      [tenantId]
+    );
+    await conAlcanceTenant(tenantId, (db) =>
+      correrEtapa2(db, { carpeta, tenantId, modo: "aplicado" })
+    );
+    const tras = await pool.query<{ tipo: string }>(
+      `SELECT tipo FROM mig_items_aplicacion WHERE tenant_id = $1 AND item_origen = 'BRAVECTO 20-40 KG'`,
+      [tenantId]
+    );
+    assert(
+      tras.rows[0]?.tipo === "otro",
+      "LA CLASIFICACIÓN DE LA CLÍNICA MANDA: la segunda corrida no deshace su revisión",
+      tras.rows[0]?.tipo
+    );
+
+    // =================================================================
+    console.log("\n=== 9. El informe ===");
+    // =================================================================
+    const informe = informeEtapa2(r, "aplicado");
+    assert(
+      !informe.includes("Ana Solano") && !informe.includes("Toby") && !informe.includes("Mía"),
+      "EL INFORME NO TIENE DATOS PERSONALES: ni clientes ni mascotas"
+    );
+    assert(
+      informe.includes("Dr. Fantasma"),
+      "pero SÍ el médico sin usuario: es personal de la clínica y es lo que hay que resolver"
+    );
+    assert(
+      informe.includes("no movieron inventario") && informe.includes("nunca quedan activas"),
+      "y dice qué NO hizo, que es lo que alguien va a querer confirmar"
+    );
+  } finally {
+    fs.rmSync(carpeta, { recursive: true, force: true });
+    await limpiar();
+    await pool.end();
+  }
+
+  console.log("\n" + "-".repeat(72));
+  console.log(ok ? `TODO BIEN (${total}/${total})` : "HAY FALLOS");
+  if (!ok) process.exit(1);
+}
+
+void main();

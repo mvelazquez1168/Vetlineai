@@ -59,3 +59,20 @@ backend/probe/
 # ---------------------------------------------------------------------
 /*.txt
 !/CHANGELOG.txt
+
+# ---------------------------------------------------------------------
+# LOS ARCHIVOS DE LA MIGRACION DE MEDICAVET (prompts 21 y 21b)
+#
+# Son datos personales de clientes reales: nombres, cedulas, telefonos,
+# correos y direcciones de casi tres mil personas. NO ENTRAN AL
+# REPOSITORIO, ni siquiera por error. Viven fuera del repo
+# (`C:i-vet\migracion-digitalvet\`, `C:\AI-VET\importaciones\`) y se
+# cargan una sola vez, en la nube, con la confirmacion de Miguel.
+#
+# El patron cubre tambien una carpeta de trabajo dentro del repo por si
+# alguien copia algo ahi sin pensarlo.
+# ---------------------------------------------------------------------
+migracion-digitalvet/
+importaciones/
+digitalvet-*/
+*medicavet-digitalvet*

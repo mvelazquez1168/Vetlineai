@@ -122,12 +122,35 @@ async function frenoDelArranque<T extends TipoCorreo>(
   db: EjecutorSql,
   params: EmitirNotificacionParams<T>
 ): Promise<string | null> {
+  // --- La migración en curso (prompt 21 §1) -----------------------
+  //
+  // Es el freno MÁS FUERTE y por eso va primero: mientras se están
+  // cargando miles de clientes reales con sus mascotas, los trabajos
+  // nocturnos tendrían de golpe cumpleaños que saludar, vacunas
+  // vencidas que recordar y clientes «nuevos» a los que dar la
+  // bienvenida. Nada de eso puede salir.
+  //
+  // No alcanza con apagar los avisos uno por uno: la marca es una sola
+  // cosa que se levanta a mano, con una confirmación que dice a cuántos
+  // clientes podría escribirles.
+  const marca = await db.query<{ migracion_en_curso: boolean }>(
+    `SELECT migracion_en_curso FROM tenants WHERE id = $1`,
+    [params.tenantId]
+  );
+  if (marca.rows[0]?.migracion_en_curso) {
+    return "Migración en curso: los envíos de esta clínica están apagados hasta que la dirección los active.";
+  }
+
   const cfg = await db.query<{ envios_desde: string | null; piloto_medicos: string[] }>(
     `SELECT envios_desde, piloto_medicos FROM configuracion_notificaciones WHERE tenant_id = $1`,
     [params.tenantId]
   );
   const fila = cfg.rows[0];
   if (!fila) return null;
+
+  // Lo que sigue --corte de fecha y modo piloto-- es sobre el CLIENTE.
+  // Un aviso interno al equipo no se frena por el piloto de diciembre.
+  if (params.destinatarioTipo !== "propietario") return null;
 
   // --- La fecha de corte ------------------------------------------
   //
@@ -222,7 +245,11 @@ export async function emitirNotificacion<T extends TipoCorreo>(
   // Igual que el consentimiento, esto NO impide registrar el aviso: la
   // clínica tiene que poder ver que había algo para avisar y por qué no
   // salió. Lo que no sale es el correo.
-  if (params.destinatarioTipo === "propietario" && bloqueo === null) {
+  // SE CONSULTA PARA CUALQUIER DESTINATARIO, no solo para el dueño: la
+  // marca de migración apaga TODO envío, y un aviso a un médico de la
+  // clínica también es un envío. El corte de fecha y el piloto solo
+  // tienen sentido para el cliente, y la función lo distingue adentro.
+  if (bloqueo === null) {
     const freno = await frenoDelArranque(db, params);
     if (freno) bloqueo = freno;
   }

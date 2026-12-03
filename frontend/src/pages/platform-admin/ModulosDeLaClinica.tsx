@@ -49,6 +49,11 @@ export function ModulosDeLaClinica({ tenantId }: { tenantId: string }) {
       cuando: string;
     }>
   >([]);
+  const [ventas, setVentas] = useState<{
+    propias: number;
+    importadas: number;
+    sistemas: string[];
+  } | null>(null);
   const [trabajando, setTrabajando] = useState<string | null>(null);
   const [confirmar, setConfirmar] = useState<{
     modulo: ModuloDeClinica;
@@ -65,6 +70,7 @@ export function ModulosDeLaClinica({ tenantId }: { tenantId: string }) {
       .modulosDeClinica(tenantId)
       .then((r) => {
         setModulos(r.modulos);
+        setVentas(r.ventas);
         setHistorial(r.historial);
       })
       .catch((e) => toast.error(e instanceof Error ? e.message : "No se pudieron cargar."))
@@ -167,6 +173,40 @@ export function ModulosDeLaClinica({ tenantId }: { tenantId: string }) {
           ))}
         </div>
       </Card>
+
+      {/* DE DÓNDE VIENEN SUS VENTAS (urgente del 2026-12-03).
+          Va al lado de los módulos y no en otra pantalla porque la
+          pregunta aparece acá: «la caja está apagada, ¿por qué tiene
+          reportes?». */}
+      {ventas && (
+        <Card>
+          <CardTitle>De dónde vienen sus ventas</CardTitle>
+          <CardDescription>
+            Los reportes, la estacionalidad y el análisis leen las ventas de la clínica, vengan de
+            su caja o de un sistema anterior. Cobrar, abrir caja y facturar sí necesitan el módulo
+            «Ventas y caja» encendido.
+          </CardDescription>
+          <ul className="mt-3 space-y-1 text-sm text-text-primary">
+            <li>
+              <strong>{ventas.propias.toLocaleString("es-CR")}</strong> cuenta(s) de la caja de
+              Vetline
+            </li>
+            <li>
+              <strong>{ventas.importadas.toLocaleString("es-CR")}</strong> importada(s)
+              {ventas.sistemas.length > 0 ? ` desde ${ventas.sistemas.join(", ")}` : ""}
+            </li>
+          </ul>
+          {ventas.propias + ventas.importadas === 0 ? (
+            <p className="mt-2 text-sm text-text-muted">
+              Sin ninguna venta, los reportes avisan que no hay nada que leer todavía.
+            </p>
+          ) : (
+            <p className="mt-2 text-sm text-text-muted">
+              Esta clínica ve sus reportes aunque «Ventas y caja» esté apagado.
+            </p>
+          )}
+        </Card>
+      )}
 
       <Card>
         <CardTitle>Quién lo cambió</CardTitle>

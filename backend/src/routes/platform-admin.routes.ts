@@ -15,6 +15,7 @@ import {
   historialDeModulos,
   MODULOS,
   modulosHabilitados,
+  origenDeLasVentas,
   SE_ALIMENTA_DE,
   seAlimentanDe,
 } from "../tenantModulos";
@@ -81,8 +82,13 @@ platformAdminRouter.get("/clinicas/:tenantId/modulos", async (req, res) => {
     if (t.rows.length === 0) return res.status(404).json({ error: "No existe esa clínica." });
 
     const habilitados = new Set(await modulosHabilitados(pool, req.params.tenantId));
+    // DE DÓNDE VIENEN SUS VENTAS (urgente del 2026-12-03). Una clínica
+    // puede tener la caja apagada y reportes llenos, porque su historial
+    // se importó: sin este dato acá, eso parece un error del sistema.
+    const ventas = await origenDeLasVentas(pool, req.params.tenantId);
     res.json({
       clinica: t.rows[0].nombre,
+      ventas,
       modulos: MODULOS.map((m) => ({
         modulo: m,
         etiqueta: ETIQUETA_MODULO[m],

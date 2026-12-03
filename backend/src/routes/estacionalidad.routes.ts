@@ -1,7 +1,7 @@
 import { Request, Response, Router } from "express";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { exigirPermiso, soloPersonalDeLaClinica } from "../permisos";
-import { requiereModulo } from "../tenantModulos";
+import { requiereVentasParaLeer } from "../tenantModulos";
 import { aExcel, aPdf, nombreDeArchivo } from "../exportacion/tabla";
 import { marcaDeLaClinica } from "../pdf/marcaPdf";
 import { fechaHoyEnZona } from "../fecha";
@@ -62,7 +62,9 @@ import { recalcularTodoDe } from "../jobs/estacionalidad.job";
 
 export const estacionalidadRouter = Router();
 estacionalidadRouter.use(authenticate, withTenantClient, soloPersonalDeLaClinica());
-estacionalidadRouter.use(requiereModulo("ventas"));
+// LEER NO ES OPERAR: ver el comentario de `metricas.routes.ts` y
+// `requiereVentasParaLeer` en `tenantModulos.ts`.
+estacionalidadRouter.use(requiereVentasParaLeer());
 
 function periodoDe(req: Request, mesesAtras = 24): Periodo {
   const hoy = fechaHoyEnZona(req.auth!.zonaHoraria);

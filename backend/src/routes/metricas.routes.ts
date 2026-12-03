@@ -7,7 +7,7 @@ import {
 import { guardarSupuesto, potencialDeCrecimiento } from "../metricas/potencial";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { exigirPermiso, soloPersonalDeLaClinica, tienePermiso } from "../permisos";
-import { requiereModulo } from "../tenantModulos";
+import { requiereVentasParaLeer } from "../tenantModulos";
 import { aExcel, aPdf, nombreDeArchivo } from "../exportacion/tabla";
 import { marcaYAutor } from "../marca/marcaDeLaSolicitud";
 import { marcaDeLaClinica } from "../pdf/marcaPdf";
@@ -49,7 +49,12 @@ export const metricasRouter = Router();
 metricasRouter.use(authenticate, withTenantClient, soloPersonalDeLaClinica());
 // Las métricas son de gestión: una clínica que solo tiene Vetline Ai no
 // las ve, y su Inicio sigue siendo el de siempre.
-metricasRouter.use(requiereModulo("ventas"));
+// LEER NO ES OPERAR (urgente del 2026-12-03). Esto era
+// `requiereModulo("ventas")`, el mismo interruptor que habilita COBRAR,
+// y dejaba a Medicavet —19 602 ventas importadas, caja apagada a
+// propósito hasta enero— sin ninguno de sus reportes. Ver
+// `requiereVentasParaLeer` en `tenantModulos.ts`.
+metricasRouter.use(requiereVentasParaLeer());
 
 function periodoDe(req: Request): Periodo {
   const hoy = fechaHoyEnZona(req.auth!.zonaHoraria);

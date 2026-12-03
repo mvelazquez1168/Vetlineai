@@ -1,7 +1,7 @@
 import cron from "node-cron";
 import { PoolClient } from "pg";
 import { pool } from "../db";
-import { clinicasConModulo } from "../tenantModulos";
+import { clinicasConVentasQueLeer } from "../tenantModulos";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { Periodo, recalcularSerie } from "../estacionalidad/serie";
 import {
@@ -151,8 +151,10 @@ export async function recalcularEstacionalidadDeTodas(): Promise<{
   // servidor todas las noches en algo que no va a ver.
   //
   // El filtro de suscripción sigue siendo el mismo, dentro de
-  // `clinicasConModulo`: finalizada o en ventana de purga no trabaja.
-  const r = { rows: await clinicasConModulo(pool, "ventas") };
+  // LAS CLÍNICAS CON VENTAS QUE LEER: ver el comentario del job del
+  // análisis y `clinicasConVentasQueLeer` en `tenantModulos.ts`.
+  // Finalizada o en ventana de purga no trabaja.
+  const r = { rows: await clinicasConVentasQueLeer(pool) };
 
   // La semilla del calendario, antes del bucle y una sola vez.
   let eventosSembrados = 0;

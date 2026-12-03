@@ -1,6 +1,6 @@
 import cron from "node-cron";
 import { pool } from "../db";
-import { clinicasConModulo } from "../tenantModulos";
+import { clinicasConVentasQueLeer } from "../tenantModulos";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { recalcularBase } from "../metricas/analisis";
 
@@ -38,8 +38,13 @@ export async function recalcularAnalisisDeTodas(): Promise<{
   // servidor todas las noches en algo que no va a ver.
   //
   // El filtro de suscripción sigue siendo el mismo, dentro de
-  // `clinicasConModulo`: finalizada o en ventana de purga no trabaja.
-  const r = { rows: await clinicasConModulo(pool, "ventas") };
+  // LAS CLÍNICAS CON VENTAS QUE LEER, no solo las que tienen la caja
+  // encendida (urgente del 2026-12-03): una clínica con su historial
+  // importado necesita estos cálculos igual, y es la que más los
+  // necesita —tiene ocho años de ventas y ningún tablero—.
+  // `clinicasConVentasQueLeer`: finalizada o en ventana de purga no
+  // trabaja.
+  const r = { rows: await clinicasConVentasQueLeer(pool) };
 
   const fallaron: string[] = [];
   for (const t of r.rows) {

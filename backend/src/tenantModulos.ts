@@ -192,6 +192,144 @@ export async function modulosHabilitados(db: EjecutorSql, tenantId: string): Pro
   return result.rows.map((f) => f.modulo as Modulo);
 }
 
+// ---------------------------------------------------------------------
+// LEER VENTAS NO ES OPERAR LA CAJA
+// ---------------------------------------------------------------------
+//
+// EL CASO QUE LO PIDIÓ (3 de diciembre de 2026, Medicavet en
+// producción): la clínica tiene caja, facturación e inventario
+// **apagados a propósito** —sigue cobrando en Digital Vet hasta
+// enero— y, al mismo tiempo, **19 602 ventas históricas** cargadas por
+// el prompt 21b y ventas nuevas que entran todos los días por el 22.
+//
+// Con el interruptor único, esa clínica veía:
+//
+//   · Reportes › Clínica → «Esta función es del módulo "Ventas y caja"…»
+//   · Ventas y estacionalidad → «No se pudo cargar el resumen»
+//   · Análisis › Salud del negocio → «No se pudo cargar»
+//
+// Es decir: justamente lo que esta clínica contrató —que le digan cómo
+// va— apagado por el interruptor de algo que no contrató.
+//
+// POR QUÉ UNA CONDICIÓN POR DATOS Y NO UN MÓDULO NUEVO. El prompt deja
+// elegir entre tres formas: un módulo `analisis`, una marca de «ventas
+// importadas» en la clínica, o una condición por datos. Las tres
+// funcionan; esta es la única que **no se puede olvidar de encender**.
+// Un módulo nuevo o una marca son un interruptor más que alguien tiene
+// que acordarse de activar el día que una clínica importa su historia,
+// y el día que se olvide el síntoma va a ser exactamente este. La
+// pregunta que hay que contestar es «¿esta clínica tiene ventas que
+// leer?», y eso lo sabe la base.
+//
+// Y SE APAGA SOLA EN EL SENTIDO ÚTIL: cuando Medicavet encienda la caja
+// en enero, esto no cambia nada —ya pasaba por el módulo—. Si una
+// clínica nunca tuvo ninguna venta, los reportes siguen diciendo que le
+// falta el módulo, que es la verdad.
+// ---------------------------------------------------------------------
+
+/**
+ * ¿Hay ventas que leer en esta clínica, aunque la caja esté apagada?
+ *
+ * Mira si existe al menos una cuenta que vino de otro sistema. Usa el
+ * índice parcial de la migración 231 —`vta_cuentas (tenant_id,
+ * origen_sistema, origen_id) WHERE origen_id IS NOT NULL`—, así que es
+ * una búsqueda por índice y no un conteo.
+ *
+ * NO cuenta las cuentas propias: si la clínica tiene caja de Vetline,
+ * ya pasó por `moduloHabilitado`. Esto responde solo por las importadas.
+ */
+export async function tieneVentasImportadas(
+  db: EjecutorSql,
+  tenantId: string
+): Promise<boolean> {
+  const r = await db.query(
+    `SELECT 1 FROM vta_cuentas
+      WHERE tenant_id = $1 AND origen_sistema IS NOT NULL AND origen_id IS NOT NULL
+      LIMIT 1`,
+    [tenantId]
+  );
+  return r.rows.length > 0;
+}
+
+/**
+ * De dónde vienen las ventas de una clínica, para el panel de
+ * plataforma.
+ *
+ * Lo pide el §1 del urgente del 2026-12-03: «que se vea en el panel de
+ * plataforma qué tiene encendido la clínica y de dónde vienen sus
+ * ventas». Sin esto, un administrador que ve «Ventas y caja: apagado»
+ * y a la vez los reportes funcionando no tiene cómo entender por qué.
+ *
+ * Cuenta las cuentas, no los cargos: una cuenta es un documento de
+ * venta y es la granularidad con la que se cargó el historial.
+ */
+export async function origenDeLasVentas(
+  db: EjecutorSql,
+  tenantId: string
+): Promise<{ propias: number; importadas: number; sistemas: string[] }> {
+  const r = await db.query<{ propias: string; importadas: string; sistemas: string[] | null }>(
+    `SELECT count(*) FILTER (WHERE origen_sistema IS NULL)::text AS propias,
+            count(*) FILTER (WHERE origen_sistema IS NOT NULL)::text AS importadas,
+            array_agg(DISTINCT origen_sistema) FILTER (WHERE origen_sistema IS NOT NULL) AS sistemas
+       FROM vta_cuentas WHERE tenant_id = $1`,
+    [tenantId]
+  );
+  const f = r.rows[0];
+  return {
+    propias: Number(f?.propias ?? 0),
+    importadas: Number(f?.importadas ?? 0),
+    sistemas: f?.sistemas ?? [],
+  };
+}
+
+/**
+ * ¿Puede esta clínica LEER sus ventas —reportes, estacionalidad,
+ * análisis, asesor—?
+ *
+ * Sí cuando tiene la caja encendida, y también cuando sus ventas
+ * vinieron importadas. Operar la caja, cobrar, abrir cuentas y facturar
+ * siguen exigiendo el módulo: para eso están `requiereModulo("ventas")`
+ * en `ventas.routes.ts` y `requiereModulo("facturacion")`.
+ */
+export async function puedeLeerVentas(db: EjecutorSql, tenantId: string): Promise<boolean> {
+  if (await moduloHabilitado(db, tenantId, "ventas")) return true;
+  return tieneVentasImportadas(db, tenantId);
+}
+
+/**
+ * Gate de ruta para lo que SOLO LEE ventas.
+ *
+ * Se monta igual que `requiereModulo`, después de `authenticate` y
+ * `withTenantClient`.
+ */
+export function requiereVentasParaLeer() {
+  return async function gateLecturaDeVentas(req: Request, res: Response, next: NextFunction) {
+    if (!req.auth?.tenantId || !req.db) {
+      console.error(
+        "requiereVentasParaLeer(): se montó antes de authenticate/withTenantClient."
+      );
+      return res.status(500).json({ error: "Error interno de configuración de la ruta." });
+    }
+    try {
+      if (!(await puedeLeerVentas(req.db, req.auth.tenantId))) {
+        return res.status(403).json({
+          // DICE QUÉ FALTA Y QUÉ HACER, no el nombre interno del módulo.
+          error:
+            `Esta pantalla lee las ventas de su clínica, y todavía no hay ninguna. ` +
+            `Se llena sola cuando empiece a cobrar con el módulo "${ETIQUETA_MODULO.ventas}" ` +
+            `o cuando se importe su historial de ventas.`,
+          code: "SIN_VENTAS_QUE_LEER",
+          modulo: "ventas",
+        });
+      }
+      next();
+    } catch (err) {
+      console.error("requiereVentasParaLeer()", err);
+      res.status(500).json({ error: "Error al verificar las ventas de la clínica." });
+    }
+  };
+}
+
 /**
  * Gate de ruta. Mismo estilo y mismo código de estado que el gate de
  * `tenant_agentes` en `casos.routes.ts` ("Este agente no está habilitado
@@ -506,6 +644,45 @@ export async function clinicasConModulo(
       WHERE COALESCE(s.estado, 'activa') NOT IN ('finalizada', 'ventana_purga')
       ORDER BY t.nombre`,
     [modulo]
+  );
+  return r.rows;
+}
+
+/**
+ * Las clínicas para las que hay VENTAS QUE CALCULAR esta noche.
+ *
+ * Es la versión de `clinicasConModulo(db, "ventas")` que entiende la
+ * distinción entre leer y operar: entran las que tienen la caja
+ * encendida **y también** las que tienen ventas importadas.
+ *
+ * POR QUÉ IMPORTA, con el caso real: los trabajos nocturnos del 13
+ * (análisis) y del 13b (estacionalidad) recorrían
+ * `clinicasConModulo(pool, "ventas")`. Medicavet, con 19 602 ventas
+ * importadas y la caja apagada, **no entraba en ninguno de los dos**:
+ * aunque la pantalla hubiera dejado de dar 403, habría mostrado tablas
+ * vacías, porque las pantallas leen lo que dejó el trabajo nocturno y
+ * ese trabajo nunca corría para ella.
+ *
+ * Arreglar solo el gate de las rutas habría sido arreglar el síntoma.
+ */
+export async function clinicasConVentasQueLeer(
+  db: EjecutorSql
+): Promise<Array<{ id: string; nombre: string }>> {
+  const r = await db.query<{ id: string; nombre: string }>(
+    `SELECT t.id, t.nombre
+       FROM tenants t
+       LEFT JOIN suscripciones s ON s.id = t.suscripcion_id
+      WHERE COALESCE(s.estado, 'activa') NOT IN ('finalizada', 'ventana_purga')
+        AND (
+          EXISTS (SELECT 1 FROM tenant_modulos tm
+                   WHERE tm.tenant_id = t.id AND tm.modulo = 'ventas'
+                     AND tm.estado = 'habilitado')
+          OR EXISTS (SELECT 1 FROM vta_cuentas c
+                      WHERE c.tenant_id = t.id
+                        AND c.origen_sistema IS NOT NULL
+                        AND c.origen_id IS NOT NULL)
+        )
+      ORDER BY t.nombre`
   );
   return r.rows;
 }

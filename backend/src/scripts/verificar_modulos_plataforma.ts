@@ -27,8 +27,11 @@ import { buscarUsuarioKeycloakPorEmail, eliminarUsuarioKeycloak } from "../keycl
 import {
   cambiarModulo,
   clinicasConModulo,
+  clinicasConVentasQueLeer,
   historialDeModulos,
   modulosHabilitados,
+  origenDeLasVentas,
+  puedeLeerVentas,
   requiereEncender,
   seAlimentanDe,
 } from "../tenantModulos";
@@ -316,6 +319,92 @@ async function main() {
       headers: { Authorization: `Bearer ${sesion.access_token}` },
     });
     assert(leer.status === 403, "tampoco puede LEER la pestaña de plataforma", leer.status);
+
+    // =================================================================
+    console.log("\n=== 9. LEER ventas no es OPERAR la caja ===");
+    // =================================================================
+    //
+    // EL CASO QUE LO PIDIÓ (urgente del 2026-12-03): Medicavet tiene la
+    // caja apagada a propósito —sigue cobrando en Digital Vet hasta
+    // enero— y 19 602 ventas importadas. Con el interruptor único no
+    // veía ninguno de sus reportes: ni el dashboard, ni la
+    // estacionalidad, ni la salud del negocio.
+
+    // SE APAGA LA CAJA A PROPÓSITO, que es el estado de Medicavet en
+    // diciembre: cobra en el sistema anterior y usa Vetline para el
+    // expediente. `confirmado` porque apagar ventas arrastra a los que
+    // se alimentan de ella, y el backend exige que eso sea explícito.
+    await cambiarModulo(pool, tenantId, "ventas", "deshabilitado", {
+      origen: "pantalla",
+      confirmado: true,
+    });
+    assert(
+      !(await modulosHabilitados(pool, tenantId)).includes("ventas"),
+      "la clínica de prueba tiene la caja apagada",
+    );
+    assert(
+      !(await puedeLeerVentas(pool, tenantId)),
+      "y sin ninguna venta, tampoco puede leer: no hay nada que leer"
+    );
+    assert(
+      !(await clinicasConVentasQueLeer(pool)).some((c) => c.id === tenantId),
+      "los jobs nocturnos tampoco la recorren"
+    );
+
+    // Y AHORA LLEGA SU HISTORIAL IMPORTADO.
+    await pool.query(
+      `INSERT INTO vta_cuentas (tenant_id, numero, estado, origen_sistema, origen_id)
+       VALUES ($1, 999001, 'cobrada', 'digital_vet', 'probe-factura-1')`,
+      [tenantId]
+    );
+    assert(
+      await puedeLeerVentas(pool, tenantId),
+      "CON VENTAS IMPORTADAS, los reportes se pueden leer aunque la caja siga apagada"
+    );
+    assert(
+      (await clinicasConVentasQueLeer(pool)).some((c) => c.id === tenantId),
+      "y los jobs nocturnos sí la recorren: sin eso la pantalla abriría vacía"
+    );
+    assert(
+      !(await modulosHabilitados(pool, tenantId)).includes("ventas"),
+      "sin haber encendido nada: la caja sigue apagada"
+    );
+    assert(
+      !(await clinicasConModulo(pool, "ventas")).some((c) => c.id === tenantId),
+      "y el recorrido por módulo sigue diciendo lo mismo que antes"
+    );
+
+    const origen = await origenDeLasVentas(pool, tenantId);
+    assert(
+      origen.importadas === 1 && origen.propias === 0 && origen.sistemas.includes("digital_vet"),
+      "el panel de plataforma puede decir de dónde vienen esas ventas",
+      origen
+    );
+
+    // Y LOS REPORTES, POR HTTP: es lo que Miguel vio roto en
+    // producción, y es la mitad que no se puede comprobar llamando a
+    // la función.
+    const reporte = await fetch(`${API}/metricas/salud-del-negocio`, {
+      headers: { Authorization: `Bearer ${sesion.access_token}` },
+    });
+    const cuerpoReporte = (await reporte.json().catch(() => ({}))) as { code?: string };
+    assert(
+      cuerpoReporte.code !== "MODULO_NO_HABILITADO" && cuerpoReporte.code !== "SIN_VENTAS_QUE_LEER",
+      "la salud del negocio ya no se rechaza por el modulo de la caja",
+      { status: reporte.status, code: cuerpoReporte.code }
+    );
+
+    // OPERAR SIGUE CERRADO. Es la otra mitad y es la que no se puede
+    // aflojar: el equipo de la clínica no tiene que ver la caja.
+    const cobrar = await fetch(`${API}/ventas/cuentas`, {
+      headers: { Authorization: `Bearer ${sesion.access_token}` },
+    });
+    const cuerpo = (await cobrar.json().catch(() => ({}))) as { code?: string };
+    assert(
+      cobrar.status === 403 && cuerpo.code === "MODULO_NO_HABILITADO",
+      "la caja sigue dando 403 con ventas apagado, aunque haya ventas importadas",
+      { status: cobrar.status, code: cuerpo.code }
+    );
   } finally {
     await limpiar();
     await pool.end();

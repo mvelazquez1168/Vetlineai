@@ -460,6 +460,14 @@ export const platformAdminApi = {
   modulosDeClinica: (tenantId: string) =>
     authedFetch<{
       clinica: string;
+      /**
+       * De dónde vienen las ventas de esta clínica.
+       *
+       * Una clínica puede tener «Ventas y caja» apagado y los reportes
+       * llenos, porque su historial se importó. Sin este dato en la
+       * pantalla, eso parece un error del sistema.
+       */
+      ventas: { propias: number; importadas: number; sistemas: string[] };
       modulos: ModuloDeClinica[];
       historial: Array<{
         modulo: string;

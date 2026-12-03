@@ -89,7 +89,7 @@ ayudaran—:
   («VACUNA ANUAL (MULTIPLE+TOS+RABIA)»), sin la mascota; y las notas de consulta de esos días
   tampoco la nombran.
 
-**Las 88 que no se resuelven no se asignan al azar.** Quedan en la cola, de lo más reciente a lo
+**Las 83 que no se resuelven no se asignan al azar.** Quedan en la cola, de lo más reciente a lo
 más antiguo. Una vacuna de hace seis años no cambia ninguna decisión de mañana; una de hace dos
 meses sí.
 

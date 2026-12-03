@@ -66,8 +66,14 @@ EXPOSE 4000
 # El orquestador puede consultar esto para saber si el contenedor está
 # listo para recibir tráfico — ver GET /api/health en index.ts (chequea
 # también la base de datos, no solo que el proceso esté vivo).
+# `127.0.0.1` por lo mismo que el del frontend: dentro del contenedor
+# `localhost` puede resolver a ::1 y el proceso escuchar solo en IPv4.
+# Acá todavía no había dado problema —Node con `app.listen(4000)` toma
+# las dos familias cuando el entorno lo permite—, pero la suposición es
+# la misma y no hay motivo para dejarla puesta esperando el día en que
+# cambie la imagen base.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:4000/api/health || exit 1
+  CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:4000/api/health || exit 1
 
 # Forma exec (no shell): así el proceso node es PID 1 y recibe SIGTERM
 # directo del orquestador, sin un shell intermedio que se lo trague — el

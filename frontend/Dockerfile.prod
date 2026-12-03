@@ -27,7 +27,19 @@ RUN chmod +x /docker-entrypoint.sh
 
 EXPOSE 80
 
+# 127.0.0.1 Y NO `localhost`, medido en producción el 2026-12-03: el
+# contenedor llevaba más de cuarenta chequeos seguidos en rojo
+# —«Connecting to localhost ([::1]:80) … Connection refused»— mientras
+# los registros de acceso mostraban 200 a usuarios reales.
+#
+# El motivo: dentro del contenedor `localhost` resuelve primero a ::1
+# (IPv6) y el `listen 80;` de nginx.conf abre solo IPv4. El servicio
+# estaba sano; el que estaba mal era el chequeo, y eso es peor que no
+# tenerlo: un healthcheck que miente en rojo se aprende a ignorar, y el
+# día que el frontend se caiga de verdad nadie va a mirar.
+#
+# `127.0.0.1` no depende de cómo resuelva el nombre.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost/index.html || exit 1
+  CMD wget --no-verbose --tries=1 --spider http://127.0.0.1/index.html || exit 1
 
 ENTRYPOINT ["/docker-entrypoint.sh"]

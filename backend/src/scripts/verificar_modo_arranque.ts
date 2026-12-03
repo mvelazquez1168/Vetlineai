@@ -41,6 +41,7 @@ import { emitir, intentarEnviar } from "../facturacion/emision";
 import { moduloHabilitado } from "../tenantModulos";
 import { emitirNotificacion } from "../notificaciones";
 import { hoyEnLaClinica } from "../fecha";
+import { correoSoloA, correosApagados } from "../entorno";
 
 const PREFIJO = "probe-arranque";
 
@@ -334,6 +335,36 @@ async function main(): Promise<void> {
       "y el paciente de la otra médica NO: es lo que hace del piloto un piloto",
       otroMedico.slice(0, 8)
     );
+    // =================================================================
+    console.log("\n=== 7. El apagado de correos del ambiente ===");
+    // =================================================================
+    //
+    // Dos interruptores distintos, y los dos tienen que FRENAR, no solo
+    // existir. Se prueban cambiando el entorno del proceso y mirando la
+    // decisión que toma el punto único de envío.
+    const antesApagado = process.env.CORREOS_APAGADOS;
+    const antesSoloA = process.env.CORREOS_SOLO_A;
+    try {
+      delete process.env.CORREOS_APAGADOS;
+      delete process.env.CORREOS_SOLO_A;
+      assert(!correosApagados(), "sin la variable puesta, los correos no estan apagados");
+      assert(correoSoloA() === null, "y no hay casilla unica de prueba");
+
+      process.env.CORREOS_APAGADOS = "1";
+      assert(correosApagados(), "con CORREOS_APAGADOS=1 no sale nada hacia el proveedor");
+
+      process.env.CORREOS_SOLO_A = "prueba@ejemplo.com";
+      assert(
+        correoSoloA() === "prueba@ejemplo.com",
+        "y con CORREOS_SOLO_A todo va a esa casilla, nunca al cliente",
+        correoSoloA()
+      );
+    } finally {
+      if (antesApagado === undefined) delete process.env.CORREOS_APAGADOS;
+      else process.env.CORREOS_APAGADOS = antesApagado;
+      if (antesSoloA === undefined) delete process.env.CORREOS_SOLO_A;
+      else process.env.CORREOS_SOLO_A = antesSoloA;
+    }
   } finally {
     await limpiar();
     await pool.end();

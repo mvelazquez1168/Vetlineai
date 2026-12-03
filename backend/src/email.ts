@@ -1,6 +1,11 @@
 import { Resend } from "resend";
 import { config } from "./config";
-import { enviosRealesHabilitados, explicacionDeSimulacion } from "./entorno";
+import {
+  correoSoloA,
+  correosApagados,
+  enviosRealesHabilitados,
+  explicacionDeSimulacion,
+} from "./entorno";
 
 // Instancia única y perezosa — mismo patrón que anthropic.ts/stripe.ts. Si
 // RESEND_API_KEY todavía no está configurada, `resendClient` queda null y
@@ -175,7 +180,7 @@ export async function enviarEmail(
   // `ENVIOS_REALES=1`, no se toca Resend. Las validaciones de
   // destinatario y adjuntos se siguen aplicando igual —si están mal, el
   // envío simulado también falla, que es lo que hace útil la prueba—.
-  const simular = !enviosRealesHabilitados();
+  const simular = !enviosRealesHabilitados() || correosApagados();
 
   if (!simular && !resendClient) {
     throw new ResendNoConfiguradoError();
@@ -212,10 +217,21 @@ export async function enviarEmail(
     return enviarSimulado(destino, asunto, adjuntos.length);
   }
 
+  // LA CASILLA ÚNICA DE PRUEBA. Con `CORREOS_SOLO_A` puesto, el correo
+  // se manda de verdad —se arma, se firma, pasa por Resend y llega—
+  // pero SIEMPRE a esa dirección. Es lo que permite probar de punta a
+  // punta en producción sin que un cliente real reciba nada.
+  //
+  // El destinatario original va en el asunto y no se pierde: una prueba
+  // en la que no se sabe a quién iba el correo no prueba nada.
+  const soloA = correoSoloA();
+  const destinoFinal = soloA ?? destino;
+  const asuntoFinal = soloA ? `[para ${destino}] ${asunto}` : asunto;
+
   const { data, error } = await resendClient!.emails.send({
     from: componerRemitente(opciones?.nombreRemitente),
-    to: destino,
-    subject: asuntoParaCabecera(asunto),
+    to: destinoFinal,
+    subject: asuntoParaCabecera(asuntoFinal),
     text: contenido,
     // Defensa en profundidad: marcaCorreo.ts ya valida lo que pone acá,
     // pero enviarEmail() es una función exportada y el próximo llamador

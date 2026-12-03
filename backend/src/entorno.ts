@@ -92,6 +92,38 @@ export function enviosRealesHabilitados(): boolean {
   return process.env.ENVIOS_REALES === "1";
 }
 
+/**
+ * EL APAGADO DE CORREOS DEL AMBIENTE (prompt 23, salida a producción).
+ *
+ * `enviosRealesHabilitados()` mira si el ambiente es local; esto es
+ * otra cosa: un interruptor para un ambiente que SÍ es de producción y
+ * en el que todavía no se quiere que salga nada. Es lo que pidió
+ * Miguel para el arranque de Medicavet —«envíos apagados hasta que yo
+ * lo confirme»— y lo que hace que ese «hasta que yo lo confirme» sea
+ * una condición del sistema y no una promesa.
+ *
+ * Son dos interruptores distintos a propósito:
+ *
+ *   · `CORREOS_APAGADOS=1` — no sale NADA. El correo se registra con su
+ *     motivo, igual que cuando lo frena el consentimiento;
+ *   · `CORREOS_SOLO_A=alguien@ejemplo.com` — sale, pero SIEMPRE a esa
+ *     dirección, nunca al cliente. El destinatario original viaja en el
+ *     asunto para que la prueba sirva de algo.
+ *
+ * El segundo es el que permite probar de punta a punta sin riesgo: el
+ * correo se arma, se firma, pasa por Resend y llega, pero a la casilla
+ * de prueba.
+ */
+export function correosApagados(): boolean {
+  return process.env.CORREOS_APAGADOS === "1";
+}
+
+/** La única dirección a la que puede llegar un correo, si hay una puesta. */
+export function correoSoloA(): string | null {
+  const valor = (process.env.CORREOS_SOLO_A ?? "").trim();
+  return valor === "" ? null : valor;
+}
+
 /** Para el log y para los verificadores: por qué se está simulando. */
 export function explicacionDeSimulacion(): string {
   if (enviosRealesHabilitados()) return "";

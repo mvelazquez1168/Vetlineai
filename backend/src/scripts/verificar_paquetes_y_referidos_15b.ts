@@ -1343,6 +1343,90 @@ async function main() {
       { eligio: enAtencion.ofrecida, vendidoAhora: enAtencion.venceDelNuevo }
     );
 
+    // =================================================================
+    console.log("\n=== 23. Vender DESDE UNA ATENCIÓN ABIERTA, que no tiene cuenta ===");
+    // =================================================================
+    //
+    // DEFECTO MEDIDO EL 2026-12-03 con una llamada real: la venta desde
+    // la atención devolvía «invalid input syntax for type uuid: ""» en
+    // un cartel rojo. `atenciones.cuenta_id` se escribe AL CERRAR la
+    // atención, así que durante la consulta vale NULL y la pantalla
+    // mandaba una cadena vacía: la función A2 del 15b —vender con el
+    // animal en la mesa— no podía funcionar nunca.
+
+    const sinCuenta = await conAlcanceTenant(tenantId, async (db) => {
+      const vendido = await venderPaquete(db, tenantId, f.personaId, {
+        plantillaId: plantilla.id,
+        cuentaId: "", // <- lo que manda una atención abierta
+        propietarioId: f.cliente,
+        pacienteId: f.perro,
+        origen: "atencion",
+      });
+      const c = await db.query<{ estado: string; propietario_id: string }>(
+        `SELECT estado, propietario_id FROM vta_cuentas WHERE id = $1`,
+        [vendido.cuentaId]
+      );
+      // Y SI SE VENDE OTRO, VA A LA MISMA CUENTA: la cuenta es del
+      // cliente, no de la visita. Dos cuentas abiertas del mismo
+      // cliente reparten los cargos y en caja se cobra una sola.
+      const otro = await venderPaquete(db, tenantId, f.personaId, {
+        plantillaId: plantilla.id,
+        cuentaId: "",
+        propietarioId: f.cliente,
+        pacienteId: f.perro,
+        origen: "atencion",
+      });
+      return {
+        cuentaId: vendido.cuentaId,
+        estado: c.rows[0]?.estado,
+        duenoDeLaCuenta: c.rows[0]?.propietario_id,
+        segunda: otro.cuentaId,
+      };
+    });
+    assert(
+      !!sinCuenta.cuentaId && sinCuenta.estado === "abierta",
+      "sin cuenta, la venta abre (o reusa) la cuenta abierta del cliente",
+      sinCuenta
+    );
+    assert(
+      sinCuenta.duenoDeLaCuenta === f.cliente,
+      "y la cuenta es la de ESE cliente",
+      sinCuenta.duenoDeLaCuenta
+    );
+    assert(
+      sinCuenta.segunda === sinCuenta.cuentaId,
+      "una segunda venta cae en la MISMA cuenta, no en otra",
+      sinCuenta
+    );
+
+    // SIN DUEÑO NO SE PUEDE VENDER, y se dice con una frase: es el caso
+    // de las 782 mascotas que la migración creó con «Dueño por
+    // identificar». El error de Postgres no es un mensaje para nadie.
+    const sinDueno = await conAlcanceTenant(tenantId, async (db) => {
+      try {
+        await venderPaquete(db, tenantId, f.personaId, {
+          plantillaId: plantilla.id,
+          cuentaId: "",
+          propietarioId: "",
+          pacienteId: f.perro,
+          origen: "atencion",
+        });
+        return "no falló";
+      } catch (err) {
+        return (err as Error).message;
+      }
+    });
+    assert(
+      sinDueno.includes("dueño"),
+      "sin dueño, el mensaje habla del dueño y no de un uuid",
+      sinDueno
+    );
+    assert(
+      !sinDueno.includes("uuid"),
+      "y no se le muestra el error de la base a nadie",
+      sinDueno
+    );
+
   } finally {
     await limpiar();
     await pool.end();

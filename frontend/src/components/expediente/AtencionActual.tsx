@@ -195,6 +195,10 @@ export function AtencionActual({
     Array<{ id: string; nombre: string; precio: number | null; categoria: string }>
   >([]);
   const [restriccionesPaquete, setRestriccionesPaquete] = useState<string[]>([]);
+  /** No se pudieron traer las plantillas, y la acción no está. */
+  const [falloPlantillas, setFalloPlantillas] = useState(false);
+  /** No se pudo comprobar a quién se le puede vender: no se vende. */
+  const [falloRestricciones, setFalloRestricciones] = useState(false);
   const [plantillaElegida, setPlantillaElegida] = useState<string>("");
 
   const [servicios, setServicios] = useState<
@@ -240,12 +244,20 @@ export function AtencionActual({
   const refBusqueda = useRef<HTMLInputElement>(null);
 
   // --- Carga ----------------------------------------------------------
-  // Las plantillas vendibles en la atención, una sola vez.
-  useEffect(() => {
+  /**
+   * Las plantillas vendibles en la atención.
+   *
+   * ES UNA FUNCIÓN Y NO UN `useEffect` SUELTO porque se puede
+   * reintentar: si la consulta falla, la acción «Vender un paquete»
+   * desaparecía sin decir nada y el médico concluía que la clínica no
+   * tiene paquetes para vender acá. Ahora la acción se muestra igual y
+   * el modal ofrece volver a intentarlo.
+   */
+  const cargarPlantillasDePaquete = useCallback(() => {
     if (!puede("paquetes.vender")) return;
     paquetesApi
       .plantillas(true)
-      .then((r) =>
+      .then((r) => {
         setPlantillasDePaquete(
           r.plantillas
             .filter((pl) => pl.venderEnAtencion && pl.activa)
@@ -255,11 +267,19 @@ export function AtencionActual({
               precio: pl.precio,
               categoria: pl.categoria,
             }))
-        )
-      )
-      .catch(() => setPlantillasDePaquete([]));
+        );
+        setFalloPlantillas(false);
+      })
+      .catch(() => {
+        setPlantillasDePaquete([]);
+        setFalloPlantillas(true);
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    cargarPlantillasDePaquete();
+  }, [cargarPlantillasDePaquete]);
 
   // LAS RESTRICCIONES SE CONSULTAN AL BACKEND y no se evalúan acá: la
   // especie, la edad y el peso los decide `restricciones`, que es la
@@ -270,10 +290,23 @@ export function AtencionActual({
       setRestriccionesPaquete([]);
       return;
     }
+    setFalloRestricciones(false);
     paquetesApi
       .restricciones(plantillaElegida, pacienteId)
-      .then((r) => setRestriccionesPaquete(r.incumplidas))
-      .catch(() => setRestriccionesPaquete([]));
+      .then((r) => {
+        setRestriccionesPaquete(r.incumplidas);
+        setFalloRestricciones(false);
+      })
+      .catch(() => {
+        // UNA CONSULTA QUE FALLA NO ES «NO HAY RESTRICCIONES».
+        //
+        // Antes esto dejaba la lista vacía, y una lista vacía habilita
+        // el botón: un paquete de grooming para gatos se le podía
+        // vender a un perro porque la consulta se cayó. Ahora se dice y
+        // el botón queda bloqueado hasta poder comprobarlo.
+        setRestriccionesPaquete([]);
+        setFalloRestricciones(true);
+      });
   }, [plantillaElegida, pacienteId]);
 
   const venderPaquete = async () => {
@@ -291,7 +324,20 @@ export function AtencionActual({
         origen: "atencion",
         atencionId: atencionId ?? null,
       });
-      toast.exito(`«${r.nombre}» vendido. Vence el ${r.vence} y ya está en la cuenta.`);
+      // EL AVISO LLEVA A LA CUENTA. Quien vende es el médico y quien
+      // cobra está en el mostrador: sin el enlace, encontrar la cuenta
+      // es buscarla por el nombre del cliente en otra pantalla.
+      //
+      // La cuenta la devuelve el servidor y no la sabíamos de antemano:
+      // durante la atención abierta todavía no hay ninguna, y el
+      // servidor reusa la que el cliente tenga o abre una.
+      toast.exito(
+        `«${r.nombre}» vendido. Vence el ${r.vence} y ya está en la cuenta.` +
+          (r.leyenda ? ` ${r.leyenda}` : ""),
+        r.cuentaId
+          ? { etiqueta: "Ver la cuenta", alUsar: () => navegar(`/ventas/cobro/${r.cuentaId}`) }
+          : undefined
+      );
       setPanel(null);
       setPlantillaElegida("");
       await cargar(atencionId as string);
@@ -792,7 +838,7 @@ export function AtencionActual({
     { etiqueta: "Desparasitación", atajo: "Alt+D", abrir: () => setPanel("desparasitacion") },
     { etiqueta: "Receta", atajo: "Alt+R", abrir: () => setPanel("receta") },
     { etiqueta: "Laboratorio", atajo: "Alt+E", abrir: () => setPanel("estudio") },
-    ...(puede("paquetes.vender") && plantillasDePaquete.length > 0
+    ...(puede("paquetes.vender") && (plantillasDePaquete.length > 0 || falloPlantillas)
       ? [{ etiqueta: "Vender un paquete", abrir: () => setPanel("paquete") }]
       : []),
     { etiqueta: "Adjuntar", abrir: () => setAdjuntando(true) },
@@ -1494,6 +1540,24 @@ export function AtencionActual({
         title="Vender un paquete"
         description="Queda en la cuenta de la atención, con su vigencia desde hoy. Las sesiones se usan en esta consulta o en las que vengan."
       >
+        {falloPlantillas && (
+          <div className="rounded-lg border border-error/40 bg-error/5 p-3 text-sm">
+            <p className="font-semibold text-text-primary">
+              No se pudo traer la lista de paquetes.
+            </p>
+            <p className="mt-1 text-text-muted">
+              No quiere decir que la clínica no tenga: la consulta falló.
+            </p>
+            <Button
+              variant="secondary"
+              className="mt-2"
+              onClick={() => cargarPlantillasDePaquete()}
+            >
+              Reintentar
+            </Button>
+          </div>
+        )}
+
         <ul className="max-h-72 overflow-auto rounded-lg border border-black/10">
           {plantillasDePaquete.map((pl) => (
             <li key={pl.id}>
@@ -1514,6 +1578,21 @@ export function AtencionActual({
             </li>
           ))}
         </ul>
+
+        {/* NO SE PUDO COMPROBAR A QUIÉN SE LE PUEDE VENDER. Se dice, y
+            el botón de abajo queda bloqueado: vender sin comprobarlo
+            sería vender un paquete de gatos para un perro. */}
+        {falloRestricciones && (
+          <div className="mt-3 rounded-lg border border-error/40 bg-error/5 p-3 text-sm">
+            <p className="font-semibold text-text-primary">
+              No se pudo comprobar si este paquete es para este paciente.
+            </p>
+            <p className="mt-1 text-text-muted">
+              Vuelva a elegir el paquete para reintentar. Mientras tanto no se puede vender: la
+              especie, la edad y el peso los decide el servidor, no esta pantalla.
+            </p>
+          </div>
+        )}
 
         {/* LOS MOTIVOS SON FRASES, no códigos: salen escritas para poder
             leérselas al dueño con el animal delante. */}
@@ -1536,7 +1615,12 @@ export function AtencionActual({
           </Button>
           <Button
             onClick={venderPaquete}
-            disabled={ocupado || !plantillaElegida || restriccionesPaquete.length > 0}
+            disabled={
+              ocupado ||
+              !plantillaElegida ||
+              restriccionesPaquete.length > 0 ||
+              falloRestricciones
+            }
           >
             {ocupado ? "Vendiendo…" : "Vender y cargar a la cuenta"}
           </Button>

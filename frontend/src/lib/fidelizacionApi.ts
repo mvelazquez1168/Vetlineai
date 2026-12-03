@@ -701,10 +701,15 @@ export const paquetesApi = {
     origen?: "mostrador" | "atencion";
     atencionId?: string | null;
   }) =>
-    enviarJson<{ id: string; nombre: string; vence: string; saldos: unknown[] }>(
-      "/fidelizacion/paquetes/vender",
-      datos
-    ),
+    enviarJson<{
+      id: string;
+      nombre: string;
+      vence: string;
+      /** Dónde quedó: la pantalla no siempre la sabe de antemano. */
+      cuentaId: string;
+      leyenda?: string | null;
+      saldos: unknown[];
+    }>("/fidelizacion/paquetes/vender", datos),
 
   cobertura: (q: {
     propietarioId: string;

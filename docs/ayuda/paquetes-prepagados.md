@@ -105,6 +105,35 @@ teniendo 5 aunque mañana el paquete pase a 4. La pantalla lo avisa antes de gua
    la caja: medios de pago, vuelto, comprobante.
 4. El cliente recibe un mensaje con el detalle: qué incluye, cuánto le queda y hasta cuándo.
 
+### Venderlo desde la atención, con el animal en la mesa
+
+Es el momento en que más sentido tiene: el plan de cinco baños se acaba de conversar.
+
+1. En la atención, **Vender un paquete**. Solo aparecen los paquetes que la clínica habilitó para
+   venderse en el consultorio: uno de hotelería no se vende acá.
+2. Elija el paquete. Si la mascota no cumple las restricciones, los motivos salen escritos para
+   poder leérselos al dueño.
+3. **Vender y cargar a la cuenta.**
+
+**No hace falta que la cuenta exista.** Durante la atención todavía no hay ninguna —se abre al
+cerrar la consulta—, así que el sistema usa la cuenta que el cliente ya tenga abierta o le abre
+una. El paquete y lo que se cargue después en la consulta terminan en la misma, que es lo que el
+cajero espera encontrar.
+
+El aviso de «vendido» trae **Ver la cuenta**: quien vende es el médico y quien cobra está en el
+mostrador.
+
+> Hasta el 3 de diciembre de 2026 esto **no funcionaba**: el aviso rojo decía «invalid input
+> syntax for type uuid». La venta desde la atención nunca llegaba a hacerse.
+
+**Lo que bloquea la venta, y lo dice:**
+
+| Si pasa esto | La pantalla dice |
+|---|---|
+| La mascota no tiene dueño registrado | «Para vender un paquete hace falta saber a quién» |
+| No se pudo comprobar si el paquete es para este paciente | Lo avisa y **no deja vender** hasta poder comprobarlo |
+| No se pudo traer la lista de paquetes | Lo avisa, con **Reintentar** — no es que la clínica no tenga |
+
 ## Paso a paso · usar una sesión
 
 1. Arme la cuenta como siempre: agregue el baño, la vacuna, lo que sea.

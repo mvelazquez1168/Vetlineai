@@ -1,7 +1,7 @@
 import { PoolClient } from "pg";
 import { hoyEnLaClinica} from "../fecha";
 import { politicaNumero } from "../clinica/politicas";
-import { agregarCargo } from "../ventas/cuentas";
+import { abrirCuenta, agregarCargo } from "../ventas/cuentas";
 import { registrarInteraccion } from "../crm/interacciones";
 
 // ---------------------------------------------------------------------
@@ -683,6 +683,20 @@ export interface PaqueteVendido {
   id: string;
   nombre: string;
   vence: string;
+  /**
+   * La cuenta donde quedó, cuando quedó en una.
+   *
+   * Vender desde una atención abierta no trae cuenta —se resuelve
+   * adentro—, así que sin esto la pantalla no tiene cómo ofrecer «ver
+   * la cuenta» justo en el caso en que más falta hace: el médico acaba
+   * de vender y quien cobra está en el mostrador.
+   *
+   * VIENE VACÍA cuando el paquete se factura al consumir: ahí entra
+   * como anticipo y no hay ninguna cuenta de por medio. La pantalla no
+   * ofrece el enlace en ese caso, que es lo correcto: llevaría a una
+   * cuenta donde el paquete no está.
+   */
+  cuentaId: string;
   saldos: Array<{ componenteId: string; etiqueta: string; total: number; usado: number }>;
   /** Cómo se cobró: una línea de factura o un anticipo sin IVA. */
   facturaAl?: "vender" | "consumir";
@@ -690,6 +704,17 @@ export interface PaqueteVendido {
   anticipoId?: string | null;
   /** La leyenda para la pantalla, ya escrita. `null` cuando no hace falta. */
   leyenda?: string | null;
+}
+
+/**
+ * ¿Esto parece un id de los nuestros?
+ *
+ * No alcanza con «no está vacío»: una cadena cualquiera llega hasta el
+ * `INSERT` y vuelve como «invalid input syntax for type uuid», que es
+ * un mensaje de Postgres en un cartel rojo del consultorio.
+ */
+function esUuid(x: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
 }
 
 /**
@@ -706,6 +731,9 @@ export async function venderPaquete(
   personaId: string,
   d: {
     plantillaId: string;
+    /**
+     * La cuenta donde cae el paquete. **Puede venir vacía**: ver abajo.
+     */
     cuentaId: string;
     propietarioId: string;
     pacienteId?: string | null;
@@ -713,6 +741,22 @@ export async function venderPaquete(
     atencionId?: string | null;
   }
 ): Promise<PaqueteVendido> {
+  // SIN DUEÑO NO HAY VENTA, y se dice así.
+  //
+  // Es el caso de las 782 mascotas que la migración de Medicavet creó
+  // con el marcador «Dueño por identificar»: un paquete es un contrato
+  // con una persona.
+  if (!esUuid(d.propietarioId)) {
+    throw new PaqueteInvalido(
+      "Para vender un paquete hace falta saber a quién: esta mascota no tiene dueño registrado."
+    );
+  }
+  if (!esUuid(d.plantillaId) || (d.cuentaId !== "" && !esUuid(d.cuentaId))) {
+    throw new PaqueteInvalido(
+      "La venta llegó sin la cuenta o sin el paquete. Vuelva a abrir la pantalla e inténtelo otra vez."
+    );
+  }
+
   const p = await db.query<{
     nombre: string;
     precio: string;
@@ -808,6 +852,39 @@ export async function venderPaquete(
     );
     anticipoId = a.rows[0].id;
   } else {
+    // -----------------------------------------------------------------
+    // LA CUENTA, CUANDO LA VENTA VIENE DE UNA ATENCIÓN ABIERTA
+    // -----------------------------------------------------------------
+    //
+    // DEFECTO MEDIDO EL 2026-12-03, con una llamada real: vender un
+    // paquete desde la atención devolvía
+    //
+    //     invalid input syntax for type uuid: ""
+    //
+    // en un cartel rojo. La causa no estaba acá sino en el modelo:
+    // `atenciones.cuenta_id` se escribe AL CERRAR la atención
+    // (`atencion.ts`, el `UPDATE` del final), así que durante toda la
+    // consulta vale NULL. La pantalla mandaba `String(null ?? "")` y la
+    // función A2 del 15b —«vender con el animal en la mesa»— no podía
+    // funcionar NUNCA desde una atención abierta, que es su único caso
+    // de uso.
+    //
+    // Se resuelve acá y no en la pantalla porque la regla ya existe y es
+    // del backend: `abrirCuenta` devuelve la cuenta ABIERTA del cliente
+    // si la tiene, y si no abre una. Es la misma que usa el cierre de la
+    // atención, así que el paquete y los cargos de la consulta terminan
+    // en la misma cuenta, que es lo que el cajero espera.
+    //
+    // Y SE RESUELVE ACÁ ADENTRO, no al principio de la función: por el
+    // otro camino —`factura_al = 'consumir'`— el paquete entra como
+    // anticipo y la cuenta NO se usa para nada. Abrirla igual dejaría
+    // una cuenta abierta y vacía en la lista de la caja por cada
+    // paquete vendido así.
+    if (!d.cuentaId) {
+      const cuenta = await abrirCuenta(db, tenantId, { propietarioId: d.propietarioId });
+      d = { ...d, cuentaId: cuenta.id };
+    }
+
     // EL CARGO, por la puerta única de la caja.
     const cargo = await agregarCargo(db, tenantId, {
       cuentaId: d.cuentaId,
@@ -893,6 +970,7 @@ export async function venderPaquete(
     id: paqueteId,
     nombre: pl.nombre,
     vence,
+    cuentaId: d.cuentaId,
     // CÓMO QUEDÓ COBRADO, para que la pantalla lo diga en vez de que el
     // cajero lo deduzca de que no aparece una línea en la cuenta.
     facturaAl: pl.factura_al as "vender" | "consumir",

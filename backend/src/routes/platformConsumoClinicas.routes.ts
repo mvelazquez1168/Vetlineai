@@ -9,6 +9,7 @@ import {
   suspenderManualmente,
   TransicionInvalidaError,
 } from "../suspensionBloqueo";
+import { NO_ES_INTERNA } from "../suscripciones/planInterno";
 
 // ---------------------------------------------------------------------
 // Platform Admin — consumo y saldo por clínica. El ajuste manual es la
@@ -57,12 +58,18 @@ platformConsumoClinicasRouter.get("/clinicas", async (req, res) => {
               COALESCE(sa.credito_comprado_usd, 0) AS credito_comprado_usd,
               COALESCE(consumo.monto, 0) AS consumo_periodo_usd
        FROM tenants t
-       JOIN suscripciones s ON s.id = t.suscripcion_id
-       JOIN planes p ON p.id = s.plan_id
+       -- LEFT JOIN: una clínica en modo de arranque, sin suscripción
+       -- todavía, TIENE que aparecer en el listado del panel. Con el
+       -- JOIN de antes desaparecía, y desaparecer de la lista de
+       -- clínicas es la peor forma de no existir: nadie la busca
+       -- porque nadie sabe que falta.
+       LEFT JOIN suscripciones s ON s.id = t.suscripcion_id
+       LEFT JOIN planes p ON p.id = s.plan_id
        LEFT JOIN saldos_ia sa ON sa.tenant_id = t.id
        LEFT JOIN LATERAL (
          SELECT SUM(costo_usd_calculado) AS monto FROM uso_api
-         WHERE tenant_id = t.id AND "timestamp" >= s.periodo_inicio
+         WHERE tenant_id = t.id
+           AND "timestamp" >= COALESCE(s.periodo_inicio, now() - interval '30 days')
        ) consumo ON true
        WHERE ($1::varchar IS NULL OR t.nombre ILIKE '%' || $1 || '%')
          AND ($2::varchar IS NULL OR s.estado = $2)
@@ -97,7 +104,15 @@ platformConsumoClinicasRouter.get("/clinicas/resumen", async (req, res) => {
          COUNT(*) FILTER (WHERE s.estado = 'prueba') AS clinicas_prueba,
          COALESCE(SUM(
            CASE WHEN s.periodicidad = 'anual' THEN s.precio_pactado_usd / 12 ELSE s.precio_pactado_usd END
-         ) FILTER (WHERE s.estado NOT IN ('prueba', 'cancelada', 'finalizada')), 0) AS ingresos_recurrentes_usd
+         ) FILTER (
+           WHERE s.estado NOT IN ('prueba', 'cancelada', 'finalizada')
+             -- LAS INTERNAS NO SON INGRESO. Su precio pactado es cero,
+             -- así que hoy el filtro no cambia el número; está igual
+             -- porque el día que una interna tenga un precio nominal
+             -- distinto de cero, sumarla sería decir que la plataforma
+             -- factura algo que no cobra.
+             AND ${NO_ES_INTERNA("s")}
+         ), 0) AS ingresos_recurrentes_usd
        FROM tenants t
        JOIN suscripciones s ON s.id = t.suscripcion_id`
     );
@@ -139,8 +154,8 @@ platformConsumoClinicasRouter.get("/clinicas/rentabilidad", async (req, res) => 
               comision.suma AS comision_suma_usd,
               COALESCE(comision.faltantes, 0) AS comision_faltantes
        FROM tenants t
-       JOIN suscripciones s ON s.id = t.suscripcion_id
-       JOIN planes p ON p.id = s.plan_id
+       LEFT JOIN suscripciones s ON s.id = t.suscripcion_id
+       LEFT JOIN planes p ON p.id = s.plan_id
        LEFT JOIN LATERAL (
          SELECT SUM(monto) AS monto FROM cobros
          WHERE tenant_id = t.id AND estado = 'exitoso' AND tipo IN ('suscripcion', 'recarga')
@@ -212,13 +227,25 @@ platformConsumoClinicasRouter.get("/clinicas/rentabilidad", async (req, res) => 
 platformConsumoClinicasRouter.get("/clinicas/:tenantId", async (req, res) => {
   const { tenantId } = req.params;
   try {
+    // LEFT JOIN Y NO JOIN, y la diferencia la encontró Miguel probando
+    // en producción: Medicavet se creó en modo de arranque, sin
+    // suscripción, y con el JOIN la consulta no devolvía fila. El
+    // endpoint contestaba 404 «Clínica no encontrada» —falso: la
+    // clínica existe— y la pantalla se quedaba en «Cargando…» para
+    // siempre. Como la pestaña de módulos vive dentro de este detalle,
+    // el efecto real era que no se podían encender los módulos de la
+    // clínica piloto.
+    //
+    // La regla general: en el panel de plataforma, la suscripción es un
+    // dato DE la clínica, no su condición de existencia.
     const clinicaResult = await req.db!.query(
       `SELECT t.nombre, p.nombre AS plan_nombre, s.estado, s.periodo_inicio,
+              COALESCE(p.interno, false) AS plan_interno,
               COALESCE(sa.credito_plan_usd, 0) AS credito_plan_usd,
               COALESCE(sa.credito_comprado_usd, 0) AS credito_comprado_usd
        FROM tenants t
-       JOIN suscripciones s ON s.id = t.suscripcion_id
-       JOIN planes p ON p.id = s.plan_id
+       LEFT JOIN suscripciones s ON s.id = t.suscripcion_id
+       LEFT JOIN planes p ON p.id = s.plan_id
        LEFT JOIN saldos_ia sa ON sa.tenant_id = t.id
        WHERE t.id = $1`,
       [tenantId]
@@ -230,7 +257,11 @@ platformConsumoClinicasRouter.get("/clinicas/:tenantId", async (req, res) => {
       `SELECT tipo_consumo, COUNT(*) AS cantidad, COALESCE(SUM(costo_usd_calculado), 0) AS monto_usd
        FROM uso_api WHERE tenant_id = $1 AND "timestamp" >= $2
        GROUP BY tipo_consumo ORDER BY monto_usd DESC`,
-      [tenantId, clinica.periodo_inicio]
+      // SIN SUSCRIPCIÓN NO HAY PERÍODO, y el desglose es «lo consumido
+      // en el período». Se usan los últimos 30 días en vez de devolver
+      // vacío: el consumo de una clínica en arranque es justamente lo
+      // que la plataforma quiere ver, y la pantalla lo dice.
+      [tenantId, clinica.periodo_inicio ?? new Date(Date.now() - 30 * 24 * 3600 * 1000)]
     );
 
     const movimientosResult = await req.db!.query(
@@ -250,8 +281,14 @@ platformConsumoClinicasRouter.get("/clinicas/:tenantId", async (req, res) => {
 
     res.json({
       nombre: clinica.nombre,
-      plan: clinica.plan_nombre,
-      estado: clinica.estado,
+      // «Sin plan · modo de arranque» y no `null`: la pantalla tendría
+      // que inventar el texto, y lo inventaría distinto que el listado.
+      plan: clinica.plan_nombre ?? "Sin plan · modo de arranque",
+      planInterno: clinica.plan_interno === true,
+      estado: clinica.estado ?? "sin_suscripcion",
+      // Para que la pantalla sepa que el desglose no es del período de
+      // facturación sino de los últimos 30 días.
+      periodoDesde: clinica.periodo_inicio ?? null,
       saldoUsd: Number(clinica.credito_plan_usd) + Number(clinica.credito_comprado_usd),
       usuariosActivos,
       desgloseConsumo: desgloseResult.rows.map((r) => ({

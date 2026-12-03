@@ -10,6 +10,7 @@ import {
   procesarCuentasNoOperativas,
   procesarCierrePorImpago,
 } from "../purga";
+import { NO_ES_INTERNA } from "../suscripciones/planInterno";
 
 // ---------------------------------------------------------------------
 // Motor de crédito, Bloque 5 — trabajo programado del ciclo de
@@ -57,7 +58,11 @@ async function seleccionarCandidatos(): Promise<CandidatoCiclo[]> {
      FROM suscripciones s
      JOIN tenants t ON t.id = s.tenant_id
      WHERE s.periodo_fin < now()
-       AND s.estado IN ('activa', 'morosa', 'cancelada')`
+       AND s.estado IN ('activa', 'morosa', 'cancelada')
+       -- LAS INTERNAS NO ENTRAN. Su período no vence porque su plan dice
+       -- que no vence; este job existe para renovar crédito al cruzar el
+       -- límite del ciclo, y ellas no tienen ciclo que cruzar.
+       AND ${NO_ES_INTERNA("s")}`
   );
   return result.rows;
 }

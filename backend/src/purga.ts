@@ -7,6 +7,7 @@ import {
   TABLAS_BORRADO_MANUAL_EN_PURGA,
   TABLAS_BORRADO_MANUAL_SIN_TENANT_ID,
 } from "./tablasTenant";
+import { NO_ES_INTERNA } from "./suscripciones/planInterno";
 
 // ---------------------------------------------------------------------
 // Flujos de suscripción, Flujo C — cierre de la prueba, ventana de purga
@@ -59,7 +60,13 @@ export async function procesarFinDePruebas(db: Pool): Promise<{ procesadas: numb
      JOIN tenants t ON t.id = s.tenant_id
      LEFT JOIN saldos_ia si ON si.tenant_id = s.tenant_id
      WHERE s.estado = 'prueba'
-       AND (s.periodo_fin <= now() OR COALESCE(si.credito_plan_usd, 0) + COALESCE(si.credito_comprado_usd, 0) <= 0)`
+       AND (s.periodo_fin <= now() OR COALESCE(si.credito_plan_usd, 0) + COALESCE(si.credito_comprado_usd, 0) <= 0)
+       -- UNA CLÍNICA INTERNA NO TIENE PRUEBA QUE SE ACABE. Con el estado
+       -- en 'prueba' por error, este job le abriría la ventana de purga
+       -- y le programaría el borrado de todo. Es la peor consecuencia
+       -- posible de un estado mal puesto, y por eso la condición está
+       -- acá y no solo en quien asigna el plan.
+       AND ${NO_ES_INTERNA("s")}`
   );
 
   for (const fila of candidatos.rows) {

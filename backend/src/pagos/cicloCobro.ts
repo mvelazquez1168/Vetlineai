@@ -2,6 +2,7 @@ import { Pool, PoolClient } from "pg";
 import { obtenerProveedorPagos } from "./proveedorPagos";
 import { calcularImpuestoPais } from "./documentoFiscal";
 import { enviarCorreoTransaccional, obtenerAdminClinica, urlMedioPago } from "../correos";
+import { NO_ES_INTERNA } from "../suscripciones/planInterno";
 
 // ---------------------------------------------------------------------
 // Motor de cobros, Pasos 3 y 4 — ciclo de cobro recurrente y política de
@@ -44,7 +45,11 @@ async function seleccionarCandidatos(db: EjecutorSql): Promise<Candidato[]> {
      JOIN tenants t ON t.suscripcion_id = s.id
      WHERE s.estado IN ('activa', 'morosa')
        AND s.periodo_fin <= now()
-       AND NOT EXISTS (SELECT 1 FROM cobros c WHERE c.suscripcion_id = s.id AND c.estado = 'pendiente')`
+       AND NOT EXISTS (SELECT 1 FROM cobros c WHERE c.suscripcion_id = s.id AND c.estado = 'pendiente')
+       -- A LAS INTERNAS NO SE LES COBRA. Sin esto el motor les abriría un
+       -- cobro de cero, fallaría por falta de tarjeta y las marcaría
+       -- morosas, que es exactamente lo que su plan promete que no pasa.
+       AND ${NO_ES_INTERNA("s")}`
   );
   return result.rows.map((r) => ({
     suscripcionId: r.suscripcion_id,

@@ -76,11 +76,28 @@ export function DetalleClinicaConsumo() {
   const [motivoAccion, setMotivoAccion] = useState("");
   const [aplicandoAccion, setAplicandoAccion] = useState(false);
   const [errorAccion, setErrorAccion] = useState<string | null>(null);
+  const [errorCarga, setErrorCarga] = useState<string | null>(null);
 
+  // SIN `.catch` ESTA PANTALLA SE QUEDABA EN «Cargando…» PARA SIEMPRE.
+  //
+  // Lo encontró Miguel probando Medicavet en producción: el endpoint
+  // contestaba 404, la promesa se rechazaba, `finally` apagaba
+  // `isLoading` y `detalle` quedaba en null — y la condición de abajo
+  // era `isLoading || !detalle`, que no distingue «todavía no llegó»
+  // de «falló». El 404 era otro defecto (ya corregido en el backend),
+  // pero el error seguía siendo invisible: cualquier otra falla del
+  // servidor dejaría la misma pantalla colgada.
   const cargar = () => {
     if (!tenantId) return;
     setIsLoading(true);
-    platformAdminApi.obtenerDetalleClinicaConsumo(tenantId).then(setDetalle).finally(() => setIsLoading(false));
+    setErrorCarga(null);
+    platformAdminApi
+      .obtenerDetalleClinicaConsumo(tenantId)
+      .then(setDetalle)
+      .catch((err) =>
+        setErrorCarga(err instanceof Error ? err.message : "No se pudo cargar la clínica.")
+      )
+      .finally(() => setIsLoading(false));
   };
 
   useEffect(cargar, [tenantId]);
@@ -142,12 +159,32 @@ export function DetalleClinicaConsumo() {
     }
   };
 
-  if (isLoading || !detalle) return <p className="text-text-muted">Cargando…</p>;
+  if (isLoading) return <p className="text-text-muted">Cargando…</p>;
+  if (errorCarga || !detalle) {
+    return (
+      <div className="rounded-lg bg-error/10 p-4">
+        <p className="text-sm font-semibold text-error">No se pudo cargar esta clínica.</p>
+        <p className="mt-1 text-sm text-text-secondary">{errorCarga ?? "El servidor no devolvió datos."}</p>
+        <button
+          type="button"
+          onClick={cargar}
+          className="mt-3 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+        >
+          Reintentar
+        </button>
+      </div>
+    );
+  }
 
-  const puedeSuspender = ["activa", "morosa"].includes(detalle.estado);
-  const puedeReactivar = detalle.estado === "suspendida";
-  const puedeBloquear = !["bloqueada", "cancelada", "finalizada"].includes(detalle.estado);
-  const puedeDesbloquear = detalle.estado === "bloqueada";
+  // CON PLAN INTERNO NO SE OFRECE NINGUNA DE LAS CUATRO ACCIONES de
+  // ciclo de vida. El backend las rechaza igual (`ClinicaInternaError`),
+  // pero un botón que siempre falla es peor que ningún botón: el que lo
+  // ve cree que la clínica se puede suspender.
+  const puedeSuspender = !detalle.planInterno && ["activa", "morosa"].includes(detalle.estado);
+  const puedeReactivar = !detalle.planInterno && detalle.estado === "suspendida";
+  const puedeBloquear =
+    !detalle.planInterno && !["bloqueada", "cancelada", "finalizada"].includes(detalle.estado);
+  const puedeDesbloquear = !detalle.planInterno && detalle.estado === "bloqueada";
 
   return (
     <div>
@@ -163,6 +200,23 @@ export function DetalleClinicaConsumo() {
         </div>
         <Button onClick={() => setModalAjuste(true)}>Ajustar saldo manualmente</Button>
       </div>
+
+      {detalle.planInterno && (
+        <div className="mt-3 rounded-lg bg-primary/5 p-3 text-sm text-text-secondary">
+          <strong className="text-text-primary">Clínica interna.</strong> No vence, no se le cobra,
+          no se suspende y no se bloquea: ningún proceso automático la toca. Su consumo de IA sí se
+          registra, para saber cuánto cuesta. Para que vuelva a ser una clínica comercial hay que
+          cambiarle el plan.
+        </div>
+      )}
+
+      {detalle.estado === "sin_suscripcion" && (
+        <div className="mt-3 rounded-lg bg-warning/10 p-3 text-sm text-text-secondary">
+          <strong className="text-text-primary">Sin suscripción.</strong> La clínica se creó en modo
+          de arranque y todavía no tiene plan. Funciona y se le pueden encender módulos; lo que no
+          tiene es ciclo de facturación, así que el consumo de abajo es el de los últimos 30 días.
+        </div>
+      )}
 
       {/* LOS MODULOS DE VETLINE CLINIC (ajuste del 2026-12-01).
           Va en pestañas porque esta pantalla ya tiene tres tarjetas de

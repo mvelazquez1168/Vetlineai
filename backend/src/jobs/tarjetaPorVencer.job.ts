@@ -2,6 +2,7 @@ import cron from "node-cron";
 import { Pool } from "pg";
 import { pool } from "../db";
 import { enviarCorreoTransaccional, obtenerAdminClinica, urlMedioPago } from "../correos";
+import { NO_ES_INTERNA } from "../suscripciones/planInterno";
 
 // ---------------------------------------------------------------------
 // Correo 4 (tarjeta por vencer) — prompt_code_correos_y_logo. Es el
@@ -30,6 +31,9 @@ export async function ejecutarJobTarjetaPorVencer(db: Pool): Promise<{ evaluadas
      LEFT JOIN suscripciones s ON s.id = t.suscripcion_id
      WHERE mp.predeterminado = true AND mp.estado = 'activo'
        AND mp.aviso_vencimiento_enviado_en IS NULL
+       -- A UNA CLÍNICA INTERNA NO SE LE COBRA, así que avisarle de que
+       -- su tarjeta vence sería pedirle que arregle algo que no se usa.
+       AND (s.id IS NULL OR ${NO_ES_INTERNA("s")})
        AND (make_date(mp.vencimiento_anio, mp.vencimiento_mes, 1) + interval '1 month' - interval '1 day')
              BETWEEN now() AND now() + ($1 || ' days')::interval`,
     [avisoDias]

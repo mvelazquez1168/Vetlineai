@@ -415,8 +415,14 @@ export interface EventoCicloVida {
 
 export interface DetalleClinicaConsumo {
   nombre: string;
+  /** «Sin plan · modo de arranque» cuando la clínica todavía no tiene suscripción. */
   plan: string;
+  /** Con plan interno no vence, no se cobra, no se suspende y no se bloquea. */
+  planInterno: boolean;
+  /** `sin_suscripcion` cuando no hay suscripción. */
   estado: string;
+  /** Null cuando no hay período: el desglose es de los últimos 30 días. */
+  periodoDesde: string | null;
   saldoUsd: number;
   usuariosActivos: number;
   desgloseConsumo: DesgloseConsumoItem[];

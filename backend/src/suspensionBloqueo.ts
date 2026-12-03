@@ -2,6 +2,7 @@ import { Pool, PoolClient } from "pg";
 
 type EjecutorSql = Pool | PoolClient;
 import { enviarCorreoTransaccional, obtenerAdminClinica, urlSoporte } from "./correos";
+import { ClinicaInternaError, esClinicaInterna } from "./suscripciones/planInterno";
 
 // ---------------------------------------------------------------------
 // Vetline_Ai_Suspension_Bloqueo.md, secciones 3.2 y 5 — las 4 acciones
@@ -78,6 +79,11 @@ export async function suspenderManualmente(
 ): Promise<void> {
   const suscripcion = await obtenerSuscripcion(db, tenantId);
   if (!suscripcion) throw new TransicionInvalidaError("Clínica no encontrada.");
+  // LAS INTERNAS NO SE SUSPENDEN. La pantalla ni siquiera debería
+  // ofrecerlo, pero el freno va acá: es el único lugar por el que pasan
+  // los dos caminos —el botón y cualquier guion— y una suspensión que
+  // llegó hasta la base ya mandó el correo al administrador.
+  if (await esClinicaInterna(db, tenantId)) throw new ClinicaInternaError("suspender");
   if (!["activa", "morosa"].includes(suscripcion.estado)) {
     throw new TransicionInvalidaError(`No se puede suspender una clínica en estado "${suscripcion.estado}".`);
   }
@@ -125,6 +131,7 @@ export async function reactivarManualmente(
 export async function bloquear(db: EjecutorSql, tenantId: string, motivo: string, ejecutadoPor: string): Promise<void> {
   const suscripcion = await obtenerSuscripcion(db, tenantId);
   if (!suscripcion) throw new TransicionInvalidaError("Clínica no encontrada.");
+  if (await esClinicaInterna(db, tenantId)) throw new ClinicaInternaError("bloquear");
   if (["bloqueada", "cancelada", "finalizada"].includes(suscripcion.estado)) {
     throw new TransicionInvalidaError(`No se puede bloquear una clínica en estado "${suscripcion.estado}".`);
   }

@@ -18,7 +18,9 @@ import {
   CatalogosInventario,
   DetalleProducto,
   ProductoListado,
+  CambioDePrecio,
   Servicio,
+  UsoDelServicio,
   formatearCantidad,
   formatearMonto,
   inventarioApi,
@@ -45,8 +47,16 @@ export function Servicios() {
   const [detalles, setDetalles] = useState<Record<string, DetalleProducto>>({});
   const [ocupado, setOcupado] = useState(false);
 
+  // UN SOLO FORMULARIO PARA CREAR Y PARA EDITAR. `editando` dice cuál
+  // de las dos cosas es: con `null` se crea. Dos formularios distintos
+  // para los mismos campos es la forma segura de que uno gane un campo
+  // y el otro no.
   const [creando, setCreando] = useState(false);
-  const [nuevo, setNuevo] = useState({
+  const [editando, setEditando] = useState<Servicio | null>(null);
+  const [uso, setUso] = useState<UsoDelServicio | null>(null);
+  const [historial, setHistorial] = useState<CambioDePrecio[]>([]);
+  const [ajustarListas, setAjustarListas] = useState(false);
+  const FORM_VACIO = {
     codigo: "",
     nombre: "",
     lineaNegocio: "consulta",
@@ -55,7 +65,29 @@ export function Servicios() {
     codigoTarifaIva: "04",
     precio: "",
     duracionMin: "",
-  });
+    descripcion: "",
+    activo: true,
+  };
+  const [nuevo, setNuevo] = useState(FORM_VACIO);
+
+  // --- La lista: búsqueda, filtros y duplicados ---------------------
+  const [busqueda, setBusqueda] = useState("");
+  const [estado, setEstado] = useState<"activos" | "inactivos" | "todos">("activos");
+  const [lineaFiltro, setLineaFiltro] = useState("");
+  const [soloSinCabys, setSoloSinCabys] = useState(false);
+  const [soloSinPrecio, setSoloSinPrecio] = useState(false);
+  const [pares, setPares] = useState<
+    Array<{
+      motivo: string;
+      explicacion: string;
+      servicios: Array<{ id: string; codigo: string; nombre: string; precio: number; activo: boolean; cargos: number }>;
+    }>
+  >([]);
+  const [unificando, setUnificando] = useState<{
+    servicios: Array<{ id: string; codigo: string; nombre: string; cargos: number }>;
+    sobrevivienteId: string;
+    motivo: string;
+  } | null>(null);
 
   const [abierto, setAbierto] = useState<{
     servicio: Servicio;
@@ -66,7 +98,16 @@ export function Servicios() {
   const [insumoCantidad, setInsumoCantidad] = useState("1");
 
   const recargar = () =>
-    inventarioApi.servicios().then((r) => setServicios(r.servicios)).catch(() => setServicios([]));
+    inventarioApi
+      .servicios(estado)
+      .then((r) => setServicios(r.servicios))
+      .catch(() => setServicios([]));
+
+  const recargarDuplicados = () =>
+    inventarioApi
+      .serviciosDuplicados()
+      .then((r) => setPares(r.pares))
+      .catch(() => setPares([]));
 
   useEffect(() => {
     inventarioApi.catalogos().then(setCatalogos).catch(() => setCatalogos(null));
@@ -75,7 +116,16 @@ export function Servicios() {
       .then((r) => setProductos(r.productos))
       .catch(() => setProductos([]));
     recargar();
+    recargarDuplicados();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // El filtro de estado se pregunta al servidor: un servicio inactivo
+  // no viene en la respuesta, así que no alcanza con esconderlo acá.
+  useEffect(() => {
+    recargar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estado]);
 
   const cargarDetalle = async (productoId: string) => {
     if (!productoId || detalles[productoId]) return;
@@ -104,6 +154,95 @@ export function Servicios() {
       setCreando(false);
       setNuevo({ ...nuevo, codigo: "", nombre: "", precio: "", duracionMin: "" });
       await recargar();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  /** Abre el formulario con los datos actuales del servicio. */
+  const abrirEditor = async (servicio: Servicio) => {
+    setEditando(servicio);
+    setAjustarListas(false);
+    setNuevo({
+      codigo: servicio.codigo,
+      nombre: servicio.nombre,
+      lineaNegocio: servicio.linea_negocio,
+      especialidad: servicio.especialidad ?? "",
+      codigoCabys: servicio.codigo_cabys ?? "",
+      codigoTarifaIva: servicio.codigo_tarifa_iva ?? "04",
+      precio: String(servicio.precio ?? ""),
+      duracionMin: servicio.duracion_min ? String(servicio.duracion_min) : "",
+      descripcion: servicio.descripcion ?? "",
+      activo: servicio.activo,
+    });
+    // DÓNDE SE USA Y QUÉ PRECIOS TUVO, antes de tocar nada: son los dos
+    // datos que hacen que el cambio sea una decisión y no una apuesta.
+    try {
+      const d = await inventarioApi.servicio(servicio.id);
+      setUso(d.uso);
+      setHistorial(d.historialPrecios);
+    } catch {
+      setUso(null);
+      setHistorial([]);
+    }
+  };
+
+  const guardarEdicion = async () => {
+    if (!editando) return;
+    setOcupado(true);
+    try {
+      const r = await inventarioApi.editarServicio(editando.id, {
+        codigo: nuevo.codigo.trim(),
+        nombre: nuevo.nombre.trim(),
+        lineaNegocio: nuevo.lineaNegocio,
+        especialidad: nuevo.especialidad || null,
+        codigoCabys: nuevo.codigoCabys.trim() || null,
+        codigoTarifaIva: nuevo.codigoTarifaIva || null,
+        precio: Number(nuevo.precio.replace(",", ".")) || 0,
+        duracionMin: nuevo.duracionMin ? Number(nuevo.duracionMin) : null,
+        descripcion: nuevo.descripcion.trim() || null,
+        activo: nuevo.activo,
+        ajustarListasPct: ajustarListas,
+      });
+      toast.exito(
+        r.codigoAnterior
+          ? `Servicio guardado. El código ${r.codigoAnterior} queda como alias para que lo viejo lo siga encontrando.`
+          : "Servicio guardado."
+      );
+      setEditando(null);
+      await recargar();
+      await recargarDuplicados();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const unificar = async () => {
+    if (!unificando) return;
+    const absorbido = unificando.servicios.find((x) => x.id !== unificando.sobrevivienteId);
+    if (!absorbido) return;
+    setOcupado(true);
+    try {
+      const r = await inventarioApi.unificarServicios({
+        sobrevivienteId: unificando.sobrevivienteId,
+        absorbidoId: absorbido.id,
+        motivo: unificando.motivo || undefined,
+      });
+      const movido = Object.entries(r.movido)
+        .map(([tabla, n]) => `${n} en ${tabla}`)
+        .join(", ");
+      toast.exito(
+        movido
+          ? `Unificados. Se movieron: ${movido}. El historial no se tocó.`
+          : "Unificados. No había nada que mover y el historial no se tocó."
+      );
+      setUnificando(null);
+      await recargar();
+      await recargarDuplicados();
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
@@ -144,10 +283,17 @@ export function Servicios() {
     {
       key: "nombre",
       header: "Servicio",
+      // EL CLIC EN LA FILA ABRE EDITAR, no la receta. Antes lo único
+      // que se podía abrir era la receta de insumos, y por eso no
+      // había forma de corregir un nombre.
       render: (s) => (
-        <button type="button" className="text-left hover:underline" onClick={() => abrir(s.id)}>
+        <button type="button" className="text-left hover:underline" onClick={() => void abrirEditor(s)}>
           <span className="font-medium text-primary">{s.nombre}</span>
-          <span className="block text-xs text-text-muted">{s.codigo}</span>
+          <span className="block text-xs text-text-muted">
+            {s.codigo}
+            {!s.activo && " · inactivo"}
+            {s.reemplazado_por && ` · reemplazado por ${s.reemplazado_por}`}
+          </span>
         </button>
       ),
     },
@@ -188,7 +334,49 @@ export function Servicios() {
       header: "Duración",
       render: (s) => <span className="text-sm">{s.duracion_min ? `${s.duracion_min} min` : "—"}</span>,
     },
+    {
+      key: "estado",
+      header: "Estado",
+      render: (s) => (
+        <span className="text-xs">
+          {s.activo ? (
+            <span className="text-success">Activo</span>
+          ) : (
+            <span className="text-text-muted">Inactivo</span>
+          )}
+          {/* SIN CABYS O SIN PRECIO NO SE FACTURA BIEN, y eso hay que
+              verlo en la lista y no al emitir el comprobante. */}
+          {!s.codigo_cabys && <span className="block text-warning">sin CABYS</span>}
+          {Number(s.precio) === 0 && <span className="block text-warning">sin precio</span>}
+        </span>
+      ),
+    },
+    {
+      key: "acciones",
+      header: "",
+      render: (s) => (
+        <div className="flex justify-end gap-2 text-xs">
+          <button type="button" className="underline hover:text-primary" onClick={() => void abrirEditor(s)}>
+            Editar
+          </button>
+          <button type="button" className="underline hover:text-primary" onClick={() => abrir(s.id)}>
+            Receta
+          </button>
+        </div>
+      ),
+    },
   ];
+
+  // Los filtros de la lista. El estado se pide al servidor; estos tres
+  // se aplican acá porque no cambian lo que hay que traer.
+  const visibles = servicios.filter((s) => {
+    const texto = `${s.nombre} ${s.codigo} ${s.codigo_cabys ?? ""}`.toLowerCase();
+    if (busqueda && !texto.includes(busqueda.toLowerCase())) return false;
+    if (lineaFiltro && s.linea_negocio !== lineaFiltro) return false;
+    if (soloSinCabys && s.codigo_cabys) return false;
+    if (soloSinPrecio && Number(s.precio) > 0) return false;
+    return true;
+  });
 
   const presentaciones = (detalles[insumoProducto]?.presentaciones ?? []).filter(
     (p) => p.activo && (p.para_consumo || p.para_venta)
@@ -202,37 +390,140 @@ export function Servicios() {
         icono="clinico"
         modulo="inventario"
       />
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end gap-2">
+          {/* `data-sin-guardar="no"` marca los FILTROS: no son datos a
+              medio escribir y nadie pierde nada al salir. Es la misma
+              marca que mira `useFormularioSucio` en vivo. */}
+          <Input
+            label="Buscar"
+            data-sin-guardar="no"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Nombre, código o CABYS"
+          />
+          <Select
+            label="Estado"
+            data-sin-guardar="no"
+            value={estado}
+            onChange={(e) => setEstado(e.target.value as typeof estado)}
+            options={[
+              { value: "activos", label: "Activos" },
+              { value: "inactivos", label: "Inactivos" },
+              { value: "todos", label: "Todos" },
+            ]}
+          />
+          <Select
+            label="Línea"
+            data-sin-guardar="no"
+            value={lineaFiltro}
+            onChange={(e) => setLineaFiltro(e.target.value)}
+            options={[
+              { value: "", label: "Todas" },
+              ...(catalogos?.lineasNegocio ?? []).map((l) => ({ value: l.codigo, label: l.nombre })),
+            ]}
+          />
+          <label className="flex items-center gap-1 pb-2 text-xs">
+            <input
+              type="checkbox"
+              checked={soloSinCabys}
+              onChange={(e) => setSoloSinCabys(e.target.checked)}
+            />
+            Sin CABYS
+          </label>
+          <label className="flex items-center gap-1 pb-2 text-xs">
+            <input
+              type="checkbox"
+              checked={soloSinPrecio}
+              onChange={(e) => setSoloSinPrecio(e.target.checked)}
+            />
+            Sin precio
+          </label>
         </div>
-        <Button onClick={() => setCreando(true)}>
+        <Button onClick={() => { setEditando(null); setNuevo(FORM_VACIO); setCreando(true); }}>
           <Icono nombre="agregar" className="mr-1 h-4 w-4" />
           Nuevo servicio
         </Button>
       </div>
 
+      {/* POSIBLES DUPLICADOS. Arriba de la lista y no en un reporte:
+          acá es donde alguien puede unificarlos. */}
+      {pares.length > 0 && (
+        <Card className="mt-4 border-warning/40 bg-warning/5 p-4">
+          <p className="text-sm font-semibold text-text">
+            Posibles duplicados ({pares.length})
+          </p>
+          <ul className="mt-2 space-y-2">
+            {pares.map((par) => (
+              <li
+                key={par.servicios.map((x) => x.id).join("-")}
+                className="flex flex-wrap items-center justify-between gap-2 text-sm"
+              >
+                <span>
+                  {par.servicios.map((x) => `${x.nombre} (${x.codigo})`).join("  ·  ")}
+                  <span className="block text-xs text-text-muted">{par.explicacion}</span>
+                </span>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() =>
+                    setUnificando({
+                      servicios: par.servicios,
+                      sobrevivienteId:
+                        // Se propone quedarse con el que MÁS se usó: es
+                        // el que está en más documentos y el que la
+                        // gente reconoce. Se puede cambiar.
+                        [...par.servicios].sort((a, b) => b.cargos - a.cargos)[0].id,
+                      motivo: "",
+                    })
+                  }
+                >
+                  Unificar
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
       <Card className="mt-6">
         <Table
           columns={columnas}
-          data={servicios}
+          data={visibles}
           rowKey={(s) => s.id}
-          emptyMessage="Todavía no hay servicios."
+          emptyMessage={
+            servicios.length === 0
+              ? "Todavía no hay servicios."
+              : "Ningún servicio coincide con el filtro."
+          }
         />
       </Card>
 
       {/* ------------------------------------------- Nuevo servicio */}
       <Modal
-        open={creando}
-        onClose={() => setCreando(false)}
-        title="Nuevo servicio"
+        open={creando || editando !== null}
+        onClose={() => {
+          setCreando(false);
+          setEditando(null);
+        }}
+        title={editando ? `Editar — ${editando.nombre}` : "Nuevo servicio"}
         ancho="lg"
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setCreando(false)}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setCreando(false);
+                setEditando(null);
+              }}
+            >
               Cancelar
             </Button>
-            <Button disabled={ocupado || !nuevo.codigo.trim() || !nuevo.nombre.trim()} onClick={crear}>
-              Crear
+            <Button
+              disabled={ocupado || !nuevo.codigo.trim() || !nuevo.nombre.trim()}
+              onClick={editando ? guardarEdicion : crear}
+            >
+              {editando ? "Guardar" : "Crear"}
             </Button>
           </div>
         }
@@ -290,7 +581,173 @@ export function Servicios() {
             onChange={(e) => setNuevo({ ...nuevo, duracionMin: e.target.value })}
             placeholder="60"
           />
+          <div className="sm:col-span-2">
+            <Input
+              label="Descripción (opcional)"
+              value={nuevo.descripcion}
+              onChange={(e) => setNuevo({ ...nuevo, descripcion: e.target.value })}
+              placeholder="Para el cliente y para el asesor"
+            />
+          </div>
+          <label className="flex items-center gap-2 text-sm sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={nuevo.activo}
+              onChange={(e) => setNuevo({ ...nuevo, activo: e.target.checked })}
+            />
+            <span>
+              <span className="font-medium">Activo</span>
+              <span className="block text-xs text-text-muted">
+                Un servicio inactivo no aparece en caja, agenda ni paquetes nuevos. Se conserva en
+                el historial y en los reportes: nada se borra.
+              </span>
+            </span>
+          </label>
         </div>
+
+        {/* LO QUE HAY QUE SABER ANTES DE GUARDAR. Solo al editar: al
+            crear no hay nada que romper. */}
+        {editando && (
+          <div className="mt-4 space-y-3 border-t border-black/5 pt-4 text-sm">
+            <p className="text-xs text-text-muted">
+              El nombre y la descripción cambian en lo <strong>nuevo</strong>. Las facturas, los
+              tiquetes y las atenciones cerradas conservan el texto con el que se emitieron: un
+              comprobante no se reescribe.
+            </p>
+
+            {uso && (
+              <ul className="space-y-1 text-xs text-text-muted">
+                {uso.paquetesDelCatalogo > 0 && (
+                  <li>
+                    Está en <strong>{uso.paquetesDelCatalogo}</strong> paquete(s) del catálogo y en{" "}
+                    <strong>{uso.paquetesVendidos}</strong> vendido(s). Editarlo no los rompe —el
+                    paquete apunta al servicio, no a su nombre—; desactivarlo deja que los vendidos
+                    se sigan usando hasta agotarse, pero no se podrá vender uno nuevo con este
+                    componente.
+                  </li>
+                )}
+                {uso.tiposDeCita > 0 && (
+                  <li>
+                    Lo usan <strong>{uso.tiposDeCita}</strong> tipo(s) de cita. La duración rige
+                    para las citas nuevas; las ya agendadas no se mueven.
+                  </li>
+                )}
+                {uso.cargosHistoricos > 0 && (
+                  <li>
+                    Tiene <strong>{uso.cargosHistoricos}</strong> cargo(s) en el historial. No se
+                    tocan.
+                  </li>
+                )}
+                {uso.reglasDeComision > 0 && (
+                  <li>Hay {uso.reglasDeComision} regla(s) de comisión que lo nombran.</li>
+                )}
+              </ul>
+            )}
+
+            {uso && uso.listasDePrecio.length > 0 && (
+              <div className="rounded-lg bg-background p-3">
+                <p className="text-xs font-semibold text-text">
+                  Este servicio tiene precio propio en {uso.listasDePrecio.length} lista(s):
+                </p>
+                <ul className="mt-1 text-xs text-text-muted">
+                  {uso.listasDePrecio.map((l) => (
+                    <li key={l.listaId}>
+                      {l.lista}: {formatearMonto(l.precio)}
+                    </li>
+                  ))}
+                </ul>
+                <label className="mt-2 flex items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={ajustarListas}
+                    onChange={(e) => setAjustarListas(e.target.checked)}
+                  />
+                  Ajustar esas listas en el mismo porcentaje que el precio base
+                </label>
+              </div>
+            )}
+
+            {nuevo.codigo.trim() !== editando.codigo && (
+              <p className="rounded bg-warning/10 p-2 text-xs text-text">
+                Va a cambiar el código. Otros sistemas o listas impresas pueden usar el anterior:
+                se guarda como alias para que lo sigan encontrando.
+              </p>
+            )}
+
+            {historial.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold text-text">Historial de precios</p>
+                <ul className="mt-1 space-y-0.5 text-xs text-text-muted">
+                  {historial.slice(0, 6).map((h, i) => (
+                    <li key={i}>
+                      {new Date(h.fecha).toLocaleDateString("es-CR")} ·{" "}
+                      {h.anterior === null ? "alta" : formatearMonto(h.anterior)} →{" "}
+                      {h.nuevo === null ? "—" : formatearMonto(h.nuevo)}
+                      {h.quien ? ` · ${h.quien}` : ""}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-1 text-xs text-text-muted">
+                  El precio nuevo rige para lo que se agregue desde ahora. Lo que ya está en una
+                  cuenta abierta o en un presupuesto conserva el suyo.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+
+      {/* ------------------------------------------- Unificar duplicados */}
+      <Modal
+        open={unificando !== null}
+        onClose={() => setUnificando(null)}
+        title="Unificar servicios duplicados"
+        description="Se elige cuál queda. El otro se desactiva y queda apuntando a este. Nada se borra."
+        ancho="md"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setUnificando(null)}>
+              Cancelar
+            </Button>
+            <Button disabled={ocupado} onClick={unificar}>
+              Unificar
+            </Button>
+          </div>
+        }
+      >
+        {unificando && (
+          <div className="space-y-3 text-sm">
+            <p className="text-text-muted">¿Cuál se queda?</p>
+            {unificando.servicios.map((x) => (
+              <label key={x.id} className="flex items-start gap-2">
+                <input
+                  type="radio"
+                  className="mt-1"
+                  checked={unificando.sobrevivienteId === x.id}
+                  onChange={() => setUnificando({ ...unificando, sobrevivienteId: x.id })}
+                />
+                <span>
+                  <span className="font-medium">{x.nombre}</span>{" "}
+                  <span className="text-text-muted">({x.codigo})</span>
+                  <span className="block text-xs text-text-muted">
+                    {x.cargos} cargo(s) en el historial
+                  </span>
+                </span>
+              </label>
+            ))}
+            <Input
+              label="Motivo"
+              value={unificando.motivo}
+              onChange={(e) => setUnificando({ ...unificando, motivo: e.target.value })}
+              placeholder="Se cargó dos veces al importar el catálogo"
+            />
+            <p className="rounded bg-background p-2 text-xs text-text-muted">
+              Se mueven los componentes de paquete, la receta de insumos, los precios de lista, los
+              tipos de cita y las reglas de comisión. <strong>El historial no se reescribe</strong>:
+              los cargos y los comprobantes siguen como están, y los reportes suman los dos.
+            </p>
+          </div>
+        )}
       </Modal>
 
       {/* ------------------------------------------- Receta de insumos */}

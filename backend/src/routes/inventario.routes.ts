@@ -6,6 +6,14 @@ import multer from "multer";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { exigirPermiso, soloPersonalDeLaClinica } from "../permisos";
 import {
+  ServicioInvalido,
+  dondeSeUsa,
+  duplicados,
+  editarServicio,
+  historialDePrecios,
+  unificarServicios,
+} from "../inventario/servicios";
+import {
   categoriasSinClasificar,
   ClasificacionInvalida,
   clasificarEnLote,
@@ -606,6 +614,14 @@ inventarioRouter.post("/ajustes/:id/rechazar", exigirPermiso("inventario.ajustar
 // SERVICIOS Y SU RECETA DE INSUMOS
 // =====================================================================
 inventarioRouter.get("/servicios", async (req, res) => {
+  // EL FILTRO POR ESTADO, con `activos` por omisión: la pantalla de
+  // trabajo no tiene por qué mostrar lo que la clínica dio de baja,
+  // pero tiene que poder verlo. Antes no había forma: el listado traía
+  // `WHERE s.activo` y punto, así que un servicio desactivado
+  // desaparecía del sistema sin manera de recuperarlo.
+  const estado = String(req.query.estado ?? "activos");
+  const filtroEstado =
+    estado === "todos" ? "TRUE" : estado === "inactivos" ? "NOT s.activo" : "s.activo";
   const r = await req.db!.query(
     `SELECT s.*,
             COALESCE((
@@ -615,9 +631,11 @@ inventarioRouter.get("/servicios", async (req, res) => {
                 FROM inv_servicio_insumos si
                 JOIN inv_presentaciones pr ON pr.id = si.presentacion_id
                WHERE si.servicio_id = s.id
-            ), 0)::text AS costo_insumos
+            ), 0)::text AS costo_insumos,
+            (SELECT nombre FROM inv_servicios x WHERE x.id = s.reemplazado_por_id)
+              AS reemplazado_por
        FROM inv_servicios s
-      WHERE s.activo ORDER BY s.nombre`
+      WHERE ${filtroEstado} ORDER BY s.nombre`
   );
   res.json({ servicios: r.rows });
 });
@@ -634,19 +652,95 @@ inventarioRouter.get("/servicios/:id", async (req, res) => {
       WHERE si.servicio_id = $1 ORDER BY p.nombre`,
     [req.params.id]
   );
-  res.json({ servicio: s.rows[0], insumos: insumos.rows });
+  // EL DETALLE TRAE DÓNDE SE USA Y EL HISTORIAL DE PRECIOS, porque el
+  // formulario tiene que poder avisar ANTES de guardar: «está en 2
+  // paquetes del catálogo y en 5 vendidos». Un aviso después del cambio
+  // no sirve para decidir.
+  const uso = await dondeSeUsa(req.db!, req.auth!.tenantId!, req.params.id);
+  const precios = await historialDePrecios(req.db!, req.auth!.tenantId!, req.params.id);
+  res.json({ servicio: s.rows[0], insumos: insumos.rows, uso, historialPrecios: precios });
 });
 
-inventarioRouter.post("/servicios", async (req, res) => {
+// ---------------------------------------------------------------------
+// EDITAR UN SERVICIO (ajustes del 2026-12-01)
+//
+// Hasta hoy no existía: un servicio se creaba y no se podía tocar. Para
+// corregir un error de tipeo había que crear otro, y de ahí salen los
+// duplicados que el catálogo ya tiene.
+// ---------------------------------------------------------------------
+inventarioRouter.patch(
+  "/servicios/:id",
+  exigirPermiso("catalogo.editar"),
+  async (req, res) => {
+    const b = req.body ?? {};
+    try {
+      const r = await editarServicio(
+        req.db!,
+        req.auth!.tenantId!,
+        req.params.id,
+        {
+          codigo: b.codigo,
+          nombre: b.nombre,
+          lineaNegocio: b.lineaNegocio,
+          especialidad: b.especialidad ?? null,
+          codigoCabys: b.codigoCabys ?? null,
+          codigoTarifaIva: b.codigoTarifaIva ?? null,
+          precio: b.precio,
+          duracionMin: b.duracionMin ?? null,
+          descripcion: b.descripcion ?? null,
+          activo: b.activo,
+          descuentoMaximoPct: b.descuentoMaximoPct ?? null,
+        },
+        { ajustarListasPct: b.ajustarListasPct === true }
+      );
+      res.json(r);
+    } catch (err) {
+      if (err instanceof ServicioInvalido) return res.status(400).json({ error: err.message });
+      fallo(res, err, "PATCH /inventario/servicios/:id");
+    }
+  }
+);
+
+inventarioRouter.get("/servicios-duplicados", async (req, res) => {
+  res.json({ pares: await duplicados(req.db!, req.auth!.tenantId!) });
+});
+
+inventarioRouter.post(
+  "/servicios/unificar",
+  exigirPermiso("catalogo.editar"),
+  async (req, res) => {
+    const b = req.body ?? {};
+    try {
+      const r = await unificarServicios(req.db!, req.auth!.tenantId!, {
+        sobrevivienteId: b.sobrevivienteId,
+        absorbidoId: b.absorbidoId,
+        motivo: b.motivo,
+        personaId: req.auth!.userId,
+      });
+      res.json(r);
+    } catch (err) {
+      if (err instanceof ServicioInvalido) return res.status(400).json({ error: err.message });
+      fallo(res, err, "POST /inventario/servicios/unificar");
+    }
+  }
+);
+
+// CREAR UN SERVICIO NO PEDÍA NINGÚN PERMISO. Lo encontré relevando esta
+// pantalla: cualquiera con sesión en la clínica podía agregar un
+// servicio al catálogo y ponerle precio. Ahora pide `catalogo.editar`,
+// el mismo que gobierna los demás catálogos.
+inventarioRouter.post("/servicios", exigirPermiso("catalogo.editar"), async (req, res) => {
   const b = req.body ?? {};
   try {
     const r = await req.db!.query<{ id: string }>(
       `INSERT INTO inv_servicios (tenant_id, codigo, nombre, linea_negocio, especialidad,
-                                  codigo_cabys, codigo_tarifa_iva, precio, duracion_min)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8,0),$9) RETURNING id`,
+                                  codigo_cabys, codigo_tarifa_iva, precio, duracion_min,
+                                  descripcion)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8,0),$9,$10) RETURNING id`,
       [
         req.auth!.tenantId, b.codigo, b.nombre, b.lineaNegocio, b.especialidad ?? null,
         b.codigoCabys ?? null, b.codigoTarifaIva ?? null, b.precio, b.duracionMin ?? null,
+        b.descripcion ?? null,
       ]
     );
     res.status(201).json({ id: r.rows[0].id });

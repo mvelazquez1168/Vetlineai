@@ -90,6 +90,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [Las políticas de la clínica](politicas-de-la-clinica.md) | Los topes y las decisiones que cada clínica toma distinto, con su historial. |
 | [Los catálogos de la clínica](catalogos-y-clasificacion.md) | Familias, marcas, ubicaciones y las listas de cada módulo, en un solo lugar. |
 | [Clasificar los productos del catálogo](inventario-clasificar-productos.md) | El tipo clínico que hace que el médico encuentre cada producto en su acción, y cómo asignarlo en lote. |
+| [Servicios: editar, desactivar y unificar duplicados](servicios-editar-y-unificar.md) | Corregir un servicio sin crear otro, qué pasa con lo ya emitido, desactivar, y juntar los que se cargaron dos veces. |
 | [Turnos, ausencias y comisiones](turnos-ausencias-y-comisiones.md) | Quién trabaja cuándo, quién está de vacaciones y cuánto se le paga por lo que hizo. |
 | [Permisos, controlados, desechos y auditoría](cumplimiento-y-auditoria.md) | Lo que vence, el libro de controlados con su cierre firmado, y quién hizo qué. |
 

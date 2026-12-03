@@ -230,6 +230,34 @@ export interface Servicio {
   precio: string;
   duracion_min: number | null;
   costo_insumos: string;
+  /** Los que faltaban en el tipo aunque el backend ya los devolvía (`s.*`). */
+  codigo_cabys: string | null;
+  codigo_tarifa_iva: string | null;
+  descripcion: string | null;
+  activo: boolean;
+  descuento_maximo_pct: string | null;
+  /** Unificación: si este servicio fue absorbido, por cuál. */
+  reemplazado_por_id: string | null;
+  reemplazado_por: string | null;
+  codigo_alias: string[] | null;
+}
+
+/** Dónde está metido un servicio. Lo trae el detalle, para poder avisar antes de guardar. */
+export interface UsoDelServicio {
+  paquetesDelCatalogo: number;
+  paquetesVendidos: number;
+  listasDePrecio: Array<{ listaId: string; lista: string; precio: number }>;
+  tiposDeCita: number;
+  reglasDeComision: number;
+  cargosHistoricos: number;
+  insumos: number;
+}
+
+export interface CambioDePrecio {
+  fecha: string;
+  anterior: number | null;
+  nuevo: number | null;
+  quien: string | null;
 }
 
 export type TipoClinicoProducto = "vacuna" | "antiparasitario" | "medicamento" | "insumo" | "otro";
@@ -347,11 +375,46 @@ export const inventarioApi = {
   rechazarAjuste: (id: string) =>
     json<{ ok: true }>(`/inventario/ajustes/${id}/rechazar`, "POST", {}),
 
-  servicios: () => pedir<{ servicios: Servicio[] }>("/inventario/servicios"),
+  servicios: (estado: "activos" | "inactivos" | "todos" = "activos") =>
+    pedir<{ servicios: Servicio[] }>(`/inventario/servicios?estado=${estado}`),
+
+  /**
+   * EDITAR UN SERVICIO (ajustes del 2026-12-01).
+   *
+   * Hasta este cambio el catálogo era de solo escritura: se creaba y no
+   * se podía tocar, y para corregir un error de tipeo había que crear
+   * otro servicio. De ahí salieron los dos «Consulta general».
+   */
+  editarServicio: (
+    id: string,
+    d: Record<string, unknown> & { ajustarListasPct?: boolean }
+  ) => json<{ id: string; codigoAnterior: string | null }>(`/inventario/servicios/${id}`, "PATCH", d),
+
+  serviciosDuplicados: () =>
+    pedir<{
+      pares: Array<{
+        motivo: "nombre" | "cabys_y_precio";
+        explicacion: string;
+        servicios: Array<{
+          id: string;
+          codigo: string;
+          nombre: string;
+          precio: number;
+          activo: boolean;
+          cargos: number;
+        }>;
+      }>;
+    }>("/inventario/servicios-duplicados"),
+
+  unificarServicios: (d: { sobrevivienteId: string; absorbidoId: string; motivo?: string }) =>
+    json<{ movido: Record<string, number> }>("/inventario/servicios/unificar", "POST", d),
   servicio: (id: string) =>
-    pedir<{ servicio: Servicio; insumos: Array<Record<string, string>> }>(
-      `/inventario/servicios/${id}`
-    ),
+    pedir<{
+      servicio: Servicio;
+      insumos: Array<Record<string, string>>;
+      uso: UsoDelServicio;
+      historialPrecios: CambioDePrecio[];
+    }>(`/inventario/servicios/${id}`),
   crearServicio: (d: Record<string, unknown>) =>
     json<{ id: string }>("/inventario/servicios", "POST", d),
   agregarInsumo: (servicioId: string, d: { presentacionId: string; cantidad: number }) =>

@@ -446,9 +446,14 @@ export async function cruzarAplicaciones(
           item.tipo,
           l.fecha,
           proxima,
-          item.tipo === "vacunacion" ? item.origen : null,
+          // `vacuna` y `producto_desparasitacion` son varchar(100), y el
+          // nombre de un producto real puede pasarse: «NEXGARD SPECTRA
+          // PERROS DE 15,1 A 30 KG CAJA CON 3 TABLETAS MASTICABLES».
+          // Se corta en el límite real de la columna en vez de dejar
+          // que reviente la carga entera.
+          item.tipo === "vacunacion" ? item.origen.slice(0, 100) : null,
           item.tipo === "desparasitacion" ? item.subtipo : null,
-          item.tipo === "desparasitacion" ? item.origen : null,
+          item.tipo === "desparasitacion" ? item.origen.slice(0, 100) : null,
           origenId,
           origenDato,
         ]
@@ -536,7 +541,7 @@ export async function cruzarAplicaciones(
           m.tipo,
           c.fecha,
           proxima,
-          m.tipo === "vacunacion" ? m.texto.slice(0, 120) : null,
+          m.tipo === "vacunacion" ? m.texto.slice(0, 100) : null,
           m.tipo === "desparasitacion" ? m.subtipo ?? "interna" : null,
           origenId,
         ]

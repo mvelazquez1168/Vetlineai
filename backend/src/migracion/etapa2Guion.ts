@@ -54,6 +54,8 @@ function vacioLocal(): ResumenEtapa2 {
       vacunas: 0,
       desparasitaciones: 0,
       vencimientosFuturos: 0,
+      sinMascotaConocida: 0,
+      superadasPorUnaPosterior: 0,
     },
     estudios: { importados: 0, porTipo: {}, confirmados: 0, porAsignar: 0, conValores: 0 },
     recetas: { textoGuardado: 0, estructuradas: 0, ligadasAlCatalogo: 0 },
@@ -121,6 +123,16 @@ export async function correrEtapa2(
  * archivo se commitea y se lee en una reunión. Los nombres viven en
  * `mig_pendientes`, que solo se ve dentro de la clínica.
  */
+/** Las que de verdad quedan para que alguien elija la mascota. */
+function enLaCola(r: ResumenEtapa2): number {
+  return Math.max(
+    0,
+    r.aplicaciones.porAsignar -
+      r.aplicaciones.sinMascotaConocida -
+      r.aplicaciones.superadasPorUnaPosterior
+  );
+}
+
 export function informeEtapa2(r: ResumenEtapa2, modo: "ensayo" | "aplicado"): string {
   const l: string[] = [];
   const tabla = (titulo: string, filas: Array<[string, string | number]>) => {
@@ -188,7 +200,9 @@ export function informeEtapa2(r: ResumenEtapa2, modo: "ensayo" | "aplicado"): st
   tabla("Vacunas y desparasitaciones derivadas", [
     ["**Confirmadas** (venta y expediente, o una sola mascota)", r.aplicaciones.confirmadas],
     ["**Probables** (solo el texto del expediente)", r.aplicaciones.probables],
-    ["**Por asignar** (venta con varias mascotas posibles)", r.aplicaciones.porAsignar],
+    ["Sin mascota a la cual asignarlas (el cliente no tiene ninguna)", r.aplicaciones.sinMascotaConocida],
+    ["Superadas por otra posterior del mismo tipo", r.aplicaciones.superadasPorUnaPosterior],
+    ["**EN LA COLA, para elegir la mascota**", enLaCola(r)],
     ["Vacunas", r.aplicaciones.vacunas],
     ["Desparasitaciones", r.aplicaciones.desparasitaciones],
     ["Con vencimiento a futuro (los únicos que pueden avisar)", r.aplicaciones.vencimientosFuturos],
@@ -243,15 +257,24 @@ export function informeEtapa2(r: ResumenEtapa2, modo: "ensayo" | "aplicado"): st
   ]);
 
   l.push("## Trabajo de revisión que queda", "");
-  const aRevisar = r.aplicaciones.porAsignar + r.aplicaciones.probables;
+  // EL NÚMERO QUE SE INFORMA ES EL QUE ALGUIEN VA A TRABAJAR, no el
+  // total de lo que no se pudo resolver. Decir «5 378 por revisar»
+  // cuando 4 431 no se pueden revisar —son de clientes sin mascota— y
+  // 339 ya están superadas no informa: asusta y se ignora.
+  const aRevisar = enLaCola(r) + r.aplicaciones.probables;
   l.push(
     aRevisar === 0
       ? "- Nada pendiente de revisión."
-      : `- **${aRevisar}** aplicaciones para revisar: ${r.aplicaciones.porAsignar} eligiendo la ` +
-        `mascota y ${r.aplicaciones.probables} confirmando en la próxima visita. Solo importa la ` +
-        `ÚLTIMA de cada tipo por mascota: es la que fija el próximo vencimiento, y lo anterior ya ` +
-        `está superado.`
+      : `- **${aRevisar}** aplicaciones para revisar: ${enLaCola(r)} eligiendo la mascota y ` +
+        `${r.aplicaciones.probables} confirmando en la próxima visita.`
   );
+  if (r.aplicaciones.sinMascotaConocida + r.aplicaciones.superadasPorUnaPosterior > 0) {
+    l.push(
+      `- Las otras ${
+        r.aplicaciones.sinMascotaConocida + r.aplicaciones.superadasPorUnaPosterior
+      } que no se pudieron asignar NO están en la cola, y el motivo está en las señales de abajo.`
+    );
+  }
   l.push("");
 
   l.push("## Señales para confirmar con la clínica", "");

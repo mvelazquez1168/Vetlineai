@@ -470,6 +470,9 @@ export async function cruzarAplicaciones(
     });
   }
 
+  resumen.aplicaciones.sinMascotaConocida = sinMascotaConocida;
+  resumen.aplicaciones.superadasPorUnaPosterior = superadasPorUnaPosterior;
+
   if (sinMascotaConocida > 0) {
     resumen.senales.push(
       `${sinMascotaConocida} aplicaciones son de clientes que no tienen NINGUNA mascota ` +

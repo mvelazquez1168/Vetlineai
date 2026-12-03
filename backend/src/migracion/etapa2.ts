@@ -77,6 +77,10 @@ export interface ResumenEtapa2 {
     vacunas: number;
     desparasitaciones: number;
     vencimientosFuturos: number;
+    /** De las «por asignar», las de clientes sin ninguna mascota cargada. */
+    sinMascotaConocida: number;
+    /** De las «por asignar», las que otra posterior del mismo tipo ya dejó atrás. */
+    superadasPorUnaPosterior: number;
   };
   estudios: {
     importados: number;
@@ -128,6 +132,8 @@ function vacio(): ResumenEtapa2 {
       vacunas: 0,
       desparasitaciones: 0,
       vencimientosFuturos: 0,
+      sinMascotaConocida: 0,
+      superadasPorUnaPosterior: 0,
     },
     estudios: { importados: 0, porTipo: {}, confirmados: 0, porAsignar: 0, conValores: 0 },
     recetas: { textoGuardado: 0, estructuradas: 0, ligadasAlCatalogo: 0 },

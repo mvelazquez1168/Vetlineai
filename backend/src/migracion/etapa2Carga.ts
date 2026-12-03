@@ -1,7 +1,13 @@
 import fs from "fs";
 import path from "path";
 import { PoolClient } from "pg";
-import { FilaLeida, normalizarFecha, normalizarNombre, vacioSiNoAporta } from "./lectores";
+import {
+  FilaLeida,
+  claveDeOrigen,
+  normalizarFecha,
+  normalizarNombre,
+  vacioSiNoAporta,
+} from "./lectores";
 import {
   MencionDeAplicacion,
   OpcionesEtapa2,
@@ -397,7 +403,7 @@ export async function cargarConsultas(
     // acabara de crear: el cruce de vacunas, los estudios y las recetas
     // la salteaban sin que nada fallara.
     salida.push({
-      origenId: origenId || `${expedienteOrigen}-${fecha}`,
+      origenId: claveDeOrigen(origenId || `${expedienteOrigen}-${fecha}`),
       pacienteId,
       fecha,
       texto,
@@ -425,7 +431,7 @@ export async function cargarConsultas(
     const ya = await db.query<{ id: string }>(
       `SELECT id FROM atenciones
         WHERE tenant_id = $1 AND origen_sistema = 'digital_vet' AND origen_id = $2`,
-      [o.tenantId, origenId || `${expedienteOrigen}-${fecha}`]
+      [o.tenantId, claveDeOrigen(origenId || `${expedienteOrigen}-${fecha}`)]
     );
     if (ya.rows[0]) {
       resumen.consultas.yaEstaban += 1;
@@ -457,7 +463,7 @@ export async function cargarConsultas(
           .filter(Boolean)
           .join("\n\n") || null,
         fecha,
-        origenId || `${expedienteOrigen}-${fecha}`,
+        claveDeOrigen(origenId || `${expedienteOrigen}-${fecha}`),
       ]
     );
     resumen.consultas.creadas += 1;

@@ -1,5 +1,5 @@
 import { PoolClient } from "pg";
-import { normalizarNombre } from "./lectores";
+import { claveDeOrigen, normalizarNombre } from "./lectores";
 import { OpcionesEtapa2, ResumenEtapa2 } from "./etapa2";
 import { ConsultaImportada, ItemClasificado } from "./etapa2Carga";
 import { LineaDeVenta } from "./etapa2Ventas";
@@ -72,12 +72,19 @@ export function laboratorioDelItem(nombre: string): string | null {
  * «Albeitar Urianalisis» y «Urianalisis» son el mismo estudio en dos
  * laboratorios distintos, y agruparlos por el nombre completo daría dos
  * tipos donde hay uno.
+ *
+ * SE CORTA EN 40 porque `exp_estudios_lab.tipo_estudio` es varchar(40)
+ * y los nombres reales se pasan: «Heces Completo: Directo, Flotación,
+ * Gram y Sangre Oculta». El nombre entero no se pierde: va en la
+ * observación del estudio, que es texto.
  */
 export function tipoDeEstudio(nombre: string): string {
   return nombre
     .replace(/^\d{3,5}\s+/, "")
     .replace(/\b(albeitar|vetlab|idexx)\b/gi, "")
     .replace(/\s{2,}/g, " ")
+    .trim()
+    .slice(0, 40)
     .trim();
 }
 
@@ -187,11 +194,13 @@ export async function cargarEstudios(
         // nunca estuvieron.
         [
           "Importado de Digital Vet, sin valores.",
+          // EL NOMBRE COMPLETO acá, porque el tipo va recortado a 40.
+          tipoDeEstudio(l.item) !== l.item.trim() ? `Como venía: «${l.item}».` : null,
           conclusion ? `Conclusión del médico: ${conclusion}` : null,
         ]
           .filter(Boolean)
           .join(" "),
-        `${l.documento || l.fecha}|${l.itemNormalizado}`,
+        claveDeOrigen(l.documento || l.fecha, l.itemNormalizado),
         conclusion ? "confirmada" : "probable",
       ]
     );
@@ -289,7 +298,7 @@ export async function cargarRecetas(
         atencionId,
         "Receta importada de Digital Vet. El plan de tratamiento completo está en la atención.",
         c.fecha,
-        `receta|${c.origenId}`,
+        claveDeOrigen("receta", c.origenId),
       ]
     );
     if (!receta.rows[0]) continue;

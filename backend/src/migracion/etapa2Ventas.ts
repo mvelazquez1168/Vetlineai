@@ -1,7 +1,13 @@
 import fs from "fs";
 import path from "path";
 import { PoolClient } from "pg";
-import { FilaLeida, normalizarFecha, normalizarNombre, vacioSiNoAporta } from "./lectores";
+import {
+  FilaLeida,
+  claveDeOrigen,
+  normalizarFecha,
+  normalizarNombre,
+  vacioSiNoAporta,
+} from "./lectores";
 import { OpcionesEtapa2, ResumenEtapa2, leerArchivo, normalizarItem, vencimientoDe } from "./etapa2";
 import { ConsultaImportada, ItemClasificado } from "./etapa2Carga";
 import { hoyEnLaClinica } from "../fecha";
@@ -416,7 +422,7 @@ export async function cruzarAplicaciones(
 
     // Una línea puede valer por dos aplicaciones («MULTIPLE + RABIA»).
     for (let i = 0; i < item.aplicaciones; i += 1) {
-      const origenId = `${l.documento || l.fecha}|${l.itemNormalizado}|${i}`;
+      const origenId = claveDeOrigen(l.documento || l.fecha, l.itemNormalizado, i);
       if (yaEscritas.has(origenId)) continue;
       yaEscritas.add(origenId);
 
@@ -503,7 +509,7 @@ export async function cruzarAplicaciones(
   for (const c of consultas) {
     if (!c.pacienteId) continue;
     for (const [i, m] of c.menciones.entries()) {
-      const origenId = `exp|${c.origenId}|${m.tipo}|${i}`;
+      const origenId = claveDeOrigen("exp", c.origenId, m.tipo, i);
       if (yaEscritas.has(origenId)) continue;
 
       // Si ya hay una del mismo tipo para esa mascota ese día, viene de

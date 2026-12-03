@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import fs from "fs";
 import { abrirLibro, celdasDeFila, filasDeHoja } from "../facturacion/xlsx";
 
@@ -320,4 +321,27 @@ export function leerPlanilla(ruta: string, hoja: string, queEs: string): FilaLei
   const cabecera = fs.readFileSync(ruta).subarray(0, 2);
   const esZip = cabecera[0] === 0x50 && cabecera[1] === 0x4b;
   return esZip ? leerHojaXlsx(ruta, hoja, queEs) : leerTablaHtml(ruta, queEs);
+}
+
+
+/**
+ * Una clave de origen que entra en `varchar(60)` y sigue siendo la
+ * misma en la corrida siguiente.
+ *
+ * Las claves compuestas —documento, ítem normalizado y número de
+ * aplicación— se pasan de sesenta caracteres con nombres de producto
+ * reales, y `origen_id` es varchar(60) en las cinco tablas que reciben
+ * historial. Cortar por la mitad haría que dos ítems distintos del
+ * mismo documento compartieran clave y la reejecución los tomara por el
+ * mismo.
+ *
+ * Cuando no entra, se conserva el principio —que es lo que una persona
+ * reconoce— y el resto se reemplaza por el hash del texto COMPLETO.
+ * Determinista: la segunda corrida calcula lo mismo.
+ */
+export function claveDeOrigen(...partes: Array<string | number>): string {
+  const texto = partes.map((p) => String(p)).join("|");
+  if (texto.length <= 60) return texto;
+  const huella = crypto.createHash("sha1").update(texto).digest("hex").slice(0, 12);
+  return `${texto.slice(0, 47)}~${huella}`;
 }

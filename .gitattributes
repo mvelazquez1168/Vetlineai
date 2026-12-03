@@ -9,3 +9,23 @@
 docs/facturacion/fuentes/** -text
 backend/esquemas/** -text
 backend/catalogos/** -text
+
+# ---------------------------------------------------------------------
+# LOS SCRIPTS DE SHELL, SIEMPRE CON FINALES DE LINEA UNIX (2026-12-03)
+#
+# `frontend/docker-entrypoint.sh` es el ENTRYPOINT de la imagen de
+# produccion. Con finales de linea de Windows, el shebang queda como
+# `#!/bin/sh` y el kernel no encuentra el interprete: el contenedor
+# arranca y muere con «exec /docker-entrypoint.sh: no such file or
+# directory», en bucle.
+#
+# El archivo en el repositorio SIEMPRE estuvo bien (LF). Lo que lo
+# rompio fue exportarlo desde Windows con `git archive` y
+# `core.autocrlf=true`, que convierte los archivos de texto al salir.
+# Paso en el despliegue del 2026-12-03 y tiro la pantalla abajo hasta
+# que se reconstruyo la imagen.
+#
+# `eol=lf` gana sobre `core.autocrlf`, asi que con esto el script sale
+# con LF sin importar como lo exporte quien lo exporte.
+# ---------------------------------------------------------------------
+*.sh text eol=lf

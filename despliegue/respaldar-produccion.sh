@@ -74,12 +74,24 @@ docker run -d --name "$EFIMERO" --network "$RED" \
 limpiar() { docker rm -f "$EFIMERO" >/dev/null 2>&1 || true; }
 trap limpiar EXIT
 
-# Esperar a que acepte conexiones. Sin esto, `pg_restore` falla con
-# "connection refused" y parecería un dump malo.
-for _ in $(seq 1 30); do
-  if docker exec "$EFIMERO" pg_isready -U postgres >/dev/null 2>&1; then break; fi
+# ESPERAR A QUE RESPONDA UNA CONSULTA, no a que `pg_isready` diga que
+# sí. Las dos cosas no son la misma: `pg_isready` dio verde mientras el
+# servidor todavía estaba arrancando, `pg_restore` falló con «the
+# database system is starting up», la restauración quedó vacía y el
+# guion abortó diciendo que el respaldo estaba mal. El respaldo estaba
+# perfecto; lo que falló fue la espera.
+LISTO=0
+for _ in $(seq 1 60); do
+  if docker exec "$EFIMERO" psql -U postgres -d restaurada -tAc "SELECT 1" >/dev/null 2>&1; then
+    LISTO=1
+    break
+  fi
   sleep 1
 done
+if [ "$LISTO" -ne 1 ]; then
+  echo "ABORTA: el Postgres de prueba no llegó a responder en 60 segundos."
+  exit 1
+fi
 
 echo "== 3. Restaurando =="
 # `--no-owner` y los errores no fatales: el dump trae roles que no

@@ -77,6 +77,35 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL}
       RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET}
+      # EL APAGADO DE CORREOS. Estaba escrito en `.env.prod` y NO acá,
+      # y por eso nunca llegaba al contenedor: `docker compose` solo
+      # pasa al servicio las variables que figuran en este bloque.
+      # Mientras tanto producción mandó correos REALES a personas de
+      # verdad (3/12 a las 05:00: un aviso de eliminación y un fin de
+      # prueba). La lección, escrita acá porque es donde se repetiría:
+      # una variable en el archivo de ambiente no está puesta hasta
+      # que se declara en el servicio y se comprueba DENTRO del
+      # contenedor.
+      CORREOS_APAGADOS: ${CORREOS_APAGADOS}
+      CORREOS_SOLO_A: ${CORREOS_SOLO_A}
+      # LOS CUATRO PROVEEDORES INTERCAMBIABLES.
+      #
+      # Cada uno tiene un valor por omisión que hoy es el correcto
+      # —simulado— y por eso nadie los echaba de menos. Se declaran
+      # igual: el día que haya que pasar la facturación de Costa Rica a
+      # real, el cambio tiene que ser poner la variable en `.env.prod`,
+      # no descubrir que hay que editar el compose. Fue exactamente la
+      # forma del defecto de `CORREOS_APAGADOS`.
+      FE_CR_PROVEEDOR: ${FE_CR_PROVEEDOR:-simulado}
+      FE_CR_PROVEEDOR_SISTEMAS: ${FE_CR_PROVEEDOR_SISTEMAS:-}
+      TRANSCRIPCION_PROVEEDOR: ${TRANSCRIPCION_PROVEEDOR:-simulado}
+      CALENDARIO_PROVEEDOR: ${CALENDARIO_PROVEEDOR:-simulado}
+      IDENTIDAD_PROVEEDOR: ${IDENTIDAD_PROVEEDOR:-simulado}
+      # La clave que cifra las credenciales fiscales Y los tokens del
+      # calendario. Es opcional a propósito —el backend arranca sin
+      # ella y solo falla el camino que la necesita— pero tiene que
+      # LLEGAR cuando esté puesta, que es lo que no pasaba.
+      FE_CR_CLAVE_CIFRADO: ${FE_CR_CLAVE_CIFRADO:-}
       TILOPAY_API_KEY: ${TILOPAY_API_KEY}
       TILOPAY_API_USER: ${TILOPAY_API_USER}
       TILOPAY_API_PASSWORD: ${TILOPAY_API_PASSWORD}

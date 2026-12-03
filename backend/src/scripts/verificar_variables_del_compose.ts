@@ -1,0 +1,180 @@
+// Verificador: TODA VARIABLE QUE CAMBIA EL COMPORTAMIENTO EN PRODUCCIÓN
+// TIENE QUE ESTAR EN EL COMPOSE.
+//
+//   docker compose exec backend npx ts-node \
+//     src/scripts/verificar_variables_del_compose.ts
+//
+// ---------------------------------------------------------------------
+// POR QUÉ EXISTE
+// ---------------------------------------------------------------------
+//
+// El 3 de diciembre de 2026, producción mandó correos REALES a dos
+// personas de verdad —un aviso de eliminación de datos y un fin de
+// prueba— con los envíos supuestamente apagados.
+//
+// Los envíos estaban apagados: `CORREOS_APAGADOS=1` estaba escrito en
+// `/home/ubuntu/.env.prod`. Lo que faltaba es que `docker compose` solo
+// le pasa al contenedor las variables que figuran en el bloque
+// `environment:` del servicio, y esas dos no figuraban. Dentro del
+// contenedor valían cadena vacía.
+//
+// No fue un error de criterio ni de código: fue una variable escrita en
+// el lugar equivocado, invisible para cualquier revisión. Eso es lo que
+// este verificador hace visible.
+//
+// ---------------------------------------------------------------------
+// QUÉ COMPARA
+// ---------------------------------------------------------------------
+//
+// Las variables que el backend LEE (`process.env.X` en `src/`) contra
+// las que el compose de producción DECLARA en el servicio `backend`.
+// Lo que falta se reporta. Lo que no tiene que estar va en la lista de
+// excepciones de abajo, cada una con su motivo escrito: una excepción
+// sin motivo es la misma invisibilidad otra vez.
+import fs from "fs";
+import path from "path";
+
+const RAIZ = path.resolve(__dirname, "../..");
+// En desarrollo el repo está montado en `/app` (solo `backend/`), así
+// que el compose de producción llega por un montaje de solo lectura;
+// fuera del contenedor está un nivel más arriba. Se prueban los dos.
+const CANDIDATOS = [
+  path.resolve(RAIZ, "docker-compose.prod.yml"),
+  path.resolve(RAIZ, "../docker-compose.prod.yml"),
+];
+const COMPOSE = CANDIDATOS.find((c) => fs.existsSync(c)) ?? CANDIDATOS[0];
+
+/**
+ * Variables que el backend lee y que NO van en el compose de producción.
+ *
+ * Cada una con el motivo. El que agregue una fila acá está diciendo
+ * «en producción esto vale lo que valga por omisión, y está bien».
+ */
+const NO_VAN_EN_PRODUCCION: Record<string, string> = {
+  // --- Solo para correr guiones y verificadores a mano ---
+  CONSERVAR: "Bandera de los verificadores para no borrar sus datos de prueba.",
+  REPETICIONES: "Parámetro de un guion de medición.",
+  VUELTAS: "Parámetro de un guion de medición.",
+  SOLO_RUTAS: "Bandera del verificador de rutas sin sesión.",
+
+  // --- Solo tienen sentido en desarrollo ---
+  ENVIOS_REALES:
+    "Enciende el envío real EN LOCAL. En producción el envío real es el comportamiento por omisión; " +
+    "lo que se declara acá es el apagado (CORREOS_APAGADOS).",
+  AYUDA_DIR: "Ruta del manual en el árbol de desarrollo; en la imagen va en su lugar fijo.",
+
+  // --- Modelo viejo de cobro, ya fuera de producción ---
+  STRIPE_SECRET_KEY: "Stripe ya no corre en producción (ver el comentario del compose).",
+  STRIPE_PUBLISHABLE_KEY: "Ídem.",
+  STRIPE_WEBHOOK_SECRET: "Ídem.",
+
+  // --- Tienen un valor por omisión que es el correcto en producción ---
+  PAGOS_SIMULACION_DELAY_MS: "Solo lo usa el proveedor simulado, que no corre en producción.",
+  PAGOS_SIMULACION_DELAY_CALLBACK_MS: "Ídem.",
+  MODELO_ASESOR: "El modelo por omisión es el que se quiere; se declara solo para probar otro.",
+  MODELO_ASESOR_LIVIANO: "Ídem.",
+  MODELO_AYUDA: "Ídem.",
+  API_URL: "Alias histórico; el que se usa es CORS_ORIGIN/FRONTEND_URL.",
+  BASE_URL: "Ídem.",
+  API_PUBLIC_URL: "Ídem.",
+  BACKEND_URL_PUBLICA: "Ídem.",
+  IDENTIDAD_URL: "Solo con el proveedor real de identificación, que todavía no se usa.",
+  DEEPGRAM_API_KEY: "Transcripción con proveedor real; hoy producción usa el simulado.",
+  GOOGLE_CLIENT_ID: "Google Calendar real; hoy producción usa el simulado.",
+  GOOGLE_CLIENT_SECRET: "Ídem.",
+  KEYCLOAK_JWKS_HOST: "Se deduce de KEYCLOAK_ADMIN_URL, que sí está.",
+  FE_CR_DIR_ESQUEMAS: "Ruta dentro de la imagen, fija.",
+  FE_CR_ARCHIVO_CABYS: "Ídem.",
+  FE_CR_ARCHIVO_UBICACION: "Ídem.",
+
+  // --- Las lee un guion que se corre a mano, no el servidor ---
+  MEDICAVET_EMAIL:
+    "Solo la lee `operacion/arranqueMedicavet.ts`, que se corre a mano con " +
+    "`docker compose run` y recibe el ambiente de la línea de comandos.",
+  MEDICAVET_REPLY_TO: "Ídem.",
+};
+
+let ok = true;
+
+function archivosTs(dir: string, acc: string[] = []): string[] {
+  for (const e of fs.readdirSync(dir)) {
+    const p = path.join(dir, e);
+    if (fs.statSync(p).isDirectory()) archivosTs(p, acc);
+    else if (e.endsWith(".ts")) acc.push(p);
+  }
+  return acc;
+}
+
+function main(): void {
+  if (!fs.existsSync(COMPOSE)) {
+    console.log(`[FALLO] No encontré ${COMPOSE}.`);
+    process.exit(1);
+  }
+
+  const leidas = new Set<string>();
+  for (const archivo of archivosTs(path.join(RAIZ, "src"))) {
+    // ESTE MISMO ARCHIVO NO CUENTA: su documentación escribe
+    // `process.env.X` como ejemplo, y el barrido lo tomaba por una
+    // variable llamada «X».
+    if (archivo.endsWith("verificar_variables_del_compose.ts")) continue;
+    const texto = fs.readFileSync(archivo, "utf8");
+    for (const m of texto.matchAll(/process\.env\.([A-Z_0-9]+)/g)) {
+      leidas.add(m[1]);
+    }
+  }
+
+  // El bloque `environment:` del servicio `backend`, que es hasta el
+  // próximo renglón con dos espacios de sangría (el siguiente servicio
+  // o la próxima clave del mismo nivel).
+  const compose = fs.readFileSync(COMPOSE, "utf8");
+  const desde = compose.indexOf("  backend:");
+  const hasta = compose.indexOf("\n  frontend:", desde);
+  const bloqueBackend = compose.slice(desde, hasta === -1 ? undefined : hasta);
+
+  const declaradas = new Set<string>();
+  for (const m of bloqueBackend.matchAll(/^\s{6}([A-Z_0-9]+):/gm)) {
+    declaradas.add(m[1]);
+  }
+
+  console.log(`Variables que lee el backend: ${leidas.size}`);
+  console.log(`Variables que declara el compose para el backend: ${declaradas.size}`);
+  console.log("");
+
+  const faltan: string[] = [];
+  for (const v of [...leidas].sort()) {
+    if (declaradas.has(v)) continue;
+    if (v in NO_VAN_EN_PRODUCCION) continue;
+    if (v === "NODE_ENV" || v === "PORT") continue; // los pone la imagen
+    faltan.push(v);
+  }
+
+  if (faltan.length > 0) {
+    ok = false;
+    console.log("[FALLO] El backend lee estas variables y el compose de producción no las pasa:");
+    for (const v of faltan) console.log(`  · ${v}`);
+    console.log("");
+    console.log("Si alguna NO tiene que ir, agréguela a NO_VAN_EN_PRODUCCION con su motivo.");
+    console.log("Lo que no se puede es dejarla afuera en silencio: así se mandaron correos");
+    console.log("reales con los envíos «apagados» el 3 de diciembre.");
+  } else {
+    console.log("[OK] Todas las variables que el backend lee llegan al contenedor,");
+    console.log("     o están declaradas como ausentes a propósito con su motivo.");
+  }
+
+  // Y al revés: una excepción que ya no corresponde porque la variable
+  // SÍ se declaró. No es grave, pero una lista de excepciones con cosas
+  // que ya no son excepciones deja de leerse.
+  const sobran = Object.keys(NO_VAN_EN_PRODUCCION).filter((v) => declaradas.has(v));
+  if (sobran.length > 0) {
+    console.log("");
+    console.log("[AVISO] Estas están en la lista de excepciones y además en el compose:");
+    for (const v of sobran) console.log(`  · ${v}`);
+    console.log("Sáquelas de la lista: ya no son excepciones.");
+  }
+
+  console.log("");
+  console.log(ok ? "TODO BIEN" : "HAY FALLOS");
+  if (!ok) process.exit(1);
+}
+
+main();

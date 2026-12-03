@@ -225,27 +225,51 @@ export function PanelChat({
             onChange={(e) => setNombreGrupo(e.target.value)}
             placeholder="Cirugía del jueves"
           />
-          <div className="mt-2 flex flex-wrap gap-1">
-            {personas.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() =>
-                  setElegidos((prev) =>
-                    prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id]
-                  )
-                }
-                className={[
-                  "rounded-full px-2 py-1 text-xs",
-                  elegidos.includes(p.id)
-                    ? "bg-primary text-sobre-primary"
-                    : "border border-black/10 hover:bg-black/5",
-                ].join(" ")}
-              >
-                {p.nombre}
-              </button>
-            ))}
-          </div>
+          {/* UN BOTÓN GRIS SIN EXPLICACIÓN NO ES UNA VALIDACIÓN.
+              «Crear» exige un nombre de dos letras y al menos una
+              persona, y cuando falta cualquiera de las dos el botón
+              quedaba apagado sin decir por qué. Peor: en una clínica
+              donde todavía no hay nadie más, no hay ninguna persona que
+              elegir, así que el botón NUNCA se iba a encender y la
+              pantalla no lo decía. */}
+          {personas.length === 0 ? (
+            <p className="mt-2 text-sm text-text-muted">
+              Todavía no hay otras personas en la clínica para agregar. Un grupo necesita al menos
+              una más; invite a alguien desde Administración › Personas.
+            </p>
+          ) : (
+            <>
+              <div className="mt-2 flex flex-wrap gap-1">
+                {personas.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() =>
+                      setElegidos((prev) =>
+                        prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id]
+                      )
+                    }
+                    className={[
+                      "rounded-full px-2 py-1 text-xs",
+                      elegidos.includes(p.id)
+                        ? "bg-primary text-sobre-primary"
+                        : "border border-black/10 hover:bg-black/5",
+                    ].join(" ")}
+                  >
+                    {p.nombre}
+                  </button>
+                ))}
+              </div>
+              {elegidos.length === 0 && (
+                <p className="mt-2 text-sm text-text-muted">Elija al menos una persona.</p>
+              )}
+              {elegidos.length > 0 && nombreGrupo.trim().length < 2 && (
+                <p className="mt-2 text-sm text-text-muted">
+                  Póngale un nombre al grupo: con dos letras alcanza.
+                </p>
+              )}
+            </>
+          )}
           <div className="mt-2 flex justify-end gap-2">
             <Button variant="secondary" size="sm" onClick={() => setCreandoGrupo(false)}>
               Cancelar

@@ -63,15 +63,58 @@ echo "== 2. Subiéndola =="
 scp -i "$LLAVE" -o StrictHostKeyChecking=no "$TMP/fuente-$TAG.tar.gz" "$SERVIDOR:/home/ubuntu/"
 rm -rf "$TMP"
 
+# ---------------------------------------------------------------------
+# 3. LA CONSTRUCCIÓN VA SUELTA EN EL SERVIDOR, NO COLGADA DEL SSH
+# ---------------------------------------------------------------------
+#
+# CUARTA COSA QUE SALIÓ MAL (2026-12-03, 15:00): a mitad de la
+# construcción, el SSH se cortó —«Connection reset by peer»— y se llevó
+# puesto el `docker build`. El despliegue quedó a medias: la fuente
+# subida, ninguna imagen nueva y la aplicación todavía en la versión
+# anterior. No hubo daño porque el guion no había tocado el compose,
+# pero hubo que empezar de cero.
+#
+# Una construcción de seis minutos no puede depender de que una conexión
+# aguante seis minutos. Ahora corre con `setsid nohup` —sobrevive a que
+# el SSH se caiga— y este guion espera por su marca de terminado.
 echo "== 3. Construyendo en el servidor =="
-$SSH "set -e
-  rm -rf /home/ubuntu/build-$TAG && mkdir -p /home/ubuntu/build-$TAG
-  tar xzf /home/ubuntu/fuente-$TAG.tar.gz -C /home/ubuntu/build-$TAG
-  cd /home/ubuntu/build-$TAG
-  docker build -q -f backend/Dockerfile.prod -t $ECR/vetplatform-backend:$TAG backend
-  docker build -q -f frontend/Dockerfile.prod -t $ECR/vetplatform-frontend:$TAG frontend
-  echo '   imágenes listas'
-"
+$SSH "rm -f /home/ubuntu/build-$TAG.fin /home/ubuntu/build-$TAG.log
+  setsid nohup bash -c '
+    set -e
+    rm -rf /home/ubuntu/build-$TAG && mkdir -p /home/ubuntu/build-$TAG
+    tar xzf /home/ubuntu/fuente-$TAG.tar.gz -C /home/ubuntu/build-$TAG
+    cd /home/ubuntu/build-$TAG
+    docker build -q -f backend/Dockerfile.prod -t $ECR/vetplatform-backend:$TAG backend
+    docker build -q -f frontend/Dockerfile.prod -t $ECR/vetplatform-frontend:$TAG frontend
+    echo OK > /home/ubuntu/build-$TAG.fin
+  ' > /home/ubuntu/build-$TAG.log 2>&1 &
+  echo '   construyendo en segundo plano…'"
+
+# La espera: hasta 20 minutos, preguntando cada 15 segundos. Cada
+# pregunta es una conexión nueva y corta, así que una caída de red no
+# tira el despliegue: la siguiente vuelve a preguntar.
+ESPERA=0
+while [ "$ESPERA" -lt 80 ]; do
+  sleep 15
+  ESPERA=$((ESPERA + 1))
+  if $SSH "test -f /home/ubuntu/build-$TAG.fin" 2>/dev/null; then
+    echo "   imágenes listas"
+    break
+  fi
+  # ¿Sigue viva? Si el proceso murió sin dejar la marca, falló.
+  if ! $SSH "pgrep -f 'build-$TAG' > /dev/null" 2>/dev/null; then
+    if ! $SSH "test -f /home/ubuntu/build-$TAG.fin" 2>/dev/null; then
+      echo "LA CONSTRUCCIÓN FALLÓ. Lo último del registro:"
+      $SSH "tail -30 /home/ubuntu/build-$TAG.log" || true
+      exit 1
+    fi
+  fi
+done
+if ! $SSH "test -f /home/ubuntu/build-$TAG.fin" 2>/dev/null; then
+  echo "LA CONSTRUCCIÓN NO TERMINÓ EN 20 MINUTOS. Lo último del registro:"
+  $SSH "tail -30 /home/ubuntu/build-$TAG.log" || true
+  exit 1
+fi
 
 echo "== 4. Apuntando el compose y levantando =="
 $SSH "set -e

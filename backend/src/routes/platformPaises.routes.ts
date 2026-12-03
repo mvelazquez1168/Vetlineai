@@ -141,7 +141,7 @@ platformPaisesRouter.get("/paises/:codigo", async (req, res) => {
       })),
     });
   } catch (err) {
-    console.error("GET /platform-admin/paises/:codigo", err);
+    console.error("GET /platform-admin/paises/:código", err);
     res.status(500).json({ error: "Error al obtener el detalle del país." });
   }
 });
@@ -170,7 +170,7 @@ platformPaisesRouter.patch("/paises/:codigo", async (req, res) => {
     if (result.rows.length === 0) return res.status(404).json({ error: "País no encontrado." });
     res.json({ ok: true });
   } catch (err) {
-    console.error("PATCH /platform-admin/paises/:codigo", err);
+    console.error("PATCH /platform-admin/paises/:código", err);
     res.status(500).json({ error: "Error al actualizar el país." });
   }
 });
@@ -198,7 +198,7 @@ platformPaisesRouter.post("/paises/:codigo/impuesto", async (req, res) => {
     );
     res.status(201).json({ id: nuevo.rows[0].id, nombre, tasa, vigenteDesde: nuevo.rows[0].vigente_desde });
   } catch (err) {
-    console.error("POST /platform-admin/paises/:codigo/impuesto", err);
+    console.error("POST /platform-admin/paises/:código/impuesto", err);
     res.status(500).json({ error: "Error al crear el nuevo impuesto." });
   }
 });
@@ -224,7 +224,7 @@ platformPaisesRouter.get("/paises/:codigo/tipos-identificacion", async (req, res
       })),
     });
   } catch (err) {
-    console.error("GET /platform-admin/paises/:codigo/tipos-identificacion", err);
+    console.error("GET /platform-admin/paises/:código/tipos-identificación", err);
     res.status(500).json({ error: "Error al listar los tipos de identificación." });
   }
 });
@@ -259,7 +259,7 @@ platformPaisesRouter.post("/paises/:codigo/tipos-identificacion", async (req, re
     if (err?.code === "23505") {
       return res.status(409).json({ error: "Ya existe un tipo de identificación con ese código en ese país." });
     }
-    console.error("POST /platform-admin/paises/:codigo/tipos-identificacion", err);
+    console.error("POST /platform-admin/paises/:código/tipos-identificación", err);
     res.status(500).json({ error: "Error al crear el tipo de identificación." });
   }
 });
@@ -278,7 +278,7 @@ platformPaisesRouter.patch("/tipos-identificacion/:id", async (req, res) => {
     if (result.rows.length === 0) return res.status(404).json({ error: "No se encontró el tipo de identificación." });
     res.json({ ok: true });
   } catch (err) {
-    console.error("PATCH /platform-admin/tipos-identificacion/:id", err);
+    console.error("PATCH /platform-admin/tipos-identificación/:id", err);
     res.status(500).json({ error: "Error al actualizar el tipo de identificación." });
   }
 });
@@ -327,7 +327,7 @@ platformPaisesRouter.patch("/paises/:codigo/estado", async (req, res) => {
 
     res.json({ codigoIso, estado });
   } catch (err) {
-    console.error("PATCH /platform-admin/paises/:codigo/estado", err);
+    console.error("PATCH /platform-admin/paises/:código/estado", err);
     res.status(500).json({ error: "Error al cambiar el estado del país." });
   }
 });

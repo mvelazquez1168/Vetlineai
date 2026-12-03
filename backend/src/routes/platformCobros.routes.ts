@@ -123,7 +123,7 @@ platformCobrosRouter.get("/diagnostico", async (req, res) => {
       paisesSinCredenciales: paisesSinCredenciales.map((p) => ({ codigoIso: p.codigo_iso, nombre: p.nombre })),
     });
   } catch (err) {
-    console.error("GET /platform-admin/cobros/diagnostico", err);
+    console.error("GET /platform-admin/cobros/diagnóstico", err);
     res.status(500).json({ error: "No se pudo generar el diagnóstico del motor de cobros." });
   }
 });

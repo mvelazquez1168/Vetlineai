@@ -92,7 +92,7 @@ propietariosRouter.get("/consultar-identificacion", async (req, res) => {
     typeof req.query.tipoIdentificacionId === "string" ? req.query.tipoIdentificacionId : "";
   const numero = typeof req.query.numero === "string" ? req.query.numero.trim() : "";
   if (!tipoIdentificacionId || !numero) {
-    return res.status(400).json({ error: "Faltan tipoIdentificacionId o numero." });
+    return res.status(400).json({ error: "Faltan tipoIdentificacionId o número." });
   }
 
   try {
@@ -132,7 +132,7 @@ propietariosRouter.get("/consultar-identificacion", async (req, res) => {
     });
   } catch (err) {
     // Hasta un error nuestro se contesta sin romper el alta.
-    console.error("GET /propietarios/consultar-identificacion", err);
+    console.error("GET /propietarios/consultar-identificación", err);
     res.json({ encontrado: false, motivo: "No pudimos consultar. Escribí el nombre a mano." });
   }
 });
@@ -164,7 +164,7 @@ propietariosRouter.get("/tipos-identificacion", async (req, res) => {
     );
     res.json({ tipos: result.rows });
   } catch (err) {
-    console.error("GET /propietarios/tipos-identificacion", err);
+    console.error("GET /propietarios/tipos-identificación", err);
     res.status(500).json({ error: "Error al obtener los tipos de identificación." });
   }
 });
@@ -183,7 +183,7 @@ propietariosRouter.get("/buscar-por-identificacion", async (req, res) => {
   const numero = typeof req.query.numero === "string" ? req.query.numero.trim() : "";
 
   if (!tipoIdentificacionId || !numero) {
-    return res.status(400).json({ error: "Faltan tipoIdentificacionId o numero." });
+    return res.status(400).json({ error: "Faltan tipoIdentificacionId o número." });
   }
 
   try {
@@ -198,7 +198,7 @@ propietariosRouter.get("/buscar-por-identificacion", async (req, res) => {
     );
     res.json({ propietario: result.rows[0] ?? null });
   } catch (err) {
-    console.error("GET /propietarios/buscar-por-identificacion", err);
+    console.error("GET /propietarios/buscar-por-identificación", err);
     res.status(500).json({ error: "Error al buscar por identificación." });
   }
 });

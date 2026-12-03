@@ -84,7 +84,7 @@ export function ExportacionPage() {
     setDescargandoId(exportacion.id);
     try {
       const { blob, filename } = await adminApi.descargarExportacion(exportacion.id);
-      guardarComoArchivo(blob, filename ?? `exportacion_${exportacion.id}.zip`);
+      guardarComoArchivo(blob, filename ?? `exportación_${exportacion.id}.zip`);
       cargar();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No pudimos descargar la exportación.");

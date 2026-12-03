@@ -276,7 +276,7 @@ function PanelResultados({ periodo }: { periodo: { desde: string; hasta: string 
           tenia titulo, y el icono «Que significa?» necesita de que cosa
           es. De paso, la pantalla dice que esta mirando. */}
       <div className="flex items-center gap-1">
-        <p className="text-sm font-semibold text-text-primary">Estado de resultados del periodo</p>
+        <p className="text-sm font-semibold text-text-primary">Estado de resultados del período</p>
         <QueSignifica clave="resultados.estado" que="el estado de resultados" />
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -1701,7 +1701,7 @@ function PanelIva({ periodo }: { periodo: { desde: string; hasta: string } }) {
       </div>
 
       <div className="flex items-center gap-1">
-        <p className="text-sm font-semibold text-text-primary">IVA del periodo</p>
+        <p className="text-sm font-semibold text-text-primary">IVA del período</p>
         <QueSignifica clave="iva.periodo" que="el IVA del período" />
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -1732,7 +1732,7 @@ function PanelIva({ periodo }: { periodo: { desde: string; hasta: string } }) {
             resultadosApi
               .exportarIva(periodo.desde, periodo.hasta, f === "pdf" ? "pdf" : "xlsx")
               .then(({ blob, filename }) =>
-                guardarComoArchivo(blob, filename ?? `iva-del-periodo.${f}`)
+                guardarComoArchivo(blob, filename ?? `iva-del-período.${f}`)
               )
               .catch((e) => toast.error((e as Error).message))
           }

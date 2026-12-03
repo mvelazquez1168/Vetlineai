@@ -561,7 +561,7 @@ ventasRouter.put("/clientes/:id/credito", permisoConfig, async (req, res) => {
     );
     res.json({ ok: true, estado: await estadoDeCredito(req.db!, deudor) });
   } catch (err) {
-    fallo(res, err, "PUT /ventas/clientes/:id/credito");
+    fallo(res, err, "PUT /ventas/clientes/:id/crédito");
   }
 });
 
@@ -570,7 +570,7 @@ ventasRouter.get("/clientes/:id/credito-disponible", async (req, res) => {
     const monto = Number(req.query.monto ?? 0);
     res.json(await puedeComprarACredito(req.db!, deudorDeLaRuta(req), monto));
   } catch (err) {
-    fallo(res, err, "GET /ventas/clientes/:id/credito-disponible");
+    fallo(res, err, "GET /ventas/clientes/:id/crédito-disponible");
   }
 });
 
@@ -1101,7 +1101,7 @@ ventasRouter.get("/sesiones/:id/conciliacion-tarjetas", async (req, res) => {
   try {
     res.json(await conciliarTarjetas(req.db!, req.params.id));
   } catch (err) {
-    fallo(res, err, "GET /ventas/sesiones/:id/conciliacion-tarjetas");
+    fallo(res, err, "GET /ventas/sesiones/:id/conciliación-tarjetas");
   }
 });
 
@@ -1152,7 +1152,7 @@ ventasRouter.put("/parametros", permisoConfig, async (req, res) => {
     );
     res.json({ ok: true });
   } catch (err) {
-    fallo(res, err, "PUT /ventas/parametros");
+    fallo(res, err, "PUT /ventas/parámetros");
   }
 });
 

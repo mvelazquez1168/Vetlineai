@@ -838,7 +838,7 @@ fidelizacionRouter.post(
         await guardarConfiguracionReferidos(req.db!, req.auth!.tenantId!, req.auth!.userId, req.body)
       );
     } catch (err) {
-      fallo(res, err, "referidos/configuracion POST");
+      fallo(res, err, "referidos/configuración POST");
     }
   }
 );

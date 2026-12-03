@@ -94,7 +94,7 @@ export async function contextoDelPaciente(
   const f = r.rows[0];
   // LA EDAD SALE DEL PUNTO ÚNICO, no de una cuenta propia.
   //
-  // Esta función tenía su propio `Math.floor(dias / 365.25)`, y un
+  // Esta función tenía su propio `Math.floor(días / 365.25)`, y un
   // paciente que cumple años hoy salía con un año menos: 1826 días
   // divididos por 365,25 da 4,999. El repo ya tiene
   // `calcularEdadEfectiva` justamente para que el agente, la ficha, la
@@ -498,7 +498,7 @@ export async function aplicarBorrador(
           personaId,
         });
       } catch (err) {
-        problemas.push({ campo: `diagnosticos:${d.descripcion}`, detalle: (err as Error).message });
+        problemas.push({ campo: `diagnósticos:${d.descripcion}`, detalle: (err as Error).message });
       }
     }
     if (borrador.diagnosticos.length > 0) aplicados.push("diagnosticos");

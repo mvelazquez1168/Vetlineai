@@ -67,7 +67,7 @@ export type Modulo = (typeof MODULOS)[number];
  *   - un cargo de caja puede ser MANUAL —descripción, precio y CABYS—,
  *     así que ventas no necesita el catálogo de inventario para
  *     funcionar;
- *   - `POST /facturacion/comprobantes` emite sin pasar por una cuenta,
+ *   - `POST /facturación/comprobantes` emite sin pasar por una cuenta,
  *     así que facturación no necesita ventas;
  *   - finanzas sin ventas no se rompe: muestra ceros.
  *

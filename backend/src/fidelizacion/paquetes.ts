@@ -526,13 +526,13 @@ export function faltaParaVender(pl: {
   const falta: string[] = [];
   if (!pl.codigoCabys) {
     falta.push(
-      "el codigo CABYS: Hacienda lo exige en cada linea del comprobante y el paquete es una linea"
+      "el código CABYS: Hacienda lo exige en cada linea del comprobante y el paquete es una linea"
     );
   }
   if (!pl.codigoTarifaIva) {
     falta.push(
       "la tarifa de IVA: sin ella el paquete se cobraria sin impuesto y el comprobante lo " +
-        "declararia igual. Si el paquete no lleva IVA, la tarifa es «exenta» (10), que tambien " +
+        "declararia igual. Si el paquete no lleva IVA, la tarifa es «exenta» (10), que también " +
         "se declara"
     );
   }

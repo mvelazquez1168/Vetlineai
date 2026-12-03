@@ -95,7 +95,7 @@ paisesRouter.get("/:codigo/tipos-identificacion", async (req, res) => {
     );
     res.json({ tipos: result.rows });
   } catch (err) {
-    console.error("GET /paises/:codigo/tipos-identificacion", err);
+    console.error("GET /paises/:código/tipos-identificación", err);
     res.status(500).json({ error: "Error al listar los tipos de identificación." });
   }
 });

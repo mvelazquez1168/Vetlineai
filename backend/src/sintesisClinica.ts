@@ -184,13 +184,13 @@ function ajustarDiferencial(props: Record<string, any>) {
     enum: ["solida", "parcial", "insuficiente"],
     description:
       "Calidad de la EVIDENCIA disponible para evaluar esta hipotesis. No es la probabilidad de la " +
-      "enfermedad: evidencia solida de que algo NO es tambien es sustento solido.",
+      "enfermedad: evidencia solida de que algo NO es también es sustento solido.",
   };
   it.properties.probabilidad = {
     type: "string",
     enum: ["alta", "moderada", "baja", "descartada"],
     description:
-      "Probabilidad de que ESTE diagnostico sea el del paciente, dada la evidencia. Ortogonal al " +
+      "Probabilidad de que ESTE diagnóstico sea el del paciente, dada la evidencia. Ortogonal al " +
       "sustento: una hipotesis puede ser probable con evidencia pobre, o improbable con evidencia solida.",
   };
   // `confirmacion` es un objeto y no un string suelto: 'confirmada' EXIGE

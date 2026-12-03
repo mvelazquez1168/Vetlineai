@@ -346,7 +346,7 @@ finanzasRouter.get("/categorias-gasto", async (req, res) => {
         : null,
     });
   } catch (err) {
-    fallo(res, err, "GET /finanzas/categorias-gasto");
+    fallo(res, err, "GET /finanzas/categorías-gasto");
   }
 });
 
@@ -362,7 +362,7 @@ finanzasRouter.post("/categorias-gasto", puedeRegistrar, async (req, res) => {
       })
     );
   } catch (err) {
-    fallo(res, err, "POST /finanzas/categorias-gasto");
+    fallo(res, err, "POST /finanzas/categorías-gasto");
   }
 });
 
@@ -468,7 +468,7 @@ finanzasRouter.get("/cierre-dia", async (req, res) => {
     const fecha = (req.query.fecha as string) || fechaHoyEnZona(req.auth!.zonaHoraria);
     res.json(await cierreDelDia(req.db!, req.auth!.tenantId!, fecha));
   } catch (err) {
-    fallo(res, err, "GET /finanzas/cierre-dia");
+    fallo(res, err, "GET /finanzas/cierre-día");
   }
 });
 
@@ -482,7 +482,7 @@ finanzasRouter.post("/cierre-dia/sinpe/:cobroMedioId", puedeRegistrar, async (re
       })
     );
   } catch (err) {
-    fallo(res, err, "POST /finanzas/cierre-dia/sinpe/:id");
+    fallo(res, err, "POST /finanzas/cierre-día/sinpe/:id");
   }
 });
 
@@ -510,7 +510,7 @@ finanzasRouter.post("/cierre-dia/deposito", puedeRegistrar, async (req, res) => 
       })
     );
   } catch (err) {
-    fallo(res, err, "POST /finanzas/cierre-dia/deposito");
+    fallo(res, err, "POST /finanzas/cierre-día/deposito");
   }
 });
 
@@ -546,7 +546,7 @@ finanzasRouter.post("/cierre-dia/cerrar", puedeRegistrar, async (req, res) => {
       })
     );
   } catch (err) {
-    fallo(res, err, "POST /finanzas/cierre-dia/cerrar");
+    fallo(res, err, "POST /finanzas/cierre-día/cerrar");
   }
 });
 
@@ -585,6 +585,6 @@ finanzasRouter.get("/exportacion/:cuaderno.:formato", async (req, res) => {
     );
     res.send(xlsx);
   } catch (err) {
-    fallo(res, err, "GET /finanzas/exportacion/:cuaderno");
+    fallo(res, err, "GET /finanzas/exportación/:cuaderno");
   }
 });

@@ -388,7 +388,7 @@ export async function listar(
     return r.rows;
   }
   const columnas = t.conCodigo
-    ? "id, nombre, codigo, orden, activo"
+    ? "id, nombre, código, orden, activo"
     : t.tabla === "inv_familias"
       ? "id, nombre, padre_id, orden, activo"
       : "id, nombre, orden, activo";

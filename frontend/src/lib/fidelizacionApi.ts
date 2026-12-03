@@ -338,7 +338,7 @@ export const fidelizacionApi = {
 // LAS PÁGINAS PÚBLICAS, SIN SESIÓN
 // ---------------------------------------------------------------------
 //
-// `publico: true` en `apiFetch` para que NO mande el token: el cliente
+// `público: true` en `apiFetch` para que NO mande el token: el cliente
 // de la clínica no tiene sesión, y mandar un token de otra persona
 // —el de quien tenga el navegador abierto— sería peor que no mandar
 // nada.

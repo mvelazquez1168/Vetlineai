@@ -605,7 +605,7 @@ export function AppShell() {
                 {esAdminClinica && esMedico
                   ? "Administracion y medicina"
                   : esAdminClinica
-                    ? "Administracion de la clinica"
+                    ? "Administracion de la clínica"
                     : "Medicina"}
               </p>
               <p className="text-xs text-sobre-primary/75">Sesión activa</p>

@@ -26,7 +26,7 @@ registroRouter.get("/agentes", async (_req, res) => {
     );
     res.json({ agentes: result.rows });
   } catch (err) {
-    console.error("GET /registro-publico/agentes", err);
+    console.error("GET /registro-público/agentes", err);
     res.status(500).json({ error: "Error al listar los agentes." });
   }
 });
@@ -46,7 +46,7 @@ registroRouter.post("/lista-espera", async (req, res) => {
     );
     res.status(201).json({ ok: true });
   } catch (err) {
-    console.error("POST /registro-publico/lista-espera", err);
+    console.error("POST /registro-público/lista-espera", err);
     res.status(500).json({ error: "Error al registrar el interés en la lista de espera." });
   }
 });
@@ -159,7 +159,7 @@ registroRouter.post("/", async (req, res) => {
     );
     const planPrueba = planPruebaResult.rows[0];
     if (!planPrueba) {
-      console.error("POST /registro-publico: no hay un plan marcado como es_plan_prueba en el catálogo");
+      console.error("POST /registro-público: no hay un plan marcado como es_plan_prueba en el catálogo");
       return res.status(500).json({ error: "No se encontró el plan de prueba." });
     }
 
@@ -333,7 +333,7 @@ registroRouter.post("/", async (req, res) => {
       // el log original decía "posiblemente quedó huérfano" y ahí quedaba.
       // eliminarUsuarioKeycloak() no lanza: registra y sigue.
       console.error(
-        `POST /registro-publico: falló el alta en base de datos — se elimina el usuario de Keycloak ${keycloakUserId}`,
+        `POST /registro-público: falló el alta en base de datos — se elimina el usuario de Keycloak ${keycloakUserId}`,
         err
       );
       await eliminarUsuarioKeycloak(keycloakUserId);
@@ -357,14 +357,14 @@ registroRouter.post("/", async (req, res) => {
     try {
       await generarYEnviarVerificacion(pool, personaId, tenantId, email, nombreComercial);
     } catch (err) {
-      console.error(`POST /registro-publico: la clínica ${tenantId} se creó pero falló la verificación de correo`, err);
+      console.error(`POST /registro-público: la clínica ${tenantId} se creó pero falló la verificación de correo`, err);
     }
     if (!esMedico && correoMedicoInvitado) {
       try {
         await crearInvitacion(pool, tenantId, nombreComercial, personaId, correoMedicoInvitado);
       } catch (err) {
         console.error(
-          `POST /registro-publico: la clínica ${tenantId} se creó pero falló la invitación al primer médico ` +
+          `POST /registro-público: la clínica ${tenantId} se creó pero falló la invitación al primer médico ` +
             `(${correoMedicoInvitado}) — se puede reenviar desde el panel`,
           err
         );
@@ -384,7 +384,7 @@ registroRouter.post("/", async (req, res) => {
       });
     } catch (err) {
       console.error(
-        `POST /registro-publico: la clínica ${tenantId} se creó correctamente pero falló el auto-login posterior`,
+        `POST /registro-público: la clínica ${tenantId} se creó correctamente pero falló el auto-login posterior`,
         err
       );
       return res.status(201).json({ autoLogin: false });
@@ -401,7 +401,7 @@ registroRouter.post("/", async (req, res) => {
     if (err?.code === "23505") {
       return res.status(409).json({ error: "Ya existe un usuario con ese email." });
     }
-    console.error("POST /registro-publico", err);
+    console.error("POST /registro-público", err);
     res.status(500).json({ error: "Error al registrar la clínica." });
   }
 });

@@ -530,7 +530,7 @@ export function PanelAsesor({
       // Esto es el fondo del embudo: una respuesta que no encaja en
       // NINGUNA de las ramas de arriba. Antes caía en
       // `setInterpretacion(r)` y el bloque de «Entendí:» solo se dibuja
-      // cuando hay código, así que con `codigo: null` el panel se
+      // cuando hay código, así que con `código: null` el panel se
       // quedaba mudo: ni respuesta, ni error, ni aviso.
       //
       // Pasó de verdad, y por una razón que va a volver a pasar: el

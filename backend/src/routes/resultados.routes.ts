@@ -564,7 +564,7 @@ resultadosRouter.get("/diagnosticos", ...verRentabilidad, async (req, res) => {
       diagnosticos: await diagnosticosDe(req.db!, req.auth!.tenantId!, p, grupo),
     });
   } catch (err) {
-    fallo(res, err, "GET /resultados/diagnosticos");
+    fallo(res, err, "GET /resultados/diagnósticos");
   }
 });
 
@@ -576,7 +576,7 @@ resultadosRouter.get("/diagnosticos/:clave", ...verRentabilidad, async (req, res
     }
     res.json(await diagnostico(req.db!, req.auth!.tenantId!, periodoDe(req), clave));
   } catch (err) {
-    fallo(res, err, "GET /resultados/diagnosticos/:clave");
+    fallo(res, err, "GET /resultados/diagnósticos/:clave");
   }
 });
 

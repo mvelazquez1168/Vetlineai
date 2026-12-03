@@ -597,7 +597,7 @@ pacientesRouter.get("/:id/historial-farmacologico", async (req, res) => {
       })),
     });
   } catch (err) {
-    console.error("GET /pacientes/:id/historial-farmacologico", err);
+    console.error("GET /pacientes/:id/historial-farmacológico", err);
     res.status(500).json({ error: "Error al obtener el historial farmacológico." });
   }
 });
@@ -683,7 +683,7 @@ pacientesRouter.post("/:id/cuidados-preventivos", async (req, res) => {
     return res.status(400).json({ error: "Faltan tipo, fechaAplicacion o fechaProximaRecomendada." });
   }
   if (tipo !== "desparasitacion" && tipo !== "vacunacion") {
-    return res.status(400).json({ error: "El tipo debe ser 'desparasitacion' o 'vacunacion'." });
+    return res.status(400).json({ error: "El tipo debe ser 'desparasitación' o 'vacunación'." });
   }
   if (tipo === "vacunacion" && !vacuna?.trim()) {
     return res.status(400).json({ error: "Falta indicar qué vacuna se aplicó." });

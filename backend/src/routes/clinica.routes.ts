@@ -77,7 +77,7 @@ clinicaRouter.get("/personas", exigirPermiso("personas.ver"), async (req, res) =
   try {
     res.json({ personas: await personasDeLaClinica(req.db!) });
   } catch (err) {
-    fallo(res, err, "GET /clinica/personas");
+    fallo(res, err, "GET /clínica/personas");
   }
 });
 
@@ -89,7 +89,7 @@ clinicaRouter.put(
       const roles = (req.body?.roles ?? []) as string[];
       res.json(await asignarRoles(req.db!, req.params.id, roles, req.auth!.userId));
     } catch (err) {
-      fallo(res, err, "PUT /clinica/personas/:id/roles");
+      fallo(res, err, "PUT /clínica/personas/:id/roles");
     }
   }
 );
@@ -101,7 +101,7 @@ clinicaRouter.post(
     try {
       res.json(await desactivarPersona(req.db!, req.params.id, req.auth!.userId));
     } catch (err) {
-      fallo(res, err, "POST /clinica/personas/:id/desactivar");
+      fallo(res, err, "POST /clínica/personas/:id/desactivar");
     }
   }
 );
@@ -114,7 +114,7 @@ clinicaRouter.post(
       const roles = (req.body?.roles ?? []) as string[];
       res.json(await reactivarPersona(req.db!, req.params.id, roles, req.auth!.userId));
     } catch (err) {
-      fallo(res, err, "POST /clinica/personas/:id/reactivar");
+      fallo(res, err, "POST /clínica/personas/:id/reactivar");
     }
   }
 );
@@ -124,7 +124,7 @@ clinicaRouter.get("/roles", async (req, res) => {
   try {
     res.json(await matrizDeRoles(req.db!, req.auth!.tenantId!));
   } catch (err) {
-    fallo(res, err, "GET /clinica/roles");
+    fallo(res, err, "GET /clínica/roles");
   }
 });
 
@@ -140,7 +140,7 @@ clinicaRouter.put("/roles/permiso", exigirPermiso("clinica.configurar"), async (
       })
     );
   } catch (err) {
-    fallo(res, err, "PUT /clinica/roles/permiso");
+    fallo(res, err, "PUT /clínica/roles/permiso");
   }
 });
 
@@ -157,7 +157,7 @@ clinicaRouter.get("/politicas", async (req, res) => {
   try {
     res.json({ politicas: await politicasDeLaClinica(req.db!, req.auth!.tenantId!) });
   } catch (err) {
-    fallo(res, err, "GET /clinica/politicas");
+    fallo(res, err, "GET /clínica/politicas");
   }
 });
 
@@ -173,7 +173,7 @@ clinicaRouter.put("/politicas", exigirPermiso("clinica.configurar"), async (req,
       })
     );
   } catch (err) {
-    fallo(res, err, "PUT /clinica/politicas");
+    fallo(res, err, "PUT /clínica/politicas");
   }
 });
 
@@ -183,7 +183,7 @@ clinicaRouter.get("/politicas/:clave/historial", async (req, res) => {
       historial: await historialDePolitica(req.db!, req.auth!.tenantId!, req.params.clave),
     });
   } catch (err) {
-    fallo(res, err, "GET /clinica/politicas/:clave/historial");
+    fallo(res, err, "GET /clínica/politicas/:clave/historial");
   }
 });
 
@@ -203,7 +203,7 @@ clinicaRouter.get("/horario", async (req, res) => {
       ),
     });
   } catch (err) {
-    fallo(res, err, "GET /clinica/horario");
+    fallo(res, err, "GET /clínica/horario");
   }
 });
 
@@ -222,7 +222,7 @@ clinicaRouter.put("/horario/:dia", exigirPermiso("clinica.configurar"), async (r
     if (err instanceof Error && err.message.includes("termina antes de empezar")) {
       return res.status(409).json({ error: err.message });
     }
-    fallo(res, err, "PUT /clinica/horario/:dia");
+    fallo(res, err, "PUT /clínica/horario/:día");
   }
 });
 
@@ -245,7 +245,7 @@ clinicaRouter.post("/excepciones", exigirPermiso("clinica.configurar"), async (r
     });
     res.status(b.id ? 200 : 201).json(guardada);
   } catch (err) {
-    fallo(res, err, "POST /clinica/excepciones");
+    fallo(res, err, "POST /clínica/excepciones");
   }
 });
 
@@ -269,7 +269,7 @@ clinicaRouter.get("/tipos-cita", async (req, res) => {
       tipos: await tiposDeCita(req.db!, req.auth!.tenantId!, req.query.todos === "1"),
     });
   } catch (err) {
-    fallo(res, err, "GET /clinica/tipos-cita");
+    fallo(res, err, "GET /clínica/tipos-cita");
   }
 });
 
@@ -282,7 +282,7 @@ clinicaRouter.get("/tipos-cita/sin-servicio", async (req, res) => {
   try {
     res.json({ tipos: await tiposSinServicio(req.db!, req.auth!.tenantId!) });
   } catch (err) {
-    fallo(res, err, "GET /clinica/tipos-cita/sin-servicio");
+    fallo(res, err, "GET /clínica/tipos-cita/sin-servicio");
   }
 });
 
@@ -297,7 +297,7 @@ clinicaRouter.post(
       const pares = Array.isArray(req.body?.pares) ? req.body.pares : [];
       res.json(await ligarTiposSugeridos(req.db!, req.auth!.tenantId!, pares));
     } catch (err) {
-      fallo(res, err, "POST /clinica/tipos-cita/ligar-sugeridos");
+      fallo(res, err, "POST /clínica/tipos-cita/ligar-sugeridos");
     }
   }
 );
@@ -318,7 +318,7 @@ clinicaRouter.post("/tipos-cita", exigirPermiso("clinica.configurar"), async (re
     });
     res.status(b.id ? 200 : 201).json(guardado);
   } catch (err) {
-    fallo(res, err, "POST /clinica/tipos-cita");
+    fallo(res, err, "POST /clínica/tipos-cita");
   }
 });
 
@@ -340,7 +340,7 @@ clinicaRouter.get("/numeraciones", async (req, res) => {
   try {
     res.json({ numeraciones: await numeraciones(req.db!, req.auth!.tenantId!) });
   } catch (err) {
-    fallo(res, err, "GET /clinica/numeraciones");
+    fallo(res, err, "GET /clínica/numeraciones");
   }
 });
 
@@ -353,6 +353,6 @@ clinicaRouter.put("/numeraciones/:documento", exigirPermiso("clinica.configurar"
     });
     res.json({ numeraciones: await numeraciones(req.db!, req.auth!.tenantId!) });
   } catch (err) {
-    fallo(res, err, "PUT /clinica/numeraciones/:documento");
+    fallo(res, err, "PUT /clínica/numeraciones/:documento");
   }
 });

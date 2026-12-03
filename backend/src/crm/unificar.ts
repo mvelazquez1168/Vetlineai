@@ -472,7 +472,7 @@ export async function unificarClientes(
     // teléfono —una pareja, una oficina—, y acertar no es tarea del
     // sistema.
     conflictos.push(
-      `Las dos fichas tienen identificaciones distintas (${String(sobreviviente.numero_identificacion)} y ${String(absorbido.numero_identificacion)}). Quedó la de la ficha que sobrevivió: revisá que sean la misma persona.`
+      `Las dos fichas tienen identificaciones distintas (${String(sobreviviente.numero_identificacion)} y ${String(absorbido.número_identificacion)}). Quedó la de la ficha que sobrevivió: revisá que sean la misma persona.`
     );
   }
 

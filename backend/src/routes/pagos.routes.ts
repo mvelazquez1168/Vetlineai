@@ -99,12 +99,12 @@ pagosRouter.post("/metodos", ...soloAdminClinica, async (req, res) => {
     await req.db!.query("BEGIN");
 
     intentarRegularizarPagoTrasNuevaTarjeta(pool, req.auth!.tenantId!).catch((err) =>
-      console.error("POST /pagos/metodos — intentarRegularizarPagoTrasNuevaTarjeta", err)
+      console.error("POST /pagos/métodos — intentarRegularizarPagoTrasNuevaTarjeta", err)
     );
 
     res.json({ metodo: resultado.metodo });
   } catch (err) {
-    console.error("POST /pagos/metodos", err);
+    console.error("POST /pagos/métodos", err);
     res.status(500).json({ error: "No se pudo registrar el medio de pago." });
   }
 });

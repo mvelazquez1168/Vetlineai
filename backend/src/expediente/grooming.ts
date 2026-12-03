@@ -103,7 +103,7 @@ export async function registrarGrooming(
     origenTabla: "exp_grooming",
     origenId: groomingId,
     personaId: datos.groomerId ?? null,
-    resumen: hallazgos > 0 ? `${hallazgos} hallazgo(s) para el medico` : datos.tipoCorte ?? null,
+    resumen: hallazgos > 0 ? `${hallazgos} hallazgo(s) para el médico` : datos.tipoCorte ?? null,
   });
 
   return { id: groomingId, hallazgos };

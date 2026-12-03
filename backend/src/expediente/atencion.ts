@@ -903,7 +903,7 @@ export async function cerrarAtencion(
   // Un cierre por atención, incluso con dos pestañas abiertas. El lock
   // se suelta al terminar la transacción.
   await db.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
-    `atencion:${atencionId}`,
+    `atención:${atencionId}`,
   ]);
 
   const a = await db.query<{

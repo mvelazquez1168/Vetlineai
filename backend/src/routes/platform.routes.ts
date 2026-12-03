@@ -80,7 +80,7 @@ platformRouter.get("/clinicas", async (req, res) => {
     );
     res.json({ clinicas: result.rows });
   } catch (err) {
-    console.error("GET /platform/clinicas", err);
+    console.error("GET /platform/clínicas", err);
     res.status(500).json({ error: "Error al listar clínicas." });
   }
 });
@@ -129,7 +129,7 @@ platformRouter.post("/clinicas", async (req, res) => {
     if (err.code === "23505") {
       return res.status(409).json({ error: "Ya existe un usuario con ese email de admin." });
     }
-    console.error("POST /platform/clinicas", err);
+    console.error("POST /platform/clínicas", err);
     res.status(500).json({ error: "Error al crear la clínica." });
   }
 });

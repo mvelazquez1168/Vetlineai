@@ -72,7 +72,7 @@ referidoPublicoRouter.get("/:codigo", async (req, res) => {
 
     res.json({ valido: true, datos, tema });
   } catch (err) {
-    console.error("GET /referido/:codigo", err);
+    console.error("GET /referido/:código", err);
     res.status(500).json({ valido: false, mensaje: "No se pudo abrir el enlace." });
   }
 });

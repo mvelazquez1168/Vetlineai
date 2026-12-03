@@ -53,7 +53,7 @@ export interface LibroXlsx {
 export function abrirLibro(ruta: string, queEs: string): LibroXlsx {
   if (!fs.existsSync(ruta)) {
     throw new Error(
-      `No está la planilla de ${queEs} en ${ruta} — ver docs/facturacion/fuentes/LEEME.md.`
+      `No está la planilla de ${queEs} en ${ruta} — ver docs/facturación/fuentes/LEEME.md.`
     );
   }
 

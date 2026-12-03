@@ -83,7 +83,7 @@ platformConsumoClinicasRouter.get("/clinicas", async (req, res) => {
       })),
     });
   } catch (err) {
-    console.error("GET /platform-admin/clinicas", err);
+    console.error("GET /platform-admin/clínicas", err);
     res.status(500).json({ error: "Error al listar clínicas." });
   }
 });
@@ -113,7 +113,7 @@ platformConsumoClinicasRouter.get("/clinicas/resumen", async (req, res) => {
       ingresosRecurrentesUsd: Number(agregadoResult.rows[0].ingresos_recurrentes_usd),
     });
   } catch (err) {
-    console.error("GET /platform-admin/clinicas/resumen", err);
+    console.error("GET /platform-admin/clínicas/resumen", err);
     res.status(500).json({ error: "Error al calcular el resumen de clínicas." });
   }
 });
@@ -202,7 +202,7 @@ platformConsumoClinicasRouter.get("/clinicas/rentabilidad", async (req, res) => 
 
     res.json({ periodoDias: 30, clinicas });
   } catch (err) {
-    console.error("GET /platform-admin/clinicas/rentabilidad", err);
+    console.error("GET /platform-admin/clínicas/rentabilidad", err);
     res.status(500).json({ error: "Error al calcular la rentabilidad por clínica." });
   }
 });
@@ -282,7 +282,7 @@ platformConsumoClinicasRouter.get("/clinicas/:tenantId", async (req, res) => {
       })),
     });
   } catch (err) {
-    console.error("GET /platform-admin/clinicas/:tenantId", err);
+    console.error("GET /platform-admin/clínicas/:tenantId", err);
     res.status(500).json({ error: "Error al obtener el detalle de la clínica." });
   }
 });
@@ -332,7 +332,7 @@ platformConsumoClinicasRouter.post("/clinicas/:tenantId/ajuste-saldo", async (re
       saldoUsd: Number(saldoResult.rows[0].credito_plan_usd) + Number(saldoResult.rows[0].credito_comprado_usd),
     });
   } catch (err) {
-    console.error("POST /platform-admin/clinicas/:tenantId/ajuste-saldo", err);
+    console.error("POST /platform-admin/clínicas/:tenantId/ajuste-saldo", err);
     res.status(500).json({ error: "Error al aplicar el ajuste de saldo." });
   }
 });
@@ -361,7 +361,7 @@ platformConsumoClinicasRouter.post("/clinicas/:tenantId/suspender", async (req, 
     res.json({ ok: true });
   } catch (err) {
     if (err instanceof TransicionInvalidaError) return res.status(409).json({ error: err.message });
-    console.error("POST /platform-admin/clinicas/:tenantId/suspender", err);
+    console.error("POST /platform-admin/clínicas/:tenantId/suspender", err);
     res.status(500).json({ error: "Error al suspender la clínica." });
   }
 });
@@ -374,7 +374,7 @@ platformConsumoClinicasRouter.post("/clinicas/:tenantId/reactivar", async (req, 
     res.json({ ok: true });
   } catch (err) {
     if (err instanceof TransicionInvalidaError) return res.status(409).json({ error: err.message });
-    console.error("POST /platform-admin/clinicas/:tenantId/reactivar", err);
+    console.error("POST /platform-admin/clínicas/:tenantId/reactivar", err);
     res.status(500).json({ error: "Error al reactivar la clínica." });
   }
 });
@@ -387,7 +387,7 @@ platformConsumoClinicasRouter.post("/clinicas/:tenantId/bloquear", async (req, r
     res.json({ ok: true });
   } catch (err) {
     if (err instanceof TransicionInvalidaError) return res.status(409).json({ error: err.message });
-    console.error("POST /platform-admin/clinicas/:tenantId/bloquear", err);
+    console.error("POST /platform-admin/clínicas/:tenantId/bloquear", err);
     res.status(500).json({ error: "Error al bloquear la clínica." });
   }
 });
@@ -400,7 +400,7 @@ platformConsumoClinicasRouter.post("/clinicas/:tenantId/desbloquear", async (req
     res.json({ ok: true });
   } catch (err) {
     if (err instanceof TransicionInvalidaError) return res.status(409).json({ error: err.message });
-    console.error("POST /platform-admin/clinicas/:tenantId/desbloquear", err);
+    console.error("POST /platform-admin/clínicas/:tenantId/desbloquear", err);
     res.status(500).json({ error: "Error al desbloquear la clínica." });
   }
 });

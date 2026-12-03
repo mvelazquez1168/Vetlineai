@@ -1840,7 +1840,7 @@ casosRouter.post("/:id/informe/generar", async (req, res) => {
 
     const firma: Paragraph[] = [
       heading1("Firma y Certificación"),
-      parrafo(`Dr./Dra. ${caso.medico_nombre} — Colegiado N.º ${caso.medico_colegiatura ?? "no registrado"}`),
+      parrafo(`Dr./Dra. ${caso.médico_nombre} — Colegiado N.º ${caso.medico_colegiatura ?? "no registrado"}`),
       parrafo(`Fecha de emisión: ${fechaEmisionFmt}`),
       new Paragraph({
         spacing: { before: 300 },

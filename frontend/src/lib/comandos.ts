@@ -97,7 +97,7 @@ export const COMANDOS: Comando[] = [
   {
     id: "ir-workspace",
     titulo: "Área de trabajo",
-    sinonimos: ["agentes", "chat clinico", "ia"],
+    sinonimos: ["agentes", "chat clínico", "ia"],
     icono: "panel",
     grupo: "Ir a",
     a: "/workspace",
@@ -107,7 +107,7 @@ export const COMANDOS: Comando[] = [
   {
     id: "ir-centro-comando",
     titulo: "Centro de Comando",
-    sinonimos: ["sala de espera", "dia de hoy"],
+    sinonimos: ["sala de espera", "día de hoy"],
     icono: "panel",
     grupo: "Ir a",
     a: "/agenda/centro-comando",
@@ -205,7 +205,7 @@ export const COMANDOS: Comando[] = [
   {
     id: "ir-inventario-alertas",
     titulo: "Alertas de inventario",
-    sinonimos: ["bajo minimo", "por vencer", "vencidos", "reorden"],
+    sinonimos: ["bajo mínimo", "por vencer", "vencidos", "reorden"],
     icono: "aviso",
     grupo: "Ir a",
     a: "/inventario/alertas",
@@ -268,7 +268,7 @@ export const COMANDOS: Comando[] = [
   {
     id: "ir-facturacion",
     titulo: "Facturación electrónica",
-    sinonimos: ["facturas", "comprobantes", "hacienda", "tiquete", "nota de credito"],
+    sinonimos: ["facturas", "comprobantes", "hacienda", "tiquete", "nota de crédito"],
     icono: "comprobante",
     grupo: "Ir a",
     a: "/facturacion",
@@ -328,7 +328,7 @@ export const COMANDOS: Comando[] = [
     id: "asesor",
     titulo: "Asesor de gestión…",
     sinonimos: [
-      "como va la clinica",
+      "como va la clínica",
       "rentabilidad",
       "margen",
       "que pedir",

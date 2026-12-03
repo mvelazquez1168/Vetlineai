@@ -176,7 +176,7 @@ facturacionCrRouter.get("/cabys", async (req, res) => {
       catalogoVacio: false,
     });
   } catch (err) {
-    console.error("GET /facturacion/cabys", err);
+    console.error("GET /facturación/cabys", err);
     res.status(500).json({ error: "Error al buscar en el catálogo CABYS." });
   }
 });
@@ -187,7 +187,7 @@ facturacionCrRouter.get("/cabys", async (req, res) => {
  * UN SOLO ENDPOINT y no cuatro: los cuatro niveles son la misma
  * pregunta ("qué hay debajo de esto") y el nivel se deduce de lo que
  * venga en la query. Con cuatro rutas habría cuatro contratos que
- * mantener sincronizados para devolver siempre `{ codigo, nombre }`.
+ * mantener sincronizados para devolver siempre `{ código, nombre }`.
  *
  * Sin `provincia` devuelve las provincias; con `provincia`, sus
  * cantones; con `provincia` y `canton`, sus distritos; con los tres,
@@ -240,7 +240,7 @@ facturacionCrRouter.get("/ubicacion", async (req, res) => {
       catalogoVacio: hay.rows[0].n === "0",
     });
   } catch (err) {
-    console.error("GET /facturacion/ubicacion", err);
+    console.error("GET /facturación/ubicacion", err);
     res.status(500).json({ error: "Error al leer la codificación de ubicación." });
   }
 });
@@ -255,7 +255,7 @@ facturacionCrRouter.get("/emisor", async (req, res) => {
     const credenciales = await listarCredencialesPublicas(req.db!, emisor.id);
     res.json({ emisor, credenciales });
   } catch (err) {
-    console.error("GET /facturacion/emisor", err);
+    console.error("GET /facturación/emisor", err);
     res.status(500).json({ error: "Error al leer el emisor." });
   }
 });
@@ -340,7 +340,7 @@ facturacionCrRouter.put("/emisor", exigirPermiso("facturacion.configurar"), asyn
     const emisor = await leerEmisor(req.db!, req.auth!.tenantId!);
     res.json({ emisor, id: r.rows[0].id });
   } catch (err) {
-    console.error("PUT /facturacion/emisor", err);
+    console.error("PUT /facturación/emisor", err);
     res.status(400).json({ error: mensajeDeError(err) });
   }
 });
@@ -400,7 +400,7 @@ facturacionCrRouter.put(
         },
       });
     } catch (err) {
-      console.error("PUT /facturacion/emisor/credenciales", err);
+      console.error("PUT /facturación/emisor/credenciales", err);
       res.status(400).json({ error: mensajeDeError(err) });
     }
   }
@@ -498,7 +498,7 @@ facturacionCrRouter.get("/receptores", async (req, res) => {
       : [];
     res.json({ receptores });
   } catch (err) {
-    console.error("GET /facturacion/receptores", err);
+    console.error("GET /facturación/receptores", err);
     res.status(500).json({ error: "Error al buscar a quién facturar." });
   }
 });
@@ -517,13 +517,13 @@ facturacionCrRouter.get("/clientes", async (req, res) => {
   try {
     res.json({ clientes: q ? await buscarPropietariosTolerante(req.db!, q, 10) : [] });
   } catch (err) {
-    console.error("GET /facturacion/clientes", err);
+    console.error("GET /facturación/clientes", err);
     res.status(500).json({ error: "Error al buscar clientes." });
   }
 });
 
 /**
- * `GET /clientes/:id/perfiles-facturacion` — los perfiles de un
+ * `GET /clientes/:id/perfiles-facturación` — los perfiles de un
  * cliente, el predeterminado primero. Es lo que la caja propone cuando
  * la cuenta ya tiene dueño.
  */
@@ -664,7 +664,7 @@ facturacionCrRouter.post("/receptores", async (req, res) => {
     );
     res.status(201).json({ id: r.rows[0].id });
   } catch (err) {
-    console.error("POST /facturacion/receptores", err);
+    console.error("POST /facturación/receptores", err);
     res.status(400).json({ error: mensajeDeError(err) });
   }
 });
@@ -718,7 +718,7 @@ facturacionCrRouter.post("/borradores/:id/emitir", async (req, res) => {
       req.auth!.tenantId!,
       resultado.comprobanteId
     ).catch((err) => {
-      console.error("POST /facturacion/borradores/:id/emitir: falló la entrega", err);
+      console.error("POST /facturación/borradores/:id/emitir: falló la entrega", err);
       return { enviado: false, motivo: "No se pudo enviar el correo al receptor." };
     });
     res.status(201).json({ ...resultado, entrega });
@@ -766,7 +766,7 @@ facturacionCrRouter.post("/comprobantes", async (req, res) => {
     if (!resultado.yaExistia && resultado.estado !== "borrador") {
       entrega = await entregarComprobante(req.auth!.tenantId!, resultado.comprobanteId).catch(
         (err) => {
-          console.error("POST /facturacion/comprobantes: falló la entrega por correo", err);
+          console.error("POST /facturación/comprobantes: falló la entrega por correo", err);
           return { enviado: false, motivo: "No se pudo enviar el correo al receptor." };
         }
       );
@@ -774,7 +774,7 @@ facturacionCrRouter.post("/comprobantes", async (req, res) => {
 
     res.status(resultado.yaExistia ? 200 : 201).json({ ...resultado, entrega });
   } catch (err) {
-    console.error("POST /facturacion/comprobantes", err);
+    console.error("POST /facturación/comprobantes", err);
     res.status(400).json({ error: mensajeDeError(err) });
   }
 });
@@ -845,7 +845,7 @@ facturacionCrRouter.get("/comprobantes", async (req, res) => {
       })),
     });
   } catch (err) {
-    console.error("GET /facturacion/comprobantes", err);
+    console.error("GET /facturación/comprobantes", err);
     res.status(500).json({ error: "Error al listar los comprobantes." });
   }
 });
@@ -920,7 +920,7 @@ facturacionCrRouter.get("/comprobantes/:id", async (req, res) => {
       notas: notas.rows,
     });
   } catch (err) {
-    console.error("GET /facturacion/comprobantes/:id", err);
+    console.error("GET /facturación/comprobantes/:id", err);
     res.status(500).json({ error: "Error al leer el comprobante." });
   }
 });
@@ -962,7 +962,7 @@ async function emitirNotaDesdeRuta(req: Request, res: Response, tipo: "credito" 
     );
     res.status(201).json({ ...resultado, entrega });
   } catch (err) {
-    console.error(`POST /facturacion/comprobantes/:id/nota-${tipo}`, err);
+    console.error(`POST /facturación/comprobantes/:id/nota-${tipo}`, err);
     res.status(400).json({ error: mensajeDeError(err) });
   }
 }
@@ -983,7 +983,7 @@ facturacionCrRouter.get("/comprobantes/:id/pdf", async (req, res) => {
     );
     res.send(pdf);
   } catch (err) {
-    console.error("GET /facturacion/comprobantes/:id/pdf", err);
+    console.error("GET /facturación/comprobantes/:id/pdf", err);
     res.status(500).json({ error: "Error al generar el PDF." });
   }
 });
@@ -1005,7 +1005,7 @@ facturacionCrRouter.get("/comprobantes/:id/xml", async (req, res) => {
     res.setHeader("Content-Disposition", `attachment; filename="${nombresArchivo.xml(f.clave)}"`);
     res.send(f.xml_firmado);
   } catch (err) {
-    console.error("GET /facturacion/comprobantes/:id/xml", err);
+    console.error("GET /facturación/comprobantes/:id/xml", err);
     res.status(500).json({ error: "Error al leer el XML." });
   }
 });
@@ -1035,7 +1035,7 @@ facturacionCrRouter.post("/comprobantes/:id/reenviar", async (req, res) => {
     const resultado = await intentarEnviar(req.auth!.tenantId!, req.params.id);
     res.json({ destino, ...resultado });
   } catch (err) {
-    console.error("POST /facturacion/comprobantes/:id/reenviar", err);
+    console.error("POST /facturación/comprobantes/:id/reenviar", err);
     res.status(400).json({ error: mensajeDeError(err) });
   }
 });
@@ -1087,7 +1087,7 @@ facturacionCrRouter.get("/descarga-masiva", async (req, res) => {
     );
     await escribirZip(res, todos);
   } catch (err) {
-    console.error("GET /facturacion/descarga-masiva", err);
+    console.error("GET /facturación/descarga-masiva", err);
     // Si el zip ya empezó a escribirse no se puede mandar un JSON de
     // error: la respuesta se corta y el navegador muestra el archivo
     // incompleto. Por eso solo se contesta cuando no se envió nada.
@@ -1108,7 +1108,7 @@ facturacionCrRouter.get("/bitacora-envios", async (req, res) => {
   try {
     res.json({ envios: await bitacoraDeEnvios(req.db!, req.auth!.tenantId!, desde, hasta) });
   } catch (err) {
-    console.error("GET /facturacion/bitacora-envios", err);
+    console.error("GET /facturación/bitacora-envios", err);
     res.status(500).json({ error: "Error al leer la bitácora de envíos." });
   }
 });
@@ -1117,7 +1117,7 @@ facturacionCrRouter.get("/recibidos/:id/lineas", async (req, res) => {
   try {
     res.json(await lineasParaVincular(req.db!, req.params.id));
   } catch (err) {
-    console.error("GET /facturacion/recibidos/:id/lineas", err);
+    console.error("GET /facturación/recibidos/:id/lineas", err);
     res.status(400).json({
       error: err instanceof Error ? err.message : "Error al leer las líneas del comprobante.",
     });
@@ -1141,7 +1141,7 @@ facturacionCrRouter.post("/recibidos/:id/registrar-compra", async (req, res) => 
       })
     );
   } catch (err) {
-    console.error("POST /facturacion/recibidos/:id/registrar-compra", err);
+    console.error("POST /facturación/recibidos/:id/registrar-compra", err);
     res.status(400).json({
       error: err instanceof Error ? err.message : "Error al registrar la compra.",
     });
@@ -1157,7 +1157,7 @@ facturacionCrRouter.get("/actividades", async (req, res) => {
       reglas: await reglasDeActividad(req.db!, req.auth!.tenantId!),
     });
   } catch (err) {
-    console.error("GET /facturacion/actividades", err);
+    console.error("GET /facturación/actividades", err);
     res.status(500).json({ error: "Error al listar las actividades económicas." });
   }
 });
@@ -1202,7 +1202,7 @@ facturacionCrRouter.post("/actividades", async (req, res) => {
     }
     res.status(201).json({ id: r.rows[0].id });
   } catch (err) {
-    console.error("POST /facturacion/actividades", err);
+    console.error("POST /facturación/actividades", err);
     res.status(400).json({
       error: err instanceof Error ? err.message : "Error al guardar la actividad económica.",
     });
@@ -1221,7 +1221,7 @@ facturacionCrRouter.put("/actividades/regla", async (req, res) => {
     );
     res.json({ ok: true });
   } catch (err) {
-    console.error("PUT /facturacion/actividades/regla", err);
+    console.error("PUT /facturación/actividades/regla", err);
     res.status(400).json({
       error: err instanceof Error ? err.message : "Error al guardar la regla.",
     });
@@ -1234,7 +1234,7 @@ facturacionCrRouter.get("/recibidos", async (req, res) => {
     if (!emisor) return res.json({ recibidos: [] });
     res.json({ recibidos: await listarRecibidos(req.db!, emisor.id) });
   } catch (err) {
-    console.error("GET /facturacion/recibidos", err);
+    console.error("GET /facturación/recibidos", err);
     res.status(500).json({ error: "Error al listar los comprobantes recibidos." });
   }
 });
@@ -1251,7 +1251,7 @@ facturacionCrRouter.post("/recibidos", subir.single("xml"), async (req, res) => 
     const resultado = await recibirComprobante(req.db!, req.auth!.tenantId!, emisor.id, xml);
     res.status(201).json(resultado);
   } catch (err) {
-    console.error("POST /facturacion/recibidos", err);
+    console.error("POST /facturación/recibidos", err);
     res.status(400).json({ error: mensajeDeError(err) });
   }
 });
@@ -1272,7 +1272,7 @@ facturacionCrRouter.post("/recibidos/:id/mensaje", async (req, res) => {
     });
     res.status(201).json(resultado);
   } catch (err) {
-    console.error("POST /facturacion/recibidos/:id/mensaje", err);
+    console.error("POST /facturación/recibidos/:id/mensaje", err);
     res.status(400).json({ error: mensajeDeError(err) });
   }
 });

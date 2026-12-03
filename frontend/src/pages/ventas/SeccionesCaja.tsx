@@ -7,7 +7,7 @@ import { BarraCaja } from "./BarraCaja";
 // Las pestanas se montan UNA VEZ, en la ruta, y no dentro de cada
 // pantalla: antes `BarraCaja` se dibujaba desde CajaDelDia, asi que las
 // otras cinco pantallas del modulo —a las que llevaba— no la tenian, y
-// desde "Encargos" no habia como volver a "Caja del dia" sin el boton
+// desde "Encargos" no habia como volver a "Caja del día" sin el boton
 // de atras del navegador.
 //
 // El cobro y el tiquete NO llevan pestanas: son pantallas de trabajo

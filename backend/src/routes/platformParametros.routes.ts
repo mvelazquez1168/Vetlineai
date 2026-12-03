@@ -54,7 +54,7 @@ platformParametrosRouter.get("/parametros", async (req, res) => {
       })),
     });
   } catch (err) {
-    console.error("GET /platform-admin/parametros", err);
+    console.error("GET /platform-admin/parámetros", err);
     res.status(500).json({ error: "Error al listar los parámetros." });
   }
 });
@@ -101,7 +101,7 @@ platformParametrosRouter.put("/parametros/:clave", async (req, res) => {
       actualizadoEn: result.rows[0].actualizado_en,
     });
   } catch (err) {
-    console.error("PUT /platform-admin/parametros/:clave", err);
+    console.error("PUT /platform-admin/parámetros/:clave", err);
     res.status(500).json({ error: "Error al actualizar el parámetro." });
   }
 });
@@ -127,7 +127,7 @@ platformParametrosRouter.get("/parametros/consumo-pruebas", async (req, res) => 
 
     res.json({ consumoUsd, topeUsd });
   } catch (err) {
-    console.error("GET /platform-admin/parametros/consumo-pruebas", err);
+    console.error("GET /platform-admin/parámetros/consumo-pruebas", err);
     res.status(500).json({ error: "Error al calcular el consumo de pruebas del mes." });
   }
 });

@@ -65,7 +65,7 @@ function fallo(res: import("express").Response, err: unknown, donde: string) {
   if (err instanceof ConsentimientoInvalido) {
     return res.status(400).json({ error: err.message });
   }
-  console.error(`[firma-publica] ${donde}:`, err);
+  console.error(`[firma-pública] ${donde}:`, err);
   res.status(500).json({ error: "No se pudo completar la firma. Intente de nuevo." });
 }
 

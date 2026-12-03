@@ -48,7 +48,7 @@ export async function recalcularAnalisisDeTodas(): Promise<{
     } catch (err) {
       fallaron.push(t.nombre);
       console.error(
-        `[analisis] no se pudo recalcular la base de «${t.nombre}»:`,
+        `[análisis] no se pudo recalcular la base de «${t.nombre}»:`,
         err instanceof Error ? err.message : err
       );
     }
@@ -60,7 +60,7 @@ export function iniciarJobAnalisis(): void {
   cron.schedule("0 3 * * *", () => {
     void recalcularAnalisisDeTodas().then(({ clinicas, fallaron }) => {
       console.log(
-        `[analisis] base recalculada en ${clinicas} clínica(s)` +
+        `[análisis] base recalculada en ${clinicas} clínica(s)` +
           (fallaron.length > 0 ? `; fallaron: ${fallaron.join(", ")}` : "")
       );
     });

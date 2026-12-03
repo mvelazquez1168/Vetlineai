@@ -88,7 +88,7 @@ adminRouter.get("/medicos", async (req, res) => {
     );
     res.json({ medicos: result.rows });
   } catch (err) {
-    console.error("GET /admin/medicos", err);
+    console.error("GET /admin/médicos", err);
     res.status(500).json({ error: "Error al listar médicos." });
   }
 });
@@ -144,7 +144,7 @@ adminRouter.post("/medicos/invitar", async (req, res) => {
     }
     res.status(201).json({ invitacion: resultado.invitacion });
   } catch (err) {
-    console.error("POST /admin/medicos/invitar", err);
+    console.error("POST /admin/médicos/invitar", err);
     res.status(500).json({ error: "No se pudo enviar la invitación." });
   }
 });
@@ -206,7 +206,7 @@ adminRouter.patch("/medicos/:id/estado", async (req, res) => {
     }
     res.json({ medico: result.rows[0] });
   } catch (err) {
-    console.error("PATCH /admin/medicos/:id/estado", err);
+    console.error("PATCH /admin/médicos/:id/estado", err);
     res.status(500).json({ error: "Error al actualizar el médico." });
   }
 });
@@ -234,7 +234,7 @@ adminRouter.get("/medicos/:personaId/accesos", async (req, res) => {
     const accesos = await listarAccesosMedico(req.db!, req.params.personaId, req.auth!.tenantId!);
     res.json({ accesos });
   } catch (err) {
-    console.error("GET /admin/medicos/:personaId/accesos", err);
+    console.error("GET /admin/médicos/:personaId/accesos", err);
     res.status(500).json({ error: "Error al obtener los accesos." });
   }
 });
@@ -306,7 +306,7 @@ adminRouter.put("/medicos/:personaId/accesos", async (req, res) => {
     );
     res.json({ accesos: accesosActualizados, cuposConsumidos });
   } catch (err) {
-    console.error("PUT /admin/medicos/:personaId/accesos", err);
+    console.error("PUT /admin/médicos/:personaId/accesos", err);
     res.status(500).json({ error: "Error al actualizar los accesos." });
   }
 });
@@ -618,7 +618,7 @@ adminRouter.post("/mi-correo/reenviar-verificacion", async (req, res) => {
     await generarYEnviarVerificacion(req.db!, req.auth!.userId, req.auth!.tenantId!, persona.email, nombreClinica);
     res.json({ ok: true });
   } catch (err) {
-    console.error("POST /admin/mi-correo/reenviar-verificacion", err);
+    console.error("POST /admin/mi-correo/reenviar-verificación", err);
     res.status(500).json({ error: "No se pudo reenviar la verificación." });
   }
 });
@@ -640,7 +640,7 @@ adminRouter.get("/apariencia", async (req, res) => {
     res.json(await apariencia(req.db!, req.auth!.tenantId!));
   } catch (err) {
     console.error("GET /admin/apariencia", err);
-    res.status(500).json({ error: "Error al leer la apariencia de la clinica." });
+    res.status(500).json({ error: "Error al leer la apariencia de la clínica." });
   }
 });
 
@@ -728,7 +728,7 @@ adminRouter.get("/clinica", async (req, res) => {
       },
     });
   } catch (err) {
-    console.error("GET /admin/clinica", err);
+    console.error("GET /admin/clínica", err);
     res.status(500).json({ error: "Error al obtener los datos de la clínica." });
   }
 });
@@ -858,7 +858,7 @@ adminRouter.get("/clinica/configuracion-notificaciones", async (req, res) => {
     );
     res.json(filaAJson(creado.rows[0]));
   } catch (err) {
-    console.error("GET /admin/clinica/configuracion-notificaciones", err);
+    console.error("GET /admin/clínica/configuración-notificaciones", err);
     res.status(500).json({ error: "Error al obtener la configuración de notificaciones." });
   }
 });
@@ -979,7 +979,7 @@ adminRouter.patch("/clinica/configuracion-notificaciones", async (req, res) => {
     );
     res.json(filaAJson(result.rows[0]));
   } catch (err) {
-    console.error("PATCH /admin/clinica/configuracion-notificaciones", err);
+    console.error("PATCH /admin/clínica/configuración-notificaciones", err);
     res.status(500).json({ error: "Error al guardar la configuración de notificaciones." });
   }
 });
@@ -1188,7 +1188,7 @@ adminRouter.get("/clinica/datos-fiscales", async (req, res) => {
     );
     res.json({ datosFiscales: result.rows[0] ?? null });
   } catch (err) {
-    console.error("GET /admin/clinica/datos-fiscales", err);
+    console.error("GET /admin/clínica/datos-fiscales", err);
     res.status(500).json({ error: "Error al obtener los datos de facturación." });
   }
 });
@@ -1213,7 +1213,7 @@ adminRouter.patch("/clinica/datos-fiscales", async (req, res) => {
     );
     res.json({ datosFiscales: result.rows[0] });
   } catch (err) {
-    console.error("PATCH /admin/clinica/datos-fiscales", err);
+    console.error("PATCH /admin/clínica/datos-fiscales", err);
     res.status(500).json({ error: "Error al actualizar los datos de facturación." });
   }
 });
@@ -1235,7 +1235,7 @@ adminRouter.get("/tipos-identificacion", async (req, res) => {
     );
     res.json({ tipos: result.rows });
   } catch (err) {
-    console.error("GET /admin/tipos-identificacion", err);
+    console.error("GET /admin/tipos-identificación", err);
     res.status(500).json({ error: "Error al listar los tipos de identificación." });
   }
 });
@@ -1273,7 +1273,7 @@ adminRouter.patch("/clinica", async (req, res) => {
     );
     res.json({ tenant: result.rows[0] });
   } catch (err) {
-    console.error("PATCH /admin/clinica", err);
+    console.error("PATCH /admin/clínica", err);
     res.status(500).json({ error: "Error al guardar los cambios." });
   }
 });
@@ -1308,7 +1308,7 @@ adminRouter.patch("/clinica/numeracion-expedientes", async (req, res) => {
     }
     res.json({ expedienteProximoNumero: resultado.proximoNumero });
   } catch (err) {
-    console.error("PATCH /admin/clinica/numeracion-expedientes", err);
+    console.error("PATCH /admin/clínica/numeracion-expedientes", err);
     res.status(500).json({ error: "No se pudo configurar la numeración de expedientes." });
   }
 });
@@ -1342,9 +1342,9 @@ adminRouter.post("/clinica/logo", (req, res) => {
         return res.status(400).json({ error: "El archivo supera el máximo de 2MB." });
       }
       if (err.message === "TIPO_INVALIDO") {
-        return res.status(400).json({ error: "Solo se aceptan archivos PNG, JPG o WebP. Un SVG no se acepta porque habria que sanearlo en el servidor." });
+        return res.status(400).json({ error: "Solo se aceptan archivos PNG, JPG o WebP. Un SVG no se acepta porque habría que sanearlo en el servidor." });
       }
-      console.error("POST /admin/clinica/logo", err);
+      console.error("POST /admin/clínica/logo", err);
       return res.status(500).json({ error: "Error al subir el logo." });
     }
     if (!req.file) {
@@ -1361,7 +1361,7 @@ adminRouter.post("/clinica/logo", (req, res) => {
       ]);
       res.json({ logoUrl });
     } catch (dbErr) {
-      console.error("POST /admin/clinica/logo (db)", dbErr);
+      console.error("POST /admin/clínica/logo (db)", dbErr);
       res.status(500).json({ error: "Error al guardar el logo." });
     }
   });
@@ -1435,7 +1435,7 @@ adminRouter.get("/uso-facturacion", async (req, res) => {
     // Lectura sensible: uso y facturación de la clínica.
     registrarLecturaSensible(
       req.auth!,
-      "GET /api/admin/uso-facturacion",
+      "GET /api/admin/uso-facturación",
       "uso_facturacion",
       req.auth!.tenantId
     );
@@ -1474,7 +1474,7 @@ adminRouter.get("/uso-facturacion", async (req, res) => {
       },
     });
   } catch (err) {
-    console.error("GET /admin/uso-facturacion", err);
+    console.error("GET /admin/uso-facturación", err);
     res.status(500).json({ error: "Error al obtener el uso y facturación." });
   }
 });
@@ -1581,7 +1581,7 @@ adminRouter.put("/revertir-cancelacion", async (req, res) => {
     }
     res.json({ suscripcion: { estado: "activa" } });
   } catch (err) {
-    console.error("PUT /admin/revertir-cancelacion", err);
+    console.error("PUT /admin/revertir-cancelación", err);
     res.status(500).json({ error: "Error al revertir la cancelación." });
   }
 });
@@ -2140,7 +2140,7 @@ adminRouter.get("/casos/:id/medicos-disponibles", async (req, res) => {
 
     res.json({ medicos: medicosResult.rows });
   } catch (err) {
-    console.error("GET /admin/casos/:id/medicos-disponibles", err);
+    console.error("GET /admin/casos/:id/médicos-disponibles", err);
     res.status(500).json({ error: "Error al listar médicos disponibles." });
   }
 });

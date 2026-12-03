@@ -291,7 +291,7 @@ const OTRAS: Herramienta[] = [
           (pct === null
             ? "No hubo clientes en el período anterior, así que no hay retención que medir."
             : `Volvió el ${pct} % de los ${ret.base} que habían venido en el período anterior.`),
-        { nuevos, retencion: ret, retencionPct: pct },
+        { nuevos, retención: ret, retencionPct: pct },
         [
           "«Nuevo» es su primera visita en la clínica, no su primera visita del período.",
           "La retención excluye a los nuevos: no se puede retener a quien todavía no estaba.",
@@ -1191,7 +1191,7 @@ const OTRAS: Herramienta[] = [
     codigo: "salud_del_negocio",
     titulo: "Salud del negocio",
     paraQue:
-      "Como esta la clinica de verdad: retencion, frecuencia, venta por cliente, perdidos y mezcla",
+      "Como esta la clínica de verdad: retención, frecuencia, venta por cliente, perdidos y mezcla",
     modulo: "16c",
     permiso: "reportes.ver",
     ejecutar: async (db, ctx) => {
@@ -1209,8 +1209,8 @@ const OTRAS: Herramienta[] = [
       return envolver(
         "salud_del_negocio",
         "Salud del negocio",
-        `En los ultimos 12 meses: ${u.clientesActivos} cliente(s) activos, ` +
-          `${u.clientesNuevos} nuevos, retencion ${u.retencionPct ?? "sin medir"} %, ` +
+        `En los últimos 12 meses: ${u.clientesActivos} cliente(s) activos, ` +
+          `${u.clientesNuevos} nuevos, retención ${u.retencionPct ?? "sin medir"} %, ` +
           `${u.visitasPorCliente ?? "?"} visita(s) por cliente y ${colones(u.ventaPorCliente ?? 0)} ` +
           `de venta por cliente. ${u.unaSolaVisitaPct ?? 0} % vino una sola vez. ` +
           `${s.perdidos.cantidad} cliente(s) sin actividad en ${s.perdidos.umbralMeses} meses.`,
@@ -1223,7 +1223,7 @@ const OTRAS: Herramienta[] = [
   {
     codigo: "potencial_de_crecimiento",
     titulo: "Potencial de crecimiento",
-    paraQue: "Cuanto mas podria vender la clinica, palanca por palanca y con sus supuestos",
+    paraQue: "cuánto más podría vender la clínica, palanca por palanca y con sus supuestos",
     modulo: "16c",
     permiso: "reportes.ver",
     ejecutar: async (db, ctx) => {
@@ -1239,7 +1239,7 @@ const OTRAS: Herramienta[] = [
       return envolver(
         "potencial_de_crecimiento",
         "Potencial de crecimiento",
-        `Sobre ${colones(p.ventaBase)} de los ultimos 12 meses: ` +
+        `Sobre ${colones(p.ventaBase)} de los últimos 12 meses: ` +
           `realista ${p.realista.pct} % (${colones(p.realista.monto)}) en ${p.realista.horizonte}, ` +
           `maduro ${p.maduro.pct} % (${colones(p.maduro.monto)}) en ${p.maduro.horizonte}. ` +
           "El total NO es la suma de las palancas: se combinan y se aplica el factor de traslape " +
@@ -1265,10 +1265,10 @@ const OTRAS: Herramienta[] = [
         lista.length === 0
           ? "Ningun cliente lleva 12 meses sin venir."
           : `${lista.length} cliente(s) sin actividad en 12 meses. Entre todos facturaron ` +
-            `${colones(valor)} en su historia con la clinica.`,
+            `${colones(valor)} en su historia con la clínica.`,
         lista,
         [
-          "«Sin actividad» es sin atencion y sin venta. Un gato sano que viene una vez al ano " +
+          "«Sin actividad» es sin atención y sin venta. Un gato sano que viene una vez al año " +
             "aparece aca sin estar perdido: la lista se mira, no se manda sola.",
         ],
         PANTALLA.saludDelNegocio

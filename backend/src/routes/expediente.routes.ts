@@ -253,7 +253,7 @@ expedienteRouter.get("/pacientes/:id/evolucion", async (req, res) => {
   try {
     res.json({ puntos: await evolucion(req.db!, req.params.id) });
   } catch (err) {
-    fallo(res, err, "GET /expediente/pacientes/:id/evolucion");
+    fallo(res, err, "GET /expediente/pacientes/:id/evolución");
   }
 });
 
@@ -429,7 +429,7 @@ expedienteRouter.get("/pacientes/:id/laboratorio/tendencia/:codigo", async (req,
   try {
     res.json(await tendenciaDeAnalito(req.db!, req.params.id, req.params.codigo));
   } catch (err) {
-    fallo(res, err, "GET /expediente/pacientes/:id/laboratorio/tendencia/:codigo");
+    fallo(res, err, "GET /expediente/pacientes/:id/laboratorio/tendencia/:código");
   }
 });
 
@@ -1178,7 +1178,7 @@ expedienteRouter.get("/pacientes/:id/atencion-en-curso", async (req, res) => {
     const id = await atencionEnCurso(req.db!, req.params.id);
     res.json({ atencionId: id, detalle: id ? await atencionCompleta(req.db!, id) : null });
   } catch (err) {
-    fallo(res, err, "GET /expediente/pacientes/:id/atencion-en-curso");
+    fallo(res, err, "GET /expediente/pacientes/:id/atención-en-curso");
   }
 });
 
@@ -1332,7 +1332,7 @@ expedienteRouter.post("/atenciones/:id/diagnosticos", soloMedico, async (req, re
       })
     );
   } catch (err) {
-    fallo(res, err, "POST /expediente/atenciones/:id/diagnosticos");
+    fallo(res, err, "POST /expediente/atenciones/:id/diagnósticos");
   }
 });
 
@@ -1378,7 +1378,7 @@ expedienteRouter.get("/catalogos-clinicos", async (req, res) => {
   try {
     res.json(await todosLosCatalogos(req.db!));
   } catch (err) {
-    fallo(res, err, "GET /expediente/catalogos-clinicos");
+    fallo(res, err, "GET /expediente/catalogos-clínicos");
   }
 });
 
@@ -1403,7 +1403,7 @@ expedienteRouter.get("/catalogo-clinico", async (req, res) => {
       }),
     });
   } catch (err) {
-    fallo(res, err, "GET /expediente/catalogo-clinico");
+    fallo(res, err, "GET /expediente/catalogo-clínico");
   }
 });
 
@@ -1470,7 +1470,7 @@ expedienteRouter.get("/proxima-sugerida", async (req, res) => {
       })) ?? { fecha: null, meses: null, origen: null }
     );
   } catch (err) {
-    fallo(res, err, "GET /expediente/proxima-sugerida");
+    fallo(res, err, "GET /expediente/próxima-sugerida");
   }
 });
 
@@ -1494,7 +1494,7 @@ expedienteRouter.post("/pacientes/:id/preventivo-historico", soloMedico, async (
       )
     );
   } catch (err) {
-    fallo(res, err, "POST /expediente/pacientes/:id/preventivo-historico");
+    fallo(res, err, "POST /expediente/pacientes/:id/preventivo-histórico");
   }
 });
 
@@ -1751,7 +1751,7 @@ expedienteRouter.get("/en-la-clinica", async (req, res) => {
   try {
     res.json({ pacientes: await enLaClinicaAhora(req.db!) });
   } catch (err) {
-    fallo(res, err, "GET /expediente/en-la-clinica");
+    fallo(res, err, "GET /expediente/en-la-clínica");
   }
 });
 

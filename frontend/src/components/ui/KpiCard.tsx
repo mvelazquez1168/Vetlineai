@@ -490,7 +490,7 @@ export function KpiCard({
       )}
 
       {/* Sin periodo anterior NO se dibuja una linea que lo diga: cuatro
-          tarjetas repitiendo "sin periodo anterior para comparar" ocupan
+          tarjetas repitiendo "sin período anterior para comparar" ocupan
           una franja entera para no decir nada, y entrenan a la vista a
           saltearse justo el renglon donde un dia va a haber un -38%. */}
       {variacionPorcentaje !== null && (

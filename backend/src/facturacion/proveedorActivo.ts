@@ -33,7 +33,7 @@ export function anunciarProveedorHacienda(): void {
   const p = proveedorHaciendaActivo();
   if (p === haciendaSimulado) {
     console.log(
-      "[facturacion] Proveedor de Hacienda: SIMULADO. Ningún comprobante sale hacia los servidores de Hacienda."
+      "[facturación] Proveedor de Hacienda: SIMULADO. Ningún comprobante sale hacia los servidores de Hacienda."
     );
   } else {
     console.warn(

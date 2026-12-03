@@ -183,7 +183,7 @@ export function AtencionActual({
 
   // VENDER UN PAQUETE DESDE LA ATENCIÓN (15b, A2).
   //
-  // El backend lo aceptaba desde el principio —`origen: "atencion"`— y
+  // El backend lo aceptaba desde el principio —`origen: "atención"`— y
   // no había dónde hacerlo: era el momento en que más sentido tiene
   // ofrecerlo, con el animal en la mesa y el plan de cinco baños recién
   // conversado, y había que mandar al cliente al mostrador.
@@ -333,7 +333,7 @@ export function AtencionActual({
       // pestaña de la atención quedaba inutilizable durante varios
       // segundos y, con la latencia de un servidor de verdad, mucho más.
       //
-      // `GET /expediente/catalogo-clinico` ya devolvía exactamente esto
+      // `GET /expediente/catalogo-clínico` ya devolvía exactamente esto
       // —presentación, precio y lotes con existencia— en una consulta,
       // y es el mismo endpoint que usan las acciones de la atención: así
       // la lista del buscador y la de cada acción no pueden discrepar.

@@ -58,7 +58,7 @@ certificadoPublicoRouter.get("/:token", async (req, res) => {
     );
     res.json(datos);
   } catch (err) {
-    console.error("[certificado-publico] GET /certificado/:token:", err);
+    console.error("[certificado-público] GET /certificado/:token:", err);
     res.status(500).json({ error: "No se pudo verificar el certificado. Intente de nuevo." });
   }
 });

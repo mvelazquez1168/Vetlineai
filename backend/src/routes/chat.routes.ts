@@ -93,7 +93,7 @@ chatRouter.get("/rapidos", async (req, res) => {
   try {
     res.json({ rapidos: await rapidosDe(req.db!, req.auth!.tenantId!) });
   } catch (err) {
-    fallo(res, err, "GET /rapidos");
+    fallo(res, err, "GET /rápidos");
   }
 });
 
@@ -106,7 +106,7 @@ chatRouter.post("/rapidos", exigirPermiso("chat.rapidos_editar"), async (req, re
     });
     res.json({ ok: true });
   } catch (err) {
-    fallo(res, err, "POST /rapidos");
+    fallo(res, err, "POST /rápidos");
   }
 });
 
@@ -300,6 +300,6 @@ chatRouter.post("/avisar-al-medico", async (req, res) => {
       )
     );
   } catch (err) {
-    fallo(res, err, "POST /avisar-al-medico");
+    fallo(res, err, "POST /avisar-al-médico");
   }
 });

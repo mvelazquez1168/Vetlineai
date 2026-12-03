@@ -919,7 +919,7 @@ inventarioRouter.get("/sin-clasificar/cuantos", async (req, res) => {
   try {
     res.json({ cuantos: await cuantosSinClasificar(req.db!, req.auth!.tenantId!) });
   } catch (err) {
-    fallo(res, err, "GET /inventario/sin-clasificar/cuantos");
+    fallo(res, err, "GET /inventario/sin-clasificar/cuántos");
   }
 });
 
@@ -995,7 +995,7 @@ inventarioRouter.post(
       fs.writeFileSync(temporal, req.file.buffer);
       res.json(await analizarImportacion(req.db!, temporal));
     } catch (err) {
-      fallo(res, err, "POST /inventario/importacion/analizar");
+      fallo(res, err, "POST /inventario/importación/analizar");
     } finally {
       fs.rmSync(temporal, { force: true });
     }
@@ -1026,7 +1026,7 @@ inventarioRouter.post(
       );
       res.json(r);
     } catch (err) {
-      fallo(res, err, "POST /inventario/importacion/cargar");
+      fallo(res, err, "POST /inventario/importación/cargar");
     } finally {
       fs.rmSync(temporal, { force: true });
     }
@@ -1063,7 +1063,7 @@ inventarioRouter.put("/parametros", exigirPermiso("clinica.configurar"), async (
     );
     res.json({ ok: true });
   } catch (err) {
-    fallo(res, err, "PUT /inventario/parametros");
+    fallo(res, err, "PUT /inventario/parámetros");
   }
 });
 

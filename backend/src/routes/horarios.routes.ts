@@ -54,7 +54,7 @@ interface DiaConfigInput {
 horariosRouter.put("/", async (req, res) => {
   const { medicoId, dias } = req.body as { medicoId?: string; dias?: DiaConfigInput[] };
   if (!medicoId || !dias || dias.length === 0) {
-    return res.status(400).json({ error: "Faltan medicoId o dias." });
+    return res.status(400).json({ error: "Faltan medicoId o días." });
   }
 
   // Un médico solo puede tocar su propio horario — poder VER el

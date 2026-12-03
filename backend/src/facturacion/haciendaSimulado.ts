@@ -235,7 +235,7 @@ function respuestaXmlSimulada(clave: string, estado: string, detalle?: string): 
     '<?xml version="1.0" encoding="utf-8"?>' +
     '<MensajeHacienda xmlns="https://cdn.comprobanteselectronicos.go.cr/xml-schemas/v4.4/mensajeHacienda">' +
     `<Clave>${clave}</Clave>` +
-    "<NombreEmisor>Clinica de prueba</NombreEmisor>" +
+    "<NombreEmisor>Clínica de prueba</NombreEmisor>" +
     "<TipoIdentificacionEmisor>02</TipoIdentificacionEmisor>" +
     "<NumeroCedulaEmisor>3101123456</NumeroCedulaEmisor>" +
     `<Mensaje>${mensaje}</Mensaje>` +

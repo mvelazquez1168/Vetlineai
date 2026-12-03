@@ -475,7 +475,7 @@ workspaceRouter.post("/casos/:id/informacion", async (req, res) => {
 
     res.status(201).json({ mensaje: { ...mensaje, archivos: archivosVinculados }, citaVinculada });
   } catch (err) {
-    console.error("POST /workspace/casos/:id/informacion", err);
+    console.error("POST /workspace/casos/:id/información", err);
     res.status(500).json({ error: "Error al registrar la información." });
   }
 });

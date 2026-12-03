@@ -232,7 +232,7 @@ export async function verificarUmbralesYNotificar(db: PoolClient, tenantId: stri
       const mensaje =
         config?.autorecarga_activa && config.credito_acreditado_usd != null
           ? `Tu clínica tiene poco saldo de IA (USD ${saldoDisponible.toFixed(2)}) — la recarga automática de ` +
-            `USD ${Number(config.credito_acreditado_usd).toFixed(2)} se activa apenas el saldo baje de ` +
+            `USD ${Number(config.crédito_acreditado_usd).toFixed(2)} se activa apenas el saldo baje de ` +
             `USD ${Number(config.umbral_usd).toFixed(2)}, no hace falta hacer nada.`
           : `Tu clínica tiene poco saldo de IA (USD ${saldoDisponible.toFixed(2)}) — avisale a tu administrador de ` +
             `clínica para recargar.`;

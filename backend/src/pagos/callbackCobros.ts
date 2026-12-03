@@ -55,7 +55,7 @@ export async function procesarNotificacionCallback(notificacion: NotificacionCal
       ]);
       console.error(
         `[callbackCobros] Notificación para order_number "${notificacion.orderNumber}" no coincide con ningún ` +
-          `cobro — quedó registrada como huérfana (notificacion ${notificacionId}).`
+          `cobro — quedó registrada como huérfana (notificación ${notificacionId}).`
       );
       return;
     }

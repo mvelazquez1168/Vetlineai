@@ -90,7 +90,7 @@ function unAnioAntes(p: Periodo): Periodo {
 function alcanceDe(req: Request): { alcance: Alcance; clave: string } {
   const a = String(req.query.alcance ?? "total");
   if (a !== "total" && a !== "linea" && a !== "categoria" && a !== "producto") {
-    throw new Error("El alcance va en «total», «linea», «categoria» o «producto».");
+    throw new Error("El alcance va en «total», «linea», «categoría» o «producto».");
   }
   const clave = a === "total" ? "" : String(req.query.clave ?? "");
   if (a !== "total" && clave === "") {
@@ -174,7 +174,7 @@ estacionalidadRouter.get(
       const comparacion = unAnioAntes(p);
       const eje = String(req.query.eje ?? "linea");
       if (!["linea", "categoria", "producto", "servicio", "medico"].includes(eje)) {
-        throw new Error("El eje va en «linea», «categoria», «producto», «servicio» o «medico».");
+        throw new Error("El eje va en «linea», «categoría», «producto», «servicio» o «médico».");
       }
       const filtros = {
         linea: req.query.linea ? String(req.query.linea) : null,

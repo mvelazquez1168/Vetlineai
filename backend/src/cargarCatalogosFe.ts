@@ -58,7 +58,7 @@ async function main() {
       // quedaron sin tarifa sugerida sin que fuera una decisión.
       console.warn(
         "\nATENCIÓN: la planilla trae valores de impuesto que este cargador no conoce.\n" +
-          "Esos códigos quedaron sin tarifa sugerida. Hay que agregarlos a TARIFA_A_CODIGO\n" +
+          "Esos códigos quedaron sin tarifa sugerida. Hay que agregarlos a TARIFA_A_CÓDIGO\n" +
           "en facturacion/cabys.ts, mapeados a su código de la Nota 8.1:"
       );
       for (const t of cabys.tarifasDesconocidas) {
@@ -138,8 +138,8 @@ Codificación de ubicación: ${ubicacion.provincias} provincias, ` +
         "",
         "ATENCIÓN: `fact_cat_cabys` está VACÍA.",
         cabysMotivo ? `Motivo: ${cabysMotivo}` : "",
-        "La planilla la publica el Banco Central, aparte de los anexos de Hacienda.",
-        "Ver 'Catálogo CABYS' en docs/facturacion/fuentes/LEEME.md.",
+        "La planilla la pública el Banco Central, aparte de los anexos de Hacienda.",
+        "Ver 'Catálogo CABYS' en docs/facturación/fuentes/LEEME.md.",
         "Hacienda exige el código CABYS en CADA línea de factura y tiquete.",
       ]
         .filter(Boolean)

@@ -228,7 +228,7 @@ metricasRouter.get("/analisis/afinidad", exigirPermiso("analisis.ver"), async (r
     const p = periodoDe(req);
     res.json(await matrizDeAfinidad(req.db!, req.auth!.tenantId!, p));
   } catch (err) {
-    console.error("GET /metricas/analisis/afinidad", err);
+    console.error("GET /metricas/análisis/afinidad", err);
     res.status(500).json({ error: "No se pudo calcular la afinidad." });
   }
 });
@@ -258,7 +258,7 @@ metricasRouter.get(
         ),
       });
     } catch (err) {
-      console.error("GET /metricas/analisis/afinidad/:origen/:destino", err);
+      console.error("GET /metricas/análisis/afinidad/:origen/:destino", err);
       res.status(500).json({ error: "No se pudo listar los clientes." });
     }
   }
@@ -275,7 +275,7 @@ metricasRouter.post("/analisis/recalcular", exigirPermiso("analisis.ver"), async
   try {
     res.json(await recalcularBase(req.db!, req.auth!.tenantId!));
   } catch (err) {
-    console.error("POST /metricas/analisis/recalcular", err);
+    console.error("POST /metricas/análisis/recalcular", err);
     res.status(500).json({ error: "No se pudo recalcular la base del análisis." });
   }
 });
@@ -348,7 +348,7 @@ metricasRouter.get(
       );
       res.send(xlsx);
     } catch (err) {
-      console.error("GET /metricas/analisis/afinidad/.../exportar", err);
+      console.error("GET /metricas/análisis/afinidad/.../exportar", err);
       res.status(500).json({ error: "No se pudo exportar la lista." });
     }
   }
@@ -380,7 +380,7 @@ metricasRouter.get(
       const guardado = await guardarArrastre(req.db!, req.auth!.tenantId!, p, g);
       res.json({ ...g, guardadoComoArrastre: guardado });
     } catch (err) {
-      console.error("GET /metricas/analisis/gasto-posterior", err);
+      console.error("GET /metricas/análisis/gasto-posterior", err);
       res.status(500).json({ error: "No se pudo calcular el gasto asociado." });
     }
   }
@@ -391,7 +391,7 @@ metricasRouter.get("/analisis/temporal", exigirPermiso("analisis.ver"), async (r
   try {
     res.json(await mapaDeCorrelacion(req.db!, req.auth!.tenantId!, periodoDe(req)));
   } catch (err) {
-    console.error("GET /metricas/analisis/temporal", err);
+    console.error("GET /metricas/análisis/temporal", err);
     res.status(500).json({ error: "No se pudo calcular la correlación." });
   }
 });
@@ -412,7 +412,7 @@ metricasRouter.get(
         await diagnosticoDeLinea(req.db!, req.auth!.tenantId!, req.params.linea, periodoDe(req))
       );
     } catch (err) {
-      console.error("GET /metricas/analisis/diagnostico/:linea", err);
+      console.error("GET /metricas/análisis/diagnóstico/:linea", err);
       res.status(500).json({ error: "No se pudo calcular el diagnóstico." });
     }
   }
@@ -433,7 +433,7 @@ metricasRouter.get("/analisis/arrastre", exigirPermiso("analisis.ver"), async (r
     );
     res.json({ arrastre: r.rows });
   } catch (err) {
-    console.error("GET /metricas/analisis/arrastre", err);
+    console.error("GET /metricas/análisis/arrastre", err);
     res.status(500).json({ error: "No se pudo leer el arrastre medido." });
   }
 });

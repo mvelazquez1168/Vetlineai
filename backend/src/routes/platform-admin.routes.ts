@@ -95,7 +95,7 @@ platformAdminRouter.get("/clinicas/:tenantId/modulos", async (req, res) => {
       historial: await historialDeModulos(pool, req.params.tenantId),
     });
   } catch (err) {
-    console.error("GET /platform-admin/clinicas/:tenantId/modulos", err);
+    console.error("GET /platform-admin/clínicas/:tenantId/modulos", err);
     res.status(500).json({ error: "Error al obtener los módulos de la clínica." });
   }
 });
@@ -145,7 +145,7 @@ platformAdminRouter.put("/clinicas/:tenantId/modulos/:modulo", async (req, res) 
       modulos: await modulosHabilitados(pool, tenantId),
     });
   } catch (err) {
-    console.error("PUT /platform-admin/clinicas/:tenantId/modulos/:modulo", err);
+    console.error("PUT /platform-admin/clínicas/:tenantId/modulos/:modulo", err);
     res.status(500).json({ error: "Error al cambiar el módulo." });
   }
 });
@@ -166,7 +166,7 @@ platformAdminRouter.get("/clinicas-modulos", async (_req, res) => {
     );
     res.json({ clinicas: r.rows });
   } catch (err) {
-    console.error("GET /platform-admin/clinicas-modulos", err);
+    console.error("GET /platform-admin/clínicas-modulos", err);
     res.status(500).json({ error: "Error al obtener los módulos por clínica." });
   }
 });

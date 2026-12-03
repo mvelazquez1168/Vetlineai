@@ -438,22 +438,22 @@ export const EXPLICACIONES: Explicacion[] = [
     pantalla: PANTALLA.saludDelNegocio,
     titulo: "Salud del negocio",
     queEs:
-      "La lectura de fondo de la clinica, ano por ano: cuantos clientes vinieron, cuantos eran " +
-      "nuevos, cuantos volvieron, cuanto gasta cada uno y de que vive la venta. No es «cuanto " +
-      "vendi este mes»: es si el negocio esta creciendo o solo facturando.",
+      "La lectura de fondo de la clínica, año por año: cuántos clientes vinieron, cuántos eran " +
+      "nuevos, cuántos volvieron, cuánto gasta cada uno y de qué vive la venta. No es «cuánto " +
+      "vendí este mes»: es si el negocio está creciendo o solo facturando.",
     comoSeLee:
-      "De izquierda a derecha y de arriba hacia abajo. Lo que mas dice no es la venta sino la " +
-      "RETENCION y las VISITAS POR CLIENTE: una clinica puede facturar igual todos los anos " +
+      "De izquierda a derecha y de arriba hacia abajo. Lo que más dice no es la venta sino la " +
+      "RETENCIÓN y las VISITAS POR CLIENTE: una clínica puede facturar igual todos los años " +
       "mientras pierde clientes y los que quedan vienen menos, y eso solo se ve en esas dos " +
-      "columnas. Los anos incompletos llevan su cantidad de meses al lado y no se comparan con " +
+      "columnas. Los años incompletos llevan su cantidad de meses al lado y no se comparan con " +
       "uno entero.",
     queDecisiones:
-      "Donde esta el problema: si es captacion —pocos nuevos—, retencion —no vuelven—, " +
+      "Dónde está el problema: si es captación —pocos nuevos—, retención —no vuelven—, " +
       "frecuencia —vienen menos veces— o precio —gastan menos por visita—. Son cuatro problemas " +
       "distintos con cuatro soluciones distintas, y la tabla dice cual es.",
     ejemplo:
-      "Venta estable tres anos, retencion que baja de 61 % a 52 % y visitas por cliente de 6,4 a " +
-      "3,9: la clinica no esta creciendo, esta reemplazando clientes que se van con clientes " +
+      "Venta estable tres años, retención que baja de 61 % a 52 % y visitas por cliente de 6,4 a " +
+      "3,9: la clínica no esta creciendo, esta reemplazando clientes que se van con clientes " +
       "nuevos que cuestan mas de conseguir.",
     termino: "retencion",
     diagnosticos: ["salud_del_negocio"],
@@ -465,18 +465,18 @@ export const EXPLICACIONES: Explicacion[] = [
     pantalla: PANTALLA.saludDelNegocio,
     titulo: "Potencial de crecimiento",
     queEs:
-      "Cuanto mas podria vender la clinica, palanca por palanca, con los numeros de su propia " +
+      "cuánto más podría vender la clínica, palanca por palanca, con los números de su propia " +
       "historia y un supuesto a la vista en cada una.",
     comoSeLee:
       "**EL TOTAL NO ES LA SUMA DE LAS PALANCAS.** Se pisan entre si: el cliente que vuelve por " +
-      "el recordatorio preventivo es el mismo que mejora la retencion y el mismo al que se le " +
+      "el recordatorio preventivo es el mismo que mejora la retención y el mismo al que se le " +
       "vende el paquete. Por eso se combinan y se multiplican por un factor de traslape. Y hay " +
       "dos escenarios: realista a 12-18 meses con el extremo bajo de cada palanca, y maduro a " +
-      "2-3 anos con el alto.",
+      "2-3 años con el alto.",
     queDecisiones:
-      "Por donde empezar. La palanca con el numero mas grande no siempre es la primera: " +
+      "Por donde empezar. La palanca con el número mas grande no siempre es la primera: " +
       "conviene la que ya tiene el dato cargado y el trabajo claro. Cada supuesto se puede " +
-      "cambiar, y el calculo se rehace.",
+      "cambiar, y el cálculo se rehace.",
     ejemplo:
       "Seis palancas de 10 % cada una NO dan 60 %: combinadas dan 46,9 %, y con el factor de " +
       "traslape de 0,7 quedan en 32,8 %.",
@@ -791,7 +791,7 @@ export const GLOSARIO: TerminoGlosario[] = [
     explicacion:
       "Cuánto se vende en un mes comparado con el mes promedio del año en esta clínica. 1,20 es " +
       "un 20 % más que un mes promedio.",
-    sinonimos: ["estacionalidad", "temporada", "epoca del ano"],
+    sinonimos: ["estacionalidad", "temporada", "epoca del año"],
     explicacionDe: "ventas.estacionalidad",
   },
   {
@@ -807,7 +807,7 @@ export const GLOSARIO: TerminoGlosario[] = [
     explicacion:
       "La proporción de clientes que vuelven. Hacer volver a uno que ya confía cuesta varias " +
       "veces menos que conseguir uno nuevo.",
-    sinonimos: ["cuantos vuelven", "fuga de clientes", "clientes que no vuelven"],
+    sinonimos: ["cuántos vuelven", "fuga de clientes", "clientes que no vuelven"],
     explicacionDe: "crm.retencion",
   },
   {
@@ -845,9 +845,9 @@ export const GLOSARIO: TerminoGlosario[] = [
   {
     termino: "potencial de crecimiento",
     explicacion:
-      "Cuanto mas podria vender la clinica si mueve ciertas palancas. Es una estimacion con " +
+      "cuánto más podría vender la clínica si mueve ciertas palancas. Es una estimacion con " +
       "supuestos, y el total no es la suma de las palancas porque se pisan entre si.",
-    sinonimos: ["cuanto puedo crecer", "cuanto mas podria vender", "potencial"],
+    sinonimos: ["cuanto puedo crecer", "cuánto más podría vender", "potencial"],
     explicacionDe: "analisis.potencial",
   },
   {

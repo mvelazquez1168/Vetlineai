@@ -54,7 +54,7 @@ export { ApiError, esErrorDeRed, MENSAJE_SIN_CONEXION };
 //
 // El defecto no era el olvido: era que lo seguro había que pedirlo. Hoy
 // TODA llamada va autenticada, y lo que se declara es la excepción:
-// `publico: true` para las rutas que el backend sirve sin sesión
+// `público: true` para las rutas que el backend sirve sin sesión
 // (registro, países, documentos legales, restablecer la contraseña).
 //
 // `token` se sigue aceptando porque medio centenar de llamadas ya lo
@@ -195,7 +195,7 @@ export async function apiFetchFile(
  * En desarrollo devuelve una ruta relativa ("/uploads/logos/x.png"),
  * que hay que colgar del origen de la API y no del de la interfaz:
  * son puertos distintos. Vive acá y no en cada pantalla porque ya
- * habia dos copias de este `if` y una de las dos se olvidaba la barra.
+ * había dos copias de este `if` y una de las dos se olvidaba la barra.
  */
 export function urlDeArchivo(valor: string | null | undefined): string | null {
   if (!valor) return null;

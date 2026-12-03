@@ -406,7 +406,17 @@ export function buscarFugas(
         // por casualidad con una identificación, y marcarlo como fuga
         // esconde las de verdad. Se mira el nombre de la columna: lo
         // que vive en «Costo total» es plata.
-        const esColumnaDePlata = /costo|monto|precio|total|descuento|saldo|iva|neta/i.test(columna);
+        // Y UN NÚMERO DE EXPEDIENTE TAMPOCO ES UNA CÉDULA. Es el
+        // mismo caso: un identificador interno de cuatro a nueve
+        // cifras coincide por casualidad con una identificación real.
+        // Esos identificadores NO se anonimizan —son lo que mantiene
+        // unidos los archivos— así que marcarlos como fuga sería
+        // reportar para siempre algo que no se va a corregir nunca, y
+        // una alarma que siempre suena deja de ser una alarma.
+        const esColumnaDePlata =
+          /costo|monto|precio|total|descuento|saldo|iva|neta|expediente|^id$|documento|c[oó]digo|cantidad/i.test(
+            columna
+          );
 
         if (generados?.has(bajo)) continue;
 

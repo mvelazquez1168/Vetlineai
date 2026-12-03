@@ -74,6 +74,19 @@ function desplazarFecha(crudo: string, meses: number): string {
   return crudo;
 }
 
+/**
+ * Si una columna puede contener un dato personal.
+ *
+ * Lo que NO está acá se copia tal cual: los identificadores internos
+ * (`Id`, `No. expediente`, `No. documento`, `Código`), las cantidades,
+ * las fechas, la especie, la raza y todo lo clínico.
+ */
+function columnaConDatoPersonal(nombre: string): boolean {
+  return /nombre|cliente|due|identificaci|cedula|cédula|tel|email|correo|direcci|usuario|compa/i.test(
+    nombre
+  );
+}
+
 interface Archivo {
   nombre: string;
   hoja: string;
@@ -266,7 +279,7 @@ async function main(): Promise<void> {
     for (const f of a.filas) {
       const nueva: FilaLeida = { ...f };
 
-      // a) Los valores conocidos, columna por columna.
+      // a) Los valores conocidos, SOLO EN LAS COLUMNAS QUE LES TOCAN.
       //
       // POR SU FORMA NORMALIZADA, no por el texto exacto. El mismo
       // cliente aparece como «MARIA JOSE RODRIGUEZ» en el archivo de
@@ -275,8 +288,19 @@ async function main(): Promise<void> {
       // el segundo no se reemplazaba —y la verificación final lo
       // encontró: ochenta mil nombres reales quedaban en la columna
       // Cliente del archivo de ventas—.
+      //
+      // REEMPLAZAR EN TODAS LAS COLUMNAS ERA UN ERROR. Una ficha tiene
+      // la identificación «1383», y ese mismo texto es el `Id` de otro
+      // cliente y el `No. expediente` de una mascota: la primera
+      // corrida sobre los datos reales dejó ids de cliente de ocho
+      // cifras y expedientes de setenta millones.
+      //
+      // Los identificadores internos NO son datos personales y no se
+      // tocan: son lo que mantiene unidas las relaciones entre los
+      // archivos, que es todo el valor de la demostración.
       for (const [h, v] of Object.entries(f)) {
         if (!v) continue;
+        if (!columnaConDatoPersonal(h)) continue;
         const directo = reemplazos.get(v.trim());
         if (directo !== undefined) {
           nueva[h] = directo;

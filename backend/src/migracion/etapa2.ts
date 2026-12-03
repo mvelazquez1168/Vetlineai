@@ -2,7 +2,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { PoolClient } from "pg";
-import { FilaLeida, leerHojaXlsx, normalizarFecha, normalizarNombre, vacioSiNoAporta } from "./lectores";
+import { FilaLeida, normalizarNombre } from "./lectores";
 
 // ---------------------------------------------------------------------
 // ETAPA 2 DE LA MIGRACIÓN: el historial — prompt 21b.
@@ -305,30 +305,5 @@ export function vencimientoDe(
 // LECTURA DE LOS DOS ARCHIVOS
 // =====================================================================
 
-/**
- * Lee un .xlsx o una tabla HTML con extensión .xls, según lo que sea.
- *
- * LAS HOJAS REALES, confirmadas contra los archivos de Medicavet el
- * 2026-12-03 leyendo solo sus encabezados:
- *
- *   · `ventas-medicavet-digitalvet.xlsx` → hoja **Detalle** (49 005
- *     líneas), más «Totales por mes» y «Totales por año», que son las
- *     que el informe usa para contrastar.
- *   · `expedientes-medicavet-digitalvet.xlsx` → hoja **Consultas**
- *     (4 522), más «Por paciente» (1 275).
- *
- * Los dos formatos conviven en la misma carpeta: la etapa 1 trabaja con
- * tablas HTML exportadas de la grilla y la etapa 2 con .xlsx de verdad.
- * Elegir por extensión fallaría con los `.xls` que son HTML; se elige
- * por el contenido.
- */
-function leerArchivo(ruta: string, hoja: string, queEs: string): FilaLeida[] {
-  const cabecera = fs.readFileSync(ruta).subarray(0, 8);
-  const esZip = cabecera[0] === 0x50 && cabecera[1] === 0x4b; // "PK" — un .xlsx es un zip
-  if (esZip) return leerHojaXlsx(ruta, hoja, queEs);
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { leerTablaHtml } = require("./lectores") as typeof import("./lectores");
-  return leerTablaHtml(ruta, queEs);
-}
+export { leerPlanilla as leerArchivo } from "./lectores";
 
-export { leerArchivo };

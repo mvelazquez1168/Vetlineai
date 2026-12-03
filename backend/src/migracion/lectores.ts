@@ -299,3 +299,25 @@ export function vacioSiNoAporta(crudo: string): string | null {
   if (/^(nd|n\/d|n\.d\.|no registra|no aplica|na|n\/a|-{1,3}|\.)$/i.test(t)) return null;
   return t;
 }
+
+
+/**
+ * Lee un archivo de la migración SIN confiar en su extensión.
+ *
+ * En la misma carpeta conviven las dos cosas: `Clientes.xls` es una
+ * tabla HTML con nombre de Excel —así la exporta la grilla de Digital
+ * Vet— y `Clientes.xlsx` es un Excel de verdad. Elegir por la extensión
+ * falla con el primero; elegir por el contenido no falla con ninguno.
+ *
+ * SE MIRAN LOS DOS PRIMEROS BYTES: un .xlsx es un zip y empieza con
+ * «PK». Un HTML, no.
+ *
+ * Lo descubrió el primer ensayo contra los archivos reales: la etapa 1
+ * leía `Clientes.xlsx` como HTML y abortaba con «no tiene ninguna fila
+ * <tr>», que es verdad y no explica nada.
+ */
+export function leerPlanilla(ruta: string, hoja: string, queEs: string): FilaLeida[] {
+  const cabecera = fs.readFileSync(ruta).subarray(0, 2);
+  const esZip = cabecera[0] === 0x50 && cabecera[1] === 0x4b;
+  return esZip ? leerHojaXlsx(ruta, hoja, queEs) : leerTablaHtml(ruta, queEs);
+}

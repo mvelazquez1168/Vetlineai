@@ -4,7 +4,7 @@ import path from "path";
 import { PoolClient } from "pg";
 import {
   FilaLeida,
-  leerTablaHtml,
+  leerPlanilla,
   normalizarFecha,
   normalizarIdentificacion,
   normalizarNombre,
@@ -399,8 +399,8 @@ async function cargarClientes(
   const porOrigen = new Map<string, string>();
 
   const archivos = [
-    { nombre: "Clientes.xlsx", queEs: "la lista completa de clientes" },
-    { nombre: "Clientes.xls", queEs: "el reporte de clientes con detalle" },
+    { nombre: "Clientes.xlsx", queEs: "la lista completa de clientes", hoja: "Sheet1" },
+    { nombre: "Clientes.xls", queEs: "el reporte de clientes con detalle", hoja: "Sheet1" },
   ].filter((a) => fs.existsSync(path.join(o.carpeta, a.nombre)));
 
   if (archivos.length === 0) {
@@ -415,7 +415,7 @@ async function cargarClientes(
   // después el detalle, que completa.
   const combinadas = new Map<string, FilaLeida>();
   for (const a of archivos) {
-    const filas = leerTablaHtml(path.join(o.carpeta, a.nombre), a.queEs);
+    const filas = leerPlanilla(path.join(o.carpeta, a.nombre), a.hoja, a.queEs);
     for (const fila of filas) {
       const id = col(fila, "Id", "id").trim();
       if (id === "") continue;
@@ -680,7 +680,7 @@ async function cargarPacientes(
     return;
   }
 
-  const filas = leerTablaHtml(ruta, "el reporte de pacientes");
+  const filas = leerPlanilla(ruta, "Sheet1", "el reporte de pacientes");
   const razasSinMapear = new Set<string>();
   const expedientes: number[] = [];
 
@@ -852,7 +852,7 @@ async function cargarServicios(
     return;
   }
 
-  const filas = leerTablaHtml(ruta, "el reporte de ventas por servicio");
+  const filas = leerPlanilla(ruta, "Sheet1", "el reporte de ventas por servicio");
   for (const fila of filas) {
     const nombre = vacioSiNoAporta(col(fila, "Servicio", "Descripción", "Descripcion", "Nombre"));
     if (!nombre) continue;

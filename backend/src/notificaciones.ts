@@ -1,3 +1,4 @@
+import { hoyEnLaClinica } from "./fecha";
 import { Pool, PoolClient } from "pg";
 import { anotarCorreoDeNotificacion } from "./crm/mensajeria";
 import { puedeEnviar } from "./crm/consentimientos";
@@ -108,6 +109,76 @@ export interface EmitirNotificacionParams<T extends TipoCorreo> {
 
 // Inserta la notificación (registro interno — campanita, historial) y
 // dispara el envío real. Devuelve el id de la notificación creada.
+/**
+ * El freno del MODO DE ARRANQUE: fecha de corte y modo piloto.
+ *
+ * Devuelve el motivo por el que este aviso no sale, o `null` si puede
+ * salir. Vive acá, al lado del punto único de envío, y no en el job:
+ * los avisos no salen solo desde el job —la confirmación de una cita
+ * sale al agendarla, el informe al cerrar la atención— y un freno que
+ * solo está en el job no frena nada de eso.
+ */
+async function frenoDelArranque<T extends TipoCorreo>(
+  db: EjecutorSql,
+  params: EmitirNotificacionParams<T>
+): Promise<string | null> {
+  const cfg = await db.query<{ envios_desde: string | null; piloto_medicos: string[] }>(
+    `SELECT envios_desde, piloto_medicos FROM configuracion_notificaciones WHERE tenant_id = $1`,
+    [params.tenantId]
+  );
+  const fila = cfg.rows[0];
+  if (!fila) return null;
+
+  // --- La fecha de corte ------------------------------------------
+  //
+  // Se compara contra HOY y no contra la fecha del evento: lo que se
+  // está decidiendo es «esta clínica ya encendió los envíos», y eso es
+  // una fecha de activación. El evento viejo que no debe salir se filtra
+  // por su propio lado —el job solo mira lo que vence de acá en
+  // adelante—; esto es el cinturón: aunque algo viejo llegue hasta acá,
+  // no sale.
+  if (fila.envios_desde) {
+    // EL DÍA DE LA CLÍNICA, no el de UTC. Lo marcó el verificador
+    // `dia-de-la-clinica` apenas lo escribí: con el día de UTC, una
+    // clínica de Costa Rica que encienda los envíos «hoy» no podría
+    // mandar nada hasta las 6 de la tarde, porque para el servidor
+    // todavía sería ayer.
+    const hoy = await hoyEnLaClinica(db, params.tenantId);
+    const desde = new Date(fila.envios_desde).toISOString().slice(0, 10);
+    if (hoy < desde) {
+      return `Los envíos de esta clínica están programados para empezar el ${desde}.`;
+    }
+  }
+
+  // --- El modo piloto ---------------------------------------------
+  const piloto = fila.piloto_medicos ?? [];
+  if (piloto.length === 0) return null;
+
+  // Sin paciente no hay forma de saber de qué médico es el aviso. En
+  // modo piloto eso se frena: dejar pasar lo que no se puede atribuir
+  // es, justamente, lo que el piloto viene a evitar.
+  if (!params.pacienteId) {
+    return "Modo piloto: el aviso no está asociado a un paciente, así que no se puede saber si es de los médicos del piloto.";
+  }
+
+  const r = await db.query<{ n: string }>(
+    `SELECT count(*)::text AS n
+       FROM (
+         SELECT a.medico_id FROM atenciones a
+          WHERE a.tenant_id = $1 AND a.paciente_id = $2
+          UNION
+         SELECT c.medico_id FROM citas c
+          WHERE c.tenant_id = $1 AND c.paciente_id = $2
+       ) AS suyos
+      WHERE suyos.medico_id = ANY($3::uuid[])`,
+    [params.tenantId, params.pacienteId, piloto]
+  );
+  if (Number(r.rows[0]?.n ?? 0) === 0) {
+    return "Modo piloto: este paciente no fue atendido ni agendado con los médicos del piloto.";
+  }
+  return null;
+}
+
 export async function emitirNotificacion<T extends TipoCorreo>(
   db: EjecutorSql,
   params: EmitirNotificacionParams<T>
@@ -133,7 +204,30 @@ export async function emitirNotificacion<T extends TipoCorreo>(
   let bloqueo: string | null = null;
   let canalElegido: "correo" | "whatsapp" = "correo";
   let canalAlternativo = false;
-  if (params.destinatarioTipo === "propietario") {
+
+  // EL MODO DE ARRANQUE (prompt 23 §2). Se consulta ANTES que el
+  // consentimiento porque es un freno de la clínica entera, no de este
+  // cliente: si la clínica todavía no encendió los envíos, no tiene
+  // sentido ir a preguntar si este dueño los autorizó.
+  //
+  // Las dos reglas y por qué existen:
+  //
+  //   · **la fecha de corte** protege el arranque de un historial
+  //     importado. La migración del 21b trae años de vacunas y
+  //     desparasitaciones; sin este corte, el primer job diario le
+  //     escribiría a cientos de clientes sobre cosas que ya pasaron;
+  //   · **el modo piloto** limita los envíos a los pacientes de ciertos
+  //     médicos. Del 9 al 13 de diciembre, solo la doctora del piloto.
+  //
+  // Igual que el consentimiento, esto NO impide registrar el aviso: la
+  // clínica tiene que poder ver que había algo para avisar y por qué no
+  // salió. Lo que no sale es el correo.
+  if (params.destinatarioTipo === "propietario" && bloqueo === null) {
+    const freno = await frenoDelArranque(db, params);
+    if (freno) bloqueo = freno;
+  }
+
+  if (params.destinatarioTipo === "propietario" && bloqueo === null) {
     const veredicto = await puedeEnviar(db, {
       tenantId: params.tenantId,
       propietarioId: params.destinatarioId,

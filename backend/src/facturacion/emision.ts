@@ -12,6 +12,7 @@ import { obtenerLlaveFirma, obtenerSecretos } from "./credenciales";
 import { deMonto } from "./decimal";
 import { firmarXml } from "./firma";
 import { proveedorHaciendaActivo } from "./proveedorActivo";
+import { exigirEmisionHabilitada } from "./bloqueoEmision";
 import {
   ErrorHaciendaSinRespuesta,
   interpretarIndEstado,
@@ -516,6 +517,17 @@ export async function emitir(
   tenantId: string,
   documento: DocumentoVenta
 ): Promise<ResultadoEmision> {
+  // EL BLOQUEO DURO, ANTES DE CUALQUIER OTRA COSA (prompt 23 §1).
+  //
+  // Va acá y no en una guarda de ruta porque a Hacienda se emite desde
+  // el cobro de caja, desde la contingencia, desde las notas y desde el
+  // job de la cola: una guarda de ruta no cubre a ninguno de los dos
+  // últimos. Este punto, sí.
+  //
+  // Primero de todo, incluso antes del cálculo: una clínica bloqueada no
+  // tiene por qué enterarse de si su documento estaba bien armado.
+  await exigirEmisionHabilitada(tenantId);
+
   const fechaEmision = documento.fechaEmision ? new Date(documento.fechaEmision) : new Date();
 
   // El cálculo es puro y no toca la base: se hace ANTES de abrir
@@ -660,6 +672,12 @@ export async function intentarEnviar(
   tenantId: string,
   comprobanteId: string
 ): Promise<ResultadoIntento> {
+  // EL MISMO BLOQUEO. `intentarEnviar` es el OTRO punto de salida: lo
+  // llama el job de la cola, que corre sin sesión y sin pasar por
+  // ninguna ruta. Un comprobante que quedó en cola antes del bloqueo no
+  // puede salir después solo porque el job lo encontró.
+  await exigirEmisionHabilitada(tenantId);
+
   const proveedor = proveedorHaciendaActivo();
 
   // --- Transacción: tomar el comprobante y lo que hace falta ---------

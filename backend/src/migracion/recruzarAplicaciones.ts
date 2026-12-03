@@ -283,21 +283,30 @@ export async function recruzar(
         `INSERT INTO cuidados_preventivos
            (tenant_id, paciente_id, tipo, fecha_aplicacion, fecha_proxima_recomendada,
             vacuna, producto_desparasitacion, subtipo_desparasitacion, historico,
-            origen_sistema, origen_id, importado_en, origen_dato, confianza)
-         VALUES ($1,$2,$3,$4::date,$5::date,$6,$7,$8,true,'digital_vet',$9,now(),'venta',$10)
+            origen_sistema, origen_id, importado_en, origen_dato, confianza, creado_en)
+         VALUES ($1,$2,$3,$4::date,$5::date,$6,$7,$8,true,'digital_vet',$9,now(),'venta',$10,
+                 $4::date::timestamptz)
          ON CONFLICT DO NOTHING
          RETURNING id`,
         [
           tenantId,
           elegida.mascota.id,
-          a.tipo === "vacunacion" ? "vacuna" : "desparasitacion",
+          // EL TIPO ES EL DE LA TABLA: su CHECK admite 'vacunacion' y
+          // 'desparasitacion', no 'vacuna'. Es el mismo valor que
+          // escribe la carga del 21b.
+          a.tipo,
           a.fecha,
           proxima,
           a.tipo === "vacunacion" ? a.descripcion.slice(0, 120) : null,
           a.tipo === "desparasitacion" ? a.descripcion.slice(0, 120) : null,
           a.tipo === "desparasitacion" ? a.subtipo ?? null : null,
           origenId,
-          elegida.regla,
+          // LA CONFIANZA ES LA DE LA TABLA ('confirmada' o 'probable'),
+          // y acá es PROBABLE a propósito: estas no venían asignadas,
+          // las dedujo la cascada. La regla que la resolvió queda
+          // escrita en la nota del evento, que es donde alguien la va
+          // a leer.
+          "probable",
         ]
       );
       const nuevo = r.rows[0]?.id;

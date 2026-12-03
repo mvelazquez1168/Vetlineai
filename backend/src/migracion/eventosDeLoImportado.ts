@@ -87,7 +87,7 @@ const FUENTES: Fuente[] = [
     sql: `SELECT cp.id, cp.paciente_id, cp.fecha_aplicacion AS ocurrido_en, cp.vacuna AS etiqueta
             FROM cuidados_preventivos cp
            WHERE cp.tenant_id = $1 AND cp.origen_sistema IS NOT NULL
-             AND cp.tipo = 'vacuna'
+             AND cp.tipo = 'vacunacion'
              AND cp.paciente_id IS NOT NULL
              AND NOT EXISTS (SELECT 1 FROM crm_interacciones i
                               WHERE i.tipo = 'vacuna_aplicada'
@@ -168,7 +168,7 @@ export async function contarEventosFaltantes(
       `SELECT count(*)::text AS n FROM ${f.origenTabla}
         WHERE tenant_id = $1 AND origen_sistema IS NOT NULL` +
         (f.origenTabla === "cuidados_preventivos"
-          ? ` AND tipo = '${f.tipo === "vacuna_aplicada" ? "vacuna" : "desparasitacion"}'`
+          ? ` AND tipo = '${f.tipo === "vacuna_aplicada" ? "vacunacion" : "desparasitacion"}'`
           : ""),
       [tenantId]
     );
@@ -234,7 +234,7 @@ export async function registrarEventosDeLoImportado(
       `SELECT count(*)::text AS n FROM ${f.origenTabla}
         WHERE tenant_id = $1 AND origen_sistema IS NOT NULL` +
         (f.origenTabla === "cuidados_preventivos"
-          ? ` AND tipo = '${f.tipo === "vacuna_aplicada" ? "vacuna" : "desparasitacion"}'`
+          ? ` AND tipo = '${f.tipo === "vacuna_aplicada" ? "vacunacion" : "desparasitacion"}'`
           : ""),
       [tenantId]
     );

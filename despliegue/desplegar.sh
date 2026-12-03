@@ -33,6 +33,14 @@ set -euo pipefail
 LLAVE="${LLAVE:-C:/Users/Miguel/.ssh/vetline-prod}"
 SERVIDOR="${SERVIDOR:-ubuntu@44.197.21.104}"
 ECR=344872152822.dkr.ecr.us-east-1.amazonaws.com
+# SIN ESTO EL BACKEND ARRANCA SIN NINGUNA VARIABLE Y SE CAE EN BUCLE.
+# El compose referencia `${DATABASE_URL}` y compañía, y `docker compose`
+# NO lee `.env.prod` por su cuenta: busca un archivo llamado `.env`, que
+# no existe. La primera corrida de este guion dejó el backend en
+# `Restarting (1)` con «Falta la variable de entorno DATABASE_URL»
+# mientras el chequeo final daba 200, porque ese 200 lo contestaba el
+# frontend. Por eso ahora el chequeo final también mira el backend.
+COMPOSE_ENV="--env-file .env.prod"
 SSH="ssh -i $LLAVE -o StrictHostKeyChecking=no $SERVIDOR"
 
 TAG="${1:-}"
@@ -70,22 +78,29 @@ $SSH "set -e
   cp /home/ubuntu/docker-compose.prod.yml /home/ubuntu/docker-compose.prod.yml.bak-$TAG
   sed -i -E 's#(vetplatform-(backend|frontend)):[A-Za-z0-9._-]+#\\1:$TAG#g' /home/ubuntu/docker-compose.prod.yml
   grep -n 'vetplatform-' /home/ubuntu/docker-compose.prod.yml | grep image
-  cd /home/ubuntu && docker compose -f docker-compose.prod.yml up -d backend frontend
+  cd /home/ubuntu && docker compose $COMPOSE_ENV -f docker-compose.prod.yml up -d backend frontend
 "
 
 echo "== 5. Migraciones =="
-$SSH "cd /home/ubuntu && docker compose -f docker-compose.prod.yml exec -T backend node dist/migrate.js 2>&1 | tail -15"
+$SSH "cd /home/ubuntu && docker compose $COMPOSE_ENV -f docker-compose.prod.yml exec -T backend node dist/migrate.js 2>&1 | tail -15"
 
 echo "== 6. ¿Responde? =="
 sleep 5
-$SSH "cd /home/ubuntu && docker compose -f docker-compose.prod.yml ps --format '{{.Service}} {{.State}} {{.Status}}' | grep -E 'backend|frontend'"
+$SSH "cd /home/ubuntu && docker compose $COMPOSE_ENV -f docker-compose.prod.yml ps --format '{{.Service}} {{.State}} {{.Status}}' | grep -E 'backend|frontend'"
 CODIGO=$(curl -s -o /dev/null -w "%{http_code}" https://app.vetlineai.com)
 echo "   https://app.vetlineai.com -> $CODIGO"
-if [ "$CODIGO" != "200" ]; then
+# LA API, NO SOLO LA PÁGINA. El frontend es estático: contesta 200
+# aunque el backend esté caído en bucle. Ese fue exactamente el falso
+# verde de la primera corrida.
+API=$(curl -s -o /dev/null -w "%{http_code}" https://app.vetlineai.com/api/health)
+echo "   https://app.vetlineai.com/api/health -> $API"
+ESTADO_BACKEND=$($SSH "cd /home/ubuntu && docker compose $COMPOSE_ENV -f docker-compose.prod.yml ps --format '{{.Service}} {{.State}}' 2>/dev/null | grep '^backend ' | awk '{print \$2}'")
+echo "   contenedor backend -> $ESTADO_BACKEND"
+if [ "$CODIGO" != "200" ] || [ "$ESTADO_BACKEND" != "running" ]; then
   echo ""
   echo "LA APP NO RESPONDE 200. Para volver atrás:"
   echo "  cp /home/ubuntu/docker-compose.prod.yml.bak-$TAG /home/ubuntu/docker-compose.prod.yml"
-  echo "  cd /home/ubuntu && docker compose -f docker-compose.prod.yml up -d backend frontend"
+  echo "  cd /home/ubuntu && docker compose $COMPOSE_ENV -f docker-compose.prod.yml up -d backend frontend"
   exit 1
 fi
 

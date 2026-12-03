@@ -288,7 +288,9 @@ REGLAS:
 3. No repitas todos los números: los bloques se muestran abajo con su cifra. Decí QUÉ MIRAR PRIMERO y por qué.
 4. No saludes, no te despidas, no digas "espero que tengas un buen día".
 5. Si lo único que hay es la agenda del día, decilo en una frase: es una buena mañana.
-6. Español rioplatense neutro, con voseo.`;
+6. ESPAÑOL DE COSTA RICA Y TRATO DE USTED, SIEMPRE. Nunca «podés», «revisá»,
+   «fijate»: siempre «puede», «revise», «fíjese». Es lo primero que ve la
+   clínica cada mañana y todo el producto la trata de usted.`;
 
 /**
  * Genera (o devuelve) el resumen del día.

@@ -22,6 +22,7 @@ import {
   contextoDePantalla,
   rotuloDelContexto,
 } from "../lib/contextoPantalla";
+import { TextoMarkdown } from "./ui/TextoMarkdown";
 
 // ---------------------------------------------------------------------
 // EL PANEL DEL ASESOR DE GESTIÓN — prompt 16b, rediseñado en el §7.
@@ -1057,15 +1058,26 @@ export function PanelAsesor({
                       <p className="text-xs font-medium uppercase tracking-wide text-text-muted">
                         Lectura de la IA
                       </p>
+                      {/* CON FORMATO: la IA escribe en Markdown y se
+                          veían los `**ACCION:**` y `**GLOSARIO:**`
+                          crudos en la lectura del 16c. */}
                       {t.respuesta.porQue && (
-                        <p className="text-sm text-text">{t.respuesta.porQue}</p>
+                        <div className="text-sm text-text">
+                          <TextoMarkdown>{t.respuesta.porQue}</TextoMarkdown>
+                        </div>
                       )}
-                      {t.respuesta.accion && (
-                        <p className="text-sm text-text">
-                          <strong>Qué hacer: </strong>
-                          {t.respuesta.accion}
-                        </p>
-                      )}
+                      {/* Y NO SE REPITE: si la acción ya está dentro del
+                          «por qué» —pasa cuando el modelo contesta de
+                          corrido— mostrarla de nuevo es el mismo párrafo
+                          dos veces, que fue justo lo que se vio
+                          probando «¿Cómo está realmente el negocio?». */}
+                      {t.respuesta.accion &&
+                        !(t.respuesta.porQue ?? "").includes(t.respuesta.accion.slice(0, 40)) && (
+                          <div className="text-sm text-text">
+                            <strong>Qué hacer: </strong>
+                            <TextoMarkdown>{t.respuesta.accion}</TextoMarkdown>
+                          </div>
+                        )}
                       {t.respuesta.cifrasNoVerificadas.length > 0 && (
                         <p className="rounded bg-warning/10 p-2 text-xs text-text">
                           <strong>Ojo con estas cifras:</strong>{" "}

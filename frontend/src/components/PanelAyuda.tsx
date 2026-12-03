@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Button, Icono, Input, PanelLateral } from "./ui";
 import { apiFetch } from "../lib/api";
 import { getStoredToken } from "../hooks/useAuth";
+import { TextoMarkdown } from "./ui/TextoMarkdown";
 
 // ---------------------------------------------------------------------
 // EL PANEL DE AYUDA — prompt 16a.
@@ -116,7 +117,11 @@ export function PanelAyuda({ abierto, onCerrar }: { abierto: boolean; onCerrar: 
             {t.error && <p className="text-sm text-error">{t.error}</p>}
             {t.respuesta && (
               <div className="space-y-2">
-                <div className="whitespace-pre-wrap text-sm text-text">{t.respuesta.texto}</div>
+                {/* El agente de ayuda responde con las páginas del
+                    manual, que están escritas en Markdown. */}
+                <div className="text-sm text-text">
+                  <TextoMarkdown>{t.respuesta.texto}</TextoMarkdown>
+                </div>
 
                 {t.respuesta.ruta && (
                   <Button

@@ -5,6 +5,7 @@ import { useToast } from "../ui";
 import { expedienteApi, InterpretacionLab } from "../../lib/expedienteApi";
 import { formatearFechaCorta } from "../../lib/formatFecha";
 import { useAuth } from "../../hooks/useAuth";
+import { TextoMarkdown } from "../ui/TextoMarkdown";
 
 // ---------------------------------------------------------------------
 // ANALIZAR UN ESTUDIO CON IA — prompt 07e, §2.
@@ -218,7 +219,10 @@ export function InterpretacionLabPanel({
                 </div>
               ) : (
                 <>
-                  <p className="mt-2 whitespace-pre-wrap text-sm text-text-primary">{texto}</p>
+                  {/* También la escribe la IA: mismo renderizador. */}
+                  <div className="mt-2 text-sm text-text-primary">
+                    <TextoMarkdown>{texto}</TextoMarkdown>
+                  </div>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Button
                       variant="secondary"

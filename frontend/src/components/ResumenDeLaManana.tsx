@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Badge, Button, Card, CardDescription, CardTitle } from "./ui";
 import { ResumenDelDia, asesorApi } from "../lib/asesorApi";
+import { TextoMarkdown } from "./ui/TextoMarkdown";
 
 // ---------------------------------------------------------------------
 // EL RESUMEN DE LA MAÑANA — prompt 16b, §5.
@@ -43,7 +44,16 @@ export function ResumenDeLaManana({ onPreguntar }: { onPreguntar?: (codigo: stri
         Lo detectan reglas del sistema; el texto lo redacta la IA con esos mismos números.
       </CardDescription>
 
-      {resumen.texto && <p className="mt-2 text-sm text-text">{resumen.texto}</p>}
+      {/* EL TEXTO LO REDACTA LA IA Y VIENE EN MARKDOWN. Se mostraba
+          con un `<p>`, así que los asteriscos de «**Lo más urgente:**»
+          se veían crudos en la pantalla de inicio de todos los días.
+          Es el mismo renderizador que usa el asesor: dos renderizadores
+          del mismo Markdown son dos tipografías para el mismo texto. */}
+      {resumen.texto && (
+        <div className="mt-2 text-sm text-text">
+          <TextoMarkdown>{resumen.texto}</TextoMarkdown>
+        </div>
+      )}
 
       {resumen.bloques.length === 0 ? (
         <p className="mt-3 text-sm text-text-muted">

@@ -201,6 +201,12 @@ export interface ConsultaImportada {
   fecha: string;
   texto: string;
   menciones: MencionDeAplicacion[];
+  /** El plan de tratamiento tal cual: de ahí salen las recetas históricas. */
+  plan: string | null;
+  /** Lo que el médico escribió en «Exámenes de laboratorio» ese día. */
+  laboratorio: string | null;
+  /** La condición crónica registrada, para las alertas del expediente. */
+  patologia: string | null;
 }
 
 export async function cargarConsultas(
@@ -321,6 +327,9 @@ export async function cargarConsultas(
       fecha,
       texto,
       menciones: mencionesDelTexto(texto),
+      plan,
+      laboratorio,
+      patologia,
     });
 
     if (o.modo !== "aplicado" || !pacienteId) {

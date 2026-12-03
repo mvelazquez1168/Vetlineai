@@ -3,6 +3,7 @@ import { PoolClient } from "pg";
 import { OpcionesEtapa2, ResumenEtapa2 } from "./etapa2";
 import { cargarConsultas, sembrarItems } from "./etapa2Carga";
 import { cargarVentas, cruzarAplicaciones, leerLineasDeVenta, normalizarLinea } from "./etapa2Ventas";
+import { cargarEstudios, cargarPatologias, cargarRecetas } from "./etapa2Clinico";
 
 // ---------------------------------------------------------------------
 // EL GUION DE LA ETAPA 2, de punta a punta.
@@ -89,6 +90,19 @@ export async function correrEtapa2(
   const consultas = await cargarConsultas(db, opciones, resumen);
   await cargarVentas(db, opciones, lineas, resumen);
   await cruzarAplicaciones(db, opciones, lineas, consultas, items, resumen);
+  // Los estudios DESPUÉS de las atenciones, porque cuelgan de la
+  // atención del día; y las recetas después, por lo mismo.
+  await cargarEstudios(db, opciones, lineas, consultas, items, resumen);
+  await cargarRecetas(db, opciones, consultas, resumen);
+
+  const patologias = new Map<string, string>();
+  for (const c of consultas) {
+    // LA ÚLTIMA GANA: una condición crónica se escribe en cada consulta
+    // y la más reciente es la que vale. Las consultas vienen en el orden
+    // del archivo, que es cronológico.
+    if (c.pacienteId && c.patologia) patologias.set(c.pacienteId, c.patologia);
+  }
+  await cargarPatologias(db, opciones, patologias, resumen);
 
   await db.query(`UPDATE mig_lotes SET resumen = $2::jsonb, terminado_en = now() WHERE id = $1`, [
     loteId,
@@ -170,6 +184,43 @@ export function informeEtapa2(r: ResumenEtapa2, modo: "ensayo" | "aplicado"): st
     "Las **probables** se confirman en la próxima visita: el expediente las muestra al hacer " +
       "check-in. Las **por asignar** se resuelven en Calidad de datos › De la migración, " +
       "eligiendo la mascota entre las candidatas."
+  );
+  l.push("");
+
+  tabla("Estudios de laboratorio", [
+    ["Importados", r.estudios.importados],
+    ["Con la conclusión del médico (venta y expediente)", r.estudios.confirmados],
+    ["**Por asignar** (venta con varias mascotas posibles)", r.estudios.porAsignar],
+    ["Con valores numéricos", r.estudios.conValores],
+  ]);
+  l.push(
+    "Digital Vet **no guarda los valores**: guarda qué estudio se hizo y qué concluyó el médico. " +
+      "Los estudios importados lo dicen en su observación, y las gráficas de evolución empiezan " +
+      "con los estudios nuevos."
+  );
+  l.push("");
+  const tipos = Object.entries(r.estudios.porTipo).sort((a, b) => b[1] - a[1]);
+  if (tipos.length > 0) {
+    l.push(
+      `Tipos más frecuentes: ${tipos
+        .slice(0, 15)
+        .map(([t, n]) => `${t} (${n})`)
+        .join(" · ")}`
+    );
+    l.push("");
+  }
+
+  tabla("Tratamientos y recetas", [
+    ["Consultas con plan de tratamiento (guardado tal cual)", r.recetas.textoGuardado],
+    ["Recetas estructuradas extraídas", r.recetas.estructuradas],
+    ["De esas, ligadas a un producto del catálogo", r.recetas.ligadasAlCatalogo],
+    ["Patologías permanentes llevadas a alertas", r.consultas.patologiasPermanentes],
+  ]);
+  l.push(
+    "El plan completo queda **tal cual** dentro de la atención: es lo más valioso para el médico " +
+      "y no se interpreta. Solo se estructura lo que viene inequívoco —medicamento, dosis, " +
+      "frecuencia y duración en la misma línea—, porque una receta a medias estructurada aparece " +
+      "como si fuera completa y le falta la dosis."
   );
   l.push("");
 

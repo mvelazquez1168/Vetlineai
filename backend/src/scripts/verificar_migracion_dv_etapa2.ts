@@ -59,6 +59,7 @@ ${enc}
 <tr><td>F-004</td><td>20/03/2024</td><td>5001</td><td>Ana Solano</td><td>CONSULTA GENERAL</td><td>1</td><td>15000</td><td>1950</td></tr>
 <tr><td>F-005</td><td>22/03/2024</td><td></td><td></td><td>CONSULTA GENERAL</td><td>1</td><td>15000</td><td>1950</td></tr>
 <tr><td>F-006</td><td>05/01/2020</td><td>5003</td><td>Clara Ruiz</td><td>1035 VACUNA MULTIPLE</td><td>1</td><td>14000</td><td>0</td></tr>
+<tr><td>F-007</td><td>02/04/2024</td><td>5003</td><td>Clara Ruiz</td><td>Albeitar Hemograma Completo</td><td>1</td><td>22000</td><td>0</td></tr>
 </table></body></html>`;
 }
 
@@ -66,14 +67,16 @@ ${enc}
 function expedientesDePrueba(): string {
   const enc =
     "<tr><th>Id</th><th>Fecha</th><th>Expediente</th><th>Medico</th><th>Motivo</th>" +
-    "<th>Diagnostico</th><th>Plan de tratamiento</th><th>Seguimiento</th></tr>";
+    "<th>Diagnostico</th><th>Plan de tratamiento</th><th>Seguimiento</th>" +
+    "<th>Exámenes de laboratorio</th><th>Patología permanente</th></tr>";
   return `<html><body><table>
 ${enc}
-<tr><td>C-1</td><td>10/03/2024</td><td>901</td><td>Dra. Ana Lopez</td><td>Vacunacion anual</td><td>Sano</td><td>Se aplica vacuna multiple</td><td></td></tr>
-<tr><td>C-2</td><td>25/03/2024</td><td>903</td><td>Dr. Fantasma</td><td>Control</td><td>Sano</td><td>Todo bien</td><td></td></tr>
-<tr><td>C-3</td><td>18/03/2024</td><td>901</td><td>Dra. Ana Lopez</td><td>Revision</td><td>Sano</td><td>Pendiente: vacuna rabia el proximo mes</td><td></td></tr>
-<tr><td>C-4</td><td>01/02/2024</td><td>904</td><td>Dra. Ana Lopez</td><td>Control</td><td>Sano</td><td>Se desparasito con Drontal</td><td></td></tr>
-<tr><td>C-5</td><td>03/04/2024</td><td>999</td><td>Dra. Ana Lopez</td><td>Control</td><td>Sano</td><td>Sin novedad</td><td></td></tr>
+<tr><td>C-1</td><td>10/03/2024</td><td>901</td><td>Dra. Ana Lopez</td><td>Vacunacion anual</td><td>Sano</td><td>Se aplica vacuna multiple</td><td></td><td></td><td></td></tr>
+<tr><td>C-2</td><td>25/03/2024</td><td>903</td><td>Dr. Fantasma</td><td>Control</td><td>Sano</td><td>Todo bien</td><td></td><td></td><td></td></tr>
+<tr><td>C-3</td><td>18/03/2024</td><td>901</td><td>Dra. Ana Lopez</td><td>Revision</td><td>Sano</td><td>Pendiente: vacuna rabia el proximo mes</td><td></td><td></td><td></td></tr>
+<tr><td>C-4</td><td>01/02/2024</td><td>904</td><td>Dra. Ana Lopez</td><td>Control</td><td>Sano</td><td>Se desparasito con Drontal</td><td></td><td></td><td>Displasia de cadera</td></tr>
+<tr><td>C-5</td><td>03/04/2024</td><td>999</td><td>Dra. Ana Lopez</td><td>Control</td><td>Sano</td><td>Sin novedad</td><td></td><td></td><td></td></tr>
+<tr><td>C-6</td><td>02/04/2024</td><td>904</td><td>Dra. Ana Lopez</td><td>Decaimiento</td><td>Anemia leve</td><td>Amoxipets 250 mg: 1/2 tab cada 12 horas por 7 dias</td><td></td><td>Hemograma: anemia leve, sin leucocitosis</td><td></td></tr>
 </table></body></html>`;
 }
 
@@ -241,8 +244,8 @@ async function main(): Promise<void> {
       "EL ENSAYO NO ESCRIBE NI UNA FILA"
     );
     assert(
-      ensayo.resumen.consultas.leidas === 5 && ensayo.resumen.ventas.lineasLeidas === 6,
-      "y aun así lee todo: 5 consultas y 6 líneas de venta",
+      ensayo.resumen.consultas.leidas === 6 && ensayo.resumen.ventas.lineasLeidas === 7,
+      "y aun así lee todo: 6 consultas y 7 líneas de venta",
       { consultas: ensayo.resumen.consultas.leidas, ventas: ensayo.resumen.ventas.lineasLeidas }
     );
 
@@ -255,7 +258,7 @@ async function main(): Promise<void> {
       )
     ).resumen;
 
-    assert(r.consultas.creadas === 4, "se cargaron 4 consultas: la del expediente que no existe, no", r.consultas.creadas);
+    assert(r.consultas.creadas === 5, "se cargaron 5 consultas: la del expediente que no existe, no", r.consultas.creadas);
     assert(
       r.consultas.medicosSinMapear.includes("Dr. Fantasma"),
       "y el médico que no tiene usuario en Vetline se reporta",
@@ -288,7 +291,7 @@ async function main(): Promise<void> {
     );
 
     // --- Las ventas --------------------------------------------------
-    assert(r.ventas.creadas === 6, "seis documentos de venta cargados", r.ventas.creadas);
+    assert(r.ventas.creadas === 7, "siete documentos de venta cargados", r.ventas.creadas);
     assert(r.ventas.sinCliente === 1, "uno sin cliente: la venta de mostrador se carga igual", r.ventas.sinCliente);
     const cuentas = await pool.query<{ sesion: string | null; estado: string; cerrada: string }>(
       `SELECT sesion_id::text AS sesion, estado, cerrada_en::date::text AS cerrada
@@ -431,8 +434,8 @@ async function main(): Promise<void> {
       }
     );
     assert(
-      segunda.consultas.yaEstaban === 4 && segunda.ventas.yaEstaban === 6,
-      "y lo dice: 4 consultas y 6 ventas que ya estaban",
+      segunda.consultas.yaEstaban === 5 && segunda.ventas.yaEstaban === 7,
+      "y lo dice: 5 consultas y 7 ventas que ya estaban",
       { consultas: segunda.consultas.yaEstaban, ventas: segunda.ventas.yaEstaban }
     );
 
@@ -445,8 +448,8 @@ async function main(): Promise<void> {
       [tenantId]
     );
     assert(
-      items.rows.length === 4,
-      "los cuatro ítems distintos quedaron en la tabla de clasificación",
+      items.rows.length === 5,
+      "los cinco ítems distintos quedaron en la tabla de clasificación",
       items.rows.map((i) => `${i.item_origen}=${i.tipo}`)
     );
     assert(
@@ -475,7 +478,106 @@ async function main(): Promise<void> {
     );
 
     // =================================================================
-    console.log("\n=== 9. El informe ===");
+    console.log("\n=== 9. Estudios, recetas y patologías ===");
+    // =================================================================
+    const estudios = await pool.query<{
+      tipo: string;
+      lab: string | null;
+      obs: string;
+      confianza: string;
+      atencion: string | null;
+    }>(
+      `SELECT tipo_estudio AS tipo, laboratorio AS lab, observaciones AS obs,
+              confianza, atencion_id::text AS atencion
+         FROM exp_estudios_lab WHERE tenant_id = $1 AND origen_sistema = 'digital_vet'`,
+      [tenantId]
+    );
+    assert(estudios.rows.length === 1, "el estudio de la venta se importó", estudios.rows.length);
+    assert(
+      estudios.rows[0]?.tipo === "Hemograma Completo",
+      "con el laboratorio FUERA del tipo: «Albeitar Hemograma Completo» es un hemograma",
+      estudios.rows[0]?.tipo
+    );
+    assert(estudios.rows[0]?.lab === "Albeitar", "y el laboratorio en su campo", estudios.rows[0]?.lab);
+    assert(
+      estudios.rows[0]?.obs.includes("sin valores") &&
+        estudios.rows[0]?.obs.includes("anemia leve"),
+      "LA OBSERVACIÓN DICE QUE NO HAY VALORES y trae la conclusión del médico",
+      estudios.rows[0]?.obs
+    );
+    assert(
+      estudios.rows[0]?.confianza === "confirmada",
+      "y queda confirmado porque venta y expediente coinciden en el día"
+    );
+    assert(estudios.rows[0]?.atencion !== null, "colgado de la atención de ese día");
+
+    const resultados = await pool.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM exp_lab_resultados r
+         JOIN exp_estudios_lab e ON e.id = r.estudio_id
+        WHERE e.tenant_id = $1 AND e.origen_sistema = 'digital_vet'`,
+      [tenantId]
+    );
+    assert(
+      resultados.rows[0].n === "0",
+      "NO SE INVENTÓ NI UN VALOR: cero filas de resultados. Un número inventado en un " +
+        "expediente se lee como medido, y la gráfica del analito lo trataría como un punto real",
+      resultados.rows[0].n
+    );
+
+    // --- Las recetas -------------------------------------------------
+    const recetas = await pool.query<{ estado: string; n_items: string; nombre: string }>(
+      `SELECT r.estado, count(i.id)::text AS n_items, min(i.nombre_impreso) AS nombre
+         FROM recetas r LEFT JOIN receta_items i ON i.receta_id = r.id
+        WHERE r.tenant_id = $1 AND r.origen_sistema = 'digital_vet'
+        GROUP BY r.id, r.estado`,
+      [tenantId]
+    );
+    assert(recetas.rows.length === 1, "la receta estructurada se extrajo", recetas.rows.length);
+    assert(
+      recetas.rows[0]?.estado === "historica",
+      "EN ESTADO `historica`: nunca activa, nunca genera un recordatorio de dosis",
+      recetas.rows[0]?.estado
+    );
+    assert(
+      recetas.rows[0]?.nombre?.includes("Amoxipets"),
+      "con el medicamento y su concentración",
+      recetas.rows[0]?.nombre
+    );
+    assert(
+      r.recetas.textoGuardado === 5 && r.recetas.estructuradas === 1,
+      "cinco planes de tratamiento guardados tal cual, y UNO solo estructurado: " +
+        "una receta a medias estructurada es peor que ninguna",
+      { texto: r.recetas.textoGuardado, estructuradas: r.recetas.estructuradas }
+    );
+    const planEnLaAtencion = await pool.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM atenciones
+        WHERE tenant_id = $1 AND origen_sistema = 'digital_vet'
+          AND plan_tratamiento ILIKE '%Amoxipets%'`,
+      [tenantId]
+    );
+    assert(
+      planEnLaAtencion.rows[0].n === "1",
+      "y el plan COMPLETO sigue en la atención, tal como lo escribió el médico"
+    );
+
+    // --- Las patologías ----------------------------------------------
+    const problemas = await pool.query<{ descripcion: string }>(
+      `SELECT descripcion FROM exp_problemas WHERE tenant_id = $1`,
+      [tenantId]
+    );
+    assert(
+      problemas.rows.some((x) => x.descripcion.includes("Displasia")),
+      "la patología permanente llegó a la lista de problemas del expediente",
+      problemas.rows.map((x) => x.descripcion)
+    );
+    assert(
+      problemas.rows.every((x) => x.descripcion.includes("por confirmar")),
+      "MARCADA PARA CONFIRMAR: una condición de 2024 puede haberse resuelto, y una alerta que " +
+        "nadie confirmó mostrada igual que una verificada enseña a no leer las alertas"
+    );
+
+    // =================================================================
+    console.log("\n=== 10. El informe ===");
     // =================================================================
     const informe = informeEtapa2(r, "aplicado");
     assert(

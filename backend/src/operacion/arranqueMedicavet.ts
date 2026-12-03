@@ -96,13 +96,19 @@ async function main(): Promise<void> {
   }
 
   // --- 2. Los módulos ----------------------------------------------
+  //
+  // Los estados son `habilitado` y `deshabilitado`, no `activo` e
+  // `inactivo`: lo dice el CHECK de `tenant_modulos`. La primera
+  // corrida fallo con `tenant_modulos_estado_check` por escribir
+  // «activo», que es la palabra que usa el resto del sistema para otras
+  // cosas.
   for (const modulo of MODULOS_ENCENDIDOS) {
     if (APLICAR) {
       await pool.query(
         `INSERT INTO tenant_modulos (tenant_id, modulo, estado, habilitado_en)
-         VALUES ($1, $2, 'activo', now())
+         VALUES ($1, $2, 'habilitado', now())
          ON CONFLICT (tenant_id, modulo) DO UPDATE
-           SET estado = 'activo', habilitado_en = now(), deshabilitado_en = NULL,
+           SET estado = 'habilitado', habilitado_en = now(), deshabilitado_en = NULL,
                actualizado_en = now()`,
         [tenantId, modulo]
       );
@@ -113,9 +119,9 @@ async function main(): Promise<void> {
     if (APLICAR) {
       await pool.query(
         `INSERT INTO tenant_modulos (tenant_id, modulo, estado, deshabilitado_en)
-         VALUES ($1, $2, 'inactivo', now())
+         VALUES ($1, $2, 'deshabilitado', now())
          ON CONFLICT (tenant_id, modulo) DO UPDATE
-           SET estado = 'inactivo', deshabilitado_en = now(), actualizado_en = now()`,
+           SET estado = 'deshabilitado', deshabilitado_en = now(), actualizado_en = now()`,
         [tenantId, modulo]
       );
     }

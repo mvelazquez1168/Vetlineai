@@ -33,13 +33,32 @@ import { hoyEnLaClinica } from "../fecha";
 
 const APLICAR = process.argv.includes("--aplicar");
 
-const NOMBRE = "Medicavet";
+/**
+ * LA CLÍNICA ES UN PARÁMETRO desde el 21c.
+ *
+ * La de demostración necesita exactamente el mismo arranque que
+ * Medicavet —los mismos módulos, el mismo bloqueo de Hacienda, los
+ * mismos cinco avisos, la misma marca de migración—, y copiar este
+ * guion para cambiarle el nombre habría sido garantizar que dentro de
+ * un mes las dos clínicas arranquen distinto sin que nadie se entere.
+ *
+ * Sin `--nombre`, sigue siendo Medicavet: los comandos que ya están
+ * escritos en la bitácora del despliegue no cambian.
+ */
+function argumento(nombre: string, porOmision: string): string {
+  const i = process.argv.indexOf(`--${nombre}`);
+  if (i === -1) return porOmision;
+  const v = process.argv[i + 1];
+  return v && !v.startsWith("--") ? v : porOmision;
+}
+
+const NOMBRE = argumento("nombre", "Medicavet");
 const PAIS = "CR";
 const ZONA = "America/Costa_Rica";
 
 /** El correo al que responde un cliente que recibe un aviso de la clínica. */
-const REPLY_TO = process.env.MEDICAVET_REPLY_TO ?? "vamzz@hotmail.com";
-const CORREO_CLINICA = process.env.MEDICAVET_EMAIL ?? REPLY_TO;
+const REPLY_TO = argumento("reply-to", process.env.MEDICAVET_REPLY_TO ?? "vamzz@hotmail.com");
+const CORREO_CLINICA = argumento("email", process.env.MEDICAVET_EMAIL ?? REPLY_TO);
 
 /** Diciembre: lo clínico y lo comercial blando. Sin caja, sin facturación, sin inventario. */
 const MODULOS_ENCENDIDOS = ["expediente", "crm", "finanzas"] as const;

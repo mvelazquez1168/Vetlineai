@@ -551,6 +551,26 @@ export interface CuentaDelCliente {
   };
 }
 
+// ---------------------------------------------------------------------
+// PROMPT 17 · BANNERS
+// ---------------------------------------------------------------------
+
+export interface BannerDelCliente {
+  id: string;
+  titulo: string;
+  textoCorto: string | null;
+  etiqueta: string | null;
+  boton: string;
+  imagenUrl: string | null;
+  destinoTipo: "contenido" | "pdf" | "url" | "accion";
+  urlExterna: string | null;
+  accion: string | null;
+  accionRef: string | null;
+  compartible: boolean;
+  /** Ya firmado y con vencimiento; lo arma el servidor. */
+  pdfUrl: string | null;
+}
+
 export const apiCliente = {
   marca: (slug: string) =>
     llamar<MarcaDeLaClinica>(`/app-cliente/publico/clinica/${encodeURIComponent(slug)}`, {
@@ -752,6 +772,44 @@ export const apiCliente = {
       slug,
       cuerpo: {},
     }),
+
+  // --- Prompt 17 ---
+  banners: (slug: string, ubicacion: "inicio" | "promociones") =>
+    llamar<{ banners: BannerDelCliente[] }>(
+      `/app-cliente/mi/banners?ubicacion=${ubicacion}`,
+      { slug }
+    ),
+
+  contenidoDeBanner: (slug: string, id: string) =>
+    llamar<{
+      titulo: string;
+      cuerpo: string;
+      imagenUrl: string | null;
+      accion: string | null;
+      accionRef: string | null;
+      boton: string;
+    }>(`/app-cliente/mi/banners/${id}/contenido`, { slug }),
+
+  eventoDeBanner: (
+    slug: string,
+    id: string,
+    tipo: "vista" | "clic" | "contenido_abierto" | "compartido",
+    ubicacion: "inicio" | "promociones"
+  ) =>
+    llamar<{ ok: true; duplicado: boolean }>(`/app-cliente/mi/banners/${id}/eventos`, {
+      slug,
+      cuerpo: { tipo, ubicacion },
+    }),
+
+  enlaceParaCompartir: (slug: string, id: string) =>
+    llamar<{ enlace: string; titulo: string; texto: string | null; imagenUrl: string | null }>(
+      `/app-cliente/mi/banners/${id}/compartir`,
+      { slug }
+    ),
+
+  /** El PDF viaja con el token de la sesión, así que se baja y se abre. */
+  descargarPdfDeBanner: (slug: string, _id: string, ruta: string) =>
+    descargarAutenticado(slug, ruta.replace(/^\/api/, "")),
 };
 
 /**

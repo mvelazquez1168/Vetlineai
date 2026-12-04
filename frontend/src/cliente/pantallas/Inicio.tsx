@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Inicio as DatosInicio, Mascota, Novedad } from "../apiCliente";
+import { BannerDelCliente, Inicio as DatosInicio, Mascota, Novedad, apiCliente } from "../apiCliente";
+import { CarruselDeBanners } from "./Promociones";
 import {
   AvisoSinConexion,
   ChipEstado,
@@ -165,6 +167,20 @@ export function Inicio({
 }) {
   const marca = useMarca();
   const primerNombre = datos.cliente.nombre.trim().split(/\s+/)[0] || "";
+  const [banners, setBanners] = useState<BannerDelCliente[]>([]);
+
+  useEffect(() => {
+    let vivo = true;
+    apiCliente
+      .banners(marca.slug, "inicio")
+      .then((r) => vivo && setBanners(r.banners))
+      .catch(() => {
+        /* sin promociones la pantalla se dibuja igual */
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [marca.slug]);
 
   return (
     <Pantalla slug={marca.slug}>
@@ -189,7 +205,22 @@ export function Inicio({
 
         {guardadoEn && <AvisoSinConexion cuando={guardadoEn} />}
 
-        {/* AQUÍ VA EL CARRUSEL DE PROMOCIONES (fase 4, pantalla 17). */}
+        {/* EL CARRUSEL DE PROMOCIONES (prompt 17). Se pide aparte y no
+            dentro de `/mi/inicio`: un banner que tarda no puede
+            retrasar la pantalla donde el dueño viene a ver si su perro
+            tiene una vacuna vencida. Si falla, no se dibuja nada. */}
+        <CarruselDeBanners banners={banners} />
+        {/* LA ENTRADA A LA PANTALLA 17, y solo si hay algo que ver: un
+            enlace a una lista vacía es una promesa incumplida. */}
+        {banners.length > 0 && (
+          <Link
+            to={`/c/${marca.slug}/promociones`}
+            className="-mt-1 flex min-h-11 items-center justify-between text-[14px] font-semibold text-primary no-underline"
+          >
+            Ver todas las promociones
+            <IconoFlecha tamano={18} />
+          </Link>
+        )}
 
         <div className="flex flex-col gap-3">
           {datos.mascotas.length === 0 && (

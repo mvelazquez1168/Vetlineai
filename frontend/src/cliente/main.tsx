@@ -32,6 +32,8 @@ import { Seguimiento } from "./pantallas/Seguimiento";
 import { Cuenta } from "./pantallas/Cuenta";
 import { Citas } from "./pantallas/Citas";
 import { PedirCita } from "./pantallas/PedirCita";
+import { Promociones } from "./pantallas/Promociones";
+import { ContenidoDeBanner } from "./pantallas/ContenidoDeBanner";
 import { CarnePublico } from "./pantallas/CarnePublico";
 import { AvisoDeError } from "./componentes";
 import "./cliente.css";
@@ -203,6 +205,9 @@ function MarcoDeLaClinica() {
         {/* FASE 3 · citas y cuenta. */}
         <Route path="citas" element={<Citas />} />
         <Route path="pedir-cita" element={<PedirCita />} />
+        {/* PROMPT 17 · promociones. */}
+        <Route path="promociones" element={<Promociones />} />
+        <Route path="promociones/:id" element={<ContenidoDeBanner />} />
         <Route path="cuenta" element={<Cuenta nombre={inicio.datos.cliente.nombre} />} />
         {/* Cualquier otra cosa, a Inicio: un enlace viejo o una ruta de
             una fase que todavía no existe no puede dejar la app en

@@ -86,6 +86,27 @@ function MisDatos({
   const [ok, setOk] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
+  // NUNCA SE PIERDEN DATOS AL SALIR (guía §4.7), con lo que se puede
+  // acá. `useCambiosSinGuardar` usa `useBlocker`, que SOLO existe con
+  // el router de datos, y la app del cliente usa `BrowserRouter` a
+  // propósito (ver `main.tsx`). Lo que sí funciona sin router de datos
+  // es el aviso del navegador al cerrar o recargar, y es la mitad que
+  // cubre el accidente real: el dedo en el botón de atrás del teléfono
+  // mientras se escribe la dirección.
+  const hayCambios =
+    telefono !== (cuenta.telefono ?? "") ||
+    direccion !== (cuenta.direccion ?? "") ||
+    correoNuevo.trim() !== "";
+  useEffect(() => {
+    if (!hayCambios) return;
+    const alSalir = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", alSalir);
+    return () => window.removeEventListener("beforeunload", alSalir);
+  }, [hayCambios]);
+
   async function guardar() {
     setGuardando(true);
     setError(null);

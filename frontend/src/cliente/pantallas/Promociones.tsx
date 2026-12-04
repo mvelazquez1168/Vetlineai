@@ -201,7 +201,13 @@ export function TarjetaDeBanner({
 export function CarruselDeBanners({ banners }: { banners: BannerDelCliente[] }) {
   if (banners.length === 0) return null;
   return (
-    <div className="-mx-6 flex snap-x snap-mandatory gap-3 overflow-x-auto px-6 pb-1">
+    // SE DESBORDA SOLO POR LA DERECHA. La primera versión usaba
+    // `-mx-6 px-6` para que el carrusel llegara a los dos bordes, y la
+    // primera tarjeta terminaba pegada al borde izquierdo mientras el
+    // resto de la pantalla respeta su margen: se veía torcido. Con
+    // `-mr-6` el carrusel arranca alineado con el saludo y se escapa
+    // hacia la derecha, que es lo que dice «hay más».
+    <div className="-mr-6 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1 pr-6">
       {banners.map((b) => (
         <div key={b.id} className="w-[84%] shrink-0 snap-start">
           <TarjetaDeBanner b={b} ubicacion="inicio" compacta />

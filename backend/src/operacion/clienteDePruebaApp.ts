@@ -819,14 +819,24 @@ async function sembrarFase2(db: PoolClient, c: ContextoFase2): Promise<string[]>
     }
     // LA INTERPRETACIÓN CON SU EXPLICACIÓN. Sin ella el resultado no se
     // publica, y eso es exactamente lo que el punto 5 exige.
-    const interp = await db.query<{ id: string }>(
+    // SE BUSCA ANTES DE INSERTAR, y el `ON CONFLICT` no alcanzaba:
+    // `exp_lab_interpretaciones` NO tiene un único por estudio, así
+    // que el `DO NOTHING` nunca disparaba y cada corrida del guion
+    // creaba otra interpretación —y otra publicación—. Después de tres
+    // corridas, «Lo próximo» mostraba el mismo hemograma cuatro veces.
+    const vieja = await db.query<{ id: string }>(
+      `SELECT id FROM exp_lab_interpretaciones WHERE estudio_id = $1 ORDER BY pedida_en LIMIT 1`,
+      [estudioId]
+    );
+    const interp = vieja.rows[0]
+      ? { rows: [vieja.rows[0]] }
+      : await db.query<{ id: string }>(
       `INSERT INTO exp_lab_interpretaciones
          (tenant_id, estudio_id, paciente_id, pedida_por, modelo, prompt_usado, texto,
           revisada_en, revisada_por, explicacion_cliente)
        VALUES ($1,$2,$3,$4,'siembra','(datos de prueba)',
                'Hemograma y química sin hallazgos relevantes. ALT en el límite superior.',
                now(), $4, $5)
-       ON CONFLICT DO NOTHING
        RETURNING id`,
       [
         c.tenantId,

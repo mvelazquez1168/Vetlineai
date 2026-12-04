@@ -1,9 +1,17 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Button, Card, CardDescription, CardTitle, useToast } from "../ui";
+import { Button, Card, CardDescription, CardTitle, Input, Modal, useToast } from "../ui";
 import { CambiarDuenoModal } from "../paciente/CambiarDuenoModal";
+import { AplicacionesPorAsignar } from "./AplicacionesPorAsignar";
 import { duenoApi } from "../../lib/pacientesApi";
 import { FilaPendiente, ResumenDeCola, migracionApi } from "../../lib/migracionApi";
+
+/**
+ * Las colas que se resuelven ACÁ MISMO, y por eso no muestran «Marcar
+ * como resuelto»: en ellas, marcar a mano sería dejar el problema y
+ * perder la fila, que es exactamente lo que pasó el 3 de diciembre.
+ */
+const SE_RESUELVEN_EN_PANTALLA = ["paciente_sin_dueno", "aplicacion_por_asignar"];
 
 // ---------------------------------------------------------------------
 // LO QUE LA MIGRACIÓN NO PUDO RESOLVER — prompt 21 §8.
@@ -13,13 +21,13 @@ import { FilaPendiente, ResumenDeCola, migracionApi } from "../../lib/migracionA
 // 0» es una respuesta útil, y esconderla obliga a recordar qué colas
 // existían para saber si ya se revisaron todas.
 //
-// LAS COLAS NO SE ARREGLAN ACÁ, salvo una. Nueve de las diez llevan a la
+// LAS COLAS NO SE ARREGLAN ACÁ, salvo dos. Ocho de las diez llevan a la
 // pantalla donde el dato se corrige de verdad —la ficha del cliente, el
-// catálogo de servicios— y acá solo se marcan como resueltas. La décima,
-// «pacientes por asignar dueño», sí se resuelve acá: el dato que falta
-// es exactamente el que la cola conoce, y mandar a otra pantalla para
-// elegir un dueño de una lista de candidatos que esa pantalla no tiene
-// sería peor.
+// catálogo de servicios— y acá solo se marcan como resueltas. Las otras
+// dos —«pacientes por asignar dueño» y «vacunas y desparasitaciones por
+// asignar»— sí se resuelven acá: el dato que falta es exactamente el que
+// la cola conoce, y mandar a otra pantalla para elegir de una lista de
+// candidatos que esa pantalla no tiene sería peor.
 //
 // ---------------------------------------------------------------------
 // LO QUE CAMBIÓ EL 4 DE DICIEMBRE (secciones 5 y 6 del prompt)
@@ -38,6 +46,23 @@ import { FilaPendiente, ResumenDeCola, migracionApi } from "../../lib/migracionA
 // Y POR ESO ESTA COLA PIDE TAMBIÉN LAS RESUELTAS: una fila resuelta
 // ayer con «Deshacer» es trabajo que todavía se puede corregir, y
 // esconderla sería esconder justo lo que hay que poder revisar.
+//
+// ---------------------------------------------------------------------
+// Y LO QUE CAMBIÓ CON LAS SECCIONES 1 A 4 (4 de diciembre)
+// ---------------------------------------------------------------------
+//
+//   · «Vacunas y desparasitaciones por asignar» ya no es una lista de
+//     JSON: tiene su propia pantalla, `AplicacionesPorAsignar`, donde se
+//     asigna cada aplicación a una mascota del cliente. Son DOS colas
+//     las que se resuelven acá, no una.
+//   · «Ya está resuelto» —que se lee como un estado y hacía desaparecer
+//     la fila sin arreglar nada— pasa a «Marcar como resuelto», pregunta
+//     «¿ya lo corrigió en la ficha?» y guarda el motivo.
+//   · TODAS las colas piden también las resueltas, no solo la del dueño.
+//     Con un botón que marca a mano hace falta poder ver qué se marcó, y
+//     quién: un registro que no se puede leer no es un registro.
+//   · NINGÚN JSON. Los candidatos vienen en palabras desde el backend,
+//     con el nombre resuelto contra la ficha.
 // ---------------------------------------------------------------------
 
 export function ColasDeMigracion() {
@@ -107,7 +132,15 @@ export function ColasDeMigracion() {
           </button>
           {abierta === c.clave && (
             <div className="border-t border-black/5 p-4">
-              <ListaDeCola clave={c.clave} alCambiar={recargar} />
+              {/* LA COLA DE LAS APLICACIONES TIENE SU PROPIA PANTALLA.
+                  No es una lista de pendientes con un botón: es elegir
+                  entre las mascotas del cliente, y eso no cabe en una
+                  fila genérica. */}
+              {c.clave === "aplicacion_por_asignar" ? (
+                <AplicacionesPorAsignar alCambiar={recargar} />
+              ) : (
+                <ListaDeCola clave={c.clave} alCambiar={recargar} />
+              )}
             </div>
           )}
         </div>
@@ -123,14 +156,16 @@ function ListaDeCola({ clave, alCambiar }: { clave: string; alCambiar: () => voi
   // el endpoint de la cola: así la fila queda resuelta y el «Deshacer»
   // puede devolverla a pendiente.
   const [asignando, setAsignando] = useState<FilaPendiente | null>(null);
+  const [marcando, setMarcando] = useState<{ fila: FilaPendiente; estado: Marca } | null>(null);
   const toast = useToast();
 
   const recargar = () => {
     migracionApi
-      // LAS RESUELTAS SOLO EN LA COLA DEL DUEÑO, que es la única con
-      // «Deshacer». En las otras nueve, una fila resuelta es ruido: lo
-      // que se corrigió está en la ficha, no acá.
-      .cola(clave, clave === "paciente_sin_dueno")
+      // CON LAS RESUELTAS, EN TODAS LAS COLAS. Antes solo la del dueño
+      // las pedía. Desde que «Marcar como resuelto» guarda quién y por
+      // qué, esconder las resueltas sería escribir un registro que nadie
+      // puede leer.
+      .cola(clave, true)
       .then((r) => setFilas(r.filas))
       .catch(() => setFilas([]));
   };
@@ -141,12 +176,6 @@ function ListaDeCola({ clave, alCambiar }: { clave: string; alCambiar: () => voi
   if (filas.length === 0) {
     return <p className="text-sm text-text-muted">Nada pendiente en esta cola.</p>;
   }
-
-  const marcar = async (id: string, estado: "resuelto" | "descartado") => {
-    await migracionApi.resolver(id, estado);
-    recargar();
-    alCambiar();
-  };
 
   const deshacer = async (cambioId: string) => {
     try {
@@ -159,6 +188,8 @@ function ListaDeCola({ clave, alCambiar }: { clave: string; alCambiar: () => voi
     }
   };
 
+  const pendientes = filas.filter((f) => f.estado === "pendiente").length;
+
   return (
     <>
     {asignando?.destinoId && (
@@ -168,7 +199,7 @@ function ListaDeCola({ clave, alCambiar }: { clave: string; alCambiar: () => voi
         pacienteNombre={asignando.destinoNombre ?? "esta mascota"}
         pendienteId={asignando.id}
         onCerrar={() => setAsignando(null)}
-        onCambiado={({ cambioId, nuevoNombre }) => {
+        onCambiado={({ cambioId, nuevoNombre, aplicacionesPorAsignarDelCliente }) => {
           const nombre = asignando.destinoNombre ?? "La mascota";
           recargar();
           alCambiar();
@@ -176,9 +207,32 @@ function ListaDeCola({ clave, alCambiar }: { clave: string; alCambiar: () => voi
             etiqueta: "Deshacer",
             alUsar: () => void deshacer(cambioId),
           });
+          // SECCIÓN 4: las vacunas de ese cliente que siguen esperando
+          // mascota. Se avisa en vez de asignarlas solas, porque a cuál
+          // de sus mascotas va cada una no lo sabe el sistema.
+          if (aplicacionesPorAsignarDelCliente > 0) {
+            toast.info(
+              `${nuevoNombre} tiene ${aplicacionesPorAsignarDelCliente} ` +
+                `${aplicacionesPorAsignarDelCliente === 1 ? "vacuna" : "vacunas"} sin asignar. ` +
+                "Están en la cola «Vacunas y desparasitaciones por asignar», acá abajo."
+            );
+          }
         }}
       />
     )}
+    <MarcarModal
+      pedido={marcando}
+      onCerrar={() => setMarcando(null)}
+      onMarcado={() => {
+        recargar();
+        alCambiar();
+      }}
+    />
+    <p className="mb-2 text-xs text-text-muted">
+      {pendientes === 0
+        ? "No queda nada pendiente en esta cola. Abajo está lo que ya se resolvió."
+        : `${pendientes} pendiente(s). Abajo de ellos, lo que ya se resolvió.`}
+    </p>
     <ul className="space-y-2">
       {filas.map((f) => (
         <li key={f.id} className="rounded-lg border border-black/5 bg-background p-3">
@@ -200,10 +254,45 @@ function ListaDeCola({ clave, alCambiar }: { clave: string; alCambiar: () => voi
               {f.motivoResolucion && (
                 <p className="mt-1 text-sm text-success">{f.motivoResolucion}</p>
               )}
-              {f.candidatos.length > 0 && clave !== "paciente_sin_dueno" && (
-                <pre className="mt-2 overflow-x-auto rounded bg-surface p-2 text-xs text-text-muted">
-                  {JSON.stringify(f.candidatos, null, 2)}
-                </pre>
+              {/* LAS ÚLTIMAS CONSULTAS — SECCIÓN 4. Es lo que permite
+                  reconocer la mascota cuando el nombre del dueño no vino
+                  en el expediente. */}
+              {f.ultimasConsultas.length > 0 && (
+                <p className="mt-1 text-xs text-text-muted">
+                  Últimas consultas: {f.ultimasConsultas.join(" · ")}
+                </p>
+              )}
+              {/* LOS CANDIDATOS EN PALABRAS. Acá había un `<pre>` con el
+                  jsonb crudo. */}
+              {f.candidatosLegibles.length > 0 && (
+                <div className="mt-2">
+                  <p className="text-xs font-semibold text-text-muted">
+                    {f.cola === "posible_duplicado"
+                      ? "La ficha que ya tenía ese dato:"
+                      : "Lo que la migración encontró parecido:"}
+                  </p>
+                  <ul className="mt-1 space-y-1">
+                    {f.candidatosLegibles.map((c, i) => (
+                      <li key={`${c.id ?? "x"}-${i}`} className="text-sm text-text-secondary">
+                        {c.id ? (
+                          <Link
+                            to={f.entidad === "cliente" ? `/propietarios/${c.id}` : `/pacientes/${c.id}`}
+                            className="font-semibold text-accent hover:underline"
+                          >
+                            {c.texto}
+                          </Link>
+                        ) : (
+                          c.texto
+                        )}
+                        {c.origen && (
+                          <span className="ml-2 text-xs text-text-muted">
+                            Digital Vet {c.origen}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
               {f.destinoId && <EnlaceAlDato entidad={f.entidad} id={f.destinoId} />}
             </div>
@@ -218,26 +307,20 @@ function ListaDeCola({ clave, alCambiar }: { clave: string; alCambiar: () => voi
                   Deshacer la asignación
                 </Button>
               )}
-              {f.estado === "pendiente" && clave !== "paciente_sin_dueno" && (
+              {f.estado === "pendiente" && !SE_RESUELVEN_EN_PANTALLA.includes(clave) && (
                 <div className="flex gap-2">
-                  <Button variant="secondary" onClick={() => marcar(f.id, "resuelto")}>
-                    Ya está resuelto
+                  <Button
+                    variant="secondary"
+                    onClick={() => setMarcando({ fila: f, estado: "resuelto" })}
+                  >
+                    Marcar como resuelto
                   </Button>
-                  <Button variant="ghost" onClick={() => marcar(f.id, "descartado")}>
+                  <Button variant="ghost" onClick={() => setMarcando({ fila: f, estado: "descartado" })}>
                     No aplica
                   </Button>
                 </div>
               )}
-              {f.estado !== "pendiente" && !f.cambioDeshacibleId && (
-                <span className="rounded-full bg-success/15 px-3 py-1 text-xs font-semibold text-success">
-                  {f.estado === "descartado" ? "No aplica" : "Resuelto"}
-                  {/* QUIÉN, O QUE FUE EL SISTEMA. «Resuelto por Ana» y
-                      «resuelto automáticamente» no son lo mismo, y la
-                      diferencia es justo la que alguien va a querer
-                      saber de las 691 filas que se cerraron solas. */}
-                  {f.resueltoPor ? ` · ${f.resueltoPor}` : " · automático"}
-                </span>
-              )}
+              <EstadoDeLaFila fila={f} />
             </div>
           </div>
           {clave === "paciente_sin_dueno" && f.estado === "pendiente" && f.destinoId && (
@@ -251,6 +334,123 @@ function ListaDeCola({ clave, alCambiar }: { clave: string; alCambiar: () => voi
       ))}
     </ul>
     </>
+  );
+}
+
+/**
+ * El estado de la fila, siempre visible — sección 3.
+ *
+ * TAMBIÉN CUANDO ESTÁ PENDIENTE, que es el cambio de fondo. Antes, una
+ * fila sin insignia podía ser «pendiente» o «resuelta con Deshacer», y
+ * había que deducirlo de qué botones tenía. Deducir un estado a partir
+ * de los botones es exactamente cómo Miguel entendió que las vacunas
+ * estaban resueltas.
+ */
+function EstadoDeLaFila({ fila }: { fila: FilaPendiente }) {
+  if (fila.estado === "pendiente") {
+    return (
+      <span className="rounded-full bg-warning/15 px-3 py-1 text-xs font-semibold text-warning">
+        Pendiente
+      </span>
+    );
+  }
+  return (
+    <span className="rounded-full bg-success/15 px-3 py-1 text-xs font-semibold text-success">
+      {fila.estado === "descartado" ? "No aplica" : "Resuelto"}
+      {/* QUIÉN, O QUE FUE EL SISTEMA. «Resuelto por Ana» y «resuelto
+          automáticamente» no son lo mismo, y la diferencia es justo la
+          que alguien va a querer saber de las 691 filas que se cerraron
+          solas. */}
+      {fila.resueltoPor ? ` · ${fila.resueltoPor}` : " · automático"}
+      {fila.resueltoEn ? ` · ${fila.resueltoEn.slice(0, 10)}` : ""}
+    </span>
+  );
+}
+
+type Marca = "resuelto" | "descartado";
+
+/**
+ * La confirmación de «Marcar como resuelto» — sección 3.
+ *
+ * LA PREGUNTA ES LA DEL PROMPT, palabra por palabra: «¿Ya lo corrigió en
+ * la ficha?». No es una formalidad: marcar sin haber corregido deja el
+ * dato malo y borra el único recordatorio de que estaba malo. Por eso la
+ * pantalla ofrece primero abrir la ficha.
+ */
+function MarcarModal({
+  pedido,
+  onCerrar,
+  onMarcado,
+}: {
+  pedido: { fila: FilaPendiente; estado: Marca } | null;
+  onCerrar: () => void;
+  onMarcado: () => void;
+}) {
+  const toast = useToast();
+  const [nota, setNota] = useState("");
+  const [guardando, setGuardando] = useState(false);
+
+  useEffect(() => setNota(""), [pedido]);
+
+  if (!pedido) return null;
+  const esDescarte = pedido.estado === "descartado";
+
+  const marcar = async () => {
+    setGuardando(true);
+    try {
+      await migracionApi.marcar(pedido.fila.id, pedido.estado, nota.trim() || null);
+      toast.exito(
+        esDescarte ? "Queda registrada como «no aplica»." : "Queda marcada como resuelta."
+      );
+      onMarcado();
+      onCerrar();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo marcar la fila.");
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onCerrar}
+      title={esDescarte ? "¿Esta fila no aplica?" : "¿Ya lo corrigió en la ficha?"}
+    >
+      <p className="text-sm text-text-secondary">{pedido.fila.detalle}</p>
+      <p className="mt-3 text-sm text-text-primary">
+        {esDescarte
+          ? "La fila queda en «no aplica» con su motivo. No se borra nada: el dato importado sigue donde está."
+          : "Marcarla no corrige el dato: solo dice que usted ya lo corrigió. Si todavía no lo hizo, " +
+            "abra la ficha primero — la fila va a seguir acá esperándolo."}
+      </p>
+      {pedido.fila.destinoId && (
+        <div className="mt-2">
+          <EnlaceAlDato entidad={pedido.fila.entidad} id={pedido.fila.destinoId} />
+        </div>
+      )}
+      <div className="mt-4 space-y-3">
+        <Input
+          name="nota-marca"
+          label={esDescarte ? "¿Por qué no aplica?" : "¿Qué corrigió? (opcional)"}
+          value={nota}
+          onChange={(e) => setNota(e.target.value)}
+          placeholder="En una frase"
+        />
+        <div className="flex gap-2">
+          <Button
+            variant="secondary"
+            onClick={() => void marcar()}
+            disabled={guardando || (esDescarte && !nota.trim())}
+          >
+            {guardando ? "Guardando…" : esDescarte ? "No aplica" : "Sí, ya lo corregí"}
+          </Button>
+          <Button variant="ghost" onClick={onCerrar} disabled={guardando}>
+            Cancelar
+          </Button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 

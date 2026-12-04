@@ -25,6 +25,7 @@ import {
   nombreDeDuenoDelExpediente,
   pendientesQueSeMueven,
 } from "../pacientes/duenoDelPaciente";
+import { cuantasAplicacionesPorAsignar } from "../migracion/aplicacionesPorAsignar";
 
 export const pacientesRouter = Router();
 
@@ -630,7 +631,20 @@ pacientesRouter.post("/:id/dueno", async (req, res) => {
       personaId: req.auth!.userId ?? null,
       moverPendientes: moverPendientes === true,
     });
-    res.json(r);
+    // SECCIÓN 4: «si la mascota tenía vacunas o ventas pendientes de
+    // asignar a ese cliente, se ofrece resolverlas en el mismo paso».
+    // Se devuelve el NÚMERO y la pantalla ofrece ir a la cola. Asignarlas
+    // acá sería adivinar a cuál mascota del cliente va cada una, que es
+    // exactamente la decisión que la cola existe para que tome una
+    // persona.
+    res.json({
+      ...r,
+      aplicacionesPorAsignarDelCliente: await cuantasAplicacionesPorAsignar(
+        req.db!,
+        req.auth!.tenantId!,
+        r.nuevo.id
+      ),
+    });
   } catch (err) {
     if (err instanceof CambioDeDuenoInvalido) {
       return res.status(400).json({ error: err.message });

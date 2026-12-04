@@ -196,7 +196,15 @@ comparten una base, el índice volvió con el mismo nombre».
 
 ## 8. El despliegue
 
-*(se completa al desplegar)*
+Desplegado como **`f661130`**. Respaldo verificado antes
+(`vetplatform-20261204-123512.dump`, restaurado entero en un Postgres limpio). La migración 241 se
+aplicó: «Aplicando 241_caso_desde_la_atencion.sql… Migraciones aplicadas.»
+
+| | |
+|---|---|
+| `https://app.vetlineai.com` | **200** |
+| `https://app.vetlineai.com/api/health` | **200** |
+| Los dos contenedores | en `f661130`, `healthy` |
 
 ### El estado real de la cadena, sin adornos
 

@@ -62,6 +62,7 @@ import {
   premiosDe,
   progresoDe,
   resumenDelReto,
+  vencerPremios,
   verReto,
   verificarPorVisita,
 } from "../appCliente/retos";
@@ -681,6 +682,39 @@ async function main() {
     sigueAhi.some((x) => x.id === otroPremio.id && x.estado === "vencido"),
     "y queda en la lista como «vencido», no se borra"
   );
+
+  // Y EL TRABAJO DIARIO LOS VENCE SIN QUE NADIE LOS TOQUE. Sin esto, un
+  // premio vencido seguía diciendo «Disponible» en la app hasta que
+  // alguien lo intentara canjear en el mostrador.
+  const porVencer = await conAlcanceTenant(tenantId, (db) =>
+    db.query<{ id: string }>(
+      `SELECT id FROM app_premios WHERE tenant_id = $1 AND estado = 'emitido' LIMIT 1`,
+      [tenantId]
+    )
+  );
+  if (porVencer.rows[0]) {
+    await conAlcanceTenant(tenantId, (db) =>
+      db.query(`UPDATE app_premios SET vence_en = current_date - 2 WHERE id = $1`, [
+        porVencer.rows[0].id,
+      ])
+    );
+    const vencidos = await conAlcanceTenant(tenantId, (db) =>
+      vencerPremios(db, tenantId, hoy)
+    );
+    assert(vencidos >= 1, "el trabajo diario vence los que pasaron su fecha", vencidos);
+    const benVencido = await conAlcanceTenant(tenantId, (db) =>
+      db.query<{ estado: string }>(
+        `SELECT b.estado FROM fid_beneficios b
+           JOIN app_premios p ON p.beneficio_id = b.id WHERE p.id = $1`,
+        [porVencer.rows[0].id]
+      )
+    );
+    assert(
+      benVencido.rows[0]?.estado === "vencido",
+      "y el beneficio los sigue: uno pendiente de un premio vencido es un descuento que la caja aplicaría sin saber",
+      benVencido.rows[0]?.estado
+    );
+  }
 
   // ===================================================================
   console.log("\n=== 13. Aislamiento entre clínicas ===");

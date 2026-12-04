@@ -108,20 +108,6 @@ export function inicioDelSiguiente(periodo: Periodo, fecha: string): string {
   return aFecha(i);
 }
 
-const ETIQUETA_PERIODO: Record<Periodo, string> = {
-  semanal: "esta semana",
-  mensual: "este mes",
-  trimestral: "este trimestre",
-};
-
-export function cuandoSeReinicia(periodo: Periodo, fecha: string): string {
-  return inicioDelSiguiente(periodo, fecha);
-}
-
-export function etiquetaDelPeriodo(periodo: Periodo): string {
-  return ETIQUETA_PERIODO[periodo];
-}
-
 // ---------------------------------------------------------------------
 // LEER RETOS
 // ---------------------------------------------------------------------

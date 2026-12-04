@@ -383,7 +383,19 @@ END $$;
 
 DROP INDEX IF EXISTS crm_consentimientos_propietario_id_canal_finalidad_key;
 
-CREATE UNIQUE INDEX IF NOT EXISTS crm_consentimientos_unico
+-- Y EL NOMBRE NUEVO TAMBIEN SE TIRA ANTES DE CREARLO.
+--
+-- `CREATE UNIQUE INDEX IF NOT EXISTS` mira el NOMBRE, no la definicion:
+-- si ya existe un indice asi llamado sobre otras columnas, no hace nada
+-- y no se queja. Paso de verdad en la base de desarrollo compartida, y
+-- el sintoma fue un «there is no unique or exclusion constraint
+-- matching the ON CONFLICT specification» horas despues, lejos de aca.
+--
+-- Tirarlo y crearlo es barato —la tabla tiene miles de filas, no
+-- millones— y deja la definicion que este archivo dice que deja.
+DROP INDEX IF EXISTS crm_consentimientos_unico;
+
+CREATE UNIQUE INDEX crm_consentimientos_unico
   ON crm_consentimientos (propietario_id, canal, finalidad, grupo) NULLS NOT DISTINCT;
 
 -- El historial acompaña: sin esto, el registro de quién cambió qué no

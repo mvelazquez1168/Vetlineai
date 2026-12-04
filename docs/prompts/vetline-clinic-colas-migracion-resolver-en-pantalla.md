@@ -33,6 +33,10 @@ Que los 28 clientes con aplicaciones de los últimos 18 meses y sin ninguna masc
 - **Ningún JSON crudo** en ninguna cola: los candidatos y detalles, siempre en lenguaje de pantalla.
 - Textos en usted y patrones de interfaz de Vetline.
 
+### 4. Asignar el dueño también desde la ficha del paciente
+
+Las mascotas creadas desde expedientes sin dueño identificable quedaron colgadas de la ficha de paso «Dueño por identificar (importado)» (ejemplo: Teo, expediente 876). Hoy el dueño solo se asigna desde la cola «Pacientes por asignar dueño». En la ficha del paciente, cuando el dueño es la ficha de paso, el bloque **Propietario** muestra **«Asignar dueño»** con el mismo buscador de la cola (nombre, teléfono o identificación) y **«Crear cliente nuevo»**. Al asignar, la mascota pasa al cliente con todo su historial, la fila sale de la cola y, si la mascota tenía vacunas o ventas pendientes de asignar a ese cliente, se ofrece resolverlas en el mismo paso. En la cola, que se vean el nombre de dueño que traía el expediente y las últimas consultas, para reconocerlo.
+
 ## Pruebas
 
 - Asignar una aplicación a una mascota candidata: aparece en su pestaña Vacunas o Desparasitaciones y en la línea de tiempo, su estado de vencido se recalcula y la fila sale de la cola.
@@ -42,6 +46,7 @@ Que los 28 clientes con aplicaciones de los últimos 18 meses y sin ninguna masc
 - Ninguna de estas acciones dispara un correo ni un recordatorio.
 - El filtro de 18 meses y el contador coinciden con los datos.
 - Ninguna cola muestra JSON.
+- Asignar el dueño desde la ficha de Teo (exp. 876): queda con su dueño real, conserva su historial y sale de la cola.
 
 ## Informe
 

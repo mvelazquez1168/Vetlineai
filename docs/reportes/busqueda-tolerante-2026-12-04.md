@@ -139,6 +139,28 @@ verificador, más `tsc` y `npm run build`.
 
 ---
 
-## 6. El despliegue
+## 6. El despliegue, y la comprobación con el dato real
 
-*(se completa al desplegar)*
+Desplegado como **`c1fa57b`**. Respaldo verificado antes
+(`vetplatform-20261204-094941.dump`, restaurado entero en un Postgres limpio). La migración 240 se
+aplicó: «1 migración(es) pendiente(s) de 240 totales. Aplicando
+240_busqueda_distancia_edicion.sql… Migraciones aplicadas.»
+
+| | |
+|---|---|
+| `https://app.vetlineai.com` | **200** |
+| `https://app.vetlineai.com/api/health` | **200** |
+| Los dos contenedores | en `c1fa57b`, `healthy` |
+| Extensión `fuzzystrmatch` en producción | instalada |
+
+### Y el caso del hallazgo, contra los datos reales de Medicavet
+
+Corriendo el **primer paso** de la condición sobre la base de producción con el texto **«Mylo»**:
+
+| Mascota encontrada | Su dueño |
+|---|---|
+| **Maylo** | MELISSA ARTAVIA HERRERA |
+| **Maylo** | Felipe Salas Alfaro |
+
+Son dos, y antes no aparecía ninguno. Es la comprobación que faltaba: no un caso de prueba, el dato
+que Miguel buscaba el 3 de diciembre.

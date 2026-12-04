@@ -56,6 +56,27 @@ COPY src/migrations ./src/migrations
 #   node dist/seed/seedPlataforma.js
 COPY src/seed/plataforma ./dist/seed/plataforma
 
+# LAS PLANILLAS DE LOS CATÁLOGOS OFICIALES — defecto encontrado el
+# 2026-12-04, desplegando el punto 9 de la cola.
+#
+# `fact_cat_cabys` estaba VACÍA en producción y el comando que la carga
+# —`node dist/cargarCatalogosFe.js`, que existe justamente para esto—
+# fallaba con «No está la planilla en /app/catalogos/cabys/…». Los dos
+# archivos están versionados en el repo desde noviembre, pero **esta
+# imagen nunca los copiaba**: tsc solo emite TypeScript y acá no había
+# un COPY para ellos.
+#
+# Es el mismo defecto que el del compose que no llegaba al servidor: un
+# archivo que existe en el repositorio y no en lo que corre no existe.
+# Con el catálogo vacío, el campo «Código CABYS» no tiene con qué buscar
+# y ninguna línea de factura se puede clasificar.
+#
+# Van en el contexto de build (no desde `builder`) porque no se compilan:
+# son las planillas tal cual las publican el Banco Central y Hacienda.
+# `RUTA_CABYS` las busca en `<raíz>/catalogos/...` resolviendo dos
+# niveles arriba de `dist/facturacion/`, que es /app — o sea, acá.
+COPY catalogos ./catalogos
+
 # Usuario sin privilegios de administrador dentro del contenedor — node:20-alpine
 # ya trae "node" (uid 1000) creado, no hace falta declarar uno nuevo.
 RUN chown -R node:node /app

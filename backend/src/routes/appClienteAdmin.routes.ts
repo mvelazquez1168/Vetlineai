@@ -26,6 +26,9 @@ import {
   guardarConfiguracion as guardarConfiguracionDeSeguimiento,
 } from "../appCliente/seguimiento";
 import { exigirPermiso, soloPersonalDeLaClinica } from "../permisos";
+// --- Fase 3 ---
+import { configuracion, guardarConfiguracion } from "../appCliente/reservas";
+import { bandeja, confirmar, proponerOtraHora, rechazar } from "../appCliente/solicitudes";
 import { requiereModulo } from "../tenantModulos";
 import { guardarVersion, textoBase, versiones } from "../appCliente/terminos";
 import { config } from "../config";
@@ -492,3 +495,310 @@ async function nombreDeLaPersona(db: PoolClient, personaId: string): Promise<str
   ]);
   return r.rows[0]?.nombre ?? null;
 }
+
+// =====================================================================
+// FASE 3 · RESERVAS EN LÍNEA Y LA BANDEJA DE SOLICITUDES
+//
+// DOS PERMISOS DISTINTOS, Y LA LÍNEA ES LA MISMA QUE EN LA FASE 2:
+//
+//   · configurar QUÉ se reserva y CUÁNDO abre la agenda es
+//     `clinica.configurar` — es una política de la clínica sobre su
+//     propia agenda;
+//   · contestar una solicitud es `agenda.editar` — es trabajo de
+//     recepción, y quien atiende el teléfono tiene que poder hacerlo
+//     sin ser administrador.
+// =====================================================================
+
+appClienteAdminRouter.get("/reservas", exigirPermiso("clinica.configurar"), async (req, res) => {
+  try {
+    const cfg = await configuracion(req.db!, req.auth!.tenantId!);
+    const servicios = await req.db!.query(
+      `SELECT s.id, s.tipo_cita_id, s.etiqueta, s.indicaciones, s.duracion_minutos,
+              s.activo, s.orden, tc.nombre AS tipo_cita,
+              COALESCE(s.duracion_minutos, tc.duracion_minutos) AS duracion_efectiva,
+              (SELECT json_agg(json_build_object('id', p.id, 'nombre', p.nombre) ORDER BY p.nombre)
+                 FROM app_cli_reservas_medicos m JOIN personas p ON p.id = m.medico_id
+                WHERE m.servicio_id = s.id) AS medicos,
+              (SELECT json_agg(json_build_object(
+                        'id', f.id, 'medicoId', f.medico_id, 'diaSemana', f.dia_semana,
+                        'desde', f.desde::text, 'hasta', f.hasta::text) ORDER BY f.dia_semana, f.desde)
+                 FROM app_cli_reservas_franjas f
+                WHERE f.servicio_id = s.id) AS franjas
+         FROM app_cli_reservas_servicios s
+         JOIN tipos_cita tc ON tc.id = s.tipo_cita_id
+        WHERE s.tenant_id = $1
+        ORDER BY s.orden, s.etiqueta`,
+      [req.auth!.tenantId!]
+    );
+    const disponibles = await req.db!.query(
+      `SELECT tc.id, tc.nombre, tc.duracion_minutos
+         FROM tipos_cita tc
+        WHERE tc.tenant_id = $1 AND tc.activo
+          AND NOT EXISTS (SELECT 1 FROM app_cli_reservas_servicios s
+                           WHERE s.tipo_cita_id = tc.id)
+        ORDER BY tc.orden, tc.nombre`,
+      [req.auth!.tenantId!]
+    );
+    const medicos = await req.db!.query(
+      `SELECT id, nombre FROM personas
+        WHERE tenant_id = $1 AND es_medico AND estado = 'activo' ORDER BY nombre`,
+      [req.auth!.tenantId!]
+    );
+    res.json({
+      configuracion: cfg,
+      servicios: servicios.rows,
+      tiposDisponibles: disponibles.rows,
+      medicos: medicos.rows,
+    });
+  } catch (err) {
+    console.error("[app-cliente] GET /admin/reservas", err);
+    res.status(500).json({ error: "No se pudo cargar la configuración de reservas." });
+  }
+});
+
+appClienteAdminRouter.put("/reservas", exigirPermiso("clinica.configurar"), async (req, res) => {
+  try {
+    const b = req.body ?? {};
+    const cfg = await guardarConfiguracion(req.db!, req.auth!.tenantId!, {
+      activo: typeof b.activo === "boolean" ? b.activo : undefined,
+      modo: b.modo === "automatica" || b.modo === "solicitud" ? b.modo : undefined,
+      antelacionMinimaHoras: numeroEntre(b.antelacionMinimaHoras, 0, 720),
+      diasAFuturo: numeroEntre(b.diasAFuturo, 1, 365),
+      ventanaCancelacionHoras: numeroEntre(b.ventanaCancelacionHoras, 0, 720),
+      retencionMinutos: numeroEntre(b.retencionMinutos, 15, 10080),
+      maxPendientesPorCliente: numeroEntre(b.maxPendientesPorCliente, 1, 50),
+    });
+    res.json({ configuracion: cfg });
+  } catch (err) {
+    console.error("[app-cliente] PUT /admin/reservas", err);
+    res.status(500).json({ error: "No se pudo guardar." });
+  }
+});
+
+/** Un número dentro de su rango, o `undefined` para no tocarlo. */
+function numeroEntre(v: unknown, min: number, max: number): number | undefined {
+  if (typeof v !== "number" || !Number.isFinite(v)) return undefined;
+  return Math.min(max, Math.max(min, Math.round(v)));
+}
+
+appClienteAdminRouter.post(
+  "/reservas/servicios",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    try {
+      const b = req.body ?? {};
+      if (typeof b.tipoCitaId !== "string" || typeof b.etiqueta !== "string" || !b.etiqueta.trim()) {
+        return res.status(400).json({ error: "Falta el tipo de cita o su nombre en la app." });
+      }
+      const r = await req.db!.query<{ id: string }>(
+        `INSERT INTO app_cli_reservas_servicios
+           (tenant_id, tipo_cita_id, etiqueta, indicaciones, duracion_minutos, orden)
+         VALUES ($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (tenant_id, tipo_cita_id) DO UPDATE
+           SET etiqueta = EXCLUDED.etiqueta, indicaciones = EXCLUDED.indicaciones,
+               duracion_minutos = EXCLUDED.duracion_minutos, activo = true
+         RETURNING id`,
+        [
+          req.auth!.tenantId!,
+          b.tipoCitaId,
+          b.etiqueta.trim().slice(0, 80),
+          typeof b.indicaciones === "string" ? b.indicaciones.trim().slice(0, 300) || null : null,
+          numeroEntre(b.duracionMinutos, 5, 480) ?? null,
+          numeroEntre(b.orden, 0, 999) ?? 100,
+        ]
+      );
+      res.json({ id: r.rows[0].id });
+    } catch (err) {
+      console.error("[app-cliente] POST /admin/reservas/servicios", err);
+      res.status(500).json({ error: "No se pudo guardar el servicio." });
+    }
+  }
+);
+
+appClienteAdminRouter.delete(
+  "/reservas/servicios/:id",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    try {
+      // SE APAGA, NO SE BORRA: las solicitudes que ya existen apuntan a
+      // este servicio y borrarlo las dejaría sin nombre.
+      await req.db!.query(
+        `UPDATE app_cli_reservas_servicios SET activo = false
+          WHERE id = $1 AND tenant_id = $2`,
+        [req.params.id, req.auth!.tenantId]
+      );
+      res.json({ ok: true });
+    } catch (err) {
+      console.error("[app-cliente] DELETE /admin/reservas/servicios/:id", err);
+      res.status(500).json({ error: "No se pudo quitar el servicio." });
+    }
+  }
+);
+
+appClienteAdminRouter.put(
+  "/reservas/servicios/:id/medicos",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    try {
+      const ids: string[] = Array.isArray(req.body?.medicos)
+        ? req.body.medicos.filter((x: unknown) => typeof x === "string")
+        : [];
+      await req.db!.query(`DELETE FROM app_cli_reservas_medicos WHERE servicio_id = $1`, [
+        req.params.id,
+      ]);
+      for (const id of ids) {
+        await req.db!.query(
+          `INSERT INTO app_cli_reservas_medicos (servicio_id, tenant_id, medico_id)
+           VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
+          [req.params.id, req.auth!.tenantId!, id]
+        );
+      }
+      res.json({ ok: true });
+    } catch (err) {
+      console.error("[app-cliente] PUT /admin/reservas/servicios/:id/medicos", err);
+      res.status(500).json({ error: "No se pudieron guardar los profesionales." });
+    }
+  }
+);
+
+appClienteAdminRouter.put(
+  "/reservas/servicios/:id/franjas",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    try {
+      const franjas: Array<{
+        medicoId?: string | null;
+        diaSemana: number;
+        desde: string;
+        hasta: string;
+      }> = Array.isArray(req.body?.franjas) ? req.body.franjas : [];
+      await req.db!.query(`DELETE FROM app_cli_reservas_franjas WHERE servicio_id = $1`, [
+        req.params.id,
+      ]);
+      for (const f of franjas) {
+        if (
+          typeof f.diaSemana !== "number" ||
+          f.diaSemana < 0 ||
+          f.diaSemana > 6 ||
+          !/^\d{2}:\d{2}$/.test(f.desde) ||
+          !/^\d{2}:\d{2}$/.test(f.hasta) ||
+          f.desde >= f.hasta
+        ) {
+          return res.status(400).json({ error: "Hay una franja con un día o una hora inválidos." });
+        }
+        await req.db!.query(
+          `INSERT INTO app_cli_reservas_franjas
+             (tenant_id, servicio_id, medico_id, dia_semana, desde, hasta)
+           VALUES ($1,$2,$3,$4,$5::time,$6::time)`,
+          [req.auth!.tenantId!, req.params.id, f.medicoId ?? null, f.diaSemana, f.desde, f.hasta]
+        );
+      }
+      res.json({ ok: true });
+    } catch (err) {
+      console.error("[app-cliente] PUT /admin/reservas/servicios/:id/franjas", err);
+      res.status(500).json({ error: "No se pudieron guardar las franjas." });
+    }
+  }
+);
+
+// --- La bandeja ------------------------------------------------------
+
+appClienteAdminRouter.get("/solicitudes", exigirPermiso("agenda.ver"), async (req, res) => {
+  try {
+    res.json({
+      solicitudes: await bandeja(req.db!, req.auth!.tenantId!, {
+        incluirCerradas: req.query.todas === "1",
+      }),
+    });
+  } catch (err) {
+    console.error("[app-cliente] GET /admin/solicitudes", err);
+    res.status(500).json({ error: "No se pudieron cargar las solicitudes." });
+  }
+});
+
+appClienteAdminRouter.post(
+  "/solicitudes/:id/:accion",
+  exigirPermiso("agenda.editar"),
+  async (req, res) => {
+    try {
+      const quien = req.auth!.userId;
+      const b = req.body ?? {};
+      let r: { ok: true } | { ok: false; error: string };
+      if (req.params.accion === "confirmar") {
+        r = await confirmar(req.db!, req.auth!.tenantId!, req.params.id, quien);
+      } else if (req.params.accion === "rechazar") {
+        r = await rechazar(
+          req.db!,
+          req.auth!.tenantId!,
+          req.params.id,
+          quien,
+          typeof b.motivo === "string" ? b.motivo : null
+        );
+      } else if (req.params.accion === "proponer") {
+        r = await proponerOtraHora(
+          req.db!,
+          req.auth!.tenantId!,
+          req.params.id,
+          quien,
+          typeof b.fecha === "string" ? b.fecha : "",
+          typeof b.hora === "string" ? b.hora : "",
+          typeof b.nota === "string" ? b.nota : null
+        );
+      } else {
+        return res.status(400).json({ error: "Esa acción no existe." });
+      }
+      if (!r.ok) return res.status(409).json({ error: r.error });
+      res.json({ ok: true });
+    } catch (err) {
+      console.error("[app-cliente] POST /admin/solicitudes/:id/:accion", err);
+      res.status(500).json({ error: "No se pudo contestar la solicitud." });
+    }
+  }
+);
+
+/** Sugerirle una cita a un cliente, desde el expediente. */
+appClienteAdminRouter.post(
+  "/sugeridas",
+  exigirPermiso("expediente.escribir"),
+  async (req, res) => {
+    try {
+      const b = req.body ?? {};
+      if (typeof b.pacienteId !== "string" || typeof b.titulo !== "string" || !b.titulo.trim()) {
+        return res.status(400).json({ error: "Falta la mascota o el título." });
+      }
+      const p = await req.db!.query<{ propietario_id: string }>(
+        `SELECT propietario_id FROM pacientes WHERE id = $1 AND tenant_id = $2`,
+        [b.pacienteId, req.auth!.tenantId]
+      );
+      if (!p.rows[0]?.propietario_id) {
+        return res.status(404).json({ error: "Esa mascota no tiene dueño registrado." });
+      }
+      const r = await req.db!.query<{ id: string }>(
+        `INSERT INTO app_cli_citas_sugeridas
+           (tenant_id, propietario_id, paciente_id, servicio_id, titulo, motivo,
+            sugerida_para, origen, origen_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7::date,'manual',$8)
+         ON CONFLICT (tenant_id, paciente_id, origen, origen_id) DO UPDATE
+           SET titulo = EXCLUDED.titulo, motivo = EXCLUDED.motivo,
+               sugerida_para = EXCLUDED.sugerida_para, estado = 'abierta'
+         RETURNING id`,
+        [
+          req.auth!.tenantId!,
+          p.rows[0].propietario_id,
+          b.pacienteId,
+          typeof b.servicioId === "string" ? b.servicioId : null,
+          b.titulo.trim().slice(0, 120),
+          typeof b.motivo === "string" ? b.motivo.trim().slice(0, 300) || null : null,
+          typeof b.sugeridaPara === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.sugeridaPara)
+            ? b.sugeridaPara
+            : null,
+          req.auth!.userId,
+        ]
+      );
+      res.json({ id: r.rows[0].id });
+    } catch (err) {
+      console.error("[app-cliente] POST /admin/sugeridas", err);
+      res.status(500).json({ error: "No se pudo sugerir la cita." });
+    }
+  }
+);

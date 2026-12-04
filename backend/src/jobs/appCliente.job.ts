@@ -7,6 +7,7 @@ import { config } from "../config";
 import { fechaHoyEnZona, zonaDeLaClinica } from "../fecha";
 import { dosisDeHoy } from "../appCliente/dosis";
 import { marcarAvisado, porAvisar } from "../appCliente/seguimiento";
+import { marcarVencida, vencidas } from "../appCliente/solicitudes";
 
 // ---------------------------------------------------------------------
 // EL TRABAJO DIARIO DE LA APP DEL CLIENTE — fase 2.
@@ -195,6 +196,128 @@ async function slugDe(tenantId: string): Promise<string> {
   return slug;
 }
 
+// ---------------------------------------------------------------------
+// FASE 3 · LAS SOLICITUDES QUE SE PASARON, Y LAS CITAS QUE SUGERIR
+// ---------------------------------------------------------------------
+
+/**
+ * Suelta las horas retenidas que nadie contestó a tiempo.
+ *
+ * CADA QUINCE MINUTOS, no una vez al día: la retención por omisión son
+ * cuatro horas, y una que vence a las 9:05 tiene que soltarse a las
+ * 9:15, no a las 7:00 de mañana. Mientras tanto esa hora figura
+ * ocupada para todo el mundo.
+ *
+ * Nota de implementación: `ocupacionDelDia` ya ignora las vencidas
+ * —filtra por `retener_hasta > now()`— así que la hora vuelve a estar
+ * libre en el acto aunque este trabajo todavía no haya corrido. Lo que
+ * el trabajo agrega es cerrar la solicitud y avisarle al cliente, que
+ * es lo que el cliente está esperando.
+ */
+export async function soltarRetencionesVencidas(soloTenantId?: string | null): Promise<number> {
+  const clinicas = soloEstas(await clinicasConModulo(pool, "app_cliente"), soloTenantId);
+  let sueltas = 0;
+  for (const clinica of clinicas) {
+    try {
+      const ids = await conAlcanceTenant(clinica.id, (db) => vencidas(db, clinica.id));
+      for (const { id } of ids) {
+        await conAlcanceTenant(clinica.id, (db) => marcarVencida(db, clinica.id, id));
+        sueltas += 1;
+      }
+    } catch (err) {
+      console.error(`[app-cliente] no se pudieron soltar las retenciones de ${clinica.nombre}`, err);
+    }
+  }
+  return sueltas;
+}
+
+/**
+ * Las citas que la clínica sugiere sin hora.
+ *
+ * DE DÓNDE SALEN, y por qué de ahí y no de otro lado:
+ *
+ *   · de `preventivos_vigentes` — la vista que ya define cuál es el
+ *     preventivo que cuenta (migración 234). Recalcularlo acá sería la
+ *     segunda definición de «vencido», y la primera que se olvidaría
+ *     de actualizar;
+ *   · del `control_fecha` de una atención cerrada — el control que el
+ *     médico indicó y que todavía no tiene cita.
+ *
+ * UNA SUGERENCIA POR MOTIVO, nunca dos: el `UNIQUE (tenant, paciente,
+ * origen, origen_id)` lo impone en la base, así que correr esto todos
+ * los días no llena la pantalla del cliente.
+ *
+ * Y NO MANDA NINGÚN CORREO. Las sugerencias aparecen en la app cuando
+ * el cliente entra; avisarle por correo de cada una sería el correo de
+ * preventivos que ya existe, otra vez.
+ */
+export async function sugerirCitas(soloTenantId?: string | null): Promise<number> {
+  const clinicas = soloEstas(await clinicasConModulo(pool, "app_cliente"), soloTenantId);
+  let nuevas = 0;
+  for (const clinica of clinicas) {
+    try {
+      nuevas += await conAlcanceTenant(clinica.id, async (db) => {
+        // 1. Los preventivos vencidos o por vencer en 30 días.
+        const prev = await db.query(
+          `INSERT INTO app_cli_citas_sugeridas
+             (tenant_id, propietario_id, paciente_id, titulo, motivo, sugerida_para,
+              origen, origen_id)
+           SELECT $1, pa.propietario_id, pa.id,
+                  CASE WHEN v.tipo = 'vacunacion'
+                       THEN 'Vacuna ' || COALESCE(v.vacuna, '')
+                       ELSE 'Desparasitación' END,
+                  CASE WHEN v.fecha_proxima_recomendada < current_date
+                       THEN 'Está vencida desde el ' || v.fecha_proxima_recomendada::text
+                       ELSE 'Toca el ' || v.fecha_proxima_recomendada::text END,
+                  v.fecha_proxima_recomendada,
+                  'preventivo', v.id
+             FROM preventivos_vigentes v
+             JOIN pacientes pa ON pa.id = v.paciente_id
+            WHERE v.tenant_id = $1
+              AND pa.estado = 'activo'
+              AND pa.propietario_id IS NOT NULL
+              AND v.fecha_proxima_recomendada IS NOT NULL
+              AND v.fecha_proxima_recomendada <= current_date + 30
+              -- Si ya tiene una cita futura, no hay nada que sugerir.
+              AND NOT EXISTS (
+                SELECT 1 FROM citas c
+                 WHERE c.paciente_id = pa.id AND c.fecha >= current_date
+                   AND c.estado IN ('programada', 'confirmada'))
+           ON CONFLICT (tenant_id, paciente_id, origen, origen_id) DO NOTHING`,
+          [clinica.id]
+        );
+
+        // 2. Los controles indicados que no se agendaron.
+        const ctrl = await db.query(
+          `INSERT INTO app_cli_citas_sugeridas
+             (tenant_id, propietario_id, paciente_id, titulo, motivo, sugerida_para,
+              origen, origen_id)
+           SELECT $1, pa.propietario_id, pa.id,
+                  COALESCE(NULLIF(btrim(a.control_motivo), ''), 'Control'),
+                  'Su veterinaria indicó un control para el ' || a.control_fecha::text,
+                  a.control_fecha, 'control', a.id
+             FROM atenciones a
+             JOIN pacientes pa ON pa.id = a.paciente_id
+            WHERE a.tenant_id = $1 AND a.estado = 'cerrada'
+              AND pa.estado = 'activo' AND pa.propietario_id IS NOT NULL
+              AND a.control_fecha IS NOT NULL
+              AND a.control_fecha BETWEEN current_date - 30 AND current_date + 30
+              AND NOT EXISTS (
+                SELECT 1 FROM citas c
+                 WHERE c.paciente_id = pa.id AND c.fecha >= current_date
+                   AND c.estado IN ('programada', 'confirmada'))
+           ON CONFLICT (tenant_id, paciente_id, origen, origen_id) DO NOTHING`,
+          [clinica.id]
+        );
+        return (prev.rowCount ?? 0) + (ctrl.rowCount ?? 0);
+      });
+    } catch (err) {
+      console.error(`[app-cliente] no se pudieron sugerir citas en ${clinica.nombre}`, err);
+    }
+  }
+  return nuevas;
+}
+
 export function iniciarJobAppCliente(): void {
   cron.schedule("0 7 * * *", () => {
     void recordarDosisDeHoy()
@@ -210,7 +333,25 @@ export function iniciarJobAppCliente(): void {
       })
       .catch((err) => console.error("[app-cliente] el seguimiento falló", err));
   });
+  // CADA QUINCE MINUTOS, no una vez al día: ver el comentario de
+  // `soltarRetencionesVencidas`.
+  cron.schedule("*/15 * * * *", () => {
+    void soltarRetencionesVencidas()
+      .then((n) => {
+        if (n > 0) console.log(`[app-cliente] ${n} solicitud(es) vencida(s).`);
+      })
+      .catch((err) => console.error("[app-cliente] soltar retenciones falló", err));
+  });
+  // Las sugerencias, con el resto del trabajo de la mañana.
+  cron.schedule("30 6 * * *", () => {
+    void sugerirCitas()
+      .then((n) => {
+        if (n > 0) console.log(`[app-cliente] ${n} cita(s) sugerida(s).`);
+      })
+      .catch((err) => console.error("[app-cliente] sugerir citas falló", err));
+  });
   console.log(
-    "[app-cliente] job iniciado: recordatorios de dosis a las 7:00, seguimiento a las 10:00."
+    "[app-cliente] job iniciado: sugerencias a las 6:30, recordatorios de dosis a las 7:00, " +
+      "seguimiento a las 10:00, retenciones vencidas cada 15 minutos."
   );
 }

@@ -30,6 +30,27 @@ import {
   resultadosDelCliente,
 } from "../appCliente/resultados";
 import { pendientesDelCliente, responder } from "../appCliente/seguimiento";
+// --- Fase 3 ---
+import {
+  anteriores,
+  cambiarHora,
+  cancelar,
+  proximas,
+  solicitudesDelCliente,
+  sugeridas,
+} from "../appCliente/citasDelCliente";
+import { configuracion, horasOfrecidas, pedirCita, serviciosReservables } from "../appCliente/reservas";
+import { aceptarPropuesta } from "../appCliente/solicitudes";
+import {
+  cambiarDatos,
+  cambiarInterruptor,
+  cerrarTodasLasSesiones,
+  confirmarCorreo,
+  datosDeLaCuenta,
+  interruptores,
+  pedirCodigoDeCorreo,
+} from "../appCliente/cuenta";
+import { Grupo } from "../crm/consentimientos";
 import { fechaHoyEnZona, zonaDeLaClinica } from "../fecha";
 import { cerrarSesion } from "../appCliente/sesion";
 import { marcaDeLaClinica } from "../pdf/marcaPdf";
@@ -704,5 +725,296 @@ appClienteDatosRouter.post("/seguimientos/:id/responder", async (req, res) => {
   } catch (err) {
     console.error("[app-cliente] POST /mi/seguimientos/:id/responder", err);
     res.status(500).json({ error: "No se pudo registrar su respuesta." });
+  }
+});
+
+// =====================================================================
+// FASE 3 · CITAS Y CUENTA (pantallas 12, 13 y 14)
+// =====================================================================
+
+/** Pantalla 12, entera en una llamada: es la que más se abre. */
+appClienteDatosRouter.get("/citas", async (req, res) => {
+  try {
+    const [prox, sug, sol, ant] = [
+      await proximas(req.db!, req.cliente!.tenantId, req.cliente!.propietarioId),
+      await sugeridas(req.db!, req.cliente!.propietarioId),
+      await solicitudesDelCliente(req.db!, req.cliente!.propietarioId),
+      await anteriores(req.db!, req.cliente!.propietarioId),
+    ];
+    const cfg = await configuracion(req.db!, req.cliente!.tenantId);
+    res.json({
+      proximas: prox,
+      sugeridas: sug,
+      solicitudes: sol,
+      anteriores: ant,
+      // Lo que la app necesita para decidir qué botones dibujar.
+      reservas: { activo: cfg.activo, modo: cfg.modo },
+      clinica: await datosParaLlegar(req.db!, req.cliente!.tenantId),
+    });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/citas", err);
+    res.status(500).json({ error: "No se pudieron cargar sus citas." });
+  }
+});
+
+/** «Cómo llegar»: lo que hace falta para abrir el mapa. */
+async function datosParaLlegar(
+  db: PoolClient,
+  tenantId: string
+): Promise<{ nombre: string; direccion: string | null; telefono: string | null }> {
+  const r = await db.query<{ nombre: string; direccion: string | null; telefono: string | null }>(
+    `SELECT nombre, direccion, telefono FROM tenants WHERE id = $1`,
+    [tenantId]
+  );
+  return r.rows[0] ?? { nombre: "", direccion: null, telefono: null };
+}
+
+appClienteDatosRouter.post("/citas/:id/cancelar", async (req, res) => {
+  try {
+    const r = await cancelar(
+      req.db!,
+      req.cliente!.tenantId,
+      req.cliente!.propietarioId,
+      req.params.id,
+      typeof req.body?.motivo === "string" ? req.body.motivo : null
+    );
+    if (!r.ok) return res.status(409).json({ error: r.error });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("[app-cliente] POST /mi/citas/:id/cancelar", err);
+    res.status(500).json({ error: "No se pudo cancelar la cita." });
+  }
+});
+
+appClienteDatosRouter.post("/citas/:id/mover", async (req, res) => {
+  try {
+    const fecha = typeof req.body?.fecha === "string" ? req.body.fecha : "";
+    const hora = typeof req.body?.hora === "string" ? req.body.hora : "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !/^\d{2}:\d{2}$/.test(hora)) {
+      return res.status(400).json({ error: "Falta el día o la hora." });
+    }
+    const r = await cambiarHora(
+      req.db!,
+      req.cliente!.tenantId,
+      req.cliente!.propietarioId,
+      req.params.id,
+      fecha,
+      hora
+    );
+    if (!r.ok) return res.status(409).json({ error: r.error });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("[app-cliente] POST /mi/citas/:id/mover", err);
+    res.status(500).json({ error: "No se pudo cambiar la hora." });
+  }
+});
+
+/** Pantalla 13: qué se puede pedir. */
+appClienteDatosRouter.get("/reservas/servicios", async (req, res) => {
+  try {
+    const cfg = await configuracion(req.db!, req.cliente!.tenantId);
+    if (!cfg.activo) return res.json({ activo: false, servicios: [] });
+    res.json({
+      activo: true,
+      modo: cfg.modo,
+      diasAFuturo: cfg.diasAFuturo,
+      servicios: await serviciosReservables(req.db!, req.cliente!.tenantId),
+    });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/reservas/servicios", err);
+    res.status(500).json({ error: "No se pudieron cargar los servicios." });
+  }
+});
+
+appClienteDatosRouter.get("/reservas/horas", async (req, res) => {
+  try {
+    const servicioId = typeof req.query.servicio === "string" ? req.query.servicio : "";
+    const fecha = typeof req.query.fecha === "string" ? req.query.fecha : "";
+    if (!servicioId || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+      return res.status(400).json({ error: "Falta el servicio o el día." });
+    }
+    const r = await horasOfrecidas(req.db!, req.cliente!.tenantId, {
+      servicioId,
+      fecha,
+      medicoId: typeof req.query.medico === "string" ? req.query.medico : null,
+    });
+    if (!r.ok) return res.status(409).json({ error: r.error });
+    res.json({ horas: r.horas, duracionMinutos: r.duracionMinutos });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/reservas/horas", err);
+    res.status(500).json({ error: "No se pudieron cargar las horas." });
+  }
+});
+
+appClienteDatosRouter.post("/reservas", async (req, res) => {
+  try {
+    const b = req.body ?? {};
+    for (const campo of ["pacienteId", "servicioId", "medicoId", "fecha", "hora"]) {
+      if (typeof b[campo] !== "string" || !b[campo]) {
+        return res.status(400).json({ error: "Falta un dato de la cita." });
+      }
+    }
+    const r = await pedirCita(req.db!, req.cliente!.tenantId, {
+      propietarioId: req.cliente!.propietarioId,
+      pacienteId: b.pacienteId,
+      servicioId: b.servicioId,
+      medicoId: b.medicoId,
+      fecha: b.fecha,
+      hora: b.hora,
+      nota: typeof b.nota === "string" ? b.nota : null,
+    });
+    if (!r.ok) return res.status(409).json({ error: r.error });
+    res.json(r);
+  } catch (err) {
+    console.error("[app-cliente] POST /mi/reservas", err);
+    res.status(500).json({ error: "No se pudo pedir la cita." });
+  }
+});
+
+appClienteDatosRouter.post("/solicitudes/:id/aceptar", async (req, res) => {
+  try {
+    const r = await aceptarPropuesta(
+      req.db!,
+      req.cliente!.tenantId,
+      req.cliente!.propietarioId,
+      req.params.id
+    );
+    if (!r.ok) return res.status(409).json({ error: r.error });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("[app-cliente] POST /mi/solicitudes/:id/aceptar", err);
+    res.status(500).json({ error: "No se pudo aceptar la hora." });
+  }
+});
+
+/** Marcar una sugerencia como agendada se hace al pedir la cita. */
+appClienteDatosRouter.post("/sugeridas/:id/descartar", async (req, res) => {
+  try {
+    const r = await req.db!.query(
+      `UPDATE app_cli_citas_sugeridas SET estado = 'descartada'
+        WHERE id = $1 AND propietario_id = $2 AND estado = 'abierta'`,
+      [req.params.id, req.cliente!.propietarioId]
+    );
+    if (r.rowCount === 0) return res.status(404).json({ error: "No encontramos esa sugerencia." });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("[app-cliente] POST /mi/sugeridas/:id/descartar", err);
+    res.status(500).json({ error: "No se pudo descartar." });
+  }
+});
+
+// ---------------------------------------------------------------------
+// MI CUENTA (pantalla 14)
+// ---------------------------------------------------------------------
+
+appClienteDatosRouter.get("/cuenta", async (req, res) => {
+  try {
+    const [datos, avisos] = [
+      await datosDeLaCuenta(req.db!, req.cliente!.propietarioId),
+      await interruptores(req.db!, req.cliente!.propietarioId),
+    ];
+    const mascotas = await req.db!.query<{
+      id: string;
+      nombre: string;
+      especie: string;
+      estado: string;
+    }>(
+      `SELECT id, nombre, especie, estado FROM pacientes
+        WHERE propietario_id = $1 ORDER BY estado <> 'activo', nombre`,
+      [req.cliente!.propietarioId]
+    );
+    res.json({
+      cuenta: datos,
+      avisos,
+      // ACTIVAS Y LAS DEMÁS, SEPARADAS. El punto 3 lo pide así, y la
+      // razón es la que hay detrás de todo el manejo de las mascotas
+      // que ya no están: mezclarlas en una sola lista obliga al dueño a
+      // leer el nombre de la que se murió cada vez que abre su cuenta.
+      mascotas: {
+        activas: mascotas.rows.filter((m) => m.estado === "activo"),
+        otras: mascotas.rows.filter((m) => m.estado !== "activo"),
+      },
+    });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/cuenta", err);
+    res.status(500).json({ error: "No se pudo cargar su cuenta." });
+  }
+});
+
+appClienteDatosRouter.put("/cuenta/datos", async (req, res) => {
+  try {
+    const r = await cambiarDatos(req.db!, req.cliente!.tenantId, req.cliente!.propietarioId, {
+      telefono: typeof req.body?.telefono === "string" ? req.body.telefono : undefined,
+      direccion: typeof req.body?.direccion === "string" ? req.body.direccion : undefined,
+    });
+    if (!r.ok) return res.status(400).json({ error: r.error });
+    res.json({ cuenta: await datosDeLaCuenta(req.db!, req.cliente!.propietarioId) });
+  } catch (err) {
+    console.error("[app-cliente] PUT /mi/cuenta/datos", err);
+    res.status(500).json({ error: "No se pudieron guardar sus datos." });
+  }
+});
+
+appClienteDatosRouter.post("/cuenta/correo/codigo", async (req, res) => {
+  try {
+    const email = typeof req.body?.email === "string" ? req.body.email : "";
+    const r = await pedirCodigoDeCorreo(
+      req.db!,
+      req.cliente!.tenantId,
+      req.cliente!.propietarioId,
+      email
+    );
+    if (!r.ok) return res.status(400).json({ error: r.error });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("[app-cliente] POST /mi/cuenta/correo/codigo", err);
+    res.status(500).json({ error: "No se pudo mandar el código." });
+  }
+});
+
+appClienteDatosRouter.post("/cuenta/correo/confirmar", async (req, res) => {
+  try {
+    const email = typeof req.body?.email === "string" ? req.body.email : "";
+    const codigo = typeof req.body?.codigo === "string" ? req.body.codigo : "";
+    const r = await confirmarCorreo(
+      req.db!,
+      req.cliente!.tenantId,
+      req.cliente!.propietarioId,
+      email,
+      codigo
+    );
+    if (!r.ok) return res.status(400).json({ error: r.error });
+    res.json({ cuenta: await datosDeLaCuenta(req.db!, req.cliente!.propietarioId) });
+  } catch (err) {
+    console.error("[app-cliente] POST /mi/cuenta/correo/confirmar", err);
+    res.status(500).json({ error: "No se pudo confirmar el correo." });
+  }
+});
+
+appClienteDatosRouter.put("/cuenta/avisos/:grupo", async (req, res) => {
+  try {
+    const grupo = req.params.grupo as Grupo;
+    const r = await cambiarInterruptor(
+      req.db!,
+      req.cliente!.tenantId,
+      req.cliente!.propietarioId,
+      grupo,
+      req.body?.activo === true
+    );
+    if (!r.ok) return res.status(400).json({ error: r.error });
+    res.json({ avisos: await interruptores(req.db!, req.cliente!.propietarioId) });
+  } catch (err) {
+    console.error("[app-cliente] PUT /mi/cuenta/avisos/:grupo", err);
+    res.status(500).json({ error: "No se pudo cambiar el aviso." });
+  }
+});
+
+appClienteDatosRouter.post("/cuenta/salir-de-todo", async (req, res) => {
+  try {
+    const n = await cerrarTodasLasSesiones(req.db!, req.cliente!.propietarioId);
+    res.json({ ok: true, sesiones: n });
+  } catch (err) {
+    console.error("[app-cliente] POST /mi/cuenta/salir-de-todo", err);
+    res.status(500).json({ error: "No se pudieron cerrar las sesiones." });
   }
 });

@@ -12,9 +12,12 @@
 
 ## Diseño de referencia
 
-Los artefactos **«App del cliente — Medicavet (visión completa)»** (canvas de diseño) y
-**«Recorrido — App del cliente Medicavet (visión completa)»** (recorrido pantalla por pantalla). Son
-la referencia visual y de comportamiento: colores, tipografía (Plus Jakarta Sans), tarjetas, barra
+**`docs/diseno/app-cliente/recorrido.html`**: el recorrido de la app pantalla por pantalla (las 16
+pantallas, cada una con su fase, su título y su descripción en los atributos `data-phase`,
+`data-title` y `data-desc`). Ábrelo y léelo **antes** de construir: es la referencia visual y de
+comportamiento, y las pantallas se construyen **fieles a ese diseño** (estructura, jerarquía,
+textos, colores y medidas), adaptando solo lo que los datos reales obliguen. Los datos del diseño
+(Ana, Toby, Luna, Dra. Vega) son de ejemplo. Lo que hay que respetar: colores, tipografía (Plus Jakarta Sans), tarjetas, barra
 inferior de cuatro pestañas (Inicio, Mascotas, Citas, Cuenta), textos en «usted» y lenguaje simple.
 El recorrido ya divide la app en fases; este prompt sigue esa división:
 

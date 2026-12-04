@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PremioDelCliente, apiCliente } from "../apiCliente";
-import { AvisoDeError, AvisoInformativo, BotonVolver, Pantalla } from "../componentes";
+import {
+  AvisoDeError,
+  AvisoInformativo,
+  BotonVolver,
+  ChipEstado,
+  Pantalla,
+} from "../componentes";
 import { fotoLocal } from "../fotoAutenticada";
 import { useMarca } from "../marca";
 
@@ -173,15 +179,9 @@ export function MisPremios() {
                         : `Vence el ${fechaLarga(p.venceEn)} · ${p.codigo}`}
                   </span>
                 </div>
-                <span
-                  className={`shrink-0 rounded-full px-2.5 py-1 text-[12px] font-bold ${
-                    p.estado === "vencido"
-                      ? "bg-black/5 text-text-tenue-fuerte"
-                      : "bg-exito-suave text-exito-fuerte"
-                  }`}
-                >
+                <ChipEstado tono={p.estado === "vencido" ? "neutro" : "ok"}>
                   {ETIQUETA[p.estado] ?? p.estado}
-                </span>
+                </ChipEstado>
               </div>
             ))}
           </div>

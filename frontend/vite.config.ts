@@ -18,9 +18,33 @@ function appDelClienteEnDesarrollo() {
   return {
     name: "app-del-cliente-en-desarrollo",
     apply: "serve" as const,
-    configureServer(servidor: { middlewares: { use: (fn: (req: { url?: string }, res: unknown, next: () => void) => void) => void } }) {
-      servidor.middlewares.use((req, _res, next) => {
+    configureServer(servidor: {
+      middlewares: {
+        use: (
+          fn: (
+            req: { url?: string },
+            res: { setHeader: (k: string, v: string) => void; end: (c?: string) => void },
+            next: () => void
+          ) => void
+        ) => void;
+      };
+    }) {
+      servidor.middlewares.use((req, res, next) => {
         const ruta = (req.url ?? "").split("?")[0];
+
+        // `env-config.js` SOLO EXISTE EN PRODUCCION: lo genera nginx con
+        // las variables del contenedor. En desarrollo no esta, los dos
+        // HTML lo piden igual y la consola de CUALQUIER pantalla muestra
+        // un 404 en rojo en cada carga. No rompe nada —la app lee
+        // `window.__ENV__` solo si existe y cae a lo compilado— pero un
+        // error permanente en la consola es ruido que esconde a los de
+        // verdad: este apareció tapando la busqueda de otro.
+        if (ruta === "/env-config.js") {
+          res.setHeader("content-type", "application/javascript; charset=utf-8");
+          res.end("/* desarrollo: las variables vienen compiladas */" + String.fromCharCode(10));
+          return;
+        }
+
         if (ruta === "/c" || ruta.startsWith("/c/") || ruta.startsWith("/carne/")) {
           req.url = "/app-cliente.html";
         }

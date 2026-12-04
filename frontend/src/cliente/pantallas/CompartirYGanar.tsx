@@ -5,6 +5,7 @@ import {
   AvisoDeError,
   AvisoInformativo,
   BotonVolver,
+  ChipEstado,
   IconoCheck,
   IconoReloj,
   Pantalla,
@@ -64,13 +65,13 @@ function Cupo({ restante, total }: { restante: number | null; total: number | nu
       : restante <= 3
         ? `¡Solo quedan ${restante}!`
         : `Quedan ${restante} de ${total}`;
-  const urgente = restante <= 3;
+  // URGENTE EN NARANJA, el resto sobre la tarjeta oscura. Los colores
+  // salen de los tokens del tema —`--estado-aviso-*`—, no de clases
+  // inventadas: la primera versión usaba `bg-aviso-suave`, que no existe
+  // en esta app, y el chip salía invisible.
+  if (restante <= 3) return <ChipEstado tono="aviso">{texto}</ChipEstado>;
   return (
-    <span
-      className={`shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-bold ${
-        urgente ? "bg-aviso-suave text-aviso-fuerte" : "bg-white/20 text-white"
-      }`}
-    >
+    <span className="shrink-0 whitespace-nowrap rounded-full bg-white/20 px-2.5 py-1 text-[12px] font-bold text-white">
       {texto}
     </span>
   );
@@ -132,10 +133,18 @@ export function CompartirYGanar() {
       <div className="tope-seguro flex flex-col gap-3 px-5 pb-8">
         <div className="flex items-center gap-3">
           <BotonVolver />
+          {/* NI TRUNCADO NI EMPUJANDO AL CHIP. A 390 px el título y el
+              chip no entran en una línea, y la primera versión los puso
+              a pelear: con `truncate` el título salía «Comparte y ga…».
+              Un título recortado es peor que un título en dos líneas. */}
           <h1 className="m-0 flex-1 text-[20px] font-bold leading-tight">Comparte y gana</h1>
           <Link
             to={`/c/${marca.slug}/premios`}
-            className="flex h-10 items-center gap-1.5 rounded-xl bg-aviso-suave px-3 text-[13px] font-bold text-aviso-fuerte no-underline"
+            className="flex h-10 shrink-0 items-center rounded-xl px-3 text-[13px] font-bold no-underline"
+            style={{
+              background: "rgb(var(--estado-aviso-fondo))",
+              color: "rgb(var(--estado-aviso-texto))",
+            }}
           >
             Mis premios · {datos?.premiosDisponibles ?? 0}
           </Link>
@@ -156,15 +165,16 @@ export function CompartirYGanar() {
           <div
             key={r.retoId}
             className={`flex flex-col gap-2.5 rounded-[20px] p-4 ${
-              i === 0 ? "bg-primary text-sobre-primary" : "border border-aviso-borde bg-surface"
+              i === 0 ? "bg-primary text-sobre-primary" : "border border-black/10 bg-surface"
             }`}
           >
             <div className="flex items-start justify-between gap-2.5">
               <div className="flex flex-col gap-0.5">
                 <span
-                  className={`text-[11px] font-bold uppercase tracking-wide ${
-                    i === 0 ? "opacity-80" : "text-aviso-fuerte"
-                  }`}
+                  className="text-[11px] font-bold uppercase tracking-wide"
+                  style={
+                    i === 0 ? { opacity: 0.8 } : { color: "rgb(var(--estado-aviso-texto))" }
+                  }
                 >
                   {r.patrocinado ? "Patrocinado" : r.nombre}
                 </span>
@@ -177,9 +187,7 @@ export function CompartirYGanar() {
               ) : (
                 r.cupoRestante !== null &&
                 r.cupoRestante <= 3 && (
-                  <span className="shrink-0 whitespace-nowrap rounded-full bg-aviso-suave px-2.5 py-1 text-[12px] font-bold text-aviso-fuerte">
-                    ¡Solo quedan {r.cupoRestante}!
-                  </span>
+                  <ChipEstado tono="aviso">¡Solo quedan {r.cupoRestante}!</ChipEstado>
                 )
               )}
             </div>
@@ -218,7 +226,10 @@ export function CompartirYGanar() {
               {retoDeSeguir.premioEtiqueta.toLowerCase()}
             </span>
             {datos?.instagram.vinculada && datos.instagram.sigue ? (
-              <span className="flex items-center gap-1.5 text-[13px] font-bold text-exito-fuerte">
+              <span
+                className="flex items-center gap-1.5 text-[13px] font-bold"
+                style={{ color: "rgb(var(--estado-ok-texto))" }}
+              >
                 <IconoCheck /> Ya la sigue
               </span>
             ) : (
@@ -248,7 +259,15 @@ export function CompartirYGanar() {
                   i < todas.length - 1 ? "border-b border-black/5" : ""
                 }`}
               >
-                <div className="h-8 w-11 shrink-0 overflow-hidden rounded-lg bg-primary/15">
+                {/* SIN IMAGEN, EL COLOR DE LA CLÍNICA. Un recuadro gris
+                    vacío se lee como una imagen que no cargó; el color
+                    de la marca se lee como lo que es, una promoción sin
+                    foto. La mayoría de las promociones no tiene foto. */}
+                <div
+                  className={`h-8 w-11 shrink-0 overflow-hidden rounded-lg ${
+                    p.imagenUrl ? "bg-primary/15" : "bg-primary"
+                  }`}
+                >
                   {p.imagenUrl && (
                     <img src={p.imagenUrl} alt="" className="h-full w-full object-cover" />
                   )}
@@ -257,20 +276,27 @@ export function CompartirYGanar() {
                   <span className="truncate text-[14px] font-semibold">{p.titulo}</span>
                   <span
                     className={`text-[12px] ${
+                      p.reto.estado === "ya_sumo" ? "font-semibold" : ""
+                    } ${p.reto.estado === "no_aplica" ? "text-text-tenue-fuerte" : ""}`}
+                    style={
                       p.reto.estado === "ya_sumo"
-                        ? "font-semibold text-exito-fuerte"
+                        ? { color: "rgb(var(--estado-ok-texto))" }
                         : p.reto.estado === "esperando"
-                          ? "text-aviso-fuerte"
-                          : "text-text-tenue-fuerte"
-                    }`}
+                          ? { color: "rgb(var(--estado-aviso-texto))" }
+                          : undefined
+                    }
                   >
                     {p.reto.lectura || "Se puede compartir, sin reto"}
                   </span>
                 </div>
                 {p.reto.estado === "ya_sumo" ? (
-                  <IconoCheck tamano={18} className="shrink-0 text-exito-fuerte" />
+                  <span className="shrink-0" style={{ color: "rgb(var(--estado-ok-texto))" }}>
+                    <IconoCheck tamano={18} />
+                  </span>
                 ) : p.reto.estado === "esperando" ? (
-                  <IconoReloj tamano={18} className="shrink-0 text-aviso-fuerte" />
+                  <span className="shrink-0" style={{ color: "rgb(var(--estado-aviso-texto))" }}>
+                    <IconoReloj tamano={18} />
+                  </span>
                 ) : p.reto.estado === "suma" ? (
                   <span className="flex h-[34px] shrink-0 items-center rounded-[10px] bg-primary px-3 text-[13px] font-bold text-sobre-primary">
                     +1
@@ -281,15 +307,15 @@ export function CompartirYGanar() {
           </div>
         )}
 
+        {/* LA REGLA CORTA O EL REGLAMENTO, NO LOS DOS. La primera versión
+            ponía el texto fijo y debajo el reglamento de la clínica, que
+            dice casi lo mismo con otras palabras: dos párrafos seguidos
+            repitiendo «Facebook no cuenta» se leen como un error. Si la
+            clínica escribió su reglamento, manda el suyo. */}
         <p className="mt-2 text-center text-[12px] leading-relaxed text-text-tenue-fuerte">
-          Un compartido cuenta cuando otra persona abre su enlace desde Instagram o WhatsApp. Cada
-          promoción suma una sola vez. Los compartidos en Facebook no cuentan.
-          {retosDeCompartir[0]?.reglamentoTexto && (
-            <>
-              {" "}
-              <span className="block pt-2 text-left">{retosDeCompartir[0].reglamentoTexto}</span>
-            </>
-          )}
+          {retosDeCompartir[0]?.reglamentoTexto ??
+            "Un compartido cuenta cuando otra persona abre su enlace desde Instagram o " +
+              "WhatsApp. Cada promoción suma una sola vez. Los compartidos en Facebook no cuentan."}
         </p>
       </div>
     </Pantalla>

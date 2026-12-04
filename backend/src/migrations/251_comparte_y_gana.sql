@@ -312,15 +312,23 @@ ALTER TABLE fid_beneficios
   ADD CONSTRAINT fid_beneficios_rol_check
   CHECK (rol IN ('refiere', 'referido', 'programa', 'premio'));
 
-ALTER TABLE fid_beneficios DROP CONSTRAINT IF EXISTS fid_beneficios_tipo_check;
-ALTER TABLE fid_beneficios
-  ADD CONSTRAINT fid_beneficios_tipo_check
-  CHECK (tipo IN ('credito', 'descuento', 'servicio_gratis', 'sesion_extra', 'producto'));
-
+-- EL TIPO `producto_gratis` NO SE AGREGA ACÁ: ya lo agregó la 244
+-- (referidos versionados), que corre antes. Esta migración escribía su
+-- propio CHECK con `'producto'` —otro nombre para lo mismo— y, al
+-- correr después, habría dejado afuera el valor que esa otra función
+-- usa: su premio de producto habría dejado de poder emitirse.
+--
+-- Dos nombres para una cosa es el defecto; el número de la migración
+-- solo decidió cuál de los dos ganaba. Gana el que ya está en la rama
+-- de integración.
+--
+-- `producto_id` y `unidades` también los agrega la 244. Los
+-- `IF NOT EXISTS` de abajo quedan por si esta migración corriera en una
+-- base donde aquella no está: son el mismo dato con el mismo nombre.
 ALTER TABLE fid_beneficios
   ADD COLUMN IF NOT EXISTS producto_id UUID
     REFERENCES inv_productos(id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED,
-  ADD COLUMN IF NOT EXISTS unidades SMALLINT,
+  ADD COLUMN IF NOT EXISTS unidades NUMERIC(14, 4),
   ADD COLUMN IF NOT EXISTS patrocinio_id UUID
     REFERENCES app_patrocinios(id) ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED,
   ADD COLUMN IF NOT EXISTS movimiento_id UUID

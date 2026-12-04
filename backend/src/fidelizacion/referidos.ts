@@ -2,6 +2,14 @@ import { PoolClient } from "pg";
 import { hoyEnLaClinica} from "../fecha";
 import { registrarInteraccion } from "../crm/interacciones";
 import { politicaNumero } from "../clinica/politicas";
+import {
+  BeneficioCompleto,
+  BeneficioInvalido,
+  TipoBeneficio,
+  beneficioSegunLinea,
+  lineaDeLaVenta,
+  validarBeneficio,
+} from "./beneficioDeReferido";
 
 // ---------------------------------------------------------------------
 // REFERIDOS — prompt 15b, parte B.
@@ -41,15 +49,13 @@ import { politicaNumero } from "../clinica/politicas";
 
 export class ReferidoInvalido extends Error {}
 
-export type TipoBeneficio = "credito" | "descuento" | "servicio_gratis" | "sesion_extra" | "ninguno";
-
-export interface Beneficio {
-  tipo: TipoBeneficio;
-  monto?: number;
-  porcentaje?: number;
-  servicioId?: string;
-  lineaNegocio?: string;
-}
+// LOS TIPOS DEL BENEFICIO VIVEN EN UN SOLO ARCHIVO (punto 15). Acá
+// había una versión corta —cinco tipos, cuatro campos— y en
+// `beneficioDeReferido.ts` la completa con los límites. Dos formas del
+// mismo dato, leyéndose de la misma columna JSONB: se re-exportan para
+// que nadie tenga que elegir cuál importar.
+export type { TipoBeneficio };
+export type Beneficio = BeneficioCompleto;
 
 export interface ConfigReferidos {
   activo: boolean;
@@ -131,19 +137,21 @@ export async function guardarConfiguracion(
   const actual = await configuracion(db, tenantId);
   const c: ConfigReferidos = { ...actual, ...limpiar(cambios) };
 
-  const validarBeneficio = (b: Beneficio, quien: string) => {
-    if (b.tipo === "credito" && !(b.monto && b.monto > 0)) {
-      throw new ReferidoInvalido(`El crédito para ${quien} necesita un monto mayor que cero.`);
-    }
-    if (b.tipo === "descuento" && !(b.porcentaje && b.porcentaje > 0)) {
-      throw new ReferidoInvalido(`El descuento para ${quien} necesita un porcentaje.`);
-    }
-    if (b.tipo === "servicio_gratis" && !b.servicioId) {
-      throw new ReferidoInvalido(`Hay que elegir qué servicio es el gratis para ${quien}.`);
-    }
-  };
-  validarBeneficio(c.beneficioRefiere, "quien refiere");
-  validarBeneficio(c.beneficioReferido, "el referido");
+  // LA VALIDACIÓN DEL BENEFICIO ES UNA SOLA (punto 15). Acá había una
+  // copia reducida —tres `if`— que no conocía el tope en colones, la
+  // protección de margen ni el valor máximo, así que la pantalla del
+  // programa aceptaba un descuento sin tope que la regla por línea
+  // rechazaba. Ahora las dos puntas llaman a `validarBeneficio`.
+  try {
+    c.beneficioRefiere = validarBeneficio(c.beneficioRefiere, "El beneficio para quien refiere");
+    c.beneficioReferido = validarBeneficio(c.beneficioReferido, "El beneficio para el referido");
+  } catch (err) {
+    // El mismo error con el tipo que las rutas de referidos ya traducen
+    // a un 400: un beneficio mal configurado es un error de quien lo
+    // configuró, no una falla del servidor.
+    if (err instanceof BeneficioInvalido) throw new ReferidoInvalido(err.message);
+    throw err;
+  }
 
   // EL DESCUENTO DEL PROGRAMA NO PUEDE PASARSE DEL TOPE DE LA CLÍNICA.
   // Es la misma regla que el 14 aplica a las campañas, por el mismo
@@ -163,6 +171,15 @@ export async function guardarConfiguracion(
       );
     }
   }
+
+  // LA FOTO DE LO QUE HABÍA, ANTES DE PISARLO (punto 15). Se lee acá y
+  // no después a propósito: `versionVigente` crea la versión 1 con la
+  // configuración ANTERIOR si la clínica todavía no tenía ninguna, y
+  // leerla después de guardar congelaría la nueva como si hubiera sido
+  // la primera — los referidos que ya estaban esperando perderían su
+  // promesa.
+  const versiones = await import("./programaVersiones");
+  const vigente = await versiones.versionVigente(db, tenantId);
 
   await db.query(
     `INSERT INTO fid_referidos_config
@@ -196,6 +213,41 @@ export async function guardarConfiguracion(
       personaId,
     ]
   );
+
+  // ¿CAMBIÓ LA PROMESA? Entonces esta es otra versión del programa.
+  //
+  // Las reglas por línea de la versión vigente se CONSERVAN, y solo las
+  // dos por defecto toman los beneficios nuevos: quien cambia el
+  // beneficio general no está borrando la regla de grooming.
+  const condicionesNuevas = versiones.condicionesDe(c);
+  const reglasNuevas = vigente.reglas.map((r) =>
+    r.lineaNegocio === null
+      ? {
+          ...r,
+          beneficio: r.rol === "refiere" ? c.beneficioRefiere : c.beneficioReferido,
+        }
+      : r
+  );
+  if (
+    versiones.cambiaLaPromesa(
+      vigente.condiciones,
+      condicionesNuevas,
+      vigente.reglas,
+      reglasNuevas
+    )
+  ) {
+    // ABRE VERSIÓN, O CORRIGE LA VIGENTE si todavía nadie entró con
+    // ella: una clínica que guarda tres veces mientras arma el programa
+    // no tiene por qué terminar con tres versiones en el tablero. El
+    // criterio está en `aplicarCambioDePrograma`.
+    await versiones.aplicarCambioDePrograma(db, tenantId, personaId, {
+      condiciones: condicionesNuevas,
+      reglas: reglasNuevas,
+      activo: c.activo,
+      textoParaCompartir: c.textoParaCompartir,
+    });
+  }
+
   return configuracion(db, tenantId);
 }
 
@@ -344,9 +396,21 @@ export function textoDeBeneficio(b: Beneficio): string {
   if (b.tipo === "credito") {
     return `₡${Math.round(b.monto ?? 0).toLocaleString("es-CR")} a favor para su primera visita`;
   }
-  if (b.tipo === "descuento") return `${b.porcentaje} % de descuento en su primera visita`;
+  if (b.tipo === "descuento") {
+    // EL TOPE SE DICE EN LA PROMESA. Un «20 % de descuento» que en la
+    // caja resulta ser «20 % hasta ₡10 000» es una promesa incumplida,
+    // aunque el tope esté bien puesto.
+    const tope = b.topeColones
+      ? ` (hasta ₡${Math.round(b.topeColones).toLocaleString("es-CR")})`
+      : "";
+    return `${b.porcentaje} % de descuento en su primera visita${tope}`;
+  }
   if (b.tipo === "servicio_gratis") return "un servicio de regalo en su primera visita";
   if (b.tipo === "sesion_extra") return "una sesión extra en su paquete";
+  if (b.tipo === "producto_gratis") {
+    const n = b.unidades ?? 1;
+    return `${n} unidad${n === 1 ? "" : "es"} de un producto de regalo`;
+  }
   return "la bienvenida de la clínica";
 }
 
@@ -461,13 +525,21 @@ export async function registrar(
 
   const hoy = await hoyEnLaClinica(db, tenantId);
   const hasta = sumar(hoy, cfg.diasParaCalificar);
+
+  // LA VERSIÓN SE GUARDA AL REGISTRAR, y es lo único que hace que la
+  // promesa sobreviva a un cambio de programa (punto 15): la
+  // calificación —que puede ocurrir 90 días después— lee el beneficio
+  // de esta versión y no de la configuración de ese día.
+  const { versionVigente } = await import("./programaVersiones");
+  const version = await versionVigente(db, tenantId);
+
   const r = await db.query<{ id: string }>(
     `INSERT INTO fid_referidos
-       (tenant_id, quien_refiere_id, referido_id, codigo, califica_hasta)
-     VALUES ($1,$2,$3,$4,$5::date)
+       (tenant_id, quien_refiere_id, referido_id, codigo, califica_hasta, version_id)
+     VALUES ($1,$2,$3,$4,$5::date,$6)
      ON CONFLICT (tenant_id, referido_id) DO NOTHING
      RETURNING id`,
-    [tenantId, quienRefiereId, d.referidoId, codigo, hasta]
+    [tenantId, quienRefiereId, d.referidoId, codigo, hasta, version.id]
   );
   if (r.rowCount === 0) {
     return {
@@ -543,23 +615,37 @@ export async function calificarYOtorgar(
   );
 
   // 2. LOS QUE CUMPLIERON.
+  //
+  // EL MONTO MÍNIMO SALE DE LA VERSIÓN DEL REFERIDO, no de la
+  // configuración de hoy (punto 15): si la clínica subió el mínimo de
+  // ₡0 a ₡20 000 el mes pasado, el referido que entró antes califica con
+  // lo que se le pidió entonces. Por eso el filtro compara contra
+  // `v.monto_minimo` y no contra un parámetro, y por eso hay un
+  // `COALESCE` a la configuración: un referido sin versión —solo los
+  // anteriores a la migración 244, si alguno quedó— sigue usándola.
   const candidatos = await db.query<{
     id: string;
     quien_refiere_id: string;
     referido_id: string;
     cobro_id: string;
     total: string;
+    version_id: string | null;
+    vence_dias: number;
   }>(
-    `SELECT r.id, r.quien_refiere_id, r.referido_id, co.id AS cobro_id, co.total::text
+    `SELECT r.id, r.quien_refiere_id, r.referido_id, co.id AS cobro_id, co.total::text,
+            r.version_id,
+            COALESCE(v.beneficio_vence_dias, $3::int) AS vence_dias
        FROM fid_referidos r
        JOIN vta_cuentas cu ON cu.propietario_id = r.referido_id AND cu.tenant_id = r.tenant_id
        JOIN vta_cobros co ON co.cuenta_id = cu.id AND co.anulado_en IS NULL AND co.estado = 'aplicado'
+       LEFT JOIN fid_programa_versiones v ON v.id = r.version_id
       WHERE r.tenant_id = $1
         AND r.estado = 'pendiente'
         AND co.creado_en::date <= r.califica_hasta
-        AND ($2::numeric IS NULL OR co.total >= $2::numeric)
+        AND (COALESCE(v.monto_minimo, $2::numeric) IS NULL
+             OR co.total >= COALESCE(v.monto_minimo, $2::numeric))
       ORDER BY co.creado_en`,
-    [tenantId, cfg.montoMinimo]
+    [tenantId, cfg.montoMinimo, cfg.beneficioVenceDias]
   );
 
   // Un referido puede tener varios cobros: el que califica es el primero.
@@ -579,20 +665,35 @@ export async function calificarYOtorgar(
     );
     premiados += 1;
 
-    beneficios += await otorgar(db, tenantId, {
-      referidoId: c.id,
-      propietarioId: c.quien_refiere_id,
-      rol: "refiere",
-      beneficio: cfg.beneficioRefiere,
-      venceDias: cfg.beneficioVenceDias,
-    });
-    beneficios += await otorgar(db, tenantId, {
-      referidoId: c.id,
-      propietarioId: c.referido_id,
-      rol: "referido",
-      beneficio: cfg.beneficioReferido,
-      venceDias: cfg.beneficioVenceDias,
-    });
+    // LA LÍNEA DE NEGOCIO DE LA COMPRA QUE CALIFICÓ decide qué regla
+    // aplica (punto 15.3): grooming → un grooming gratis, clínica →
+    // descuento. Si el cobro no permite decidir una línea —una cuenta
+    // con cargos sueltos sin servicio ni producto—, `lineaDeLaVenta`
+    // devuelve null y gana la regla por defecto.
+    const linea = await lineaDeLaVenta(db, tenantId, c.cobro_id);
+    const versionId = c.version_id;
+
+    for (const rol of ["refiere", "referido"] as const) {
+      const propietarioId = rol === "refiere" ? c.quien_refiere_id : c.referido_id;
+      const resuelto = versionId
+        ? await beneficioSegunLinea(db, { tenantId, versionId, rol, lineaNegocio: linea })
+        : {
+            // SIN VERSIÓN, la configuración de hoy. Es el camino de los
+            // referidos anteriores a la migración 244.
+            beneficio: rol === "refiere" ? cfg.beneficioRefiere : cfg.beneficioReferido,
+            deLaLinea: false,
+          };
+
+      beneficios += await otorgar(db, tenantId, {
+        referidoId: c.id,
+        propietarioId,
+        rol,
+        beneficio: resuelto.beneficio,
+        venceDias: Number(c.vence_dias),
+        versionId,
+        lineaOrigen: linea,
+      });
+    }
   }
 
   return { premiados, vencidos: vencidos.rowCount ?? 0, beneficios };
@@ -615,6 +716,8 @@ async function otorgar(
     rol: "refiere" | "referido";
     beneficio: Beneficio;
     venceDias: number;
+    versionId?: string | null;
+    lineaOrigen?: string | null;
   }
 ): Promise<number> {
   if (d.beneficio.tipo === "ninguno") return 0;
@@ -639,8 +742,9 @@ async function otorgar(
   await db.query(
     `INSERT INTO fid_beneficios
        (tenant_id, propietario_id, referido_id, rol, tipo, monto, porcentaje, servicio_id,
-        linea_negocio, anticipo_id, vence_en)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::date)`,
+        linea_negocio, anticipo_id, vence_en,
+        version_id, detalle, linea_origen, producto_id, unidades, aportado_por)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::date,$12,$13::jsonb,$14,$15,$16,$17)`,
     [
       tenantId,
       d.propietarioId,
@@ -653,6 +757,17 @@ async function otorgar(
       d.beneficio.lineaNegocio ?? null,
       anticipoId,
       vence,
+      d.versionId ?? null,
+      // EL BENEFICIO COMPLETO, CONGELADO. Las columnas sueltas de arriba
+      // no tienen dónde guardar el tope en colones ni la protección de
+      // margen, y la caja los necesita para no regalar más de lo
+      // prometido. Se guarda la promesa, no un puntero a la regla: si la
+      // regla cambia de versión, este beneficio ya está otorgado.
+      JSON.stringify(d.beneficio),
+      d.lineaOrigen ?? null,
+      d.beneficio.productoId ?? null,
+      d.beneficio.unidades ?? null,
+      d.beneficio.aportadoPor ?? "clinica",
     ]
   );
 
@@ -683,6 +798,10 @@ export async function beneficiosPendientes(
     servicio: string | null;
     venceEn: string | null;
     texto: string;
+    /** La promesa completa, con sus límites. NULL en los de antes del 244. */
+    detalle: BeneficioCompleto | null;
+    producto: string | null;
+    unidades: number | null;
   }>
 > {
   const hoy = await hoyEnLaClinica(db, tenantId);
@@ -694,11 +813,16 @@ export async function beneficiosPendientes(
     servicio_id: string | null;
     servicio: string | null;
     vence_en: string | null;
+    detalle: BeneficioCompleto | null;
+    producto: string | null;
+    unidades: string | null;
   }>(
     `SELECT b.id, b.tipo, b.monto::text, b.porcentaje::text, b.servicio_id,
-            s.nombre AS servicio, b.vence_en::text
+            s.nombre AS servicio, b.vence_en::text, b.detalle,
+            pr.nombre AS producto, b.unidades::text
        FROM fid_beneficios b
        LEFT JOIN inv_servicios s ON s.id = b.servicio_id
+       LEFT JOIN inv_productos pr ON pr.id = b.producto_id
       WHERE b.tenant_id = $1 AND b.propietario_id = $2 AND b.estado = 'pendiente'
         AND (b.vence_en IS NULL OR b.vence_en >= $3::date)
         -- EL CRÉDITO NO SE LISTA ACÁ: vive en el saldo a favor y la caja
@@ -716,15 +840,29 @@ export async function beneficiosPendientes(
     servicioId: f.servicio_id,
     servicio: f.servicio,
     venceEn: f.vence_en,
+    detalle: f.detalle,
+    producto: f.producto,
+    unidades: f.unidades === null ? null : Number(f.unidades),
     texto:
       f.tipo === "descuento"
         // EL PORCENTAJE SE FORMATEA: Postgres devuelve «10.00» y la
         // pantalla mostraba «10.00 % de descuento». Un porcentaje con
         // dos decimales que siempre son cero es ruido.
-        ? `${Number(f.porcentaje)} % de descuento`
+        //
+        // Y EL TOPE SE DICE: el cajero tiene que poder explicarle al
+        // cliente por qué el 20 % le descontó ₡10 000 y no ₡14 000.
+        ? `${Number(f.porcentaje)} % de descuento` +
+          (f.detalle?.topeColones
+            ? ` (hasta ₡${Math.round(f.detalle.topeColones).toLocaleString("es-CR")})`
+            : "")
         : f.tipo === "servicio_gratis"
-          ? `${f.servicio ?? "un servicio"} de regalo`
-          : "una sesión extra en su paquete",
+          ? `${f.servicio ?? "un servicio"} de regalo` +
+            (f.detalle?.valorMaximo
+              ? ` (hasta ₡${Math.round(f.detalle.valorMaximo).toLocaleString("es-CR")})`
+              : "")
+          : f.tipo === "producto_gratis"
+            ? `${Number(f.unidades ?? 1)} × ${f.producto ?? "un producto"} de regalo`
+            : "una sesión extra en su paquete",
   }));
 }
 

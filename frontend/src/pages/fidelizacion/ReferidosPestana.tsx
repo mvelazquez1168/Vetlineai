@@ -16,13 +16,17 @@ import {
 import { KpiCard } from "../../components/ui/KpiCard";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import {
-  Beneficio,
   ConfigReferidos,
   Embajador,
+  OpcionesDeReglas,
   ReporteReferidos,
-  TipoBeneficio,
   referidosApi,
 } from "../../lib/fidelizacionApi";
+import { EditorDeBeneficio } from "../../components/fidelizacion/EditorDeBeneficio";
+import {
+  CompararVersiones,
+  ReglasPorLinea,
+} from "../../components/fidelizacion/ReglasPorLinea";
 
 // ---------------------------------------------------------------------
 // REFERIDOS — prompt 15b, parte B.
@@ -60,16 +64,8 @@ const colones = (n: number) =>
     maximumFractionDigits: 0,
   }).format(n);
 
-const ETIQUETA_TIPO: Record<TipoBeneficio, string> = {
-  credito: "Crédito a favor en colones",
-  descuento: "Descuento porcentual",
-  servicio_gratis: "Un servicio gratis",
-  sesion_extra: "Una sesión extra en un paquete vigente",
-  ninguno: "Ninguno",
-};
-
 export function ReferidosPestana() {
-  const [vista, setVista] = useState<"programa" | "reportes">("programa");
+  const [vista, setVista] = useState<"programa" | "reglas" | "reportes" | "versiones">("programa");
   return (
     <div className="flex flex-col gap-4">
       <ControlSegmentado
@@ -78,10 +74,15 @@ export function ReferidosPestana() {
         onCambio={setVista}
         opciones={[
           { valor: "programa", etiqueta: "El programa" },
+          { valor: "reglas", etiqueta: "Reglas por línea" },
           { valor: "reportes", etiqueta: "Embajadores y conversión" },
+          { valor: "versiones", etiqueta: "Comparar versiones" },
         ]}
       />
-      {vista === "programa" ? <Programa /> : <Reportes />}
+      {vista === "programa" && <Programa />}
+      {vista === "reglas" && <ReglasPorLinea />}
+      {vista === "reportes" && <Reportes />}
+      {vista === "versiones" && <CompararVersiones />}
     </div>
   );
 }
@@ -96,6 +97,10 @@ function Programa() {
   const [original, setOriginal] = useState<string>("");
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
+  // LAS OPCIONES SON PARA ELEGIR, no para validar: el servicio de
+  // regalo, el producto y las lineas a las que aplica el descuento.
+  // Si no cargan, el editor sigue sirviendo para lo demas.
+  const [opciones, setOpciones] = useState<OpcionesDeReglas | null>(null);
 
   useEffect(() => {
     setCargando(true);
@@ -107,6 +112,10 @@ function Programa() {
       })
       .catch((e) => toast.error(e instanceof Error ? e.message : "No se pudo cargar."))
       .finally(() => setCargando(false));
+    referidosApi
+      .opcionesDeReglas()
+      .then(setOpciones)
+      .catch(() => setOpciones(null));
   }, [toast]);
 
   const guardar = async () => {
@@ -174,6 +183,7 @@ function Programa() {
           valor={cfg.beneficioRefiere}
           onCambio={(b) => set({ beneficioRefiere: b })}
           sufijo="refiere"
+          opciones={opciones}
         />
         <EditorDeBeneficio
           titulo="Para el referido"
@@ -181,6 +191,7 @@ function Programa() {
           valor={cfg.beneficioReferido}
           onCambio={(b) => set({ beneficioReferido: b })}
           sufijo="referido"
+          opciones={opciones}
         />
       </div>
 
@@ -271,77 +282,6 @@ function Programa() {
         </Button>
       </div>
     </div>
-  );
-}
-
-function EditorDeBeneficio({
-  titulo,
-  descripcion,
-  valor,
-  onCambio,
-  sufijo,
-}: {
-  titulo: string;
-  descripcion: string;
-  valor: Beneficio;
-  onCambio: (b: Beneficio) => void;
-  sufijo: string;
-}) {
-  return (
-    <Card>
-      <CardTitle>{titulo}</CardTitle>
-      <CardDescription>{descripcion}</CardDescription>
-      <div className="mt-3 flex flex-col gap-3">
-        <Select
-          label="Tipo de beneficio"
-          name={`tipo-${sufijo}`}
-          value={valor.tipo}
-          onChange={(e) => onCambio({ ...valor, tipo: e.target.value as TipoBeneficio })}
-          options={(Object.keys(ETIQUETA_TIPO) as TipoBeneficio[]).map((t) => ({
-            value: t,
-            label: ETIQUETA_TIPO[t],
-          }))}
-        />
-        {valor.tipo === "credito" && (
-          <Input
-            label="Monto del crédito (₡)"
-            name={`monto-${sufijo}`}
-            type="number"
-            value={valor.monto === undefined ? "" : String(valor.monto)}
-            onChange={(e) =>
-              onCambio({ ...valor, monto: e.target.value ? Number(e.target.value) : undefined })
-            }
-          />
-        )}
-        {valor.tipo === "descuento" && (
-          <>
-            <Input
-              label="Descuento (%)"
-              name={`porcentaje-${sufijo}`}
-              type="number"
-              value={valor.porcentaje === undefined ? "" : String(valor.porcentaje)}
-              onChange={(e) =>
-                onCambio({
-                  ...valor,
-                  porcentaje: e.target.value ? Number(e.target.value) : undefined,
-                })
-              }
-            />
-            <p className="text-xs text-text-muted">
-              No se puede pasar del tope de descuento sin autorización de la clínica
-              (Administración › Políticas): al guardar se rechaza y se dice cuál es el tope. El
-              programa de referidos no puede ser la puerta para saltearlo.
-            </p>
-          </>
-        )}
-        {valor.tipo === "sesion_extra" && (
-          <p className="text-xs text-text-muted">
-            Se agrega una sesión al paquete vigente del cliente. Si no tiene ninguno, queda como
-            beneficio pendiente hasta que compre uno.
-          </p>
-        )}
-      </div>
-    </Card>
   );
 }
 

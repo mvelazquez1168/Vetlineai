@@ -70,6 +70,10 @@
     "contrasena-propia": "ts-node src/scripts/verificar_contrasena_propia.ts",
     "cabys-catalogo": "ts-node src/scripts/verificar_cabys_en_catalogo.ts",
     "movimientos-inventario": "ts-node src/scripts/verificar_movimientos_inventario.ts",
+    "validacion-receta": "ts-node src/scripts/verificar_validacion_ia_receta.ts",
+    "referidos-versionados": "ts-node src/scripts/verificar_referidos_versionados.ts",
+    "estudios-por-asignar": "ts-node src/scripts/verificar_estudios_por_asignar.ts",
+    "fk-diferidas": "ts-node src/scripts/verificar_fk_diferidas.ts",
     "guion-de-despliegue": "ts-node src/scripts/verificar_guion_de_despliegue.ts",
     "anonimizacion": "ts-node src/scripts/verificar_anonimizacion.ts",
     "ventas-diarias": "ts-node src/scripts/verificar_ventas_diarias.ts",
@@ -80,7 +84,7 @@
     "ortografia": "ts-node src/scripts/verificar_ortografia_textos.ts",
     "calendario-05": "ts-node src/scripts/verificar_calendario_05.ts",
     "potencial": "ts-node src/scripts/verificar_potencial.ts",
-    "antes-del-despliegue": "npm run rutas-sin-sesion && npm run acceso-por-rol && npm run chat-por-http && npm run dia-de-la-clinica && npm run accion-del-asesor && npm run purga-pendiente && npm run estado-asignable && npm run cliente-de-la-cuenta && npm run iva-del-paquete && npm run agentes-por-medico && npm run modulos-plataforma && npm run tipos-cita-servicio && npm run pantallas-prometidas && npm run asesor-contextual && npm run salud-negocio && npm run potencial && npm run calendario-05 && npm run ortografia && npm run modo-arranque && npm run migracion-dv && npm run plan-interno && npm run variables-compose && npm run migracion-dv2 && npm run ventas-diarias && npm run anonimizacion && npm run trato-del-modelo && npm run asesor-cierre && npm run paquetes-15b && npm run preventivos-importados && npm run preventivos-vencidos && npm run recordatorios-arranque && npm run cambio-de-dueno && npm run aplicaciones-por-asignar && npm run busqueda-tolerante && npm run crm-paquete && npm run caso-desde-expediente && npm run contrasena-propia && npm run cabys-catalogo && npm run movimientos-inventario && npm run app-cliente-fase1 && npm run app-cliente-fase2 && npm run app-cliente-fase3 && npm run banners && npm run comparte-y-gana && npm run instagram-follow && npm run permisos-declarados && npm run guion-de-despliegue"
+    "antes-del-despliegue": "npm run rutas-sin-sesion && npm run acceso-por-rol && npm run chat-por-http && npm run dia-de-la-clinica && npm run accion-del-asesor && npm run purga-pendiente && npm run estado-asignable && npm run cliente-de-la-cuenta && npm run iva-del-paquete && npm run agentes-por-medico && npm run modulos-plataforma && npm run tipos-cita-servicio && npm run pantallas-prometidas && npm run asesor-contextual && npm run salud-negocio && npm run potencial && npm run calendario-05 && npm run ortografia && npm run modo-arranque && npm run migracion-dv && npm run plan-interno && npm run variables-compose && npm run migracion-dv2 && npm run ventas-diarias && npm run anonimizacion && npm run trato-del-modelo && npm run asesor-cierre && npm run paquetes-15b && npm run preventivos-importados && npm run preventivos-vencidos && npm run recordatorios-arranque && npm run cambio-de-dueno && npm run aplicaciones-por-asignar && npm run busqueda-tolerante && npm run crm-paquete && npm run caso-desde-expediente && npm run contrasena-propia && npm run cabys-catalogo && npm run movimientos-inventario && npm run validacion-receta && npm run referidos-versionados && npm run estudios-por-asignar && npm run fk-diferidas && npm run app-cliente-fase1 && npm run app-cliente-fase2 && npm run app-cliente-fase3 && npm run banners && npm run comparte-y-gana && npm run instagram-follow && npm run permisos-declarados && npm run guion-de-despliegue"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",

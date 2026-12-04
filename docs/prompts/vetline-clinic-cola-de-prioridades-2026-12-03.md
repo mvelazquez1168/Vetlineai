@@ -113,7 +113,21 @@ Miguel. Despliega al cerrar lo que no sea texto legal.
 
 `vetline-clinic-referidos-versionados.md`. Despliega al cerrar.
 
+## 16. Estudios de laboratorio por asignar y consultas que no se cargaron
+
+Según la respuesta de Miguel en el chat (estudios con su propio flujo, igual al de las vacunas; las
+168 consultas a una cola propia y cerradas como «no aplica» con su motivo). Si ya lo recibiste por
+mensaje, sigue ese texto. Despliega al cerrar.
+
+## 17. Claves foráneas sin diferir (D-006 reintroducido)
+
+`purga-pendiente` informa 34 claves foráneas sin diferir en tablas creadas después de la migración 092
+(`ctl_*`, `mig_*`, `fid_paquetes`, `vta_cuentas`, …): la purga de una clínica se volvería a trabar.
+Que una migración las deje diferidas como las de D-006, y que **un verificador en
+`antes-del-despliegue` falle si una tabla nueva trae una clave foránea sin diferir**, para que no vuelva
+a pasar. Despliega al cerrar.
+
 ---
 
-**Al terminar el punto 15, detente.** No sigas con nada más de la cola ni del backlog (el rediseño de
+**Al terminar el punto 17, detente.** No sigas con nada más de la cola ni del backlog (el rediseño de
 Movimientos, los avisos push del calendario y las sucursales quedan para después).

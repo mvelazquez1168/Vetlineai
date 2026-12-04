@@ -32,6 +32,8 @@ export type TipoInteraccion =
   | "cliente_referido"
   /* Dos fichas duplicadas pasaron a ser una (anexo 07-03, B1). */
   | "cliente_unificado"
+  /* La receta de la consulta, revisada con IA (punto 11 de la cola). */
+  | "receta_validada"
   /* Los seis del 15b. Van juntos en la migración 193: esta unión y
      `crm_tipos_evento` son el mismo dato en dos lugares, y el 109 ya
      mostró lo que pasa cuando uno se adelanta al otro. */
@@ -122,13 +124,13 @@ export type TipoInteraccion =
   // UNA VEZ por banner —`registrarInteraccion` deduplica por tipo y
   // origen—, asi que la ficha dice «Toco la promocion X» y no la
   // repite cada vez que vuelve a entrar. Su fila de
-  // `crm_tipos_evento` la pone la migracion 245, en el mismo cambio y
+  // `crm_tipos_evento` la pone la migracion 250, en el mismo cambio y
   // por el mismo motivo que las dos de arriba.
   | "banner_tocado"
   // Comparte y gana (prompt 17b). Ganar y canjear son dos hechos
   // distintos y pueden estar en meses distintos: una sola línea
   // taparía uno de los dos. Sus filas de `crm_tipos_evento` las pone
-  // la migración 246, en el mismo cambio.
+  // la migración 251, en el mismo cambio.
   | "premio_ganado"
   | "premio_canjeado";
 

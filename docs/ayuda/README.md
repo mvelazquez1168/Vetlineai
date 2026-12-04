@@ -28,6 +28,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [La pantalla de la atención](atencion-pantalla.md) | Las dos columnas, el panel fijo con el total, las acciones y el contexto del paciente. |
 | [Vacunas y desparasitaciones](atencion-vacunas-y-desparasitaciones.md) | Aplicarlas durante la consulta, con su lote y su próxima fecha. |
 | [Receta](atencion-receta.md) | La prescripción con dosis, vía, frecuencia y duración; lo que se entrega acá y lo que se compra afuera. |
+| [Revisar la receta con IA](receta-validacion-con-ia.md) | La segunda lectura opcional de la receta con el expediente del paciente: qué revisa, de dónde sale cada observación y por qué no bloquea nada. |
 | [Estudios de laboratorio](atencion-estudios.md) | Pedir un estudio desde la consulta, acá o en un laboratorio externo. |
 | [Leer el informe, interpretarlo y seguir cada analito](laboratorio-lectura-y-analisis.md) | Subir el informe del laboratorio, revisar los valores leídos, interpretarlo con IA, ver cómo va cada analito en el tiempo y publicarle la explicación al dueño. |
 | [Cerrar la atención](atencion-cierre.md) | Lo que pasa al firmar: los cargos, el inventario, los avisos y la receta. |
@@ -58,7 +59,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [El chat del equipo](chat-del-equipo.md) | Coordinarse dentro del sistema: conversaciones, grupos, el canal de la clínica, hablar de un paciente con su enlace, menciones, silenciar, la privacidad, y el flujo de «cárgale esto» con la receta transcrita. |
 | [Fidelización: que el cliente vuelva](fidelizacion-retencion.md) | Los seis programas de retención, la encuesta, la calificación de cada visita y la voz del cliente. |
 | [Paquetes prepagados](paquetes-prepagados.md) | Armar un paquete y su economía, venderlo, usar una sesión, congelarlo y cancelarlo; el pasivo, el valor de referencia y el reembolso, con números. |
-| [Referidos: cuando un cliente trae a otro](referidos.md) | El programa, el código y su página pública, cuándo califica un referido, qué reciben los dos y el reporte de embajadores. |
+| [Referidos: cuando un cliente trae a otro](referidos.md) | El programa y sus versiones, las reglas por línea de negocio, el código y su página pública, cuándo califica un referido, los límites de cada beneficio en la caja y el reporte de embajadores. |
 
 ## La caja y la facturación
 
@@ -94,6 +95,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [Importar las ventas del día desde Digital Vet](importar-ventas-digital-vet.md) | Cómo sacar el reporte, qué mirar antes de aplicar, por qué no duplica y cómo deshacer una subida equivocada. |
 | [El historial que vino del sistema anterior](historial-importado.md) | Qué se importó, qué confianza tiene cada vacuna, por qué los estudios no traen valores y qué hay que revisar en la próxima visita. |
 | [Vacunas y desparasitaciones por asignar](migracion-vacunas-por-asignar.md) | Las vacunas que el sistema anterior dejó en la venta y no en el expediente: a cuál mascota del cliente se le aplicó cada una, los clientes sin ninguna mascota cargada, y por qué esto no le escribe a nadie. |
+| [Estudios de laboratorio por asignar](migracion-estudios-por-asignar.md) | La cola más grande de la migración: de cuál mascota del cliente era cada muestra, el cierre en bloque de lo viejo, y por qué el estudio importado no trae valores ni dispara avisos. |
 | [Migración y envíos](migracion-y-envios.md) | De dónde salieron los datos cuando vinieron de otro sistema, cómo resolver lo que quedó pendiente, y el interruptor que vuelve a encender los avisos a los clientes. |
 | [Los recordatorios a los clientes](recordatorios-a-los-clientes.md) | Un correo por dueño con todo lo pendiente, el tope de antigüedad, las tandas por día y el enlace para dejar de recibirlos. |
 | [Las políticas de la clínica](politicas-de-la-clinica.md) | Los topes y las decisiones que cada clínica toma distinto, con su historial. |

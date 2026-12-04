@@ -811,6 +811,21 @@ export const atencionApi = {
       {}
     ),
 
+  /**
+   * VALIDAR LA RECETA CON IA (punto 11). Opcional, advisorio y nunca
+   * automático: lo llama el médico cuando quiere.
+   */
+  validarReceta: (atencionId: string) =>
+    json<ValidacionDeReceta>(`/expediente/atenciones/${atencionId}/receta/validar`, "POST", {}),
+
+  /** Marca una observación como revisada, con nota opcional. */
+  marcarObservacionRevisada: (atencionId: string, indice: number, nota: string | null) =>
+    json<ValidacionDeReceta>(
+      `/expediente/atenciones/${atencionId}/receta/validacion/${indice}/revisada`,
+      "POST",
+      { nota }
+    ),
+
   repetirReceta: (atencionId: string, recetaId: string) =>
     json<{ copiadas: number; recalculadas: number }>(
       `/expediente/atenciones/${atencionId}/receta/repetir`,
@@ -970,6 +985,26 @@ export interface LineaRecetaCalculada {
   atencionItemId: string | null;
 }
 
+/** Una observación de la validación con IA de la receta. */
+export interface ObservacionDeValidacion {
+  categoria: string;
+  medicamento_afectado: string;
+  descripcion: string;
+  nivel: "alta" | "media";
+  /** De dónde sale: el dato del expediente que la motivó. */
+  fuente: string;
+  revisada?: { por: string | null; nombre: string | null; en: string; nota: string | null } | null;
+}
+
+export interface ValidacionDeReceta {
+  meta: { estado_validacion: "completada" | "informacion_insuficiente" };
+  alertas: ObservacionDeValidacion[];
+  resumen_validacion: string;
+  /** Qué se mandó a revisar. `null` cuando no se llamó al modelo. */
+  contexto?: Array<{ titulo: string; contenido: string }> | null;
+  validador?: string;
+}
+
 export interface RecetaDeAtencion {
   id: string | null;
   pesoKg: number | null;
@@ -982,6 +1017,8 @@ export interface RecetaDeAtencion {
   lineas: LineaRecetaCalculada[];
   avisos: Array<{ porque: string; severidad: string; detalle: string; linea: string }>;
   sinGrupoFarmacologico: string[];
+  /** La revisión con IA guardada, si se pidió (punto 11). */
+  validacionIa: ValidacionDeReceta | null;
 }
 
 export interface ResumenCierre {

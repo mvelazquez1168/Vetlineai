@@ -73,6 +73,16 @@ El asistente **orienta**, no atiende. Es la única pieza de la app que habla con
 - La primera vez, el cliente acepta un aviso propio: «es una inteligencia artificial: orienta, pero no
   reemplaza a la veterinaria».
 
+## 4b. Dos cosas que dejaron el 17 y el 17b
+
+- **Pantalla de patrocinios** en la clínica: alta, edición y cierre de un patrocinio (proveedor,
+  producto, unidades aportadas, vigencia, cuántas quedan), sobre el backend que ya construyó el 17b.
+  Hoy solo se crean por API.
+- **La plantilla de términos y privacidad de la clínica** para la app: que exista, y que diga que la
+  clínica registra qué banners ve, toca y comparte cada cliente, para ofrecerle promociones y premios,
+  y que esos datos no salen de la clínica (lo pide el 17, §8). Queda como texto base editable por la
+  clínica.
+
 ## 5. Pruebas
 
 Verificador `verificar_app_cliente_fase4.ts` en `antes-del-despliegue`: un cliente no ve paquetes,

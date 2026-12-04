@@ -80,6 +80,13 @@ import {
   reporte as reporteReferidos,
 } from "../fidelizacion/referidos";
 import {
+  BeneficioInvalido,
+  guardarReglas,
+  versionVigente,
+  versiones as versionesDelPrograma,
+} from "../fidelizacion/programaVersiones";
+import { tableroDeVersiones } from "../fidelizacion/tableroDeVersiones";
+import {
   ingresoReconocido,
   pasivo,
   rentabilidadPorPlantilla,
@@ -839,6 +846,101 @@ fidelizacionRouter.post(
       );
     } catch (err) {
       fallo(res, err, "referidos/configuración POST");
+    }
+  }
+);
+
+// --- Versiones del programa y reglas por línea de negocio (punto 15) --
+
+fidelizacionRouter.get(
+  "/referidos/versiones",
+  exigirAlgunPermiso(["referidos.configurar", "referidos.gestionar", "crm.ver"]),
+  async (req, res) => {
+    try {
+      const vigente = await versionVigente(req.db!, req.auth!.tenantId!);
+      res.json({ vigente, versiones: await versionesDelPrograma(req.db!, req.auth!.tenantId!) });
+    } catch (err) {
+      fallo(res, err, "referidos/versiones");
+    }
+  }
+);
+
+/**
+ * Guarda las reglas por línea de negocio. ABRE UNA VERSIÓN NUEVA si
+ * cambiaron, y lo dice en la respuesta: la pantalla tiene que poder
+ * avisar que de ahora en más la promesa es otra.
+ */
+fidelizacionRouter.post(
+  "/referidos/reglas",
+  exigirPermiso("referidos.configurar"),
+  async (req, res) => {
+    try {
+      const r = await guardarReglas(req.db!, req.auth!.tenantId!, req.auth!.userId ?? null, {
+        nombre: req.body?.nombre ?? null,
+        reglas: Array.isArray(req.body?.reglas) ? req.body.reglas : [],
+      });
+      res.json(r);
+    } catch (err) {
+      if (err instanceof BeneficioInvalido) {
+        return res.status(400).json({ error: err.message });
+      }
+      fallo(res, err, "referidos/reglas");
+    }
+  }
+);
+
+fidelizacionRouter.get(
+  "/referidos/tablero-versiones",
+  exigirAlgunPermiso(["referidos.configurar", "referidos.gestionar", "crm.ver"]),
+  async (req, res) => {
+    try {
+      res.json({ versiones: await tableroDeVersiones(req.db!, req.auth!.tenantId!) });
+    } catch (err) {
+      fallo(res, err, "referidos/tablero-versiones");
+    }
+  }
+);
+
+/**
+ * Lo que las reglas necesitan elegir: líneas de negocio, servicios y
+ * productos.
+ *
+ * VA ACÁ Y NO EN `/inventario/catalogos` porque esa ruta exige el módulo
+ * de inventario: quien configura el programa de referidos no
+ * necesariamente lo tiene habilitado, y la pantalla quedaría sin poder
+ * elegir el servicio de regalo.
+ */
+fidelizacionRouter.get(
+  "/referidos/opciones",
+  exigirAlgunPermiso(["referidos.configurar", "referidos.gestionar"]),
+  async (req, res) => {
+    try {
+      const [lineas, servicios, productos] = await Promise.all([
+        req.db!.query(`SELECT codigo, nombre FROM lineas_negocio WHERE activo ORDER BY orden`),
+        req.db!.query(
+          `SELECT id, nombre FROM inv_servicios WHERE tenant_id = $1 AND activo ORDER BY nombre`,
+          [req.auth!.tenantId!]
+        ),
+        req.db!.query(
+          `SELECT id, nombre, categoria FROM inv_productos
+            WHERE tenant_id = $1 AND activo ORDER BY nombre`,
+          [req.auth!.tenantId!]
+        ),
+      ]);
+      res.json({
+        lineasNegocio: lineas.rows,
+        servicios: servicios.rows,
+        productos: productos.rows,
+        categorias: [
+          ...new Set(
+            productos.rows
+              .map((p: { categoria: string | null }) => p.categoria)
+              .filter((c: string | null): c is string => Boolean(c))
+          ),
+        ].sort(),
+      });
+    } catch (err) {
+      fallo(res, err, "referidos/opciones");
     }
   }
 );

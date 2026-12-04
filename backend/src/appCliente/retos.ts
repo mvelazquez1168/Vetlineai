@@ -682,10 +682,18 @@ function codigoNuevo(): string {
   return `PRM-${s}`;
 }
 
-/** El tipo del motor de beneficios que corresponde al premio. */
+/**
+ * El tipo del motor de beneficios que corresponde al premio.
+ *
+ * `producto` ES `producto_gratis` EN `fid_beneficios`, y el nombre de
+ * allá manda: esa columna la comparten los referidos versionados, los
+ * programas de fidelización y esto. Acá adentro el reto lo llama
+ * `producto` porque es el tipo de SU premio; al cruzar a la tabla
+ * compartida se usa el nombre que esa tabla ya tenía.
+ */
 function tipoDeBeneficio(reto: Reto): string {
   if (reto.premioTipo === "servicio") return "servicio_gratis";
-  if (reto.premioTipo === "producto") return "producto";
+  if (reto.premioTipo === "producto") return "producto_gratis";
   return reto.premioTipo; // descuento | credito
 }
 

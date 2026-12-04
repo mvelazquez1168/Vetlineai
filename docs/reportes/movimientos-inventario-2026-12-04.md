@@ -186,4 +186,58 @@ su lugar va el esquema del §1, y queda dicho.
 
 ## 8. El despliegue
 
-Se completa al cerrar este punto. El detalle va al pie.
+Desplegado como **`8895ad8`**. Respaldo verificado antes
+(`vetplatform-20261204-161550.dump`, restaurado entero en un Postgres limpio). **Sin migraciones**
+por aplicar.
+
+| | |
+|---|---|
+| `https://app.vetlineai.com` | **200** |
+| `https://app.vetlineai.com/api/health` | **200** |
+| `GET /api/inventario/impacto` sin sesión | **401** — la ruta existe y la puerta está cerrada |
+| Los dos contenedores | en `8895ad8`, `healthy` |
+
+El inventario de Medicavet sigue en Digital Vet hasta enero, así que esto no cambia nada de lo que
+la clínica usa hoy —es la condición que el prompt ponía para poder desplegarlo—.
+
+### La cadena, sin adornos
+
+Corrida verificador por verificador (la corrida completa se interrumpe por el entorno):
+**38 de 39 pasos en verde**. El que falla sigue siendo **`recordatorios-arranque`**, por la misma
+causa ajena a esta rama de los puntos 8 y 9: el índice único de cuatro columnas que
+`240_app_cliente_fase3.sql` —del worktree `app-cliente/fase-1`, sobre la misma base de
+desarrollo— le dejó a `crm_consentimientos`. Producción tiene el de tres columnas.
+
+`npm run build` del frontend: **en verde** (0 errores).
+
+---
+
+## 9. Dos cosas que aparecieron corriendo la cadena
+
+### Una la corregí: la cadena era intermitente
+
+**`verificar_plan_interno` imprimía «TODO BIEN (23/23)» y salía con código 1.** El cobro simulado
+entrega su resultado por callback en segundo plano —así funciona la pasarela real, y por eso está
+bien—, pero el script cerraba el pool y se iba, y el callback aterrizaba contra un pool cerrado:
+*Cannot use a pool after calling end on the pool*. En una máquina cargada pasa siempre; en una
+libre, a veces no — que es lo peor de los dos mundos.
+
+Corregido con `esperarEntregasSimuladas()`, que el verificador llama antes de cerrar el pool. **El
+comportamiento del cobro no cambia**: las entregas siguen yéndose en segundo plano, solo se las
+puede esperar. Lo arreglé porque era lo único entre el trabajo y una cadena verde.
+
+### La otra NO la toqué: 34 claves foráneas que la purga va a volver a chocar
+
+`purga-pendiente` —que es un informe, no un verificador— dice:
+
+> La migración 092 NO está aplicada todavía: **34 FK sin diferir** entre tablas que la purga borra.
+
+Leído con cuidado: la 092 **sí** está aplicada; lo que pasa es que **las tablas creadas después**
+(`ctl_*` de controlados, `mig_*` de la migración, `fid_paquetes`, `vta_cuentas`,
+`inv_servicio_unificaciones`, `cal_simulado_eventos`…) nacieron con sus FK **sin** `DEFERRABLE`. O
+sea: **D-006 se cerró para las tablas de entonces y las nuevas lo reintrodujeron.** La purga de una
+clínica se va a trabar otra vez.
+
+No lo corrijo porque es otro alcance y porque lo que hace falta no es una migración más: es que la
+auditoría que ya existe **falle** cuando una tabla nueva nace sin diferir, igual que
+`auditoriaRls.job` hace con RLS. Queda para su decisión.

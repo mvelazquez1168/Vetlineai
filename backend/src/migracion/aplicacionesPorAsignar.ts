@@ -32,12 +32,12 @@ import { resolverPendiente } from "./estado";
 //     que este módulo resuelve. De esas, 97 son de los últimos 18 meses
 //     y 202 más antiguas.
 //
-// El contador de ejemplo del prompt («83 de los últimos 18 meses · 2 600
-// más antiguas») está contando los estudios como si fueran aplicaciones.
-// Los estudios quedan como están, con el trato de la sección 3 —lenguaje
-// de pantalla y estado visible—, y el informe pregunta qué hacer con
-// ellos: darles su propio flujo de asignación es una decisión de
-// producto, no una que yo pueda tomar.
+// DESDE EL PUNTO 16, LOS ESTUDIOS NO ESTÁN MÁS ACÁ. Tienen su cola
+// (`estudio_por_asignar`, migración 245) y su propio flujo, igual a este;
+// los resuelve `estudiosPorAsignar.ts`. Mientras compartían cola, este
+// módulo los distinguía leyendo el texto del detalle —`LIKE 'Estudio
+// %'`— y el número de la cola nunca cuadraba con lo que la pantalla
+// mostraba: «2 755 pendientes» y 97 filas para resolver.
 //
 // ---------------------------------------------------------------------
 // NO SE PARSEA NINGUNA PROSA
@@ -94,16 +94,6 @@ export interface ColaDeAplicaciones {
   antiguas: number;
   /** Los meses que se usaron para partir la cuenta. */
   mesesDelFiltro: number;
-  /**
-   * Las filas de la misma cola que NO son aplicaciones: estudios de
-   * laboratorio cuya muestra no se pudo ligar a una mascota.
-   *
-   * SE CUENTAN Y SE DICEN, no se esconden: son 2 456 en Medicavet y
-   * esconderlas haría que el número de la cola no cuadre con lo que la
-   * pantalla muestra, que es justo la confusión que este trabajo viene a
-   * arreglar.
-   */
-  estudiosSinMascota: number;
 }
 
 /**
@@ -178,6 +168,8 @@ export async function aplicacionesPorAsignar(
                             AND cu.origen_id = p.origen_id
          LEFT JOIN propietarios pr ON pr.id = cu.propietario_id
         WHERE p.tenant_id = $1
+          -- LA COLA ES EL DISCRIMINANTE (migración 245): acá solo hay
+          -- vacunas y desparasitaciones.
           AND p.cola = 'aplicacion_por_asignar'
           AND p.estado = 'pendiente'
           -- SOLO LAS QUE TIENEN A QUIEN ASIGNARSE. Lo que separa una
@@ -200,22 +192,6 @@ export async function aplicacionesPorAsignar(
       ORDER BY f.fecha DESC NULLS LAST
       LIMIT $3`,
     [tenantId, meses ?? 1200, limite]
-  );
-
-  // LOS ESTUDIOS DE LA MISMA COLA. El discriminante es el texto porque
-  // es el unico que hay: el detalle de un estudio empieza con «Estudio »
-  // y el de una aplicacion, con el producto entre comillas. Medido en
-  // produccion: 2 456 de los 2 755 pendientes de Medicavet y 2 600 de
-  // los 2 882 de la clinica de demostracion, y la suma cuadra con las
-  // 299 y las 282 aplicaciones. Es un conteo para que el numero de la
-  // cola cuadre con lo que la pantalla muestra, no una clasificacion que
-  // decida nada.
-  const estudios = await db.query<{ n: string }>(
-    `SELECT count(*)::text AS n FROM mig_pendientes p
-      WHERE p.tenant_id = $1 AND p.cola = 'aplicacion_por_asignar'
-        AND p.estado = 'pendiente'
-        AND p.detalle LIKE 'Estudio %'`,
-    [tenantId]
   );
 
   const todas = r.rows.filter((f) => f.propietario_id && f.producto && f.fecha && f.tipo);
@@ -274,7 +250,6 @@ export async function aplicacionesPorAsignar(
     recientes,
     antiguas,
     mesesDelFiltro: meses ?? 0,
-    estudiosSinMascota: Number(estudios.rows[0]?.n ?? 0),
   };
 }
 
@@ -433,7 +408,6 @@ export async function cuantasAplicacionesPorAsignar(
       WHERE p.tenant_id = $1
         AND p.cola = 'aplicacion_por_asignar'
         AND p.estado = 'pendiente'
-        AND p.detalle NOT LIKE 'Estudio %'
         AND cu.propietario_id = $2`,
     [tenantId, propietarioId]
   );
@@ -684,9 +658,19 @@ export async function crearMascotaYAsignar(
     razaId?: string | null;
     /** Las filas de la cola que se le asignan. Puede ir vacío. */
     pendientes: string[];
+    /**
+     * Las filas de la cola de ESTUDIOS que se le asignan (punto 16).
+     *
+     * Van por acá y no por una función propia porque crear la mascota es
+     * lo mismo en los dos casos —el número de expediente, el evento en
+     * la línea de tiempo, el barrido de las ventas de un cliente que no
+     * tenía ninguna—, y dos copias de eso se separarían el día que el
+     * número de expediente cambie de forma.
+     */
+    estudios?: string[];
     personaId: string | null;
   }
-): Promise<{ pacienteId: string; asignadas: number }> {
+): Promise<{ pacienteId: string; asignadas: number; estudiosAsignados: number }> {
   if (!datos.nombre.trim()) throw new AsignacionInvalida("Falta el nombre de la mascota.");
   if (!datos.especie.trim()) throw new AsignacionInvalida("Falta la especie.");
 
@@ -760,7 +744,23 @@ export async function crearMascotaYAsignar(
     });
   }
 
-  return { pacienteId, asignadas };
+  // LOS ESTUDIOS DE LA OTRA COLA, si se marcaron. El import es diferido
+  // para no atar este módulo al de estudios en tiempo de carga: son dos
+  // colas independientes y solo se cruzan en este paso.
+  let estudiosAsignados = 0;
+  if (datos.estudios?.length) {
+    const { asignarEstudio } = await import("./estudiosPorAsignar");
+    for (const pendienteId of datos.estudios) {
+      await asignarEstudio(db, tenantId, {
+        pendienteId,
+        pacienteId,
+        personaId: datos.personaId,
+      });
+      estudiosAsignados += 1;
+    }
+  }
+
+  return { pacienteId, asignadas, estudiosAsignados };
 }
 
 /**

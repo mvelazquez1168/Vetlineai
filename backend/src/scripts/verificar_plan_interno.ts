@@ -38,6 +38,7 @@ import { ejecutarJobTarjetaPorVencer } from "../jobs/tarjetaPorVencer.job";
 import { ClinicaInternaError, esClinicaInterna } from "../suscripciones/planInterno";
 import { bloquear, suspenderManualmente } from "../suspensionBloqueo";
 import { ejecutarJobCiclo } from "../jobs/ciclo.job";
+import { esperarEntregasSimuladas } from "../pagos/proveedorPagos";
 
 const PREFIJO = "probe-interno";
 
@@ -401,6 +402,11 @@ async function main(): Promise<void> {
       "y con el JOIN de antes NO aparecía: es exactamente el 404 que vio Miguel"
     );
   } finally {
+    // LAS ENTREGAS DEL COBRO SIMULADO, ANTES DE CERRAR EL POOL. Sin esto
+    // el callback aterriza contra un pool cerrado y el script sale con
+    // código 1 después de imprimir «TODO BIEN». Ver
+    // `esperarEntregasSimuladas` en pagos/proveedorPagos.ts.
+    await esperarEntregasSimuladas();
     await limpiar();
     await pool.end();
   }

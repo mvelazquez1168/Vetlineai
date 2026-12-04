@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Button, Card, CardDescription, CardTitle, Input, Modal, useToast } from "../ui";
 import { CambiarDuenoModal } from "../paciente/CambiarDuenoModal";
 import { AplicacionesPorAsignar } from "./AplicacionesPorAsignar";
+import { EstudiosPorAsignar } from "./EstudiosPorAsignar";
 import { ServiciosSinCabys } from "./ServiciosSinCabys";
 import { duenoApi } from "../../lib/pacientesApi";
 import { FilaPendiente, ResumenDeCola, migracionApi } from "../../lib/migracionApi";
@@ -146,6 +147,11 @@ export function ColasDeMigracion() {
                   fila genérica. */}
               {c.clave === "aplicacion_por_asignar" ? (
                 <AplicacionesPorAsignar alCambiar={recargar} />
+              ) : c.clave === "estudio_por_asignar" ? (
+                /* LA DE LOS ESTUDIOS, IGUAL (punto 16): la pregunta es la
+                   misma —de cuál mascota del cliente es la muestra— y se
+                   contesta con los mismos botones. */
+                <EstudiosPorAsignar alCambiar={recargar} />
               ) : c.clave === "servicio_sin_cabys" ? (
                 /* LA DE CABYS TAMBIÉN TIENE LA SUYA: lo que falta es un
                    código de un catálogo de 20 506 filas, y eso es un

@@ -145,6 +145,17 @@ import {
   fichaRacial,
   lineaDeTiempo,
 } from "../expediente/resumen";
+import {
+  guardarValidacion,
+  marcarObservacionRevisada,
+  prepararValidacion,
+  registrarConsumoDeValidacion,
+  registrarValidacionEnLineaDeTiempo,
+  validacionInsuficiente,
+  validadorActivo,
+} from "../expediente/validarRecetaDeLaConsulta";
+import { mensajeRechazoGeneracion, verificarAntesDeGenerar } from "../tarifas";
+import { conAlcanceTenant } from "../alcanceTenant";
 
 // ---------------------------------------------------------------------
 // API del EXPEDIENTE CLÍNICO (prompt 07, bloque A).
@@ -1682,6 +1693,126 @@ expedienteRouter.delete("/atenciones/:id/receta/lineas/:lineaId", puedeRecetar, 
     fallo(res, err, "DELETE /expediente/atenciones/:id/receta/lineas/:lineaId");
   }
 });
+
+// --- Validar la receta con IA (punto 11 de la cola) ------------------
+//
+// OPCIONAL, SIEMPRE. No se valida sola, no bloquea emitir ni imprimir, y
+// el botón solo se habilita con al menos una línea. El resultado es
+// advisorio: la receta se emite igual, con o sin validación.
+//
+// EL REPARTO DE TRANSACCIONES es el del dictado y del chat, y existe por
+// el defecto de `idle in transaction`: leer con la transacción de la
+// solicitud, cerrarla, hablar con el modelo, y una transacción corta al
+// final donde el resultado y el consumo van juntos.
+expedienteRouter.post("/atenciones/:id/receta/validar", puedeRecetar, async (req, res) => {
+  try {
+    const tenantId = req.auth!.tenantId!;
+    const preparacion = await prepararValidacion(req.db!, tenantId, req.params.id);
+    if (!preparacion) {
+      return res.status(404).json({ error: "Esa atención no existe." });
+    }
+
+    // FALTA ALGO: se contesta sin llamar al modelo y sin cobrar. Pedirle
+    // al modelo que conteste «me falta el peso» es gastar crédito en una
+    // respuesta que ya sabemos.
+    if (preparacion.falta || !preparacion.contexto) {
+      const validacion = validacionInsuficiente(preparacion.falta!);
+      if (preparacion.recetaId) {
+        await guardarValidacion(req.db!, preparacion.recetaId, validacion);
+      }
+      return res.json({ ...validacion, contexto: null });
+    }
+
+    // LA MISMA COMPUERTA QUE LAS OTRAS GENERACIONES, sin agente.
+    const verificacion = await verificarAntesDeGenerar(req.db!, {
+      tenantId,
+      agenteId: null,
+      tipoOperacion: "receta",
+      disparadoPor: "usuario",
+    });
+    if (!verificacion.permitido) {
+      return res.status(402).json({
+        error: mensajeRechazoGeneracion(verificacion.motivo!),
+        motivo: verificacion.motivo,
+      });
+    }
+
+    const contexto = preparacion.contexto;
+    await req.cerrarTransaccion!();
+
+    const validador = validadorActivo();
+    let resultado;
+    try {
+      resultado = await validador.validar(contexto);
+    } catch (err) {
+      console.error("POST /expediente/atenciones/:id/receta/validar — modelo", err);
+      return res.status(502).json({
+        error:
+          "No se pudo validar la receta en este momento. La receta se puede emitir igual: " +
+          "la validación es opcional.",
+      });
+    }
+
+    await conAlcanceTenant(
+      tenantId,
+      async (db) => {
+        await guardarValidacion(db, preparacion.recetaId, resultado.validacion);
+        await registrarConsumoDeValidacion(db, {
+          tenantId,
+          personaId: req.auth!.userId ?? null,
+          uso: resultado.uso,
+        });
+        // EN LA LÍNEA DE TIEMPO DEL PACIENTE: quién validó, cuándo y el
+        // resumen. Lo pide el prompt, y es lo que permite saber seis
+        // meses después que esta receta se revisó.
+        await registrarValidacionEnLineaDeTiempo(db, {
+          tenantId,
+          pacienteId: preparacion.pacienteId,
+          recetaId: preparacion.recetaId,
+          personaId: req.auth!.userId ?? null,
+          resumen: resultado.validacion.resumen_validacion,
+        });
+      },
+      req.auth!.userId ?? null
+    );
+
+    // EL CONTEXTO VIAJA DE VUELTA para que la pantalla pueda mostrar
+    // «qué se mandó a revisar». Es el mismo criterio que «Qué le llega
+    // al agente» al abrir un caso: el médico ve lo que mandó.
+    res.json({ ...resultado.validacion, contexto: contexto.partes, validador: validador.nombre });
+  } catch (err) {
+    fallo(res, err, "POST /expediente/atenciones/:id/receta/validar");
+  }
+});
+
+/** Marcar una observación como revisada, con nota opcional. */
+expedienteRouter.post(
+  "/atenciones/:id/receta/validacion/:indice/revisada",
+  puedeRecetar,
+  async (req, res) => {
+    try {
+      const receta = await verReceta(req.db!, req.auth!.tenantId!, req.params.id);
+      if (!receta.id) return res.status(404).json({ error: "Esta atención no tiene receta." });
+      const persona = await req.db!.query<{ nombre: string }>(
+        `SELECT nombre FROM personas WHERE id = $1`,
+        [req.auth!.userId]
+      );
+      const actualizada = await marcarObservacionRevisada(req.db!, {
+        recetaId: receta.id,
+        indice: Number(req.params.indice),
+        nota: typeof req.body?.nota === "string" && req.body.nota.trim() ? req.body.nota.trim() : null,
+        personaId: req.auth!.userId ?? null,
+        nombre: persona.rows[0]?.nombre ?? null,
+      });
+      if (!actualizada) {
+        return res.status(404).json({ error: "Esa observación no está en la validación guardada." });
+      }
+      res.json(actualizada);
+    } catch (err) {
+      fallo(res, err, "POST /expediente/atenciones/:id/receta/validacion/:indice/revisada");
+    }
+  }
+);
 
 expedienteRouter.post("/atenciones/:id/receta/repetir", puedeRecetar, async (req, res) => {
   try {

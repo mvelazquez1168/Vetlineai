@@ -787,7 +787,9 @@ async function main() {
         premioUnidades: 4,
         premioPatrocinioId: patrocinio,
       },
-      "producto",
+      // EN `fid_beneficios` SE LLAMA `producto_gratis`: el nombre es de
+      // esa tabla, que es compartida, no del reto.
+      "producto_gratis",
     ],
     ["descuento", { premioTipo: "descuento", premioPorcentaje: 15 }, "descuento"],
     ["credito", { premioTipo: "credito", premioMonto: 5000 }, "credito"],

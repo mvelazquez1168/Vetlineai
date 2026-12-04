@@ -237,7 +237,7 @@ async function main(): Promise<void> {
   if (t.rows.length === 0) {
     console.error(
       "No hay ninguna clínica marcada como de demostración (tenants.es_demostracion).\n" +
-        "Este guion NO escribe en una clínica real. La migración 242 marca la Clínica Demo " +
+        "Este guion NO escribe en una clínica real. La migración 247 marca la Clínica Demo " +
         "Vetline en producción; en desarrollo, marque la que corresponda."
     );
     process.exit(2);

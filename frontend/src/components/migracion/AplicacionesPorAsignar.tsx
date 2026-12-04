@@ -147,13 +147,11 @@ export function AplicacionesPorAsignar({ alCambiar }: { alCambiar: () => void })
           </span>
         </div>
 
-        {cola.estudiosSinMascota > 0 && (
-          <p className="mt-3 rounded-lg border border-info/30 bg-info/5 p-3 text-sm text-text-primary">
-            Esta cola tiene además <strong>{cola.estudiosSinMascota} estudios de laboratorio</strong>{" "}
-            cuya muestra no se pudo ligar a una mascota. No son vacunas y todavía no se pueden
-            asignar desde acá; están abajo, en la lista de la cola, con su estado.
-          </p>
-        )}
+        <p className="mt-3 rounded-lg border border-info/30 bg-info/5 p-3 text-sm text-text-primary">
+          Los <strong>estudios de laboratorio</strong> ya no están en esta cola: tienen la suya,
+          «Estudios de laboratorio por asignar», con este mismo flujo. Antes compartían cola y el
+          número no cuadraba con lo que esta pantalla mostraba.
+        </p>
       </Card>
 
       {porCliente.size === 0 && (

@@ -20,6 +20,7 @@ import { apiFetchFile } from "../../lib/api";
 import { getStoredToken, useAuth } from "../../hooks/useAuth";
 import { BuscadorProducto } from "./BuscadorProducto";
 import { plural } from "../../lib/plural";
+import { ValidacionDeLaReceta } from "./ValidacionDeLaReceta";
 
 // ---------------------------------------------------------------------
 // LAS ACCIONES CON NOMBRE — prompt 07c, secciones 1, 2 y 3.
@@ -566,6 +567,18 @@ export function PanelReceta({
               sistema no sabe a qué grupo pertenece. Las alergias por sustancia sí se revisaron.
             </p>
           </div>
+        )}
+
+        {/* LA REVISIÓN CON IA (punto 11 de la cola). Va DESPUÉS de los
+            avisos de alergia por catálogo —que son determinísticos y por
+            eso van primero— y ANTES de las líneas: lo que el médico
+            tiene que leer antes de emitir queda arriba. */}
+        {receta && (
+          <ValidacionDeLaReceta
+            atencionId={atencionId}
+            lineas={receta.lineas.length}
+            guardada={receta.validacionIa}
+          />
         )}
 
         {/* --- Las líneas que ya están --- */}

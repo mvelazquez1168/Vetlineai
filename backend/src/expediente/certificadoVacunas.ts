@@ -434,7 +434,7 @@ export async function verificarCertificado(
   huella?: string;
 } > {
   const hash = crypto.createHash("sha256").update(token).digest("hex");
-  // `revocado_en IS NULL` (migración 242): un enlace cortado deja de
+  // `revocado_en IS NULL` (migración 247): un enlace cortado deja de
   // mostrar el documento, y responde lo mismo que un token inventado.
   // Distinguir «existía y fue revocado» de «nunca existió» confirmaría
   // que ese animal es paciente de esta clínica, que es justo lo que no

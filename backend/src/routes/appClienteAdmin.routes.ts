@@ -852,7 +852,7 @@ appClienteAdminRouter.post(
 // PROMPT 17 · BANNERS
 //
 // El permiso es `app_cliente.banners` y no `clinica.configurar`:
-// publicar una promoción es trabajo comercial. Ver la migración 245.
+// publicar una promoción es trabajo comercial. Ver la migración 250.
 // =====================================================================
 
 const subirArchivoDeBanner = multer({

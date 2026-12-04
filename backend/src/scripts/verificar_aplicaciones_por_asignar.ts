@@ -203,14 +203,19 @@ async function main() {
         return cuenta;
       };
 
-      const encolar = async (documento: string, detalle: string, candidatos: unknown[]) =>
+      const encolar = async (
+        documento: string,
+        detalle: string,
+        candidatos: unknown[],
+        cola = "aplicacion_por_asignar"
+      ) =>
         (
           await db.query<{ id: string }>(
             `INSERT INTO mig_pendientes
                (tenant_id, cola, entidad, origen_id, detalle, candidatos, estado)
-             VALUES ($1,'aplicacion_por_asignar','paciente',$2,$3,$4::jsonb,'pendiente')
+             VALUES ($1,$5,'paciente',$2,$3,$4::jsonb,'pendiente')
              RETURNING id`,
-            [tenantId, documento, detalle, JSON.stringify(candidatos)]
+            [tenantId, documento, detalle, JSON.stringify(candidatos), cola]
           )
         ).rows[0].id;
 
@@ -240,13 +245,16 @@ async function main() {
         "«VACUNA ANUAL» de la venta D-102: el cliente tiene 2 mascotas.",
         candidatasDeAna
       );
-      // Un ESTUDIO en la misma cola: es el caso de las 2 456 filas de
-      // Medicavet que no son vacunas.
+      // Un ESTUDIO, que desde el punto 16 va a SU PROPIA COLA. Se
+      // siembra igual para comprobar lo que esta cola tiene que hacer con
+      // él: nada. Antes compartían cola y este módulo lo distinguía
+      // leyendo el texto del detalle.
       await venta(ana, "HEMOGRAMA", fechaReciente, "D-103");
       const pEstudio = await encolar(
         "D-103",
         "Estudio «HEMOGRAMA» del 2026-09-01: la muestra no dice de cuál mascota es.",
-        candidatasDeAna
+        candidatasDeAna,
+        "estudio_por_asignar"
       );
       // Las ventas de Carla, que NO se encolan: es exactamente lo que
       // pasa en producción con un cliente sin mascotas.
@@ -267,13 +275,9 @@ async function main() {
       );
       assert(cola.mesesDelFiltro === MESES_POR_OMISION, "el filtro por omisión es de 18 meses");
       assert(
-        cola.estudiosSinMascota === 1,
-        "el estudio se cuenta aparte y NO aparece como aplicación",
-        { estudios: cola.estudiosSinMascota }
-      );
-      assert(
         !cola.filas.some((f) => f.pendienteId === pEstudio),
-        "ninguna fila de la lista es el estudio"
+        "el estudio NO aparece en la cola de las aplicaciones: lo separa la columna «cola», " +
+          "no el texto del detalle"
       );
 
       const vacuna = cola.filas.find((f) => f.pendienteId === pReciente)!;

@@ -90,6 +90,41 @@ function esperar(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// ---------------------------------------------------------------------
+// LAS ENTREGAS SIMULADAS EN VUELO, PARA QUE UN VERIFICADOR PUEDA
+// ESPERARLAS — encontrado el 2026-12-04 corriendo la cadena.
+//
+// El cobro simulado entrega su resultado por callback, en segundo plano
+// y fuera del ciclo de la llamada: así es como funciona la pasarela
+// real, y por eso está bien. Pero un script que termina —un
+// verificador— cierra el pool y se va, y el callback aterriza después
+// contra un pool cerrado:
+//
+//   [pagos] Error al entregar el callback simulado de susc_… Error:
+//   Cannot use a pool after calling end on the pool
+//
+// `verificar_plan_interno` imprimía «TODO BIEN (23/23)» y salía con
+// código 1 por eso. No es un fallo del plan interno: es que nadie
+// esperaba al callback. En una máquina cargada pasa siempre; en una
+// libre, a veces no, que es lo peor de los dos mundos.
+//
+// Esto NO cambia el comportamiento del cobro: las entregas siguen
+// yéndose en segundo plano. Solo se las puede esperar.
+// ---------------------------------------------------------------------
+const entregasEnVuelo = new Set<Promise<void>>();
+
+/**
+ * Espera a que las entregas simuladas pendientes terminen.
+ *
+ * Para scripts que cierran el pool al salir. En producción no hace nada
+ * útil —el proveedor real no pasa por acá— y no se llama.
+ */
+export async function esperarEntregasSimuladas(): Promise<void> {
+  while (entregasEnVuelo.size > 0) {
+    await Promise.allSettled([...entregasEnVuelo]);
+  }
+}
+
 function detectarMarca(numero: string): string {
   const limpio = numero.replace(/\s+/g, "");
   if (limpio.startsWith("4")) return "Visa";
@@ -166,19 +201,29 @@ class ProveedorPagosSimulado implements ProveedorPagos {
     // devuelve acá: se entrega más tarde por el mismo camino de callback
     // que usaría la pasarela real, disparado en segundo plano, fuera del
     // ciclo de esta llamada.
-    setTimeout(() => {
+    // La entrega queda registrada en `entregasEnVuelo` desde ya —no desde
+    // que el temporizador dispara—, porque lo que un script tiene que
+    // poder esperar es también la espera.
+    const entrega = (async () => {
+      await esperar(delay);
       const exito = escenario === "exito" || escenario === "exito_demora";
       const motivoFalla: MotivoFallaCobro | undefined = exito
         ? undefined
         : (escenario as MotivoFallaCobro);
-      procesarNotificacionCallback({
-        orderNumber: params.ordenId,
-        exito,
-        motivoFalla,
-        referenciaExterna: exito ? `chg_${crypto.randomUUID()}` : undefined,
-        mensajeError: exito ? undefined : mensajeParaMotivo(motivoFalla!),
-      }).catch((err) => console.error(`[pagos] Error al entregar el callback simulado de ${params.ordenId}`, err));
-    }, delay);
+      try {
+        await procesarNotificacionCallback({
+          orderNumber: params.ordenId,
+          exito,
+          motivoFalla,
+          referenciaExterna: exito ? `chg_${crypto.randomUUID()}` : undefined,
+          mensajeError: exito ? undefined : mensajeParaMotivo(motivoFalla!),
+        });
+      } catch (err) {
+        console.error(`[pagos] Error al entregar el callback simulado de ${params.ordenId}`, err);
+      }
+    })();
+    entregasEnVuelo.add(entrega);
+    void entrega.finally(() => entregasEnVuelo.delete(entrega));
 
     return { enviado: true };
   }

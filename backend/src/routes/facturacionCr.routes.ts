@@ -3,6 +3,7 @@ import multer from "multer";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { exigirPermiso, soloPersonalDeLaClinica } from "../permisos";
 import { requiereModulo } from "../tenantModulos";
+import { buscarCabys } from "../facturacion/buscarCabys";
 import { emitir, intentarEnviar, leerEmisor } from "../facturacion/emision";
 import { borrarBorrador, emitirBorrador, guardarBorrador } from "../facturacion/borradores";
 import { calcularComprobante } from "../facturacion/calculo";
@@ -129,52 +130,16 @@ facturacionCrRouter.get("/catalogos", async (_req, res) => {
  * Búsqueda de CABYS por código o descripción, para la pantalla de
  * emisión manual.
  *
- * Devuelve lista vacía con un aviso cuando el catálogo no está cargado.
- * NO devuelve 500 ni inventa resultados: inventar un código CABYS es
- * peor que no tenerlo, porque el comprobante se emite y lo rechaza
- * Hacienda —o peor, lo acepta con la clasificación equivocada.
- *
- * En una instalación normal el catálogo SÍ está cargado (más de veinte
- * mil códigos del Banco Central, por `npm run cargar-catalogos-fe`).
- * Esta rama queda para el ambiente recién levantado donde ese comando
- * todavía no corrió.
+ * LA CONSULTA YA NO VIVE ACÁ: está en `facturacion/buscarCabys.ts`,
+ * porque desde el punto 9 de la cola la usan tres pantallas más —el
+ * editor de servicios, el de productos y la cola «Servicios sin CABYS»—
+ * y **dos de ellas corren con el módulo de facturación apagado**. Esta
+ * ruta queda como la puerta de la emisión manual; la de la clínica
+ * (`GET /clinica/cabys`) es la misma función sin el módulo.
  */
 facturacionCrRouter.get("/cabys", async (req, res) => {
-  const q = String(req.query.q ?? "").trim();
   try {
-    const hay = await req.db!.query<{ n: string }>(
-      "SELECT count(*)::text AS n FROM fact_cat_cabys WHERE activo = true"
-    );
-    if (hay.rows[0].n === "0") {
-      return res.json({
-        resultados: [],
-        catalogoVacio: true,
-        aviso:
-          "El catálogo CABYS no está cargado en este servidor. Lo carga `npm run cargar-catalogos-fe` " +
-          "desde la planilla del Banco Central; mientras tanto el código hay que escribirlo a mano " +
-          "(13 dígitos).",
-      });
-    }
-    if (q.length < 3) return res.json({ resultados: [], catalogoVacio: false });
-
-    const r = await req.db!.query(
-      `SELECT codigo, descripcion, codigo_tarifa_iva_sugerido
-         FROM fact_cat_cabys
-        WHERE activo = true
-          AND (codigo LIKE $1 || '%'
-               OR inmutable_unaccent(descripcion) ILIKE '%' || inmutable_unaccent($1) || '%')
-        ORDER BY (codigo LIKE $1 || '%') DESC, descripcion
-        LIMIT 30`,
-      [q]
-    );
-    res.json({
-      resultados: r.rows.map((f) => ({
-        codigo: f.codigo,
-        descripcion: f.descripcion,
-        codigoTarifaIvaSugerido: f.codigo_tarifa_iva_sugerido,
-      })),
-      catalogoVacio: false,
-    });
+    res.json(await buscarCabys(req.db!, String(req.query.q ?? "")));
   } catch (err) {
     console.error("GET /facturación/cabys", err);
     res.status(500).json({ error: "Error al buscar en el catálogo CABYS." });

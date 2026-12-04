@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Button, Card, CardDescription, CardTitle, Input, Modal, useToast } from "../ui";
 import { CambiarDuenoModal } from "../paciente/CambiarDuenoModal";
 import { AplicacionesPorAsignar } from "./AplicacionesPorAsignar";
+import { ServiciosSinCabys } from "./ServiciosSinCabys";
 import { duenoApi } from "../../lib/pacientesApi";
 import { FilaPendiente, ResumenDeCola, migracionApi } from "../../lib/migracionApi";
 
@@ -11,7 +12,14 @@ import { FilaPendiente, ResumenDeCola, migracionApi } from "../../lib/migracionA
  * como resuelto»: en ellas, marcar a mano sería dejar el problema y
  * perder la fila, que es exactamente lo que pasó el 3 de diciembre.
  */
-const SE_RESUELVEN_EN_PANTALLA = ["paciente_sin_dueno", "aplicacion_por_asignar"];
+const SE_RESUELVEN_EN_PANTALLA = [
+  "paciente_sin_dueno",
+  "aplicacion_por_asignar",
+  // Desde el punto 9: el código CABYS se busca y se aplica acá mismo,
+  // así que «Marcar como resuelto» sobra —y además mentiría: marcar no
+  // clasifica nada.
+  "servicio_sin_cabys",
+];
 
 // ---------------------------------------------------------------------
 // LO QUE LA MIGRACIÓN NO PUDO RESOLVER — prompt 21 §8.
@@ -138,6 +146,11 @@ export function ColasDeMigracion() {
                   fila genérica. */}
               {c.clave === "aplicacion_por_asignar" ? (
                 <AplicacionesPorAsignar alCambiar={recargar} />
+              ) : c.clave === "servicio_sin_cabys" ? (
+                /* LA DE CABYS TAMBIÉN TIENE LA SUYA: lo que falta es un
+                   código de un catálogo de 20 506 filas, y eso es un
+                   buscador, no una fila con un botón. */
+                <ServiciosSinCabys alCambiar={recargar} />
               ) : (
                 <ListaDeCola clave={c.clave} alCambiar={recargar} />
               )}

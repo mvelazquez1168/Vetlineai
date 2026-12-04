@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { BuscadorCabys } from "../../components/catalogo/BuscadorCabys";
 import {
   Button,
   Card,
@@ -342,12 +343,17 @@ export function ProductoEditor() {
 
           <CardTitle className="mt-6">Fiscal</CardTitle>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <Input
-              label="Código CABYS (13 dígitos)"
-              value={texto("codigoCabys")}
-              onChange={(e) => set("codigoCabys", e.target.value)}
-              maxLength={13}
-              placeholder="3564012000000"
+            {/* EL BUSCADOR (punto 9 de la cola). Mismo componente que
+                el editor de servicios y que la cola de Calidad de
+                datos: son el mismo campo con el mismo catálogo
+                detrás, y tres copias habrían sido tres criterios para
+                el código que Hacienda exige en cada línea. */}
+            <BuscadorCabys
+              codigo={texto("codigoCabys")}
+              onElegir={(codigo, tarifa) => {
+                set("codigoCabys", codigo);
+                if (tarifa) set("codigoTarifaIva", tarifa);
+              }}
             />
             <Select
               label="Tarifa de impuesto"

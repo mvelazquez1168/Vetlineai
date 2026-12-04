@@ -98,6 +98,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [Los recordatorios a los clientes](recordatorios-a-los-clientes.md) | Un correo por dueño con todo lo pendiente, el tope de antigüedad, las tandas por día y el enlace para dejar de recibirlos. |
 | [Las políticas de la clínica](politicas-de-la-clinica.md) | Los topes y las decisiones que cada clínica toma distinto, con su historial. |
 | [Los catálogos de la clínica](catalogos-y-clasificacion.md) | Familias, marcas, ubicaciones y las listas de cada módulo, en un solo lugar. |
+| [El código CABYS de los servicios y los productos](codigo-cabys.md) | Buscar el código por palabras o por su número, la tarifa de impuesto que viene con él, y clasificar en bloque los servicios que vinieron del sistema anterior. |
 | [Clasificar los productos del catálogo](inventario-clasificar-productos.md) | El tipo clínico que hace que el médico encuentre cada producto en su acción, y cómo asignarlo en lote. |
 | [Servicios: editar, desactivar y unificar duplicados](servicios-editar-y-unificar.md) | Corregir un servicio sin crear otro, qué pasa con lo ya emitido, desactivar, y juntar los que se cargaron dos veces. |
 | [Turnos, ausencias y comisiones](turnos-ausencias-y-comisiones.md) | Quién trabaja cuándo, quién está de vacaciones y cuánto se le paga por lo que hizo. |

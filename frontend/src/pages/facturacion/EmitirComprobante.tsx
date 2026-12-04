@@ -9,7 +9,6 @@ import {
   CardTitle,
   Icono,
   Input,
-  ListaFlotante,
   LoadingState,
   Select,
   useToast,
@@ -22,12 +21,12 @@ import {
   DocumentoVenta,
   LineaDocumento,
   ReceptorEncontrado,
-  ResultadoCabys,
   VistaPrevia,
   facturacionCrApi,
   formatearMonto,
 } from "../../lib/facturacionCrApi";
 import { ventasApi } from "../../lib/ventasApi";
+import { BuscadorCabys } from "../../components/catalogo/BuscadorCabys";
 
 // ---------------------------------------------------------------------
 // Emisión manual de una factura o un tiquete.
@@ -130,8 +129,6 @@ export function EmitirComprobante() {
     fuente: string | null;
     aviso?: string;
   } | null>(null);
-  /** El campo que ancla la lista de CABYS (ver `ListaFlotante`). */
-  const [anclaCabys, setAnclaCabys] = useState<HTMLElement | null>(null);
   const [cargando, setCargando] = useState(!!borradorId);
   const [ocupado, setOcupado] = useState(false);
 
@@ -156,8 +153,6 @@ export function EmitirComprobante() {
   const [perfilElegido, setPerfilElegido] = useState<string | null>(null);
 
 
-  const [buscaCabys, setBuscaCabys] = useState<{ indice: number; texto: string } | null>(null);
-  const [resultadosCabys, setResultadosCabys] = useState<ResultadoCabys["resultados"]>([]);
   const [descuentoAbierto, setDescuentoAbierto] = useState<number | null>(null);
 
   const [previa, setPrevia] = useState<VistaPrevia | null>(null);
@@ -247,21 +242,6 @@ export function EmitirComprobante() {
       })
       .catch(() => setTipoCambioDelDia(null));
   }, [moneda]);
-
-  // --- Búsqueda CABYS -------------------------------------------------
-  useEffect(() => {
-    if (!buscaCabys || buscaCabys.texto.trim().length < 3) {
-      setResultadosCabys([]);
-      return;
-    }
-    const t = setTimeout(() => {
-      facturacionCrApi
-        .buscarCabys(buscaCabys.texto)
-        .then((r) => setResultadosCabys(r.resultados))
-        .catch(() => setResultadosCabys([]));
-    }, 300);
-    return () => clearTimeout(t);
-  }, [buscaCabys]);
 
   const actualizarLinea = (i: number, cambios: Partial<LineaFormulario>) =>
     setLineas((ls) => ls.map((l, j) => (j === i ? { ...l, ...cambios } : l)));
@@ -798,64 +778,25 @@ export function EmitirComprobante() {
               {lineas.map((l, i) => (
                 <tr key={i} className="border-b border-black/5 align-top">
                   <td className="py-2 pr-2">
-                    <input
-                      className="w-full rounded-lg border border-black/10 bg-surface px-2 py-1.5 text-sm"
-                      value={l.codigoCabys}
-                      maxLength={13}
-                      placeholder="8351000000000"
-                      onChange={(e) => {
-                        actualizarLinea(i, { codigoCabys: e.target.value });
-                        setBuscaCabys(null);
-                      }}
+                    {/* EL MISMO BUSCADOR QUE EL CATÁLOGO (punto 9 de la
+                        cola). Acá había dos campos —el código y, debajo,
+                        otro que decía «buscar en CABYS…»— y una copia de
+                        la lógica de la lista. Ahora es un campo: se
+                        escribe el código o las palabras. Lo que se gana
+                        además de las líneas: la búsqueda por varias
+                        palabras, el aviso cuando el código pegado no está
+                        en el catálogo, y los tres códigos de servicios
+                        veterinarios cuando no hay resultados. */}
+                    <BuscadorCabys
+                      forma="celda"
+                      codigo={l.codigoCabys}
+                      onElegir={(codigo, tarifa) =>
+                        actualizarLinea(i, {
+                          codigoCabys: codigo,
+                          codigoTarifaIva: tarifa ?? l.codigoTarifaIva,
+                        })
+                      }
                     />
-                    {!cabysVacio?.vacio && (
-                      <div className="relative">
-                        <input
-                          className="mt-1 w-full rounded-lg border border-dashed border-black/10 bg-transparent px-2 py-1 text-xs"
-                          placeholder="buscar en CABYS…"
-                          value={buscaCabys?.indice === i ? buscaCabys.texto : ""}
-                          onFocus={(e) => setAnclaCabys(e.currentTarget)}
-                          onChange={(e) => {
-                            setAnclaCabys(e.currentTarget);
-                            setBuscaCabys({ indice: i, texto: e.target.value });
-                          }}
-                        />
-                        {/* LA LISTA VA EN UN PORTAL (revisión del
-                            2026-11-30, §3): la tabla vive dentro de un
-                            `overflow-x-auto`, y una lista `absolute`
-                            dentro de un contenedor con `overflow` SE
-                            RECORTA —el z-index no lo arregla, porque el
-                            recorte no es de apilamiento—. Se veían dos
-                            resultados y medio de diez. */}
-                        {buscaCabys?.indice === i && (
-                          <ListaFlotante
-                            ancla={anclaCabys}
-                            items={resultadosCabys}
-                            claveDe={(r: ResultadoCabys["resultados"][number]) => r.codigo}
-                            vacio={
-                              buscaCabys.texto.trim().length < 3
-                                ? "Escriba al menos tres letras."
-                                : "Ningún código coincide."
-                            }
-                            onCerrar={() => setBuscaCabys(null)}
-                            onElegir={(r: ResultadoCabys["resultados"][number]) => {
-                              actualizarLinea(i, {
-                                codigoCabys: r.codigo,
-                                // La tarifa la sugiere el propio
-                                // catálogo CABYS; se puede cambiar.
-                                codigoTarifaIva: r.codigoTarifaIvaSugerido ?? l.codigoTarifaIva,
-                              });
-                              setBuscaCabys(null);
-                            }}
-                            render={(r: ResultadoCabys["resultados"][number]) => (
-                              <>
-                                <span className="font-mono">{r.codigo}</span> — {r.descripcion}
-                              </>
-                            )}
-                          />
-                        )}
-                      </div>
-                    )}
                   </td>
                   <td className="py-2 pr-2">
                     {/* UN `textarea` Y NO UN `input`: el detalle de

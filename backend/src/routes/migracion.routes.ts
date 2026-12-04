@@ -34,6 +34,12 @@ import {
   resolverPendiente,
   volverAApagarEnvios,
 } from "../migracion/estado";
+import {
+  ClasificacionInvalida,
+  cerrarYaClasificados,
+  clasificarServicios,
+  serviciosSinCabys,
+} from "../migracion/serviciosSinCabys";
 
 // ---------------------------------------------------------------------
 // LAS PANTALLAS DE LA MIGRACIÓN — prompt 21 §8.
@@ -459,6 +465,72 @@ migracionRouter.post(
     } catch (err) {
       const mensaje = err instanceof Error ? err.message : "No se pudo deshacer.";
       res.status(400).json({ error: mensaje });
+    }
+  }
+);
+
+// --- Servicios sin CABYS, resueltos acá (punto 9 §3) ------------------
+//
+// LA BÚSQUEDA DE CÓDIGOS NO ESTÁ ACÁ: está en `GET /clinica/cabys`, que
+// es donde vive la clasificación del catálogo y no pide el módulo de
+// facturación. Esta pantalla usa esa misma búsqueda. Lo que sí es de
+// acá es la cola: qué servicios faltan y cerrar sus filas.
+migracionRouter.get("/servicios-sin-cabys", exigirPermiso("clinica.configurar"), async (req, res) => {
+  try {
+    res.json(await serviciosSinCabys(req.db!, req.auth!.tenantId!));
+  } catch (err) {
+    fallo(res, err, "servicios-sin-cabys");
+  }
+});
+
+migracionRouter.post(
+  "/servicios-sin-cabys/clasificar",
+  // `clinica.configurar` como el resto de Calidad de datos, y no
+  // `catalogo.editar`: esta pantalla es de la migración. Quien la abre
+  // está terminando de cargar la clínica.
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    const { pendientes, codigoCabys, codigoTarifaIva } = req.body as {
+      pendientes?: string[];
+      codigoCabys?: string;
+      codigoTarifaIva?: string | null;
+    };
+    if (!Array.isArray(pendientes) || pendientes.length === 0) {
+      return res.status(400).json({ error: "No hay ningún servicio marcado." });
+    }
+    if (!codigoCabys) return res.status(400).json({ error: "Falta el código CABYS." });
+    try {
+      res.json(
+        await clasificarServicios(req.db!, req.auth!.tenantId!, {
+          pendientes,
+          codigoCabys,
+          codigoTarifaIva: codigoTarifaIva ?? null,
+          personaId: req.auth!.userId ?? null,
+        })
+      );
+    } catch (err) {
+      if (err instanceof ClasificacionInvalida) {
+        return res.status(400).json({ error: err.message });
+      }
+      fallo(res, err, "servicios-sin-cabys/clasificar");
+    }
+  }
+);
+
+migracionRouter.post(
+  "/servicios-sin-cabys/cerrar-hechos",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    try {
+      res.json({
+        cerrados: await cerrarYaClasificados(
+          req.db!,
+          req.auth!.tenantId!,
+          req.auth!.userId ?? null
+        ),
+      });
+    } catch (err) {
+      fallo(res, err, "servicios-sin-cabys/cerrar-hechos");
     }
   }
 );

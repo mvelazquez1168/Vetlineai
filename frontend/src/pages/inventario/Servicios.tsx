@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { BuscadorCabys } from "../../components/catalogo/BuscadorCabys";
 import {
   Button,
   Card,
@@ -556,12 +557,21 @@ export function Servicios() {
               ...(catalogos?.especialidades ?? []).map((e) => ({ value: e.codigo, label: e.nombre })),
             ]}
           />
-          <Input
-            label="Código CABYS"
-            value={nuevo.codigoCabys}
-            onChange={(e) => setNuevo({ ...nuevo, codigoCabys: e.target.value })}
-            maxLength={13}
-            placeholder="8351000000000"
+          {/* EL BUSCADOR, no un campo de texto (punto 9 de la cola).
+              Nadie se sabe un código CABYS de memoria: son 20 506. Con
+              el campo libre, Medicavet llegó al piloto con 197
+              servicios sin clasificar y la tarifa de impuesto vacía en
+              los 197. Al elegir uno, la tarifa se sugiere sola —y se
+              puede cambiar—. */}
+          <BuscadorCabys
+            codigo={nuevo.codigoCabys}
+            onElegir={(codigo, tarifa) =>
+              setNuevo((n) => ({
+                ...n,
+                codigoCabys: codigo,
+                codigoTarifaIva: tarifa ?? n.codigoTarifaIva,
+              }))
+            }
           />
           <Select
             label="Tarifa de impuesto"

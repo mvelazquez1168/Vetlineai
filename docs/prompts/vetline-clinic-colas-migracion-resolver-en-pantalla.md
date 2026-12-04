@@ -1,0 +1,48 @@
+# Vetline Clinic — Colas de la migración: que se puedan resolver en pantalla
+
+> **Prioridad:** después de los recordatorios del arranque (tope de antigüedad, resumen por dueño, primer contacto y tandas) y antes del #79. Es para el piloto del 9: la clínica tiene que poder asignar las vacunas pendientes sin ayuda técnica.
+
+## El problema
+
+En Administración › Calidad de datos › **De la migración** (`frontend/src/components/migracion/ColasDeMigracion.tsx`):
+
+1. Cada pendiente tiene un botón «Ya está resuelto», que se lee como un **estado**. Miguel entendió que todas las vacunas estaban resueltas. Si alguien lo presiona sin haber corregido nada, el pendiente desaparece y el problema queda.
+2. En «Vacunas y desparasitaciones por asignar» los candidatos se muestran como **JSON crudo** (`JSON.stringify(f.candidatos)`) y **no hay ningún control para asignar** la aplicación a una mascota. Solo «Pacientes por asignar dueño» se resuelve en la misma pantalla.
+3. Los 28 clientes con vacunas recientes y sin ninguna mascota cargada (185 aplicaciones) **no aparecen en ninguna cola**.
+
+## Lo que tiene que quedar
+
+### 1. Vacunas y desparasitaciones por asignar, resolubles ahí mismo
+
+Cada fila muestra en lenguaje de pantalla: tipo (vacuna o desparasitación), producto, fecha de aplicación, cliente (con enlace a su ficha) y por qué no se asignó sola (varias mascotas, especie desconocida, etc.). Y debajo:
+
+- **un botón por cada mascota candidata del cliente**, con nombre, especie y edad («Asignar a Max · perro · 4 años»). Al presionarlo, en una sola operación: la aplicación queda en el expediente de esa mascota (como `cuidados_preventivos`), se crea su evento en la línea de tiempo (`registrarInteraccion`, con el origen de migración), se recalcula lo vigente de esa mascota según `preventivos_vigentes` y la fila sale de la cola como resuelta. **Sin disparar ningún envío.**
+- **«Crear mascota»**, cuando ninguna de las candidatas es la correcta o el cliente no tiene mascotas: un formulario corto (nombre, especie, sexo, raza opcional) que crea la mascota en ese cliente y le asigna la aplicación en el mismo paso.
+- **«No aplica»**, con un motivo obligatorio (aplicación duplicada, venta que no fue a una mascota, producto mal clasificado, otro).
+- **Asignación en bloque:** si el mismo cliente tiene varias aplicaciones pendientes, ofrecer «Asignar todas a Max» y que se puedan desmarcar las que no correspondan.
+- **Orden y filtro:** de la más reciente a la más antigua, con un filtro por antigüedad cuyo valor por defecto es **«últimos 18 meses»**, que son las que alimentan recordatorios. Un contador arriba: «83 de los últimos 18 meses · 2 600 más antiguas».
+
+### 2. Clientes con vacunas y sin mascota
+
+Que los 28 clientes con aplicaciones de los últimos 18 meses y sin ninguna mascota cargada aparezcan en la misma cola (o en una cola propia, «Clientes con vacunas y sin mascota»), con «Crear mascota» y la asignación de sus aplicaciones en el mismo paso.
+
+### 3. Todas las colas de la migración
+
+- El botón «Ya está resuelto» pasa a **«Marcar como resuelto»** y pide confirmación («¿Ya lo corrigió en la ficha?»). En las colas que se resuelven en pantalla (dueño, vacunas) no aparece: se resuelven asignando.
+- Cada pendiente muestra su **estado** (pendiente, resuelto, no aplica) y, si se resolvió, quién y cuándo.
+- **Ningún JSON crudo** en ninguna cola: los candidatos y detalles, siempre en lenguaje de pantalla.
+- Textos en usted y patrones de interfaz de Vetline.
+
+## Pruebas
+
+- Asignar una aplicación a una mascota candidata: aparece en su pestaña Vacunas o Desparasitaciones y en la línea de tiempo, su estado de vencido se recalcula y la fila sale de la cola.
+- Crear mascota desde la cola: la mascota nace en el cliente correcto y con la aplicación asignada.
+- Asignación en bloque con una desmarcada: solo se asignan las marcadas.
+- «No aplica» exige motivo y queda registrado.
+- Ninguna de estas acciones dispara un correo ni un recordatorio.
+- El filtro de 18 meses y el contador coinciden con los datos.
+- Ninguna cola muestra JSON.
+
+## Informe
+
+Qué cambió, resultado de las pruebas, los números de cada cola antes y después, y qué mirar en el navegador. Despliega con el procedimiento habitual y **detente**: el #79 sigue en pausa hasta que Miguel lo indique.

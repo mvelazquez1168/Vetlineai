@@ -42,6 +42,7 @@ Las mascotas creadas desde expedientes sin dueño identificable quedaron colgada
 Hoy no hay forma de corregir un dueño mal asignado: el único lugar del sistema que cambia el dueño de una mascota es la asignación de la cola (`migracion/estado.ts`), y una vez resuelta la fila no se puede revertir. Que exista:
 
 - En la ficha de **cualquier** paciente, en el bloque Propietario: **«Cambiar de dueño»**, con el mismo buscador y «Crear cliente nuevo». Sirve para corregir un error y también para los casos reales (la mascota pasa a otro miembro de la familia).
+- Junto a «Cambiar de dueño», **«Dejar sin dueño»**: la mascota vuelve a la ficha de paso «Dueño por identificar (importado)» y entra (o vuelve) a la cola «Pacientes por asignar dueño», para asignarla después. Sirve cuando se asignó mal y todavía no se sabe quién es el dueño correcto.
 - Pide un motivo (error de asignación, cambio de dueño, otro) y queda registrado quién, cuándo, el dueño anterior y el nuevo, visible en la línea de tiempo del paciente.
 - La mascota conserva todo su historial clínico. Las ventas, paquetes y facturas ya emitidas **no** cambian de cliente (son del que pagó); lo pendiente (paquete activo, recordatorios futuros) se ofrece mover al dueño nuevo.
 - En la cola «Pacientes por asignar dueño», las filas resueltas en los últimos 7 días muestran **«Deshacer»**, que devuelve la mascota a la ficha de paso y la fila a pendiente.

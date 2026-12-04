@@ -1012,11 +1012,13 @@ appClienteAdminRouter.post(
           zonaHoraria: req.auth!.zonaHoraria,
         },
         {
-          titulo: `Seguir a quienes tocaron «${b.titulo}»`,
-          diagnostico:
-            `${clientes.length} cliente(s) tocaron el banner y ` +
-            (filtro === "sin_convertir" ? "todavía no compraron." : "ya compraron."),
-          accion: "Contactarlos con una oferta o una llamada.",
+          titulo: `Seguir a quienes tocaron «${b.titulo}»`.slice(0, 160),
+          // `diagnostico` es VARCHAR(48) y `accion` VARCHAR(32): la
+          // primera versión les puso frases y la base las rechazó. La
+          // acción es un CÓDIGO —así la llama el CRM— y el diagnóstico
+          // es corto a propósito: lo largo va en el título.
+          diagnostico: `${clientes.length} tocaron y no compraron`.slice(0, 48),
+          accion: "seguimiento_banner",
           destinoTabla: "app_banners",
           destinoId: b.id,
           lista: clientes.map((c) => c.propietarioId),

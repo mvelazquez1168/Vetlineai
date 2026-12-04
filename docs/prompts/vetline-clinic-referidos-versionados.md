@@ -37,7 +37,11 @@ promesa entró cada referido ni comparar programas.
      el beneficio descuenta de ese cupo, la pantalla muestra cuántas quedan, y al agotarse deja de
      ofrecerse. La salida del producto descarga inventario por el camino normal y se registra como
      aporte del patrocinador, no como gasto de la clínica, para que el tablero y finanzas lo
-     distingan. Reutiliza lo que el 17b defina para premios de proveedores patrocinadores si ya existe.
+     distingan. **El modelo de patrocinadores lo define el 17b** (stock aportado por un proveedor, con su
+     cupo y vigencia), que se construye en la rama `app-cliente/fase-1`. Si al llegar a este punto esa
+     rama **no está unida** a la de integración, construye el producto gratis **aportado por la
+     clínica** y deja la opción de patrocinador para después de la unión, sin crear un modelo de
+     patrocinadores propio: tiene que haber uno solo.
 6. **Tablero por versión** para comparar programas: referidos, conversiones, ventas generadas, costo
    de los beneficios (separando lo que aportaron los patrocinadores) y retorno (por ejemplo, «año 1: 10 % a ambos» contra «año 2: grooming gratis»).
 7. La caja aplica el beneficio correcto según la versión y la regla, como hoy.

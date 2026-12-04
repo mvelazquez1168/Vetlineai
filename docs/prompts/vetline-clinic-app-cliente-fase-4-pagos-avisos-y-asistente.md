@@ -22,6 +22,8 @@
   comprobantes electrónicos en Vetline todavía (Medicavet hasta enero), se muestra solo lo que exista,
   sin botones rotos.
 - Texto fijo: «Los pagos se hacen en la clínica». **Nada de cobros en la app** en esta fase.
+- Se completa el destino **«ver un paquete»** de los banners (17), que quedó pendiente porque esta
+  pantalla no existía.
 - Se completa la entrada «Paquetes y pagos» de Mi cuenta y el botón «Descargar factura de la visita»
   del informe (fase 2).
 

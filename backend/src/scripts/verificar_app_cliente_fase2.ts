@@ -583,6 +583,20 @@ async function main() {
     "los dos resultados publicados aparecen",
     listaDe(resultados, "resultados").length
   );
+  // EL ÚLTIMO ANÁLISIS, ARRIBA. Los dos se publicaron en la misma
+  // instrucción, así que tienen el mismo `publicado_en`: sin un orden
+  // por la fecha del estudio, cuál sale primero lo decide el
+  // planificador. Se veía en la pantalla, con el hemograma del año
+  // pasado encima del de esta semana.
+  const fechas = (resultados.cuerpo as { resultados: Array<{ fecha: string }> }).resultados.map(
+    (r) => r.fecha
+  );
+  assert(
+    fechas.length === 2 && fechas[0] > fechas[1],
+    "y el más reciente va primero, por la fecha del estudio",
+    fechas.join(" | ")
+  );
+
   const evolucion = await pedir(`/api/app-cliente/mi/mascotas/${toby}/evolucion?analito=${ALT}`, {
     token: tokenAna,
   });

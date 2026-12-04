@@ -231,6 +231,26 @@ function diasEntre(desde: string, hasta: string): number {
  * es lo correcto — si decidió dar la noticia en persona, el tratamiento
  * es parte de esa conversación.
  */
+/**
+ * El código de la unidad de duración, como se le dice a una persona.
+ *
+ * Lo que no esté en la tabla se devuelve tal cual: una unidad nueva
+ * saldrá fea, no rota, y eso se ve y se arregla.
+ */
+function enPalabras(unidad: string, cantidad: number): string {
+  const uno = cantidad === 1;
+  const tabla: Record<string, [string, string]> = {
+    dias: ["día", "días"],
+    semanas: ["semana", "semanas"],
+    meses: ["mes", "meses"],
+    horas: ["hora", "horas"],
+    aplicaciones: ["aplicación", "aplicaciones"],
+    dosis: ["dosis", "dosis"],
+  };
+  const par = tabla[unidad.toLowerCase()];
+  return par ? (uno ? par[0] : par[1]) : unidad;
+}
+
 export async function recetasDelCliente(
   db: PoolClient,
   propietarioId: string,
@@ -313,9 +333,14 @@ export async function recetasDelCliente(
       dosis: f.dosis,
       via: f.via,
       frecuencia: f.frecuencia,
+      // LA UNIDAD SE TRADUCE, no se pega tal cual. `duracion_unidad`
+      // guarda el código del catálogo —`dias`, sin tilde, porque es un
+      // identificador— y pegarlo en la frase le mostraba al cliente
+      // «5 dias». El verificador de ortografía no lo ve porque el texto
+      // no está en el código: sale de la base.
       duracion:
         f.duracion_cantidad && f.duracion_unidad
-          ? `${f.duracion_cantidad} ${f.duracion_unidad}`
+          ? `${f.duracion_cantidad} ${enPalabras(f.duracion_unidad, f.duracion_cantidad)}`
           : null,
       indicaciones: f.indicaciones,
       dia: dias !== null && dia !== null ? Math.min(dia, dias) : dia,

@@ -260,7 +260,24 @@ export async function resultadosDelCliente(
         archivoId: c.archivo_id,
       };
     })
-    .filter((x): x is ResultadoDelCliente => x !== null);
+    .filter((x): x is ResultadoDelCliente => x !== null)
+    // EL ÚLTIMO ANÁLISIS, ARRIBA — por la fecha del ESTUDIO y no por
+    // cuándo la clínica lo publicó. `publicadas` viene ordenada por
+    // `publicado_en`, y publicar dos resultados juntos —lo normal al
+    // revisar un paciente— les da el mismo instante: el orden entre
+    // ellos quedaba a criterio del planificador, y en la pantalla se
+    // veía el hemograma del año pasado encima del de esta semana.
+    .sort((a, b) => {
+      const fa = a.fecha ?? a.publicadoEn ?? "";
+      const fb = b.fecha ?? b.publicadoEn ?? "";
+      if (fa !== fb) return fa < fb ? 1 : -1;
+      // Empate de fecha: el publicado más tarde primero, y si también
+      // empata, el id, para que dos corridas den la misma lista.
+      const pa = a.publicadoEn ?? "";
+      const pb = b.publicadoEn ?? "";
+      if (pa !== pb) return pa < pb ? 1 : -1;
+      return a.interpretacionId < b.interpretacionId ? 1 : -1;
+    });
 }
 
 export interface PuntoDeEvolucion {

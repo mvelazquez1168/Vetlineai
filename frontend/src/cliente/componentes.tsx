@@ -595,6 +595,26 @@ const MESES = [
   "dic",
 ];
 
+/**
+ * Un número de laboratorio, como lo leería una persona.
+ *
+ * DOS COSAS QUE ESTABAN MAL EN LA PANTALLA 10, y las dos se veían: el
+ * valor llega como el `numeric` de Postgres pasado a texto, así que
+ * arrastra la escala de la columna —«6.9000 M/µL», «312.0000 K/µL»— y
+ * trae punto decimal, cuando el resto de la app usa coma («3,2 ml»,
+ * «32,4 kg»). Los ceros de relleno le dan una precisión que el
+ * laboratorio no midió.
+ *
+ * Lo que NO es un número se devuelve tal cual: un resultado puede ser
+ * «Positivo» o «No se detecta», y eso no se formatea.
+ */
+export function numeroCorto(valor: string | number | null | undefined): string {
+  if (valor === null || valor === undefined || valor === "") return "—";
+  const n = typeof valor === "number" ? valor : Number(String(valor).trim());
+  if (!Number.isFinite(n)) return String(valor);
+  return new Intl.NumberFormat("es-CR", { maximumFractionDigits: 4 }).format(n);
+}
+
 export function fechaCorta(iso: string | null | undefined): string {
   if (!iso) return "—";
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);

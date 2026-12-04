@@ -7,7 +7,14 @@ import {
   apiCliente,
   descargarAutenticado,
 } from "../apiCliente";
-import { AvisoDeError, IconoFlecha, IconoInfo, Pantalla, fechaCorta } from "../componentes";
+import {
+  AvisoDeError,
+  IconoFlecha,
+  IconoInfo,
+  Pantalla,
+  fechaCorta,
+  numeroCorto,
+} from "../componentes";
 import { useMarca } from "../marca";
 
 // ---------------------------------------------------------------------
@@ -77,14 +84,14 @@ function Fila({
         <span className="text-[15px] font-semibold">{v.analito}</span>
         <span className="flex items-center gap-2 text-[12px] text-text-muted">
           {v.refMin !== null && v.refMax !== null
-            ? `Normal: ${v.refMin} – ${v.refMax}`
+            ? `Normal: ${numeroCorto(v.refMin)} – ${numeroCorto(v.refMax)}`
             : "Sin rango de referencia"}
           <FlechaTendencia t={v.tendencia} />
         </span>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <span className="text-[16px] font-bold">
-          {v.valor ?? "—"}
+          {numeroCorto(v.valor)}
           {v.unidad ? <span className="text-[12px] font-normal"> {v.unidad}</span> : null}
         </span>
         <span
@@ -241,7 +248,7 @@ export function Resultados() {
               {evolucion.puntos.length} análisis
               {evolucion.unidad ? ` · ${evolucion.unidad}` : ""}
               {evolucion.refMin !== null && evolucion.refMax !== null
-                ? ` · rango normal ${evolucion.refMin} – ${evolucion.refMax}`
+                ? ` · rango normal ${numeroCorto(evolucion.refMin)} – ${numeroCorto(evolucion.refMax)}`
                 : ""}
             </span>
           </div>
@@ -265,7 +272,7 @@ export function Resultados() {
             {[...evolucion.puntos].reverse().map((p) => (
               <div key={p.fecha} className="flex items-center justify-between text-[14px]">
                 <span className="text-text-muted">{fechaCorta(p.fecha)}</span>
-                <span className="font-bold">{p.valor}</span>
+                <span className="font-bold">{numeroCorto(p.valor)}</span>
               </div>
             ))}
           </div>

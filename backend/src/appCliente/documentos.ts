@@ -127,7 +127,17 @@ export async function documentosDelCliente(
         publicadoEn: p.publicadoEn,
       };
     })
-    .filter((x): x is DocumentoCompartido => x !== null);
+    .filter((x): x is DocumentoCompartido => x !== null)
+    // EL MÁS RECIENTE ARRIBA, por la fecha del DOCUMENTO. Mismo motivo
+    // que en los resultados: compartir tres documentos de una visita
+    // les da el mismo `publicado_en` y el orden entre ellos quedaba a
+    // criterio del planificador.
+    .sort((a, b) => {
+      const fa = a.fecha ?? "";
+      const fb = b.fecha ?? "";
+      if (fa !== fb) return fa < fb ? 1 : -1;
+      return a.id < b.id ? 1 : -1;
+    });
 }
 
 /**

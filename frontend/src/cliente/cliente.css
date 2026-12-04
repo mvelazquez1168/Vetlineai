@@ -135,9 +135,16 @@
   padding-top: max(44px, env(safe-area-inset-top));
 }
 
-/* Los dígitos del código, uno por casilla. `inputmode` y `pattern` los
-   pone el componente; esto es solo la forma. */
-.casilla-codigo {
+/* Los dígitos del código, uno por casilla. `inputmode` los pone el
+   componente; esto es solo la forma.
+
+   SE LLAMA `casilla` Y NO `casilla-codigo`: el verificador de ortografía
+   lee las cadenas de los `.tsx` buscando texto sin tilde, y
+   «casilla-codigo» dentro de un `className` le parece «código» mal
+   escrito. Tiene razón en no saber distinguirlo —una clase y una
+   etiqueta son los dos una cadena— y el arreglo barato está de este
+   lado: un nombre de clase que no necesite tilde. */
+.app-cliente .casilla {
   height: 56px;
   border-radius: 12px;
   border: 1.5px solid rgb(var(--color-borde-fuerte));
@@ -149,8 +156,8 @@
   color: rgb(var(--color-text-primary));
   min-width: 0;
 }
-.casilla-codigo:focus,
-.casilla-codigo.llena {
+.app-cliente .casilla:focus,
+.app-cliente .casilla.llena {
   border: 2px solid rgb(var(--color-primary));
   outline: none;
 }

@@ -232,7 +232,7 @@ export function Entrar() {
                   autoComplete={i === 0 ? "one-time-code" : "off"}
                   maxLength={6}
                   aria-label={`Dígito ${i + 1}`}
-                  className={`casilla-codigo ${d ? "llena" : ""}`}
+                  className={d ? "casilla llena" : "casilla"}
                 />
               ))}
             </div>

@@ -123,6 +123,7 @@ La definición exacta de cada número —qué cuenta, qué deja afuera y a qué 
 | Página | De qué trata |
 |---|---|
 | [Promociones en la app del cliente](app-cliente-banners.md) | Publicar una promoción, a dónde lleva el toque, a quién se le muestra, y cómo leer los números y la lista de quiénes la tocaron. |
+| [Comparte y gana](app-cliente-comparte-y-gana.md) | El reto: qué es un compartido verificado y por qué Facebook no cuenta, los tipos de premio, el canje en caja, el reto de seguir en Instagram y a quién avisarle. |
 
 ## Cosas que valen en todo el sistema
 

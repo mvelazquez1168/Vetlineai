@@ -173,4 +173,30 @@ verdad es la medición que falta.
 
 ## 9. El despliegue
 
-Se completa al cerrar este punto. El detalle va al pie.
+Desplegado como **`f6abdf5`**. Respaldo verificado antes
+(`vetplatform-20261204-174338.dump`, restaurado entero en un Postgres limpio). La migración 242 se
+aplicó: «Aplicando 242_receta_validada_con_ia.sql… Migraciones aplicadas.»
+
+| | |
+|---|---|
+| `https://app.vetlineai.com` y `/api/health` | **200** los dos |
+| `POST /api/expediente/atenciones/…/receta/validar` sin sesión | **401** |
+| `crm_tipos_evento` en producción | `receta_validada → «Receta revisada con IA», clinico = t` |
+| `VALIDACION_RECETA_PROVEEDOR` dentro del contenedor | **`auto`** — llega, que es lo que el verificador de variables pedía |
+| Los dos contenedores | en `f6abdf5`, `healthy` |
+
+Con `auto` y la credencial de Anthropic puesta, **producción valida con Claude**. Si alguna vez hay
+que forzar el simulado —para medir algo sin gastar crédito— alcanza con poner la variable en
+`.env.prod`.
+
+### La cadena, sin adornos
+
+Corrida verificador por verificador: **38 de 39 pasos en verde**. El único que falla sigue siendo
+**`recordatorios-arranque`**, por la causa ajena a esta rama de los puntos 8, 9 y 10 (el índice de
+cuatro columnas que la rama `app-cliente/fase-1` le dejó a `crm_consentimientos` en la base de
+desarrollo compartida). `npm run build` del frontend: **en verde**.
+
+Y el verificador de variables del compose **encontró un defecto real de este trabajo**:
+`VALIDACION_RECETA_PROVEEDOR` no figuraba en `docker-compose.prod.yml`, así que no llegaba al
+contenedor. Es exactamente la forma del defecto de `CORREOS_APAGADOS` de noviembre, y el verificador
+que nació de aquello lo atrapó a la primera.

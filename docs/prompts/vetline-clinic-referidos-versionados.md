@@ -30,7 +30,9 @@ promesa entró cada referido ni comparar programas.
    - **Monto en colones** (crédito).
    - **Sesión extra en un paquete vigente:** qué paquete o servicio.
    - **Producto gratis, con patrocinador opcional:** qué producto del inventario (por ejemplo, latas
-     de alimento Pro Plan), cuántas unidades y un valor máximo. Si lo aporta un **patrocinador**
+     de alimento Pro Plan), cuántas unidades y un valor máximo. **Lo aporta la clínica por defecto**:
+     la salida descarga inventario y su costo se registra como gasto de mercadeo del programa. Si lo
+     aporta un **patrocinador**
      (un proveedor con acuerdo con la clínica), se indica cuál, cuántas unidades aportó y su vigencia:
      el beneficio descuenta de ese cupo, la pantalla muestra cuántas quedan, y al agotarse deja de
      ofrecerse. La salida del producto descarga inventario por el camino normal y se registra como

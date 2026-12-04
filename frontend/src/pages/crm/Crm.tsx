@@ -729,9 +729,14 @@ function PorRecuperar() {
     <div className="space-y-4">
       <div className="rounded-xl border border-info/30 bg-info/5 p-3 text-sm text-text-primary">
         <strong>A estos clientes no les escribe el sistema.</strong> Todo lo que deben sus
-        mascotas venció hace más del tope que configuró la clínica, así que el recordatorio
-        automático no sale: un correo que diga «su perro debe la rabia» dos años después molesta
-        y no trae a nadie. Lo que funciona acá es una llamada.{" "}
+        mascotas venció hace más del tope que configuró la clínica <em>y</em> no vienen desde
+        entonces: ni una atención, ni una compra, ni una cita. El recordatorio automático no
+        sale porque un correo que diga «su perro debe la rabia» dos años después molesta y no
+        trae a nadie; lo que funciona acá es una llamada.{" "}
+        <strong>
+          Quien sigue viniendo no aparece en esta lista: recibe su recordatorio como cualquier
+          cliente, aunque lo que deba sea viejo.
+        </strong>{" "}
         <Link className="underline" to="/admin/politicas">
           El tope se cambia en Administración › Políticas
         </Link>
@@ -786,11 +791,15 @@ function PorRecuperar() {
                   render: (f) => formatearFechaCorta(f.masReciente, null),
                 },
                 {
-                  key: "ultimaVisita",
-                  header: "Última visita",
+                  key: "ultimaActividad",
+                  // «ACTIVIDAD» Y NO «VISITA»: la columna muestra la
+                  // última atención, venta o cita completada, que es lo
+                  // mismo que mira el criterio de esta lista. Con
+                  // «visita» decía menos de lo que sabía.
+                  header: "Última actividad",
                   render: (f) =>
-                    f.ultimaVisita ? (
-                      formatearFechaCorta(f.ultimaVisita, null)
+                    f.ultimaActividad ? (
+                      formatearFechaCorta(f.ultimaActividad, null)
                     ) : (
                       <span className="text-text-muted">sin registro</span>
                     ),

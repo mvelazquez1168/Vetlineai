@@ -27,7 +27,7 @@ de **Por recuperar** la ve todo el personal con acceso al CRM.
 Si Luna debe la vacuna múltiple y Rocky la rabia, su dueño recibe **un** correo con las dos
 mascotas y lo de cada una. Antes era un correo por preventivo.
 
-### 2. No se recuerda lo muy viejo
+### 2. No se recuerda lo muy viejo… salvo a quien sigue viniendo
 
 Un preventivo cuya fecha recomendada venció hace más de **18 meses** no genera correo. No es una
 vacuna atrasada: es un cliente que se fue, y escribirle «su perro debe la rabia» año y medio
@@ -35,6 +35,13 @@ después molesta y no lo trae de vuelta.
 
 Esos clientes **no desaparecen**: aparecen en **CRM › Por recuperar**, que es una lista para
 llamar por teléfono. Los 18 meses se cambian en Políticas.
+
+**La excepción, y es la que más conviene entender: el tope no se le aplica a quien sigue
+viniendo.** Si el cliente tuvo una **atención**, una **compra** o una **cita atendida** en esos
+mismos 18 meses, recibe su recordatorio aunque la vacuna sea de hace dos años, y **no** aparece en
+«Por recuperar». No es un cliente perdido: es un cliente de la casa con algo atrasado.
+
+Las dos listas son complementarias: nadie está en las dos, y nadie se queda fuera de las dos.
 
 ### 3. El envío va en tandas
 
@@ -82,8 +89,12 @@ recibieron nada nuestro, así que un recordatorio sin explicación se lee como c
 
 1. **CRM › Por recuperar**.
 2. Cada fila es un cliente con su teléfono, cuántas mascotas tiene, cuánto debe y cuándo fue su
-   última visita.
+   **última actividad** —la última atención, compra o cita atendida—.
 3. El nombre lleva a su ficha.
+
+Si un cliente que usted sabe que vino aparece en esta lista, es que su visita no quedó registrada:
+ni atención, ni venta, ni cita completada. Eso se corrige en su ficha, y al corregirlo sale de la
+lista solo.
 
 ### Dar de baja a un cliente desde el mostrador
 
@@ -98,10 +109,14 @@ Medicavet, con el historial importado y los envíos todavía apagados:
 |---|---|
 | Preventivos pendientes | 1 644 |
 | **Correos el primer día, como estaba antes** | **1 571** |
-| Dueños que entran en la cola (con el tope de 18 meses) | 207 |
+| Dueños que entran en la cola | 253 |
 | **Correos el primer día, con las tandas de 50** | **50** |
-| Días para completar la primera ronda | 5 |
-| Clientes que pasan a «Por recuperar» | 234 |
+| Días para completar la primera ronda | 6 |
+| Clientes que pasan a «Por recuperar» | 188 |
+
+De esos 253 dueños, **46 entran por la excepción**: deben algo de hace más de 18 meses pero
+vinieron a la clínica en el último año y medio. Antes quedaban sin recordatorio **y** en la lista de
+llamar.
 
 ## Qué pasa después
 
@@ -112,9 +127,13 @@ baja, no tiene correo cargado, la clínica todavía no encendió los envíos—.
 ## Preguntas frecuentes y errores comunes
 
 **«¿Por qué este cliente no recibió nada si le faltan tres vacunas?»** Puede ser por el tope de
-antigüedad (mírelo en Por recuperar), porque ya le escribimos en los últimos 30 días, porque
-todavía no le tocó su turno en la tanda, porque se dio de baja, o porque no tiene correo ni
+antigüedad —y entonces está en Por recuperar—, porque ya le escribimos en los últimos 30 días,
+porque todavía no le tocó su turno en la tanda, porque se dio de baja, o porque no tiene correo ni
 teléfono cargados. La ficha del cliente dice cuál.
+
+**«Este cliente vino el mes pasado y está en Por recuperar.»** No debería: un cliente con
+actividad en los últimos 18 meses queda fuera de esa lista. Si aparece, su visita no quedó
+registrada en el sistema —ni atención, ni venta, ni cita atendida—.
 
 **«Quiero que salgan todos de una vez.»** Se puede: suba **Cuántos dueños reciben recordatorios
 por día** en Políticas. Conviene no hacerlo el primer día de una clínica nueva.

@@ -311,7 +311,13 @@ export interface ClientePorRecuperar {
   mascotas: number;
   pendientes: number;
   masReciente: string;
-  ultimaVisita: string | null;
+  /**
+   * La última señal de vida del cliente: una atención, una venta o una
+   * cita completada. Se llama «actividad» y no «visita» porque es lo que
+   * mide: antes miraba solo atenciones y un cliente que pasó a comprar
+   * alimento salía con «sin registro».
+   */
+  ultimaActividad: string | null;
 }
 
 export const crmGestionApi = {

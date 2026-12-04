@@ -33,6 +33,16 @@
 //   3. **El GET de la página de baja NO da de baja.** Los antivirus de
 //      correo abren los enlaces por su cuenta; una baja en el GET habría
 //      dado de baja a media lista sin que nadie hiciera clic.
+//
+//   4. **EL CLIENTE QUE SIGUE VINIENDO NO ES UN CLIENTE PERDIDO.** Caso
+//      real del 3 de diciembre: Andrés Vidal Ortega debe un preventivo
+//      desde mayo de 2025 y su última atención es de septiembre de 2026.
+//      Con el tope de antigüedad a secas quedaba **fuera de las dos
+//      listas**: sin recordatorio y, a la vez, dentro de «Por
+//      recuperar». Las aserciones de la sección 14 son las que lo
+//      cierran, y hay una por cada forma de actividad —atención, venta
+//      y cita completada—, porque una sola no alcanza: el cliente que
+//      pasa por el mostrador a comprar alimento no deja atención.
 import { readFileSync } from "fs";
 import { join } from "path";
 import { pool } from "../db";
@@ -103,6 +113,18 @@ async function main() {
 
   const tenantId = await clinica("uno");
   const vecina = await clinica("vecina");
+
+  // Hace falta una persona para las atenciones y las citas de la sección
+  // 14. `es_medico` en false explícito —su valor por omisión es true— y
+  // `password_hash` porque la columna es NOT NULL: dos tropiezos que ya
+  // costaron una corrida en el arnés del cambio de dueño.
+  const persona = (
+    await pool.query<{ id: string }>(
+      `INSERT INTO personas (tenant_id, nombre, email, es_medico, es_admin_clinica, password_hash)
+       VALUES ($1,'Medico Probe',$2,false,true,'sin-login-de-prueba') RETURNING id`,
+      [tenantId, `${PREFIJO}-medico@probe.test`]
+    )
+  ).rows[0].id;
 
   try {
     // =================================================================
@@ -229,6 +251,68 @@ async function main() {
       const e1 = await crearMascota(elena, "Pelusa");
       await preventivo(e1, "vacunacion", "2025-10-01", "2026-10-01", "RABIA");
       ids.elena = { dueno: elena, mascotas: [e1] };
+
+      // -------------------------------------------------------------
+      // LOS TRES «ANDRÉS VIDAL ORTEGA»: preventivo viejo, pero vienen
+      // -------------------------------------------------------------
+      //
+      // Los tres deben lo mismo que Carla —una vacuna de hace dos
+      // años— y la única diferencia es que dieron señales de vida
+      // dentro del tope. Cada uno por una vía distinta, porque el
+      // criterio mira tres y una sola se equivocaría.
+      const fabian = await crearDueno("Fabian");
+      const f1 = await crearMascota(fabian, "Rocky");
+      await preventivo(f1, "vacunacion", "2023-11-01", "2024-11-01", "RABIA");
+      ids.fabian = { dueno: fabian, mascotas: [f1] };
+      // FABIÁN COMPRÓ, sin consulta: la cuenta de venta es su única
+      // señal. Es el caso del mostrador.
+      await db.query(
+        `INSERT INTO vta_cuentas (tenant_id, numero, propietario_id, estado, abierta_en, cerrada_en)
+         VALUES ($1, 900001, $2, 'cobrada', $3::date, $3::date)`,
+        [tenantId, fabian, "2026-11-20"]
+      );
+
+      const gabriela = await crearDueno("Gabriela");
+      const g1 = await crearMascota(gabriela, "Nala");
+      await preventivo(g1, "vacunacion", "2023-11-01", "2024-11-01", "RABIA");
+      ids.gabriela = { dueno: gabriela, mascotas: [g1] };
+      // GABRIELA VINO AL CONSULTORIO.
+      await db.query(
+        // `origen_sistema` porque el CHECK «atencion_tiene_cita_o_origen»
+        // exige cita o origen: una atención sin ninguno de los dos no
+        // existe en el modelo. Acá va como importada, que es lo que es.
+        `INSERT INTO atenciones
+           (tenant_id, paciente_id, medico_id, estado, creado_en, origen_sistema, origen_id)
+         VALUES ($1, $2, $3, 'cerrada', $4::date, 'probe', $5)`,
+        [tenantId, g1, persona, "2026-10-15", `probe-at-${g1}`]
+      );
+
+      const hector = await crearDueno("Hector");
+      const h1 = await crearMascota(hector, "Simba");
+      await preventivo(h1, "vacunacion", "2023-11-01", "2024-11-01", "RABIA");
+      ids.hector = { dueno: hector, mascotas: [h1] };
+      // HÉCTOR TUVO UNA CITA COMPLETADA, sin atención abierta.
+      await db.query(
+        `INSERT INTO citas
+           (tenant_id, paciente_id, medico_id, fecha, hora_inicio, hora_fin,
+            duracion_minutos, estado)
+         VALUES ($1, $2, $3, $4::date, '09:00', '09:30', 30, 'completada')`,
+        [tenantId, h1, persona, "2026-08-05"]
+      );
+
+      // Y UNO QUE TUVO UNA CITA CANCELADA, que no cuenta: una cita que
+      // no se atendió no dice que el cliente vino.
+      const irene = await crearDueno("Irene");
+      const i1 = await crearMascota(irene, "Toto");
+      await preventivo(i1, "vacunacion", "2023-11-01", "2024-11-01", "RABIA");
+      ids.irene = { dueno: irene, mascotas: [i1] };
+      await db.query(
+        `INSERT INTO citas
+           (tenant_id, paciente_id, medico_id, fecha, hora_inicio, hora_fin,
+            duracion_minutos, estado)
+         VALUES ($1, $2, $3, $4::date, '09:00', '09:30', 30, 'cancelada')`,
+        [tenantId, i1, persona, "2026-08-05"]
+      );
     });
 
     // =================================================================
@@ -298,11 +382,17 @@ async function main() {
       enviarTandaDeResumenes(db, tenantId, { hoy: HOY, limite: 2 })
     );
     assert(tanda.enviados === 2, "con la tanda en 2, salen 2", tanda);
-    // TRES Y NO CINCO: Carla queda afuera por el tope y Elena por no
-    // tener ningún dato de contacto. Los dos descartes son del diseño,
-    // así que el número que se afirma es el de después de aplicarlos.
-    assert(tanda.enCola === 3, "y la cola tenía 3 dueños", tanda.enCola);
-    assert(tanda.diasParaTerminar === 2, "así que la ronda tarda 2 días", tanda.diasParaTerminar);
+    // SEIS: Ana, Bruno, Diego y los tres que siguen viniendo —Fabián,
+    // Gabriela y Héctor—. Quedan afuera Carla e Irene por el tope sin
+    // ninguna señal de vida, y Elena por no tener ningún dato de
+    // contacto. Los tres descartes son del diseño, así que el número que
+    // se afirma es el de después de aplicarlos.
+    //
+    // ERA 3 ANTES DEL CRITERIO DE CLIENTE ACTIVO, y la diferencia es
+    // exactamente el arreglo: los tres que entraron deben una vacuna de
+    // hace dos años y antes quedaban fuera de las dos listas.
+    assert(tanda.enCola === 6, "y la cola tenía 6 dueños", tanda.enCola);
+    assert(tanda.diasParaTerminar === 3, "así que la ronda tarda 3 días", tanda.diasParaTerminar);
     assert(
       tanda.primerContacto === 2,
       "los dos son primer contacto: nunca se les escribió",
@@ -347,8 +437,8 @@ async function main() {
       segundoDia.map((d) => d.cliente)
     );
     assert(
-      segundoDia.length === 1,
-      "queda el que falta: la ronda avanza en vez de girar sobre los mismos",
+      segundoDia.length === 4,
+      "quedan los que faltan: la ronda avanza en vez de girar sobre los mismos",
       segundoDia.length
     );
 
@@ -560,6 +650,46 @@ async function main() {
     assert(
       !idsRecuperar.has(ids.bruno.dueno),
       "y Bruno tampoco: lo suyo está dentro del tope"
+    );
+
+    // =================================================================
+    console.log("\n14. El cliente que sigue viniendo no es un cliente perdido");
+    // =================================================================
+    const colaConActivos = await conAlcanceTenant(tenantId, (db) =>
+      colaDeResumenes(db, tenantId, { hoy: HOY })
+    );
+    const enColaAhora = new Set(colaConActivos.map((d) => d.propietarioId));
+    const recuperarAhora = new Set(
+      (
+        await conAlcanceTenant(tenantId, (db) =>
+          clientesPorRecuperar(db, tenantId, { hoy: HOY })
+        )
+      ).map((f) => f.propietarioId)
+    );
+
+    for (const [quien, via] of [
+      ["fabian", "una venta, sin consulta"],
+      ["gabriela", "una atención"],
+      ["hector", "una cita completada"],
+    ] as const) {
+      assert(
+        enColaAhora.has(ids[quien].dueno),
+        `${quien} recibe recordatorio aunque su vacuna sea de hace dos años: tiene ${via}`,
+        colaConActivos.find((d) => d.propietarioId === ids[quien].dueno)?.fechaMasCercana
+      );
+      assert(
+        !recuperarAhora.has(ids[quien].dueno),
+        `y ${quien} NO está en «Por recuperar»: las dos listas son complementarias`
+      );
+    }
+
+    assert(
+      !enColaAhora.has(ids.irene.dueno) && recuperarAhora.has(ids.irene.dueno),
+      "una cita CANCELADA no cuenta como venir: Irene sigue siendo cliente a recuperar"
+    );
+    assert(
+      !enColaAhora.has(ids.carla.dueno) && recuperarAhora.has(ids.carla.dueno),
+      "y Carla, con la misma vacuna vieja y sin ninguna señal, sigue en la lista de llamar"
     );
 
     // =================================================================

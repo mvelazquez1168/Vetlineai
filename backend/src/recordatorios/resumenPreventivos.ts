@@ -65,6 +65,78 @@ import { emitirNotificacion } from "../notificaciones";
 
 type EjecutorSql = Pool | PoolClient;
 
+// ---------------------------------------------------------------------
+// QUÉ ES UN CLIENTE ACTIVO, UNA SOLA VEZ
+// ---------------------------------------------------------------------
+//
+// EL CASO QUE LO PIDIÓ (3 de diciembre de 2026): Andrés Vidal Ortega
+// debe un preventivo desde mayo de 2025 —diecinueve meses— y por eso
+// quedaba fuera del recordatorio y dentro de «Por recuperar». Pero su
+// última atención es del 29 de septiembre de 2026 y su última compra
+// del 26 de noviembre. **Viene a la clínica.** No es un cliente a
+// recuperar: es un cliente activo con una vacuna atrasada, y lo que le
+// corresponde es su recordatorio.
+//
+// DE DÓNDE SALE «ACTIVO», y son tres cosas porque una sola se
+// equivocaría:
+//
+//   · una ATENCIÓN —vino al consultorio—;
+//   · una VENTA —compró algo, aunque no haya consulta—. Es la que
+//     rescata a quien pasa por el mostrador a comprar alimento;
+//   · una CITA COMPLETADA, para la clínica que agenda y atiende sin
+//     abrir atención.
+//
+// LAS FECHAS SON LAS REALES, NO LAS DE LA IMPORTACIÓN. Se comprobó
+// antes de escribir esto: en Medicavet las cuentas importadas van de
+// 2020-02-09 a 2026-11-30 en `abierta_en`, no todas con la fecha del
+// día en que se cargaron. Si hubieran traído la fecha de carga, **todo
+// cliente con ventas importadas habría parecido activo** y este
+// criterio no habría servido para nada.
+//
+// EL PLAZO ES EL MISMO TOPE, no un número nuevo. Lo dice el hallazgo 6:
+// «Por recuperar» queda para quienes no vienen «desde hace más del
+// tope». Dos números para la misma frontera serían dos respuestas a la
+// pregunta de quién se fue.
+//
+// SE USA EN LOS DOS LADOS, Y ES LO QUE LOS HACE COMPLEMENTARIOS:
+//
+//   · en `colaDeResumenes`, un cliente activo **queda exento del tope
+//     de antigüedad**: su preventivo viejo sí genera recordatorio;
+//   · en `clientesPorRecuperar`, un cliente activo **no aparece**.
+//
+// Sin la primera mitad, Andrés quedaría afuera de las dos listas —sin
+// recordatorio y sin llamada—, que es peor que como estaba.
+//
+// Espera el alias `pr` para `propietarios`, `$2` para la fecha de hoy y
+// `$3` para los meses del tope.
+// ---------------------------------------------------------------------
+export const CLIENTE_CON_ACTIVIDAD_RECIENTE = `(
+  EXISTS (
+    SELECT 1 FROM atenciones a
+      JOIN pacientes pa_act ON pa_act.id = a.paciente_id
+     WHERE pa_act.propietario_id = pr.id
+       AND a.creado_en >= $2::date - ($3::int || ' months')::interval
+  )
+  OR EXISTS (
+    SELECT 1 FROM vta_cuentas cu
+     WHERE cu.propietario_id = pr.id AND cu.estado <> 'anulada'
+       -- «cerrada_en» cuando se cobró; «abierta_en» para la cuenta que
+       -- quedó abierta. Las importadas traen las dos con la fecha real
+       -- de la venta en el sistema anterior.
+       AND COALESCE(cu.cerrada_en, cu.abierta_en) >= $2::date - ($3::int || ' months')::interval
+  )
+  OR EXISTS (
+    SELECT 1 FROM citas ci
+      JOIN pacientes pa_cit ON pa_cit.id = ci.paciente_id
+     WHERE pa_cit.propietario_id = pr.id
+       -- SOLO LAS COMPLETADAS. Una cita programada a futuro no dice que
+       -- el cliente vino, y una cancelada o un «no_show» dicen lo
+       -- contrario.
+       AND ci.estado = 'completada'
+       AND ci.fecha >= $2::date - ($3::int || ' months')::interval
+  )
+)`;
+
 export const POLITICA_ANTIGUEDAD = "recordatorios.antiguedad_maxima_meses";
 export const POLITICA_DUENOS_POR_DIA = "recordatorios.duenos_por_dia";
 export const POLITICA_DIAS_ENTRE = "recordatorios.dias_entre_resumenes";
@@ -191,8 +263,17 @@ export async function colaDeResumenes(
               WHEN 'vacunacion' THEN COALESCE(cn.dias_aviso_vacunacion, 7)
               ELSE COALESCE(cn.dias_aviso_desparasitacion, 7)
             END
-        -- EL TOPE DE ANTIGÜEDAD.
-        AND pv.fecha_proxima_recomendada >= $2::date - ($3::int || ' months')::interval
+        -- EL TOPE DE ANTIGÜEDAD, CON SU EXCEPCIÓN.
+        --
+        -- El tope existe para no escribirle a quien se fue. A quien
+        -- sigue viniendo hay que escribirle, aunque lo que deba sea de
+        -- hace dos años: es el caso de Andrés Vidal Ortega, que estaba
+        -- quedando fuera de las dos listas. Ver la constante
+        -- «CLIENTE_CON_ACTIVIDAD_RECIENTE» de este archivo.
+        AND (
+          pv.fecha_proxima_recomendada >= $2::date - ($3::int || ' months')::interval
+          OR ${CLIENTE_CON_ACTIVIDAD_RECIENTE}
+        )
         -- SIN NINGÚN DATO DE CONTACTO no se gasta un lugar de la tanda.
         -- Esos clientes se ven en la pantalla de la clínica, no en un
         -- correo que no existe.
@@ -381,7 +462,16 @@ export interface ClientePorRecuperar {
   pendientes: number;
   /** La fecha más reciente de lo que debe: cuánto hace que se fue. */
   masReciente: string;
-  ultimaVisita: string | null;
+  /**
+   * La última vez que este cliente dio señales de vida: una atención,
+   * una venta o una cita completada.
+   *
+   * SE LLAMA «ACTIVIDAD» Y NO «VISITA» porque es lo que mide. La
+   * columna anterior se llamaba `ultimaVisita` y solo miraba
+   * atenciones: un cliente que pasó a comprar alimento el mes pasado
+   * salía con «sin registro».
+   */
+  ultimaActividad: string | null;
 }
 
 /**
@@ -397,6 +487,13 @@ export interface ClientePorRecuperar {
  * es un cliente a recuperar, es un cliente al que se le está escribiendo.
  * Aparecer en las dos listas haría que la clínica lo llame y le escriba
  * por lo mismo.
+ *
+ * Y TAMPOCO ENTRA QUIEN SIGUE VINIENDO. Un cliente con una atención, una
+ * venta o una cita completada dentro del tope no es un cliente a
+ * recuperar por más vieja que sea su vacuna: es un cliente activo con
+ * algo atrasado, y ya recibe su recordatorio (ver
+ * `CLIENTE_CON_ACTIVIDAD_RECIENTE`). Era el caso de Andrés Vidal Ortega,
+ * que aparecía en esta lista con su última visita en septiembre de 2026.
  */
 export async function clientesPorRecuperar(
   db: EjecutorSql,
@@ -414,21 +511,35 @@ export async function clientesPorRecuperar(
     mascotas: string;
     pendientes: string;
     mas_reciente: string;
-    ultima_visita: string | null;
+    ultima_actividad: string | null;
   }>(
     `SELECT pr.id AS propietario_id, pr.nombre AS cliente, pr.email, pr.telefono,
             count(DISTINCT pv.paciente_id)::text AS mascotas,
             count(*)::text AS pendientes,
             max(pv.fecha_proxima_recomendada)::text AS mas_reciente,
-            (SELECT max(a.creado_en)::date::text
-               FROM atenciones a
-               JOIN pacientes p2 ON p2.id = a.paciente_id
-              WHERE p2.propietario_id = pr.id) AS ultima_visita
+            -- LA MISMA DEFINICIÓN QUE EL CRITERIO, no solo las
+            -- atenciones. Si la columna mostrara una cosa y el filtro
+            -- usara otra, la pantalla diría «sin registro» de un cliente
+            -- excluido por tener una compra.
+            greatest(
+              (SELECT max(a.creado_en)::date
+                 FROM atenciones a JOIN pacientes p2 ON p2.id = a.paciente_id
+                WHERE p2.propietario_id = pr.id),
+              (SELECT max(COALESCE(cu.cerrada_en, cu.abierta_en))::date
+                 FROM vta_cuentas cu
+                WHERE cu.propietario_id = pr.id AND cu.estado <> 'anulada'),
+              (SELECT max(ci.fecha)
+                 FROM citas ci JOIN pacientes p3 ON p3.id = ci.paciente_id
+                WHERE p3.propietario_id = pr.id AND ci.estado = 'completada')
+            )::text AS ultima_actividad
        FROM preventivos_vigentes pv
        JOIN pacientes pa ON pa.id = pv.paciente_id
        JOIN propietarios pr ON pr.id = pa.propietario_id
       WHERE pv.tenant_id = $1
         AND pv.fecha_proxima_recomendada <= $2::date
+        -- FUERA LOS QUE SIGUEN VINIENDO. Va en el WHERE y no en el
+        -- HAVING porque no depende del agrupado: es del cliente.
+        AND NOT ${CLIENTE_CON_ACTIVIDAD_RECIENTE}
       GROUP BY pr.id, pr.nombre, pr.email, pr.telefono
       -- «TODO lo que debe es más viejo que el tope»: se compara el MÁS
       -- RECIENTE de sus pendientes contra el tope. Si el más reciente ya
@@ -446,6 +557,6 @@ export async function clientesPorRecuperar(
     mascotas: Number(f.mascotas),
     pendientes: Number(f.pendientes),
     masReciente: f.mas_reciente,
-    ultimaVisita: f.ultima_visita,
+    ultimaActividad: f.ultima_actividad,
   }));
 }

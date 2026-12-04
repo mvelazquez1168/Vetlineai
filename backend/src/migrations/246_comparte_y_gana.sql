@@ -510,3 +510,25 @@ INSERT INTO crm_tipos_evento (codigo, etiqueta, modulo, clinico, orden) VALUES
   ('premio_ganado',   'Ganó un premio de Comparte y gana', 'clientes', false, 48),
   ('premio_canjeado', 'Canjeó un premio',                  'clientes', false, 49)
 ON CONFLICT (codigo) DO NOTHING;
+
+-- ---------------------------------------------------------------------
+-- 12. LA SALIDA DE INVENTARIO DE UN PREMIO
+--
+-- Un premio de producto descarga stock, y tenía que hacerlo por un tipo
+-- propio: `consumo_interno` habría dicho que la clínica se lo gastó, y
+-- `merma` que se perdió. Las dos serían mentira en el único lugar donde
+-- alguien va a mirar para entender a dónde se fueron las latas.
+--
+-- Son dos catálogos, no dos esquemas: el tipo de movimiento y el motivo
+-- del ajuste. La unión `TipoMovimiento` de `inventario/movimientos.ts`
+-- se toca en el mismo cambio, por lo mismo que `crm_tipos_evento`.
+-- ---------------------------------------------------------------------
+INSERT INTO inv_tipos_movimiento (codigo, nombre, direccion, origen_tipico, orden)
+VALUES ('premio', 'Premio entregado', 'salida',
+        'Canje de un premio de Comparte y gana; si lo aporta un patrocinador, no es gasto de la clínica',
+        125)
+ON CONFLICT (codigo) DO NOTHING;
+
+INSERT INTO inv_motivos (codigo, nombre, exige_detalle, orden)
+VALUES ('premio_reto', 'Premio de Comparte y gana', false, 80)
+ON CONFLICT (codigo) DO NOTHING;

@@ -59,7 +59,10 @@ import {
   paraElCliente as bannersParaElCliente,
   verBanner,
   verificarEnlaceDelPdf,
+  visitanteAnonimo,
 } from "../appCliente/banners";
+import { estadoDelBanner, retosVigentes } from "../appCliente/retos";
+import { hoyEnLaClinica } from "../fecha";
 import { registrar as registrarEvento } from "../appCliente/bannerEventos";
 import { codigoDe as codigoDeReferido } from "../fidelizacion/referidos";
 import { fechaHoyEnZona, zonaDeLaClinica } from "../fecha";
@@ -1045,16 +1048,38 @@ appClienteDatosRouter.get("/banners", async (req, res) => {
     );
     // EL DESTINO YA RESUELTO, que es lo que el prompt pide: la app no
     // tiene que saber armar un enlace firmado ni dónde vive un PDF.
-    res.json({
-      banners: banners.map((b) => ({
+    // EL ESTADO DEL RETO, POR BANNER (17b, §5b). Lo calcula el
+    // servidor y no la app: el cliente tiene que saber ANTES de
+    // compartir si eso le suma, y la app no puede saberlo —depende de
+    // retos, cupos y de lo que ya compartió—.
+    //
+    // LOS RETOS SE LEEN UNA VEZ y se pasan a cada banner: sin esto
+    // serían cinco consultas idénticas en una pantalla de cinco
+    // tarjetas.
+    const hoy = await hoyEnLaClinica(req.db!, req.cliente!.tenantId);
+    const vivos = await retosVigentes(req.db!, req.cliente!.tenantId, hoy, "compartir");
+    const conReto = [];
+    for (const b of banners) {
+      conReto.push({
         ...b,
         pdfUrl: b.destinoTipo === "pdf" ? enlaceDelPdf(b.id) : null,
         // El cuerpo del contenido NO viaja en la lista: son cuatro
         // párrafos por banner en una pantalla donde quizá no se abre
         // ninguno. Se pide al tocar.
         contenidoCuerpo: undefined,
-      })),
-    });
+        reto: b.compartible
+          ? await estadoDelBanner(
+              req.db!,
+              req.cliente!.tenantId,
+              req.cliente!.propietarioId,
+              b.id,
+              hoy,
+              vivos
+            )
+          : null,
+      });
+    }
+    res.json({ banners: conReto });
   } catch (err) {
     console.error("[app-cliente] GET /mi/banners", err);
     res.status(500).json({ error: "No se pudieron cargar las promociones." });
@@ -1139,6 +1164,11 @@ appClienteDatosRouter.post("/banners/:id/eventos", async (req, res) => {
       tipo,
       ubicacion: req.body?.ubicacion === "promociones" ? "promociones" : "inicio",
       sesionId: req.cliente!.sesionId,
+      // LA HUELLA DEL PROPIO CLIENTE, con la misma función que la del
+      // visitante anónimo: es la única forma de que, después, una
+      // visita hecha desde este mismo teléfono no cuente como que
+      // trajo a alguien (17b, §3).
+      huellaCliente: visitanteAnonimo(req.ip, req.get("user-agent")),
     });
     if (!r.ok) return res.status(409).json({ error: r.error });
     res.json({ ok: true, duplicado: r.duplicado === true });

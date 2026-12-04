@@ -53,6 +53,29 @@ import { marcaYAutor } from "../marca/marcaDeLaSolicitud";
 import { requiereModulo } from "../tenantModulos";
 import { guardarVersion, textoBase, versiones } from "../appCliente/terminos";
 import { config } from "../config";
+import { hoyEnLaClinica } from "../fecha";
+import {
+  FiltroParticipantes,
+  buscarPremio,
+  canjear as canjearPremio,
+  configuracionDeRetos,
+  guardarReto,
+  listarRetos,
+  participantes,
+  publicacionesDelReto,
+  resumenDelReto,
+  verReto,
+} from "../appCliente/retos";
+import {
+  prepararEnvio,
+  resultadoDeAvisar,
+  sugerencias as sugerenciasDeReto,
+} from "../appCliente/retoAvisos";
+import {
+  configuracion as configuracionInstagram,
+  guardarConfiguracion as guardarConfiguracionInstagram,
+} from "../appCliente/instagram";
+import { salidaDePremio } from "../appCliente/premioEnInventario";
 
 // ---------------------------------------------------------------------
 // LO QUE LA CLÍNICA CONFIGURA DE SU APP — fase 1, punto 3.
@@ -1166,6 +1189,309 @@ appClienteAdminRouter.get(
     } catch (err) {
       console.error("[banners] GET /admin/banners/vista-previa/:id", err);
       res.status(500).json({ error: "No se pudo armar la vista previa." });
+    }
+  }
+);
+
+// =====================================================================
+// COMPARTE Y GANA — prompt 17b, del lado de la clínica.
+//
+// Cuelga de `/app-cliente/admin` como los banners y por el mismo
+// motivo: el reto se arma sobre las promociones, y quien las publica es
+// quien arma el reto. El permiso `app_cliente.retos` lo hereda quien
+// tiene `app_cliente.banners`.
+// =====================================================================
+
+appClienteAdminRouter.get("/retos", exigirPermiso("app_cliente.retos"), async (req, res) => {
+  try {
+    const hoy = await hoyEnLaClinica(req.db!, req.auth!.tenantId!);
+    const retos = await listarRetos(req.db!, req.auth!.tenantId!);
+    const conResumen = [];
+    for (const r of retos) {
+      conResumen.push({
+        ...r,
+        banners: await publicacionesDelReto(req.db!, r.id),
+        resumen: await resumenDelReto(req.db!, req.auth!.tenantId!, r, hoy),
+      });
+    }
+    res.json({
+      retos: conResumen,
+      instagram: await configuracionInstagram(req.db!, req.auth!.tenantId!),
+      config: await configuracionDeRetos(req.db!, req.auth!.tenantId!),
+      hoy,
+    });
+  } catch (err) {
+    console.error("[retos] GET /admin/retos", err);
+    res.status(500).json({ error: "No se pudieron cargar los retos." });
+  }
+});
+
+appClienteAdminRouter.post("/retos", exigirPermiso("app_cliente.retos"), async (req, res) => {
+  try {
+    const r = await guardarReto(req.db!, req.auth!.tenantId!, req.body ?? {});
+    if (!r.ok) return res.status(400).json({ error: r.error });
+    res.status(201).json({ id: r.id });
+  } catch (err) {
+    console.error("[retos] POST /admin/retos", err);
+    res.status(500).json({ error: "No se pudo guardar el reto." });
+  }
+});
+
+appClienteAdminRouter.put("/retos/:id", exigirPermiso("app_cliente.retos"), async (req, res) => {
+  try {
+    const r = await guardarReto(req.db!, req.auth!.tenantId!, req.body ?? {}, req.params.id);
+    if (!r.ok) return res.status(400).json({ error: r.error });
+    res.json({ id: r.id });
+  } catch (err) {
+    console.error("[retos] PUT /admin/retos/:id", err);
+    res.status(500).json({ error: "No se pudo guardar el reto." });
+  }
+});
+
+appClienteAdminRouter.get(
+  "/retos/:id/participantes",
+  exigirPermiso("app_cliente.retos"),
+  async (req, res) => {
+    try {
+      const reto = await verReto(req.db!, req.auth!.tenantId!, req.params.id);
+      if (!reto) return res.status(404).json({ error: "No encontramos ese reto." });
+      const hoy = await hoyEnLaClinica(req.db!, req.auth!.tenantId!);
+      const filtro = (req.query.filtro as FiltroParticipantes) ?? "todos";
+      res.json({
+        reto,
+        resumen: await resumenDelReto(req.db!, req.auth!.tenantId!, reto, hoy),
+        participantes: await participantes(req.db!, req.auth!.tenantId!, reto, hoy, filtro),
+        resultadoDeAvisar: await resultadoDeAvisar(req.db!, req.auth!.tenantId!, reto.id),
+      });
+    } catch (err) {
+      console.error("[retos] GET /admin/retos/:id/participantes", err);
+      res.status(500).json({ error: "No se pudieron cargar los participantes." });
+    }
+  }
+);
+
+/** Las sugerencias de iniciativa que hoy tendrían sentido (§5c). */
+appClienteAdminRouter.get(
+  "/retos/sugerencias",
+  exigirPermiso("app_cliente.retos"),
+  async (req, res) => {
+    try {
+      const hoy = await hoyEnLaClinica(req.db!, req.auth!.tenantId!);
+      res.json({ sugerencias: await sugerenciasDeReto(req.db!, req.auth!.tenantId!, hoy) });
+    } catch (err) {
+      console.error("[retos] GET /admin/retos/sugerencias", err);
+      res.status(500).json({ error: "No se pudieron calcular las sugerencias." });
+    }
+  }
+);
+
+/**
+ * Crear la iniciativa con los participantes filtrados.
+ *
+ * LA LISTA SE RESUELVE AL ENVIAR, no acá: lo que se guarda es a quién
+ * se pensó avisarle, y `prepararEnvio` vuelve a mirar en el momento del
+ * envío quién sigue teniendo sentido. Ver §5c.
+ */
+appClienteAdminRouter.post(
+  "/retos/:id/iniciativa",
+  exigirPermiso("app_cliente.retos"),
+  async (req, res) => {
+    try {
+      const reto = await verReto(req.db!, req.auth!.tenantId!, req.params.id);
+      if (!reto) return res.status(404).json({ error: "No encontramos ese reto." });
+      const hoy = await hoyEnLaClinica(req.db!, req.auth!.tenantId!);
+      const filtro = (req.body?.filtro as FiltroParticipantes) ?? "cerca";
+      const lista = await participantes(req.db!, req.auth!.tenantId!, reto, hoy, filtro);
+      if (lista.length === 0) {
+        return res.status(409).json({ error: "No hay ningún cliente en esa lista." });
+      }
+      const iniciativa = await crearIniciativa(
+        req.db!,
+        {
+          tenantId: req.auth!.tenantId!,
+          personaId: req.auth!.userId,
+          permisos: req.auth!.permisos ?? new Set<string>(),
+          zonaHoraria: req.auth!.zonaHoraria,
+        },
+        {
+          titulo: `Empujar a quienes están cerca en «${reto.nombre}»`.slice(0, 160),
+          diagnostico: `${lista.length} con avance sin premio`.slice(0, 48),
+          accion: "empuje_reto",
+          destinoTabla: "app_retos",
+          destinoId: reto.id,
+          lista: lista.map((p) => p.propietarioId),
+          metrica: "venta_atribuida",
+          horizonteDias: 30,
+          mensajeId: null,
+        }
+      );
+      res.json({
+        iniciativaId: iniciativa.id,
+        yaExistia: iniciativa.yaExistia,
+        clientes: lista.length,
+      });
+    } catch (err) {
+      console.error("[retos] POST /admin/retos/:id/iniciativa", err);
+      res.status(500).json({ error: "No se pudo crear la iniciativa." });
+    }
+  }
+);
+
+/**
+ * La vista previa del envío: a quién le saldría y a quién no, con los
+ * datos de AHORA. La clínica lo ve antes de aprobar.
+ */
+appClienteAdminRouter.post(
+  "/retos/:id/preparar-envio",
+  exigirPermiso("app_cliente.retos"),
+  async (req, res) => {
+    try {
+      const reto = await verReto(req.db!, req.auth!.tenantId!, req.params.id);
+      if (!reto) return res.status(404).json({ error: "No encontramos ese reto." });
+      const hoy = await hoyEnLaClinica(req.db!, req.auth!.tenantId!);
+      const plantilla =
+        typeof req.body?.plantilla === "string" && req.body.plantilla.trim()
+          ? req.body.plantilla
+          : "Le faltan {faltan} compartidos para ganar {premio}.";
+      const candidatos: string[] = Array.isArray(req.body?.clientes)
+        ? req.body.clientes
+        : (await participantes(req.db!, req.auth!.tenantId!, reto, hoy, "cerca")).map(
+            (p) => p.propietarioId
+          );
+      res.json(
+        await prepararEnvio(req.db!, req.auth!.tenantId!, reto, plantilla, candidatos, hoy)
+      );
+    } catch (err) {
+      console.error("[retos] POST /admin/retos/:id/preparar-envio", err);
+      res.status(500).json({ error: "No se pudo preparar el envío." });
+    }
+  }
+);
+
+// --- PATROCINADORES ---------------------------------------------------
+
+appClienteAdminRouter.get(
+  "/patrocinios",
+  exigirPermiso("app_cliente.retos"),
+  async (req, res) => {
+    try {
+      const r = await req.db!.query(
+        `SELECT pa.id, pa.proveedor_id, pr.nombre AS proveedor, pa.producto_id,
+                p.nombre AS producto, pa.unidades_aportadas, pa.unidades_usadas,
+                pa.desde::text, pa.hasta::text, pa.nota
+           FROM app_patrocinios pa
+           JOIN inv_proveedores pr ON pr.id = pa.proveedor_id
+           JOIN inv_productos p ON p.id = pa.producto_id
+          WHERE pa.tenant_id = $1
+          ORDER BY pa.desde DESC`,
+        [req.auth!.tenantId!]
+      );
+      res.json({ patrocinios: r.rows });
+    } catch (err) {
+      console.error("[retos] GET /admin/patrocinios", err);
+      res.status(500).json({ error: "No se pudieron cargar los patrocinios." });
+    }
+  }
+);
+
+appClienteAdminRouter.post(
+  "/patrocinios",
+  exigirPermiso("app_cliente.retos"),
+  async (req, res) => {
+    try {
+      const b = req.body ?? {};
+      if (!b.proveedorId || !b.productoId || !b.unidades || !b.desde) {
+        return res.status(400).json({
+          error: "Falta el proveedor, el producto, cuántas unidades aportó o desde cuándo.",
+        });
+      }
+      const r = await req.db!.query<{ id: string }>(
+        `INSERT INTO app_patrocinios
+           (tenant_id, proveedor_id, producto_id, unidades_aportadas, desde, hasta, nota)
+         VALUES ($1,$2,$3,$4,$5::date,$6::date,$7) RETURNING id`,
+        [
+          req.auth!.tenantId!,
+          b.proveedorId,
+          b.productoId,
+          b.unidades,
+          b.desde,
+          b.hasta ?? null,
+          b.nota ?? null,
+        ]
+      );
+      res.status(201).json({ id: r.rows[0].id });
+    } catch (err) {
+      console.error("[retos] POST /admin/patrocinios", err);
+      res.status(500).json({ error: "No se pudo guardar el patrocinio." });
+    }
+  }
+);
+
+// --- INSTAGRAM --------------------------------------------------------
+
+appClienteAdminRouter.put(
+  "/instagram",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    try {
+      const b = req.body ?? {};
+      res.json(
+        await guardarConfiguracionInstagram(req.db!, req.auth!.tenantId!, {
+          igBusinessId: b.igBusinessId ?? null,
+          usuario: b.usuario ?? null,
+          token: b.token ?? null,
+          revisionAprobada: b.revisionAprobada === true,
+        })
+      );
+    } catch (err) {
+      console.error("[retos] PUT /admin/instagram", err);
+      res.status(500).json({ error: "No se pudo guardar la conexión con Instagram." });
+    }
+  }
+);
+
+// --- PREMIOS, DEL LADO DEL MOSTRADOR ---------------------------------
+
+/**
+ * Buscar un premio por su código (el del QR o el que el cliente dicta).
+ *
+ * EL PERMISO ES `caja.cobrar`, no el de armar retos: quien canjea es
+ * quien cobra, y no tiene por qué poder cambiar las reglas del reto.
+ */
+appClienteAdminRouter.get(
+  "/premios/:codigo",
+  exigirPermiso("caja.cobrar"),
+  async (req, res) => {
+    try {
+      const p = await buscarPremio(req.db!, req.auth!.tenantId!, req.params.codigo);
+      if (!p) return res.status(404).json({ error: "No encontramos ningún premio con ese código." });
+      res.json({ premio: p });
+    } catch (err) {
+      console.error("[retos] GET /admin/premios/:codigo", err);
+      res.status(500).json({ error: "No se pudo buscar el premio." });
+    }
+  }
+);
+
+appClienteAdminRouter.post(
+  "/premios/:id/canjear",
+  exigirPermiso("caja.cobrar"),
+  async (req, res) => {
+    try {
+      const hoy = await hoyEnLaClinica(req.db!, req.auth!.tenantId!);
+      const r = await canjearPremio(req.db!, req.auth!.tenantId!, {
+        premioId: req.params.id,
+        personaId: req.auth!.userId,
+        cargoId: req.body?.cargoId ?? null,
+        bodegaId: req.body?.bodegaId ?? null,
+        hoy,
+        registrarSalida: salidaDePremio(req.db!, req.auth!.tenantId!, req.auth!.userId),
+      });
+      if (!r.ok) return res.status(409).json({ error: r.error });
+      res.json(r);
+    } catch (err) {
+      console.error("[retos] POST /admin/premios/:id/canjear", err);
+      res.status(500).json({ error: "No se pudo canjear el premio." });
     }
   }
 );

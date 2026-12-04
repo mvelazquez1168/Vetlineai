@@ -1,5 +1,7 @@
 import { PoolClient } from "pg";
 import { registrarInteraccion } from "../crm/interacciones";
+import { hoyEnLaClinica } from "../fecha";
+import { anotarCompartido } from "./retos";
 import { Banner, Ubicacion, leCorresponde, verBanner } from "./banners";
 
 // ---------------------------------------------------------------------
@@ -40,6 +42,13 @@ export async function registrar(
     ubicacion?: Ubicacion | null;
     sesionId?: string | null;
     esPrueba?: boolean;
+    /**
+     * La huella del dispositivo del cliente, calculada con la MISMA
+     * función que la del visitante anónimo. Solo se usa en `compartido`
+     * y sirve para una cosa: que la visita que el propio cliente le haga
+     * a su enlace no cuente como que trajo a alguien (17b, §3).
+     */
+    huellaCliente?: string | null;
   }
 ): Promise<ResultadoEvento> {
   if (datos.tipo === "visita_enlace") {
@@ -138,6 +147,25 @@ export async function registrar(
   //
   // Las pruebas de «Ver como cliente» no entran: no son algo que el
   // cliente hizo.
+  // EL COMPARTIDO ENTRA AL RETO (17b). Se anota en `esperando`: todavía
+  // no suma, porque tocar el botón no prueba que se publicó nada.
+  //
+  // NO ROMPE EL EVENTO SI FALLA. El cliente compartió; que el reto no
+  // haya podido anotarlo es un problema nuestro, no suyo, y perder el
+  // registro del compartido sería peor.
+  if (datos.tipo === "compartido" && datos.esPrueba !== true) {
+    try {
+      await anotarCompartido(db, tenantId, {
+        propietarioId: datos.propietarioId,
+        bannerId: datos.bannerId,
+        hoy: await hoyEnLaClinica(db, tenantId),
+        huellaCliente: datos.huellaCliente ?? null,
+      });
+    } catch (err) {
+      console.error("[retos] no se pudo anotar el compartido:", (err as Error).message);
+    }
+  }
+
   if (esElPrimerClic) {
     await registrarInteraccion(db, {
       tenantId,
@@ -151,17 +179,37 @@ export async function registrar(
   return { ok: true };
 }
 
-/** La visita al enlace personal. La registra la redirección pública. */
+/**
+ * La visita al enlace personal. La registra la redirección pública.
+ *
+ * `compartidorId` ES EL DUEÑO DEL ENLACE, no quien lo abre. Quien lo
+ * abre es un desconocido y así tiene que seguir: de él solo queda la
+ * huella anónima. Sin esta columna no se puede comprobar «un
+ * compartido cuenta cuando alguien abre SU enlace», que es la regla
+ * entera del 17b: se sabría que el banner recibió visitas, no de
+ * cuál de los treinta clientes que lo compartieron.
+ *
+ * Devuelve el id del evento para que el 17b pueda guardarlo como
+ * evidencia de la verificación.
+ */
 export async function registrarVisita(
   db: PoolClient,
   tenantId: string,
-  datos: { bannerId: string; origen: string; visitante: string }
-): Promise<void> {
-  await db.query(
-    `INSERT INTO app_banner_eventos (tenant_id, banner_id, tipo, origen, visitante)
-     VALUES ($1,$2,'visita_enlace',$3,$4)`,
-    [tenantId, datos.bannerId, datos.origen, datos.visitante]
+  datos: {
+    bannerId: string;
+    origen: string;
+    visitante: string;
+    compartidorId?: string | null;
+  }
+): Promise<string> {
+  const r = await db.query<{ id: string }>(
+    `INSERT INTO app_banner_eventos
+       (tenant_id, banner_id, tipo, origen, visitante, compartidor_id)
+     VALUES ($1,$2,'visita_enlace',$3,$4,$5)
+     RETURNING id`,
+    [tenantId, datos.bannerId, datos.origen, datos.visitante, datos.compartidorId ?? null]
   );
+  return r.rows[0].id;
 }
 
 // ---------------------------------------------------------------------

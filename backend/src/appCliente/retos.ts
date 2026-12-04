@@ -1,6 +1,7 @@
 import { PoolClient } from "pg";
 import { randomBytes } from "crypto";
 import { predicado } from "../crm/segmentos";
+import { registrarInteraccion } from "../crm/interacciones";
 
 // ---------------------------------------------------------------------
 // COMPARTE Y GANA — prompt 17b.
@@ -789,6 +790,19 @@ export async function emitirSiLlego(
   }
   if (!premioId) return null;
 
+  // Y EN LA FICHA DEL CLIENTE (§5). La línea de tiempo del CRM es la
+  // que ya existe: quien abre la ficha ve el premio ahí, junto a las
+  // visitas y las compras, y no en una pantalla aparte a la que nadie
+  // va a entrar.
+  await registrarInteraccion(db, {
+    tenantId,
+    tipo: "premio_ganado",
+    propietarioId,
+    origenTabla: "app_premios",
+    origenId: premioId,
+    resumen: `Ganó ${reto.premioEtiqueta} en «${reto.nombre}»`,
+  });
+
   // LA TRAZABILIDAD: qué compartidos lo ganaron. Se atan los del
   // período que todavía no estaban atados a ningún premio.
   await db.query(
@@ -1150,6 +1164,25 @@ export async function canjear(
         WHERE id = $1 AND estado = 'pendiente'`,
       [f.beneficio_id]
     );
+  }
+
+  // EN LA FICHA TAMBIÉN. Un premio que se gana y se canjea son dos
+  // hechos distintos y meses distintos; una sola línea los taparía.
+  const dueno = await db.query<{ propietario_id: string; etiqueta: string }>(
+    `SELECT p.propietario_id, r.premio_etiqueta AS etiqueta
+       FROM app_premios p JOIN app_retos r ON r.id = p.reto_id WHERE p.id = $1`,
+    [datos.premioId]
+  );
+  if (dueno.rows[0]) {
+    await registrarInteraccion(db, {
+      tenantId,
+      tipo: "premio_canjeado",
+      propietarioId: dueno.rows[0].propietario_id,
+      personaId: datos.personaId,
+      origenTabla: "app_premios",
+      origenId: datos.premioId,
+      resumen: `Canjeó ${dueno.rows[0].etiqueta}`,
+    });
   }
   return { ok: true, premioId: datos.premioId, movimientoId };
 }

@@ -348,6 +348,15 @@ export function AppClienteBanners() {
                     clara ahí abajo, no se leen. Dice el número medido
                     porque «puede que no se lea» no ayuda a decidir, y no
                     bloquea: el diseño es de la clínica. */}
+                {/* EN QUÉ RETOS CUENTA (17b §5b): quien publica tiene
+                    que saber qué promete. «+1 en el reto de diciembre»
+                    lo ve el cliente, y sale de acá. */}
+                {(editando.retos ?? []).length > 0 && (
+                  <span className="mt-1 block rounded-lg bg-primary/10 p-2 text-xs">
+                    Esta promoción suma en: {(editando.retos ?? []).join(", ")}. El cliente
+                    va a ver «+1» al verla.
+                  </span>
+                )}
                 {editando.imagenClave && contraste !== null && contraste < CONTRASTE_MINIMO && (
                   <span className="mt-1 block rounded-lg bg-warning/10 p-2 text-xs">
                     El título va en blanco sobre la imagen y acá casi no se

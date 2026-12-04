@@ -943,6 +943,39 @@ async function main() {
     !texto.includes("Ana") && !texto.includes("Beto") && !texto.includes("probe-cyg"),
     "y no lleva el nombre ni el correo de ningún cliente adentro"
   );
+  // ===================================================================
+  console.log("\n=== 17. El premio en la ficha del cliente (§5) ===");
+  // ===================================================================
+
+  const enLaFicha = await conAlcanceTenant(tenantId, (db) =>
+    db.query<{ tipo: string; resumen: string }>(
+      `SELECT tipo, resumen FROM crm_interacciones
+        WHERE tenant_id = $1 AND tipo IN ('premio_ganado','premio_canjeado')
+        ORDER BY tipo`,
+      [tenantId]
+    )
+  );
+  assert(
+    enLaFicha.rows.some((f) => f.tipo === "premio_ganado"),
+    "ganar un premio deja su línea en la ficha del cliente",
+    enLaFicha.rows.filter((f) => f.tipo === "premio_ganado").length
+  );
+  assert(
+    enLaFicha.rows.some((f) => f.tipo === "premio_canjeado"),
+    "y canjearlo deja otra: son dos hechos y pueden estar en meses distintos",
+    enLaFicha.rows.filter((f) => f.tipo === "premio_canjeado").length
+  );
+  const catalogo = await conAlcanceTenant(tenantId, (db) =>
+    db.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM crm_tipos_evento
+        WHERE codigo IN ('premio_ganado','premio_canjeado')`
+    )
+  );
+  assert(
+    Number(catalogo.rows[0].n) === 2,
+    "y los dos tipos están en `crm_tipos_evento`: sin eso la ficha no sabe cómo llamarlos",
+    catalogo.rows[0].n
+  );
   await limpiar();
   console.log(`\n${ok ? "TODO OK" : "HAY FALLOS"} — ${total} aserciones.`);
   await pool.end();

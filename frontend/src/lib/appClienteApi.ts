@@ -156,6 +156,8 @@ export const appClienteReservasApi = {
 // ---------------------------------------------------------------------
 
 export interface BannerDeLaClinica {
+  /** En qué retos de Comparte y gana cuenta hoy esta promoción (17b). */
+  retos?: string[];
   id: string;
   titulo: string;
   textoCorto: string | null;

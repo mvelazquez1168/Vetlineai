@@ -881,8 +881,32 @@ appClienteAdminRouter.get(
         [req.auth!.tenantId!]
       );
       const activos = banners.filter((b) => b.estado === "activo" && b.enInicio).length;
+
+      // EN QUÉ RETOS CUENTA CADA PROMOCIÓN (17b, §5b). Quien publica
+      // tiene que saber qué está prometiendo: una promoción que suma
+      // en un reto le dice al cliente «+1» y eso es una promesa de la
+      // clínica, no un adorno.
+      const enRetos = await req.db!.query<{ banner_id: string; nombre: string }>(
+        `SELECT b.id AS banner_id, r.nombre
+           FROM app_banners b
+           JOIN app_retos r ON r.tenant_id = b.tenant_id
+            AND r.activo AND r.clase = 'compartir'
+            AND r.desde <= current_date
+            AND (r.hasta IS NULL OR r.hasta >= current_date)
+            AND (r.publicaciones = 'todas' OR EXISTS (
+              SELECT 1 FROM app_reto_publicaciones rp
+               WHERE rp.reto_id = r.id AND rp.banner_id = b.id
+            ))
+          WHERE b.tenant_id = $1 AND b.compartible`,
+        [req.auth!.tenantId!]
+      );
+      const porBanner = new Map<string, string[]>();
+      for (const f of enRetos.rows) {
+        porBanner.set(f.banner_id, [...(porBanner.get(f.banner_id) ?? []), f.nombre]);
+      }
+
       res.json({
-        banners,
+        banners: banners.map((b) => ({ ...b, retos: porBanner.get(b.id) ?? [] })),
         segmentos: segmentos.rows,
         servicios: servicios.rows,
         topeDelCarrusel: TOPE_DEL_CARRUSEL,

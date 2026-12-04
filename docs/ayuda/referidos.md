@@ -12,6 +12,11 @@ Dos palabras que se usan todo el tiempo:
   califica, no se otorga nada.
 - **Crédito a favor** — saldo del cliente a su favor, que la caja aplica como medio de pago. Es la
   forma más común de premiar a quien refiere.
+- **Versión del programa** — la foto de lo que el programa prometía en un momento. Cada referido
+  queda atado a la versión con la que se registró, y cobra **esa** promesa aunque el programa
+  cambie después.
+- **Regla por línea de negocio** — una promesa distinta según en qué estrenó el referido: grooming
+  puede regalar un grooming mientras clínica da un descuento.
 
 ## Cuándo se usa
 
@@ -29,13 +34,26 @@ Dos palabras que se usan todo el tiempo:
 | Registrar un referido y aplicar su beneficio | `referidos.gestionar` | Dirección, caja y recepción |
 | Ver el código de un cliente y su enlace | (ninguno extra) | Todo el personal de la clínica |
 | Ver el reporte de embajadores | `referidos.configurar`, `referidos.gestionar` o `crm.ver` | Dirección, caja, recepción |
+| Cambiar las reglas por línea y abrir una versión | `referidos.configurar` | Dirección |
+| Comparar versiones | `referidos.configurar`, `referidos.gestionar` o `crm.ver` | Dirección, caja, recepción |
 
 ## Paso a paso · encender el programa
 
 1. **Fidelización › Referidos › El programa**.
 2. **Elija los dos beneficios.** Uno para quien refiere y otro para el referido. Cada uno puede
    ser: crédito a favor en colones, un descuento porcentual, un servicio gratis, una sesión extra
-   en un paquete vigente, o ninguno.
+   en un paquete vigente, **un producto del inventario gratis**, o ninguno.
+
+   Según el tipo, aparecen sus límites:
+
+   | Tipo | Lo que se puede limitar |
+   |---|---|
+   | Descuento porcentual | **tope en colones**, **margen mínimo a proteger**, a qué líneas aplica y cuáles nunca |
+   | Servicio gratis | cuál servicio y un **valor máximo** |
+   | Producto gratis | cuál producto, **cuántas unidades** y un valor máximo |
+   | Crédito | el monto, sin límites: es plata |
+
+   **Lo que se deja vacío no se limita.** Un tope vacío es «sin tope», no «el tope de siempre».
 3. **La condición para calificar.** La primera visita pagada, con un monto mínimo opcional y un
    plazo en días desde que se registró el código.
 4. **El vencimiento del beneficio** y **el tope de referidos premiados por cliente al año.**
@@ -46,6 +64,47 @@ Dos palabras que se usan todo el tiempo:
 **El tope de descuento de la clínica también rige acá.** Si pide un 20 % de descuento y el tope de
 la clínica sin autorización es del 10 %, al guardar se rechaza y se le dice cuál es el tope. Si no
 fuera así, el programa de referidos sería la forma de saltearlo.
+
+**Por qué conviene poner el margen mínimo.** Un 20 % sobre una consulta no duele; el mismo 20 %
+sobre un saco de alimento que la clínica paga a ₡38 000 y vende a ₡45 000 **vende por debajo del
+costo**. Con el margen mínimo en 15 %, la caja descuenta hasta donde puede —₡1 300 en ese saco— y
+le dice al cajero qué lo recortó. Si esa línea no tiene costo cargado en el catálogo, el beneficio
+se aplica igual y la caja avisa que no pudo verificar el margen.
+
+## Paso a paso · una promesa distinta por línea de negocio
+
+1. **Fidelización › Referidos › Reglas por línea.**
+2. Arriba está **la promesa por defecto** —la misma de «El programa»—, que es la que se usa cuando
+   la línea del referido no tiene regla propia. **No se puede quitar.**
+3. Abajo, elija una **línea de negocio** y **para quién** es la regla, y presione **Agregar la
+   regla**. Configure su beneficio como cualquier otro.
+4. **Guardar y abrir la versión nueva.**
+
+**Manda la línea de la primera compra del referido**, la de mayor monto de esa cuenta. Si estrenó
+con un baño de ₡10 000 y una bolsa de alimento de ₡3 000, es una visita de grooming y cobra la
+regla de grooming — aunque después gaste todo en consultas.
+
+## Paso a paso · las versiones del programa
+
+Cambiar el beneficio, el monto mínimo, el plazo o una regla **abre una versión nueva**: la anterior
+queda cerrada con su fecha y no se borra.
+
+- **Los referidos que ya estaban esperando conservan su promesa.** Si alguien entró en marzo con
+  «₡10 000 de crédito» y en abril la clínica lo baja a ₡5 000, cuando ese referido vuelva en mayo
+  cobra **₡10 000**. Es exactamente para lo que existen las versiones.
+- **El código y el enlace del cliente no cambian nunca**, ni al cambiar de versión.
+- **Mientras nadie haya entrado con la versión vigente, se corrige en su lugar** en vez de abrir
+  otra: armar el programa guardando tres veces no deja tres versiones en el tablero.
+- **Lo que no abre versión**: encender o apagar el programa, el nombre y el mensaje para compartir.
+  No son una promesa, son redacción.
+- **Quitar una regla no le quita el beneficio a nadie.** Lo ya otorgado está otorgado.
+
+En **Comparar versiones** se ven una al lado de la otra: qué prometía cada una, cuántos referidos
+trajo, cuántos se premiaron, qué facturaron esos clientes, qué costó —separando lo que aportó un
+patrocinador, cuando eso exista— y cuántos colones de venta trajo cada colón que costó.
+
+Una advertencia que la pantalla repite: **una versión recién abierta tiene conversión baja porque
+sus referidos todavía están dentro del plazo para calificar**, no porque la promesa sea mala.
 
 ## Paso a paso · compartir el código
 
@@ -113,6 +172,14 @@ Tres cosas que conviene saber:
 - **Un beneficio de crédito no se aplica a una línea**: ya está en el saldo del cliente. Se cobra
   con el medio de pago «Saldo a favor del cliente», y el modal de cobro muestra cuánto tiene antes
   de que usted elija con qué paga.
+- **Si el beneficio tiene límites, la caja los aplica y lo dice en la misma frase**: «Se le
+  descontó ₡5 000 de Saco de alimento: el 20 % daba más, y lo recortó el tope de ₡5 000». Es lo que
+  le permite explicárselo al cliente mientras lo tiene enfrente.
+- **Si el beneficio no cubre esa línea, la caja no lo aplica y dice por qué**: porque la línea está
+  excluida, porque el regalo era otro servicio o producto, o porque esa línea ya está en su precio
+  mínimo. Elija otra línea de la cuenta.
+- **Un producto de regalo se carga en la cuenta como cualquier venta** y el beneficio lo deja en
+  cero: así descarga inventario y queda su costo. Hoy lo aporta siempre la clínica.
 
 El beneficio es **del cliente al que se le otorgó**: si lo intenta aplicar en la cuenta de otro, la
 caja lo rechaza y lo dice.
@@ -145,8 +212,18 @@ El reporte lo muestra como **alerta** con su motivo, para que una persona lo mir
 castiga a nadie por su cuenta.
 
 **¿Se puede premiar sin dar plata?**
-Sí: un servicio gratis, un porcentaje de descuento, o una sesión extra en un paquete vigente. Y
-también «ninguno» en uno de los dos lados, si la clínica solo quiere premiar a una de las partes.
+Sí: un servicio gratis, un porcentaje de descuento, una sesión extra en un paquete vigente o un
+producto del inventario. Y también «ninguno» en uno de los dos lados, si la clínica solo quiere
+premiar a una de las partes.
+
+**Cambié el programa. ¿Qué pasa con los referidos que estaban esperando?**
+Cobran la promesa con la que entraron. Lo que cambió rige para los que lleguen de ahora en más. En
+**Comparar versiones** se ve cada versión con sus referidos y su costo.
+
+**¿Puede un proveedor pagar el producto de regalo?**
+Todavía no. El aporte de un patrocinador —un proveedor con su cupo y su vigencia— llega con el
+programa «comparte y gana»; el sistema ya distingue quién aporta cada beneficio para no tener que
+rehacer nada entonces. Si lo intenta elegir, se lo dice con ese motivo.
 
 **El cliente perdió el mensaje con su enlace.**
 El código no cambia: vuelva a la ficha del cliente y cópielo de nuevo.
@@ -180,3 +257,11 @@ ajustar desde la caja.
   pasivo de la clínica hasta que se use o venza.
 - **Embajador** — un cliente que trajo a otros. El reporte los ordena por lo que sus referidos
   facturaron.
+- **Versión del programa** — la foto de lo que el programa prometía, con su fecha de inicio y de
+  cierre. Cada referido queda atado a la suya.
+- **Regla por defecto** — la promesa que se aplica cuando la línea de negocio del referido no tiene
+  una regla propia. Toda versión tiene las dos (quien refiere y el referido).
+- **Tope en colones / valor máximo** — hasta cuánto llega el descuento o el regalo, por grande que
+  sea la cuenta.
+- **Margen mínimo** — el margen sobre el costo que el descuento no puede romper. Con 15, el precio
+  final nunca baja de costo más 15 %.

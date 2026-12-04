@@ -596,7 +596,16 @@ export type TipoBeneficio =
   | "descuento"
   | "servicio_gratis"
   | "sesion_extra"
+  | "producto_gratis"
   | "ninguno";
+
+/** A qué aplica un descuento, y qué queda afuera. */
+export interface AlcanceDelDescuento {
+  lineas?: string[];
+  categorias?: string[];
+  servicios?: string[];
+  productos?: string[];
+}
 
 export interface Beneficio {
   tipo: TipoBeneficio;
@@ -604,6 +613,75 @@ export interface Beneficio {
   porcentaje?: number;
   servicioId?: string;
   lineaNegocio?: string;
+  // LOS LÍMITES DEL PUNTO 15. El backend los valida en
+  // `fidelizacion/beneficioDeReferido.ts` y los impone en la caja: acá
+  // solo se editan y se muestran.
+  topeColones?: number;
+  margenMinimoPct?: number;
+  aplicaA?: AlcanceDelDescuento;
+  excluye?: AlcanceDelDescuento;
+  servicios?: string[];
+  valorMaximo?: number;
+  paqueteId?: string;
+  productoId?: string;
+  unidades?: number;
+  aportadoPor?: "clinica" | "patrocinador";
+}
+
+export interface ReglaDelPrograma {
+  id?: string;
+  /** NULL = la regla por defecto de la versión. */
+  lineaNegocio: string | null;
+  rol: "refiere" | "referido";
+  beneficio: Beneficio;
+}
+
+export interface VersionDelPrograma {
+  id: string;
+  version: number;
+  nombre: string | null;
+  vigenteDesde: string;
+  vigenteHasta: string | null;
+  activo: boolean;
+  condiciones: {
+    beneficioRefiere: Beneficio;
+    beneficioReferido: Beneficio;
+    montoMinimo: number | null;
+    diasParaCalificar: number;
+    beneficioVenceDias: number;
+    topeAnual: number;
+    rechazarMismoContacto: boolean;
+  };
+  reglas: ReglaDelPrograma[];
+}
+
+export interface FilaDeVersion {
+  versionId: string;
+  version: number;
+  nombre: string | null;
+  vigenteDesde: string;
+  vigenteHasta: string | null;
+  vigente: boolean;
+  activo: boolean;
+  promesa: string;
+  registrados: number;
+  premiados: number;
+  pendientes: number;
+  vencidos: number;
+  conversionPct: number | null;
+  ventasGeneradas: number;
+  costoAplicado: number;
+  costoDeLaClinica: number;
+  aporteDePatrocinadores: number;
+  retorno: number | null;
+  lectura: string;
+}
+
+export interface OpcionesDeReglas {
+  lineasNegocio: Array<{ codigo: string; nombre: string }>;
+  servicios: Array<{ id: string; nombre: string }>;
+  productos: Array<{ id: string; nombre: string; categoria: string | null }>;
+  categorias: string[];
 }
 
 export interface ConfigReferidos {
@@ -867,6 +945,32 @@ export const referidosApi = {
     pedir<{ reporte: ReporteReferidos; embajadores: Embajador[] }>(
       "/fidelizacion/referidos/reporte"
     ),
+
+  // --- Versiones del programa y reglas por linea (punto 15) ----------
+
+  versiones: () =>
+    pedir<{ vigente: VersionDelPrograma; versiones: VersionDelPrograma[] }>(
+      "/fidelizacion/referidos/versiones"
+    ),
+
+  /**
+   * Guarda las reglas por linea de negocio.
+   *
+   * DEVUELVE `abrioVersion` porque cambiar una regla abre una version
+   * nueva del programa: la pantalla tiene que poder decir «de ahora en
+   * mas la promesa es otra; los referidos que ya estaban esperando
+   * conservan la anterior».
+   */
+  guardarReglas: (datos: { nombre?: string | null; reglas: ReglaDelPrograma[] }) =>
+    enviarJson<{ version: VersionDelPrograma; abrioVersion: boolean }>(
+      "/fidelizacion/referidos/reglas",
+      datos
+    ),
+
+  tableroDeVersiones: () =>
+    pedir<{ versiones: FilaDeVersion[] }>("/fidelizacion/referidos/tablero-versiones"),
+
+  opcionesDeReglas: () => pedir<OpcionesDeReglas>("/fidelizacion/referidos/opciones"),
 
   /**
    * La página pública del enlace. SIN SESIÓN: la abre quien recibió el

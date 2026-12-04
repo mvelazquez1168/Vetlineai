@@ -59,7 +59,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [El chat del equipo](chat-del-equipo.md) | Coordinarse dentro del sistema: conversaciones, grupos, el canal de la clínica, hablar de un paciente con su enlace, menciones, silenciar, la privacidad, y el flujo de «cárgale esto» con la receta transcrita. |
 | [Fidelización: que el cliente vuelva](fidelizacion-retencion.md) | Los seis programas de retención, la encuesta, la calificación de cada visita y la voz del cliente. |
 | [Paquetes prepagados](paquetes-prepagados.md) | Armar un paquete y su economía, venderlo, usar una sesión, congelarlo y cancelarlo; el pasivo, el valor de referencia y el reembolso, con números. |
-| [Referidos: cuando un cliente trae a otro](referidos.md) | El programa, el código y su página pública, cuándo califica un referido, qué reciben los dos y el reporte de embajadores. |
+| [Referidos: cuando un cliente trae a otro](referidos.md) | El programa y sus versiones, las reglas por línea de negocio, el código y su página pública, cuándo califica un referido, los límites de cada beneficio en la caja y el reporte de embajadores. |
 
 ## La caja y la facturación
 

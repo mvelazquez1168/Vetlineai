@@ -138,10 +138,14 @@ export async function prepararEnvio(
     const nombre = await nombreDe(db, tenantId, id);
     const p: Participante | undefined = porId.get(id);
 
-    if (cupo.restante !== null && cupo.restante <= 0) {
-      excluidos.push({ propietarioId: id, nombre, motivo: "el cupo del período se agotó" });
-      continue;
-    }
+    // EL MOTIVO QUE ES DE LA PERSONA VA PRIMERO.
+    //
+    // Si el cupo se agotó, nadie recibe nada: es cierto para todos y
+    // da lo mismo en qué orden se compruebe. Pero el resumen de la
+    // iniciativa dice los motivos, y «3 excluidos: el cupo se agotó»
+    // esconde que uno de esos tres ya tenía su premio. Decir «ya ganó»
+    // de quien ganó es información; decir «se agotó el cupo» de esa
+    // misma persona es una verdad que no sirve para nada.
     const mios = await db.query<{ n: string }>(
       `SELECT count(*)::text AS n FROM app_premios
         WHERE tenant_id = $1 AND reto_id = $2 AND propietario_id = $3
@@ -150,6 +154,10 @@ export async function prepararEnvio(
     );
     if (Number(mios.rows[0]?.n ?? 0) >= reto.topePorCliente) {
       excluidos.push({ propietarioId: id, nombre, motivo: "ya ganó" });
+      continue;
+    }
+    if (cupo.restante !== null && cupo.restante <= 0) {
+      excluidos.push({ propietarioId: id, nombre, motivo: "el cupo del período se agotó" });
       continue;
     }
 

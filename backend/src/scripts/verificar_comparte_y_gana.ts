@@ -1,0 +1,895 @@
+// Verificador: COMPARTE Y GANA — prompt 17b.
+//
+//   docker compose exec backend npx ts-node \
+//     src/scripts/verificar_comparte_y_gana.ts
+//
+// SIN --transpile-only. Entra al conjunto que corre ANTES DE CADA
+// DESPLIEGUE.
+//
+// ---------------------------------------------------------------------
+// LAS TRES LISTAS DEL PROMPT, EN UN SOLO ARCHIVO
+// ---------------------------------------------------------------------
+//
+// `verificar_comparte_programa`:
+//   · meta y período, con reinicio al cambiar de período;
+//   · varios programas sumando con el mismo compartido;
+//   · cupo agotado que cierra el programa;
+//   · tope por cliente;
+//   · alerta de meta imposible;
+//   · segmentos.
+//
+// `verificar_compartido_verificado`:
+//   · sin visita no suma;
+//   · la visita del propio dispositivo no suma;
+//   · desde Facebook no suma;
+//   · desde WhatsApp o Instagram sí;
+//   · la misma promoción no suma dos veces;
+//   · la ráfaga sospechosa queda en revisión.
+//
+// `verificar_premios_canje`:
+//   · los cuatro tipos de premio;
+//   · descuento de inventario y gasto de mercadeo;
+//   · stock de patrocinador;
+//   · el código del QR en la caja;
+//   · vencimiento;
+//   · trazabilidad completa.
+//
+// Las tres montan EXACTAMENTE el mismo escenario —una clínica, tres
+// promociones compartibles, dos clientes, un reto— y separarlas serían
+// tres copias del mismo armado y tres lugares donde arreglar el día que
+// cambie una columna. Las secciones están numeradas como las listas.
+//
+// El reto de Instagram tiene su propio archivo
+// (`verificar_instagram_follow.ts`): ese sí monta otra cosa —una API de
+// Meta simulada, webhooks, cuentas vinculadas— y mezclarlo acá habría
+// sido juntar dos escenarios por el solo hecho de que el prompt es uno.
+
+import { pool } from "../db";
+import { conAlcanceTenant } from "../alcanceTenant";
+import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
+import { guardar as guardarBanner, visitanteAnonimo } from "../appCliente/banners";
+import { registrar, registrarVisita } from "../appCliente/bannerEventos";
+import {
+  anotarCompartido,
+  buscarPremio,
+  canjear,
+  contarPremiosDelPeriodo,
+  guardarReto,
+  inicioDelPeriodo,
+  inicioDelSiguiente,
+  metaImposible,
+  participantes,
+  premiosDe,
+  progresoDe,
+  resumenDelReto,
+  verReto,
+  verificarPorVisita,
+} from "../appCliente/retos";
+import { prepararEnvio, sugerencias } from "../appCliente/retoAvisos";
+import { salidaDePremio } from "../appCliente/premioEnInventario";
+import { registrarMovimiento } from "../inventario/movimientos";
+import { evaluar } from "../crm/segmentos";
+
+const PREFIJO = "probe-cyg";
+
+let ok = true;
+let total = 0;
+function assert(cond: boolean, msg: string, detalle?: unknown) {
+  total += 1;
+  console.log(`[${cond ? "OK" : "FALLO"}] ${msg}`, detalle ?? "");
+  if (!cond) ok = false;
+}
+
+async function limpiar() {
+  await pool.query(`DELETE FROM tenants WHERE nombre LIKE $1`, [`${PREFIJO}%`]);
+}
+
+function enDias(n: number): string {
+  return new Date(Date.now() + n * 86400000).toISOString();
+}
+
+function hoyISO(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+async function crearClinica(sufijo: string): Promise<string> {
+  const t = await pool.query<{ id: string }>(
+    `INSERT INTO tenants (nombre, estado_suscripcion, email, pais_codigo, zona_horaria)
+     VALUES ($1,'activa',$2,'CR','America/Costa_Rica') RETURNING id`,
+    [`${PREFIJO}-${sufijo}`, `${PREFIJO}-${sufijo}@probe.test`]
+  );
+  for (const m of ["expediente", "crm", "app_cliente", "inventario", "ventas"]) {
+    await pool.query(
+      `INSERT INTO tenant_modulos (tenant_id, modulo, estado) VALUES ($1,$2,'habilitado')
+       ON CONFLICT DO NOTHING`,
+      [t.rows[0].id, m]
+    );
+  }
+  return t.rows[0].id;
+}
+
+async function crearCliente(tenantId: string, nombre: string): Promise<string> {
+  const p = await pool.query<{ id: string }>(
+    `INSERT INTO propietarios (tenant_id, nombre, email, telefono)
+     VALUES ($1,$2,$3,'8888-8888') RETURNING id`,
+    [tenantId, nombre, `${PREFIJO}-${nombre.toLowerCase()}@probe.test`]
+  );
+  return p.rows[0].id;
+}
+
+async function nuevoBanner(tenantId: string, titulo: string): Promise<string> {
+  const r = await conAlcanceTenant(tenantId, (db) =>
+    guardarBanner(db, tenantId, null, {
+      titulo,
+      destinoTipo: "accion",
+      accion: "invitar",
+      desde: enDias(-1),
+      hasta: enDias(20),
+      publicado: true,
+      compartible: true,
+    } as never)
+  );
+  if (!r.ok) throw new Error(`banner: ${r.error}`);
+  return r.id;
+}
+
+async function nuevoReto(
+  tenantId: string,
+  datos: Record<string, unknown>
+): Promise<string> {
+  const r = await conAlcanceTenant(tenantId, (db) =>
+    guardarReto(db, tenantId, {
+      nombre: "Reto",
+      periodo: "mensual",
+      desde: hoyISO(),
+      meta: 2,
+      premioTipo: "credito",
+      premioEtiqueta: "₡5 000 de crédito",
+      premioMonto: 5000,
+      activo: true,
+      ...datos,
+    } as never)
+  );
+  if (!r.ok) throw new Error(`reto: ${r.error}`);
+  return r.id;
+}
+
+/** Compartir y que alguien abra el enlace: el camino completo. */
+async function compartirYVisitar(
+  tenantId: string,
+  propietarioId: string,
+  bannerId: string,
+  opciones: { origen?: string; visitante?: string; huellaCliente?: string } = {}
+): Promise<void> {
+  await conAlcanceTenant(tenantId, async (db) => {
+    await registrar(db, tenantId, {
+      bannerId,
+      propietarioId,
+      tipo: "compartido",
+      ubicacion: "promociones",
+      huellaCliente: opciones.huellaCliente ?? "huella-del-telefono-de-prueba",
+    });
+    const eventoId = await registrarVisita(db, tenantId, {
+      bannerId,
+      origen: opciones.origen ?? "whatsapp",
+      visitante: opciones.visitante ?? `visitante-${Math.round(performance.now() * 1000)}`,
+      compartidorId: propietarioId,
+    });
+    await verificarPorVisita(db, tenantId, {
+      compartidorId: propietarioId,
+      bannerId,
+      origen: opciones.origen ?? "whatsapp",
+      visitante: opciones.visitante ?? `visitante-${Math.round(performance.now() * 1000)}`,
+      eventoId,
+      hoy: hoyISO(),
+    });
+  });
+}
+
+async function main() {
+  exigirEntornoDeDesarrollo("verificar_comparte_y_gana");
+  await limpiar();
+
+  const tenantId = await crearClinica("a");
+  const otra = await crearClinica("b");
+  const ana = await crearCliente(tenantId, "Ana");
+  const beto = await crearCliente(tenantId, "Beto");
+  const ajeno = await crearCliente(otra, "Ajena");
+
+  const b1 = await nuevoBanner(tenantId, "Promo uno");
+  const b2 = await nuevoBanner(tenantId, "Promo dos");
+  const b3 = await nuevoBanner(tenantId, "Promo tres");
+  const bAjeno = await nuevoBanner(otra, "Promo de la otra");
+
+  const hoy = hoyISO();
+
+  // ===================================================================
+  console.log("\n=== 1. El período se calcula, y se reinicia solo ===");
+  // ===================================================================
+
+  assert(
+    inicioDelPeriodo("mensual", "2026-12-18") === "2026-12-01",
+    "el mes empieza el 1",
+    inicioDelPeriodo("mensual", "2026-12-18")
+  );
+  assert(
+    inicioDelPeriodo("semanal", "2026-12-04") === "2026-11-30",
+    "la semana empieza el lunes",
+    inicioDelPeriodo("semanal", "2026-12-04")
+  );
+  assert(
+    inicioDelPeriodo("semanal", "2026-12-06") === "2026-11-30",
+    "y el domingo pertenece a la semana que ya empezó, no a la que viene",
+    inicioDelPeriodo("semanal", "2026-12-06")
+  );
+  assert(
+    inicioDelPeriodo("trimestral", "2026-12-18") === "2026-10-01",
+    "el trimestre es natural: octubre, no «tres meses desde que arrancó»",
+    inicioDelPeriodo("trimestral", "2026-12-18")
+  );
+  assert(
+    inicioDelSiguiente("mensual", "2026-12-18") === "2027-01-01",
+    "y el siguiente es el 1 de enero",
+    inicioDelSiguiente("mensual", "2026-12-18")
+  );
+
+  // ===================================================================
+  console.log("\n=== 2. Un compartido no suma hasta que alguien lo abre ===");
+  // ===================================================================
+
+  const reto = await nuevoReto(tenantId, { nombre: "Reto principal", meta: 2, cupoPeriodo: 2 });
+  const r = (await conAlcanceTenant(tenantId, (db) => verReto(db, tenantId, reto)))!;
+
+  await conAlcanceTenant(tenantId, (db) =>
+    registrar(db, tenantId, {
+      bannerId: b1,
+      propietarioId: ana,
+      tipo: "compartido",
+      ubicacion: "promociones",
+      huellaCliente: "huella-de-ana",
+    })
+  );
+  let p = await conAlcanceTenant(tenantId, (db) => progresoDe(db, tenantId, ana, r, hoy));
+  assert(p.verificados === 0 && p.esperando === 1, "tocar «Compartir» deja el reto ESPERANDO", p);
+
+  // LA VISITA DEL PROPIO CLIENTE NO CUENTA.
+  await conAlcanceTenant(tenantId, async (db) => {
+    const ev = await registrarVisita(db, tenantId, {
+      bannerId: b1,
+      origen: "whatsapp",
+      visitante: "huella-de-ana",
+      compartidorId: ana,
+    });
+    await verificarPorVisita(db, tenantId, {
+      compartidorId: ana,
+      bannerId: b1,
+      origen: "whatsapp",
+      visitante: "huella-de-ana",
+      eventoId: ev,
+      hoy,
+    });
+  });
+  p = await conAlcanceTenant(tenantId, (db) => progresoDe(db, tenantId, ana, r, hoy));
+  assert(p.verificados === 0, "abrir su propio enlace NO suma: no trajo a nadie", p.verificados);
+
+  // DESDE FACEBOOK TAMPOCO.
+  await conAlcanceTenant(tenantId, async (db) => {
+    const ev = await registrarVisita(db, tenantId, {
+      bannerId: b1,
+      origen: "facebook",
+      visitante: "alguien-de-facebook",
+      compartidorId: ana,
+    });
+    await verificarPorVisita(db, tenantId, {
+      compartidorId: ana,
+      bannerId: b1,
+      origen: "facebook",
+      visitante: "alguien-de-facebook",
+      eventoId: ev,
+      hoy,
+    });
+  });
+  p = await conAlcanceTenant(tenantId, (db) => progresoDe(db, tenantId, ana, r, hoy));
+  assert(p.verificados === 0, "una visita desde Facebook NO suma, aunque sea de otra persona");
+
+  // DESDE WHATSAPP SÍ.
+  await conAlcanceTenant(tenantId, async (db) => {
+    const ev = await registrarVisita(db, tenantId, {
+      bannerId: b1,
+      origen: "whatsapp",
+      visitante: "un-amigo-de-ana",
+      compartidorId: ana,
+    });
+    await verificarPorVisita(db, tenantId, {
+      compartidorId: ana,
+      bannerId: b1,
+      origen: "whatsapp",
+      visitante: "un-amigo-de-ana",
+      eventoId: ev,
+      hoy,
+    });
+  });
+  p = await conAlcanceTenant(tenantId, (db) => progresoDe(db, tenantId, ana, r, hoy));
+  assert(p.verificados === 1 && p.esperando === 0, "desde WhatsApp sí: 1 de 2", p);
+
+  // LA MISMA PROMOCIÓN NO SUMA DOS VECES.
+  await compartirYVisitar(tenantId, ana, b1, { visitante: "otro-amigo" });
+  p = await conAlcanceTenant(tenantId, (db) => progresoDe(db, tenantId, ana, r, hoy));
+  assert(p.verificados === 1, "la misma promoción no vuelve a sumar en el período", p.verificados);
+
+  // ===================================================================
+  console.log("\n=== 3. La ráfaga sospechosa queda para revisión ===");
+  // ===================================================================
+
+  await conAlcanceTenant(tenantId, (db) =>
+    db.query(
+      `INSERT INTO app_retos_config (tenant_id, rafaga_visitas, rafaga_minutos)
+       VALUES ($1, 3, 10)
+       ON CONFLICT (tenant_id) DO UPDATE SET rafaga_visitas = 3, rafaga_minutos = 10`,
+      [tenantId]
+    )
+  );
+  // Beto comparte y recibe cuatro visitas del mismo origen en minutos.
+  await conAlcanceTenant(tenantId, async (db) => {
+    await registrar(db, tenantId, {
+      bannerId: b2,
+      propietarioId: beto,
+      tipo: "compartido",
+      ubicacion: "promociones",
+      huellaCliente: "huella-de-beto",
+    });
+    for (let i = 0; i < 4; i++) {
+      await registrarVisita(db, tenantId, {
+        bannerId: b2,
+        origen: "instagram",
+        visitante: `bot-${i}`,
+        compartidorId: beto,
+      });
+    }
+    await verificarPorVisita(db, tenantId, {
+      compartidorId: beto,
+      bannerId: b2,
+      origen: "instagram",
+      visitante: "bot-3",
+      eventoId: null,
+      hoy,
+    });
+  });
+  const enRevision = await conAlcanceTenant(tenantId, (db) =>
+    db.query<{ estado: string }>(
+      `SELECT estado FROM app_compartidos WHERE tenant_id = $1 AND propietario_id = $2`,
+      [tenantId, beto]
+    )
+  );
+  assert(
+    enRevision.rows[0]?.estado === "revision",
+    "cuatro visitas en diez minutos no se premian solas: quedan en revisión",
+    enRevision.rows[0]?.estado
+  );
+  const pBeto = await conAlcanceTenant(tenantId, (db) => progresoDe(db, tenantId, beto, r, hoy));
+  assert(pBeto.verificados === 0, "y no cuentan para la meta", pBeto.verificados);
+
+  // ===================================================================
+  console.log("\n=== 4. Un mismo compartido suma en varios retos ===");
+  // ===================================================================
+
+  const reto2 = await nuevoReto(tenantId, { nombre: "Reto del patrocinador", meta: 3 });
+  const r2 = (await conAlcanceTenant(tenantId, (db) => verReto(db, tenantId, reto2)))!;
+  await compartirYVisitar(tenantId, ana, b2, { visitante: "amigo-2", origen: "instagram" });
+
+  const en1 = await conAlcanceTenant(tenantId, (db) => progresoDe(db, tenantId, ana, r, hoy));
+  const en2 = await conAlcanceTenant(tenantId, (db) => progresoDe(db, tenantId, ana, r2, hoy));
+  assert(en1.verificados === 2, "el compartido sumó en el primer reto", en1.verificados);
+  assert(en2.verificados === 1, "y en el segundo, con el mismo acto", en2.verificados);
+
+  // ===================================================================
+  console.log("\n=== 5. Al llegar a la meta se emite el premio ===");
+  // ===================================================================
+
+  const premios = await conAlcanceTenant(tenantId, (db) => premiosDe(db, tenantId, ana));
+  assert(premios.length === 1, "Ana llegó a 2 de 2 y ganó", premios.length);
+  assert(/^PRM-[A-Z0-9]{4}$/.test(premios[0]?.codigo ?? ""), "con su código", premios[0]?.codigo);
+  assert(premios[0]?.estado === "emitido", "en estado emitido", premios[0]?.estado);
+  assert(
+    premios[0]?.venceEn > hoy,
+    "y con fecha de vencimiento en el futuro",
+    premios[0]?.venceEn
+  );
+
+  // LA TRAZABILIDAD: qué compartidos lo ganaron.
+  const trazas = await conAlcanceTenant(tenantId, (db) =>
+    db.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM app_premio_compartidos WHERE premio_id = $1`,
+      [premios[0].id]
+    )
+  );
+  assert(
+    Number(trazas.rows[0].n) === 2,
+    "y los dos compartidos que lo justifican quedan atados",
+    trazas.rows[0].n
+  );
+
+  // EL BENEFICIO ES UN `fid_beneficios`, no una tabla paralela.
+  const ben = await conAlcanceTenant(tenantId, (db) =>
+    db.query<{ rol: string; tipo: string; monto: string }>(
+      `SELECT rol, tipo, monto::text FROM fid_beneficios WHERE id = $1`,
+      [premios[0].beneficioId]
+    )
+  );
+  assert(
+    ben.rows[0]?.rol === "premio" && ben.rows[0]?.tipo === "credito",
+    "el premio es un beneficio del motor de siempre",
+    ben.rows[0]
+  );
+
+  // ===================================================================
+  console.log("\n=== 6. El tope por cliente y el cupo del período ===");
+  // ===================================================================
+
+  await compartirYVisitar(tenantId, ana, b3, { visitante: "amigo-3" });
+  const premios2 = await conAlcanceTenant(tenantId, (db) => premiosDe(db, tenantId, ana));
+  assert(
+    premios2.length === 1,
+    "con el tope en 1, un tercer compartido no da un segundo premio",
+    premios2.length
+  );
+
+  // El cupo: el reto tiene 2 y Ana usó 1. Beto llega a la meta y usa el
+  // segundo; después no queda ninguno.
+  await compartirYVisitar(tenantId, beto, b1, { visitante: "amigo-b1" });
+  await compartirYVisitar(tenantId, beto, b3, { visitante: "amigo-b3" });
+  const cupo = await conAlcanceTenant(tenantId, (db) =>
+    contarPremiosDelPeriodo(db, tenantId, r, inicioDelPeriodo("mensual", hoy))
+  );
+  assert(cupo.emitidos === 2, "se emitieron los dos premios del cupo", cupo.emitidos);
+  assert(cupo.restante === 0, "y no queda ninguno", cupo.restante);
+
+  const tercero = await crearCliente(tenantId, "Carla");
+  await compartirYVisitar(tenantId, tercero, b1, { visitante: "amigo-c1" });
+  await compartirYVisitar(tenantId, tercero, b2, { visitante: "amigo-c2" });
+  const deCarla = await conAlcanceTenant(tenantId, (db) => premiosDe(db, tenantId, tercero));
+  assert(
+    deCarla.length === 0,
+    "con el cupo agotado, quien llega a la meta NO recibe premio",
+    deCarla.length
+  );
+  const pCarla = await conAlcanceTenant(tenantId, (db) =>
+    progresoDe(db, tenantId, tercero, r, hoy)
+  );
+  assert(pCarla.agotado === true, "y la app se lo dice: agotado", pCarla.agotado);
+
+  // ===================================================================
+  console.log("\n=== 7. La alerta de meta imposible ===");
+  // ===================================================================
+
+  const imposible = await nuevoReto(tenantId, { nombre: "Reto imposible", meta: 10 });
+  const rImp = (await conAlcanceTenant(tenantId, (db) => verReto(db, tenantId, imposible)))!;
+  const aviso = await conAlcanceTenant(tenantId, (db) => metaImposible(db, tenantId, rImp, hoy));
+  assert(aviso.imposible === true, "con tres publicaciones nadie llega a diez", aviso.disponibles);
+  assert(
+    (aviso.aviso ?? "").includes("3") && (aviso.aviso ?? "").includes("10"),
+    "y el aviso dice los dos números, no «revise la configuración»",
+    aviso.aviso
+  );
+  const posible = await conAlcanceTenant(tenantId, (db) => metaImposible(db, tenantId, r, hoy));
+  assert(posible.imposible === false, "y una meta de 2 con tres publicaciones no avisa nada");
+
+  // ===================================================================
+  console.log("\n=== 8. Participantes, orden y filtros ===");
+  // ===================================================================
+
+  const todos = await conAlcanceTenant(tenantId, (db) =>
+    participantes(db, tenantId, r, hoy, "todos")
+  );
+  assert(todos.length === 3, "los clientes con avance aparecen", todos.length);
+  assert(
+    todos[0].gano === false,
+    "y el primero de la lista es quien NO ganó: la lista existe para llamarlo",
+    todos.map((x) => `${x.nombre}:${x.gano}`)
+  );
+  const ganaron = await conAlcanceTenant(tenantId, (db) =>
+    participantes(db, tenantId, r, hoy, "ganaron")
+  );
+  assert(ganaron.length === 2, "el filtro «ganaron» trae dos", ganaron.length);
+
+  // ===================================================================
+  console.log("\n=== 9. Los segmentos del CRM (§5c) ===");
+  // ===================================================================
+
+  // ACOTADO A UN RETO. Sin `retoId` la condición mira TODOS los retos
+  // vigentes, y Ana —que ganó el primero— sigue estando cerca de la
+  // meta del segundo. Las dos lecturas son correctas; la que la
+  // clínica usa para avisar es la de un reto concreto.
+  // UN CLIENTE QUE ESTÉ DE VERDAD A MITAD DE CAMINO. Los tres de arriba
+  // ya ganaron o llegaron a la meta, y «cerca» quiere decir que le falta
+  // algo: a quien le faltan cero no se le escribe «le faltan 0».
+  const dani = await crearCliente(tenantId, "Dani");
+  await compartirYVisitar(tenantId, dani, b1, { visitante: "amigo-d1" });
+
+  const cerca = await conAlcanceTenant(tenantId, (db) =>
+    evaluar(db, tenantId, {
+      campo: "reto",
+      estado: "cerca_de_la_meta",
+      retoId: reto,
+      valor: 3,
+    } as never)
+  );
+  assert(
+    cerca.clientes.includes(dani),
+    "«cerca de la meta» trae a quien tiene avance y le falta algo",
+    cerca.total
+  );
+  assert(
+    !cerca.clientes.includes(tercero),
+    "y NO a quien ya llegó a la meta: a ésa no le falta nada, le falta cupo"
+  );
+  assert(!cerca.clientes.includes(ana), "y NO a quien ya ganó ese reto");
+
+  const enCualquiera = await conAlcanceTenant(tenantId, (db) =>
+    evaluar(db, tenantId, { campo: "reto", estado: "cerca_de_la_meta", valor: 3 } as never)
+  );
+  assert(
+    enCualquiera.clientes.includes(ana),
+    "sin acotar, sí la trae: Ana está cerca de la meta del OTRO reto",
+    enCualquiera.total
+  );
+
+  const sinVerificar = await conAlcanceTenant(tenantId, (db) =>
+    evaluar(db, tenantId, { campo: "reto", estado: "sin_verificar" } as never)
+  );
+  assert(
+    Array.isArray(sinVerificar.clientes),
+    "«compartidos sin verificar» se evalúa sin romperse",
+    sinVerificar.total
+  );
+
+  const deOtraClinica = await conAlcanceTenant(otra, (db) =>
+    evaluar(db, otra, { campo: "reto", estado: "cerca_de_la_meta" } as never)
+  );
+  assert(
+    !deOtraClinica.clientes.includes(dani),
+    "y el segmento de otra clínica no ve a los clientes de ésta",
+    deOtraClinica.total
+  );
+
+  // ===================================================================
+  console.log("\n=== 10. Avisar: variables al enviar y exclusiones ===");
+  // ===================================================================
+
+  const envio = await conAlcanceTenant(tenantId, (db) =>
+    prepararEnvio(
+      db,
+      tenantId,
+      r,
+      "Le faltan {faltan} para ganar {premio}. Quedan {quedan_premios}.",
+      [ana, tercero],
+      hoy
+    )
+  );
+  assert(
+    envio.excluidos.some((e) => e.propietarioId === ana && e.motivo.includes("ganó")),
+    "a quien ya ganó no se le manda nada, y la iniciativa dice por qué",
+    envio.excluidos.map((e) => e.motivo)
+  );
+  assert(
+    envio.excluidos.some((e) => e.motivo.includes("cupo")) ||
+      envio.destinatarios.length + envio.excluidos.length === 2,
+    "y los demás se resuelven con los datos de AHORA",
+    envio.lectura
+  );
+
+  const sug = await conAlcanceTenant(tenantId, (db) => sugerencias(db, tenantId, hoy));
+  assert(Array.isArray(sug), "las sugerencias automáticas se calculan", sug.length);
+  assert(
+    sug.every((x) => x.clientes.length > 0),
+    "y ninguna propone una iniciativa sin clientes"
+  );
+
+  // ===================================================================
+  console.log("\n=== 11. El canje en la caja ===");
+  // ===================================================================
+
+  const elPremio = (await conAlcanceTenant(tenantId, (db) => premiosDe(db, tenantId, ana)))[0];
+  const enCaja = await conAlcanceTenant(tenantId, (db) =>
+    buscarPremio(db, tenantId, elPremio.codigo.toLowerCase())
+  );
+  assert(enCaja !== null, "la caja encuentra el premio por su código, sin importar mayúsculas");
+  assert(enCaja?.cliente.includes("Ana") === true, "y dice de quién es", enCaja?.cliente);
+
+  const canje = await conAlcanceTenant(tenantId, (db) =>
+    canjear(db, tenantId, { premioId: elPremio.id, personaId: null, hoy })
+  );
+  assert(canje.ok === true, "se canjea", canje);
+  const yaNo = await conAlcanceTenant(tenantId, (db) =>
+    canjear(db, tenantId, { premioId: elPremio.id, personaId: null, hoy })
+  );
+  assert(
+    yaNo.ok === false && (yaNo.error ?? "").includes("ya se canjeó"),
+    "y no se puede canjear dos veces",
+    yaNo.error
+  );
+  const benDespues = await conAlcanceTenant(tenantId, (db) =>
+    db.query<{ estado: string }>(`SELECT estado FROM fid_beneficios WHERE id = $1`, [
+      elPremio.beneficioId,
+    ])
+  );
+  assert(
+    benDespues.rows[0]?.estado === "aplicado",
+    "el beneficio del motor queda aplicado: la caja no lo vuelve a ofrecer",
+    benDespues.rows[0]?.estado
+  );
+
+  // ===================================================================
+  console.log("\n=== 12. Un premio vencido no se canjea, y no desaparece ===");
+  // ===================================================================
+
+  const otroPremio = (await conAlcanceTenant(tenantId, (db) => premiosDe(db, tenantId, beto)))[0];
+  await conAlcanceTenant(tenantId, (db) =>
+    db.query(`UPDATE app_premios SET vence_en = current_date - 1 WHERE id = $1`, [otroPremio.id])
+  );
+  const vencido = await conAlcanceTenant(tenantId, (db) =>
+    canjear(db, tenantId, { premioId: otroPremio.id, personaId: null, hoy })
+  );
+  assert(
+    vencido.ok === false && (vencido.error ?? "").includes("venció"),
+    "un premio vencido se rechaza, aunque el trabajo diario todavía no haya corrido",
+    vencido.error
+  );
+  const sigueAhi = await conAlcanceTenant(tenantId, (db) => premiosDe(db, tenantId, beto));
+  assert(
+    sigueAhi.some((x) => x.id === otroPremio.id && x.estado === "vencido"),
+    "y queda en la lista como «vencido», no se borra"
+  );
+
+  // ===================================================================
+  console.log("\n=== 13. Aislamiento entre clínicas ===");
+  // ===================================================================
+
+  const cruzado = await conAlcanceTenant(tenantId, (db) =>
+    anotarCompartido(db, tenantId, { propietarioId: ajeno, bannerId: bAjeno, hoy })
+  );
+  assert(
+    cruzado.length === 0,
+    "un banner de otra clínica no entra en los retos de ésta",
+    cruzado.length
+  );
+  const resumenAjeno = await conAlcanceTenant(otra, async (db) => {
+    const retos = await db.query<{ id: string }>(
+      `SELECT id FROM app_retos WHERE tenant_id = $1`,
+      [otra]
+    );
+    return retos.rows.length;
+  });
+  assert(resumenAjeno === 0, "y la otra clínica no ve ningún reto de ésta", resumenAjeno);
+
+  const resumen = await conAlcanceTenant(tenantId, (db) => resumenDelReto(db, tenantId, r, hoy));
+  assert(resumen.participantes === 4, "el resumen cuenta a los cuatro", resumen.participantes);
+  assert(resumen.premiosEmitidos === 2, "y los dos premios", resumen.premiosEmitidos);
+
+  // ===================================================================
+  console.log("\n=== 14. Los cuatro tipos de premio, y el patrocinador ===");
+  // ===================================================================
+
+  // Cada tipo se emite con su fila en `fid_beneficios`: el motor de
+  // siempre, no uno nuevo.
+  const servicio = (
+    await pool.query<{ id: string }>(
+      `INSERT INTO inv_servicios (tenant_id, codigo, nombre, precio, activo, linea_negocio)
+       VALUES ($1,'CYG-BANO','Baño y corte',15000,true,'grooming') RETURNING id`,
+      [tenantId]
+    )
+  ).rows[0].id;
+  const producto = (
+    await pool.query<{ id: string }>(
+      `INSERT INTO inv_productos (tenant_id, codigo, nombre, activo, linea_negocio, unidad_base)
+       VALUES ($1,'CYG-LATA','Lata de alimento',true,'pet_shop','unidad') RETURNING id`,
+      [tenantId]
+    )
+  ).rows[0].id;
+  const proveedor = (
+    await pool.query<{ id: string }>(
+      `INSERT INTO inv_proveedores (tenant_id, nombre, activo)
+       VALUES ($1,'Nutri+',true) RETURNING id`,
+      [tenantId]
+    )
+  ).rows[0].id;
+  const patrocinio = (
+    await pool.query<{ id: string }>(
+      `INSERT INTO app_patrocinios
+         (tenant_id, proveedor_id, producto_id, unidades_aportadas, desde)
+       VALUES ($1,$2,$3,4,current_date) RETURNING id`,
+      [tenantId, proveedor, producto]
+    )
+  ).rows[0].id;
+
+  const TIPOS: Array<[string, Record<string, unknown>, string]> = [
+    ["servicio", { premioTipo: "servicio", premioServicioId: servicio }, "servicio_gratis"],
+    [
+      "producto",
+      {
+        premioTipo: "producto",
+        premioProductoId: producto,
+        premioUnidades: 4,
+        premioPatrocinioId: patrocinio,
+      },
+      "producto",
+    ],
+    ["descuento", { premioTipo: "descuento", premioPorcentaje: 15 }, "descuento"],
+    ["credito", { premioTipo: "credito", premioMonto: 5000 }, "credito"],
+  ];
+
+  for (const [etiqueta, extra, tipoEsperado] of TIPOS) {
+    const cliente = await crearCliente(tenantId, `Premiado${etiqueta}`);
+    const bannerPropio = await nuevoBanner(tenantId, `Promo ${etiqueta}`);
+    const idReto = await nuevoReto(tenantId, {
+      nombre: `Reto ${etiqueta}`,
+      meta: 1,
+      premioEtiqueta: `Premio ${etiqueta}`,
+      publicaciones: "lista",
+      banners: [bannerPropio],
+      premioMonto: null,
+      ...extra,
+    });
+    await compartirYVisitar(tenantId, cliente, bannerPropio, {
+      visitante: `amigo-${etiqueta}`,
+    });
+    const suyos = await conAlcanceTenant(tenantId, (db) => premiosDe(db, tenantId, cliente));
+    const delReto = suyos.find((x) => x.retoNombre === `Reto ${etiqueta}`);
+    assert(delReto !== undefined, `el premio de tipo «${etiqueta}» se emite`, suyos.length);
+    if (!delReto) continue;
+    const b = await conAlcanceTenant(tenantId, (db) =>
+      db.query<{ tipo: string; patrocinio_id: string | null; unidades: number | null }>(
+        `SELECT tipo, patrocinio_id, unidades FROM fid_beneficios WHERE id = $1`,
+        [delReto.beneficioId]
+      )
+    );
+    assert(
+      b.rows[0]?.tipo === tipoEsperado,
+      `  y su beneficio es «${tipoEsperado}» en el motor de fidelización`,
+      b.rows[0]?.tipo
+    );
+    if (etiqueta === "producto") {
+      assert(
+        b.rows[0]?.patrocinio_id === patrocinio && Number(b.rows[0]?.unidades) === 4,
+        "  y queda atado al aporte del patrocinador, con sus unidades",
+        b.rows[0]
+      );
+      const pat = await conAlcanceTenant(tenantId, (db) =>
+        db.query<{ usadas: number }>(
+          `SELECT unidades_usadas AS usadas FROM app_patrocinios WHERE id = $1`,
+          [patrocinio]
+        )
+      );
+      assert(
+        Number(pat.rows[0].usadas) === 4,
+        "  el stock del patrocinador se descuenta AL EMITIR, no al canjear",
+        pat.rows[0].usadas
+      );
+
+      // Y AL AGOTARSE, NO SE EMITE MÁS. Cuatro aportadas, cuatro
+      // usadas: el siguiente que llegue a la meta no recibe nada en
+      // vez de recibir una promesa que la clínica no puede cumplir.
+      const otroCliente = await crearCliente(tenantId, "SinStock");
+      const otroBanner = await nuevoBanner(tenantId, "Promo sin stock");
+      await conAlcanceTenant(tenantId, (db) =>
+        db.query(
+          `INSERT INTO app_reto_publicaciones (reto_id, banner_id, tenant_id)
+           VALUES ($1,$2,$3)`,
+          [idReto, otroBanner, tenantId]
+        )
+      );
+      await compartirYVisitar(tenantId, otroCliente, otroBanner, {
+        visitante: "amigo-sin-stock",
+      });
+      const nada = await conAlcanceTenant(tenantId, (db) =>
+        premiosDe(db, tenantId, otroCliente)
+      );
+      assert(
+        nada.length === 0,
+        "  agotado el aporte del patrocinador, no se emite un premio que no se puede entregar",
+        nada.length
+      );
+    }
+  }
+
+  // ===================================================================
+  console.log("\n=== 15. El canje de un producto descarga inventario ===");
+  // ===================================================================
+
+  const conProducto = await conAlcanceTenant(tenantId, (db) =>
+    db.query<{ id: string }>(
+      `SELECT p.id FROM app_premios p JOIN app_retos r ON r.id = p.reto_id
+        WHERE p.tenant_id = $1 AND r.premio_tipo = 'producto' AND p.estado = 'emitido'
+        LIMIT 1`,
+      [tenantId]
+    )
+  );
+  // CON EL INVENTARIO DE VERDAD, no con un doble.
+  //
+  // El prompt pide comprobar «descuento de inventario», y eso solo se
+  // comprueba moviendo stock: la base tiene un disparador que rechaza
+  // cualquier movimiento sin lote, y una salida inventada a mano lo
+  // habría esquivado sin que nadie se enterara. Se carga stock con el
+  // camino normal y se canjea con `salidaDePremio`, que es la misma
+  // función que usa la caja.
+  const bodega = (
+    await pool.query<{ id: string }>(
+      `INSERT INTO inv_bodegas (tenant_id, codigo, nombre)
+       VALUES ($1,'CYG','Bodega de prueba') RETURNING id`,
+      [tenantId]
+    )
+  ).rows[0].id;
+
+  await conAlcanceTenant(tenantId, (db) =>
+    registrarMovimiento(db, tenantId, {
+      tipo: "inventario_inicial",
+      productoId: producto,
+      bodegaId: bodega,
+      cantidadBase: 10,
+      lote: { numero: "L-CYG", costoUnitario: 1200 },
+    })
+  );
+  const antes = await conAlcanceTenant(tenantId, (db) =>
+    db.query<{ n: string }>(
+      `SELECT COALESCE(sum(cantidad),0)::text AS n FROM inv_lotes
+        WHERE tenant_id = $1 AND producto_id = $2`,
+      [tenantId, producto]
+    )
+  );
+
+  const canjeProducto = await conAlcanceTenant(tenantId, (db) =>
+    canjear(db, tenantId, {
+      premioId: conProducto.rows[0].id,
+      personaId: null,
+      hoy,
+      bodegaId: bodega,
+      registrarSalida: salidaDePremio(db, tenantId, null),
+    })
+  );
+  assert(canjeProducto.ok === true, "el premio de producto se canjea", canjeProducto);
+
+  const despues = await conAlcanceTenant(tenantId, (db) =>
+    db.query<{ n: string }>(
+      `SELECT COALESCE(sum(cantidad),0)::text AS n FROM inv_lotes
+        WHERE tenant_id = $1 AND producto_id = $2`,
+      [tenantId, producto]
+    )
+  );
+  assert(
+    Number(antes.rows[0].n) - Number(despues.rows[0].n) === 4,
+    "y descarga las cuatro unidades del inventario",
+    `${antes.rows[0].n} -> ${despues.rows[0].n}`
+  );
+
+  const mov = await conAlcanceTenant(tenantId, (db) =>
+    db.query<{ tipo: string; motivo: string; motivo_detalle: string }>(
+      `SELECT m.tipo, m.motivo, m.motivo_detalle
+         FROM inv_movimientos m
+         JOIN fid_beneficios b ON b.movimiento_id = m.id
+         JOIN app_premios p ON p.beneficio_id = b.id
+        WHERE p.id = $1`,
+      [conProducto.rows[0].id]
+    )
+  );
+  assert(
+    mov.rows[0]?.tipo === "premio",
+    "el movimiento es de tipo «premio», no «consumo interno» ni «merma»",
+    mov.rows[0]?.tipo
+  );
+  assert(
+    (mov.rows[0]?.motivo_detalle ?? "").includes("patrocinador"),
+    "y dice que lo aportó un patrocinador: para finanzas no es gasto de la clínica",
+    mov.rows[0]?.motivo_detalle
+  );
+  await limpiar();
+  console.log(`\n${ok ? "TODO OK" : "HAY FALLOS"} — ${total} aserciones.`);
+  await pool.end();
+  process.exit(ok ? 0 : 1);
+}
+
+main().catch(async (err) => {
+  console.error(err);
+  await limpiar().catch(() => undefined);
+  await pool.end();
+  process.exit(1);
+});

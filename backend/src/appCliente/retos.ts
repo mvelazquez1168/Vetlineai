@@ -244,6 +244,14 @@ export async function participa(
   propietarioId: string,
   reto: Reto
 ): Promise<boolean> {
+  // EL CLIENTE TIENE QUE SER DE ESTA CLÍNICA. Por el mismo motivo que
+  // `cuentaLaPublicacion`: la RLS mira la fila que se escribe, no a
+  // quién apunta.
+  const deLaClinica = await db.query(
+    `SELECT 1 FROM propietarios WHERE id = $1 AND tenant_id = $2`,
+    [propietarioId, tenantId]
+  );
+  if (deLaClinica.rows.length === 0) return false;
   if (reto.participan === "todos" || !reto.segmentoId) return true;
   const s = await db.query<{ reglas: unknown }>(
     `SELECT reglas FROM crm_segmentos WHERE id = $1 AND tenant_id = $2`,
@@ -259,12 +267,26 @@ export async function participa(
   return Number(r.rows[0]?.n ?? 0) > 0;
 }
 
-/** ¿Este banner suma en este reto? */
+/**
+ * ¿Este banner suma en este reto?
+ *
+ * «TODAS» ES TODAS LAS DE ESTA CLÍNICA, no todas las del mundo. La
+ * primera versión devolvía `true` sin mirar nada, y el verificador la
+ * encontró: un banner de otra clínica entraba en el reto de ésta. La
+ * RLS no lo frenaba porque la fila que se insertaba sí era de esta
+ * clínica; lo ajeno era aquello a lo que apuntaba.
+ */
 export async function cuentaLaPublicacion(
   db: PoolClient,
+  tenantId: string,
   reto: Reto,
   bannerId: string
 ): Promise<boolean> {
+  const deLaClinica = await db.query(
+    `SELECT 1 FROM app_banners WHERE id = $1 AND tenant_id = $2`,
+    [bannerId, tenantId]
+  );
+  if (deLaClinica.rows.length === 0) return false;
   if (reto.publicaciones === "todas") return true;
   const r = await db.query(
     `SELECT 1 FROM app_reto_publicaciones WHERE reto_id = $1 AND banner_id = $2`,
@@ -454,7 +476,7 @@ export async function anotarCompartido(
   const retos = await retosVigentes(db, tenantId, datos.hoy, "compartir");
   const anotados: Anotado[] = [];
   for (const reto of retos) {
-    if (!(await cuentaLaPublicacion(db, reto, datos.bannerId))) continue;
+    if (!(await cuentaLaPublicacion(db, tenantId, reto, datos.bannerId))) continue;
     if (!(await participa(db, tenantId, datos.propietarioId, reto))) continue;
     const periodoInicio = inicioDelPeriodo(reto.periodo, datos.hoy);
     const r = await db.query<{ id: string }>(
@@ -827,7 +849,7 @@ export async function estadoDelBanner(
   let agotado = false;
 
   for (const reto of retos) {
-    if (!(await cuentaLaPublicacion(db, reto, bannerId))) continue;
+    if (!(await cuentaLaPublicacion(db, tenantId, reto, bannerId))) continue;
     if (!(await participa(db, tenantId, propietarioId, reto))) continue;
 
     const periodoInicio = inicioDelPeriodo(reto.periodo, hoy);
@@ -1454,15 +1476,19 @@ export async function resumenDelReto(
   const nuevos = await db.query<{ n: string }>(
     `SELECT count(*)::text AS n FROM propietarios p
       WHERE p.tenant_id = $1 AND p.creado_en >= $2::date
-        AND EXISTS (
+        AND (EXISTS (
+          -- LA CITA CUELGA DEL PACIENTE, no del cliente: la tabla citas
+          -- no tiene columna de propietario. Lo encontró el verificador.
           SELECT 1 FROM citas ci
-           WHERE ci.tenant_id = $1 AND ci.propietario_id = p.id
-             AND ci.inicio < p.creado_en + interval '30 days'
-          UNION ALL
+            JOIN pacientes pa ON pa.id = ci.paciente_id
+           WHERE ci.tenant_id = $1 AND pa.propietario_id = p.id
+             AND ci.fecha < (p.creado_en + interval '30 days')::date
+        ) OR EXISTS (
           SELECT 1 FROM vta_cuentas cu
            WHERE cu.tenant_id = $1 AND cu.propietario_id = p.id
-             AND cu.estado = 'cobrada' AND cu.cerrada_en < p.creado_en + interval '30 days'
-        )`,
+             AND cu.estado = 'cobrada'
+             AND cu.cerrada_en < p.creado_en + interval '30 days'
+        ))`,
     [tenantId, periodoInicio]
   );
   const cupo = await contarPremiosDelPeriodo(db, tenantId, reto, periodoInicio);

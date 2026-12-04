@@ -47,6 +47,7 @@ import {
 import { DictadoConsulta } from "./DictadoConsulta";
 import { ModalLaboratorio } from "./ModalLaboratorio";
 import { IngresoYSalida } from "./IngresoYSalida";
+import { AbrirCasoConIA } from "./AbrirCasoConIA";
 
 // ---------------------------------------------------------------------
 // LA ATENCIÓN EN EL EXPEDIENTE — sección 9 del prompt 07.
@@ -889,6 +890,15 @@ export function AtencionActual({
             />
           )}
         </Card>
+
+        {/* ABRIR UN CASO DE VETLINE AI (#79) — EL LUGAR PRINCIPAL.
+            Acá es donde el médico tiene el paciente difícil delante, y
+            el caso nace con el motivo y los hallazgos de ESTA consulta
+            ya cargados y ligado a ella. El componente decide solo si
+            corresponde mostrarse. */}
+        {!cerrada && (
+          <AbrirCasoConIA pacienteId={pacienteId} onAbierto={() => void cargar(atencionId)} />
+        )}
 
         {/* LA TIENE OTRA SESIÓN (anexo 07-03, A4). No se bloquea el
             teclado: se avisa y se desaconseja. El que pisa igual se

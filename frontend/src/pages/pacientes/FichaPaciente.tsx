@@ -32,6 +32,7 @@ import {
 import { PaqueteDelCliente, paquetesApi } from "../../lib/fidelizacionApi";
 import { abrirChat } from "../../lib/chatApi";
 import { QueSignifica } from "../../components/asesor/QueSignifica";
+import { AbrirCasoConIA } from "../../components/expediente/AbrirCasoConIA";
 
 // ---------------------------------------------------------------------
 // vetline-clinic-01, punto 3.3 — la ficha del paciente.
@@ -264,6 +265,13 @@ export function FichaPaciente() {
               <Button variant="secondary" onClick={() => setDandoDeBaja(true)}>
                 Dar de baja
               </Button>
+            )}
+            {/* ABRIR UN CASO DE VETLINE AI (#79), en la cabecera. El
+                componente decide solo si corresponde: no se dibuja sin
+                Vetline Ai, sin agentes asignados ni para quien no es
+                médico. */}
+            {p.estado === "activo" && (
+              <AbrirCasoConIA pacienteId={p.id} forma="cabecera" onAbierto={cargar} />
             )}
           </>
         }

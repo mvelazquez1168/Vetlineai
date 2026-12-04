@@ -29,8 +29,15 @@ promesa entró cada referido ni comparar programas.
      **tope en colones**, porque hay productos con márgenes pequeños.
    - **Monto en colones** (crédito).
    - **Sesión extra en un paquete vigente:** qué paquete o servicio.
+   - **Producto gratis, con patrocinador opcional:** qué producto del inventario (por ejemplo, latas
+     de alimento Pro Plan), cuántas unidades y un valor máximo. Si lo aporta un **patrocinador**
+     (un proveedor con acuerdo con la clínica), se indica cuál, cuántas unidades aportó y su vigencia:
+     el beneficio descuenta de ese cupo, la pantalla muestra cuántas quedan, y al agotarse deja de
+     ofrecerse. La salida del producto descarga inventario por el camino normal y se registra como
+     aporte del patrocinador, no como gasto de la clínica, para que el tablero y finanzas lo
+     distingan. Reutiliza lo que el 17b defina para premios de proveedores patrocinadores si ya existe.
 6. **Tablero por versión** para comparar programas: referidos, conversiones, ventas generadas, costo
-   de los beneficios y retorno (por ejemplo, «año 1: 10 % a ambos» contra «año 2: grooming gratis»).
+   de los beneficios (separando lo que aportaron los patrocinadores) y retorno (por ejemplo, «año 1: 10 % a ambos» contra «año 2: grooming gratis»).
 7. La caja aplica el beneficio correcto según la versión y la regla, como hoy.
 8. Migración de los datos actuales: el programa vigente pasa a ser la **versión 1**, y los referidos y
    beneficios existentes quedan atados a ella. Nada se pierde.

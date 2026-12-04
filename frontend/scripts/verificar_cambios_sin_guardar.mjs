@@ -44,6 +44,12 @@ const EXCEPCIONES = {
     "la firma pública: un trazo a medias no se guarda, y el enlace sirve una sola vez",
   "components/expediente/AtencionActual.tsx":
     "la atención se guarda sola (anexo 07-03, A4) — ver useAutoguardadoAtencion",
+  "components/expediente/PanelAppDelCliente.tsx":
+    "el panel de la app del cliente no se dibuja solo: vive dentro de la ficha del paciente y de " +
+    "la atención, y el router admite UN bloqueo por ruta. En la ficha queda cubierto porque está " +
+    "dentro del contenedor que `useFormularioSucio` mira; en la atención avisa hacia arriba con " +
+    "`onInformeSinGuardar`, y es el bloqueo de la atención el que pregunta. Un segundo " +
+    "`useBlocker` acá no agregaría un aviso: pelearía con el que ya hay",
   "components/PanelAyuda.tsx": "preguntarle al sistema: la pregunta no es un dato de la clínica",
   "components/chat/PanelChat.tsx":
     "el chat del equipo: un mensaje a medio escribir no es un dato de la clínica, y preguntar " +

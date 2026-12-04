@@ -55,10 +55,25 @@ function EstadoDePieza({ p }: { p: PiezaPublicable }) {
 export function PanelAppDelCliente({
   pacienteId,
   atencionId,
+  onInformeSinGuardar,
 }: {
   pacienteId: string;
   /** Cuando se dibuja dentro de una atención, su informe se edita acá. */
   atencionId?: string;
+  /**
+   * Avisa a la pantalla que hay un informe escrito y sin guardar.
+   *
+   * POR QUÉ ESTE PANEL NO LLAMA A `useCambiosSinGuardar` ÉL MISMO: el
+   * router admite UN bloqueo por ruta, y las dos pantallas donde este
+   * panel se dibuja ya tienen el suyo. Un segundo `useBlocker` no
+   * agregaría un segundo aviso: pelearía con el primero.
+   *
+   * En la ficha del paciente no hace falta: el panel vive dentro del
+   * contenedor que `useFormularioSucio` mira, así que sus campos ya
+   * cuentan. En la atención sí, porque ahí el aviso se decide por el
+   * estado del autoguardado —que no sabe nada de este informe—.
+   */
+  onInformeSinGuardar?: (hay: boolean) => void;
 }) {
   const toast = useToast();
   const { puede } = useAuth();
@@ -107,6 +122,22 @@ export function PanelAppDelCliente({
     else setCargando(false);
   }, [cargar, tieneModulo]);
 
+  // LO ESCRITO Y SIN GUARDAR, hacia arriba. Se compara contra el
+  // informe que vino del servidor y no contra «el editor está abierto»:
+  // abrirlo para leer y cerrarlo sin tocar nada no es un cambio.
+  const informeSinGuardar =
+    editando &&
+    informe !== null &&
+    (borrador.queEncontramos !== informe.queEncontramos ||
+      borrador.queHacemos !== informe.queHacemos ||
+      borrador.cuandoLlamar !== informe.cuandoLlamar ||
+      borrador.proximoControl !== informe.proximoControl);
+  useEffect(() => {
+    onInformeSinGuardar?.(informeSinGuardar);
+    // Al desmontarse, lo que había dejó de poder perderse.
+    return () => onInformeSinGuardar?.(false);
+  }, [informeSinGuardar, onInformeSinGuardar]);
+
   // EL PANEL NO EXISTE SIN EL MÓDULO. No un cartel que invite a
   // contratarlo: esta es la pantalla del médico atendiendo, y no es el
   // lugar para vender nada.
@@ -122,7 +153,7 @@ export function PanelAppDelCliente({
           ? "Publicado. El cliente ya lo ve en su app."
           : accion === "retirar"
             ? "Retirado. El cliente dejó de verlo."
-            : "Retenido. No se publica hasta que usted lo decida."
+            : "Retenido. El cliente no lo ve hasta que usted lo decida."
       );
       setARetirar(null);
       setMotivo("");

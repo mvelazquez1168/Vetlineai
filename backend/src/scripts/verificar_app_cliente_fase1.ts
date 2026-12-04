@@ -43,7 +43,7 @@
 
 import { pool } from "../db";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
-import { CAMPOS_DE_LA_MASCOTA } from "../appCliente/datos";
+import { CAMPOS_DE_LA_MASCOTA, CAMPOS_EXTRA_DE_LA_FICHA } from "../appCliente/datos";
 
 const API = process.env.API_URL ?? "http://localhost:4000";
 const PREFIJO = "probe-appcli";
@@ -605,13 +605,12 @@ async function main() {
 
   const ficha = await pedir(`/api/app-cliente/mi/mascotas/${perroDeAna}`, { token: tokenAna });
   const mascota = (ficha.cuerpo as { mascota?: Record<string, unknown> })?.mascota ?? {};
-  const permitidos = new Set<string>([
-    ...CAMPOS_DE_LA_MASCOTA,
-    // Los que agrega la ficha completa (pantalla 4).
-    "vacunas",
-    "desparasitaciones",
-    "tieneCarne",
-  ]);
+  // LAS DOS LISTAS SE IMPORTAN, NO SE COPIAN. Los tres campos que
+  // agrega la ficha estaban escritos a mano acá, y la fase 2 les sumó
+  // tres más: el verificador falló por su propia copia vieja y no por
+  // un campo de más en la respuesta. Un dato en dos lugares es un
+  // defecto aunque hoy coincidan.
+  const permitidos = new Set<string>([...CAMPOS_DE_LA_MASCOTA, ...CAMPOS_EXTRA_DE_LA_FICHA]);
   const deMas = Object.keys(mascota).filter((k) => !permitidos.has(k));
   assert(
     deMas.length === 0,

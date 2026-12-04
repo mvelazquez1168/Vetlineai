@@ -57,6 +57,13 @@ const PUBLICAS = [
   // navegador abierto sería peor que no mandar nada: el dueño del correo
   // no es necesariamente quien está con la sesión abierta.
   "/baja-avisos",
+  // La mitad pública de la app del cliente (PWA, fase 1): la marca de la
+  // clínica, el manifiesto, el ícono, el pedido y la validación del
+  // código de acceso, y la página del QR del carné. Es todo lo que pasa
+  // ANTES de tener sesión. El backend la declara en
+  // SIN_AUTENTICACION_GLOBAL con su motivo. La otra mitad
+  // (`/app-cliente/mi`) NO está acá: exige sesión de cliente.
+  "/app-cliente/publico",
 ];
 
 const archivos = [];
@@ -104,7 +111,16 @@ for (const p of archivos) {
       antes.lastIndexOf("apiFetch<"),
       antes.lastIndexOf("apiFetch("),
       antes.lastIndexOf("apiFetchBlob("),
-      antes.lastIndexOf("apiFetchFile(")
+      antes.lastIndexOf("apiFetchFile("),
+      // LA APP DEL CLIENTE tiene su propio `llamar()` y no usa
+      // `lib/api.ts` — a propósito: ese módulo manda el token del
+      // PERSONAL en toda llamada por omisión, y en un teléfono
+      // compartido eso mandaría el token de quien trabaja en la clínica
+      // a los endpoints del cliente. Pero el riesgo que este
+      // verificador cuida es el MISMO —marcar pública una ruta que no lo
+      // es—, así que su `publico: true` se revisa igual.
+      antes.lastIndexOf("llamar<"),
+      antes.lastIndexOf("llamar(")
     );
     if (abre === -1) {
       fallos.push(`${p}: hay un publico: true sin una llamada de API delante.`);

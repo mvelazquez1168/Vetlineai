@@ -148,6 +148,21 @@ const GRUPOS: Grupo[] = [
         modulo: "crm",
       },
       {
+        // LA APP DEL CLIENTE (PWA, fase 1): la dirección para
+        // compartirla y los términos que sus clientes aceptan.
+        //
+        // Va al lado del CRM y no dentro de «Clínica › Políticas»
+        // porque esas son decisiones de operación —hasta qué descuento
+        // se da sin permiso, qué margen se acepta— y esto es un texto
+        // legal que leen los clientes. Y porque el prompt 17 va a sumar
+        // acá los banners de la app: cuelgan de la misma rama.
+        to: "/crm/app-cliente",
+        etiqueta: "App del cliente",
+        icono: "crm",
+        permiso: "clinica.configurar",
+        modulo: "app_cliente",
+      },
+      {
         to: "/facturacion",
         etiqueta: "Facturación electrónica",
         icono: "comprobante",

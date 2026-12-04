@@ -239,3 +239,59 @@ export const clinicaApi = {
       digitos,
     }),
 };
+
+// ---------------------------------------------------------------------
+// LA APP DEL CLIENTE (PWA, fase 1) — lo que la clínica configura.
+//
+// Vive en este archivo y no en uno propio porque es administración de la
+// clínica, igual que las políticas y la apariencia: la dirección de su
+// app y los términos que sus clientes aceptan. Cuando el prompt 17 traiga
+// los banners, van acá.
+// ---------------------------------------------------------------------
+
+export interface VersionDeTerminos {
+  id: string;
+  version: number;
+  resumen: string;
+  terminos: string;
+  privacidad: string;
+  vigenteDesde: string;
+  publicado: boolean;
+  publicadoEn: string;
+  aceptaciones: number;
+}
+
+export interface ConfiguracionAppCliente {
+  /** La dirección completa, para copiarla y compartirla. */
+  direccion: string | null;
+  slug: string | null;
+  versiones: VersionDeTerminos[];
+  textoBase: { resumen: string; terminos: string; privacidad: string };
+}
+
+export const appClienteApi = {
+  configuracion: () => pedir<ConfiguracionAppCliente>("/app-cliente/admin"),
+  guardarTerminos: (datos: {
+    resumen: string;
+    terminos: string;
+    privacidad: string;
+    vigenteDesde: string;
+    publicar: boolean;
+  }) =>
+    enviar<{ ok: true; id: string; version: number; publicado: boolean }>(
+      "/app-cliente/admin/terminos",
+      "POST",
+      datos
+    ),
+};
+
+/** El estado del enlace del QR del carné de una mascota, y su revocación. */
+export const carneApi = {
+  estado: (pacienteId: string) =>
+    pedir<{ vivos: number; ultimoEn: string | null }>(`/pacientes/${pacienteId}/carne`),
+  revocar: (pacienteId: string) =>
+    enviar<{ cortados: number; mensaje: string }>(
+      `/pacientes/${pacienteId}/carne/revocar`,
+      "POST"
+    ),
+};

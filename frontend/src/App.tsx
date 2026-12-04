@@ -26,6 +26,7 @@ import { Dashboards } from "./pages/reportes/Dashboards";
 import { Analisis } from "./pages/reportes/Analisis";
 import { VentasEstacionalidad } from "./pages/reportes/VentasEstacionalidad";
 import { Crm } from "./pages/crm/Crm";
+import { AppCliente } from "./pages/crm/AppCliente";
 import { Fidelizacion } from "./pages/fidelizacion/Fidelizacion";
 import { FirmarADistancia } from "./pages/FirmarADistancia";
 import { RespuestaPublica } from "./pages/publico/RespuestaPublica";
@@ -282,6 +283,17 @@ export const rutasDeLaApp = (
           element={
             <ConPermiso permiso="crm.ver">
               <Crm />
+            </ConPermiso>
+          }
+        />
+        {/* La app del cliente (PWA, fase 1): la dirección para
+            compartirla y los términos que sus clientes aceptan. Cuelga
+            del CRM porque el prompt 17 va a sumar acá los banners. */}
+        <Route
+          path="app-cliente"
+          element={
+            <ConPermiso permiso="clinica.configurar">
+              <AppCliente />
             </ConPermiso>
           }
         />

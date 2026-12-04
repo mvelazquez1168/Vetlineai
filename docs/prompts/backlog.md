@@ -9,9 +9,10 @@
 
 ### En curso
 - **Cola de prioridades** (`vetline-clinic-cola-de-prioridades-2026-12-03.md`), puntos 1 a 15 (10 Movimientos, 11 validación IA de receta, 12 WhatsApp asistido en rama sin desplegar, 13 relevamiento de sucursales, 14 verificación de Google y avisos del calendario, 15 referidos versionados).
-- **App del cliente (PWA)**: fase 0 hecha; fase 1 en curso en la sesión 2 (worktree `app-cliente/fase-1`); fase 2 lista (`vetline-clinic-app-cliente-fase-2-despues-de-la-visita.md`); fase 3 lista (`vetline-clinic-app-cliente-fase-3-citas-y-cuenta.md`); fase 4 sin prompt todavía (incluyen 17 banners y 17b Comparte y gana).
+- **App del cliente (PWA)**: fase 0 hecha; fase 1 **hecha** en la rama `app-cliente/fase-1` (sin unir ni desplegar); fase 2 en curso en la sesión 2 (`vetline-clinic-app-cliente-fase-2-despues-de-la-visita.md`); fase 3 lista y encadenada (`vetline-clinic-app-cliente-fase-3-citas-y-cuenta.md`); fase 4 sin prompt todavía (incluyen 17 banners y 17b Comparte y gana).
 
 ### Después del arranque del 16 de diciembre
+- **Unir la rama de la app del cliente y desplegarla** (revisar «Cambios en código compartido» del informe: `labModelo.ts` renombrado, firma de `firmarRecetaDeAtencion`).
 - **Ajustes del asesor** (sección «Asesor en Inicio», punto 4) y la **pasada visual del 16c**.
 
 ### Enero

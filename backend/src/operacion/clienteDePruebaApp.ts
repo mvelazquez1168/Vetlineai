@@ -57,6 +57,7 @@ import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { hoyEnLaClinica } from "../fecha";
 import { almacenamientoPrivado } from "../almacenamiento";
+import { guardar as guardarBanner } from "../appCliente/banners";
 import { asignarNumeroExpedientePaciente } from "../expediente";
 import type { PoolClient } from "pg";
 
@@ -1080,5 +1081,151 @@ async function sembrarFase3(
     notas.push("la visita del informe ya tiene su cita: aparece en «Anteriores»");
   }
 
+  // LOS BANNERS DEL PROMPT 17. Van acá y no en la siembra por mascota:
+  // una promoción es de la clínica, igual que las reservas.
+  notas.push(...(await sembrarBanners(db, { tenantId: c.tenantId, hoy: c.hoy })));
+
+  return notas;
+}
+
+/**
+ * LOS TRES BANNERS DE PRUEBA (prompt 17).
+ *
+ * Tres activos, uno compartible, como pidió Miguel. Los tres cubren
+ * destinos distintos a propósito: así la prueba en el teléfono recorre
+ * los tres caminos sin tener que crear nada a mano.
+ *
+ * El PDF se escribe de verdad en el almacenamiento: un banner que dice
+ * «PDF» y abre un 404 no sirve para probar nada.
+ */
+async function sembrarBanners(
+  db: PoolClient,
+  c: { tenantId: string; hoy: string }
+): Promise<string[]> {
+  const notas: string[] = [];
+
+  // El servicio que cuenta como conversión, si la clínica tiene alguno.
+  const servicio = (
+    await db.query<{ id: string }>(
+      `SELECT id FROM inv_servicios WHERE tenant_id = $1 AND activo
+        ORDER BY nombre LIMIT 1`,
+      [c.tenantId]
+    )
+  ).rows[0]?.id ?? null;
+
+  // EL PDF DEL REGLAMENTO, escrito de verdad.
+  const clavePdf = `banners/${c.tenantId}/reglamento-referidos.pdf`;
+  const pdf = Buffer.from(
+    [
+      "%PDF-1.4",
+      "1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj",
+      "2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj",
+      "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R" +
+        "/Resources<</Font<</F1 5 0 R>>>>>>endobj",
+      "4 0 obj<</Length 94>>stream",
+      "BT /F1 16 Tf 60 760 Td (Reglamento del programa de referidos) Tj ET",
+      "endstream endobj",
+      "5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj",
+      "trailer<</Root 1 0 R>>",
+    ].join("\n"),
+    "latin1"
+  );
+  await almacenamientoPrivado.guardar(clavePdf, pdf, "application/pdf");
+
+  // El tipo de cita que la app ya ofrece reservar, para el banner que
+  // lleva a «Pedir cita» con el servicio elegido.
+  const paraReservar =
+    (
+      await db.query<{ id: string }>(
+        `SELECT tc.id FROM app_cli_reservas_servicios s
+           JOIN tipos_cita tc ON tc.id = s.tipo_cita_id
+          WHERE s.tenant_id = $1 AND s.activo AND s.etiqueta ILIKE '%baño%'
+          LIMIT 1`,
+        [c.tenantId]
+      )
+    ).rows[0]?.id ?? null;
+
+  const TRES: Array<Record<string, unknown>> = [
+    {
+      titulo: "Invite a un amigo",
+      textoCorto: "Ustedes dos reciben ₡5 000 de crédito",
+      etiqueta: "Comparta y gane",
+      boton: "Ver el reglamento",
+      destinoTipo: "pdf",
+      pdfClave: clavePdf,
+      pdfNombre: "Reglamento de referidos.pdf",
+      accion: "invitar",
+      compartible: true,
+      orden: 1,
+    },
+    {
+      titulo: "15 % en baños para gatos",
+      textoCorto: "Hasta fin de mes, con cita previa",
+      etiqueta: "Solo en diciembre",
+      boton: "Reservar",
+      // «Reservar» NECESITA SABER QUÉ. Sin el servicio, `guardar` lo
+      // rechaza —y hace bien: un botón que dice «Reservar» y abre la
+      // pantalla vacía es peor que no tenerlo—. Si la clínica no tiene
+      // ningún servicio reservable, el banner cae a su página de texto.
+      destinoTipo: paraReservar ? "accion" : "contenido",
+      accion: paraReservar ? "reservar" : null,
+      accionRef: paraReservar,
+      contenidoCuerpo: paraReservar
+        ? null
+        : [
+            "## 15 % en baños para gatos",
+            "Hasta fin de mes. Llame a la clínica para agendar.",
+          ].join(String.fromCharCode(10)),
+      publico: "especie",
+      especie: "Felino",
+      orden: 2,
+    },
+    {
+      titulo: "Plan preventivo anual",
+      textoCorto: "Vacunas, controles y desparasitación en cuotas",
+      etiqueta: "Nuevo",
+      boton: "Ver más",
+      destinoTipo: "contenido",
+      contenidoTitulo: "El plan preventivo, explicado",
+      contenidoCuerpo: [
+        "## Qué incluye",
+        "Un año de cuidado preventivo, en cuotas mensuales:",
+        "- **Vacunas** del esquema completo, con sus refuerzos.",
+        "- **Dos controles** generales al año.",
+        "- **Desparasitación** interna y externa, cuando toca.",
+        "",
+        "## Cómo se paga",
+        "En doce cuotas, sin intereses. Se puede cancelar cuando quiera y lo que ya usó queda cubierto.",
+        "",
+        "Si tiene dudas, escríbanos o pregúntele a la recepción en su próxima visita.",
+      ].join("\n"),
+      orden: 3,
+    },
+  ];
+
+  for (const b of TRES) {
+    const ya = await db.query<{ id: string }>(
+      `SELECT id FROM app_banners WHERE tenant_id = $1 AND titulo = $2`,
+      [c.tenantId, b.titulo]
+    );
+    const datos = {
+      ...b,
+      desde: masDias(c.hoy, -1) + "T00:00:00Z",
+      hasta: masDias(c.hoy, 27) + "T23:59:00Z",
+      publicado: true,
+      conversionServicioId: servicio,
+      conversionDias: 7,
+    };
+    const r = ya.rows[0]
+      ? await guardarBanner(db, c.tenantId, null, datos as never, ya.rows[0].id)
+      : await guardarBanner(db, c.tenantId, null, datos as never);
+    if (!r.ok) {
+      notas.push(`NO se pudo sembrar «${b.titulo}»: ${r.error}`);
+    }
+  }
+  notas.push(
+    "tres promociones activas: el reglamento de referidos (compartible, con PDF), " +
+      "el 15 % para gatos (solo a quien tenga uno) y el plan preventivo (con su página)"
+  );
   return notas;
 }

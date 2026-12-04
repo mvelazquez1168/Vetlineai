@@ -12,7 +12,7 @@
 
 ## Diseño de referencia
 
-**`docs/diseno/app-cliente/recorrido.html`**: el recorrido de la app pantalla por pantalla (las 16
+**`docs/diseno/app-cliente/recorrido.html`**: el recorrido de la app pantalla por pantalla (las 22
 pantallas, cada una con su fase, su título y su descripción en los atributos `data-phase`,
 `data-title` y `data-desc`). Ábrelo y léelo **antes** de construir: es la referencia visual y de
 comportamiento, y las pantallas se construyen **fieles a ese diseño** (estructura, jerarquía,
@@ -26,7 +26,7 @@ El recorrido ya divide la app en fases; este prompt sigue esa división:
 | **1 · Acceso y mascotas** (este prompt) | 1 Entrar · 2 Términos y privacidad · 3 Inicio · 4 Ficha de la mascota · 5 Carné de vacunas |
 | 2 · Después de la visita | 6 Informe · 7 Documentos · 8 Receta y dosis · 9 Seguimiento · 10 Laboratorio · 11 Evolución |
 | 3 · Citas y cuenta | 12 Mis citas · 13 Pedir cita · 14 Mi cuenta |
-| 4 · Pagos, promociones, retos y asistente | 15 Paquetes y pagos · 16 Avisos · banners (17) · Comparte y gana (17b) · asistente con IA |
+| 4 · Pagos, promociones, retos y asistente | 15 Paquetes y pagos · 16 Avisos · 17 Promociones · 18 Invite a un amigo · 19 Comparte y gana · 20 Mis premios · 21 Asistente con IA · 22 El asistente agenda (con los prompts 17 y 17b) |
 
 ---
 

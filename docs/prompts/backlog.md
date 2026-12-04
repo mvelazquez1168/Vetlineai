@@ -9,7 +9,9 @@
 
 ### En curso
 - **Cola de prioridades** (`vetline-clinic-cola-de-prioridades-2026-12-03.md`), puntos 1 a 15 (10 Movimientos, 11 validación IA de receta, 12 WhatsApp asistido en rama sin desplegar, 13 relevamiento de sucursales, 14 verificación de Google y avisos del calendario, 15 referidos versionados).
-- **App del cliente (PWA)**: fase 0 hecha; fase 1 **hecha** en la rama `app-cliente/fase-1` (sin unir ni desplegar); fase 2 en curso en la sesión 2 (`vetline-clinic-app-cliente-fase-2-despues-de-la-visita.md`); fase 3 lista y encadenada (`vetline-clinic-app-cliente-fase-3-citas-y-cuenta.md`); fase 4 sin prompt todavía (incluyen 17 banners y 17b Comparte y gana).
+- **App del cliente (PWA)**: fase 0 hecha; fase 1 **hecha** en la rama `app-cliente/fase-1` (sin unir ni desplegar); fase 2 en curso en la sesión 2 (`vetline-clinic-app-cliente-fase-2-despues-de-la-visita.md`); fase 3 lista y encadenada (`vetline-clinic-app-cliente-fase-3-citas-y-cuenta.md`); fase 4 sin prompt todavía.
+- **17 · Banners de la app del cliente** (`vetline-clinic-17-banners-app-cliente.md`): prompt escrito, **nunca ejecutado**. Va en la fase 4 de la app (pantalla 17 Promociones y el carrusel de Inicio): administración de banners, segmentación, destino del clic (texto, PDF, URL, acción) y medición de vistas, clics y compartidos por cliente.
+- **17b · Comparte y gana** (`vetline-clinic-17b-programa-comparte-y-gana.md`): prompt escrito, **nunca ejecutado**. Va después del 17, en la fase 4 (pantallas 19 y 20).
 
 ### Después del arranque del 16 de diciembre
 - **Unir la rama de la app del cliente y desplegarla** (revisar «Cambios en código compartido» del informe: `labModelo.ts` renombrado, firma de `firmarRecetaDeAtencion`).

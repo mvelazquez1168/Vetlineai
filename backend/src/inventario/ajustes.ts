@@ -47,9 +47,16 @@ export interface ResultadoAjuste {
   requiereAprobacion: boolean;
 }
 
-const UMBRAL_POR_DEFECTO = 10000;
+export const UMBRAL_POR_DEFECTO = 10000;
 
-async function umbralDe(db: PoolClient, tenantId: string): Promise<number> {
+/**
+ * El umbral de aprobación de la clínica, en dinero.
+ *
+ * Exportada porque el panel de impacto tiene que poder decir «esto va a
+ * quedar esperando aprobación» ANTES de enviarlo, y leer el umbral por
+ * su cuenta sería tener dos lecturas del mismo parámetro.
+ */
+export async function umbralDe(db: PoolClient, tenantId: string): Promise<number> {
   const r = await db.query<{ umbral_aprobacion_ajuste: string }>(
     `SELECT umbral_aprobacion_ajuste FROM inv_parametros WHERE tenant_id = $1`,
     [tenantId]
@@ -65,7 +72,13 @@ async function umbralDe(db: PoolClient, tenantId: string): Promise<number> {
  * dicho: el costo exacto solo se conoce cuando se sabe de qué lote
  * sale, y eso lo decide FEFO al aplicar.
  */
-async function valorDe(db: PoolClient, lineas: LineaAjuste[]): Promise<number> {
+/**
+ * Exportada por lo mismo que `umbralDe`: la previsualización compara el
+ * MISMO valor que después decide si hace falta aprobación. Calcularlo
+ * aparte en la pantalla es la forma garantizada de avisar distinto de lo
+ * que pasa.
+ */
+export async function valorDe(db: PoolClient, lineas: LineaAjuste[]): Promise<number> {
   let total = 0;
   for (const l of lineas) {
     const cantidad = Number(String(l.cantidadBase).replace(",", "."));

@@ -303,6 +303,18 @@ async function reservasPorLote(
 }
 
 /**
+ * EL ORDEN FEFO, en un solo lugar.
+ *
+ * Lo usan la salida real (`lotesParaSalida`, acá abajo) y la
+ * **previsualización** del panel de impacto, que le muestra al usuario
+ * de qué lote va a salir antes de registrar nada. Si fueran dos
+ * expresiones, la pantalla podría anunciar un lote y el servidor sacar
+ * de otro —y nadie lo notaría hasta que alguien comparara un vencimiento
+ * con lo que dijo la pantalla—.
+ */
+export const ORDEN_FEFO = "vencimiento_efectivo ASC NULLS LAST, creado_en ASC";
+
+/**
  * Los lotes de los que puede salir, en orden FEFO: primero el que vence
  * antes. Los que no tienen vencimiento van al final — no vencer no es
  * razón para salir primero.
@@ -331,7 +343,7 @@ async function lotesParaSalida(
   const r = await db.query<LoteDisponible>(
     `SELECT id, numero, cantidad, costo_unitario FROM inv_lotes
       WHERE producto_id = $1 AND bodega_id = $2 AND cantidad > 0
-      ORDER BY vencimiento_efectivo ASC NULLS LAST, creado_en ASC
+      ORDER BY ${ORDEN_FEFO}
       FOR UPDATE`,
     [s.productoId, s.bodegaId]
   );

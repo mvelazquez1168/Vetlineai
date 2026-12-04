@@ -142,6 +142,24 @@ export interface CambioDePolitica {
   cambiado_por_nombre: string | null;
 }
 
+/** Una fila del catálogo CABYS del Banco Central. */
+export interface FilaCabys {
+  codigo: string;
+  descripcion: string;
+  codigoTarifaIvaSugerido: string | null;
+}
+
+export interface BusquedaCabys {
+  resultados: FilaCabys[];
+  /** `true` cuando el catálogo no está cargado en este servidor. */
+  catalogoVacio: boolean;
+  aviso?: string;
+  /** `true` solo cuando se buscó un código completo y no está. */
+  codigoInexistente?: boolean;
+  /** Los tres códigos de servicios veterinarios, cuando no hubo nada. */
+  sugeridosVeterinaria?: FilaCabys[];
+}
+
 export const clinicaApi = {
   // --- Personas -------------------------------------------------------
   personas: () => pedir<{ personas: PersonaDeLaClinica[] }>("/clinica/personas"),
@@ -230,6 +248,21 @@ export const clinicaApi = {
 
   desactivarTipoDeCita: (id: string) =>
     enviar<{ desactivado: boolean }>(`/clinica/tipos-cita/${id}`, "DELETE"),
+
+  // --- CABYS ----------------------------------------------------------
+  //
+  // ACÁ Y NO EN `facturacionCrApi`: clasificar un servicio es parte del
+  // catálogo y la pantalla que lo hace —Inventario— corre con el módulo
+  // de facturación apagado (Medicavet, hoy). Es el MISMO endpoint que
+  // usa la emisión manual, montado sin el módulo.
+  buscarCabys: (q: string) =>
+    pedir<BusquedaCabys>(`/clinica/cabys?q=${encodeURIComponent(q)}`),
+
+  /** ¿Existe este código? Para el que se pega de 13 dígitos. */
+  verificarCabys: (codigo: string) =>
+    pedir<{ fila: FilaCabys | null; desconocido: boolean }>(
+      `/clinica/cabys/${encodeURIComponent(codigo)}`
+    ),
 
   // --- Numeraciones ---------------------------------------------------
   numeraciones: () => pedir<{ numeraciones: Numeracion[] }>("/clinica/numeraciones"),

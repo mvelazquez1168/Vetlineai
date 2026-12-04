@@ -4,6 +4,7 @@ import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { ApiError } from "../lib/api";
 import { MotivoTokenInvalido, restablecerContrasenaApi } from "../lib/restablecerContrasenaApi";
+import { AVISO_MINIMO_CONTRASENA, largoSuficiente } from "../lib/contrasena";
 
 // prompt_code_restablecer_contrasena, Paso 4 — pantalla pública a la que
 // se llega por el enlace del correo. Valida el token al cargar (para no
@@ -49,7 +50,7 @@ export function EstablecerContrasenaNueva() {
   }, [token]);
 
   const passwordsCoinciden = !confirmarPassword || password === confirmarPassword;
-  const passwordValida = password.length >= 8;
+  const passwordValida = largoSuficiente(password);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,7 +130,7 @@ export function EstablecerContrasenaNueva() {
               {mostrarPassword ? "Ocultar" : "Mostrar"}
             </button>
           </div>
-          {password && !passwordValida && <p className="-mt-2 text-xs text-text-muted">Mínimo 8 caracteres.</p>}
+          {password && !passwordValida && <p className="-mt-2 text-xs text-text-muted">{AVISO_MINIMO_CONTRASENA}</p>}
 
           <Input
             label="Confirmar contraseña"

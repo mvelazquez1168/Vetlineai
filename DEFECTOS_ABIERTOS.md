@@ -973,7 +973,7 @@ Lo que **no** se puede dejar es que las dos convivan. Mientras tanto, la explica
 
 ---
 
-## D-013 — Nadie puede cambiar su propia contraseña
+## D-013 — CERRADO el 2026-12-04 — Nadie puede cambiar su propia contraseña
 
 **Encontrado** el 2026-12-02, creando a mano el primer usuario de Medicavet en producción.
 **Admitido por R1**: se leyó la fuente, se midió contra el Keycloak de producción y se confirmó la
@@ -1016,3 +1016,20 @@ Keycloak: el motivo está medido arriba.
 
 Con eso construido, el «cambio obligatorio en el primer ingreso» pasa a ser una marca en `personas`
 que el frontend respeta después del login, que es donde debió vivir siempre.
+
+### Cómo se cerró — 2026-12-04
+
+`/mi-perfil/contraseña` (`frontend/src/pages/MiContrasena.tsx`) contra
+`POST /api/auth/mi-contrasena`, con la lógica en `backend/src/contrasenaPropia.ts`: pide la actual y
+**la comprueba contra Keycloak** con `obtenerTokenParaUsuario` —la única forma, porque la API de
+administración puede cambiar una contraseña pero no verificarla— y aplica
+`restablecerContrasenaUsuarioKeycloak`, que ya usa `temporary: false`. Entrada en el menú lateral,
+junto a «Mi calendario», para todo el personal.
+
+Verificado por `verificar_contrasena_propia.ts` (24 aserciones, en la cadena previa al despliegue)
+con usuarios descartables: la contraseña nueva entra, la vieja deja de entrar, y con la actual
+equivocada no se mueve nada. Informe: `docs/reportes/cambiar-mi-contrasena-2026-12-04.md`.
+
+**Lo que este cierre NO incluye**, y sigue pendiente: el «cambio obligatorio en el primer ingreso»
+como marca en `personas`. Hoy el usuario del arranque puede rotar su contraseña, pero nada lo obliga.
+El segundo párrafo de este criterio queda abierto como pedido aparte.

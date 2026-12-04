@@ -1,6 +1,7 @@
 import { Request, Response, Router } from "express";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { exigirPermiso } from "../permisos";
+import { buscarCabys, verificarCodigoCabys } from "../facturacion/buscarCabys";
 import {
   asignarRoles,
   CambioDeRolesImposible,
@@ -354,5 +355,44 @@ clinicaRouter.put("/numeraciones/:documento", exigirPermiso("clinica.configurar"
     res.json({ numeraciones: await numeraciones(req.db!, req.auth!.tenantId!) });
   } catch (err) {
     fallo(res, err, "PUT /clínica/numeraciones/:documento");
+  }
+});
+
+// --- CABYS, la clasificación del catálogo -----------------------------
+//
+// ACÁ Y NO EN FACTURACIÓN, aunque el catálogo sea de Hacienda y el BCCR.
+// Clasificar un servicio o un producto es parte del CATÁLOGO de la
+// clínica: se hace al crearlo, mucho antes de que alguien emita un
+// comprobante, y Medicavet lo necesita HOY con el módulo de facturación
+// deshabilitado y 197 servicios sin código.
+//
+// La ruta de facturación sigue existiendo para la emisión manual y usa
+// la MISMA función. Lo que no se hace es abrir el resto de las rutas de
+// facturación —emisores, comprobantes, numeración— para poder buscar un
+// código.
+//
+// `catalogo.editar` es el permiso: quien no puede editar el catálogo no
+// tiene nada que hacer buscando cómo clasificarlo. Lo tienen la
+// administración y farmacia.
+clinicaRouter.get("/cabys", exigirPermiso("catalogo.editar"), async (req, res) => {
+  try {
+    res.json(await buscarCabys(req.db!, String(req.query.q ?? "")));
+  } catch (err) {
+    fallo(res, err, "GET /clínica/cabys");
+  }
+});
+
+/**
+ * ¿Existe este código? Para el campo donde se pega uno de 13 dígitos.
+ *
+ * Separado de la búsqueda porque la respuesta es distinta: acá «no hay»
+ * SÍ significa «no existe», y la pantalla lo avisa. La búsqueda por
+ * prefijo no puede afirmar eso.
+ */
+clinicaRouter.get("/cabys/:codigo", exigirPermiso("catalogo.editar"), async (req, res) => {
+  try {
+    res.json(await verificarCodigoCabys(req.db!, req.params.codigo));
+  } catch (err) {
+    fallo(res, err, "GET /clínica/cabys/:codigo");
   }
 });

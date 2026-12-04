@@ -47,13 +47,15 @@ mostrador.
 Las filas ya resueltas se siguen viendo, abajo de las pendientes, con **quién** las resolvió y
 **cuándo**. Las que cerró el sistema solo dicen «automático».
 
-**Dos colas se resuelven acá mismo**, sin ir a otra pantalla, y por eso no ofrecen «Marcar como
+**Tres colas se resuelven acá mismo**, sin ir a otra pantalla, y por eso no ofrecen «Marcar como
 resuelto»:
 
 - **Pacientes por asignar dueño**: hay un buscador y, al elegir el cliente, la mascota pasa a su
   ficha. Ver [Cambiar de dueño una mascota](paciente-cambiar-de-dueno.md).
 - **Vacunas y desparasitaciones por asignar**: se elige a cuál mascota del cliente se le aplicó.
   Ver [Vacunas y desparasitaciones por asignar](migracion-vacunas-por-asignar.md).
+- **Servicios sin CABYS**: se busca el código una vez y se aplica a todos los servicios que van con
+  él. Ver [El código CABYS de los servicios y los productos](codigo-cabys.md).
 
 ### Encender los envíos
 

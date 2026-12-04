@@ -116,6 +116,7 @@ import { Muestrario } from "./pages/dev/Muestrario";
 import { ProtectedRoute } from "./routes/ProtectedRoute";
 import { ConPermiso } from "./routes/ConPermiso";
 import { MiCalendario } from "./pages/MiCalendario";
+import { MiContrasena } from "./pages/MiContrasena";
 
 function IndexRedirect() {
   const { user, isLoading, modulos, pantallaInicio } = useAuth();
@@ -262,6 +263,11 @@ export const rutasDeLaApp = (
       >
         <Route index element={<Navigate to="/mi-perfil/calendario" replace />} />
         <Route path="calendario" element={<MiCalendario />} />
+        {/* D-013: cada persona cambia SU contraseña. Va dentro de
+            «Mi perfil» porque es lo que es —una cosa de su cuenta— y no
+            en Administración, donde un administrador cambia las de
+            otros. */}
+        <Route path="contrasena" element={<MiContrasena />} />
       </Route>
 
       {/* ADMINISTRACIÓN QUE VE TODO EL PERSONAL (prompt 04).

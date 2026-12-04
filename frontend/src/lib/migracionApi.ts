@@ -115,6 +115,17 @@ export interface ClienteSinMascota {
   productos: string[];
 }
 
+/** Un servicio que la migración dejó sin clasificar. */
+export interface ServicioSinCabys {
+  pendienteId: string;
+  servicioId: string | null;
+  nombre: string;
+  codigo: string | null;
+  lineaNegocio: string | null;
+  precio: string | null;
+  detalle: string;
+}
+
 export const migracionApi = {
   estado: () => pedir<EstadoMigracion>("/migracion/estado"),
   colas: () => pedir<{ colas: ResumenDeCola[] }>("/migracion/colas"),
@@ -172,6 +183,24 @@ export const migracionApi = {
       "/migracion/aplicaciones/crear-mascota",
       datos
     ),
+  // --- Servicios sin CABYS (punto 9 §3) ---------------------------
+  //
+  // La BÚSQUEDA de códigos no está acá: está en `clinicaApi.buscarCabys`,
+  // que es el endpoint del catálogo y no pide el módulo de facturación.
+  // Acá está la cola: qué servicios faltan y cómo se cierran.
+  serviciosSinCabys: () =>
+    pedir<{ servicios: ServicioSinCabys[]; yaClasificados: number }>(
+      "/migracion/servicios-sin-cabys"
+    ),
+  clasificarServicios: (pendientes: string[], codigoCabys: string, codigoTarifaIva: string | null) =>
+    enviarJson<{ clasificados: number; descripcion: string | null }>(
+      "/migracion/servicios-sin-cabys/clasificar",
+      { pendientes, codigoCabys, codigoTarifaIva }
+    ),
+  /** Cierra las filas cuyo servicio ya se clasificó desde el catálogo. */
+  cerrarServiciosYaClasificados: () =>
+    enviarJson<{ cerrados: number }>("/migracion/servicios-sin-cabys/cerrar-hechos", {}),
+
   /** «Marcar como resuelto» a mano, con su motivo (sección 3). */
   marcar: (id: string, estado: "resuelto" | "descartado", nota?: string | null) =>
     enviarJson<{ ok: true }>(`/migracion/pendientes/${id}/marcar`, {

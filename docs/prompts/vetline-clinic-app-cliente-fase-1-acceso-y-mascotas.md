@@ -39,8 +39,12 @@ Se aprueban sus decisiones y se aplican en la fase 1:
    para que ningún endpoint de la clínica pueda aceptarla.
 3. **PWA:** entrada aparte en el mismo paquete `frontend/`, con manifiesto generado por el backend por
    clínica y el «sin conexión» resuelto desde la app (`/api/*` sigue siendo NetworkOnly).
-4. **La clínica de prueba es «Clínica All Pets»**, la única con `es_demostracion = true`. Donde este
-   prompt dice «Clínica Demo Vetline», léase «Clínica All Pets».
+4. **La clínica de prueba es «Clinica Demo Vetline»**, la del 21c, que **sí existe en producción**
+   (`8e2ce86d-dc24-4571-898f-d4d0b99e927b`, cargada con los datos anonimizados de Medicavet; ver
+   `docs/reportes/noche-2026-12-03.md` §3). El relevamiento no la encontró porque miró la base
+   **local**, no la de producción. «Clínica All Pets» es de la base local: no se usa. Que la migración
+   de esta fase deje `es_demostracion = true` en Clinica Demo Vetline en producción (por id, sin
+   tocar ninguna otra clínica), porque el bloqueo de correos del punto 5 depende de esa marca.
 5. **El bloqueo permanente de correos de las clínicas de demostración se construye en esta fase**, como
    propone el informe (§4): en el punto único de envío, si `tenants.es_demostracion`, el correo no sale
    y queda registrado con el motivo. La única excepción es el **código de acceso** a la lista de

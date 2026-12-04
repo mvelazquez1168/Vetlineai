@@ -81,36 +81,69 @@ revisión de la app, que es la parte 2— pero no para el webhook.
 
 ---
 
-## 4. Lo que se comprobó en producción, y lo que no
+## 4. Lo que se comprobó en producción
 
-### Comprobado
+### Google nos llama, y llega en 447 milisegundos
+
+Esta es la prueba que el prompt pedía, y es real.
+
+Para provocarla sin tocar el calendario de nadie, adelanté el vencimiento del canal en la base
+—`canal_expira = now()`, que es la misma columna que el código maneja solo; el efecto es «renovalo
+ahora»— y reinicié el backend. La renovación del arranque cerró el canal, abrió uno nuevo, y Google
+**llamó a nuestra dirección en el acto**:
+
+```
+[calendario] arranque: 1 canal(es) de avisos abiertos sobre https://app.vetlineai.com/api/avisos-calendario
+[calendario] aviso push recibido: canal=vetline-fc436af7-…-1796372156244 estado=sync
+```
+
+Y en la base, con los dos instantes:
+
+| | |
+|---|---|
+| Canal abierto (bitácora) | **08:15:56.607** |
+| Aviso de Google recibido y sellado | **08:15:57.054** |
+| **Diferencia** | **447 ms** |
+| `canal_expira` del canal nuevo | 2026-12-11 08:15 UTC |
+
+El aviso que llegó es el `sync` —el «hola» con que Google confirma la dirección—, **no uno de
+cambio**; pero viaja por el mismo camino, el mismo canal y el mismo manejador. Que Google alcance
+`https://app.vetlineai.com/api/avisos-calendario` y que Vetline lo reciba y lo registre está
+medido, no supuesto.
+
+### Lo demás, también medido
 
 | Qué | Cómo | Resultado |
 |---|---|---|
-| Google acepta la dirección y abre el canal | el `watch` real al desplegar | canal con recurso y vencimiento al 11/12 |
+| Google acepta la dirección y abre el canal | el `watch` real, dos veces | canal con recurso y vencimiento a 7 días |
 | La dirección es la del router | la constante única + el registro | `https://app.vetlineai.com/api/avisos-calendario` |
-| Un aviso a esa dirección **entra y sincroniza** | POST desde fuera del servidor con las cabeceras de Google (`X-Goog-Channel-ID`, `X-Goog-Resource-State: exists`) | **200**, y `ultima_sync_en` se movió a **13 segundos antes** de la consulta — a las 07:47:45, que no es minuto de la corrida (corre en minutos pares) |
-| El canal se abre solo al desplegar | reinicio del contenedor | 1 canal abierto a los 15 s |
+| Un aviso a esa dirección **entra y sincroniza** | POST desde fuera del servidor con las cabeceras de Google (`X-Goog-Channel-ID`, `X-Goog-Resource-State: exists`) | **200**, y `ultima_sync_en` se movió a 13 s antes de la consulta — a las 07:47:45, que no es minuto de la corrida (corre en minutos pares) |
+| El canal se abre solo al arrancar | reinicio del contenedor con el canal por vencer | 1 canal abierto a los 15 s |
+| El sello llega a la base | la columna de la migración 238 | `ultimo_aviso_push_en = 08:15:57`, puesto por la llamada de Google |
 
-El tramo «aviso → sincronización real contra Google» está medido: **menos de un segundo**.
+### Lo único que no pude provocar
 
-### No comprobado: que Google **envíe** el aviso ante un cambio
+**Un aviso de cambio**, que es el que se dispara al mover un evento. El calendario conectado en
+producción es **`vamzz2026@gmail.com`**, de Medicavet, y la cuenta de Google a la que tengo acceso
+desde esta sesión es otra (`mvelazquez@solutechit.com`): no puedo tocar ese calendario. Dado que el
+`sync` de Google ya llegó por el mismo canal, lo que falta por comprobar no es el camino sino el
+disparador.
 
-Y es honesto decir por qué. El calendario conectado en producción es **`vamzz2026@gmail.com`**, de
-Medicavet; la cuenta de Google a la que yo tengo acceso desde esta sesión es otra
-(`mvelazquez@solutechit.com`). **No puedo tocar ese calendario**, así que no puedo provocar el
-cambio que dispare el aviso. No lo inventé ni lo di por hecho.
+**Si quiere verlo con sus ojos antes de la demostración:**
 
-**Queda a un gesto suyo, y ahora se ve en pantalla:**
-
-1. Abra Google Calendar de `vamzz2026@gmail.com` y **mueva cualquier evento**.
-2. Vaya a **Administración › Agenda › Estado de los calendarios**.
+1. Mueva cualquier evento en el Google Calendar de `vamzz2026@gmail.com`.
+2. **Administración › Agenda › Estado de los calendarios**.
 3. La línea «Avisos instantáneos» tiene que decir **«el último entró el …»** con la hora de hace
-   unos segundos.
+   unos segundos, y la agenda ya tiene el cambio.
 
-Si en cambio dice «canal abierto, todavía sin recibir ninguno» después de mover un evento y esperar
-medio minuto, el aviso no está llegando y el registro del backend lo dirá:
+Si dijera «canal abierto, todavía sin recibir ninguno», el registro lo aclara:
 `docker logs … | grep 'aviso push'`.
+
+### Una nota para la demostración
+
+El canal vence el **11 de diciembre**: son los 7 días del modo de prueba de Google. Mientras la app
+no esté verificada, cada 7 días hay que reconectar la cuenta — y eso es justamente lo que resuelve
+la parte 2.
 
 ---
 
@@ -133,7 +166,23 @@ Cadena completa (34 verificadores) y `npm run build` en verde.
 
 ## 6. El despliegue
 
-*(se completa al desplegar)*
+Dos despliegues, porque el arreglo de la dirección se desplegó antes de medirlo:
+
+| | |
+|---|---|
+| `1a8c169` | la dirección única, la variable, los canales al arrancar, los motivos del fallo |
+| `306aaa3` | la migración 238 y la pantalla que dice cuándo entró el último aviso |
+
+Respaldos verificados antes de cada uno (`vetplatform-20261204-071618.dump` y
+`vetplatform-20261204-080939.dump`, los dos restaurados enteros en un Postgres limpio). La migración
+238 se aplicó en el segundo: «1 migración(es) pendiente(s) de 238 totales. Aplicando
+238_ultimo_aviso_push.sql… Migraciones aplicadas.»
+
+| | |
+|---|---|
+| `https://app.vetlineai.com` | **200** |
+| `https://app.vetlineai.com/api/health` | **200** |
+| Los dos contenedores | en `306aaa3`, `healthy` |
 
 ---
 

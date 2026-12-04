@@ -906,7 +906,6 @@ async function leerConexion(conexionId: string): Promise<ConexionDeCalendario | 
   return conAlcanceTenant(tenantId, (tx) => conexionConTokens(tx, conexionId));
 }
 
-/** La conexión a la que apunta un canal de avisos push. */
 /**
  * Deja constancia de que llegó un aviso push para esa conexión.
  *
@@ -925,6 +924,7 @@ export async function sellarAvisoPush(conexionId: string): Promise<void> {
   ]);
 }
 
+/** La conexión a la que apunta un canal de avisos push. */
 export async function conexionDelCanal(canalId: string): Promise<string | null> {
   const { pool } = await import("../db");
   const r = await pool.query<{ id: string }>(

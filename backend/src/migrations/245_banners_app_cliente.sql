@@ -258,3 +258,21 @@ SELECT rp.rol, 'app_cliente.banners'
   FROM rol_permisos rp
  WHERE rp.permiso = 'crm.campanas.crear'
 ON CONFLICT DO NOTHING;
+
+-- ---------------------------------------------------------------------
+-- EL EVENTO EN LA FICHA DEL CLIENTE
+-- ---------------------------------------------------------------------
+--
+-- El prompt pide que el nombre de quien tocó un banner abra su ficha
+-- del CRM «donde también aparece el evento». Esa línea de tiempo la
+-- arma `crm_tipos_evento`, y ese catálogo y la unión `TipoInteraccion`
+-- de `crm/interacciones.ts` son el MISMO dato en dos lugares: se tocan
+-- juntos, en el mismo cambio, como ya dicen las migraciones 236, 239 y
+-- 243.
+--
+-- NO ES CLÍNICO: no cuenta nada de la salud de la mascota. Va con los
+-- demás eventos de `clientes`.
+-- ---------------------------------------------------------------------
+INSERT INTO crm_tipos_evento (codigo, etiqueta, modulo, clinico, orden)
+VALUES ('banner_tocado', 'Tocó una promoción de la app', 'clientes', false, 47)
+ON CONFLICT (codigo) DO NOTHING;

@@ -48,6 +48,7 @@ import {
   guardar,
   origenDeLaVisita,
   paraElCliente,
+  reordenar,
   verificarEnlaceDelPdf,
   visitanteAnonimo,
 } from "../appCliente/banners";
@@ -663,6 +664,87 @@ async function main() {
     clienteAjeno.length === 1 && clienteAjeno[0].id === deLaOtraClinica,
     "y cada clínica ve lo suyo",
     clienteAjeno.length
+  );
+
+  // ===================================================================
+  console.log("\n=== 11. El evento en la ficha del cliente ===");
+  // ===================================================================
+  //
+  // El prompt (§4) pide que la ficha del CRM muestre «Tocó el banner X».
+  // El clic ya ocurrió tres veces en la §7, dos de ellas del mismo
+  // cliente, y una cuarta fue de prueba: esto comprueba que la línea de
+  // tiempo tiene UNA fila por cliente y ninguna por la prueba.
+
+  const enLaFicha = await conAlcanceTenant(a.tenantId, (db) =>
+    db.query<{ propietario_id: string; resumen: string }>(
+      `SELECT i.propietario_id, i.resumen
+         FROM crm_interacciones i
+         JOIN app_banner_eventos e ON e.id = i.origen_id
+        WHERE i.tenant_id = $1 AND i.tipo = 'banner_tocado'
+          AND i.origen_tabla = 'app_banner_eventos' AND e.banner_id = $2`,
+      [a.tenantId, medido]
+    )
+  );
+  assert(
+    enLaFicha.rows.length === 2,
+    "quedó UNA línea por cliente que lo tocó, no una por clic",
+    enLaFicha.rows.length
+  );
+  assert(
+    enLaFicha.rows.every((f) => f.resumen.includes("en la app")),
+    "y dice qué promoción fue",
+    enLaFicha.rows[0]?.resumen
+  );
+  const tipoEnCatalogo = await conAlcanceTenant(a.tenantId, (db) =>
+    db.query(`SELECT 1 FROM crm_tipos_evento WHERE codigo = 'banner_tocado'`)
+  );
+  assert(
+    tipoEnCatalogo.rows.length === 1,
+    "y el tipo está en `crm_tipos_evento`: sin eso la ficha no sabe cómo llamarlo"
+  );
+
+  // ===================================================================
+  console.log("\n=== 12. Arrastrar para reordenar ===");
+  // ===================================================================
+
+  const paraOrdenar = await conAlcanceTenant(a.tenantId, (db) =>
+    db.query<{ id: string }>(
+      `SELECT id FROM app_banners WHERE tenant_id = $1 ORDER BY orden, creado_en LIMIT 3`,
+      [a.tenantId]
+    )
+  );
+  const ordenNuevo = paraOrdenar.rows.map((f) => f.id).reverse();
+  await conAlcanceTenant(a.tenantId, (db) => reordenar(db, a.tenantId, ordenNuevo));
+  const yaOrdenados = await conAlcanceTenant(a.tenantId, (db) =>
+    db.query<{ id: string; orden: number }>(
+      `SELECT id, orden FROM app_banners WHERE id = ANY($1::uuid[]) ORDER BY orden`,
+      [ordenNuevo]
+    )
+  );
+  assert(
+    yaOrdenados.rows.map((f) => f.id).join(",") === ordenNuevo.join(","),
+    "los tres quedaron en el orden pedido",
+    yaOrdenados.rows.map((f) => f.orden)
+  );
+
+  // Y UNO DE OTRA CLÍNICA NO SE MUEVE. Un `UPDATE ... FROM unnest()`
+  // sin el `tenant_id` en el WHERE reordenaría el carrusel del vecino
+  // con los números de esta clínica, y nadie lo notaría acá.
+  const ordenAjenoAntes = await conAlcanceTenant(b.tenantId, (db) =>
+    db.query<{ orden: number }>(`SELECT orden FROM app_banners WHERE id = $1`, [
+      deLaOtraClinica,
+    ])
+  );
+  await conAlcanceTenant(a.tenantId, (db) => reordenar(db, a.tenantId, [deLaOtraClinica]));
+  const ordenAjenoDespues = await conAlcanceTenant(b.tenantId, (db) =>
+    db.query<{ orden: number }>(`SELECT orden FROM app_banners WHERE id = $1`, [
+      deLaOtraClinica,
+    ])
+  );
+  assert(
+    ordenAjenoAntes.rows[0].orden === ordenAjenoDespues.rows[0].orden,
+    "y el banner de la otra clínica no se movió",
+    ordenAjenoDespues.rows[0].orden
   );
 
   await limpiar();

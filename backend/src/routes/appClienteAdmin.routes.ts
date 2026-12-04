@@ -39,6 +39,7 @@ import {
   guardar as guardarBanner,
   listar as listarBanners,
   paraElCliente as bannersParaElCliente,
+  reordenar as reordenarBanners,
   verBanner,
 } from "../appCliente/banners";
 import {
@@ -883,6 +884,29 @@ appClienteAdminRouter.post(
     } catch (err) {
       console.error("[banners] POST /admin/banners", err);
       res.status(500).json({ error: "No se pudo guardar el banner." });
+    }
+  }
+);
+
+/**
+ * El orden nuevo después de arrastrar.
+ *
+ * VA ANTES DE `/banners/:id`, Y NO ES CAPRICHO: Express compara en
+ * orden de registro y «orden» entraría por `:id` como si fuera un
+ * identificador. Si alguien mueve esta ruta más abajo, arrastrar deja
+ * de funcionar con un 400 que no explica nada.
+ */
+appClienteAdminRouter.put(
+  "/banners/orden",
+  exigirPermiso("app_cliente.banners"),
+  async (req, res) => {
+    try {
+      const ids = Array.isArray(req.body?.ids) ? (req.body.ids as string[]) : null;
+      if (!ids) return res.status(400).json({ error: "Faltan los banners a ordenar." });
+      res.json(await reordenarBanners(req.db!, req.auth!.tenantId!, ids));
+    } catch (err) {
+      console.error("[banners] PUT /admin/banners/orden", err);
+      res.status(500).json({ error: "No se pudo guardar el orden." });
     }
   }
 );

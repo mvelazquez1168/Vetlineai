@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { registrarInteraccion } from "../crm/interacciones";
 import { Banner, Ubicacion, leCorresponde, verBanner } from "./banners";
 
 // ---------------------------------------------------------------------
@@ -93,10 +94,25 @@ export async function registrar(
     return { ok: true, duplicado: (r.rowCount ?? 0) === 0 };
   }
 
-  await db.query(
+  // ¿ES EL PRIMER CLIC DE ESTE CLIENTE EN ESTE BANNER? Se pregunta
+  // ANTES de insertar, porque después ya no se puede distinguir.
+  const esElPrimerClic =
+    datos.tipo === "clic" &&
+    datos.esPrueba !== true &&
+    (
+      await db.query(
+        `SELECT 1 FROM app_banner_eventos
+          WHERE banner_id = $1 AND propietario_id = $2 AND tipo = 'clic'
+            AND NOT es_prueba LIMIT 1`,
+        [datos.bannerId, datos.propietarioId]
+      )
+    ).rows.length === 0;
+
+  const insertado = await db.query<{ id: string }>(
     `INSERT INTO app_banner_eventos
        (tenant_id, banner_id, propietario_id, tipo, ubicacion, sesion_id, es_prueba)
-     VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+     VALUES ($1,$2,$3,$4,$5,$6,$7)
+     RETURNING id`,
     [
       tenantId,
       datos.bannerId,
@@ -107,6 +123,31 @@ export async function registrar(
       datos.esPrueba === true,
     ]
   );
+
+  // Y EN LA FICHA DEL CLIENTE. El prompt (§4) pide que quien abra la
+  // ficha desde la lista de «quiénes» vea ahí el evento. La línea de
+  // tiempo del CRM es la que ya existe: no se inventa una segunda.
+  //
+  // UNA SOLA LÍNEA POR CLIENTE Y BANNER. La deduplicación de
+  // `registrarInteraccion` no alcanza acá: su índice único es por
+  // (tipo, tabla, origen) y NO incluye al cliente, así que si el
+  // origen fuera el banner, el segundo cliente que lo tocara no
+  // dejaría línea en su ficha. El origen es el PRIMER clic de este
+  // cliente —una fila real, suya— y la pregunta de arriba es la que
+  // garantiza que haya una sola.
+  //
+  // Las pruebas de «Ver como cliente» no entran: no son algo que el
+  // cliente hizo.
+  if (esElPrimerClic) {
+    await registrarInteraccion(db, {
+      tenantId,
+      tipo: "banner_tocado",
+      propietarioId: datos.propietarioId,
+      origenTabla: "app_banner_eventos",
+      origenId: insertado.rows[0].id,
+      resumen: `Tocó la promoción «${b.titulo}» en la app`,
+    });
+  }
   return { ok: true };
 }
 

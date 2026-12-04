@@ -117,7 +117,14 @@ export type TipoInteraccion =
   // El cliente contestó «¿cómo sigue?» desde su app (fase 2 de la app
   // del cliente). Su fila de `crm_tipos_evento` la pone la migración
   // 239, en el mismo cambio y por el mismo motivo que la de arriba.
-  | "seguimiento_respondido";
+  | "seguimiento_respondido"
+  // El cliente tocó una promocion en su app (prompt 17). Se registra
+  // UNA VEZ por banner —`registrarInteraccion` deduplica por tipo y
+  // origen—, asi que la ficha dice «Toco la promocion X» y no la
+  // repite cada vez que vuelve a entrar. Su fila de
+  // `crm_tipos_evento` la pone la migracion 245, en el mismo cambio y
+  // por el mismo motivo que las dos de arriba.
+  | "banner_tocado";
 
 export interface SolicitudInteraccion {
   tenantId: string;

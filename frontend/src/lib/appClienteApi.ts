@@ -236,6 +236,12 @@ export const appClienteBannersApi = {
   archivar: (id: string) =>
     enviar<{ ok: true }>(`/app-cliente/admin/banners/${id}/archivar`, "POST"),
 
+  /** Los ids en el orden nuevo, después de arrastrar. */
+  reordenar: (ids: string[]) =>
+    enviar<{ ok: true; movidos: number }>(`/app-cliente/admin/banners/orden`, "PUT", {
+      ids,
+    }),
+
   /** Sube la imagen o el PDF y devuelve su clave. */
   subirArchivo: async (archivo: File, tipo: "imagen" | "pdf") => {
     const cuerpo = new FormData();

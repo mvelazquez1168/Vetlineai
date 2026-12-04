@@ -355,6 +355,32 @@ export async function archivar(
   return { ok: (r.rowCount ?? 0) > 0 };
 }
 
+/**
+ * EL ORDEN, ARRASTRANDO. Recibe los ids en el orden nuevo y les pone
+ * 1, 2, 3… Es una sola sentencia y no un UPDATE por fila: con un
+ * UPDATE por fila, una caída a mitad de camino deja dos banners con el
+ * mismo número y el carrusel decidiendo al azar cuál muestra.
+ *
+ * Los ids de otra clínica no se tocan: el WHERE los deja afuera y la
+ * RLS, otra vez, abajo.
+ */
+export async function reordenar(
+  db: PoolClient,
+  tenantId: string,
+  ids: string[]
+): Promise<{ ok: boolean; movidos: number }> {
+  if (ids.length === 0) return { ok: true, movidos: 0 };
+  const r = await db.query(
+    `UPDATE app_banners b
+        SET orden = n.orden, actualizado_en = now()
+       FROM (SELECT id::uuid, (ord)::smallint AS orden
+               FROM unnest($1::uuid[]) WITH ORDINALITY AS t(id, ord)) n
+      WHERE b.id = n.id AND b.tenant_id = $2 AND b.orden IS DISTINCT FROM n.orden`,
+    [ids, tenantId]
+  );
+  return { ok: true, movidos: r.rowCount ?? 0 };
+}
+
 // ---------------------------------------------------------------------
 // QUÉ VE UN CLIENTE
 // ---------------------------------------------------------------------

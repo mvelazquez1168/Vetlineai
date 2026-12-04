@@ -149,35 +149,48 @@ export function TarjetaDeBanner({
         onClick={() => void tocar()}
         className="block w-full text-left"
       >
-        {b.imagenUrl ? (
-          <div className={`${alto} w-full overflow-hidden bg-primary/10`}>
-            <img src={b.imagenUrl} alt="" className="h-full w-full object-cover" />
-          </div>
-        ) : (
-          // LA PLANTILLA DE COLOR cuando no hay imagen. El color sale
-          // del tema de la clínica, así que una promoción sin diseño
-          // igual se ve como suya.
-          <div className={`${alto} flex w-full items-end bg-primary p-4`}>
-            <span className="text-[20px] font-bold leading-tight text-sobre-primary">
+        {/* LA BANDA, con la etiqueta y el título ENCIMA, como el
+            recorrido de referencia (pantalla 17). Es la misma banda con
+            o sin imagen: si hay foto va de fondo, y si no, el color de
+            la clínica. Dos cajas distintas según hubiera imagen hacían
+            que la misma promoción se viera de dos formas.
+
+            Que el texto se lea sobre la foto lo mide el editor de la
+            clínica al subirla (`contrasteDelTitulo`) y avisa ahí. Acá no
+            se pinta ningún velo oscuro de oficio: taparía la foto que la
+            clínica eligió y, peor, volvería mentiroso aquel aviso. */}
+        <div
+          className={`${alto} relative flex w-full items-end overflow-hidden p-4 ${
+            b.imagenUrl ? "bg-primary/10" : "bg-primary"
+          }`}
+        >
+          {b.imagenUrl && (
+            <img
+              src={b.imagenUrl}
+              alt=""
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          )}
+          <div className="relative flex flex-col gap-1">
+            {b.etiqueta && (
+              <span className="text-[11px] font-bold uppercase tracking-wide text-sobre-primary">
+                {b.etiqueta}
+              </span>
+            )}
+            <span className="max-w-[240px] text-[20px] font-extrabold leading-tight text-sobre-primary">
               {b.titulo}
             </span>
           </div>
-        )}
-        <div className="flex flex-col gap-1 p-4">
-          {b.etiqueta && (
-            <span className="text-[11px] font-bold uppercase tracking-wide text-primary">
-              {b.etiqueta}
-            </span>
-          )}
-          {b.imagenUrl && (
-            <span className="text-[17px] font-bold leading-tight">{b.titulo}</span>
-          )}
-          {b.textoCorto && (
-            <span className="text-[14px] leading-relaxed text-text-tenue-fuerte">
-              {b.textoCorto}
-            </span>
-          )}
-          <span className="mt-1 flex items-center gap-1 text-[14px] font-bold text-primary">
+        </div>
+        <div className="flex items-center justify-between gap-3 p-4">
+          <div className="flex min-w-0 flex-col gap-1">
+            {b.textoCorto && (
+              <span className="text-[14px] leading-relaxed text-text-tenue-fuerte">
+                {b.textoCorto}
+              </span>
+            )}
+          </div>
+          <span className="flex shrink-0 items-center gap-1 text-[14px] font-bold text-primary">
             {b.boton}
             <IconoFlecha tamano={16} />
           </span>

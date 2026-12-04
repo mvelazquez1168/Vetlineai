@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Button, Input, Modal, Select, useToast } from "../../components/ui";
+import { Badge, Button, ChartBarras, Input, Modal, Select, useToast } from "../../components/ui";
+import { NombreDeCliente } from "../../components/crm/NombreDeCliente";
+import { CONTRASTE_MINIMO, contrasteDelTitulo } from "../../lib/contrasteDeImagen";
 import { guardarComoArchivo } from "../../lib/descargas";
 import {
   BannerDeLaClinica,
@@ -74,6 +76,10 @@ export function AppClienteBanners() {
   const toast = useToast();
   const [panel, setPanel] = useState<PanelDeBanners | null>(null);
   const [editando, setEditando] = useState<Partial<BannerDeLaClinica> | null>(null);
+  /** Contraste medido de la última imagen subida. `null` = no medido. */
+  const [contraste, setContraste] = useState<number | null>(null);
+  /** El que se está arrastrando, por su posición en la lista. */
+  const [arrastrando, setArrastrando] = useState<number | null>(null);
   const [detalle, setDetalle] = useState<{
     banner: BannerDeLaClinica;
     metricas: MetricasDeBanner;
@@ -126,11 +132,41 @@ export function AppClienteBanners() {
             : { ...e, imagenClave: r.clave }
           : e
       );
+      if (tipo === "imagen") {
+        // ¿SE LEE EL TÍTULO ENCIMA? Se mide la imagen que se acaba de
+        // subir, no se adivina. Si no se pudo medir no se dice nada:
+        // un aviso inventado es peor que ninguno.
+        const c = await contrasteDelTitulo(archivo);
+        setContraste(c);
+      }
       toast.exito(tipo === "pdf" ? "PDF subido." : "Imagen subida.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo subir.");
     } finally {
       setOcupado(false);
+    }
+  }
+
+  /**
+   * Soltar: la lista se reacomoda en pantalla y recién después se
+   * guarda. Al revés —esperar al servidor para mover la fila— arrastrar
+   * se siente roto en una conexión lenta. Si el guardado falla, se
+   * recarga del servidor y la fila vuelve a su lugar.
+   */
+  async function soltar(hasta: number) {
+    const desde = arrastrando;
+    setArrastrando(null);
+    if (desde === null || desde === hasta || !panel) return;
+    const lista = [...panel.banners];
+    const [movido] = lista.splice(desde, 1);
+    lista.splice(hasta, 0, movido);
+    setPanel({ ...panel, banners: lista });
+    try {
+      await appClienteBannersApi.reordenar(lista.map((x) => x.id));
+      await cargar();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo guardar el orden.");
+      await cargar();
     }
   }
 
@@ -165,14 +201,22 @@ export function AppClienteBanners() {
           <div>
             <h2 className="text-lg font-bold text-primary">Promociones en la app</h2>
             <p className="mt-1 text-sm text-text-muted">
-              Lo que sus clientes ven en el carrusel de Inicio y en la pantalla de Promociones.
+              Lo que sus clientes ven en el carrusel de Inicio y en la pantalla de
+              Promociones. Arrastre una para cambiarle el lugar en el carrusel.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" disabled={ocupado} onClick={() => void verComoCliente()}>
               Ver como cliente
             </Button>
-            <Button onClick={() => setEditando({ ...VACIO })}>Nueva promoción</Button>
+            <Button
+              onClick={() => {
+                setContraste(null);
+                setEditando({ ...VACIO });
+              }}
+            >
+              Nueva promoción
+            </Button>
           </div>
         </div>
 
@@ -193,10 +237,17 @@ export function AppClienteBanners() {
           </p>
         ) : (
           <div className="mt-4 space-y-2">
-            {panel.banners.map((b) => (
+            {panel.banners.map((b, i) => (
               <div
                 key={b.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/5 px-4 py-3"
+                draggable
+                onDragStart={() => setArrastrando(i)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={() => void soltar(i)}
+                onDragEnd={() => setArrastrando(null)}
+                className={`flex cursor-grab flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 ${
+                  arrastrando === i ? "border-primary bg-primary/5" : "border-black/5"
+                }`}
               >
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -221,13 +272,14 @@ export function AppClienteBanners() {
                   </Button>
                   <Button
                     variant="secondary"
-                    onClick={() =>
+                    onClick={() => {
+                      setContraste(null);
                       setEditando({
                         ...b,
                         desde: paraCampo(b.desde),
                         hasta: paraCampo(b.hasta),
-                      })
-                    }
+                      });
+                    }}
                   >
                     Editar
                   </Button>
@@ -290,6 +342,20 @@ export function AppClienteBanners() {
                 />
                 {editando.imagenClave && (
                   <span className="text-xs text-success">Imagen cargada.</span>
+                )}
+                {/* EL AVISO DE CONTRASTE (§2 del prompt). La etiqueta y el
+                    título van en blanco sobre el diseño; si la foto es
+                    clara ahí abajo, no se leen. Dice el número medido
+                    porque «puede que no se lea» no ayuda a decidir, y no
+                    bloquea: el diseño es de la clínica. */}
+                {editando.imagenClave && contraste !== null && contraste < CONTRASTE_MINIMO && (
+                  <span className="mt-1 block rounded-lg bg-warning/10 p-2 text-xs">
+                    El título va en blanco sobre la imagen y acá casi no se
+                    lee (contraste {contraste.toFixed(1)}:1; hace falta{" "}
+                    {CONTRASTE_MINIMO}:1). Use una imagen más oscura en la
+                    parte de abajo a la izquierda, o ninguna: sin imagen el
+                    título va sobre el color de su marca.
+                  </span>
                 )}
                 {/* SIN IMAGEN NO ES UN ERROR: la plantilla de color de
                     la marca es la otra opción que el prompt da. */}
@@ -621,6 +687,35 @@ export function AppClienteBanners() {
               </p>
             )}
 
+            {/* DÍA POR DÍA. Los totales dicen cuánto; esto dice cuándo, que
+                es lo que contesta «¿se agotó o nunca arrancó?». Es el
+                ChartBarras del sistema de diseño: `recharts` no se importa
+                en ninguna pantalla. */}
+            {detalle.metricas.porDia.length > 0 && (
+              <div>
+                <span className="text-sm font-semibold">Día por día</span>
+                <ChartBarras
+                  alto={180}
+                  etiquetas={detalle.metricas.porDia.map((d) =>
+                    new Date(`${d.dia}T12:00:00`).toLocaleDateString("es-CR", {
+                      day: "numeric",
+                      month: "short",
+                    })
+                  )}
+                  series={[
+                    {
+                      nombre: "La vieron",
+                      valores: detalle.metricas.porDia.map((d) => d.vistas),
+                    },
+                    {
+                      nombre: "La tocaron",
+                      valores: detalle.metricas.porDia.map((d) => d.clics),
+                    },
+                  ]}
+                />
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold">Quiénes la tocaron</span>
               <Select
@@ -670,17 +765,32 @@ export function AppClienteBanners() {
                   <thead className="text-xs uppercase text-text-muted">
                     <tr>
                       <th className="py-1">Cliente</th>
+                      <th className="py-1">Primer toque</th>
                       <th className="py-1">Toques</th>
                       <th className="py-1">Abrió</th>
+                      <th className="py-1">Compartió</th>
                       <th className="py-1">Compró</th>
                     </tr>
                   </thead>
                   <tbody>
                     {detalle.quienes.map((c) => (
                       <tr key={c.propietarioId} className="border-t border-black/5">
-                        <td className="py-1.5">{c.nombre}</td>
+                        <td className="py-1.5">
+                          {/* EL NOMBRE ABRE SU FICHA, que es lo que la clínica
+                              va a querer hacer con esta lista: mirar a quién
+                              tiene enfrente antes de llamarlo. Es el mismo
+                              componente del resto del CRM, no una copia. */}
+                          <NombreDeCliente propietarioId={c.propietarioId} nombre={c.nombre} />
+                        </td>
+                        <td className="py-1.5">
+                          {new Date(c.primerClic).toLocaleDateString("es-CR", {
+                            day: "numeric",
+                            month: "short",
+                          })}
+                        </td>
                         <td className="py-1.5">{c.clics}</td>
                         <td className="py-1.5">{c.abrioContenido ? "Sí" : "—"}</td>
+                        <td className="py-1.5">{c.compartio ? "Sí" : "—"}</td>
                         <td className="py-1.5">
                           {c.convirtio ? colones(c.monto) : "—"}
                         </td>

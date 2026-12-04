@@ -66,10 +66,23 @@ export const CAMPOS_DE_LA_MASCOTA = [
   "pesoFecha",
   "estado",
   "resumenPreventivo",
+  // FASE 2. La dosis de hoy en la tarjeta de Inicio (punto 6).
+  "dosisPendientesHoy",
 ] as const;
 
 /** Las claves que agrega la ficha completa (pantalla 4). */
-export const CAMPOS_EXTRA_DE_LA_FICHA = ["vacunas", "desparasitaciones", "tieneCarne"] as const;
+export const CAMPOS_EXTRA_DE_LA_FICHA = [
+  "vacunas",
+  "desparasitaciones",
+  "tieneCarne",
+  // FASE 2: las tres secciones que en la fase 1 no se dibujaban.
+  // Son CUENTAS y no listas: la ficha dice «4 documentos · 1 nuevo» y
+  // el detalle se pide al entrar. Traer las tres listas enteras en la
+  // ficha serían tres consultas más en la pantalla que más se abre.
+  "visitas",
+  "documentos",
+  "resultados",
+] as const;
 
 /** Las claves de una línea de vacuna o desparasitación. */
 export const CAMPOS_DEL_PREVENTIVO = [
@@ -108,12 +121,22 @@ export interface MascotaDeLaApp {
   estado: string;
   /** Lo próximo que necesita atención, o «Todo al día». */
   resumenPreventivo: { texto: string; tono: "ok" | "aviso" | "alerta" | "neutro" };
+  /** Cuántas dosis le quedan por dar hoy. 0 = ninguna o ninguna receta. */
+  dosisPendientesHoy: number;
+}
+
+export interface ContadorDeSeccion {
+  total: number;
+  nuevos: number;
 }
 
 export interface FichaDeLaApp extends MascotaDeLaApp {
   vacunas: LineaPreventiva[];
   desparasitaciones: LineaPreventiva[];
   tieneCarne: boolean;
+  visitas: ContadorDeSeccion;
+  documentos: ContadorDeSeccion;
+  resultados: ContadorDeSeccion;
 }
 
 // ---------------------------------------------------------------------
@@ -312,7 +335,8 @@ async function pacientesDelCliente(
 
 function aMascota(
   f: FilaPaciente,
-  lineas: LineaPreventiva[]
+  lineas: LineaPreventiva[],
+  dosisPendientesHoy = 0
 ): MascotaDeLaApp {
   return {
     id: f.id,
@@ -326,7 +350,26 @@ function aMascota(
     pesoFecha: f.peso_fecha,
     estado: f.estado,
     resumenPreventivo: resumenDe(lineas),
+    dosisPendientesHoy,
   };
+}
+
+/**
+ * Una entrada del bloque «Lo próximo» de Inicio (fase 2, punto 6).
+ *
+ * Es lo NUEVO que el médico publicó y el cliente todavía no abrió. No
+ * es una lista de todo: un bloque que acumula veinte entradas deja de
+ * mirarse, y lo que este bloque tiene que lograr es que el informe de
+ * ayer se lea.
+ */
+export interface Novedad {
+  tipo: "informe" | "documento" | "resultado";
+  referenciaId: string;
+  pacienteId: string;
+  pacienteNombre: string;
+  titulo: string;
+  detalle: string | null;
+  publicadoEn: string | null;
 }
 
 export interface Inicio {
@@ -335,6 +378,10 @@ export interface Inicio {
   mascotas: MascotaDeLaApp[];
   /** Fallecidas o inactivas: NO van en Inicio, van aparte (punto 4). */
   mascotasInactivas: MascotaDeLaApp[];
+  /** FASE 2: lo publicado que todavía no abrió. */
+  loProximo: Novedad[];
+  /** FASE 2: cuántas dosis quedan por dar hoy, en todas sus mascotas. */
+  dosisPendientesHoy: number;
 }
 
 export async function inicio(
@@ -361,10 +408,22 @@ export async function inicio(
     filas.map((f) => f.id)
   );
 
+  // FASE 2 · LAS DOSIS DE HOY, por mascota. Una sola consulta para
+  // todas: con una por mascota, un cliente con cuatro perros haría
+  // cuatro viajes a la base para pintar una pantalla.
+  const { dosisDeHoy } = await import("./dosis");
+  const dosis = await dosisDeHoy(db, propietarioId, hoy);
+  const pendientesPorMascota = new Map<string, number>();
+  for (const d of dosis) {
+    if (d.dada) continue;
+    pendientesPorMascota.set(d.pacienteId, (pendientesPorMascota.get(d.pacienteId) ?? 0) + 1);
+  }
+
   const armar = (f: FilaPaciente) =>
     aMascota(
       f,
-      (porPaciente.get(f.id) ?? []).map((p) => aLinea(p, hoy, umbrales))
+      (porPaciente.get(f.id) ?? []).map((p) => aLinea(p, hoy, umbrales)),
+      pendientesPorMascota.get(f.id) ?? 0
     );
 
   return {
@@ -375,7 +434,62 @@ export async function inicio(
     },
     mascotas: filas.filter((f) => f.estado === "activo").map(armar),
     mascotasInactivas: filas.filter((f) => f.estado !== "activo").map(armar),
+    loProximo: await novedades(db, propietarioId),
+    dosisPendientesHoy: dosis.filter((d) => !d.dada).length,
   };
+}
+
+/**
+ * «Lo próximo»: lo publicado que el cliente todavía no abrió.
+ *
+ * SOLO LO NO VISTO, y como máximo cinco. El bloque del diseño tiene
+ * lugar para una o dos tarjetas; con veinte entradas acumuladas deja de
+ * mirarse, y lo que tiene que lograr es que el informe de ayer se lea.
+ * Lo ya leído sigue estando en la ficha de cada mascota.
+ */
+async function novedades(db: PoolClient, propietarioId: string): Promise<Novedad[]> {
+  const r = await db.query<{
+    tipo: string;
+    referencia_id: string;
+    paciente_id: string;
+    paciente: string;
+    publicado_en: string | null;
+    titulo: string | null;
+    detalle: string | null;
+  }>(
+    `SELECT p.tipo, p.referencia_id, p.paciente_id, pa.nombre AS paciente,
+            p.publicado_en::text,
+            CASE p.tipo
+              WHEN 'informe'   THEN 'Informe de la visita'
+              WHEN 'documento' THEN (SELECT ar.nombre_archivo FROM archivos ar
+                                      WHERE ar.id = p.referencia_id)
+              ELSE (SELECT e.tipo_estudio FROM exp_lab_interpretaciones li
+                      JOIN exp_estudios_lab e ON e.id = li.estudio_id
+                     WHERE li.id = p.referencia_id)
+            END AS titulo,
+            CASE p.tipo
+              WHEN 'informe' THEN (SELECT per.nombre FROM app_cli_informes i
+                                     JOIN atenciones a ON a.id = i.atencion_id
+                                     LEFT JOIN personas per ON per.id = a.medico_id
+                                    WHERE i.id = p.referencia_id)
+              ELSE NULL
+            END AS detalle
+       FROM app_cli_publicaciones p
+       JOIN pacientes pa ON pa.id = p.paciente_id
+      WHERE p.propietario_id = $1 AND p.estado = 'publicado' AND p.visto_en IS NULL
+      ORDER BY p.publicado_en DESC
+      LIMIT 5`,
+    [propietarioId]
+  );
+  return r.rows.map((f) => ({
+    tipo: f.tipo as Novedad["tipo"],
+    referenciaId: f.referencia_id,
+    pacienteId: f.paciente_id,
+    pacienteNombre: f.paciente,
+    titulo: f.titulo ?? "Novedad",
+    detalle: f.detalle,
+    publicadoEn: f.publicado_en,
+  }));
 }
 
 /**
@@ -426,11 +540,33 @@ export async function fichaDeMascota(
     (l) => lineas.find((p) => p.serie === l.serie)?.tipo !== "vacunacion"
   );
 
+  // FASE 2 · LAS TRES SECCIONES, como cuentas. Una sola consulta sobre
+  // `app_cli_publicaciones`, que es la única puerta: si mañana alguien
+  // agrega un tipo, aparece acá sin tocar nada.
+  const secciones = await db.query<{ tipo: string; total: number; nuevos: number }>(
+    `SELECT tipo, count(*)::int AS total,
+            count(*) FILTER (WHERE visto_en IS NULL)::int AS nuevos
+       FROM app_cli_publicaciones
+      WHERE propietario_id = $1 AND paciente_id = $2 AND estado = 'publicado'
+      GROUP BY tipo`,
+    [propietarioId, pacienteId]
+  );
+  const contar = (tipo: string): ContadorDeSeccion => {
+    const fila = secciones.rows.find((x) => x.tipo === tipo);
+    return { total: fila?.total ?? 0, nuevos: fila?.nuevos ?? 0 };
+  };
+
+  const dosisPendientes = (await (await import("./dosis")).dosisDeHoy(db, propietarioId, hoy))
+    .filter((d) => d.pacienteId === pacienteId && !d.dada).length;
+
   return {
-    ...aMascota(f, todas),
+    ...aMascota(f, todas, dosisPendientes),
     vacunas,
     desparasitaciones,
     tieneCarne: vacunas.length > 0,
+    visitas: contar("informe"),
+    documentos: contar("documento"),
+    resultados: contar("resultado"),
   };
 }
 

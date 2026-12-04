@@ -1372,8 +1372,18 @@ export async function cerrarAtencion(
       const { proponerHorarios } = await import("../appCliente/dosis");
       await asegurarInforme(db, tenantId, atencionId);
       await programarSeguimiento(db, tenantId, atencionId);
-      if (receta.firmada && receta.recetaId) {
-        await proponerHorarios(db, tenantId, receta.recetaId);
+      if (receta.firmada) {
+        // LA RECETA SE BUSCA POR LA ATENCION y no se recibe de
+        // `firmarRecetaDeAtencion`. Ampliar lo que esa funcion devuelve
+        // habria sido mas corto y toca un archivo que otra rama esta
+        // editando al mismo tiempo (la validacion de recetas con IA):
+        // una consulta de una linea cuesta menos que una union peleada.
+        const rec = await db.query<{ id: string }>(
+          `SELECT id FROM recetas WHERE atencion_id = $1 AND estado = 'emitida'
+            ORDER BY creado_en LIMIT 1`,
+          [atencionId]
+        );
+        if (rec.rows[0]) await proponerHorarios(db, tenantId, rec.rows[0].id);
       }
     }
   } catch (err) {

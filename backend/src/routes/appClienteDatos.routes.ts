@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { PoolClient } from "pg";
 import crypto from "crypto";
 import multer from "multer";
 import QRCode from "qrcode";
@@ -13,6 +14,23 @@ import {
 } from "../appCliente/datos";
 import { carneEnPdf, emitirOReusarCarne, nombreDeArchivo } from "../appCliente/carne";
 import { aceptar, estadoDeAceptacion } from "../appCliente/terminos";
+import { clientePuedeVer, marcarVisto, publicadas } from "../appCliente/publicaciones";
+import { verInformePorId } from "../appCliente/informe";
+import {
+  cambiarRecordatorio,
+  dosisDeHoy,
+  marcarDosis,
+  moverHorario,
+  recetasDelCliente,
+} from "../appCliente/dosis";
+import { claveSiPuedeVerlo, documentosDelCliente } from "../appCliente/documentos";
+import {
+  evolucionDeAnalito,
+  marcarResultadoVisto,
+  resultadosDelCliente,
+} from "../appCliente/resultados";
+import { pendientesDelCliente, responder } from "../appCliente/seguimiento";
+import { fechaHoyEnZona, zonaDeLaClinica } from "../fecha";
 import { cerrarSesion } from "../appCliente/sesion";
 import { marcaDeLaClinica } from "../pdf/marcaPdf";
 
@@ -325,5 +343,344 @@ appClienteDatosRouter.post("/salir", async (req, res) => {
   } catch (err) {
     console.error("[app-cliente] POST /mi/salir", err);
     res.status(500).json({ error: "No se pudo cerrar la sesión." });
+  }
+});
+
+// =====================================================================
+// FASE 2 · DESPUÉS DE LA VISITA
+//
+// TODO LO DE ACÁ PASA POR `app_cli_publicaciones`. Ninguna de estas
+// rutas consulta `atenciones`, `archivos` ni `exp_lab_interpretaciones`
+// sin ese filtro: es la única forma de que «el cliente solo ve lo que el
+// médico decidió publicar» sea una propiedad del código y no una
+// promesa.
+// =====================================================================
+
+/** El día de HOY en el reloj de la clínica, no en el del servidor. */
+async function hoyDeLaClinica(db: PoolClient, tenantId: string): Promise<string> {
+  return fechaHoyEnZona(await zonaDeLaClinica(db, tenantId));
+}
+
+// ---------------------------------------------------------------------
+// LAS VISITAS DE UNA MASCOTA (pantalla 6)
+// ---------------------------------------------------------------------
+appClienteDatosRouter.get("/mascotas/:id/visitas", async (req, res) => {
+  try {
+    if (!(await mascotaEsDelCliente(req.db!, req.cliente!.propietarioId, req.params.id))) {
+      return res.status(404).json({ error: "No encontramos esa mascota." });
+    }
+    const pubs = await publicadas(req.db!, req.cliente!.propietarioId, {
+      tipo: "informe",
+      pacienteId: req.params.id,
+    });
+    const visitas = [];
+    for (const p of pubs) {
+      const informe = await verInformePorId(req.db!, p.referenciaId);
+      if (!informe) continue;
+      const a = await req.db!.query<{ fecha: string | null; medico: string | null }>(
+        `SELECT COALESCE(at.cerrada_en, at.creado_en)::date::text AS fecha,
+                per.nombre AS medico
+           FROM atenciones at LEFT JOIN personas per ON per.id = at.medico_id
+          WHERE at.id = $1`,
+        [informe.atencionId]
+      );
+      visitas.push({
+        informeId: informe.id,
+        fecha: a.rows[0]?.fecha ?? p.publicadoEn,
+        medico: informe.revisadoNombre ?? a.rows[0]?.medico ?? null,
+        queEncontramos: informe.queEncontramos,
+        nuevo: p.vistoEn === null,
+      });
+    }
+    res.json({ visitas });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/mascotas/:id/visitas", err);
+    res.status(500).json({ error: "No se pudieron cargar las visitas." });
+  }
+});
+
+/**
+ * El informe de una visita (pantalla 6).
+ *
+ * Abrirlo marca «visto», que es lo que apaga el «Nuevo» de Inicio. Se
+ * marca acá y no en la lista: ver el título en una lista no es haberlo
+ * leído.
+ */
+appClienteDatosRouter.get("/informes/:id", async (req, res) => {
+  try {
+    const puede = await clientePuedeVer(
+      req.db!,
+      req.cliente!.propietarioId,
+      "informe",
+      req.params.id
+    );
+    if (!puede) return res.status(404).json({ error: "No encontramos ese informe." });
+    const informe = await verInformePorId(req.db!, req.params.id);
+    if (!informe) return res.status(404).json({ error: "No encontramos ese informe." });
+
+    const a = await req.db!.query<{
+      fecha: string | null;
+      medico: string | null;
+      paciente: string;
+      control_fecha: string | null;
+    }>(
+      `SELECT COALESCE(at.cerrada_en, at.creado_en)::date::text AS fecha,
+              per.nombre AS medico, pa.nombre AS paciente, at.control_fecha::text
+         FROM atenciones at
+         JOIN pacientes pa ON pa.id = at.paciente_id
+         LEFT JOIN personas per ON per.id = at.medico_id
+        WHERE at.id = $1`,
+      [informe.atencionId]
+    );
+    await marcarVisto(req.db!, req.cliente!.propietarioId, "informe", req.params.id);
+
+    const hoy = await hoyDeLaClinica(req.db!, req.cliente!.tenantId);
+    res.json({
+      informe: {
+        id: informe.id,
+        pacienteId: informe.pacienteId,
+        paciente: a.rows[0]?.paciente ?? "",
+        fecha: a.rows[0]?.fecha ?? puede.publicadoEn,
+        queEncontramos: informe.queEncontramos,
+        queHacemos: informe.queHacemos,
+        cuandoLlamar: informe.cuandoLlamar,
+        proximoControl: informe.proximoControl,
+        // LA CITA DEL CONTROL, si la hay. El punto 1 lo pide: «el
+        // próximo control (si hay una cita agendada, se muestra)».
+        controlFecha: a.rows[0]?.control_fecha ?? null,
+        // QUIÉN LO REVISÓ. El punto 1 lo pide por su nombre, y es lo
+        // que hace que el informe sea de la clínica y no del modelo.
+        revisadoPor: informe.revisadoNombre ?? a.rows[0]?.medico ?? null,
+      },
+      // LA RECETA DE ESA VISITA, que se publica con ella (punto 3).
+      recetas: (
+        await recetasDelCliente(req.db!, req.cliente!.propietarioId, informe.pacienteId, hoy)
+      ).filter((r) => r.atencionId === informe.atencionId),
+    });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/informes/:id", err);
+    res.status(500).json({ error: "No se pudo cargar el informe." });
+  }
+});
+
+// ---------------------------------------------------------------------
+// DOCUMENTOS (pantalla 7)
+// ---------------------------------------------------------------------
+appClienteDatosRouter.get("/mascotas/:id/documentos", async (req, res) => {
+  try {
+    if (!(await mascotaEsDelCliente(req.db!, req.cliente!.propietarioId, req.params.id))) {
+      return res.status(404).json({ error: "No encontramos esa mascota." });
+    }
+    res.json({
+      documentos: await documentosDelCliente(req.db!, req.cliente!.propietarioId, req.params.id),
+    });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/mascotas/:id/documentos", err);
+    res.status(500).json({ error: "No se pudieron cargar los documentos." });
+  }
+});
+
+appClienteDatosRouter.get("/documentos/:id/archivo", async (req, res) => {
+  try {
+    const d = await claveSiPuedeVerlo(req.db!, req.cliente!.propietarioId, req.params.id);
+    if (!d) return res.status(404).json({ error: "No encontramos ese documento." });
+    const datos = await almacenamientoPrivado.leer(d.clave);
+    const tipo = contentTypePorClave(d.clave);
+    res.setHeader("Content-Type", tipo);
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    // `inline` para lo que el teléfono sabe abrir —un PDF, una imagen—
+    // y `attachment` para lo demás. Abrir un .docx en una pestaña
+    // muestra basura; descargarlo lo abre la app que corresponda.
+    const puedeVerse = /^(application\/pdf|image\/|text\/)/.test(tipo);
+    const limpio = d.nombre.replace(/[\\/:*?"<>|]/g, "").trim() || "documento";
+    res.setHeader(
+      "Content-Disposition",
+      `${puedeVerse ? "inline" : "attachment"}; filename="${limpio}"`
+    );
+    res.send(datos);
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/documentos/:id/archivo", err);
+    res.status(404).json({ error: "El documento ya no está disponible." });
+  }
+});
+
+// ---------------------------------------------------------------------
+// RESULTADOS DE LABORATORIO (pantallas 10 y 11)
+// ---------------------------------------------------------------------
+appClienteDatosRouter.get("/mascotas/:id/resultados", async (req, res) => {
+  try {
+    if (!(await mascotaEsDelCliente(req.db!, req.cliente!.propietarioId, req.params.id))) {
+      return res.status(404).json({ error: "No encontramos esa mascota." });
+    }
+    res.json({
+      resultados: await resultadosDelCliente(req.db!, req.cliente!.propietarioId, req.params.id),
+    });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/mascotas/:id/resultados", err);
+    res.status(500).json({ error: "No se pudieron cargar los resultados." });
+  }
+});
+
+appClienteDatosRouter.post("/resultados/:id/visto", async (req, res) => {
+  try {
+    await marcarResultadoVisto(req.db!, req.cliente!.propietarioId, req.params.id);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("[app-cliente] POST /mi/resultados/:id/visto", err);
+    res.status(500).json({ error: "No se pudo registrar la lectura." });
+  }
+});
+
+appClienteDatosRouter.get("/mascotas/:id/evolucion", async (req, res) => {
+  try {
+    const analito = typeof req.query.analito === "string" ? req.query.analito : "";
+    if (!analito) return res.status(400).json({ error: "Falta indicar qué valor." });
+    const e = await evolucionDeAnalito(
+      req.db!,
+      req.cliente!.propietarioId,
+      req.params.id,
+      analito
+    );
+    // 404 CUANDO HAY MENOS DE DOS PUNTOS, y no una lista vacía: la
+    // pantalla de evolución no existe con un solo análisis, y devolverle
+    // un gráfico de un punto sería dibujar una tendencia que nadie
+    // midió.
+    if (!e) {
+      return res.status(404).json({
+        error: "Todavía no hay suficientes análisis de este valor para ver su evolución.",
+      });
+    }
+    res.json({ evolucion: e });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/mascotas/:id/evolucion", err);
+    res.status(500).json({ error: "No se pudo cargar la evolución." });
+  }
+});
+
+// ---------------------------------------------------------------------
+// RECETA Y DOSIS (pantalla 8)
+// ---------------------------------------------------------------------
+appClienteDatosRouter.get("/mascotas/:id/recetas", async (req, res) => {
+  try {
+    if (!(await mascotaEsDelCliente(req.db!, req.cliente!.propietarioId, req.params.id))) {
+      return res.status(404).json({ error: "No encontramos esa mascota." });
+    }
+    const hoy = await hoyDeLaClinica(req.db!, req.cliente!.tenantId);
+    res.json({
+      recetas: await recetasDelCliente(req.db!, req.cliente!.propietarioId, req.params.id, hoy),
+    });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/mascotas/:id/recetas", err);
+    res.status(500).json({ error: "No se pudieron cargar las recetas." });
+  }
+});
+
+appClienteDatosRouter.get("/dosis-de-hoy", async (req, res) => {
+  try {
+    const hoy = await hoyDeLaClinica(req.db!, req.cliente!.tenantId);
+    res.json({ dia: hoy, dosis: await dosisDeHoy(req.db!, req.cliente!.propietarioId, hoy) });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/dosis-de-hoy", err);
+    res.status(500).json({ error: "No se pudieron cargar las dosis de hoy." });
+  }
+});
+
+appClienteDatosRouter.post("/dosis/:horarioId/marcar", async (req, res) => {
+  try {
+    const hoy = await hoyDeLaClinica(req.db!, req.cliente!.tenantId);
+    const dia = typeof req.body?.dia === "string" ? req.body.dia : hoy;
+    // EL DÍA SOLO PUEDE SER HOY O ANTES. Marcar una dosis de la semana
+    // que viene no significa nada; acordarse al día siguiente, sí.
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dia) || dia > hoy) {
+      return res.status(400).json({ error: "Solo se pueden marcar las dosis de hoy o de antes." });
+    }
+    const ok = await marcarDosis(
+      req.db!,
+      req.cliente!.tenantId,
+      req.cliente!.propietarioId,
+      req.params.horarioId,
+      dia,
+      req.body?.dada !== false
+    );
+    if (!ok) return res.status(404).json({ error: "No encontramos esa dosis." });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("[app-cliente] POST /mi/dosis/:horarioId/marcar", err);
+    res.status(500).json({ error: "No se pudo registrar la dosis." });
+  }
+});
+
+appClienteDatosRouter.put("/dosis/:horarioId/hora", async (req, res) => {
+  try {
+    const hora = typeof req.body?.hora === "string" ? req.body.hora : "";
+    const ok = await moverHorario(req.db!, req.cliente!.propietarioId, req.params.horarioId, hora);
+    if (!ok) {
+      return res.status(400).json({ error: "Esa hora no es válida o esa dosis no es suya." });
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("[app-cliente] PUT /mi/dosis/:horarioId/hora", err);
+    res.status(500).json({ error: "No se pudo cambiar la hora." });
+  }
+});
+
+appClienteDatosRouter.put("/recetas/:id/recordatorio", async (req, res) => {
+  try {
+    const ok = await cambiarRecordatorio(
+      req.db!,
+      req.cliente!.propietarioId,
+      req.params.id,
+      req.body?.activo === true
+    );
+    if (!ok) return res.status(404).json({ error: "No encontramos esa receta." });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("[app-cliente] PUT /mi/recetas/:id/recordatorio", err);
+    res.status(500).json({ error: "No se pudo cambiar el recordatorio." });
+  }
+});
+
+// ---------------------------------------------------------------------
+// SEGUIMIENTO (pantalla 9)
+// ---------------------------------------------------------------------
+appClienteDatosRouter.get("/seguimientos", async (req, res) => {
+  try {
+    res.json({ seguimientos: await pendientesDelCliente(req.db!, req.cliente!.propietarioId) });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/seguimientos", err);
+    res.status(500).json({ error: "No se pudo cargar el seguimiento." });
+  }
+});
+
+appClienteDatosRouter.post("/seguimientos/:id/responder", async (req, res) => {
+  try {
+    const respuesta = req.body?.respuesta;
+    if (respuesta !== "mejor" && respuesta !== "igual" && respuesta !== "peor") {
+      return res.status(400).json({ error: "Elija mejor, igual o peor." });
+    }
+    const r = await responder(
+      req.db!,
+      req.cliente!.tenantId,
+      req.cliente!.propietarioId,
+      req.params.id,
+      respuesta,
+      typeof req.body?.nota === "string" ? req.body.nota : null
+    );
+    if (!r.ok) return res.status(409).json({ error: r.error });
+    res.json({
+      ok: true,
+      esUrgente: r.esUrgente,
+      telefonoClinica: r.telefonoClinica,
+      // EL AVISO DE EMERGENCIAS VIAJA CON LA RESPUESTA. Es el que el
+      // punto 4 pide mostrar justo acá, y va al lado del teléfono
+      // porque es el momento en que el cliente tiene que decidir si
+      // llama ahora.
+      aviso: r.esUrgente
+        ? "Avisamos a la clínica. Si es urgente, llame ahora: esta app no atiende emergencias."
+        : null,
+    });
+  } catch (err) {
+    console.error("[app-cliente] POST /mi/seguimientos/:id/responder", err);
+    res.status(500).json({ error: "No se pudo registrar su respuesta." });
   }
 });

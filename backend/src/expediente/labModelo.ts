@@ -8,15 +8,20 @@ import {
 import { MODELO_LECTURA } from "./labLectura";
 
 // ---------------------------------------------------------------------
-// LA LLAMADA AL MODELO DESDE EL EXPEDIENTE — prompt 07e, ampliado por la
-// fase 2 de la app del cliente.
+// LA LLAMADA AL MODELO PARA EL LABORATORIO — prompt 07e.
 //
-// SE LLAMABA `labModelo.ts` Y `llamarModeloLab()`. El nombre dejó de
-// describir lo que hace en cuanto el informe de la visita en lenguaje
-// simple —fase 2 de la app del cliente— necesitó exactamente la misma
-// compuerta de crédito y el mismo registro de consumo. La alternativa
-// era copiar el envoltorio en otro archivo, que es justo lo que el
-// comentario de abajo dice que no hay que hacer.
+// EL NOMBRE SE QUEDÓ CORTO, Y SE DEJA ASÍ A PROPÓSITO. Desde la fase 2
+// de la app del cliente, esto lo usa también el informe de la visita en
+// lenguaje simple: la compuerta de crédito y el registro de consumo son
+// los mismos, y copiarlos en otro archivo es justo lo que el comentario
+// de abajo dice que no hay que hacer.
+//
+// Lo correcto habría sido renombrarlo a `modeloDelExpediente.ts` —el
+// nombre tiene que describir lo que hace—. NO SE HIZO porque hay otra
+// rama trabajando sobre `recetas` y la validación con IA al mismo
+// tiempo, y un renombre de archivo convierte una unión trivial en una
+// pelea. Queda anotado en el informe de la fase 2, sección «Cambios en
+// código compartido», para hacerlo después de unir.
 //
 // Vive aparte de las reglas (`labLectura.ts`, `labInterpretacion.ts`)
 // por el mismo motivo por el que NutriSmart separa `ia/cliente.ts` de
@@ -58,7 +63,7 @@ export interface SalidaModelo {
  * Lo usan el laboratorio (lectura, interpretación y explicación al
  * cliente) y el informe de la visita de la app del cliente.
  */
-export async function llamarModeloDelExpediente(
+export async function llamarModeloLab(
   db: PoolClient,
   datos: {
     tenantId: string;

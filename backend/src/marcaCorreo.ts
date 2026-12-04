@@ -53,6 +53,11 @@ export const TIPOS_MARCA_COMERCIO: ReadonlySet<TipoCorreo> = new Set<TipoCorreo>
   // «Medicavet» y espera un correo de Medicavet. Uno que llegue firmado
   // «Vetline Ai» parece el intento de suplantación que no es.
   "codigo_acceso_app",
+  // Los tres de la fase 2: los tres van al cliente de la clínica y
+  // hablan de su mascota. Nada de lo que dicen es de Vetline.
+  "recordatorio_dosis",
+  "seguimiento_app",
+  "documento_compartido",
   "seguimiento_posterior_consulta",
   "informe_disponible",
   "cumpleanos",

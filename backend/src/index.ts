@@ -4,6 +4,7 @@ import path from "path";
 import { config, validarFrontendUrlConfigurada } from "./config";
 import { auditoria } from "./middleware/auditoria";
 import { iniciarJobNotificaciones } from "./jobs/notificaciones.job";
+import { iniciarJobAppCliente } from "./jobs/appCliente.job";
 import { iniciarJobCiclo } from "./jobs/ciclo.job";
 import { iniciarJobCicloCobro } from "./jobs/cicloCobro.job";
 import { iniciarJobTarjetaPorVencer } from "./jobs/tarjetaPorVencer.job";

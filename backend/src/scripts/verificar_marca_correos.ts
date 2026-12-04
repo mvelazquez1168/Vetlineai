@@ -246,6 +246,22 @@ const MUESTRAS: { [K in TipoCorreo]: DatosPlantilla[K] } = {
     ],
   },
   codigo_acceso_app: { codigo: "482193", minutos: 10, nombreClinica: "Clínica Demo" },
+  recordatorio_dosis: {
+    nombreCliente: "Ana",
+    dosis: ["Meloxicam a las 8:00, para Toby", "Meloxicam a las 20:00, para Toby"],
+    enlace: "https://x/c/demo/mascotas/1",
+  },
+  seguimiento_app: {
+    nombrePaciente: "Toby",
+    diasDesdeLaVisita: 3,
+    enlace: "https://x/c/demo/seguimiento",
+  },
+  documento_compartido: {
+    nombrePaciente: "Toby",
+    nombreDocumento: "Guía de cuidados tras la cirugía.pdf",
+    mensaje: "Léala antes del lunes.",
+    enlace: "https://x/c/demo/mascotas/1/documentos",
+  },
 };
 
 const TODOS = Object.keys(MUESTRAS) as TipoCorreo[];

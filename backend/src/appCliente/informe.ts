@@ -1,5 +1,9 @@
 import { PoolClient } from "pg";
-import { llamarModeloDelExpediente } from "../expediente/modeloDelExpediente";
+// `labModelo` se llama así por el laboratorio, que fue su primer uso;
+// desde acá lo usa también el informe del cliente. Ver su encabezado:
+// el renombre quedó pendiente a propósito, para no chocar con la rama
+// que trabaja sobre la receta.
+import { llamarModeloLab } from "../expediente/labModelo";
 import { registrarBorrador } from "./publicaciones";
 
 // ---------------------------------------------------------------------
@@ -369,7 +373,7 @@ export async function pedirBorradorAlModelo(
 ): Promise<TextoDelInforme> {
   const visita = await datosDeLaVisita(db, datos.tenantId, datos.atencionId);
   if (!visita) throw new Error("Esa atención no existe en esta clínica.");
-  const salida = await llamarModeloDelExpediente(
+  const salida = await llamarModeloLab(
     db,
     {
       tenantId: datos.tenantId,

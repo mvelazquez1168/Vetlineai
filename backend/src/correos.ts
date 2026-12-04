@@ -104,7 +104,15 @@ export type TipoCorreo =
   // clínica apagó los recordatorios sería dejarlo afuera de su propia
   // app. Por eso tampoco lleva enlace de baja: no hay de qué darse de
   // baja.
-  | "codigo_acceso_app";
+  | "codigo_acceso_app"
+  // LOS TRES DE LA FASE 2 de la app del cliente.
+  //
+  // `informe_disponible` ya existía y se reusa tal cual: es exactamente
+  // el aviso de «la doctora publicó el resumen de su visita». Estos
+  // tres no tenían equivalente.
+  | "recordatorio_dosis"
+  | "seguimiento_app"
+  | "documento_compartido";
 
 /**
  * Lo que necesitan los seis correos de fidelizacion.
@@ -312,6 +320,29 @@ export interface DatosPlantilla {
     minutos: number;
     nombreClinica: string;
   };
+  /**
+   * Las dosis que quedan por dar hoy.
+   *
+   * `dosis` son frases ya armadas («Meloxicam a las 8:00, para Toby»),
+   * por el mismo motivo que `resumen_preventivos`: quién sabe cómo se
+   * dice una pauta es el módulo que conoce la receta, no la plantilla.
+   */
+  recordatorio_dosis: {
+    nombreCliente: string;
+    dosis: string[];
+    enlace: string;
+  };
+  seguimiento_app: {
+    nombrePaciente: string;
+    diasDesdeLaVisita: number;
+    enlace: string;
+  };
+  documento_compartido: {
+    nombrePaciente: string;
+    nombreDocumento: string;
+    mensaje: string | null;
+    enlace: string;
+  };
 }
 
 // ---------------------------------------------------------------------
@@ -346,6 +377,12 @@ export interface DatosPlantilla {
 // emitan: si algún día alguien los vuelve a usar, lo hace con enlace.
 // ---------------------------------------------------------------------
 export const LLEVA_ENLACE_DE_BAJA: ReadonlySet<TipoCorreo> = new Set<TipoCorreo>([
+  // El recordatorio de dosis SÍ lleva enlace de baja: es un aviso
+  // repetido que la clínica manda, y el cliente tiene que poder
+  // cortarlo. Los otros dos de la fase 2 NO: el seguimiento es una
+  // pregunta que el cliente contesta una vez, y el documento es algo
+  // que está esperando. De eso no se da de baja a nadie.
+  "recordatorio_dosis",
   "resumen_preventivos",
   "vacunacion_proxima",
   "desparasitacion_proxima",
@@ -1228,6 +1265,71 @@ Estado en Hacienda: ${d.estadoHacienda}
     // mano. En el asunto va junto, porque ahí lo que importa es que
     // quepa en la vista previa.
     // -----------------------------------------------------------------
+    // -----------------------------------------------------------------
+    // LOS TRES DE LA FASE 2 DE LA APP DEL CLIENTE.
+    //
+    // Los tres son cortos a propósito: el contenido está en la app y lo
+    // que el correo tiene que lograr es que la persona la abra. Un
+    // correo que repite el informe entero compite con la pantalla que
+    // lo muestra mejor.
+    // -----------------------------------------------------------------
+    case "recordatorio_dosis": {
+      const d = datos as DatosPlantilla["recordatorio_dosis"];
+      const lista = d.dosis.map((x) => `<li>${esc(x)}</li>`).join("");
+      const cuerpo =
+        `<p>Hola ${esc(d.nombreCliente)},</p>` +
+        `<p>Esto es lo que hay que dar hoy:</p>` +
+        `<ul style="margin:0 0 16px;padding-left:20px;">${lista}</ul>` +
+        `<p>Puede marcarlas como dadas en la app, para no perder la cuenta.</p>`;
+      return {
+        asunto:
+          d.dosis.length === 1
+            ? "Una dosis para hoy"
+            : `${d.dosis.length} dosis para hoy`,
+        texto:
+          `Hola ${d.nombreCliente}. Esto es lo que hay que dar hoy: ` +
+          `${d.dosis.join("; ")}. Puede marcarlas en la app: ${d.enlace}`,
+        html: envolverLayout("Las dosis de hoy", cuerpo, "Ver las dosis", d.enlace),
+      };
+    }
+
+    case "seguimiento_app": {
+      const d = datos as DatosPlantilla["seguimiento_app"];
+      const cuerpo =
+        `<p>Pasaron ${d.diasDesdeLaVisita} ` +
+        `${d.diasDesdeLaVisita === 1 ? "día" : "días"} desde la visita de ` +
+        `${esc(d.nombrePaciente)}.</p>` +
+        `<p>¿Cómo sigue? Son tres toques y nos sirve mucho saberlo.</p>`;
+      return {
+        asunto: `¿Cómo sigue ${d.nombrePaciente}?`,
+        texto:
+          `Pasaron ${d.diasDesdeLaVisita} días desde la visita de ${d.nombrePaciente}. ` +
+          `¿Cómo sigue? Cuéntenos acá: ${d.enlace}`,
+        html: envolverLayout(
+          `¿Cómo sigue ${d.nombrePaciente}?`,
+          cuerpo,
+          "Contestar",
+          d.enlace
+        ),
+      };
+    }
+
+    case "documento_compartido": {
+      const d = datos as DatosPlantilla["documento_compartido"];
+      const cuerpo =
+        `<p>Le compartimos un documento de ${esc(d.nombrePaciente)}: ` +
+        `<strong>${esc(d.nombreDocumento)}</strong>.</p>` +
+        (d.mensaje ? `<p>${esc(d.mensaje)}</p>` : "");
+      return {
+        asunto: `Un documento de ${d.nombrePaciente}`,
+        texto:
+          `Le compartimos un documento de ${d.nombrePaciente}: ${d.nombreDocumento}. ` +
+          (d.mensaje ? `${d.mensaje} ` : "") +
+          `Puede verlo acá: ${d.enlace}`,
+        html: envolverLayout("Un documento para usted", cuerpo, "Verlo", d.enlace),
+      };
+    }
+
     case "codigo_acceso_app": {
       const d = datos as DatosPlantilla["codigo_acceso_app"];
       const espaciado = d.codigo.split("").join(" ");

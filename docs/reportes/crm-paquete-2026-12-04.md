@@ -163,4 +163,16 @@ lo vio nadie.
 
 ## 8. El despliegue
 
-*(se completa al desplegar)*
+Desplegado como **`38b7ba7`**. Respaldo verificado antes
+(`vetplatform-20261204-105736.dump`, restaurado entero en un Postgres limpio). **Sin migración**:
+«Nada por aplicar (240 migraciones, todas ya registradas)».
+
+| | |
+|---|---|
+| `https://app.vetlineai.com` | **200** |
+| `https://app.vetlineai.com/api/health` | **200** |
+| Los dos contenedores | en `38b7ba7`, `healthy` |
+
+**Lo que no se comprobó en producción:** los endpoints nuevos no se llamaron contra producción, por
+lo mismo que en el punto 4 — el token a mano estaba vencido. La primera llamada real la va a hacer
+usted al abrir el CRM.

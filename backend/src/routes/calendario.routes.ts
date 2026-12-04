@@ -17,6 +17,7 @@ import {
   conexionDelCanal,
   entrantes,
   reconciliar,
+  sellarAvisoPush,
 } from "../calendario/sincronizar";
 
 // ---------------------------------------------------------------------
@@ -296,10 +297,30 @@ avisosCalendarioRouter.post("/", async (req, res) => {
   const canalId = req.header("X-Goog-Channel-ID");
   const estadoRecurso = req.header("X-Goog-Resource-State");
   res.status(200).end();
-  if (!canalId || estadoRecurso === "sync") return; // el «hola» inicial de Google
+  // EL «HOLA» INICIAL SE REGISTRA IGUAL, aunque no haya nada que
+  // sincronizar: es la prueba de que Google **alcanza** esta dirección.
+  // Sin esta línea, la única forma de saber si el canal sirve de algo
+  // era esperar a que alguien moviera un evento y ver si la agenda
+  // cambiaba antes de los dos minutos de la corrida.
+  console.log(
+    `[calendario] aviso push recibido: canal=${canalId ?? "(sin canal)"} estado=${
+      estadoRecurso ?? "(sin estado)"
+    }`
+  );
+  if (!canalId) return;
   try {
     const conexionId = await conexionDelCanal(canalId);
-    if (conexionId) await entrantes(conexionId);
+    if (!conexionId) {
+      console.warn(`[calendario] el aviso push es de un canal desconocido: ${canalId}`);
+      return;
+    }
+    // EL SELLO DEL AVISO, ANTES DE SINCRONIZAR. Si se pusiera después,
+    // un error de la sincronización dejaría la pantalla diciendo que
+    // nunca llegó ningún aviso, cuando sí llegó: son dos hechos
+    // distintos y la pantalla los muestra por separado.
+    await sellarAvisoPush(conexionId);
+    if (estadoRecurso === "sync") return; // el «hola» inicial de Google
+    await entrantes(conexionId);
   } catch (e) {
     console.error(
       "[calendario] el aviso push no se pudo atender:",

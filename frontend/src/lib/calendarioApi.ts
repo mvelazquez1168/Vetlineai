@@ -27,6 +27,13 @@ export interface ConexionDeCalendario {
   ultimaReconciliacionEn: string | null;
   incluirCliente: boolean;
   avisosPush: boolean;
+  /**
+   * Cuándo llegó el último aviso instantáneo del proveedor.
+   *
+   * Distinto de `ultimaSyncEn`, que también la refresca la revisión de
+   * cada dos minutos: por eso la pantalla muestra las dos.
+   */
+  ultimoAvisoPushEn: string | null;
   pendientesEnCola: number;
 }
 

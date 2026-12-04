@@ -907,6 +907,24 @@ async function leerConexion(conexionId: string): Promise<ConexionDeCalendario | 
 }
 
 /** La conexión a la que apunta un canal de avisos push. */
+/**
+ * Deja constancia de que llegó un aviso push para esa conexión.
+ *
+ * Vive acá, al lado de `conexionDelCanal`, y usa el pool de
+ * administración por el mismo motivo que ella: el aviso de Google llega
+ * **sin sesión y sin tenant**, así que no hay alcance de clínica que
+ * poner. Toca una sola fila, por su id, y escribe una sola columna de
+ * fecha: no hay nada de una clínica que otra pueda ver por esta vía.
+ */
+export async function sellarAvisoPush(conexionId: string): Promise<void> {
+  // El `import` dinámico es el mismo patrón de `conexionDelCanal`: este
+  // módulo no importa `db` arriba a propósito (ver su comentario).
+  const { pool } = await import("../db");
+  await pool.query(`UPDATE cal_conexiones SET ultimo_aviso_push_en = now() WHERE id = $1`, [
+    conexionId,
+  ]);
+}
+
 export async function conexionDelCanal(canalId: string): Promise<string | null> {
   const { pool } = await import("../db");
   const r = await pool.query<{ id: string }>(

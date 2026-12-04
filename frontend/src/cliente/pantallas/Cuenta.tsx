@@ -263,21 +263,34 @@ function Recordatorios({
     <Seccion titulo="Recordatorios">
       {error && <AvisoDeError>{error}</AvisoDeError>}
       {avisos.map((a) => (
-        <label
+        // UN BOTÓN CON SU PERILLA, no un `input` con `appearance-none`.
+        // La primera versión era eso y se veía como una píldora de
+        // color: encendido y apagado se distinguían solo por el tono,
+        // sin la bolita que dice de qué lado está. En una pantalla con
+        // cuatro seguidos, eso es adivinar.
+        <div
           key={a.grupo}
           className="flex min-h-11 items-center justify-between gap-3 text-[15px]"
         >
-          <span>{a.etiqueta}</span>
-          <input
-            type="checkbox"
+          <span id={`aviso-${a.grupo}`}>{a.etiqueta}</span>
+          <button
+            type="button"
             role="switch"
-            checked={a.activo}
+            aria-checked={a.activo}
+            aria-labelledby={`aviso-${a.grupo}`}
             disabled={ocupado === a.grupo}
-            onChange={(e) => void cambiar(a.grupo, e.target.checked)}
-            className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-primary/20 transition-colors checked:bg-primary disabled:opacity-50"
-            style={{ backgroundImage: "none" }}
-          />
-        </label>
+            onClick={() => void cambiar(a.grupo, !a.activo)}
+            className={`relative h-[30px] w-[52px] shrink-0 rounded-full transition-colors disabled:opacity-50 ${
+              a.activo ? "bg-primary" : "bg-primary/20"
+            }`}
+          >
+            <span
+              className={`absolute top-[3px] h-6 w-6 rounded-full bg-white shadow transition-all ${
+                a.activo ? "left-[25px]" : "left-[3px]"
+              }`}
+            />
+          </button>
+        </div>
       ))}
       <p className="m-0 mt-1 text-[12px] leading-relaxed text-text-muted">
         Lo que apague acá su clínica lo ve apagado: no le va a llegar ese aviso por ningún medio.

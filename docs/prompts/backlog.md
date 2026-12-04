@@ -9,7 +9,7 @@
 
 ### En curso
 - **Cola de prioridades** (`vetline-clinic-cola-de-prioridades-2026-12-03.md`), puntos 1 a 12 (10 Movimientos, 11 validación IA de receta, 12 WhatsApp asistido en rama sin desplegar).
-- **App del cliente (PWA)**: fase 0 hecha; fase 1 lista (`vetline-clinic-app-cliente-fase-1-acceso-y-mascotas.md`); fases 2, 3 y 4 sin prompt todavía (incluyen 17 banners y 17b Comparte y gana).
+- **App del cliente (PWA)**: fase 0 hecha; fase 1 en curso en la sesión 2 (worktree `app-cliente/fase-1`); fase 2 lista (`vetline-clinic-app-cliente-fase-2-despues-de-la-visita.md`); fases 3 y 4 sin prompt todavía (incluyen 17 banners y 17b Comparte y gana).
 
 ### Después del arranque del 16 de diciembre
 - **Avisos push de Google Calendar** (`BACKEND_URL_PUBLICA`) junto con la **verificación de la app en Google** (privacidad y términos en vetlineai.com). Sin prompt.

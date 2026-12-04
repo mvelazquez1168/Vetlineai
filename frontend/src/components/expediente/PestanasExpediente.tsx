@@ -11,6 +11,7 @@ import {
 } from "../../lib/rutaDelCaso";
 import { apiFetchFile } from "../../lib/api";
 import { carneApi } from "../../lib/clinicaApi";
+import { PanelAppDelCliente } from "./PanelAppDelCliente";
 import { ChartTendencia, LeyendaReferencia } from "../ui/charts";
 import { guardarComoArchivo } from "../../lib/descargas";
 import {
@@ -321,6 +322,12 @@ export function PestanasExpediente({
                     }
                   />
                 )}
+                {/* «PARA LA APP DEL CLIENTE» (fase 2, punto 7). Va
+                    debajo de las pestañas y arriba de la línea de
+                    tiempo: es lo que el médico revisa al terminar, y
+                    tiene que estar donde ya mira. Se dibuja solo con el
+                    módulo encendido — el componente lo decide. */}
+                <PanelAppDelCliente pacienteId={pacienteId} />
                 <LineaDeTiempo
                   pacienteId={pacienteId}
                   tipoFijo={p.tipoEvento}

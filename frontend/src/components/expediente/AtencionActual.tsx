@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { PanelAppDelCliente } from "./PanelAppDelCliente";
 import {
   borrarBorradorLocal,
   EstadoGuardado,
@@ -854,6 +855,15 @@ export function AtencionActual({
       {dialogoSalida}
       {/* ------------------------------------------------ El registro */}
       <div className="space-y-4 lg:col-span-2">
+        {/* «PARA LA APP DEL CLIENTE» (fase 2, punto 7), SOLO con la
+            atención CERRADA. Antes de cerrar no hay nada que resumirle
+            al dueño —el médico todavía está escribiendo— y ofrecer
+            publicar un informe a mitad de la consulta es ofrecer
+            publicar un borrador. Se dibuja solo si el módulo está
+            encendido: lo decide el componente. */}
+        {cerrada && atencionId && (
+          <PanelAppDelCliente pacienteId={pacienteId} atencionId={atencionId} />
+        )}
         <Card>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>

@@ -58,6 +58,7 @@ import { conAlcanceTenant } from "../alcanceTenant";
 import { hoyEnLaClinica } from "../fecha";
 import { almacenamientoPrivado } from "../almacenamiento";
 import { asignarNumeroExpedientePaciente } from "../expediente";
+import type { PoolClient } from "pg";
 
 const APLICAR = process.argv.includes("--aplicar");
 
@@ -251,6 +252,9 @@ async function main(): Promise<void> {
     console.log(`  · crear o reusar el cliente «${NOMBRE_CLIENTE}» con el correo ${EMAIL};`);
     console.log("  · dos mascotas: un perro (Toby) y un gato (Luna);");
     console.log("  · una foto en el perro;");
+    console.log("  · FASE 2, sobre Toby: una atención cerrada con su informe publicado,");
+    console.log("    una receta vigente con horarios, un documento compartido,");
+    console.log("    dos hemogramas y un seguimiento pendiente de contestar;");
     for (const p of [...PREVENTIVOS_DEL_PERRO, ...PREVENTIVOS_DEL_GATO]) {
       console.log(
         `  · ${p.tipo === "vacunacion" ? `vacuna ${p.vacuna}` : `desparasitación ${p.subtipo}`}: ${p.descripcion};`
@@ -461,6 +465,21 @@ async function main(): Promise<void> {
         }
       }
 
+      // LA FASE 2 VA SOBRE TOBY y no sobre las dos: una visita con su
+      // informe, su receta y sus análisis en cada mascota duplicaría
+      // todo sin mostrar nada nuevo. Luna queda como la mascota «sin
+      // nada publicado», que también hay que poder mirar.
+      if (m.nombre === "Toby") {
+        const extra = await sembrarFase2(db, {
+          tenantId,
+          propietarioId: propietarioId!,
+          pacienteId,
+          pacienteNombre: m.nombre,
+          hoy,
+        });
+        lineas.push(...extra);
+      }
+
       creadas.push({ nombre: m.nombre, id: pacienteId, lineas });
     }
 
@@ -486,3 +505,385 @@ main()
     await pool.end();
     process.exit(1);
   });
+
+// =====================================================================
+// LO QUE LA FASE 2 NECESITA PARA PROBARSE
+//
+// Sobre el MISMO cliente de prueba: una atención cerrada con su informe
+// publicado, una receta vigente con horarios, un documento compartido,
+// dos hemogramas para ver la evolución y un seguimiento pendiente.
+//
+// TODO MARCADO con `origen_sistema = 'prueba_app_cliente'`, igual que
+// lo de la fase 1, y todo idempotente: las fechas se recalculan contra
+// hoy para que «día 2 de 7» siga siendo «día 2 de 7» la semana que
+// viene.
+// =====================================================================
+
+interface ContextoFase2 {
+  tenantId: string;
+  propietarioId: string;
+  pacienteId: string;
+  pacienteNombre: string;
+  hoy: string;
+}
+
+async function sembrarFase2(db: PoolClient, c: ContextoFase2): Promise<string[]> {
+  const notas: string[] = [];
+
+  const medico = await db.query<{ id: string; nombre: string }>(
+    `SELECT id, nombre FROM personas WHERE tenant_id = $1 AND es_medico ORDER BY creado_en LIMIT 1`,
+    [c.tenantId]
+  );
+  if (medico.rows.length === 0) {
+    return ["SIN MÉDICO en esta clínica: no se puede crear una atención cerrada."];
+  }
+  const medicoId = medico.rows[0].id;
+
+  // -------------------------------------------------------------------
+  // 1. LA ATENCIÓN CERRADA, hace 2 días
+  // -------------------------------------------------------------------
+  const haceDosDias = masDias(c.hoy, -2);
+  let atencionId: string;
+  const yaHay = await db.query<{ id: string }>(
+    `SELECT id FROM atenciones
+      WHERE paciente_id = $1 AND origen_sistema = $2 AND origen_id LIKE 'visita-%'`,
+    [c.pacienteId, MARCA]
+  );
+  if (yaHay.rows[0]) {
+    atencionId = yaHay.rows[0].id;
+  } else {
+    const r = await db.query<{ id: string }>(
+      `INSERT INTO atenciones
+         (tenant_id, paciente_id, medico_id, estado, tipo_consulta, motivo_consulta,
+          anamnesis, examen_general, evaluacion, plan_tratamiento, indicaciones_cliente,
+          peso, creado_en, cerrada_en, firmada_nombre, control_fecha, control_motivo,
+          origen_sistema, origen_id)
+       VALUES ($1,$2,$3,'cerrada','consulta',
+               'Se rasca la oreja derecha y sacude la cabeza desde hace cuatro días.',
+               'La dueña nota mal olor. Come normal, sin fiebre.',
+               'Otitis externa derecha con secreción cerosa. Resto del examen sin hallazgos.',
+               'Otitis externa por Malassezia, grado leve.',
+               'Limpieza ótica y clotrimazol tópico 10 días. Meloxicam 5 días por la molestia.',
+               'Limpiar el oído antes de cada aplicación. No mojar la cabeza al bañarlo.',
+               32.4, $4::date + time '10:30', $4::date + time '11:05', $5,
+               $6::date, 'Control de oído',
+               $7, $8)
+       RETURNING id`,
+      [
+        c.tenantId,
+        c.pacienteId,
+        medicoId,
+        haceDosDias,
+        medico.rows[0].nombre,
+        masDias(c.hoy, 5),
+        MARCA,
+        `visita-${c.pacienteId.slice(0, 8)}`,
+      ]
+    );
+    atencionId = r.rows[0].id;
+  }
+  notas.push(`atención cerrada del ${haceDosDias} (otitis)`);
+
+  // -------------------------------------------------------------------
+  // 2. EL INFORME, ESCRITO Y PUBLICADO
+  //
+  // Escrito a mano y con `generado_con_ia = false`: este guion no llama
+  // al modelo. Gastar crédito de IA para sembrar datos de prueba sería
+  // cobrarle a la clínica por una demostración.
+  // -------------------------------------------------------------------
+  await db.query(
+    `INSERT INTO app_cli_informes
+       (tenant_id, atencion_id, paciente_id, que_encontramos, que_hacemos, cuando_llamar,
+        proximo_control, generado_con_ia, revisado_por, revisado_nombre)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,false,$8,$9)
+     ON CONFLICT (atencion_id) DO UPDATE
+       SET que_encontramos = EXCLUDED.que_encontramos,
+           que_hacemos = EXCLUDED.que_hacemos,
+           cuando_llamar = EXCLUDED.cuando_llamar,
+           proximo_control = EXCLUDED.proximo_control`,
+    [
+      c.tenantId,
+      atencionId,
+      c.pacienteId,
+      `${c.pacienteNombre} tiene una inflamación leve en el oído derecho, causada por hongos. Por eso se rasca y sacude la cabeza. El resto del examen salió bien.`,
+      `Limpiar el oído y aplicar gotas durante 10 días, más un antiinflamatorio por 5 días para la molestia.`,
+      `El oído sangra o huele muy mal.\nInclina la cabeza o pierde el equilibrio.\nNo mejora después de 3 días de tratamiento.`,
+      `Control de oído en una semana, para ver cómo cerró.`,
+      medicoId,
+      medico.rows[0].nombre,
+    ]
+  );
+  const informeId = (
+    await db.query<{ id: string }>(`SELECT id FROM app_cli_informes WHERE atencion_id = $1`, [
+      atencionId,
+    ])
+  ).rows[0].id;
+  await publicarPieza(db, c, "informe", informeId, medicoId);
+  notas.push("informe publicado");
+
+  // -------------------------------------------------------------------
+  // 3. LA RECETA VIGENTE, con sus horarios
+  // -------------------------------------------------------------------
+  let recetaId: string;
+  const recetaVieja = await db.query<{ id: string }>(
+    `SELECT id FROM recetas WHERE atencion_id = $1`,
+    [atencionId]
+  );
+  if (recetaVieja.rows[0]) {
+    recetaId = recetaVieja.rows[0].id;
+    await db.query(`UPDATE recetas SET emitido_en = $2::date WHERE id = $1`, [
+      recetaId,
+      haceDosDias,
+    ]);
+  } else {
+    const r = await db.query<{ id: string }>(
+      `INSERT INTO recetas
+         (tenant_id, paciente_id, medico_id, atencion_id, estado, emitido_en, firmada_en,
+          firmada_por, peso_kg, instrucciones_propietario, recordar_dosis,
+          origen_sistema, origen_id)
+       VALUES ($1,$2,$3,$4,'emitida',$5::date,$5::date,$3,32.4,
+               'Dé el meloxicam con comida. Si vomita, suspenda y avísenos.', true, $6, $7)
+       RETURNING id`,
+      [
+        c.tenantId,
+        c.pacienteId,
+        medicoId,
+        atencionId,
+        haceDosDias,
+        MARCA,
+        `receta-${c.pacienteId.slice(0, 8)}`,
+      ]
+    );
+    recetaId = r.rows[0].id;
+    // DOS LÍNEAS con frecuencias distintas: una vez al día y dos veces
+    // al día. Es lo que hace que la lista de «hoy» tenga tres entradas
+    // y se vea para qué sirve.
+    const lineas = [
+      {
+        nombre: "Meloxicam 1,5 mg/ml",
+        dosis: "3,2 ml",
+        via: "oral",
+        frecuencia: "cada 24 horas",
+        dias: 5,
+        indicaciones: "Con comida.",
+        horas: ["20:00"],
+      },
+      {
+        nombre: "Gotas óticas (clotrimazol)",
+        dosis: "5 gotas",
+        via: "ótica",
+        frecuencia: "cada 12 horas",
+        dias: 10,
+        indicaciones: "En el oído derecho. Limpiar antes.",
+        horas: ["08:00", "20:00"],
+      },
+    ];
+    for (let i = 0; i < lineas.length; i++) {
+      const l = lineas[i];
+      const item = await db.query<{ id: string }>(
+        `INSERT INTO receta_items
+           (receta_id, medicamento_id, nombre_impreso, dosis, via_administracion, frecuencia,
+            duracion_cantidad, duracion_unidad, indicaciones, orden, texto_libre)
+         VALUES ($1, NULL, $2, $3, $4, $5, $6, 'dias', $7, $8, $2)
+         RETURNING id`,
+        [recetaId, l.nombre, l.dosis, l.via, l.frecuencia, l.dias, l.indicaciones, i]
+      );
+      for (let h = 0; h < l.horas.length; h++) {
+        await db.query(
+          `INSERT INTO app_cli_dosis_horarios (tenant_id, receta_item_id, hora, orden)
+           VALUES ($1,$2,$3::time,$4) ON CONFLICT (receta_item_id, hora) DO NOTHING`,
+          [c.tenantId, item.rows[0].id, l.horas[h], h]
+        );
+      }
+    }
+  }
+  notas.push("receta vigente con horarios (día 3: meloxicam de 5 días, gotas de 10)");
+
+  // -------------------------------------------------------------------
+  // 4. EL DOCUMENTO COMPARTIDO
+  // -------------------------------------------------------------------
+  const clave = `pacientes/${c.tenantId}/${c.pacienteId}/guia-otitis.txt`;
+  let archivoId: string;
+  const docViejo = await db.query<{ id: string }>(
+    `SELECT id FROM archivos WHERE paciente_id = $1 AND nombre_archivo = $2`,
+    [c.pacienteId, "Cuidados en casa: otitis por hongos.txt"]
+  );
+  if (docViejo.rows[0]) {
+    archivoId = docViejo.rows[0].id;
+  } else {
+    const contenido = Buffer.from(
+      [
+        "CUIDADOS EN CASA — OTITIS POR HONGOS",
+        "",
+        "1. Limpie el oído con el limpiador que le dimos, con una gasa. Nunca con hisopos.",
+        "2. Espere cinco minutos.",
+        "3. Aplique las gotas y masajee la base de la oreja diez segundos.",
+        "",
+        "No lo bañe mojándole la cabeza hasta el control.",
+      ].join("\n"),
+      "utf8"
+    );
+    await almacenamientoPrivado.guardar(clave, contenido, "text/plain; charset=utf-8");
+    const r = await db.query<{ id: string }>(
+      `INSERT INTO archivos
+         (paciente_id, atencion_id, nombre_archivo, tipo, url, tipo_documento, descripcion,
+          fecha_documento, es_externo, subido_por_persona_id, tamano_bytes)
+       VALUES ($1,$2,$3,'text/plain',$4,'Guía',
+               'Le dejo esta guía para la limpieza del oído. Revise el paso 3 antes de poner las gotas.',
+               $5::date, false, $6, $7)
+       RETURNING id`,
+      [
+        c.pacienteId,
+        atencionId,
+        "Cuidados en casa: otitis por hongos.txt",
+        `/uploads/${clave}`,
+        haceDosDias,
+        medicoId,
+        contenido.length,
+      ]
+    );
+    archivoId = r.rows[0].id;
+  }
+  await publicarPieza(db, c, "documento", archivoId, medicoId);
+  notas.push("documento compartido y publicado");
+
+  // -------------------------------------------------------------------
+  // 5. DOS HEMOGRAMAS, para que la evolución tenga dos puntos
+  // -------------------------------------------------------------------
+  const estudios = [
+    { fecha: masDias(c.hoy, -400), alt: 95, creatinina: 1.0 },
+    { fecha: masDias(c.hoy, -3), alt: 108, creatinina: 1.1 },
+  ];
+  let ultimaInterpretacion: string | null = null;
+  for (const e of estudios) {
+    const yaEsta = await db.query<{ id: string }>(
+      `SELECT id FROM exp_estudios_lab
+        WHERE paciente_id = $1 AND origen_sistema = $2 AND origen_id = $3`,
+      [c.pacienteId, MARCA, `lab-${e.fecha}`]
+    );
+    let estudioId: string;
+    if (yaEsta.rows[0]) {
+      estudioId = yaEsta.rows[0].id;
+    } else {
+      const r = await db.query<{ id: string }>(
+        `INSERT INTO exp_estudios_lab
+           (tenant_id, paciente_id, tipo_estudio, estado, es_externo, laboratorio,
+            fecha_solicitud, fecha_resultado, solicitado_por, origen_sistema, origen_id)
+         VALUES ($1,$2,'Hemograma y química','resultado_recibido',false,'Laboratorio de la clínica',
+                 $3::date, $3::date, $4, $5, $6)
+         RETURNING id`,
+        [c.tenantId, c.pacienteId, e.fecha, medicoId, MARCA, `lab-${e.fecha}`]
+      );
+      estudioId = r.rows[0].id;
+      const valores: Array<[string, number, string, number, number]> = [
+        ["Glóbulos rojos", 6.9, "M/µL", 5.5, 8.5],
+        ["Glóbulos blancos", 9.4, "K/µL", 6.0, 17.0],
+        ["Plaquetas", 312, "K/µL", 200, 500],
+        ["ALT (hígado)", e.alt, "U/L", 10, 100],
+        ["Creatinina (riñón)", e.creatinina, "mg/dL", 0.5, 1.8],
+      ];
+      for (let i = 0; i < valores.length; i++) {
+        const [nombre, valor, unidad, min, max] = valores[i];
+        await db.query(
+          `INSERT INTO exp_lab_resultados
+             (tenant_id, estudio_id, analito_texto, valor, unidad, ref_min, ref_max, bandera, orden)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          [
+            c.tenantId,
+            estudioId,
+            nombre,
+            valor,
+            unidad,
+            min,
+            max,
+            valor > max ? "alto" : valor < min ? "bajo" : null,
+            i,
+          ]
+        );
+      }
+    }
+    // LA INTERPRETACIÓN CON SU EXPLICACIÓN. Sin ella el resultado no se
+    // publica, y eso es exactamente lo que el punto 5 exige.
+    const interp = await db.query<{ id: string }>(
+      `INSERT INTO exp_lab_interpretaciones
+         (tenant_id, estudio_id, paciente_id, pedida_por, modelo, prompt_usado, texto,
+          revisada_en, revisada_por, explicacion_cliente)
+       VALUES ($1,$2,$3,$4,'siembra','(datos de prueba)',
+               'Hemograma y química sin hallazgos relevantes. ALT en el límite superior.',
+               now(), $4, $5)
+       ON CONFLICT DO NOTHING
+       RETURNING id`,
+      [
+        c.tenantId,
+        estudioId,
+        c.pacienteId,
+        medicoId,
+        e.alt > 100
+          ? "Todo está dentro de lo normal para su edad. La ALT salió apenas alta; no es preocupante, la repetimos en el control anual."
+          : "Todo salió dentro de lo normal. No hay nada que corregir por ahora.",
+      ]
+    );
+    const interpretacionId =
+      interp.rows[0]?.id ??
+      (
+        await db.query<{ id: string }>(
+          `SELECT id FROM exp_lab_interpretaciones WHERE estudio_id = $1 ORDER BY pedida_en LIMIT 1`,
+          [estudioId]
+        )
+      ).rows[0]?.id;
+    if (interpretacionId) {
+      await publicarPieza(db, c, "resultado", interpretacionId, medicoId);
+      ultimaInterpretacion = interpretacionId;
+    }
+  }
+  if (ultimaInterpretacion) {
+    notas.push("dos hemogramas publicados (ALT 95 → 108: la evolución tiene dos puntos)");
+  }
+
+  // -------------------------------------------------------------------
+  // 6. EL SEGUIMIENTO PENDIENTE
+  //
+  // Con `pedir_en` AYER y `avisado_en` puesto: así aparece como
+  // pendiente de contestar en la app sin esperar a que corra el job.
+  // -------------------------------------------------------------------
+  await db.query(
+    `INSERT INTO app_cli_seguimiento_config (tenant_id, tipo_consulta, activo, dias)
+     VALUES ($1,'consulta',true,3)
+     ON CONFLICT (tenant_id, tipo_consulta) DO UPDATE SET activo = true, dias = 3`,
+    [c.tenantId]
+  );
+  await db.query(
+    `INSERT INTO app_cli_seguimientos
+       (tenant_id, atencion_id, paciente_id, propietario_id, pedir_en, avisado_en)
+     VALUES ($1,$2,$3,$4,$5::date, now())
+     ON CONFLICT (atencion_id) DO UPDATE
+       SET pedir_en = EXCLUDED.pedir_en, avisado_en = now(),
+           respondido_en = NULL, respuesta = NULL, nota = NULL, tarea_id = NULL`,
+    [c.tenantId, atencionId, c.pacienteId, c.propietarioId, masDias(c.hoy, -1)]
+  );
+  notas.push("seguimiento pendiente de contestar");
+
+  return notas;
+}
+
+/** Deja una pieza publicada, sin pasar por la ruta (esto es siembra). */
+async function publicarPieza(
+  db: PoolClient,
+  c: ContextoFase2,
+  tipo: string,
+  referenciaId: string,
+  personaId: string
+): Promise<void> {
+  await db.query(
+    `INSERT INTO app_cli_publicaciones
+       (tenant_id, tipo, referencia_id, paciente_id, propietario_id, estado,
+        publicado_en, publicado_por)
+     VALUES ($1,$2,$3,$4,$5,'publicado', now(), $6)
+     ON CONFLICT (tenant_id, tipo, referencia_id) DO UPDATE
+       SET estado = 'publicado',
+           publicado_en = COALESCE(app_cli_publicaciones.publicado_en, now()),
+           publicado_por = EXCLUDED.publicado_por,
+           retirado_en = NULL`,
+    [c.tenantId, tipo, referenciaId, c.pacienteId, c.propietarioId, personaId]
+  );
+}

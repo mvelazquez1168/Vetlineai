@@ -434,6 +434,12 @@ function ServicioEditable({
   const [franjas, setFranjas] = useState<FranjaDeReserva[]>(servicio.franjas ?? []);
   const [elegidos, setElegidos] = useState<string[]>((servicio.medicos ?? []).map((m) => m.id));
   const [guardando, setGuardando] = useState(false);
+  // CERRADO POR OMISIÓN, y no es una preferencia estética: cuatro
+  // servicios de lunes a viernes con mañana y tarde son cuarenta
+  // desplegables, y la pantalla entera —incluidas las promociones, que
+  // están debajo— quedaba fuera de la vista. Se abre el que se va a
+  // tocar.
+  const [abierto, setAbierto] = useState(false);
 
   async function guardar() {
     setGuardando(true);
@@ -468,11 +474,34 @@ function ServicioEditable({
             {servicio.tipo_cita} · {servicio.duracion_efectiva} min
           </span>
         </div>
-        <Button variant="ghost" disabled={ocupado || guardando} onClick={() => void quitar()}>
-          Quitar de la app
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" onClick={() => setAbierto(!abierto)}>
+            {abierto ? "Cerrar" : "Editar"}
+          </Button>
+          <Button variant="ghost" disabled={ocupado || guardando} onClick={() => void quitar()}>
+            Quitar de la app
+          </Button>
+        </div>
       </div>
 
+      {/* EL RESUMEN CUANDO ESTÁ CERRADO: lo que hay que poder leer de
+          un vistazo es si el servicio está ofreciéndose o no. */}
+      {!abierto && (
+        <div className="mt-1 text-xs text-text-muted">
+          {elegidos.length === 0 || franjas.length === 0 ? (
+            <span className="font-semibold text-warning">
+              {elegidos.length === 0
+                ? "Sin profesionales: no se ofrece ninguna hora."
+                : "Sin franjas abiertas: no se ofrece ninguna hora."}
+            </span>
+          ) : (
+            `${elegidos.length} profesional(es) · ${franjas.length} franja(s) abiertas`
+          )}
+        </div>
+      )}
+
+      {abierto && (
+      <>
       <div className="mt-3">
         <span className="text-xs font-semibold text-text-muted">Quiénes lo atienden</span>
         <div className="mt-1 flex flex-wrap gap-2">
@@ -564,6 +593,8 @@ function ServicioEditable({
           Guardar este servicio
         </Button>
       </div>
+      </>
+      )}
     </div>
   );
 }

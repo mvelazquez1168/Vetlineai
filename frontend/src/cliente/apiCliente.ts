@@ -571,7 +571,97 @@ export interface BannerDelCliente {
   pdfUrl: string | null;
 }
 
+// =====================================================================
+// COMPARTE Y GANA · prompt 17b
+// =====================================================================
+
+export type EstadoDeReto = "suma" | "ya_sumo" | "esperando" | "agotado" | "no_aplica";
+
+export interface RetoDelBanner {
+  estado: EstadoDeReto;
+  retos: number;
+  nombres: string[];
+  /** La frase lista para mostrar. La arma el servidor. */
+  lectura: string;
+}
+
+export interface ProgresoDeReto {
+  retoId: string;
+  nombre: string;
+  clase: "compartir" | "seguir_instagram";
+  periodoInicio: string;
+  seReinicia: string;
+  meta: number;
+  verificados: number;
+  esperando: number;
+  faltan: number;
+  premiosDelCliente: number;
+  yaLlegoASuTope: boolean;
+  cupoRestante: number | null;
+  cupoTotal: number | null;
+  agotado: boolean;
+  premioEtiqueta: string;
+  reglamentoTexto: string | null;
+  tieneReglamentoPdf: boolean;
+  patrocinado: boolean;
+}
+
+export interface PublicacionDelReto {
+  id: string;
+  titulo: string;
+  imagenUrl: string | null;
+  reto: RetoDelBanner;
+}
+
+export interface CuentaDeInstagram {
+  vinculada: boolean;
+  usuario: string | null;
+  sigue: boolean | null;
+  verificadoEn: string | null;
+}
+
+export interface DatosDeRetos {
+  retos: ProgresoDeReto[];
+  publicaciones: PublicacionDelReto[];
+  premiosDisponibles: number;
+  instagram: CuentaDeInstagram;
+}
+
+export interface PremioDelCliente {
+  id: string;
+  codigo: string;
+  retoNombre: string;
+  premioEtiqueta: string;
+  tipo: "servicio" | "producto" | "descuento" | "credito";
+  servicioId: string | null;
+  estado: "emitido" | "canjeado" | "vencido";
+  venceEn: string;
+  emitidoEn: string;
+  canjeadoEn: string | null;
+  beneficioId: string | null;
+}
+
 export const apiCliente = {
+  // --- Comparte y gana (17b) -----------------------------------
+  retos: (slug: string) => llamar<DatosDeRetos>(`/app-cliente/mi/retos`, { slug }),
+
+  premios: (slug: string) =>
+    llamar<{ premios: PremioDelCliente[] }>(`/app-cliente/mi/premios`, { slug }),
+
+  enlaceDeInstagram: (slug: string) =>
+    llamar<{
+      disponible: boolean;
+      enlace: string | null;
+      referencia: string | null;
+      motivo: string | null;
+    }>(`/app-cliente/mi/instagram/enlace`, { slug }),
+
+  verificarInstagram: (slug: string) =>
+    llamar<{ cumplido: boolean; premioId?: string | null; mensaje: string }>(
+      `/app-cliente/mi/instagram/verificar`,
+      { slug, metodo: "POST" }
+    ),
+
   marca: (slug: string) =>
     llamar<MarcaDeLaClinica>(`/app-cliente/publico/clinica/${encodeURIComponent(slug)}`, {
       publico: true,

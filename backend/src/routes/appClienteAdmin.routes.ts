@@ -1214,10 +1214,50 @@ appClienteAdminRouter.get("/retos", exigirPermiso("app_cliente.retos"), async (r
         resumen: await resumenDelReto(req.db!, req.auth!.tenantId!, r, hoy),
       });
     }
+    // LOS CATÁLOGOS VIAJAN CON EL PANEL, en una sola llamada: el
+    // editor del reto necesita servicios, productos, patrocinios,
+    // segmentos y promociones compartibles para poder armarse, y cinco
+    // peticiones más al abrir un modal se notan.
+    const tenantId = req.auth!.tenantId!;
+    const servicios = await req.db!.query(
+      `SELECT id, nombre FROM inv_servicios WHERE tenant_id = $1 AND activo ORDER BY nombre`,
+      [tenantId]
+    );
+    const productos = await req.db!.query(
+      `SELECT id, nombre FROM inv_productos WHERE tenant_id = $1 AND activo ORDER BY nombre`,
+      [tenantId]
+    );
+    const patrocinios = await req.db!.query(
+      `SELECT pa.id, pr.nombre AS proveedor, p.nombre AS producto,
+              pa.unidades_aportadas AS "unidadesAportadas",
+              pa.unidades_usadas AS "unidadesUsadas"
+         FROM app_patrocinios pa
+         JOIN inv_proveedores pr ON pr.id = pa.proveedor_id
+         JOIN inv_productos p ON p.id = pa.producto_id
+        WHERE pa.tenant_id = $1
+          AND pa.desde <= current_date AND (pa.hasta IS NULL OR pa.hasta >= current_date)
+        ORDER BY pr.nombre`,
+      [tenantId]
+    );
+    const segmentos = await req.db!.query(
+      `SELECT id, nombre FROM crm_segmentos WHERE tenant_id = $1 ORDER BY nombre`,
+      [tenantId]
+    );
+    const compartibles = await req.db!.query(
+      `SELECT id, titulo FROM app_banners
+        WHERE tenant_id = $1 AND compartible ORDER BY orden, titulo`,
+      [tenantId]
+    );
+
     res.json({
       retos: conResumen,
-      instagram: await configuracionInstagram(req.db!, req.auth!.tenantId!),
-      config: await configuracionDeRetos(req.db!, req.auth!.tenantId!),
+      instagram: await configuracionInstagram(req.db!, tenantId),
+      config: await configuracionDeRetos(req.db!, tenantId),
+      servicios: servicios.rows,
+      productos: productos.rows,
+      patrocinios: patrocinios.rows,
+      segmentos: segmentos.rows,
+      compartibles: compartibles.rows,
       hoy,
     });
   } catch (err) {

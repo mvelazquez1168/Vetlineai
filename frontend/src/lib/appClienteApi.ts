@@ -224,6 +224,127 @@ export interface PanelDeBanners {
   excedeElCarrusel: number;
 }
 
+// =====================================================================
+// COMPARTE Y GANA · prompt 17b
+// =====================================================================
+
+export interface RetoDeLaClinica {
+  id: string;
+  nombre: string;
+  clase: "compartir" | "seguir_instagram";
+  periodo: "semanal" | "mensual" | "trimestral";
+  desde: string;
+  hasta: string | null;
+  meta: number;
+  publicaciones: "todas" | "lista";
+  banners: string[];
+  premioTipo: "servicio" | "producto" | "descuento" | "credito";
+  premioEtiqueta: string;
+  premioServicioId: string | null;
+  premioProductoId: string | null;
+  premioUnidades: number | null;
+  premioPatrocinioId: string | null;
+  premioPorcentaje: number | null;
+  premioMonto: number | null;
+  cupoPeriodo: number | null;
+  topePorCliente: number;
+  diasParaCanjear: number;
+  vencidoLiberaCupo: boolean;
+  participan: "todos" | "segmento";
+  segmentoId: string | null;
+  reglamentoTexto: string | null;
+  activo: boolean;
+  resumen: ResumenDelReto;
+}
+
+export interface ResumenDelReto {
+  periodoInicio: string;
+  seReinicia: string;
+  participantes: number;
+  verificados: number;
+  visitas: number;
+  premiosEmitidos: number;
+  premiosCanjeados: number;
+  cupoRestante: number | null;
+  clientesNuevos: number;
+  /** El aviso de «con N publicaciones nadie llega a M». `null` si llega. */
+  metaImposible: string | null;
+}
+
+export interface ParticipanteDelReto {
+  propietarioId: string;
+  nombre: string;
+  verificados: number;
+  esperando: number;
+  faltan: number;
+  gano: boolean;
+  ultimoAvance: string | null;
+}
+
+export interface PanelDeRetos {
+  retos: RetoDeLaClinica[];
+  instagram: {
+    conectada: boolean;
+    usuario: string | null;
+    revisionAprobada: boolean;
+    porQueNoSePuede: string | null;
+  };
+  config: { rafagaVisitas: number; rafagaMinutos: number; diasEntreAvisos: number };
+  servicios: Array<{ id: string; nombre: string }>;
+  productos: Array<{ id: string; nombre: string }>;
+  patrocinios: Array<{
+    id: string;
+    proveedor: string;
+    producto: string;
+    unidadesAportadas: number;
+    unidadesUsadas: number;
+  }>;
+  segmentos: Array<{ id: string; nombre: string }>;
+  compartibles: Array<{ id: string; titulo: string }>;
+  hoy: string;
+}
+
+export const appClienteRetosApi = {
+  panel: () => pedir<PanelDeRetos>(`/app-cliente/admin/retos`),
+
+  crear: (r: Partial<RetoDeLaClinica>) =>
+    enviar<{ id: string }>(`/app-cliente/admin/retos`, "POST", r),
+
+  actualizar: (id: string, r: Partial<RetoDeLaClinica>) =>
+    enviar<{ id: string }>(`/app-cliente/admin/retos/${id}`, "PUT", r),
+
+  participantes: (id: string, filtro: string) =>
+    pedir<{
+      reto: RetoDeLaClinica;
+      resumen: ResumenDelReto;
+      participantes: ParticipanteDelReto[];
+      resultadoDeAvisar: { lectura: string };
+    }>(`/app-cliente/admin/retos/${id}/participantes?filtro=${filtro}`),
+
+  crearIniciativa: (id: string, filtro: string) =>
+    enviar<{ iniciativaId: string; yaExistia: boolean; clientes: number }>(
+      `/app-cliente/admin/retos/${id}/iniciativa`,
+      "POST",
+      { filtro }
+    ),
+
+  /** A quién le saldría el mensaje y a quién no, con los datos de ahora. */
+  prepararEnvio: (id: string, plantilla: string, clientes?: string[]) =>
+    enviar<{
+      destinatarios: Array<{ propietarioId: string; nombre: string; mensaje: string }>;
+      excluidos: Array<{ propietarioId: string; nombre: string; motivo: string }>;
+      lectura: string;
+    }>(`/app-cliente/admin/retos/${id}/preparar-envio`, "POST", { plantilla, clientes }),
+
+  buscarPremio: (codigo: string) =>
+    pedir<{ premio: Record<string, unknown> }>(
+      `/app-cliente/admin/premios/${encodeURIComponent(codigo)}`
+    ),
+
+  canjearPremio: (id: string, cuerpo: { cargoId?: string; bodegaId?: string }) =>
+    enviar<{ ok: true }>(`/app-cliente/admin/premios/${id}/canjear`, "POST", cuerpo),
+};
+
 export const appClienteBannersApi = {
   panel: () => pedir<PanelDeBanners>(`/app-cliente/admin/banners`),
 

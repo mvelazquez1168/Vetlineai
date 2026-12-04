@@ -291,6 +291,8 @@ export interface Progreso {
   yaLlegoASuTope: boolean;
   /** `null` cuando el reto no tiene cupo. */
   cupoRestante: number | null;
+  /** El cupo del período, para poder decir «quedan 12 de 20». */
+  cupoTotal: number | null;
   agotado: boolean;
   premioEtiqueta: string;
 }
@@ -336,6 +338,7 @@ export async function progresoDe(
     premiosDelCliente,
     yaLlegoASuTope: premiosDelCliente >= reto.topePorCliente,
     cupoRestante: cupo.restante,
+    cupoTotal: reto.cupoPeriodo,
     agotado: cupo.restante !== null && cupo.restante <= 0,
     premioEtiqueta: reto.premioEtiqueta,
   };

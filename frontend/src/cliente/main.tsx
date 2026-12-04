@@ -33,6 +33,8 @@ import { Cuenta } from "./pantallas/Cuenta";
 import { Citas } from "./pantallas/Citas";
 import { PedirCita } from "./pantallas/PedirCita";
 import { Promociones } from "./pantallas/Promociones";
+import { CompartirYGanar } from "./pantallas/CompartirYGanar";
+import { MisPremios } from "./pantallas/MisPremios";
 import { ContenidoDeBanner } from "./pantallas/ContenidoDeBanner";
 import { CarnePublico } from "./pantallas/CarnePublico";
 import { AvisoDeError } from "./componentes";
@@ -205,6 +207,9 @@ function MarcoDeLaClinica() {
         {/* FASE 3 · citas y cuenta. */}
         <Route path="citas" element={<Citas />} />
         <Route path="pedir-cita" element={<PedirCita />} />
+        {/* PROMPT 17b · el reto y sus premios. */}
+        <Route path="comparte-y-gana" element={<CompartirYGanar />} />
+        <Route path="premios" element={<MisPremios />} />
         {/* PROMPT 17 · promociones. */}
         <Route path="promociones" element={<Promociones />} />
         <Route path="promociones/:id" element={<ContenidoDeBanner />} />

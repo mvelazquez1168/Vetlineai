@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AppClienteReservas } from "./AppClienteReservas";
 import { AppClienteBanners } from "./AppClienteBanners";
+import { AppClienteRetos } from "./AppClienteRetos";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
 import {
@@ -138,6 +139,8 @@ export function AppCliente() {
           de los términos: publicar una promoción es algo que se hace
           seguido, y los términos se escriben una vez. */}
       <AppClienteBanners />
+
+      <AppClienteRetos />
 
       {/* LA DIRECCIÓN. Es lo primero que la clínica necesita —para
           pegarla en su Instagram o imprimirla en el mostrador— y no hay

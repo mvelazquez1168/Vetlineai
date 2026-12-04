@@ -47,6 +47,14 @@ Hoy no hay forma de corregir un dueño mal asignado: el único lugar del sistema
 - En la cola «Pacientes por asignar dueño», las filas resueltas en los últimos 7 días muestran **«Deshacer»**, que devuelve la mascota a la ficha de paso y la fila a pendiente.
 - Permiso: recepción y administración (el mismo que edita la ficha del paciente).
 
+### 6. Confirmar antes de asignar (y sugerir al dueño probable)
+
+Hoy, en «Pacientes por asignar dueño» (964 filas), basta un clic en un resultado del buscador para que la mascota quede asignada, sin confirmación. Con un error de dedo, la mascota pasa a otro cliente y no hay forma de revertirlo. En **todas** las asignaciones de las colas y de la ficha (dueño de una mascota, mascota de una vacuna, cambio de dueño):
+
+- Al elegir, aparece una **confirmación** con los datos para reconocer al cliente: nombre, identificación, teléfono, sus mascotas actuales y su última visita. Por ejemplo: «¿Asignar a TOÑO al cliente Juan José Méndez Campos (cédula 1-2345-6789, 2 mascotas: Rocky, Luna; última visita: marzo 2026)?». Botones «Asignar» y «Cancelar».
+- **Sugerencia del dueño probable:** el buscador viene precargado con el nombre de dueño que traía el expediente («juan jose mendez campos») y muestra primero los clientes más parecidos, con el motivo por el que no se unió solo (varios clientes con ese nombre, o ninguno igual).
+- Después de asignar, durante unos segundos, un aviso con **«Deshacer»**, además del «Deshacer» de 7 días de la cola.
+
 ## Pruebas
 
 - Asignar una aplicación a una mascota candidata: aparece en su pestaña Vacunas o Desparasitaciones y en la línea de tiempo, su estado de vencido se recalcula y la fila sale de la cola.
@@ -58,6 +66,8 @@ Hoy no hay forma de corregir un dueño mal asignado: el único lugar del sistema
 - Ninguna cola muestra JSON.
 - Asignar el dueño desde la ficha de Teo (exp. 876): queda con su dueño real, conserva su historial y sale de la cola.
 - Cambiar de dueño a una mascota: conserva su historial, el cambio queda en la línea de tiempo con motivo, y sus ventas pasadas siguen en el cliente anterior.
+- Ninguna asignación ocurre con un solo clic: siempre hay confirmación con los datos del cliente.
+- El buscador de la cola viene precargado con el nombre que traía el expediente.
 - «Deshacer» en una asignación reciente devuelve la mascota a la ficha de paso y la fila a pendiente.
 
 ## Informe

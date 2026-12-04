@@ -527,6 +527,39 @@ export function AppClienteRetos() {
                 </span>
               )}
             </div>
+            {/* LA BARRA DEL CUPO, que el prompt pide con esas palabras.
+                Dos tramos sobre el mismo riel: lo canjeado adentro de lo
+                emitido, porque un premio canjeado TAMBIÉN está emitido y
+                dibujarlos uno al lado del otro sumaría más que el cupo. */}
+            {detalle.resumen.cupoRestante !== null && detalle.reto.cupoPeriodo !== null && (
+              <div className="flex flex-col gap-1">
+                <div className="relative h-3 w-full overflow-hidden rounded-full bg-black/10">
+                  <div
+                    className="absolute inset-y-0 left-0 bg-primary/40"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        (detalle.resumen.premiosEmitidos / detalle.reto.cupoPeriodo) * 100
+                      )}%`,
+                    }}
+                  />
+                  <div
+                    className="absolute inset-y-0 left-0 bg-primary"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        (detalle.resumen.premiosCanjeados / detalle.reto.cupoPeriodo) * 100
+                      )}%`,
+                    }}
+                  />
+                </div>
+                <span className="text-xs text-text-muted">
+                  {detalle.resumen.premiosCanjeados} canjeados de{" "}
+                  {detalle.resumen.premiosEmitidos} emitidos, sobre un cupo de{" "}
+                  {detalle.reto.cupoPeriodo}
+                </span>
+              </div>
+            )}
             <p className="text-sm text-text-muted">{detalle.resultadoDeAvisar.lectura}</p>
 
             <div className="flex flex-wrap items-center gap-2">

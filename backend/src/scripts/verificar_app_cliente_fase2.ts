@@ -812,9 +812,16 @@ async function main() {
   // diciendo lo que dice que mide.
   const consentir = (propietarioId: string, canal: string, otorgado: boolean, tenantId: string) =>
     pool.query(
-      `INSERT INTO crm_consentimientos (tenant_id, propietario_id, canal, finalidad, otorgado)
-       VALUES ($1,$2,$3,'salud',$4)
-       ON CONFLICT (propietario_id, canal, finalidad) DO UPDATE SET otorgado = EXCLUDED.otorgado`,
+      // EL `ON CONFLICT` LLEVA `grupo` DESDE LA MIGRACIÓN 240, que le
+      // agregó esa columna al índice único de `crm_consentimientos`
+      // para los cuatro interruptores de «Mi cuenta». Acá el grupo es
+      // nulo —es el consentimiento de toda la finalidad— y el índice
+      // es `NULLS NOT DISTINCT`, así que sigue habiendo una sola fila.
+      `INSERT INTO crm_consentimientos
+         (tenant_id, propietario_id, canal, finalidad, grupo, otorgado)
+       VALUES ($1,$2,$3,'salud',NULL,$4)
+       ON CONFLICT (propietario_id, canal, finalidad, grupo)
+         DO UPDATE SET otorgado = EXCLUDED.otorgado`,
       [tenantId, propietarioId, canal, otorgado]
     );
   // Ana quiere los avisos, y por correo.

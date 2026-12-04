@@ -37,6 +37,16 @@ Que los 28 clientes con aplicaciones de los últimos 18 meses y sin ninguna masc
 
 Las mascotas creadas desde expedientes sin dueño identificable quedaron colgadas de la ficha de paso «Dueño por identificar (importado)» (ejemplo: Teo, expediente 876). Hoy el dueño solo se asigna desde la cola «Pacientes por asignar dueño». En la ficha del paciente, cuando el dueño es la ficha de paso, el bloque **Propietario** muestra **«Asignar dueño»** con el mismo buscador de la cola (nombre, teléfono o identificación) y **«Crear cliente nuevo»**. Al asignar, la mascota pasa al cliente con todo su historial, la fila sale de la cola y, si la mascota tenía vacunas o ventas pendientes de asignar a ese cliente, se ofrece resolverlas en el mismo paso. En la cola, que se vean el nombre de dueño que traía el expediente y las últimas consultas, para reconocerlo.
 
+### 5. Cambiar de dueño, y deshacer una asignación equivocada
+
+Hoy no hay forma de corregir un dueño mal asignado: el único lugar del sistema que cambia el dueño de una mascota es la asignación de la cola (`migracion/estado.ts`), y una vez resuelta la fila no se puede revertir. Que exista:
+
+- En la ficha de **cualquier** paciente, en el bloque Propietario: **«Cambiar de dueño»**, con el mismo buscador y «Crear cliente nuevo». Sirve para corregir un error y también para los casos reales (la mascota pasa a otro miembro de la familia).
+- Pide un motivo (error de asignación, cambio de dueño, otro) y queda registrado quién, cuándo, el dueño anterior y el nuevo, visible en la línea de tiempo del paciente.
+- La mascota conserva todo su historial clínico. Las ventas, paquetes y facturas ya emitidas **no** cambian de cliente (son del que pagó); lo pendiente (paquete activo, recordatorios futuros) se ofrece mover al dueño nuevo.
+- En la cola «Pacientes por asignar dueño», las filas resueltas en los últimos 7 días muestran **«Deshacer»**, que devuelve la mascota a la ficha de paso y la fila a pendiente.
+- Permiso: recepción y administración (el mismo que edita la ficha del paciente).
+
 ## Pruebas
 
 - Asignar una aplicación a una mascota candidata: aparece en su pestaña Vacunas o Desparasitaciones y en la línea de tiempo, su estado de vencido se recalcula y la fila sale de la cola.
@@ -47,6 +57,8 @@ Las mascotas creadas desde expedientes sin dueño identificable quedaron colgada
 - El filtro de 18 meses y el contador coinciden con los datos.
 - Ninguna cola muestra JSON.
 - Asignar el dueño desde la ficha de Teo (exp. 876): queda con su dueño real, conserva su historial y sale de la cola.
+- Cambiar de dueño a una mascota: conserva su historial, el cambio queda en la línea de tiempo con motivo, y sus ventas pasadas siguen en el cliente anterior.
+- «Deshacer» en una asignación reciente devuelve la mascota a la ficha de paso y la fila a pendiente.
 
 ## Informe
 

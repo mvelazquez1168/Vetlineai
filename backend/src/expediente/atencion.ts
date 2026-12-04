@@ -1341,6 +1341,48 @@ export async function cerrarAtencion(
   const { firmarRecetaDeAtencion } = await import("./receta");
   const receta = await firmarRecetaDeAtencion(db, atencionId, datos.personaId);
 
+  // -------------------------------------------------------------------
+  // LO QUE LA APP DEL CLIENTE NECESITA DE ESTE CIERRE (fase 2).
+  //
+  // Tres cosas, y ninguna manda nada ni habla con nadie afuera:
+  //
+  //   1. la FILA VACIA del informe de la visita, para que aparezca en el
+  //      panel «Para la app del cliente» como pendiente de escribir. El
+  //      borrador con IA NO se genera aca: una llamada al modelo de
+  //      treinta segundos adentro de esta transaccion es exactamente la
+  //      alerta de `idle in transaction` que ya costo un rediseño;
+  //   2. el SEGUIMIENTO, si la clinica lo configuro para este tipo de
+  //      atencion. Solo se programa; el aviso lo manda el job el dia que
+  //      toca;
+  //   3. los HORARIOS propuestos de la receta, a partir de la frecuencia
+  //      de cada linea.
+  //
+  // SOLO SI EL MODULO ESTA ENCENDIDO. Una clinica sin la app no tiene
+  // por que acumular filas de algo que nadie va a mirar.
+  //
+  // BEST-EFFORT, igual que el resto de lo accesorio del cierre: si algo
+  // de esto falla, el cierre de la atencion no se cae. Lo que se pierde
+  // es una fila que se puede volver a crear; lo que no se puede perder
+  // es el cierre.
+  try {
+    const { moduloHabilitado } = await import("../tenantModulos");
+    if (await moduloHabilitado(db, tenantId, "app_cliente")) {
+      const { asegurarInforme } = await import("../appCliente/informe");
+      const { programarSeguimiento } = await import("../appCliente/seguimiento");
+      const { proponerHorarios } = await import("../appCliente/dosis");
+      await asegurarInforme(db, tenantId, atencionId);
+      await programarSeguimiento(db, tenantId, atencionId);
+      if (receta.firmada && receta.recetaId) {
+        await proponerHorarios(db, tenantId, receta.recetaId);
+      }
+    }
+  } catch (err) {
+    console.error(
+      "[app-cliente] no se pudo preparar el informe/seguimiento/horarios al cerrar la atencion",
+      err
+    );
+  }
+
   return {
     cuentaId,
     cuentaNumero,

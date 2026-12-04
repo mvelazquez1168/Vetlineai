@@ -90,7 +90,7 @@ import {
   catalogoDeAnalitos,
   seriesDelPaciente,
 } from "../expediente/labCatalogo";
-import { llamarModeloLab, SinCreditoParaIa } from "../expediente/labModelo";
+import { llamarModeloDelExpediente, SinCreditoParaIa } from "../expediente/modeloDelExpediente";
 import {
   generarExplicacionCliente,
   generarInterpretacion,
@@ -491,7 +491,7 @@ expedienteRouter.post(
           tipoEstudio: esp.rows[0]?.tipo_estudio ?? null,
         },
         (prompt) =>
-          llamarModeloLab(
+          llamarModeloDelExpediente(
             req.db!,
             {
               tenantId: req.auth!.tenantId!,
@@ -534,7 +534,7 @@ expedienteRouter.post("/laboratorio/:id/leer-adjunto", soloMedico, async (req, r
       req.auth!.tenantId!,
       req.params.id,
       (prompt) =>
-        llamarModeloLab(
+        llamarModeloDelExpediente(
           req.db!,
           {
             tenantId: req.auth!.tenantId!,
@@ -632,7 +632,7 @@ expedienteRouter.post("/laboratorio/:id/interpretar", soloMedico, async (req, re
       req.params.id,
       req.auth!.userId!,
       (prompt) =>
-        llamarModeloLab(
+        llamarModeloDelExpediente(
           req.db!,
           {
             tenantId: req.auth!.tenantId!,
@@ -713,7 +713,7 @@ expedienteRouter.post(
         req.auth!.tenantId!,
         req.params.intId,
         (prompt) =>
-          llamarModeloLab(
+          llamarModeloDelExpediente(
             req.db!,
             {
               tenantId: req.auth!.tenantId!,
@@ -860,7 +860,7 @@ expedienteRouter.post("/laboratorio/:id/resultados", soloMedico, async (req, res
           req.params.id,
           req.auth!.userId!,
           (prompt) =>
-            llamarModeloLab(
+            llamarModeloDelExpediente(
               req.db!,
               {
                 tenantId: req.auth!.tenantId!,

@@ -8,7 +8,15 @@ import {
 import { MODELO_LECTURA } from "./labLectura";
 
 // ---------------------------------------------------------------------
-// LA LLAMADA AL MODELO PARA EL LABORATORIO — prompt 07e.
+// LA LLAMADA AL MODELO DESDE EL EXPEDIENTE — prompt 07e, ampliado por la
+// fase 2 de la app del cliente.
+//
+// SE LLAMABA `labModelo.ts` Y `llamarModeloLab()`. El nombre dejó de
+// describir lo que hace en cuanto el informe de la visita en lenguaje
+// simple —fase 2 de la app del cliente— necesitó exactamente la misma
+// compuerta de crédito y el mismo registro de consumo. La alternativa
+// era copiar el envoltorio en otro archivo, que es justo lo que el
+// comentario de abajo dice que no hay que hacer.
 //
 // Vive aparte de las reglas (`labLectura.ts`, `labInterpretacion.ts`)
 // por el mismo motivo por el que NutriSmart separa `ia/cliente.ts` de
@@ -47,17 +55,24 @@ export interface SalidaModelo {
 /**
  * Llama al modelo con la compuerta de crédito y el registro de uso.
  *
- * `funcion` es para qué fue: `lectura_labs` o `interpretacion_labs`. No
- * cambia la tarifa —la tarifa es del modelo— pero sí queda en el log,
- * que es la única forma de medir después «cuánto costó la lectura» y
- * «cuánto costó el análisis» por separado, como pide el prompt.
+ * Lo usan el laboratorio (lectura, interpretación y explicación al
+ * cliente) y el informe de la visita de la app del cliente.
  */
-export async function llamarModeloLab(
+export async function llamarModeloDelExpediente(
   db: PoolClient,
   datos: {
     tenantId: string;
     personaId: string | null;
-    funcion: "lectura_labs" | "interpretacion_labs" | "explicacion_cliente_labs";
+    /**
+     * Para qué fue. No cambia la tarifa —la tarifa es del modelo— pero
+     * queda en el log, que es la única forma de medir después cuánto
+     * costó cada cosa por separado.
+     */
+    funcion:
+      | "lectura_labs"
+      | "interpretacion_labs"
+      | "explicacion_cliente_labs"
+      | "informe_para_el_cliente";
     maxTokens?: number;
   },
   prompt: string

@@ -800,12 +800,16 @@ export async function firmarRecetaDeAtencion(
   db: PoolClient,
   atencionId: string,
   personaId?: string
-): Promise<{ firmada: boolean; lineas: number }> {
+  // `recetaId` se devuelve además de `firmada`: la fase 2 de la app del
+  // cliente necesita saber CUÁL receta se firmó para proponerle los
+  // horarios de las dosis, y buscarla de nuevo por `atencion_id` sería
+  // repetir esta misma consulta.
+): Promise<{ firmada: boolean; lineas: number; recetaId: string | null }> {
   const r = await db.query<{ id: string; estado: string }>(
     `SELECT id, estado FROM recetas WHERE atencion_id = $1 ORDER BY creado_en LIMIT 1`,
     [atencionId]
   );
-  if (r.rows.length === 0) return { firmada: false, lineas: 0 };
+  if (r.rows.length === 0) return { firmada: false, lineas: 0, recetaId: null };
   const n = await db.query<{ c: string }>(
     `SELECT count(*)::text AS c FROM receta_items WHERE receta_id = $1`,
     [r.rows[0].id]
@@ -815,16 +819,16 @@ export async function firmarRecetaDeAtencion(
     // Una receta sin líneas no se firma: se borra. Es lo que queda
     // cuando el médico abrió la acción y no agregó nada.
     await db.query(`DELETE FROM recetas WHERE id = $1`, [r.rows[0].id]);
-    return { firmada: false, lineas: 0 };
+    return { firmada: false, lineas: 0, recetaId: null };
   }
-  if (r.rows[0].estado === "emitida") return { firmada: true, lineas };
+  if (r.rows[0].estado === "emitida") return { firmada: true, lineas, recetaId: r.rows[0].id };
   await db.query(
     `UPDATE recetas
         SET estado = 'emitida', emitido_en = now(), firmada_en = now(), firmada_por = $2
       WHERE id = $1`,
     [r.rows[0].id, personaId ?? null]
   );
-  return { firmada: true, lineas };
+  return { firmada: true, lineas, recetaId: r.rows[0].id };
 }
 
 // ---------------------------------------------------------------------

@@ -180,5 +180,41 @@ llegue a una bandeja. El contenido de esa plantilla ya lo cubre `verificar_marca
 
 ## 9. El despliegue
 
-Se despliega al cerrar este punto, como pide la cola. El detalle del respaldo, la etiqueta y la
-comprobación de que la aplicación responde quedan al pie de este informe cuando termine.
+Desplegado como **`335a44d`**. Respaldo verificado antes
+(`vetplatform-20261204-132737.dump`, 14 902 449 bytes, restaurado entero en un Postgres limpio: 4
+clínicas, 2 619 pacientes, 5 883 propietarios). **Sin migraciones por aplicar** —«Nada por aplicar
+(241 migraciones, todas ya registradas)»—, porque este punto no necesitó ninguna.
+
+| | |
+|---|---|
+| `https://app.vetlineai.com` | **200** |
+| `https://app.vetlineai.com/api/health` | **200** |
+| `POST /api/auth/mi-contraseña` sin sesión, contra producción | **401** — el endpoint existe y la puerta está cerrada |
+| Los dos contenedores | en `335a44d`, `healthy` |
+
+**El correo de aviso no va a salir en producción todavía**, y está bien: los envíos siguen apagados
+hasta el 16. El cambio de contraseña funciona igual —el aviso es un extra, no un paso del flujo—.
+
+### El estado real de la cadena, sin adornos
+
+`npm run antes-del-despliegue` **no terminó en una sola corrida en verde**. Lo que sí pasó:
+
+- los verificadores **1 a 30 corrieron seguidos sin un solo fallo** (la cadena es `&&`: si uno
+  hubiera fallado, se habría cortado ahí). La corrida se interrumpió por el entorno, no por un
+  fallo;
+- los **8 restantes se corrieron uno por uno**: `cambio-de-dueno` 44, `aplicaciones-por-asignar` 68,
+  `busqueda-tolerante` 29, `crm-paquete` 40, `caso-desde-expediente` 32, `contrasena-propia` 24,
+  `guion-de-despliegue` 16 — todos en verde;
+- **`recordatorios-arranque` sigue cayendo**, por la misma causa de ayer y ajena a esta rama:
+  `240_app_cliente_fase3.sql` —del worktree `app-cliente/fase-1`, sobre la misma base de
+  desarrollo— le dejó a `crm_consentimientos` un índice único de **cuatro** columnas
+  (`propietario_id, canal, finalidad, grupo`, `NULLS NOT DISTINCT`), y el `ON CONFLICT` de tres
+  columnas no puede resolverlo (*infer_arbiter_indexes*). Lo comprobé otra vez: el índice volvió a
+  aparecer, así que esa sesión sigue trabajando. **No lo volví a tocar**: borrar su índice le rompe
+  el código a la otra rama mientras está en curso.
+- **producción no lo tiene**, verificado hoy con la consulta de solo lectura:
+  `crm_consentimientos_propietario_id_canal_finalidad_key` sobre
+  `(propietario_id, canal, finalidad)`, tres columnas. Y la migración de esa otra rama no existe en
+  esta, así que no pudo llegar.
+
+`npm run build` del frontend: **en verde, 0 fallos**, con sus verificadores de pantalla incluidos.

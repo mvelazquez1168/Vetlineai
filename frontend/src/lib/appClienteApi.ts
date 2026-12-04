@@ -336,6 +336,16 @@ export const appClienteRetosApi = {
       lectura: string;
     }>(`/app-cliente/admin/retos/${id}/preparar-envio`, "POST", { plantilla, clientes }),
 
+  /** El reporte para el patrocinador, en PDF y sin datos personales. */
+  reportePatrocinador: async (id: string): Promise<Blob> => {
+    const r = await fetch(
+      `${import.meta.env.VITE_API_URL ?? "/api"}/app-cliente/admin/retos/${id}/reporte-patrocinador.pdf`,
+      { headers: { Authorization: `Bearer ${getStoredToken() ?? ""}` } }
+    );
+    if (!r.ok) throw new Error("No se pudo armar el reporte.");
+    return r.blob();
+  },
+
   buscarPremio: (codigo: string) =>
     pedir<{ premio: Record<string, unknown> }>(
       `/app-cliente/admin/premios/${encodeURIComponent(codigo)}`

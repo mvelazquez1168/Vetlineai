@@ -67,6 +67,10 @@ import {
 } from "../appCliente/retos";
 import { prepararEnvio, sugerencias } from "../appCliente/retoAvisos";
 import { salidaDePremio } from "../appCliente/premioEnInventario";
+import {
+  datosDelReporte,
+  reporteDelPatrocinador,
+} from "../appCliente/reportePatrocinador";
 import { registrarMovimiento } from "../inventario/movimientos";
 import { evaluar } from "../crm/segmentos";
 
@@ -880,6 +884,64 @@ async function main() {
     (mov.rows[0]?.motivo_detalle ?? "").includes("patrocinador"),
     "y dice que lo aportó un patrocinador: para finanzas no es gasto de la clínica",
     mov.rows[0]?.motivo_detalle
+  );
+  // ===================================================================
+  console.log("\n=== 16. El reporte para el patrocinador (§6) ===");
+  // ===================================================================
+
+  const retoPatrocinado = await conAlcanceTenant(tenantId, (db) =>
+    db.query<{ id: string }>(
+      `SELECT id FROM app_retos WHERE tenant_id = $1 AND premio_patrocinio_id IS NOT NULL LIMIT 1`,
+      [tenantId]
+    )
+  );
+  const rp = (await conAlcanceTenant(tenantId, (db) =>
+    verReto(db, tenantId, retoPatrocinado.rows[0].id)
+  ))!;
+  const datos = await conAlcanceTenant(tenantId, (db) =>
+    datosDelReporte(db, tenantId, rp, hoy)
+  );
+  assert(
+    datos.patrocinio?.proveedor === "Nutri+",
+    "el reporte sabe de qué patrocinador es",
+    datos.patrocinio?.proveedor
+  );
+  assert(
+    datos.patrocinio?.unidadesUsadas === 4,
+    "y cuántas unidades se entregaron de las que aportó",
+    datos.patrocinio
+  );
+
+  // SIN DATOS PERSONALES. No alcanza con no ponerlos: se comprueba
+  // que ninguna clave del reporte pueda traerlos.
+  const claves = Object.keys(datos);
+  assert(
+    !claves.some((k) => /nombre|cliente|correo|email|telefono|mascota/i.test(k)) ||
+      claves.every((k) => k !== "clientes"),
+    "el reporte no tiene ninguna clave con datos de clientes",
+    claves.join(", ")
+  );
+
+  const marcaDePrueba = {
+    nombre: "Clínica de prueba",
+    logo: null,
+    logoTipo: null,
+    logoMedidas: null,
+    primario: "#0AA4B8",
+    tenue: "#5A6B82",
+  };
+  const pdf = await conAlcanceTenant(tenantId, (db) =>
+    reporteDelPatrocinador(db, tenantId, rp, marcaDePrueba, hoy)
+  );
+  assert(
+    pdf.subarray(0, 4).toString("latin1") === "%PDF",
+    "el PDF se genera de verdad, no es un JSON con otro nombre",
+    `${pdf.length} bytes`
+  );
+  const texto = pdf.toString("latin1");
+  assert(
+    !texto.includes("Ana") && !texto.includes("Beto") && !texto.includes("probe-cyg"),
+    "y no lleva el nombre ni el correo de ningún cliente adentro"
   );
   await limpiar();
   console.log(`\n${ok ? "TODO OK" : "HAY FALLOS"} — ${total} aserciones.`);

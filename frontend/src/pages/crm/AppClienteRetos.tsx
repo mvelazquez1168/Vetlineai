@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Input, Modal, Select, useToast } from "../../components/ui";
 import { NombreDeCliente } from "../../components/crm/NombreDeCliente";
+import { guardarComoArchivo } from "../../lib/descargas";
 import {
   PanelDeRetos,
   ParticipanteDelReto,
@@ -170,6 +171,26 @@ export function AppClienteRetos() {
                     <Button variant="ghost" onClick={() => void abrirDetalle(r)}>
                       Ver participantes
                     </Button>
+                    {/* SOLO SI HAY PATROCINADOR. Un «reporte para el
+                        patrocinador» en un reto que la clínica paga de su
+                        bolsillo es un botón que no lleva a nadie. */}
+                    {r.premioPatrocinioId && (
+                      <Button
+                        variant="ghost"
+                        onClick={async () => {
+                          try {
+                            const blob = await appClienteRetosApi.reportePatrocinador(r.id);
+                            guardarComoArchivo(blob, "patrocinio.pdf");
+                          } catch (err) {
+                            toast.error(
+                              err instanceof Error ? err.message : "No se pudo armar."
+                            );
+                          }
+                        }}
+                      >
+                        Reporte del patrocinador
+                      </Button>
+                    )}
                     <Button variant="secondary" onClick={() => setEditando({ ...r })}>
                       Editar
                     </Button>

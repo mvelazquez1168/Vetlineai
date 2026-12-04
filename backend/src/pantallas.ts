@@ -65,6 +65,8 @@ export const PANTALLA = {
   crmHoy: "/crm?tab=hoy",
   crmCampanas: "/crm?tab=campanas",
   crmOportunidades: "/crm?tab=oportunidades",
+  /** La configuración de la app del cliente: reservas, promociones y retos. */
+  appCliente: "/crm/app-cliente",
   pacientes: "/pacientes",
   /**
    * La ficha y el expediente de UN paciente.

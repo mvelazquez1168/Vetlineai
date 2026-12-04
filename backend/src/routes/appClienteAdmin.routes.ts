@@ -76,6 +76,7 @@ import {
   guardarConfiguracion as guardarConfiguracionInstagram,
 } from "../appCliente/instagram";
 import { salidaDePremio } from "../appCliente/premioEnInventario";
+import { datosDelReporte, reporteDelPatrocinador } from "../appCliente/reportePatrocinador";
 
 // ---------------------------------------------------------------------
 // LO QUE LA CLÍNICA CONFIGURA DE SU APP — fase 1, punto 3.
@@ -1532,6 +1533,53 @@ appClienteAdminRouter.post(
     } catch (err) {
       console.error("[retos] POST /admin/premios/:id/canjear", err);
       res.status(500).json({ error: "No se pudo canjear el premio." });
+    }
+  }
+);
+
+/** El reporte para el patrocinador, en PDF y sin datos personales. */
+appClienteAdminRouter.get(
+  "/retos/:id/reporte-patrocinador.pdf",
+  exigirPermiso("app_cliente.retos"),
+  async (req, res) => {
+    try {
+      const reto = await verReto(req.db!, req.auth!.tenantId!, req.params.id);
+      if (!reto) return res.status(404).json({ error: "No encontramos ese reto." });
+      const hoy = await hoyEnLaClinica(req.db!, req.auth!.tenantId!);
+      const { marca } = await marcaYAutor(req);
+      const pdf = await reporteDelPatrocinador(
+        req.db!,
+        req.auth!.tenantId!,
+        reto,
+        marca,
+        hoy
+      );
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="patrocinio.pdf"`
+      );
+      res.send(pdf);
+    } catch (err) {
+      console.error("[retos] GET reporte-patrocinador", err);
+      res.status(500).json({ error: "No se pudo armar el reporte." });
+    }
+  }
+);
+
+/** Los mismos números, para la pantalla. */
+appClienteAdminRouter.get(
+  "/retos/:id/reporte",
+  exigirPermiso("app_cliente.retos"),
+  async (req, res) => {
+    try {
+      const reto = await verReto(req.db!, req.auth!.tenantId!, req.params.id);
+      if (!reto) return res.status(404).json({ error: "No encontramos ese reto." });
+      const hoy = await hoyEnLaClinica(req.db!, req.auth!.tenantId!);
+      res.json(await datosDelReporte(req.db!, req.auth!.tenantId!, reto, hoy));
+    } catch (err) {
+      console.error("[retos] GET /admin/retos/:id/reporte", err);
+      res.status(500).json({ error: "No se pudo armar el reporte." });
     }
   }
 );

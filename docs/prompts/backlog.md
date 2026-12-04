@@ -18,6 +18,7 @@
 - **Términos y privacidad de la clínica para la app del cliente**: el texto base tiene que decir que se registra qué banners ve, toca y comparte cada cliente (pendiente del 17).
 
 ### Después del arranque del 16 de diciembre
+- **Unión y despliegue (decisión de Miguel, 4 dic):** cuando la sesión 1 cierre el punto 15 (y el 16 y 17 si ya están) y la sesión 2 cierre el 17b y la fase 4, se une `app-cliente/fase-1` a la integración y se despliega todo lo pendiente. La rama del WhatsApp asistido (punto 12) **no** entra en esa unión: espera al arranque del 16. Antes: snapshot de RDS, renumerar migraciones, revisar «Cambios en código compartido», cadena completa. Resolver que el código de acceso de la app salga a la lista de prueba en producción aunque `CORREOS_APAGADOS=1`. La app queda apagada en Medicavet y encendida en Clinica Demo Vetline.
 - **Unir la rama de la app del cliente y desplegarla** (revisar «Cambios en código compartido» del informe: `labModelo.ts` renombrado, firma de `firmarRecetaDeAtencion`).
 - **Ajustes del asesor** (sección «Asesor en Inicio», punto 4) y la **pasada visual del 16c**.
 

@@ -6,7 +6,7 @@
 > No enciendas correos reales. No borres datos reales.
 >
 > Al cerrar cada punto: commit y un informe corto en `docs/reportes/` (qué quedó, el commit y qué
-> mirar en el navegador). Despliega **solo al cerrar los puntos 3, 4, 6 y 8**, no después de cada uno.
+> mirar en el navegador). Despliega **solo al cerrar los puntos 3, 4, 6, 8 y 9**, no después de cada uno.
 >
 > Si te cortan por límite de uso, al volver retoma desde el punto donde quedaste.
 
@@ -70,7 +70,11 @@ en `61e3995`, sin rehacerlo.
 Que exista en Mi perfil «Cambiar contraseña» (contraseña actual, nueva y confirmación) contra
 Keycloak. Si Vetline Ai ya tiene ese código, **reutilízalo**. Despliega al cerrar.
 
+## 9. Buscador de CABYS en servicios y productos
+
+`vetline-clinic-buscador-cabys-en-catalogo.md`, tal como está escrito. Despliega al cerrar.
+
 ---
 
-**Al terminar el punto 8, detente.** No sigas con nada más de la cola ni del backlog (el rediseño de
+**Al terminar el punto 9, detente.** No sigas con nada más de la cola ni del backlog (el rediseño de
 Movimientos, los avisos push del calendario y las sucursales quedan para después).

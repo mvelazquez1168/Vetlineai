@@ -45,6 +45,9 @@ export const TIPOS_MARCA_COMERCIO: ReadonlySet<TipoCorreo> = new Set<TipoCorreo>
   "cita_cancelada_o_reprogramada",
   "vacunacion_proxima",
   "desparasitacion_proxima",
+  // El resumen de preventivos reemplaza a esos dos: mismo destinatario
+  // —el cliente de la clínica— y por lo tanto misma marca.
+  "resumen_preventivos",
   "seguimiento_posterior_consulta",
   "informe_disponible",
   "cumpleanos",

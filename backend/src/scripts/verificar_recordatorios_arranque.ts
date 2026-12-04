@@ -1,0 +1,593 @@
+// Verificador: LOS RECORDATORIOS DEL ARRANQUE.
+//
+//   docker compose exec backend npx ts-node \
+//     src/scripts/verificar_recordatorios_arranque.ts
+//
+// SIN --transpile-only. Entra al conjunto que corre ANTES DE CADA
+// DESPLIEGUE.
+//
+// ---------------------------------------------------------------------
+// QUÉ CUBRE
+// ---------------------------------------------------------------------
+//
+// El job mandaba UN CORREO POR PREVENTIVO. Medido en Medicavet con la
+// definición única ya aplicada: 1 569 correos el primer día a 429
+// dueños, 3,7 por persona, y entre ellos vacunas vencidas hace años.
+//
+// Las cuatro cosas que lo arreglan son las cuatro que este arnés mira:
+// el tope de antigüedad, el resumen por dueño, las tandas por día y el
+// enlace de baja.
+//
+// LAS TRES ASERCIONES QUE MÁS IMPORTAN, porque cubren errores que de
+// verdad se cometieron o estuvieron a punto:
+//
+//   1. **La cola ordena por la fecha MÁS CERCANA a hoy.** El reflejo es
+//      ordenar al revés —«primero lo más urgente»— y con eso la vacuna
+//      que vence mañana espera nueve días detrás del atraso de 2025.
+//
+//   2. **El antirrepetido es por DUEÑO.** Con el de 7 días por
+//      aplicación que el job tenía, la primera ronda no terminaba: los
+//      dueños del día 1 volvían a ser elegibles el día 8 y volvían a
+//      entrar adelante.
+//
+//   3. **El GET de la página de baja NO da de baja.** Los antivirus de
+//      correo abren los enlaces por su cuenta; una baja en el GET habría
+//      dado de baja a media lista sin que nadie hiciera clic.
+import { readFileSync } from "fs";
+import { join } from "path";
+import { pool } from "../db";
+import { conAlcanceTenant } from "../alcanceTenant";
+import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
+import { LLEVA_ENLACE_DE_BAJA, TipoCorreo, construirCorreo } from "../correos";
+import { MarcaCorreo } from "../marcaCorreo";
+import { guardarPolitica, olvidarPoliticas } from "../clinica/politicas";
+import { puedeEnviar } from "../crm/consentimientos";
+import { abrirToken } from "../publico/tokens";
+import {
+  cambiarRecepcionDeAvisos,
+  enlaceDeBaja,
+  estadoDeAvisos,
+} from "../recordatorios/bajaDeAvisos";
+import {
+  clientesPorRecuperar,
+  colaDeResumenes,
+  enviarTandaDeResumenes,
+} from "../recordatorios/resumenPreventivos";
+
+const PREFIJO = "probe-recordatorios";
+const BACK = join(__dirname, "..");
+const HOY = "2026-12-16"; // el día del arranque, fijo: la prueba no puede depender de hoy
+
+let ok = true;
+let total = 0;
+function assert(cond: boolean, msg: string, detalle?: unknown) {
+  total += 1;
+  console.log(`[${cond ? "OK" : "FALLO"}] ${msg}`, detalle ?? "");
+  if (!cond) ok = false;
+}
+
+async function limpiar() {
+  await pool.query(`DELETE FROM tenants WHERE nombre LIKE $1`, [`${PREFIJO}%`]);
+  olvidarPoliticas();
+}
+
+async function clinica(nombre: string) {
+  const tenantId = (
+    await pool.query<{ id: string }>(
+      `INSERT INTO tenants (nombre, estado_suscripcion, email, pais_codigo, zona_horaria, telefono)
+       VALUES ($1,'activa',$2,'CR','America/Costa_Rica','2222-3333') RETURNING id`,
+      [`${PREFIJO}-${nombre}`, `${PREFIJO}-${nombre}@probe.test`]
+    )
+  ).rows[0].id;
+  for (const modulo of ["expediente", "crm"]) {
+    await pool.query(
+      `INSERT INTO tenant_modulos (tenant_id, modulo, estado) VALUES ($1,$2,'habilitado')
+       ON CONFLICT DO NOTHING`,
+      [tenantId, modulo]
+    );
+  }
+  return tenantId;
+}
+
+const MARCA: MarcaCorreo = {
+  nombre: "Clínica Probe",
+  logoUrl: null,
+  logoTamano: null,
+  replyTo: null,
+  esComercio: true,
+};
+
+async function main() {
+  exigirEntornoDeDesarrollo("verificar_recordatorios_arranque");
+  await limpiar();
+
+  const tenantId = await clinica("uno");
+  const vecina = await clinica("vecina");
+
+  try {
+    // =================================================================
+    console.log("\n1. Las tres políticas, con su valor por omisión");
+    // =================================================================
+    const cat = await pool.query<{ clave: string; valor_por_omision: string; modulo: string }>(
+      `SELECT clave, valor_por_omision, modulo FROM politicas
+        WHERE clave LIKE 'recordatorios.%' ORDER BY clave`
+    );
+    const porClave = new Map(cat.rows.map((f) => [f.clave, f]));
+    assert(
+      porClave.get("recordatorios.antiguedad_maxima_meses")?.valor_por_omision === "18",
+      "el tope de antigüedad son 18 meses",
+      porClave.get("recordatorios.antiguedad_maxima_meses")?.valor_por_omision
+    );
+    assert(
+      porClave.get("recordatorios.duenos_por_dia")?.valor_por_omision === "50",
+      "la tanda diaria son 50 dueños",
+      porClave.get("recordatorios.duenos_por_dia")?.valor_por_omision
+    );
+    assert(
+      porClave.get("recordatorios.dias_entre_resumenes")?.valor_por_omision === "30",
+      "y no se le vuelve a escribir al mismo dueño antes de 30 días",
+      porClave.get("recordatorios.dias_entre_resumenes")?.valor_por_omision
+    );
+    assert(
+      cat.rows.every((f) => f.modulo === "recordatorios"),
+      "las tres están en el módulo `recordatorios`, no mezcladas con las del CRM"
+    );
+
+    // =================================================================
+    console.log("\n2. Los datos: tres dueños, cada uno con su caso");
+    // =================================================================
+    //
+    //   · ANA: una vacuna que vence MAÑANA. Es la que no puede esperar.
+    //   · BRUNO: dos mascotas y tres pendientes, de hace unos meses. Es
+    //     el que prueba que sale UN correo y no tres.
+    //   · CARLA: todo lo que debe venció hace DOS AÑOS. No recibe nada y
+    //     aparece en «Por recuperar».
+    //   · DIEGO: uno viejo y uno reciente. Recibe correo y por lo tanto
+    //     NO es un cliente a recuperar.
+    //   · ELENA: pendiente dentro del tope, pero SIN correo ni teléfono.
+    //     No gasta un lugar de la tanda.
+    const ids: Record<string, { dueno: string; mascotas: string[] }> = {};
+    await conAlcanceTenant(tenantId, async (db) => {
+      const crearDueno = async (nombre: string, conContacto = true) =>
+        (
+          await db.query<{ id: string }>(
+            `INSERT INTO propietarios (tenant_id, nombre, email, telefono)
+             VALUES ($1,$2,$3,$4) RETURNING id`,
+            [
+              tenantId,
+              nombre,
+              conContacto ? `${nombre.toLowerCase()}@probe.test` : null,
+              conContacto ? "8888-0000" : null,
+            ]
+          )
+        ).rows[0].id;
+
+      let expediente = 950000;
+      const crearMascota = async (duenoId: string, nombre: string) =>
+        (
+          await db.query<{ id: string }>(
+            `INSERT INTO pacientes (tenant_id, propietario_id, nombre, especie, numero_expediente)
+             VALUES ($1,$2,$3,'canino',$4) RETURNING id`,
+            [tenantId, duenoId, nombre, String(++expediente)]
+          )
+        ).rows[0].id;
+
+      const preventivo = async (
+        pacienteId: string,
+        tipo: "vacunacion" | "desparasitacion",
+        aplicacion: string,
+        proxima: string,
+        etiqueta: string
+      ) =>
+        db.query(
+          `INSERT INTO cuidados_preventivos
+             (tenant_id, paciente_id, tipo, fecha_aplicacion, fecha_proxima_recomendada,
+              vacuna, producto_desparasitacion, subtipo_desparasitacion, historico,
+              origen_sistema, confianza)
+           -- «origen_sistema» no es decorado: el CHECK
+           -- «cuidado_registrado_o_importado» exige que toda aplicación
+           -- tenga o quién la registró o de dónde se importó.
+           VALUES ($1,$2,$3,$4::date,$5::date,$6,$7,$8,true,'probe','confirmada')`,
+          [
+            tenantId,
+            pacienteId,
+            tipo,
+            aplicacion,
+            proxima,
+            tipo === "vacunacion" ? etiqueta : null,
+            tipo === "desparasitacion" ? etiqueta : null,
+            tipo === "desparasitacion" ? "interna" : null,
+          ]
+        );
+
+      const ana = await crearDueno("Ana");
+      const anaPerro = await crearMascota(ana, "Toby");
+      await preventivo(anaPerro, "vacunacion", "2025-12-17", "2026-12-17", "RABIA");
+      ids.ana = { dueno: ana, mascotas: [anaPerro] };
+
+      const bruno = await crearDueno("Bruno");
+      const b1 = await crearMascota(bruno, "Luna");
+      const b2 = await crearMascota(bruno, "Rocky");
+      await preventivo(b1, "vacunacion", "2025-06-01", "2026-06-01", "MULTIPLE");
+      await preventivo(b1, "desparasitacion", "2026-07-01", "2026-10-01", "DRONTAL");
+      await preventivo(b2, "vacunacion", "2025-08-01", "2026-08-01", "RABIA");
+      ids.bruno = { dueno: bruno, mascotas: [b1, b2] };
+
+      const carla = await crearDueno("Carla");
+      const c1 = await crearMascota(carla, "Mishi");
+      await preventivo(c1, "vacunacion", "2023-11-01", "2024-11-01", "RABIA");
+      ids.carla = { dueno: carla, mascotas: [c1] };
+
+      const diego = await crearDueno("Diego");
+      const d1 = await crearMascota(diego, "Kira");
+      const d2 = await crearMascota(diego, "Nube");
+      await preventivo(d1, "vacunacion", "2023-10-01", "2024-10-01", "RABIA");
+      await preventivo(d2, "vacunacion", "2025-09-01", "2026-09-01", "MULTIPLE");
+      ids.diego = { dueno: diego, mascotas: [d1, d2] };
+
+      const elena = await crearDueno("Elena", false);
+      const e1 = await crearMascota(elena, "Pelusa");
+      await preventivo(e1, "vacunacion", "2025-10-01", "2026-10-01", "RABIA");
+      ids.elena = { dueno: elena, mascotas: [e1] };
+    });
+
+    // =================================================================
+    console.log("\n3. El tope de antigüedad");
+    // =================================================================
+    const cola = await conAlcanceTenant(tenantId, (db) =>
+      colaDeResumenes(db, tenantId, { hoy: HOY })
+    );
+    const enCola = new Set(cola.map((d) => d.propietarioId));
+    assert(
+      !enCola.has(ids.carla.dueno),
+      "Carla NO entra en la cola: su vacuna venció hace dos años, más que el tope de 18 meses"
+    );
+    assert(enCola.has(ids.bruno.dueno), "Bruno sí: lo suyo venció hace meses, dentro del tope");
+    assert(
+      enCola.has(ids.diego.dueno),
+      "y Diego también, por el pendiente reciente: tener uno viejo no lo excluye"
+    );
+    assert(
+      !enCola.has(ids.elena.dueno),
+      "Elena no gasta un lugar de la tanda: no tiene ni correo ni teléfono"
+    );
+
+    // Y el tope es configurable: con 36 meses, Carla entra.
+    await conAlcanceTenant(tenantId, (db) =>
+      guardarPolitica(db, tenantId, {
+        clave: "recordatorios.antiguedad_maxima_meses",
+        valor: "36",
+      })
+    );
+    olvidarPoliticas(tenantId);
+    const conTopeLargo = await conAlcanceTenant(tenantId, (db) =>
+      colaDeResumenes(db, tenantId, { hoy: HOY })
+    );
+    assert(
+      conTopeLargo.some((d) => d.propietarioId === ids.carla.dueno),
+      "con el tope en 36 meses, Carla entra: el valor manda, no una constante del código"
+    );
+    await conAlcanceTenant(tenantId, (db) =>
+      guardarPolitica(db, tenantId, {
+        clave: "recordatorios.antiguedad_maxima_meses",
+        valor: "18",
+      })
+    );
+    olvidarPoliticas(tenantId);
+
+    // =================================================================
+    console.log("\n4. El orden: primero la fecha más cercana a hoy");
+    // =================================================================
+    assert(
+      cola[0]?.propietarioId === ids.ana.dueno,
+      "Ana va primera: su vacuna vence mañana y no puede esperar la ronda",
+      cola.map((d) => ({ cliente: d.cliente, fecha: d.fechaMasCercana }))
+    );
+
+    // =================================================================
+    console.log("\n5. Un correo por dueño, con todas sus mascotas");
+    // =================================================================
+    const deBruno = cola.find((d) => d.propietarioId === ids.bruno.dueno);
+    assert(deBruno?.mascotas.length === 2, "Bruno aparece UNA vez, con sus dos mascotas");
+    assert(
+      (deBruno?.mascotas ?? []).reduce((n, m) => n + m.pendientes.length, 0) === 3,
+      "y con sus tres pendientes adentro, no en tres entradas distintas"
+    );
+
+    const tanda = await conAlcanceTenant(tenantId, (db) =>
+      enviarTandaDeResumenes(db, tenantId, { hoy: HOY, limite: 2 })
+    );
+    assert(tanda.enviados === 2, "con la tanda en 2, salen 2", tanda);
+    // TRES Y NO CINCO: Carla queda afuera por el tope y Elena por no
+    // tener ningún dato de contacto. Los dos descartes son del diseño,
+    // así que el número que se afirma es el de después de aplicarlos.
+    assert(tanda.enCola === 3, "y la cola tenía 3 dueños", tanda.enCola);
+    assert(tanda.diasParaTerminar === 2, "así que la ronda tarda 2 días", tanda.diasParaTerminar);
+    assert(
+      tanda.primerContacto === 2,
+      "los dos son primer contacto: nunca se les escribió",
+      tanda.primerContacto
+    );
+
+    const notifs = await conAlcanceTenant(tenantId, (db) =>
+      db.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM notificaciones
+          WHERE tenant_id = $1 AND tipo = 'resumen_preventivos'`,
+        [tenantId]
+      )
+    );
+    assert(
+      Number(notifs.rows[0].n) === 2,
+      "dos notificaciones y no cinco: una por dueño, no una por preventivo",
+      notifs.rows[0].n
+    );
+
+    const detalle = await conAlcanceTenant(tenantId, (db) =>
+      db.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM notificacion_preventivos WHERE tenant_id = $1`,
+        [tenantId]
+      )
+    );
+    assert(
+      Number(detalle.rows[0].n) === 4,
+      "y el detalle guarda las 4 aplicaciones que entraron (1 de Ana + 3 de Bruno)",
+      detalle.rows[0].n
+    );
+
+    // =================================================================
+    console.log("\n6. El antirrepetido es por DUEÑO: la ronda termina");
+    // =================================================================
+    const segundoDia = await conAlcanceTenant(tenantId, (db) =>
+      colaDeResumenes(db, tenantId, { hoy: HOY })
+    );
+    const idsSegundoDia = new Set(segundoDia.map((d) => d.propietarioId));
+    assert(
+      !idsSegundoDia.has(ids.ana.dueno) && !idsSegundoDia.has(ids.bruno.dueno),
+      "al día siguiente, los dos de ayer NO vuelven a la cola aunque sigan debiendo",
+      segundoDia.map((d) => d.cliente)
+    );
+    assert(
+      segundoDia.length === 1,
+      "queda el que falta: la ronda avanza en vez de girar sobre los mismos",
+      segundoDia.length
+    );
+
+    // =================================================================
+    console.log("\n7. El primer contacto presenta el sistema, y una sola vez");
+    // =================================================================
+    const datosBase = {
+      nombreCliente: "Bruno",
+      nombreClinica: "Clínica Probe",
+      telefonoClinica: "2222-3333",
+      mascotas: [
+        { nombre: "Luna", pendientes: ["la vacuna múltiple, pendiente desde el 01 de junio de 2026"] },
+      ],
+    };
+    const primero = construirCorreo(
+      "resumen_preventivos",
+      { ...datosBase, esPrimerContacto: true },
+      MARCA,
+      { enlaceBaja: "http://x/r/avisos/t" }
+    );
+    const siguiente = construirCorreo(
+      "resumen_preventivos",
+      { ...datosBase, esPrimerContacto: false },
+      MARCA,
+      { enlaceBaja: "http://x/r/avisos/t" }
+    );
+    assert(
+      /cambió su sistema/.test(primero.html),
+      "el primer correo presenta que la clínica cambió de sistema"
+    );
+    assert(
+      !/cambió su sistema/.test(siguiente.html),
+      "y el segundo ya no: nadie quiere leer la misma presentación cada vez"
+    );
+    assert(
+      !/vencid/i.test(primero.asunto),
+      "el asunto no dice «vencido»: el dueño tiene que querer agendar, no sentirse retado",
+      primero.asunto
+    );
+
+    // =================================================================
+    console.log("\n8. El enlace de baja: obligatorio, y la plantilla se niega");
+    // =================================================================
+    let lanzo = false;
+    try {
+      construirCorreo(
+        "resumen_preventivos",
+        { ...datosBase, esPrimerContacto: false },
+        MARCA
+      );
+    } catch {
+      lanzo = true;
+    }
+    assert(
+      lanzo,
+      "sin enlace de baja, construirCorreo NO arma el recordatorio: falla en vez de mandarlo pelado"
+    );
+    assert(
+      /Dejar de recibir estos avisos/.test(primero.html) &&
+        /\/r\/avisos\//.test(primero.html),
+      "con enlace, el pie lo muestra"
+    );
+
+    // Y los documentos que el cliente pidió NO están en la lista: de eso
+    // no se da de baja a nadie.
+    const noDebenEstar: TipoCorreo[] = [
+      "comprobante_electronico",
+      "receta_emitida",
+      "resultado_laboratorio",
+      "certificado_vacunas",
+      "consentimiento_a_firmar",
+      "recordatorio_saldo",
+      "condolencia",
+      "agenda_dia_siguiente",
+    ];
+    assert(
+      noDebenEstar.every((t) => !LLEVA_ENLACE_DE_BAJA.has(t)),
+      "la factura, la receta, el resultado, el certificado, el saldo y la condolencia NO llevan enlace de baja",
+      noDebenEstar.filter((t) => LLEVA_ENLACE_DE_BAJA.has(t))
+    );
+    assert(
+      LLEVA_ENLACE_DE_BAJA.has("resumen_preventivos") &&
+        LLEVA_ENLACE_DE_BAJA.has("recordatorio_cita") &&
+        LLEVA_ENLACE_DE_BAJA.has("recompra_sugerida"),
+      "y los recordatorios y las promociones sí"
+    );
+
+    // =================================================================
+    console.log("\n9. La baja corta los avisos, y se puede deshacer");
+    // =================================================================
+    let enlace: string | null = null;
+    await conAlcanceTenant(tenantId, async (db) => {
+      enlace = await enlaceDeBaja(db, tenantId, ids.diego.dueno);
+    });
+    assert(
+      typeof enlace === "string" && /\/r\/avisos\/[A-Za-z0-9_-]{20,}/.test(enlace),
+      "el enlace de baja se arma con un token largo, no con el id del cliente",
+      enlace
+    );
+
+    // EL TOKEN NO ES DE UN SOLO USO: se abre dos veces y sigue sirviendo.
+    const token = String(enlace).split("/").pop()!;
+    const abierto1 = await abrirToken(token);
+    const abierto2 = await abrirToken(token);
+    assert(
+      abierto1.tipo === "baja_avisos" && abierto2.propietarioId === ids.diego.dueno,
+      "y se puede abrir dos veces: no es de un solo uso, porque el mismo enlace deshace la baja"
+    );
+
+    const antes = await conAlcanceTenant(tenantId, (db) =>
+      puedeEnviar(db, {
+        tenantId,
+        propietarioId: ids.diego.dueno,
+        pacienteId: ids.diego.mascotas[1],
+        finalidad: "salud",
+        tipo: "resumen_preventivos",
+        // 10 de la mañana: la franja horaria no es lo que se está probando
+        ahora: new Date("2026-12-16T16:00:00Z"),
+      })
+    );
+    assert(antes.puede, "antes de la baja, el aviso de Diego puede salir", antes.motivo);
+
+    await conAlcanceTenant(tenantId, (db) =>
+      cambiarRecepcionDeAvisos(db, tenantId, ids.diego.dueno, false)
+    );
+    const despues = await conAlcanceTenant(tenantId, (db) =>
+      puedeEnviar(db, {
+        tenantId,
+        propietarioId: ids.diego.dueno,
+        pacienteId: ids.diego.mascotas[1],
+        finalidad: "salud",
+        tipo: "resumen_preventivos",
+        ahora: new Date("2026-12-16T16:00:00Z"),
+      })
+    );
+    // LA ASERCIÓN QUE ENCONTRÓ UN DEFECTO REAL. La primera versión de la
+    // baja negaba SOLO el correo, y `puedeEnviar` recorre los canales
+    // empezando por WhatsApp: el aviso salía igual, por el otro canal.
+    // Acá se comprueba que no sale por NINGUNO.
+    assert(
+      !despues.puede && despues.motivo === "sin_consentimiento",
+      "después de la baja no sale por ningún canal, ni correo ni WhatsApp",
+      { puede: despues.puede, motivo: despues.motivo, canal: despues.canal }
+    );
+    const estadoBaja = await conAlcanceTenant(tenantId, (db) =>
+      estadoDeAvisos(db, ids.diego.dueno)
+    );
+    assert(!estadoBaja.recibe, "y la página se lo dice: hoy no recibe avisos");
+
+    await conAlcanceTenant(tenantId, (db) =>
+      cambiarRecepcionDeAvisos(db, tenantId, ids.diego.dueno, true)
+    );
+    const reactivado = await conAlcanceTenant(tenantId, (db) =>
+      estadoDeAvisos(db, ids.diego.dueno)
+    );
+    assert(reactivado.recibe, "y se deshace desde el mismo enlace");
+
+    // =================================================================
+    console.log("\n10. El GET de la página pública NO da de baja");
+    // =================================================================
+    //
+    // Los clientes de correo y los antivirus corporativos abren los
+    // enlaces de un correo por su cuenta. Una baja en el GET habría dado
+    // de baja a media lista sin que nadie hiciera clic, y el síntoma
+    // habría sido «dejaron de llegar los recordatorios».
+    const ruta = readFileSync(join(BACK, "routes", "bajaAvisosPublica.routes.ts"), "utf8");
+    const get = ruta.slice(
+      ruta.indexOf('bajaAvisosPublicaRouter.get('),
+      ruta.indexOf('bajaAvisosPublicaRouter.post(')
+    );
+    assert(
+      get.length > 100 && !/cambiarRecepcionDeAvisos/.test(get),
+      "el GET solo lee: no llama a cambiarRecepcionDeAvisos"
+    );
+    assert(
+      /cambiarRecepcionDeAvisos/.test(ruta.slice(ruta.indexOf('bajaAvisosPublicaRouter.post('))),
+      "y el POST sí: la baja la hace el botón"
+    );
+
+    // =================================================================
+    console.log("\n11. El job ya no manda un correo por preventivo");
+    // =================================================================
+    const job = readFileSync(join(BACK, "jobs", "notificaciones.job.ts"), "utf8");
+    assert(
+      !/tipo:\s*"vacunacion_proxima"/.test(job) && !/tipo:\s*"desparasitacion_proxima"/.test(job),
+      "el job no emite `vacunacion_proxima` ni `desparasitacion_proxima`: los reemplazó el resumen"
+    );
+    assert(
+      /enviarTandaDeResumenes/.test(job),
+      "y llama al resumen por dueño, que es donde viven las cuatro reglas"
+    );
+
+    // =================================================================
+    console.log("\n12. Por recuperar: los que el correo ya no alcanza");
+    // =================================================================
+    const recuperar = await conAlcanceTenant(tenantId, (db) =>
+      clientesPorRecuperar(db, tenantId, { hoy: HOY })
+    );
+    const idsRecuperar = new Set(recuperar.map((f) => f.propietarioId));
+    assert(
+      idsRecuperar.has(ids.carla.dueno),
+      "Carla aparece: todo lo que debe está fuera del tope",
+      recuperar.map((f) => f.cliente)
+    );
+    assert(
+      !idsRecuperar.has(ids.diego.dueno),
+      "Diego NO: tiene un pendiente reciente, así que recibe correo. No se lo llama Y se le escribe"
+    );
+    assert(
+      !idsRecuperar.has(ids.bruno.dueno),
+      "y Bruno tampoco: lo suyo está dentro del tope"
+    );
+
+    // =================================================================
+    console.log("\n13. La clínica vecina no ve nada de esto");
+    // =================================================================
+    const colaVecina = await conAlcanceTenant(vecina, (db) =>
+      colaDeResumenes(db, vecina, { hoy: HOY })
+    );
+    assert(colaVecina.length === 0, "la cola de la vecina está vacía", colaVecina.length);
+    const recuperarVecina = await conAlcanceTenant(vecina, (db) =>
+      clientesPorRecuperar(db, vecina, { hoy: HOY })
+    );
+    assert(
+      recuperarVecina.length === 0,
+      "y su lista de por recuperar también",
+      recuperarVecina.length
+    );
+  } finally {
+    await limpiar();
+  }
+
+  console.log("\n" + (ok ? `TODO OK — ${total} aserciones.` : `HAY FALLOS — ${total} aserciones.`));
+  await pool.end();
+  process.exit(ok ? 0 : 1);
+}
+
+main().catch(async (e) => {
+  console.error(e);
+  await limpiar().catch(() => {});
+  process.exit(1);
+});

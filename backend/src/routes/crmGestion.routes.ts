@@ -12,6 +12,7 @@ import {
   segmentoDesdeOportunidades,
 } from "../crm/accionesOportunidad";
 import { oportunidadesSinEstimar } from "../crm/valorOportunidad";
+import { clientesPorRecuperar } from "../recordatorios/resumenPreventivos";
 import { reglaDeAprobacion } from "../crm/aprobacionCampana";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { exigirPermiso, soloPersonalDeLaClinica } from "../permisos";
@@ -133,6 +134,33 @@ crmGestionRouter.get("/resumen", exigirPermiso("crm.ver"), async (req, res) => {
     res.json(await resumen(req.db!, req.auth!.tenantId!));
   } catch (err) {
     fallo(res, err, "resumen");
+  }
+});
+
+// ---------------------------------------------------------------------
+// POR RECUPERAR — a quién el correo automático ya no alcanza
+// ---------------------------------------------------------------------
+//
+// Son los clientes cuyo preventivo más reciente venció hace más que el
+// tope de antigüedad (`recordatorios.antiguedad_maxima_meses`). No
+// reciben recordatorio y aparecen acá para que alguien los llame.
+//
+// LA LISTA SE CALCULA, NO SE GUARDA. Un detector que escriba filas
+// —como los de oportunidades— tendría que mantenerlas al día cuando el
+// cliente vuelve, cuando la clínica cambia el tope o cuando la mascota
+// se da de baja. Acá la pregunta es barata y la respuesta siempre es la
+// de hoy.
+//
+// Y SALE DEL MISMO MÓDULO que decide los recordatorios, no de una
+// consulta propia: así «a quién le escribimos» y «a quién no le
+// escribimos» no pueden dejar a alguien afuera de las dos listas ni
+// meterlo en las dos.
+// ---------------------------------------------------------------------
+crmGestionRouter.get("/por-recuperar", exigirPermiso("crm.ver"), async (req, res) => {
+  try {
+    res.json(await clientesPorRecuperar(req.db!, req.auth!.tenantId!));
+  } catch (err) {
+    fallo(res, err, "por-recuperar");
   }
 });
 

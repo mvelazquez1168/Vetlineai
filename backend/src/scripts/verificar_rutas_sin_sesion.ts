@@ -73,6 +73,15 @@ const PUBLICAS: Array<{ prefijo: string; porque: string }> = [
       "mascotas, que no tiene cuenta; solo devuelve el contenido que el papel ya mostraba",
   },
   {
+    prefijo: "/api/baja-avisos",
+    porque:
+      "«dejar de recibir estos avisos»: la abre el CLIENTE de la clínica desde el pie del " +
+      "correo, y no tiene cuenta en Vetline. Exponerla es el punto: un recordatorio que no " +
+      "se puede cortar es correo no solicitado. Solo devuelve el nombre de la clínica, el " +
+      "primer nombre del cliente y si hoy recibe avisos, y la baja la hace un POST —nunca " +
+      "el GET—, porque los antivirus de correo abren los enlaces por su cuenta",
+  },
+  {
     prefijo: "/api/respuesta",
     porque:
       "las cuatro páginas por token del 15a —la encuesta, el seguimiento del día 3, la " +

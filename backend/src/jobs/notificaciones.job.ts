@@ -2,6 +2,7 @@ import cron from "node-cron";
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { emitirNotificacion, enviarNotificacionPorCorreo } from "../notificaciones";
+import { enviarTandaDeResumenes } from "../recordatorios/resumenPreventivos";
 
 // ---------------------------------------------------------------------
 // Módulo de Notificaciones — job diario, común a cualquier agente clínico
@@ -107,112 +108,46 @@ async function procesarRecordatoriosCita() {
 }
 
 // ---------------------------------------------------------------------
-// 2. Desparasitación próxima a vencer: cuidados_preventivos cuya
-// fecha_proxima_recomendada esté a <= dias_aviso_desparasitacion (por
-// tenant, default 7) días de hoy. Sin cota inferior a propósito: un
-// aviso vencido sigue siendo relevante para el propietario. Dedupe por
-// ventana de tiempo (no constraint única, porque SÍ conviene reavisar
-// pasados esos días si la condición sigue vigente).
+// 2. LOS PREVENTIVOS: UN RESUMEN POR DUEÑO, EN TANDAS
 // ---------------------------------------------------------------------
-async function procesarDesparasitacionesProximas() {
-  const candidatos = await pool.query(
-    `SELECT cp.id AS cuidado_id, cp.tenant_id, cp.paciente_id, cp.fecha_proxima_recomendada,
-            p.nombre AS paciente_nombre, p.propietario_id,
-            COALESCE(cn.dias_aviso_desparasitacion, 7) AS dias_aviso
-     -- POR LA DEFINICIÓN ÚNICA («preventivos_vigentes», migración 234).
-     -- SIN ESTO SE LE ESCRIBÍA AL DUEÑO por una desparasitación de 2021
-     -- que ya se había vuelto a aplicar seis veces. El job todavía está
-     -- con los envíos apagados en Medicavet; esto es lo que decide
-     -- cuántos correos salen el día que se enciendan.
-     FROM preventivos_vigentes cp
-     JOIN pacientes p ON p.id = cp.paciente_id
-     JOIN tenants t ON t.id = cp.tenant_id
-     LEFT JOIN configuracion_notificaciones cn ON cn.tenant_id = cp.tenant_id
-     WHERE cp.tipo = 'desparasitacion'
-       AND t.estado_suscripcion = ANY($1)
-       AND COALESCE(cn.desparasitacion_activo, true) = true
-       AND cp.fecha_proxima_recomendada <= CURRENT_DATE + COALESCE(cn.dias_aviso_desparasitacion, 7)`,
+//
+// ACÁ HABÍA DOS FUNCIONES, una para desparasitaciones y otra para
+// vacunas, cada una mandando UN CORREO POR APLICACIÓN. Medido en
+// Medicavet con la definición única ya aplicada: 1 569 correos el primer
+// día a 429 dueños, 3,7 por persona.
+//
+// Las dos se reemplazaron por una sola llamada a
+// `enviarTandaDeResumenes`, que vive en `recordatorios/`. Las cuatro
+// reglas —tope de antigüedad, un correo por dueño, tandas por día,
+// enlace de baja— están explicadas ahí, en un solo lugar.
+//
+// LO QUE QUEDA ACÁ es lo que es propio del job: recorrer los tenants
+// activos y no dejar que el fallo de uno frene a los demás.
+//
+// Los tipos de correo `desparasitacion_proxima` y `vacunacion_proxima`
+// siguen existiendo —hay filas históricas que los nombran— pero **ya
+// nadie los emite**. El verificador tiene una aserción para eso: si
+// alguien los vuelve a mandar, lo dice.
+// ---------------------------------------------------------------------
+async function procesarResumenPreventivos() {
+  const tenants = await pool.query<{ id: string; nombre: string }>(
+    `SELECT id, nombre FROM tenants WHERE estado_suscripcion = ANY($1)`,
     [TENANTS_ACTIVOS]
   );
-
-  let creadas = 0;
-  for (const c of candidatos.rows) {
-    const yaAvisado = await pool.query(
-      `SELECT 1 FROM notificaciones
-       WHERE cuidado_preventivo_id = $1 AND tipo = 'desparasitacion_proxima'
-         AND creado_en >= now() - ($2 || ' days')::interval
-       LIMIT 1`,
-      [c.cuidado_id, c.dias_aviso]
-    );
-    if (yaAvisado.rows.length > 0) continue;
-
-    const fechaProxima = formatoFechaCorta(c.fecha_proxima_recomendada);
-    await emitirNotificacion(pool, {
-      tenantId: c.tenant_id,
-      tipo: "desparasitacion_proxima",
-      destinatarioTipo: "propietario",
-      destinatarioId: c.propietario_id,
-      pacienteId: c.paciente_id,
-      cuidadoPreventivoId: c.cuidado_id,
-      asunto: `Desparasitación próxima — ${c.paciente_nombre}`,
-      contenido: `La próxima desparasitación de ${c.paciente_nombre} está recomendada para el ${fechaProxima}.`,
-      datosCorreo: { nombrePaciente: c.paciente_nombre, fechaProxima },
-    });
-    creadas++;
+  for (const t of tenants.rows) {
+    try {
+      const r = await enviarTandaDeResumenes(pool, t.id);
+      if (r.enviados > 0) {
+        console.log(
+          `[jobs:notificaciones] ${t.nombre}: ${r.enviados} resumen(es) de preventivos ` +
+            `(${r.primerContacto} de primer contacto), ${r.enCola} en cola, ` +
+            `~${r.diasParaTerminar} día(s) para terminar la ronda.`
+        );
+      }
+    } catch (err) {
+      console.error(`[jobs:notificaciones] resúmenes de preventivos de ${t.nombre}`, err);
+    }
   }
-  if (creadas > 0) console.log(`[jobs:notificaciones] ${creadas} aviso(s) de desparasitación creado(s).`);
-}
-
-// ---------------------------------------------------------------------
-// B1 — Vacunación próxima a vencer. Mismo mecanismo que la
-// desparasitación (mismo job, mismo dedupe por ventana), pero filtrado a
-// cuidados_preventivos.tipo = 'vacunacion' y con su propio umbral
-// configurable — es el aviso de mayor valor clínico de los nueve.
-// ---------------------------------------------------------------------
-async function procesarVacunacionesProximas() {
-  const candidatos = await pool.query(
-    `SELECT cp.id AS cuidado_id, cp.tenant_id, cp.paciente_id, cp.fecha_proxima_recomendada, cp.vacuna,
-            p.nombre AS paciente_nombre, p.propietario_id,
-            COALESCE(cn.dias_aviso_vacunacion, 7) AS dias_aviso
-     -- POR LA DEFINICIÓN ÚNICA («preventivos_vigentes», migración 234),
-     -- igual que la consulta de desparasitaciones de arriba.
-     FROM preventivos_vigentes cp
-     JOIN pacientes p ON p.id = cp.paciente_id
-     JOIN tenants t ON t.id = cp.tenant_id
-     LEFT JOIN configuracion_notificaciones cn ON cn.tenant_id = cp.tenant_id
-     WHERE cp.tipo = 'vacunacion'
-       AND t.estado_suscripcion = ANY($1)
-       AND COALESCE(cn.vacunacion_activo, true) = true
-       AND cp.fecha_proxima_recomendada <= CURRENT_DATE + COALESCE(cn.dias_aviso_vacunacion, 7)`,
-    [TENANTS_ACTIVOS]
-  );
-
-  let creadas = 0;
-  for (const c of candidatos.rows) {
-    const yaAvisado = await pool.query(
-      `SELECT 1 FROM notificaciones
-       WHERE cuidado_preventivo_id = $1 AND tipo = 'vacunacion_proxima'
-         AND creado_en >= now() - ($2 || ' days')::interval
-       LIMIT 1`,
-      [c.cuidado_id, c.dias_aviso]
-    );
-    if (yaAvisado.rows.length > 0) continue;
-
-    const fechaProxima = formatoFechaCorta(c.fecha_proxima_recomendada);
-    await emitirNotificacion(pool, {
-      tenantId: c.tenant_id,
-      tipo: "vacunacion_proxima",
-      destinatarioTipo: "propietario",
-      destinatarioId: c.propietario_id,
-      pacienteId: c.paciente_id,
-      cuidadoPreventivoId: c.cuidado_id,
-      asunto: `Vacunación próxima — ${c.paciente_nombre}`,
-      contenido: `La próxima vacuna de ${c.paciente_nombre} (${c.vacuna}) está recomendada para el ${fechaProxima}.`,
-      datosCorreo: { nombrePaciente: c.paciente_nombre, vacuna: c.vacuna, fechaProxima },
-    });
-    creadas++;
-  }
-  if (creadas > 0) console.log(`[jobs:notificaciones] ${creadas} aviso(s) de vacunación creado(s).`);
 }
 
 // ---------------------------------------------------------------------
@@ -496,8 +431,7 @@ async function procesarEncolados() {
 export async function ejecutarJobNotificaciones() {
   try {
     await procesarRecordatoriosCita();
-    await procesarDesparasitacionesProximas();
-    await procesarVacunacionesProximas();
+    await procesarResumenPreventivos();
     await procesarSeguimientosFaltantes();
     await procesarSeguimientosPosteriores();
     await procesarAgendaDiaSiguiente();

@@ -235,12 +235,29 @@ const MUESTRAS: { [K in TipoCorreo]: DatosPlantilla[K] } = {
   cumpleanos: { nombrePaciente: "Toby" },
   seguimiento_faltante: { nombrePaciente: "Toby", estadoClinico: "en tratamiento" },
   agenda_dia_siguiente: { fecha: "01/09/2026", citas: [{ hora: "10:30", pacienteNombre: "Toby", motivoConsulta: "Control" }] },
+  resumen_preventivos: {
+    nombreCliente: "Ana",
+    nombreClinica: "Clínica Demo",
+    telefonoClinica: "2222-3333",
+    esPrimerContacto: true,
+    mascotas: [
+      { nombre: "Toby", pendientes: ["la vacuna rabia, pendiente desde el 03 de marzo de 2026"] },
+      { nombre: "Luna", pendientes: ["la desparasitación interna, recomendada para el 20 de diciembre de 2026"] },
+    ],
+  },
 };
 
 const TODOS = Object.keys(MUESTRAS) as TipoCorreo[];
 
 function render(tipo: TipoCorreo, marca: MarcaCorreo) {
-  return construirCorreo(tipo, MUESTRAS[tipo] as never, marca);
+  // EL ENLACE DE BAJA VA SIEMPRE EN ESTE ARNÉS, no solo para los tipos
+  // que lo exigen: así el pie se renderiza con enlace en los 31 y se
+  // puede ver que no rompe el layout de ninguno. Los que no están en
+  // `LLEVA_ENLACE_DE_BAJA` igual lo mostrarían si se les pasara, y eso
+  // es lo que esta prueba quiere mirar.
+  return construirCorreo(tipo, MUESTRAS[tipo] as never, marca, {
+    enlaceBaja: "http://localhost:5173/r/avisos/prueba",
+  });
 }
 
 async function main() {

@@ -50,6 +50,13 @@ const PUBLICAS = [
   // resuelve desde el código. Mandar el token de sesión de quien tenga
   // el navegador abierto sería peor que no mandar nada.
   "/referido",
+  // «Dejar de recibir estos avisos»: el enlace del pie de todo
+  // recordatorio. La abre el CLIENTE de la clínica, que no tiene cuenta;
+  // el backend la declara en SIN_AUTENTICACION_GLOBAL y el tenant se
+  // resuelve desde el token. Mandar el token de sesión de quien tenga el
+  // navegador abierto sería peor que no mandar nada: el dueño del correo
+  // no es necesariamente quien está con la sesión abierta.
+  "/baja-avisos",
 ];
 
 const archivos = [];

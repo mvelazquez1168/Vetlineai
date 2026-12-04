@@ -1,0 +1,451 @@
+import { Pool, PoolClient } from "pg";
+import { politicaNumero } from "../clinica/politicas";
+import { hoyEnLaClinica } from "../fecha";
+import { emitirNotificacion } from "../notificaciones";
+
+// ---------------------------------------------------------------------
+// LOS RECORDATORIOS DE PREVENTIVOS: UN CORREO POR DUEÑO, EN TANDAS
+//
+// ---------------------------------------------------------------------
+// EL NÚMERO QUE OBLIGÓ A ESCRIBIR ESTO
+// ---------------------------------------------------------------------
+//
+// Con la definición única de «vencido» ya aplicada (migración 234),
+// Medicavet tiene 1 634 preventivos pendientes en 504 pacientes. El job
+// mandaba **un correo por preventivo**: 1 569 correos el primer día a
+// 429 dueños, 3,7 por persona.
+//
+// Eso no es un recordatorio, es una avalancha. Y el 16 de diciembre esa
+// avalancha saldría desde un dominio nuevo hacia cientos de personas que
+// nunca recibieron nada nuestro: el resultado previsible es la carpeta
+// de no deseados y el teléfono de la clínica sonando.
+//
+// ---------------------------------------------------------------------
+// LAS CUATRO REGLAS
+// ---------------------------------------------------------------------
+//
+// 1. **Tope de antigüedad** (`recordatorios.antiguedad_maxima_meses`,
+//    18 por omisión). Un preventivo vencido hace más de eso no genera
+//    correo: no es una vacuna atrasada, es un cliente que se fue, y lo
+//    que corresponde es una llamada —`clientesPorRecuperar()`—, no un
+//    correo automático que diga «su perro debe la rabia» del 2024.
+//
+// 2. **Un correo por dueño.** Todas sus mascotas y todo lo pendiente de
+//    cada una, en un mensaje.
+//
+// 3. **Tandas por día** (`recordatorios.duenos_por_dia`, 50). Con 429
+//    dueños, la primera ronda tarda nueve días.
+//
+// 4. **Enlace de baja en todos.** Lo pone el punto único de envío; acá
+//    no hace falta hacer nada para que esté, y `construirCorreo` se
+//    niega a armar el correo si falta.
+//
+// ---------------------------------------------------------------------
+// EL ORDEN DE LA COLA, Y EL ERROR QUE CASI QUEDÓ ADENTRO
+// ---------------------------------------------------------------------
+//
+// **Primero la fecha más cercana a hoy.** La vacuna que vence mañana no
+// puede esperar nueve días detrás de una atrasada de hace diecisiete
+// meses. Por eso el orden es `max(fecha_proxima_recomendada) DESC` y no
+// ascendente, que es lo que uno escribe por reflejo cuando piensa
+// «primero lo más urgente».
+//
+// Y EL ANTIRREPETIDO ES POR DUEÑO, NO POR APLICACIÓN
+// (`recordatorios.dias_entre_resumenes`, 30 días). Con el antirrepetido
+// de 7 días por aplicación que el job tenía, **la primera ronda no
+// habría terminado nunca**: los dueños de la tanda del día 1 volvían a
+// ser elegibles el día 8, con la cola todavía a medias, y volvían a
+// entrar ADELANTE —son los que menos atrasados están, y el orden los
+// pone primero—. La cola habría girado sobre los mismos cincuenta.
+//
+// `notificacion_preventivos` guarda igual qué aplicación entró en qué
+// resumen: eso es lo que permite explicarle a la recepción por qué un
+// cliente ya recibió el aviso de esa vacuna.
+// ---------------------------------------------------------------------
+
+type EjecutorSql = Pool | PoolClient;
+
+export const POLITICA_ANTIGUEDAD = "recordatorios.antiguedad_maxima_meses";
+export const POLITICA_DUENOS_POR_DIA = "recordatorios.duenos_por_dia";
+export const POLITICA_DIAS_ENTRE = "recordatorios.dias_entre_resumenes";
+
+export interface PendienteDePaciente {
+  cuidadoId: string;
+  pacienteId: string;
+  paciente: string;
+  tipo: "vacunacion" | "desparasitacion";
+  /** La frase lista para el correo. */
+  frase: string;
+  fecha: string;
+  vencido: boolean;
+}
+
+export interface DuenoConPendientes {
+  propietarioId: string;
+  cliente: string;
+  email: string | null;
+  telefono: string | null;
+  /** NULL = nunca se le escribió: el correo presenta el sistema. */
+  primerAvisoEn: string | null;
+  mascotas: Array<{ pacienteId: string; nombre: string; pendientes: PendienteDePaciente[] }>;
+  /** La fecha más cercana a hoy de todo lo que debe. Ordena la cola. */
+  fechaMasCercana: string;
+}
+
+/**
+ * Cómo se le dice al dueño qué le falta.
+ *
+ * LA FRASE SE ARMA ACÁ Y NO EN LA PLANTILLA. Quien sabe que en
+ * desparasitación la serie es el subtipo y no la marca es este módulo;
+ * una plantilla que reconstruya la frase a partir de `tipo`, `vacuna` y
+ * `subtipo` sería el segundo lugar donde vive esa regla, y el día que
+ * cambie cambiaría en uno solo.
+ */
+function frasePendiente(f: {
+  tipo: string;
+  vacuna: string | null;
+  subtipo: string | null;
+  fecha: string;
+  vencido: boolean;
+}): string {
+  const que =
+    f.tipo === "vacunacion"
+      ? f.vacuna
+        ? `la vacuna ${f.vacuna.toLowerCase()}`
+        : "la vacuna"
+      : f.subtipo === "externa"
+        ? "la desparasitación externa"
+        : f.subtipo === "interna"
+          ? "la desparasitación interna"
+          : "la desparasitación";
+  const cuando = formatoFecha(f.fecha);
+  // NO SE DICE «hace N meses». Decirle a alguien que su mascota debe algo
+  // desde hace catorce meses es un reproche, y el dueño que recibió el
+  // historial de una migración puede no haber sabido nunca que había una
+  // fecha. La fecha sola informa lo mismo sin acusar.
+  return f.vencido ? `${que}, pendiente desde el ${cuando}` : `${que}, recomendada para el ${cuando}`;
+}
+
+function formatoFecha(fecha: string): string {
+  return new Intl.DateTimeFormat("es", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${fecha}T12:00:00Z`));
+}
+
+/**
+ * La cola completa de dueños a los que les toca un resumen, ordenada.
+ *
+ * SIN LÍMITE a propósito: quien manda corta la tanda, y quien informa
+ * necesita el largo de la cola para poder decir «en nueve días». Dos
+ * funciones distintas para lo mismo darían dos respuestas distintas.
+ */
+export async function colaDeResumenes(
+  db: EjecutorSql,
+  tenantId: string,
+  opciones?: { hoy?: string }
+): Promise<DuenoConPendientes[]> {
+  const hoy = opciones?.hoy ?? (await hoyEnLaClinica(db, tenantId));
+  const meses = await politicaNumero(db as PoolClient, tenantId, POLITICA_ANTIGUEDAD);
+  const diasEntre = await politicaNumero(db as PoolClient, tenantId, POLITICA_DIAS_ENTRE);
+
+  const r = await db.query<{
+    cuidado_id: string;
+    paciente_id: string;
+    paciente: string;
+    propietario_id: string;
+    cliente: string;
+    email: string | null;
+    telefono: string | null;
+    primer_aviso_en: string | null;
+    tipo: string;
+    vacuna: string | null;
+    subtipo: string | null;
+    fecha: string;
+    vencido: boolean;
+  }>(
+    `SELECT pv.id AS cuidado_id, pv.paciente_id, pa.nombre AS paciente,
+            pr.id AS propietario_id, pr.nombre AS cliente, pr.email, pr.telefono,
+            pr.primer_aviso_en::text AS primer_aviso_en,
+            pv.tipo, pv.vacuna, pv.subtipo_desparasitacion AS subtipo,
+            pv.fecha_proxima_recomendada::text AS fecha,
+            (pv.fecha_proxima_recomendada < $2::date) AS vencido
+       -- POR LA DEFINICIÓN ÚNICA. La vista ya deja solo la última
+       -- aplicación de cada serie, y solo de pacientes activos.
+       FROM preventivos_vigentes pv
+       JOIN pacientes pa ON pa.id = pv.paciente_id
+       JOIN propietarios pr ON pr.id = pa.propietario_id
+       LEFT JOIN configuracion_notificaciones cn ON cn.tenant_id = pv.tenant_id
+      WHERE pv.tenant_id = $1
+        -- EL INTERRUPTOR POR TIPO, que ya existía: una clínica puede
+        -- querer avisar de vacunas y no de desparasitaciones.
+        AND CASE pv.tipo
+              WHEN 'vacunacion' THEN COALESCE(cn.vacunacion_activo, true)
+              WHEN 'desparasitacion' THEN COALESCE(cn.desparasitacion_activo, true)
+              ELSE false
+            END
+        -- LA VENTANA DE AVISO, con el umbral que ya tenía cada tipo.
+        AND pv.fecha_proxima_recomendada <= $2::date + CASE pv.tipo
+              WHEN 'vacunacion' THEN COALESCE(cn.dias_aviso_vacunacion, 7)
+              ELSE COALESCE(cn.dias_aviso_desparasitacion, 7)
+            END
+        -- EL TOPE DE ANTIGÜEDAD.
+        AND pv.fecha_proxima_recomendada >= $2::date - ($3::int || ' months')::interval
+        -- SIN NINGÚN DATO DE CONTACTO no se gasta un lugar de la tanda.
+        -- Esos clientes se ven en la pantalla de la clínica, no en un
+        -- correo que no existe.
+        AND (pr.email IS NOT NULL OR pr.telefono IS NOT NULL)
+        -- EL ANTIRREPETIDO, POR DUEÑO. Ver el encabezado: por aplicación
+        -- la primera ronda no terminaba.
+        AND NOT EXISTS (
+          SELECT 1 FROM notificaciones n
+           WHERE n.tenant_id = pv.tenant_id
+             AND n.tipo = 'resumen_preventivos'
+             AND n.destinatario_tipo = 'propietario'
+             AND n.destinatario_id = pr.id
+             AND n.creado_en >= now() - ($4::int || ' days')::interval
+        )
+      ORDER BY pr.id, pv.fecha_proxima_recomendada DESC`,
+    [tenantId, hoy, meses, diasEntre]
+  );
+
+  // El agrupado en memoria y no en SQL: son cientos de filas, no
+  // millones, y un `jsonb_agg` anidado de dos niveles es mucho más
+  // difícil de leer que esto.
+  const porDueno = new Map<string, DuenoConPendientes>();
+  for (const f of r.rows) {
+    let d = porDueno.get(f.propietario_id);
+    if (!d) {
+      d = {
+        propietarioId: f.propietario_id,
+        cliente: f.cliente,
+        email: f.email,
+        telefono: f.telefono,
+        primerAvisoEn: f.primer_aviso_en,
+        mascotas: [],
+        fechaMasCercana: f.fecha,
+      };
+      porDueno.set(f.propietario_id, d);
+    }
+    if (f.fecha > d.fechaMasCercana) d.fechaMasCercana = f.fecha;
+
+    let m = d.mascotas.find((x) => x.pacienteId === f.paciente_id);
+    if (!m) {
+      m = { pacienteId: f.paciente_id, nombre: f.paciente, pendientes: [] };
+      d.mascotas.push(m);
+    }
+    m.pendientes.push({
+      cuidadoId: f.cuidado_id,
+      pacienteId: f.paciente_id,
+      paciente: f.paciente,
+      tipo: f.tipo === "vacunacion" ? "vacunacion" : "desparasitacion",
+      frase: frasePendiente({
+        tipo: f.tipo,
+        vacuna: f.vacuna,
+        subtipo: f.subtipo,
+        fecha: f.fecha,
+        vencido: f.vencido,
+      }),
+      fecha: f.fecha,
+      vencido: f.vencido,
+    });
+  }
+
+  // LA FECHA MÁS CERCANA A HOY PRIMERO. Ver el encabezado.
+  return [...porDueno.values()].sort((a, b) =>
+    a.fechaMasCercana < b.fechaMasCercana ? 1 : a.fechaMasCercana > b.fechaMasCercana ? -1 : 0
+  );
+}
+
+export interface ResultadoDeLaTanda {
+  /** Cuántos dueños tenía la cola antes de cortar la tanda. */
+  enCola: number;
+  /** Cuántos entraron en la tanda de hoy. */
+  enviados: number;
+  /** De esos, cuántos recibían su primer correo. */
+  primerContacto: number;
+  /** El tamaño de tanda que se usó. */
+  porDia: number;
+  /** Cuántos días tardaría la cola completa a este ritmo. */
+  diasParaTerminar: number;
+}
+
+/**
+ * Manda la tanda de hoy.
+ *
+ * NO DECIDE SI EL CORREO SALE. Eso es de `emitirNotificacion`, que
+ * consulta el modo de arranque —la marca de migración, la fecha de
+ * corte, el modo piloto— y el consentimiento, y que deja el registro
+ * igual cuando el envío queda bloqueado. Acá solo se decide A QUIÉN le
+ * toca hoy y QUÉ dice el mensaje.
+ *
+ * Por eso esto se puede correr con los correos apagados y los números
+ * salen iguales: lo que no sale es el correo.
+ */
+export async function enviarTandaDeResumenes(
+  db: EjecutorSql,
+  tenantId: string,
+  opciones?: { hoy?: string; limite?: number }
+): Promise<ResultadoDeLaTanda> {
+  const cola = await colaDeResumenes(db, tenantId, { hoy: opciones?.hoy });
+  const porDia =
+    opciones?.limite ??
+    (await politicaNumero(db as PoolClient, tenantId, POLITICA_DUENOS_POR_DIA));
+  const tanda = cola.slice(0, porDia);
+
+  const clinica = await db.query<{ nombre: string; telefono: string | null }>(
+    `SELECT nombre, telefono FROM tenants WHERE id = $1`,
+    [tenantId]
+  );
+  const nombreClinica = clinica.rows[0]?.nombre ?? "Su veterinaria";
+  const telefonoClinica = clinica.rows[0]?.telefono ?? null;
+
+  let primerContacto = 0;
+  for (const d of tanda) {
+    const esPrimerContacto = d.primerAvisoEn === null;
+    if (esPrimerContacto) primerContacto++;
+
+    const notificacionId = await emitirNotificacion(db, {
+      tenantId,
+      tipo: "resumen_preventivos",
+      destinatarioTipo: "propietario",
+      destinatarioId: d.propietarioId,
+      // EL PACIENTE DE LA PRIMERA MASCOTA, y no ninguno: el modo piloto
+      // decide por paciente —«¿lo atendió la doctora del piloto?»— y un
+      // aviso sin paciente no se puede atribuir, así que lo frena. Con
+      // varias mascotas, la del primer pendiente es la que manda.
+      pacienteId: d.mascotas[0]?.pacienteId ?? null,
+      asunto:
+        d.mascotas.length > 1
+          ? "Cuidados pendientes de sus mascotas"
+          : `Cuidados pendientes de ${d.mascotas[0]?.nombre ?? ""}`.trim(),
+      contenido: d.mascotas
+        .map((m) => `${m.nombre}: ${m.pendientes.map((x) => x.frase).join("; ")}.`)
+        .join(" "),
+      datosCorreo: {
+        nombreCliente: primerNombre(d.cliente),
+        nombreClinica,
+        telefonoClinica,
+        esPrimerContacto,
+        mascotas: d.mascotas.map((m) => ({
+          nombre: m.nombre,
+          pendientes: m.pendientes.map((x) => x.frase),
+        })),
+      },
+    });
+
+    // QUÉ ENTRÓ EN ESTE RESUMEN. Se escribe SIEMPRE, también cuando el
+    // envío quedó bloqueado: lo que la clínica necesita saber es por qué
+    // preventivo ya hubo un intento, y un intento bloqueado también
+    // cuenta —si no, el mismo cliente volvería a entrar en la tanda de
+    // mañana con el mismo bloqueo—.
+    for (const m of d.mascotas) {
+      for (const p of m.pendientes) {
+        await db.query(
+          `INSERT INTO notificacion_preventivos
+             (tenant_id, notificacion_id, cuidado_preventivo_id)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (notificacion_id, cuidado_preventivo_id) DO NOTHING`,
+          [tenantId, notificacionId, p.cuidadoId]
+        );
+      }
+    }
+  }
+
+  return {
+    enCola: cola.length,
+    enviados: tanda.length,
+    primerContacto,
+    porDia,
+    diasParaTerminar: porDia > 0 ? Math.ceil(cola.length / porDia) : 0,
+  };
+}
+
+/**
+ * El primer nombre, para el saludo.
+ *
+ * «Hola María Fernanda Rodríguez Alpízar,» suena a carta del banco.
+ */
+function primerNombre(nombre: string): string {
+  return nombre.trim().split(/\s+/)[0] ?? nombre;
+}
+
+export interface ClientePorRecuperar {
+  propietarioId: string;
+  cliente: string;
+  email: string | null;
+  telefono: string | null;
+  mascotas: number;
+  pendientes: number;
+  /** La fecha más reciente de lo que debe: cuánto hace que se fue. */
+  masReciente: string;
+  ultimaVisita: string | null;
+}
+
+/**
+ * LOS CLIENTES QUE EL CORREO AUTOMÁTICO YA NO ALCANZA.
+ *
+ * Todo lo que deben venció hace más que el tope de antigüedad. No
+ * reciben recordatorio —escribirle a alguien por una vacuna de hace dos
+ * años no es un recordatorio— y aparecen acá para que alguien los
+ * llame, que es lo que puede funcionar.
+ *
+ * LA CONDICIÓN ES «TODO», no «algo»: un cliente con una vacuna de hace
+ * dos años y otra de hace tres meses SÍ recibe el resumen, y entonces no
+ * es un cliente a recuperar, es un cliente al que se le está escribiendo.
+ * Aparecer en las dos listas haría que la clínica lo llame y le escriba
+ * por lo mismo.
+ */
+export async function clientesPorRecuperar(
+  db: EjecutorSql,
+  tenantId: string,
+  opciones?: { hoy?: string }
+): Promise<ClientePorRecuperar[]> {
+  const hoy = opciones?.hoy ?? (await hoyEnLaClinica(db, tenantId));
+  const meses = await politicaNumero(db as PoolClient, tenantId, POLITICA_ANTIGUEDAD);
+
+  const r = await db.query<{
+    propietario_id: string;
+    cliente: string;
+    email: string | null;
+    telefono: string | null;
+    mascotas: string;
+    pendientes: string;
+    mas_reciente: string;
+    ultima_visita: string | null;
+  }>(
+    `SELECT pr.id AS propietario_id, pr.nombre AS cliente, pr.email, pr.telefono,
+            count(DISTINCT pv.paciente_id)::text AS mascotas,
+            count(*)::text AS pendientes,
+            max(pv.fecha_proxima_recomendada)::text AS mas_reciente,
+            (SELECT max(a.creado_en)::date::text
+               FROM atenciones a
+               JOIN pacientes p2 ON p2.id = a.paciente_id
+              WHERE p2.propietario_id = pr.id) AS ultima_visita
+       FROM preventivos_vigentes pv
+       JOIN pacientes pa ON pa.id = pv.paciente_id
+       JOIN propietarios pr ON pr.id = pa.propietario_id
+      WHERE pv.tenant_id = $1
+        AND pv.fecha_proxima_recomendada <= $2::date
+      GROUP BY pr.id, pr.nombre, pr.email, pr.telefono
+      -- «TODO lo que debe es más viejo que el tope»: se compara el MÁS
+      -- RECIENTE de sus pendientes contra el tope. Si el más reciente ya
+      -- está fuera, todos lo están.
+     HAVING max(pv.fecha_proxima_recomendada) < $2::date - ($3::int || ' months')::interval
+      ORDER BY max(pv.fecha_proxima_recomendada) DESC`,
+    [tenantId, hoy, meses]
+  );
+
+  return r.rows.map((f) => ({
+    propietarioId: f.propietario_id,
+    cliente: f.cliente,
+    email: f.email,
+    telefono: f.telefono,
+    mascotas: Number(f.mascotas),
+    pendientes: Number(f.pendientes),
+    masReciente: f.mas_reciente,
+    ultimaVisita: f.ultima_visita,
+  }));
+}

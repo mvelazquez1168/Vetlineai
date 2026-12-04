@@ -2,7 +2,8 @@ import { hoyEnLaClinica } from "./fecha";
 import { Pool, PoolClient } from "pg";
 import { anotarCorreoDeNotificacion } from "./crm/mensajeria";
 import { puedeEnviar } from "./crm/consentimientos";
-import { DatosPlantilla, TipoCorreo, enviarCorreoTransaccional } from "./correos";
+import { DatosPlantilla, LLEVA_ENLACE_DE_BAJA, TipoCorreo, enviarCorreoTransaccional } from "./correos";
+import { enlaceDeBaja } from "./recordatorios/bajaDeAvisos";
 import { AdjuntoEmail } from "./email";
 
 // ---------------------------------------------------------------------
@@ -48,13 +49,35 @@ export async function enviarNotificacionPorCorreo<T extends TipoCorreo>(
       return;
     }
 
+    // ---------------------------------------------------------------
+    // EL ENLACE DE BAJA SE ARMA ACÁ, Y EN NINGÚN OTRO LADO
+    // ---------------------------------------------------------------
+    //
+    // Es el único punto del sistema que sabe las dos cosas a la vez:
+    // QUÉ tipo de correo es y A QUÉ DUEÑO va. `enviarCorreoTransaccional`
+    // solo recibe una dirección de correo, y la plantilla no recibe ni
+    // eso.
+    //
+    // Por eso la guarda vive del otro lado: `construirCorreo` se NIEGA a
+    // armar un recordatorio sin enlace. Si mañana alguien manda uno de
+    // estos tipos por otro camino, no sale sin enlace: falla.
+    //
+    // Solo para el dueño. Un aviso al MÉDICO de la clínica —su agenda de
+    // mañana, un seguimiento pendiente— no lleva enlace de baja: es
+    // parte de su trabajo, no una suscripción.
+    const enlaceBaja =
+      destinatarioTipo === "propietario" && LLEVA_ENLACE_DE_BAJA.has(tipo)
+        ? await enlaceDeBaja(db, tenantId, destinatarioId)
+        : null;
+
     const { correoEnviadoId, resultado } = await enviarCorreoTransaccional(
       db,
       tenantId,
       email,
       tipo,
       datos,
-      adjuntos
+      adjuntos,
+      enlaceBaja
     );
     if (resultado === "no_configurado") return; // Resend no configurado: se mantiene 'simulada'.
     // `enviada_en` solo cuando salió de verdad: en una fallida queda en
@@ -67,6 +90,26 @@ export async function enviarNotificacionPorCorreo<T extends TipoCorreo>(
         WHERE id = $1`,
       [notificacionId, resultado === "enviado" ? "enviada" : "fallida", correoEnviadoId]
     );
+
+    // ---------------------------------------------------------------
+    // LA PRIMERA VEZ QUE LE ESCRIBIMOS A ESTE CLIENTE
+    // ---------------------------------------------------------------
+    //
+    // Se marca SOLO SI EL CORREO SALIÓ. Un envío fallido no gastó el
+    // primer contacto: el próximo correo tiene que seguir presentando
+    // el sistema, porque el cliente todavía no recibió nada.
+    //
+    // `COALESCE` en el WHERE y no un UPDATE a secas: la fecha es la del
+    // PRIMER aviso y no la del último, y sobrescribirla convertiría la
+    // columna en «último aviso», que es otro dato y ya tiene dónde
+    // vivir (`notificaciones.enviada_en`).
+    if (resultado === "enviado" && destinatarioTipo === "propietario") {
+      await db.query(
+        `UPDATE propietarios SET primer_aviso_en = now()
+          WHERE id = $1 AND primer_aviso_en IS NULL`,
+        [destinatarioId]
+      );
+    }
   } catch (err) {
     console.error(`[notificaciones] Fallo inesperado al procesar el envío de la notificación ${notificacionId}`, err);
     await db.query(`UPDATE notificaciones SET estado = 'fallida', error = $2 WHERE id = $1`, [

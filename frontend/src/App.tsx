@@ -29,6 +29,7 @@ import { Crm } from "./pages/crm/Crm";
 import { Fidelizacion } from "./pages/fidelizacion/Fidelizacion";
 import { FirmarADistancia } from "./pages/FirmarADistancia";
 import { RespuestaPublica } from "./pages/publico/RespuestaPublica";
+import { BajaDeAvisos } from "./pages/publico/BajaDeAvisos";
 import { ReferidoPublico } from "./pages/publico/ReferidoPublico";
 import { VerificarCertificado } from "./pages/VerificarCertificado";
 import { ListaDeMetrica } from "./pages/reportes/ListaDeMetrica";
@@ -865,6 +866,11 @@ export const rutasDeLaApp = (
           /r/referido/LAURA-4821 entra aca y no a RespuestaPublica. El
           orden queda igual para que se lea. */}
       <Route path="/r/referido/:codigo" element={<ReferidoPublico />} />
+      {/* «DEJAR DE RECIBIR ESTOS AVISOS» — el enlace del pie de todo
+          recordatorio. Va antes del genérico por el mismo motivo que
+          `referido`: es un segmento estático y React Router lo puntúa
+          más alto, pero el orden queda escrito para que se lea. */}
+      <Route path="/r/avisos/:token" element={<BajaDeAvisos />} />
       <Route path="/r/:tipo/:token" element={<RespuestaPublica />} />
 
       {/* VERIFICAR EL QR DEL CERTIFICADO DE VACUNAS — SIN SESIÓN, por el

@@ -1,5 +1,5 @@
 import { randomBytes, createHash } from "node:crypto";
-import { PoolClient } from "pg";
+import { Pool, PoolClient } from "pg";
 import { pool } from "../db";
 
 // ---------------------------------------------------------------------
@@ -21,6 +21,8 @@ import { pool } from "../db";
 //
 // 2. UN SOLO USO Y CON VENCIMIENTO. Catorce días para la encuesta: el
 //    cliente que contesta un mes después contesta sobre otra visita.
+//    LA EXCEPCIÓN ES `baja_avisos`, que no es una respuesta sino un
+//    interruptor; el motivo está escrito al lado del tipo.
 //
 // 3. EL TENANT SE RESUELVE DESDE EL TOKEN. No hay sesión, así que la
 //    lectura del token se hace SIN alcance y después se entra al alcance
@@ -38,13 +40,35 @@ import { pool } from "../db";
 // EL LÍMITE DE INTENTOS
 // ---------------------------------------------------------------------
 //
-// Cada apertura suma uno y a los veinte el enlace se cierra. No es
+// Cada apertura suma uno y al llegar al tope del tipo el enlace se
+// cierra —veinte para los de respuesta, cien para la baja—. No es
 // protección contra fuerza bruta —32 bytes de entropía no se tantean—:
 // es protección contra un enlace que se compartió en un grupo y empieza
 // a recibir visitas de gente que no es el cliente.
 // ---------------------------------------------------------------------
 
-export type TipoToken = "nps" | "seguimiento_dia3" | "calificacion" | "voz";
+export type TipoToken =
+  | "nps"
+  | "seguimiento_dia3"
+  | "calificacion"
+  | "voz"
+  /**
+   * LA PÁGINA DE BAJA DE AVISOS — los recordatorios del arranque.
+   *
+   * Rompe a propósito DOS de las cuatro reglas de arriba, y las dos por
+   * el mismo motivo: no es una respuesta, es un interruptor.
+   *
+   *   · **NO ES DE UN SOLO USO.** `marcarUsado` no se llama nunca para
+   *     este tipo. Quien se dio de baja por error tiene que poder
+   *     volver a entrar al mismo enlace y deshacerlo; un enlace quemado
+   *     lo obligaría a llamar a la clínica para que lo reactive a mano.
+   *
+   *   · **VIVE MUCHO MÁS.** Un recordatorio se lee la semana que viene
+   *     o en marzo, y un enlace de baja vencido en un correo que sigue
+   *     en la bandeja es peor que no tenerlo: la persona hace clic para
+   *     que paren los avisos y le contestamos que el enlace venció.
+   */
+  | "baja_avisos";
 
 const DIAS_DE_VIDA: Record<TipoToken, number> = {
   nps: 14,
@@ -53,9 +77,29 @@ const DIAS_DE_VIDA: Record<TipoToken, number> = {
   // La sugerencia espontánea vive más: el cliente la abre cuando tiene
   // algo que decir, no cuando nosotros se lo pedimos.
   voz: 60,
+  // Más de un año: cubre cualquier correo que siga en una bandeja.
+  baja_avisos: 400,
 };
 
-const MAX_INTENTOS = 20;
+/**
+ * El tope de aperturas, por tipo.
+ *
+ * Veinte para los cuatro de respuesta, por lo de arriba: un enlace que
+ * se compartió en un grupo se cierra.
+ *
+ * Para la baja, cien. El mismo enlace es el que la deshace, así que
+ * alguien que dude puede entrar varias veces; y cerrarle la puerta a
+ * quien pide que paren los avisos es exactamente lo que no se puede
+ * hacer. El tope sigue existiendo —no es ilimitado— porque el enlace
+ * identifica a una persona.
+ */
+const MAX_INTENTOS_POR_TIPO: Record<TipoToken, number> = {
+  nps: 20,
+  seguimiento_dia3: 20,
+  calificacion: 20,
+  voz: 20,
+  baja_avisos: 100,
+};
 
 function hash(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -69,7 +113,10 @@ export interface TokenCreado {
 }
 
 export async function crearToken(
-  db: PoolClient,
+  // `Pool` TAMBIÉN, no solo `PoolClient`: el enlace de baja se crea
+  // desde el job diario, que corre sin request y usa el pool crudo. Es
+  // un solo INSERT y se comporta igual en los dos.
+  db: Pool | PoolClient,
   tenantId: string,
   datos: {
     tipo: TipoToken;
@@ -163,7 +210,7 @@ export async function abrirToken(token: string): Promise<TokenAbierto> {
   }
   const f = r.rows[0];
 
-  if (f.intentos >= MAX_INTENTOS) {
+  if (f.intentos >= MAX_INTENTOS_POR_TIPO[f.tipo]) {
     throw new TokenInvalido(
       "Este enlace se cerró por demasiados intentos. Pídale otro a la clínica."
     );
@@ -224,6 +271,8 @@ export function enlacePublico(tipo: TipoToken, token: string): string {
         ? "seguimiento"
         : tipo === "calificacion"
           ? "calificar"
-          : "sugerencia";
+          : tipo === "baja_avisos"
+            ? "avisos"
+            : "sugerencia";
   return `${base}/r/${ruta}/${token}`;
 }

@@ -53,6 +53,13 @@ const SIN_AUTENTICACION_GLOBAL = new Set([
   // resuelve desde el token y lo que se expone es el nombre de la
   // clínica y el de la mascota. Ver respuestaPublica.routes.ts.
   "/api/respuesta",
+  // «Dejar de recibir estos avisos»: el enlace del pie de todo
+  // recordatorio. La abre el CLIENTE de la clínica, que no tiene cuenta.
+  // Expone el nombre de la clínica, el primer nombre del cliente y si
+  // hoy recibe avisos; la baja la hace un POST y nunca el GET, porque
+  // los antivirus de correo abren los enlaces por su cuenta. Ver
+  // bajaAvisosPublica.routes.ts.
+  "/api/baja-avisos",
   // La página del enlace de referido del 15b: la abre alguien que
   // todavía NO es cliente, así que no puede tener cuenta. El tenant se
   // resuelve desde el código y expone MENOS que las páginas por token

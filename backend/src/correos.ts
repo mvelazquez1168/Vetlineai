@@ -86,7 +86,14 @@ export type TipoCorreo =
   // 2026-11-30). Mismo molde que los de fidelizacion —la plantilla solo
   // envuelve el cuerpo— y por el mismo motivo: el texto lo escribe la
   // clinica, y acá se le agrega que el ASUNTO tambien.
-  | "oportunidad_contacto";
+  | "oportunidad_contacto"
+  // EL RESUMEN DE PREVENTIVOS POR DUEÑO (recordatorios del arranque del
+  // 16 de diciembre). REEMPLAZA a `vacunacion_proxima` y
+  // `desparasitacion_proxima`, que mandaban un correo por aplicación:
+  // medido en Medicavet, eran 1 569 correos el primer día a 429 dueños,
+  // 3,7 por persona. Los dos tipos viejos siguen declarados porque hay
+  // filas históricas que los nombran, pero ya nadie los emite.
+  | "resumen_preventivos";
 
 /**
  * Lo que necesitan los seis correos de fidelizacion.
@@ -256,7 +263,77 @@ export interface DatosPlantilla {
   saldo_proveedor_bajo: { saldoUsd: number; umbralUsd: number };
   restablecimiento_contrasena: { nombre: string | null; enlace: string; vigenciaMinutos: number };
   contrasena_cambiada: { nombre: string | null; fecha: string };
+  /**
+   * EL RESUMEN DE PREVENTIVOS: UN CORREO, TODAS SUS MASCOTAS.
+   *
+   * `pendientes` son frases ya armadas («la vacuna múltiple, vencida
+   * desde el 3 de marzo de 2026») y no datos crudos. El motivo: quién
+   * decide cómo se dice que algo está atrasado es el módulo que conoce
+   * la regla —`vencimientoDe()`, el subtipo, la serie—, no la
+   * plantilla. Una plantilla que reconstruya la frase a partir de
+   * fechas y tipos sería el segundo lugar donde vive la regla.
+   *
+   * `esPrimerContacto` cambia el arranque del mensaje: la primera vez,
+   * presenta que la clínica cambió de sistema. Después, no — nadie
+   * quiere leer la misma presentación cada vez.
+   */
+  resumen_preventivos: {
+    nombreCliente: string;
+    nombreClinica: string;
+    telefonoClinica: string | null;
+    mascotas: Array<{ nombre: string; pendientes: string[] }>;
+    esPrimerContacto: boolean;
+  };
 }
+
+// ---------------------------------------------------------------------
+// LOS CORREOS QUE LLEVAN ENLACE DE BAJA
+// ---------------------------------------------------------------------
+//
+// HASTA HOY NO HABÍA NINGUNO. Se buscó en todo el repositorio:
+// `crm_palabras_baja` es para cuando el cliente escribe «baja» por
+// WhatsApp, y para el correo no existía nada. Un recordatorio que el
+// cliente no puede cortar no es un recordatorio, es correo no
+// solicitado.
+//
+// LA REGLA PARA ESTA LISTA: entra lo que la clínica manda **porque
+// quiere acordarse del cliente** —recordatorios, promociones,
+// fidelización—. No entra lo que el cliente **está esperando**: su
+// comprobante, su receta, su resultado de laboratorio, su certificado,
+// el consentimiento que tiene que firmar, el saldo que debe. De eso no
+// se puede dar de baja a nadie, y ofrecerlo sería mentirle.
+//
+// Tres exclusiones que conviene leer explicadas, porque podrían parecer
+// recordatorios:
+//
+//   · `condolencia`: un enlace de «dejar de recibir avisos» abajo de un
+//     mensaje de condolencia es la clase de detalle que una clínica no
+//     se perdona;
+//   · `recordatorio_saldo`: avisar de una deuda no es opcional;
+//   · `agenda_dia_siguiente` y `seguimiento_faltante`: van al MÉDICO de
+//     la clínica, no al cliente. Un empleado no se da de baja de su
+//     trabajo.
+//
+// Los dos tipos viejos de preventivo están en la lista aunque ya no se
+// emitan: si algún día alguien los vuelve a usar, lo hace con enlace.
+// ---------------------------------------------------------------------
+export const LLEVA_ENLACE_DE_BAJA: ReadonlySet<TipoCorreo> = new Set<TipoCorreo>([
+  "resumen_preventivos",
+  "vacunacion_proxima",
+  "desparasitacion_proxima",
+  "recordatorio_cita",
+  "cumpleanos",
+  "seguimiento_posterior_consulta",
+  "recompra_sugerida",
+  "preventivo_por_vencer",
+  "control_no_agendado",
+  "oportunidad_contacto",
+  "recuperacion_cliente",
+  "bienvenida_cliente",
+  "aniversario_cliente",
+  "cambio_etapa_vida",
+  "encuesta_satisfaccion",
+]);
 
 // Escapa lo que se interpola en el HTML desde un dato del tenant (hoy:
 // su nombre, en el encabezado y en el pie). El resto de las plantillas
@@ -309,12 +386,22 @@ function encabezado(marca: MarcaCorreo): string {
 // quién; y ante una queja por correo no solicitado, que la plataforma
 // esté identificada nos cubre. En los correos de plataforma sería
 // redundante — el encabezado ya somos nosotros.
-function pie(marca: MarcaCorreo): string {
-  if (!marca.esComercio) return "";
+function pie(marca: MarcaCorreo, enlaceBaja?: string | null): string {
+  // EL ENLACE DE BAJA VA EN EL PIE Y NO EN EL CUERPO, y va en los dos
+  // casos de marca. Si alguna vez un correo de plataforma necesitara
+  // enlace de baja, lo tendría: condicionarlo a `esComercio` ataría una
+  // cosa (quién firma) a otra (si se puede cortar).
+  const baja = enlaceBaja
+    ? `
+        <tr><td style="padding:12px 32px 0;text-align:center;">
+          <a href="${enlaceBaja}" style="font-size:11px;color:#9ca3af;line-height:1.5;">Dejar de recibir estos avisos</a>
+        </td></tr>`
+    : "";
+  if (!marca.esComercio) return baja;
   return `
         <tr><td style="padding:16px 32px 0;text-align:center;">
           <span style="font-size:11px;color:#9ca3af;line-height:1.5;">Enviado por ${esc(marca.nombre)} a través de Vetline Ai.</span>
-        </td></tr>`;
+        </td></tr>${baja}`;
 }
 
 // Layout único para las dos categorías (decisión del usuario): lo único
@@ -327,7 +414,8 @@ function envolver(
   marca: MarcaCorreo,
   tituloInterno: string,
   cuerpoHtml: string,
-  boton?: { texto: string; enlace: string }
+  boton?: { texto: string; enlace: string },
+  enlaceBaja?: string | null
 ): string {
   const colorTitulo = marca.esComercio ? "#1f2937" : "#1e3a5f";
   const colorBoton = marca.esComercio ? "#1f2937" : "#1e3a5f";
@@ -352,7 +440,7 @@ function envolver(
         <tr><td style="background-color:#ffffff;border-radius:0 0 12px 12px;padding:32px;">
           <h1 style="font-size:18px;color:${colorTitulo};margin:0 0 16px;">${tituloInterno}</h1>
           <div style="font-size:14px;color:#333333;line-height:1.6;">${cuerpoHtml}</div>${botonHtml}
-        </td></tr>${pie(marca)}
+        </td></tr>${pie(marca, enlaceBaja)}
       </table>
     </td></tr>
   </table>
@@ -363,8 +451,29 @@ function envolver(
 export function construirCorreo<T extends TipoCorreo>(
   tipo: T,
   datos: DatosPlantilla[T],
-  marca: MarcaCorreo
+  marca: MarcaCorreo,
+  /**
+   * El enlace para dejar de recibir estos avisos.
+   *
+   * OBLIGATORIO para los tipos de `LLEVA_ENLACE_DE_BAJA`, y la función
+   * se niega a armar el correo sin él. Es deliberado que FALLE y no que
+   * mande el correo sin enlace: un recordatorio sin forma de cortarlo es
+   * exactamente el defecto que esto viene a cerrar, y un `console.warn`
+   * lo dejaría salir igual.
+   *
+   * Lo arma `enviarNotificacionPorCorreo`, que es el único lugar del
+   * sistema que sabe a qué dueño va el aviso.
+   */
+  opciones?: { enlaceBaja?: string | null }
 ): { asunto: string; texto: string; html: string } {
+  if (LLEVA_ENLACE_DE_BAJA.has(tipo) && !opciones?.enlaceBaja) {
+    throw new Error(
+      `El correo «${tipo}» es un recordatorio al cliente y no se puede armar sin enlace de baja. ` +
+        `Se emite por enviarNotificacionPorCorreo, que lo arma; si estás llamando a construirCorreo ` +
+        `directo, pasale opciones.enlaceBaja.`
+    );
+  }
+  const enlaceBaja = opciones?.enlaceBaja ?? null;
   // Los dos envoltorios que usan los 27 casos de abajo, cerrados sobre la
   // marca de este envío — así el switch no tiene que arrastrar `marca`
   // caso por caso. `envolverLayoutInformativo` es la variante sin botón:
@@ -372,8 +481,9 @@ export function construirCorreo<T extends TipoCorreo>(
   // hay portal del propietario) y forzar un botón a un enlace inventado
   // sería peor que no tener botón.
   const envolverLayout = (titulo: string, cuerpo: string, textoBoton: string, enlace: string) =>
-    envolver(marca, titulo, cuerpo, { texto: textoBoton, enlace });
-  const envolverLayoutInformativo = (titulo: string, cuerpo: string) => envolver(marca, titulo, cuerpo);
+    envolver(marca, titulo, cuerpo, { texto: textoBoton, enlace }, enlaceBaja);
+  const envolverLayoutInformativo = (titulo: string, cuerpo: string) =>
+    envolver(marca, titulo, cuerpo, undefined, enlaceBaja);
 
   switch (tipo) {
     case "invitacion_medico": {
@@ -1011,6 +1121,70 @@ Estado en Hacienda: ${d.estadoHacienda}
         html: envolverLayoutInformativo("Su contraseña cambió", cuerpo),
       };
     }
+    // -----------------------------------------------------------------
+    // EL RESUMEN DE PREVENTIVOS — un correo, todas sus mascotas
+    // -----------------------------------------------------------------
+    //
+    // DOS COSAS QUE EL TEXTO HACE A PROPÓSITO:
+    //
+    //   · NO DICE «vencido» NI «atrasado» EN EL ASUNTO. El dueño que
+    //     abre el correo tiene que querer agendar, no sentirse
+    //     retado. El detalle de cuánto lleva pendiente está adentro,
+    //     donde corresponde.
+    //
+    //   · NO PONE BOTÓN. No hay portal del cliente todavía (el prompt
+    //     17 es el que lo trae), así que el único camino es llamar a la
+    //     clínica: por eso el teléfono va en el cuerpo y no un botón
+    //     que lleve a ningún lado.
+    // -----------------------------------------------------------------
+    case "resumen_preventivos": {
+      const d = datos as DatosPlantilla["resumen_preventivos"];
+      const varias = d.mascotas.length > 1;
+      const presentacion = d.esPrimerContacto
+        ? `<p>${esc(d.nombreClinica)} cambió su sistema de expedientes, y desde ahora le vamos a ` +
+          `avisar por correo cuando a ${varias ? "sus mascotas" : "su mascota"} le toque algo. ` +
+          `Este es el primer aviso.</p>`
+        : "";
+      const lista = d.mascotas
+        .map(
+          (m) =>
+            `<p style="margin:0 0 4px;"><strong>${esc(m.nombre)}</strong></p>` +
+            `<ul style="margin:0 0 16px;padding-left:20px;">` +
+            m.pendientes.map((x) => `<li>${esc(x)}</li>`).join("") +
+            `</ul>`
+        )
+        .join("");
+      const comoAgendar = d.telefonoClinica
+        ? `<p>Para agendar, llámenos al ${esc(d.telefonoClinica)}.</p>`
+        : `<p>Para agendar, responda este correo o llámenos.</p>`;
+      const cuerpo =
+        `<p>Hola ${esc(d.nombreCliente)},</p>` +
+        presentacion +
+        `<p>${varias ? "Esto es lo que tienen pendiente sus mascotas" : "Esto es lo que tiene pendiente"}:</p>` +
+        lista +
+        comoAgendar;
+
+      const textoPlano =
+        `Hola ${d.nombreCliente}. ` +
+        (d.esPrimerContacto
+          ? `${d.nombreClinica} cambió su sistema de expedientes y desde ahora le avisamos por correo. `
+          : "") +
+        d.mascotas
+          .map((m) => `${m.nombre}: ${m.pendientes.join("; ")}.`)
+          .join(" ") +
+        (d.telefonoClinica ? ` Para agendar, llámenos al ${d.telefonoClinica}.` : "");
+
+      return {
+        asunto: varias
+          ? `Cuidados pendientes de sus mascotas`
+          : `${d.mascotas[0]?.nombre ?? "Su mascota"} tiene cuidados pendientes`,
+        texto: textoPlano,
+        html: envolverLayoutInformativo(
+          varias ? "Cuidados pendientes" : `Cuidados pendientes de ${d.mascotas[0]?.nombre ?? ""}`.trim(),
+          cuerpo
+        ),
+      };
+    }
   }
 }
 
@@ -1095,7 +1269,15 @@ export async function enviarCorreoTransaccional<T extends TipoCorreo>(
   // dice qué se escribe y esto qué se acompaña. De ahí que vaya como
   // parámetro aparte y opcional, en vez de meter un Buffer dentro de
   // DatosPlantilla, donde lo tendrían que ignorar las otras 27.
-  adjuntos?: AdjuntoEmail[]
+  adjuntos?: AdjuntoEmail[],
+  /**
+   * El enlace de baja, para los tipos que lo exigen.
+   *
+   * Va como parámetro del ENVÍO por el mismo motivo que los adjuntos: no
+   * es parte de lo que la plantilla dice, y meterlo en `DatosPlantilla`
+   * obligaría a las otras 27 a declarar un campo que ignoran.
+   */
+  enlaceBaja?: string | null
 ): Promise<{ correoEnviadoId: string | null; proveedorMessageId: string | null; resultado: "enviado" | "fallido" | "no_configurado" }> {
   if (!resendConfigurado()) return { correoEnviadoId: null, proveedorMessageId: null, resultado: "no_configurado" };
   // Quién firma este correo — ver marcaCorreo.ts. En los correos al
@@ -1104,7 +1286,7 @@ export async function enviarCorreoTransaccional<T extends TipoCorreo>(
   // "Vetline Ai", la incoherencia se nota más que antes. El DOMINIO no
   // cambia (es el que autentica DKIM), solo el nombre.
   const marca = await resolverMarca(db, tipo, tenantId);
-  const { asunto, texto, html } = construirCorreo(tipo, datos, marca);
+  const { asunto, texto, html } = construirCorreo(tipo, datos, marca, { enlaceBaja });
   try {
     const { id: proveedorMessageId } = await enviarEmail(destinatario, asunto, texto, html, {
       nombreRemitente: marca.esComercio ? marca.nombre : null,

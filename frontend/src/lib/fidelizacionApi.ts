@@ -884,3 +884,32 @@ export const referidosApi = {
       tema?: { primario?: string; logoUrl?: string | null; nombre?: string } | null;
     }>(`/referido/${encodeURIComponent(codigo)}`, { publico: true }),
 };
+
+// ---------------------------------------------------------------------
+// «DEJAR DE RECIBIR ESTOS AVISOS» — la página pública del pie del correo
+//
+// Vive acá y no en un archivo propio porque comparte todo con las cuatro
+// páginas públicas de arriba: sin sesión, por token, con la marca de la
+// clínica. Un archivo nuevo para dos llamadas sería un archivo nuevo.
+// ---------------------------------------------------------------------
+export interface EstadoDeBajaDeAvisos {
+  valido: boolean;
+  mensaje?: string;
+  clinica?: { nombre: string; logoUrl: string | null };
+  nombre?: string | null;
+  /** `true` = hoy recibe los avisos automáticos. */
+  recibe?: boolean;
+  tema?: unknown;
+}
+
+export const bajaAvisosApi = {
+  abrir: (token: string) =>
+    apiFetch<EstadoDeBajaDeAvisos>(`/baja-avisos/${token}`, { publico: true }),
+
+  cambiar: (token: string, recibir: boolean) =>
+    apiFetch<{ recibe: boolean; mensaje: string }>(`/baja-avisos/${token}`, {
+      method: "POST",
+      publico: true,
+      body: JSON.stringify({ recibir }),
+    }),
+};

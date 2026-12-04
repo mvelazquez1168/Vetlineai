@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useContextoDeTabs } from "../../lib/contextoPantalla";
 import { alCambiarIniciativas } from "../../lib/asesorApi";
-import { fechaHoyEnZona } from "../../lib/formatFecha";
+import { fechaHoyEnZona, formatearFechaCorta } from "../../lib/formatFecha";
 import { NombreDeCliente } from "../../components/crm/NombreDeCliente";
 import { QueSignifica } from "../../components/asesor/QueSignifica";
 import {
@@ -33,6 +33,7 @@ import { Modal } from "../../components/ui/Modal";
 import {
   Bandeja,
   Campana,
+  ClientePorRecuperar,
   Medicion,
   Oportunidad,
   Previsualizacion,
@@ -92,6 +93,10 @@ function AvisoSimulado({ simulado }: { simulado: boolean }) {
 const PESTANAS = [
   { clave: "hoy", etiqueta: "Hoy" },
   { clave: "oportunidades", etiqueta: "Oportunidades" },
+  // VA ANTES DE SEGMENTOS porque es trabajo del día, como «Hoy» y
+  // «Oportunidades»: una lista de gente a la que llamar. Segmentos y
+  // campañas son herramientas, y van después.
+  { clave: "por-recuperar", etiqueta: "Por recuperar" },
   { clave: "segmentos", etiqueta: "Segmentos" },
   { clave: "campanas", etiqueta: "Campañas" },
 ];
@@ -114,6 +119,7 @@ export function Crm() {
             <>
               {activa === "hoy" && <Hoy />}
               {activa === "oportunidades" && <Oportunidades />}
+              {activa === "por-recuperar" && <PorRecuperar />}
               {activa === "segmentos" && <Segmentos />}
               {activa === "campanas" && <Campanas />}
             </>
@@ -685,6 +691,120 @@ function Oportunidades() {
 // ---------------------------------------------------------------------
 // 3. SEGMENTOS (§2)
 // ---------------------------------------------------------------------
+
+// ---------------------------------------------------------------------
+// POR RECUPERAR — a quién el recordatorio automático ya no alcanza
+// ---------------------------------------------------------------------
+//
+// Son los clientes cuyo preventivo más reciente venció hace más que el
+// tope de antigüedad que la clínica configuró en Administración ›
+// Políticas. **No reciben correo a propósito**: escribirle a alguien por
+// una vacuna de hace dos años no es un recordatorio.
+//
+// Esta pantalla existe para que esos clientes no desaparezcan. Son la
+// cartera que la clínica ya tenía y que una migración vuelve visible de
+// golpe; recuperarlos es una llamada, no un correo automático.
+//
+// POR ESO LA TABLA TRAE TELÉFONO Y ÚLTIMA VISITA y no un botón de
+// «contactar»: lo que hace falta antes de llamar es saber a qué número y
+// cuánto hace que no viene.
+// ---------------------------------------------------------------------
+function PorRecuperar() {
+  const toast = useToast();
+  const [filas, setFilas] = useState<ClientePorRecuperar[]>([]);
+  const [cargando, setCargando] = useState(true);
+
+  useEffect(() => {
+    crmGestionApi
+      .porRecuperar()
+      .then(setFilas)
+      .catch((e) => toast.error((e as Error).message))
+      .finally(() => setCargando(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (cargando) return <LoadingState />;
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-info/30 bg-info/5 p-3 text-sm text-text-primary">
+        <strong>A estos clientes no les escribe el sistema.</strong> Todo lo que deben sus
+        mascotas venció hace más del tope que configuró la clínica, así que el recordatorio
+        automático no sale: un correo que diga «su perro debe la rabia» dos años después molesta
+        y no trae a nadie. Lo que funciona acá es una llamada.{" "}
+        <Link className="underline" to="/admin/politicas">
+          El tope se cambia en Administración › Políticas
+        </Link>
+        .
+      </div>
+
+      {filas.length === 0 ? (
+        <EmptyState
+          titulo="Nadie por recuperar"
+          texto="Ningún cliente tiene todos sus preventivos vencidos por fuera del tope de antigüedad."
+        />
+      ) : (
+        <Card>
+          <CardTitle>
+            {filas.length} cliente{filas.length === 1 ? "" : "s"} por recuperar
+          </CardTitle>
+          <CardDescription>
+            Ordenados por el preventivo más reciente que deben: arriba, los que se fueron hace
+            menos.
+          </CardDescription>
+          <div className="mt-3">
+            <Table<ClientePorRecuperar>
+              columns={[
+                {
+                  key: "cliente",
+                  header: "Cliente",
+                  render: (f) => (
+                    <NombreDeCliente propietarioId={f.propietarioId} nombre={f.cliente} />
+                  ),
+                },
+                {
+                  key: "telefono",
+                  header: "Teléfono",
+                  render: (f) => f.telefono ?? <span className="text-text-muted">—</span>,
+                },
+                {
+                  key: "mascotas",
+                  header: "Mascotas",
+                  render: (f) => `${f.mascotas}`,
+                },
+                {
+                  key: "pendientes",
+                  header: "Pendientes",
+                  render: (f) => `${f.pendientes}`,
+                },
+                {
+                  key: "masReciente",
+                  header: "Lo más reciente que debe",
+                  // POR `formatearFechaCorta` Y NO POR `new Date(...)`:
+                  // es una fecha de calendario sin hora, y convertirla
+                  // con zona la corre un día. El módulo lo explica.
+                  render: (f) => formatearFechaCorta(f.masReciente, null),
+                },
+                {
+                  key: "ultimaVisita",
+                  header: "Última visita",
+                  render: (f) =>
+                    f.ultimaVisita ? (
+                      formatearFechaCorta(f.ultimaVisita, null)
+                    ) : (
+                      <span className="text-text-muted">sin registro</span>
+                    ),
+                },
+              ]}
+              data={filas}
+              rowKey={(f) => f.propietarioId}
+            />
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}
 
 function Segmentos() {
   const toast = useToast();

@@ -296,9 +296,28 @@ export interface IndicadoresCliente {
   }>;
 }
 
+/**
+ * Un cliente al que el recordatorio automático ya no le llega.
+ *
+ * Todo lo que debe venció hace más que el tope de antigüedad. La lista
+ * se trabaja por teléfono: por eso trae el teléfono y la última visita,
+ * que es lo que alguien necesita antes de llamar.
+ */
+export interface ClientePorRecuperar {
+  propietarioId: string;
+  cliente: string;
+  email: string | null;
+  telefono: string | null;
+  mascotas: number;
+  pendientes: number;
+  masReciente: string;
+  ultimaVisita: string | null;
+}
+
 export const crmGestionApi = {
   hoy: () => pedir<Bandeja>("/crm/hoy"),
   resumen: () => pedir<ResumenOportunidades>("/crm/resumen"),
+  porRecuperar: () => pedir<ClientePorRecuperar[]>("/crm/por-recuperar"),
 
   segmentos: () => pedir<{ segmentos: Segmento[] }>("/crm/segmentos"),
   evaluarSegmento: (reglas: Regla) =>

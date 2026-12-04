@@ -90,6 +90,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [Importar las ventas del día desde Digital Vet](importar-ventas-digital-vet.md) | Cómo sacar el reporte, qué mirar antes de aplicar, por qué no duplica y cómo deshacer una subida equivocada. |
 | [El historial que vino del sistema anterior](historial-importado.md) | Qué se importó, qué confianza tiene cada vacuna, por qué los estudios no traen valores y qué hay que revisar en la próxima visita. |
 | [Migración y envíos](migracion-y-envios.md) | De dónde salieron los datos cuando vinieron de otro sistema, cómo resolver lo que quedó pendiente, y el interruptor que vuelve a encender los avisos a los clientes. |
+| [Los recordatorios a los clientes](recordatorios-a-los-clientes.md) | Un correo por dueño con todo lo pendiente, el tope de antigüedad, las tandas por día y el enlace para dejar de recibirlos. |
 | [Las políticas de la clínica](politicas-de-la-clinica.md) | Los topes y las decisiones que cada clínica toma distinto, con su historial. |
 | [Los catálogos de la clínica](catalogos-y-clasificacion.md) | Familias, marcas, ubicaciones y las listas de cada módulo, en un solo lugar. |
 | [Clasificar los productos del catálogo](inventario-clasificar-productos.md) | El tipo clínico que hace que el médico encuentre cada producto en su acción, y cómo asignarlo en lote. |

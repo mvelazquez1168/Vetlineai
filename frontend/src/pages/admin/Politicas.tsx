@@ -65,6 +65,7 @@ const NOMBRE_MODULO: Record<string, string> = {
   crm: "CRM",
   admin: "Administración",
   agente: "Agente administrativo",
+  recordatorios: "Recordatorios a los clientes",
 };
 
 export function Politicas({

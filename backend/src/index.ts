@@ -36,6 +36,7 @@ import { crmRouter } from "./routes/crm.routes";
 import { crmGestionRouter } from "./routes/crmGestion.routes";
 import { migracionRouter } from "./routes/migracion.routes";
 import { respuestaPublicaRouter } from "./routes/respuestaPublica.routes";
+import { bajaAvisosPublicaRouter } from "./routes/bajaAvisosPublica.routes";
 import { referidoPublicoRouter } from "./routes/referidoPublico.routes";
 import { chatRouter } from "./routes/chat.routes";
 import { fidelizacionRouter } from "./routes/fidelizacion.routes";
@@ -236,6 +237,10 @@ app.use("/api/migracion", migracionRouter);
 // SIN authenticate a propósito: las abre el cliente de la clínica con su
 // enlace. Declarado en SIN_AUTENTICACION_GLOBAL con su motivo.
 app.use("/api/respuesta", respuestaPublicaRouter);
+// «Dejar de recibir estos avisos» — sin sesión, por el mismo motivo que
+// las cuatro de arriba: lo abre el cliente de la clínica desde el pie
+// del correo. Ver el encabezado del router.
+app.use("/api/baja-avisos", bajaAvisosPublicaRouter);
 // EL 15b §B2: la pagina publica del enlace de referido. Sin sesion, como
 // las del 15a, y el tenant sale del codigo (ver el router).
 app.use("/api/referido", referidoPublicoRouter);

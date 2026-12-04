@@ -8,11 +8,10 @@
 > tiene. Las secciones de abajo son el detalle.
 
 ### En curso
-- **Cola de prioridades** (`vetline-clinic-cola-de-prioridades-2026-12-03.md`), puntos 1 a 9.
+- **Cola de prioridades** (`vetline-clinic-cola-de-prioridades-2026-12-03.md`), puntos 1 a 12 (10 Movimientos, 11 validación IA de receta, 12 WhatsApp asistido en rama sin desplegar).
 - **App del cliente (PWA)**: fase 0 hecha; fase 1 lista (`vetline-clinic-app-cliente-fase-1-acceso-y-mascotas.md`); fases 2, 3 y 4 sin prompt todavía (incluyen 17 banners y 17b Comparte y gana).
 
 ### Después del arranque del 16 de diciembre
-- **Validación de recetas con IA** en la receta de la consulta: opcional para el médico y con el expediente clínico del paciente. Sin prompt.
 - **Avisos push de Google Calendar** (`BACKEND_URL_PUBLICA`) junto con la **verificación de la app en Google** (privacidad y términos en vetlineai.com). Sin prompt.
 - **Ajustes del asesor** (sección «Asesor en Inicio», punto 4) y la **pasada visual del 16c**.
 - **Referidos versionados y por línea de negocio**. Sin prompt.
@@ -22,8 +21,7 @@
 - **Toma física de inventario** y paso de caja, inventario y facturación de Medicavet a Vetline (arqueo ciego, facturación con Hacienda, tarifas de IVA, precios por revisar).
 - **19 · Medicamentos controlados** (PARCIAL): retomar después de sucursales y de la toma física, antes de compras.
 - **Compras**.
-- **20 · Canal WhatsApp asistido** (`vetline-clinic-20-whatsapp-asistido.md`): prompt escrito, **nunca ejecutado**.
-- **Rediseño de Inventario › Movimientos** (`vetline-clinic-rediseno-movimientos-inventario.md`).
+- **20 · Canal WhatsApp asistido**: se construye en la cola (punto 12) en rama propia; **unir y desplegar después del 16**.
 - **Lanzamiento de la app del cliente en Medicavet**.
 
 ---

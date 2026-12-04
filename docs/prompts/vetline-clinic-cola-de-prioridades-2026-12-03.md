@@ -6,7 +6,7 @@
 > No enciendas correos reales. No borres datos reales.
 >
 > Al cerrar cada punto: commit y un informe corto en `docs/reportes/` (qué quedó, el commit y qué
-> mirar en el navegador). Despliega **solo al cerrar los puntos 3, 4, 6, 8 y 9**, no después de cada uno.
+> mirar en el navegador). Despliega **solo al cerrar los puntos 3, 4, 6, 8, 9, 10 y 11** (el 12 no se despliega), no después de cada uno.
 >
 > Si te cortan por límite de uso, al volver retoma desde el punto donde quedaste.
 
@@ -74,7 +74,27 @@ Keycloak. Si Vetline Ai ya tiene ese código, **reutilízalo**. Despliega al cer
 
 `vetline-clinic-buscador-cabys-en-catalogo.md`, tal como está escrito. Despliega al cerrar.
 
+## 10. Rediseño de Inventario › Movimientos
+
+`vetline-clinic-rediseno-movimientos-inventario.md`, tal como está escrito. El inventario de Medicavet
+está apagado, así que se puede desplegar sin afectarla. Despliega al cerrar.
+
+## 11. Validación con IA de la receta de la consulta
+
+`vetline-clinic-validacion-ia-receta-consulta.md`, tal como está escrito. Despliega al cerrar.
+
+## 12. Canal WhatsApp asistido — EN RAMA PROPIA, SIN DESPLEGAR
+
+`vetline-clinic-20-whatsapp-asistido.md`. **Toca el mecanismo de avisos que se enciende el 16 de
+diciembre**, así que:
+
+- trabaja en la rama `vetline-clinic/20-whatsapp-asistido`, creada desde la rama de integración al
+  cerrar el punto 11;
+- **no la unas ni la despliegues**: se une después del arranque del 16, cuando Miguel lo indique;
+- haz commits en esa rama e informe al terminar, con la lista de archivos del mecanismo de avisos que
+  tocaste, para revisar la unión.
+
 ---
 
-**Al terminar el punto 9, detente.** No sigas con nada más de la cola ni del backlog (el rediseño de
+**Al terminar el punto 12, detente.** No sigas con nada más de la cola ni del backlog (el rediseño de
 Movimientos, los avisos push del calendario y las sucursales quedan para después).

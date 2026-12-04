@@ -1,0 +1,754 @@
+import { useCallback, useEffect, useState } from "react";
+import { Badge, Button, Input, Modal, Select, useToast } from "../../components/ui";
+import { guardarComoArchivo } from "../../lib/descargas";
+import {
+  BannerDeLaClinica,
+  MetricasDeBanner,
+  PanelDeBanners,
+  QuienToco,
+  appClienteBannersApi,
+} from "../../lib/appClienteApi";
+
+// ---------------------------------------------------------------------
+// BANNERS — prompt 17, del lado de la clínica.
+//
+// Tres cosas en una pantalla: la lista con su estado y sus números, el
+// editor, y el detalle con «quiénes».
+//
+// ---------------------------------------------------------------------
+// LA VISTA PREVIA NO ES UN DIBUJO
+// ---------------------------------------------------------------------
+//
+// «Ver como cliente» no pinta una maqueta: pide al servidor los banners
+// **de un cliente real de la clínica**, con su segmento aplicado. Una
+// maqueta mostraría los cinco banners siempre y la clínica no se
+// enteraría de que el suyo, segmentado a gatos, no se lo ve nadie.
+// ---------------------------------------------------------------------
+
+const TONO_ESTADO: Record<string, "success" | "warning" | "neutral" | "info"> = {
+  activo: "success",
+  programado: "info",
+  borrador: "neutral",
+  pausado: "warning",
+  finalizado: "neutral",
+};
+
+const ETIQUETA_ESTADO: Record<string, string> = {
+  activo: "Activo",
+  programado: "Programado",
+  borrador: "Borrador",
+  pausado: "Pausado",
+  finalizado: "Finalizado",
+};
+
+function porcentaje(x: number | null): string {
+  return x === null ? "—" : `${Math.round(x * 100)} %`;
+}
+
+function colones(n: number): string {
+  return `₡${new Intl.NumberFormat("es-CR", { maximumFractionDigits: 0 }).format(n)}`;
+}
+
+/** Fecha y hora para un `datetime-local`, en el reloj del navegador. */
+function paraCampo(iso: string): string {
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(
+    d.getMinutes()
+  )}`;
+}
+
+const VACIO: Partial<BannerDeLaClinica> = {
+  titulo: "",
+  boton: "Ver más",
+  destinoTipo: "contenido",
+  enInicio: true,
+  enPromociones: true,
+  publico: "todos",
+  compartible: false,
+  conversionDias: 7,
+  orden: 100,
+};
+
+export function AppClienteBanners() {
+  const toast = useToast();
+  const [panel, setPanel] = useState<PanelDeBanners | null>(null);
+  const [editando, setEditando] = useState<Partial<BannerDeLaClinica> | null>(null);
+  const [detalle, setDetalle] = useState<{
+    banner: BannerDeLaClinica;
+    metricas: MetricasDeBanner;
+    quienes: QuienToco[];
+  } | null>(null);
+  const [filtro, setFiltro] = useState<"todos" | "sin_convertir" | "convirtieron">("todos");
+  const [previa, setPrevia] = useState<{
+    cliente: { id: string; nombre: string };
+    banners: BannerDeLaClinica[];
+  } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  const cargar = useCallback(async () => {
+    try {
+      setPanel(await appClienteBannersApi.panel());
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudieron cargar los banners.");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    void cargar();
+  }, [cargar]);
+
+  async function guardar() {
+    if (!editando) return;
+    setOcupado(true);
+    try {
+      if (editando.id) await appClienteBannersApi.actualizar(editando.id, editando);
+      else await appClienteBannersApi.crear(editando);
+      toast.exito("Guardado.");
+      setEditando(null);
+      await cargar();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo guardar.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function subir(archivo: File, tipo: "imagen" | "pdf") {
+    setOcupado(true);
+    try {
+      const r = await appClienteBannersApi.subirArchivo(archivo, tipo);
+      setEditando((e) =>
+        e
+          ? tipo === "pdf"
+            ? { ...e, pdfClave: r.clave, pdfNombre: r.nombre }
+            : { ...e, imagenClave: r.clave }
+          : e
+      );
+      toast.exito(tipo === "pdf" ? "PDF subido." : "Imagen subida.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo subir.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function abrirDetalle(b: BannerDeLaClinica, f = filtro) {
+    try {
+      setDetalle(await appClienteBannersApi.metricas(b.id, f));
+      setFiltro(f);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudieron cargar las métricas.");
+    }
+  }
+
+  async function verComoCliente() {
+    setOcupado(true);
+    try {
+      const { cliente } = await appClienteBannersApi.clienteDePrueba();
+      const { banners } = await appClienteBannersApi.vistaPrevia(cliente.id, "promociones");
+      setPrevia({ cliente, banners });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo armar la vista previa.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  if (!panel) return null;
+
+  return (
+    <div className="space-y-6">
+      <div className="rounded-2xl border border-black/5 bg-surface p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-primary">Promociones en la app</h2>
+            <p className="mt-1 text-sm text-text-muted">
+              Lo que sus clientes ven en el carrusel de Inicio y en la pantalla de Promociones.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" disabled={ocupado} onClick={() => void verComoCliente()}>
+              Ver como cliente
+            </Button>
+            <Button onClick={() => setEditando({ ...VACIO })}>Nueva promoción</Button>
+          </div>
+        </div>
+
+        {panel.excedeElCarrusel > 0 && (
+          // EL TOPE DEL CARRUSEL, DICHO. El backend muestra los
+          // primeros 5 por orden; sin este aviso, la clínica creería
+          // que publicó siete y no entendería por qué dos no se ven.
+          <div className="mt-3 rounded-xl bg-warning/10 p-3 text-sm">
+            En el carrusel de Inicio caben {panel.topeDelCarrusel} a la vez. Hay{" "}
+            {panel.excedeElCarrusel} de más: se muestran los primeros {panel.topeDelCarrusel} por
+            orden y el resto no se ve. Cámbieles el orden o quítelos de Inicio.
+          </div>
+        )}
+
+        {panel.banners.length === 0 ? (
+          <p className="mt-4 text-sm text-text-muted">
+            Todavía no hay ninguna promoción publicada.
+          </p>
+        ) : (
+          <div className="mt-4 space-y-2">
+            {panel.banners.map((b) => (
+              <div
+                key={b.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/5 px-4 py-3"
+              >
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold">{b.titulo}</span>
+                    <Badge variant={TONO_ESTADO[b.estado] ?? "neutral"}>
+                      {ETIQUETA_ESTADO[b.estado] ?? b.estado}
+                    </Badge>
+                    {b.compartible && <Badge variant="info">Compartible</Badge>}
+                  </div>
+                  <span className="text-xs text-text-muted">
+                    {new Date(b.desde).toLocaleDateString("es-CR")} —{" "}
+                    {new Date(b.hasta).toLocaleDateString("es-CR")} ·{" "}
+                    {[b.enInicio ? "Inicio" : null, b.enPromociones ? "Promociones" : null]
+                      .filter(Boolean)
+                      .join(" y ")}
+                    {b.segmentoNombre ? ` · ${b.segmentoNombre}` : ""}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="ghost" onClick={() => void abrirDetalle(b)}>
+                    Ver números
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() =>
+                      setEditando({
+                        ...b,
+                        desde: paraCampo(b.desde),
+                        hasta: paraCampo(b.hasta),
+                      })
+                    }
+                  >
+                    Editar
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* --- EL EDITOR --- */}
+      <Modal
+        open={editando !== null}
+        onClose={() => setEditando(null)}
+        title={editando?.id ? "Editar la promoción" : "Nueva promoción"}
+      >
+        {editando && (
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input
+                label="Título (hasta 40)"
+                value={editando.titulo ?? ""}
+                maxLength={40}
+                onChange={(e) => setEditando({ ...editando, titulo: e.target.value })}
+              />
+              <Input
+                label="Etiqueta (opcional)"
+                value={editando.etiqueta ?? ""}
+                maxLength={30}
+                placeholder="Solo en diciembre"
+                onChange={(e) => setEditando({ ...editando, etiqueta: e.target.value })}
+              />
+            </div>
+            <Input
+              label="Texto corto (hasta 80)"
+              value={editando.textoCorto ?? ""}
+              maxLength={80}
+              onChange={(e) => setEditando({ ...editando, textoCorto: e.target.value })}
+            />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input
+                label="Texto del botón"
+                value={editando.boton ?? "Ver más"}
+                maxLength={30}
+                onChange={(e) => setEditando({ ...editando, boton: e.target.value })}
+              />
+              <div>
+                <label className="text-xs font-semibold text-text-primary">
+                  Imagen (3:1, hasta 1 MB)
+                </label>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  disabled={ocupado}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void subir(f, "imagen");
+                  }}
+                  className="mt-1 w-full text-sm"
+                />
+                {editando.imagenClave && (
+                  <span className="text-xs text-success">Imagen cargada.</span>
+                )}
+                {/* SIN IMAGEN NO ES UN ERROR: la plantilla de color de
+                    la marca es la otra opción que el prompt da. */}
+                {!editando.imagenClave && (
+                  <span className="text-xs text-text-muted">
+                    Sin imagen se usa el color de su marca.
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input
+                label="Se muestra desde"
+                type="datetime-local"
+                value={(editando.desde as string) ?? ""}
+                onChange={(e) => setEditando({ ...editando, desde: e.target.value })}
+              />
+              <Input
+                label="Hasta"
+                type="datetime-local"
+                value={(editando.hasta as string) ?? ""}
+                onChange={(e) => setEditando({ ...editando, hasta: e.target.value })}
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-4 text-sm">
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={editando.enInicio !== false}
+                  onChange={(e) => setEditando({ ...editando, enInicio: e.target.checked })}
+                />
+                En el carrusel de Inicio
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={editando.enPromociones !== false}
+                  onChange={(e) => setEditando({ ...editando, enPromociones: e.target.checked })}
+                />
+                En Promociones
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={editando.compartible === true}
+                  onChange={(e) => setEditando({ ...editando, compartible: e.target.checked })}
+                />
+                Compartible
+              </label>
+            </div>
+
+            <Select
+              label="A dónde lleva"
+              value={editando.destinoTipo ?? "contenido"}
+              options={[
+                { value: "contenido", label: "Una página con texto" },
+                { value: "pdf", label: "Un documento PDF" },
+                { value: "url", label: "Una página de afuera (https)" },
+                { value: "accion", label: "Una acción de la app" },
+              ]}
+              onChange={(e) =>
+                setEditando({ ...editando, destinoTipo: e.target.value as never })
+              }
+            />
+
+            {editando.destinoTipo === "contenido" && (
+              <>
+                <Input
+                  label="Título de la página"
+                  value={editando.contenidoTitulo ?? ""}
+                  onChange={(e) => setEditando({ ...editando, contenidoTitulo: e.target.value })}
+                />
+                <div>
+                  <label className="text-xs font-semibold text-text-primary">Contenido</label>
+                  <textarea
+                    rows={6}
+                    value={editando.contenidoCuerpo ?? ""}
+                    onChange={(e) =>
+                      setEditando({ ...editando, contenidoCuerpo: e.target.value })
+                    }
+                    className="mt-1 w-full rounded-lg border border-black/10 bg-background p-2 text-sm"
+                  />
+                  <span className="text-xs text-text-muted">
+                    Use <code>## </code> para un título, <code>**negrita**</code>,{" "}
+                    <code>- </code> para una lista y <code>[texto](https://…)</code> para un
+                    enlace.
+                  </span>
+                </div>
+              </>
+            )}
+
+            {editando.destinoTipo === "pdf" && (
+              <div>
+                <label className="text-xs font-semibold text-text-primary">
+                  Documento (hasta 10 MB)
+                </label>
+                <input
+                  type="file"
+                  accept="application/pdf"
+                  disabled={ocupado}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void subir(f, "pdf");
+                  }}
+                  className="mt-1 w-full text-sm"
+                />
+                {editando.pdfNombre && (
+                  <span className="text-xs text-success">{editando.pdfNombre}</span>
+                )}
+              </div>
+            )}
+
+            {editando.destinoTipo === "url" && (
+              <Input
+                label="Dirección (tiene que empezar con https://)"
+                value={editando.urlExterna ?? ""}
+                placeholder="https://…"
+                onChange={(e) => setEditando({ ...editando, urlExterna: e.target.value })}
+              />
+            )}
+
+            {(editando.destinoTipo === "accion" ||
+              editando.destinoTipo === "contenido" ||
+              editando.destinoTipo === "pdf") && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Select
+                  label={
+                    editando.destinoTipo === "accion"
+                      ? "Qué hace el botón"
+                      : "Botón final de la página (opcional)"
+                  }
+                  value={editando.accion ?? ""}
+                  options={[
+                    { value: "", label: "Ninguna" },
+                    { value: "reservar", label: "Reservar un servicio" },
+                    { value: "invitar", label: "Invite a un amigo" },
+                    { value: "comparte_y_gana", label: "Comparte y gana" },
+                  ]}
+                  onChange={(e) =>
+                    setEditando({ ...editando, accion: e.target.value || null })
+                  }
+                />
+                {editando.accion === "reservar" && (
+                  <Select
+                    label="Qué servicio"
+                    value={editando.accionRef ?? ""}
+                    options={[
+                      { value: "", label: "Elija uno…" },
+                      ...panel.servicios.map((s) => ({ value: s.id, label: s.nombre })),
+                    ]}
+                    onChange={(e) => setEditando({ ...editando, accionRef: e.target.value })}
+                  />
+                )}
+              </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Select
+                label="A quién se le muestra"
+                value={editando.publico ?? "todos"}
+                options={[
+                  { value: "todos", label: "A todos" },
+                  { value: "especie", label: "Según la especie de su mascota" },
+                  { value: "edad", label: "Según la edad de su mascota" },
+                  { value: "nuevos", label: "A los clientes nuevos" },
+                  { value: "segmento", label: "A un segmento del CRM" },
+                ]}
+                onChange={(e) => setEditando({ ...editando, publico: e.target.value as never })}
+              />
+              {editando.publico === "especie" && (
+                <Input
+                  label="Especie"
+                  value={editando.especie ?? ""}
+                  placeholder="Canino"
+                  onChange={(e) => setEditando({ ...editando, especie: e.target.value })}
+                />
+              )}
+              {editando.publico === "nuevos" && (
+                <Input
+                  label="Su primera visita fue hace menos de (días)"
+                  type="number"
+                  value={editando.nuevosDias ?? 90}
+                  onChange={(e) =>
+                    setEditando({ ...editando, nuevosDias: Number(e.target.value) })
+                  }
+                />
+              )}
+              {editando.publico === "segmento" && (
+                <Select
+                  label="Segmento"
+                  value={editando.segmentoId ?? ""}
+                  options={[
+                    { value: "", label: "Elija uno…" },
+                    ...panel.segmentos.map((s) => ({ value: s.id, label: s.nombre })),
+                  ]}
+                  onChange={(e) => setEditando({ ...editando, segmentoId: e.target.value })}
+                />
+              )}
+            </div>
+            {editando.publico === "edad" && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Input
+                  label="Desde (años)"
+                  type="number"
+                  value={editando.edadMinAnios ?? ""}
+                  onChange={(e) =>
+                    setEditando({
+                      ...editando,
+                      edadMinAnios: e.target.value === "" ? null : Number(e.target.value),
+                    })
+                  }
+                />
+                <Input
+                  label="Hasta (años)"
+                  type="number"
+                  value={editando.edadMaxAnios ?? ""}
+                  onChange={(e) =>
+                    setEditando({
+                      ...editando,
+                      edadMaxAnios: e.target.value === "" ? null : Number(e.target.value),
+                    })
+                  }
+                />
+              </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Select
+                label="Qué venta cuenta como conversión"
+                value={editando.conversionServicioId ?? ""}
+                options={[
+                  { value: "", label: "No medir conversión" },
+                  ...panel.servicios.map((s) => ({ value: s.id, label: s.nombre })),
+                ]}
+                onChange={(e) =>
+                  setEditando({ ...editando, conversionServicioId: e.target.value || null })
+                }
+              />
+              <Input
+                label="Dentro de cuántos días"
+                type="number"
+                value={editando.conversionDias ?? 7}
+                onChange={(e) =>
+                  setEditando({ ...editando, conversionDias: Number(e.target.value) })
+                }
+              />
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input
+                label="Orden en el carrusel"
+                type="number"
+                value={editando.orden ?? 100}
+                onChange={(e) => setEditando({ ...editando, orden: Number(e.target.value) })}
+              />
+              <label className="flex items-end gap-2 pb-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={editando.publicado === true}
+                  onChange={(e) => setEditando({ ...editando, publicado: e.target.checked })}
+                />
+                Publicada (si no, queda en borrador)
+              </label>
+            </div>
+
+            <div className="flex flex-wrap justify-between gap-3">
+              {editando.id && (
+                <Button
+                  variant="ghost"
+                  disabled={ocupado}
+                  onClick={async () => {
+                    await appClienteBannersApi.archivar(editando.id!);
+                    toast.exito("Archivada. Sus números se conservan.");
+                    setEditando(null);
+                    await cargar();
+                  }}
+                >
+                  Archivar
+                </Button>
+              )}
+              <div className="ml-auto flex gap-3">
+                <Button variant="ghost" onClick={() => setEditando(null)} disabled={ocupado}>
+                  Cancelar
+                </Button>
+                <Button onClick={() => void guardar()} disabled={ocupado}>
+                  Guardar
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* --- EL DETALLE CON SUS NÚMEROS --- */}
+      <Modal
+        open={detalle !== null}
+        onClose={() => setDetalle(null)}
+        title={detalle ? detalle.banner.titulo : ""}
+      >
+        {detalle && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Numero titulo="Lo vieron" valor={String(detalle.metricas.clientesQueVieron)} />
+              <Numero titulo="Lo tocaron" valor={String(detalle.metricas.clientesQueTocaron)} />
+              <Numero titulo="Tasa de clic" valor={porcentaje(detalle.metricas.tasaDeClic)} />
+              <Numero
+                titulo="Compraron"
+                valor={
+                  detalle.metricas.mideConversion
+                    ? `${detalle.metricas.convirtieron} · ${colones(detalle.metricas.montoVendido)}`
+                    : "—"
+                }
+              />
+            </div>
+            {!detalle.metricas.mideConversion && (
+              // NO UN CERO: un cero dice «no vendió» y la verdad es
+              // «no dijimos qué contar».
+              <p className="text-xs text-text-muted">
+                Esta promoción no dice qué venta cuenta como conversión, así que no se puede
+                medir. Elíjalo al editarla.
+              </p>
+            )}
+            {detalle.banner.compartible && (
+              <p className="text-sm">
+                Compartida {detalle.metricas.compartidos} vez(ces) · {" "}
+                {detalle.metricas.visitasAlEnlace} visita(s) a los enlaces.
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold">Quiénes la tocaron</span>
+              <Select
+                value={filtro}
+                options={[
+                  { value: "todos", label: "Todos" },
+                  { value: "sin_convertir", label: "Tocaron y no compraron" },
+                  { value: "convirtieron", label: "Compraron" },
+                ]}
+                onChange={(e) => void abrirDetalle(detalle.banner, e.target.value as never)}
+              />
+              <Button
+                variant="secondary"
+                onClick={async () => {
+                  const blob = await appClienteBannersApi.exportar(detalle.banner.id, filtro);
+                  guardarComoArchivo(blob, "banner.xlsx");
+                }}
+              >
+                Exportar
+              </Button>
+              <Button
+                onClick={async () => {
+                  try {
+                    const r = await appClienteBannersApi.crearIniciativa(
+                      detalle.banner.id,
+                      filtro === "todos" ? "sin_convertir" : filtro
+                    );
+                    toast.exito(
+                      r.yaExistia
+                        ? "Ya había una iniciativa igual en curso."
+                        : `Iniciativa creada con ${r.clientes} cliente(s).`
+                    );
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : "No se pudo crear.");
+                  }
+                }}
+              >
+                Crear iniciativa
+              </Button>
+            </div>
+
+            {detalle.quienes.length === 0 ? (
+              <p className="text-sm text-text-muted">Nadie todavía.</p>
+            ) : (
+              <div className="max-h-[320px] overflow-y-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="text-xs uppercase text-text-muted">
+                    <tr>
+                      <th className="py-1">Cliente</th>
+                      <th className="py-1">Toques</th>
+                      <th className="py-1">Abrió</th>
+                      <th className="py-1">Compró</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detalle.quienes.map((c) => (
+                      <tr key={c.propietarioId} className="border-t border-black/5">
+                        <td className="py-1.5">{c.nombre}</td>
+                        <td className="py-1.5">{c.clics}</td>
+                        <td className="py-1.5">{c.abrioContenido ? "Sí" : "—"}</td>
+                        <td className="py-1.5">
+                          {c.convirtio ? colones(c.monto) : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+
+      {/* --- VER COMO CLIENTE --- */}
+      <Modal
+        open={previa !== null}
+        onClose={() => setPrevia(null)}
+        title={previa ? `Así lo ve ${previa.cliente.nombre}` : ""}
+      >
+        {previa && (
+          <div className="space-y-3">
+            <p className="text-sm text-text-muted">
+              Con el segmento de ese cliente aplicado. Lo que toque acá se registra como prueba y
+              no cuenta en los números.
+            </p>
+            {previa.banners.length === 0 ? (
+              <p className="text-sm">
+                A este cliente no le toca ninguna promoción ahora mismo.
+              </p>
+            ) : (
+              <div className="mx-auto w-[320px] space-y-3 rounded-[24px] bg-background p-3">
+                {previa.banners.map((b) => (
+                  <div key={b.id} className="overflow-hidden rounded-[16px] bg-surface">
+                    {b.imagenUrl ? (
+                      <img src={b.imagenUrl} alt="" className="h-[110px] w-full object-cover" />
+                    ) : (
+                      <div className="flex h-[110px] items-end bg-primary p-3">
+                        <span className="text-base font-bold text-white">{b.titulo}</span>
+                      </div>
+                    )}
+                    <div className="p-3">
+                      {b.etiqueta && (
+                        <div className="text-[10px] font-bold uppercase text-primary">
+                          {b.etiqueta}
+                        </div>
+                      )}
+                      {b.imagenUrl && <div className="text-sm font-bold">{b.titulo}</div>}
+                      {b.textoCorto && (
+                        <div className="text-xs text-text-muted">{b.textoCorto}</div>
+                      )}
+                      <div className="mt-1 text-xs font-bold text-primary">{b.boton} →</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+}
+
+function Numero({ titulo, valor }: { titulo: string; valor: string }) {
+  return (
+    <div className="rounded-xl bg-background p-3">
+      <div className="text-xs text-text-muted">{titulo}</div>
+      <div className="text-lg font-bold">{valor}</div>
+    </div>
+  );
+}

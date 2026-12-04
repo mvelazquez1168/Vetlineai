@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AppClienteReservas } from "./AppClienteReservas";
+import { AppClienteBanners } from "./AppClienteBanners";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
 import {
@@ -132,6 +133,11 @@ export function AppCliente() {
           solicitudes es lo único de esta pantalla que hay que mirar
           todos los días. Los términos se escriben una vez. */}
       <AppClienteReservas />
+
+      {/* LOS BANNERS (prompt 17). Van después de las reservas y antes
+          de los términos: publicar una promoción es algo que se hace
+          seguido, y los términos se escriben una vez. */}
+      <AppClienteBanners />
 
       {/* LA DIRECCIÓN. Es lo primero que la clínica necesita —para
           pegarla en su Instagram o imprimirla en el mostrador— y no hay

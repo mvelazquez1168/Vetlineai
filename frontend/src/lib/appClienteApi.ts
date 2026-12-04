@@ -151,6 +151,133 @@ export const appClienteReservasApi = {
   ) => enviar<{ ok: true }>(`/app-cliente/admin/solicitudes/${id}/${accion}`, "POST", cuerpo),
 };
 
+// ---------------------------------------------------------------------
+// PROMPT 17 · BANNERS
+// ---------------------------------------------------------------------
+
+export interface BannerDeLaClinica {
+  id: string;
+  titulo: string;
+  textoCorto: string | null;
+  etiqueta: string | null;
+  boton: string;
+  imagenUrl: string | null;
+  imagenClave?: string | null;
+  destinoTipo: "contenido" | "pdf" | "url" | "accion";
+  contenidoTitulo: string | null;
+  contenidoCuerpo: string | null;
+  pdfClave?: string | null;
+  pdfNombre: string | null;
+  urlExterna: string | null;
+  accion: string | null;
+  accionRef: string | null;
+  desde: string;
+  hasta: string;
+  enInicio: boolean;
+  enPromociones: boolean;
+  orden: number;
+  publico: "todos" | "especie" | "edad" | "nuevos" | "segmento";
+  especie: string | null;
+  edadMinAnios: number | null;
+  edadMaxAnios: number | null;
+  nuevosDias: number | null;
+  segmentoId: string | null;
+  segmentoNombre: string | null;
+  compartible: boolean;
+  conversionServicioId: string | null;
+  conversionDias: number;
+  publicado: boolean;
+  pausado: boolean;
+  estado: "borrador" | "programado" | "activo" | "pausado" | "finalizado";
+}
+
+export interface MetricasDeBanner {
+  vistas: number;
+  clientesQueVieron: number;
+  clics: number;
+  clientesQueTocaron: number;
+  tasaDeClic: number | null;
+  compartidos: number;
+  visitasAlEnlace: number;
+  convirtieron: number;
+  montoVendido: number;
+  mideConversion: boolean;
+  porDia: Array<{ dia: string; vistas: number; clics: number }>;
+}
+
+export interface QuienToco {
+  propietarioId: string;
+  nombre: string;
+  primerClic: string;
+  clics: number;
+  abrioContenido: boolean;
+  compartio: boolean;
+  convirtio: boolean;
+  monto: number;
+}
+
+export interface PanelDeBanners {
+  banners: BannerDeLaClinica[];
+  segmentos: Array<{ id: string; nombre: string }>;
+  servicios: Array<{ id: string; nombre: string }>;
+  topeDelCarrusel: number;
+  excedeElCarrusel: number;
+}
+
+export const appClienteBannersApi = {
+  panel: () => pedir<PanelDeBanners>(`/app-cliente/admin/banners`),
+
+  crear: (b: Partial<BannerDeLaClinica>) =>
+    enviar<{ id: string }>(`/app-cliente/admin/banners`, "POST", b),
+
+  actualizar: (id: string, b: Partial<BannerDeLaClinica>) =>
+    enviar<{ id: string }>(`/app-cliente/admin/banners/${id}`, "PUT", b),
+
+  archivar: (id: string) =>
+    enviar<{ ok: true }>(`/app-cliente/admin/banners/${id}/archivar`, "POST"),
+
+  /** Sube la imagen o el PDF y devuelve su clave. */
+  subirArchivo: async (archivo: File, tipo: "imagen" | "pdf") => {
+    const cuerpo = new FormData();
+    cuerpo.append("archivo", archivo);
+    return apiFetch<{ clave: string; nombre: string }>(
+      `/app-cliente/admin/banners/archivo?tipo=${tipo}`,
+      { method: "POST", body: cuerpo, token: getStoredToken() }
+    );
+  },
+
+  metricas: (id: string, filtro: string) =>
+    pedir<{ banner: BannerDeLaClinica; metricas: MetricasDeBanner; quienes: QuienToco[] }>(
+      `/app-cliente/admin/banners/${id}/metricas?filtro=${filtro}`
+    ),
+
+  crearIniciativa: (id: string, filtro: string) =>
+    enviar<{ iniciativaId: string; yaExistia: boolean; clientes: number }>(
+      `/app-cliente/admin/banners/${id}/iniciativa`,
+      "POST",
+      { filtro }
+    ),
+
+  exportar: async (id: string, filtro: string): Promise<Blob> => {
+    const r = await fetch(
+      `${import.meta.env.VITE_API_URL ?? "/api"}/app-cliente/admin/banners/${id}/exportar?filtro=${filtro}`,
+      { headers: { Authorization: `Bearer ${getStoredToken() ?? ""}` } }
+    );
+    if (!r.ok) throw new Error("No se pudo exportar.");
+    return r.blob();
+  },
+
+  clienteDePrueba: () =>
+    pedir<{ cliente: { id: string; nombre: string } }>(
+      `/app-cliente/admin/banners/cliente-de-prueba`
+    ),
+
+  vistaPrevia: (propietarioId: string, ubicacion: "inicio" | "promociones") =>
+    pedir<{ banners: BannerDeLaClinica[] }>(
+      `/app-cliente/admin/banners/vista-previa/${propietarioId}?ubicacion=${ubicacion}`
+    ),
+};
+
 export const appClienteExpedienteApi = {
   panel: (pacienteId: string) =>
     pedir<{ piezas: PiezaPublicable[] }>(`/app-cliente/admin/panel/${pacienteId}`),

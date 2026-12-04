@@ -37,6 +37,11 @@ export interface FilaPendiente {
    * deshacer (7 días). `null` = no hay nada que deshacer.
    */
   cambioDeshacibleId: string | null;
+  /** Por qué se cerró. Otro dato que `detalle`, que dice por qué estaba pendiente. */
+  motivoResolucion: string | null;
+  /** Quién la cerró. `null` = la cerró el sistema. */
+  resueltoPor: string | null;
+  resueltoEn: string | null;
 }
 
 export interface EstadoMigracion {

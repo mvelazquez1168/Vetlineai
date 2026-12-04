@@ -26,6 +26,8 @@
 //      trabajo está hecho.
 //   4. A los 8 días **ya no se puede deshacer**, y lo dice con una
 //      frase que explica qué hacer en su lugar.
+import { readFileSync } from "fs";
+import { join } from "path";
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
@@ -36,6 +38,7 @@ import {
   cambiosDeshacibles,
   clienteParaConfirmar,
   deshacerCambioDeDueno,
+  nombreDeDuenoDelExpediente,
 } from "../pacientes/duenoDelPaciente";
 import { asignarDuenoDePaciente, pendientesDeCola } from "../migracion/estado";
 import { lineaDeTiempo } from "../expediente/resumen";
@@ -376,6 +379,223 @@ async function main() {
         /Cambiar de dueño/.test(mensaje),
         "diciendo qué hacer en su lugar, no solo que no se puede",
         mensaje
+      );
+
+      // =============================================================
+      console.log("\n11. El buscador se precarga con el DUEÑO, no con la mascota");
+      // =============================================================
+      //
+      // DEFECTO REAL, encontrado por Miguel en la pantalla el 4 de
+      // diciembre: la precarga tomaba el PRIMER texto entre comillas
+      // angulares del detalle, y la migración escribe la mascota
+      // primero. «¿De quién es Lilith?» buscaba «Lilith», no encontraba
+      // a nadie y solo quedaba «Crear cliente nuevo».
+      //
+      // Se prueban los CINCO formatos que la migración escribe de
+      // verdad, leídos de producción antes de tocar el código. De los
+      // cinco, solo uno trae nombre de dueño: en los otros cuatro lo
+      // correcto es dejar el buscador vacío, porque una precarga
+      // equivocada hace buscar dos veces.
+      const lilith = (
+        await db.query<{ id: string }>(
+          `INSERT INTO pacientes (tenant_id, propietario_id, nombre, especie, numero_expediente)
+           VALUES ($1,$2,'Lilith','felino','878') RETURNING id`,
+          [tenantId, paso]
+        )
+      ).rows[0].id;
+
+      const conDetalle = async (detalle: string): Promise<string | null> => {
+        await db.query(
+          `DELETE FROM mig_pendientes
+            WHERE tenant_id = $1 AND cola = 'paciente_sin_dueno' AND destino_id = $2`,
+          [tenantId, lilith]
+        );
+        await db.query(
+          `INSERT INTO mig_pendientes
+             (tenant_id, cola, entidad, destino_id, detalle, candidatos, estado)
+           VALUES ($1,'paciente_sin_dueno','paciente',$2,$3,'[]'::jsonb,'pendiente')`,
+          [tenantId, lilith, detalle]
+        );
+        return nombreDeDuenoDelExpediente(db, tenantId, lilith);
+      };
+
+      assert(
+        (await conDetalle(
+          "«Lilith»: el dueño «sergio mora montenegro» no coincide con un solo cliente. " +
+            "Está cargada con una ficha de paso."
+        )) === "sergio mora montenegro",
+        "EL CASO DE LILITH: toma el dueño, que va SEGUNDO, y no el nombre de la mascota"
+      );
+      assert(
+        (await conDetalle(
+          "«Lilith» no trae nombre de dueño en Digital Vet. Está cargada con una ficha de paso."
+        )) === null,
+        "sin nombre de dueño, el buscador queda vacío y no se precarga «Lilith»"
+      );
+      assert(
+        (await conDetalle(
+          "«Lilith» no estaba en el reporte de pacientes: se creó desde su expediente. " +
+            "Le falta la especie, la raza y el sexo, y el dueño."
+        )) === null,
+        "y con la frase que TERMINA en «el dueño» sin nombre detrás, tampoco engancha nada"
+      );
+      assert(
+        (await conDetalle(
+          "La consulta del 2020-03-02 no trae nombre de mascota y su expediente «000811» " +
+            "no está entre los pacientes importados. No se cargó."
+        )) === null,
+        "ni usa un NÚMERO DE EXPEDIENTE como si fuera un nombre"
+      );
+      assert(
+        (await conDetalle(
+          "«Lilith» quedó sin dueño desde la ficha del paciente: hay que asignarle el suyo."
+        )) === null,
+        "ni el nombre de la mascota cuando alguien la dejó sin dueño desde la pantalla"
+      );
+      // EL CINTURÓN: aunque un formato nuevo pusiera la mascota después
+      // de la palabra «dueño», no se precarga.
+      assert(
+        (await conDetalle("La mascota tiene de dueño «Lilith» según el expediente.")) === null,
+        "y si un formato nuevo pusiera la mascota detrás de «dueño», el cinturón lo descarta"
+      );
+      await db.query(
+        `DELETE FROM mig_pendientes
+          WHERE tenant_id = $1 AND cola = 'paciente_sin_dueno' AND destino_id = $2`,
+        [tenantId, lilith]
+      );
+
+      // =============================================================
+      console.log("\n10. La limpieza de la cola cierra lo que ya no falta");
+      // =============================================================
+      //
+      // Punto 3 de la cola del 3 de diciembre: 691 de las 964 filas de
+      // «Pacientes por asignar dueño» apuntaban a mascotas que YA TENÍAN
+      // dueño real —estaban en la cola equivocada desde el primer día: lo
+      // que les falta es especie, raza y sexo— y 168 no apuntan a ninguna
+      // mascota.
+      //
+      // LA PRUEBA CORRE EL `UPDATE` DE LA MIGRACIÓN, LEÍDO DEL ARCHIVO.
+      // No una copia: una copia divergiría de la migración el día que
+      // alguien ajuste la condición, y entonces la prueba estaría
+      // comprobando otra cosa. `mig_pendientes` tiene RLS forzada, así
+      // que corriéndolo dentro del alcance de esta clínica de prueba solo
+      // puede tocar sus propias filas.
+      const columna = await db.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM information_schema.columns
+          WHERE table_name = 'mig_pendientes' AND column_name = 'motivo_resolucion'`
+      );
+      assert(columna.rows[0].n === "1", "la columna `motivo_resolucion` existe");
+
+      // Tres filas, una por cada caso de la cola real.
+      const conDuenoReal = (
+        await db.query<{ id: string }>(
+          `INSERT INTO mig_pendientes
+             (tenant_id, cola, entidad, destino_id, detalle, candidatos, estado)
+           VALUES ($1,'paciente_sin_dueno','paciente',$2,$3,'[]'::jsonb,'pendiente')
+           RETURNING id`,
+          [
+            tenantId,
+            toby, // en este punto del arnés Toby está en la ficha de paso
+            "«Toby» no estaba en el reporte de pacientes: le falta la especie.",
+          ]
+        )
+      ).rows[0].id;
+
+      const kira = (
+        await db.query<{ id: string }>(
+          `INSERT INTO pacientes (tenant_id, propietario_id, nombre, especie, numero_expediente)
+           VALUES ($1,$2,'Kira','canino','877') RETURNING id`,
+          [tenantId, beto]
+        )
+      ).rows[0].id;
+      const deKira = (
+        await db.query<{ id: string }>(
+          `INSERT INTO mig_pendientes
+             (tenant_id, cola, entidad, destino_id, detalle, candidatos, estado)
+           VALUES ($1,'paciente_sin_dueno','paciente',$2,$3,'[]'::jsonb,'pendiente')
+           RETURNING id`,
+          [
+            tenantId,
+            kira,
+            "«Kira» no estaba en el reporte de pacientes: le falta la especie, la raza y el sexo.",
+          ]
+        )
+      ).rows[0].id;
+
+      // Y UNA SIN DESTINO, como las 168: una consulta que no se cargó.
+      const sinDestino = (
+        await db.query<{ id: string }>(
+          `INSERT INTO mig_pendientes
+             (tenant_id, cola, entidad, origen_id, detalle, candidatos, estado)
+           VALUES ($1,'paciente_sin_dueno','paciente','000989',$2,'[]'::jsonb,'pendiente')
+           RETURNING id`,
+          [
+            tenantId,
+            "La consulta del 2020-01-10 no trae nombre de mascota y su expediente «000989» " +
+              "no está entre los pacientes importados. No se cargó.",
+          ]
+        )
+      ).rows[0].id;
+
+      const sqlMigracion = readFileSync(
+        join(__dirname, "..", "migrations", "237_limpiar_cola_pacientes_sin_dueno.sql"),
+        "utf8"
+      );
+      const elUpdate = sqlMigracion.slice(sqlMigracion.indexOf("UPDATE mig_pendientes p"));
+      assert(
+        /UPDATE mig_pendientes/.test(elUpdate) && elUpdate.trim().endsWith(";"),
+        "se pudo leer el UPDATE de la migración 237 para correrlo tal cual"
+      );
+      await db.query(elUpdate);
+
+      const estados = await db.query<{ id: string; estado: string; motivo: string | null; detalle: string }>(
+        `SELECT id, estado, motivo_resolucion AS motivo, detalle
+           FROM mig_pendientes WHERE id = ANY($1::uuid[])`,
+        [[conDuenoReal, deKira, sinDestino]]
+      );
+      const porId = new Map(estados.rows.map((f) => [f.id, f]));
+
+      assert(
+        porId.get(deKira)?.estado === "resuelto",
+        "la fila de Kira se cierra: su mascota ya tiene dueño real",
+        porId.get(deKira)?.estado
+      );
+      assert(
+        (porId.get(deKira)?.motivo ?? "").includes("etapa 2 de la migración"),
+        "con el motivo visible en la fila",
+        porId.get(deKira)?.motivo?.slice(0, 60)
+      );
+      assert(
+        (porId.get(deKira)?.detalle ?? "").includes("le falta la especie"),
+        "Y EL DETALLE ORIGINAL NO SE PISA: la fila sigue diciendo por qué estaba pendiente"
+      );
+      assert(
+        porId.get(conDuenoReal)?.estado === "pendiente",
+        "la de Toby sigue pendiente: está en la ficha de paso, es trabajo real",
+        porId.get(conDuenoReal)?.estado
+      );
+      assert(
+        porId.get(sinDestino)?.estado === "pendiente",
+        "y la que no apunta a ninguna mascota NO SE TOCA: son las 168 que Miguel dejó aparte",
+        porId.get(sinDestino)?.estado
+      );
+
+      const resueltoPorNadie = await db.query<{ resuelto_por: string | null }>(
+        `SELECT resuelto_por FROM mig_pendientes WHERE id = $1`,
+        [deKira]
+      );
+      assert(
+        resueltoPorNadie.rows[0].resuelto_por === null,
+        "y `resuelto_por` queda vacío: nadie la cerró a mano, y la pantalla lo dice"
+      );
+
+      const enPantalla = (await pendientesDeCola(db, tenantId, "paciente_sin_dueno", true)).find(
+        (f) => f.id === deKira
+      );
+      assert(
+        enPantalla?.motivoResolucion !== null && enPantalla?.resueltoPor === null,
+        "la pantalla recibe el motivo y el «automático»",
+        { motivo: enPantalla?.motivoResolucion?.slice(0, 40), quien: enPantalla?.resueltoPor }
       );
 
       // =============================================================

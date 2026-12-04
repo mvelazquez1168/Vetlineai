@@ -385,6 +385,118 @@ async function volverALaColaDeSinDueno(
 }
 
 // ---------------------------------------------------------------------
+// EL NOMBRE QUE TRAÍA EL EXPEDIENTE
+// ---------------------------------------------------------------------
+//
+// VIVE ACÁ Y NO EN LA RUTA. Estaba dentro de `pacientes.routes.ts`, y
+// por eso el verificador no podía llamarla: una función que no se
+// puede probar sola es una función que se prueba por casualidad, y el
+// defecto de «Lilith» lo encontró Miguel en la pantalla, no una
+// aserción.
+
+/**
+ * El nombre de dueño que traía el expediente del sistema anterior.
+ *
+ * Es lo que precarga el buscador (sección 6): la migración ya sabe que
+ * el expediente decía «juan jose mendez campos» y no se pudo unir, y
+ * hacer que la recepción lo vuelva a tipear es pedirle que adivine un
+ * dato que el sistema tiene escrito.
+ *
+ * Sale del `detalle` de la fila de la cola, que es donde la migración lo
+ * dejó. No hay una columna para esto: agregarla habría significado
+ * recorrer la migración entera para llenarla, y el dato ya está.
+ *
+ * ---------------------------------------------------------------------
+ * EL DEFECTO QUE ESTO CORRIGE (reportado el 4 de diciembre)
+ * ---------------------------------------------------------------------
+ *
+ * La primera versión tomaba **el primer texto entre comillas angulares**
+ * del detalle. Pero la migración escribe la MASCOTA PRIMERO:
+ *
+ *     «Lilith»: el dueño «sergio mora montenegro» no coincide con un
+ *     solo cliente. Está cargada con una ficha de paso.
+ *
+ * Así que «¿De quién es Lilith?» buscaba «Lilith», no encontraba a nadie
+ * —ningún cliente se llama como la mascota— y lo único que quedaba era
+ * «Crear cliente nuevo». La precarga, que existe para ahorrar trabajo,
+ * estaba estorbando.
+ *
+ * ---------------------------------------------------------------------
+ * LOS CINCO FORMATOS QUE LA MIGRACIÓN ESCRIBE DE VERDAD
+ * ---------------------------------------------------------------------
+ *
+ * Se leyeron de producción antes de tocar el código, con su conteo en
+ * Medicavet:
+ *
+ *   A. `«Luna» no trae nombre de dueño en Digital Vet. …`
+ *      → no hay nombre de dueño. (`etapa1.ts`)
+ *   B. `«Coco»: el dueño «sergio mora montenegro» no coincide con un
+ *      solo cliente. …` → 16 filas. **El dueño es el SEGUNDO texto
+ *      entre comillas.** (`etapa1.ts`)
+ *   C. `«Cocoa» no estaba en el reporte de pacientes: se creó desde su
+ *      expediente. Le falta la especie, la raza y el sexo[, y el
+ *      dueño].` → 782 filas. No hay nombre de dueño; ojo que termina
+ *      con la palabra «dueño» sin nombre detrás. (`etapa2Carga.ts`)
+ *   D. `La consulta del 2020-03-02 no trae nombre de mascota y su
+ *      expediente «000811» no está entre los pacientes importados. No
+ *      se cargó.` → 168 filas. Lo que va entre comillas es un NÚMERO DE
+ *      EXPEDIENTE, no un nombre. (`etapa2Carga.ts`)
+ *   E. `«Lilith» quedó sin dueño desde la ficha del paciente: …` → las
+ *      que vuelven a la cola por «Dejar sin dueño». Sin nombre de dueño.
+ *      (`pacientes/duenoDelPaciente.ts`)
+ *
+ * De los cinco, **solo el B tiene nombre de dueño**. En los otros cuatro
+ * lo correcto es dejar el buscador vacío: una precarga equivocada es peor
+ * que ninguna, porque hace buscar dos veces.
+ *
+ * ---------------------------------------------------------------------
+ * LA REGLA, Y SU CINTURÓN
+ * ---------------------------------------------------------------------
+ *
+ * Se toma el texto entre comillas que viene **después de la palabra
+ * “dueño”**, y nada más. Y además se compara contra el nombre de la
+ * propia mascota: si coincide, se descarta. Lo segundo es redundante con
+ * lo primero —y por eso mismo vale la pena—: es lo que impide que un
+ * formato nuevo vuelva a poner el nombre de la mascota en el buscador.
+ */
+export async function nombreDeDuenoDelExpediente(
+  db: PoolClient,
+  tenantId: string,
+  pacienteId: string
+): Promise<string | null> {
+  const r = await db.query<{ detalle: string; mascota: string | null }>(
+    `SELECT p.detalle, pa.nombre AS mascota
+       FROM mig_pendientes p
+       LEFT JOIN pacientes pa ON pa.id = p.destino_id
+      WHERE p.tenant_id = $1 AND p.cola = 'paciente_sin_dueno' AND p.destino_id = $2
+      ORDER BY p.creado_en DESC LIMIT 1`,
+    [tenantId, pacienteId]
+  );
+  const fila = r.rows[0];
+  if (!fila?.detalle) return null;
+
+  // «dueño «X»» o «dueña «X»». Exige las comillas angulares PEGADAS a la
+  // palabra: así «…no trae nombre de dueño en Digital Vet» y «…y el
+  // dueño.» no enganchan nada, que es lo correcto para esos formatos.
+  const m = fila.detalle.match(/due[ñn][oa]\s+«([^»]{2,80})»/i);
+  if (!m) return null;
+  const candidato = m[1].trim();
+  if (!candidato) return null;
+
+  // EL CINTURÓN: nunca el nombre de la propia mascota.
+  //
+  // `localeCompare` con `sensitivity: "base"` y no un barrido de
+  // combinantes: ignora tildes y mayúsculas sin meter un rango de
+  // caracteres invisibles en el código, que es lo que había acá y nadie
+  // podía leer.
+  const mismoNombre = (a: string, b: string) =>
+    a.trim().localeCompare(b.trim(), "es", { sensitivity: "base" }) === 0;
+  if (fila.mascota && mismoNombre(candidato, fila.mascota)) return null;
+
+  return candidato;
+}
+
+// ---------------------------------------------------------------------
 // DESHACER
 // ---------------------------------------------------------------------
 

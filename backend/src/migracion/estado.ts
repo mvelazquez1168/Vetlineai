@@ -147,6 +147,14 @@ export interface FilaPendiente {
    * deshacer?» se contesta con la fila.
    */
   cambioDeshacibleId: string | null;
+  /**
+   * Por qué se cerró, cuando se cerró. Es OTRO dato que `detalle`, que
+   * dice por qué estaba pendiente.
+   */
+  motivoResolucion: string | null;
+  /** Quién la cerró. `null` = la cerró el sistema, no una persona. */
+  resueltoPor: string | null;
+  resueltoEn: string | null;
 }
 
 export async function pendientesDeCola(
@@ -167,9 +175,17 @@ export async function pendientesDeCola(
     estado: string;
     creado_en: string;
     cambio_deshacible_id: string | null;
+    motivo_resolucion: string | null;
+    resuelto_por: string | null;
+    resuelto_en: string | null;
   }>(
     `SELECT p.id, p.cola, p.entidad, p.origen_id, p.destino_id, p.detalle,
             p.candidatos, p.estado, p.creado_en::text,
+            p.motivo_resolucion, p.resuelto_en::text AS resuelto_en,
+            -- EL NOMBRE DE QUIEN LA CERRÓ, o NULL si la cerró el
+            -- sistema. La pantalla distingue las dos cosas: «resuelto
+            -- por Ana» y «resuelto automáticamente» no son lo mismo.
+            quien.nombre AS resuelto_por,
             -- EL NOMBRE SE RESUELVE ACÁ y no se guarda en la fila: si se
             -- guardara, el día que alguien corrija la ficha la cola
             -- seguiría mostrando el nombre viejo.
@@ -185,6 +201,7 @@ export async function pendientesDeCola(
        LEFT JOIN propietarios pr ON pr.id = p.destino_id AND p.entidad = 'cliente'
        LEFT JOIN pacientes pa ON pa.id = p.destino_id AND p.entidad = 'paciente'
        LEFT JOIN inv_servicios s ON s.id = p.destino_id AND p.entidad = 'servicio'
+       LEFT JOIN personas quien ON quien.id = p.resuelto_por
       WHERE p.tenant_id = $1 AND p.cola = $2
         AND ($3::boolean OR p.estado = 'pendiente')
       ORDER BY p.estado, p.creado_en
@@ -203,6 +220,9 @@ export async function pendientesDeCola(
     estado: x.estado,
     creadoEn: x.creado_en,
     cambioDeshacibleId: x.cambio_deshacible_id,
+    motivoResolucion: x.motivo_resolucion,
+    resueltoPor: x.resuelto_por,
+    resueltoEn: x.resuelto_en,
   }));
 }
 

@@ -193,6 +193,13 @@ function ListaDeCola({ clave, alCambiar }: { clave: string; alCambiar: () => voi
                 )}
               </p>
               <p className="mt-1 text-sm text-text-secondary">{f.detalle}</p>
+              {/* EL MOTIVO DE LA RESOLUCIÓN, DEBAJO DEL DETALLE Y NO EN
+                  SU LUGAR. El detalle dice por qué estaba pendiente; el
+                  motivo, por qué ya no lo está. Pisar uno con el otro
+                  dejaría la fila sin explicación de la mitad. */}
+              {f.motivoResolucion && (
+                <p className="mt-1 text-sm text-success">{f.motivoResolucion}</p>
+              )}
               {f.candidatos.length > 0 && clave !== "paciente_sin_dueno" && (
                 <pre className="mt-2 overflow-x-auto rounded bg-surface p-2 text-xs text-text-muted">
                   {JSON.stringify(f.candidatos, null, 2)}
@@ -224,6 +231,11 @@ function ListaDeCola({ clave, alCambiar }: { clave: string; alCambiar: () => voi
               {f.estado !== "pendiente" && !f.cambioDeshacibleId && (
                 <span className="rounded-full bg-success/15 px-3 py-1 text-xs font-semibold text-success">
                   {f.estado === "descartado" ? "No aplica" : "Resuelto"}
+                  {/* QUIÉN, O QUE FUE EL SISTEMA. «Resuelto por Ana» y
+                      «resuelto automáticamente» no son lo mismo, y la
+                      diferencia es justo la que alguien va a querer
+                      saber de las 691 filas que se cerraron solas. */}
+                  {f.resueltoPor ? ` · ${f.resueltoPor}` : " · automático"}
                 </span>
               )}
             </div>

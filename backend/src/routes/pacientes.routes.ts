@@ -22,6 +22,7 @@ import {
   cambiosDeshacibles,
   clienteParaConfirmar,
   deshacerCambioDeDueno,
+  nombreDeDuenoDelExpediente,
   pendientesQueSeMueven,
 } from "../pacientes/duenoDelPaciente";
 
@@ -663,42 +664,6 @@ pacientesRouter.post("/cambios-dueno/:cambioId/deshacer", async (req, res) => {
     res.status(500).json({ error: "No se pudo deshacer el cambio." });
   }
 });
-
-/**
- * El nombre de dueño que traía el expediente del sistema anterior.
- *
- * Es lo que precarga el buscador (sección 6): la migración ya sabe que
- * el expediente decía «juan jose mendez campos» y no se pudo unir, y
- * hacer que la recepción lo vuelva a tipear es pedirle que adivine un
- * dato que el sistema tiene escrito.
- *
- * Sale del `detalle` de la fila de la cola, que es donde la migración lo
- * dejó. No hay una columna para esto: agregarla habría significado
- * recorrer la migración entera para llenarla, y el dato ya está.
- */
-async function nombreDeDuenoDelExpediente(
-  db: PoolClient,
-  tenantId: string,
-  pacienteId: string
-): Promise<string | null> {
-  const r = await db.query<{ detalle: string }>(
-    `SELECT detalle FROM mig_pendientes
-      WHERE tenant_id = $1 AND cola = 'paciente_sin_dueno' AND destino_id = $2
-      ORDER BY creado_en DESC LIMIT 1`,
-    [tenantId, pacienteId]
-  );
-  const detalle = r.rows[0]?.detalle;
-  if (!detalle) return null;
-  // La migración escribe frases como «el dueño "JUAN MENDEZ" coincide
-  // con 3 clientes», con comillas angulares. Lo que va entre comillas es
-  // el nombre; la de la mascota, cuando aparece, va después.
-  const entreComillas = detalle.match(/«([^»]{3,80})»/g) ?? [];
-  for (const trozo of entreComillas) {
-    const texto = trozo.slice(1, -1).trim();
-    if (texto && texto.toLowerCase() !== "dueño por identificar (importado)") return texto;
-  }
-  return null;
-}
 
 // ---------------------------------------------------------------------
 // GET /api/pacientes/:id/historial-farmacologico

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import crypto from "crypto";
 import multer from "multer";
+import QRCode from "qrcode";
 import { almacenamientoPrivado } from "../almacenamiento";
 import { contentTypePorClave } from "../almacenamiento/contentType";
 import { autenticarCliente, soloCliente } from "../appCliente/autenticarCliente";
@@ -263,6 +264,33 @@ appClienteDatosRouter.get("/mascotas/:id/carne", async (req, res) => {
   } catch (err) {
     console.error("[app-cliente] GET /mi/mascotas/:id/carne", err);
     res.status(500).json({ error: "No se pudo armar el carné." });
+  }
+});
+
+// EL QR COMO IMAGEN, para la pantalla.
+//
+// Lo dibuja el servidor con `qrcode`, que ya está instalado y es el
+// mismo que usan el PDF del carné y el del comprobante electrónico.
+// Agregar una biblioteca de QR al frontend habría dejado dos
+// generadores del mismo código de barras en el proyecto, y el día que
+// uno cambie de versión el de la pantalla y el del papel van a ser
+// distintos.
+appClienteDatosRouter.get("/mascotas/:id/carne.png", async (req, res) => {
+  try {
+    if (!(await mascotaEsDelCliente(req.db!, req.cliente!.propietarioId, req.params.id))) {
+      return res.status(404).end();
+    }
+    const carne = await emitirOReusarCarne(req.db!, req.cliente!.tenantId, req.params.id);
+    if (!carne) return res.status(404).end();
+    const png = await QRCode.toBuffer(carne.urlVerificacion, { margin: 0, width: 420 });
+    res.setHeader("Content-Type", "image/png");
+    // `private`: lleva un enlace que identifica a esta mascota. Una
+    // caché compartida no debe guardarlo.
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.send(png);
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/mascotas/:id/carne.png", err);
+    res.status(500).end();
   }
 });
 

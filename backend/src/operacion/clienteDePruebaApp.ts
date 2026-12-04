@@ -70,7 +70,13 @@ function argumento(nombre: string, porOmision: string): string {
 
 const EMAIL = argumento("email", "vamzz2026@gmail.com").trim().toLowerCase();
 const MARCA = "prueba_app_cliente";
-const NOMBRE_CLIENTE = "Cliente de prueba (app)";
+// EL NOMBRE SE LEE EN LA PANTALLA, y eso cambia cómo tiene que estar
+// escrito. Inicio saluda con el PRIMER nombre: con «Cliente de prueba
+// (app)» el saludo era «Hola, Cliente» —visto en el navegador—. Con
+// este, es «Hola, Ana», que es lo que Miguel tiene que poder mirar para
+// juzgar la pantalla. La marca de «es de prueba» sigue estando en el
+// apellido y, sobre todo, en `origen_sistema`.
+const NOMBRE_CLIENTE = "Ana Prueba (cliente de la app)";
 
 /**
  * La foto de una de las dos mascotas.
@@ -276,8 +282,12 @@ async function main(): Promise<void> {
       );
       propietarioId = r.rows[0].id;
     } else {
-      // El correo puede haber cambiado con --email.
-      await db.query(`UPDATE propietarios SET email = $2 WHERE id = $1`, [propietarioId, EMAIL]);
+      // El correo y el nombre pueden haber cambiado entre corridas.
+      await db.query(`UPDATE propietarios SET email = $2, nombre = $3 WHERE id = $1`, [
+        propietarioId,
+        EMAIL,
+        NOMBRE_CLIENTE,
+      ]);
     }
 
     // -----------------------------------------------------------------

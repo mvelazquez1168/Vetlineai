@@ -2,9 +2,38 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
+/**
+ * EN DESARROLLO, `/c/<clinica>` TAMBIEN TIENE QUE SERVIR LA APP DEL
+ * CLIENTE.
+ *
+ * En produccion eso lo hace nginx (`location /c/` en `nginx.conf`). El
+ * servidor de Vite no sabe nada de eso: ante una ruta que no es un
+ * archivo sirve `index.html`, o sea la app de la CLINICA. Sin este
+ * plugin la app del cliente no se puede abrir en desarrollo, y la unica
+ * forma de probarla seria construir la imagen.
+ *
+ * Es SOLO de desarrollo (`apply: "serve"`): no participa del build.
+ */
+function appDelClienteEnDesarrollo() {
+  return {
+    name: "app-del-cliente-en-desarrollo",
+    apply: "serve" as const,
+    configureServer(servidor: { middlewares: { use: (fn: (req: { url?: string }, res: unknown, next: () => void) => void) => void } }) {
+      servidor.middlewares.use((req, _res, next) => {
+        const ruta = (req.url ?? "").split("?")[0];
+        if (ruta === "/c" || ruta.startsWith("/c/") || ruta.startsWith("/carne/")) {
+          req.url = "/app-cliente.html";
+        }
+        next();
+      });
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     react(),
+    appDelClienteEnDesarrollo(),
     VitePWA({
       // "prompt": el usuario decide cuándo recargar (ver PwaUpdatePrompt.tsx) —
       // "autoUpdate" activaría la versión nueva sin avisar, justo lo que el
@@ -123,6 +152,28 @@ export default defineConfig({
       },
     }),
   ],
+  // ---------------------------------------------------------------------
+  // DOS ENTRADAS: la app de la clínica y la app del cliente.
+  //
+  // `app-cliente.html` → `src/cliente/main.tsx`, con su propio router,
+  // sus propios proveedores, su propia tipografía y su propio módulo de
+  // API. El encabezado de ese HTML explica por qué no es una rama de
+  // rutas dentro de `index.html`; en una línea: `main.tsx` arranca
+  // Keycloak y `lib/api.ts` manda el token del personal por omisión.
+  //
+  // nginx necesita saber de esto: `location /c/` y `location /carne/`
+  // tienen que servir `app-cliente.html` en vez de `index.html` (ver
+  // `frontend/nginx.conf`). En desarrollo, Vite resuelve el HTML por su
+  // nombre de archivo y hay que entrar por `/app-cliente.html`.
+  // ---------------------------------------------------------------------
+  build: {
+    rollupOptions: {
+      input: {
+        index: "index.html",
+        "app-cliente": "app-cliente.html",
+      },
+    },
+  },
   server: {
     port: 5173,
     host: true, // necesario para exponer el server desde dentro de un contenedor Docker

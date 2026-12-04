@@ -21,7 +21,7 @@ const tokensDatos = Object.fromEntries(
 
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
+  content: ["./index.html", "./app-cliente.html", "./src/**/*.{js,ts,jsx,tsx}"],
   theme: {
     extend: {
       // `text-primary` NO es el mismo color que `bg-primary`.
@@ -93,6 +93,12 @@ export default {
         // de red por una tipografía que casi no aparecía.
         display: ["Manrope", "ui-sans-serif", "system-ui", "sans-serif"],
         sans: ["Manrope", "ui-sans-serif", "system-ui", "sans-serif"],
+        // La app del CLIENTE usa Plus Jakarta Sans, la del diseño de
+        // referencia. No se aplica con una clase en cada componente: la
+        // fija `.app-cliente` en `src/cliente/cliente.css` y los hijos
+        // la heredan. Está declarada acá para que `font-cliente` exista
+        // si alguna pantalla necesita forzarla.
+        cliente: ["Plus Jakarta Sans", "ui-sans-serif", "system-ui", "sans-serif"],
       },
       borderRadius: {
         sm: "var(--radio-sm)",

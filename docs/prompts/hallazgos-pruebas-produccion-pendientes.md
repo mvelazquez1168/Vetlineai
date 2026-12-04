@@ -13,7 +13,7 @@
 
 3. **Abrir un caso de Vetline Ai desde el expediente** (3 dic 2026, mejora). La pestaña «Casos de Vetline Ai» de la ficha solo lista casos existentes; vacía dice «Nada registrado» y no ofrece nada (las pestañas Vacunas y Laboratorio sí tienen sus botones de acción). Que exista «Abrir caso con IA» en ese estado vacío, en la cabecera de la ficha y, sobre todo, en la atención en curso:
    - el caso nace con los datos clínicos cargados: especie, raza, edad, peso, antecedentes, motivo, hallazgos de la atención y últimos resultados de laboratorio; **sin** datos personales del dueño;
-   - pide o propone el agente (gastroenterología, medicina interna);
+   - pide o propone el agente, **pero solo entre los agentes asignados a ese médico** (la asignación de agentes por médico de Vetline Ai). Si tiene uno solo, se usa directamente; si no tiene ninguno, el botón explica que debe pedir la asignación al administrador en lugar de ofrecer agentes que no puede usar;
    - si el paciente ya tiene un caso abierto, ofrece «Continuar el caso» en lugar de crear otro;
    - el caso queda enlazado en la línea de tiempo del paciente y su conclusión vuelve al expediente;
    - indicador discreto de que abrir un caso consume crédito de IA;

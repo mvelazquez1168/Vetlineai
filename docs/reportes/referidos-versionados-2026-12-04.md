@@ -93,7 +93,7 @@ re-exportan.
 `backend/src/scripts/verificar_referidos_versionados.ts`, **sin `--transpile-only`**, agregado a
 `npm run antes-del-despliegue` como paso `referidos-versionados`.
 
-**39 de 39 aserciones en verde.** Las que importan:
+**42 de 42 aserciones en verde.** Las que importan:
 
 | Qué se vio | Resultado |
 |---|---|
@@ -106,6 +106,7 @@ re-exportan.
 | 20 % sobre ₡45 000 con tope de ₡5 000 | descuenta **₡5 000** (el 20 % daba ₡9 000) |
 | 20 % sobre ₡45 000 que **cuesta ₡38 000**, con margen mínimo del 15 % | descuenta **₡1 300** y lo explica: el piso es ₡43 700 |
 | Un descuento que aplica solo a grooming, puesto sobre alimento | **no se aplica**, con su motivo |
+| Tres sacos cargados y un regalo de **dos** unidades | descuenta ₡90 000 y el tercero se cobra |
 | El tablero de tres versiones | cada una con sus referidos, sin mezclarlos; una sola vigente |
 | Dos versiones vigentes a la vez, insertadas a mano | **la base las rechaza** (`fid_programa_una_vigente`) |
 | Cinco beneficios mal armados y uno con patrocinador | los seis rechazados, con el motivo |

@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { PoolClient } from "pg";
+import { fichaDePaso } from "../pacientes/fichaDePaso";
 import {
   FilaLeida,
   claveDeOrigen,
@@ -510,18 +511,10 @@ async function crearPacienteDelExpediente(
   }
 
   if (!duenoId) {
-    const paso = await db.query<{ id: string }>(
-      `SELECT id FROM propietarios WHERE tenant_id = $1 AND nombre = $2 LIMIT 1`,
-      [o.tenantId, "Dueño por identificar (importado)"]
-    );
-    duenoId =
-      paso.rows[0]?.id ??
-      (
-        await db.query<{ id: string }>(
-          `INSERT INTO propietarios (tenant_id, nombre) VALUES ($1, $2) RETURNING id`,
-          [o.tenantId, "Dueño por identificar (importado)"]
-        )
-      ).rows[0].id;
+    // POR EL PUNTO ÚNICO (`pacientes/fichaDePaso.ts`). Acá el nombre
+    // estaba escrito a mano DOS VECES, y la etapa 1 lo tenía en una
+    // constante propia: tres copias del mismo dato.
+    duenoId = await fichaDePaso(db, o.tenantId);
     resumen.consultas.pacientesSinDuenoReal += 1;
   }
 

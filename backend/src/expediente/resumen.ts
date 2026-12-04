@@ -399,6 +399,16 @@ const TIPO_CRM_A_EXPEDIENTE: Record<string, string> = {
   documento_adjunto: "documento",
   consentimiento_firmado: "consentimiento",
   caso_abierto: "caso",
+  // EL CAMBIO DE DUEÑO (secciones 5 y 6 del prompt de colas). No tiene
+  // pestaña propia a propósito: es un evento raro y administrativo, y
+  // una pestaña que casi siempre está vacía es una pestaña que estorba.
+  // Aparece en «Línea de tiempo» y en el selector de tipo.
+  //
+  // Y TIENE QUE ESTAR EN ESTA TABLA, no solo en el catálogo de la base:
+  // `lineaDeTiempo` filtra por `i.tipo = ANY(...)` usando las claves de
+  // acá, así que un tipo ausente NO SE VE —sin error, sin log y sin
+  // nada que falle—.
+  dueno_cambiado: "dueno",
 };
 
 const TIPO_EXPEDIENTE_A_CRM: Record<string, string[]> = {
@@ -411,6 +421,7 @@ const TIPO_EXPEDIENTE_A_CRM: Record<string, string[]> = {
   documento: ["documento_adjunto"],
   consentimiento: ["consentimiento_firmado"],
   caso: ["caso_abierto"],
+  dueno: ["dueno_cambiado"],
 };
 
 export async function lineaDeTiempo(
@@ -438,6 +449,12 @@ export async function lineaDeTiempo(
                 WHEN 'documento_adjunto' THEN COALESCE(ar.tipo_documento, 'Documento')
                 WHEN 'consentimiento_firmado' THEN COALESCE(cons.titulo, 'Consentimiento')
                 WHEN 'caso_abierto' THEN COALESCE(ca.motivo, 'Caso de Vetline Ai')
+                -- El cambio de dueño es el único cuyo título SÍ sale del
+                -- evento: lo que pasó es el cambio en sí, y el registro
+                -- de origen no tiene una frase mejor que «Pasó de X a
+                -- Y». El COALESCE de abajo ya cae en el resumen, pero
+                -- queda explícito para que se lea.
+                WHEN 'dueno_cambiado' THEN i.resumen
               END,
               i.resumen, te.etiqueta
             ) AS titulo,
@@ -461,6 +478,9 @@ export async function lineaDeTiempo(
               WHEN 'documento_adjunto' THEN COALESCE(ar.descripcion, ar.nombre_archivo)
               WHEN 'consentimiento_firmado' THEN 'firmado por ' || cons.firmante_nombre
               WHEN 'caso_abierto' THEN ca.diagnostico_final
+              -- El motivo del cambio, que es lo que alguien va a querer
+              -- saber al verlo.
+              WHEN 'dueno_cambiado' THEN i.nota
             END AS detalle,
             per.nombre AS medico,
             COALESCE(i.origen_id, i.id) AS referencia_id,

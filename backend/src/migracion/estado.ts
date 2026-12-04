@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { CambioDeDuenoInvalido, cambiarDueno } from "../pacientes/duenoDelPaciente";
 
 // ---------------------------------------------------------------------
 // LO QUE LA MIGRACIÓN LE MUESTRA A LA CLÍNICA — prompt 21 §8.
@@ -137,6 +138,15 @@ export interface FilaPendiente {
   candidatos: unknown[];
   estado: string;
   creadoEn: string;
+  /**
+   * El cambio de dueño que esta fila resolvió, si todavía se puede
+   * deshacer (7 días). `null` = no hay nada que deshacer.
+   *
+   * Viaja en la fila y no en una llamada aparte para que la pantalla no
+   * tenga que cruzar dos listas: la pregunta «¿esta fila se puede
+   * deshacer?» se contesta con la fila.
+   */
+  cambioDeshacibleId: string | null;
 }
 
 export async function pendientesDeCola(
@@ -156,13 +166,21 @@ export async function pendientesDeCola(
     candidatos: unknown[];
     estado: string;
     creado_en: string;
+    cambio_deshacible_id: string | null;
   }>(
     `SELECT p.id, p.cola, p.entidad, p.origen_id, p.destino_id, p.detalle,
             p.candidatos, p.estado, p.creado_en::text,
             -- EL NOMBRE SE RESUELVE ACÁ y no se guarda en la fila: si se
             -- guardara, el día que alguien corrija la ficha la cola
             -- seguiría mostrando el nombre viejo.
-            COALESCE(pr.nombre, pa.nombre, s.nombre) AS destino_nombre
+            COALESCE(pr.nombre, pa.nombre, s.nombre) AS destino_nombre,
+            -- EL «DESHACER» DE 7 DÍAS. Sale del registro del cambio y no
+            -- de la fila resuelta: la fila solo sabe que se resolvió, el
+            -- cambio sabe a quién pertenecía antes.
+            (SELECT c.id FROM paciente_cambios_dueno c
+              WHERE c.pendiente_id = p.id AND c.deshecho_en IS NULL
+                AND c.creado_en >= now() - interval '7 days'
+              ORDER BY c.creado_en DESC LIMIT 1) AS cambio_deshacible_id
        FROM mig_pendientes p
        LEFT JOIN propietarios pr ON pr.id = p.destino_id AND p.entidad = 'cliente'
        LEFT JOIN pacientes pa ON pa.id = p.destino_id AND p.entidad = 'paciente'
@@ -184,6 +202,7 @@ export async function pendientesDeCola(
     candidatos: x.candidatos ?? [],
     estado: x.estado,
     creadoEn: x.creado_en,
+    cambioDeshacibleId: x.cambio_deshacible_id,
   }));
 }
 
@@ -209,6 +228,20 @@ export async function resolverPendiente(
  * Es la única cola que se resuelve CON UNA ACCIÓN y no solo marcándola:
  * las demás mandan a la pantalla donde se arregla el dato. Acá el dato
  * que falta es exactamente el que la cola conoce.
+ *
+ * ---------------------------------------------------------------------
+ * PASA POR `cambiarDueno`, Y ESO ES EL ARREGLO
+ * ---------------------------------------------------------------------
+ *
+ * Acá había un `UPDATE pacientes SET propietario_id` propio. Funcionaba,
+ * y por eso mismo las 964 asignaciones de Medicavet **no se podían
+ * revertir, ni se veían en la línea de tiempo, ni dejaban quién las
+ * hizo**: el único registro era que la fila pasó a «resuelto».
+ *
+ * Ahora la cola usa el mismo punto único que la ficha del paciente, con
+ * el `pendienteId` adentro para que «Deshacer» devuelva también la fila
+ * a pendiente. El motivo es `sin_identificar` porque es exactamente lo
+ * que pasó: la mascota estaba en la ficha de paso y se le puso su dueño.
  */
 export async function asignarDuenoDePaciente(
   db: PoolClient,
@@ -216,7 +249,7 @@ export async function asignarDuenoDePaciente(
   pendienteId: string,
   propietarioId: string,
   personaId: string
-): Promise<{ ok: boolean; motivo?: string }> {
+): Promise<{ ok: boolean; motivo?: string; cambioId?: string; pacienteNombre?: string }> {
   const p = await db.query<{ destino_id: string | null; cola: string }>(
     `SELECT destino_id, cola FROM mig_pendientes
       WHERE tenant_id = $1 AND id = $2 AND estado = 'pendiente'`,
@@ -231,15 +264,25 @@ export async function asignarDuenoDePaciente(
     return { ok: false, motivo: "La fila no apunta a ningún paciente." };
   }
 
-  const r = await db.query(`UPDATE pacientes SET propietario_id = $3 WHERE tenant_id = $1 AND id = $2`, [
-    tenantId,
-    fila.destino_id,
-    propietarioId,
-  ]);
-  if ((r.rowCount ?? 0) === 0) return { ok: false, motivo: "No se encontró el paciente." };
-
-  await resolverPendiente(db, tenantId, pendienteId, personaId, "resuelto");
-  return { ok: true };
+  try {
+    const r = await cambiarDueno(db, tenantId, {
+      pacienteId: fila.destino_id,
+      propietarioNuevoId: propietarioId,
+      motivo: "sin_identificar",
+      personaId,
+      pendienteId,
+      // NO SE MUEVE NADA PENDIENTE desde la cola: la mascota estaba en
+      // la ficha de paso, que no tiene paquetes ni avisos propios. Si
+      // alguna vez los tuviera, serían de la ficha de paso y no de este
+      // cliente.
+      moverPendientes: false,
+    });
+    await resolverPendiente(db, tenantId, pendienteId, personaId, "resuelto");
+    return { ok: true, cambioId: r.cambioId, pacienteNombre: r.pacienteNombre };
+  } catch (err) {
+    if (err instanceof CambioDeDuenoInvalido) return { ok: false, motivo: err.message };
+    throw err;
+  }
 }
 
 // =====================================================================

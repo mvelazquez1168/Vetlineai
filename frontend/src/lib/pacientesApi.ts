@@ -203,6 +203,89 @@ function authedFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   return apiFetch<T>(path, { ...options, token: getStoredToken() });
 }
 
+// ---------------------------------------------------------------------
+// EL DUEÑO DE LA MASCOTA: CAMBIARLO, DEJARLA SIN DUEÑO, DESHACER
+// (secciones 5 y 6 del prompt de las colas de la migración)
+// ---------------------------------------------------------------------
+
+/** Los datos con los que una persona RECONOCE a un cliente. */
+export interface ClienteParaConfirmar {
+  id: string;
+  nombre: string;
+  identificacion: string | null;
+  telefono: string | null;
+  email: string | null;
+  mascotas: string[];
+  ultimaVisita: string | null;
+  /** Es la ficha de paso de la migración, no un cliente real. */
+  esFichaDePaso: boolean;
+}
+
+export interface PendienteQueSeMueve {
+  que: string;
+  detalle: string;
+}
+
+export interface CambioDeshacible {
+  id: string;
+  pacienteId: string;
+  pacienteNombre: string;
+  anteriorNombre: string | null;
+  nuevoNombre: string;
+  motivo: string;
+  cuando: string;
+  quien: string | null;
+}
+
+export interface OpcionesDeDueno {
+  motivos: Array<{ clave: string; etiqueta: string }>;
+  actual: ClienteParaConfirmar | null;
+  pendientes: PendienteQueSeMueve[];
+  /** El nombre que traía el expediente, para precargar el buscador. */
+  nombreDelExpediente: string | null;
+  deshacibles: CambioDeshacible[];
+}
+
+export interface ResultadoCambioDueno {
+  cambioId: string;
+  pacienteNombre: string;
+  anterior: { id: string; nombre: string };
+  nuevo: { id: string; nombre: string };
+  movidos: PendienteQueSeMueve[];
+}
+
+export const duenoApi = {
+  opciones: (pacienteId: string) =>
+    authedFetch<OpcionesDeDueno>(`/pacientes/${pacienteId}/dueno/opciones`),
+
+  /** Los datos del cliente elegido, para la confirmación. */
+  confirmacion: (pacienteId: string, propietarioId: string) =>
+    authedFetch<{ cliente: ClienteParaConfirmar }>(
+      `/pacientes/${pacienteId}/dueno/confirmacion?propietarioId=${encodeURIComponent(propietarioId)}`
+    ),
+
+  cambiar: (
+    pacienteId: string,
+    datos: {
+      propietarioId?: string | null;
+      dejarSinDueno?: boolean;
+      motivo: string;
+      nota?: string | null;
+      moverPendientes?: boolean;
+    }
+  ) =>
+    authedFetch<ResultadoCambioDueno>(`/pacientes/${pacienteId}/dueno`, {
+      method: "POST",
+      body: JSON.stringify(datos),
+    }),
+
+  deshacer: (cambioId: string) =>
+    authedFetch<{ pacienteNombre: string; volvioA: string }>(
+      `/pacientes/cambios-dueno/${cambioId}/deshacer`,
+      { method: "POST" }
+    ),
+};
+
 export const pacientesApi = {
   listar: (q: string, pagina: number, soloIncompletas = false) => {
     const params = new URLSearchParams({ pagina: String(pagina) });

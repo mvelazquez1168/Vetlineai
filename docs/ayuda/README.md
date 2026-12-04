@@ -42,6 +42,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | Página | De qué trata |
 |---|---|
 | [Dar de alta un paciente, completar su ficha y darlo de baja](paciente-datos-y-baja.md) | El alta completa y la rápida, la ficha por completar, y la baja con su motivo. |
+| [Cambiar de dueño una mascota](paciente-cambiar-de-dueno.md) | Corregir un dueño mal asignado o registrar que la mascota pasó a otra persona, con su motivo, qué se mueve y qué no, y el «Deshacer» de 7 días. |
 | [El cliente: sus datos, cómo nos conoció y por dónde se le escribe](clientes-datos-y-contacto.md) | Identificación con autocompletar, fuente de referencia, canal preferido y consentimientos. |
 | [Clientes y mascotas repetidos](clientes-duplicados.md) | Unificar fichas duplicadas sin perder la historia de ninguna de las dos. |
 

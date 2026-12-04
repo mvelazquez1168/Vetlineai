@@ -109,7 +109,9 @@ migracionRouter.post(
         req.auth!.userId!
       );
       if (!r.ok) return res.status(400).json({ error: r.motivo });
-      res.json({ ok: true });
+      // EL ID DEL CAMBIO VIAJA DE VUELTA: es lo que la pantalla necesita
+      // para ofrecer «Deshacer» en el aviso inmediato.
+      res.json({ ok: true, cambioId: r.cambioId, pacienteNombre: r.pacienteNombre });
     } catch (err) {
       fallo(res, err, "asignar-dueno");
     }

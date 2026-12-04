@@ -108,7 +108,12 @@ export type TipoInteraccion =
   | "tarea_creada"
   | "tarea_cerrada"
   | "llamada_registrada"
-  | "visita_registrada";
+  | "visita_registrada"
+  // La mascota cambió de dueño (secciones 5 y 6 del prompt de las colas
+  // de la migración). Su fila de `crm_tipos_evento` la pone la migración
+  // 236, en el mismo cambio: esta unión y ese catálogo son el mismo dato
+  // en dos lugares, y ya hubo dos tipos que quedaron en uno solo.
+  | "dueno_cambiado";
 
 export interface SolicitudInteraccion {
   tenantId: string;

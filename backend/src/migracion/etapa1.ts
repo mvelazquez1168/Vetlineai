@@ -2,6 +2,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { PoolClient } from "pg";
+import { NOMBRE_FICHA_DE_PASO, fichaDePaso } from "../pacientes/fichaDePaso";
 import {
   FilaLeida,
   leerPlanilla,
@@ -686,34 +687,13 @@ async function cargarClientes(
 // PACIENTES
 // =====================================================================
 
-/** El nombre es el mensaje: quien la vea tiene que saber qué hacer con ella. */
-const DUENO_POR_IDENTIFICAR = "Dueño por identificar (importado)";
-
-/**
- * La ficha de paso a la que se cuelgan las mascotas cuyo dueño no se
- * pudo resolver.
- *
- * Es UNA SOLA por clínica y se crea la primera vez que hace falta: no
- * se crea «por las dudas» en una clínica donde todos los dueños se
- * resolvieron bien.
- *
- * NO LLEVA ORIGEN (`origen_sistema`/`origen_id` quedan vacíos) porque
- * no es un cliente de Digital Vet: es un artefacto nuestro. Si llevara
- * origen, la reejecución la trataría como un cliente importado más.
- */
-async function duenoPorIdentificar(db: PoolClient, tenantId: string): Promise<string> {
-  const ya = await db.query<{ id: string }>(
-    `SELECT id FROM propietarios WHERE tenant_id = $1 AND nombre = $2 LIMIT 1`,
-    [tenantId, DUENO_POR_IDENTIFICAR]
-  );
-  if (ya.rows[0]) return ya.rows[0].id;
-
-  const r = await db.query<{ id: string }>(
-    `INSERT INTO propietarios (tenant_id, nombre) VALUES ($1, $2) RETURNING id`,
-    [tenantId, DUENO_POR_IDENTIFICAR]
-  );
-  return r.rows[0].id;
-}
+// LA FICHA DE PASO VIVE EN UN SOLO LUGAR (`pacientes/fichaDePaso.ts`).
+//
+// Acá había la constante y la función; en `etapa2Carga.ts` había dos
+// literales con el mismo nombre escrito a mano. Se consolidó cuando
+// «Dejar sin dueño» pasó a devolver mascotas a esta misma ficha: con dos
+// nombres distintos habría dos fichas de paso y la mascota volvería a
+// una mientras la cola mira la otra, sin ningún error visible.
 
 async function cargarPacientes(
   db: PoolClient,
@@ -787,7 +767,7 @@ async function cargarPacientes(
     // que alguien va a volver a dar de alta a mano, con otro número de
     // expediente, el día que entre por la puerta. Así al menos aparece
     // en la búsqueda, con su expediente y su historial.
-    const duenoId = duenoEncontrado ?? (await duenoPorIdentificar(db, o.tenantId));
+    const duenoId = duenoEncontrado ?? (await fichaDePaso(db, o.tenantId));
 
     const existente = await db.query<{ id: string }>(
       `SELECT id FROM pacientes
@@ -1086,7 +1066,7 @@ export function informeEtapa1(r: ResumenEtapa1, modo: Modo): string {
     l.push("");
     l.push(
       "> Las mascotas por asignar **sí se cargaron**: están colgadas de una ficha de paso " +
-        "llamada «Dueño por identificar (importado)» y aparecen en Calidad de datos › De la " +
+        `llamada «${NOMBRE_FICHA_DE_PASO}» y aparecen en Calidad de datos › De la ` +
         "migración, con un buscador para darles su dueño real."
     );
   }

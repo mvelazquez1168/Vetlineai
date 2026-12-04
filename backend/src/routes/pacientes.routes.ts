@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { PoolClient } from "pg";
 import { protocoloDeFallecimiento } from "../fidelizacion/motor";
 import { registrarInteraccion } from "../crm/interacciones";
 import { calcularEdadEfectiva, fechaNacimientoDesdeEdad } from "../edadPaciente";
@@ -13,6 +14,16 @@ import {
   esIdentificacionRepetida,
 } from "../clientes/altaPropietario";
 import { avisoDeDuplicado, clientesParecidos } from "../crm/duplicados";
+import {
+  CambioDeDuenoInvalido,
+  MOTIVOS_CAMBIO_DUENO,
+  MotivoCambioDueno,
+  cambiarDueno,
+  cambiosDeshacibles,
+  clienteParaConfirmar,
+  deshacerCambioDeDueno,
+  pendientesQueSeMueven,
+} from "../pacientes/duenoDelPaciente";
 
 export const pacientesRouter = Router();
 
@@ -520,6 +531,174 @@ pacientesRouter.patch("/:id/estado", async (req, res) => {
     res.status(500).json({ error: "Error al registrar la baja del paciente." });
   }
 });
+
+// =====================================================================
+// EL DUEÑO DE LA MASCOTA: CAMBIARLO, DEJARLA SIN DUEÑO, DESHACER
+// =====================================================================
+//
+// Secciones 5 y 6 del prompt de las colas de la migración.
+//
+// EL DEFECTO QUE CIERRAN: el único lugar del sistema que cambiaba el
+// dueño de una mascota era la cola «Pacientes por asignar dueño», con un
+// solo clic y sin confirmación. En Medicavet esa cola tiene 964 filas.
+//
+// LOS TRES ENDPOINTS SON TRES PASOS DE LA MISMA OPERACIÓN, y están
+// separados a propósito:
+//
+//   1. GET …/dueno/opciones — qué motivos hay y qué quedaría pendiente
+//      de mover. Lo pide la pantalla al abrir el panel.
+//   2. GET …/dueno/confirmacion — los datos del cliente elegido, para
+//      la pregunta «¿es este?». ES EL PASO QUE NO EXISTÍA.
+//   3. POST …/dueno — el cambio, que exige motivo.
+//
+// El permiso es el del router: el mismo personal que edita la ficha del
+// paciente. Lo pide el prompt y es coherente — quien puede corregir el
+// nombre de la mascota puede corregir de quién es—.
+// ---------------------------------------------------------------------
+
+pacientesRouter.get("/:id/dueno/opciones", async (req, res) => {
+  try {
+    const actual = await req.db!.query<{ propietario_id: string }>(
+      `SELECT propietario_id FROM pacientes WHERE tenant_id = $1 AND id = $2`,
+      [req.auth!.tenantId!, req.params.id]
+    );
+    if (!actual.rows[0]) return res.status(404).json({ error: "Esa mascota no existe." });
+
+    res.json({
+      motivos: MOTIVOS_CAMBIO_DUENO,
+      actual: await clienteParaConfirmar(
+        req.db!,
+        req.auth!.tenantId!,
+        actual.rows[0].propietario_id
+      ),
+      pendientes: await pendientesQueSeMueven(req.db!, req.auth!.tenantId!, req.params.id),
+      // El nombre de dueño que traía el expediente, para precargar el
+      // buscador (sección 6). Sale de la fila de la cola, que es donde
+      // la migración lo dejó escrito.
+      nombreDelExpediente: await nombreDeDuenoDelExpediente(
+        req.db!,
+        req.auth!.tenantId!,
+        req.params.id
+      ),
+      deshacibles: await cambiosDeshacibles(req.db!, req.auth!.tenantId!, [req.params.id]),
+    });
+  } catch (err) {
+    console.error("GET /pacientes/:id/dueno/opciones", err);
+    res.status(500).json({ error: "No se pudieron leer las opciones de dueño." });
+  }
+});
+
+pacientesRouter.get("/:id/dueno/confirmacion", async (req, res) => {
+  try {
+    const propietarioId = String(req.query.propietarioId ?? "");
+    if (!propietarioId) return res.status(400).json({ error: "Falta el cliente." });
+    const cliente = await clienteParaConfirmar(req.db!, req.auth!.tenantId!, propietarioId);
+    if (!cliente) return res.status(404).json({ error: "Ese cliente no existe." });
+    res.json({ cliente });
+  } catch (err) {
+    console.error("GET /pacientes/:id/dueno/confirmacion", err);
+    res.status(500).json({ error: "No se pudieron leer los datos del cliente." });
+  }
+});
+
+pacientesRouter.post("/:id/dueno", async (req, res) => {
+  const { propietarioId, motivo, nota, moverPendientes, dejarSinDueno } = req.body as {
+    propietarioId?: string | null;
+    motivo?: string;
+    nota?: string | null;
+    moverPendientes?: boolean;
+    dejarSinDueno?: boolean;
+  };
+
+  // «DEJAR SIN DUEÑO» ES EXPLÍCITO, no un `propietarioId` ausente. Un
+  // cuerpo al que se le olvidó el cliente no puede significar «dejala
+  // sin dueño»: eso convertiría un error de la pantalla en una mascota
+  // desasignada.
+  if (!dejarSinDueno && !propietarioId) {
+    return res.status(400).json({
+      error: "Falta el cliente. Para dejarla sin dueño hay que pedirlo explícitamente.",
+    });
+  }
+
+  try {
+    const r = await cambiarDueno(req.db!, req.auth!.tenantId!, {
+      pacienteId: req.params.id,
+      propietarioNuevoId: dejarSinDueno ? null : String(propietarioId),
+      motivo: motivo as MotivoCambioDueno,
+      nota: nota ?? null,
+      personaId: req.auth!.userId ?? null,
+      moverPendientes: moverPendientes === true,
+    });
+    res.json(r);
+  } catch (err) {
+    if (err instanceof CambioDeDuenoInvalido) {
+      return res.status(400).json({ error: err.message });
+    }
+    console.error("POST /pacientes/:id/dueno", err);
+    res.status(500).json({ error: "No se pudo cambiar el dueño." });
+  }
+});
+
+/**
+ * Deshace un cambio de dueño de los últimos 7 días.
+ *
+ * NO VA BAJO `/:id`: el cambio ya sabe de qué paciente es, y pedir el
+ * id del paciente además del id del cambio abriría la puerta a que no
+ * coincidan.
+ */
+pacientesRouter.post("/cambios-dueno/:cambioId/deshacer", async (req, res) => {
+  try {
+    const r = await deshacerCambioDeDueno(
+      req.db!,
+      req.auth!.tenantId!,
+      req.params.cambioId,
+      req.auth!.userId ?? null
+    );
+    res.json(r);
+  } catch (err) {
+    if (err instanceof CambioDeDuenoInvalido) {
+      return res.status(400).json({ error: err.message });
+    }
+    console.error("POST /pacientes/cambios-dueno/:id/deshacer", err);
+    res.status(500).json({ error: "No se pudo deshacer el cambio." });
+  }
+});
+
+/**
+ * El nombre de dueño que traía el expediente del sistema anterior.
+ *
+ * Es lo que precarga el buscador (sección 6): la migración ya sabe que
+ * el expediente decía «juan jose mendez campos» y no se pudo unir, y
+ * hacer que la recepción lo vuelva a tipear es pedirle que adivine un
+ * dato que el sistema tiene escrito.
+ *
+ * Sale del `detalle` de la fila de la cola, que es donde la migración lo
+ * dejó. No hay una columna para esto: agregarla habría significado
+ * recorrer la migración entera para llenarla, y el dato ya está.
+ */
+async function nombreDeDuenoDelExpediente(
+  db: PoolClient,
+  tenantId: string,
+  pacienteId: string
+): Promise<string | null> {
+  const r = await db.query<{ detalle: string }>(
+    `SELECT detalle FROM mig_pendientes
+      WHERE tenant_id = $1 AND cola = 'paciente_sin_dueno' AND destino_id = $2
+      ORDER BY creado_en DESC LIMIT 1`,
+    [tenantId, pacienteId]
+  );
+  const detalle = r.rows[0]?.detalle;
+  if (!detalle) return null;
+  // La migración escribe frases como «el dueño "JUAN MENDEZ" coincide
+  // con 3 clientes», con comillas angulares. Lo que va entre comillas es
+  // el nombre; la de la mascota, cuando aparece, va después.
+  const entreComillas = detalle.match(/«([^»]{3,80})»/g) ?? [];
+  for (const trozo of entreComillas) {
+    const texto = trozo.slice(1, -1).trim();
+    if (texto && texto.toLowerCase() !== "dueño por identificar (importado)") return texto;
+  }
+  return null;
+}
 
 // ---------------------------------------------------------------------
 // GET /api/pacientes/:id/historial-farmacologico

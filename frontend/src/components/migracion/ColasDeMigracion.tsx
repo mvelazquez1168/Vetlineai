@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Button, Card, CardDescription, CardTitle, Input } from "../ui";
+import { Button, Card, CardDescription, CardTitle, useToast } from "../ui";
+import { CambiarDuenoModal } from "../paciente/CambiarDuenoModal";
+import { duenoApi } from "../../lib/pacientesApi";
 import { FilaPendiente, ResumenDeCola, migracionApi } from "../../lib/migracionApi";
-import { workspaceApi } from "../../lib/workspaceApi";
 
 // ---------------------------------------------------------------------
 // LO QUE LA MIGRACIÓN NO PUDO RESOLVER — prompt 21 §8.
@@ -19,6 +20,24 @@ import { workspaceApi } from "../../lib/workspaceApi";
 // es exactamente el que la cola conoce, y mandar a otra pantalla para
 // elegir un dueño de una lista de candidatos que esa pantalla no tiene
 // sería peor.
+//
+// ---------------------------------------------------------------------
+// LO QUE CAMBIÓ EL 4 DE DICIEMBRE (secciones 5 y 6 del prompt)
+// ---------------------------------------------------------------------
+//
+// Acá había un buscador que asignaba la mascota CON UN SOLO CLIC en un
+// resultado. Sin confirmación, sin registro de quién lo hizo y sin
+// forma de revertirlo. En Medicavet esta cola tiene 964 filas: un error
+// de dedo mandaba la mascota a otro cliente para siempre.
+//
+// Ahora usa el MISMO modal que la ficha del paciente —buscador
+// precargado con el nombre del expediente y confirmación con los datos
+// del cliente— y las filas resueltas en los últimos siete días muestran
+// «Deshacer».
+//
+// Y POR ESO ESTA COLA PIDE TAMBIÉN LAS RESUELTAS: una fila resuelta
+// ayer con «Deshacer» es trabajo que todavía se puede corregir, y
+// esconderla sería esconder justo lo que hay que poder revisar.
 // ---------------------------------------------------------------------
 
 export function ColasDeMigracion() {
@@ -99,10 +118,19 @@ export function ColasDeMigracion() {
 
 function ListaDeCola({ clave, alCambiar }: { clave: string; alCambiar: () => void }) {
   const [filas, setFilas] = useState<FilaPendiente[] | null>(null);
+  // La fila que se está asignando. El modal es el MISMO de la ficha del
+  // paciente, y recibe el `pendienteId` para que la asignación pase por
+  // el endpoint de la cola: así la fila queda resuelta y el «Deshacer»
+  // puede devolverla a pendiente.
+  const [asignando, setAsignando] = useState<FilaPendiente | null>(null);
+  const toast = useToast();
 
   const recargar = () => {
     migracionApi
-      .cola(clave)
+      // LAS RESUELTAS SOLO EN LA COLA DEL DUEÑO, que es la única con
+      // «Deshacer». En las otras nueve, una fila resuelta es ruido: lo
+      // que se corrigió está en la ficha, no acá.
+      .cola(clave, clave === "paciente_sin_dueno")
       .then((r) => setFilas(r.filas))
       .catch(() => setFilas([]));
   };
@@ -120,7 +148,37 @@ function ListaDeCola({ clave, alCambiar }: { clave: string; alCambiar: () => voi
     alCambiar();
   };
 
+  const deshacer = async (cambioId: string) => {
+    try {
+      const r = await duenoApi.deshacer(cambioId);
+      toast.info(`${r.pacienteNombre} volvió a ${r.volvioA}.`);
+      recargar();
+      alCambiar();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo deshacer el cambio.");
+    }
+  };
+
   return (
+    <>
+    {asignando?.destinoId && (
+      <CambiarDuenoModal
+        abierto
+        pacienteId={asignando.destinoId}
+        pacienteNombre={asignando.destinoNombre ?? "esta mascota"}
+        pendienteId={asignando.id}
+        onCerrar={() => setAsignando(null)}
+        onCambiado={({ cambioId, nuevoNombre }) => {
+          const nombre = asignando.destinoNombre ?? "La mascota";
+          recargar();
+          alCambiar();
+          toast.exito(`${nombre} ahora es de ${nuevoNombre}.`, {
+            etiqueta: "Deshacer",
+            alUsar: () => void deshacer(cambioId),
+          });
+        }}
+      />
+    )}
     <ul className="space-y-2">
       {filas.map((f) => (
         <li key={f.id} className="rounded-lg border border-black/5 bg-background p-3">
@@ -142,27 +200,45 @@ function ListaDeCola({ clave, alCambiar }: { clave: string; alCambiar: () => voi
               )}
               {f.destinoId && <EnlaceAlDato entidad={f.entidad} id={f.destinoId} />}
             </div>
-            <div className="flex shrink-0 gap-2">
-              <Button variant="secondary" onClick={() => marcar(f.id, "resuelto")}>
-                Ya está resuelto
-              </Button>
-              <Button variant="ghost" onClick={() => marcar(f.id, "descartado")}>
-                No aplica
-              </Button>
+            <div className="flex shrink-0 flex-col items-end gap-2">
+              {/* EL «DESHACER» DE 7 DÍAS. Va primero porque es lo único
+                  con fecha de vencimiento de una fila ya resuelta. */}
+              {f.cambioDeshacibleId && (
+                <Button
+                  variant="secondary"
+                  onClick={() => void deshacer(f.cambioDeshacibleId as string)}
+                >
+                  Deshacer la asignación
+                </Button>
+              )}
+              {f.estado === "pendiente" && clave !== "paciente_sin_dueno" && (
+                <div className="flex gap-2">
+                  <Button variant="secondary" onClick={() => marcar(f.id, "resuelto")}>
+                    Ya está resuelto
+                  </Button>
+                  <Button variant="ghost" onClick={() => marcar(f.id, "descartado")}>
+                    No aplica
+                  </Button>
+                </div>
+              )}
+              {f.estado !== "pendiente" && !f.cambioDeshacibleId && (
+                <span className="rounded-full bg-success/15 px-3 py-1 text-xs font-semibold text-success">
+                  {f.estado === "descartado" ? "No aplica" : "Resuelto"}
+                </span>
+              )}
             </div>
           </div>
-          {clave === "paciente_sin_dueno" && (
-            <AsignarDueno
-              pendienteId={f.id}
-              alAsignar={() => {
-                recargar();
-                alCambiar();
-              }}
-            />
+          {clave === "paciente_sin_dueno" && f.estado === "pendiente" && f.destinoId && (
+            <div className="mt-3 border-t border-black/5 pt-3">
+              <Button variant="secondary" onClick={() => setAsignando(f)}>
+                Asignar dueño…
+              </Button>
+            </div>
           )}
         </li>
       ))}
     </ul>
+    </>
   );
 }
 
@@ -180,71 +256,5 @@ function EnlaceAlDato({ entidad, id }: { entidad: string; id: string }) {
     <Link to={destino} className="mt-2 inline-block text-sm font-semibold text-accent hover:underline">
       Abrir la ficha →
     </Link>
-  );
-}
-
-/**
- * El buscador de dueño, con el MISMO endpoint tolerante que usan el
- * wizard de nuevo caso y el modal de cita. No se inventa otra búsqueda:
- * la que existe ya aguanta tildes, apellidos invertidos y errores de
- * tipeo, que es justo lo que hace falta acá.
- */
-function AsignarDueno({ pendienteId, alAsignar }: { pendienteId: string; alAsignar: () => void }) {
-  const [busqueda, setBusqueda] = useState("");
-  const [resultados, setResultados] = useState<Array<{ id: string; nombre: string }>>([]);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (busqueda.trim().length < 2) {
-      setResultados([]);
-      return;
-    }
-    let vivo = true;
-    const t = setTimeout(() => {
-      workspaceApi
-        .buscarPropietarios(busqueda.trim())
-        .then((r) => vivo && setResultados(r.propietarios))
-        .catch(() => vivo && setResultados([]));
-    }, 250);
-    return () => {
-      vivo = false;
-      clearTimeout(t);
-    };
-  }, [busqueda]);
-
-  const asignar = async (propietarioId: string) => {
-    try {
-      await migracionApi.asignarDueno(pendienteId, propietarioId);
-      alAsignar();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo asignar.");
-    }
-  };
-
-  return (
-    <div className="mt-3 border-t border-black/5 pt-3">
-      <Input
-        label="Buscar al dueño"
-        value={busqueda}
-        onChange={(e) => setBusqueda(e.target.value)}
-        placeholder="Nombre, teléfono o identificación"
-      />
-      {error && <p className="mt-2 text-sm text-danger">{error}</p>}
-      {resultados.length > 0 && (
-        <ul className="mt-2 space-y-1">
-          {resultados.slice(0, 6).map((p) => (
-            <li key={p.id}>
-              <button
-                type="button"
-                onClick={() => asignar(p.id)}
-                className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-background"
-              >
-                {p.nombre}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
   );
 }

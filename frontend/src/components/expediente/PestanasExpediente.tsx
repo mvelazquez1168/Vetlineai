@@ -125,6 +125,7 @@ const ETIQUETA_EVENTO: Record<string, string> = {
   documento: "Documento",
   consentimiento: "Consentimiento",
   caso: "Caso",
+  dueno: "Cambio de dueño",
 };
 
 function fechaCorta(valor: string): string {

@@ -32,6 +32,11 @@ export interface FilaPendiente {
   candidatos: Array<Record<string, unknown>>;
   estado: string;
   creadoEn: string;
+  /**
+   * El cambio de dueño que esta fila resolvió, si todavía se puede
+   * deshacer (7 días). `null` = no hay nada que deshacer.
+   */
+  cambioDeshacibleId: string | null;
 }
 
 export interface EstadoMigracion {
@@ -63,7 +68,12 @@ export const migracionApi = {
   resolver: (id: string, estado: "resuelto" | "descartado") =>
     enviarJson<{ ok: true }>(`/migracion/pendientes/${id}/resolver`, { estado }),
   asignarDueno: (id: string, propietarioId: string) =>
-    enviarJson<{ ok: true }>(`/migracion/pendientes/${id}/asignar-dueno`, { propietarioId }),
+    // Devuelve el id del cambio: es lo que la pantalla necesita para
+    // ofrecer «Deshacer» en el aviso inmediato.
+    enviarJson<{ ok: true; cambioId: string; pacienteNombre: string }>(
+      `/migracion/pendientes/${id}/asignar-dueno`,
+      { propietarioId }
+    ),
   // `confirmado` viaja en el cuerpo porque el backend lo exige: ver el
   // comentario del endpoint. No es una formalidad del cliente.
   liberarEnvios: () => enviarJson<{ ok: true }>("/migracion/envios/liberar", { confirmado: true }),

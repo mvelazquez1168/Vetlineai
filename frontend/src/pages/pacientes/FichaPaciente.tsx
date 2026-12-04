@@ -4,6 +4,11 @@ import { Link, useParams } from "react-router-dom";
 import { DarDeBajaPacienteModal } from "../../components/paciente/DarDeBajaPacienteModal";
 import { EditarPacienteModal } from "../../components/paciente/EditarPacienteModal";
 import {
+  CambiarDuenoModal,
+  DejarSinDuenoModal,
+  useAvisoDeCambioDeDueno,
+} from "../../components/paciente/CambiarDuenoModal";
+import {
   Badge,
   Button,
   Card,
@@ -67,6 +72,10 @@ export function FichaPaciente() {
   const [error, setError] = useState<string | null>(null);
   const [editando, setEditando] = useState(false);
   const [dandoDeBaja, setDandoDeBaja] = useState(false);
+  // CAMBIAR DE DUEÑO Y DEJAR SIN DUEÑO (secciones 5 y 6 del prompt de
+  // las colas). Dos modales y no uno: ver el comentario del componente.
+  const [cambiandoDueno, setCambiandoDueno] = useState(false);
+  const [dejandoSinDueno, setDejandoSinDueno] = useState(false);
   // La pestaña abierta vive acá porque el encabezado también la cambia.
   const [pestana, setPestana] = useState("resumen");
   // El expediente clínico (prompt 07): la franja de alertas, la
@@ -83,6 +92,11 @@ export function FichaPaciente() {
   // clínica no tiene el módulo de CRM habilitado, la cabecera del
   // paciente no puede quedarse sin dibujar por eso.
   const [paquetes, setPaquetes] = useState<PaqueteDelCliente[]>([]);
+
+  // EL AVISO CON «DESHACER» INMEDIATO. El hook está compartido con la
+  // cola de la migración para que el «Deshacer» no exista en una
+  // pantalla y falte en la otra.
+  const avisarCambioDeDueno = useAvisoDeCambioDeDueno(() => cargar());
 
   const cargar = useCallback(() => {
     if (!id) return;
@@ -132,6 +146,12 @@ export function FichaPaciente() {
   if (!ficha) return null;
 
   const p = ficha.paciente;
+  // EL NOMBRE ES EL MARCADOR, y es el mismo que usa el backend
+  // (`pacientes/fichaDePaso.ts`). No hay columna que lo diga: la ficha
+  // de paso es un cliente como cualquier otro, y lo único que la
+  // distingue es su nombre. Queda dicho acá porque si alguna vez se
+  // agrega una columna, este es el lugar que hay que cambiar.
+  const esFichaDePaso = p.propietario_nombre === "Dueño por identificar (importado)";
   const edad =
     p.edad_anios === null
       ? "No registrada"
@@ -371,6 +391,33 @@ export function FichaPaciente() {
             <Dato etiqueta="Teléfono" valor={p.propietario_telefono ?? "—"} />
             <Dato etiqueta="Correo" valor={p.propietario_email ?? "—"} />
           </dl>
+
+          {/* CAMBIAR DE DUEÑO Y DEJAR SIN DUEÑO — secciones 5 y 6 del
+              prompt de las colas de la migración.
+
+              VAN EN LA FICHA DE CUALQUIER PACIENTE, no solo de los que
+              quedaron en la ficha de paso de la importación: el caso
+              normal —la mascota pasa a otro miembro de la familia— es
+              tan real como el error de asignación, y hasta hoy no había
+              pantalla para ninguno de los dos.
+
+              «Dejar sin dueño» es secundario a propósito: se usa cuando
+              se asignó mal y todavía no se sabe quién es el correcto. */}
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => setCambiandoDueno(true)}>
+              {esFichaDePaso ? "Asignar dueño" : "Cambiar de dueño"}
+            </Button>
+            {!esFichaDePaso && (
+              <Button variant="ghost" onClick={() => setDejandoSinDueno(true)}>
+                Dejar sin dueño
+              </Button>
+            )}
+          </div>
+          {esFichaDePaso && (
+            <p className="mt-2 text-xs text-text-muted">
+              Está en la ficha de paso de la importación: todavía no tiene un dueño real.
+            </p>
+          )}
         </Card>
       </div>
 
@@ -460,6 +507,31 @@ export function FichaPaciente() {
           onDadoDeBaja={cargar}
         />
       )}
+
+      <CambiarDuenoModal
+        abierto={cambiandoDueno}
+        pacienteId={p.id}
+        pacienteNombre={p.nombre}
+        onCerrar={() => setCambiandoDueno(false)}
+        onCambiado={({ cambioId, nuevoNombre }) => {
+          cargar();
+          avisarCambioDeDueno(cambioId, `${p.nombre} ahora es de ${nuevoNombre}.`);
+        }}
+      />
+
+      <DejarSinDuenoModal
+        abierto={dejandoSinDueno}
+        pacienteId={p.id}
+        pacienteNombre={p.nombre}
+        onCerrar={() => setDejandoSinDueno(false)}
+        onCambiado={({ cambioId }) => {
+          cargar();
+          avisarCambioDeDueno(
+            cambioId,
+            `${p.nombre} quedó sin dueño y volvió a la cola de la migración.`
+          );
+        }}
+      />
     </div>
   );
 }

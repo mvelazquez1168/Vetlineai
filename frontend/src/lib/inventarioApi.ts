@@ -272,6 +272,33 @@ export interface ProductoSinClasificar {
   sugerencia: { tipo: TipoClinicoProducto; porque: string } | null;
 }
 
+/** Lo que el panel de impacto muestra antes de registrar un movimiento. */
+export interface ImpactoMovimiento {
+  movimiento: string;
+  direccion: "entrada" | "salida" | "traslado";
+  productoNombre: string;
+  unidadBase: string;
+  bodegas: Array<{
+    id: string;
+    nombre: string;
+    antes: number;
+    despues: number;
+    papel: "origen" | "destino" | "unica";
+  }>;
+  lotes: Array<{
+    numero: string;
+    vencimiento: string | null;
+    cantidad: number;
+    costoUnitario: number;
+  }>;
+  faltante: number;
+  dejaNegativo: boolean;
+  permiteStockNegativo: boolean;
+  valor: number;
+  umbral: number | null;
+  requiereAprobacion: boolean;
+}
+
 export const inventarioApi = {
   catalogos: () => pedir<CatalogosInventario>("/inventario/catalogos"),
 
@@ -355,6 +382,21 @@ export const inventarioApi = {
   movimiento: (d: Record<string, unknown>) =>
     json<{ movimientos: unknown[] }>("/inventario/movimientos", "POST", d),
   traslado: (d: Record<string, unknown>) => json<unknown>("/inventario/traslados", "POST", d),
+
+  /**
+   * QUÉ VA A PASAR, antes de registrar nada (punto 10).
+   *
+   * La pantalla NO lo calcula: el FEFO, el valor y el umbral salen de las
+   * mismas funciones que deciden al registrar. Una cuenta propia en el
+   * navegador avisaría distinto de lo que el servidor hace.
+   */
+  impacto: (f: {
+    movimiento: string;
+    productoId: string;
+    bodegaId: string;
+    bodegaDestinoId?: string;
+    cantidadBase: string;
+  }) => pedir<ImpactoMovimiento>(`/inventario/impacto?${new URLSearchParams(f).toString()}`),
 
   alertas: () => pedir<Alertas>("/inventario/alertas"),
 

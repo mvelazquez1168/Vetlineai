@@ -24,6 +24,7 @@ import {
   TIPOS_CLINICOS,
 } from "../inventario/clasificacionClinica";
 import { requiereModulo } from "../tenantModulos";
+import { esMovimientoManual, impactoDeMovimiento } from "../inventario/impactoMovimiento";
 import { registrarMovimiento, registrarTraslado } from "../inventario/movimientos";
 import { aprobarAjuste, rechazarAjuste, solicitarAjuste } from "../inventario/ajustes";
 import {
@@ -480,6 +481,39 @@ inventarioRouter.post("/traslados", async (req, res) => {
     res.status(201).json(r);
   } catch (err) {
     fallo(res, err, "POST /inventario/traslados");
+  }
+});
+
+// EL PANEL DE IMPACTO (punto 10): qué va a pasar ANTES de registrarlo.
+//
+// GET y no POST aunque reciba parámetros: es una lectura, no escribe
+// nada y se puede repetir mientras la persona cambia la cantidad.
+inventarioRouter.get("/impacto", async (req, res) => {
+  const movimiento = String(req.query.movimiento ?? "");
+  if (!esMovimientoManual(movimiento)) {
+    return res.status(400).json({
+      error: `"${movimiento}" no es uno de los siete movimientos manuales.`,
+    });
+  }
+  const cantidad = Number(String(req.query.cantidadBase ?? "0").replace(",", "."));
+  if (!Number.isFinite(cantidad) || cantidad <= 0) {
+    return res.status(400).json({ error: "La cantidad tiene que ser un número mayor que cero." });
+  }
+  if (!req.query.productoId || !req.query.bodegaId) {
+    return res.status(400).json({ error: "Falta el producto o la bodega." });
+  }
+  try {
+    res.json(
+      await impactoDeMovimiento(req.db!, req.auth!.tenantId!, {
+        movimiento,
+        productoId: String(req.query.productoId),
+        bodegaId: String(req.query.bodegaId),
+        bodegaDestinoId: req.query.bodegaDestinoId ? String(req.query.bodegaDestinoId) : null,
+        cantidadBase: cantidad,
+      })
+    );
+  } catch (err) {
+    fallo(res, err, "GET /inventario/impacto");
   }
 });
 

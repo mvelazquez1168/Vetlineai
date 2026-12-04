@@ -25,6 +25,7 @@
 import { app } from "../index";
 import { rutasRegistradas, RutaRegistrada } from "../guardaDeRutas";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
+import { RUTA_AVISOS_CALENDARIO } from "../calendario/rutaDeAvisos";
 
 const API = process.env.API_URL ?? "http://localhost:4000";
 const UUID_INVENTADO = "00000000-0000-0000-0000-000000000000";
@@ -38,7 +39,7 @@ const UUID_INVENTADO = "00000000-0000-0000-0000-000000000000";
 const PUBLICAS: Array<{ prefijo: string; porque: string }> = [
   { prefijo: "/api/health", porque: "salud del servicio: la mira el orquestador, sin sesión" },
   {
-    prefijo: "/api/avisos-calendario",
+    prefijo: RUTA_AVISOS_CALENDARIO,
     porque:
       "el aviso push del calendario externo: lo llaman los servidores de Google, que no " +
       "tienen sesión nuestra. No lee nada del cuerpo del aviso —solo resuelve el canal y " +

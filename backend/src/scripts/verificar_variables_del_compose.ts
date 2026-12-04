@@ -77,7 +77,11 @@ const NO_VAN_EN_PRODUCCION: Record<string, string> = {
   API_URL: "Alias histórico; el que se usa es CORS_ORIGIN/FRONTEND_URL.",
   BASE_URL: "Ídem.",
   API_PUBLIC_URL: "Ídem.",
-  BACKEND_URL_PUBLICA: "Ídem.",
+  // BACKEND_URL_PUBLICA ya NO es una excepción: estaba acá como «alias
+  // histórico» y era falso. Es la variable que enciende los avisos push
+  // de Google —sin ella `abrirCanal` devuelve null y el calendario se
+  // sincroniza solo cada 2 minutos—, así que ahora se declara en el
+  // compose y la revisa el barrido como cualquier otra.
   IDENTIDAD_URL: "Solo con el proveedor real de identificación, que todavía no se usa.",
   DEEPGRAM_API_KEY: "Transcripción con proveedor real; hoy producción usa el simulado.",
   KEYCLOAK_JWKS_HOST: "Se deduce de KEYCLOAK_ADMIN_URL, que sí está.",

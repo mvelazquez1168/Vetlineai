@@ -28,6 +28,13 @@ import {
   nombreDeDuenoDelExpediente,
   pendientesQueSeMueven,
 } from "../pacientes/duenoDelPaciente";
+import {
+  MINIMO_RESULTADOS,
+  condicionNombreParecido,
+  fijarUmbralDeSimilitud,
+  puntajeNombreParecido,
+} from "../busquedaTolerante";
+import { cuantasAplicacionesPorAsignar } from "../migracion/aplicacionesPorAsignar";
 
 export const pacientesRouter = Router();
 
@@ -189,21 +196,65 @@ pacientesRouter.get("/", async (req, res) => {
   // EL EXPEDIENTE ABSORBIDO NO ESTÁ EN EL FICHERO (anexo 07-03, B1), y
   // su número viejo encuentra al que sobrevivió. El filtro va en las dos
   // ramas porque el fichero sin búsqueda es el que más se mira.
-  const condicion = q
-    ? `WHERE p.unificado_hacia_id IS NULL${porCompletar}
-         AND (p.nombre ILIKE '%' || $1 || '%'
-        OR p.numero_expediente::text = $1
-        OR $1 = ANY(p.numero_expediente_alias)
-        OR prop.nombre ILIKE '%' || $1 || '%')`
-    : `WHERE p.unificado_hacia_id IS NULL${porCompletar}`;
+  // TOLERANTE A ERRORES DE ESCRITURA (hallazgo 2 de las pruebas en
+  // producción). Acá había `ILIKE '%texto%'`: coincidencia de subcadena,
+  // que no perdona ni una letra. **Es el buscador donde «Mylo» no
+  // encontraba a «Maylo».** El criterio es el mismo de la paleta de
+  // comandos y del buscador de clientes, importado y no copiado.
+  // DOS PASOS (ver `busquedaTolerante.ts`): el primero es indexado y el
+  // segundo, que recorre la tabla, solo corre si el primero no encontró
+  // casi nada. Medido: 8,7 ms contra 213 ms con 10 000 nombres.
+  const condicionDe = (conDistancia: boolean) =>
+    q
+      ? `WHERE p.unificado_hacia_id IS NULL${porCompletar}
+           AND (${condicionNombreParecido("p.nombre", 1, q, conDistancia)}
+          OR p.numero_expediente::text = $1
+          OR $1 = ANY(p.numero_expediente_alias)
+          OR ${condicionNombreParecido("prop.nombre", 1, q, conDistancia)})`
+      : `WHERE p.unificado_hacia_id IS NULL${porCompletar}`;
   const params = q ? [q] : [];
 
+  // EL ORDEN: con búsqueda, lo más parecido primero —y lo exacto antes
+  // que todo, que es lo que pide el hallazgo—; sin búsqueda, el fichero
+  // alfabético de siempre. Ordenar por nombre con una búsqueda tolerante
+  // dejaría al paciente que se escribió bien en cualquier parte de la
+  // página.
+  const orden = q
+    ? `ORDER BY GREATEST(
+         ${puntajeNombreParecido("p.nombre", 1)},
+         CASE WHEN p.numero_expediente::text = $1 THEN 1.0 ELSE 0 END,
+         ${puntajeNombreParecido("prop.nombre", 1)} * 0.9
+       ) DESC, p.nombre ASC`
+    : "ORDER BY p.nombre";
+
   try {
-    const totalResult = await req.db!.query(
-      `SELECT COUNT(*) FROM pacientes p JOIN propietarios prop ON prop.id = p.propietario_id ${condicion}`,
-      params
-    );
-    const total = Number(totalResult.rows[0].count);
+    // El umbral de trigramas, local a esta transacción.
+    if (q) await fijarUmbralDeSimilitud(req.db!);
+
+    const contar = async (cond: string) =>
+      Number(
+        (
+          await req.db!.query(
+            `SELECT COUNT(*) FROM pacientes p
+               JOIN propietarios prop ON prop.id = p.propietario_id ${cond}`,
+            params
+          )
+        ).rows[0].count
+      );
+
+    let condicion = condicionDe(false);
+    let total = await contar(condicion);
+    // EL SEGUNDO PASO. Se decide con el conteo, que es la misma consulta
+    // que la pantalla ya necesitaba: no agrega una ida más en el caso
+    // normal.
+    if (q && total < MINIMO_RESULTADOS) {
+      const ancha = condicionDe(true);
+      const totalAncho = await contar(ancha);
+      if (totalAncho > total) {
+        condicion = ancha;
+        total = totalAncho;
+      }
+    }
 
     const result = await req.db!.query(
       `SELECT p.id, p.numero_expediente, p.nombre, p.especie, p.sexo, p.estado,
@@ -220,7 +271,7 @@ pacientesRouter.get("/", async (req, res) => {
        JOIN propietarios prop ON prop.id = p.propietario_id
        LEFT JOIN razas r ON r.id = p.raza_id
        ${condicion}
-       ORDER BY p.nombre
+       ${orden}
        LIMIT ${PACIENTES_POR_PAGINA} OFFSET ${(pagina - 1) * PACIENTES_POR_PAGINA}`,
       params
     );
@@ -633,7 +684,20 @@ pacientesRouter.post("/:id/dueno", async (req, res) => {
       personaId: req.auth!.userId ?? null,
       moverPendientes: moverPendientes === true,
     });
-    res.json(r);
+    // SECCIÓN 4: «si la mascota tenía vacunas o ventas pendientes de
+    // asignar a ese cliente, se ofrece resolverlas en el mismo paso».
+    // Se devuelve el NÚMERO y la pantalla ofrece ir a la cola. Asignarlas
+    // acá sería adivinar a cuál mascota del cliente va cada una, que es
+    // exactamente la decisión que la cola existe para que tome una
+    // persona.
+    res.json({
+      ...r,
+      aplicacionesPorAsignarDelCliente: await cuantasAplicacionesPorAsignar(
+        req.db!,
+        req.auth!.tenantId!,
+        r.nuevo.id
+      ),
+    });
   } catch (err) {
     if (err instanceof CambioDeDuenoInvalido) {
       return res.status(400).json({ error: err.message });

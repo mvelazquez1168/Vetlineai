@@ -1,4 +1,5 @@
 import type { Express } from "express";
+import { RUTA_AVISOS_CALENDARIO } from "./calendario/rutaDeAvisos";
 
 // ---------------------------------------------------------------------
 // QUE NINGÚN ROUTER PRIVADO QUEDE SIN `authenticate` — defecto del
@@ -75,7 +76,7 @@ const SIN_AUTENTICACION_GLOBAL = new Set([
   // sí consulta al proveedor con nuestros tokens. Un aviso falso no
   // puede hacer más que provocar una sincronización de más. Ver
   // `avisosCalendarioRouter` en calendario.routes.ts.
-  "/api/avisos-calendario",
+  RUTA_AVISOS_CALENDARIO,
   "/api/webhooks",
   // LA MITAD PÚBLICA DE LA APP DEL CLIENTE (fase 1): la marca de la
   // clínica, el manifiesto de la PWA, el ícono, el pedido y la

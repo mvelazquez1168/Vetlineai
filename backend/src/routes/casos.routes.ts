@@ -26,6 +26,7 @@ import {
 import { requerirAnthropic } from "../anthropic";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { vincularCasoACita } from "../agenda/citas";
+import { CasoNoPermitido, crearCasoDeVetlineAi } from "../casos/crearCaso";
 import { registrarUsoApi, verificarAntesDeGenerar, mensajeRechazoGeneracion } from "../tarifas";
 import {
   verificarInformeCortesiaPermitido,
@@ -120,102 +121,29 @@ casosRouter.post("/", async (req, res) => {
   }
 
   try {
-    // Flujo de suscripción C — durante la ventana de purga (o ya
-    // finalizada) no se pueden crear casos nuevos, aunque sí se puede
-    // seguir consultando y exportando los existentes.
-    const suscripcionEstadoResult = await req.db!.query(
-      `SELECT s.estado FROM tenants t JOIN suscripciones s ON s.id = t.suscripcion_id WHERE t.id = $1`,
-      [req.auth!.tenantId]
-    );
-    const estadoSuscripcion = suscripcionEstadoResult.rows[0]?.estado;
-    if (estadoSuscripcion === "ventana_purga" || estadoSuscripcion === "finalizada") {
-      return res.status(402).json({
-        error: "No se pueden crear casos nuevos — tu clínica está en período de cierre o sin suscripción activa.",
-        motivo: "fuera_de_ventana",
-      });
-    }
-
-    // Flujo de suscripción A — un agente deshabilitado para el tenant
-    // (tenant_agentes) no puede recibir casos nuevos, sin importar el
-    // acceso puntual del médico (medico_agente, chequeado abajo). No
-    // existía este chequeo acá: medico_agente.habilitado por sí solo no
-    // reflejaba si la clínica sigue teniendo el agente contratado.
-    const tenantAgenteResult = await req.db!.query(
-      `SELECT estado FROM tenant_agentes WHERE tenant_id = $1 AND agente_id = $2`,
-      [req.auth!.tenantId, agenteId]
-    );
-    if (tenantAgenteResult.rows[0]?.estado !== "habilitado") {
-      return res.status(403).json({ error: "Este agente no está habilitado para tu clínica." });
-    }
-
-    const medicoAgenteResult = await req.db!.query(
-      `SELECT id FROM medico_agente WHERE persona_id = $1 AND agente_id = $2 AND habilitado = true`,
-      [req.auth!.userId, agenteId]
-    );
-    if (medicoAgenteResult.rows.length === 0) {
-      return res.status(403).json({ error: "No tiene acceso a este agente." });
-    }
-    const medicoAgenteId = medicoAgenteResult.rows[0].id;
-
-    // Asignación atómica dentro de la misma transacción que el INSERT
-    // del caso — ver expediente.ts. Si algo más abajo en este mismo
-    // handler falla y la transacción hace ROLLBACK, el número no queda
-    // consumido.
-    const numeroExpediente = await asignarNumeroExpediente(req.db!, req.auth!.tenantId!);
-
-    const casoResult = await req.db!.query(
-      `INSERT INTO casos (tenant_id, paciente_id, agente_id, medico_id, medico_agente_id, motivo, estado, severidad, numero_expediente)
-       VALUES ($1, $2, $3, $4, $5, $6, 'triage', 'estable', $7)
-       RETURNING id, motivo, estado, severidad, confianza_diagnostica, creado_en, paciente_id, numero_expediente`,
-      [req.auth!.tenantId, pacienteId, agenteId, req.auth!.userId, medicoAgenteId, motivoConsulta.trim(), numeroExpediente]
-    );
-    const caso = casoResult.rows[0];
-
-    // CRM (prompt 03): el caso de Vetline Ai en la linea de tiempo del
-    // paciente. El DETALLE es clinico y solo lo ve quien puede; el
-    // evento lo ve todo el personal.
-    await registrarInteraccion(req.db!, {
+    // LAS SEIS COMPROBACIONES VIVEN EN `casos/crearCaso.ts`, que es el
+    // punto único. Estaban escritas acá; salieron cuando el #79 pidió
+    // abrir un caso desde el expediente, porque la alternativa era una
+    // segunda creación «parecida» a la que le iba a faltar alguna.
+    const caso = await crearCasoDeVetlineAi(req.db!, {
       tenantId: req.auth!.tenantId!,
-      tipo: "caso_abierto",
-      pacienteId: caso.paciente_id,
-      ocurridoEn: caso.creado_en,
-      origenTabla: "casos",
-      origenId: caso.id,
       personaId: req.auth!.userId,
-      resumen: caso.motivo?.slice(0, 120) ?? null,
+      pacienteId,
+      agenteId,
+      motivo: motivoConsulta,
+      citaId: citaId ?? null,
     });
-
-    const pacienteResult = await req.db!.query(
-      `SELECT p.nombre, p.especie, r.nombre AS raza
-       FROM pacientes p
-       LEFT JOIN razas r ON r.id = p.raza_id
-       WHERE p.id = $1`,
-      [pacienteId]
-    );
-    if (pacienteResult.rows.length === 0) {
-      return res.status(404).json({ error: "Paciente no encontrado." });
-    }
-
-    let citaVinculada: boolean | undefined;
-    if (citaId) {
-      // POR EL PUNTO ÚNICO (prompt 05, §0): tenía su propio `UPDATE`
-      // —sin la regla de no pisar un vínculo ajeno, que solo estaba en
-      // la ruta de citas—. El alcance de clínica lo pone la RLS, así
-      // que el `tenant_id` del WHERE era redundante.
-      const r = await vincularCasoACita(req.db!, citaId, caso.id);
-      citaVinculada = r.vinculada;
-    }
-
+    const { citaVinculada, ...resto } = caso;
     res.status(201).json({
-      caso: {
-        ...caso,
-        paciente_nombre: pacienteResult.rows[0].nombre,
-        especie: pacienteResult.rows[0].especie,
-        raza: pacienteResult.rows[0].raza,
-      },
+      caso: resto,
       ...(citaVinculada !== undefined ? { citaVinculada } : {}),
     });
   } catch (err) {
+    if (err instanceof CasoNoPermitido) {
+      return res
+        .status(err.estado)
+        .json({ error: err.message, ...(err.motivo ? { motivo: err.motivo } : {}) });
+    }
     console.error("POST /casos", err);
     res.status(500).json({ error: "Error al crear el caso." });
   }

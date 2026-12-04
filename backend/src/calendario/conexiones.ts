@@ -59,6 +59,15 @@ export interface ConexionPublica {
   incluirCliente: boolean;
   /** Si los avisos push están activos. En desarrollo siempre `false`. */
   avisosPush: boolean;
+  /**
+   * Cuándo llegó el último aviso del proveedor, o `null` si no llegó
+   * ninguno.
+   *
+   * NO ES `ultimaSyncEn`. Esa la refresca también la corrida de cada dos
+   * minutos, así que no sirve para saber si los avisos al instante
+   * funcionan: se vería igual de fresca con el canal cerrado.
+   */
+  ultimoAvisoPushEn: string | null;
   pendientesEnCola: number;
 }
 
@@ -66,6 +75,7 @@ const COLUMNAS_PUBLICAS = `
   c.id, c.persona_id, c.proveedor, c.cuenta, c.calendario_id, c.estado,
   c.ultimo_error, c.ultima_sync_en, c.ultima_reconciliacion_en,
   c.incluir_cliente, (c.canal_id IS NOT NULL) AS avisos_push,
+  c.ultimo_aviso_push_en,
   p.nombre AS persona_nombre,
   (SELECT count(*)::int FROM cal_cola q
     WHERE q.conexion_id = c.id AND q.estado = 'pendiente') AS pendientes`;
@@ -81,6 +91,9 @@ function aPublica(f: any): ConexionPublica {
     estado: f.estado,
     ultimoError: f.ultimo_error,
     ultimaSyncEn: f.ultima_sync_en ? new Date(f.ultima_sync_en).toISOString() : null,
+    ultimoAvisoPushEn: f.ultimo_aviso_push_en
+      ? new Date(f.ultimo_aviso_push_en).toISOString()
+      : null,
     ultimaReconciliacionEn: f.ultima_reconciliacion_en
       ? new Date(f.ultima_reconciliacion_en).toISOString()
       : null,

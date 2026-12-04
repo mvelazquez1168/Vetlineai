@@ -78,7 +78,17 @@ export function CambiarDuenoModal({
    * Avisa que el cambio se hizo. Recibe el id del cambio para que quien
    * llama pueda ofrecer «Deshacer» en el aviso.
    */
-  onCambiado: (datos: { cambioId: string; nuevoNombre: string }) => void;
+  onCambiado: (datos: {
+    cambioId: string;
+    nuevoNombre: string;
+    /**
+     * Cuántas vacunas de ese cliente siguen esperando mascota —sección 4
+     * del prompt de las colas—. Quien abre el modal decide qué ofrecer:
+     * la cola manda a resolverlas ahí mismo y la ficha del paciente
+     * manda a la cola.
+     */
+    aplicacionesPorAsignarDelCliente: number;
+  }) => void;
 }) {
   const [opciones, setOpciones] = useState<OpcionesDeDueno | null>(null);
   const [busqueda, setBusqueda] = useState("");
@@ -146,17 +156,19 @@ export function CambiarDuenoModal({
     setGuardando(true);
     setError(null);
     try {
-      const cambioId = pendienteId
-        ? (await migracionApi.asignarDueno(pendienteId, elegido.id)).cambioId
-        : (
-            await duenoApi.cambiar(pacienteId, {
-              propietarioId: elegido.id,
-              motivo,
-              nota: nota.trim() || null,
-              moverPendientes,
-            })
-          ).cambioId;
-      onCambiado({ cambioId, nuevoNombre: elegido.nombre });
+      const r = pendienteId
+        ? await migracionApi.asignarDueno(pendienteId, elegido.id)
+        : await duenoApi.cambiar(pacienteId, {
+            propietarioId: elegido.id,
+            motivo,
+            nota: nota.trim() || null,
+            moverPendientes,
+          });
+      onCambiado({
+        cambioId: r.cambioId,
+        nuevoNombre: elegido.nombre,
+        aplicacionesPorAsignarDelCliente: r.aplicacionesPorAsignarDelCliente,
+      });
       onCerrar();
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo cambiar el dueño.");

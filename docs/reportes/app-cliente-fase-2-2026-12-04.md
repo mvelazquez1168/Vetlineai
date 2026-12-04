@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Commits de la fase | 9 (`d5794f8` … `fa03238`) |
-| Migración | `239_app_cliente_fase2.sql` |
+| Migración | `243_app_cliente_fase2.sql` |
 | Pantallas del cliente | 6 Informe, 7 Visitas, 8 Receta y dosis, 9 Seguimiento, 10 Resultados, 11 Evolución, 12 Documentos |
 | Pantalla de la clínica | «Para la app del cliente», en el expediente y en la atención |
 | Verificador | `verificar_app_cliente_fase2.ts` — **72 aserciones, todas en verde**, en `antes-del-despliegue` |

@@ -1,5 +1,5 @@
 -- =====================================================================
--- 240 — LA APP DEL CLIENTE, FASE 3: citas y cuenta
+-- 244 — LA APP DEL CLIENTE, FASE 3: citas y cuenta
 --
 -- ---------------------------------------------------------------------
 -- LO QUE ESTA MIGRACIÓN *NO* CREA, Y ES LO MÁS IMPORTANTE
@@ -427,7 +427,7 @@ COMMENT ON COLUMN app_cli_codigos.proposito IS
 --
 -- Y SE AGREGAN SIN VOLVER A ESCRIBIR LA LISTA. El CHECK de
 -- `correos_enviados.tipo` ya va por su tercera copia completa —la 050,
--- la 239, y esta sería la cuarta—, y cada copia es una oportunidad de
+-- la 243, y esta sería la cuarta—, y cada copia es una oportunidad de
 -- perder un valor en el camino. Acá se lee la definición que la base
 -- tiene y se le agregan los seis: no hay una lista que mantener, así
 -- que no hay una lista que pueda divergir.

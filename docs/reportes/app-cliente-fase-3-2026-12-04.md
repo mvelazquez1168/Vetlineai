@@ -7,7 +7,7 @@
 | | |
 |---|---|
 | Commits de la fase | 10 (`bd3dd81` … `f777b44`) |
-| Migración | `240_app_cliente_fase3.sql` |
+| Migración | `244_app_cliente_fase3.sql` |
 | Pantallas del cliente | 12 Mis citas, 13 Pedir una cita, 14 Mi cuenta |
 | Pantalla de la clínica | reservas en línea + bandeja de solicitudes, dentro de «App del cliente» |
 | Verificador | `verificar_app_cliente_fase3.ts` — **51 aserciones, todas en verde** |
@@ -164,7 +164,7 @@ idénticos a `488f22e`.
 
 ### La migración toca una tabla del CRM
 
-`240_app_cliente_fase3.sql` reemplaza el índice único de `crm_consentimientos`:
+`244_app_cliente_fase3.sql` reemplaza el índice único de `crm_consentimientos`:
 sale `(propietario_id, canal, finalidad)` y entra
 `(propietario_id, canal, finalidad, grupo) NULLS NOT DISTINCT`. **Cualquier
 `ON CONFLICT` sobre esa tabla tiene que llevar las cuatro columnas.** En esta
@@ -175,8 +175,8 @@ rama hay dos y los dos están actualizados.
 ## 5. Lo que NO se hizo, y por qué
 
 - **Dos ramas comparten la base de desarrollo y los números de migración
-  chocan.** En `schema_migrations` conviven `239_app_cliente_fase2.sql` y
-  `239_borrador_documento_legal.sql`, y `240_app_cliente_fase3.sql` y
+  chocan.** En `schema_migrations` conviven `243_app_cliente_fase2.sql` y
+  `239_borrador_documento_legal.sql`, y `244_app_cliente_fase3.sql` y
   `240_busqueda_distancia_edicion.sql`. Peor: **a mitad del trabajo el índice
   único viejo de `crm_consentimientos` reapareció** —con su nombre pero sin su
   restricción— y el único síntoma fue un 500 opaco al tocar un interruptor. No

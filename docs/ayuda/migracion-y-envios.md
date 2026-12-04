@@ -34,13 +34,26 @@ mostrador.
 1. **Administración › Calidad de datos › De la migración**.
 2. Cada fila es una cola. El número de la derecha es cuánto falta; en verde significa que no
    falta nada.
-3. Al abrir una cola se ven los casos, cada uno con **qué pasa** escrito en castellano y un
-   enlace a la ficha donde se arregla.
-4. Cuando el dato ya está corregido, **Ya está resuelto**. Si el caso no aplica —un servicio que
-   la clínica no va a facturar nunca, por ejemplo—, **No aplica**.
+3. Al abrir una cola se ven los casos, cada uno con **qué pasa** escrito en castellano, su
+   **estado** —pendiente, resuelto o no aplica— y un enlace a la ficha donde se arregla.
+4. Primero corrija el dato en la ficha. **Después** vuelva acá y use **Marcar como resuelto**: la
+   pantalla le pregunta *«¿Ya lo corrigió en la ficha?»* y guarda, si usted quiere, qué corrigió.
+   Si el caso no aplica —un servicio que la clínica no va a facturar nunca, por ejemplo—, **No
+   aplica**, con su motivo.
 
-**Las mascotas por asignar dueño se resuelven acá mismo**, sin ir a otra pantalla: hay un buscador
-y, al elegir el cliente, la mascota pasa a su ficha.
+> **Marcar como resuelto no corrige nada.** Solo dice que usted ya lo corrigió. Si lo aprieta sin
+> haber tocado la ficha, el dato queda malo y encima se pierde el recordatorio de que estaba malo.
+
+Las filas ya resueltas se siguen viendo, abajo de las pendientes, con **quién** las resolvió y
+**cuándo**. Las que cerró el sistema solo dicen «automático».
+
+**Dos colas se resuelven acá mismo**, sin ir a otra pantalla, y por eso no ofrecen «Marcar como
+resuelto»:
+
+- **Pacientes por asignar dueño**: hay un buscador y, al elegir el cliente, la mascota pasa a su
+  ficha. Ver [Cambiar de dueño una mascota](paciente-cambiar-de-dueno.md).
+- **Vacunas y desparasitaciones por asignar**: se elige a cuál mascota del cliente se le aplicó.
+  Ver [Vacunas y desparasitaciones por asignar](migracion-vacunas-por-asignar.md).
 
 ### Encender los envíos
 

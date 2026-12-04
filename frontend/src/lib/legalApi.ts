@@ -29,4 +29,24 @@ export const legalApi = {
       token: getStoredToken(),
       body: JSON.stringify(data),
     }),
+
+  /**
+   * Guarda el texto SIN publicarlo: queda esperando revisión.
+   *
+   * Existe porque un texto legal no lo aprueba quien lo redacta, y hasta
+   * ahora el único camino era publicar. Hay un solo borrador por
+   * documento: guardar otra vez reemplaza el anterior.
+   */
+  guardarBorrador: (tipo: TipoDocumentoLegal, data: { contenido: string; version: string }) =>
+    apiFetch<{ documento: DocumentoLegal }>(`/platform-admin/legal/${tipo}`, {
+      method: "PATCH",
+      token: getStoredToken(),
+      body: JSON.stringify({ ...data, borrador: true }),
+    }),
+
+  borrador: (tipo: TipoDocumentoLegal) =>
+    apiFetch<{ borrador: (DocumentoLegal & { escrito_por: string | null }) | null }>(
+      `/platform-admin/legal/${tipo}/borrador`,
+      { token: getStoredToken() }
+    ),
 };

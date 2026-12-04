@@ -906,6 +906,24 @@ async function leerConexion(conexionId: string): Promise<ConexionDeCalendario | 
   return conAlcanceTenant(tenantId, (tx) => conexionConTokens(tx, conexionId));
 }
 
+/**
+ * Deja constancia de que llegó un aviso push para esa conexión.
+ *
+ * Vive acá, al lado de `conexionDelCanal`, y usa el pool de
+ * administración por el mismo motivo que ella: el aviso de Google llega
+ * **sin sesión y sin tenant**, así que no hay alcance de clínica que
+ * poner. Toca una sola fila, por su id, y escribe una sola columna de
+ * fecha: no hay nada de una clínica que otra pueda ver por esta vía.
+ */
+export async function sellarAvisoPush(conexionId: string): Promise<void> {
+  // El `import` dinámico es el mismo patrón de `conexionDelCanal`: este
+  // módulo no importa `db` arriba a propósito (ver su comentario).
+  const { pool } = await import("../db");
+  await pool.query(`UPDATE cal_conexiones SET ultimo_aviso_push_en = now() WHERE id = $1`, [
+    conexionId,
+  ]);
+}
+
 /** La conexión a la que apunta un canal de avisos push. */
 export async function conexionDelCanal(canalId: string): Promise<string | null> {
   const { pool } = await import("../db");
@@ -955,14 +973,24 @@ export async function conexionesAlDia(db: Pool): Promise<
  * sincronización simplemente deja de enterarse, y eso es lo que hay que
  * impedir. Se renueva con un día de margen.
  */
-export async function renovarCanales(db: Pool, urlCallback: string): Promise<number> {
+export interface ResultadoCanales {
+  abiertos: number;
+  fallidos: number;
+  /** Los motivos distintos, para el registro y la bitácora. */
+  motivos: string[];
+}
+
+export async function renovarCanales(
+  db: Pool,
+  urlCallback: string
+): Promise<ResultadoCanales> {
   const proveedor = proveedorCalendarioActivo();
   const r = await db.query<{ id: string; tenant_id: string }>(
     `SELECT id, tenant_id FROM cal_conexiones
       WHERE estado = 'conectado'
         AND (canal_id IS NULL OR canal_expira < now() + interval '1 day')`
   );
-  let renovados = 0;
+  const salida: ResultadoCanales = { abiertos: 0, fallidos: 0, motivos: [] };
   for (const f of r.rows) {
     const conexion = await leerConexion(f.id);
     if (!conexion) continue;
@@ -982,14 +1010,70 @@ export async function renovarCanales(db: Pool, urlCallback: string): Promise<num
           )
           .then(() => undefined)
       );
-      if (canal) renovados++;
-    } catch {
-      // Un canal que no se pudo abrir NO es un error visible: la
-      // reconciliación cubre el hueco. Lo que sí sería un error es
-      // creer que el canal está abierto.
+      if (canal) {
+        salida.abiertos++;
+        await anotar(f.tenant_id, f.id, "canal_abierto", `Avisos al instante sobre ${urlCallback}.`);
+      } else {
+        salida.fallidos++;
+        anotarMotivo(salida, "el proveedor no devolvió ningún canal");
+      }
+    } catch (e) {
+      // ---------------------------------------------------------------
+      // UN CANAL QUE NO SE ABRE NO ROMPE NADA —la corrida de dos
+      // minutos cubre el hueco— PERO TIENE QUE DECIR POR QUÉ.
+      //
+      // Antes esto era un `catch {}` vacío, con el argumento de que la
+      // reconciliación cubre el hueco. El argumento es correcto y la
+      // conclusión no: el motivo más probable es que Google rechace la
+      // dirección porque **el dominio no está verificado**, y eso no se
+      // arregla desde el código. Sin el motivo escrito, el síntoma es
+      // «los avisos no llegan» y no hay por dónde empezar.
+      //
+      // Y NO SE TOCA EL ESTADO DE LA CONEXIÓN. Google contesta 401 a un
+      // webhook no autorizado, el mismo código que a un token vencido;
+      // marcar la conexión como perdida acá desconectaría al médico por
+      // un problema de configuración del dominio.
+      // ---------------------------------------------------------------
+      salida.fallidos++;
+      const motivo = e instanceof Error ? e.message : String(e);
+      anotarMotivo(salida, motivo);
+      await anotar(f.tenant_id, f.id, "canal_sin_abrir", motivo.slice(0, 500));
     }
   }
-  return renovados;
+  return salida;
+}
+
+function anotarMotivo(salida: ResultadoCanales, motivo: string): void {
+  const corto = motivo.slice(0, 200);
+  if (!salida.motivos.includes(corto)) salida.motivos.push(corto);
+}
+
+/**
+ * La línea en la bitácora de la clínica.
+ *
+ * Va con `conAlcanceTenant` porque `cal_bitacora` tiene RLS, y nunca
+ * hace fallar a quien la llama: un registro que no se pudo escribir no
+ * puede ser el motivo de que un canal no se abra.
+ */
+async function anotar(
+  tenantId: string,
+  conexionId: string,
+  tipo: string,
+  detalle: string
+): Promise<void> {
+  try {
+    await conAlcanceTenant(tenantId, (tx) =>
+      tx
+        .query(
+          `INSERT INTO cal_bitacora (tenant_id, conexion_id, tipo, detalle)
+           VALUES ($1,$2,$3,$4)`,
+          [tenantId, conexionId, tipo, detalle]
+        )
+        .then(() => undefined)
+    );
+  } catch {
+    // Ver el comentario de arriba.
+  }
 }
 
 /** Una corrida completa: cola, entrantes y reconciliación. */

@@ -6,9 +6,14 @@
 > No enciendas correos reales. No borres datos reales.
 >
 > Al cerrar cada punto: commit y un informe corto en `docs/reportes/` (qué quedó, el commit y qué
-> mirar en el navegador). Despliega **solo al cerrar los puntos 3, 4, 6, 8, 9, 10 y 11** (el 12 no se despliega), no después de cada uno.
+> mirar en el navegador). Despliega **solo al cerrar los puntos 3, 4, 6, 8, 9, 10 y 11** (el 12 no se despliega; el 13 es solo informe; también despliegan el 14 y el 15), no después de cada uno.
 >
 > Si te cortan por límite de uso, al volver retoma desde el punto donde quedaste.
+
+> **CAMBIO DE PRIORIDAD (4 dic, 00:20):** el **punto 14** (avisos instantáneos del calendario y
+> verificación de Google) se hace **inmediatamente después del punto en curso**, antes de seguir con el
+> resto. Miguel tiene demo con Medicavet el 4 de diciembre: primero la **parte 1 (avisos instantáneos)**,
+> desplegada y comprobada en producción; después la parte 2. Luego retoma el orden normal.
 
 Contexto: cambiar de dueño (secciones 5 y 6 de las colas) quedó cerrado y desplegado en `ebfbc72`.
 Medicavet hace el piloto el **9 de diciembre** y enciende los correos el **16**.
@@ -94,7 +99,21 @@ diciembre**, así que:
 - haz commits en esa rama e informe al terminar, con la lista de archivos del mecanismo de avisos que
   tocaste, para revisar la unión.
 
+## 13. Relevamiento de sucursales (solo informe)
+
+`vetline-clinic-relevamiento-sucursales.md`. No modifica código ni despliega. Vuelve a la rama de
+integración antes de empezarlo.
+
+## 14. Verificación de la app en Google y avisos instantáneos del calendario
+
+`vetline-clinic-google-verificacion-y-avisos-calendario.md`. El texto legal nuevo queda en borrador para
+Miguel. Despliega al cerrar lo que no sea texto legal.
+
+## 15. Referidos versionados y por línea de negocio
+
+`vetline-clinic-referidos-versionados.md`. Despliega al cerrar.
+
 ---
 
-**Al terminar el punto 12, detente.** No sigas con nada más de la cola ni del backlog (el rediseño de
+**Al terminar el punto 15, detente.** No sigas con nada más de la cola ni del backlog (el rediseño de
 Movimientos, los avisos push del calendario y las sucursales quedan para después).

@@ -108,6 +108,15 @@ services:
       # este bloque. Es la misma lección de `CORREOS_APAGADOS`.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # LA DIRECCION PUBLICA DEL BACKEND, para que Google pueda avisar.
+      #
+      # Sin ella, `abrirCanal` devuelve null —exige https— y el
+      # calendario se sincroniza solo con la corrida de cada 2 minutos.
+      # Con ella, Google llama a BACKEND_URL_PUBLICA + la ruta del
+      # webhook en cuanto algo cambia, y el cambio esta en Vetline en
+      # segundos. Es la misma URL publica de la aplicacion: el backend
+      # vive detras del mismo Caddy, bajo /api.
+      BACKEND_URL_PUBLICA: ${BACKEND_URL_PUBLICA:-${APP_URL}}
       IDENTIDAD_PROVEEDOR: ${IDENTIDAD_PROVEEDOR:-simulado}
       # La clave que cifra las credenciales fiscales Y los tokens del
       # calendario. Es opcional a propósito —el backend arranca sin

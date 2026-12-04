@@ -53,7 +53,12 @@ sirve para cualquier clínica en el mismo estado.
   dueño real. Lo que falta de su ficha —especie, raza o sexo— se ve en Pacientes, con el filtro
   “Ficha por completar”.»*
 
-**La cola queda en 273 pendientes** (105 con trabajo real + 168 sin destino).
+**La cola quedó en 275 pendientes** (107 con trabajo real + 168 sin destino), medido en producción
+después de desplegar. Eran 964.
+
+Los 107 en vez de los 105 que medí antes: dos filas volvieron a pendiente entre una medición y la
+otra —es lo que hace «Dejar sin dueño»—, y los 691 cerrados más los 2 que ya estaban resueltos de
+antes dan los 693 que faltan para 968. La aritmética cierra.
 
 ---
 
@@ -119,7 +124,7 @@ por base y por verificador.
 ## 5. Qué mirar en el navegador
 
 1. **Administración › Calidad de datos › De la migración**: «Pacientes por asignar dueño» tiene que
-   decir **273** y no 964.
+   decir **275** y no 964.
 2. Al abrirla, las filas cerradas aparecen con **«Resuelto · automático»** y con el motivo en verde
    debajo del detalle original.
 3. Una fila pendiente de las 105 tiene que seguir ofreciendo **«Asignar dueño…»**.
@@ -169,3 +174,33 @@ aserción.
 
 **Seis aserciones nuevas** (sección 11 del verificador), una por formato más el cinturón. **Guarda
 vista fallar:** con la lógica vieja caen las seis.
+
+---
+
+## 7. El despliegue de los puntos 1, 2 y 3
+
+Desplegado como **`fa08ef9`**. Respaldo verificado antes de migrar
+(`vetplatform-20261204-055850.dump`, restaurado entero en un Postgres limpio).
+
+Comprobado contra producción:
+
+| | |
+|---|---|
+| `https://app.vetlineai.com` | **200** |
+| `https://app.vetlineai.com/api/health` | **200** |
+| Los dos contenedores | en `fa08ef9`, `healthy` |
+| Migración 237 en `schema_migrations` | **una** fila |
+| Columna `motivo_resolucion` | existe |
+| **Cola «Pacientes por asignar dueño»** | **275 pendientes** (eran 964) |
+| Filas cerradas con su motivo | **691** |
+| De las 275, cuántas apuntan a una mascota que ya tiene dueño real | **0** |
+
+Las 275 son 168 sin destino —las que Miguel dejó aparte— y **107 con trabajo real**: mascotas que de
+verdad están en la ficha de paso. Eso es lo que la clínica va a ver el 9.
+
+### Lo que el despliegue dejó ver del punto 1
+
+El guion volvió a tardar más de los 20 minutos que espera por la construcción —el servidor estuvo
+lento— y hubo que relanzarlo. En la segunda corrida la migración ya estaba aplicada, **no había nada
+pendiente, y el paso 5 pasó sin ruido**: el arreglo del punto 1 no cambia el camino feliz, solo el de
+fallo. Queda pendiente verlo cortar de verdad en producción, lo que —con suerte— no va a pasar.

@@ -26,7 +26,7 @@ export type Canal = "correo" | "whatsapp";
 export type Finalidad = "salud" | "promociones";
 
 /**
- * El ajuste fino DENTRO de una finalidad (migración 240).
+ * El ajuste fino DENTRO de una finalidad (migración 244).
  *
  * POR QUÉ EXISTE. «Mi cuenta» de la app del cliente tiene cuatro
  * interruptores —dosis, vacunas y desparasitación, citas, promociones—
@@ -273,7 +273,7 @@ export async function registrarConsentimiento(
   );
   const mismo = antes.rows.length > 0 && antes.rows[0].otorgado === datos.otorgado;
 
-  // EL ÍNDICE DEL `ON CONFLICT` LLEVA EL GRUPO (migración 240). El
+  // EL ÍNDICE DEL `ON CONFLICT` LLEVA EL GRUPO (migración 244). El
   // UNIQUE viejo era (propietario, canal, finalidad) y lo reemplazó
   // `crm_consentimientos_unico`, que agrega `grupo` con
   // `NULLS NOT DISTINCT`: sigue habiendo UNA sola fila sin grupo por
@@ -651,7 +651,7 @@ async function evaluarCanal(
   }
 
   // 2b. EL INTERRUPTOR FINO, si ese tipo de aviso tiene uno (fase 3 de
-  //     la app del cliente, migración 240).
+  //     la app del cliente, migración 244).
   //
   //     EL ORDEN IMPORTA Y ES DELIBERADO: primero la finalidad, después
   //     el grupo. Quien apagó `salud` entero no recibe nada, aunque

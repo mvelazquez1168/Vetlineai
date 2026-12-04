@@ -229,6 +229,28 @@ export interface FichaRacial {
   motivo: string | null;
 }
 
+// --- Abrir un caso de Vetline Ai desde el expediente (#79) -----------
+
+export interface OpcionesParaAbrirCaso {
+  /** La clínica tiene al menos un agente habilitado. */
+  vetlineAiActivo: boolean;
+  /** Los agentes que ESTE médico puede usar. */
+  agentes: Array<{ id: string; nombre: string }>;
+  casoAbierto: {
+    id: string;
+    motivo: string;
+    creadoEn: string;
+    agenteId: string;
+    medicoId: string | null;
+  } | null;
+  contexto: {
+    texto: string;
+    partes: Array<{ titulo: string; contenido: string }>;
+    atencionAbiertaId: string | null;
+  };
+  credito: { permitido: boolean; motivo: string | null };
+}
+
 export const expedienteApi = {
   encabezado: (pacienteId: string) =>
     pedir<EncabezadoExpediente>(`/expediente/pacientes/${pacienteId}`),
@@ -540,6 +562,19 @@ export const expedienteApi = {
       "PATCH",
       eleccion ?? {}
     ),
+  /** Todo lo que el botón «Abrir caso con IA» necesita saber. */
+  opcionesParaAbrirCaso: (pacienteId: string) =>
+    pedir<OpcionesParaAbrirCaso>(`/expediente/pacientes/${pacienteId}/caso-nuevo`),
+
+  abrirCasoConIA: (
+    pacienteId: string,
+    datos: { agenteId: string; motivo?: string | null }
+  ) =>
+    json<{
+      caso: { id: string; motivo: string; numero_expediente: unknown };
+      contexto: string;
+      atencionId: string | null;
+    }>(`/expediente/pacientes/${pacienteId}/caso-nuevo`, "POST", datos),
 };
 
 // ---------------------------------------------------------------------
@@ -874,6 +909,7 @@ export const atencionApi = {
 
   marcarEstancia: (atencionId: string, esEstancia: boolean, motivo?: string | null) =>
     json<{ ok: true }>(`/expediente/atenciones/${atencionId}/estancia`, "PUT", { esEstancia, motivo }),
+
 };
 
 // --- Tipos del prompt 07c ---------------------------------------------

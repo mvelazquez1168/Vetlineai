@@ -586,6 +586,35 @@ platformAdminRouter.patch("/agentes/:id", async (req, res) => {
 
 const TIPOS_LEGALES_VALIDOS = ["terminos_condiciones", "politica_privacidad"];
 
+/**
+ * El borrador de un documento legal, si hay alguno esperando revisión.
+ *
+ * Aparte del endpoint público (`GET /legal/:tipo`), que devuelve solo lo
+ * que rige: un borrador no es el documento de la plataforma hasta que
+ * alguien lo publica.
+ */
+platformAdminRouter.get("/legal/:tipo/borrador", async (req, res) => {
+  const { tipo } = req.params;
+  if (!TIPOS_LEGALES_VALIDOS.includes(tipo)) {
+    return res.status(400).json({ error: "Tipo de documento inválido." });
+  }
+  try {
+    const r = await req.db!.query(
+      `SELECT d.id, d.tipo, d.contenido, d.version, d.fecha_publicacion, d.es_borrador,
+              s.nombre AS escrito_por
+         FROM documentos_legales d
+         LEFT JOIN staff_plataforma s ON s.id = d.publicado_por
+        WHERE d.tipo = $1 AND d.es_borrador
+        LIMIT 1`,
+      [tipo]
+    );
+    res.json({ borrador: r.rows[0] ?? null });
+  } catch (err) {
+    console.error("GET /platform-admin/legal/:tipo/borrador", err);
+    res.status(500).json({ error: "Error al leer el borrador." });
+  }
+});
+
 platformAdminRouter.patch("/legal/:tipo", async (req, res) => {
   if (req.auth!.rol !== "super_admin") {
     return res.status(403).json({ error: "Publicar una versión legal es solo para super_admin." });
@@ -601,13 +630,42 @@ platformAdminRouter.patch("/legal/:tipo", async (req, res) => {
     return res.status(400).json({ error: "Faltan contenido o version." });
   }
 
+  // GUARDAR COMO BORRADOR O PUBLICAR. Son dos cosas distintas y por eso
+  // el cuerpo lo dice: un texto legal lo redacta alguien y lo aprueba
+  // otro, y hasta ahora el único camino era publicar.
+  const comoBorrador = (req.body as { borrador?: boolean }).borrador === true;
+
   try {
+    if (comoBorrador) {
+      // UN SOLO BORRADOR POR TIPO (índice único en la migración 239):
+      // guardar otra vez reemplaza el que había. No se toca la versión
+      // vigente: un borrador no rige.
+      const result = await req.db!.query(
+        `INSERT INTO documentos_legales (tipo, contenido, version, publicado_por, activo, es_borrador)
+         VALUES ($1, $2, $3, $4, false, true)
+         ON CONFLICT (tipo) WHERE es_borrador
+         DO UPDATE SET contenido = EXCLUDED.contenido, version = EXCLUDED.version,
+                       publicado_por = EXCLUDED.publicado_por, fecha_publicacion = now()
+         RETURNING id, tipo, contenido, version, fecha_publicacion, es_borrador`,
+        [tipo, contenido.trim(), version.trim(), req.auth!.userId]
+      );
+      return res.status(201).json({ documento: result.rows[0] });
+    }
+
     // Nunca se actualiza el contenido de una fila existente — siempre se
     // desactiva la vigente y se inserta una nueva, para preservar el
     // historial completo de versiones anteriores.
     await req.db!.query(
       `UPDATE documentos_legales SET activo = false WHERE tipo = $1 AND activo = true`,
       [tipo]
+    );
+    // Y SI LO QUE SE PUBLICA ERA EL BORRADOR, el borrador desaparece: ya
+    // no espera nada. Dejarlo dejaría en pantalla un «pendiente de
+    // revisión» que es idéntico a lo que ya rige.
+    await req.db!.query(
+      `DELETE FROM documentos_legales
+        WHERE tipo = $1 AND es_borrador AND contenido = $2`,
+      [tipo, contenido.trim()]
     );
 
     const result = await req.db!.query(

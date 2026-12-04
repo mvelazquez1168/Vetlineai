@@ -112,6 +112,23 @@ export function EstadoDeCalendarios() {
                   última revisión: {cuando(c.ultimaReconciliacionEn)}
                   {c.pendientesEnCola > 0 && ` · ${c.pendientesEnCola} cambio(s) por salir`}
                 </p>
+                {/* EL AVISO INSTANTÁNEO, APARTE DE LA SINCRONIZACIÓN.
+                    Son dos hechos distintos y hasta ahora se veía solo
+                    uno: «sincronizado hace 40 segundos» se lee como
+                    «los avisos funcionan», y con la revisión de dos
+                    minutos encendida se vería igual de fresco aunque
+                    Google no hubiera llamado nunca. */}
+                {c.estado !== "desconectado" && (
+                  <p className="mt-1 text-xs text-text-muted">
+                    {!c.avisosPush
+                      ? "Avisos instantáneos: el canal no está abierto. Los cambios entran con la revisión de cada dos minutos."
+                      : c.ultimoAvisoPushEn
+                        ? `Avisos instantáneos: canal abierto; el último entró el ${cuando(
+                            c.ultimoAvisoPushEn
+                          )}.`
+                        : "Avisos instantáneos: canal abierto, todavía sin recibir ninguno. Llega el primero en cuanto algo cambie en ese calendario."}
+                  </p>
+                )}
                 {c.ultimoError && (
                   <p className="mt-1 rounded bg-error/10 p-2 text-xs text-text">{c.ultimoError}</p>
                 )}

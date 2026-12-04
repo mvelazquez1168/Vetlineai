@@ -1,0 +1,33 @@
+-- =====================================================================
+-- Vetline — Migración 240
+-- DISTANCIA DE EDICIÓN PARA LA BÚSQUEDA DE NOMBRES
+--
+-- Hallazgo 2 de las pruebas en producción: «Mylo» no encuentra a
+-- «Maylo». Los trigramas de la migración 090 sí lo encuentran —0.375,
+-- por encima del umbral 0.3— pero el fichero de Pacientes no usaba
+-- trigramas: usaba `ILIKE '%texto%'`, que no tolera ningún error.
+--
+-- Al arreglar eso quedó a la vista el límite de los trigramas en los
+-- nombres CORTOS. Medido:
+--
+--   mora / mura   0.250   por debajo del umbral
+--   milo / mylo   0.250   ídem
+--
+-- Una letra cambiada en cuatro se lleva demasiados trigramas. Y bajar el
+-- umbral no es la salida: a 0.22 entraría «lucas / luna», que no es un
+-- error de tipeo sino otro nombre.
+--
+-- `levenshtein_less_equal` dice exactamente lo que el pedido pide —«una
+-- letra de más, de menos o cambiada»— y corta de entrada cuando ya pasó
+-- del máximo, así que es barato de evaluar fila por fila.
+--
+-- POR QUÉ NO HAY ÍNDICE NUEVO: la distancia de edición no se puede
+-- indexar con un índice de texto. Es la segunda rama de un `OR` cuya
+-- primera rama sí usa el índice GIN de la 090, y se evalúa sobre lo que
+-- quedó. Medido en producción: 2 619 pacientes y 5 883 clientes en la
+-- clínica más grande — un recorrido de ese tamaño con una función que
+-- corta temprano no se nota. Si algún día una clínica tiene cien mil
+-- fichas, esto hay que volver a medirlo.
+-- =====================================================================
+
+CREATE EXTENSION IF NOT EXISTS fuzzystrmatch;

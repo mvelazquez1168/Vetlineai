@@ -3,6 +3,9 @@ import { useContextoDeTabs } from "../../lib/contextoPantalla";
 import { alCambiarIniciativas } from "../../lib/asesorApi";
 import { fechaHoyEnZona, formatearFechaCorta } from "../../lib/formatFecha";
 import { NombreDeCliente } from "../../components/crm/NombreDeCliente";
+import { PorRecuperarPanel } from "../../components/crm/PorRecuperarPanel";
+import { SegmentoAbierto } from "../../components/crm/SegmentoAbierto";
+import { ArmadorDeSegmento } from "../../components/crm/ArmadorDeSegmento";
 import { QueSignifica } from "../../components/asesor/QueSignifica";
 import {
   AccionesDeOportunidad,
@@ -119,7 +122,7 @@ export function Crm() {
             <>
               {activa === "hoy" && <Hoy />}
               {activa === "oportunidades" && <Oportunidades />}
-              {activa === "por-recuperar" && <PorRecuperar />}
+              {activa === "por-recuperar" && <PorRecuperarPanel />}
               {activa === "segmentos" && <Segmentos />}
               {activa === "campanas" && <Campanas />}
             </>
@@ -709,127 +712,30 @@ function Oportunidades() {
 // «contactar»: lo que hace falta antes de llamar es saber a qué número y
 // cuánto hace que no viene.
 // ---------------------------------------------------------------------
-function PorRecuperar() {
-  const toast = useToast();
-  const [filas, setFilas] = useState<ClientePorRecuperar[]>([]);
-  const [cargando, setCargando] = useState(true);
-
-  useEffect(() => {
-    crmGestionApi
-      .porRecuperar()
-      .then(setFilas)
-      .catch((e) => toast.error((e as Error).message))
-      .finally(() => setCargando(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  if (cargando) return <LoadingState />;
-
-  return (
-    <div className="space-y-4">
-      <div className="rounded-xl border border-info/30 bg-info/5 p-3 text-sm text-text-primary">
-        <strong>A estos clientes no les escribe el sistema.</strong> Todo lo que deben sus
-        mascotas venció hace más del tope que configuró la clínica <em>y</em> no vienen desde
-        entonces: ni una atención, ni una compra, ni una cita. El recordatorio automático no
-        sale porque un correo que diga «su perro debe la rabia» dos años después molesta y no
-        trae a nadie; lo que funciona acá es una llamada.{" "}
-        <strong>
-          Quien sigue viniendo no aparece en esta lista: recibe su recordatorio como cualquier
-          cliente, aunque lo que deba sea viejo.
-        </strong>{" "}
-        <Link className="underline" to="/admin/politicas">
-          El tope se cambia en Administración › Políticas
-        </Link>
-        .
-      </div>
-
-      {filas.length === 0 ? (
-        <EmptyState
-          titulo="Nadie por recuperar"
-          texto="Ningún cliente tiene todos sus preventivos vencidos por fuera del tope de antigüedad."
-        />
-      ) : (
-        <Card>
-          <CardTitle>
-            {filas.length} cliente{filas.length === 1 ? "" : "s"} por recuperar
-          </CardTitle>
-          <CardDescription>
-            Ordenados por el preventivo más reciente que deben: arriba, los que se fueron hace
-            menos.
-          </CardDescription>
-          <div className="mt-3">
-            <Table<ClientePorRecuperar>
-              columns={[
-                {
-                  key: "cliente",
-                  header: "Cliente",
-                  render: (f) => (
-                    <NombreDeCliente propietarioId={f.propietarioId} nombre={f.cliente} />
-                  ),
-                },
-                {
-                  key: "telefono",
-                  header: "Teléfono",
-                  render: (f) => f.telefono ?? <span className="text-text-muted">—</span>,
-                },
-                {
-                  key: "mascotas",
-                  header: "Mascotas",
-                  render: (f) => `${f.mascotas}`,
-                },
-                {
-                  key: "pendientes",
-                  header: "Pendientes",
-                  render: (f) => `${f.pendientes}`,
-                },
-                {
-                  key: "masReciente",
-                  header: "Lo más reciente que debe",
-                  // POR `formatearFechaCorta` Y NO POR `new Date(...)`:
-                  // es una fecha de calendario sin hora, y convertirla
-                  // con zona la corre un día. El módulo lo explica.
-                  render: (f) => formatearFechaCorta(f.masReciente, null),
-                },
-                {
-                  key: "ultimaActividad",
-                  // «ACTIVIDAD» Y NO «VISITA»: la columna muestra la
-                  // última atención, venta o cita completada, que es lo
-                  // mismo que mira el criterio de esta lista. Con
-                  // «visita» decía menos de lo que sabía.
-                  header: "Última actividad",
-                  render: (f) =>
-                    f.ultimaActividad ? (
-                      formatearFechaCorta(f.ultimaActividad, null)
-                    ) : (
-                      <span className="text-text-muted">sin registro</span>
-                    ),
-                },
-              ]}
-              data={filas}
-              rowKey={(f) => f.propietarioId}
-            />
-          </div>
-        </Card>
-      )}
-    </div>
-  );
-}
-
 function Segmentos() {
   const toast = useToast();
   const [segmentos, setSegmentos] = useState<Segmento[]>([]);
   const [cargando, setCargando] = useState(true);
   const [elegido, setElegido] = useState<Segmento | null>(null);
-  const [resultado, setResultado] = useState<Awaited<
-    ReturnType<typeof crmGestionApi.evaluarSegmento>
-  > | null>(null);
-  const [evaluando, setEvaluando] = useState(false);
+  // El que se está creando, editando o duplicando — hallazgo 8.
+  const [armando, setArmando] = useState<{
+    abierto: boolean;
+    inicial: { id?: string; nombre: string; descripcion: string | null; reglas: Regla } | null;
+  }>({ abierto: false, inicial: null });
 
   const cargar = () => {
     setCargando(true);
     crmGestionApi
       .segmentos()
-      .then((r) => setSegmentos(r.segmentos))
+      .then((r) => {
+        setSegmentos(r.segmentos);
+        // SI EL ABIERTO SIGUE EXISTIENDO, se refresca con lo guardado:
+        // después de editarlo, dejar la versión vieja en pantalla haría
+        // ver una lista que ya no corresponde a la regla.
+        setElegido((previo) =>
+          previo ? (r.segmentos.find((x) => x.id === previo.id) ?? null) : null
+        );
+      })
       .catch((e) => toast.error((e as Error).message))
       .finally(() => setCargando(false));
   };
@@ -837,15 +743,14 @@ function Segmentos() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(cargar, []);
 
-  const evaluar = async (s: Segmento) => {
-    setElegido(s);
-    setEvaluando(true);
+  const borrar = async (s: Segmento) => {
     try {
-      setResultado(await crmGestionApi.evaluarSegmento(s.reglas));
-    } catch (err) {
-      toast.error((err as Error).message);
-    } finally {
-      setEvaluando(false);
+      await crmGestionApi.borrarSegmento(s.id);
+      toast.info(`«${s.nombre}» ya no está. Las campañas que lo usaron no cambian.`);
+      if (elegido?.id === s.id) setElegido(null);
+      cargar();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo borrar el segmento.");
     }
   };
 
@@ -859,6 +764,14 @@ function Segmentos() {
         abre. Lo que sí queda congelado es a quién se le mandó una campaña, para poder medirla.
       </div>
 
+      <div className="flex justify-end">
+        {/* EL BOTÓN QUE FALTABA (hallazgo 8). El backend sabía guardar
+            segmentos con reglas desde el prompt 14; no había puerta. */}
+        <Button onClick={() => setArmando({ abierto: true, inicial: null })}>
+          Nuevo segmento
+        </Button>
+      </div>
+
       <Table<Segmento>
         columns={[
           { key: "nombre", header: "Segmento", render: (s) => s.nombre },
@@ -868,7 +781,7 @@ function Segmentos() {
             header: "",
             render: (s) =>
               s.deFabrica ? (
-                <Badge variant="neutral" title="Viene con el sistema. Al editarlo pasa a ser suyo.">
+                <Badge variant="neutral" title="Viene con el sistema. Se duplica para cambiarlo.">
                   sugerido
                 </Badge>
               ) : null,
@@ -877,9 +790,68 @@ function Segmentos() {
             key: "acciones",
             header: "",
             render: (s) => (
-              <Button variant="secondary" onClick={() => void evaluar(s)}>
-                Ver quiénes caen
-              </Button>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button variant="secondary" onClick={() => setElegido(s)}>
+                  Ver quiénes caen
+                </Button>
+                {/* LOS SUGERIDOS SE DUPLICAN, NO SE EDITAN, que es lo que
+                    el hallazgo pide: son el punto de partida de cualquier
+                    clínica y se vuelven a sembrar. */}
+                {s.deFabrica ? (
+                  <Button
+                    variant="ghost"
+                    onClick={() =>
+                      setArmando({
+                        abierto: true,
+                        inicial: {
+                          nombre: `${s.nombre} (copia)`,
+                          descripcion: s.descripcion,
+                          reglas: s.reglas,
+                        },
+                      })
+                    }
+                  >
+                    Duplicar
+                  </Button>
+                ) : (
+                  <>
+                    <Button
+                      variant="ghost"
+                      onClick={() =>
+                        setArmando({
+                          abierto: true,
+                          inicial: {
+                            id: s.id,
+                            nombre: s.nombre,
+                            descripcion: s.descripcion,
+                            reglas: s.reglas,
+                          },
+                        })
+                      }
+                    >
+                      Editar
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      onClick={() =>
+                        setArmando({
+                          abierto: true,
+                          inicial: {
+                            nombre: `${s.nombre} (copia)`,
+                            descripcion: s.descripcion,
+                            reglas: s.reglas,
+                          },
+                        })
+                      }
+                    >
+                      Duplicar
+                    </Button>
+                    <Button variant="ghost" onClick={() => void borrar(s)}>
+                      Borrar
+                    </Button>
+                  </>
+                )}
+              </div>
             ),
           },
         ]}
@@ -888,55 +860,14 @@ function Segmentos() {
         emptyMessage="Todavía no hay segmentos."
       />
 
-      {elegido ? (
-        <Card>
-          <CardTitle>{elegido.nombre}</CardTitle>
-          <CardDescription>{elegido.descripcion}</CardDescription>
-          {evaluando ? (
-            <LoadingState />
-          ) : resultado ? (
-            <>
-              <p className="mt-3 text-sm text-text-primary">
-                <strong>{resultado.total}</strong> cliente(s) caen en este segmento ahora mismo.
-                {resultado.total > resultado.filas.length
-                  ? ` Se muestran los ${resultado.filas.length} de mayor gasto.`
-                  : ""}
-              </p>
-              <div className="mt-3">
-                <Table<(typeof resultado.filas)[number]>
-                  columns={[
-                    {
-                      key: "nombre",
-                      header: "Cliente",
-                      render: (f) => (
-                        <NombreDeCliente
-                          propietarioId={f.propietarioId}
-                          nombre={f.nombre}
-                        />
-                      ),
-                    },
-                    { key: "mascotas", header: "Mascotas", render: (f) => String(f.mascotas) },
-                    {
-                      key: "ultimaVisita",
-                      header: "Última visita",
-                      render: (f) => f.ultimaVisita ?? "nunca",
-                    },
-                    { key: "gastoTotal", header: "Gasto", render: (f) => colones(f.gastoTotal) },
-                    {
-                      key: "contacto",
-                      header: "Contacto",
-                      render: (f) => f.telefono ?? f.email ?? "sin datos",
-                    },
-                  ]}
-                  data={resultado.filas}
-                  rowKey={(f) => f.propietarioId}
-                  emptyMessage="Ningún cliente cae en este segmento hoy."
-                />
-              </div>
-            </>
-          ) : null}
-        </Card>
-      ) : null}
+      {elegido ? <SegmentoAbierto segmento={elegido} /> : null}
+
+      <ArmadorDeSegmento
+        abierto={armando.abierto}
+        inicial={armando.inicial}
+        onCerrar={() => setArmando({ abierto: false, inicial: null })}
+        onGuardado={cargar}
+      />
     </div>
   );
 }

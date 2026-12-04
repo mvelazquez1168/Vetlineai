@@ -14,6 +14,18 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import {
+  AsignacionInvalida,
+  MOTIVOS_DESCARTE_APLICACION,
+  MotivoDescarteAplicacion,
+  aplicacionesPorAsignar,
+  cuantasAplicacionesPorAsignar,
+  asignarAplicacion,
+  clientesConAplicacionesYSinMascota,
+  crearMascotaYAsignar,
+  descartarAplicacion,
+  marcarResueltoAMano,
+} from "../migracion/aplicacionesPorAsignar";
+import {
   asignarDuenoDePaciente,
   colasDeMigracion,
   estadoDeMigracion,
@@ -110,10 +122,194 @@ migracionRouter.post(
       );
       if (!r.ok) return res.status(400).json({ error: r.motivo });
       // EL ID DEL CAMBIO VIAJA DE VUELTA: es lo que la pantalla necesita
-      // para ofrecer «Deshacer» en el aviso inmediato.
-      res.json({ ok: true, cambioId: r.cambioId, pacienteNombre: r.pacienteNombre });
+      // para ofrecer «Deshacer» en el aviso inmediato. Y con él, cuántas
+      // aplicaciones de ese cliente siguen esperando mascota, que es lo
+      // que la sección 4 pide ofrecer «en el mismo paso».
+      res.json({
+        ok: true,
+        cambioId: r.cambioId,
+        pacienteNombre: r.pacienteNombre,
+        aplicacionesPorAsignarDelCliente: await cuantasAplicacionesPorAsignar(
+          req.db!,
+          req.auth!.tenantId!,
+          propietarioId
+        ),
+      });
     } catch (err) {
       fallo(res, err, "asignar-dueno");
+    }
+  }
+);
+
+// =====================================================================
+// VACUNAS Y DESPARASITACIONES POR ASIGNAR — secciones 1 y 2 del prompt
+// =====================================================================
+//
+// La cola se resolvía solo para «pacientes por asignar dueño». Esta era
+// la otra grande y mostraba `JSON.stringify(candidatos)` sin ningún
+// control. Ahora se resuelve acá mismo.
+//
+// EL PERMISO ES EL DEL ROUTER (`clinica.configurar`), igual que el resto
+// de las colas: todo esto vive en Administración y lo hace la misma
+// persona en la misma media hora.
+// ---------------------------------------------------------------------
+
+migracionRouter.get("/aplicaciones", exigirPermiso("clinica.configurar"), async (req, res) => {
+  try {
+    // `todas=1` quita el filtro de antigüedad. Por omisión, 18 meses:
+    // son las que alimentan recordatorios.
+    const meses = req.query.todas === "1" ? null : undefined;
+    res.json({
+      ...(await aplicacionesPorAsignar(req.db!, req.auth!.tenantId!, {
+        mesesDeAntiguedad: meses,
+      })),
+      motivos: MOTIVOS_DESCARTE_APLICACION,
+    });
+  } catch (err) {
+    fallo(res, err, "aplicaciones");
+  }
+});
+
+migracionRouter.get(
+  "/clientes-sin-mascota",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    try {
+      const meses = req.query.todas === "1" ? null : undefined;
+      res.json({
+        clientes: await clientesConAplicacionesYSinMascota(req.db!, req.auth!.tenantId!, {
+          mesesDeAntiguedad: meses,
+        }),
+      });
+    } catch (err) {
+      fallo(res, err, "clientes-sin-mascota");
+    }
+  }
+);
+
+migracionRouter.post(
+  "/aplicaciones/asignar",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    const { pendientes, pacienteId } = req.body as {
+      pendientes?: string[];
+      pacienteId?: string;
+    };
+    if (!Array.isArray(pendientes) || pendientes.length === 0) {
+      return res.status(400).json({ error: "No hay ninguna aplicación marcada." });
+    }
+    if (!pacienteId) return res.status(400).json({ error: "Falta la mascota." });
+
+    try {
+      // EN BLOQUE EN UNA SOLA TRANSACCIÓN, que es la del request: o se
+      // asignan todas las marcadas o ninguna. Media asignación dejaría
+      // a la persona sin saber cuáles quedaron.
+      const hechas = [];
+      for (const pendienteId of pendientes) {
+        hechas.push(
+          await asignarAplicacion(req.db!, req.auth!.tenantId!, {
+            pendienteId,
+            pacienteId,
+            personaId: req.auth!.userId ?? null,
+          })
+        );
+      }
+      res.json({ asignadas: hechas.length, detalle: hechas });
+    } catch (err) {
+      if (err instanceof AsignacionInvalida) {
+        return res.status(400).json({ error: err.message });
+      }
+      fallo(res, err, "aplicaciones/asignar");
+    }
+  }
+);
+
+migracionRouter.post(
+  "/aplicaciones/descartar",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    const { pendienteId, motivo, nota } = req.body as {
+      pendienteId?: string;
+      motivo?: string;
+      nota?: string | null;
+    };
+    if (!pendienteId) return res.status(400).json({ error: "Falta la fila." });
+    try {
+      await descartarAplicacion(req.db!, req.auth!.tenantId!, {
+        pendienteId,
+        motivo: motivo as MotivoDescarteAplicacion,
+        nota: nota ?? null,
+        personaId: req.auth!.userId ?? null,
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      if (err instanceof AsignacionInvalida) {
+        return res.status(400).json({ error: err.message });
+      }
+      fallo(res, err, "aplicaciones/descartar");
+    }
+  }
+);
+
+migracionRouter.post(
+  "/aplicaciones/crear-mascota",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    const { propietarioId, nombre, especie, sexo, razaId, pendientes } = req.body as {
+      propietarioId?: string;
+      nombre?: string;
+      especie?: string;
+      sexo?: string | null;
+      razaId?: string | null;
+      pendientes?: string[];
+    };
+    if (!propietarioId) return res.status(400).json({ error: "Falta el cliente." });
+    try {
+      res.json(
+        await crearMascotaYAsignar(req.db!, req.auth!.tenantId!, {
+          propietarioId,
+          nombre: nombre ?? "",
+          especie: especie ?? "",
+          sexo: sexo ?? null,
+          razaId: razaId ?? null,
+          pendientes: Array.isArray(pendientes) ? pendientes : [],
+          personaId: req.auth!.userId ?? null,
+        })
+      );
+    } catch (err) {
+      if (err instanceof AsignacionInvalida) {
+        return res.status(400).json({ error: err.message });
+      }
+      fallo(res, err, "aplicaciones/crear-mascota");
+    }
+  }
+);
+
+/**
+ * «Marcar como resuelto» a mano, con su motivo — sección 3.
+ *
+ * REEMPLAZA a `/pendientes/:id/resolver`, que no guardaba motivo. La
+ * ruta vieja se queda: hay pantallas y, sobre todo, filas ya resueltas
+ * con ella, y quitarla sin necesidad es romper lo que funciona.
+ */
+migracionRouter.post(
+  "/pendientes/:id/marcar",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    const estado = req.body?.estado === "descartado" ? "descartado" : "resuelto";
+    try {
+      await marcarResueltoAMano(req.db!, req.auth!.tenantId!, {
+        pendienteId: req.params.id,
+        estado,
+        nota: req.body?.nota ?? null,
+        personaId: req.auth!.userId ?? null,
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      if (err instanceof AsignacionInvalida) {
+        return res.status(400).json({ error: err.message });
+      }
+      fallo(res, err, "pendientes/:id/marcar");
     }
   }
 );

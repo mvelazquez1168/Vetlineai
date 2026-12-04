@@ -1,5 +1,5 @@
 -- =====================================================================
--- 238 — LA APP DEL CLIENTE, FASE 1: acceso y mascotas
+-- 242 — LA APP DEL CLIENTE, FASE 1: acceso y mascotas
 --
 -- Las decisiones de esta migración están tomadas en la fase 0
 -- (`docs/reportes/app-cliente-fase-0-relevamiento-2026-12-04.md`) y

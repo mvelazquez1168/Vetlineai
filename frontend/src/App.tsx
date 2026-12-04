@@ -1,6 +1,7 @@
 import { Navigate, Route, useLocation } from "react-router-dom";
 import { useAuth } from "./hooks/useAuth";
 import { Legal } from "./pages/Legal";
+import { Bienvenida } from "./pages/publico/Bienvenida";
 import { Login } from "./pages/Login";
 import { Registro } from "./pages/Registro";
 import { InvitacionMedico } from "./pages/InvitacionMedico";
@@ -183,6 +184,11 @@ export const rutasDeLaApp = (
       <Route path="/verificar-correo/:token" element={<VerificarCorreo />} />
       <Route path="/restablecer-contrasena" element={<RestablecerContrasena />} />
       <Route path="/restablecer-contrasena/:token" element={<EstablecerContrasenaNueva />} />
+      {/* LA PÁGINA PÚBLICA DE INICIO. Vive acá y no en la raíz de
+          `vetlineai.com` porque ese dominio no apunta a nuestro
+          servidor y cambiarlo exigiría tocar DNS: ver el encabezado de
+          Bienvenida.tsx. */}
+      <Route path="/bienvenida" element={<Bienvenida />} />
       <Route path="/legal" element={<Legal />} />
       <Route path="/unauthorized" element={<Unauthorized />} />
       <Route path="/bloqueada" element={<ClinicaBloqueada />} />

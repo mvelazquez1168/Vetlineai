@@ -39,6 +39,7 @@ import { DondeSeRegistra, ModalHistorico } from "./AccionesClinicas";
 import { PreventivosYGasto } from "../metricas/PreventivosYGasto";
 import { PanelFirma } from "../ui/PanelFirma";
 import { DocumentosDelPaciente } from "./DocumentosDelPaciente";
+import { AbrirCasoConIA } from "./AbrirCasoConIA";
 import {
   EncabezadoExpediente,
   EstudioLab,
@@ -321,6 +322,17 @@ export function PestanasExpediente({
                       ) : undefined
                     }
                   />
+                )}
+                {/* EL BOTÓN DEL #79, ARRIBA DE LA LISTA.
+                    El prompt lo pide «en el estado vacío», y acá está
+                    siempre: un paciente con tres casos cerrados de hace
+                    un año está igual de huérfano que uno sin ninguno, y
+                    el componente ya ofrece «continuar» cuando hay uno
+                    abierto. */}
+                {p.clave === "casos" && (
+                  <div className="mb-3">
+                    <AbrirCasoConIA pacienteId={pacienteId} onAbierto={onCambio} />
+                  </div>
                 )}
                 {/* «PARA LA APP DEL CLIENTE» (fase 2, punto 7). Va
                     debajo de las pestañas y arriba de la línea de

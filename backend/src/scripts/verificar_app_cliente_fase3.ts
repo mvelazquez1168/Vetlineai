@@ -250,7 +250,7 @@ async function main() {
   );
   assert(
     idx.rows.length === 1 && idx.rows[0].indexdef.includes("grupo"),
-    "el índice único de `crm_consentimientos` incluye `grupo` (migración 240)",
+    "el índice único de `crm_consentimientos` incluye `grupo` (migración 244)",
     idx.rows[0]?.indexdef ?? "no existe"
   );
   const viejo = await pool.query<{ n: string }>(

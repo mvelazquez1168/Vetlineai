@@ -155,6 +155,36 @@ export interface FilaPendiente {
   /** Quién la cerró. `null` = la cerró el sistema, no una persona. */
   resueltoPor: string | null;
   resueltoEn: string | null;
+  /**
+   * Las tres últimas consultas de la mascota, para reconocerla —sección
+   * 4—. Vacío en las colas que no son de pacientes.
+   */
+  ultimasConsultas: string[];
+  /**
+   * Los candidatos EN PALABRAS — sección 3: «ningún JSON crudo en
+   * ninguna cola».
+   *
+   * La pantalla mostraba `JSON.stringify(candidatos)`. El `jsonb` guarda
+   * ids, que es lo correcto para la base y lo inservible para una
+   * persona: de «{"vetlineId":"9f9d055d-…","origenId":"452"}» nadie
+   * deduce de qué cliente se trata. El nombre se resuelve acá, contra la
+   * ficha, y no se guarda en la fila: guardarlo haría que la cola
+   * mostrara el nombre viejo el día que alguien corrija la ficha.
+   */
+  candidatosLegibles: CandidatoLegible[];
+}
+
+/**
+ * Un candidato de una fila de la cola, listo para mostrarse.
+ *
+ * `id` es el de Vetline cuando existe, para poder enlazar la ficha.
+ * `origen` es el número del sistema anterior, que es lo que la clínica
+ * reconoce de sus papeles.
+ */
+export interface CandidatoLegible {
+  id: string | null;
+  texto: string;
+  origen: string | null;
 }
 
 export async function pendientesDeCola(
@@ -178,6 +208,7 @@ export async function pendientesDeCola(
     motivo_resolucion: string | null;
     resuelto_por: string | null;
     resuelto_en: string | null;
+    ultimas_consultas: string[] | null;
   }>(
     `SELECT p.id, p.cola, p.entidad, p.origen_id, p.destino_id, p.detalle,
             p.candidatos, p.estado, p.creado_en::text,
@@ -196,7 +227,22 @@ export async function pendientesDeCola(
             (SELECT c.id FROM paciente_cambios_dueno c
               WHERE c.pendiente_id = p.id AND c.deshecho_en IS NULL
                 AND c.creado_en >= now() - interval '7 days'
-              ORDER BY c.creado_en DESC LIMIT 1) AS cambio_deshacible_id
+              ORDER BY c.creado_en DESC LIMIT 1) AS cambio_deshacible_id,
+            -- LAS ÚLTIMAS CONSULTAS DE LA MASCOTA. Sección 4: con el
+            -- nombre del dueño que traía el expediente no siempre
+            -- alcanza —hay filas que no traen ninguno—, y «vino el 12 de
+            -- marzo por vómitos» es lo que le permite a la clínica
+            -- reconocer de quién era.
+            (SELECT array_agg(x.linea ORDER BY x.cuando DESC)
+               FROM (SELECT a.creado_en AS cuando,
+                            a.creado_en::date::text
+                              || COALESCE(' · ' || NULLIF(trim(a.motivo_consulta), ''), '')
+                              AS linea
+                       FROM atenciones a
+                      WHERE a.tenant_id = p.tenant_id
+                        AND a.paciente_id = p.destino_id
+                      ORDER BY a.creado_en DESC
+                      LIMIT 3) x) AS ultimas_consultas
        FROM mig_pendientes p
        LEFT JOIN propietarios pr ON pr.id = p.destino_id AND p.entidad = 'cliente'
        LEFT JOIN pacientes pa ON pa.id = p.destino_id AND p.entidad = 'paciente'
@@ -204,10 +250,54 @@ export async function pendientesDeCola(
        LEFT JOIN personas quien ON quien.id = p.resuelto_por
       WHERE p.tenant_id = $1 AND p.cola = $2
         AND ($3::boolean OR p.estado = 'pendiente')
-      ORDER BY p.estado, p.creado_en
+      ORDER BY (p.estado = 'pendiente') DESC, p.creado_en
       LIMIT 500`,
     [tenantId, cola, incluirResueltos]
   );
+  // LOS NOMBRES DE LOS CANDIDATOS, EN UNA SOLA CONSULTA. Las dos formas
+  // que la migración escribe de verdad, medidas en producción:
+  //
+  //   · `{nombre, especie, pacienteId}` en «aplicacion_por_asignar»;
+  //   · `{origenId, vetlineId}` en «posible_duplicado», que es la que no
+  //     trae ningún nombre y por eso hay que ir a buscarlo.
+  //
+  // Las otras ocho colas no tienen candidatos (medido: 0 filas).
+  const idsCandidatos = [
+    ...new Set(
+      r.rows.flatMap((x) =>
+        (x.candidatos as Array<Record<string, unknown>>).flatMap((c) => {
+          const id = c.vetlineId ?? c.pacienteId;
+          return typeof id === "string" ? [id] : [];
+        })
+      )
+    ),
+  ];
+  const nombres = new Map<string, string>();
+  if (idsCandidatos.length > 0) {
+    const n = await db.query<{ id: string; nombre: string }>(
+      `SELECT id, nombre FROM propietarios WHERE tenant_id = $1 AND id = ANY($2::uuid[])
+       UNION ALL
+       SELECT id, nombre FROM pacientes WHERE tenant_id = $1 AND id = ANY($2::uuid[])`,
+      [tenantId, idsCandidatos]
+    );
+    for (const f of n.rows) nombres.set(f.id, f.nombre);
+  }
+
+  const enPalabras = (candidatos: unknown[]): CandidatoLegible[] =>
+    (candidatos as Array<Record<string, unknown>>).map((c) => {
+      const id = typeof c.vetlineId === "string" ? c.vetlineId : null;
+      const pacienteId = typeof c.pacienteId === "string" ? c.pacienteId : null;
+      const origen = typeof c.origenId === "string" ? c.origenId : null;
+      const nombre =
+        (typeof c.nombre === "string" && c.nombre) ||
+        nombres.get(id ?? pacienteId ?? "") ||
+        // SIN NOMBRE SE DICE QUE NO SE ENCONTRÓ, no se escribe el id. Un
+        // id en pantalla es el defecto que esto viene a arreglar.
+        "ficha que ya no está";
+      const especie = typeof c.especie === "string" && c.especie ? ` (${c.especie})` : "";
+      return { id: id ?? pacienteId, texto: `${nombre}${especie}`, origen };
+    });
+
   return r.rows.map((x) => ({
     id: x.id,
     cola: x.cola,
@@ -223,6 +313,8 @@ export async function pendientesDeCola(
     motivoResolucion: x.motivo_resolucion,
     resueltoPor: x.resuelto_por,
     resueltoEn: x.resuelto_en,
+    ultimasConsultas: x.ultimas_consultas ?? [],
+    candidatosLegibles: enPalabras(x.candidatos),
   }));
 }
 

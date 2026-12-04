@@ -274,10 +274,13 @@ export const duenoApi = {
       moverPendientes?: boolean;
     }
   ) =>
-    authedFetch<ResultadoCambioDueno>(`/pacientes/${pacienteId}/dueno`, {
-      method: "POST",
-      body: JSON.stringify(datos),
-    }),
+    authedFetch<ResultadoCambioDueno & { aplicacionesPorAsignarDelCliente: number }>(
+      `/pacientes/${pacienteId}/dueno`,
+      {
+        method: "POST",
+        body: JSON.stringify(datos),
+      }
+    ),
 
   deshacer: (cambioId: string) =>
     authedFetch<{ pacienteNombre: string; volvioA: string }>(

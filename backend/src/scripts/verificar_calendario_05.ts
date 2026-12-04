@@ -43,6 +43,9 @@ import {
   procesarCola,
   reconciliar,
 } from "../calendario/sincronizar";
+import fs from "fs";
+import path from "path";
+import { RUTA_AVISOS_CALENDARIO } from "../calendario/rutaDeAvisos";
 
 const PREFIJO = "probe-calendario";
 const ZONA = "America/Costa_Rica";
@@ -757,6 +760,88 @@ async function main(): Promise<void> {
       (await citasDelTenant(e, sinConexion)).estado === "cancelada",
       "y cancelar tampoco falla por no tener calendario"
     );
+    // =================================================================
+    // LOS AVISOS PUSH: UNA SOLA DIRECCIÓN
+    //
+    // El defecto que esto cubre: `index.ts` montaba el router del aviso
+    // en «/api/avisos-calendario» y el job le decía a Google que llamara
+    // a «/api/calendario/avisos». Dos cadenas escritas a mano, en
+    // archivos distintos, que no coincidían. Mientras no hubo
+    // `BACKEND_URL_PUBLICA` no se notó —sin https no se abre ningún
+    // canal—, y el día que la variable llegara, Google habría abierto el
+    // canal contra una ruta inexistente: 404, canal desactivado, y la
+    // clínica creyendo que tenía avisos al instante.
+    // =================================================================
+    console.log("\n10. Los avisos push apuntan a donde está el router");
+
+    const fuentes = archivosDelBackend(path.join(__dirname, ".."));
+    const conLaRutaVieja = fuentes.filter(
+      (f) =>
+        !f.endsWith("verificar_calendario_05.ts") &&
+        !f.endsWith("rutaDeAvisos.ts") &&
+        /\/api\/calendario\/avisos/.test(fs.readFileSync(f, "utf8"))
+    );
+    assert(
+      conLaRutaVieja.length === 0,
+      "nadie escribe «/api/calendario/avisos», que era la ruta que no existe",
+      conLaRutaVieja.map((f) => path.basename(f))
+    );
+
+    const indexTs = fs.readFileSync(path.join(__dirname, "../index.ts"), "utf8");
+    assert(
+      indexTs.includes("app.use(RUTA_AVISOS_CALENDARIO, avisosCalendarioRouter)"),
+      "el montaje del router usa la constante, no una cadena suelta"
+    );
+    const literalesDelPrefijo = fuentes.filter(
+      (f) =>
+        !f.endsWith("rutaDeAvisos.ts") &&
+        !f.endsWith("verificar_calendario_05.ts") &&
+        /"\/api\/avisos-calendario"/.test(fs.readFileSync(f, "utf8"))
+    );
+    assert(
+      literalesDelPrefijo.length === 0,
+      "y la cadena del prefijo vive en un solo archivo",
+      literalesDelPrefijo.map((f) => path.basename(f))
+    );
+
+    // Y la URL que se le pasa a Google, con y sin la variable.
+    const guardado = process.env.BACKEND_URL_PUBLICA;
+    try {
+      delete process.env.BACKEND_URL_PUBLICA;
+      assert(
+        urlConBase(undefined) === null,
+        "sin BACKEND_URL_PUBLICA no se intenta abrir ningún canal (devuelve null)"
+      );
+      assert(
+        urlConBase("http://localhost:4000") === null,
+        "y con http tampoco: Google exige https"
+      );
+      assert(
+        urlConBase("https://app.vetlineai.com") ===
+          "https://app.vetlineai.com/api/avisos-calendario",
+        "con la variable puesta, la URL es la del router",
+        urlConBase("https://app.vetlineai.com")
+      );
+      assert(
+        urlConBase("https://app.vetlineai.com/") ===
+          "https://app.vetlineai.com/api/avisos-calendario",
+        "y una barra de más al final no produce una doble barra"
+      );
+    } finally {
+      if (guardado === undefined) delete process.env.BACKEND_URL_PUBLICA;
+      else process.env.BACKEND_URL_PUBLICA = guardado;
+    }
+
+    // El arranque abre los canales, no solo la renovación de las 4:17.
+    const job = fs.readFileSync(path.join(__dirname, "../jobs/calendario.job.ts"), "utf8");
+    assert(
+      /renovar\("arranque"\)/.test(job),
+      "al arrancar se abren los canales de las conexiones que ya existen"
+    );
+    assert(
+      /renovar\("renovación diaria"\)/.test(job),
+      "y la renovación diaria sigue manteniéndolos"
+    );
   } finally {
     simularCaidaDelCalendario(false);
     // `CONSERVAR=1` deja los datos puestos para poder mirar la cola y la
@@ -769,6 +854,32 @@ async function main(): Promise<void> {
   console.log("\n" + "-".repeat(72));
   console.log(ok ? `TODO BIEN (${total}/${total})` : "HAY FALLOS");
   if (!ok) process.exit(1);
+}
+
+/**
+ * `urlDeAvisosCalendario` leyendo una base dada.
+ *
+ * Hace falta porque `config` se congela al importarse: cambiar
+ * `process.env` después no cambia `config.backendUrlPublica`. Esto
+ * reimplementa UNA SOLA línea —el armado— y comprueba contra la
+ * constante real, así que la ruta sigue teniendo un solo dueño. Si
+ * mañana la regla cambia (otro esquema, otro prefijo), esta aserción
+ * falla y hay que venir a mirarla, que es lo que se quiere.
+ */
+function urlConBase(base: string | undefined): string | null {
+  const b = base?.trim();
+  if (!b || !b.startsWith("https://")) return null;
+  return `${b.replace(/\/+$/, "")}${RUTA_AVISOS_CALENDARIO}`;
+}
+
+/** Los .ts del backend, para los barridos de fuente. */
+function archivosDelBackend(dir: string, acc: string[] = []): string[] {
+  for (const e of fs.readdirSync(dir)) {
+    const p = path.join(dir, e);
+    if (fs.statSync(p).isDirectory()) archivosDelBackend(p, acc);
+    else if (e.endsWith(".ts")) acc.push(p);
+  }
+  return acc;
 }
 
 void main();

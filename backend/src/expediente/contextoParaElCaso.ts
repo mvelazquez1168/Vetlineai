@@ -179,13 +179,22 @@ export async function contextoParaElCaso(
             r.bandera
        FROM exp_estudios_lab e
        JOIN exp_lab_resultados r ON r.estudio_id = e.id
-       LEFT JOIN lab_analitos an ON an.id = r.analito_id
+       -- LA TABLA SE LLAMA «exp_analitos». Acá decía «lab_analitos»,
+       -- que NO EXISTE: la consulta fallaba con «relation does not
+       -- exist» y con ella toda la apertura del caso. El defecto venía
+       -- del commit del 3 de diciembre, donde este módulo se escribió
+       -- sin llegar a correrlo, y lo encontró el verificador la primera
+       -- vez que lo ejecutó de verdad.
+       LEFT JOIN exp_analitos an ON an.id = r.analito_id
       WHERE e.paciente_id = $1 AND e.fecha_resultado IS NOT NULL
         AND e.fecha_resultado = (
           SELECT max(e2.fecha_resultado) FROM exp_estudios_lab e2
            WHERE e2.paciente_id = $1 AND e2.fecha_resultado IS NOT NULL
         )
-      ORDER BY r.bandera NULLS LAST, r.analito`,
+      -- POR EL ORDEN DE LA PLANILLA, que es como el médico lo lee, y
+      -- lo anormal primero. «r.analito» no existe como columna: era
+      -- otro nombre inventado del mismo commit sin correr.
+      ORDER BY r.bandera NULLS LAST, r.orden NULLS LAST, analito`,
     [pacienteId]
   );
   if (lab.rows.length > 0) {

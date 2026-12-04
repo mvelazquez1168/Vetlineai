@@ -47,6 +47,8 @@ import {
   enviarConsentimientoAlCliente,
 } from "../expediente/consentimientoPdf";
 import { pedirFirmaADistancia } from "../expediente/firmaRemota";
+import { opcionesParaAbrirCaso } from "../expediente/casoDesdeExpediente";
+import { CasoNoPermitido, crearCasoDeVetlineAi } from "../casos/crearCaso";
 import { documentosDePaciente, tiposDeDocumento } from "../expediente/documentos";
 import { enLaClinicaAhora, deshacerSalida, marcarEstancia, registrarSalida } from "../expediente/estancia";
 import { guardarBorrador, liberar, tomarOLatir } from "../expediente/borrador";
@@ -220,6 +222,102 @@ expedienteRouter.get("/pacientes/:id", async (req, res) => {
     );
   } catch (err) {
     fallo(res, err, "GET /expediente/pacientes/:id");
+  }
+});
+
+// ---------------------------------------------------------------------
+// ABRIR UN CASO DE VETLINE AI DESDE EL EXPEDIENTE — el #79
+//
+// SOLO MÉDICOS. No es una cuestión de permisos finos: un caso de Vetline
+// Ai lo abre quien va a razonar sobre el paciente, y el agente se
+// asigna POR MÉDICO. Recepción no tiene agentes, así que para ella el
+// botón no existiría igual; el gate explícito evita que el día que
+// alguien le asigne un agente a una persona de recepción, la pantalla se
+// le llene de botones que no le sirven.
+// ---------------------------------------------------------------------
+expedienteRouter.get("/pacientes/:id/caso-nuevo", async (req, res) => {
+  if (!req.auth!.esMedico) {
+    return res.status(403).json({ error: "Solo un médico abre un caso de Vetline Ai." });
+  }
+  try {
+    res.json(
+      await opcionesParaAbrirCaso(req.db!, {
+        tenantId: req.auth!.tenantId!,
+        pacienteId: req.params.id,
+        personaId: req.auth!.userId,
+      })
+    );
+  } catch (err) {
+    fallo(res, err, "GET /expediente/pacientes/:id/caso-nuevo");
+  }
+});
+
+/**
+ * Crea el caso con el contexto clínico del expediente.
+ *
+ * NO DUPLICA LA CREACIÓN: llama a `crearCasoDeVetlineAi`, el mismo punto
+ * que usa el wizard de «Nuevo caso», con sus seis comprobaciones.
+ *
+ * LO QUE AGREGA ES EL MOTIVO Y EL VÍNCULO: el motivo se arma con el
+ * contexto del expediente —para que el médico no reescriba especie,
+ * edad, peso, antecedentes y medicación— y el caso queda ligado a la
+ * atención si se abrió desde una.
+ */
+expedienteRouter.post("/pacientes/:id/caso-nuevo", async (req, res) => {
+  if (!req.auth!.esMedico) {
+    return res.status(403).json({ error: "Solo un médico abre un caso de Vetline Ai." });
+  }
+  const agenteId = String(req.body?.agenteId ?? "");
+  if (!agenteId) return res.status(400).json({ error: "Falta el agente." });
+
+  try {
+    const opciones = await opcionesParaAbrirCaso(req.db!, {
+      tenantId: req.auth!.tenantId!,
+      pacienteId: req.params.id,
+      personaId: req.auth!.userId,
+    });
+
+    // EL CRÉDITO SE VUELVE A MIRAR ACÁ. La pantalla ya lo mostró, pero
+    // entre que se dibujó el botón y el clic puede haberse agotado — y
+    // el momento de decirlo es antes de crear el caso, no después de
+    // que el médico escriba su primera pregunta.
+    if (!opciones.credito.permitido) {
+      return res.status(402).json({
+        error: opciones.credito.motivo ?? "No hay crédito de IA disponible.",
+      });
+    }
+
+    // EL MOTIVO: lo que el médico escribió, y si no escribió nada, el
+    // motivo de consulta de la atención en curso. El contexto clínico va
+    // aparte, como primer mensaje del caso: meterlo todo en `motivo`
+    // dejaría la lista de casos con un párrafo de treinta líneas por
+    // fila.
+    const escrito = String(req.body?.motivo ?? "").trim();
+    const motivo = escrito || "Caso abierto desde el expediente";
+
+    const caso = await crearCasoDeVetlineAi(req.db!, {
+      tenantId: req.auth!.tenantId!,
+      personaId: req.auth!.userId,
+      pacienteId: req.params.id,
+      agenteId,
+      motivo,
+      atencionId: opciones.contexto.atencionAbiertaId,
+    });
+
+    res.status(201).json({
+      caso,
+      // EL CONTEXTO VIAJA DE VUELTA para que la pantalla lo mande como
+      // primer mensaje del caso, por el camino que ya existe. Así el
+      // consumo de IA pasa por el chat —con su registro de uso— y no por
+      // una segunda puerta que nadie mide.
+      contexto: opciones.contexto.texto,
+      atencionId: opciones.contexto.atencionAbiertaId,
+    });
+  } catch (err) {
+    if (err instanceof CasoNoPermitido) {
+      return res.status(err.estado).json({ error: err.message });
+    }
+    fallo(res, err, "POST /expediente/pacientes/:id/caso-nuevo");
   }
 });
 

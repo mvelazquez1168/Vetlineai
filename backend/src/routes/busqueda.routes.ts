@@ -1,6 +1,13 @@
 import { Router } from "express";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { soloPersonalDeLaClinica } from "../permisos";
+import {
+  MINIMO_RESULTADOS,
+  condicionNombreParecido,
+  fijarUmbralDeSimilitud,
+  puntajeNombreParecido,
+} from "../busquedaTolerante";
+import { buscarPropietariosTolerante } from "../busquedaPropietarios";
 
 // ---------------------------------------------------------------------
 // Búsqueda global — lo que alimenta la paleta de comandos (Ctrl/Cmd+K).
@@ -29,7 +36,7 @@ busquedaRouter.use(soloPersonalDeLaClinica());
 // ventana entre el peor positivo (Toby/Tobi = 0.429) y el mejor negativo
 // (Lucas/Luna = 0.222) es donde tiene que caer. Se fija por transacción
 // en vez de confiar en el default del servidor, que nadie versiona.
-const UMBRAL_SIMILITUD = 0.3;
+// El umbral vive en `busquedaTolerante.ts`: acá había una copia.
 
 // 6 de cada tipo. La paleta muestra resultados mientras alguien tipea:
 // más de eso no entra en pantalla sin scroll, y quien busca algo que no
@@ -65,9 +72,7 @@ busquedaRouter.get("/", async (req, res) => {
     // Local a la transacción (tercer argumento en true), igual que
     // `app.tenant_id`: al terminar se va con ella y la conexión vuelve
     // al pool sin un umbral pegado de otra request.
-    await req.db!.query("SELECT set_config('pg_trgm.similarity_threshold', $1, true)", [
-      String(UMBRAL_SIMILITUD),
-    ]);
+    await fijarUmbralDeSimilitud(req.db!);
 
     // El `%` es el operador de trigramas y es el que usa el índice GIN;
     // la expresión es IDÉNTICA a la indexada. `similarity()` aparte solo
@@ -77,57 +82,60 @@ busquedaRouter.get("/", async (req, res) => {
     // El número de expediente y el microchip van por prefijo, no por
     // similitud: en una cadena de dígitos un trigrama parecido no
     // significa "lo mismo mal tipeado".
-    const pacientes = await req.db!.query(
-      `SELECT p.id, p.nombre, p.numero_expediente, p.especie, p.microchip, p.estado,
-              r.nombre AS raza,
-              prop.nombre AS propietario_nombre,
-              GREATEST(
-                similarity(inmutable_unaccent(lower(p.nombre)), inmutable_unaccent(lower($1))),
-                CASE WHEN p.numero_expediente::text = $1 THEN 1.0 ELSE 0 END,
-                -- EL NÚMERO VIEJO LLEVA AL EXPEDIENTE VIVO (anexo 07-03,
-                -- B1). La clínica lo tiene anotado en el carnet de
-                -- vacunas y en el papel del laboratorio; después de
-                -- unificar tiene que seguir encontrando algo, y ese algo
-                -- es el expediente que sobrevivió.
-                CASE WHEN $1 = ANY(p.numero_expediente_alias) THEN 1.0 ELSE 0 END,
-                CASE WHEN lower(p.microchip) LIKE lower($1) || '%' THEN 0.9 ELSE 0 END
-              ) AS puntaje
-       FROM pacientes p
-       JOIN propietarios prop ON prop.id = p.propietario_id
-       LEFT JOIN razas r ON r.id = p.raza_id
-       WHERE p.unificado_hacia_id IS NULL
-         AND (inmutable_unaccent(lower(p.nombre)) % inmutable_unaccent(lower($1))
-          OR p.numero_expediente::text = $1
-          OR $1 = ANY(p.numero_expediente_alias)
-          OR lower(p.microchip) LIKE lower($1) || '%')
-       ORDER BY puntaje DESC, p.nombre ASC
-       LIMIT ${LIMITE_POR_TIPO}`,
-      [q]
-    );
+    // LOS PACIENTES, EN DOS PASOS. El primero es indexado; el segundo
+    // agrega la distancia de edición y solo corre si el primero trajo
+    // casi nada. Los milisegundos medidos están en
+    // `busquedaTolerante.ts`.
+    //
+    // El número de expediente y el microchip van por prefijo, no por
+    // similitud: en una cadena de dígitos un trigrama parecido no
+    // significa «lo mismo mal tipeado».
+    const buscarPacientes = (conDistancia: boolean) =>
+      req.db!.query(
+        `SELECT p.id, p.nombre, p.numero_expediente, p.especie, p.microchip, p.estado,
+                r.nombre AS raza,
+                prop.nombre AS propietario_nombre,
+                GREATEST(
+                  ${puntajeNombreParecido("p.nombre", 1)},
+                  CASE WHEN p.numero_expediente::text = $1 THEN 1.0 ELSE 0 END,
+                  -- EL NÚMERO VIEJO LLEVA AL EXPEDIENTE VIVO (anexo
+                  -- 07-03, B1). La clínica lo tiene anotado en el carnet
+                  -- de vacunas y en el papel del laboratorio; después de
+                  -- unificar tiene que seguir encontrando algo, y ese
+                  -- algo es el expediente que sobrevivió.
+                  CASE WHEN $1 = ANY(p.numero_expediente_alias) THEN 1.0 ELSE 0 END,
+                  CASE WHEN lower(p.microchip) LIKE lower($1) || '%' THEN 0.9 ELSE 0 END
+                ) AS puntaje
+         FROM pacientes p
+         JOIN propietarios prop ON prop.id = p.propietario_id
+         LEFT JOIN razas r ON r.id = p.raza_id
+         WHERE p.unificado_hacia_id IS NULL
+           AND (${condicionNombreParecido("p.nombre", 1, q, conDistancia)}
+            OR p.numero_expediente::text = $1
+            OR $1 = ANY(p.numero_expediente_alias)
+            OR lower(p.microchip) LIKE lower($1) || '%')
+         ORDER BY puntaje DESC, p.nombre ASC
+         LIMIT ${LIMITE_POR_TIPO}`,
+        [q]
+      );
 
-    const propietarios = await req.db!.query(
-      `SELECT pr.id, pr.nombre, pr.telefono, pr.email, pr.numero_identificacion,
-              ti.etiqueta AS tipo_identificacion_etiqueta,
-              (SELECT count(*) FROM pacientes pa WHERE pa.propietario_id = pr.id)::int AS cantidad_pacientes,
-              GREATEST(
-                similarity(inmutable_unaccent(lower(pr.nombre)), inmutable_unaccent(lower($1))),
-                CASE WHEN pr.telefono LIKE $1 || '%' THEN 0.9 ELSE 0 END,
-                CASE WHEN pr.numero_identificacion LIKE $1 || '%' THEN 0.9 ELSE 0 END
-              ) AS puntaje
-       FROM propietarios pr
-       LEFT JOIN tipos_identificacion ti ON ti.id = pr.tipo_identificacion_id
-       WHERE pr.unificado_hacia_id IS NULL
-         AND (inmutable_unaccent(lower(pr.nombre)) % inmutable_unaccent(lower($1))
-          OR pr.telefono LIKE $1 || '%'
-          OR pr.numero_identificacion LIKE $1 || '%')
-       ORDER BY puntaje DESC, pr.nombre ASC
-       LIMIT ${LIMITE_POR_TIPO}`,
-      [q]
-    );
+    let pacientes = await buscarPacientes(false);
+    if (pacientes.rows.length < MINIMO_RESULTADOS) {
+      const ancha = await buscarPacientes(true);
+      if (ancha.rows.length > pacientes.rows.length) pacientes = ancha;
+    }
+
+    // LOS CLIENTES, POR EL PUNTO ÚNICO. Acá había una CUARTA copia de la
+    // búsqueda de clientes —con su propio `similarity()` y su propio
+    // WHERE—, al lado de la de `busquedaPropietarios.ts`, que hace lo
+    // mismo y además encuentra por el nombre de la mascota. Dos
+    // buscadores de clientes que encuentran cosas distintas es el
+    // defecto que este trabajo vino a cerrar, no uno a conservar.
+    const propietarios = await buscarPropietariosTolerante(req.db!, q, LIMITE_POR_TIPO);
 
     res.json({
       pacientes: pacientes.rows,
-      propietarios: propietarios.rows,
+      propietarios,
       consulta: q,
     });
   } catch (err) {

@@ -42,6 +42,8 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | Página | De qué trata |
 |---|---|
 | [Dar de alta un paciente, completar su ficha y darlo de baja](paciente-datos-y-baja.md) | El alta completa y la rápida, la ficha por completar, y la baja con su motivo. |
+| [Abrir un caso con Vetline Ai](abrir-caso-con-ia.md) | Abrir un caso de IA desde el expediente, con los datos clínicos cargados y sin nada del dueño: dónde está el botón, qué le llega al agente y qué consume crédito. |
+| [Buscar un paciente o un cliente](buscar-pacientes-y-clientes.md) | Encontrar una mascota o a su dueño aunque el nombre esté mal escrito: una letra de más, de menos o cambiada, sin tildes, por un solo apellido o por el nombre de la mascota. |
 | [Cambiar de dueño una mascota](paciente-cambiar-de-dueno.md) | Corregir un dueño mal asignado o registrar que la mascota pasó a otra persona, con su motivo, qué se mueve y qué no, y el «Deshacer» de 7 días. |
 | [El cliente: sus datos, cómo nos conoció y por dónde se le escribe](clientes-datos-y-contacto.md) | Identificación con autocompletar, fuente de referencia, canal preferido y consentimientos. |
 | [Clientes y mascotas repetidos](clientes-duplicados.md) | Unificar fichas duplicadas sin perder la historia de ninguna de las dos. |
@@ -51,6 +53,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | Página | De qué trata |
 |---|---|
 | [La bandeja del día](crm-bandeja-del-dia.md) | A quién llamar hoy y por qué, con la acción a un clic y el cierre del día. |
+| [Clientes por recuperar](crm-clientes-por-recuperar.md) | La lista de clientes que ya no reciben recordatorios, para trabajarla por teléfono: paginada, buscable, exportable a Excel, y con el resultado de cada llamada. |
 | [Segmentos y campañas](crm-segmentos-y-campanas.md) | Armar un grupo de clientes con una regla, escribirle, y medir cuánto vendió de verdad. |
 | [El chat del equipo](chat-del-equipo.md) | Coordinarse dentro del sistema: conversaciones, grupos, el canal de la clínica, hablar de un paciente con su enlace, menciones, silenciar, la privacidad, y el flujo de «cárgale esto» con la receta transcrita. |
 | [Fidelización: que el cliente vuelva](fidelizacion-retencion.md) | Los seis programas de retención, la encuesta, la calificación de cada visita y la voz del cliente. |
@@ -90,6 +93,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [Mi calendario (Google Calendar)](mi-calendario.md) | Conectar su calendario personal, qué se ve y qué no, qué pasa si mueve una cita ahí, y cómo cortarlo. |
 | [Importar las ventas del día desde Digital Vet](importar-ventas-digital-vet.md) | Cómo sacar el reporte, qué mirar antes de aplicar, por qué no duplica y cómo deshacer una subida equivocada. |
 | [El historial que vino del sistema anterior](historial-importado.md) | Qué se importó, qué confianza tiene cada vacuna, por qué los estudios no traen valores y qué hay que revisar en la próxima visita. |
+| [Vacunas y desparasitaciones por asignar](migracion-vacunas-por-asignar.md) | Las vacunas que el sistema anterior dejó en la venta y no en el expediente: a cuál mascota del cliente se le aplicó cada una, los clientes sin ninguna mascota cargada, y por qué esto no le escribe a nadie. |
 | [Migración y envíos](migracion-y-envios.md) | De dónde salieron los datos cuando vinieron de otro sistema, cómo resolver lo que quedó pendiente, y el interruptor que vuelve a encender los avisos a los clientes. |
 | [Los recordatorios a los clientes](recordatorios-a-los-clientes.md) | Un correo por dueño con todo lo pendiente, el tope de antigüedad, las tandas por día y el enlace para dejar de recibirlos. |
 | [Las políticas de la clínica](politicas-de-la-clinica.md) | Los topes y las decisiones que cada clínica toma distinto, con su historial. |

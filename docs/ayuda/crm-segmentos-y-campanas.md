@@ -31,8 +31,41 @@ caja: una campaña le escribe a trescientos clientes y puede llevar un descuento
 1. **CRM** › pestaña **Segmentos**.
 2. La clínica arranca con cuatro sugeridos: perros senior sin chequeo, gatos con vacuna vencida,
    clientes de grooming sin compra de alimento, y clientes que se espaciaron.
-3. **Ver quiénes caen** muestra cuántos son **ahora mismo** y la lista de los de mayor gasto.
-4. Al editar un sugerido deja de estar marcado como sugerido: pasa a ser suyo.
+3. **Ver quiénes caen** muestra cuántos son **ahora mismo** y la lista, **paginada y buscable**:
+   se puede recorrer entera, buscar a alguien por nombre, teléfono o correo, y **descargarla en
+   Excel** con todas las filas —no solo las de la página—.
+4. Los sugeridos **se duplican**, no se editan: son el punto de partida de cualquier clínica. Los
+   suyos se editan, se duplican y se borran.
+
+### Armar un segmento nuevo
+
+1. **Nuevo segmento**.
+2. Póngale nombre y, si quiere, una frase que diga para qué es.
+3. Elija si un cliente entra cuando **se cumplen todas** las condiciones o cuando **se cumple
+   alguna**.
+4. **Agregar condición**, las que haga falta: especie, raza, etapa de vida, días sin visitar,
+   cantidad de visitas o de mascotas, preventivos vencidos, saldo, gasto o uso de una línea,
+   consentimiento, canal preferido, riesgo de abandono, o un texto del nombre o del contacto.
+5. Mientras arma, abajo dice **cuántos clientes caen hoy**. Es el número de verdad, calculado por el
+   servidor: si dice 12, son 12.
+6. **Crear segmento**. Aparece en la lista y en **Nueva campaña**.
+
+**Lo que este formulario no hace:** agrupar condiciones entre paréntesis —«(perros y senior) o
+(gatos y mayores de 10)»—. Si abre un segmento que sí las tiene, se lo dice y lo deja como está, en
+vez de simplificarlo y cambiar a quién incluye sin avisarle.
+
+### Qué hacer con un segmento abierto
+
+Dos botones, arriba de la lista:
+
+- **Crear campaña con este segmento** — lleva a Nueva campaña con el segmento ya elegido. De ahí en
+  adelante es la campaña de siempre: consentimiento, enlace de baja y aprobación.
+- **Crear iniciativa de llamadas** — convierte el segmento en **una tarea de llamada por cliente**,
+  repartidas por turnos entre las personas que elija, y abre una iniciativa que mide a 30 días
+  cuántos de esos clientes volvieron. El avance se ve en **Iniciativas**.
+
+Si marca algunos clientes con las casillas, las dos acciones se aplican **solo a ellos**. Sin marcar
+a nadie, al segmento entero — y la pantalla lo dice antes de que apriete.
 
 ## Paso a paso · campañas
 

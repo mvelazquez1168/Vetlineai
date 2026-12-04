@@ -60,8 +60,12 @@ Si marca un evento como «disponible» en su calendario, no ocupa su agenda.
 ## Qué pasa después
 
 - Lo que se agenda, mueve o cancela en Vetline sale a su calendario en segundos.
-- Lo que usted cambia en el calendario entra cuando el proveedor avisa, y además se revisa **cada
-  dos minutos**.
+- Lo que usted cambia en el calendario entra **en segundos**: Google le avisa a Vetline en cuanto
+  algo cambia. Por si ese aviso se pierde, además se revisa **cada dos minutos**.
+- Si quiere comprobarlo, **Administración › Agenda › Estado de los calendarios** dice, por persona,
+  si el canal de avisos está abierto y cuándo entró el último. Es una línea distinta de «última
+  sincronización» a propósito: esa se refresca igual con la revisión de cada dos minutos, así que
+  verla fresca no significa que los avisos funcionen.
 - Una vez al día se revisan los dos lados completos y se corrige cualquier diferencia, **siempre a
   favor de Vetline**.
 

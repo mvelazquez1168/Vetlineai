@@ -66,6 +66,10 @@ const EXCEPCIONES = {
     "«¿descarta lo que escribió?» cada vez que alguien navega con media frase en el cuadro sería " +
     "un aviso que la gente aprende a ignorar",
   "components/chat/HiloChat.tsx": "el hilo del chat: lo mismo que PanelChat",
+  "components/crm/PorRecuperarPanel.tsx":
+    "los campos de la lista son un BUSCADOR, no un formulario: nada de lo que se escribe ahí es " +
+    "un dato de la clínica a medio guardar. Lo que SÍ escribe —el resultado de la llamada— vive " +
+    "dentro del modal «Llamado…», y un modal ya obliga a cerrarlo para salir",
   "pages/agenda/Calendario.tsx":
     "la agenda no tiene formulario: los campos son filtros (qué médicos, qué salas, qué equipo) " +
     "y la vista. Nada de eso es un dato a medio escribir —se guarda solo, por persona, en " +

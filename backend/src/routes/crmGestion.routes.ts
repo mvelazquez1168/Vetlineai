@@ -13,6 +13,20 @@ import {
 } from "../crm/accionesOportunidad";
 import { oportunidadesSinEstimar } from "../crm/valorOportunidad";
 import { clientesPorRecuperar } from "../recordatorios/resumenPreventivos";
+import {
+  RESULTADOS_POR_RECUPERAR,
+  SeguimientoInvalido,
+  registrarSeguimiento,
+} from "../crm/seguimientoPorRecuperar";
+import { aExcel, aPdf, nombreDeArchivo } from "../exportacion/tabla";
+import { marcaYAutor } from "../marca/marcaDeLaSolicitud";
+import { crearIniciativa } from "../asesor/iniciativas";
+
+/** El tope de filas de una exportación, el mismo que el fichero de clientes. */
+const TOPE_DE_EXPORTACION = 5000;
+
+/** El origen que marca en `crm_tareas` las llamadas de una iniciativa. */
+const ORIGEN_INICIATIVA_LLAMADAS = "iniciativa_llamadas";
 import { reglaDeAprobacion } from "../crm/aprobacionCampana";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { exigirPermiso, soloPersonalDeLaClinica } from "../permisos";
@@ -158,11 +172,128 @@ crmGestionRouter.get("/resumen", exigirPermiso("crm.ver"), async (req, res) => {
 // ---------------------------------------------------------------------
 crmGestionRouter.get("/por-recuperar", exigirPermiso("crm.ver"), async (req, res) => {
   try {
-    res.json(await clientesPorRecuperar(req.db!, req.auth!.tenantId!));
+    // PAGINADA Y BUSCABLE (hallazgo 6). La pantalla dibujaba los 234 en
+    // una sola tabla y Miguel creyó que faltaban filas.
+    res.json(
+      await clientesPorRecuperar(req.db!, req.auth!.tenantId!, {
+        texto: req.query.q ? String(req.query.q) : "",
+        pagina: Number(req.query.pagina ?? 1) || 1,
+        porPagina: 25,
+      })
+    );
   } catch (err) {
     fallo(res, err, "por-recuperar");
   }
 });
+
+/** Los resultados posibles de la llamada, para que la pantalla no los copie. */
+crmGestionRouter.get(
+  "/por-recuperar/resultados",
+  exigirPermiso("crm.ver"),
+  async (_req, res) => {
+    res.json({ resultados: RESULTADOS_POR_RECUPERAR });
+  }
+);
+
+/**
+ * «Llamado», con su resultado — hallazgo 6.
+ *
+ * EXIGE EL PERMISO DE CONTACTO y no solo `crm.ver`: anotar que se llamó
+ * a un cliente es escribir en su historia, no mirarla.
+ */
+crmGestionRouter.post(
+  "/por-recuperar/:propietarioId/seguimiento",
+  exigirPermiso("crm.contactar"),
+  async (req, res) => {
+    try {
+      res.json(
+        await registrarSeguimiento(req.db!, req.auth!.tenantId!, {
+          propietarioId: String(req.params.propietarioId),
+          resultado: String(req.body?.resultado ?? "") as never,
+          nota: req.body?.nota ?? null,
+          personaId: req.auth!.userId ?? null,
+        })
+      );
+    } catch (err) {
+      if (err instanceof SeguimientoInvalido) {
+        return res.status(400).json({ error: err.message });
+      }
+      fallo(res, err, "por-recuperar/seguimiento");
+    }
+  }
+);
+
+/**
+ * La planilla para repartir las llamadas — hallazgo 6.
+ *
+ * SE ARMA EN EL BACKEND, con la misma función que la pantalla: un CSV
+ * hecho en el navegador exportaría las 25 filas de la página. Ver el
+ * encabezado de `exportacion/tabla.ts`.
+ */
+crmGestionRouter.get(
+  "/por-recuperar/exportar",
+  exigirPermiso("crm.ver"),
+  async (req, res) => {
+    try {
+      const pagina = await clientesPorRecuperar(req.db!, req.auth!.tenantId!, {
+        texto: req.query.q ? String(req.query.q) : "",
+        pagina: 1,
+        porPagina: 5000,
+      });
+      const tabla = {
+        titulo: "Clientes por recuperar",
+        subtitulo:
+          `${pagina.total} cliente(s). Todo lo que deben sus mascotas venció hace más del ` +
+          "tope de antigüedad y no vienen desde entonces.",
+        columnas: [
+          { clave: "cliente", titulo: "Cliente" },
+          { clave: "telefono", titulo: "Teléfono" },
+          { clave: "email", titulo: "Correo" },
+          { clave: "mascotas", titulo: "Mascotas", tipo: "numero" as const },
+          { clave: "pendientes", titulo: "Pendientes", tipo: "numero" as const },
+          { clave: "masReciente", titulo: "Vencido más reciente", tipo: "fecha" as const },
+          { clave: "ultimaActividad", titulo: "Última actividad", tipo: "fecha" as const },
+          { clave: "seguimiento", titulo: "Seguimiento" },
+        ],
+        filas: pagina.filas.map((f) => ({
+          cliente: f.cliente,
+          telefono: f.telefono ?? "",
+          email: f.email ?? "",
+          mascotas: f.mascotas,
+          pendientes: f.pendientes,
+          masReciente: f.masReciente,
+          ultimaActividad: f.ultimaActividad ?? "",
+          seguimiento: f.seguimiento
+            ? `${f.seguimiento.resultado} (${f.seguimiento.cuando}` +
+              `${f.seguimiento.quien ? `, ${f.seguimiento.quien}` : ""})`
+            : "",
+        })),
+      };
+      const opciones = await marcaYAutor(req);
+      if (req.query.formato === "pdf") {
+        const pdf = await aPdf(tabla, opciones);
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader(
+          "Content-Disposition",
+          `attachment; filename="${nombreDeArchivo("por-recuperar", "pdf", req.auth?.zonaHoraria)}"`
+        );
+        return res.send(pdf);
+      }
+      const xlsx = aExcel(tabla, opciones);
+      res.setHeader(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      );
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${nombreDeArchivo("por-recuperar", "xlsx", req.auth?.zonaHoraria)}"`
+      );
+      return res.send(xlsx);
+    } catch (err) {
+      fallo(res, err, "por-recuperar/exportar");
+    }
+  }
+);
 
 // ---------------------------------------------------------------------
 // §2 — SEGMENTOS
@@ -185,11 +316,169 @@ crmGestionRouter.post(
   async (req, res) => {
     try {
       const regla = reglaDelCuerpo(req);
+      // LA PÁGINA, NO «LOS 100 DE MAYOR GASTO» (hallazgo 7). Un segmento
+      // de 248 clientes mostraba 100 y no había forma de ver el resto.
+      // `evaluar` sigue dando el total del segmento ENTERO —sin la
+      // búsqueda— porque es el número que define al segmento; `listar`
+      // devuelve además el total de lo filtrado.
       const r = await evaluar(req.db!, req.auth!.tenantId!, regla, 0);
-      const filas = await listar(req.db!, req.auth!.tenantId!, regla, 100);
-      res.json({ total: r.total, filas });
+      const pagina = await listar(req.db!, req.auth!.tenantId!, regla, 25, {
+        pagina: Number(req.body?.pagina ?? 1) || 1,
+        texto: req.body?.q ? String(req.body.q) : "",
+      });
+      res.json({
+        total: r.total,
+        filas: pagina.filas,
+        totalFiltrado: pagina.total,
+        pagina: pagina.pagina,
+        porPagina: pagina.porPagina,
+      });
     } catch (err) {
       fallo(res, err, "segmentos/evaluar");
+    }
+  }
+);
+
+/**
+ * La planilla del segmento entero — hallazgo 7.
+ *
+ * El mismo tope y el mismo aviso que las otras exportaciones: una
+ * planilla cortada en silencio se usa para contar clientes y da un
+ * número menor que el real.
+ */
+crmGestionRouter.post(
+  "/segmentos/exportar",
+  exigirPermiso("crm.ver"),
+  async (req, res) => {
+    try {
+      const regla = reglaDelCuerpo(req);
+      const pagina = await listar(req.db!, req.auth!.tenantId!, regla, TOPE_DE_EXPORTACION, {
+        pagina: 1,
+        texto: req.body?.q ? String(req.body.q) : "",
+      });
+      const tabla = {
+        titulo: String(req.body?.nombre ?? "Segmento de clientes"),
+        subtitulo: `${pagina.total} cliente(s).`,
+        columnas: [
+          { clave: "nombre", titulo: "Cliente" },
+          { clave: "telefono", titulo: "Teléfono" },
+          { clave: "email", titulo: "Correo" },
+          { clave: "mascotas", titulo: "Mascotas", tipo: "numero" as const },
+          { clave: "ultimaVisita", titulo: "Última visita", tipo: "fecha" as const },
+          { clave: "gastoTotal", titulo: "Gasto acumulado", tipo: "dinero" as const },
+        ],
+        filas: pagina.filas.map((f) => ({
+          nombre: f.nombre,
+          telefono: f.telefono ?? "",
+          email: f.email ?? "",
+          mascotas: f.mascotas,
+          ultimaVisita: f.ultimaVisita ?? "",
+          gastoTotal: f.gastoTotal,
+        })),
+        aviso:
+          pagina.total > TOPE_DE_EXPORTACION
+            ? `Se exportaron las primeras ${TOPE_DE_EXPORTACION} filas de ${pagina.total}.`
+            : undefined,
+      };
+      const opciones = await marcaYAutor(req);
+      const xlsx = aExcel(tabla, opciones);
+      res.setHeader(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      );
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${nombreDeArchivo("segmento", "xlsx", req.auth?.zonaHoraria)}"`
+      );
+      return res.send(xlsx);
+    } catch (err) {
+      fallo(res, err, "segmentos/exportar");
+    }
+  }
+);
+
+/**
+ * «Crear iniciativa de llamadas» — hallazgo 7.
+ *
+ * Convierte el segmento —o los clientes marcados— en una tarea de
+ * contacto por cliente, repartibles entre personas, y abre UNA iniciativa
+ * para que el avance se vea donde ya se mide todo lo demás.
+ *
+ * NO HAY TABLA NUEVA: las tareas son `crm_tareas` y la iniciativa es
+ * `iniciativas`, las mismas que usa el asesor. Una «lista de llamadas»
+ * propia habría quedado fuera de Iniciativas y de la bandeja del día.
+ */
+crmGestionRouter.post(
+  "/segmentos/iniciativa-de-llamadas",
+  exigirPermiso("crm.contactar"),
+  async (req, res) => {
+    try {
+      const nombre = String(req.body?.nombre ?? "Segmento").slice(0, 80);
+      const ids: string[] = Array.isArray(req.body?.clientes)
+        ? req.body.clientes.map(String)
+        : [];
+      // SIN SELECCIÓN, EL SEGMENTO ENTERO. Es lo que el hallazgo pide
+      // («seleccionar varios para aplicar las acciones solo a una
+      // parte»): la selección acota, su ausencia no.
+      const clientes = ids.length > 0 ? ids : (await evaluar(req.db!, req.auth!.tenantId!, reglaDelCuerpo(req), 0)).clientes;
+      if (clientes.length === 0) {
+        return res.status(400).json({ error: "El segmento no tiene ningún cliente." });
+      }
+
+      const responsables: string[] = Array.isArray(req.body?.responsables)
+        ? req.body.responsables.map(String).filter((x: string) => x.length > 0)
+        : [];
+
+      let creadas = 0;
+      for (let i = 0; i < clientes.length; i += 1) {
+        // EL REPARTO ES POR TURNOS entre las personas elegidas. Sin
+        // personas, las tareas quedan sin responsable y cualquiera las
+        // toma — que es mejor que asignárselas todas a quien apretó el
+        // botón.
+        const responsable =
+          responsables.length > 0 ? responsables[i % responsables.length] : null;
+        await crearTarea(req.db!, req.auth!.tenantId!, req.auth!.userId ?? null, {
+          propietarioId: clientes[i],
+          titulo: `Llamar — ${nombre}`,
+          detalle: req.body?.guion ? String(req.body.guion).slice(0, 2000) : null,
+          responsableId: responsable,
+          vence: req.body?.vence ? String(req.body.vence) : null,
+          origen: ORIGEN_INICIATIVA_LLAMADAS,
+        });
+        creadas += 1;
+      }
+
+      // EL CONTEXTO DEL ASESOR SE ARMA ACÁ con lo que la sesión ya trae.
+      // `crearIniciativa` lo pide porque nació del asesor, pero no
+      // necesita nada del asesor: solo quién y en qué clínica.
+      const iniciativa = await crearIniciativa(
+        req.db!,
+        {
+          tenantId: req.auth!.tenantId!,
+          personaId: req.auth!.userId,
+          permisos: req.auth!.permisos ?? new Set<string>(),
+          zonaHoraria: req.auth!.zonaHoraria,
+        },
+        {
+          titulo: `Llamadas: ${nombre}`.slice(0, 160),
+          diagnostico: null,
+          accion: "iniciativa_llamadas",
+          destinoTabla: "crm_tareas",
+          destinoId: null,
+          lista: clientes,
+          // LA MÉTRICA ES LA QUE YA EXISTE —«clientes de la lista que
+          // volvieron»— y no una nueva: es exactamente lo que una
+          // iniciativa de llamadas quiere mover, y medirla de otra forma
+          // daría dos números para lo mismo.
+          metrica: "clientes_recuperados",
+          horizonteDias: 30,
+          mensajeId: null,
+        }
+      );
+
+      res.status(201).json({ tareas: creadas, iniciativaId: iniciativa.id, venceEn: iniciativa.venceEn });
+    } catch (err) {
+      fallo(res, err, "segmentos/iniciativa-de-llamadas");
     }
   }
 );

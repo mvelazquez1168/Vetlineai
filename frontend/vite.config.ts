@@ -1,5 +1,5 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
 /**
@@ -30,7 +30,14 @@ function appDelClienteEnDesarrollo() {
   };
 }
 
-export default defineConfig({
+// LA CONFIGURACION ES UNA FUNCION, y no un objeto, por una sola cosa:
+// `loadEnv` lee las variables del entorno para poder elegir a donde
+// manda el proxy de `/api`. `process.env` no existe en este archivo
+// —no hay @types/node y el build lo rechaza—, y `loadEnv` es la forma
+// que Vite ofrece para lo mismo.
+export default defineConfig(({ mode }) => {
+  const entorno = loadEnv(mode, ".", "VITE_");
+  return {
   plugins: [
     react(),
     appDelClienteEnDesarrollo(),
@@ -177,6 +184,29 @@ export default defineConfig({
   server: {
     port: 5173,
     host: true, // necesario para exponer el server desde dentro de un contenedor Docker
+    // CUALQUIER HOST, porque en desarrollo el servidor se abre tambien
+    // desde fuera: un tunel con HTTPS para probar la instalacion de la
+    // PWA en un telefono real llega con un Host que Vite no conoce y,
+    // sin esto, contesta «Blocked request» y no se ve nada. Es el
+    // servidor de DESARROLLO; en produccion sirve nginx.
+    allowedHosts: true,
+    // LA API, EN EL MISMO ORIGEN.
+    //
+    // `VITE_API_URL` apuntaba a `http://localhost:4100/api`, y eso
+    // funciona mientras el navegador corra en esta maquina. Desde un
+    // telefono —o desde cualquier tunel— «localhost» es el telefono,
+    // asi que la app cargaba y despues no podia hablar con nadie.
+    //
+    // Con el proxy, la app pide `/api/...` al mismo origen del que se
+    // descargo y Vite lo reenvia al backend. Deja de haber CORS, deja
+    // de importar desde donde se abra, y `VITE_API_URL` vuelve a ser
+    // una ruta relativa.
+    proxy: {
+      "/api": {
+        target: entorno.VITE_DEV_API_PROXY ?? "http://localhost:4000",
+        changeOrigin: true,
+      },
+    },
     watch: {
       // Docker Desktop en Windows, con el código montado como volumen desde
       // el host, a veces no propaga los eventos de inotify hasta chokidar
@@ -188,4 +218,5 @@ export default defineConfig({
       interval: 300,
     },
   },
+  };
 });

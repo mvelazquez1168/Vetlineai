@@ -142,6 +142,19 @@ appClientePublicoRouter.get("/clinica/:slug/manifest.webmanifest", async (req, r
     }
     const ap = await apariencia(pool, clinica.tenantId);
     const base = `/c/${clinica.slug}/`;
+
+    // EL TIPO REAL DEL ÍCONO, no «image/png» por el nombre del
+    // endpoint. El logo de una clínica puede ser un JPEG, y hasta acá
+    // el manifiesto declaraba PNG igual: el navegador lo acepta porque
+    // mira el contenido, pero un manifiesto que miente sobre lo que
+    // sirve es un dato que alguien va a creer.
+    const logo = await pool.query<{ logo_url: string | null }>(
+      `SELECT logo_url FROM tenants WHERE id = $1`,
+      [clinica.tenantId]
+    );
+    const tipoDelIcono = logo.rows[0]?.logo_url
+      ? contentTypePorClave(claveLogoDesdeValorGuardado(logo.rows[0].logo_url))
+      : "image/png";
     res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
     res.send(
       JSON.stringify({
@@ -163,7 +176,7 @@ appClientePublicoRouter.get("/clinica/:slug/manifest.webmanifest", async (req, r
             // escala. Se declaran los dos tamaños que Android y iOS
             // buscan, con la misma imagen.
             sizes: "192x192 512x512",
-            type: "image/png",
+            type: tipoDelIcono,
             // `purpose: "any"` Y NO «maskable», a propósito. Un ícono
             // maskable se recorta en círculo y el logo de una clínica
             // casi nunca es cuadrado: lo que se perdería son las

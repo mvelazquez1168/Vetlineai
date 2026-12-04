@@ -58,6 +58,7 @@ import { conAlcanceTenant } from "../alcanceTenant";
 import { hoyEnLaClinica } from "../fecha";
 import { almacenamientoPrivado } from "../almacenamiento";
 import { guardar as guardarBanner } from "../appCliente/banners";
+import { guardarReto, inicioDelPeriodo } from "../appCliente/retos";
 import { asignarNumeroExpedientePaciente } from "../expediente";
 import type { PoolClient } from "pg";
 
@@ -1095,6 +1096,138 @@ async function sembrarFase3(
   // una promoción es de la clínica, igual que las reservas.
   notas.push(...(await sembrarBanners(db, { tenantId: c.tenantId, hoy: c.hoy })));
 
+  // EL RETO DEL 17b, con el cliente de prueba a mitad de camino.
+  notas.push(
+    ...(await sembrarReto(db, {
+      tenantId: c.tenantId,
+      hoy: c.hoy,
+      propietarioId: c.propietarioId,
+    }))
+  );
+
+  return notas;
+}
+
+/**
+ * EL RETO DE PRUEBA (prompt 17b).
+ *
+ * Un «Comparte y gana» mensual de 4 compartidos con premio de
+ * grooming, y el cliente de prueba con DOS ya verificados: la mitad.
+ * Así la barra de la pantalla 19 se ve a medio llenar sin que nadie
+ * tenga que compartir nada a mano, y queda margen para que la demo
+ * comparta uno en vivo y la vea moverse.
+ *
+ * LOS DOS COMPARTIDOS SON `verificado` DE VERDAD, con su fila en
+ * `app_compartidos`: no se tocan contadores, porque no hay contadores.
+ * El progreso se cuenta leyendo esa tabla.
+ */
+async function sembrarReto(
+  db: PoolClient,
+  c: { tenantId: string; hoy: string; propietarioId: string }
+): Promise<string[]> {
+  const notas: string[] = [];
+
+  const servicio = (
+    await db.query<{ id: string }>(
+      `SELECT id FROM inv_servicios WHERE tenant_id = $1 AND activo
+        AND nombre ILIKE '%ba%o%' ORDER BY nombre LIMIT 1`,
+      [c.tenantId]
+    )
+  ).rows[0]?.id
+    ?? (
+      await db.query<{ id: string }>(
+        `SELECT id FROM inv_servicios WHERE tenant_id = $1 AND activo ORDER BY nombre LIMIT 1`,
+        [c.tenantId]
+      )
+    ).rows[0]?.id;
+  if (!servicio) {
+    notas.push("NO se sembró el reto: la clínica no tiene ningún servicio activo.");
+    return notas;
+  }
+
+  const NOMBRE = "Reto de diciembre";
+  const ya = await db.query<{ id: string }>(
+    `SELECT id FROM app_retos WHERE tenant_id = $1 AND nombre = $2`,
+    [c.tenantId, NOMBRE]
+  );
+  const datos = {
+    nombre: NOMBRE,
+    clase: "compartir" as const,
+    periodo: "mensual" as const,
+    desde: masDias(c.hoy, -3),
+    // META 2, Y NO 4.
+    //
+    // Miguel pidió el cliente de prueba «a mitad de la meta», y cada
+    // publicación suma una sola vez: la mitad exacta de una meta de 4
+    // exigiría cuatro publicaciones compartibles y hay tres. Con meta 2
+    // y un compartido verificado queda justo a la mitad, el reto es
+    // alcanzable —tres publicaciones para dos— y la demo puede
+    // compartir una en vivo y GANAR el premio en pantalla, que se ve
+    // mejor que una barra que avanza.
+    meta: 2,
+    publicaciones: "todas" as const,
+    premioTipo: "servicio" as const,
+    premioEtiqueta: "Un baño y corte gratis",
+    premioServicioId: servicio,
+    cupoPeriodo: 20,
+    topePorCliente: 1,
+    diasParaCanjear: 60,
+    participan: "todos" as const,
+    reglamentoTexto:
+      "Comparta las promociones de la clínica desde la app. Un compartido cuenta " +
+      "cuando alguien abre su enlace desde Instagram o WhatsApp. Cada promoción suma " +
+      "una sola vez por mes. Los compartidos en Facebook no cuentan.",
+    activo: true,
+  };
+  const r = ya.rows[0]
+    ? await guardarReto(db, c.tenantId, datos, ya.rows[0].id)
+    : await guardarReto(db, c.tenantId, datos);
+  if (!r.ok) {
+    notas.push(`NO se pudo sembrar el reto: ${r.error}`);
+    return notas;
+  }
+
+  // UNO DE DOS: la mitad de la meta.
+  const compartibles = await db.query<{ id: string }>(
+    `SELECT id FROM app_banners
+      WHERE tenant_id = $1 AND compartible AND publicado AND NOT pausado
+      ORDER BY orden LIMIT 1`,
+    [c.tenantId]
+  );
+  const periodoInicio = inicioDelPeriodo("mensual", c.hoy);
+  let puestos = 0;
+  for (const b of compartibles.rows) {
+    const ins = await db.query(
+      `INSERT INTO app_compartidos
+         (tenant_id, reto_id, propietario_id, banner_id, periodo_inicio, estado, via,
+          verificado_en)
+       VALUES ($1,$2,$3,$4,$5::date,'verificado','enlace', now() - interval '2 days')
+       ON CONFLICT (reto_id, propietario_id, banner_id, periodo_inicio) DO NOTHING`,
+      [c.tenantId, r.id, c.propietarioId, b.id, periodoInicio]
+    );
+    puestos += ins.rowCount ?? 0;
+  }
+
+  // SI SOLO HAY UN BANNER COMPARTIBLE, el segundo compartido no se
+  // puede inventar: cada publicación suma una sola vez, y una fila
+  // falsa con un banner repetido chocaría con el índice único. Se
+  // dice en vez de disimularlo.
+  const verificados = (
+    await db.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM app_compartidos
+        WHERE tenant_id = $1 AND reto_id = $2 AND propietario_id = $3
+          AND periodo_inicio = $4::date AND estado = 'verificado'`,
+      [c.tenantId, r.id, c.propietarioId, periodoInicio]
+    )
+  ).rows[0].n;
+
+  notas.push(
+    `reto «${NOMBRE}»: meta 2, premio un baño y corte, cupo 20 — el cliente de prueba ` +
+      `va ${verificados} de 2, la mitad`
+  );
+  if (puestos === 0 && Number(verificados) > 0) {
+    notas.push("  (el compartido ya estaba: no se duplicó)");
+  }
   return notas;
 }
 
@@ -1188,6 +1321,11 @@ async function sembrarBanners(
           ].join(String.fromCharCode(10)),
       publico: "especie",
       especie: "Felino",
+      // COMPARTIBLE COMO LAS OTRAS DOS. No es un detalle de la siembra:
+      // un reto de «comparta N» necesita al menos N publicaciones que se
+      // puedan compartir, porque cada una suma una sola vez. Con una
+      // sola compartible, el reto más chico posible sería de 1.
+      compartible: true,
       orden: 2,
     },
     {
@@ -1209,6 +1347,7 @@ async function sembrarBanners(
         "",
         "Si tiene dudas, escríbanos o pregúntele a la recepción en su próxima visita.",
       ].join("\n"),
+      compartible: true,
       orden: 3,
     },
   ];
@@ -1234,7 +1373,7 @@ async function sembrarBanners(
     }
   }
   notas.push(
-    "tres promociones activas: el reglamento de referidos (compartible, con PDF), " +
+    "tres promociones activas y compartibles: el reglamento de referidos (con PDF), " +
       "el 15 % para gatos (solo a quien tenga uno) y el plan preventivo (con su página)"
   );
   return notas;

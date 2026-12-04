@@ -10,3 +10,11 @@
    - una acción en bloque para marcar «no aplica» o «aplicada en otra clínica», con motivo;
    - **antes de encender los correos reales**: un conteo de cuántos recordatorios saldrían el primer día, para que no se dispare un envío masivo de recordatorios viejos.
 2. **El buscador de pacientes no tolera errores de escritura** (3 dic 2026). «Mylo» no encuentra a «Maylo». Mejora opcional: búsqueda tolerante a errores leves.
+
+3. **Abrir un caso de Vetline Ai desde el expediente** (3 dic 2026, mejora). La pestaña «Casos de Vetline Ai» de la ficha solo lista casos existentes; vacía dice «Nada registrado» y no ofrece nada (las pestañas Vacunas y Laboratorio sí tienen sus botones de acción). Que exista «Abrir caso con IA» en ese estado vacío, en la cabecera de la ficha y, sobre todo, en la atención en curso:
+   - el caso nace con los datos clínicos cargados: especie, raza, edad, peso, antecedentes, motivo, hallazgos de la atención y últimos resultados de laboratorio; **sin** datos personales del dueño;
+   - pide o propone el agente (gastroenterología, medicina interna);
+   - si el paciente ya tiene un caso abierto, ofrece «Continuar el caso» en lugar de crear otro;
+   - el caso queda enlazado en la línea de tiempo del paciente y su conclusión vuelve al expediente;
+   - indicador discreto de que abrir un caso consume crédito de IA;
+   - solo visible si la clínica tiene Vetline Ai activo y el usuario es médico.

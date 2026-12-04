@@ -127,3 +127,23 @@ base; no hubo pasada visual en el navegador. Queda anotado tal cual.
 - `aplicaA` / `excluye` aceptan líneas, categorías, servicios y productos en el modelo y en la
   caja; la pantalla **solo deja elegir líneas de negocio** por ahora. Lo demás se configura por API
   y se respeta igual.
+
+## Despliegue
+
+Desplegado **`23d8c0f`** el 2026-12-04, con respaldo verificado antes
+(`vetplatform-20261204-213627.dump`, restaurado entero en un Postgres limpio) y la aplicacion
+respondiendo despues: `https://app.vetlineai.com` y `/api/health` en 200, los dos contenedores
+sanos. La migracion 244 se aplico sola («1 migracion pendiente de 243 totales»).
+
+Medido en produccion al cerrar:
+
+| | |
+|---|---|
+| Clinicas con programa de referidos configurado | **0** |
+| Versiones creadas por la migracion | **0** — y es correcto: no hay configuracion que congelar |
+| Referidos sin version | **0** |
+| Indice `fid_programa_una_vigente` | **presente** |
+
+Ninguna clinica de produccion configuro todavia el programa de referidos, asi que la migracion no
+tenia nada que versionar. La version 1 nace sola al abrir la pantalla o al registrar el primer
+referido (`versionVigente` la crea al leer), que es justamente el caso que ese camino cubre.

@@ -161,3 +161,43 @@ Con la primera, la cola bajaría de 964 a 273 y el piloto del 9 vería lo que de
    que el cambio aparezca en la pestaña **Línea de tiempo**.
 5. **Dejar sin dueño** una mascota de prueba y ver que reaparece en la cola.
 6. En la cola, que una fila resuelta hoy muestre **Deshacer la asignación**.
+
+---
+
+## 7. El despliegue
+
+Desplegado como **`ebfbc72`**. Respaldo verificado antes de migrar
+(`vetplatform-20261204-040741.dump`, restaurado entero en un Postgres limpio), migración **236**
+aplicada, los dos contenedores `healthy`, `https://app.vetlineai.com` → 200 y `/api/health` → 200.
+
+Comprobado contra producción, además de la respuesta de la app:
+
+| | |
+|---|---|
+| `236_cambio_de_dueno_del_paciente.sql` en `schema_migrations` | **una** fila, 04:13 |
+| Tabla `paciente_cambios_dueno` | existe, con sus dos índices |
+| RLS | activa **y forzada** |
+| Tipo de evento `dueno_cambiado` | presente en `crm_tipos_evento` |
+| `GET /api/pacientes/:id/dueno/opciones` sin sesión | **401** (la ruta existe y está protegida) |
+| `GET /api/baja-avisos/:token` sin sesión | **200** (pública a propósito, del trabajo anterior) |
+
+### Un defecto del guion de despliegue, encontrado en este despliegue
+
+El primer intento se cortó a mitad y lo relancé. El segundo volvió a correr la migración **236**,
+que ya estaba aplicada, y falló como corresponde:
+
+```
+== 5. Migraciones ==
+Error: Falló 236_…: duplicate key value violates unique constraint "schema_migrations_pkey"
+```
+
+**Y el guion siguió adelante e imprimió `DESPLEGADO`.** No hubo daño —la migración ya estaba
+aplicada por el primer intento y el reintento se fue atrás entero, como se comprobó arriba—, pero
+el guion habría dicho exactamente lo mismo si la migración hubiera fallado de verdad.
+
+La causa es de una línea: el paso 5 corre `node dist/migrate.js | tail -15`, y en una tubería el
+código de salida que `set -e` mira es el de `tail`, que siempre es 0.
+
+**No lo corregí**, porque el despliegue de este trabajo salió bien y arreglarlo es otra vuelta
+completa de cadena y despliegue. Lo dejo como **propuesta, y es la que pondría primero**: un guion
+de despliegue que dice «DESPLEGADO» después de una migración fallida es peor que uno que falla.

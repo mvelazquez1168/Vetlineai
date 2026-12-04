@@ -105,7 +105,8 @@ export async function guardarConfiguracion(
   await db.query(
     `INSERT INTO app_instagram_config
        (tenant_id, ig_business_id, usuario, token, revision_aprobada, conectado_en)
-     VALUES ($1,$2,$3,$4,$5, CASE WHEN $2 IS NULL THEN NULL ELSE now() END)
+     VALUES ($1,$2::varchar,$3::varchar,$4::text,$5::boolean,
+             CASE WHEN $2::varchar IS NULL THEN NULL ELSE now() END)
      ON CONFLICT (tenant_id) DO UPDATE SET
        ig_business_id = EXCLUDED.ig_business_id,
        usuario = EXCLUDED.usuario,

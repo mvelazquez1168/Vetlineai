@@ -452,15 +452,33 @@ export interface FilaSegmento {
   gastoTotal: number;
 }
 
-/** La lista con los datos que la pantalla muestra. */
+/**
+ * La lista con los datos que la pantalla muestra.
+ *
+ * PAGINADA Y BUSCABLE desde el hallazgo 7: la pantalla mostraba «los 100
+ * de mayor gasto» de un segmento de 248 clientes y **no había forma de
+ * ver el resto**. Un segmento que no se puede recorrer entero no sirve
+ * para repartir llamadas, que es para lo que se abre.
+ *
+ * `texto` filtra por nombre, teléfono o correo. No usa el motor de
+ * reglas —que tiene una condición `texto`— a propósito: esto es la
+ * búsqueda DENTRO de lo que ya estoy viendo, no una regla del segmento.
+ * Guardar el segmento no se lleva este filtro.
+ */
 export async function listar(
   db: PoolClient,
   tenantId: string,
   regla: Regla,
-  limite = 200
-): Promise<FilaSegmento[]> {
+  limite = 200,
+  opciones: { pagina?: number; texto?: string } = {}
+): Promise<{ filas: FilaSegmento[]; total: number; pagina: number; porPagina: number }> {
   const args: unknown[] = [tenantId];
   const donde = compilar(regla, args);
+  const porPagina = Math.max(1, Math.min(5000, limite));
+  const pagina = Math.max(1, Math.floor(opciones.pagina ?? 1));
+  const texto = (opciones.texto ?? "").trim();
+  args.push(texto);
+  const paramTexto = args.length;
   const r = await db.query<{
     id: string;
     nombre: string;
@@ -469,6 +487,7 @@ export async function listar(
     mascotas: number;
     ultima: string | null;
     gasto: string;
+    total: string;
   }>(
     `${CANONICO}
      SELECT p.id, p.nombre, p.telefono, p.email,
@@ -478,23 +497,37 @@ export async function listar(
                JOIN pacientes pa ON pa.id = a.paciente_id
               WHERE pa.propietario_id = p.id AND a.estado = 'cerrada') AS ultima,
             (SELECT COALESCE(sum(u.monto), 0)::numeric(14,2)::text FROM analisis_uso_linea u
-              WHERE u.tenant_id = $1 AND u.cliente_id = p.id) AS gasto
+              WHERE u.tenant_id = $1 AND u.cliente_id = p.id) AS gasto,
+            -- EL TOTAL VIAJA CON LA PÁGINA, por el mismo motivo que en
+            -- «Por recuperar»: contar aparte obligaría a repetir la
+            -- regla compilada en una segunda consulta.
+            count(*) OVER ()::text AS total
        FROM base JOIN propietarios p ON p.id = base.id
       WHERE ${donde}
+        AND ($${paramTexto} = ''
+             OR inmutable_unaccent(lower(p.nombre))
+                LIKE '%' || inmutable_unaccent(lower($${paramTexto})) || '%'
+             OR COALESCE(p.telefono, '') LIKE '%' || $${paramTexto} || '%'
+             OR lower(COALESCE(p.email, '')) LIKE '%' || lower($${paramTexto}) || '%')
       ORDER BY (SELECT COALESCE(sum(u.monto), 0) FROM analisis_uso_linea u
-                 WHERE u.tenant_id = $1 AND u.cliente_id = p.id) DESC
-      LIMIT ${Math.max(1, Math.min(2000, limite))}`,
+                 WHERE u.tenant_id = $1 AND u.cliente_id = p.id) DESC, p.nombre
+      LIMIT ${porPagina} OFFSET ${(pagina - 1) * porPagina}`,
     args
   );
-  return r.rows.map((f) => ({
-    propietarioId: f.id,
-    nombre: f.nombre,
-    telefono: f.telefono,
-    email: f.email,
-    mascotas: f.mascotas,
-    ultimaVisita: f.ultima,
-    gastoTotal: Number(f.gasto),
-  }));
+  return {
+    filas: r.rows.map((f) => ({
+      propietarioId: f.id,
+      nombre: f.nombre,
+      telefono: f.telefono,
+      email: f.email,
+      mascotas: f.mascotas,
+      ultimaVisita: f.ultima,
+      gastoTotal: Number(f.gasto),
+    })),
+    total: Number(r.rows[0]?.total ?? 0),
+    pagina,
+    porPagina,
+  };
 }
 
 // ---------------------------------------------------------------------

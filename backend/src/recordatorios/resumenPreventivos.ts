@@ -472,6 +472,23 @@ export interface ClientePorRecuperar {
    * salía con «sin registro».
    */
   ultimaActividad: string | null;
+  /**
+   * En qué quedó la última llamada, si alguien ya llamó — hallazgo 6.
+   *
+   * Sale de `crm_tareas` con `origen = 'por_recuperar'` (ver
+   * `crm/seguimientoPorRecuperar.ts`). `null` es «nadie llamó todavía»,
+   * que es distinto de «llamamos y no contesta» y la pantalla lo
+   * distingue.
+   */
+  seguimiento: { resultado: string; cuando: string; quien: string | null } | null;
+}
+
+/** Una página de la lista, con cuántos hay en total. */
+export interface PaginaPorRecuperar {
+  filas: ClientePorRecuperar[];
+  total: number;
+  pagina: number;
+  porPagina: number;
 }
 
 /**
@@ -498,10 +515,20 @@ export interface ClientePorRecuperar {
 export async function clientesPorRecuperar(
   db: EjecutorSql,
   tenantId: string,
-  opciones?: { hoy?: string }
-): Promise<ClientePorRecuperar[]> {
+  opciones?: {
+    hoy?: string;
+    /** Nombre o teléfono. Vacío trae todo. */
+    texto?: string;
+    pagina?: number;
+    /** 25 en la pantalla; la exportación pide todo con un número grande. */
+    porPagina?: number;
+  }
+): Promise<PaginaPorRecuperar> {
   const hoy = opciones?.hoy ?? (await hoyEnLaClinica(db, tenantId));
   const meses = await politicaNumero(db as PoolClient, tenantId, POLITICA_ANTIGUEDAD);
+  const texto = (opciones?.texto ?? "").trim();
+  const pagina = Math.max(1, Math.floor(opciones?.pagina ?? 1));
+  const porPagina = Math.max(1, Math.min(5000, Math.floor(opciones?.porPagina ?? 25)));
 
   const r = await db.query<{
     propietario_id: string;
@@ -512,6 +539,10 @@ export async function clientesPorRecuperar(
     pendientes: string;
     mas_reciente: string;
     ultima_actividad: string | null;
+    seg_resultado: string | null;
+    seg_cuando: string | null;
+    seg_quien: string | null;
+    total: string;
   }>(
     `SELECT pr.id AS propietario_id, pr.nombre AS cliente, pr.email, pr.telefono,
             count(DISTINCT pv.paciente_id)::text AS mascotas,
@@ -531,7 +562,29 @@ export async function clientesPorRecuperar(
               (SELECT max(ci.fecha)
                  FROM citas ci JOIN pacientes p3 ON p3.id = ci.paciente_id
                 WHERE p3.propietario_id = pr.id AND ci.estado = 'completada')
-            )::text AS ultima_actividad
+            )::text AS ultima_actividad,
+            -- EL SEGUIMIENTO DE LA LLAMADA, de «crm_tareas». Es una
+            -- subconsulta y no un JOIN porque la lista está agrupada por
+            -- cliente: un JOIN multiplicaría las filas de preventivos
+            -- por las tareas y los conteos de arriba saldrían mal.
+            (SELECT t.resultado FROM crm_tareas t
+              WHERE t.tenant_id = pr.tenant_id AND t.propietario_id = pr.id
+                AND t.origen = 'por_recuperar'
+              ORDER BY t.creado_en DESC LIMIT 1) AS seg_resultado,
+            (SELECT COALESCE(t.cerrada_en, t.creado_en)::date::text FROM crm_tareas t
+              WHERE t.tenant_id = pr.tenant_id AND t.propietario_id = pr.id
+                AND t.origen = 'por_recuperar'
+              ORDER BY t.creado_en DESC LIMIT 1) AS seg_cuando,
+            (SELECT per.nombre FROM crm_tareas t
+               LEFT JOIN personas per ON per.id = t.responsable_id
+              WHERE t.tenant_id = pr.tenant_id AND t.propietario_id = pr.id
+                AND t.origen = 'por_recuperar'
+              ORDER BY t.creado_en DESC LIMIT 1) AS seg_quien,
+            -- EL TOTAL VIAJA CON LAS FILAS. Contar aparte obligaría a
+            -- repetir el HAVING y el filtro de actividad reciente en una
+            -- segunda consulta, y el día que uno cambie, la pantalla
+            -- diría «234 clientes» mostrando otra cantidad.
+            count(*) OVER ()::text AS total
        FROM preventivos_vigentes pv
        JOIN pacientes pa ON pa.id = pv.paciente_id
        JOIN propietarios pr ON pr.id = pa.propietario_id
@@ -540,23 +593,43 @@ export async function clientesPorRecuperar(
         -- FUERA LOS QUE SIGUEN VINIENDO. Va en el WHERE y no en el
         -- HAVING porque no depende del agrupado: es del cliente.
         AND NOT ${CLIENTE_CON_ACTIVIDAD_RECIENTE}
-      GROUP BY pr.id, pr.nombre, pr.email, pr.telefono
+        -- LA BÚSQUEDA, por nombre o teléfono. Con 234 clientes, buscar
+        -- al que acaba de llamar es más rápido que paginar hasta él.
+        AND ($4 = ''
+             OR inmutable_unaccent(lower(pr.nombre)) LIKE '%' || inmutable_unaccent(lower($4)) || '%'
+             OR COALESCE(pr.telefono, '') LIKE '%' || $4 || '%')
+      GROUP BY pr.id, pr.nombre, pr.email, pr.telefono, pr.tenant_id
       -- «TODO lo que debe es más viejo que el tope»: se compara el MÁS
       -- RECIENTE de sus pendientes contra el tope. Si el más reciente ya
       -- está fuera, todos lo están.
      HAVING max(pv.fecha_proxima_recomendada) < $2::date - ($3::int || ' months')::interval
-      ORDER BY max(pv.fecha_proxima_recomendada) DESC`,
-    [tenantId, hoy, meses]
+      ORDER BY max(pv.fecha_proxima_recomendada) DESC
+      LIMIT $5 OFFSET $6`,
+    [tenantId, hoy, meses, texto, porPagina, (pagina - 1) * porPagina]
   );
 
-  return r.rows.map((f) => ({
-    propietarioId: f.propietario_id,
-    cliente: f.cliente,
-    email: f.email,
-    telefono: f.telefono,
-    mascotas: Number(f.mascotas),
-    pendientes: Number(f.pendientes),
-    masReciente: f.mas_reciente,
-    ultimaActividad: f.ultima_actividad,
-  }));
+  return {
+    filas: r.rows.map((f) => ({
+      propietarioId: f.propietario_id,
+      cliente: f.cliente,
+      email: f.email,
+      telefono: f.telefono,
+      mascotas: Number(f.mascotas),
+      pendientes: Number(f.pendientes),
+      masReciente: f.mas_reciente,
+      ultimaActividad: f.ultima_actividad,
+      seguimiento: f.seg_resultado
+        ? {
+            resultado: f.seg_resultado,
+            cuando: f.seg_cuando ?? "",
+            quien: f.seg_quien,
+          }
+        : null,
+    })),
+    // SIN FILAS NO HAY VENTANA, así que el total es cero: `count(*)
+    // OVER ()` no devuelve nada cuando el conjunto está vacío.
+    total: Number(r.rows[0]?.total ?? 0),
+    pagina,
+    porPagina,
+  };
 }

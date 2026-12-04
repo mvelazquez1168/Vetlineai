@@ -347,7 +347,7 @@ async function main() {
       listar(db, tenantId, { campo: "usa_linea", linea: "grooming", op: "si" }, 100)
     );
     assert(
-      !filas.some((f) => f.propietarioId === datos.clientes[19]),
+      !filas.filas.some((f) => f.propietarioId === datos.clientes[19]),
       "y el absorbido NO aparece en la lista: es un alias, no un cliente"
     );
 

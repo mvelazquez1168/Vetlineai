@@ -634,9 +634,14 @@ async function main() {
     // =================================================================
     console.log("\n12. Por recuperar: los que el correo ya no alcanza");
     // =================================================================
-    const recuperar = await conAlcanceTenant(tenantId, (db) =>
-      clientesPorRecuperar(db, tenantId, { hoy: HOY })
-    );
+    // `porPagina` grande: esta prueba mira el conjunto, no la primera
+    // página. La paginación de la pantalla tiene su propia aserción en
+    // `verificar_crm_por_recuperar.ts`.
+    const recuperar = (
+      await conAlcanceTenant(tenantId, (db) =>
+        clientesPorRecuperar(db, tenantId, { hoy: HOY, porPagina: 1000 })
+      )
+    ).filas;
     const idsRecuperar = new Set(recuperar.map((f) => f.propietarioId));
     assert(
       idsRecuperar.has(ids.carla.dueno),
@@ -662,9 +667,9 @@ async function main() {
     const recuperarAhora = new Set(
       (
         await conAlcanceTenant(tenantId, (db) =>
-          clientesPorRecuperar(db, tenantId, { hoy: HOY })
+          clientesPorRecuperar(db, tenantId, { hoy: HOY, porPagina: 1000 })
         )
-      ).map((f) => f.propietarioId)
+      ).filas.map((f) => f.propietarioId)
     );
 
     for (const [quien, via] of [
@@ -700,12 +705,12 @@ async function main() {
     );
     assert(colaVecina.length === 0, "la cola de la vecina está vacía", colaVecina.length);
     const recuperarVecina = await conAlcanceTenant(vecina, (db) =>
-      clientesPorRecuperar(db, vecina, { hoy: HOY })
+      clientesPorRecuperar(db, vecina, { hoy: HOY, porPagina: 1000 })
     );
     assert(
-      recuperarVecina.length === 0,
-      "y su lista de por recuperar también",
-      recuperarVecina.length
+      recuperarVecina.filas.length === 0 && recuperarVecina.total === 0,
+      "y su lista de por recuperar también, filas y total",
+      recuperarVecina.total
     );
   } finally {
     await limpiar();

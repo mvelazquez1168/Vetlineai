@@ -1,5 +1,5 @@
 import { getStoredToken } from "../hooks/useAuth";
-import { apiFetch } from "./api";
+import { apiFetch, apiFetchFile } from "./api";
 
 // ---------------------------------------------------------------------
 // Cliente del CRM completo — prompt 14.
@@ -36,7 +36,17 @@ export type Condicion =
   | { campo: "consentimiento"; finalidad: "salud" | "promociones"; op: "si" | "no" }
   | { campo: "canal_preferido"; valores: Array<"whatsapp" | "correo"> }
   | { campo: "fuente_referencia"; valores: string[] }
-  | { campo: "saldo"; op: "mayor" | "menor"; valor: number };
+  | { campo: "saldo"; op: "mayor" | "menor"; valor: number }
+  // LAS SEIS QUE FALTABAN. El motor del backend las acepta desde los
+  // prompts 13, 16b y los filtros del fichero, y este tipo se había
+  // quedado en las doce originales: un segmento guardado desde otra
+  // pantalla con una de estas reglas no se podía ni describir acá.
+  | { campo: "cantidad_mascotas"; op: "mayor" | "menor" | "igual"; valor: number }
+  | { campo: "riesgo_abandono"; niveles: Array<"alto" | "medio" | "bajo" | "sin_historial"> }
+  | { campo: "fecha_ingreso"; desde?: string | null; hasta?: string | null }
+  | { campo: "texto"; valor: string }
+  /** Una lista fija de clientes. NO se recalcula: es una foto. */
+  | { campo: "en_lista"; ids: string[] };
 
 export type Regla = { todas: Regla[] } | { alguna: Regla[] } | { no: Regla } | Condicion;
 
@@ -318,16 +328,86 @@ export interface ClientePorRecuperar {
    * alimento salía con «sin registro».
    */
   ultimaActividad: string | null;
+  /** En qué quedó la última llamada, o `null` si nadie llamó. */
+  seguimiento: { resultado: string; cuando: string; quien: string | null } | null;
+}
+
+export interface PaginaPorRecuperar {
+  filas: ClientePorRecuperar[];
+  total: number;
+  pagina: number;
+  porPagina: number;
+}
+
+export interface ResultadoDeLlamada {
+  clave: string;
+  etiqueta: string;
+  /** Qué ofrece la pantalla después de guardar, si ofrece algo. */
+  ofrece: "baja_mascota" | "cortar_avisos" | null;
 }
 
 export const crmGestionApi = {
   hoy: () => pedir<Bandeja>("/crm/hoy"),
   resumen: () => pedir<ResumenOportunidades>("/crm/resumen"),
-  porRecuperar: () => pedir<ClientePorRecuperar[]>("/crm/por-recuperar"),
+  porRecuperar: (opciones: { pagina?: number; q?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (opciones.pagina && opciones.pagina > 1) q.set("pagina", String(opciones.pagina));
+    if (opciones.q) q.set("q", opciones.q);
+    const cola = q.toString();
+    return pedir<PaginaPorRecuperar>(`/crm/por-recuperar${cola ? `?${cola}` : ""}`);
+  },
+  resultadosDeLlamada: () =>
+    pedir<{ resultados: ResultadoDeLlamada[] }>("/crm/por-recuperar/resultados"),
+  // SE LLAMA «DE RECUPERACIÓN» porque ya existe `registrarLlamada`, que
+  // es la de una OPORTUNIDAD. Dos cosas distintas con el mismo nombre
+  // chocaron en el mismo objeto, y el nombre corto no decía a cuál de
+  // las dos listas pertenece.
+  registrarLlamadaDeRecuperacion: (
+    propietarioId: string,
+    resultado: string,
+    nota?: string | null
+  ) =>
+    enviarJson<{ ofrece: "baja_mascota" | "cortar_avisos" | null; etiqueta: string }>(
+      `/crm/por-recuperar/${propietarioId}/seguimiento`,
+      { resultado, nota: nota ?? null }
+    ),
+  exportarPorRecuperar: (formato: "excel" | "pdf", q: string) =>
+    apiFetchFile(
+      `/crm/por-recuperar/exportar?${new URLSearchParams({ formato, q }).toString()}`,
+      { token: getStoredToken() }
+    ),
 
   segmentos: () => pedir<{ segmentos: Segmento[] }>("/crm/segmentos"),
-  evaluarSegmento: (reglas: Regla) =>
-    enviarJson<{ total: number; filas: FilaSegmento[] }>("/crm/segmentos/evaluar", { reglas }),
+  evaluarSegmento: (reglas: Regla, opciones: { pagina?: number; q?: string } = {}) =>
+    enviarJson<{
+      total: number;
+      filas: FilaSegmento[];
+      totalFiltrado: number;
+      pagina: number;
+      porPagina: number;
+    }>("/crm/segmentos/evaluar", {
+      reglas,
+      pagina: opciones.pagina ?? 1,
+      q: opciones.q ?? "",
+    }),
+  exportarSegmento: (reglas: Regla, nombre: string, q: string) =>
+    apiFetchFile("/crm/segmentos/exportar", {
+      method: "POST",
+      token: getStoredToken(),
+      body: JSON.stringify({ reglas, nombre, q }),
+    }),
+  iniciativaDeLlamadas: (datos: {
+    reglas: Regla;
+    nombre: string;
+    clientes?: string[];
+    responsables?: string[];
+    vence?: string | null;
+    guion?: string | null;
+  }) =>
+    enviarJson<{ tareas: number; iniciativaId: string; venceEn: string }>(
+      "/crm/segmentos/iniciativa-de-llamadas",
+      datos
+    ),
   guardarSegmento: (datos: {
     id?: string;
     nombre: string;

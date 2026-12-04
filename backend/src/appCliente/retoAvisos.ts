@@ -106,6 +106,13 @@ export interface Preparado {
 
 /**
  * Qué se le manda a quién, resuelto en el momento del envío.
+ *
+ * `anotar` SEPARA LA VISTA PREVIA DEL ENVÍO DE VERDAD, y no es un
+ * detalle: el límite de «un aviso cada N días» se cuenta sobre lo que
+ * YA SE MANDÓ. Si la vista previa anotara, mirar a quién le saldría
+ * el mensaje bloquearía el envío siguiente; si el envío no anotara,
+ * el límite no existiría nunca. Por omisión no anota: una función que
+ * se llama «preparar» no puede tener efectos por descuido.
  */
 export async function prepararEnvio(
   db: PoolClient,
@@ -113,7 +120,8 @@ export async function prepararEnvio(
   reto: Reto,
   plantilla: string,
   candidatos: string[],
-  hoy: string
+  hoy: string,
+  anotar = false
 ): Promise<Preparado> {
   const periodoInicio = inicioDelPeriodo(reto.periodo, hoy);
   const cupo = await contarPremiosDelPeriodo(db, tenantId, reto, periodoInicio);
@@ -203,6 +211,13 @@ export async function prepararEnvio(
         publicacionSugerida: sugerida,
       }),
     });
+  }
+
+  // SE ANOTA AL FINAL, y solo lo que de verdad va a salir: anotar
+  // dentro del bucle dejaría anotado al primero aunque el tercero
+  // reventara la consulta.
+  if (anotar) {
+    for (const d of destinatarios) await anotarAviso(db, tenantId, d.propietarioId, reto.id);
   }
 
   const porMotivo = new Map<string, number>();

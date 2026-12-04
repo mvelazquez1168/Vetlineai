@@ -1433,6 +1433,52 @@ appClienteAdminRouter.post(
   }
 );
 
+/**
+ * El envío de verdad: lo mismo que `preparar-envio`, pero anotando.
+ *
+ * LO LLAMA QUIEN MANDA —hoy la iniciativa del asesor— y por eso está
+ * separado de la vista previa: el límite de «un aviso de reto cada N
+ * días» se cuenta sobre lo que salió, no sobre lo que alguien miró.
+ *
+ * NO MANDA EL MENSAJE. Devuelve a quién y con qué texto; el envío lo
+ * hace la iniciativa, que ya existe. Un segundo camino de envío sería
+ * el tercer lugar desde donde sale un correo en esta aplicación.
+ */
+appClienteAdminRouter.post(
+  "/retos/:id/avisar",
+  exigirPermiso("app_cliente.retos"),
+  async (req, res) => {
+    try {
+      const reto = await verReto(req.db!, req.auth!.tenantId!, req.params.id);
+      if (!reto) return res.status(404).json({ error: "No encontramos ese reto." });
+      const hoy = await hoyEnLaClinica(req.db!, req.auth!.tenantId!);
+      const plantilla =
+        typeof req.body?.plantilla === "string" && req.body.plantilla.trim()
+          ? req.body.plantilla
+          : "Le faltan {faltan} compartidos para ganar {premio}.";
+      const candidatos: string[] = Array.isArray(req.body?.clientes)
+        ? req.body.clientes
+        : (await participantes(req.db!, req.auth!.tenantId!, reto, hoy, "cerca")).map(
+            (p) => p.propietarioId
+          );
+      res.json(
+        await prepararEnvio(
+          req.db!,
+          req.auth!.tenantId!,
+          reto,
+          plantilla,
+          candidatos,
+          hoy,
+          true
+        )
+      );
+    } catch (err) {
+      console.error("[retos] POST /admin/retos/:id/avisar", err);
+      res.status(500).json({ error: "No se pudo preparar el envío." });
+    }
+  }
+);
+
 // --- PATROCINADORES ---------------------------------------------------
 
 appClienteAdminRouter.get(

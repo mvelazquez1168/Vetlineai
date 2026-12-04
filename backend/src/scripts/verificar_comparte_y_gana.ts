@@ -73,6 +73,7 @@ import {
 } from "../appCliente/reportePatrocinador";
 import { registrarMovimiento } from "../inventario/movimientos";
 import { evaluar } from "../crm/segmentos";
+import { registrarConsentimiento } from "../crm/consentimientos";
 
 const PREFIJO = "probe-cyg";
 
@@ -112,11 +113,32 @@ async function crearClinica(sufijo: string): Promise<string> {
   return t.rows[0].id;
 }
 
+/**
+ * Un cliente CON UNA MASCOTA VIVA.
+ *
+ * No es decoración: `puedeEnviar` frena los mensajes a un cliente sin
+ * mascotas activas con el motivo `mascota_de_baja`, y sin la mascota
+ * la prueba del límite de avisos no probaría el límite de avisos.
+ */
 async function crearCliente(tenantId: string, nombre: string): Promise<string> {
   const p = await pool.query<{ id: string }>(
     `INSERT INTO propietarios (tenant_id, nombre, email, telefono)
      VALUES ($1,$2,$3,'8888-8888') RETURNING id`,
     [tenantId, nombre, `${PREFIJO}-${nombre.toLowerCase()}@probe.test`]
+  );
+  const n = (
+    await pool.query<{ n: number }>(
+      `UPDATE tenants SET paciente_expediente_ultimo_numero =
+         COALESCE(paciente_expediente_ultimo_numero,0)+1
+       WHERE id = $1 RETURNING paciente_expediente_ultimo_numero AS n`,
+      [tenantId]
+    )
+  ).rows[0].n;
+  await pool.query(
+    `INSERT INTO pacientes
+       (tenant_id, propietario_id, nombre, especie, numero_expediente, estado)
+     VALUES ($1,$2,$3,'Canino',$4,'activo')`,
+    [tenantId, p.rows[0].id, `Mascota de ${nombre}`, n]
   );
   return p.rows[0].id;
 }
@@ -188,6 +210,21 @@ async function compartirYVisitar(
       hoy: hoyISO(),
     });
   });
+}
+
+/** El consentimiento de promociones, en los dos canales. */
+async function otorgarPromociones(tenantId: string, propietarioId: string) {
+  for (const canal of ["correo", "whatsapp"] as const) {
+    await conAlcanceTenant(tenantId, (db) =>
+      registrarConsentimiento(db, tenantId, {
+        propietarioId,
+        canal,
+        finalidad: "promociones",
+        otorgado: true,
+        fuente: "recepcion",
+      })
+    );
+  }
 }
 
 async function main() {
@@ -975,6 +1012,84 @@ async function main() {
     Number(catalogo.rows[0].n) === 2,
     "y los dos tipos están en `crm_tipos_evento`: sin eso la ficha no sabe cómo llamarlos",
     catalogo.rows[0].n
+  );
+  // ===================================================================
+  console.log("\n=== 18. Un aviso de reto cada N días, y no más ===");
+  // ===================================================================
+
+  // UN RETO PROPIO, SIN CUPO. El de arriba tiene el cupo agotado, y
+  // entonces todos quedan excluidos por eso: la prueba del límite de
+  // avisos no probaría el límite de avisos.
+  const retoAviso = await nuevoReto(tenantId, {
+    nombre: "Reto para avisar",
+    meta: 3,
+    cupoPeriodo: null,
+  });
+  const rAviso = (await conAlcanceTenant(tenantId, (db) =>
+    verReto(db, tenantId, retoAviso)
+  ))!;
+  const elsa = await crearCliente(tenantId, "Elsa");
+  await compartirYVisitar(tenantId, elsa, b1, { visitante: "amigo-elsa" });
+  // EL AVISO DE RETO ES UNA PROMOCIÓN, y las promociones son opt-in:
+  // sin consentimiento no sale, y eso ya lo comprobó el fallo de la
+  // primera corrida de esta sección. Se otorgan LOS DOS CANALES: el
+  // preferido por omisión es WhatsApp, así que declarar solo correo
+  // dejaría pasar la prueba por el motivo equivocado.
+  await otorgarPromociones(tenantId, elsa);
+
+  const primero = await conAlcanceTenant(tenantId, (db) =>
+    prepararEnvio(db, tenantId, rAviso, "Le faltan {faltan}.", [elsa], hoy, true)
+  );
+  assert(
+    primero.destinatarios.length === 1,
+    "el primer aviso sale",
+    primero.excluidos[0]?.motivo
+  );
+  assert(
+    primero.destinatarios[0]?.mensaje === "Le faltan 2.",
+    "y la variable se resuelve con el dato de AHORA, no con un texto guardado",
+    primero.destinatarios[0]?.mensaje
+  );
+
+  const segundo = await conAlcanceTenant(tenantId, (db) =>
+    prepararEnvio(db, tenantId, rAviso, "Le faltan {faltan}.", [elsa], hoy, true)
+  );
+  assert(
+    segundo.destinatarios.length === 0,
+    "el segundo no: ya recibió uno esta semana",
+    segundo.excluidos[0]?.motivo
+  );
+  assert(
+    (segundo.excluidos[0]?.motivo ?? "").includes("últimos"),
+    "y el motivo lo dice con los días, no «no corresponde»",
+    segundo.excluidos[0]?.motivo
+  );
+
+  // EL LÍMITE ES POR CLIENTE, NO POR RETO. Otro reto distinto tampoco
+  // le escribe: el cliente es uno solo y ya recibió su aviso.
+  const deOtroReto = await conAlcanceTenant(tenantId, (db) =>
+    prepararEnvio(db, tenantId, r, "Le faltan {faltan}.", [elsa], hoy)
+  );
+  assert(
+    deOtroReto.destinatarios.length === 0,
+    "y otro reto tampoco le escribe: el tope es por cliente",
+    deOtroReto.excluidos[0]?.motivo
+  );
+
+  // LA VISTA PREVIA NO GASTA EL CUPO DEL AVISO.
+  const fabian = await crearCliente(tenantId, "Fabian");
+  await compartirYVisitar(tenantId, fabian, b2, { visitante: "amigo-fabian" });
+  await otorgarPromociones(tenantId, fabian);
+  await conAlcanceTenant(tenantId, (db) =>
+    prepararEnvio(db, tenantId, rAviso, "Le faltan {faltan}.", [fabian], hoy)
+  );
+  const despuesDeMirar = await conAlcanceTenant(tenantId, (db) =>
+    prepararEnvio(db, tenantId, rAviso, "Le faltan {faltan}.", [fabian], hoy, true)
+  );
+  assert(
+    despuesDeMirar.destinatarios.length === 1,
+    "mirar la vista previa no consume el aviso: después todavía se puede mandar",
+    despuesDeMirar.excluidos[0]?.motivo
   );
   await limpiar();
   console.log(`\n${ok ? "TODO OK" : "HAY FALLOS"} — ${total} aserciones.`);

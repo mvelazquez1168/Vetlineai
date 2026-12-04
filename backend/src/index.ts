@@ -54,6 +54,9 @@ import { metricasRouter } from "./routes/metricas.routes";
 import { estacionalidadRouter } from "./routes/estacionalidad.routes";
 import { firmaPublicaRouter } from "./routes/firmaPublica.routes";
 import { certificadoPublicoRouter } from "./routes/certificadoPublico.routes";
+import { appClientePublicoRouter } from "./routes/appClientePublico.routes";
+import { appClienteDatosRouter } from "./routes/appClienteDatos.routes";
+import { appClienteAdminRouter } from "./routes/appClienteAdmin.routes";
 import { administracionRouter } from "./routes/administracion.routes";
 import { ayudaRouter } from "./routes/ayuda.routes";
 import { busquedaRouter } from "./routes/busqueda.routes";
@@ -284,6 +287,27 @@ app.use("/api/ayuda", ayudaRouter);
 app.use("/api/busqueda", busquedaRouter);
 app.use("/api/lista-espera", listaEsperaRouter);
 app.use("/api/errores-cliente", erroresClienteRouter);
+// ---------------------------------------------------------------------
+// LA APP DEL CLIENTE (PWA), fase 1.
+//
+// DOS ROUTERS Y DOS CAMINOS DISTINTOS, y no es una elección estética:
+// `guardaDeRutas.ts` declara sus excepciones POR CAMINO DE MONTAJE, así
+// que dos routers montados en el mismo prefijo compartirían la
+// excepción. Con `/publico` y `/mi` separados, lo público está declarado
+// como público y lo privado tiene que demostrar que autentica.
+//
+//   · `/publico` — la marca de la clínica, el manifiesto, el ícono, el
+//     código de acceso y la página del QR del carné. Sin sesión, porque
+//     todo eso es lo que pasa ANTES de tener una;
+//   · `/mi` — los datos del cliente. Pasa por `autenticarCliente`, que
+//     resuelve la sesión, exige el módulo encendido y abre la
+//     transacción con el tenant Y el propietario puestos.
+// ---------------------------------------------------------------------
+app.use("/api/app-cliente/publico", appClientePublicoRouter);
+app.use("/api/app-cliente/mi", appClienteDatosRouter);
+// Y lo que la CLÍNICA configura de su app: los términos que sus clientes
+// aceptan y la dirección para compartirla. Sesión de clínica normal.
+app.use("/api/app-cliente/admin", appClienteAdminRouter);
 app.use("/api", agendaRouter);
 
 // QUE NINGÚN ROUTER PRIVADO QUEDE ABIERTO (ver guardaDeRutas.ts). En

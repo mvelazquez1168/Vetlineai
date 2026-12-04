@@ -101,6 +101,17 @@ const PUBLICAS: Array<{ prefijo: string; porque: string }> = [
     prefijo: "/api/webhooks",
     porque: "los llama la pasarela de pagos, que no tiene sesión; se validan por firma",
   },
+  {
+    prefijo: "/api/app-cliente/publico",
+    porque:
+      "la mitad pública de la app del cliente: la marca de la clínica, el manifiesto de la " +
+      "PWA, el ícono, el pedido y la validación del código de acceso, y la página del QR del " +
+      "carné. Todo eso es lo que pasa ANTES de tener sesión. El nombre de la clínica solo sale " +
+      "si tiene la app encendida (si no, responde igual que para un slug inventado, así que no " +
+      "es un directorio de clínicas), el código nunca se devuelve en la respuesta, y la página " +
+      "del QR no lleva correo, teléfono, dirección ni ningún identificador interno. " +
+      "`/api/app-cliente/mi` NO está acá: exige sesión de cliente y contesta 401 sin ella",
+  },
   { prefijo: "/api/legal", porque: "los documentos legales son públicos por definición" },
   {
     prefijo: "/api/paises",

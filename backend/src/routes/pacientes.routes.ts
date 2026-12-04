@@ -7,6 +7,9 @@ import { especieCanonica, validarRazaParaEspecie } from "../especiePaciente";
 import { asignarNumeroExpedientePaciente } from "../expediente";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { soloPersonalDeLaClinica } from "../permisos";
+import { almacenamientoPrivado } from "../almacenamiento";
+import { contentTypePorClave } from "../almacenamiento/contentType";
+import { carnesVivos, revocarCarnesDeMascota } from "../appCliente/carne";
 import {
   crearPropietario,
   DatosAltaPropietario,
@@ -1086,6 +1089,15 @@ pacientesRouter.get("/:id", async (req, res) => {
               p.estado, p.fecha_fallecimiento, p.creado_en,
               p.pelaje, p.caracter, p.habitat, p.tipo_dieta, p.alimentacion_detalle,
               p.pedigri, p.pedigri_registro, p.partos, p.baja_motivo, p.baja_en,
+              -- LA FOTO QUE SUBIÓ EL CLIENTE desde la app (fase 1,
+              -- punto 5: «la foto nueva también se ve en la ficha de la
+              -- clínica»). Sale la MARCA DE TIEMPO, no la clave del
+              -- almacenamiento: la clave es interna y no tiene por qué
+              -- viajar al navegador, y lo que la pantalla necesita es
+              -- saber si hay foto y cuándo cambió —para no servir la
+              -- anterior desde la caché—.
+              (p.foto_clave IS NOT NULL) AS tiene_foto,
+              p.foto_actualizada_en,
               -- De dónde salió esta ficha (prompt 21 §8), más el número
               -- de expediente que traía el otro sistema cuando chocó con
               -- uno de acá: la clínica va a seguir buscando por el viejo
@@ -1170,6 +1182,11 @@ pacientesRouter.get("/:id", async (req, res) => {
         // de acá: el cliente recibe la edad efectiva ya resuelta y la
         // bandera que dice si la fecha de la que sale es estimada.
         edad_anios: calcularEdadEfectiva(fila.fecha_nacimiento, fila.edad_anios),
+        // La URL ya armada, con la marca de tiempo: sin ella, cambiar la
+        // foto no se vería hasta que el navegador soltara la anterior.
+        foto_url: fila.tiene_foto
+          ? `/api/pacientes/${fila.id}/foto?v=${Date.parse(String(fila.foto_actualizada_en))}`
+          : null,
       },
       cuidadosPreventivos: cuidados.rows,
       atenciones: atenciones.rows,
@@ -1179,5 +1196,77 @@ pacientesRouter.get("/:id", async (req, res) => {
   } catch (err) {
     console.error("GET /pacientes/:id", err);
     res.status(500).json({ error: "Error al obtener la ficha del paciente." });
+  }
+});
+
+// ---------------------------------------------------------------------
+// LA FOTO DE LA MASCOTA, DEL LADO DE LA CLÍNICA (fase 1 de la app del
+// cliente, punto 5: «la foto nueva también se ve en la ficha de la
+// clínica»).
+//
+// El objeto vive en el ámbito PRIVADO del almacenamiento, así que no hay
+// URL directa: se sirve por acá, con la sesión del personal. Es la misma
+// foto y el mismo objeto que ve el cliente desde su app —un solo
+// archivo, no una copia—.
+// ---------------------------------------------------------------------
+pacientesRouter.get("/:id/foto", async (req, res) => {
+  try {
+    const r = await req.db!.query<{ foto_clave: string | null }>(
+      `SELECT foto_clave FROM pacientes WHERE id = $1`,
+      [req.params.id]
+    );
+    const clave = r.rows[0]?.foto_clave;
+    if (!clave) return res.status(404).end();
+    const datos = await almacenamientoPrivado.leer(clave);
+    res.setHeader("Content-Type", contentTypePorClave(clave));
+    res.setHeader("Cache-Control", "private, max-age=86400");
+    res.send(datos);
+  } catch (err) {
+    console.error("GET /pacientes/:id/foto", err);
+    res.status(404).end();
+  }
+});
+
+// ---------------------------------------------------------------------
+// EL CARNÉ Y SU QR: ESTADO Y REVOCACIÓN
+//
+// El punto 6 pide que el enlace del QR «se pueda revocar desde la ficha
+// de la clínica». Revocar es POR MASCOTA y no por carné: cuando el
+// contenido cambia se emite uno nuevo y el anterior sigue vivo —un papel
+// que ya circuló no se recoge—, así que una mascota puede tener varios
+// enlaces válidos a la vez y un botón que corte uno de cuatro no corta
+// nada. Ver el encabezado de appCliente/carne.ts.
+// ---------------------------------------------------------------------
+pacientesRouter.get("/:id/carne", async (req, res) => {
+  try {
+    res.json(await carnesVivos(req.db!, req.auth!.tenantId!, req.params.id));
+  } catch (err) {
+    console.error("GET /pacientes/:id/carne", err);
+    res.status(500).json({ error: "No se pudo leer el estado del carné." });
+  }
+});
+
+pacientesRouter.post("/:id/carne/revocar", async (req, res) => {
+  try {
+    const cortados = await revocarCarnesDeMascota(
+      req.db!,
+      req.auth!.tenantId!,
+      req.params.id,
+      req.auth!.userId
+    );
+    res.json({
+      cortados,
+      // El número va en la respuesta porque el aviso de la pantalla lo
+      // necesita: «se cortaron 3 enlaces» dice lo que pasó; un «listo»
+      // no dice nada.
+      mensaje:
+        cortados === 0
+          ? "Esta mascota no tenía ningún enlace de carné activo."
+          : `Se cortaron ${cortados} ${cortados === 1 ? "enlace" : "enlaces"}. ` +
+            `Quien los escanee ya no ve el carné. El cliente puede generar uno nuevo desde su app.`,
+    });
+  } catch (err) {
+    console.error("POST /pacientes/:id/carne/revocar", err);
+    res.status(500).json({ error: "No se pudo revocar el enlace del carné." });
   }
 });

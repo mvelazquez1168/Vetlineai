@@ -17,6 +17,8 @@
     "habilitar-modulo": "ts-node --transpile-only src/habilitarModulo.ts",
     "habilitar-modulo:prod": "node dist/habilitarModulo.js",
     "cargar-catalogos-fe": "ts-node --transpile-only src/cargarCatalogosFe.ts",
+    "cliente-prueba-app": "ts-node --transpile-only src/operacion/clienteDePruebaApp.ts",
+    "cliente-prueba-app:prod": "node dist/operacion/clienteDePruebaApp.js",
     "cargar-catalogos-fe:prod": "node dist/cargarCatalogosFe.js",
     "demo:historial": "ts-node src/scripts/historial_demostracion.ts",
     "demo:fidelizacion": "ts-node --transpile-only src/scripts/demo_fidelizacion.ts",

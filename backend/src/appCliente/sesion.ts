@@ -304,9 +304,17 @@ export async function validarCodigo(
       intentos: number;
       propietario_id: string | null;
     }>(
+      // `proposito = 'entrar'` NO ES DECORATIVO (fase 3, migración 240).
+      // Desde que existe el cambio de correo hay dos clases de código
+      // de seis dígitos en esta misma tabla, y sin este filtro el de
+      // «confirme su correo nuevo» abriría sesión: le llega a una
+      // dirección que TODAVÍA NO es de nadie —ese es el punto de
+      // confirmarla— y cualquiera que la controle entraría a la cuenta
+      // del cliente. El verificador de la fase 3 lo comprueba.
       `SELECT id, codigo_hash, intentos, propietario_id
          FROM app_cli_codigos
-        WHERE tenant_id = $1 AND email = $2 AND usado_en IS NULL AND vence_en > now()
+        WHERE tenant_id = $1 AND email = $2 AND proposito = 'entrar'
+          AND usado_en IS NULL AND vence_en > now()
         ORDER BY creado_en DESC LIMIT 1`,
       [clinica.tenantId, email]
     );

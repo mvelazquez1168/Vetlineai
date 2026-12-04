@@ -107,7 +107,14 @@ export async function cambiarDatos(
     tipo: "nota_manual",
     propietarioId,
     origenTabla: "propietarios",
-    origenId: propietarioId,
+    // `origenId` EN NULO, Y NO EL ID DEL CLIENTE. `registrarInteraccion`
+    // deduplica por `(tipo, origen_tabla, origen_id)` cuando hay
+    // origen: con el id del cliente ahí, la PRIMERA vez que cambia sus
+    // datos se registra y todas las siguientes se descartan en
+    // silencio. Lo encontró el verificador —cambió el correo, después
+    // el teléfono, y el segundo no dejó rastro—. Esto no viene de una
+    // fila que pueda repetirse: es un hecho con su fecha.
+    origenId: null,
     resumen: `El dueño cambió sus datos desde la app — ${cambios.join("; ")}`,
   });
   return { ok: true };
@@ -205,7 +212,7 @@ export async function confirmarCorreo(
     tipo: "nota_manual",
     propietarioId,
     origenTabla: "propietarios",
-    origenId: propietarioId,
+    origenId: null, // Ver el comentario de `cambiarDatos`.
     resumen: `El dueño cambió su correo desde la app — ${antes.email ?? "—"} → ${email}`,
   });
   return { ok: true };

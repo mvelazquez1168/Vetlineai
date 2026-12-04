@@ -365,6 +365,11 @@ COMMENT ON COLUMN crm_consentimientos.grupo IS
 -- grupo por (propietario, canal, finalidad): sin eso, dos filas con
 -- grupo NULL serían distintas entre sí y el ON CONFLICT dejaría de
 -- funcionar.
+-- Se cubren las DOS formas en que ese nombre puede existir —como
+-- restricción o como índice suelto— porque las dos impiden guardar más
+-- de una fila por finalidad, y la segunda apareció de verdad: en el
+-- ambiente de desarrollo, donde dos ramas comparten una base, el índice
+-- volvió con el mismo nombre pero sin su restricción.
 DO $$
 BEGIN
   IF EXISTS (
@@ -375,6 +380,8 @@ BEGIN
       DROP CONSTRAINT crm_consentimientos_propietario_id_canal_finalidad_key;
   END IF;
 END $$;
+
+DROP INDEX IF EXISTS crm_consentimientos_propietario_id_canal_finalidad_key;
 
 CREATE UNIQUE INDEX IF NOT EXISTS crm_consentimientos_unico
   ON crm_consentimientos (propietario_id, canal, finalidad, grupo) NULLS NOT DISTINCT;

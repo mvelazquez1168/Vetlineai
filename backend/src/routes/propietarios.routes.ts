@@ -17,6 +17,12 @@ import { Regla, predicado } from "../crm/segmentos";
 import { sqlNivelDeRiesgo } from "../crm/indicadores";
 import { aExcel, aPdf, nombreDeArchivo } from "../exportacion/tabla";
 import { marcaYAutor } from "../marca/marcaDeLaSolicitud";
+import {
+  MINIMO_RESULTADOS,
+  condicionNombreParecido,
+  fijarUmbralDeSimilitud,
+  puntajeNombreParecido,
+} from "../busquedaTolerante";
 
 export const propietariosRouter = Router();
 
@@ -205,8 +211,9 @@ propietariosRouter.get("/buscar-por-identificacion", async (req, res) => {
 
 // ---------------------------------------------------------------------
 // GET /api/propietarios/buscar?q=texto
-// Búsqueda por nombre, teléfono, email o número de identificación (ILIKE,
-// no exact match), máximo 10 resultados. Sin query (q vacío/ausente)
+// Búsqueda por nombre —TOLERANTE a errores de escritura, con el criterio
+// único de `busquedaTolerante.ts`— y por teléfono, correo o número de
+// identificación por subcadena. Máximo 10 resultados. Sin query (q vacío/ausente)
 // devuelve los primeros 10 alfabéticamente, para poblar el paso 1 del
 // wizard de "Nuevo caso" antes de que el médico escriba nada.
 // ---------------------------------------------------------------------
@@ -214,7 +221,11 @@ propietariosRouter.get("/buscar", async (req, res) => {
   const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
 
   try {
-    const result = await req.db!.query(
+    if (q) await fijarUmbralDeSimilitud(req.db!);
+    // DOS PASOS, como el resto de los buscadores: ver
+    // `busquedaTolerante.ts`.
+    const buscar = (conDistancia: boolean) =>
+      req.db!.query(
       `SELECT p.id, p.nombre, p.telefono, p.email, p.numero_identificacion,
               ti.etiqueta AS tipo_identificacion_etiqueta
        FROM propietarios p
@@ -226,14 +237,24 @@ propietariosRouter.get("/buscar", async (req, res) => {
       -- resolver.
        WHERE p.unificado_hacia_id IS NULL
          AND ($1 = ''
-          OR p.nombre ILIKE '%' || $1 || '%'
+          -- EL NOMBRE, TOLERANTE: mismo criterio que el resto del
+          -- sistema. El teléfono, el correo y la identificación siguen
+          -- por subcadena a propósito: en una cadena de dígitos un
+          -- parecido no es un error de tipeo, es otro número.
+          OR ${condicionNombreParecido("p.nombre", 1, q, conDistancia)}
           OR p.telefono ILIKE '%' || $1 || '%'
           OR p.email ILIKE '%' || $1 || '%'
           OR p.numero_identificacion ILIKE '%' || $1 || '%')
-       ORDER BY p.nombre
+       ORDER BY ${q ? `${puntajeNombreParecido("p.nombre", 1)} DESC,` : ""} p.nombre
        LIMIT 10`,
-      [q]
-    );
+        [q]
+      );
+
+    let result = await buscar(false);
+    if (q && result.rows.length < MINIMO_RESULTADOS) {
+      const ancha = await buscar(true);
+      if (ancha.rows.length > result.rows.length) result = ancha;
+    }
     res.json({ propietarios: result.rows });
   } catch (err) {
     console.error("GET /propietarios/buscar", err);

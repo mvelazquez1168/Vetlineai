@@ -1,4 +1,10 @@
 import { PoolClient } from "pg";
+import {
+  MINIMO_RESULTADOS,
+  condicionNombreParecido,
+  fijarUmbralDeSimilitud,
+  puntajeNombreParecido,
+} from "./busquedaTolerante";
 
 // ---------------------------------------------------------------------
 // PUNTO ÚNICO de la búsqueda tolerante de clientes (`propietarios`).
@@ -24,12 +30,10 @@ import { PoolClient } from "pg";
 //     significa "lo mismo mal tipeado": significa otro número.
 // ---------------------------------------------------------------------
 
-/**
- * Qué tan parecido tiene que ser para aparecer. 0.3 es el default de
- * pg_trgm; se fija explícitamente porque es una propiedad de la
- * búsqueda, no del servidor donde corra.
- */
-const UMBRAL_SIMILITUD = 0.3;
+// EL UMBRAL Y EL CRITERIO DE PARECIDO VIVEN EN `busquedaTolerante.ts`.
+// Acá había una copia del 0.3, y otra en `busqueda.routes.ts`: dos
+// lugares donde ajustar lo mismo, y nada fallaba el día que divergieran.
+// Ahora los dos lo importan, y la condición de nombre también.
 
 export interface PropietarioEncontrado {
   id: string;
@@ -78,10 +82,24 @@ export async function buscarPropietariosTolerante(
   const texto = q.trim();
   if (texto === "") return [];
 
-  await db.query("SELECT set_config('pg_trgm.similarity_threshold', $1, true)", [
-    String(UMBRAL_SIMILITUD),
-  ]);
+  await fijarUmbralDeSimilitud(db);
 
+  // DOS PASOS. El primero es el indexado y resuelve casi todo; el
+  // segundo agrega la distancia de edición y recorre la tabla, y solo se
+  // paga cuando el primero no encontró casi nada. El porqué, con los
+  // milisegundos medidos, está en `busquedaTolerante.ts`.
+  const primero = await consultar(db, texto, limite, false);
+  if (primero.length >= MINIMO_RESULTADOS) return primero;
+  const segundo = await consultar(db, texto, limite, true);
+  return segundo.length > primero.length ? segundo : primero;
+}
+
+async function consultar(
+  db: PoolClient,
+  texto: string,
+  limite: number,
+  conDistancia: boolean
+): Promise<PropietarioEncontrado[]> {
   const r = await db.query<PropietarioEncontrado>(
     `SELECT pr.id, pr.nombre, pr.telefono, pr.email, pr.numero_identificacion,
             pr.tipo_identificacion_id,
@@ -94,20 +112,18 @@ export async function buscarPropietariosTolerante(
             -- animales tiene que mostrar el que se buscó.
             (SELECT pa.nombre FROM pacientes pa
               WHERE pa.propietario_id = pr.id
-                AND inmutable_unaccent(lower(pa.nombre)) % inmutable_unaccent(lower($1))
-              ORDER BY similarity(inmutable_unaccent(lower(pa.nombre)),
-                                  inmutable_unaccent(lower($1))) DESC
+                AND ${condicionNombreParecido("pa.nombre", 1, texto, conDistancia)}
+              ORDER BY ${puntajeNombreParecido("pa.nombre", 1)} DESC
               LIMIT 1) AS paciente_coincide,
             GREATEST(
-              similarity(inmutable_unaccent(lower(pr.nombre)), inmutable_unaccent(lower($1))),
+              ${puntajeNombreParecido("pr.nombre", 1)},
               CASE WHEN pr.telefono LIKE $1 || '%' THEN 0.9 ELSE 0 END,
               CASE WHEN pr.numero_identificacion LIKE $1 || '%' THEN 0.9 ELSE 0 END,
               -- LA MASCOTA PESA MENOS QUE EL CLIENTE, a propósito: quien
               -- escribe «Mora» y hay una clienta Mora y un perro Mora
               -- está buscando a la clienta. El perro aparece debajo, no
               -- en lugar de ella.
-              COALESCE((SELECT max(similarity(inmutable_unaccent(lower(pa.nombre)),
-                                              inmutable_unaccent(lower($1)))) * 0.95
+              COALESCE((SELECT max(${puntajeNombreParecido("pa.nombre", 1)}) * 0.95
                           FROM pacientes pa WHERE pa.propietario_id = pr.id), 0)
             ) AS puntaje
        FROM propietarios pr
@@ -118,12 +134,12 @@ export async function buscarPropietariosTolerante(
       -- buscador sería volver a crear el duplicado que se acaba de
       -- resolver.
       WHERE pr.unificado_hacia_id IS NULL
-        AND (inmutable_unaccent(lower(pr.nombre)) % inmutable_unaccent(lower($1))
+        AND (${condicionNombreParecido("pr.nombre", 1, texto, conDistancia)}
          OR pr.telefono LIKE $1 || '%'
          OR pr.numero_identificacion LIKE $1 || '%'
          OR EXISTS (SELECT 1 FROM pacientes pa
                      WHERE pa.propietario_id = pr.id
-                       AND inmutable_unaccent(lower(pa.nombre)) % inmutable_unaccent(lower($1))))
+                       AND ${condicionNombreParecido("pa.nombre", 1, texto, conDistancia)}))
       ORDER BY puntaje DESC, pr.nombre ASC
       LIMIT $2`,
     [texto, limite]

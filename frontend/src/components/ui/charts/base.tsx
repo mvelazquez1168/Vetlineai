@@ -65,13 +65,30 @@ function compactoComoElFormateador(formatear: (v: number) => string) {
   return (v: number) => `${prefijo}${formatearCompacto(v)}${sufijo}`;
 }
 
-export function EjeY({ formatear = formatearNumero }: { formatear?: (v: number) => string }) {
+export function EjeY({
+  formatear = formatearNumero,
+  enteros = false,
+}: {
+  formatear?: (v: number) => string;
+  /**
+   * El eje no parte en decimales.
+   *
+   * Con valores que son CUENTAS y llegan hasta dos o tres, recharts
+   * reparte 0; 0,5; 1; 1,5; 2, el formateador les saca los decimales
+   * y el eje queda «0 1 1 2 2»: dos etiquetas repetidas que parecen
+   * un error de dibujo. Lo pone quien tiene los datos —un chart sabe
+   * si todos sus valores son enteros— y no se fuerza de oficio, que
+   * rompería un eje de porcentajes o de promedios.
+   */
+  enteros?: boolean;
+}) {
   return (
     <YAxis
       tick={ESTILO_EJE}
       stroke={COLOR_GRILLA}
       tickLine={false}
       axisLine={false}
+      allowDecimals={!enteros}
       tickFormatter={compactoComoElFormateador(formatear)}
       // 64 y no 56: con el formato corto alcanza de sobra, y el margen
       // extra evita que un «₡1.234 k» vuelva a recortarse.

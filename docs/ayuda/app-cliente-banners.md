@@ -34,7 +34,10 @@ configuración del sistema.
 2. **El título** (hasta 40 caracteres) y, si quiere, un **texto corto** (hasta 80) y una
    **etiqueta** como «Solo en diciembre» o «Nuevo».
 3. **El diseño**: suba una imagen de 3:1 (mínimo 1200×400, JPG, PNG o WebP, hasta 1 MB) o no suba
-   nada: sin imagen, la tarjeta se dibuja con el color de su marca y el título encima.
+   nada, y la tarjeta se dibuja con el color de su marca. **La etiqueta y el título van siempre
+   encima del diseño, en blanco.** Por eso, al subir una imagen, la pantalla la mide: si el
+   título no se va a leer ahí, se lo dice con el número de contraste. No se lo impide —el
+   diseño es suyo—, pero conviene hacerle caso o quitar la imagen.
 4. **Desde cuándo y hasta cuándo** se muestra. Las dos son obligatorias y el fin tiene que ser
    posterior al inicio.
 5. **Dónde**: el carrusel de Inicio, la pantalla de Promociones, o las dos.
@@ -89,6 +92,9 @@ muestra datos de salud, cualquiera en la misma red podría cambiar esa página e
 - **Reservar un servicio** — lleva a «Pedir cita» con el servicio ya elegido. Hay que decir cuál.
 - **Invite a un amigo** / **Comparte y gana** — abren el programa de referidos.
 
+> **Todavía no se puede: «ver un paquete».** La pantalla de paquetes de la app no existe
+> (es de una fase posterior), así que un botón que llevara ahí no llevaría a ninguna parte.
+
 ---
 
 ## A quién se le muestra
@@ -109,7 +115,8 @@ En el carrusel de Inicio caben **cinco promociones activas a la vez**. Si public
 las primeras cinco por orden y la pantalla se lo avisa con cuántas quedaron afuera. En la pantalla
 de Promociones no hay tope: salen todas.
 
-El **orden** es el número que usted le pone a cada una: más bajo, más adelante.
+El **orden** se cambia **arrastrando** la promoción en la lista: la de arriba es la primera del
+carrusel.
 
 ---
 
@@ -137,6 +144,10 @@ En **Ver números** de cada promoción:
 | **Tasa de clic** | Los que tocaron ÷ los que vieron. Si todavía no la vio nadie, dice «—» y no «0 %»: son cosas distintas. |
 | **Compraron** | De los que la tocaron, cuántos compraron **lo que la promoción promociona**, dentro de los días que usted puso (7 por omisión), y cuánto. |
 
+Debajo de los cuatro números hay un **gráfico día por día** con quiénes la vieron y quiénes la
+tocaron. Los totales dicen cuánto; el gráfico dice **cuándo**, que es lo que contesta si la
+promoción se agotó o nunca arrancó.
+
 **«Compraron» dice «—» cuando la promoción no dice qué venta cuenta.** Elija el servicio al
 editarla y empieza a medirse. Un cero diría «no vendió», y la verdad sería «no dijimos qué contar».
 
@@ -148,6 +159,11 @@ si no, en una promoción de un mes, quien la tocó el día 20 saldría siempre c
 ## La lista de quiénes la tocaron, y qué hacer con ella
 
 Abajo del detalle está la lista, con el filtro **Todos / Tocaron y no compraron / Compraron**.
+
+De cada uno ve el **primer toque**, cuántas veces lo tocó, si abrió el contenido, si lo
+compartió y si compró. **El nombre abre su ficha del CRM**, y ahí, en su línea de tiempo,
+queda escrito «Tocó la promoción X en la app»: una sola vez por promoción, aunque la haya
+tocado diez.
 
 Desde ahí:
 

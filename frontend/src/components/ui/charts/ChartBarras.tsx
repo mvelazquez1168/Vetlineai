@@ -55,6 +55,12 @@ export function ChartBarras({
       })
     : (datos ?? []).map((d) => ({ etiqueta: d.etiqueta, valor: d.valor }));
 
+  // Si TODO lo que se dibuja es entero, el eje tampoco parte en
+  // decimales: ver `enteros` en `EjeY`.
+  const todosEnteros = (
+    esMultiserie ? (series ?? []).flatMap((x) => x.valores) : (datos ?? []).map((d) => d.valor)
+  ).every((v) => Number.isInteger(v));
+
   const vacio = filas.length === 0;
   const horizontal = orientacion === "horizontal";
 
@@ -65,8 +71,8 @@ export function ChartBarras({
         {/* En horizontal los ejes se invierten: el de categorías pasa a
             ser el vertical. Es el detalle que más se olvida al hacer un
             chart horizontal a mano. */}
-        {horizontal ? <EjeY formatear={formatearValor} /> : <EjeX />}
-        {horizontal ? <EjeX /> : <EjeY formatear={formatearValor} />}
+        {horizontal ? <EjeY formatear={formatearValor} enteros={todosEnteros} /> : <EjeX />}
+        {horizontal ? <EjeX /> : <EjeY formatear={formatearValor} enteros={todosEnteros} />}
         <TooltipChart formatear={formatearValor} />
         {esMultiserie && <LeyendaChart />}
 

@@ -1,11 +1,12 @@
 import { Link } from "react-router-dom";
-import { Inicio as DatosInicio, Mascota } from "../apiCliente";
+import { Inicio as DatosInicio, Mascota, Novedad } from "../apiCliente";
 import {
   AvisoSinConexion,
   ChipEstado,
   FotoDeMascota,
   IconoFlecha,
   IconoJeringa,
+  IconoReloj,
   Pantalla,
   descripcionDe,
 } from "../componentes";
@@ -77,7 +78,80 @@ function TarjetaDeMascota({ slug, m }: { slug: string; m: Mascota }) {
         <IconoJeringa className="shrink-0" />
         <span className="text-[14px]">{m.resumenPreventivo.texto}</span>
       </div>
+
+      {/* FASE 2 · LA DOSIS DE HOY. Va DEBAJO del renglón del preventivo
+          y no en su lugar: son dos cosas distintas —una vacuna que
+          vence y una pastilla que hay que dar hoy— y el diseño las
+          dibuja como dos franjas. */}
+      {m.dosisPendientesHoy > 0 && (
+        <div
+          className="flex items-center gap-2.5 rounded-[12px] px-3 py-2.5"
+          style={{
+            background: "rgb(var(--estado-aviso-fondo))",
+            color: "rgb(var(--estado-aviso-texto))",
+          }}
+        >
+          <IconoReloj className="shrink-0" />
+          <span className="text-[14px]">
+            {m.dosisPendientesHoy === 1
+              ? "Queda 1 dosis para hoy"
+              : `Quedan ${m.dosisPendientesHoy} dosis para hoy`}
+          </span>
+        </div>
+      )}
     </Link>
+  );
+}
+
+// ---------------------------------------------------------------------
+// «LO PRÓXIMO» (fase 2, punto 6).
+//
+// El lugar que la fase 1 dejó marcado. Muestra lo que el médico
+// publicó y el cliente todavía no abrió: un informe, un documento, un
+// resultado.
+//
+// SOLO LO NO LEÍDO, y lo resuelve el servidor. Un bloque que acumula
+// todo deja de mirarse, y lo que este tiene que lograr es que el
+// informe de ayer se lea una vez.
+// ---------------------------------------------------------------------
+
+const ETIQUETA_NOVEDAD: Record<Novedad["tipo"], string> = {
+  informe: "Resumen de la visita",
+  documento: "Documento de la clínica",
+  resultado: "Resultado de laboratorio",
+};
+
+function rutaDeNovedad(slug: string, n: Novedad): string {
+  if (n.tipo === "informe") return `/c/${slug}/informes/${n.referenciaId}`;
+  if (n.tipo === "documento") return `/c/${slug}/mascotas/${n.pacienteId}/documentos`;
+  return `/c/${slug}/mascotas/${n.pacienteId}/resultados`;
+}
+
+function LoProximo({ slug, novedades }: { slug: string; novedades: Novedad[] }) {
+  if (novedades.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-2.5">
+      <h2 className="m-0 text-[16px] font-bold">Lo próximo</h2>
+      {novedades.map((n) => (
+        <Link
+          key={`${n.tipo}-${n.referenciaId}`}
+          to={rutaDeNovedad(slug, n)}
+          className="flex flex-col gap-1.5 rounded-[18px] p-4 no-underline"
+          style={{
+            background: "rgb(var(--color-primary))",
+            color: "rgb(var(--color-sobre-primary))",
+          }}
+        >
+          <span className="text-[12px] font-semibold tracking-wide opacity-80">NUEVO</span>
+          <span className="text-[16px] font-bold">
+            {ETIQUETA_NOVEDAD[n.tipo]} de {n.pacienteNombre}
+          </span>
+          <span className="text-[13px] opacity-90">
+            {[n.detalle, n.titulo].filter(Boolean).join(" · ")} · Toque para leerlo
+          </span>
+        </Link>
+      ))}
+    </div>
   );
 }
 
@@ -129,8 +203,7 @@ export function Inicio({
           ))}
         </div>
 
-        {/* AQUÍ VA «LO PRÓXIMO» (fase 2: el informe de la visita, los
-            documentos, la dosis de hoy). */}
+        <LoProximo slug={marca.slug} novedades={datos.loProximo} />
 
         {datos.mascotasInactivas.length > 0 && (
           <Link

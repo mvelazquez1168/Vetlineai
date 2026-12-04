@@ -69,6 +69,43 @@ function FilaPreventiva({ l }: { l: LineaPreventiva }) {
   );
 }
 
+/** Una fila de la tarjeta de secciones, con su «Nuevo» si corresponde. */
+function SeccionDeLaFicha({
+  a,
+  titulo,
+  detalle,
+  nuevos,
+}: {
+  a: string;
+  titulo: string;
+  detalle: string;
+  nuevos: number;
+}) {
+  return (
+    <Link
+      to={a}
+      className="flex min-h-11 items-center justify-between gap-3 text-text-primary no-underline"
+    >
+      <div className="flex flex-col gap-0.5">
+        <span className="text-[15px] font-semibold">{titulo}</span>
+        <span className="text-[13px] text-text-muted">
+          {detalle}
+          {nuevos > 0 ? ` · ${nuevos} ${nuevos === 1 ? "nuevo" : "nuevos"}` : ""}
+        </span>
+      </div>
+      <div className="flex items-center gap-2">
+        {nuevos > 0 && (
+          <span
+            className="h-2.5 w-2.5 rounded-full"
+            style={{ background: "rgb(var(--color-accent))" }}
+          />
+        )}
+        <IconoFlecha className="text-text-muted" />
+      </div>
+    </Link>
+  );
+}
+
 export function Mascota() {
   const marca = useMarca();
   const { id = "" } = useParams();
@@ -257,8 +294,69 @@ export function Mascota() {
           ))}
         </div>
 
-        {/* AQUÍ VAN LAS VISITAS, LOS DOCUMENTOS Y EL LABORATORIO (fase 2).
-            La sección no se dibuja vacía: lo pide el punto 5. */}
+        {/* FASE 2 · VISITAS, DOCUMENTOS Y RESULTADOS.
+            Una tarjeta con tres filas, como el diseño. CADA FILA SOLO
+            APARECE SI HAY ALGO: una sección que diga «0 documentos» es
+            una sección vacía, y el punto 5 de la fase 1 pedía no
+            dibujarlas. */}
+        {(ficha.visitas.total > 0 ||
+          ficha.documentos.total > 0 ||
+          ficha.resultados.total > 0) && (
+          <div className="flex flex-col gap-3 rounded-[18px] bg-surface p-4">
+            {ficha.visitas.total > 0 && (
+              <SeccionDeLaFicha
+                a={`/c/${marca.slug}/mascotas/${ficha.id}/visitas`}
+                titulo="Visitas"
+                detalle={`${ficha.visitas.total} ${ficha.visitas.total === 1 ? "resumen" : "resúmenes"}`}
+                nuevos={ficha.visitas.nuevos}
+              />
+            )}
+            {ficha.documentos.total > 0 && (
+              <>
+                {ficha.visitas.total > 0 && <Separador />}
+                <SeccionDeLaFicha
+                  a={`/c/${marca.slug}/mascotas/${ficha.id}/documentos`}
+                  titulo="Documentos de la clínica"
+                  detalle={`${ficha.documentos.total} ${ficha.documentos.total === 1 ? "documento" : "documentos"}`}
+                  nuevos={ficha.documentos.nuevos}
+                />
+              </>
+            )}
+            {ficha.resultados.total > 0 && (
+              <>
+                {(ficha.visitas.total > 0 || ficha.documentos.total > 0) && <Separador />}
+                <SeccionDeLaFicha
+                  a={`/c/${marca.slug}/mascotas/${ficha.id}/resultados`}
+                  titulo="Resultados de laboratorio"
+                  detalle={`${ficha.resultados.total} ${ficha.resultados.total === 1 ? "estudio" : "estudios"}`}
+                  nuevos={ficha.resultados.nuevos}
+                />
+              </>
+            )}
+          </div>
+        )}
+
+        {/* LA RECETA, cuando hay alguna dosis para hoy. El acceso
+            completo está adentro del informe de su visita; este atajo
+            existe porque la dosis de hoy es lo que se busca con una
+            mano. */}
+        {ficha.dosisPendientesHoy > 0 && (
+          <Link
+            to={`/c/${marca.slug}/mascotas/${ficha.id}/receta`}
+            className="flex items-center justify-between gap-3 rounded-[18px] p-4 no-underline"
+            style={{
+              background: "rgb(var(--estado-aviso-fondo))",
+              color: "rgb(var(--estado-aviso-texto))",
+            }}
+          >
+            <span className="text-[15px] font-semibold">
+              {ficha.dosisPendientesHoy === 1
+                ? "Queda 1 dosis para hoy"
+                : `Quedan ${ficha.dosisPendientesHoy} dosis para hoy`}
+            </span>
+            <IconoFlecha tamano={18} />
+          </Link>
+        )}
       </div>
     </Pantalla>
   );

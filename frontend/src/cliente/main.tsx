@@ -23,6 +23,12 @@ import { Terminos } from "./pantallas/Terminos";
 import { Inicio, Mascotas } from "./pantallas/Inicio";
 import { Mascota } from "./pantallas/Mascota";
 import { Carne } from "./pantallas/Carne";
+import { Visitas } from "./pantallas/Visitas";
+import { Informe } from "./pantallas/Informe";
+import { Documentos } from "./pantallas/Documentos";
+import { Receta } from "./pantallas/Receta";
+import { Resultados } from "./pantallas/Resultados";
+import { Seguimiento } from "./pantallas/Seguimiento";
 import { Cuenta } from "./pantallas/Cuenta";
 import { CarnePublico } from "./pantallas/CarnePublico";
 import { AvisoDeError } from "./componentes";
@@ -185,6 +191,13 @@ function MarcoDeLaClinica() {
         />
         <Route path="mascotas/:id" element={<Mascota />} />
         <Route path="mascotas/:id/carne" element={<Carne />} />
+        {/* FASE 2 · después de la visita. */}
+        <Route path="mascotas/:id/visitas" element={<Visitas />} />
+        <Route path="mascotas/:id/documentos" element={<Documentos />} />
+        <Route path="mascotas/:id/resultados" element={<Resultados />} />
+        <Route path="mascotas/:id/receta" element={<Receta />} />
+        <Route path="informes/:id" element={<Informe />} />
+        <Route path="seguimiento" element={<Seguimiento />} />
         <Route path="cuenta" element={<Cuenta nombre={inicio.datos.cliente.nombre} />} />
         {/* Cualquier otra cosa, a Inicio: un enlace viejo o una ruta de
             una fase que todavía no existe no puede dejar la app en

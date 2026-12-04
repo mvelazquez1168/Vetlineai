@@ -245,6 +245,140 @@ export interface LineaPreventiva {
   historico: boolean;
 }
 
+// =====================================================================
+// FASE 2 · DESPUÉS DE LA VISITA
+// =====================================================================
+
+export interface Novedad {
+  tipo: "informe" | "documento" | "resultado";
+  referenciaId: string;
+  pacienteId: string;
+  pacienteNombre: string;
+  titulo: string;
+  detalle: string | null;
+  publicadoEn: string | null;
+}
+
+export interface ContadorDeSeccion {
+  total: number;
+  nuevos: number;
+}
+
+export interface VisitaEnLista {
+  informeId: string;
+  fecha: string | null;
+  medico: string | null;
+  queEncontramos: string;
+  nuevo: boolean;
+}
+
+export interface InformeDeVisita {
+  id: string;
+  pacienteId: string;
+  paciente: string;
+  fecha: string | null;
+  queEncontramos: string;
+  queHacemos: string;
+  cuandoLlamar: string;
+  proximoControl: string;
+  controlFecha: string | null;
+  revisadoPor: string | null;
+}
+
+export interface HorarioDeDosis {
+  id: string;
+  hora: string;
+  dada: boolean;
+}
+
+export interface LineaDeReceta {
+  itemId: string;
+  medicamento: string;
+  dosis: string | null;
+  via: string | null;
+  frecuencia: string | null;
+  duracion: string | null;
+  indicaciones: string | null;
+  dia: number | null;
+  dias: number | null;
+  horarios: HorarioDeDosis[];
+}
+
+export interface RecetaDelCliente {
+  id: string;
+  atencionId: string | null;
+  pacienteId: string;
+  emitidaEn: string | null;
+  vigente: boolean;
+  recordarDosis: boolean;
+  instrucciones: string | null;
+  lineas: LineaDeReceta[];
+}
+
+export interface DocumentoCompartido {
+  id: string;
+  nombre: string;
+  tipo: string | null;
+  descripcion: string | null;
+  fecha: string | null;
+  pacienteId: string;
+  deVetlineAi: boolean;
+  vistoEn: string | null;
+  publicadoEn: string | null;
+}
+
+export interface ValorDeResultado {
+  analito: string;
+  valor: string | null;
+  unidad: string | null;
+  refMin: number | null;
+  refMax: number | null;
+  bandera: string | null;
+  estado: "normal" | "algo_alto" | "algo_bajo" | "fuera_de_rango" | "sin_rango";
+  tendencia: "sube" | "baja" | "igual" | null;
+}
+
+export interface ResultadoDelCliente {
+  interpretacionId: string;
+  estudioId: string;
+  pacienteId: string;
+  tipoEstudio: string;
+  fecha: string | null;
+  laboratorio: string | null;
+  comentario: string;
+  valores: ValorDeResultado[];
+  vistoEn: string | null;
+  publicadoEn: string | null;
+  archivoId: string | null;
+}
+
+export interface EvolucionDeAnalito {
+  analito: string;
+  unidad: string | null;
+  refMin: number | null;
+  refMax: number | null;
+  puntos: Array<{ fecha: string; valor: number }>;
+  queSignifica: string | null;
+}
+
+export interface DosisDeHoy {
+  horarioId: string;
+  hora: string;
+  medicamento: string;
+  dosis: string | null;
+  pacienteId: string;
+  pacienteNombre: string;
+  dada: boolean;
+}
+
+export interface SeguimientoPendiente {
+  id: string;
+  pacienteId: string;
+  pacienteNombre: string;
+  atencionId: string;
+  pedirEn: string;
+}
+
 export interface Mascota {
   id: string;
   nombre: string;
@@ -257,12 +391,16 @@ export interface Mascota {
   pesoFecha: string | null;
   estado: string;
   resumenPreventivo: { texto: string; tono: Tono };
+  dosisPendientesHoy: number;
 }
 
 export interface Ficha extends Mascota {
   vacunas: LineaPreventiva[];
   desparasitaciones: LineaPreventiva[];
   tieneCarne: boolean;
+  visitas: ContadorDeSeccion;
+  documentos: ContadorDeSeccion;
+  resultados: ContadorDeSeccion;
 }
 
 export interface Inicio {
@@ -270,6 +408,8 @@ export interface Inicio {
   clinica: { nombre: string; telefono: string | null };
   mascotas: Mascota[];
   mascotasInactivas: Mascota[];
+  loProximo: Novedad[];
+  dosisPendientesHoy: number;
 }
 
 export interface TerminosVigentes {
@@ -375,6 +515,87 @@ export const apiCliente = {
   },
 
   salir: (slug: string) => llamar<{ ok: true }>(`/app-cliente/mi/salir`, { slug, cuerpo: {} }),
+
+  // --- Fase 2 -------------------------------------------------------
+
+  visitas: (slug: string, pacienteId: string) =>
+    llamar<{ visitas: VisitaEnLista[] }>(`/app-cliente/mi/mascotas/${pacienteId}/visitas`, {
+      slug,
+    }),
+
+  informe: (slug: string, informeId: string) =>
+    llamar<{ informe: InformeDeVisita; recetas: RecetaDelCliente[] }>(
+      `/app-cliente/mi/informes/${informeId}`,
+      { slug }
+    ),
+
+  documentos: (slug: string, pacienteId: string) =>
+    llamar<{ documentos: DocumentoCompartido[] }>(
+      `/app-cliente/mi/mascotas/${pacienteId}/documentos`,
+      { slug }
+    ),
+
+  resultados: (slug: string, pacienteId: string) =>
+    llamar<{ resultados: ResultadoDelCliente[] }>(
+      `/app-cliente/mi/mascotas/${pacienteId}/resultados`,
+      { slug }
+    ),
+
+  marcarResultadoVisto: (slug: string, interpretacionId: string) =>
+    llamar<{ ok: true }>(`/app-cliente/mi/resultados/${interpretacionId}/visto`, {
+      slug,
+      cuerpo: {},
+    }),
+
+  evolucion: (slug: string, pacienteId: string, analito: string) =>
+    llamar<{ evolucion: EvolucionDeAnalito }>(
+      `/app-cliente/mi/mascotas/${pacienteId}/evolucion?analito=${encodeURIComponent(analito)}`,
+      { slug }
+    ),
+
+  recetas: (slug: string, pacienteId: string) =>
+    llamar<{ recetas: RecetaDelCliente[] }>(`/app-cliente/mi/mascotas/${pacienteId}/recetas`, {
+      slug,
+    }),
+
+  dosisDeHoy: (slug: string) =>
+    llamar<{ dia: string; dosis: DosisDeHoy[] }>(`/app-cliente/mi/dosis-de-hoy`, { slug }),
+
+  marcarDosis: (slug: string, horarioId: string, dada: boolean, dia?: string) =>
+    llamar<{ ok: true }>(`/app-cliente/mi/dosis/${horarioId}/marcar`, {
+      slug,
+      cuerpo: { dada, ...(dia ? { dia } : {}) },
+    }),
+
+  moverDosis: (slug: string, horarioId: string, hora: string) =>
+    llamar<{ ok: true }>(`/app-cliente/mi/dosis/${horarioId}/hora`, {
+      slug,
+      metodo: "PUT",
+      cuerpo: { hora },
+    }),
+
+  recordarDosis: (slug: string, recetaId: string, activo: boolean) =>
+    llamar<{ ok: true }>(`/app-cliente/mi/recetas/${recetaId}/recordatorio`, {
+      slug,
+      metodo: "PUT",
+      cuerpo: { activo },
+    }),
+
+  seguimientos: (slug: string) =>
+    llamar<{ seguimientos: SeguimientoPendiente[] }>(`/app-cliente/mi/seguimientos`, { slug }),
+
+  responderSeguimiento: (
+    slug: string,
+    id: string,
+    respuesta: "mejor" | "igual" | "peor",
+    nota: string | null
+  ) =>
+    llamar<{
+      ok: true;
+      esUrgente: boolean;
+      telefonoClinica: string | null;
+      aviso: string | null;
+    }>(`/app-cliente/mi/seguimientos/${id}/responder`, { slug, cuerpo: { respuesta, nota } }),
 };
 
 /**

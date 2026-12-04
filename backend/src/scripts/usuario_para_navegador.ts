@@ -17,7 +17,13 @@ import { buscarUsuarioKeycloakPorEmail, eliminarUsuarioKeycloak } from "../keycl
 
 const API = "http://localhost:4000/api";
 const PREFIJO = "probe-navegador";
-const CORREO = `${PREFIJO}@probe.test`;
+// CON `--medico` SE CREA UN MÉDICO Y NO UN ADMIN, con su propio correo
+// para que los dos puedan convivir. Hizo falta al mirar el panel de la
+// app del cliente: publicar un informe pide `expediente.escribir`, que un
+// admin de clínica no tiene —y está bien que no lo tenga: quien decide
+// qué ve el dueño sobre la salud de su mascota es quien la atendió—.
+const ES_MEDICO = process.argv.includes("--medico");
+const CORREO = `${PREFIJO}${ES_MEDICO ? "-medico" : ""}@probe.test`;
 const CLAVE = "Navegador2026!";
 
 async function limpiar() {
@@ -72,14 +78,20 @@ async function main() {
     t.rows[0].nombre,
     invitadoPor,
     CORREO,
-    "QA del navegador",
-    ["admin_clinica"]
+    ES_MEDICO ? "QA médica del navegador" : "QA del navegador",
+    [ES_MEDICO ? "medico" : "admin_clinica"]
   );
   if (!inv.ok) throw new Error(`no se pudo invitar: ${inv.motivo}`);
   const alta = await fetch(`${API}/invitaciones/${inv.invitacion.token}/aceptar`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ nombre: "QA del navegador", password: CLAVE }),
+    body: JSON.stringify({
+      nombre: ES_MEDICO ? "QA médica del navegador" : "QA del navegador",
+      // La colegiatura es obligatoria para un médico desde el prompt de
+      // la invitación: sin ella el alta se rechaza.
+      colegiatura: ES_MEDICO ? "MV-PROBE-NAV" : undefined,
+      password: CLAVE,
+    }),
   });
   const cuerpo = (await alta.json()) as { access_token?: string; error?: string };
   if (!cuerpo.access_token) throw new Error(`sin token: ${JSON.stringify(cuerpo)}`);

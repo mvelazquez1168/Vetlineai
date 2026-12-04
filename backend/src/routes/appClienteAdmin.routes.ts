@@ -107,7 +107,7 @@ appClienteAdminRouter.post("/terminos", exigirPermiso("clinica.configurar"), asy
 // tiene la app encendida, y con el gate en el router no hay forma de
 // que una ruta nueva se olvide.
 //
-// EL PERMISO ES `expediente.editar` Y NO `clinica.configurar`: publicar
+// EL PERMISO ES `expediente.escribir` Y NO `clinica.configurar`: publicar
 // el informe de una visita es un acto clínico de quien atendió, no
 // configuración de la clínica. Lo de arriba —los términos, la
 // dirección— sí es configuración, y por eso tienen permisos distintos.
@@ -135,7 +135,12 @@ appClienteAdminRouter.get(
             [p.referenciaId]
           );
           fecha = r.rows[0]?.fecha ?? fecha;
-          titulo = `Informe de la visita${fecha ? ` del ${fecha}` : ""}`;
+          // EL TÍTULO NO LLEVA LA FECHA. La llevaba, y en ISO
+          // —«Informe de la visita del 2026-12-02»—, que es la forma en
+          // que nadie escribe una fecha. La fecha viaja aparte, en
+          // `fecha`, y la pantalla la escribe como el resto del
+          // sistema: «2 dic 2026».
+          titulo = "Informe de la visita";
         } else if (p.tipo === "documento") {
           const r = await req.db!.query<{ nombre_archivo: string }>(
             `SELECT nombre_archivo FROM archivos WHERE id = $1`,
@@ -169,7 +174,7 @@ appClienteAdminRouter.get(
  */
 appClienteAdminRouter.post(
   "/publicaciones/:tipo/:referenciaId",
-  exigirPermiso("expediente.editar"),
+  exigirPermiso("expediente.escribir"),
   async (req, res) => {
     const tipo = req.params.tipo;
     if (tipo !== "informe" && tipo !== "documento" && tipo !== "resultado") {
@@ -258,7 +263,7 @@ appClienteAdminRouter.get(
 
 appClienteAdminRouter.put(
   "/atenciones/:atencionId/informe",
-  exigirPermiso("expediente.editar"),
+  exigirPermiso("expediente.escribir"),
   async (req, res) => {
     try {
       const nombre = await nombreDeLaPersona(req.db!, req.auth!.userId);
@@ -298,7 +303,7 @@ appClienteAdminRouter.put(
  */
 appClienteAdminRouter.post(
   "/atenciones/:atencionId/informe/borrador",
-  exigirPermiso("expediente.editar"),
+  exigirPermiso("expediente.escribir"),
   async (req, res) => {
     const tenantId = req.auth!.tenantId!;
     const personaId = req.auth!.userId;
@@ -357,7 +362,7 @@ appClienteAdminRouter.post(
 // ---------------------------------------------------------------------
 appClienteAdminRouter.post(
   "/documentos/:archivoId",
-  exigirPermiso("expediente.editar"),
+  exigirPermiso("expediente.escribir"),
   async (req, res) => {
     try {
       const r = await prepararDocumento(req.db!, req.auth!.tenantId!, req.params.archivoId);
@@ -398,7 +403,7 @@ appClienteAdminRouter.post(
 // ---------------------------------------------------------------------
 appClienteAdminRouter.post(
   "/resultados/:interpretacionId",
-  exigirPermiso("expediente.editar"),
+  exigirPermiso("expediente.escribir"),
   async (req, res) => {
     try {
       const r = await prepararResultado(

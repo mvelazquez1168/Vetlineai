@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Modal, useToast } from "../ui";
+import { formatearFechaCorta } from "../../lib/formatFecha";
 import {
   InformeParaElCliente,
   PiezaPublicable,
@@ -76,7 +77,7 @@ export function PanelAppDelCliente({
   onInformeSinGuardar?: (hay: boolean) => void;
 }) {
   const toast = useToast();
-  const { puede } = useAuth();
+  const { puede, zonaHoraria } = useAuth();
   const { tieneModulo } = useModulos();
   const [piezas, setPiezas] = useState<PiezaPublicable[]>([]);
   const [informe, setInforme] = useState<InformeParaElCliente | null>(null);
@@ -92,7 +93,7 @@ export function PanelAppDelCliente({
   const [aRetirar, setARetirar] = useState<PiezaPublicable | null>(null);
   const [motivo, setMotivo] = useState("");
 
-  const puedeEditar = puede("expediente.editar");
+  const puedeEditar = puede("expediente.escribir");
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -117,10 +118,19 @@ export function PanelAppDelCliente({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pacienteId, atencionId]);
 
+  // EL BOOLEANO EN LAS DEPENDENCIAS, NO LA FUNCIÓN. `useModulos()`
+  // devuelve un objeto nuevo en cada render, así que `tieneModulo` tiene
+  // una identidad distinta cada vez: con la función en la lista, el
+  // efecto se volvía a disparar en cada render, `cargar()` ponía
+  // `cargando = true` otra vez y el panel NO SE DIBUJABA NUNCA —se
+  // quedaba en su `if (cargando) return null`— mientras le pegaba a la
+  // API en un bucle. No se veía en ningún verificador: la API contesta
+  // bien, es la pantalla la que no llega a pintarse.
+  const hayModulo = tieneModulo("app_cliente");
   useEffect(() => {
-    if (tieneModulo("app_cliente")) void cargar();
+    if (hayModulo) void cargar();
     else setCargando(false);
-  }, [cargar, tieneModulo]);
+  }, [cargar, hayModulo]);
 
   // LO ESCRITO Y SIN GUARDAR, hacia arriba. Se compara contra el
   // informe que vino del servidor y no contra «el editor está abierto»:
@@ -141,7 +151,7 @@ export function PanelAppDelCliente({
   // EL PANEL NO EXISTE SIN EL MÓDULO. No un cartel que invite a
   // contratarlo: esta es la pantalla del médico atendiendo, y no es el
   // lugar para vender nada.
-  if (!tieneModulo("app_cliente")) return null;
+  if (!hayModulo) return null;
   if (cargando) return null;
 
   async function accion(p: PiezaPublicable, accion: "publicar" | "retirar" | "retener") {
@@ -324,7 +334,18 @@ export function PanelAppDelCliente({
             className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/5 px-4 py-3"
           >
             <div className="flex flex-col gap-0.5">
-              <span className="text-sm font-semibold">{p.titulo}</span>
+              <span className="text-sm font-semibold">
+                {p.titulo}
+                {/* LA FECHA, ESCRITA COMO EN EL RESTO DEL SISTEMA. El
+                    backend la manda aparte justamente para esto: venía
+                    pegada al título y en ISO. */}
+                {p.fecha ? (
+                  <span className="font-normal text-text-muted">
+                    {" "}
+                    · {formatearFechaCorta(p.fecha, zonaHoraria)}
+                  </span>
+                ) : null}
+              </span>
               <span className="text-xs text-text-muted">
                 {ETIQUETA_TIPO[p.tipo] ?? p.tipo}
                 {p.publicadoNombre ? ` · publicado por ${p.publicadoNombre}` : ""}

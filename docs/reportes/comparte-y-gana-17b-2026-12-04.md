@@ -7,11 +7,12 @@
 
 | | |
 |---|---|
-| Commits | 11 (`41f4093` … `ca348d4`) |
+| Commits | 16 (`41f4093` … `4eb861e`) |
 | Migración | `246_comparte_y_gana.sql` — 9 tablas nuevas, 2 `CHECK` extendidos, 2 catálogos |
 | Dónde quedó | **CRM › App del cliente › Comparte y gana**, debajo de las promociones |
 | Pantallas del cliente | **19 · Comparte y gana** y **20 · Mis premios** |
-| Verificadores | `verificar_comparte_y_gana` **72/72** · `verificar_instagram_follow` **27/27** |
+| Verificadores | `verificar_comparte_y_gana` **81/81** · `verificar_instagram_follow` **27/27** |
+| Cadena completa | `antes-del-despliegue`: **48 verificadores, 1 577 aserciones, cero fallos** |
 | Ayuda | `docs/ayuda/app-cliente-comparte-y-gana.md` |
 | Pasada visual | **pendiente** — ver §11 |
 
@@ -185,6 +186,16 @@ hace un minuto, y una app que lo calculara mostraría un número distinto del qu
 | 7 | El proxy de desarrollo con `http://backend:4000` resolvía **al backend de la otra sesión** —misma red externa, mismo nombre de servicio— y la API contestaba «No autenticado» sin explicar por qué | íd. |
 | 8 | El manifiesto declaraba `type: "image/png"` para el ícono, que es el logo de la clínica y puede ser un JPEG | revisando la instalación |
 
+| 9 | **`CREATE UNIQUE INDEX IF NOT EXISTS` mira el nombre, no la definición.** En la base de desarrollo compartida había un `crm_consentimientos_unico` de TRES columnas —sin `grupo`—, así que la migración 244 no hizo nada y no se quejó. El síntoma apareció horas después y lejos: «there is no unique or exclusion constraint matching the ON CONFLICT specification». Es el mismo índice que «desapareció» en la fase 3: ahora se sabe por qué vuelve | el verificador, al otorgar un consentimiento |
+| 10 | **`anotarAviso` estaba escrita, exportada y no la llamaba nadie.** El tope de «un aviso de reto por cliente cada 7 días» existía como comentario y como tabla, y no se habría cumplido nunca | revisando qué exporta cada módulo sin que nadie lo use |
+| 11 | **`vencerPremios` tampoco la corría nadie.** Un premio vencido seguía diciendo «Disponible» en la app hasta que alguien lo intentara canjear en el mostrador | íd. |
+
+Los tres últimos son del mismo tipo: **código escrito que nadie ejecuta**. Una función exportada
+que parece cumplir una promesa y no la cumple es peor que no tenerla, porque el comentario y la
+tabla hacen creer que la regla existe. Después de encontrar el primero pasé el resto de los
+módulos del 17b por ese filtro —exportado y sin usar— y aparecieron los otros dos, más dos
+funciones muertas que se borraron.
+
 Encontrados escribiendo el verificador, además: `inv_servicios.codigo` y `inv_productos.codigo`,
 `linea_negocio` y `unidad_base` son NOT NULL; `inv_lotes` tiene `cantidad`, no `cantidad_base`; y
 la base **rechaza todo movimiento de inventario sin lote** —lo que convirtió la prueba del
@@ -240,7 +251,7 @@ aplicar. Son:
 
 ## 8. Verificación
 
-### `verificar_comparte_y_gana` — 72 aserciones, 16 secciones
+### `verificar_comparte_y_gana` — 81 aserciones, 18 secciones
 
 Las tres listas del prompt (`comparte_programa`, `compartido_verificado`, `premios_canje`) en un
 solo archivo, porque las tres montan el mismo escenario y separarlas serían tres copias del mismo
@@ -260,7 +271,8 @@ verifica un compartido y no se registra dos veces, y el esquema sin lugar para e
 
 ### La cadena completa
 
-`npm run antes-del-despliegue`, con los dos verificadores nuevos adentro.
+`npm run antes-del-despliegue`: **48 verificadores, 1 577 aserciones, cero fallos**, con los dos
+nuevos adentro.
 
 > En una corrida, `plan-interno` falló con un **deadlock** (`Process X waits for ShareLock…`) y una
 > violación de FK en `notificaciones_callback`. Corrido solo da **23/23**. Es concurrencia contra
@@ -310,7 +322,9 @@ mientras tanto no era prudente. Lo que sí está comprobado de las dos pantallas
   las tres publicaciones con su indicador (`Ya compartido · sumó en el reto`, `+1 en Reto de
   diciembre` ×2);
 - `GET /mi/premios` devuelve la lista vacía, que es lo correcto: todavía no ganó;
-- `npx tsc --noEmit` en verde en los dos lados.
+- `npx tsc --noEmit` en verde en los dos lados;
+- el **contrato de datos** de la pantalla 19 comprobado clave por clave contra lo que devuelve el
+  backend: no falta ninguna.
 
 **Queda hacerla apenas termine la demo**, junto con el `npm run build` —que tampoco rehice, para no
 cambiar los archivos que el túnel está sirviendo en este momento—.
@@ -327,6 +341,10 @@ Durante el 17b, Miguel pidió abrir la app en su teléfono. Quedó montado:
   otro `/api/…` contestan **403**, comprobado por el túnel;
 - sirve el **build**, no el servidor de desarrollo: en `vite dev` el service worker del plugin no
   se sirve, y sin service worker Android no ofrece «Instalar aplicación».
+
+Durante la demo, Cloudflare descartó el túnel rápido («Tunnel not found») y `cloudflared` se quedó
+reintentando contra uno muerto sin avisar. Hubo que levantarlo de nuevo, con otra dirección. Si
+esto se repite, conviene un túnel con cuenta y nombre fijo: el gratuito no garantiza nada.
 
 Los tres arreglos que esto destapó (los defectos 5, 6 y 7 de §6) **son de código y quedaron en la
 rama**; el proxy y el túnel no, porque son andamio de una demo.

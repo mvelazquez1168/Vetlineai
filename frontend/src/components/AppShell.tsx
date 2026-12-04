@@ -704,6 +704,22 @@ export function AppShell() {
                 <Icono nombre="cita" tamano={16} />
                 Mi calendario
               </Link>
+
+              {/* CAMBIAR CONTRASEÑA (D-013). Mismo criterio que «Mi
+                  calendario»: es de esta persona, no de la clínica. Y va
+                  acá —no en Administración— porque Administración es
+                  donde un administrador cambia las de OTROS, y esto lo
+                  usa cualquiera: recepción, caja, farmacia, el contador.
+                  Sin este enlace la pantalla no existiría (§12 de la
+                  guía: a una pantalla a la que no se llega es igual que
+                  no tenerla). */}
+              <Link
+                to="/mi-perfil/contrasena"
+                className="mt-2 flex min-h-11 items-center gap-2 rounded-lg bg-sobre-primary/10 px-3 text-sm font-medium hover:bg-sobre-primary/20"
+              >
+                <Icono nombre="ajustes" tamano={16} />
+                Cambiar contraseña
+              </Link>
             </>
           )}
           <div className={["mt-3 flex items-center gap-2", colapsado ? "flex-col" : ""].join(" ")}>

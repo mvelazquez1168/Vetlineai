@@ -143,3 +143,17 @@ modelo y lo dice. Se escriben a medida que las pantallas se usen de verdad.
 | Inventario | compras, movimientos y alertas (hay dos) |
 | Expediente | las 12 pestañas se explican en bloque; cada una merece la suya |
 | Facturación, Propietarios, Personal, Catálogos, Plan | sin ninguna |
+
+---
+
+## Cambio obligatorio de contraseña en el primer ingreso (4 dic 2026)
+
+Lo que quedó afuera al cerrar **D-013**. Hoy cada persona ya puede cambiar su contraseña
+(`/mi-perfil/contrasena`), pero nada la obliga: el usuario que nace con una contraseña tecleada por
+otro en una terminal puede quedarse con ella para siempre.
+
+**Cómo iría**, con el motivo ya medido en D-013: una marca en `personas` —no una acción requerida de
+Keycloak, que rompe el ingreso por *direct grant* con «Account is not fully set up»— que el frontend
+respeta después del login y que lleva a la pantalla que ya existe. Se apaga al cambiarla.
+
+No es urgente para el piloto: el camino para rotarla existe y funciona.

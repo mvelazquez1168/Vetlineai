@@ -121,6 +121,7 @@ La definición exacta de cada número —qué cuenta, qué deja afuera y a qué 
 | Página | De qué trata |
 |---|---|
 | [Si te va con algo a medio escribir, el sistema avisa](cambios-sin-guardar.md) | El aviso al salir con cambios sin guardar, por dónde aparece y por qué el del navegador es distinto. |
+| [Cambiar mi contraseña](cambiar-mi-contrasena.md) | Cambiar la propia contraseña estando dentro del sistema: por qué pide la actual, qué pasa con las otras sesiones y en qué se diferencia de «¿Olvidó su contraseña?». |
 | [Los avisos que aparecen abajo a la derecha](avisos-del-sistema.md) | Cuánto dura cada aviso, por qué se detiene con el cursor encima y qué significa que traiga un botón. |
 
 ## La ayuda del sistema

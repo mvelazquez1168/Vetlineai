@@ -4,6 +4,7 @@ import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { useAuth } from "../hooks/useAuth";
 import { ApiError } from "../lib/api";
+import { AVISO_MINIMO_CONTRASENA, largoSuficiente } from "../lib/contrasena";
 import {
   AgentePrueba,
   DatosRegistro,
@@ -283,7 +284,7 @@ function PasoDatos({
     estado.nombreTitular.trim() &&
     estado.email.trim() &&
     EMAIL_REGEX.test(estado.email.trim()) &&
-    estado.password.length >= 8 &&
+    largoSuficiente(estado.password) &&
     confirmarPassword === estado.password;
 
   return (
@@ -405,8 +406,8 @@ function PasoDatos({
               {mostrarPassword ? "Ocultar" : "Mostrar"}
             </button>
           </div>
-          {estado.password && estado.password.length < 8 && (
-            <p className="-mt-2 text-xs text-text-muted">Mínimo 8 caracteres.</p>
+          {estado.password && !largoSuficiente(estado.password) && (
+            <p className="-mt-2 text-xs text-text-muted">{AVISO_MINIMO_CONTRASENA}</p>
           )}
 
           <Input

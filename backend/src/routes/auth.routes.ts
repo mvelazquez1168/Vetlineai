@@ -1,6 +1,10 @@
 import { Request, Router } from "express";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { modulosHabilitados } from "../tenantModulos";
+import {
+  CambioDeContrasenaInvalido,
+  cambiarContrasenaPropia,
+} from "../contrasenaPropia";
 
 export const authRouter = Router();
 
@@ -140,5 +144,42 @@ authRouter.put("/mi-aviso-sonoro", authenticate, withTenantClient, async (req, r
   } catch (err) {
     console.error("PUT /api/auth/mi-aviso-sonoro", err);
     res.status(500).json({ error: "No se pudo guardar el aviso sonoro." });
+  }
+});
+
+// ---------------------------------------------------------------------
+// POST /api/auth/mi-contrasena — CAMBIAR SU PROPIA CONTRASEÑA (D-013)
+//
+// Va en este router y no en uno nuevo porque es lo mismo que `/me` y
+// `/mi-aviso-sonoro`: cosas de la sesión de quien llama, sin tenant en
+// la ruta y sin permiso que gatear más allá de estar autenticado.
+//
+// NO RECIBE NINGÚN ID DE PERSONA. El id sale del token: con un
+// `personaId` en el cuerpo, cualquiera con sesión podría cambiarle la
+// contraseña a otro, y eso sería una puerta y no un endpoint.
+//
+// La lógica —comprobar la actual contra Keycloak, cambiarla y avisar por
+// correo— vive en `contrasenaPropia.ts`, que reusa las tres piezas que
+// ya usa «olvidé mi contraseña».
+// ---------------------------------------------------------------------
+authRouter.post("/mi-contrasena", authenticate, withTenantClient, async (req, res) => {
+  if (!req.auth!.userId) {
+    return res.status(403).json({
+      error: "Esta pantalla es para el personal de una clínica.",
+    });
+  }
+  try {
+    await cambiarContrasenaPropia(req.db!, {
+      personaId: req.auth!.userId,
+      actual: String(req.body?.actual ?? ""),
+      nueva: String(req.body?.nueva ?? ""),
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    if (err instanceof CambioDeContrasenaInvalido) {
+      return res.status(err.estado).json({ error: err.message });
+    }
+    console.error("POST /api/auth/mi-contrasena", err);
+    res.status(500).json({ error: "No se pudo cambiar la contraseña." });
   }
 });

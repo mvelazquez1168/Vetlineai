@@ -94,9 +94,10 @@ export async function cambiarContrasenaPropia(
   const persona = await db.query<{
     nombre: string;
     email: string;
+    tenant_id: string;
     keycloak_user_id: string | null;
   }>(
-    `SELECT nombre, email, keycloak_user_id FROM personas WHERE id = $1`,
+    `SELECT nombre, email, tenant_id, keycloak_user_id FROM personas WHERE id = $1`,
     [datos.personaId]
   );
   const p = persona.rows[0];
@@ -132,7 +133,19 @@ export async function cambiarContrasenaPropia(
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date());
-  await enviarCorreoTransaccional(db, null, p.email, "contrasena_cambiada", {
+  // EL TENANT VA EN EL ENVÍO, Y NO ES UN DETALLE: `correos_enviados`
+  // tiene RLS por clínica, y una fila con `tenant_id` nulo escrita desde
+  // la conexión de esta solicitud —que trae la clínica fijada— **viola la
+  // política y aborta la transacción entera**. El verificador lo encontró
+  // así: el correo salía, no quedaba registrado, y la solicitud seguía
+  // respondiendo 200 con su transacción muerta.
+  //
+  // El tenant es además el dato correcto: este aviso le pertenece a la
+  // clínica de esa persona, y es donde se mira cuando alguien pregunta si
+  // el correo salió. Quien FIRMA el correo no cambia por esto —
+  // `contrasena_cambiada` no está en `TIPOS_MARCA_COMERCIO`, así que lo
+  // sigue firmando Vetline Ai, que es quien da el acceso.
+  await enviarCorreoTransaccional(db, p.tenant_id, p.email, "contrasena_cambiada", {
     nombre: p.nombre,
     fecha,
   });

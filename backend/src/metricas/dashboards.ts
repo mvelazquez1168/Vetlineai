@@ -495,13 +495,15 @@ export async function dashboardMedico(
             AND a.control_fecha IS NOT NULL AND a.control_fecha <= CURRENT_DATE + 7
             AND a.control_cita_id IS NULL AND pa.estado = 'activo'
          UNION ALL
+         -- POR LA DEFINICIÓN ÚNICA («preventivos_vigentes», migración
+         -- 234): la lista de pendientes del médico mostraba la misma
+         -- desparasitación de 2021 repetida.
          SELECT cp.fecha_proxima_recomendada::text, pa.nombre,
                 cp.tipo || COALESCE(' · ' || cp.vacuna, ''), 'preventivo', pa.id
-           FROM cuidados_preventivos cp
+           FROM preventivos_vigentes cp
            JOIN pacientes pa ON pa.id = cp.paciente_id
           WHERE cp.tenant_id = $1
             AND cp.fecha_proxima_recomendada < CURRENT_DATE
-            AND pa.estado = 'activo'
             AND EXISTS (SELECT 1 FROM atenciones a2
                          WHERE a2.paciente_id = pa.id AND a2.medico_id = $2)
        ) t

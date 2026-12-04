@@ -278,20 +278,15 @@ function compilar(
     }
 
     case "preventivos_vencidos": {
+      // POR LA DEFINICIÓN ÚNICA (`preventivos_vigentes`, migración 234):
+      // la última de cada serie, de pacientes activos. La regla estaba
+      // acá escrita a mano y agrupaba las desparasitaciones por marca.
       const vencidos = `(
-        SELECT count(*) FROM cuidados_preventivos cp
+        SELECT count(*) FROM preventivos_vigentes cp
           JOIN pacientes pa ON pa.id = cp.paciente_id
          WHERE cp.tenant_id = $1 AND pa.propietario_id = base.id
-           AND COALESCE(pa.estado, 'activo') = 'activo'
            AND cp.fecha_proxima_recomendada IS NOT NULL
            AND cp.fecha_proxima_recomendada < CURRENT_DATE
-           -- Solo el ÚLTIMO de cada tipo: si la vacuna se volvió a
-           -- aplicar, la anterior no está vencida, está hecha.
-           AND cp.fecha_aplicacion = (
-             SELECT max(cp2.fecha_aplicacion) FROM cuidados_preventivos cp2
-              WHERE cp2.paciente_id = cp.paciente_id AND cp2.tipo = cp.tipo
-                AND COALESCE(cp2.vacuna, '') = COALESCE(cp.vacuna, '')
-           )
       )`;
       return `${vencidos} > ${p(regla.valor)}`;
     }

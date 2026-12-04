@@ -204,18 +204,18 @@ async function detectarPreventivos(
             cp.fecha_proxima_recomendada::text AS prox,
             (cp.fecha_proxima_recomendada - CURRENT_DATE)::int AS dias,
             cp.producto_id
-       FROM cuidados_preventivos cp
+       -- POR LA DEFINICIÓN ÚNICA («preventivos_vigentes», migración
+       -- 234). Acá ya estaba la regla de «la última de cada tipo y
+       -- vacuna», escrita a mano; era una de las tres que convivían, y
+       -- agrupaba las desparasitaciones por MARCA —el producto cambia
+       -- en cada visita— en vez de por subtipo.
+       FROM preventivos_vigentes cp
        JOIN pacientes pa ON pa.id = cp.paciente_id
       WHERE cp.tenant_id = $1
         AND pa.propietario_id IS NOT NULL
         AND cp.fecha_proxima_recomendada IS NOT NULL
         AND cp.fecha_proxima_recomendada <= CURRENT_DATE + ($2::int || ' days')::interval
-        AND ${PACIENTE_CONTACTABLE}
-        AND cp.fecha_aplicacion = (
-          SELECT max(c2.fecha_aplicacion) FROM cuidados_preventivos c2
-           WHERE c2.paciente_id = cp.paciente_id AND c2.tipo = cp.tipo
-             AND COALESCE(c2.vacuna, '') = COALESCE(cp.vacuna, '')
-        )`,
+        AND ${PACIENTE_CONTACTABLE}`,
     [tenantId, diasAviso]
   );
 

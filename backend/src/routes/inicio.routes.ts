@@ -57,8 +57,10 @@ inicioRouter.get("/indicadores", async (req, res) => {
          (SELECT count(*)::int FROM casos
            WHERE estado NOT IN ('completado')) AS casos_pendientes,
          (SELECT count(*)::int FROM pacientes WHERE estado = 'activo') AS pacientes_activos,
-         (SELECT count(*)::int FROM cuidados_preventivos cp
-           JOIN pacientes p ON p.id = cp.paciente_id AND p.estado = 'activo'
+         -- POR LA DEFINICIÓN ÚNICA («preventivos_vigentes», migración
+         -- 234): la última de cada serie, y solo de pacientes activos.
+         -- La vista ya filtra el estado, así que acá no se repite.
+         (SELECT count(*)::int FROM preventivos_vigentes cp
           WHERE cp.tipo = 'vacunacion'
             AND cp.fecha_proxima_recomendada IS NOT NULL
             AND cp.fecha_proxima_recomendada <= CURRENT_DATE + 30) AS vacunas_por_vencer`

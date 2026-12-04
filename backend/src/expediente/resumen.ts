@@ -116,10 +116,17 @@ export async function encabezadoDeExpediente(
   const alergias = await alergiasDePaciente(db, pacienteId);
   const hallazgos = await hallazgosPendientes(db, pacienteId);
 
-  // Preventivos vencidos: la fecha recomendada ya pasó.
+  // PREVENTIVOS VENCIDOS, por la definición única (`preventivos_vigentes`,
+  // migración 234).
+  //
+  // ACÁ ESTABA EL DEFECTO que la vista corrige: esta consulta leía
+  // `cuidados_preventivos` directo y contaba TODA aplicación cuya fecha
+  // recomendada hubiera pasado. La ficha de Maylo mostraba **49 avisos
+  // de vencido**, con desparasitaciones de 2021 que ya se habían vuelto
+  // a aplicar seis veces. Con la vista son 9: una por serie.
   const preventivos = await db.query<{ tipo: string; vacuna: string | null; fecha: string }>(
     `SELECT tipo, vacuna, fecha_proxima_recomendada::text AS fecha
-       FROM cuidados_preventivos
+       FROM preventivos_vigentes
       WHERE paciente_id = $1 AND fecha_proxima_recomendada IS NOT NULL
         AND fecha_proxima_recomendada < CURRENT_DATE
       ORDER BY fecha_proxima_recomendada`,

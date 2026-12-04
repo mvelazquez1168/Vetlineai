@@ -122,7 +122,11 @@ export async function resumenDeCliente(
     ultima: string | null;
   }>(
     `SELECT pa.id, pa.nombre, pa.especie, pa.estado,
-            (SELECT count(*)::int FROM cuidados_preventivos cp
+            -- POR LA DEFINICIÓN ÚNICA («preventivos_vigentes»,
+            -- migración 234). La vista excluye a los pacientes no
+            -- activos, así que el contador de un paciente dado de baja
+            -- queda en cero, que es lo correcto: no se le debe nada.
+            (SELECT count(*)::int FROM preventivos_vigentes cp
               WHERE cp.paciente_id = pa.id
                 AND cp.fecha_proxima_recomendada < CURRENT_DATE) AS vencidos,
             (SELECT max(a.creado_en)::date::text FROM atenciones a
@@ -146,9 +150,9 @@ export async function resumenDeCliente(
             COALESCE(cp.vacuna, cp.producto_desparasitacion) AS detalle,
             cp.fecha_proxima_recomendada::text AS fecha,
             (CURRENT_DATE - cp.fecha_proxima_recomendada)::int AS dias
-       FROM cuidados_preventivos cp JOIN pacientes pa ON pa.id = cp.paciente_id
+       -- POR LA DEFINICIÓN ÚNICA («preventivos_vigentes», migración 234).
+       FROM preventivos_vigentes cp JOIN pacientes pa ON pa.id = cp.paciente_id
       WHERE cp.tenant_id = $1 AND pa.propietario_id = $2
-        AND pa.estado = 'activo'
         AND cp.fecha_proxima_recomendada IS NOT NULL
         AND cp.fecha_proxima_recomendada < CURRENT_DATE + 30
       ORDER BY cp.fecha_proxima_recomendada`,

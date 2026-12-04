@@ -119,12 +119,16 @@ async function procesarDesparasitacionesProximas() {
     `SELECT cp.id AS cuidado_id, cp.tenant_id, cp.paciente_id, cp.fecha_proxima_recomendada,
             p.nombre AS paciente_nombre, p.propietario_id,
             COALESCE(cn.dias_aviso_desparasitacion, 7) AS dias_aviso
-     FROM cuidados_preventivos cp
+     -- POR LA DEFINICIÓN ÚNICA («preventivos_vigentes», migración 234).
+     -- SIN ESTO SE LE ESCRIBÍA AL DUEÑO por una desparasitación de 2021
+     -- que ya se había vuelto a aplicar seis veces. El job todavía está
+     -- con los envíos apagados en Medicavet; esto es lo que decide
+     -- cuántos correos salen el día que se enciendan.
+     FROM preventivos_vigentes cp
      JOIN pacientes p ON p.id = cp.paciente_id
      JOIN tenants t ON t.id = cp.tenant_id
      LEFT JOIN configuracion_notificaciones cn ON cn.tenant_id = cp.tenant_id
      WHERE cp.tipo = 'desparasitacion'
-       AND p.estado = 'activo'
        AND t.estado_suscripcion = ANY($1)
        AND COALESCE(cn.desparasitacion_activo, true) = true
        AND cp.fecha_proxima_recomendada <= CURRENT_DATE + COALESCE(cn.dias_aviso_desparasitacion, 7)`,
@@ -170,12 +174,13 @@ async function procesarVacunacionesProximas() {
     `SELECT cp.id AS cuidado_id, cp.tenant_id, cp.paciente_id, cp.fecha_proxima_recomendada, cp.vacuna,
             p.nombre AS paciente_nombre, p.propietario_id,
             COALESCE(cn.dias_aviso_vacunacion, 7) AS dias_aviso
-     FROM cuidados_preventivos cp
+     -- POR LA DEFINICIÓN ÚNICA («preventivos_vigentes», migración 234),
+     -- igual que la consulta de desparasitaciones de arriba.
+     FROM preventivos_vigentes cp
      JOIN pacientes p ON p.id = cp.paciente_id
      JOIN tenants t ON t.id = cp.tenant_id
      LEFT JOIN configuracion_notificaciones cn ON cn.tenant_id = cp.tenant_id
      WHERE cp.tipo = 'vacunacion'
-       AND p.estado = 'activo'
        AND t.estado_suscripcion = ANY($1)
        AND COALESCE(cn.vacunacion_activo, true) = true
        AND cp.fecha_proxima_recomendada <= CURRENT_DATE + COALESCE(cn.dias_aviso_vacunacion, 7)`,

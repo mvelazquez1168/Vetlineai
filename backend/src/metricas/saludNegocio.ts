@@ -401,8 +401,14 @@ export async function saludDelNegocio(
   // que interesa es lo que venció sin hacerse.
   const preventivo = await db.query<{ a_tiempo: number; vencidas: number }>(
     `WITH vencidas AS (
+       -- POR LA DEFINICIÓN ÚNICA («preventivos_vigentes», migración 234).
+       --
+       -- ACÁ EL EFECTO ERA DOBLE: cada aplicación histórica contaba
+       -- como una obligación vencida, así que el denominador del
+       -- cumplimiento crecía con el historial y el porcentaje salía
+       -- peor cuanto más completo el expediente.
        SELECT cp.id, cp.paciente_id, cp.tipo, cp.fecha_proxima_recomendada AS cuando
-         FROM cuidados_preventivos cp
+         FROM preventivos_vigentes cp
         WHERE cp.tenant_id = $1
           AND cp.fecha_proxima_recomendada IS NOT NULL
           AND cp.fecha_proxima_recomendada < CURRENT_DATE

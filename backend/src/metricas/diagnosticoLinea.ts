@@ -321,18 +321,14 @@ export async function preventivosVencidos(
                 AND l.vigente_desde <= CURRENT_DATE
                 AND (l.vigente_hasta IS NULL OR l.vigente_hasta >= CURRENT_DATE)
               ORDER BY l.vigente_desde DESC LIMIT 1) AS monto
-       FROM cuidados_preventivos cp
+       -- POR LA DEFINICIÓN ÚNICA («preventivos_vigentes», migración
+       -- 234). Acá la regla estaba escrita a mano y agrupaba por TIPO
+       -- solo: la última vacuna de cualquier clase tapaba a la rabia.
+       FROM preventivos_vigentes cp
        JOIN pacientes pa ON pa.id = cp.paciente_id
        LEFT JOIN propietarios pr ON pr.id = pa.propietario_id
       WHERE cp.tenant_id = $1
         AND cp.fecha_proxima_recomendada < CURRENT_DATE
-        AND pa.estado = 'activo'
-        -- Solo el ÚLTIMO de cada tipo por paciente: si se aplicó de
-        -- nuevo, el anterior ya no está vencido, está reemplazado.
-        AND cp.fecha_aplicacion = (
-          SELECT max(c2.fecha_aplicacion) FROM cuidados_preventivos c2
-           WHERE c2.paciente_id = cp.paciente_id AND c2.tipo = cp.tipo
-        )
       ORDER BY dias DESC`,
     [tenantId]
   );

@@ -175,17 +175,18 @@ export const METRICAS: Record<
     nombre: "Preventivos vencidos pendientes",
     comoSeLee: "baja",
     medir: async (db, tenantId) => {
-      // La tabla es `cuidados_preventivos` y la fecha es
-      // `fecha_proxima_recomendada`. Los dos nombres los busqué en el
-      // esquema antes de escribirlos: un `.catch(() => 0)` sobre un
-      // nombre mal escrito habría devuelto «cero vencidos» para siempre.
+      // POR LA DEFINICIÓN ÚNICA (`preventivos_vigentes`, migración 234).
+      //
+      // Antes leía la tabla y filtraba solo por el estado del paciente,
+      // así que contaba las aplicaciones ya reemplazadas por una
+      // posterior: en Medicavet decía 2 760 donde hay 1 634. La
+      // iniciativa se mide contra este número, así que el número
+      // equivocado también medía mal la mejora.
       const r = await db.query<{ n: number }>(
         `SELECT count(*)::int AS n
-           FROM cuidados_preventivos cp
-           JOIN pacientes pa ON pa.id = cp.paciente_id
+           FROM preventivos_vigentes cp
           WHERE cp.tenant_id = $1
-            AND cp.fecha_proxima_recomendada < CURRENT_DATE
-            AND COALESCE(pa.estado, 'activo') = 'activo'`,
+            AND cp.fecha_proxima_recomendada < CURRENT_DATE`,
         [tenantId]
       );
       return r.rows[0].n;

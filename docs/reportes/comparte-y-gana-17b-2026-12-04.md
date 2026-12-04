@@ -313,10 +313,14 @@ Clinica Demo Vetline):
 
 ## 11. Lo que todavía no se verificó
 
-**La pasada visual de las pantallas 19 y 20 está pendiente.** No es un olvido: el navegador
-automatizado se quedó colgado cuatro veces seguidas (la herramienta aborta a los 1 800 s), y en
-esta máquina está corriendo la demo de Miguel en el teléfono — lanzar más instancias de Chrome
-mientras tanto no era prudente. Lo que sí está comprobado de las dos pantallas:
+**La pasada visual de las pantallas 19 y 20 está pendiente.** No es un olvido ni una excusa: el
+navegador automatizado dejó de responder a mitad de la sesión y se colgó **seis veces seguidas**
+(la herramienta aborta a los 1 800 s). La última prueba fue pedirle lo mínimo posible —abrir la
+página y devolver solo la URL, sin captura— y también se colgó, así que no es el tamaño de la
+respuesta: la herramienta está caída. Las capturas del prompt 17, horas antes, habían funcionado
+con la misma herramienta.
+
+Lo que sí está comprobado de las dos pantallas:
 
 - `GET /mi/retos` devuelve, con una sesión real de cliente, el reto en 1 de 2, el cupo 20 de 20 y
   las tres publicaciones con su indicador (`Ya compartido · sumó en el reto`, `+1 en Reto de

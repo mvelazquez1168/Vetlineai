@@ -435,6 +435,21 @@ appClienteDatosRouter.get("/informes/:id", async (req, res) => {
     await marcarVisto(req.db!, req.cliente!.propietarioId, "informe", req.params.id);
 
     const hoy = await hoyDeLaClinica(req.db!, req.cliente!.tenantId);
+    // La cita de verdad: del paciente, de hoy en adelante y viva.
+    // `fecha_proxima` no existe en `citas`: lo que hay es la fecha de
+    // la cita, y se toma la más cercana.
+    const cita = await req.db!.query<{ fecha: string }>(
+      `SELECT c.fecha::text
+         FROM citas c
+        WHERE c.paciente_id = $1
+          AND c.fecha >= $2::date
+          AND c.estado NOT IN ('cancelada', 'no_show')
+        ORDER BY c.fecha
+        LIMIT 1`,
+      [informe.pacienteId, hoy]
+    );
+    const citaDelControl = cita.rows[0]?.fecha ?? null;
+
     res.json({
       informe: {
         id: informe.id,
@@ -445,9 +460,16 @@ appClienteDatosRouter.get("/informes/:id", async (req, res) => {
         queHacemos: informe.queHacemos,
         cuandoLlamar: informe.cuandoLlamar,
         proximoControl: informe.proximoControl,
-        // LA CITA DEL CONTROL, si la hay. El punto 1 lo pide: «el
-        // próximo control (si hay una cita agendada, se muestra)».
-        controlFecha: a.rows[0]?.control_fecha ?? null,
+        // LA CITA DEL CONTROL, SI LA HAY DE VERDAD. El punto 1 lo
+        // pide así: «si hay una cita agendada, se muestra».
+        //
+        // DEFECTO QUE ESTO CIERRA, encontrado mirando la pantalla: acá
+        // iba `atenciones.control_fecha`, que es la fecha que el médico
+        // RECOMENDÓ al cerrar la consulta, no una cita. La app le decía
+        // al cliente «ya está agendado» sobre un día en que nadie lo
+        // esperaba. Ahora sale de la agenda: si no hay cita, el bloque
+        // muestra el texto del control y nada más.
+        controlFecha: citaDelControl,
         // QUIÉN LO REVISÓ. El punto 1 lo pide por su nombre, y es lo
         // que hace que el informe sea de la clínica y no del modelo.
         revisadoPor: informe.revisadoNombre ?? a.rows[0]?.medico ?? null,

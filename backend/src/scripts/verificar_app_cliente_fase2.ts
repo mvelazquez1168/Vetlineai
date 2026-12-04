@@ -543,6 +543,31 @@ async function main() {
   });
   assert(informe.estado === 200, "y el informe se puede abrir", informe.estado);
 
+  // «YA ESTÁ AGENDADO» SOLO SI LO ESTÁ. El informe trae `controlFecha`
+  // y la pantalla la muestra con esa frase: si saliera de la fecha que
+  // el médico RECOMENDÓ —que es lo que primero hizo— le estaría
+  // diciendo al cliente que lo esperan un día en que nadie lo espera.
+  assert(
+    (informe.cuerpo as { informe?: { controlFecha?: string | null } })?.informe?.controlFecha ===
+      null,
+    "sin cita en la agenda, el informe NO dice que el control esté agendado",
+    (informe.cuerpo as { informe?: { controlFecha?: string | null } })?.informe?.controlFecha
+  );
+  await pool.query(
+    `INSERT INTO citas (tenant_id, paciente_id, medico_id, fecha, hora_inicio, hora_fin,
+                        duracion_minutos, estado, motivo_consulta)
+     VALUES ($1,$2,$3, current_date + 7, '09:00','09:30',30,'programada','Control de oído')`,
+    [clinica.tenantId, toby, clinica.medicoId]
+  );
+  const conCita = await pedir(`/api/app-cliente/mi/informes/${visitaDeToby.informeId}`, {
+    token: tokenAna,
+  });
+  assert(
+    (conCita.cuerpo as { informe?: { controlFecha?: string | null } })?.informe?.controlFecha !==
+      null,
+    "y con la cita puesta en la agenda, sí la muestra"
+  );
+
   const docs = await pedir(`/api/app-cliente/mi/mascotas/${toby}/documentos`, { token: tokenAna });
   assert(listaDe(docs, "documentos").length === 1, "el documento publicado aparece");
   const archivo = await pedir(`/api/app-cliente/mi/documentos/${visitaDeToby.archivoId}/archivo`, {

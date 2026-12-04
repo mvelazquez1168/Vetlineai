@@ -262,6 +262,48 @@ const MUESTRAS: { [K in TipoCorreo]: DatosPlantilla[K] } = {
     mensaje: "Léala antes del lunes.",
     enlace: "https://x/c/demo/mascotas/1/documentos",
   },
+  // Los seis de la fase 3.
+  correo_nuevo_codigo: { nombreCliente: "Ana", codigo: "123456", minutos: 10 },
+  cita_solicitada: {
+    nombreCliente: "Ana Rodríguez",
+    nombrePaciente: "Toby",
+    servicio: "Consulta",
+    fecha: "11 dic 2026",
+    hora: "10:00",
+    enlace: "https://x/crm/app-cliente?tab=solicitudes",
+  },
+  cita_confirmada_app: {
+    nombreCliente: "Ana",
+    nombrePaciente: "Toby",
+    fecha: "11 dic 2026",
+    hora: "10:00",
+    medico: "Dra. Vega",
+    enlace: "https://x/c/demo/citas",
+  },
+  cita_rechazada_app: {
+    nombreCliente: "Ana",
+    nombrePaciente: "Toby",
+    fecha: "11 dic 2026",
+    hora: "10:00",
+    motivo: "La doctora tiene una cirugía esa mañana.",
+    enlace: "https://x/c/demo/pedir-cita",
+  },
+  cita_otra_hora: {
+    nombreCliente: "Ana",
+    nombrePaciente: "Toby",
+    fechaPedida: "11 dic 2026",
+    horaPedida: "10:00",
+    fechaPropuesta: "11 dic 2026",
+    horaPropuesta: "15:30",
+    enlace: "https://x/c/demo/citas",
+  },
+  solicitud_vencida: {
+    nombreCliente: "Ana",
+    nombrePaciente: "Toby",
+    fecha: "11 dic 2026",
+    hora: "10:00",
+    enlace: "https://x/c/demo/pedir-cita",
+  },
 };
 
 const TODOS = Object.keys(MUESTRAS) as TipoCorreo[];

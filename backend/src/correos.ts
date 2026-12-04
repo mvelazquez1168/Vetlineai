@@ -112,7 +112,18 @@ export type TipoCorreo =
   // tres no tenían equivalente.
   | "recordatorio_dosis"
   | "seguimiento_app"
-  | "documento_compartido";
+  | "documento_compartido"
+  // LOS SEIS DE LA FASE 3 — citas pedidas desde la app y el correo
+  // nuevo. Ninguno reemplaza a los que ya hay: `confirmacion_cita` y
+  // `cita_cancelada_o_reprogramada` siguen saliendo igual para las
+  // citas que agenda la clínica. Estos son los que no existían porque
+  // no existía el camino: la clínica nunca «recibía» un pedido.
+  | "cita_solicitada"
+  | "cita_confirmada_app"
+  | "cita_rechazada_app"
+  | "cita_otra_hora"
+  | "solicitud_vencida"
+  | "correo_nuevo_codigo";
 
 /**
  * Lo que necesitan los seis correos de fidelizacion.
@@ -319,6 +330,65 @@ export interface DatosPlantilla {
     codigo: string;
     minutos: number;
     nombreClinica: string;
+  };
+  /**
+   * El código para confirmar un correo NUEVO (fase 3).
+   *
+   * Es otro tipo y no `codigo_acceso_app` aunque se parezcan: este va
+   * a una dirección que todavía NO es la del cliente, dice otra cosa
+   * —«alguien pidió cambiar el correo de su cuenta»— y si llegó por
+   * error a una casilla ajena, el texto tiene que dejar claro que no
+   * hay que hacer nada.
+   */
+  correo_nuevo_codigo: {
+    nombreCliente: string;
+    codigo: string;
+    minutos: number;
+  };
+  /** A la clínica: un cliente pidió una hora y hay que contestarle. */
+  cita_solicitada: {
+    nombreCliente: string;
+    nombrePaciente: string;
+    servicio: string;
+    fecha: string;
+    hora: string;
+    enlace: string;
+  };
+  /** Al cliente: recepción le confirmó la hora que pidió. */
+  cita_confirmada_app: {
+    nombreCliente: string;
+    nombrePaciente: string;
+    fecha: string;
+    hora: string;
+    medico: string | null;
+    enlace: string;
+  };
+  /** Al cliente: esa hora no se pudo, con el motivo de la clínica. */
+  cita_rechazada_app: {
+    nombreCliente: string;
+    nombrePaciente: string;
+    fecha: string;
+    hora: string;
+    motivo: string | null;
+    enlace: string;
+  };
+  /** Al cliente: la clínica le propone otra hora. */
+  cita_otra_hora: {
+    nombreCliente: string;
+    nombrePaciente: string;
+    fechaPedida: string;
+    horaPedida: string;
+    fechaPropuesta: string;
+    horaPropuesta: string;
+    enlace: string;
+  };
+  /** Al cliente: nadie contestó a tiempo y la hora se soltó. */
+  solicitud_vencida: {
+    nombreCliente: string;
+    nombrePaciente: string;
+    fecha: string;
+    hora: string;
+    enlace: string;
   };
   /**
    * Las dosis que quedan por dar hoy.
@@ -542,9 +612,14 @@ export function construirCorreo<T extends TipoCorreo>(
   // Los dos envoltorios que usan los 27 casos de abajo, cerrados sobre la
   // marca de este envío — así el switch no tiene que arrastrar `marca`
   // caso por caso. `envolverLayoutInformativo` es la variante sin botón:
-  // los avisos al tutor no tienen un enlace natural al que mandarlo (no
-  // hay portal del propietario) y forzar un botón a un enlace inventado
-  // sería peor que no tener botón.
+  // muchos avisos al tutor no tienen un enlace natural al que mandarlo
+  // y forzar un botón a un enlace inventado sería peor que no tener
+  // botón.
+  //
+  // ESO CAMBIÓ EN PARTE: desde la app del cliente SÍ hay a dónde
+  // mandarlo —`/c/<clínica>/...`— y los avisos de la fase 3 usan
+  // `envolverLayout` con su botón. El decía «no hay portal del
+  // propietario», y lo hay desde la fase 1.
   const envolverLayout = (titulo: string, cuerpo: string, textoBoton: string, enlace: string) =>
     envolver(marca, titulo, cuerpo, { texto: textoBoton, enlace }, enlaceBaja);
   const envolverLayoutInformativo = (titulo: string, cuerpo: string) =>
@@ -1347,6 +1422,114 @@ Estado en Hacienda: ${d.estadoHacienda}
           `Vence en ${d.minutos} minutos y sirve una sola vez. ` +
           `Si no fue usted quien lo pidió, ignore este correo.`,
         html: envolverLayoutInformativo("Su código de acceso", cuerpo),
+      };
+    }
+    // -----------------------------------------------------------------
+    // LOS SEIS DE LA FASE 3 — citas desde la app y el correo nuevo.
+    // -----------------------------------------------------------------
+    case "correo_nuevo_codigo": {
+      const d = datos as DatosPlantilla["correo_nuevo_codigo"];
+      const espaciado = d.codigo.split("").join(" ");
+      const cuerpo =
+        `<p>Hola, ${esc(d.nombreCliente)}. Alguien pidió cambiar el correo de su cuenta ` +
+        `a esta dirección. Para confirmarlo, use este código:</p>` +
+        `<p style="margin:24px 0;text-align:center;font-size:34px;font-weight:700;` +
+        `letter-spacing:6px;color:#12302F;">${esc(espaciado)}</p>` +
+        `<p>Vence en ${d.minutos} minutos.</p>` +
+        // EL TEXTO PARA QUIEN NO PIDIÓ NADA. Este correo puede llegarle
+        // a una casilla ajena —justamente porque alguien se equivocó al
+        // escribirla— y esa persona tiene que entender en una línea que
+        // no tiene que hacer nada.
+        `<p style="color:#4A6563;font-size:13px;">Si no fue usted, ignore este correo: sin el ` +
+        `código no se cambia nada, y su dirección no quedó registrada en ninguna parte.</p>`;
+      return {
+        asunto: `${d.codigo} para confirmar su correo`,
+        texto:
+          `Alguien pidió cambiar el correo de su cuenta a esta dirección. ` +
+          `El código es ${d.codigo} y vence en ${d.minutos} minutos. ` +
+          `Si no fue usted, ignore este correo.`,
+        html: envolverLayoutInformativo("Confirme su correo", cuerpo),
+      };
+    }
+    case "cita_solicitada": {
+      const d = datos as DatosPlantilla["cita_solicitada"];
+      const cuerpo =
+        `<p><strong>${esc(d.nombreCliente)}</strong> pidió una hora desde la app:</p>` +
+        `<p style="margin:16px 0;font-size:16px;">${esc(d.servicio)} · ` +
+        `${esc(d.nombrePaciente)}<br><strong>${esc(d.fecha)} a las ${esc(d.hora)}</strong></p>` +
+        `<p>La hora le quedó guardada mientras ustedes contestan.</p>`;
+      return {
+        asunto: `Pidieron una hora: ${d.nombrePaciente}, ${d.fecha}`,
+        texto:
+          `${d.nombreCliente} pidió ${d.servicio} para ${d.nombrePaciente} el ${d.fecha} ` +
+          `a las ${d.hora}. Confírmenla o propongan otra hora en ${d.enlace}`,
+        html: envolverLayout("Una solicitud de cita", cuerpo, "Ver la solicitud", d.enlace),
+      };
+    }
+    case "cita_confirmada_app": {
+      const d = datos as DatosPlantilla["cita_confirmada_app"];
+      const cuerpo =
+        `<p>Hola, ${esc(d.nombreCliente)}. Su cita quedó confirmada:</p>` +
+        `<p style="margin:16px 0;font-size:16px;"><strong>${esc(d.fecha)} a las ` +
+        `${esc(d.hora)}</strong><br>${esc(d.nombrePaciente)}` +
+        (d.medico ? ` · con ${esc(d.medico)}` : "") +
+        `</p>`;
+      return {
+        asunto: `Confirmada: ${d.nombrePaciente}, ${d.fecha} a las ${d.hora}`,
+        texto: `Su cita para ${d.nombrePaciente} quedó confirmada: ${d.fecha} a las ${d.hora}.`,
+        html: envolverLayout("Su cita está confirmada", cuerpo, "Ver mis citas", d.enlace),
+      };
+    }
+    case "cita_rechazada_app": {
+      const d = datos as DatosPlantilla["cita_rechazada_app"];
+      // NO DICE «RECHAZADA». El cliente no hizo nada mal: la hora no se
+      // pudo. El asunto y el texto dicen eso, y lo que sigue —elegir
+      // otra— está a un toque.
+      const cuerpo =
+        `<p>Hola, ${esc(d.nombreCliente)}. No pudimos darle la hora que pidió para ` +
+        `${esc(d.nombrePaciente)} el ${esc(d.fecha)} a las ${esc(d.hora)}.</p>` +
+        (d.motivo ? `<p>${esc(d.motivo)}</p>` : "") +
+        `<p>Puede elegir otra desde la app, o llamarnos.</p>`;
+      return {
+        asunto: `No pudimos darle esa hora · ${d.nombrePaciente}`,
+        texto:
+          `No pudimos darle la hora del ${d.fecha} a las ${d.hora} para ${d.nombrePaciente}. ` +
+          (d.motivo ? `${d.motivo} ` : "") +
+          `Puede elegir otra en ${d.enlace}`,
+        html: envolverLayout("Esa hora no se pudo", cuerpo, "Elegir otra hora", d.enlace),
+      };
+    }
+    case "cita_otra_hora": {
+      const d = datos as DatosPlantilla["cita_otra_hora"];
+      const cuerpo =
+        `<p>Hola, ${esc(d.nombreCliente)}. La hora que pidió para ${esc(d.nombrePaciente)} ` +
+        `—${esc(d.fechaPedida)} a las ${esc(d.horaPedida)}— no estaba libre, pero le ` +
+        `proponemos esta:</p>` +
+        `<p style="margin:16px 0;font-size:16px;"><strong>${esc(d.fechaPropuesta)} a las ` +
+        `${esc(d.horaPropuesta)}</strong></p>` +
+        `<p>Si le sirve, acéptela desde la app. Si no, puede elegir otra.</p>`;
+      return {
+        asunto: `Le proponemos otra hora · ${d.nombrePaciente}`,
+        texto:
+          `La hora del ${d.fechaPedida} a las ${d.horaPedida} no estaba libre. ` +
+          `Le proponemos el ${d.fechaPropuesta} a las ${d.horaPropuesta}. ` +
+          `Acéptela o elija otra en ${d.enlace}`,
+        html: envolverLayout("Otra hora para su cita", cuerpo, "Ver la propuesta", d.enlace),
+      };
+    }
+    case "solicitud_vencida": {
+      const d = datos as DatosPlantilla["solicitud_vencida"];
+      const cuerpo =
+        `<p>Hola, ${esc(d.nombreCliente)}. No alcanzamos a contestarle a tiempo la hora que ` +
+        `pidió para ${esc(d.nombrePaciente)} —${esc(d.fecha)} a las ${esc(d.hora)}— así que ` +
+        `la soltamos para no dejársela reservada sin confirmar.</p>` +
+        `<p>Perdón por eso. Puede pedirla otra vez, o llamarnos y la agendamos juntos.</p>`;
+      return {
+        asunto: `Su solicitud venció · ${d.nombrePaciente}`,
+        texto:
+          `No alcanzamos a contestar su solicitud del ${d.fecha} a las ${d.hora} para ` +
+          `${d.nombrePaciente}. Puede pedirla otra vez en ${d.enlace}`,
+        html: envolverLayout("No alcanzamos a contestarle", cuerpo, "Pedir otra hora", d.enlace),
       };
     }
   }

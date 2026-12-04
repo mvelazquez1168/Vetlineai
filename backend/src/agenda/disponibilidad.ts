@@ -48,7 +48,11 @@ export type NivelQueFreno =
   | "calendario"
   | "cita"
   | "sala"
-  | "equipo";
+  | "equipo"
+  /* Una hora retenida por una solicitud de la app del cliente que
+     recepción todavía no contestó (fase 3). Todavía no es una cita,
+     pero la hora NO está libre. */
+  | "solicitud";
 
 export interface Veredicto {
   permitido: boolean;
@@ -282,6 +286,39 @@ export async function ocupacionDelDia(
       hasta: Number(b.hasta_min),
       tipo: "calendario",
       descripcion: "tiene un evento en su calendario a esa hora",
+    });
+  }
+
+  // --- Las horas RETENIDAS por solicitudes de la app del cliente ----
+  //
+  // POR QUÉ VA ACÁ Y NO EN OTRO LADO. Una solicitud sin contestar no es
+  // una cita —no se dibuja en la agenda, no se sincroniza, no se puede
+  // cancelar— pero su hora no está libre: se la estamos guardando al
+  // cliente mientras recepción decide. Si este cálculo no la contara,
+  // dos clientes tomarían la misma hora y la recepcionista vería un
+  // hueco que no existe.
+  //
+  // Es un lugar más que este motor mira, y no un estado más que todo el
+  // resto del sistema tendría que aprender a ignorar: ver el comentario
+  // de la migración 240.
+  //
+  // Las vencidas no cuentan: `retener_hasta` ya pasó, así que la hora
+  // volvió a estar libre aunque el trabajo diario todavía no las haya
+  // marcado.
+  const retenidas = await db.query<{ hora_inicio: string; duracion_minutos: number }>(
+    `SELECT s.hora_inicio::text, s.duracion_minutos
+       FROM app_cli_solicitudes_cita s
+      WHERE s.tenant_id = $1 AND s.medico_id = $2 AND s.fecha = $3::date
+        AND s.estado = 'retenida' AND s.retener_hasta > now()`,
+    [tenantId, datos.medicoId, datos.fecha]
+  );
+  for (const r of retenidas.rows) {
+    const desde = aMinutos(r.hora_inicio.slice(0, 5));
+    ocupado.push({
+      desde,
+      hasta: desde + Number(r.duracion_minutos),
+      tipo: "solicitud",
+      descripcion: "hay una solicitud de la app sin contestar a esa hora",
     });
   }
 

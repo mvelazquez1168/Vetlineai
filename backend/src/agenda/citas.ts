@@ -370,7 +370,19 @@ export async function moverCita(
   tenantId: string,
   citaId: string,
   body: CrearCitaInput,
-  quien: string,
+  /**
+   * Quién la movió, para la línea de tiempo.
+   *
+   * ACEPTA `null` DESDE LA FASE 3 DE LA APP DEL CLIENTE: ahí quien
+   * mueve la cita es el DUEÑO, que no es una `persona` de la clínica y
+   * no tiene id que poner acá. Antes el tipo era `string` a secas y
+   * había tres salidas, todas peores: pasar la cadena vacía (que
+   * rompería la clave foránea), pasar el id del médico (que diría que
+   * la movió él) o no registrar la interacción (que es la que importa).
+   * Ampliar el tipo no rompe a nadie: todo el que ya llamaba pasaba un
+   * `string`.
+   */
+  quien: string | null,
   opciones: OpcionesDeCita = {}
 ) {
   const existente = await db.query(

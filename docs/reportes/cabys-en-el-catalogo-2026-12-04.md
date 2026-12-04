@@ -189,7 +189,62 @@ piloto; pero queda dicho.
 
 ---
 
-## 8. El despliegue
+## 8. Un defecto de produccion que apareció al desplegar
 
-Se completa al cerrar este punto, con el respaldo previo y la carga del catálogo. El detalle va al
-pie cuando termine.
+Con el código ya desplegado (`95683ca`), correr el cargador en producción falló:
+
+```
+ATENCIÓN: `fact_cat_cabys` está VACÍA.
+Motivo: No está la planilla en /app/catalogos/cabys/Catalogo_CABYS_2025.xlsx
+```
+
+**Las dos planillas están versionadas en el repositorio desde noviembre, y la imagen de producción
+nunca las copiaba.** `Dockerfile.prod` copia `dist/`, las migraciones y el sembrado de plataforma;
+`tsc` solo emite TypeScript, y para `backend/catalogos/` no había ningún `COPY`.
+
+Es **el mismo defecto que el del compose que no llegaba al servidor**, una capa más abajo: un
+archivo que está en el repositorio y no en lo que corre no está. Y el comando que lo necesita
+(`cargar-catalogos-fe:prod`) existe desde el 25 de noviembre, así que nunca se pudo haber corrido en
+producción.
+
+Corregido con un `COPY catalogos ./catalogos` y su motivo escrito al lado (`7aeef98`).
+
+## 9. El despliegue y la carga
+
+| | |
+|---|---|
+| Respaldo verificado antes | `vetplatform-20261204-143223.dump`, restaurado entero en un Postgres limpio |
+| Desplegado | **`95683ca`** y, con el arreglo de la imagen, **`7aeef98`** |
+| Migraciones | ninguna por aplicar (este punto no necesitó) |
+| `https://app.vetlineai.com` y `/api/health` | **200** los dos |
+| `GET /api/clinica/cabys?q=radiografia` sin sesión | **401** — la ruta existe y la puerta está cerrada |
+| `GET /api/migracion/servicios-sin-cabys` sin sesión | **401** |
+
+**El catálogo, cargado en producción:**
+
+```
+fact_cat_cabys   20506 nuevo(s), 0 actualizado(s)
+20506 código(s) CABYS leídos de la planilla del Banco Central.
+3 de ellos quedaron SIN tarifa sugerida; ahí hay que elegirla a mano.
+```
+
+Comprobado después contra la base de producción: **20 506 activos**, y los tres códigos de servicios
+veterinarios (`8351`/`8352`/`8359`) con su **tarifa 04**.
+
+**De paso se cargó la codificación de ubicación**, que viajaba en la misma planilla faltante y
+también estaba vacía: 7 provincias, 84 cantones, 492 distritos y 7 087 barrios, con las dos llaves
+foráneas de ubicación validadas. Sin eso, la provincia y el cantón del emisor y del receptor se
+validaban solo por formato y el rechazo llegaba desde Hacienda. El cargador avisó de **16 códigos
+donde la planilla oficial se contradice** consigo misma (acentos, artículos, una errata: «San
+Franciso»); cargó el nombre más frecuente y los listó uno por uno.
+
+### La cadena, sin adornos
+
+**38 de los 39 pasos en verde**, corridos uno por uno porque la corrida completa se interrumpe por
+el entorno. El que falla sigue siendo **`recordatorios-arranque`**, por la misma causa ajena a esta
+rama que el punto 8: el índice único de cuatro columnas que `240_app_cliente_fase3.sql` —del
+worktree `app-cliente/fase-1`, sobre la misma base de desarrollo— le dejó a `crm_consentimientos`.
+Volví a comprobar que sigue ahí y **no lo toqué**: borrarlo le rompe el código a la otra rama
+mientras está en curso. Producción tiene el de tres columnas.
+
+`npm run build` del frontend: **en verde**.

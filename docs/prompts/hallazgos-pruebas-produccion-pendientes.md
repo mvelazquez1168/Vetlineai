@@ -18,3 +18,8 @@
    - el caso queda enlazado en la línea de tiempo del paciente y su conclusión vuelve al expediente;
    - indicador discreto de que abrir un caso consume crédito de IA;
    - solo visible si la clínica tiene Vetline Ai activo y el usuario es médico.
+
+4. **Calidad de datos › De la migración: las colas confunden y la de vacunas no se puede resolver** (3 dic 2026). En `ColasDeMigracion.tsx`:
+   - El botón dice «Ya está resuelto», que se lee como un estado y no como una acción. Miguel entendió que todas las vacunas estaban resueltas. Que diga «Marcar como resuelto» y que, al lado del pendiente, se vea su estado real.
+   - En «Vacunas y desparasitaciones por asignar» los candidatos aparecen como JSON crudo (`JSON.stringify(f.candidatos)`), y solo «Pacientes por asignar dueño» tiene un control para resolver ahí mismo. Que la cola de vacunas muestre la aplicación (producto, fecha, cliente) y un botón por cada mascota candidata del cliente («Asignar a Max»), que la asigne en el momento, cree el evento en la línea de tiempo y saque la fila de la cola; y «Crear mascota» cuando el cliente no tiene ninguna.
+   - Ninguna cola debe mostrar JSON crudo: los candidatos, siempre en lenguaje de pantalla.

@@ -21,6 +21,7 @@ import { anunciarProveedorHacienda } from "./facturacion/proveedorActivo";
 import { anunciarProveedorIdentificacion } from "./clientes/proveedorIdentificacionActivo";
 import { anunciarProveedorCalendario } from "./calendario/proveedorCalendarioActivo";
 import { iniciarJobCalendario } from "./jobs/calendario.job";
+import { RUTA_AVISOS_CALENDARIO } from "./calendario/rutaDeAvisos";
 import { validarCredencialesPaisesHabilitados } from "./pagos/credencialesPasarela";
 import { pool } from "./db";
 import { authRouter } from "./routes/auth.routes";
@@ -214,7 +215,7 @@ app.use("/api/calendario", calendarioRouter);
 // que llega desde los servidores de Google sin token nuestro. Va en su
 // propio prefijo para que el router autenticado no tenga una grieta.
 // El motivo está escrito en `verificar_rutas_sin_sesion.ts`.
-app.use("/api/avisos-calendario", avisosCalendarioRouter);
+app.use(RUTA_AVISOS_CALENDARIO, avisosCalendarioRouter);
 app.use("/api/atenciones", atencionesRouter);
 // Vetline Clinic — seccion de gestion, gateada por tenant_modulos.
 app.use("/api/clinic", clinicRouter);

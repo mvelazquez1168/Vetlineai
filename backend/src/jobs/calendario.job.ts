@@ -1,8 +1,8 @@
 import cron from "node-cron";
 import { pool } from "../db";
-import { config } from "../config";
 import { corridaDeCalendario, renovarCanales } from "../calendario/sincronizar";
 import { proveedorCalendarioActivo } from "../calendario/proveedorCalendarioActivo";
+import { urlDeAvisosCalendario } from "../calendario/rutaDeAvisos";
 
 // ---------------------------------------------------------------------
 // El trabajo que mantiene los calendarios al día (prompt 05, §4).
@@ -76,24 +76,64 @@ export function iniciarJobCalendario(): void {
   });
 
   cron.schedule(CADA_DIA, () => {
-    void (async () => {
-      try {
-        // La URL que Google va a llamar. Tiene que ser HTTPS y de un
-        // dominio verificado; `abrirCanal` devuelve `null` cuando no lo
-        // es, así que en desarrollo esto no hace nada y no falla.
-        const url = `${config.backendUrlPublica ?? ""}/api/calendario/avisos`;
-        const n = await renovarCanales(pool, url);
-        if (n > 0) console.log(`[calendario] ${n} canales de avisos renovados.`);
-      } catch (e) {
-        console.error(
-          "[calendario] no se pudieron renovar los canales:",
-          e instanceof Error ? e.message : e
-        );
-      }
-    })();
+    void renovar("renovación diaria");
   });
 
   console.log(
     `[calendario] job iniciado (cada 2 minutos). Proveedor: ${proveedor.nombre.toUpperCase()}.`
   );
+
+  // ------------------------------------------------------------------
+  // LOS CANALES SE ABREN AL ARRANCAR, NO SOLO A LAS 4:17.
+  //
+  // Antes la única apertura era la renovación diaria. Eso significaba
+  // que al desplegar —o al reiniciar el contenedor— las conexiones ya
+  // existentes se quedaban sin canal hasta la madrugada siguiente, y
+  // entretanto los avisos no llegaban: la agenda se actualizaba con los
+  // dos minutos de la corrida y nadie podía distinguirlo de «los avisos
+  // no funcionan».
+  //
+  // EL RETRASO NO ES DECORATIVO. Google **valida la dirección en el
+  // acto**: al recibir el `watch` manda un POST de sincronización, y si
+  // nadie contesta, el canal no queda abierto. Este código corre dentro
+  // del callback de `app.listen`, así que el servidor ya escucha; el
+  // margen es para que el proxy de adelante también esté sirviendo esa
+  // ruta cuando el contenedor acaba de levantar.
+  // ------------------------------------------------------------------
+  if (urlDeAvisosCalendario()) {
+    setTimeout(() => void renovar("arranque"), 15_000).unref();
+  }
+}
+
+/**
+ * Abre o renueva los canales de aviso, y **dice por qué** cuando no se
+ * puede.
+ *
+ * El motivo importa: si Google rechaza la dirección por falta de
+ * verificación del dominio, eso no se arregla desde el código y hay que
+ * verlo en el registro. Antes el error se descartaba en silencio.
+ */
+async function renovar(cuando: string): Promise<void> {
+  const url = urlDeAvisosCalendario();
+  if (!url) {
+    // En desarrollo es lo esperado y no es una falla: sin una URL
+    // pública con HTTPS, Google no tiene a dónde llamar.
+    console.log(
+      `[calendario] ${cuando}: sin BACKEND_URL_PUBLICA con https, no hay avisos push. ` +
+        "La corrida de 2 minutos es el único mecanismo entrante."
+    );
+    return;
+  }
+  try {
+    const r = await renovarCanales(pool, url);
+    console.log(
+      `[calendario] ${cuando}: ${r.abiertos} canal(es) de avisos abiertos sobre ${url}` +
+        (r.fallidos > 0 ? `, ${r.fallidos} con error: ${r.motivos.join(" | ")}` : "")
+    );
+  } catch (e) {
+    console.error(
+      `[calendario] ${cuando}: no se pudieron renovar los canales:`,
+      e instanceof Error ? e.message : e
+    );
+  }
 }

@@ -193,4 +193,20 @@ y `npm run build`. La pantalla nueva no la vio nadie funcionando.
 
 ## 8. El despliegue
 
-*(se completa al desplegar)*
+Desplegado como **`1869514`**. Respaldo verificado antes de desplegar
+(`vetplatform-20261204-071618.dump`, restaurado entero en un Postgres limpio). **Sin migración**:
+este punto no agrega ninguna.
+
+| | |
+|---|---|
+| `https://app.vetlineai.com` | **200** |
+| `https://app.vetlineai.com/api/health` | **200** |
+| Los dos contenedores | en `1869514`, `healthy` |
+| Cola «aplicacion_por_asignar» en Medicavet | **299 aplicaciones** + 2 456 estudios |
+| Ídem en la clínica de demostración | **282 aplicaciones** + 2 600 estudios |
+
+**Lo que no se comprobó en producción:** los endpoints nuevos **no se llamaron** contra producción.
+El token que tenía a mano estaba vencido y sacar uno nuevo pide crear un usuario desechable en
+Keycloak; con el punto 14 en espera por la demostración de mañana, preferí no gastar ese tiempo.
+Están cubiertos por el verificador contra la base, pero **la primera llamada real la va a hacer
+usted al abrir la pantalla**. Si algo falla ahí, va a ser un 403 o un 404, no un dato mal escrito.

@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { escribirEstudioImportado } from "./escribirEstudio";
 import { claveDeOrigen, normalizarNombre } from "./lectores";
 import { OpcionesEtapa2, ResumenEtapa2 } from "./etapa2";
 import { ConsultaImportada, ItemClasificado } from "./etapa2Carga";
@@ -152,7 +153,11 @@ export async function cargarEstudios(
     if (suyas.length !== 1) {
       resumen.estudios.porAsignar += 1;
       await anotarPendiente(db, o, {
-        cola: "aplicacion_por_asignar",
+        // SU COLA PROPIA (migracion 245). Estaban en la de las vacunas y
+        // el modulo las distinguia leyendo el texto del detalle: 2 456 de
+        // las 2 755 filas de Medicavet eran estudios, y el numero de la
+        // cola no cuadraba con lo que la pantalla mostraba.
+        cola: "estudio_por_asignar",
         entidad: "paciente",
         origenId: l.documento || null,
         detalle:
@@ -173,37 +178,22 @@ export async function cargarEstudios(
 
     if (o.modo !== "aplicado") continue;
 
-    await db.query(
-      `INSERT INTO exp_estudios_lab
-         (tenant_id, paciente_id, atencion_id, tipo_estudio, estado, es_externo, laboratorio,
-          fecha_solicitud, fecha_resultado, observaciones, creado_en,
-          origen_sistema, origen_id, importado_en, confianza)
-       VALUES ($1,$2,$3,$4,'resultado_recibido',true,$5,
-               $6::date, $6::date, $7, $6::date::timestamptz,
-               'digital_vet',$8,now(),$9)
-       ON CONFLICT DO NOTHING`,
-      [
-        o.tenantId,
-        pacienteId,
-        atencionPorPacienteFecha.get(clave) ?? null,
-        tipo,
-        laboratorioDelItem(l.item),
-        l.fecha,
-        // SIN VALORES, y la observación lo dice. Quien abra el estudio
-        // tiene que entender por qué no hay números: no se perdieron,
-        // nunca estuvieron.
-        [
-          "Importado de Digital Vet, sin valores.",
-          // EL NOMBRE COMPLETO acá, porque el tipo va recortado a 40.
-          tipoDeEstudio(l.item) !== l.item.trim() ? `Como venía: «${l.item}».` : null,
-          conclusion ? `Conclusión del médico: ${conclusion}` : null,
-        ]
-          .filter(Boolean)
-          .join(" "),
-        claveDeOrigen(l.documento || l.fecha, l.itemNormalizado),
-        conclusion ? "confirmada" : "probable",
-      ]
-    );
+    // UN SOLO LUGAR ESCRIBE UN ESTUDIO IMPORTADO (punto 16). Acá había
+    // un INSERT y la pantalla de «Estudios por asignar» habría tenido
+    // otro igual: la clave de origen que impide duplicar en una
+    // reejecución, y la observación que explica por qué no hay valores,
+    // tienen que ser las mismas desde los dos lados.
+    //
+    // LA ATENCIÓN SE PASA DEL MAPA, que ya está armado para toda la
+    // carga: buscarla fila por fila serían 48 851 consultas más.
+    await escribirEstudioImportado(db, o.tenantId, {
+      pacienteId,
+      item: l.item,
+      fecha: l.fecha,
+      documento: l.documento,
+      conclusion,
+      atencionId: atencionPorPacienteFecha.get(clave) ?? null,
+    });
   }
 }
 

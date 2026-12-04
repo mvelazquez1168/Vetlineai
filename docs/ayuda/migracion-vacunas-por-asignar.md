@@ -76,10 +76,11 @@ Y la mascota entra en los recordatorios cuando le toque, si sus avisos están en
 
 ## Preguntas frecuentes y errores comunes
 
-**«¿Y los estudios de laboratorio que aparecen contados arriba?»** Son análisis cuya muestra no se
-pudo ligar a una mascota. Son muchos —en una clínica real pueden ser miles— y todavía **no se
-pueden asignar desde acá**: se cuentan y se dicen para que el número de la cola cuadre con lo que
-se ve. Si hace falta asignarlos, pídalo y se construye.
+**«¿Y los estudios de laboratorio?»** Tienen **su propia cola**, «Estudios de laboratorio por
+asignar», con este mismo flujo: ver
+[Estudios de laboratorio por asignar](migracion-estudios-por-asignar.md). Hasta el 4 de diciembre
+de 2026 compartían cola con las vacunas y el número de arriba los contaba a todos: en una clínica
+real son miles, así que la cola decía «2 755» y esta pantalla mostraba 97.
 
 **«Me equivoqué y le asigné la vacuna a la mascota que no era.»** Abra la ficha de esa mascota y
 borre la aplicación desde su pestaña de preventivos; después vuelva a la cola — la fila ya está
@@ -91,7 +92,7 @@ una fila pendiente que una vacuna en el expediente equivocado, porque de ahí sa
 vencimiento y un aviso con la mascota equivocada se nota.
 
 **«Asigné todo y el número de la cola no bajó a cero.»** Mire si está con el filtro de 18 meses: lo
-más antiguo sigue ahí, y el número de la cola cuenta todo, incluidos los estudios.
+más antiguo sigue ahí. Con **«Todas»** se ven todas.
 
 **«¿Por qué me pide la especie al crear la mascota?»** Porque sin especie la ficha no sirve para
 casi nada: ni para dosis, ni para esquemas de vacunación. El resto de los datos —raza, fecha de

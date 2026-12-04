@@ -26,6 +26,15 @@ import {
   marcarResueltoAMano,
 } from "../migracion/aplicacionesPorAsignar";
 import {
+  EstudioInvalido,
+  MOTIVOS_DESCARTE_ESTUDIO,
+  MotivoDescarteEstudio,
+  asignarEstudio,
+  cerrarEstudiosViejos,
+  descartarEstudio,
+  estudiosPorAsignar,
+} from "../migracion/estudiosPorAsignar";
+import {
   asignarDuenoDePaciente,
   colasDeMigracion,
   estadoDeMigracion,
@@ -261,16 +270,22 @@ migracionRouter.post(
   "/aplicaciones/crear-mascota",
   exigirPermiso("clinica.configurar"),
   async (req, res) => {
-    const { propietarioId, nombre, especie, sexo, razaId, pendientes } = req.body as {
-      propietarioId?: string;
-      nombre?: string;
-      especie?: string;
-      sexo?: string | null;
-      razaId?: string | null;
-      pendientes?: string[];
-    };
+    const { propietarioId, nombre, especie, sexo, razaId, pendientes, estudios } =
+      req.body as {
+        propietarioId?: string;
+        nombre?: string;
+        especie?: string;
+        sexo?: string | null;
+        razaId?: string | null;
+        pendientes?: string[];
+        /** Las filas de la cola de estudios, si se crea desde ahí. */
+        estudios?: string[];
+      };
     if (!propietarioId) return res.status(400).json({ error: "Falta el cliente." });
     try {
+      // LA MISMA RUTA PARA LAS DOS COLAS (punto 16): crear la mascota es
+      // lo mismo, y el cliente que no tiene ninguna suele tener
+      // aplicaciones Y estudios esperando.
       res.json(
         await crearMascotaYAsignar(req.db!, req.auth!.tenantId!, {
           propietarioId,
@@ -279,6 +294,7 @@ migracionRouter.post(
           sexo: sexo ?? null,
           razaId: razaId ?? null,
           pendientes: Array.isArray(pendientes) ? pendientes : [],
+          estudios: Array.isArray(estudios) ? estudios : [],
           personaId: req.auth!.userId ?? null,
         })
       );
@@ -287,6 +303,111 @@ migracionRouter.post(
         return res.status(400).json({ error: err.message });
       }
       fallo(res, err, "aplicaciones/crear-mascota");
+    }
+  }
+);
+
+// =====================================================================
+// ESTUDIOS DE LABORATORIO POR ASIGNAR — punto 16 de la cola
+// =====================================================================
+//
+// LAS MISMAS CUATRO RUTAS QUE LAS APLICACIONES, con los mismos nombres:
+// la cola, asignar en bloque, descartar con motivo y el cierre en bloque
+// de lo viejo. La pregunta que contestan es la misma y la pantalla es la
+// misma, así que la forma de la API también.
+//
+// EL PERMISO ES EL DEL ROUTER (`clinica.configurar`), como el resto de
+// las colas.
+// ---------------------------------------------------------------------
+
+migracionRouter.get("/estudios", exigirPermiso("clinica.configurar"), async (req, res) => {
+  try {
+    const meses = req.query.todas === "1" ? null : undefined;
+    res.json({
+      ...(await estudiosPorAsignar(req.db!, req.auth!.tenantId!, {
+        mesesDeAntiguedad: meses,
+      })),
+      motivos: MOTIVOS_DESCARTE_ESTUDIO,
+    });
+  } catch (err) {
+    fallo(res, err, "estudios");
+  }
+});
+
+migracionRouter.post("/estudios/asignar", exigirPermiso("clinica.configurar"), async (req, res) => {
+  const { pendientes, pacienteId } = req.body as { pendientes?: string[]; pacienteId?: string };
+  if (!Array.isArray(pendientes) || pendientes.length === 0) {
+    return res.status(400).json({ error: "No hay ningún estudio marcado." });
+  }
+  if (!pacienteId) return res.status(400).json({ error: "Falta la mascota." });
+  try {
+    // EN BLOQUE EN UNA SOLA TRANSACCIÓN, la del request: o se asignan
+    // todos los marcados o ninguno.
+    const hechos = [];
+    for (const pendienteId of pendientes) {
+      hechos.push(
+        await asignarEstudio(req.db!, req.auth!.tenantId!, {
+          pendienteId,
+          pacienteId,
+          personaId: req.auth!.userId ?? null,
+        })
+      );
+    }
+    res.json({ asignados: hechos.length, detalle: hechos });
+  } catch (err) {
+    if (err instanceof EstudioInvalido) return res.status(400).json({ error: err.message });
+    fallo(res, err, "estudios/asignar");
+  }
+});
+
+migracionRouter.post(
+  "/estudios/descartar",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    const { pendienteId, motivo, nota } = req.body as {
+      pendienteId?: string;
+      motivo?: string;
+      nota?: string | null;
+    };
+    if (!pendienteId) return res.status(400).json({ error: "Falta la fila." });
+    try {
+      await descartarEstudio(req.db!, req.auth!.tenantId!, {
+        pendienteId,
+        motivo: motivo as MotivoDescarteEstudio,
+        nota: nota ?? null,
+        personaId: req.auth!.userId ?? null,
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      if (err instanceof EstudioInvalido) return res.status(400).json({ error: err.message });
+      fallo(res, err, "estudios/descartar");
+    }
+  }
+);
+
+/**
+ * El cierre en bloque de los estudios viejos.
+ *
+ * `ensayo: true` SOLO CUENTA y no escribe: la pantalla lo llama primero
+ * para poder decir «se van a cerrar 2 359» antes de que alguien
+ * confirme. Dos mil filas no tienen «deshacer».
+ */
+migracionRouter.post(
+  "/estudios/cerrar-viejos",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    const { meses, ensayo } = req.body as { meses?: number; ensayo?: boolean };
+    try {
+      res.json(
+        await cerrarEstudiosViejos(req.db!, req.auth!.tenantId!, {
+          mesesDeAntiguedad: Number(meses ?? 18),
+          personaId: req.auth!.userId ?? null,
+          ensayo: ensayo === true,
+        })
+      );
+    } catch (err) {
+      if (err instanceof EstudioInvalido) return res.status(400).json({ error: err.message });
+      fallo(res, err, "estudios/cerrar-viejos");
     }
   }
 );

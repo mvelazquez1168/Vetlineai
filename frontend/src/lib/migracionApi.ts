@@ -96,12 +96,38 @@ export interface ColaDeAplicaciones {
   recientes: number;
   antiguas: number;
   mesesDelFiltro: number;
-  /**
-   * Las filas de la MISMA cola que no son aplicaciones: estudios de
-   * laboratorio cuya muestra no se pudo ligar a una mascota. Se dicen
-   * para que el número de la cola cuadre con lo que la pantalla muestra.
-   */
-  estudiosSinMascota: number;
+  motivos: Array<{ clave: string; etiqueta: string }>;
+}
+
+/**
+ * Un estudio de laboratorio cuya muestra no se pudo ligar a una mascota.
+ *
+ * TIENE SU PROPIA COLA desde el punto 16. Antes compartía la de las
+ * vacunas y el backend los separaba leyendo el texto del detalle: de las
+ * 2 755 filas de Medicavet, 2 456 eran estudios.
+ */
+export interface EstudioPorAsignar {
+  pendienteId: string;
+  estudio: string;
+  /** El tipo limpio, que es el que va a quedar en el expediente. */
+  tipo: string;
+  laboratorio: string | null;
+  fecha: string;
+  propietarioId: string;
+  cliente: string;
+  documento: string | null;
+  porQue: string;
+  candidatas: MascotaCandidata[];
+}
+
+export interface ColaDeEstudios {
+  filas: EstudioPorAsignar[];
+  recientes: number;
+  antiguas: number;
+  mesesDelFiltro: number;
+  /** Filas cuyo cliente no tiene ninguna mascota: hay que crearla. */
+  sinMascotas: number;
+  clientesSinMascotas: number;
   motivos: Array<{ clave: string; etiqueta: string }>;
 }
 
@@ -178,11 +204,46 @@ export const migracionApi = {
     sexo?: string | null;
     razaId?: string | null;
     pendientes: string[];
+    /** Las filas de la cola de estudios, si se crea desde ahí. */
+    estudios?: string[];
   }) =>
-    enviarJson<{ pacienteId: string; asignadas: number }>(
+    enviarJson<{ pacienteId: string; asignadas: number; estudiosAsignados: number }>(
       "/migracion/aplicaciones/crear-mascota",
       datos
     ),
+
+  // --- Los estudios de laboratorio por asignar (punto 16) ---------
+  estudios: (todas = false) =>
+    pedir<ColaDeEstudios>(`/migracion/estudios${todas ? "?todas=1" : ""}`),
+  asignarEstudios: (pendientes: string[], pacienteId: string) =>
+    enviarJson<{
+      asignados: number;
+      detalle: Array<{
+        pacienteNombre: string;
+        estudio: string;
+        tipo: string;
+        fecha: string;
+        colgadoDeLaAtencion: boolean;
+      }>;
+    }>("/migracion/estudios/asignar", { pendientes, pacienteId }),
+  descartarEstudio: (pendienteId: string, motivo: string, nota?: string | null) =>
+    enviarJson<{ ok: true }>("/migracion/estudios/descartar", {
+      pendienteId,
+      motivo,
+      nota: nota ?? null,
+    }),
+  /**
+   * Cierra en bloque los estudios de más de N meses.
+   *
+   * CON `ensayo` SOLO CUENTA: la pantalla pregunta primero cuántos son
+   * para poder decirlo antes de que alguien confirme. Dos mil filas no
+   * tienen «deshacer».
+   */
+  cerrarEstudiosViejos: (meses: number, ensayo: boolean) =>
+    enviarJson<{ cerrados: number; ensayo: boolean }>("/migracion/estudios/cerrar-viejos", {
+      meses,
+      ensayo,
+    }),
   // --- Servicios sin CABYS (punto 9 §3) ---------------------------
   //
   // La BÚSQUEDA de códigos no está acá: está en `clinicaApi.buscarCabys`,

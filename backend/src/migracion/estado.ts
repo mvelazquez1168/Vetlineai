@@ -82,8 +82,33 @@ export const COLAS = [
     clave: "aplicacion_por_asignar",
     etiqueta: "Vacunas y desparasitaciones por asignar",
     explicacion:
-      "La aplicación se reconoció en el historial pero no se pudo ligar a un producto del " +
-      "catálogo.",
+      "La venta es de un cliente con varias mascotas y el reporte no dice a cuál se le aplicó. " +
+      "Se resuelve eligiendo la mascota; la aplicación queda en su expediente y no dispara " +
+      "ningún aviso.",
+  },
+  {
+    // SU PROPIA COLA DESDE LA MIGRACIÓN 245 (punto 16). Estos estudios
+    // vivían en la cola de las vacunas y el código los distinguía por el
+    // texto del detalle: de las 2 755 filas de Medicavet, 2 456 eran
+    // estudios, así que el número de la cola nunca cuadró con lo que la
+    // pantalla mostraba.
+    clave: "estudio_por_asignar",
+    etiqueta: "Estudios de laboratorio por asignar",
+    explicacion:
+      "El reporte de ventas dice de qué cliente fue el estudio, no de cuál de sus mascotas era " +
+      "la muestra. Se resuelve eligiendo la mascota; el estudio queda en su expediente, sin " +
+      "valores —Digital Vet no los exporta— y sin disparar ningún aviso.",
+  },
+  {
+    // TAMBIÉN DE LA 245. Estaban en «Pacientes por asignar dueño» y no
+    // son eso: no hay mascota ni dueño que asignar.
+    clave: "consulta_sin_cargar",
+    etiqueta: "Consultas que no se pudieron cargar",
+    explicacion:
+      "La consulta de Digital Vet no trae el nombre de la mascota y su número de expediente no " +
+      "aparece entre los pacientes importados, así que no había con qué crearla. Quedan " +
+      "cerradas como «no aplica» con su motivo: lo que se conserva es el número de expediente " +
+      "del sistema anterior y la fecha, que es lo que haría falta para recuperarlas.",
   },
   {
     clave: "item_sin_catalogo",

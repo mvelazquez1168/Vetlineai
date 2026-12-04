@@ -31,6 +31,10 @@ const FIN = "---8<--- FIN DEL TEXTO ---8<---";
 
 const TIPOS = ["terminos_condiciones", "politica_privacidad"];
 
+/** El salto de línea, declarado: escribirlo dentro de una plantilla de
+ *  texto rompe el archivo, y ya pasó. */
+const SALTO = String.fromCharCode(10);
+
 export function textoDelArchivo(contenido: string): string {
   const i = contenido.indexOf(INICIO);
   const f = contenido.indexOf(FIN);
@@ -72,6 +76,35 @@ async function main(): Promise<void> {
   const crudo =
     archivo === "-" ? readFileSync(0, "utf8") : readFileSync(archivo, "utf8");
   const texto = textoDelArchivo(crudo);
+
+  // ---------------------------------------------------------------
+  // MODO «--sql»: imprime el INSERT y no toca ninguna base.
+  //
+  // Existe porque la imagen de producción NO lleva los guiones: el
+  // build compila `src` sin `src/scripts`, así que `dist/scripts` no
+  // existe y este archivo no se puede correr allá. Y la base de
+  // producción no se alcanza desde acá sin abrir el grupo de
+  // seguridad, que está prohibido.
+  //
+  // Entonces el camino es: este guion extrae el texto del archivo
+  // —que sigue siendo la única fuente— y emite el SQL, que viaja por
+  // la misma tubería de psql que todo lo demás. La alternativa era
+  // copiar el texto legal a mano dentro de una consola, que es
+  // justamente la segunda copia que esto evita.
+  // ---------------------------------------------------------------
+  if (process.env.SOLO_SQL === "1") {
+    const comillado = texto.replace(/'/g, "''");
+    console.log(
+      [
+        `INSERT INTO documentos_legales (tipo, contenido, version, activo, es_borrador)`,
+        `VALUES ('${tipo}', '${comillado}', '${version}', false, true)`,
+        `ON CONFLICT (tipo) WHERE es_borrador`,
+        `DO UPDATE SET contenido = EXCLUDED.contenido, version = EXCLUDED.version,`,
+        `              fecha_publicacion = now();`,
+      ].join(SALTO)
+    );
+    return;
+  }
 
   const r = await pool.query<{ id: string; version: string }>(
     `INSERT INTO documentos_legales (tipo, contenido, version, activo, es_borrador)

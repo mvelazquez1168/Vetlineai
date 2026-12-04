@@ -28,6 +28,27 @@ El recorrido ya divide la app en fases; este prompt sigue esa división:
 | 3 · Citas y cuenta | 12 Mis citas · 13 Pedir cita · 14 Mi cuenta |
 | 4 · Pagos, promociones, retos y asistente | 15 Paquetes y pagos · 16 Avisos · 17 Promociones · 18 Invite a un amigo · 19 Comparte y gana · 20 Mis premios · 21 Asistente con IA · 22 El asistente agenda (con los prompts 17 y 17b) |
 
+## Decisiones de la fase 0 (tomadas, 4 de diciembre)
+
+La fase 0 está hecha: `docs/reportes/app-cliente-fase-0-relevamiento-2026-12-04.md`. **No la repitas.**
+Se aprueban sus decisiones y se aplican en la fase 1:
+
+1. **Dónde vive:** `app.vetlineai.com/c/<clinica>`, con `tenants.slug` (relleno para las 18 clínicas)
+   y el `location /c/` en nginx. El subdominio queda anotado para después.
+2. **Autenticación:** sesión propia del backend con código por correo, firmada aparte de Keycloak,
+   para que ningún endpoint de la clínica pueda aceptarla.
+3. **PWA:** entrada aparte en el mismo paquete `frontend/`, con manifiesto generado por el backend por
+   clínica y el «sin conexión» resuelto desde la app (`/api/*` sigue siendo NetworkOnly).
+4. **La clínica de prueba es «Clínica All Pets»**, la única con `es_demostracion = true`. Donde este
+   prompt dice «Clínica Demo Vetline», léase «Clínica All Pets».
+5. **El bloqueo permanente de correos de las clínicas de demostración se construye en esta fase**, como
+   propone el informe (§4): en el punto único de envío, si `tenants.es_demostracion`, el correo no sale
+   y queda registrado con el motivo. La única excepción es el **código de acceso** a la lista de
+   direcciones de prueba, con `vamzz2026@gmail.com`.
+6. **El QR revocable** lleva `revocado_en` y `revocado_por` en `exp_certificados_vacunas`, que
+   `verificarCertificado` mire, y el botón en la ficha de la clínica. El carné que pide el cliente
+   **reusa el último vigente** y se reemite solo si cambió el contenido.
+
 ---
 
 ## Fase 0 · Relevamiento

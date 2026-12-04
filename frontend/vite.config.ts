@@ -1,5 +1,6 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
+import type { ViteDevServer } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
 /**
@@ -18,19 +19,25 @@ function appDelClienteEnDesarrollo() {
   return {
     name: "app-del-cliente-en-desarrollo",
     apply: "serve" as const,
-    configureServer(servidor: {
-      middlewares: {
-        use: (
-          fn: (
-            req: { url?: string },
-            res: { setHeader: (k: string, v: string) => void; end: (c?: string) => void },
-            next: () => void
-          ) => void
-        ) => void;
-      };
-    }) {
+    // `ViteDevServer` Y NO UN TIPO A MANO. La version anterior describia
+    // el servidor con un objeto inventado —`{ middlewares: { use: ... } }`—
+    // y funcionaba mientras el middleware solo leyera `req.url`. Al
+    // necesitar `res`, dejo de encajar con `ServerHook` y el BUILD
+    // fallo: `tsc` no revisa este archivo en `vite dev`, asi que el
+    // error solo aparece al construir.
+    configureServer(servidor: ViteDevServer) {
       servidor.middlewares.use((req, res, next) => {
-        const ruta = (req.url ?? "").split("?")[0];
+        // ESTE PROYECTO NO TIENE @types/node, asi que `IncomingMessage`
+        // llega sin `url` y `ServerResponse` sin `end`. Los dos existen
+        // en tiempo de ejecucion; lo que falta son las declaraciones.
+        // Se acotan aca, en un solo lugar, en vez de instalar los tipos
+        // de node en un paquete que corre en el navegador.
+        const peticion = req as unknown as { url?: string };
+        const respuesta = res as unknown as {
+          setHeader: (k: string, v: string) => void;
+          end: (cuerpo?: string) => void;
+        };
+        const ruta = (peticion.url ?? "").split("?")[0];
 
         // `env-config.js` SOLO EXISTE EN PRODUCCION: lo genera nginx con
         // las variables del contenedor. En desarrollo no esta, los dos
@@ -40,13 +47,13 @@ function appDelClienteEnDesarrollo() {
         // error permanente en la consola es ruido que esconde a los de
         // verdad: este apareció tapando la busqueda de otro.
         if (ruta === "/env-config.js") {
-          res.setHeader("content-type", "application/javascript; charset=utf-8");
-          res.end("/* desarrollo: las variables vienen compiladas */" + String.fromCharCode(10));
+          respuesta.setHeader("content-type", "application/javascript; charset=utf-8");
+          respuesta.end("/* desarrollo: las variables vienen compiladas */" + String.fromCharCode(10));
           return;
         }
 
         if (ruta === "/c" || ruta.startsWith("/c/") || ruta.startsWith("/carne/")) {
-          req.url = "/app-cliente.html";
+          peticion.url = "/app-cliente.html";
         }
         next();
       });

@@ -1,0 +1,76 @@
+# Cola de trabajo por prioridad — 3 de diciembre de 2026
+
+> **Regla de alcance.** Haz **solo** lo que está en esta lista, **en este orden**, y nada más. Nada de
+> mejoras, limpiezas ni bloques que no estén pedidos aquí. Si algo de la lista choca con otra cosa,
+> exige una decisión irreversible o resulta mucho más grande de lo supuesto, **detente y pregunta**.
+> No enciendas correos reales. No borres datos reales.
+>
+> Al cerrar cada punto: commit y un informe corto en `docs/reportes/` (qué quedó, el commit y qué
+> mirar en el navegador). Despliega **solo al cerrar los puntos 3, 4, 6 y 8**, no después de cada uno.
+>
+> Si te cortan por límite de uso, al volver retoma desde el punto donde quedaste.
+
+Contexto: cambiar de dueño (secciones 5 y 6 de las colas) quedó cerrado y desplegado en `ebfbc72`.
+Medicavet hace el piloto el **9 de diciembre** y enciende los correos el **16**.
+
+---
+
+## 1. El guion de despliegue dice «DESPLEGADO» con una migración fallida
+
+Es el defecto de tu informe de `bf25073`: en el paso 5, `node dist/migrate.js | tail -15` hace que
+`set -e` mire el código de salida de `tail`. Que el guion **se detenga y no imprima `DESPLEGADO`**
+cuando falle una migración o cualquier paso con tubería (`set -o pipefail` o equivalente), revisando
+todas las tuberías del guion, no solo esa. Que haya una prueba que lo demuestre con una migración que
+falla a propósito. Sin despliegue propio: se estrena en el despliegue del punto 3.
+
+## 2. «Por recuperar» no debe incluir clientes activos
+
+Es la parte del criterio del hallazgo 6 de `hallazgos-pruebas-produccion-pendientes.md` (la
+paginación va en el punto 6). Que CRM › Por recuperar **y** los recordatorios del arranque excluyan a
+los clientes con una visita, una venta o una atención registrada en los **últimos 18 meses**. Caso que
+hoy sale mal: Andrés Vidal Ortega, última visita en septiembre de 2026. En el informe: cuántos quedan
+en «Por recuperar» (antes 234) y cuántos dueños recibirían correo el primer día.
+
+## 3. Limpiar la cola «Pacientes por asignar dueño»
+
+Aprobado por Miguel, con los números de tu informe:
+
+- **Cerrar como resueltas las 691 filas cuya mascota ya tiene un dueño real**, con el motivo
+  «resuelta en la etapa 2 de la migración» visible en la fila. Es marcar filas de la cola, no tocar
+  pacientes ni clientes.
+- **Las 168 filas sin destino: no las toques.** Mira una muestra y cuéntame en el informe qué son
+  (mascotas que no se cargaron o filas que perdieron el vínculo) y qué propones.
+
+Que la cola muestre lo que de verdad falta (alrededor de 273). Despliega los puntos 1 a 3 juntos.
+
+## 4. Asignar vacunas y desparasitaciones desde la pantalla
+
+Las **secciones 1, 2, 3 y 4** de `vetline-clinic-colas-migracion-resolver-en-pantalla.md`, tal como
+están escritas (las 5 y 6 ya están hechas). Despliega al cerrar.
+
+## 5. El buscador de pacientes tolera errores de escritura
+
+Hallazgo 2 de `hallazgos-pruebas-produccion-pendientes.md`: «Mylo» debe encontrar a «Maylo». Que la
+búsqueda de pacientes y clientes tolere errores leves (una letra de más, de menos o cambiada, tildes),
+mostrando primero las coincidencias exactas.
+
+## 6. Paquete de CRM
+
+Hallazgos **6** (la paginación y el seguimiento de «Por recuperar»; el criterio ya quedó en el punto
+2), **7** y **8** de `hallazgos-pruebas-produccion-pendientes.md`, tal como están escritos. Despliega
+al cerrar.
+
+## 7. Abrir un caso de Vetline Ai desde el expediente
+
+`vetline-clinic-abrir-caso-vetline-ai-desde-expediente.md` (el #79). Retómalo desde lo que ya quedó
+en `61e3995`, sin rehacerlo.
+
+## 8. Cada usuario puede cambiar su propia contraseña (D-013)
+
+Que exista en Mi perfil «Cambiar contraseña» (contraseña actual, nueva y confirmación) contra
+Keycloak. Si Vetline Ai ya tiene ese código, **reutilízalo**. Despliega al cerrar.
+
+---
+
+**Al terminar el punto 8, detente.** No sigas con nada más de la cola ni del backlog (el rediseño de
+Movimientos, los avisos push del calendario y las sucursales quedan para después).

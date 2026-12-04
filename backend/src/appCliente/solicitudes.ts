@@ -1,5 +1,5 @@
 import { PoolClient } from "pg";
-import { crearCita } from "../agenda/citas";
+import { cambiarEstadoDeCita, crearCita } from "../agenda/citas";
 import { emitirNotificacion } from "../notificaciones";
 import { config } from "../config";
 import { formatoFechaCorta } from "../agenda/citas";
@@ -179,6 +179,20 @@ export async function confirmar(
   const s = await viva(db, tenantId, solicitudId);
   if (!s) return { ok: false, error: "Esa solicitud ya no está pendiente." };
 
+  // LA SOLICITUD SE CIERRA ANTES DE CREAR LA CITA, y no es un detalle
+  // de orden: su propia hora está retenida, así que `ocupacionDelDia`
+  // la cuenta como ocupada y `crearCita` rechazaría la cita por chocar
+  // CONSIGO MISMA. Pasó en la primera prueba: confirmar contestaba
+  // «esa hora se ocupó mientras la solicitud estaba pendiente».
+  //
+  // No abre una ventana para que otro tome la hora: el cambio vive en
+  // esta transacción y nadie más lo ve hasta que termine. Si `crearCita`
+  // falla, se restituye antes de contestar —el que llama atrapa el
+  // error y devuelve 409 sin deshacer la transacción—.
+  await db.query(`UPDATE app_cli_solicitudes_cita SET estado = 'confirmada' WHERE id = $1`, [
+    solicitudId,
+  ]);
+
   // LA CITA NACE ACÁ, por el camino de siempre. `crearCita` vuelve a
   // validar la disponibilidad: entre que el cliente pidió y recepción
   // confirmó pudo entrar una urgencia encima.
@@ -195,6 +209,9 @@ export async function confirmar(
     });
     citaId = String((creada.cita as { id: string }).id);
   } catch (err) {
+    await db.query(`UPDATE app_cli_solicitudes_cita SET estado = 'retenida' WHERE id = $1`, [
+      solicitudId,
+    ]);
     const e = err as { name?: string };
     if (e.name === "CitaNoDisponible") {
       return {
@@ -207,12 +224,23 @@ export async function confirmar(
     throw err;
   }
 
-  await db.query(
-    `UPDATE citas SET pedida_desde_app = true WHERE id = $1`, [citaId]
-  );
+  await db.query(`UPDATE citas SET pedida_desde_app = true WHERE id = $1`, [citaId]);
+
+  // Y QUEDA CONFIRMADA, no «programada». `crearCita` la deja
+  // programada, que es lo correcto para una cita que la clínica
+  // agenda por teléfono —todavía falta que el dueño diga que viene—.
+  // Acá es al revés: el dueño ya dijo que quiere venir y la clínica
+  // acaba de decir que sí. Sin esto el correo decía «su cita quedó
+  // confirmada» y la app mostraba «pendiente de confirmar».
+  //
+  // Por `cambiarEstadoDeCita` y no por un UPDATE: ahí viven la
+  // transición válida, la interacción del CRM y la actualización del
+  // evento en el calendario externo. No manda otro correo: el de
+  // 'confirmada' no tiene aviso propio.
+  await cambiarEstadoDeCita(db, tenantId, citaId, "confirmada", { quien: personaId });
   await db.query(
     `UPDATE app_cli_solicitudes_cita
-        SET estado = 'confirmada', cita_id = $2, respondido_por = $3, respondido_en = now()
+        SET cita_id = $2, respondido_por = $3, respondido_en = now()
       WHERE id = $1`,
     [solicitudId, citaId, personaId]
   );

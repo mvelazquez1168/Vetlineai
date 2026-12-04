@@ -59,6 +59,98 @@ export interface ConfigDeSeguimiento {
   dias: number;
 }
 
+// ---------------------------------------------------------------------
+// FASE 3 · RESERVAS EN LÍNEA Y LA BANDEJA DE SOLICITUDES
+// ---------------------------------------------------------------------
+
+export interface ConfigDeReservas {
+  activo: boolean;
+  modo: "automatica" | "solicitud";
+  antelacionMinimaHoras: number;
+  diasAFuturo: number;
+  ventanaCancelacionHoras: number;
+  retencionMinutos: number;
+  maxPendientesPorCliente: number;
+}
+
+export interface FranjaDeReserva {
+  id?: string;
+  medicoId: string | null;
+  diaSemana: number;
+  desde: string;
+  hasta: string;
+}
+
+export interface ServicioDeReserva {
+  id: string;
+  tipo_cita_id: string;
+  tipo_cita: string;
+  etiqueta: string;
+  indicaciones: string | null;
+  duracion_minutos: number | null;
+  duracion_efectiva: number;
+  activo: boolean;
+  orden: number;
+  medicos: Array<{ id: string; nombre: string }> | null;
+  franjas: FranjaDeReserva[] | null;
+}
+
+export interface PanelDeReservas {
+  configuracion: ConfigDeReservas;
+  servicios: ServicioDeReserva[];
+  tiposDisponibles: Array<{ id: string; nombre: string; duracion_minutos: number }>;
+  medicos: Array<{ id: string; nombre: string }>;
+}
+
+export interface SolicitudEnBandeja {
+  id: string;
+  cliente: string;
+  paciente: string;
+  servicio: string | null;
+  medico: string | null;
+  fecha: string;
+  hora: string;
+  duracionMinutos: number;
+  notaCliente: string | null;
+  estado: string;
+  retenerHasta: string;
+  creadoEn: string;
+}
+
+export const appClienteReservasApi = {
+  panel: () => pedir<PanelDeReservas>(`/app-cliente/admin/reservas`),
+
+  guardar: (c: Partial<ConfigDeReservas>) =>
+    enviar<{ configuracion: ConfigDeReservas }>(`/app-cliente/admin/reservas`, "PUT", c),
+
+  agregarServicio: (datos: {
+    tipoCitaId: string;
+    etiqueta: string;
+    indicaciones?: string | null;
+    duracionMinutos?: number | null;
+  }) => enviar<{ id: string }>(`/app-cliente/admin/reservas/servicios`, "POST", datos),
+
+  quitarServicio: (id: string) =>
+    enviar<{ ok: true }>(`/app-cliente/admin/reservas/servicios/${id}`, "DELETE"),
+
+  guardarMedicos: (id: string, medicos: string[]) =>
+    enviar<{ ok: true }>(`/app-cliente/admin/reservas/servicios/${id}/medicos`, "PUT", { medicos }),
+
+  guardarFranjas: (id: string, franjas: FranjaDeReserva[]) =>
+    enviar<{ ok: true }>(`/app-cliente/admin/reservas/servicios/${id}/franjas`, "PUT", { franjas }),
+
+  solicitudes: (todas = false) =>
+    pedir<{ solicitudes: SolicitudEnBandeja[] }>(
+      `/app-cliente/admin/solicitudes${todas ? "?todas=1" : ""}`
+    ),
+
+  contestar: (
+    id: string,
+    accion: "confirmar" | "rechazar" | "proponer",
+    cuerpo: { motivo?: string | null; fecha?: string; hora?: string; nota?: string | null } = {}
+  ) => enviar<{ ok: true }>(`/app-cliente/admin/solicitudes/${id}/${accion}`, "POST", cuerpo),
+};
+
 export const appClienteExpedienteApi = {
   panel: (pacienteId: string) =>
     pedir<{ piezas: PiezaPublicable[] }>(`/app-cliente/admin/panel/${pacienteId}`),

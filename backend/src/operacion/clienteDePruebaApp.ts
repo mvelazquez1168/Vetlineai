@@ -483,13 +483,27 @@ async function main(): Promise<void> {
       creadas.push({ nombre: m.nombre, id: pacienteId, lineas });
     }
 
-    return { propietarioId, creadas };
+    // LA FASE 3 VA DESPUÉS DEL BUCLE Y UNA SOLA VEZ: las reservas en
+    // línea son de la clínica, no de una mascota.
+    const deLaFase3 = await sembrarFase3(db, {
+      tenantId,
+      propietarioId: propietarioId!,
+      hoy,
+      pacientes: new Map(creadas.map((x) => [x.nombre, x.id])),
+    });
+
+    return { propietarioId, creadas, deLaFase3 };
   });
 
   console.log(`Cliente: ${resumen.propietarioId}`);
   for (const m of resumen.creadas) {
     console.log(`\n${m.nombre} (${m.id})`);
     for (const l of m.lineas) console.log(`  · ${l}`);
+  }
+  if (resumen.deLaFase3.length > 0) {
+    console.log("");
+    console.log("De la clínica (fase 3)");
+    for (const l of resumen.deLaFase3) console.log(`  · ${l}`);
   }
   console.log(
     `\nListo. Entre a /c/${slug ?? "<slug>"} con ${EMAIL} y pida el código.\n` +
@@ -886,4 +900,185 @@ async function publicarPieza(
            retirado_en = NULL`,
     [c.tenantId, tipo, referenciaId, c.pacienteId, c.propietarioId, personaId]
   );
+}
+
+/**
+ * LA FASE 3: reservas en línea configuradas y tres citas para mirar.
+ *
+ * Va a nivel de CLÍNICA y no de mascota —las reservas son de la
+ * clínica— así que corre una sola vez, después del bucle.
+ *
+ * Deja el modo en `solicitud`, que es lo que el punto 6 pide: es el
+ * que tiene algo que mirar del lado de recepción.
+ */
+async function sembrarFase3(
+  db: PoolClient,
+  c: { tenantId: string; propietarioId: string; hoy: string; pacientes: Map<string, string> }
+): Promise<string[]> {
+  const notas: string[] = [];
+  const medico = await db.query<{ id: string; nombre: string }>(
+    `SELECT id, nombre FROM personas WHERE tenant_id = $1 AND es_medico ORDER BY creado_en LIMIT 1`,
+    [c.tenantId]
+  );
+  if (medico.rows.length === 0) return ["SIN MÉDICO: no se pueden sembrar las reservas."];
+  const medicoId = medico.rows[0].id;
+
+  await db.query(
+    `INSERT INTO app_cli_reservas_config
+       (tenant_id, activo, modo, antelacion_minima_horas, dias_a_futuro,
+        ventana_cancelacion_horas, retencion_minutos, max_pendientes_por_cliente)
+     VALUES ($1, true, 'solicitud', 2, 30, 24, 240, 5)
+     ON CONFLICT (tenant_id) DO UPDATE
+       SET activo = true, modo = 'solicitud', antelacion_minima_horas = 2`,
+    [c.tenantId]
+  );
+
+  // LOS CUATRO SERVICIOS DEL PUNTO 6: consulta, vacuna, grooming y una
+  // especialidad. Se toman de los tipos de cita que la clínica ya
+  // tiene; el que no exista se crea, porque sin tipo no hay servicio.
+  const QUIERO: Array<{ busca: string; etiqueta: string; indicaciones: string | null; min: number }> =
+    [
+      { busca: "consulta", etiqueta: "Consulta", indicaciones: null, min: 30 },
+      { busca: "vacuna", etiqueta: "Vacuna", indicaciones: "Traiga el carné si lo tiene.", min: 20 },
+      { busca: "grooming", etiqueta: "Baño y corte", indicaciones: null, min: 60 },
+      {
+        busca: "gastro",
+        etiqueta: "Gastroenterología y endoscopia",
+        indicaciones: "Traiga exámenes previos si los tiene. Ayuno de 12 horas.",
+        min: 60,
+      },
+    ];
+
+  for (const q of QUIERO) {
+    let tipo = (
+      await db.query<{ id: string }>(
+        `SELECT id FROM tipos_cita WHERE tenant_id = $1 AND lower(nombre) LIKE $2 AND activo
+          ORDER BY orden LIMIT 1`,
+        [c.tenantId, `%${q.busca}%`]
+      )
+    ).rows[0]?.id;
+    if (!tipo) {
+      tipo = (
+        await db.query<{ id: string }>(
+          `INSERT INTO tipos_cita (tenant_id, nombre, duracion_minutos)
+           VALUES ($1,$2,$3) RETURNING id`,
+          [c.tenantId, q.etiqueta, q.min]
+        )
+      ).rows[0].id;
+    }
+    const srv = await db.query<{ id: string }>(
+      `INSERT INTO app_cli_reservas_servicios
+         (tenant_id, tipo_cita_id, etiqueta, indicaciones, duracion_minutos)
+       VALUES ($1,$2,$3,$4,$5)
+       ON CONFLICT (tenant_id, tipo_cita_id) DO UPDATE
+         SET etiqueta = EXCLUDED.etiqueta, indicaciones = EXCLUDED.indicaciones, activo = true
+       RETURNING id`,
+      [c.tenantId, tipo, q.etiqueta, q.indicaciones, q.min]
+    );
+    await db.query(
+      `INSERT INTO app_cli_reservas_medicos (servicio_id, tenant_id, medico_id)
+       VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
+      [srv.rows[0].id, c.tenantId, medicoId]
+    );
+    // DE LUNES A VIERNES, MAÑANA Y TARDE. Sin franjas no se ofrece
+    // ninguna hora, así que una semilla sin esto dejaría la pantalla 13
+    // vacía y pareciendo rota.
+    await db.query(`DELETE FROM app_cli_reservas_franjas WHERE servicio_id = $1`, [srv.rows[0].id]);
+    for (const dia of [1, 2, 3, 4, 5]) {
+      for (const [desde, hasta] of [
+        ["08:00", "12:00"],
+        ["14:00", "17:00"],
+      ]) {
+        await db.query(
+          `INSERT INTO app_cli_reservas_franjas
+             (tenant_id, servicio_id, medico_id, dia_semana, desde, hasta)
+           VALUES ($1,$2,NULL,$3,$4::time,$5::time)`,
+          [c.tenantId, srv.rows[0].id, dia, desde, hasta]
+        );
+      }
+    }
+  }
+  notas.push("reservas en línea encendidas en modo solicitud, con cuatro servicios");
+
+  const toby = c.pacientes.get("Toby");
+  if (!toby) return notas;
+
+  // 1. UNA CITA PRÓXIMA, confirmada y lejos de la ventana de
+  //    cancelación, para que los botones se puedan tocar.
+  const enCincoDias = masDias(c.hoy, 5);
+  const yaHay = await db.query<{ id: string }>(
+    `SELECT id FROM citas WHERE paciente_id = $1 AND fecha = $2::date`,
+    [toby, enCincoDias]
+  );
+  if (yaHay.rows.length === 0) {
+    const tipo = (
+      await db.query<{ id: string }>(
+        `SELECT tc.id FROM app_cli_reservas_servicios s JOIN tipos_cita tc ON tc.id = s.tipo_cita_id
+          WHERE s.tenant_id = $1 AND s.etiqueta = 'Consulta' LIMIT 1`,
+        [c.tenantId]
+      )
+    ).rows[0]?.id ?? null;
+    await db.query(
+      `INSERT INTO citas
+         (tenant_id, paciente_id, medico_id, fecha, hora_inicio, hora_fin, duracion_minutos,
+          estado, motivo_consulta, tipo_cita_id, pedida_desde_app)
+       VALUES ($1,$2,$3,$4::date,'10:30','11:00',30,'confirmada','Control de oído',$5,true)`,
+      [c.tenantId, toby, medicoId, enCincoDias, tipo]
+    );
+  }
+  notas.push(`una cita próxima el ${enCincoDias} a las 10:30, confirmada`);
+
+  // 2. UNA SUGERIDA SIN HORA. Se escribe a mano y no se espera al
+  //    trabajo diario: el punto 6 pide que esté para mirar.
+  await db.query(
+    `INSERT INTO app_cli_citas_sugeridas
+       (tenant_id, propietario_id, paciente_id, titulo, motivo, sugerida_para, origen, origen_id)
+     VALUES ($1,$2,$3,'Vacuna antirrábica',
+             'Está vencida desde hace un mes.', $4::date, 'manual', $3)
+     ON CONFLICT (tenant_id, paciente_id, origen, origen_id) DO UPDATE
+       SET estado = 'abierta', sugerida_para = EXCLUDED.sugerida_para`,
+    [c.tenantId, c.propietarioId, toby, masDias(c.hoy, 9)]
+  );
+  notas.push("una cita sugerida sin hora (vacuna antirrábica)");
+
+  // 3. LA ANTERIOR CON INFORME ya existe: es la atención de la fase 2.
+  //    Lo único que le falta para aparecer en «Anteriores» es su cita,
+  //    porque la lista sale de `citas` y esa atención se sembró sin
+  //    una. Se crea y se las vincula.
+  // LA QUE TIENE EL INFORME, no «la primera de esta mascota». Toby
+  // puede tener varias atenciones de la siembra y la que importa es la
+  // del informe publicado: es a la que el cliente tiene que poder
+  // llegar desde «Anteriores». Con `LIMIT 1` a secas se le creó la
+  // cita a la equivocada.
+  const atencion = await db.query<{ id: string; fecha: string; cita_id: string | null }>(
+    `SELECT a.id, COALESCE(a.cerrada_en, a.creado_en)::date::text AS fecha, a.cita_id
+       FROM atenciones a
+       JOIN app_cli_informes i ON i.atencion_id = a.id
+      WHERE a.paciente_id = $1
+      ORDER BY a.cerrada_en DESC NULLS LAST
+      LIMIT 1`,
+    [toby]
+  );
+  const a = atencion.rows[0];
+  if (a && !a.cita_id) {
+    const tipo = (
+      await db.query<{ id: string }>(
+        `SELECT id FROM tipos_cita WHERE tenant_id = $1 AND lower(nombre) LIKE '%consulta%'
+          ORDER BY orden LIMIT 1`,
+        [c.tenantId]
+      )
+    ).rows[0]?.id ?? null;
+    const cita = await db.query<{ id: string }>(
+      `INSERT INTO citas
+         (tenant_id, paciente_id, medico_id, fecha, hora_inicio, hora_fin, duracion_minutos,
+          estado, motivo_consulta, tipo_cita_id)
+       VALUES ($1,$2,$3,$4::date,'10:30','11:00',30,'completada','Se rasca la oreja',$5)
+       RETURNING id`,
+      [c.tenantId, toby, medicoId, a.fecha, tipo]
+    );
+    await db.query(`UPDATE atenciones SET cita_id = $2 WHERE id = $1`, [a.id, cita.rows[0].id]);
+    notas.push("la visita del informe ya tiene su cita: aparece en «Anteriores»");
+  }
+
+  return notas;
 }

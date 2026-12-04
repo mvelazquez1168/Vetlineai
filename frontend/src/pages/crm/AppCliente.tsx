@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AppClienteReservas } from "./AppClienteReservas";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
 import {
@@ -124,8 +125,13 @@ export function AppCliente() {
       {dialogoSalida}
       <PageHeader
         titulo="App del cliente"
-        subtitulo="La dirección de su app y los términos que sus clientes aceptan al entrar."
+        subtitulo="La dirección de su app, lo que sus clientes pueden pedir y los términos que aceptan al entrar."
       />
+
+      {/* LAS RESERVAS VAN ARRIBA DE LOS TÉRMINOS porque la bandeja de
+          solicitudes es lo único de esta pantalla que hay que mirar
+          todos los días. Los términos se escriben una vez. */}
+      <AppClienteReservas />
 
       {/* LA DIRECCIÓN. Es lo primero que la clínica necesita —para
           pegarla en su Instagram o imprimirla en el mostrador— y no hay

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { almacenamientoPrivado } from "../almacenamiento";
 import { createHash } from "crypto";
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
@@ -282,5 +283,46 @@ appClientePublicoRouter.post("/clinica/:slug/entrar", async (req, res) => {
   } catch (err) {
     console.error("[app-cliente] POST /publico/clinica/:slug/entrar", err);
     res.status(500).json({ error: "No se pudo entrar. Intente de nuevo." });
+  }
+});
+
+// ---------------------------------------------------------------------
+// LA IMAGEN DE UN BANNER — prompt 17.
+//
+// ---------------------------------------------------------------------
+// POR QUÉ ES PÚBLICA, Y POR QUÉ ESO NO ABRE NINGUNA PUERTA
+// ---------------------------------------------------------------------
+//
+// Tiene que serlo: el punto 5 del prompt dice que al compartir se manda
+// «la imagen del banner» por WhatsApp o Instagram, y esas plataformas
+// la van a pedir sin ninguna sesión nuestra. Una imagen detrás de un
+// token sale rota en el chat.
+//
+// Y una promoción es, por definición, lo que la clínica quiere que se
+// vea. No es el expediente de nadie.
+//
+// LO QUE SÍ SE CUIDA es que esto no se convierta en una puerta al resto
+// del almacenamiento privado: **solo sirve claves que empiezan con
+// `banners/`**. Sin ese filtro, pedir
+// `/publico/imagen/pacientes/<tenant>/<id>/foto.png` entregaría la foto
+// de una mascota, que es exactamente lo contrario de lo que la fase 1
+// construyó.
+//
+// La clave lleva un UUID, así que tampoco se adivina.
+// ---------------------------------------------------------------------
+appClientePublicoRouter.get("/imagen/*", async (req, res) => {
+  try {
+    const clave = decodeURIComponent(String((req.params as Record<string, string>)[0] ?? ""));
+    if (!clave.startsWith("banners/") || clave.includes("..")) {
+      return res.status(404).end();
+    }
+    const datos = await almacenamientoPrivado.leer(clave);
+    res.setHeader("Content-Type", contentTypePorClave(clave));
+    // Un año: la clave cambia cuando cambia la imagen, así que no hay
+    // forma de servir una vieja por caché.
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.send(datos);
+  } catch {
+    res.status(404).end();
   }
 });

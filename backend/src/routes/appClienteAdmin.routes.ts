@@ -29,6 +29,26 @@ import { exigirPermiso, soloPersonalDeLaClinica } from "../permisos";
 // --- Fase 3 ---
 import { configuracion, guardarConfiguracion } from "../appCliente/reservas";
 import { bandeja, confirmar, proponerOtraHora, rechazar } from "../appCliente/solicitudes";
+// --- Prompt 17: banners ---
+import crypto from "crypto";
+import multer from "multer";
+import { almacenamientoPrivado } from "../almacenamiento";
+import {
+  TOPE_DEL_CARRUSEL,
+  archivar as archivarBanner,
+  guardar as guardarBanner,
+  listar as listarBanners,
+  paraElCliente as bannersParaElCliente,
+  verBanner,
+} from "../appCliente/banners";
+import {
+  FiltroDeQuienes,
+  metricas as metricasDelBanner,
+  quienesTocaron,
+} from "../appCliente/bannerEventos";
+import { crearIniciativa } from "../asesor/iniciativas";
+import { aExcel, nombreDeArchivo } from "../exportacion/tabla";
+import { marcaYAutor } from "../marca/marcaDeLaSolicitud";
 import { requiereModulo } from "../tenantModulos";
 import { guardarVersion, textoBase, versiones } from "../appCliente/terminos";
 import { config } from "../config";
@@ -799,6 +819,327 @@ appClienteAdminRouter.post(
     } catch (err) {
       console.error("[app-cliente] POST /admin/sugeridas", err);
       res.status(500).json({ error: "No se pudo sugerir la cita." });
+    }
+  }
+);
+
+// =====================================================================
+// PROMPT 17 · BANNERS
+//
+// El permiso es `app_cliente.banners` y no `clinica.configurar`:
+// publicar una promoción es trabajo comercial. Ver la migración 245.
+// =====================================================================
+
+const subirArchivoDeBanner = multer({
+  storage: multer.memoryStorage(),
+  // 10 MB, que es el tope del PDF. La imagen se comprueba aparte: su
+  // tope es 1 MB y lo dice el prompt.
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
+
+appClienteAdminRouter.get(
+  "/banners",
+  exigirPermiso("app_cliente.banners"),
+  async (req, res) => {
+    try {
+      const banners = await listarBanners(req.db!, req.auth!.tenantId!);
+      // LO QUE LA PANTALLA NECESITA PARA ARMAR EL FORMULARIO, en la
+      // misma llamada: sin esto son tres viajes más para dibujar tres
+      // desplegables.
+      const segmentos = await req.db!.query(
+        `SELECT id, nombre FROM crm_segmentos WHERE tenant_id = $1 ORDER BY nombre`,
+        [req.auth!.tenantId!]
+      );
+      const servicios = await req.db!.query(
+        `SELECT id, nombre FROM inv_servicios
+          WHERE tenant_id = $1 AND activo ORDER BY nombre LIMIT 300`,
+        [req.auth!.tenantId!]
+      );
+      const activos = banners.filter((b) => b.estado === "activo" && b.enInicio).length;
+      res.json({
+        banners,
+        segmentos: segmentos.rows,
+        servicios: servicios.rows,
+        topeDelCarrusel: TOPE_DEL_CARRUSEL,
+        // SE AVISA ACÁ Y NO EN LA PANTALLA: el tope lo aplica el
+        // backend al servir el carrusel, así que quien lo sabe es él.
+        excedeElCarrusel: Math.max(0, activos - TOPE_DEL_CARRUSEL),
+      });
+    } catch (err) {
+      console.error("[banners] GET /admin/banners", err);
+      res.status(500).json({ error: "No se pudieron cargar los banners." });
+    }
+  }
+);
+
+appClienteAdminRouter.post(
+  "/banners",
+  exigirPermiso("app_cliente.banners"),
+  async (req, res) => {
+    try {
+      const r = await guardarBanner(req.db!, req.auth!.tenantId!, req.auth!.userId, req.body ?? {});
+      if (!r.ok) return res.status(400).json({ error: r.error });
+      res.json({ id: r.id });
+    } catch (err) {
+      console.error("[banners] POST /admin/banners", err);
+      res.status(500).json({ error: "No se pudo guardar el banner." });
+    }
+  }
+);
+
+appClienteAdminRouter.put(
+  "/banners/:id",
+  exigirPermiso("app_cliente.banners"),
+  async (req, res) => {
+    try {
+      const r = await guardarBanner(
+        req.db!,
+        req.auth!.tenantId!,
+        req.auth!.userId,
+        req.body ?? {},
+        req.params.id
+      );
+      if (!r.ok) return res.status(400).json({ error: r.error });
+      res.json({ id: r.id });
+    } catch (err) {
+      console.error("[banners] PUT /admin/banners/:id", err);
+      res.status(500).json({ error: "No se pudo guardar el banner." });
+    }
+  }
+);
+
+appClienteAdminRouter.post(
+  "/banners/:id/archivar",
+  exigirPermiso("app_cliente.banners"),
+  async (req, res) => {
+    try {
+      const r = await archivarBanner(req.db!, req.auth!.tenantId!, req.params.id);
+      if (!r.ok) return res.status(404).json({ error: "No encontramos ese banner." });
+      res.json({ ok: true });
+    } catch (err) {
+      console.error("[banners] POST /admin/banners/:id/archivar", err);
+      res.status(500).json({ error: "No se pudo archivar." });
+    }
+  }
+);
+
+/** La imagen o el PDF. Devuelve la clave, que es lo que el banner guarda. */
+appClienteAdminRouter.post(
+  "/banners/archivo",
+  exigirPermiso("app_cliente.banners"),
+  subirArchivoDeBanner.single("archivo"),
+  async (req, res) => {
+    try {
+      const f = req.file;
+      if (!f) return res.status(400).json({ error: "No llegó ningún archivo." });
+      const esPdf = req.query.tipo === "pdf";
+
+      if (esPdf) {
+        if (f.mimetype !== "application/pdf") {
+          return res.status(400).json({ error: "Ese archivo no es un PDF." });
+        }
+      } else {
+        const VALIDAS = ["image/jpeg", "image/png", "image/webp"];
+        if (!VALIDAS.includes(f.mimetype)) {
+          return res.status(400).json({ error: "La imagen tiene que ser JPG, PNG o WebP." });
+        }
+        // EL TOPE DE LA IMAGEN ES 1 MB y el de multer son 10: multer
+        // no puede tener dos límites en la misma ruta, así que el de
+        // la imagen se comprueba acá, con su propio mensaje.
+        if (f.size > 1024 * 1024) {
+          return res.status(400).json({
+            error: `Esa imagen pesa ${Math.round(f.size / 1024)} KB y el máximo es 1 MB. Bájela de peso y vuelva a subirla.`,
+          });
+        }
+      }
+
+      const ext = esPdf ? ".pdf" : f.mimetype === "image/png" ? ".png" : f.mimetype === "image/webp" ? ".webp" : ".jpg";
+      const clave = `banners/${req.auth!.tenantId!}/${crypto.randomUUID()}${ext}`;
+      // AL ALMACENAMIENTO PRIVADO, no al público: una promoción es de
+      // la clínica y se sirve por un endpoint que sabe quién pregunta.
+      // El logo va al público porque viaja dentro de correos que se
+      // leen sin sesión; esto no.
+      await almacenamientoPrivado.guardar(clave, f.buffer, f.mimetype);
+      res.json({ clave, nombre: f.originalname });
+    } catch (err) {
+      console.error("[banners] POST /admin/banners/archivo", err);
+      res.status(500).json({ error: "No se pudo subir el archivo." });
+    }
+  }
+);
+
+appClienteAdminRouter.get(
+  "/banners/:id/metricas",
+  exigirPermiso("app_cliente.banners"),
+  async (req, res) => {
+    try {
+      const b = await verBanner(req.db!, req.auth!.tenantId!, req.params.id);
+      if (!b) return res.status(404).json({ error: "No encontramos ese banner." });
+      const filtro = (req.query.filtro as FiltroDeQuienes) ?? "todos";
+      res.json({
+        banner: b,
+        metricas: await metricasDelBanner(req.db!, req.auth!.tenantId!, b),
+        quienes: await quienesTocaron(req.db!, req.auth!.tenantId!, b, filtro),
+      });
+    } catch (err) {
+      console.error("[banners] GET /admin/banners/:id/metricas", err);
+      res.status(500).json({ error: "No se pudieron cargar las métricas." });
+    }
+  }
+);
+
+/** «Crear iniciativa con estos clientes». */
+appClienteAdminRouter.post(
+  "/banners/:id/iniciativa",
+  exigirPermiso("app_cliente.banners"),
+  async (req, res) => {
+    try {
+      const b = await verBanner(req.db!, req.auth!.tenantId!, req.params.id);
+      if (!b) return res.status(404).json({ error: "No encontramos ese banner." });
+      const filtro = (req.body?.filtro as FiltroDeQuienes) ?? "sin_convertir";
+      const clientes = await quienesTocaron(req.db!, req.auth!.tenantId!, b, filtro);
+      if (clientes.length === 0) {
+        return res.status(409).json({ error: "No hay ningún cliente en esa lista." });
+      }
+      // LA MISMA FUNCIÓN QUE USA EL CRM, no una copia: `crearIniciativa`
+      // ya sabe de métricas, horizonte y de no abrir dos iguales.
+      const iniciativa = await crearIniciativa(
+        req.db!,
+        {
+          tenantId: req.auth!.tenantId!,
+          personaId: req.auth!.userId,
+          permisos: req.auth!.permisos ?? new Set<string>(),
+          zonaHoraria: req.auth!.zonaHoraria,
+        },
+        {
+          titulo: `Seguir a quienes tocaron «${b.titulo}»`,
+          diagnostico:
+            `${clientes.length} cliente(s) tocaron el banner y ` +
+            (filtro === "sin_convertir" ? "todavía no compraron." : "ya compraron."),
+          accion: "Contactarlos con una oferta o una llamada.",
+          destinoTabla: "app_banners",
+          destinoId: b.id,
+          lista: clientes.map((c) => c.propietarioId),
+          metrica: "venta_atribuida",
+          horizonteDias: 30,
+          mensajeId: null,
+        }
+      );
+      res.json({ iniciativaId: iniciativa.id, yaExistia: iniciativa.yaExistia, clientes: clientes.length });
+    } catch (err) {
+      console.error("[banners] POST /admin/banners/:id/iniciativa", err);
+      res.status(500).json({ error: "No se pudo crear la iniciativa." });
+    }
+  }
+);
+
+appClienteAdminRouter.get(
+  "/banners/:id/exportar",
+  exigirPermiso("app_cliente.banners"),
+  async (req, res) => {
+    try {
+      const b = await verBanner(req.db!, req.auth!.tenantId!, req.params.id);
+      if (!b) return res.status(404).json({ error: "No encontramos ese banner." });
+      const filtro = (req.query.filtro as FiltroDeQuienes) ?? "todos";
+      const clientes = await quienesTocaron(req.db!, req.auth!.tenantId!, b, filtro);
+      const buffer = aExcel(
+        {
+          titulo: `Clientes que tocaron «${b.titulo}»`,
+          subtitulo: `${clientes.length} cliente(s)`,
+          columnas: [
+            { clave: "nombre", titulo: "Cliente", tipo: "texto" },
+            { clave: "primerClic", titulo: "Primer toque", tipo: "fecha" },
+            { clave: "clics", titulo: "Toques", tipo: "numero" },
+            { clave: "abrio", titulo: "Abrió el contenido", tipo: "texto" },
+            { clave: "compartio", titulo: "Compartió", tipo: "texto" },
+            { clave: "convirtio", titulo: "Compró", tipo: "texto" },
+            { clave: "monto", titulo: "Monto", tipo: "dinero" },
+          ],
+          filas: clientes.map((c) => ({
+            nombre: c.nombre,
+            primerClic: c.primerClic,
+            clics: c.clics,
+            abrio: c.abrioContenido ? "Sí" : "No",
+            compartio: c.compartio ? "Sí" : "No",
+            convirtio: c.convirtio ? "Sí" : "No",
+            monto: c.monto,
+          })),
+        },
+        await marcaYAutor(req)
+      );
+      res.setHeader(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      );
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${nombreDeArchivo("banner", "xlsx", req.auth?.zonaHoraria)}"`
+      );
+      res.send(buffer);
+    } catch (err) {
+      console.error("[banners] GET /admin/banners/:id/exportar", err);
+      res.status(500).json({ error: "No se pudo exportar." });
+    }
+  }
+);
+
+/**
+ * «Ver como cliente»: con qué cliente de prueba se mira.
+ *
+ * Devuelve el de prueba de la app si existe, y si no el primero con
+ * mascota activa. NO inventa uno: la vista previa tiene que mostrar lo
+ * que un cliente de verdad va a ver, con su segmento aplicado, y un
+ * cliente inventado no tiene mascotas ni visitas y haría que todos los
+ * banners segmentados parezcan rotos.
+ */
+appClienteAdminRouter.get(
+  "/banners/cliente-de-prueba",
+  exigirPermiso("app_cliente.banners"),
+  async (req, res) => {
+    try {
+      const r = await req.db!.query<{ id: string; nombre: string }>(
+        `SELECT p.id, p.nombre
+           FROM propietarios p
+          WHERE p.tenant_id = $1 AND p.unificado_hacia_id IS NULL
+            AND EXISTS (SELECT 1 FROM pacientes pa
+                         WHERE pa.propietario_id = p.id AND pa.estado = 'activo')
+          ORDER BY (p.origen_sistema = 'prueba_app_cliente') DESC, p.creado_en
+          LIMIT 1`,
+        [req.auth!.tenantId!]
+      );
+      if (!r.rows[0]) {
+        return res.status(409).json({
+          error:
+            "Esta clínica todavía no tiene ningún cliente con mascota activa, " +
+            "así que no hay a quién mirarle la app.",
+        });
+      }
+      res.json({ cliente: r.rows[0] });
+    } catch (err) {
+      console.error("[banners] GET /admin/banners/cliente-de-prueba", err);
+      res.status(500).json({ error: "No se pudo elegir un cliente." });
+    }
+  }
+);
+
+/** Lo que ese cliente vería, para la vista previa. */
+appClienteAdminRouter.get(
+  "/banners/vista-previa/:propietarioId",
+  exigirPermiso("app_cliente.banners"),
+  async (req, res) => {
+    try {
+      const ubicacion = req.query.ubicacion === "promociones" ? "promociones" : "inicio";
+      res.json({
+        banners: await bannersParaElCliente(
+          req.db!,
+          req.auth!.tenantId!,
+          req.params.propietarioId,
+          ubicacion
+        ),
+      });
+    } catch (err) {
+      console.error("[banners] GET /admin/banners/vista-previa/:id", err);
+      res.status(500).json({ error: "No se pudo armar la vista previa." });
     }
   }
 );

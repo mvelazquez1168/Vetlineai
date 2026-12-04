@@ -51,6 +51,17 @@ import {
   pedirCodigoDeCorreo,
 } from "../appCliente/cuenta";
 import { Grupo } from "../crm/consentimientos";
+// --- Prompt 17: banners ---
+import {
+  enlaceDelPdf,
+  enlaceParaCompartir,
+  leCorresponde,
+  paraElCliente as bannersParaElCliente,
+  verBanner,
+  verificarEnlaceDelPdf,
+} from "../appCliente/banners";
+import { registrar as registrarEvento } from "../appCliente/bannerEventos";
+import { codigoDe as codigoDeReferido } from "../fidelizacion/referidos";
 import { fechaHoyEnZona, zonaDeLaClinica } from "../fecha";
 import { cerrarSesion } from "../appCliente/sesion";
 import { marcaDeLaClinica } from "../pdf/marcaPdf";
@@ -1016,5 +1027,149 @@ appClienteDatosRouter.post("/cuenta/salir-de-todo", async (req, res) => {
   } catch (err) {
     console.error("[app-cliente] POST /mi/cuenta/salir-de-todo", err);
     res.status(500).json({ error: "No se pudieron cerrar las sesiones." });
+  }
+});
+
+// =====================================================================
+// PROMPT 17 · BANNERS, DEL LADO DEL CLIENTE
+// =====================================================================
+
+appClienteDatosRouter.get("/banners", async (req, res) => {
+  try {
+    const ubicacion = req.query.ubicacion === "promociones" ? "promociones" : "inicio";
+    const banners = await bannersParaElCliente(
+      req.db!,
+      req.cliente!.tenantId,
+      req.cliente!.propietarioId,
+      ubicacion
+    );
+    // EL DESTINO YA RESUELTO, que es lo que el prompt pide: la app no
+    // tiene que saber armar un enlace firmado ni dónde vive un PDF.
+    res.json({
+      banners: banners.map((b) => ({
+        ...b,
+        pdfUrl: b.destinoTipo === "pdf" ? enlaceDelPdf(b.id) : null,
+        // El cuerpo del contenido NO viaja en la lista: son cuatro
+        // párrafos por banner en una pantalla donde quizá no se abre
+        // ninguno. Se pide al tocar.
+        contenidoCuerpo: undefined,
+      })),
+    });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/banners", err);
+    res.status(500).json({ error: "No se pudieron cargar las promociones." });
+  }
+});
+
+appClienteDatosRouter.get("/banners/:id/contenido", async (req, res) => {
+  try {
+    const b = await verBanner(req.db!, req.cliente!.tenantId, req.params.id);
+    if (!b || b.estado !== "activo" || b.destinoTipo !== "contenido") {
+      return res.status(404).json({ error: "No encontramos ese contenido." });
+    }
+    if (!(await leCorresponde(req.db!, req.cliente!.tenantId, req.cliente!.propietarioId, b))) {
+      return res.status(404).json({ error: "No encontramos ese contenido." });
+    }
+    res.json({
+      titulo: b.contenidoTitulo ?? b.titulo,
+      cuerpo: b.contenidoCuerpo,
+      imagenUrl: b.imagenUrl,
+      // El botón final del contenido, si lo tiene (punto 3 del prompt).
+      accion: b.accion,
+      accionRef: b.accionRef,
+      boton: b.boton,
+    });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/banners/:id/contenido", err);
+    res.status(500).json({ error: "No se pudo cargar el contenido." });
+  }
+});
+
+/** El PDF, con el enlace firmado que la lista entregó. */
+appClienteDatosRouter.get("/banners/:id/pdf", async (req, res) => {
+  try {
+    const veredicto = verificarEnlaceDelPdf(
+      req.params.id,
+      typeof req.query.v === "string" ? req.query.v : undefined,
+      typeof req.query.f === "string" ? req.query.f : undefined
+    );
+    if (veredicto === "invalido") {
+      return res.status(404).json({ error: "Ese enlace no es válido." });
+    }
+    if (veredicto === "vencido") {
+      // VENCIDO SE DICE, no se disfraza de «no encontrado»: el cliente
+      // tiene que saber que alcanza con volver a entrar, en vez de
+      // creer que el documento desapareció.
+      return res.status(410).json({
+        error: "Este enlace venció. Vuelva a abrir la promoción y se le da uno nuevo.",
+      });
+    }
+    const b = await verBanner(req.db!, req.cliente!.tenantId, req.params.id);
+    if (!b || b.destinoTipo !== "pdf") {
+      return res.status(404).json({ error: "No encontramos ese documento." });
+    }
+    if (!(await leCorresponde(req.db!, req.cliente!.tenantId, req.cliente!.propietarioId, b))) {
+      return res.status(404).json({ error: "No encontramos ese documento." });
+    }
+    const fila = await req.db!.query<{ pdf_clave: string }>(
+      `SELECT pdf_clave FROM app_banners WHERE id = $1`,
+      [b.id]
+    );
+    const datos = await almacenamientoPrivado.leer(fila.rows[0].pdf_clave);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Cache-Control", "private, max-age=600");
+    const limpio = (b.pdfNombre ?? "documento.pdf").replace(/[\\/:*?"<>|]/g, "").trim();
+    res.setHeader("Content-Disposition", `inline; filename="${limpio}"`);
+    res.send(datos);
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/banners/:id/pdf", err);
+    res.status(404).json({ error: "El documento ya no está disponible." });
+  }
+});
+
+appClienteDatosRouter.post("/banners/:id/eventos", async (req, res) => {
+  try {
+    const tipo = req.body?.tipo;
+    if (!["vista", "clic", "contenido_abierto", "compartido"].includes(tipo)) {
+      return res.status(400).json({ error: "Ese tipo de evento no existe." });
+    }
+    const r = await registrarEvento(req.db!, req.cliente!.tenantId, {
+      bannerId: req.params.id,
+      propietarioId: req.cliente!.propietarioId,
+      tipo,
+      ubicacion: req.body?.ubicacion === "promociones" ? "promociones" : "inicio",
+      sesionId: req.cliente!.sesionId,
+    });
+    if (!r.ok) return res.status(409).json({ error: r.error });
+    res.json({ ok: true, duplicado: r.duplicado === true });
+  } catch (err) {
+    console.error("[app-cliente] POST /mi/banners/:id/eventos", err);
+    res.status(500).json({ error: "No se pudo registrar." });
+  }
+});
+
+/** El enlace personal que el cliente comparte. */
+appClienteDatosRouter.get("/banners/:id/compartir", async (req, res) => {
+  try {
+    const b = await verBanner(req.db!, req.cliente!.tenantId, req.params.id);
+    if (!b || !b.compartible || b.estado !== "activo") {
+      return res.status(404).json({ error: "Ese banner no se puede compartir." });
+    }
+    // EL CÓDIGO DEL CLIENTE, el que ya tiene. `codigoDe` lo crea la
+    // primera vez y después devuelve siempre el mismo.
+    const codigo = await codigoDeReferido(
+      req.db!,
+      req.cliente!.tenantId,
+      req.cliente!.propietarioId
+    );
+    res.json({
+      enlace: enlaceParaCompartir(codigo, b.id),
+      titulo: b.titulo,
+      texto: b.textoCorto,
+      imagenUrl: b.imagenUrl,
+    });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/banners/:id/compartir", err);
+    res.status(500).json({ error: "No se pudo armar el enlace." });
   }
 });

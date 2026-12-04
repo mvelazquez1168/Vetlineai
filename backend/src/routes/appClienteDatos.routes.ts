@@ -63,6 +63,19 @@ import {
 } from "../appCliente/banners";
 import { estadoDelBanner, retosVigentes } from "../appCliente/retos";
 import { hoyEnLaClinica } from "../fecha";
+import {
+  completarRetoDeSeguir,
+  participa as participaEnReto,
+  premiosDe,
+  progresoDe as progresoDeReto,
+  verReto,
+} from "../appCliente/retos";
+import {
+  cuentaDe as cuentaDeInstagram,
+  enlaceDeVerificacion,
+  igsidDe as igsidDeInstagram,
+  sigueAhora as sigueAhoraEnInstagram,
+} from "../appCliente/instagram";
 import { registrar as registrarEvento } from "../appCliente/bannerEventos";
 import { codigoDe as codigoDeReferido } from "../fidelizacion/referidos";
 import { fechaHoyEnZona, zonaDeLaClinica } from "../fecha";
@@ -1201,5 +1214,172 @@ appClienteDatosRouter.get("/banners/:id/compartir", async (req, res) => {
   } catch (err) {
     console.error("[app-cliente] GET /mi/banners/:id/compartir", err);
     res.status(500).json({ error: "No se pudo armar el enlace." });
+  }
+});
+
+// =====================================================================
+// COMPARTE Y GANA — prompt 17b, del lado del cliente.
+//
+// Pantallas 19 «Comparte y gana» y 20 «Mis premios».
+// =====================================================================
+
+/** Todo lo que la pantalla 19 necesita, en una sola llamada. */
+appClienteDatosRouter.get("/retos", async (req, res) => {
+  try {
+    const tenantId = req.cliente!.tenantId;
+    const propietarioId = req.cliente!.propietarioId;
+    const hoy = await hoyEnLaClinica(req.db!, tenantId);
+
+    const vigentes = await retosVigentes(req.db!, tenantId, hoy);
+    const mios = [];
+    for (const r of vigentes) {
+      if (!(await participaEnReto(req.db!, tenantId, propietarioId, r))) continue;
+      mios.push({
+        ...(await progresoDeReto(req.db!, tenantId, propietarioId, r, hoy)),
+        clase: r.clase,
+        reglamentoTexto: r.reglamentoTexto,
+        tieneReglamentoPdf: Boolean(r.reglamentoPdf),
+        patrocinado: Boolean(r.premioPatrocinioId),
+      });
+    }
+
+    // LAS PUBLICACIONES, CON SU ESTADO. La pantalla las lista para que
+    // el cliente sepa cuál le falta compartir; el estado es el mismo
+    // que lleva cada banner en Inicio y en Promociones, calculado una
+    // sola vez con los retos ya leídos.
+    const compartibles = (
+      await bannersParaElCliente(req.db!, tenantId, propietarioId, "promociones")
+    ).filter((b) => b.compartible);
+    const soloCompartir = vigentes.filter((r) => r.clase === "compartir");
+    const publicaciones = [];
+    for (const b of compartibles) {
+      publicaciones.push({
+        id: b.id,
+        titulo: b.titulo,
+        imagenUrl: b.imagenUrl,
+        reto: await estadoDelBanner(req.db!, tenantId, propietarioId, b.id, hoy, soloCompartir),
+      });
+    }
+
+    res.json({
+      retos: mios,
+      publicaciones,
+      premiosDisponibles: (await premiosDe(req.db!, tenantId, propietarioId)).filter(
+        (p) => p.estado === "emitido"
+      ).length,
+      instagram: await cuentaDeInstagram(req.db!, tenantId, propietarioId),
+    });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/retos", err);
+    res.status(500).json({ error: "No se pudieron cargar los retos." });
+  }
+});
+
+/** El reglamento en PDF de un reto. */
+appClienteDatosRouter.get("/retos/:id/reglamento", async (req, res) => {
+  try {
+    const reto = await verReto(req.db!, req.cliente!.tenantId, req.params.id);
+    if (!reto?.reglamentoPdf) return res.status(404).json({ error: "Ese reto no tiene reglamento." });
+    const datos = await almacenamientoPrivado.leer(reto.reglamentoPdf);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename="reglamento.pdf"`);
+    res.send(datos);
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/retos/:id/reglamento", err);
+    res.status(404).json({ error: "No se pudo abrir el reglamento." });
+  }
+});
+
+/** Pantalla 20: los premios del cliente. */
+appClienteDatosRouter.get("/premios", async (req, res) => {
+  try {
+    res.json({
+      premios: await premiosDe(req.db!, req.cliente!.tenantId, req.cliente!.propietarioId),
+    });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/premios", err);
+    res.status(500).json({ error: "No se pudieron cargar sus premios." });
+  }
+});
+
+/**
+ * El QR del premio, dibujado por el servidor.
+ *
+ * COMO EL DEL CARNÉ Y POR LO MISMO: el frontend no tiene biblioteca de
+ * QR, y agregarle una dejaría dos generadores en el proyecto. Lleva
+ * exactamente el código que el cliente ve debajo, para que escanearlo y
+ * dictarlo sean el mismo camino.
+ */
+appClienteDatosRouter.get("/premios/:id/qr.png", async (req, res) => {
+  try {
+    const premios = await premiosDe(req.db!, req.cliente!.tenantId, req.cliente!.propietarioId);
+    const premio = premios.find((p) => p.id === req.params.id);
+    if (!premio) return res.status(404).end();
+    const png = await QRCode.toBuffer(premio.codigo, {
+      type: "png",
+      width: 420,
+      margin: 1,
+      errorCorrectionLevel: "M",
+    });
+    res.setHeader("Content-Type", "image/png");
+    res.setHeader("Cache-Control", "private, max-age=600");
+    res.send(png);
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/premios/:id/qr.png", err);
+    res.status(404).end();
+  }
+});
+
+// --- EL RETO DE SEGUIR EN INSTAGRAM (§3b) ----------------------------
+
+/** El enlace `ig.me` con la referencia del cliente. */
+appClienteDatosRouter.get("/instagram/enlace", async (req, res) => {
+  try {
+    res.json(
+      await enlaceDeVerificacion(req.db!, req.cliente!.tenantId, req.cliente!.propietarioId)
+    );
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/instagram/enlace", err);
+    res.status(500).json({ error: "No se pudo armar el enlace." });
+  }
+});
+
+/**
+ * «Verificar»: ¿ya sigue a la clínica?
+ *
+ * Se vuelve a preguntar a Instagram en vez de confiar en lo guardado:
+ * el cliente toca este botón JUSTO después de seguir, y un valor de
+ * hace un minuto diría que no.
+ */
+appClienteDatosRouter.post("/instagram/verificar", async (req, res) => {
+  try {
+    const tenantId = req.cliente!.tenantId;
+    const propietarioId = req.cliente!.propietarioId;
+    const cuenta = await cuentaDeInstagram(req.db!, tenantId, propietarioId);
+    if (!cuenta.vinculada) {
+      return res.status(409).json({
+        error: "Todavía no escribió a la clínica por Instagram. Toque «Abrir Instagram» primero.",
+      });
+    }
+    const sigue = await sigueAhoraEnInstagram(req.db!, tenantId, propietarioId);
+    if (sigue !== true) {
+      return res.json({
+        cumplido: false,
+        mensaje: "Todavía no la sigue. Síganos y vuelva a tocar Verificar.",
+      });
+    }
+    const hoy = await hoyEnLaClinica(req.db!, tenantId);
+    const retos = await retosVigentes(req.db!, tenantId, hoy, "seguir_instagram");
+    if (retos.length === 0) {
+      return res.json({ cumplido: true, mensaje: "¡Gracias por seguirnos!" });
+    }
+    const r = await completarRetoDeSeguir(req.db!, tenantId, propietarioId, retos[0], hoy, {
+      igsid: (await igsidDeInstagram(req.db!, tenantId, propietarioId)) ?? "",
+      usuario: cuenta.usuario,
+    });
+    res.json(r);
+  } catch (err) {
+    console.error("[app-cliente] POST /mi/instagram/verificar", err);
+    res.status(500).json({ error: "No se pudo verificar." });
   }
 });

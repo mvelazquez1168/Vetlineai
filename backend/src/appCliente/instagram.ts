@@ -402,3 +402,23 @@ export async function cuentaDe(
     verificadoEn: f?.verificado_en ?? null,
   };
 }
+
+/**
+ * El IGSID del cliente, para guardarlo como evidencia del premio.
+ *
+ * APARTE DE `cuentaDe` A PROPÓSITO: eso es lo que la app recibe, y el
+ * identificador interno de Instagram no tiene por qué viajar al
+ * teléfono. Esto lo usa el servidor para escribir la evidencia.
+ */
+export async function igsidDe(
+  db: PoolClient,
+  tenantId: string,
+  propietarioId: string
+): Promise<string | null> {
+  const r = await db.query<{ igsid: string }>(
+    `SELECT igsid FROM app_instagram_cuentas
+      WHERE tenant_id = $1 AND propietario_id = $2 AND vinculado_en IS NOT NULL`,
+    [tenantId, propietarioId]
+  );
+  return r.rows[0]?.igsid ?? null;
+}

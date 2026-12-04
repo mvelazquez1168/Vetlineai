@@ -85,7 +85,7 @@ function aplicarManifiesto(slug: string, nombre: string): void {
 
 export type EstadoDeMarca =
   | { cargando: true }
-  | { cargando: false; existe: false }
+  | { cargando: false; existe: false; sinConexion?: boolean }
   | { cargando: false; existe: true; marca: ContextoMarca };
 
 /**
@@ -142,9 +142,20 @@ export function useMarcaDeLaClinica(slug: string | undefined): EstadoDeMarca {
         usar(m);
       })
       .catch(() => {
-        // Sin conexión y sin nada guardado: no se puede ni decir de qué
-        // clínica se trata. La pantalla lo dice así.
-        if (vivo && !guardadoPrevio) setEstado({ cargando: false, existe: false });
+        // NO ES LO MISMO «esta clínica no tiene app» QUE «no pude
+        // preguntar».
+        //
+        // Hasta acá los dos casos terminaban en la misma pantalla, y el
+        // 2026-12-04 costó media hora de demo: el teléfono no alcanzaba
+        // al servidor y la app decía que la clínica no tenía app. Quien
+        // lo leyó fue a revisar módulos y slugs, que estaban bien.
+        //
+        // Sin nada guardado no se puede ni decir de qué clínica se
+        // trata, así que la pantalla sigue siendo la misma; lo que
+        // cambia es que ahora dice CUÁL de las dos cosas pasó.
+        if (vivo && !guardadoPrevio) {
+          setEstado({ cargando: false, existe: false, sinConexion: true });
+        }
       });
 
     return () => {

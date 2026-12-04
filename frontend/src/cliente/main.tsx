@@ -132,7 +132,7 @@ function MarcoDeLaClinica() {
     return <Esperando />;
   }
   if (!estado.existe) {
-    return <SinApp />;
+    return <SinApp sinConexion={estado.sinConexion === true} />;
   }
 
   const marca = estado.marca;
@@ -233,8 +233,34 @@ function Esperando() {
  * muestra igual para una clínica que no existe, para una que existe sin
  * el módulo encendido y para un slug mal escrito: distinguirlos
  * convertiría esta página en un directorio de clínicas de Vetline.
+ *
+ * Lo que SÍ se distingue es no haber podido preguntar. Ver abajo.
  */
-function SinApp() {
+function SinApp({ sinConexion = false }: { sinConexion?: boolean }) {
+  // NO SON LA MISMA PANTALLA, aunque se parezcan.
+  //
+  // «No pude preguntar» decía «esta clínica no tiene app», y eso mandó
+  // a revisar módulos y slugs que estaban bien (2026-12-04). Distinguir
+  // las dos cosas no convierte esto en un directorio de clínicas: sigue
+  // sin decir si la clínica existe.
+  if (sinConexion) {
+    return (
+      <div className="col-telefono tope-seguro flex min-h-[100dvh] flex-col justify-center gap-3 px-6 pb-10">
+        <h1 className="m-0 text-[22px] font-bold leading-tight">No hay conexión</h1>
+        <p className="m-0 text-[15px] leading-relaxed text-text-tenue-fuerte">
+          No pudimos comunicarnos con el servidor, así que todavía no sabemos de qué clínica es
+          esta app. Revise su conexión y vuelva a abrirla.
+        </p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="mt-2 min-h-12 rounded-2xl bg-primary px-5 text-[15px] font-bold text-sobre-primary"
+        >
+          Reintentar
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="col-telefono tope-seguro flex min-h-[100dvh] flex-col justify-center gap-3 px-6 pb-10">
       <h1 className="m-0 text-[22px] font-bold leading-tight">

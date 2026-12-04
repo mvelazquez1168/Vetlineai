@@ -53,6 +53,35 @@
 #    funcionar —la etiqueta es `${IMAGE_TAG:-…}` y su expresión no
 #    coincide—, y de haberlo dejado habría desplegado la imagen del
 #    valor por omisión sin avisar.
+#
+# 7. **ESTE GUION DIJO «DESPLEGADO» CON UNA MIGRACIÓN FALLIDA.**
+#    (2026-12-04, desplegando `ebfbc72`.) El paso 5 era:
+#
+#        $SSH "... node dist/migrate.js 2>&1 | tail -15"
+#
+#    La migración falló —«duplicate key value violates unique
+#    constraint schema_migrations_pkey»—, se imprimió el error, y el
+#    guion siguió hasta el final y anunció DESPLEGADO.
+#
+#    POR QUÉ `set -euo pipefail` NO LO ATAJÓ, que es lo que hay que
+#    entender para no repetirlo: esa tubería **no corre en este
+#    intérprete**. Corre en el shell del servidor, al que `ssh` le pasa
+#    la cadena entera; el `pipefail` de la línea de abajo gobierna este
+#    guion y no al de allá. Lo que `ssh` devuelve es el código del
+#    último comando de la tubería remota, que es `tail`, y `tail`
+#    siempre sale 0.
+#
+#    EL ARREGLO NO ES PONER `pipefail` DEL OTRO LADO. Se podría, pero
+#    `pipefail` es de bash y el shell remoto es el de inicio de sesión
+#    del usuario: el día que sea `dash` o `ash` el arreglo deja de
+#    existir en silencio, que es la misma forma del defecto. Así que
+#    cada tubería remota que importa **guarda su salida en un archivo,
+#    se queda con `$?` y sale con ese código**, que funciona en
+#    cualquier shell POSIX.
+#
+#    `verificar_guion_de_despliegue.ts` lo comprueba corriendo una
+#    migración que falla de verdad por las dos formas: la vieja sale 0
+#    y la nueva sale 1.
 # ---------------------------------------------------------------------
 set -euo pipefail
 
@@ -96,8 +125,16 @@ fi
 #
 # Ahora se mira antes de empezar y se limpia al terminar.
 echo "== 0. Espacio en el servidor =="
-LIBRE=$($SSH "df --output=avail -BG / | tail -1 | tr -dc '0-9'")
+# LA TUBERÍA REMOTA SE QUEDA CON EL CÓDIGO DEL PRIMER COMANDO, no con el
+# de `tr`. Si `df` falla, `tr` devuelve 0 y la cadena vacía, y el guion
+# seguiría con un número que no existe. Ver el punto 7 del encabezado.
+LIBRE=$($SSH "df --output=avail -BG / > /tmp/df-$TAG.txt 2>&1; CODIGO=\$?; \
+  tail -1 /tmp/df-$TAG.txt | tr -dc '0-9'; rm -f /tmp/df-$TAG.txt; exit \$CODIGO")
 echo "   ${LIBRE} GB libres"
+if [ -z "$LIBRE" ]; then
+  echo "ABORTA: no se pudo leer el espacio libre del servidor."
+  exit 1
+fi
 if [ "${LIBRE:-0}" -lt 6 ]; then
   echo "ABORTA: hacen falta al menos 6 GB libres para construir las dos imágenes."
   echo "Para hacer lugar, sin tocar lo que está corriendo:"
@@ -182,16 +219,61 @@ scp -i "$LLAVE" -o StrictHostKeyChecking=no docker-compose.prod.yml "$SERVIDOR:/
 # que esto manda sobre cualquier IMAGE_TAG que haya quedado escrito.
 $SSH "set -e
   cd /home/ubuntu
-  IMAGE_TAG=$TAG docker compose $COMPOSE_ENV -f docker-compose.prod.yml config | grep -E 'image: .*vetplatform'
+  # EL CODIGO ES EL DE «config», NO EL DEL «grep». Un compose invalido
+  # tiene que abortar aca y no dos pasos mas adelante. Ver el punto 7.
+  # (Sin tildes ni comillas invertidas: este comentario viaja DENTRO de
+  # una cadena entre comillas dobles, y una comilla invertida ahi seria
+  # una sustitucion de comando que este guion ejecutaria.)
+  IMAGE_TAG=$TAG docker compose $COMPOSE_ENV -f docker-compose.prod.yml config > /tmp/config-$TAG.txt 2>&1 \
+    || { echo 'EL COMPOSE NO ES VÁLIDO:'; tail -20 /tmp/config-$TAG.txt; rm -f /tmp/config-$TAG.txt; exit 1; }
+  grep -E 'image: .*vetplatform' /tmp/config-$TAG.txt
+  rm -f /tmp/config-$TAG.txt
   IMAGE_TAG=$TAG docker compose $COMPOSE_ENV -f docker-compose.prod.yml up -d backend frontend
 "
 
+# ---------------------------------------------------------------------
+# 5. MIGRACIONES — Y SI FALLAN, EL GUION SE DETIENE
+# ---------------------------------------------------------------------
+#
+# Acá estaba el defecto del punto 7 del encabezado. La forma vieja era
+# `… node dist/migrate.js 2>&1 | tail -15`, y el código que `ssh`
+# devolvía era el de `tail`: siempre 0.
+#
+# Ahora la salida va a un archivo, se guarda `$?` ANTES de hacer
+# cualquier otra cosa —el `tail` de abajo lo pisaría— y el shell remoto
+# sale con ese código. El `tail` sigue estando porque el registro de una
+# migración larga son cientos de líneas y lo que importa es el final.
+#
+# EL `|| true` NO VA ACÁ. Una migración que falla deja la base a mitad
+# de camino con la aplicación nueva ya levantada: es el único paso de
+# este guion donde seguir adelante es peor que cortar.
 echo "== 5. Migraciones =="
-$SSH "cd /home/ubuntu && IMAGE_TAG=$TAG docker compose $COMPOSE_ENV -f docker-compose.prod.yml exec -T backend node dist/migrate.js 2>&1 | tail -15"
+$SSH "cd /home/ubuntu
+  IMAGE_TAG=$TAG docker compose $COMPOSE_ENV -f docker-compose.prod.yml \
+    exec -T backend node dist/migrate.js > /tmp/migrate-$TAG.log 2>&1
+  CODIGO=\$?
+  tail -15 /tmp/migrate-$TAG.log
+  rm -f /tmp/migrate-$TAG.log
+  exit \$CODIGO" || {
+  echo ""
+  echo "LA MIGRACIÓN FALLÓ. El guion se detiene acá: NO está desplegado."
+  echo "La aplicación nueva ya está levantada contra una base a medio migrar."
+  echo "Para volver atrás, con la versión anterior:"
+  echo "  cp /home/ubuntu/docker-compose.prod.yml.bak-$TAG /home/ubuntu/docker-compose.prod.yml"
+  echo "  cd /home/ubuntu && docker compose $COMPOSE_ENV -f docker-compose.prod.yml up -d backend frontend"
+  echo ""
+  echo "Y antes de volver a intentar, mirá el respaldo de antes de migrar:"
+  echo "  ls -t /home/ubuntu/respaldos/ | head -3"
+  exit 1
+}
 
 echo "== 6. ¿Responde? =="
 sleep 5
-$SSH "cd /home/ubuntu && IMAGE_TAG=$TAG docker compose $COMPOSE_ENV -f docker-compose.prod.yml ps --format '{{.Service}} {{.State}} {{.Status}}' | grep -E 'backend|frontend'"
+# Informativo: el chequeo que decide está abajo, en `$CODIGO` y
+# `$ESTADO_BACKEND`. Por eso este sí lleva `|| true`: que no se pueda
+# listar los contenedores no es motivo para abortar antes de preguntarle
+# a la app si contesta.
+$SSH "cd /home/ubuntu && IMAGE_TAG=$TAG docker compose $COMPOSE_ENV -f docker-compose.prod.yml ps --format '{{.Service}} {{.State}} {{.Status}}' | grep -E 'backend|frontend'" || true
 CODIGO=$(curl -s -o /dev/null -w "%{http_code}" https://app.vetlineai.com)
 echo "   https://app.vetlineai.com -> $CODIGO"
 # LA API, NO SOLO LA PÁGINA. El frontend es estático: contesta 200
@@ -199,7 +281,12 @@ echo "   https://app.vetlineai.com -> $CODIGO"
 # verde de la primera corrida.
 API=$(curl -s -o /dev/null -w "%{http_code}" https://app.vetlineai.com/api/health)
 echo "   https://app.vetlineai.com/api/health -> $API"
-ESTADO_BACKEND=$($SSH "cd /home/ubuntu && IMAGE_TAG=$TAG docker compose $COMPOSE_ENV -f docker-compose.prod.yml ps --format '{{.Service}} {{.State}}' 2>/dev/null | grep '^backend ' | awk '{print \$2}'")
+# ACÁ LA TUBERÍA ESTÁ BIEN ASÍ, y conviene que se lea por qué: si algo
+# de la cadena falla, `awk` no imprime nada, `ESTADO_BACKEND` queda vacío
+# y la comparación de abajo lo trata como «no está corriendo», que es
+# justo lo que hay que concluir cuando no se puede saber. El `|| true`
+# existe para que el `set -e` no corte antes de llegar a esa conclusión.
+ESTADO_BACKEND=$($SSH "cd /home/ubuntu && IMAGE_TAG=$TAG docker compose $COMPOSE_ENV -f docker-compose.prod.yml ps --format '{{.Service}} {{.State}}' 2>/dev/null | grep '^backend ' | awk '{print \$2}'" || true)
 echo "   contenedor backend -> $ESTADO_BACKEND"
 if [ "$CODIGO" != "200" ] || [ "$ESTADO_BACKEND" != "running" ]; then
   echo ""

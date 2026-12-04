@@ -513,7 +513,7 @@ export async function leCorresponde(
 // confirmó —no está `@aws-sdk/s3-request-presigner` y el proveedor
 // local tampoco firma nada—. Así que el enlace se firma acá, con el
 // mismo material que el resto del sistema (`jwtSecret`) y el mismo
-// patrón que el token del carné (migración 247), con una diferencia: el
+// patrón que el token del carné (migración 248), con una diferencia: el
 // vencimiento viaja DENTRO del token y entra en la firma, así que no
 // hace falta una tabla para saber cuándo vence ni para revocarlo.
 //

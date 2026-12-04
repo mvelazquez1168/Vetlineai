@@ -124,13 +124,13 @@ export type TipoInteraccion =
   // UNA VEZ por banner —`registrarInteraccion` deduplica por tipo y
   // origen—, asi que la ficha dice «Toco la promocion X» y no la
   // repite cada vez que vuelve a entrar. Su fila de
-  // `crm_tipos_evento` la pone la migracion 250, en el mismo cambio y
+  // `crm_tipos_evento` la pone la migracion 251, en el mismo cambio y
   // por el mismo motivo que las dos de arriba.
   | "banner_tocado"
   // Comparte y gana (prompt 17b). Ganar y canjear son dos hechos
   // distintos y pueden estar en meses distintos: una sola línea
   // taparía uno de los dos. Sus filas de `crm_tipos_evento` las pone
-  // la migración 251, en el mismo cambio.
+  // la migración 252, en el mismo cambio.
   | "premio_ganado"
   | "premio_canjeado";
 

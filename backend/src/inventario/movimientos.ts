@@ -53,7 +53,7 @@ export type TipoMovimiento =
   // La entrega de un premio de Comparte y gana (17b). Tipo propio y no
   // `consumo_interno`: eso diria que se lo gasto la clinica, y de un
   // premio patrocinado ni siquiera es su plata. Su fila de
-  // `inv_tipos_movimiento` la pone la migracion 251.
+  // `inv_tipos_movimiento` la pone la migracion 252.
   | "premio"
   | "devolucion_proveedor";
 

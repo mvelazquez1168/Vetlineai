@@ -300,7 +300,7 @@ export async function ocupacionDelDia(
   //
   // Es un lugar más que este motor mira, y no un estado más que todo el
   // resto del sistema tendría que aprender a ignorar: ver el comentario
-  // de la migración 249.
+  // de la migración 250.
   //
   // Las vencidas no cuentan: `retener_hasta` ya pasó, así que la hora
   // volvió a estar libre aunque el trabajo diario todavía no las haya

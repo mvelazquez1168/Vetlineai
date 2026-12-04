@@ -304,7 +304,7 @@ export async function validarCodigo(
       intentos: number;
       propietario_id: string | null;
     }>(
-      // `proposito = 'entrar'` NO ES DECORATIVO (fase 3, migración 249).
+      // `proposito = 'entrar'` NO ES DECORATIVO (fase 3, migración 250).
       // Desde que existe el cambio de correo hay dos clases de código
       // de seis dígitos en esta misma tabla, y sin este filtro el de
       // «confirme su correo nuevo» abriría sesión: le llega a una

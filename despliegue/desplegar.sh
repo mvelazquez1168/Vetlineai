@@ -24,9 +24,35 @@
 #    construyen en el propio servidor que las corre; el `docker-compose`
 #    las referencia por el nombre de ECR pero nunca las baja de ahí.
 #
-# 3. **Las etiquetas del compose están escritas a mano**, no con
-#    `${IMAGE_TAG}`. Este guion las reemplaza con `sed` y deja una copia
-#    del compose anterior: la vuelta atrás es restaurar esa copia.
+# 3. **Las etiquetas del compose estaban escritas a mano**, no con
+#    `${IMAGE_TAG}`. Este guion las reemplazaba con `sed`. Ya no: ver 6.
+#
+# 6. **EL COMPOSE DEL REPOSITORIO NO LLEGABA AL SERVIDOR.** Este guion
+#    subía la fuente y parcheaba las etiquetas del compose que YA ESTABA
+#    allá —nunca lo reemplazaba—, así que el
+#    `docker-compose.prod.yml` del repositorio era decorativo para todo
+#    lo que no fuera una etiqueta de imagen.
+#
+#    Cómo se descubrió (2026-12-04, configurando Google Calendar): el
+#    compose del repositorio declara `CALENDARIO_PROVEEDOR`,
+#    `FE_CR_CLAVE_CIFRADO` y los cuatro proveedores intercambiables; el
+#    del servidor, 50 líneas más corto, no. Esas cinco variables se
+#    habían agregado al repositorio el 3 de diciembre para arreglar
+#    justamente el defecto de `CORREOS_APAGADOS` —y en producción nunca
+#    existieron—. `CORREOS_APAGADOS` sí funcionaba porque esa línea se
+#    había agregado A MANO en el servidor.
+#
+#    Es el mismo defecto una capa más arriba: una variable declarada en
+#    un archivo que no es el que corre no está declarada. Y el
+#    verificador `variables-compose` no podía verlo, porque lee el
+#    compose del repositorio.
+#
+#    Ahora el compose SE SUBE en cada despliegue y la etiqueta va por
+#    `IMAGE_TAG`, que es para lo que el archivo ya estaba escrito. El
+#    `sed` desapareció: con el compose del repositorio, `sed` no podía
+#    funcionar —la etiqueta es `${IMAGE_TAG:-…}` y su expresión no
+#    coincide—, y de haberlo dejado habría desplegado la imagen del
+#    valor por omisión sin avisar.
 # ---------------------------------------------------------------------
 set -euo pipefail
 
@@ -142,20 +168,30 @@ if ! $SSH "test -f /home/ubuntu/build-$TAG.fin" 2>/dev/null; then
   exit 1
 fi
 
-echo "== 4. Apuntando el compose y levantando =="
+# ---------------------------------------------------------------------
+# 4. EL COMPOSE DEL REPOSITORIO ES EL QUE CORRE
+# ---------------------------------------------------------------------
+#
+# Se guarda una copia del anterior ANTES de reemplazarlo: es la vuelta
+# atrás si el compose nuevo no levanta.
+echo "== 4. Subiendo el compose y levantando =="
+$SSH "cp /home/ubuntu/docker-compose.prod.yml /home/ubuntu/docker-compose.prod.yml.bak-$TAG"
+scp -i "$LLAVE" -o StrictHostKeyChecking=no docker-compose.prod.yml "$SERVIDOR:/home/ubuntu/docker-compose.prod.yml"
+# LA ETIQUETA VIAJA COMO VARIABLE DE AMBIENTE, no editando el archivo.
+# El ambiente del intérprete gana sobre `--env-file` en compose v2, así
+# que esto manda sobre cualquier IMAGE_TAG que haya quedado escrito.
 $SSH "set -e
-  cp /home/ubuntu/docker-compose.prod.yml /home/ubuntu/docker-compose.prod.yml.bak-$TAG
-  sed -i -E 's#(vetplatform-(backend|frontend)):[A-Za-z0-9._-]+#\\1:$TAG#g' /home/ubuntu/docker-compose.prod.yml
-  grep -n 'vetplatform-' /home/ubuntu/docker-compose.prod.yml | grep image
-  cd /home/ubuntu && docker compose $COMPOSE_ENV -f docker-compose.prod.yml up -d backend frontend
+  cd /home/ubuntu
+  IMAGE_TAG=$TAG docker compose $COMPOSE_ENV -f docker-compose.prod.yml config | grep -E 'image: .*vetplatform'
+  IMAGE_TAG=$TAG docker compose $COMPOSE_ENV -f docker-compose.prod.yml up -d backend frontend
 "
 
 echo "== 5. Migraciones =="
-$SSH "cd /home/ubuntu && docker compose $COMPOSE_ENV -f docker-compose.prod.yml exec -T backend node dist/migrate.js 2>&1 | tail -15"
+$SSH "cd /home/ubuntu && IMAGE_TAG=$TAG docker compose $COMPOSE_ENV -f docker-compose.prod.yml exec -T backend node dist/migrate.js 2>&1 | tail -15"
 
 echo "== 6. ¿Responde? =="
 sleep 5
-$SSH "cd /home/ubuntu && docker compose $COMPOSE_ENV -f docker-compose.prod.yml ps --format '{{.Service}} {{.State}} {{.Status}}' | grep -E 'backend|frontend'"
+$SSH "cd /home/ubuntu && IMAGE_TAG=$TAG docker compose $COMPOSE_ENV -f docker-compose.prod.yml ps --format '{{.Service}} {{.State}} {{.Status}}' | grep -E 'backend|frontend'"
 CODIGO=$(curl -s -o /dev/null -w "%{http_code}" https://app.vetlineai.com)
 echo "   https://app.vetlineai.com -> $CODIGO"
 # LA API, NO SOLO LA PÁGINA. El frontend es estático: contesta 200
@@ -163,13 +199,16 @@ echo "   https://app.vetlineai.com -> $CODIGO"
 # verde de la primera corrida.
 API=$(curl -s -o /dev/null -w "%{http_code}" https://app.vetlineai.com/api/health)
 echo "   https://app.vetlineai.com/api/health -> $API"
-ESTADO_BACKEND=$($SSH "cd /home/ubuntu && docker compose $COMPOSE_ENV -f docker-compose.prod.yml ps --format '{{.Service}} {{.State}}' 2>/dev/null | grep '^backend ' | awk '{print \$2}'")
+ESTADO_BACKEND=$($SSH "cd /home/ubuntu && IMAGE_TAG=$TAG docker compose $COMPOSE_ENV -f docker-compose.prod.yml ps --format '{{.Service}} {{.State}}' 2>/dev/null | grep '^backend ' | awk '{print \$2}'")
 echo "   contenedor backend -> $ESTADO_BACKEND"
 if [ "$CODIGO" != "200" ] || [ "$ESTADO_BACKEND" != "running" ]; then
   echo ""
-  echo "LA APP NO RESPONDE 200. Para volver atrás:"
+  echo "LA APP NO RESPONDE 200. Para volver atrás, con la versión anterior:"
   echo "  cp /home/ubuntu/docker-compose.prod.yml.bak-$TAG /home/ubuntu/docker-compose.prod.yml"
   echo "  cd /home/ubuntu && docker compose $COMPOSE_ENV -f docker-compose.prod.yml up -d backend frontend"
+  echo ""
+  echo "O, si el compose nuevo está bien y lo que falla es la imagen:"
+  echo "  cd /home/ubuntu && IMAGE_TAG=<etiqueta anterior> docker compose $COMPOSE_ENV -f docker-compose.prod.yml up -d backend frontend"
   exit 1
 fi
 

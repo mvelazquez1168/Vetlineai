@@ -80,8 +80,6 @@ const NO_VAN_EN_PRODUCCION: Record<string, string> = {
   BACKEND_URL_PUBLICA: "Ídem.",
   IDENTIDAD_URL: "Solo con el proveedor real de identificación, que todavía no se usa.",
   DEEPGRAM_API_KEY: "Transcripción con proveedor real; hoy producción usa el simulado.",
-  GOOGLE_CLIENT_ID: "Google Calendar real; hoy producción usa el simulado.",
-  GOOGLE_CLIENT_SECRET: "Ídem.",
   KEYCLOAK_JWKS_HOST: "Se deduce de KEYCLOAK_ADMIN_URL, que sí está.",
   FE_CR_DIR_ESQUEMAS: "Ruta dentro de la imagen, fija.",
   FE_CR_ARCHIVO_CABYS: "Ídem.",
@@ -171,6 +169,63 @@ function main(): void {
     for (const v of sobran) console.log(`  · ${v}`);
     console.log("Sáquelas de la lista: ya no son excepciones.");
   }
+
+  // -------------------------------------------------------------------
+  // Y EL COMPOSE QUE SE REVISA TIENE QUE SER EL QUE CORRE
+  // -------------------------------------------------------------------
+  //
+  // SIN ESTA ASERCIÓN, TODO LO DE ARRIBA PUEDE SER FALSO. Este
+  // verificador lee `docker-compose.prod.yml` del repositorio, y hasta
+  // el 4 de diciembre de 2026 ese archivo **no se subía al servidor**:
+  // el guion de despliegue solo le parcheaba las etiquetas de imagen al
+  // compose que ya estaba allá.
+  //
+  // El resultado medido: el compose del repositorio declaraba
+  // `CALENDARIO_PROVEEDOR`, `FE_CR_CLAVE_CIFRADO` y los cuatro
+  // proveedores intercambiables —agregados el 3 de diciembre para
+  // arreglar el defecto de `CORREOS_APAGADOS`— y en producción esas
+  // cinco variables nunca existieron. Este verificador decía «TODO
+  // BIEN» mientras pasaba eso, porque estaba leyendo el archivo
+  // equivocado.
+  //
+  // No se puede comprobar el servidor desde acá —no hay credenciales ni
+  // tiene que haberlas—, así que se comprueba lo que sí se puede: que
+  // el guion de despliegue COPIE este archivo. Mientras lo haga, el
+  // repositorio es el que corre y lo de arriba significa algo.
+  // El guion llega por el mismo montaje de solo lectura que el compose,
+  // y fuera del contenedor esta un nivel mas arriba: se prueban los dos,
+  // igual que con el compose.
+  const GUION = [
+    path.resolve(RAIZ, "despliegue/desplegar.sh"),
+    path.resolve(RAIZ, "../despliegue/desplegar.sh"),
+  ].find((c) => fs.existsSync(c));
+  if (!GUION) {
+    console.log("");
+    console.log("[FALLO] No encontre despliegue/desplegar.sh.");
+    console.log("Sin el no se puede comprobar que el compose que reviso sea el que corre.");
+    ok = false;
+  }
+  const guion = GUION ? fs.readFileSync(GUION, "utf8") : "";
+  const sube = /scp[^\n]*docker-compose\.prod\.yml[^\n]*SERVIDOR/.test(guion);
+  console.log("");
+  console.log(
+    `[${sube ? "OK" : "FALLO"}] el guion de despliegue sube este compose al servidor`
+  );
+  if (!sube) {
+    ok = false;
+    console.log("");
+    console.log("Sin eso, este verificador revisa un archivo que no es el que corre:");
+    console.log("fue exactamente la forma del defecto del 2026-12-04, con cinco variables");
+    console.log("declaradas en el repositorio y ausentes en producción.");
+  }
+  // Y que no haya quedado el `sed` viejo, que con `${IMAGE_TAG:-…}` no
+  // coincide: dejarlo desplegaría la imagen del valor por omisión sin
+  // avisar.
+  const parchea = /sed -i[^\n]*vetplatform-/.test(guion);
+  console.log(
+    `[${parchea ? "FALLO" : "OK"}] y no parchea las etiquetas con sed: van por IMAGE_TAG`
+  );
+  if (parchea) ok = false;
 
   console.log("");
   console.log(ok ? "TODO BIEN" : "HAY FALLOS");

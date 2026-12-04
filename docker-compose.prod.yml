@@ -100,6 +100,14 @@ services:
       FE_CR_PROVEEDOR_SISTEMAS: ${FE_CR_PROVEEDOR_SISTEMAS:-}
       TRANSCRIPCION_PROVEEDOR: ${TRANSCRIPCION_PROVEEDOR:-simulado}
       CALENDARIO_PROVEEDOR: ${CALENDARIO_PROVEEDOR:-simulado}
+      # LAS CREDENCIALES DEL PROYECTO DE GOOGLE CLOUD. Vacías por
+      # omisión: sin ellas el backend arranca igual y solo falla el
+      # camino de conectar un calendario, diciendo qué falta. Se
+      # declaran acá —y no solo en `.env.prod`— porque una variable en
+      # el archivo de ambiente NO LLEGA al contenedor si no figura en
+      # este bloque. Es la misma lección de `CORREOS_APAGADOS`.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       IDENTIDAD_PROVEEDOR: ${IDENTIDAD_PROVEEDOR:-simulado}
       # La clave que cifra las credenciales fiscales Y los tokens del
       # calendario. Es opcional a propósito —el backend arranca sin

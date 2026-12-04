@@ -399,6 +399,17 @@ export interface RecetaDeAtencion {
    * aviso: es un dato que falta en el catálogo.
    */
   sinGrupoFarmacologico: string[];
+  /**
+   * La revisión con IA guardada, si la receta se validó (punto 11).
+   *
+   * `null` mientras nadie la haya pedido: la validación es opcional y no
+   * es un paso del flujo.
+   */
+  validacionIa: {
+    meta: { estado_validacion: string };
+    alertas: Array<Record<string, unknown>>;
+    resumen_validacion: string;
+  } | null;
 }
 
 export async function verReceta(
@@ -406,8 +417,18 @@ export async function verReceta(
   tenantId: string,
   atencionId: string
 ): Promise<RecetaDeAtencion> {
-  const cab = await db.query<{ id: string; peso_kg: string | null; estado: string }>(
-    `SELECT id, peso_kg, estado FROM recetas WHERE atencion_id = $1 ORDER BY creado_en LIMIT 1`,
+  const cab = await db.query<{
+    id: string;
+    peso_kg: string | null;
+    estado: string;
+    validacion_ia: unknown | null;
+  }>(
+    // `validacion_ia` viaja desde el punto 11: la revisión con IA se
+    // guarda en la receta, y la pantalla tiene que poder mostrarla al
+    // volver a abrir el panel. Sin esto, la revisión existía en la base
+    // y desaparecía de la vista al recargar.
+    `SELECT id, peso_kg, estado, validacion_ia FROM recetas
+      WHERE atencion_id = $1 ORDER BY creado_en LIMIT 1`,
     [atencionId]
   );
   if (cab.rows.length === 0) {
@@ -425,6 +446,7 @@ export async function verReceta(
       lineas: [],
       avisos: [],
       sinGrupoFarmacologico: [],
+      validacionIa: null,
     };
   }
   const pesoKg = cab.rows[0].peso_kg === null ? null : Number(cab.rows[0].peso_kg);
@@ -471,6 +493,7 @@ export async function verReceta(
     lineas,
     avisos,
     sinGrupoFarmacologico,
+    validacionIa: (cab.rows[0].validacion_ia as RecetaDeAtencion["validacionIa"]) ?? null,
   };
 }
 

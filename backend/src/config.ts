@@ -178,6 +178,20 @@ export const config = {
   // servicio público del Estado.
   identidadProveedor: (process.env.IDENTIDAD_PROVEEDOR ?? "simulado") as "simulado" | "hacienda",
 
+  /**
+   * Quién valida con IA la receta de la consulta (punto 11 de la cola).
+   *
+   * `auto` —el valor por omisión— usa Claude si hay credencial y el
+   * simulado si no: así un ambiente recién levantado recorre el camino
+   * completo (compuerta de crédito, guardado, consumo, pantalla) sin una
+   * clave. El simulado NO devuelve un texto fijo: deriva sus
+   * observaciones del expediente real.
+   */
+  validacionRecetaProveedor: (process.env.VALIDACION_RECETA_PROVEEDOR ?? "auto") as
+    | "auto"
+    | "simulado"
+    | "claude",
+
   // --- Calendario externo (prompt 05, §3) ---
 
   // Qué implementación de calendario corre. MISMO CRITERIO que los tres

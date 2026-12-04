@@ -32,6 +32,8 @@ export type TipoInteraccion =
   | "cliente_referido"
   /* Dos fichas duplicadas pasaron a ser una (anexo 07-03, B1). */
   | "cliente_unificado"
+  /* La receta de la consulta, revisada con IA (punto 11 de la cola). */
+  | "receta_validada"
   /* Los seis del 15b. Van juntos en la migración 193: esta unión y
      `crm_tipos_evento` son el mismo dato en dos lugares, y el 109 ya
      mostró lo que pasa cuando uno se adelanta al otro. */

@@ -118,6 +118,14 @@ services:
       # vive detras del mismo Caddy, bajo /api.
       BACKEND_URL_PUBLICA: ${BACKEND_URL_PUBLICA:-${APP_URL}}
       IDENTIDAD_PROVEEDOR: ${IDENTIDAD_PROVEEDOR:-simulado}
+      # QUIÉN VALIDA CON IA LA RECETA DE LA CONSULTA (punto 11 de la
+      # cola). `auto` usa Claude si hay credencial y el simulado si no,
+      # que es el comportamiento correcto en los dos ambientes. Se
+      # declara igual, por lo mismo que los otros cuatro: el día que
+      # haya que forzar el simulado en producción —para no gastar
+      # crédito mientras se mide algo— tiene que alcanzar con poner la
+      # variable en `.env.prod`.
+      VALIDACION_RECETA_PROVEEDOR: ${VALIDACION_RECETA_PROVEEDOR:-auto}
       # La clave que cifra las credenciales fiscales Y los tokens del
       # calendario. Es opcional a propósito —el backend arranca sin
       # ella y solo falla el camino que la necesita— pero tiene que

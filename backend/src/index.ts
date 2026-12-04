@@ -19,6 +19,7 @@ import { iniciarJobColaFacturacion } from "./jobs/facturacionCola.job";
 import { iniciarJobAudioDictado } from "./jobs/dictadoAudio.job";
 import { anunciarProveedorHacienda } from "./facturacion/proveedorActivo";
 import { anunciarProveedorIdentificacion } from "./clientes/proveedorIdentificacionActivo";
+import { anunciarValidadorDeReceta } from "./expediente/validarRecetaDeLaConsulta";
 import { anunciarProveedorCalendario } from "./calendario/proveedorCalendarioActivo";
 import { iniciarJobCalendario } from "./jobs/calendario.job";
 import { RUTA_AVISOS_CALENDARIO } from "./calendario/rutaDeAvisos";
@@ -323,6 +324,7 @@ iniciarJobFidelizacion();
   iniciarJobCalendario();
   anunciarProveedorHacienda();
   anunciarProveedorIdentificacion();
+  anunciarValidadorDeReceta();
   anunciarProveedorCalendario();
   validarFrontendUrlConfigurada();
   validarCredencialesPaisesHabilitados(pool).catch((err) =>

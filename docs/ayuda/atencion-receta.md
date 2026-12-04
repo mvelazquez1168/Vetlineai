@@ -75,6 +75,12 @@ oral**.
 > Ojo con la diferencia: **14 tomas no son 14 cajas**. El sistema entrega **una** presentación por
 > defecto y usted ajusta el número si hace falta.
 
+## Una segunda lectura, si la quiere
+
+Con la receta escrita, **Validar con IA** pide una revisión de dosis, interacciones, duplicidad y
+contraindicaciones con el expediente del paciente delante. Es **opcional** y advisoria: no aprueba,
+no rechaza y no bloquea emitir. Ver [Revisar la receta con IA](receta-validacion-con-ia.md).
+
 ## Qué pasa después
 
 - La línea **dispensada** entra como [cargo](glosario.md#cargo) a la cuenta del cliente y

@@ -28,6 +28,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [La pantalla de la atención](atencion-pantalla.md) | Las dos columnas, el panel fijo con el total, las acciones y el contexto del paciente. |
 | [Vacunas y desparasitaciones](atencion-vacunas-y-desparasitaciones.md) | Aplicarlas durante la consulta, con su lote y su próxima fecha. |
 | [Receta](atencion-receta.md) | La prescripción con dosis, vía, frecuencia y duración; lo que se entrega acá y lo que se compra afuera. |
+| [Revisar la receta con IA](receta-validacion-con-ia.md) | La segunda lectura opcional de la receta con el expediente del paciente: qué revisa, de dónde sale cada observación y por qué no bloquea nada. |
 | [Estudios de laboratorio](atencion-estudios.md) | Pedir un estudio desde la consulta, acá o en un laboratorio externo. |
 | [Leer el informe, interpretarlo y seguir cada analito](laboratorio-lectura-y-analisis.md) | Subir el informe del laboratorio, revisar los valores leídos, interpretarlo con IA, ver cómo va cada analito en el tiempo y publicarle la explicación al dueño. |
 | [Cerrar la atención](atencion-cierre.md) | Lo que pasa al firmar: los cargos, el inventario, los avisos y la receta. |

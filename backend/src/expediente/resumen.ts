@@ -409,13 +409,17 @@ const TIPO_CRM_A_EXPEDIENTE: Record<string, string> = {
   // acá, así que un tipo ausente NO SE VE —sin error, sin log y sin
   // nada que falle—.
   dueno_cambiado: "dueno",
+  // LA VALIDACIÓN CON IA DE LA RECETA cae en la pestaña «Prescripciones»
+  // y no en una propia: lo que pasó es sobre una receta, y quien busca
+  // «qué se le recetó y qué se revisó» mira ahí.
+  receta_validada: "receta",
 };
 
 const TIPO_EXPEDIENTE_A_CRM: Record<string, string[]> = {
   visita: ["atencion_cerrada"],
   vacuna: ["vacuna_aplicada"],
   desparasitacion: ["desparasitacion"],
-  receta: ["receta_emitida"],
+  receta: ["receta_emitida", "receta_validada"],
   laboratorio: ["estudio_laboratorio"],
   grooming: ["grooming"],
   documento: ["documento_adjunto"],

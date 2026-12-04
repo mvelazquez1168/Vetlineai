@@ -245,6 +245,7 @@ const MUESTRAS: { [K in TipoCorreo]: DatosPlantilla[K] } = {
       { nombre: "Luna", pendientes: ["la desparasitación interna, recomendada para el 20 de diciembre de 2026"] },
     ],
   },
+  codigo_acceso_app: { codigo: "482193", minutos: 10, nombreClinica: "Clínica Demo" },
 };
 
 const TODOS = Object.keys(MUESTRAS) as TipoCorreo[];

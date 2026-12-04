@@ -2,6 +2,7 @@ import { Pool, PoolClient } from "pg";
 import { config } from "./config";
 import { enviarEmail, resendConfigurado, AdjuntoEmail } from "./email";
 import { MarcaCorreo, resolverMarca } from "./marcaCorreo";
+import { veredictoDeDemostracion } from "./clinicaDemostracion";
 
 // ---------------------------------------------------------------------
 // Correos transaccionales — plantillas con identidad visual + registro
@@ -93,7 +94,17 @@ export type TipoCorreo =
   // medido en Medicavet, eran 1 569 correos el primer día a 429 dueños,
   // 3,7 por persona. Los dos tipos viejos siguen declarados porque hay
   // filas históricas que los nombran, pero ya nadie los emite.
-  | "resumen_preventivos";
+  | "resumen_preventivos"
+  // EL CÓDIGO DE ACCESO A LA APP DEL CLIENTE (fase 1).
+  //
+  // Es TRANSACCIONAL, y la distinción no es una etiqueta: no pasa por
+  // `avisoActivo()` ni por `puedeEnviar()`, igual que la invitación de
+  // un médico o el restablecimiento de una contraseña. El cliente lo
+  // está esperando —lo pidió hace diez segundos— y frenarlo porque la
+  // clínica apagó los recordatorios sería dejarlo afuera de su propia
+  // app. Por eso tampoco lleva enlace de baja: no hay de qué darse de
+  // baja.
+  | "codigo_acceso_app";
 
 /**
  * Lo que necesitan los seis correos de fidelizacion.
@@ -283,6 +294,23 @@ export interface DatosPlantilla {
     telefonoClinica: string | null;
     mascotas: Array<{ nombre: string; pendientes: string[] }>;
     esPrimerContacto: boolean;
+  };
+  /**
+   * El código de 6 dígitos de la app del cliente.
+   *
+   * `minutos` viaja como dato y no está escrito en la plantilla porque
+   * el vencimiento lo fija el módulo de sesión: si algún día deja de
+   * ser diez, el correo no puede seguir diciendo diez.
+   *
+   * NO LLEVA BOTÓN NI ENLACE, y es deliberado: un correo de acceso con
+   * un enlace en el que hay que tocar es un correo de acceso que se
+   * puede suplantar. El cliente ya tiene la app abierta esperando el
+   * número — lo único que necesita es el número.
+   */
+  codigo_acceso_app: {
+    codigo: string;
+    minutos: number;
+    nombreClinica: string;
   };
 }
 
@@ -1185,6 +1213,40 @@ Estado en Hacienda: ${d.estadoHacienda}
         ),
       };
     }
+
+    // -----------------------------------------------------------------
+    // EL CÓDIGO DE ACCESO A LA APP (fase 1, pantalla 1).
+    //
+    // El código VA EN EL ASUNTO además del cuerpo. No es redundancia:
+    // en un teléfono, la vista previa de la bandeja muestra el asunto, y
+    // así el cliente puede leer el número sin abrir el correo ni salir
+    // de la app que le está pidiendo el código. Es la diferencia entre
+    // dos toques y seis.
+    //
+    // Dígitos separados por espacios finos en el cuerpo
+    // (`4 8 2 1 9 3`): un número de seis cifras seguidas se copia mal a
+    // mano. En el asunto va junto, porque ahí lo que importa es que
+    // quepa en la vista previa.
+    // -----------------------------------------------------------------
+    case "codigo_acceso_app": {
+      const d = datos as DatosPlantilla["codigo_acceso_app"];
+      const espaciado = d.codigo.split("").join(" ");
+      const cuerpo =
+        `<p>Este es su código para entrar a la app de ${esc(d.nombreClinica)}:</p>` +
+        `<p style="margin:24px 0;text-align:center;font-size:34px;font-weight:700;` +
+        `letter-spacing:6px;color:#12302F;">${esc(espaciado)}</p>` +
+        `<p>Vence en ${d.minutos} minutos y sirve una sola vez.</p>` +
+        `<p style="color:#4A6563;font-size:13px;">Si no fue usted quien lo pidió, ignore este ` +
+        `correo: sin el código nadie puede entrar.</p>`;
+      return {
+        asunto: `${d.codigo} es su código de acceso`,
+        texto:
+          `Su código para entrar a la app de ${d.nombreClinica} es ${d.codigo}. ` +
+          `Vence en ${d.minutos} minutos y sirve una sola vez. ` +
+          `Si no fue usted quien lo pidió, ignore este correo.`,
+        html: envolverLayoutInformativo("Su código de acceso", cuerpo),
+      };
+    }
   }
 }
 
@@ -1280,6 +1342,35 @@ export async function enviarCorreoTransaccional<T extends TipoCorreo>(
   enlaceBaja?: string | null
 ): Promise<{ correoEnviadoId: string | null; proveedorMessageId: string | null; resultado: "enviado" | "fallido" | "no_configurado" }> {
   if (!resendConfigurado()) return { correoEnviadoId: null, proveedorMessageId: null, resultado: "no_configurado" };
+
+  // -------------------------------------------------------------------
+  // LA CLÍNICA DE DEMOSTRACIÓN NO MANDA CORREOS (prompt 21c).
+  //
+  // Va ACÁ y no en cada job ni en cada ruta: este es el único punto por
+  // el que pasan los 29 tipos. Es el mismo motivo por el que
+  // `avisoActivo()` vive en un solo lugar — un criterio repetido en
+  // veinte sitios es un criterio que mañana va a decir veinte cosas.
+  //
+  // Se registra como 'fallido' CON su motivo, en vez de devolver sin
+  // dejar rastro: la pregunta «¿por qué el cliente no recibió el aviso?»
+  // tiene que poder contestarse desde la base.
+  // -------------------------------------------------------------------
+  const demo = await veredictoDeDemostracion(db, tenantId, tipo, destinatario);
+  if (demo.bloquear) {
+    let correoEnviadoId: string | null = null;
+    try {
+      const r = await db.query(
+        `INSERT INTO correos_enviados (tenant_id, destinatario, tipo, resultado, error)
+         VALUES ($1, $2, $3, 'fallido', $4) RETURNING id`,
+        [tenantId, destinatario, tipo, demo.motivo]
+      );
+      correoEnviadoId = r.rows[0].id;
+    } catch (errLog) {
+      console.error("correos: no se pudo registrar el bloqueo por clínica de demostración", errLog);
+    }
+    return { correoEnviadoId, proveedorMessageId: null, resultado: "fallido" };
+  }
+
   // Quién firma este correo — ver marcaCorreo.ts. En los correos al
   // consumidor final el nombre visible del remitente también es el del
   // comercio: si el encabezado dice la clínica y la bandeja dice

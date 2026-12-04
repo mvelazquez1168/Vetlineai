@@ -48,6 +48,11 @@ export const TIPOS_MARCA_COMERCIO: ReadonlySet<TipoCorreo> = new Set<TipoCorreo>
   // El resumen de preventivos reemplaza a esos dos: mismo destinatario
   // —el cliente de la clínica— y por lo tanto misma marca.
   "resumen_preventivos",
+  // El código de acceso a la app del cliente. Acá la marca no es una
+  // preferencia estética: el cliente está mirando una pantalla que dice
+  // «Medicavet» y espera un correo de Medicavet. Uno que llegue firmado
+  // «Vetline Ai» parece el intento de suplantación que no es.
+  "codigo_acceso_app",
   "seguimiento_posterior_consulta",
   "informe_disponible",
   "cumpleanos",

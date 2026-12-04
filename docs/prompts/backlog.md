@@ -8,10 +8,14 @@
 > tiene. Las secciones de abajo son el detalle.
 
 ### En curso
-- **Cola de prioridades** (`vetline-clinic-cola-de-prioridades-2026-12-03.md`), puntos 1 a 15 (10 Movimientos, 11 validación IA de receta, 12 WhatsApp asistido en rama sin desplegar, 13 relevamiento de sucursales, 14 verificación de Google y avisos del calendario, 15 referidos versionados).
+- **Cola de prioridades** (`vetline-clinic-cola-de-prioridades-2026-12-03.md`), puntos 1 a 15 (10 Movimientos, 11 validación IA de receta, 12 WhatsApp asistido en rama sin desplegar, 13 relevamiento de sucursales, 14 verificación de Google y avisos del calendario, 15 referidos versionados, 16 estudios de laboratorio por asignar y consultas no cargadas, 17 claves foráneas sin diferir). Hechos y desplegados al 4 dic 9:55: 1 a 9 y 14.
 - **App del cliente (PWA)** en la rama `app-cliente/fase-1` (sesión 2, sin unir ni desplegar): fases 0, 1, 2 y 3 **hechas**; 17 banners en curso; 17b a continuación; fase 4 lista (`vetline-clinic-app-cliente-fase-4-pagos-avisos-y-asistente.md`).
 - **17 · Banners de la app del cliente** (`vetline-clinic-17-banners-app-cliente.md`): **en curso** en la sesión 2. Va en la fase 4 de la app (pantalla 17 Promociones y el carrusel de Inicio): administración de banners, segmentación, destino del clic (texto, PDF, URL, acción) y medición de vistas, clics y compartidos por cliente.
 - **17b · Comparte y gana** (`vetline-clinic-17b-programa-comparte-y-gana.md`): encadenado en la sesión 2 después del 17. Va después del 17, en la fase 4 (pantallas 19 y 20).
+
+### Antes del piloto del 9 (de Miguel)
+- **Revisar y publicar los textos legales de Vetline** (términos y privacidad): en producción hay texto de ejemplo desde agosto. Code los deja en borrador con «⚠ confirmar».
+- **Términos y privacidad de la clínica para la app del cliente**: el texto base tiene que decir que se registra qué banners ve, toca y comparte cada cliente (pendiente del 17).
 
 ### Después del arranque del 16 de diciembre
 - **Unir la rama de la app del cliente y desplegarla** (revisar «Cambios en código compartido» del informe: `labModelo.ts` renombrado, firma de `firmarRecetaDeAtencion`).

@@ -46,6 +46,7 @@ import {
   crmGestionApi,
 } from "../../lib/crmGestionApi";
 import { ETIQUETA_LINEA_NEGOCIO, LineaNegocio } from "../../lib/paletaDatos";
+import { BandejaWhatsApp } from "./BandejaWhatsApp";
 
 // ---------------------------------------------------------------------
 // CRM — prompt 14.
@@ -95,6 +96,10 @@ function AvisoSimulado({ simulado }: { simulado: boolean }) {
 // contexto que recibe el asesor.
 const PESTANAS = [
   { clave: "hoy", etiqueta: "Hoy" },
+  // LA BANDEJA DE WHATSAPP (prompt 20) VA SEGUNDA, pegada a «Hoy»:
+  // despachar los mensajes del día es lo primero que hace recepción al
+  // abrir la mañana, antes de las oportunidades.
+  { clave: "whatsapp", etiqueta: "WhatsApp" },
   { clave: "oportunidades", etiqueta: "Oportunidades" },
   // VA ANTES DE SEGMENTOS porque es trabajo del día, como «Hoy» y
   // «Oportunidades»: una lista de gente a la que llamar. Segmentos y
@@ -121,6 +126,7 @@ export function Crm() {
           {(activa) => (
             <>
               {activa === "hoy" && <Hoy />}
+              {activa === "whatsapp" && <BandejaWhatsApp />}
               {activa === "oportunidades" && <Oportunidades />}
               {activa === "por-recuperar" && <PorRecuperarPanel />}
               {activa === "segmentos" && <Segmentos />}

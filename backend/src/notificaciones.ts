@@ -457,6 +457,83 @@ export async function despacharNotificacion(
   }
 ): Promise<void> {
   if (datos.canal === "whatsapp") {
+    // ---------------------------------------------------------------
+    // WHATSAPP ASISTIDO (prompt 20): SIN API NO SE ENVÍA, SE ENCARGA
+    // ---------------------------------------------------------------
+    //
+    // La clínica usa WhatsApp Business —la aplicación, sin API—, así que
+    // cuando el aviso resuelve a WhatsApp y el tipo está configurado
+    // para el canal asistido, esto **no manda nada**: crea un envío
+    // pendiente en la bandeja de recepción, con el mismo registro en
+    // `notificaciones` y después de haber pasado por `puedeEnviar()`.
+    //
+    // EL RESPALDO: si el cliente no tiene un teléfono que sirva, el
+    // aviso **cae al correo** en vez de perderse. Eso es lo que hace que
+    // encender este canal no deje a nadie sin avisar.
+    const { configuracionDeTipo, crearEnvioAsistido, EnvioNoCreado, textoDeWhatsApp } =
+      await import("./crm/whatsappAsistido");
+    const cfg = await configuracionDeTipo(db as PoolClient, datos.tenantId, datos.tipo);
+    if (cfg.canal === "whatsapp_asistido" || cfg.canal === "ambos") {
+      let creado = false;
+      try {
+        await crearEnvioAsistido(db as PoolClient, datos.tenantId, {
+          notificacionId,
+          propietarioId: datos.destinatarioId,
+          pacienteId: datos.pacienteId,
+          tipo: datos.tipo,
+          texto: await textoDeWhatsApp(db as PoolClient, datos.tenantId, {
+            plantilla: cfg.plantilla,
+            tipo: datos.tipo,
+            propietarioId: datos.destinatarioId,
+            pacienteId: datos.pacienteId,
+            asunto: datos.asunto,
+            contenido: datos.contenido,
+          }),
+          configuracion: cfg,
+        });
+        creado = true;
+      } catch (err) {
+        if (!(err instanceof EnvioNoCreado)) throw err;
+        if (err.motivo === "tope_diario") {
+          // EL TOPE NO PIERDE EL AVISO: queda encolado para mañana, y la
+          // cola de encolados ya sabe reintentar y descartar lo que dejó
+          // de tener sentido (cierre de D-009).
+          const manana = new Date();
+          manana.setDate(manana.getDate() + 1);
+          manana.setHours(8, 0, 0, 0);
+          await db.query(
+            `UPDATE notificaciones SET estado = 'encolada', error = $2, reintentar_en = $3,
+                    datos_correo = $4::jsonb
+              WHERE id = $1`,
+            [
+              notificacionId,
+              `Encolado: ${err.message}`,
+              manana,
+              JSON.stringify(datos.datosCorreo ?? {}),
+            ]
+          );
+          return;
+        }
+        // SIN TELÉFONO: al correo, y dicho en el registro.
+        console.log(`[notificaciones] ${datos.tipo}: sin teléfono de WhatsApp, sale por correo.`);
+        await db.query(`UPDATE notificaciones SET canal = 'correo' WHERE id = $1`, [
+          notificacionId,
+        ]);
+      }
+      if (creado) {
+        await db.query(
+          `UPDATE notificaciones SET estado = 'asistida', canal = 'whatsapp_asistido'
+            WHERE id = $1`,
+          [notificacionId]
+        );
+        // `ambos` manda TAMBIÉN el correo. No es el valor por omisión
+        // justamente porque duplica; quien lo elige quiere las dos cosas.
+        if (cfg.canal !== "ambos") return;
+      }
+    } else {
+      // El tipo está configurado en «correo» pero el cliente prefiere
+      // WhatsApp y hay proveedor: el camino de siempre, por la
+      // mensajería del CRM.
     const { enviarMensaje } = await import("./crm/mensajeria");
     await enviarMensaje(db as PoolClient, datos.tenantId, {
       propietarioId: datos.destinatarioId,
@@ -476,6 +553,7 @@ export async function despacharNotificacion(
       );
     }
     return;
+    }
   }
 
   await enviarNotificacionPorCorreo(

@@ -36,6 +36,7 @@ import { atencionesRouter } from "./routes/atenciones.routes";
 import { clinicRouter } from "./routes/clinic.routes";
 import { crmRouter } from "./routes/crm.routes";
 import { crmGestionRouter } from "./routes/crmGestion.routes";
+import { whatsappRouter } from "./routes/whatsapp.routes";
 import { migracionRouter } from "./routes/migracion.routes";
 import { respuestaPublicaRouter } from "./routes/respuestaPublica.routes";
 import { bajaAvisosPublicaRouter } from "./routes/bajaAvisosPublica.routes";
@@ -235,6 +236,9 @@ app.use("/api/crm", crmRouter);
 // El CRM completo (prompt 14) en el mismo prefijo: ver el encabezado de
 // crmGestion.routes.ts para por qué son dos routers y no uno.
 app.use("/api/crm", crmGestionRouter);
+// LA BANDEJA DE WHATSAPP (prompt 20). Bajo /api/whatsapp y dentro del
+// módulo de CRM: es contacto con el cliente.
+app.use("/api/whatsapp", whatsappRouter);
 app.use("/api/migracion", migracionRouter);
 // SIN authenticate a propósito: las abre el cliente de la clínica con su
 // enlace. Declarado en SIN_AUTENTICACION_GLOBAL con su motivo.

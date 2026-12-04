@@ -6,6 +6,7 @@ import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card, CardDescription, CardTitle } from "../../components/ui/Card";
 import { adminApi, ConfiguracionNotificaciones } from "../../lib/adminApi";
+import { ConfiguracionWhatsApp } from "../../components/crm/ConfiguracionWhatsApp";
 import {
   ETIQUETA_ORIGEN,
   PlantillaDeOportunidad,
@@ -574,6 +575,12 @@ export function Notificaciones({
               </span>
             </div>
           </Card>
+
+          {/* EL CANAL DE WHATSAPP (prompt 20). Acá y no en una pantalla
+              propia: es la configuración de los mismos avisos que se
+              encienden arriba, y partirla en dos haría que la clínica
+              configure el mismo recordatorio en dos lugares. */}
+          <ConfiguracionWhatsApp />
 
           <MensajesDeOportunidades />
         </div>

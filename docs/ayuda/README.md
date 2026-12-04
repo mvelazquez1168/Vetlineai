@@ -96,6 +96,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [El historial que vino del sistema anterior](historial-importado.md) | Qué se importó, qué confianza tiene cada vacuna, por qué los estudios no traen valores y qué hay que revisar en la próxima visita. |
 | [Vacunas y desparasitaciones por asignar](migracion-vacunas-por-asignar.md) | Las vacunas que el sistema anterior dejó en la venta y no en el expediente: a cuál mascota del cliente se le aplicó cada una, los clientes sin ninguna mascota cargada, y por qué esto no le escribe a nadie. |
 | [Migración y envíos](migracion-y-envios.md) | De dónde salieron los datos cuando vinieron de otro sistema, cómo resolver lo que quedó pendiente, y el interruptor que vuelve a encender los avisos a los clientes. |
+| [WhatsApp asistido: despachar los mensajes del día](whatsapp-asistido.md) | Cómo mandar los avisos por WhatsApp con un clic desde la bandeja del CRM, qué hacer si un número está mal, y cómo registrar lo que contestó el cliente. |
 | [Los recordatorios a los clientes](recordatorios-a-los-clientes.md) | Un correo por dueño con todo lo pendiente, el tope de antigüedad, las tandas por día y el enlace para dejar de recibirlos. |
 | [Las políticas de la clínica](politicas-de-la-clinica.md) | Los topes y las decisiones que cada clínica toma distinto, con su historial. |
 | [Los catálogos de la clínica](catalogos-y-clasificacion.md) | Familias, marcas, ubicaciones y las listas de cada módulo, en un solo lugar. |

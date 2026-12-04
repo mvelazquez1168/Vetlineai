@@ -10,6 +10,11 @@
 >
 > Si te cortan por límite de uso, al volver retoma desde el punto donde quedaste.
 
+> **CAMBIO DE PRIORIDAD (4 dic, 00:20):** el **punto 14** (avisos instantáneos del calendario y
+> verificación de Google) se hace **inmediatamente después del punto en curso**, antes de seguir con el
+> resto. Miguel tiene demo con Medicavet el 4 de diciembre: primero la **parte 1 (avisos instantáneos)**,
+> desplegada y comprobada en producción; después la parte 2. Luego retoma el orden normal.
+
 Contexto: cambiar de dueño (secciones 5 y 6 de las colas) quedó cerrado y desplegado en `ebfbc72`.
 Medicavet hace el piloto el **9 de diciembre** y enciende los correos el **16**.
 

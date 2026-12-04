@@ -47,8 +47,23 @@ async function hoyDe(tenantId: string): Promise<string> {
   );
 }
 
-export async function recordarDosisDeHoy(): Promise<number> {
-  const clinicas = await clinicasConModulo(pool, "app_cliente");
+/**
+ * Solo estas clinicas, o todas.
+ *
+ * EXISTE PARA EL VERIFICADOR, y la razon merece quedar escrita: estos
+ * dos trabajos recorren TODAS las clinicas con el modulo encendido, y
+ * el verificador de la fase 2 los llama de verdad para comprobar que el
+ * consentimiento y el bloqueo de demostracion se respetan. Sin este
+ * filtro, cada corrida escribiria avisos en el registro de
+ * notificaciones de clinicas reales que no tienen nada que ver con la
+ * prueba. Nadie lo pasa en produccion: el cron llama sin argumento.
+ */
+function soloEstas<T extends { id: string }>(clinicas: T[], soloTenantId?: string | null): T[] {
+  return soloTenantId ? clinicas.filter((c) => c.id === soloTenantId) : clinicas;
+}
+
+export async function recordarDosisDeHoy(soloTenantId?: string | null): Promise<number> {
+  const clinicas = soloEstas(await clinicasConModulo(pool, "app_cliente"), soloTenantId);
   let mandados = 0;
 
   for (const clinica of clinicas) {
@@ -121,8 +136,8 @@ export async function recordarDosisDeHoy(): Promise<number> {
   return mandados;
 }
 
-export async function preguntarSeguimientos(): Promise<number> {
-  const clinicas = await clinicasConModulo(pool, "app_cliente");
+export async function preguntarSeguimientos(soloTenantId?: string | null): Promise<number> {
+  const clinicas = soloEstas(await clinicasConModulo(pool, "app_cliente"), soloTenantId);
   let mandados = 0;
 
   for (const clinica of clinicas) {

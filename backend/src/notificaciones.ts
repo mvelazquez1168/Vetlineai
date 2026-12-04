@@ -83,10 +83,21 @@ export async function enviarNotificacionPorCorreo<T extends TipoCorreo>(
     // `enviada_en` solo cuando salió de verdad: en una fallida queda en
     // NULL, que es la verdad. La rama de WhatsApp la escribe igual —ahí
     // se descubrió que la columna no existía (migración 148)—.
+    // LOS DOS `$2` LLEVAN EL MISMO CAST A PROPÓSITO, y la razón es un
+    // defecto real: `estado` es `varchar` y la comparación del CASE
+    // contra un literal deducía `text`, así que Postgres rechazaba la
+    // consulta entera con `42P08 inconsistent types deduced for
+    // parameter $2`. Y el momento en que lo hacía era el peor posible:
+    // el correo YA había salido, así que la transacción abortaba
+    // después del envío y se perdía tanto el `estado = 'enviada'` como
+    // la fila de `correos_enviados` que el mismo bloque acababa de
+    // escribir. Desde el 2026-11-27 hasta acá, ninguna notificación que
+    // despachara un correo de verdad quedaba registrada como enviada.
+    // Lo encontró el verificador de la fase 2 de la app del cliente.
     await db.query(
       `UPDATE notificaciones
-          SET estado = $2, correo_enviado_id = $3,
-              enviada_en = CASE WHEN $2 = 'enviada' THEN now() ELSE enviada_en END
+          SET estado = $2::varchar, correo_enviado_id = $3,
+              enviada_en = CASE WHEN $2::varchar = 'enviada' THEN now() ELSE enviada_en END
         WHERE id = $1`,
       [notificacionId, resultado === "enviado" ? "enviada" : "fallida", correoEnviadoId]
     );

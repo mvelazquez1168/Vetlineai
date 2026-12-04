@@ -1,23 +1,22 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { TerminosVigentes, apiCliente, olvidarToken } from "../apiCliente";
+import { CuentaDelCliente, TerminosVigentes, apiCliente, olvidarToken } from "../apiCliente";
 import { olvidarFotos } from "../fotoAutenticada";
-import { IconoFlecha, Pantalla, fechaCorta } from "../componentes";
+import {
+  AvisoDeError,
+  BotonPrincipal,
+  IconoFlecha,
+  Pantalla,
+  fechaCorta,
+} from "../componentes";
 import { useMarca } from "../marca";
 
 // ---------------------------------------------------------------------
-// CUENTA — lo MÍNIMO que es verdad en la fase 1.
+// PANTALLA 14 · MI CUENTA
 //
-// La pantalla 14 del recorrido («Mi cuenta», con los datos, los
-// recordatorios y el invitar amigos) es de la fase 3. Esta no es esa
-// pantalla: es el lugar donde está «cerrar sesión», que el punto 2 pide
-// explícitamente («La sesión dura 30 días en el teléfono, con cierre de
-// sesión en Cuenta»).
-//
-// Lleva cuatro cosas, y las cuatro son ciertas hoy: el nombre del
-// cliente, la clínica, los términos que aceptó y el botón de salir. Lo
-// demás del diseño llega con su fase, y poner los controles apagados
-// ahora sería contenido de relleno.
+// En la fase 1 esta pantalla era el lugar donde estaba «cerrar sesión»
+// y nada más: lo demás del diseño no existía todavía y poner controles
+// apagados habría sido contenido de relleno. La fase 3 trae el resto.
 //
 // CÓMO SE INSTALA LA APP, acá: es el lugar natural —no hay otro en la
 // fase 1— y en iPhone hace falta decirlo, porque Safari no ofrece
@@ -39,11 +38,260 @@ function esIphone(): boolean {
   return /iPad|iPhone|iPod/.test(navigator.userAgent);
 }
 
+// ---------------------------------------------------------------------
+// LO QUE LA FASE 3 AGREGA A ESTA PANTALLA
+// ---------------------------------------------------------------------
+//
+// Mis datos (teléfono y dirección directo, el correo con código), mis
+// mascotas y los cuatro interruptores de recordatorios.
+//
+// LOS INTERRUPTORES SON EL CONSENTIMIENTO DEL CRM, no una copia: lo que
+// el cliente apaga acá la clínica lo ve apagado en su ficha y
+// `puedeEnviar()` lo respeta. Por eso no hay un «guardar»: cada
+// interruptor es una decisión y se registra cuando se toma, con su
+// fuente («respuesta_cliente») y en el historial que es la prueba
+// legal.
+//
+// «PAQUETES Y PAGOS» E «INVITE A UN AMIGO» NO ESTÁN, y el prompt lo
+// pide así: son de la fase 4. Una entrada apagada que no lleva a
+// ninguna parte es peor que no tenerla.
+// ---------------------------------------------------------------------
+
+function Seccion({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-[18px] bg-surface p-4">
+      <h2 className="m-0 text-[16px] font-bold">{titulo}</h2>
+      {children}
+    </div>
+  );
+}
+
+/** Mis datos: lo que se cambia directo y lo que pide un código. */
+function MisDatos({
+  slug,
+  cuenta,
+  alCambiar,
+}: {
+  slug: string;
+  cuenta: CuentaDelCliente["cuenta"];
+  alCambiar: (c: CuentaDelCliente["cuenta"]) => void;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  const [telefono, setTelefono] = useState(cuenta.telefono ?? "");
+  const [direccion, setDireccion] = useState(cuenta.direccion ?? "");
+  const [correoNuevo, setCorreoNuevo] = useState("");
+  const [codigo, setCodigo] = useState("");
+  const [paso, setPaso] = useState<"datos" | "codigo">("datos");
+  const [error, setError] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+  const [guardando, setGuardando] = useState(false);
+
+  async function guardar() {
+    setGuardando(true);
+    setError(null);
+    setOk(null);
+    try {
+      const r = await apiCliente.guardarDatos(slug, { telefono, direccion });
+      alCambiar(r.cuenta);
+      setOk("Guardado.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo guardar.");
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  async function pedirCodigo() {
+    setGuardando(true);
+    setError(null);
+    try {
+      await apiCliente.pedirCodigoDeCorreo(slug, correoNuevo);
+      setPaso("codigo");
+      setOk(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo mandar el código.");
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  async function confirmar() {
+    setGuardando(true);
+    setError(null);
+    try {
+      const r = await apiCliente.confirmarCorreo(slug, correoNuevo, codigo);
+      alCambiar(r.cuenta);
+      setPaso("datos");
+      setCorreoNuevo("");
+      setCodigo("");
+      setOk("Su correo quedó cambiado.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo confirmar.");
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  if (!abierto) {
+    return (
+      <button
+        type="button"
+        onClick={() => setAbierto(true)}
+        className="flex min-h-11 w-full items-center justify-between rounded-[18px] bg-surface p-4 text-[15px] font-semibold"
+      >
+        Actualizar mis datos
+        <IconoFlecha tamano={18} />
+      </button>
+    );
+  }
+
+  return (
+    <Seccion titulo="Mis datos">
+      {error && <AvisoDeError>{error}</AvisoDeError>}
+      {ok && <span className="text-[13px] font-semibold text-primary">{ok}</span>}
+
+      <label className="mt-1 text-[13px] text-text-muted" htmlFor="tel">
+        Teléfono
+      </label>
+      <input
+        id="tel"
+        value={telefono}
+        onChange={(e) => setTelefono(e.target.value)}
+        inputMode="tel"
+        className="rounded-[12px] border border-primary/15 bg-background p-2.5 text-[15px]"
+      />
+      <label className="mt-1 text-[13px] text-text-muted" htmlFor="dir">
+        Dirección
+      </label>
+      <input
+        id="dir"
+        value={direccion}
+        onChange={(e) => setDireccion(e.target.value)}
+        className="rounded-[12px] border border-primary/15 bg-background p-2.5 text-[15px]"
+      />
+      <div className="mt-2">
+        <BotonPrincipal onClick={() => void guardar()} cargando={guardando}>
+          Guardar
+        </BotonPrincipal>
+      </div>
+
+      <div className="mt-3 h-px" style={{ background: "rgb(var(--color-separador))" }} />
+
+      <span className="mt-2 text-[13px] text-text-muted">Correo</span>
+      <span className="text-[15px] font-semibold">{cuenta.email ?? "—"}</span>
+      {/* EL PORQUÉ, ANTES DEL FORMULARIO. Pedir un código sin explicar
+          por qué parece un trámite de más; dicho así, es evidente. */}
+      <p className="m-0 text-[13px] leading-relaxed text-text-tenue-fuerte">
+        Es con el que entra a la app, así que para cambiarlo le mandamos un código a la dirección
+        nueva.
+      </p>
+      {paso === "datos" ? (
+        <>
+          <input
+            value={correoNuevo}
+            onChange={(e) => setCorreoNuevo(e.target.value)}
+            inputMode="email"
+            autoComplete="email"
+            placeholder="correo nuevo"
+            className="rounded-[12px] border border-primary/15 bg-background p-2.5 text-[15px]"
+          />
+          <button
+            type="button"
+            onClick={() => void pedirCodigo()}
+            disabled={guardando || correoNuevo.trim() === ""}
+            className="min-h-11 text-left text-[14px] font-semibold text-primary disabled:opacity-50"
+          >
+            Mandarme el código
+          </button>
+        </>
+      ) : (
+        <>
+          <input
+            value={codigo}
+            onChange={(e) => setCodigo(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            inputMode="numeric"
+            placeholder="000000"
+            className="rounded-[12px] border border-primary/15 bg-background p-2.5 text-center text-[20px] font-bold tracking-[6px]"
+          />
+          <BotonPrincipal
+            onClick={() => void confirmar()}
+            cargando={guardando}
+            deshabilitado={codigo.length < 6}
+          >
+            Confirmar el correo
+          </BotonPrincipal>
+          <button
+            type="button"
+            onClick={() => setPaso("datos")}
+            className="min-h-11 text-[14px] font-semibold text-text-muted"
+          >
+            Usar otra dirección
+          </button>
+        </>
+      )}
+    </Seccion>
+  );
+}
+
+/** Los cuatro interruptores. */
+function Recordatorios({
+  slug,
+  avisos,
+  alCambiar,
+}: {
+  slug: string;
+  avisos: CuentaDelCliente["avisos"];
+  alCambiar: (a: CuentaDelCliente["avisos"]) => void;
+}) {
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function cambiar(grupo: string, activo: boolean) {
+    setOcupado(grupo);
+    setError(null);
+    try {
+      const r = await apiCliente.cambiarAviso(slug, grupo, activo);
+      alCambiar(r.avisos);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo cambiar.");
+    } finally {
+      setOcupado(null);
+    }
+  }
+
+  return (
+    <Seccion titulo="Recordatorios">
+      {error && <AvisoDeError>{error}</AvisoDeError>}
+      {avisos.map((a) => (
+        <label
+          key={a.grupo}
+          className="flex min-h-11 items-center justify-between gap-3 text-[15px]"
+        >
+          <span>{a.etiqueta}</span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={a.activo}
+            disabled={ocupado === a.grupo}
+            onChange={(e) => void cambiar(a.grupo, e.target.checked)}
+            className="h-6 w-11 shrink-0 cursor-pointer appearance-none rounded-full bg-primary/20 transition-colors checked:bg-primary disabled:opacity-50"
+            style={{ backgroundImage: "none" }}
+          />
+        </label>
+      ))}
+      <p className="m-0 mt-1 text-[12px] leading-relaxed text-text-muted">
+        Lo que apague acá su clínica lo ve apagado: no le va a llegar ese aviso por ningún medio.
+      </p>
+    </Seccion>
+  );
+}
+
 export function Cuenta({ nombre }: { nombre: string }) {
   const marca = useMarca();
   const navegar = useNavigate();
   const [terminos, setTerminos] = useState<TerminosVigentes | null>(null);
   const [saliendo, setSaliendo] = useState(false);
+  const [datos, setDatos] = useState<CuentaDelCliente | null>(null);
   const instalada = yaEstaInstalada();
 
   useEffect(() => {
@@ -56,10 +304,29 @@ export function Cuenta({ nombre }: { nombre: string }) {
       .catch(() => {
         /* sin conexión: la sección de términos no se dibuja */
       });
+    void apiCliente
+      .cuenta(marca.slug)
+      .then((c) => {
+        if (vivo) setDatos(c);
+      })
+      .catch(() => {
+        /* sin conexión: queda lo mínimo, que es cerrar sesión */
+      });
     return () => {
       vivo = false;
     };
   }, [marca.slug]);
+
+  async function salirDeTodo() {
+    setSaliendo(true);
+    try {
+      await apiCliente.salirDeTodo(marca.slug).catch(() => undefined);
+    } finally {
+      olvidarToken(marca.slug);
+      olvidarFotos();
+      navegar(`/c/${marca.slug}`, { replace: true });
+    }
+  }
 
   async function salir() {
     setSaliendo(true);
@@ -101,6 +368,53 @@ export function Cuenta({ nombre }: { nombre: string }) {
             )}
           </div>
         </div>
+
+        {datos && (
+          <MisDatos
+            slug={marca.slug}
+            cuenta={datos.cuenta}
+            alCambiar={(c) => setDatos({ ...datos, cuenta: c })}
+          />
+        )}
+
+        {datos && (
+          <Seccion titulo="Mis mascotas">
+            {datos.mascotas.activas.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => navegar(`/c/${marca.slug}/mascotas/${m.id}`)}
+                className="flex min-h-11 items-center justify-between text-[15px] font-semibold"
+              >
+                {m.nombre}
+                <IconoFlecha tamano={18} />
+              </button>
+            ))}
+            {/* LAS QUE YA NO ESTÁN, APARTE Y SIN BOTÓN. El punto 3 lo
+                pide separado; la ficha sigue existiendo y se llega por
+                «Mascotas», pero la cuenta no es el lugar donde leer el
+                nombre de la que se murió entre las demás. */}
+            {datos.mascotas.otras.length > 0 && (
+              <>
+                <div className="mt-1 h-px" style={{ background: "rgb(var(--color-separador))" }} />
+                <span className="mt-1 text-[13px] text-text-muted">Ya no están con usted</span>
+                {datos.mascotas.otras.map((m) => (
+                  <span key={m.id} className="text-[15px] text-text-tenue-fuerte">
+                    {m.nombre}
+                  </span>
+                ))}
+              </>
+            )}
+          </Seccion>
+        )}
+
+        {datos && (
+          <Recordatorios
+            slug={marca.slug}
+            avisos={datos.avisos}
+            alCambiar={(a) => setDatos({ ...datos, avisos: a })}
+          />
+        )}
 
         {terminos && (
           <div className="flex flex-col gap-2 rounded-[18px] bg-surface p-4">
@@ -151,6 +465,16 @@ export function Cuenta({ nombre }: { nombre: string }) {
           Al cerrar la sesión se borra de este teléfono todo lo que la app había guardado para verse
           sin conexión.
         </p>
+        {/* EL DE TODOS LOS DISPOSITIVOS, APARTE Y MÁS DISCRETO: se
+            toca cuando se perdió un teléfono, no todos los días. */}
+        <button
+          type="button"
+          onClick={() => void salirDeTodo()}
+          disabled={saliendo}
+          className="min-h-11 text-center text-[13px] font-semibold text-text-muted disabled:opacity-50"
+        >
+          Cerrar sesión en todos mis dispositivos
+        </button>
       </div>
     </Pantalla>
   );

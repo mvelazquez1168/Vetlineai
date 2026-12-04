@@ -30,6 +30,8 @@ import { Receta } from "./pantallas/Receta";
 import { Resultados } from "./pantallas/Resultados";
 import { Seguimiento } from "./pantallas/Seguimiento";
 import { Cuenta } from "./pantallas/Cuenta";
+import { Citas } from "./pantallas/Citas";
+import { PedirCita } from "./pantallas/PedirCita";
 import { CarnePublico } from "./pantallas/CarnePublico";
 import { AvisoDeError } from "./componentes";
 import "./cliente.css";
@@ -198,6 +200,9 @@ function MarcoDeLaClinica() {
         <Route path="mascotas/:id/receta" element={<Receta />} />
         <Route path="informes/:id" element={<Informe />} />
         <Route path="seguimiento" element={<Seguimiento />} />
+        {/* FASE 3 · citas y cuenta. */}
+        <Route path="citas" element={<Citas />} />
+        <Route path="pedir-cita" element={<PedirCita />} />
         <Route path="cuenta" element={<Cuenta nombre={inicio.datos.cliente.nombre} />} />
         {/* Cualquier otra cosa, a Inicio: un enlace viejo o una ruta de
             una fase que todavía no existe no puede dejar la app en

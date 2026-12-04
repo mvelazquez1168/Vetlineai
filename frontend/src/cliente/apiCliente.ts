@@ -468,6 +468,89 @@ export type ResultadoEntrar =
 // LAS LLAMADAS
 // =====================================================================
 
+// ---------------------------------------------------------------------
+// FASE 3 · CITAS Y CUENTA
+// ---------------------------------------------------------------------
+
+export interface CitaProxima {
+  id: string;
+  fecha: string;
+  hora: string;
+  pacienteId: string;
+  paciente: string;
+  servicio: string | null;
+  medico: string | null;
+  estado: "pendiente" | "confirmada";
+  pedidaDesdeApp: boolean;
+  puedeCambiar: boolean;
+}
+
+export interface CitaAnterior {
+  id: string;
+  fecha: string;
+  paciente: string;
+  servicio: string | null;
+  informeId: string | null;
+}
+
+export interface SolicitudPendiente {
+  id: string;
+  fecha: string;
+  hora: string;
+  paciente: string;
+  servicio: string | null;
+  medico: string | null;
+  estado: string;
+  retenerHasta: string;
+  propuestaFecha: string | null;
+  propuestaHora: string | null;
+  respuesta: string | null;
+}
+
+export interface CitaSugerida {
+  id: string;
+  pacienteId: string;
+  paciente: string;
+  titulo: string;
+  motivo: string | null;
+  sugeridaPara: string | null;
+  servicioId: string | null;
+}
+
+export interface MisCitas {
+  proximas: CitaProxima[];
+  sugeridas: CitaSugerida[];
+  solicitudes: SolicitudPendiente[];
+  anteriores: CitaAnterior[];
+  reservas: { activo: boolean; modo: "automatica" | "solicitud" };
+  clinica: { nombre: string; direccion: string | null; telefono: string | null };
+}
+
+export interface ServicioReservable {
+  id: string;
+  tipoCitaId: string;
+  etiqueta: string;
+  indicaciones: string | null;
+  duracionMinutos: number;
+  medicos: Array<{ id: string; nombre: string }>;
+}
+
+export interface Reservables {
+  activo: boolean;
+  modo?: "automatica" | "solicitud";
+  diasAFuturo?: number;
+  servicios: ServicioReservable[];
+}
+
+export interface CuentaDelCliente {
+  cuenta: { nombre: string; email: string | null; telefono: string | null; direccion: string | null };
+  avisos: Array<{ grupo: string; etiqueta: string; activo: boolean }>;
+  mascotas: {
+    activas: Array<{ id: string; nombre: string; especie: string; estado: string }>;
+    otras: Array<{ id: string; nombre: string; especie: string; estado: string }>;
+  };
+}
+
 export const apiCliente = {
   marca: (slug: string) =>
     llamar<MarcaDeLaClinica>(`/app-cliente/publico/clinica/${encodeURIComponent(slug)}`, {
@@ -596,6 +679,79 @@ export const apiCliente = {
       telefonoClinica: string | null;
       aviso: string | null;
     }>(`/app-cliente/mi/seguimientos/${id}/responder`, { slug, cuerpo: { respuesta, nota } }),
+
+  // --- Fase 3 ---
+  citas: (slug: string) => llamar<MisCitas>(`/app-cliente/mi/citas`, { slug }),
+
+  cancelarCita: (slug: string, id: string, motivo: string | null) =>
+    llamar<{ ok: true }>(`/app-cliente/mi/citas/${id}/cancelar`, { slug, cuerpo: { motivo } }),
+
+  moverCita: (slug: string, id: string, fecha: string, hora: string) =>
+    llamar<{ ok: true }>(`/app-cliente/mi/citas/${id}/mover`, { slug, cuerpo: { fecha, hora } }),
+
+  reservables: (slug: string) =>
+    llamar<Reservables>(`/app-cliente/mi/reservas/servicios`, { slug }),
+
+  horasLibres: (slug: string, servicio: string, fecha: string, medico?: string | null) =>
+    llamar<{ horas: Array<{ hora: string; medicoId: string }>; duracionMinutos: number }>(
+      `/app-cliente/mi/reservas/horas?servicio=${encodeURIComponent(servicio)}` +
+        `&fecha=${encodeURIComponent(fecha)}` +
+        (medico ? `&medico=${encodeURIComponent(medico)}` : ""),
+      { slug }
+    ),
+
+  pedirCita: (
+    slug: string,
+    datos: {
+      pacienteId: string;
+      servicioId: string;
+      medicoId: string;
+      fecha: string;
+      hora: string;
+      nota?: string | null;
+    }
+  ) =>
+    llamar<
+      | { ok: true; modo: "automatica"; citaId: string }
+      | { ok: true; modo: "solicitud"; solicitudId: string; retenerHasta: string }
+    >(`/app-cliente/mi/reservas`, { slug, cuerpo: datos }),
+
+  aceptarPropuesta: (slug: string, id: string) =>
+    llamar<{ ok: true }>(`/app-cliente/mi/solicitudes/${id}/aceptar`, { slug, cuerpo: {} }),
+
+  descartarSugerida: (slug: string, id: string) =>
+    llamar<{ ok: true }>(`/app-cliente/mi/sugeridas/${id}/descartar`, { slug, cuerpo: {} }),
+
+  cuenta: (slug: string) => llamar<CuentaDelCliente>(`/app-cliente/mi/cuenta`, { slug }),
+
+  guardarDatos: (slug: string, datos: { telefono?: string; direccion?: string }) =>
+    llamar<{ cuenta: CuentaDelCliente["cuenta"] }>(`/app-cliente/mi/cuenta/datos`, {
+      slug,
+      metodo: "PUT",
+      cuerpo: datos,
+    }),
+
+  pedirCodigoDeCorreo: (slug: string, email: string) =>
+    llamar<{ ok: true }>(`/app-cliente/mi/cuenta/correo/codigo`, { slug, cuerpo: { email } }),
+
+  confirmarCorreo: (slug: string, email: string, codigo: string) =>
+    llamar<{ cuenta: CuentaDelCliente["cuenta"] }>(`/app-cliente/mi/cuenta/correo/confirmar`, {
+      slug,
+      cuerpo: { email, codigo },
+    }),
+
+  cambiarAviso: (slug: string, grupo: string, activo: boolean) =>
+    llamar<{ avisos: CuentaDelCliente["avisos"] }>(`/app-cliente/mi/cuenta/avisos/${grupo}`, {
+      slug,
+      metodo: "PUT",
+      cuerpo: { activo },
+    }),
+
+  salirDeTodo: (slug: string) =>
+    llamar<{ ok: true; sesiones: number }>(`/app-cliente/mi/cuenta/salir-de-todo`, {
+      slug,
+      cuerpo: {},
+    }),
 };
 
 /**

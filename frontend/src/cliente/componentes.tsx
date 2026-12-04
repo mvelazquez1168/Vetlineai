@@ -400,14 +400,10 @@ export function FotoDeMascota({
 // como la navegación de la app y una barra de dos pestañas que mañana
 // tiene cuatro cambia el lugar de las que ya estaban.
 //
-// «Citas» queda APAGADA Y VISIBLEMENTE APAGADA (`aria-disabled`, sin
-// enlace, al 45 %) en vez de llevar a un «próximamente»: el punto 4 del
-// prompt pide no poner contenido de relleno, y un cartel de
-// próximamente es contenido de relleno.
-//
-// «Cuenta» SÍ funciona, con lo mínimo que es verdad hoy: el nombre, la
-// clínica, los términos y cerrar sesión — que el punto 2 pide
-// explícitamente («con cierre de sesión en Cuenta»).
+// Las cuatro funcionan desde la fase 3. «Citas» estuvo apagada y
+// visiblemente apagada durante las fases 1 y 2 —sin enlace, al 45 %—
+// en vez de llevar a un «próximamente», que habría sido el contenido
+// de relleno que el prompt de la fase 1 prohibía.
 // =====================================================================
 
 export function BarraInferior({ slug }: { slug: string }) {
@@ -432,14 +428,10 @@ export function BarraInferior({ slug }: { slug: string }) {
         <IconoHuella />
         Mascotas
       </NavLink>
-      <span
-        aria-disabled="true"
-        title="Las citas llegan en una próxima versión de la app."
-        className="flex cursor-default flex-col items-center gap-1 py-1.5 text-[12px] font-semibold text-text-muted opacity-45"
-      >
+      <NavLink to={`${base}/citas`} className={clase}>
         <IconoCalendario />
         Citas
-      </span>
+      </NavLink>
       <NavLink to={`${base}/cuenta`} className={clase}>
         <IconoPersona />
         Cuenta

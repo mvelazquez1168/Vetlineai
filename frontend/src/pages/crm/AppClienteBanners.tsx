@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, ChartBarras, Input, Modal, Select, useToast } from "../../components/ui";
 import { NombreDeCliente } from "../../components/crm/NombreDeCliente";
 import { CONTRASTE_MINIMO, contrasteDelTitulo } from "../../lib/contrasteDeImagen";
+import { VistaPreviaDeBanner } from "../../components/crm/VistaPreviaDeBanner";
 import { guardarComoArchivo } from "../../lib/descargas";
 import {
   BannerDeLaClinica,
@@ -78,6 +79,16 @@ export function AppClienteBanners() {
   const [editando, setEditando] = useState<Partial<BannerDeLaClinica> | null>(null);
   /** Contraste medido de la última imagen subida. `null` = no medido. */
   const [contraste, setContraste] = useState<number | null>(null);
+  /**
+   * La imagen que la vista previa del editor tiene que mostrar.
+   *
+   * NO SALE DE `editando.imagenClave`: una imagen recién subida
+   * todavía no tiene URL pública armada en esta pantalla, y esperar a
+   * guardar para verla sería no tener vista previa justo cuando hace
+   * falta. Al subir se usa el archivo local (`createObjectURL`); al
+   * abrir una promoción existente, su `imagenUrl`.
+   */
+  const [imagenDelEditor, setImagenDelEditor] = useState<string | null>(null);
   /** El que se está arrastrando, por su posición en la lista. */
   const [arrastrando, setArrastrando] = useState<number | null>(null);
   const [detalle, setDetalle] = useState<{
@@ -138,6 +149,7 @@ export function AppClienteBanners() {
         // un aviso inventado es peor que ninguno.
         const c = await contrasteDelTitulo(archivo);
         setContraste(c);
+        setImagenDelEditor(URL.createObjectURL(archivo));
       }
       toast.exito(tipo === "pdf" ? "PDF subido." : "Imagen subida.");
     } catch (err) {
@@ -245,11 +257,16 @@ export function AppClienteBanners() {
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={() => void soltar(i)}
                 onDragEnd={() => setArrastrando(null)}
-                className={`flex cursor-grab flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 ${
+                className={`flex cursor-grab flex-wrap items-center gap-4 rounded-xl border px-4 py-3 ${
                   arrastrando === i ? "border-primary bg-primary/5" : "border-black/5"
                 }`}
               >
-                <div className="flex min-w-0 flex-col gap-0.5">
+                {/* LA PROMOCIÓN, COMO LA VE EL CLIENTE. Es el
+                    componente de la app encogido, no un dibujo
+                    parecido: ver `VistaPreviaDeBanner`. Tocarla la
+                    abre a tamaño real. */}
+                <VistaPreviaDeBanner b={b} />
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold">{b.titulo}</span>
                     <Badge variant={TONO_ESTADO[b.estado] ?? "neutral"}>
@@ -266,7 +283,7 @@ export function AppClienteBanners() {
                     {b.segmentoNombre ? ` · ${b.segmentoNombre}` : ""}
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex shrink-0 flex-wrap gap-2">
                   <Button variant="ghost" onClick={() => void abrirDetalle(b)}>
                     Ver números
                   </Button>
@@ -274,6 +291,7 @@ export function AppClienteBanners() {
                     variant="secondary"
                     onClick={() => {
                       setContraste(null);
+                      setImagenDelEditor(b.imagenUrl);
                       setEditando({
                         ...b,
                         desde: paraCampo(b.desde),
@@ -293,11 +311,39 @@ export function AppClienteBanners() {
       {/* --- EL EDITOR --- */}
       <Modal
         open={editando !== null}
-        onClose={() => setEditando(null)}
+        onClose={() => {
+          setEditando(null);
+          setImagenDelEditor(null);
+        }}
         title={editando?.id ? "Editar la promoción" : "Nueva promoción"}
       >
         {editando && (
           <div className="space-y-4">
+            {/* LA VISTA PREVIA, ARRIBA Y VIVA. Se redibuja con cada
+                tecla porque lee el mismo estado que los campos: no
+                hay nada que sincronizar. */}
+            <div className="flex flex-col items-center gap-1">
+              <VistaPreviaDeBanner
+                b={{
+                  titulo: editando.titulo || "Su promoción",
+                  etiqueta: editando.etiqueta ?? null,
+                  textoCorto: editando.textoCorto ?? null,
+                  boton: editando.boton || "Ver más",
+                  // `imagenDelEditor` MANDA, no `editando.imagenClave`:
+                  // la lista no devuelve la clave (ver el comentario de
+                  // `guardar` en `appCliente/banners.ts`), así que
+                  // mirarla dejaba la vista previa sin la foto de una
+                  // promoción que sí la tiene.
+                  imagenUrl: imagenDelEditor,
+                }}
+                contraste={contraste}
+                contrasteMinimo={CONTRASTE_MINIMO}
+              />
+              <span className="text-xs text-text-muted">
+                Así la ve el cliente. Tóquela para verla en grande.
+              </span>
+            </div>
+
             <div className="grid gap-3 sm:grid-cols-2">
               <Input
                 label="Título (hasta 40)"
@@ -668,6 +714,12 @@ export function AppClienteBanners() {
       >
         {detalle && (
           <div className="space-y-4">
+            {/* DE QUÉ PROMOCIÓN SON ESTOS NÚMEROS. El título solo en
+                la cabecera del modal no alcanza cuando hay cuatro
+                promociones parecidas. */}
+            <div className="flex justify-center">
+              <VistaPreviaDeBanner b={detalle.banner} />
+            </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Numero titulo="Lo vieron" valor={String(detalle.metricas.clientesQueVieron)} />
               <Numero titulo="Lo tocaron" valor={String(detalle.metricas.clientesQueTocaron)} />
@@ -830,29 +882,17 @@ export function AppClienteBanners() {
                 A este cliente no le toca ninguna promoción ahora mismo.
               </p>
             ) : (
-              <div className="mx-auto w-[320px] space-y-3 rounded-[24px] bg-background p-3">
+              // LA MISMA VISTA PREVIA, Y NO UNA MAQUETA A MANO.
+              //
+              // Acá había un dibujo propio —imagen de 110 px, el
+              // título debajo si había foto y encima si no, el botón
+              // con una flecha de texto— que se parecía a la app sin
+              // ser la app. Era lo que esta pantalla usaba para
+              // responder «¿cómo lo ve este cliente?», o sea para la
+              // pregunta en la que menos se puede aproximar.
+              <div className="mx-auto flex w-fit flex-col gap-3 rounded-[24px] bg-background p-3">
                 {previa.banners.map((b) => (
-                  <div key={b.id} className="overflow-hidden rounded-[16px] bg-surface">
-                    {b.imagenUrl ? (
-                      <img src={b.imagenUrl} alt="" className="h-[110px] w-full object-cover" />
-                    ) : (
-                      <div className="flex h-[110px] items-end bg-primary p-3">
-                        <span className="text-base font-bold text-white">{b.titulo}</span>
-                      </div>
-                    )}
-                    <div className="p-3">
-                      {b.etiqueta && (
-                        <div className="text-[10px] font-bold uppercase text-primary">
-                          {b.etiqueta}
-                        </div>
-                      )}
-                      {b.imagenUrl && <div className="text-sm font-bold">{b.titulo}</div>}
-                      {b.textoCorto && (
-                        <div className="text-xs text-text-muted">{b.textoCorto}</div>
-                      )}
-                      <div className="mt-1 text-xs font-bold text-primary">{b.boton} →</div>
-                    </div>
-                  </div>
+                  <VistaPreviaDeBanner key={b.id} b={b} />
                 ))}
               </div>
             )}

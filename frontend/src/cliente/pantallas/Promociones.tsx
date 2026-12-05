@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { BannerDelCliente, apiCliente } from "../apiCliente";
-import { AvisoDeError, AvisoInformativo, IconoFlecha, Pantalla } from "../componentes";
+import { AvisoDeError, AvisoInformativo, Pantalla } from "../componentes";
 import { useMarca } from "../marca";
+import { TarjetaDeBannerVisual } from "../TarjetaDeBannerVisual";
 
 // ---------------------------------------------------------------------
 // PANTALLA 17 · PROMOCIONES — prompt 17.
@@ -147,68 +148,23 @@ export function TarjetaDeBanner({
     }
   }
 
-  const alto = compacta ? "h-[150px]" : "h-[170px]";
-
+  // LO QUE SE DIBUJA VIVE EN `TarjetaDeBannerVisual`, y lo usa
+  // también el panel de la clínica para la vista previa. Acá queda
+  // SOLO el comportamiento: contar la vista, contar el clic, navegar
+  // y compartir. Ver el encabezado de ese archivo: si el panel usara
+  // este componente entero, previsualizar una promoción contaría
+  // vistas y clics que ningún cliente hizo.
   return (
-    <div ref={refVista} className="overflow-hidden rounded-[18px] bg-surface">
-      <button
-        type="button"
-        onClick={() => void tocar()}
-        className="block w-full text-left"
-      >
-        {/* LA BANDA, con la etiqueta y el título ENCIMA, como el
-            recorrido de referencia (pantalla 17). Es la misma banda con
-            o sin imagen: si hay foto va de fondo, y si no, el color de
-            la clínica. Dos cajas distintas según hubiera imagen hacían
-            que la misma promoción se viera de dos formas.
-
-            Que el texto se lea sobre la foto lo mide el editor de la
-            clínica al subirla (`contrasteDelTitulo`) y avisa ahí. Acá no
-            se pinta ningún velo oscuro de oficio: taparía la foto que la
-            clínica eligió y, peor, volvería mentiroso aquel aviso. */}
-        <div
-          className={`${alto} relative flex w-full items-end overflow-hidden p-4 ${
-            b.imagenUrl ? "bg-primary/10" : "bg-primary"
-          }`}
-        >
-          {b.imagenUrl && (
-            <img
-              src={b.imagenUrl}
-              alt=""
-              className="absolute inset-0 h-full w-full object-cover"
-            />
-          )}
-          <div className="relative flex flex-col gap-1">
-            {b.etiqueta && (
-              <span className="text-[11px] font-bold uppercase tracking-wide text-sobre-primary">
-                {b.etiqueta}
-              </span>
-            )}
-            <span className="max-w-[240px] text-[20px] font-extrabold leading-tight text-sobre-primary">
-              {b.titulo}
-            </span>
-          </div>
-        </div>
-        <div className="flex items-center justify-between gap-3 p-4">
-          <div className="flex min-w-0 flex-col gap-1">
-            {b.textoCorto && (
-              <span className="text-[14px] leading-relaxed text-text-tenue-fuerte">
-                {b.textoCorto}
-              </span>
-            )}
-          </div>
-          <span className="flex shrink-0 items-center gap-1 text-[14px] font-bold text-primary">
-            {b.boton}
-            <IconoFlecha tamano={16} />
-          </span>
-        </div>
+    <div ref={refVista} className="overflow-hidden rounded-[18px]">
+      <button type="button" onClick={() => void tocar()} className="block w-full text-left">
+        <TarjetaDeBannerVisual b={b} compacta={compacta} />
       </button>
       {b.compartible && !compacta && (
         <button
           type="button"
           onClick={() => void compartir()}
           disabled={compartiendo}
-          className="flex min-h-11 w-full items-center justify-center gap-2 border-t border-primary/10 text-[14px] font-bold text-primary disabled:opacity-50"
+          className="flex min-h-11 w-full items-center justify-center gap-2 border-t border-primary/10 bg-surface text-[14px] font-bold text-primary disabled:opacity-50"
         >
           Compartir
         </button>
@@ -216,7 +172,6 @@ export function TarjetaDeBanner({
     </div>
   );
 }
-
 /** El carrusel de Inicio: los banners que van ahí, desplazables. */
 export function CarruselDeBanners({ banners }: { banners: BannerDelCliente[] }) {
   if (banners.length === 0) return null;

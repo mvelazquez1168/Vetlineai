@@ -102,7 +102,21 @@ const COLUMNAS = `b.id, b.titulo, b.texto_corto, b.etiqueta, b.boton, b.imagen_c
  * lugar el día que una clínica pida que no se vea de afuera.
  */
 function urlDeImagen(clave: string | null): string | null {
-  return clave ? `/api/app-cliente/imagen/${encodeURIComponent(clave)}` : null;
+  // `/publico/` NO ES OPCIONAL, y faltaba.
+  //
+  // La ruta que sirve estas imágenes es
+  // `appClientePublicoRouter.get("/imagen/*")`, montada en
+  // `/api/app-cliente/publico`. Esta función armaba
+  // `/api/app-cliente/imagen/...`, que no existe: contestaba 401 y
+  // el `<img>` quedaba roto.
+  //
+  // Consecuencia: **ninguna imagen de promoción se vio nunca**, ni en
+  // el carrusel de Inicio ni en la pantalla de promociones. No se
+  // notó porque la tarjeta sin imagen se dibuja igual, con el color
+  // de la marca de fondo: el defecto se veía como una decisión de
+  // diseño. Apareció al poner la vista previa en el panel de la
+  // clínica, donde la clínica mira justamente la foto que subió.
+  return clave ? `/api/app-cliente/publico/imagen/${encodeURIComponent(clave)}` : null;
 }
 
 function aBanner(f: Record<string, unknown>): Banner {
@@ -306,18 +320,42 @@ export async function guardar(
   ];
 
   if (id) {
+    // AL EDITAR, LO QUE NO VINO NO SE PISA.
+    //
+    // DEFECTO REAL QUE ESTO CIERRA. La lista de la clínica devuelve
+    // `imagenUrl` y `pdfNombre`, pero NO `imagenClave` ni
+    // `pdfClave`: son la referencia en el almacenamiento y no hacen
+    // falta para dibujar nada. El editor mandaba de vuelta el objeto
+    // que recibió, así que esos dos campos llegaban `undefined`, y
+    // acá `d.imagenClave ?? null` los convertía en NULL.
+    //
+    // Consecuencia: **cambiarle la fecha o el título a una promoción
+    // le borraba la imagen y el PDF.** Sin aviso, sin error, y el
+    // archivo quedaba huérfano en el almacenamiento.
+    //
+    // No se arregló devolviendo las claves en la lista —serían dos
+    // campos más viajando a la app del cliente, que no los usa— sino
+    // acá, que es donde está la decisión: si el campo no vino, se
+    // conserva. Mandar `null` explícito sigue borrando, que es lo
+    // que un «quitar la imagen» tendría que hacer.
+    const conservaImagen = d.imagenClave === undefined;
+    const conservaPdf = d.pdfClave === undefined;
     const r = await db.query<{ id: string }>(
       `UPDATE app_banners SET
-         titulo=$2, texto_corto=$3, etiqueta=$4, boton=$5, imagen_clave=$6, icono=$7,
-         destino_tipo=$8, contenido_titulo=$9, contenido_cuerpo=$10, pdf_clave=$11,
-         pdf_nombre=$12, url_externa=$13, accion=$14, accion_ref=$15,
+         titulo=$2, texto_corto=$3, etiqueta=$4, boton=$5,
+         imagen_clave = CASE WHEN $33::boolean THEN imagen_clave ELSE $6 END,
+         icono=$7,
+         destino_tipo=$8, contenido_titulo=$9, contenido_cuerpo=$10,
+         pdf_clave = CASE WHEN $34::boolean THEN pdf_clave ELSE $11 END,
+         pdf_nombre = CASE WHEN $34::boolean THEN pdf_nombre ELSE $12 END,
+         url_externa=$13, accion=$14, accion_ref=$15,
          desde=$16, hasta=$17, en_inicio=$18, en_promociones=$19, orden=$20,
          publico=$21, especie=$22, edad_min_anios=$23, edad_max_anios=$24, nuevos_dias=$25,
          segmento_id=$26, compartible=$27, conversion_servicio_id=$28, conversion_dias=$29,
          publicado=$30, pausado=$31, actualizado_en=now()
        WHERE id=$32 AND tenant_id=$1
        RETURNING id`,
-      [...valores, id]
+      [...valores, id, conservaImagen, conservaPdf]
     );
     if (r.rows.length === 0) return { ok: false, error: "Ese banner no existe." };
     return { ok: true, id };

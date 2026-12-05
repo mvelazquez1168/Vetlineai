@@ -172,7 +172,35 @@ Del `backlog.md`: el punto 4 de «Asesor en Inicio» (atenciones «en consulta»
 y la **pasada visual del 16c** (Reportes › Análisis › Salud del negocio, las cinco preguntas del asesor y
 el manual contra la pantalla real), con capturas. Corrige lo que encuentres. Despliega al cerrar.
 
+## 22. Unir y desplegar el WhatsApp asistido, con el canal apagado
+
+Une la rama `vetline-clinic/20-whatsapp-asistido` a la integración y despliégala, con estas condiciones:
+
+- el canal **WhatsApp asistido queda apagado en todas las clínicas** (Medicavet incluida) hasta que
+  Miguel lo encienda: ningún aviso cambia de canal por esta unión;
+- **los recordatorios del arranque del 16 tienen que comportarse exactamente igual**: el verificador del
+  arranque pasa antes y después, con los mismos números (dueños del primer día, «Por recuperar»);
+- en el informe, cómo encenderlo para una clínica y qué verá recepción.
+
+## 23. Medicamentos controlados: terminar el 19
+
+`vetline-clinic-19-medicamentos-controlados.md`, retomando desde lo que ya está (sección «19 —
+Medicamentos controlados: PARCIAL» de `backlog.md`): enganchar `registrarMovimiento`, envases en la
+atención, receta y dispensa con formulario oficial, arqueos, alertas, reportes, pantallas, verificador y
+manual. El resguardo sigue la recomendación del relevamiento de sucursales para que pase a la sede sin
+migración dolorosa. La semilla de sustancias sigue «por verificar». Inventario está apagado en
+Medicavet: despliega sin afectarla.
+
+## 24. Caja, inventario y facturación listos para enero
+
+`vetline-clinic-caja-inventario-facturacion-listos-para-enero.md`. Despliega con los módulos apagados en
+Medicavet.
+
 ---
 
-**Al terminar el punto 21, detente.** No sigas con nada más de la cola ni del backlog (el rediseño de
+**Al terminar el punto 24, detente.**
+
+> **Si Miguel indica la unión de la app del cliente** (fase 4 terminada), esa unión pasa **antes** que
+> el punto en el que estés: termínalo, haz la unión y el despliegue según
+> `vetline-clinic-union-y-despliegue-app-cliente.md`, y después retoma la cola. No sigas con nada más de la cola ni del backlog (el rediseño de
 Movimientos, los avisos push del calendario y las sucursales quedan para después).

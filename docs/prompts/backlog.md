@@ -25,10 +25,10 @@
 
 ### Enero
 - **Soporte para varias sucursales** (IMPORTANTE): el relevamiento va en la cola (punto 13); la construcción, en enero.
-- **Toma física de inventario** y paso de caja, inventario y facturación de Medicavet a Vetline (arqueo ciego, facturación con Hacienda, tarifas de IVA, precios por revisar).
-- **19 · Medicamentos controlados** (PARCIAL): retomar después de sucursales y de la toma física, antes de compras.
+- **Toma física de inventario** (la preparación va en la cola, punto 24) y paso de caja, inventario y facturación de Medicavet a Vetline (arqueo ciego, facturación con Hacienda, tarifas de IVA, precios por revisar).
+- **19 · Medicamentos controlados**: se termina en la cola (punto 23, 4 dic).
 - **Compras**.
-- **20 · Canal WhatsApp asistido**: se construye en la cola (punto 12) en rama propia; **unir y desplegar después del 16**.
+- **20 · Canal WhatsApp asistido**: se une y despliega **con el canal apagado** en la cola (punto 22, 4 dic).
 - **Lanzamiento de la app del cliente en Medicavet**.
 
 ---

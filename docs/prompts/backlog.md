@@ -26,12 +26,10 @@
 - **Ajustes del asesor** (sección «Asesor en Inicio», punto 4) y la **pasada visual del 16c**.
 
 ### Enero
-- **Soporte para varias sucursales** (IMPORTANTE): el relevamiento va en la cola (punto 13); la construcción, en enero.
-- **Toma física de inventario** (la preparación va en la cola, punto 24) y paso de caja, inventario y facturación de Medicavet a Vetline (arqueo ciego, facturación con Hacienda, tarifas de IVA, precios por revisar).
-- **19 · Medicamentos controlados**: se termina en la cola (punto 23, 4 dic).
+- **Soporte para varias sucursales** (IMPORTANTE): construir según el relevamiento (`docs/reportes/relevamiento-sucursales-2026-12-04.md`), con las decisiones de Miguel.
+- **Toma física de inventario y encender caja, inventario y facturación en Medicavet** (la preparación se hace en la cola, punto 24).
 - **Compras**.
-- **20 · Canal WhatsApp asistido**: se une y despliega **con el canal apagado** en la cola (punto 22, 4 dic).
-- **Lanzamiento de la app del cliente en Medicavet**.
+- **Encender la app del cliente en Medicavet**.
 
 ---
 

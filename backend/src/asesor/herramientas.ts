@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { resumenDelReto, retosVigentes } from "../appCliente/retos";
 import { fechaHoyEnZona} from "../fecha";
 import { Periodo, periodoAnterior } from "../metricas/diccionario";
 import { politicaNumero } from "../clinica/politicas";
@@ -1277,7 +1278,64 @@ const OTRAS: Herramienta[] = [
   },
 ];
 
-export const HERRAMIENTAS: Herramienta[] = [...DEL_10B, ...OTRAS];
+// ---------------------------------------------------------------------
+// COMPARTE Y GANA (17b, §6)
+//
+// «¿Cómo va Comparte y gana este mes?» se contesta con los MISMOS
+// números que la pantalla del reto, por `resumenDelReto`. El modelo no
+// cuenta nada: recibe el resultado y lo redacta.
+// ---------------------------------------------------------------------
+const DEL_17B: Herramienta[] = [
+  {
+    codigo: "comparte_y_gana",
+    titulo: "Cómo va Comparte y gana",
+    paraQue:
+      "Cómo van los retos de Comparte y gana del período: participantes, compartidos " +
+      "verificados, visitas a los enlaces, premios emitidos y canjeados, y cupo",
+    modulo: "17b",
+    permiso: "app_cliente.retos",
+    ejecutar: async (db, ctx, p) => {
+      const hoy = fechaHoyEnZona(p.zonaHoraria);
+      const vigentes = await retosVigentes(db, ctx.tenantId, hoy);
+      if (vigentes.length === 0) {
+        return envolver(
+          "comparte_y_gana",
+          "Comparte y gana",
+          "No hay ningún reto activo en este momento.",
+          { retos: [] },
+          ["Un reto en borrador o fuera de su vigencia no se cuenta: nadie lo ve."],
+          PANTALLA.appCliente
+        );
+      }
+      const datos = [];
+      for (const r of vigentes) {
+        datos.push({ nombre: r.nombre, meta: r.meta, premio: r.premioEtiqueta,
+          ...(await resumenDelReto(db, ctx.tenantId, r, hoy)) });
+      }
+      const frases = datos.map(
+        (d) =>
+          `«${d.nombre}»: ${d.participantes} participantes, ${d.verificados} compartidos ` +
+          `verificados y ${d.visitas} visitas a los enlaces. Se emitieron ` +
+          `${d.premiosEmitidos} premios y se canjearon ${d.premiosCanjeados}` +
+          (d.cupoRestante === null ? "." : `; quedan ${d.cupoRestante} de cupo.`) +
+          (d.metaImposible ? ` ATENCIÓN: ${d.metaImposible}` : "")
+      );
+      return envolver(
+        "comparte_y_gana",
+        "Comparte y gana",
+        frases.join(" "),
+        { retos: datos },
+        [
+          "Un compartido cuenta solo cuando otra persona abre el enlace desde Instagram o WhatsApp.",
+          "«Clientes nuevos» son los del período con su primera cita o compra en 30 días: el visitante del enlace es anónimo y no se le puede atribuir uno por uno.",
+        ],
+        PANTALLA.appCliente
+      );
+    },
+  },
+];
+
+export const HERRAMIENTAS: Herramienta[] = [...DEL_10B, ...OTRAS, ...DEL_17B];
 
 export function herramienta(codigo: string): Herramienta | undefined {
   return HERRAMIENTAS.find((h) => h.codigo === codigo);

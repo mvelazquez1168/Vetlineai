@@ -101,7 +101,31 @@ export type Condicion =
    * MISMA regla: antes el texto se aplicaba afuera y un segmento
    * guardado desde la pantalla perdía la búsqueda sin avisar.
    */
-  | { campo: "texto"; valor: string };
+  | { campo: "texto"; valor: string }
+  /**
+   * El avance en un reto de Comparte y gana (17b, §5c).
+   *
+   * UNA SOLA CONDICIÓN CON SEIS ESTADOS, y no seis campos: los seis
+   * segmentos que el prompt pide miran lo mismo —el progreso de un
+   * cliente en un período— desde ángulos distintos. Seis campos
+   * habrían sido seis consultas casi iguales y seis lugares donde
+   * arreglar el día que cambie cómo se cuenta un compartido.
+   *
+   * `retoId` opcional: sin él, cualquier reto vigente.
+   */
+  | {
+      campo: "reto";
+      estado:
+        | "cerca_de_la_meta"
+        | "pocos_premios"
+        | "cierra_pronto"
+        | "se_detuvo"
+        | "sin_avance"
+        | "sin_verificar";
+      retoId?: string | null;
+      /** El umbral: faltan N, quedan M premios, D días, X días quieto. */
+      valor?: number;
+    };
 
 /** Un grupo: todas (Y) o alguna (O). Se pueden anidar. */
 export type Regla =
@@ -374,6 +398,104 @@ function compilar(
            AND cu.estado <> 'cobrada' AND c.anulado_en IS NULL
       )`;
       return `${saldo} ${regla.op === "mayor" ? ">" : "<"} ${p(regla.valor)}`;
+    }
+
+    case "reto": {
+      // EL PROGRESO SE CUENTA ACÁ Y NO SE LLAMA A `retos.ts`: un segmento
+      // es UNA consulta, y tiene que poder evaluarse para tres mil
+      // clientes de una vez. Lo que se comparte con el motor del reto son
+      // las tablas y las reglas, no el código.
+      const reto = regla.retoId ? p(regla.retoId) : null;
+      const deEseReto = reto ? `AND r.id = ${reto}::uuid` : "";
+
+      // El período vigente de cada reto, con el mismo criterio que
+      // `inicioDelPeriodo`: semana desde el lunes, mes y trimestre
+      // naturales.
+      const PERIODO = `
+        CASE r.periodo
+          WHEN 'semanal' THEN date_trunc('week',    current_date)::date
+          WHEN 'mensual' THEN date_trunc('month',   current_date)::date
+          ELSE                date_trunc('quarter', current_date)::date
+        END`;
+
+      const VIGENTES = `
+        FROM app_retos r
+        WHERE r.tenant_id = $1 AND r.activo
+          AND r.desde <= current_date
+          AND (r.hasta IS NULL OR r.hasta >= current_date)
+          ${deEseReto}`;
+
+      const VERIFICADOS = `(
+        SELECT count(*) FROM app_compartidos c
+         WHERE c.tenant_id = $1 AND c.reto_id = r.id
+           AND c.propietario_id = base.id
+           AND c.periodo_inicio = ${PERIODO} AND c.estado = 'verificado')`;
+
+      const GANO = `EXISTS (
+        SELECT 1 FROM app_premios pr
+         WHERE pr.tenant_id = $1 AND pr.reto_id = r.id
+           AND pr.propietario_id = base.id AND pr.periodo_inicio = ${PERIODO})`;
+
+      const CUPO = `(
+        SELECT r.cupo_periodo - count(*) FROM app_premios pr
+         WHERE pr.tenant_id = $1 AND pr.reto_id = r.id
+           AND pr.periodo_inicio = ${PERIODO})`;
+
+      const CIERRE = `(
+        CASE r.periodo
+          WHEN 'semanal' THEN ${PERIODO} + interval '7 days'
+          WHEN 'mensual' THEN ${PERIODO} + interval '1 month'
+          ELSE                ${PERIODO} + interval '3 months'
+        END)::date`;
+
+      switch (regla.estado) {
+        case "cerca_de_la_meta": {
+          const n = p(regla.valor ?? 3);
+          return `EXISTS (SELECT 1 ${VIGENTES}
+            AND ${VERIFICADOS} > 0
+            AND r.meta - ${VERIFICADOS} BETWEEN 1 AND ${n}
+            AND NOT ${GANO})`;
+        }
+        case "pocos_premios": {
+          const m = p(regla.valor ?? 5);
+          return `EXISTS (SELECT 1 ${VIGENTES}
+            AND r.cupo_periodo IS NOT NULL AND ${CUPO} BETWEEN 1 AND ${m}
+            AND ${VERIFICADOS} > 0 AND ${VERIFICADOS} < r.meta
+            AND NOT ${GANO})`;
+        }
+        case "cierra_pronto": {
+          const d = p(regla.valor ?? 5);
+          return `EXISTS (SELECT 1 ${VIGENTES}
+            AND ${CIERRE} - current_date <= ${d}
+            AND ${VERIFICADOS} > 0 AND NOT ${GANO})`;
+        }
+        case "se_detuvo": {
+          const x = p(regla.valor ?? 10);
+          return `EXISTS (SELECT 1 ${VIGENTES}
+            AND ${VERIFICADOS} > 0 AND NOT ${GANO}
+            AND NOT EXISTS (
+              SELECT 1 FROM app_compartidos c2
+               WHERE c2.tenant_id = $1 AND c2.reto_id = r.id
+                 AND c2.propietario_id = base.id
+                 AND c2.estado = 'verificado'
+                 AND c2.verificado_en > now() - (${x} || ' days')::interval))`;
+        }
+        case "sin_avance":
+          // PARTICIPA Y NO HIZO NADA. «Participa» es tener la app: sin
+          // una sesión nunca abrió nada, y eso no es haberse detenido,
+          // es no haberse enterado.
+          return `EXISTS (SELECT 1 ${VIGENTES} AND ${VERIFICADOS} = 0)
+            AND EXISTS (SELECT 1 FROM app_cli_sesiones se
+                         WHERE se.tenant_id = $1 AND se.propietario_id = base.id)`;
+        case "sin_verificar":
+          // Compartió y sus enlaces no recibieron ninguna visita.
+          return `EXISTS (
+            SELECT 1 FROM app_compartidos c
+             WHERE c.tenant_id = $1 AND c.propietario_id = base.id
+               AND c.estado = 'esperando'
+               ${regla.retoId ? `AND c.reto_id = ${reto}::uuid` : ""})`;
+      }
+      return "true";
     }
   }
 }

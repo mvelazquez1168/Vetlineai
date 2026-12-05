@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { PanelAppDelCliente } from "./PanelAppDelCliente";
 import {
   borrarBorradorLocal,
   EstadoGuardado,
@@ -728,16 +729,25 @@ export function AtencionActual({
   // perderse es un guardado que todavía no subió: sin conexión, con un
   // reintento en vuelo o con un conflicto sin resolver. Solo en esos
   // tres casos se avisa.
+  //
+  // Y EL INFORME PARA EL CLIENTE, que NO se guarda solo: es un texto
+  // aparte, con su propio botón, y el autoguardado de la atención no
+  // sabe nada de él. El panel lo avisa desde abajo porque el router
+  // admite un solo bloqueo por ruta y este es el que lo tiene.
+  const [informeSinGuardar, setInformeSinGuardar] = useState(false);
   const { dialogo: dialogoSalida } = useCambiosSinGuardar({
-    hayCambios: ["pendiente", "guardando", "sin_conexion", "error", "conflicto"].includes(
-      autoguardado.estado.tipo
-    ),
+    hayCambios:
+      ["pendiente", "guardando", "sin_conexion", "error", "conflicto"].includes(
+        autoguardado.estado.tipo
+      ) || informeSinGuardar,
     queSePierde:
       autoguardado.estado.tipo === "sin_conexion"
         ? "Lo último que escribiste todavía no se subió: no hay conexión. Si sale ahora se pierde."
         : autoguardado.estado.tipo === "conflicto"
           ? "Hay un conflicto con otra sesión sin resolver. Si sale ahora, lo tuyo se pierde."
-          : "Lo último que escribiste todavía se está guardando. Espere un segundo.",
+          : informeSinGuardar
+            ? "El resumen para el cliente está escrito y sin guardar. Si sale ahora se pierde."
+            : "Lo último que escribiste todavía se está guardando. Espere un segundo.",
   });
 
   // --- Quién tiene la atención abierta (anexo 07-03, A4) --------------
@@ -855,6 +865,19 @@ export function AtencionActual({
       {dialogoSalida}
       {/* ------------------------------------------------ El registro */}
       <div className="space-y-4 lg:col-span-2">
+        {/* «PARA LA APP DEL CLIENTE» (fase 2, punto 7), SOLO con la
+            atención CERRADA. Antes de cerrar no hay nada que resumirle
+            al dueño —el médico todavía está escribiendo— y ofrecer
+            publicar un informe a mitad de la consulta es ofrecer
+            publicar un borrador. Se dibuja solo si el módulo está
+            encendido: lo decide el componente. */}
+        {cerrada && atencionId && (
+          <PanelAppDelCliente
+            pacienteId={pacienteId}
+            atencionId={atencionId}
+            onInformeSinGuardar={setInformeSinGuardar}
+          />
+        )}
         <Card>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>

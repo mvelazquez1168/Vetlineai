@@ -16,6 +16,38 @@ export function calcularEdadEfectiva(
   return edadAnios === null || edadAnios === undefined ? null : Number(edadAnios);
 }
 
+/**
+ * La edad COMO SE LEE, no como se calcula.
+ *
+ * `calcularEdadEfectiva` devuelve 5.3, y el diseño de la app muestra
+ * «5 años». Convertir un decimal en una frase es una decisión —¿5,3 años
+ * o 5 años y 4 meses?— y vive acá, al lado del cálculo, porque la app
+ * del cliente, la ficha y el carné tienen que decir lo mismo.
+ *
+ * MENOS DE UN AÑO SE DICE EN MESES. «0,6 años» no es una edad que nadie
+ * use para un cachorro; «7 meses», sí. Y por debajo del mes, en días:
+ * es la diferencia entre un recién nacido y un animal de tres semanas, y
+ * para una mascota de esa edad esa diferencia importa.
+ */
+export function edadLegible(edadAnios: number | null): string | null {
+  if (edadAnios === null || !Number.isFinite(edadAnios) || edadAnios < 0) return null;
+
+  const dias = Math.round(edadAnios * 365.25);
+  if (dias < 31) return `${dias} ${dias === 1 ? "día" : "días"}`;
+
+  const meses = Math.floor(edadAnios * 12);
+  if (meses < 12) return `${meses} ${meses === 1 ? "mes" : "meses"}`;
+
+  const anios = Math.floor(edadAnios);
+  const mesesRestantes = Math.round((edadAnios - anios) * 12);
+  // Hasta los dos años se agregan los meses: entre «1 año» y «1 año y
+  // 11 meses» hay un animal distinto. De ahí en adelante sobran.
+  if (anios < 2 && mesesRestantes > 0) {
+    return `${anios} año y ${mesesRestantes} ${mesesRestantes === 1 ? "mes" : "meses"}`;
+  }
+  return `${anios} ${anios === 1 ? "año" : "años"}`;
+}
+
 // vetline-clinic-01, punto 3.1 — la operación inversa, y vive acá por lo
 // mismo que la de arriba: si el cálculo de ida y el de vuelta estuvieran
 // en archivos distintos, nada garantizaría que sean consistentes entre

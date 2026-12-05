@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!--
+      EL TELÉFONO NO CONVIERTE HORAS EN NÚMEROS DE TELÉFONO.
+
+      Safari en iOS —y Chrome en Android— buscan teléfonos en el texto y
+      los vuelven enlaces. En esta app eso convierte «10:30» y «20:00»
+      en enlaces azules que, al tocarlos, intentan llamar: se vio en la
+      pasada visual de la pantalla de avisos, donde la hora de la cita y
+      la de la dosis salían pintadas y tocables.
+
+      El teléfono de la clínica, que SÍ se llama, es un `<a href="tel:">`
+      explícito en el asistente: no depende de esta detección.
+    -->
+    <meta name="format-detection" content="telephone=no" />
+
+    <!-- ===============================================================
+         LA APP DEL CLIENTE — segunda entrada del mismo paquete.
+
+         POR QUÉ UN HTML APARTE Y NO UNA RAMA DE RUTAS EN index.html
+         (decisión de la fase 0, aprobada):
+
+           · `src/main.tsx` monta `AuthProvider`, que arranca Keycloak.
+             Un cliente que abre la app dispararía la inicialización de
+             Keycloak antes de ver nada;
+           · `lib/api.ts` manda el token del personal en TODA llamada por
+             omisión. En un teléfono donde alguien de la clínica también
+             usó la app de la clínica, reusar ese módulo mandaría su
+             token a los endpoints del cliente. Con una entrada propia y
+             un `apiCliente.ts` propio, eso es imposible y no una regla
+             que haya que recordar;
+           · la tipografía es otra (Plus Jakarta Sans, no Manrope) y se
+             carga por <link>: con un solo HTML habría que cargar las dos
+             siempre;
+           · el bundle de la app de la clínica pesa 2,11 MB.
+         =============================================================== -->
+
+    <!-- El manifiesto NO es estático: lo genera el backend por clínica,
+         con su nombre y su color, y lo inyecta `marca.tsx` al resolver
+         el slug. El de `vite.config.ts` dice «Vetline Ai» con el azul de
+         la plataforma, que es lo correcto para el personal y lo
+         equivocado para el cliente. -->
+    <meta name="theme-color" content="#0B6B6A" />
+
+    <!-- iOS no lee el manifiesto para «Agregar a inicio»: sin estas tres
+         líneas, Safari abre con la barra en vez de a pantalla completa,
+         aunque el manifiesto esté perfecto. El título lo reescribe
+         `marca.tsx` con el nombre de la clínica. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <!-- Y la forma estándar de lo mismo. Chrome avisa en la consola que
+         la de arriba está deprecada; iOS solo entiende la de arriba. Van
+         las dos: una cosa es lo que el estándar dice y otra lo que los
+         teléfonos hacen. -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Mi veterinaria" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    <title>Mi veterinaria</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Plus Jakarta Sans, la tipografía del diseño de referencia, en los
+         pesos que el recorrido usa (400 a 800). `display=swap` para que
+         el texto se vea con la fuente del sistema mientras carga en vez
+         de quedar invisible. -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="app-cliente">
+    <div id="root"></div>
+    <!-- Igual que en index.html: lo genera el contenedor en cada
+         arranque (ver docker-entrypoint.sh) y tiene que existir ANTES de
+         que cargue el bundle. En dev local el 404 es silencioso y
+         `runtimeEnv.ts` cae a import.meta.env. -->
+    <script src="/env-config.js"></script>
+    <script type="module" src="/src/cliente/main.tsx"></script>
+  </body>
+</html>

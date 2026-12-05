@@ -47,6 +47,10 @@ export const MODULOS = [
   "facturacion",
   "crm",
   "finanzas",
+  // `app_cliente` lo agrega la fase 1 de la app del cliente (migración
+  // 238). El prompt 17 —banners— decía que lo creaba él; no se
+  // construyó, así que se crea donde primero se usa.
+  "app_cliente",
 ] as const;
 
 export type Modulo = (typeof MODULOS)[number];
@@ -97,6 +101,22 @@ export const SE_ALIMENTA_DE: Record<Modulo, Modulo[]> = {
   crm: ["ventas", "expediente"],
   // Rentabilidad, flujo y margen salen de lo vendido y de lo que costó.
   finanzas: ["ventas", "inventario"],
+  // ---------------------------------------------------------------
+  // `expediente` Y NADA MÁS, y acá sí hay una decisión que explicar.
+  //
+  // El prompt 17 había escrito «depende de `expediente` y `crm`».
+  // Declarar `crm` acá significaría otra cosa de la que parece: este
+  // mapa lo lee `cambiarModulo()`, que ARRASTRA EN CASCADA, y `crm` se
+  // alimenta de `ventas` y `expediente`. O sea que encender la app del
+  // cliente encendería CUATRO módulos, incluida la caja — justo lo que
+  // Medicavet tiene apagado a propósito hasta enero.
+  //
+  // Lo que la app del cliente lee hoy es el expediente: mascotas,
+  // vacunas, desparasitaciones y el carné. Del CRM no lee nada. Cuando
+  // el prompt 17 traiga los banners y las promociones, ahí se agrega
+  // `crm`, que es cuando va a ser verdad.
+  // ---------------------------------------------------------------
+  app_cliente: ["expediente"],
 };
 
 /**
@@ -154,6 +174,7 @@ export const ETIQUETA_MODULO: Record<Modulo, string> = {
   facturacion: "Facturación electrónica",
   crm: "CRM y fidelización",
   finanzas: "Finanzas y cuentas",
+  app_cliente: "App del cliente",
 };
 
 /**

@@ -3,6 +3,10 @@ import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { apariencia } from "../apariencia";
 import { datosPublicos } from "../fidelizacion/referidos";
+import { origenDeLaVisita, visitanteAnonimo } from "../appCliente/banners";
+import { registrarVisita } from "../appCliente/bannerEventos";
+import { verificarPorVisita } from "../appCliente/retos";
+import { hoyEnLaClinica } from "../fecha";
 
 // ---------------------------------------------------------------------
 // LA PÁGINA PÚBLICA DEL ENLACE DE REFERIDO — prompt 15b, §B2.
@@ -69,6 +73,59 @@ referidoPublicoRouter.get("/:codigo", async (req, res) => {
     const tema = await conAlcanceTenant(tenantId, (db) => apariencia(db, tenantId)).catch(
       () => null
     );
+
+    // ---------------------------------------------------------------
+    // LA VISITA AL ENLACE DE UN BANNER (prompt 17, §5)
+    // ---------------------------------------------------------------
+    //
+    // Cuando el enlace trae `?b=<banner>` es porque salió de una
+    // promoción compartida desde la app, y esa visita se cuenta.
+    //
+    // SE REGISTRA ACÁ Y NO EN UNA RUTA NUEVA: el enlace que el cliente
+    // compartió es este, y mandarlo primero a un contador que
+    // redirija agregaría un salto que algunos clientes de correo
+    // recortan. Lo que cambia es una fila más; la página es la misma.
+    //
+    // NO ROMPE LA PÁGINA SI FALLA: quien abre el enlace vino a ver la
+    // promoción, no a que contemos. Por eso el `catch` que no hace
+    // nada y el punto 3 del encabezado sigue siendo cierto para el
+    // referido —esto no registra ningún referido, solo una visita—.
+    const bannerId = typeof req.query.b === "string" ? req.query.b : null;
+    if (bannerId && /^[0-9a-f-]{36}$/i.test(bannerId)) {
+      const origen = origenDeLaVisita(req.get("referer"));
+      const visitante = visitanteAnonimo(req.ip, req.get("user-agent"));
+      await conAlcanceTenant(tenantId, async (db) => {
+        // DE QUIÉN ES ESTE ENLACE. El código ya se resolvió arriba
+        // para saber de qué clínica es; acá se usa para saber de
+        // qué CLIENTE, que es lo que el reto del 17b necesita.
+        const dueno = await db.query<{ propietario_id: string }>(
+          `SELECT propietario_id FROM fid_codigos_referido WHERE upper(codigo) = upper($1)`,
+          [codigo]
+        );
+        const compartidorId = dueno.rows[0]?.propietario_id ?? null;
+        const eventoId = await registrarVisita(db, tenantId, {
+          bannerId,
+          origen,
+          visitante,
+          compartidorId,
+        });
+
+        // Y SE INTENTA VERIFICAR EL COMPARTIDO (17b, §3). Acá y no en
+        // un trabajo nocturno: el cliente está mirando la app para ver
+        // si su barra avanzó, y una barra que se mueve mañana no es un
+        // reto.
+        if (compartidorId) {
+          await verificarPorVisita(db, tenantId, {
+            compartidorId,
+            bannerId,
+            origen,
+            visitante,
+            eventoId,
+            hoy: await hoyEnLaClinica(db, tenantId),
+          });
+        }
+      }).catch(() => undefined);
+    }
 
     res.json({ valido: true, datos, tema });
   } catch (err) {

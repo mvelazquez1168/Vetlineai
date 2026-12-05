@@ -78,6 +78,21 @@ const SIN_AUTENTICACION_GLOBAL = new Set([
   // `avisosCalendarioRouter` en calendario.routes.ts.
   RUTA_AVISOS_CALENDARIO,
   "/api/webhooks",
+  // LA MITAD PÚBLICA DE LA APP DEL CLIENTE (fase 1): la marca de la
+  // clínica, el manifiesto de la PWA, el ícono, el pedido y la
+  // validación del código, y la página del QR del carné. Todo eso es lo
+  // que pasa ANTES de tener sesión, así que exigirla sería un círculo.
+  //
+  // Lo que la hace segura: el nombre y la marca de la clínica solo salen
+  // si esa clínica tiene la app encendida —si no, responde lo mismo que
+  // para un slug inventado, así que no es un directorio de clínicas—;
+  // el código se manda por correo y nunca se devuelve; y la página del
+  // QR muestra el carné guardado, sin ningún dato de contacto ni
+  // identificador interno.
+  //
+  // La OTRA mitad (`/api/app-cliente/mi`) NO está acá: pasa por
+  // `autenticarCliente`, que esta guarda reconoce.
+  "/api/app-cliente/publico",
   // Autentican por ruta, no por router.
   "/api/citas",
   "/api/farmacos-equivalencias",
@@ -137,8 +152,26 @@ function unir(a: string, b: string): string {
   return junto.length > 1 && junto.endsWith("/") ? junto.slice(0, -1) : junto;
 }
 
-/** Los nombres que, vistos en el `stack`, significan «acá se autentica». */
-const AUTENTICA = new Set(["authenticate", "autenticar", "authenticatePlatform"]);
+/**
+ * Los nombres que, vistos en el `stack`, significan «acá se autentica».
+ *
+ * `autenticarCliente` SE AGREGA A LA LISTA y no como una excepción en
+ * `SIN_AUTENTICACION_GLOBAL`, y la diferencia es la que esta guarda
+ * existe para marcar: una excepción diría «este router puede quedar
+ * abierto», y seguiría diciéndolo el día que alguien borre la línea que
+ * lo autentica —que es exactamente el defecto del 2026-11-27—. En la
+ * lista, el router de la app del cliente tiene que demostrar que
+ * autentica, igual que los otros sesenta; lo único que cambia es con
+ * qué.
+ */
+const AUTENTICA = new Set([
+  "authenticate",
+  "autenticar",
+  "authenticatePlatform",
+  // La app del cliente (PWA, fase 1). Autentica con una sesión propia
+  // del backend, no con Keycloak — ver appCliente/autenticarCliente.ts.
+  "autenticarCliente",
+]);
 
 function autenticaEnAlgunLado(capa: CapaExpress): boolean {
   if (capa.name && AUTENTICA.has(capa.name)) return true;

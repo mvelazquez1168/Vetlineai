@@ -124,6 +124,13 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 La definición exacta de cada número —qué cuenta, qué deja afuera y a qué fecha se imputa— está en
 [el diccionario de métricas](../metricas/diccionario.md), que se genera desde el código.
 
+## La app del cliente
+
+| Página | De qué trata |
+|---|---|
+| [Promociones en la app del cliente](app-cliente-banners.md) | Publicar una promoción, a dónde lleva el toque, a quién se le muestra, y cómo leer los números y la lista de quiénes la tocaron. |
+| [Comparte y gana](app-cliente-comparte-y-gana.md) | El reto: qué es un compartido verificado y por qué Facebook no cuenta, los tipos de premio, el canje en caja, el reto de seguir en Instagram y a quién avisarle. |
+
 ## Cosas que valen en todo el sistema
 
 | Página | De qué trata |

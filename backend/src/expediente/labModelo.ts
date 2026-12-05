@@ -10,6 +10,19 @@ import { MODELO_LECTURA } from "./labLectura";
 // ---------------------------------------------------------------------
 // LA LLAMADA AL MODELO PARA EL LABORATORIO — prompt 07e.
 //
+// EL NOMBRE SE QUEDÓ CORTO, Y SE DEJA ASÍ A PROPÓSITO. Desde la fase 2
+// de la app del cliente, esto lo usa también el informe de la visita en
+// lenguaje simple: la compuerta de crédito y el registro de consumo son
+// los mismos, y copiarlos en otro archivo es justo lo que el comentario
+// de abajo dice que no hay que hacer.
+//
+// Lo correcto habría sido renombrarlo a `modeloDelExpediente.ts` —el
+// nombre tiene que describir lo que hace—. NO SE HIZO porque hay otra
+// rama trabajando sobre `recetas` y la validación con IA al mismo
+// tiempo, y un renombre de archivo convierte una unión trivial en una
+// pelea. Queda anotado en el informe de la fase 2, sección «Cambios en
+// código compartido», para hacerlo después de unir.
+//
 // Vive aparte de las reglas (`labLectura.ts`, `labInterpretacion.ts`)
 // por el mismo motivo por el que NutriSmart separa `ia/cliente.ts` de
 // `ia/prompts.ts`: ajustar una instrucción no debería obligar a tocar el
@@ -47,17 +60,24 @@ export interface SalidaModelo {
 /**
  * Llama al modelo con la compuerta de crédito y el registro de uso.
  *
- * `funcion` es para qué fue: `lectura_labs` o `interpretacion_labs`. No
- * cambia la tarifa —la tarifa es del modelo— pero sí queda en el log,
- * que es la única forma de medir después «cuánto costó la lectura» y
- * «cuánto costó el análisis» por separado, como pide el prompt.
+ * Lo usan el laboratorio (lectura, interpretación y explicación al
+ * cliente) y el informe de la visita de la app del cliente.
  */
 export async function llamarModeloLab(
   db: PoolClient,
   datos: {
     tenantId: string;
     personaId: string | null;
-    funcion: "lectura_labs" | "interpretacion_labs" | "explicacion_cliente_labs";
+    /**
+     * Para qué fue. No cambia la tarifa —la tarifa es del modelo— pero
+     * queda en el log, que es la única forma de medir después cuánto
+     * costó cada cosa por separado.
+     */
+    funcion:
+      | "lectura_labs"
+      | "interpretacion_labs"
+      | "explicacion_cliente_labs"
+      | "informe_para_el_cliente";
     maxTokens?: number;
   },
   prompt: string

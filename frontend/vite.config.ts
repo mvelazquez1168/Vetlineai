@@ -1,10 +1,77 @@
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
+import type { ViteDevServer } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
-export default defineConfig({
+/**
+ * EN DESARROLLO, `/c/<clinica>` TAMBIEN TIENE QUE SERVIR LA APP DEL
+ * CLIENTE.
+ *
+ * En produccion eso lo hace nginx (`location /c/` en `nginx.conf`). El
+ * servidor de Vite no sabe nada de eso: ante una ruta que no es un
+ * archivo sirve `index.html`, o sea la app de la CLINICA. Sin este
+ * plugin la app del cliente no se puede abrir en desarrollo, y la unica
+ * forma de probarla seria construir la imagen.
+ *
+ * Es SOLO de desarrollo (`apply: "serve"`): no participa del build.
+ */
+function appDelClienteEnDesarrollo() {
+  return {
+    name: "app-del-cliente-en-desarrollo",
+    apply: "serve" as const,
+    // `ViteDevServer` Y NO UN TIPO A MANO. La version anterior describia
+    // el servidor con un objeto inventado —`{ middlewares: { use: ... } }`—
+    // y funcionaba mientras el middleware solo leyera `req.url`. Al
+    // necesitar `res`, dejo de encajar con `ServerHook` y el BUILD
+    // fallo: `tsc` no revisa este archivo en `vite dev`, asi que el
+    // error solo aparece al construir.
+    configureServer(servidor: ViteDevServer) {
+      servidor.middlewares.use((req, res, next) => {
+        // ESTE PROYECTO NO TIENE @types/node, asi que `IncomingMessage`
+        // llega sin `url` y `ServerResponse` sin `end`. Los dos existen
+        // en tiempo de ejecucion; lo que falta son las declaraciones.
+        // Se acotan aca, en un solo lugar, en vez de instalar los tipos
+        // de node en un paquete que corre en el navegador.
+        const peticion = req as unknown as { url?: string };
+        const respuesta = res as unknown as {
+          setHeader: (k: string, v: string) => void;
+          end: (cuerpo?: string) => void;
+        };
+        const ruta = (peticion.url ?? "").split("?")[0];
+
+        // `env-config.js` SOLO EXISTE EN PRODUCCION: lo genera nginx con
+        // las variables del contenedor. En desarrollo no esta, los dos
+        // HTML lo piden igual y la consola de CUALQUIER pantalla muestra
+        // un 404 en rojo en cada carga. No rompe nada —la app lee
+        // `window.__ENV__` solo si existe y cae a lo compilado— pero un
+        // error permanente en la consola es ruido que esconde a los de
+        // verdad: este apareció tapando la busqueda de otro.
+        if (ruta === "/env-config.js") {
+          respuesta.setHeader("content-type", "application/javascript; charset=utf-8");
+          respuesta.end("/* desarrollo: las variables vienen compiladas */" + String.fromCharCode(10));
+          return;
+        }
+
+        if (ruta === "/c" || ruta.startsWith("/c/") || ruta.startsWith("/carne/")) {
+          peticion.url = "/app-cliente.html";
+        }
+        next();
+      });
+    },
+  };
+}
+
+// LA CONFIGURACION ES UNA FUNCION, y no un objeto, por una sola cosa:
+// `loadEnv` lee las variables del entorno para poder elegir a donde
+// manda el proxy de `/api`. `process.env` no existe en este archivo
+// —no hay @types/node y el build lo rechaza—, y `loadEnv` es la forma
+// que Vite ofrece para lo mismo.
+export default defineConfig(({ mode }) => {
+  const entorno = loadEnv(mode, ".", "VITE_");
+  return {
   plugins: [
     react(),
+    appDelClienteEnDesarrollo(),
     VitePWA({
       // "prompt": el usuario decide cuándo recargar (ver PwaUpdatePrompt.tsx) —
       // "autoUpdate" activaría la versión nueva sin avisar, justo lo que el
@@ -54,6 +121,16 @@ export default defineConfig({
         // panel de plataforma. Queda anotado como deuda, con su número:
         // 2,11 MB en un solo archivo.
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        // LOS AVISOS PUSH, ENGANCHADOS AL WORKER GENERADO.
+        //
+        // `generateSW` escribe el worker entero, así que no hay un
+        // archivo fuente donde poner `addEventListener("push")`.
+        // `importScripts` es el enganche previsto: el worker generado
+        // carga `/push-sw.js` (que vive en `public/`) y los dos
+        // escuchadores quedan registrados. Pasar a `injectManifest`
+        // para lo mismo obligaría a mantener a mano toda esta
+        // configuración de caché.
+        importScripts: ["/push-sw.js"],
         // El armazón (JS/CSS/íconos) se precarga para que la segunda
         // apertura sea instantánea. "html" quedó afuera a propósito — ver
         // el bug real de dos despliegues seguidos: index.html precacheado
@@ -123,9 +200,54 @@ export default defineConfig({
       },
     }),
   ],
+  // ---------------------------------------------------------------------
+  // DOS ENTRADAS: la app de la clínica y la app del cliente.
+  //
+  // `app-cliente.html` → `src/cliente/main.tsx`, con su propio router,
+  // sus propios proveedores, su propia tipografía y su propio módulo de
+  // API. El encabezado de ese HTML explica por qué no es una rama de
+  // rutas dentro de `index.html`; en una línea: `main.tsx` arranca
+  // Keycloak y `lib/api.ts` manda el token del personal por omisión.
+  //
+  // nginx necesita saber de esto: `location /c/` y `location /carne/`
+  // tienen que servir `app-cliente.html` en vez de `index.html` (ver
+  // `frontend/nginx.conf`). En desarrollo, Vite resuelve el HTML por su
+  // nombre de archivo y hay que entrar por `/app-cliente.html`.
+  // ---------------------------------------------------------------------
+  build: {
+    rollupOptions: {
+      input: {
+        index: "index.html",
+        "app-cliente": "app-cliente.html",
+      },
+    },
+  },
   server: {
     port: 5173,
     host: true, // necesario para exponer el server desde dentro de un contenedor Docker
+    // CUALQUIER HOST, porque en desarrollo el servidor se abre tambien
+    // desde fuera: un tunel con HTTPS para probar la instalacion de la
+    // PWA en un telefono real llega con un Host que Vite no conoce y,
+    // sin esto, contesta «Blocked request» y no se ve nada. Es el
+    // servidor de DESARROLLO; en produccion sirve nginx.
+    allowedHosts: true,
+    // LA API, EN EL MISMO ORIGEN.
+    //
+    // `VITE_API_URL` apuntaba a `http://localhost:4100/api`, y eso
+    // funciona mientras el navegador corra en esta maquina. Desde un
+    // telefono —o desde cualquier tunel— «localhost» es el telefono,
+    // asi que la app cargaba y despues no podia hablar con nadie.
+    //
+    // Con el proxy, la app pide `/api/...` al mismo origen del que se
+    // descargo y Vite lo reenvia al backend. Deja de haber CORS, deja
+    // de importar desde donde se abra, y `VITE_API_URL` vuelve a ser
+    // una ruta relativa.
+    proxy: {
+      "/api": {
+        target: entorno.VITE_DEV_API_PROXY ?? "http://localhost:4000",
+        changeOrigin: true,
+      },
+    },
     watch: {
       // Docker Desktop en Windows, con el código montado como volumen desde
       // el host, a veces no propaga los eventos de inotify hasta chokidar
@@ -137,4 +259,5 @@ export default defineConfig({
       interval: 300,
     },
   },
+  };
 });

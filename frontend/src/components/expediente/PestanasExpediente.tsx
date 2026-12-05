@@ -10,6 +10,8 @@ import {
   tituloDelEnlaceAlCaso,
 } from "../../lib/rutaDelCaso";
 import { apiFetchFile } from "../../lib/api";
+import { carneApi } from "../../lib/clinicaApi";
+import { PanelAppDelCliente } from "./PanelAppDelCliente";
 import { ChartTendencia, LeyendaReferencia } from "../ui/charts";
 import { guardarComoArchivo } from "../../lib/descargas";
 import {
@@ -332,6 +334,12 @@ export function PestanasExpediente({
                     <AbrirCasoConIA pacienteId={pacienteId} onAbierto={onCambio} />
                   </div>
                 )}
+                {/* «PARA LA APP DEL CLIENTE» (fase 2, punto 7). Va
+                    debajo de las pestañas y arriba de la línea de
+                    tiempo: es lo que el médico revisa al terminar, y
+                    tiene que estar donde ya mira. Se dibuja solo con el
+                    módulo encendido — el componente lo decide. */}
+                <PanelAppDelCliente pacienteId={pacienteId} />
                 <LineaDeTiempo
                   pacienteId={pacienteId}
                   tipoFijo={p.tipoEvento}
@@ -1951,6 +1959,102 @@ function CertificadoDeVacunas({
       <Button variant="ghost" onClick={enviar} disabled={ocupado !== null}>
         {ocupado === "enviar" ? "Enviando…" : "Enviárselo al cliente"}
       </Button>
+      <CarneDeLaApp pacienteId={pacienteId} />
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------
+// EL CARNÉ QUE EL CLIENTE SE LLEVÓ EN SU APP — fase 1, punto 6.
+//
+// No es el certificado de arriba: ese lo firma un médico y sirve para un
+// viaje. El carné lo pide el CLIENTE desde su teléfono, lleva un QR
+// verificable, y el prompt pide poder CORTARLE EL ENLACE desde acá.
+//
+// POR QUÉ HACE FALTA. El enlace del QR es un portador: quien lo tiene,
+// ve el carné. Si el cliente lo compartió por WhatsApp con la guardería
+// equivocada, o si la clínica descubre que un dato del carné estaba
+// mal, la única forma de que ese papel deje de valer es cortar el
+// enlace.
+//
+// SE CORTAN TODOS LOS DE ESA MASCOTA, no uno. Cuando el contenido
+// cambia el carné se reemite y el anterior sigue vivo —un papel que ya
+// circuló no se recoge—, así que una mascota puede tener varios enlaces
+// a la vez y un botón que corte uno de cuatro no corta nada.
+//
+// EL BOTÓN NO APARECE si no hay ningún enlace vivo: un botón que no hace
+// nada es peor que no tenerlo.
+// ---------------------------------------------------------------------
+
+function CarneDeLaApp({ pacienteId }: { pacienteId: string }) {
+  const toast = useToast();
+  const [vivos, setVivos] = useState(0);
+  const [ocupado, setOcupado] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
+
+  useEffect(() => {
+    let activo = true;
+    carneApi
+      .estado(pacienteId)
+      .then((e) => {
+        if (activo) setVivos(e.vivos);
+      })
+      .catch(() => {
+        /* la ficha no se rompe porque esto no cargue */
+      });
+    return () => {
+      activo = false;
+    };
+  }, [pacienteId]);
+
+  if (vivos === 0) return null;
+
+  const revocar = async () => {
+    setOcupado(true);
+    try {
+      const r = await carneApi.revocar(pacienteId);
+      toast.exito(r.mensaje);
+      setVivos(0);
+      setConfirmando(false);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  return (
+    <>
+      <Button variant="ghost" onClick={() => setConfirmando(true)} disabled={ocupado}>
+        {vivos === 1 ? "Dar de baja el carné de la app" : `Dar de baja ${vivos} carnés de la app`}
+      </Button>
+      <Modal
+        open={confirmando}
+        onClose={() => setConfirmando(false)}
+        title="Dar de baja el carné de la app"
+      >
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed text-text-primary">
+            {vivos === 1
+              ? "Hay un enlace de carné activo."
+              : `Hay ${vivos} enlaces de carné activos.`}{" "}
+            Al darlos de baja, quien escanee el código QR deja de ver el carné y la página dice que
+            no es válido.
+          </p>
+          <p className="text-sm leading-relaxed text-text-muted">
+            El cliente puede generar uno nuevo desde su app cuando quiera. Esto no borra ninguna
+            vacuna ni el certificado emitido por un médico.
+          </p>
+          <div className="flex justify-end gap-3">
+            <Button variant="ghost" onClick={() => setConfirmando(false)} disabled={ocupado}>
+              Cancelar
+            </Button>
+            <Button onClick={revocar} disabled={ocupado}>
+              {ocupado ? "Dando de baja…" : "Dar de baja"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </>
   );
 }

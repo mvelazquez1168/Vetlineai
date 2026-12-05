@@ -65,6 +65,8 @@ export const PANTALLA = {
   crmHoy: "/crm?tab=hoy",
   crmCampanas: "/crm?tab=campanas",
   crmOportunidades: "/crm?tab=oportunidades",
+  /** La configuración de la app del cliente: reservas, promociones y retos. */
+  appCliente: "/crm/app-cliente",
   pacientes: "/pacientes",
   /**
    * La ficha y el expediente de UN paciente.
@@ -160,6 +162,12 @@ const NOMBRE_DE_RUTA: Record<string, string> = {
   "/admin/propietarios": "Propietarios",
   "/ventas": "Caja",
   "/crm": "CRM",
+  // El respaldo derivado daría «App cliente» (del último tramo de la
+  // ruta) y el menú dice «App del cliente». El verificador de pantallas
+  // prometidas exige que coincidan, y tiene razón: el asesor nombra
+  // pantallas con esto, y mandar a alguien a una opción que en su menú
+  // se llama distinto es mandarlo a buscar.
+  "/crm/app-cliente": "App del cliente",
   "/facturacion": "Facturación electrónica",
   "/inventario": "Inventario",
   "/inventario/controlados": "Medicamentos controlados",

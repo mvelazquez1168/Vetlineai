@@ -119,7 +119,24 @@ export type TipoInteraccion =
   // Controlados (prompt 19 §11). Sus filas de `crm_tipos_evento` las
   // pone la migración 251, en el mismo cambio.
   | "controlado_administrado"
-  | "controlado_dispensado";
+  | "controlado_dispensado"
+  // El cliente contestó «¿cómo sigue?» desde su app (fase 2 de la app
+  // del cliente). Su fila de `crm_tipos_evento` la pone la migración
+  // 239, en el mismo cambio y por el mismo motivo que la de arriba.
+  | "seguimiento_respondido"
+  // El cliente tocó una promoción en su app (prompt 17). Se registra
+  // UNA VEZ por banner —`registrarInteraccion` deduplica por tipo y
+  // origen—, así que la ficha dice «Tocó la promoción X» y no la
+  // repite cada vez que vuelve a entrar. Su fila de
+  // `crm_tipos_evento` la pone la migración 251, en el mismo cambio y
+  // por el mismo motivo que las dos de arriba.
+  | "banner_tocado"
+  // Comparte y gana (prompt 17b). Ganar y canjear son dos hechos
+  // distintos y pueden estar en meses distintos: una sola línea
+  // taparía uno de los dos. Sus filas de `crm_tipos_evento` las pone
+  // la migración 253, en el mismo cambio.
+  | "premio_ganado"
+  | "premio_canjeado";
 
 export interface SolicitudInteraccion {
   tenantId: string;

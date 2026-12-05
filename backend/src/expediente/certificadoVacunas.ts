@@ -434,8 +434,14 @@ export async function verificarCertificado(
   huella?: string;
 } > {
   const hash = crypto.createHash("sha256").update(token).digest("hex");
+  // `revocado_en IS NULL` (migración 249): un enlace cortado deja de
+  // mostrar el documento, y responde lo mismo que un token inventado.
+  // Distinguir «existía y fue revocado» de «nunca existió» confirmaría
+  // que ese animal es paciente de esta clínica, que es justo lo que no
+  // tiene que poder averiguar quien prueba tokens.
   const r = await db.query(
-    `SELECT emitido_en, huella, contenido FROM exp_certificados_vacunas WHERE token_hash = $1`,
+    `SELECT emitido_en, huella, contenido FROM exp_certificados_vacunas
+      WHERE token_hash = $1 AND revocado_en IS NULL`,
     [hash]
   );
   if (r.rows.length === 0) return { valido: false };

@@ -22,8 +22,68 @@ import { horaEnZona, proximaVezQueSeanLasHoras, zonaDeLaClinica } from "../fecha
 
 type EjecutorSql = Pool | PoolClient;
 
-export type Canal = "correo" | "whatsapp";
+/**
+ * Por dónde puede salir un aviso.
+ *
+ * `push` NO COMPITE CON LOS OTROS DOS. `ordenDeCanales` solo prueba
+ * WhatsApp y correo, así que el push nunca se elige solo: hay que
+ * pedirlo. Es a propósito —un aviso de vacuna que saliera SOLO al
+ * teléfono se pierde con el teléfono— y es lo que permite que el push
+ * use las mismas cinco reglas de `puedeEnviar` sin convertirse en una
+ * alternativa al correo.
+ */
+export type Canal = "correo" | "whatsapp" | "push";
 export type Finalidad = "salud" | "promociones";
+
+/**
+ * El ajuste fino DENTRO de una finalidad (migración 251).
+ *
+ * POR QUÉ EXISTE. «Mi cuenta» de la app del cliente tiene cuatro
+ * interruptores —dosis, vacunas y desparasitación, citas, promociones—
+ * y los tres primeros caen todos dentro de `salud`: con el modelo de
+ * dos finalidades, apagar «dosis» apagaba también la vacuna.
+ *
+ * NO es una tabla aparte. El prompt de la fase 3 lo pide así: «cada
+ * interruptor es el consentimiento del CRM de ese tipo de aviso, no una
+ * copia». Una tabla propia del módulo sería dos lugares donde vive «si
+ * este cliente quiere este aviso», y un día dirían cosas distintas.
+ *
+ * `null` es lo que había antes y sigue mandando: el consentimiento de
+ * TODA la finalidad.
+ */
+export type Grupo = "dosis" | "preventivos" | "citas" | "promociones";
+
+/**
+ * A qué interruptor responde cada tipo de aviso.
+ *
+ * Lo que NO está acá no tiene interruptor fino y se rige solo por su
+ * finalidad: el comprobante electrónico, el certificado de vacunas, el
+ * informe de la visita. Son cosas que el cliente pidió o que la clínica
+ * le debe, y no tiene sentido ofrecerle apagarlas de a una.
+ */
+/** Cómo se llama cada interruptor cuando se lo escribe en una frase. */
+export const ETIQUETA_DEL_GRUPO: Record<Grupo, string> = {
+  dosis: "los recordatorios de dosis",
+  preventivos: "los avisos de vacunas y desparasitación",
+  citas: "los avisos de citas",
+  promociones: "las promociones",
+};
+
+export const GRUPO_DEL_AVISO: Record<string, Grupo> = {
+  recordatorio_dosis: "dosis",
+  vacunacion_proxima: "preventivos",
+  desparasitacion_proxima: "preventivos",
+  preventivo_por_vencer: "preventivos",
+  resumen_preventivos: "preventivos",
+  recordatorio_cita: "citas",
+  confirmacion_cita: "citas",
+  cita_cancelada_o_reprogramada: "citas",
+  cita_solicitada: "citas",
+  cita_confirmada_app: "citas",
+  cita_rechazada_app: "citas",
+  cita_otra_hora: "citas",
+  solicitud_vencida: "citas",
+};
 
 export interface Politicas {
   horaDesde: string;
@@ -124,6 +184,8 @@ export async function guardarPoliticas(
 // ---------------------------------------------------------------------
 
 export interface Consentimiento {
+  /** `null` = el consentimiento de toda la finalidad (lo de siempre). */
+  grupo?: Grupo | null;
   canal: Canal;
   finalidad: Finalidad;
   otorgado: boolean;
@@ -135,7 +197,7 @@ export async function consentimientosDe(
   propietarioId: string
 ): Promise<Consentimiento[]> {
   const r = await db.query<Consentimiento>(
-    `SELECT canal, finalidad, otorgado, actualizado_en
+    `SELECT canal, finalidad, grupo, otorgado, actualizado_en
        FROM crm_consentimientos WHERE propietario_id = $1
       ORDER BY canal, finalidad`,
     [propietarioId]
@@ -195,6 +257,11 @@ export async function registrarConsentimiento(
     propietarioId: string;
     canal: Canal;
     finalidad: Finalidad;
+    /**
+     * El interruptor fino, si lo hay. Sin esto se guarda el
+     * consentimiento de toda la finalidad, que es lo de siempre.
+     */
+    grupo?: Grupo | null;
     otorgado: boolean;
     fuente: "registro"
       | "recepcion"
@@ -207,19 +274,26 @@ export async function registrarConsentimiento(
     nota?: string;
   }
 ): Promise<{ cambio: boolean }> {
+  const grupo = datos.grupo ?? null;
   const antes = await db.query<{ otorgado: boolean }>(
     `SELECT otorgado FROM crm_consentimientos
-      WHERE propietario_id = $1 AND canal = $2 AND finalidad = $3`,
-    [datos.propietarioId, datos.canal, datos.finalidad]
+      WHERE propietario_id = $1 AND canal = $2 AND finalidad = $3
+        AND grupo IS NOT DISTINCT FROM $4`,
+    [datos.propietarioId, datos.canal, datos.finalidad, grupo]
   );
   const mismo = antes.rows.length > 0 && antes.rows[0].otorgado === datos.otorgado;
 
+  // EL ÍNDICE DEL `ON CONFLICT` LLEVA EL GRUPO (migración 251). El
+  // UNIQUE viejo era (propietario, canal, finalidad) y lo reemplazó
+  // `crm_consentimientos_unico`, que agrega `grupo` con
+  // `NULLS NOT DISTINCT`: sigue habiendo UNA sola fila sin grupo por
+  // combinación, y además puede haber una por interruptor.
   await db.query(
-    `INSERT INTO crm_consentimientos (tenant_id, propietario_id, canal, finalidad, otorgado)
-     VALUES ($1,$2,$3,$4,$5)
-     ON CONFLICT (propietario_id, canal, finalidad)
+    `INSERT INTO crm_consentimientos (tenant_id, propietario_id, canal, finalidad, grupo, otorgado)
+     VALUES ($1,$2,$3,$4,$5,$6)
+     ON CONFLICT (propietario_id, canal, finalidad, grupo)
        DO UPDATE SET otorgado = EXCLUDED.otorgado, actualizado_en = now()`,
-    [tenantId, datos.propietarioId, datos.canal, datos.finalidad, datos.otorgado]
+    [tenantId, datos.propietarioId, datos.canal, datos.finalidad, grupo, datos.otorgado]
   );
 
   // Si el valor no cambió, no se escribe historial: diez filas iguales
@@ -228,13 +302,14 @@ export async function registrarConsentimiento(
 
   const h = await db.query<{ id: string }>(
     `INSERT INTO crm_consentimiento_historial
-       (tenant_id, propietario_id, canal, finalidad, otorgado, fuente, registrado_por, nota)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+       (tenant_id, propietario_id, canal, finalidad, grupo, otorgado, fuente, registrado_por, nota)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
     [
       tenantId,
       datos.propietarioId,
       datos.canal,
       datos.finalidad,
+      grupo,
       datos.otorgado,
       datos.fuente,
       datos.personaId ?? null,
@@ -251,7 +326,9 @@ export async function registrarConsentimiento(
     personaId: datos.personaId ?? null,
     canal: datos.canal,
     finalidad: datos.finalidad,
-    resumen: `${datos.otorgado ? "Autorizó" : "Retiró"} ${datos.finalidad} por ${datos.canal}`,
+    resumen:
+      `${datos.otorgado ? "Autorizó" : "Retiró"} ` +
+      `${grupo ? ETIQUETA_DEL_GRUPO[grupo] : datos.finalidad} por ${datos.canal}`,
   });
 
   return { cambio: true };
@@ -343,7 +420,11 @@ export interface SolicitudEnvio {
   pacienteId?: string | null;
   canal?: Canal;
   finalidad: Finalidad;
-  /** Para la ventana de duplicados. */
+  /**
+   * El tipo de aviso. Lo usan dos controles: la ventana de duplicados y
+   * —desde la fase 3 de la app del cliente— el interruptor fino de
+   * `GRUPO_DEL_AVISO`.
+   */
   tipo: string;
   /** Para probar la franja horaria sin esperar a mañana. */
   ahora?: Date;
@@ -565,7 +646,7 @@ async function evaluarCanal(
   // no para tapar la falta del registro.
   const c = await db.query<{ otorgado: boolean }>(
     `SELECT otorgado FROM crm_consentimientos
-      WHERE propietario_id = $1 AND canal = $2 AND finalidad = $3`,
+      WHERE propietario_id = $1 AND canal = $2 AND finalidad = $3 AND grupo IS NULL`,
     [s.propietarioId, canal, s.finalidad]
   );
   const otorgado =
@@ -577,6 +658,31 @@ async function evaluarCanal(
       explicacion: `${cliente.rows[0].nombre} no autorizó ${s.finalidad} por ${canal}.`,
       canal,
     };
+  }
+
+  // 2b. EL INTERRUPTOR FINO, si ese tipo de aviso tiene uno (fase 3 de
+  //     la app del cliente, migración 251).
+  //
+  //     EL ORDEN IMPORTA Y ES DELIBERADO: primero la finalidad, después
+  //     el grupo. Quien apagó `salud` entero no recibe nada, aunque
+  //     tenga «citas» encendido — el «no me escriban» más amplio es el
+  //     que hay que respetar—. Y al revés: sin fila de grupo, el aviso
+  //     sale, porque nadie lo apagó.
+  const grupo = GRUPO_DEL_AVISO[s.tipo];
+  if (grupo) {
+    const g = await db.query<{ otorgado: boolean }>(
+      `SELECT otorgado FROM crm_consentimientos
+        WHERE propietario_id = $1 AND canal = $2 AND finalidad = $3 AND grupo = $4`,
+      [s.propietarioId, canal, s.finalidad, grupo]
+    );
+    if (g.rows.length > 0 && !g.rows[0].otorgado) {
+      return {
+        puede: false,
+        motivo: "sin_consentimiento",
+        explicacion: `${cliente.rows[0].nombre} apagó ${ETIQUETA_DEL_GRUPO[grupo]} por ${canal}.`,
+        canal,
+      };
+    }
   }
 
   // 3. UN DATO DE CONTACTO VÁLIDO para ese canal.

@@ -75,7 +75,9 @@ export type Modulo =
   | "facturacion"
   | "crm"
   /** Finanzas y cuentas (prompt 10a). */
-  | "finanzas";
+  | "finanzas"
+  /** La app del cliente (PWA), fase 1. */
+  | "app_cliente";
 
 interface AuthContextValue {
   user: AuthUser | null;

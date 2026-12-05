@@ -48,6 +48,31 @@ export const TIPOS_MARCA_COMERCIO: ReadonlySet<TipoCorreo> = new Set<TipoCorreo>
   // El resumen de preventivos reemplaza a esos dos: mismo destinatario
   // —el cliente de la clínica— y por lo tanto misma marca.
   "resumen_preventivos",
+  // El código de acceso a la app del cliente. Acá la marca no es una
+  // preferencia estética: el cliente está mirando una pantalla que dice
+  // «Medicavet» y espera un correo de Medicavet. Uno que llegue firmado
+  // «Vetline Ai» parece el intento de suplantación que no es.
+  "codigo_acceso_app",
+  // Los tres de la fase 2: los tres van al cliente de la clínica y
+  // hablan de su mascota. Nada de lo que dicen es de Vetline.
+  "recordatorio_dosis",
+  "seguimiento_app",
+  "documento_compartido",
+  // Los cinco de la fase 3 que van al CLIENTE: su cita, en la app de su
+  // veterinaria. Mismo criterio que el código de acceso — un correo
+  // sobre la cita de Toby firmado «Vetline Ai» parece de otro.
+  //
+  // `cita_solicitada` NO está: ese va a la CLÍNICA, a avisarle que
+  // alguien pidió una hora. Es un aviso operativo del sistema a su
+  // usuario, como la agenda del día siguiente... salvo que la agenda sí
+  // lleva marca de comercio por decisión explícita. Este no, y la
+  // diferencia es quién lo espera: la agenda es el resumen de su día y
+  // esto es «su app le trajo un pedido».
+  "cita_confirmada_app",
+  "cita_rechazada_app",
+  "cita_otra_hora",
+  "solicitud_vencida",
+  "correo_nuevo_codigo",
   "seguimiento_posterior_consulta",
   "informe_disponible",
   "cumpleanos",

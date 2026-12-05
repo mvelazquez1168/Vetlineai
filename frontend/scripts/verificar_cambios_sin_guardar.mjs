@@ -44,6 +44,34 @@ const EXCEPCIONES = {
     "la firma pública: un trazo a medias no se guarda, y el enlace sirve una sola vez",
   "components/expediente/AtencionActual.tsx":
     "la atención se guarda sola (anexo 07-03, A4) — ver useAutoguardadoAtencion",
+  "cliente/pantallas/Cuenta.tsx":
+    "la app del cliente (PWA) no usa el router de datos: `main.tsx` monta `BrowserRouter` a " +
+    "propósito, y `useCambiosSinGuardar` depende de `useBlocker`, que solo existe con el router " +
+    "de datos. Cambiar el router de la app entera por tres campos cortos con su botón de guardar " +
+    "—teléfono, dirección y el correo nuevo— sería al revés. Lo que sí se puede sin router de " +
+    "datos está hecho: el aviso del navegador al cerrar o recargar con algo escrito",
+  "cliente/pantallas/Asistente.tsx":
+    "el asistente es una conversación, no un formulario: lo que hay escrito es un mensaje sin " +
+    "enviar, y preguntarle al cliente si quiere perder «mi perro está decaído» al tocar Volver " +
+    "sería tratar un chat como un alta de paciente. El mensaje que SÍ importa —el que ya se " +
+    "mandó— está guardado del lado del servidor antes de que el asistente conteste. Además " +
+    "vale lo de `cliente/pantallas/Cuenta.tsx`: la app del cliente no usa el router de datos",
+  "pages/crm/AppClienteAsistente.tsx":
+    "no hay nada sin guardar que perder: el interruptor guarda al tocarlo y los tres límites " +
+    "—tope diario y las dos horas— guardan al salir del campo (`onBlur`). Un aviso de salida " +
+    "avisaría de cambios que ya están en la base. Vive además dentro de " +
+    "`pages/crm/AppCliente.tsx`, que tiene su `useFormularioSucio`, y el router admite UN " +
+    "bloqueo por ruta",
+  "pages/crm/AppClienteReservas.tsx":
+    "la configuración de reservas no se dibuja sola: vive dentro de `pages/crm/AppCliente.tsx`, " +
+    "que ya tiene su `useFormularioSucio` con el `ref` puesto en el contenedor que la incluye. " +
+    "El router admite UN bloqueo por ruta; un segundo `useBlocker` acá pelearía con el que hay",
+  "components/expediente/PanelAppDelCliente.tsx":
+    "el panel de la app del cliente no se dibuja solo: vive dentro de la ficha del paciente y de " +
+    "la atención, y el router admite UN bloqueo por ruta. En la ficha queda cubierto porque está " +
+    "dentro del contenedor que `useFormularioSucio` mira; en la atención avisa hacia arriba con " +
+    "`onInformeSinGuardar`, y es el bloqueo de la atención el que pregunta. Un segundo " +
+    "`useBlocker` acá no agregaría un aviso: pelearía con el que ya hay",
   "components/PanelAyuda.tsx": "preguntarle al sistema: la pregunta no es un dato de la clínica",
   "components/chat/PanelChat.tsx":
     "el chat del equipo: un mensaje a medio escribir no es un dato de la clínica, y preguntar " +

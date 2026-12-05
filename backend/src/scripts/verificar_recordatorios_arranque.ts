@@ -162,11 +162,15 @@ async function consentimientosCoinciden(): Promise<void> {
     console.log(
       [
         "      Esto es lo que produce el error 42P10 de más abajo.",
-        "      Si la base quedó con el índice de la otra rama, se restablece con:",
+        "      DESDE LA UNIÓN DE LA APP DEL CLIENTE (5 de diciembre) el índice que",
+        "      manda es el de CUATRO columnas, con el grupo. Se restablece con:",
         "        DROP INDEX IF EXISTS crm_consentimientos_unico;",
-        "        ALTER TABLE crm_consentimientos ADD CONSTRAINT",
-        "          crm_consentimientos_propietario_id_canal_finalidad_key",
-        "          UNIQUE (propietario_id, canal, finalidad);",
+        "        ALTER TABLE crm_consentimientos DROP CONSTRAINT IF EXISTS",
+        "          crm_consentimientos_propietario_id_canal_finalidad_key;",
+        "        CREATE UNIQUE INDEX crm_consentimientos_unico ON crm_consentimientos",
+        "          (propietario_id, canal, finalidad, grupo) NULLS NOT DISTINCT;",
+        "      Es lo que hace la migración 251_app_cliente_fase3.sql, y es la",
+        "      definición que espera el código de consentimientos.",
       ].join("\n")
     );
   }

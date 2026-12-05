@@ -1,0 +1,225 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------------------------------------------------------------------
+ * LOS TOKENS DE LA APP DEL CLIENTE.
+ *
+ * Son los MISMOS NOMBRES que usa la app de la clínica
+ * (`--color-background`, `--color-surface`, `--color-primary`…), con
+ * otros valores: los del diseño de referencia
+ * (`docs/diseno/app-cliente/recorrido.html`).
+ *
+ * POR QUÉ LOS MISMOS NOMBRES Y NO UNA FAMILIA PROPIA: así las clases de
+ * Tailwind que ya existen —`bg-surface`, `text-text-muted`,
+ * `bg-primary/10`— siguen significando lo correcto en los dos lados, y
+ * `tema.ts` del backend puede pisar el primario de las dos apps con el
+ * mismo contrato. Una familia `--c-*` propia habría obligado a declarar
+ * medio `tailwind.config.js` otra vez.
+ *
+ * Los valores van como «R G B» y no como «#RRGGBB» por lo mismo que en
+ * `index.css`: Tailwind necesita componer el color él mismo para que
+ * `bg-primary/10` funcione.
+ *
+ * QUÉ PISA LA CLÍNICA Y QUÉ NO. El primario y sus derivados, sí —los
+ * escribe `marca.tsx` con lo que devuelve el backend ya calculado—. El
+ * fondo, las superficies, el texto y los colores de estado, no: el
+ * diseño de la app es uno, y una clínica con un primario rosa no tiene
+ * por qué cambiar el gris del texto secundario.
+ * ------------------------------------------------------------------- */
+
+.app-cliente {
+  /* --- La marca de la clínica. Lo único que el tema reescribe. ------ */
+  /* #0B6B6A, el teal del diseño. Es también el primario por omisión del
+     producto (`PRIMARIO_POR_DEFECTO` es #0F766E, muy cercano). */
+  --color-primary: 11 107 106;
+  --color-primary-hover: 9 144 162;
+  --color-primary-suave: 234 243 242;
+  --color-primary-oscuro: 10 77 76;
+  --color-primary-borde: 185 204 201;
+  --color-sobre-primary: 255 255 255;
+  --color-primary-texto: 11 107 106;
+
+  /* --- Superficies y texto. Del diseño, no configurables. ---------- */
+  --color-background: 244 247 246; /* #F4F7F6 */
+  --color-surface: 255 255 255;
+  --color-text-primary: 18 48 47; /* #12302F */
+  --color-text-muted: 74 101 99; /* #4A6563 */
+  --color-text-tenue-fuerte: 61 89 87; /* #3D5957 */
+  --color-borde: 226 234 232; /* #E2EAE8 */
+  --color-borde-fuerte: 185 204 201; /* #B9CCC9 */
+  --color-separador: 232 239 237; /* #E8EFED */
+
+  /* El naranja del diseño: el acento de la marca de ejemplo y el color
+     de los avisos. NO lo pisa el tema de la clínica — es parte del
+     sistema, no de su marca. */
+  --color-accent: 194 84 27; /* #C2541B */
+  --color-accent-oscuro: 169 68 15; /* #A9440F */
+
+  /* --- Los tres estados de un preventivo. --------------------------
+     Los dos primeros son literales del diseño (el chip «Al día» y el
+     chip «Vence en 12 días»).
+
+     EL TERCERO NO ESTÁ EN EL DISEÑO: el recorrido solo dibuja dos
+     estados, y la fase 1 pide tres. Se derivó de la misma familia
+     naranja del acento, un paso más saturado, para que «vencida» se
+     distinga de «vence en N días» sin introducir un color nuevo al
+     sistema. Queda anotado porque es el único color de esta app que no
+     sale del diseño. */
+  /* EL TONO «OK» ES EL DE LA MARCA (prompt de la marca, punto 6).
+
+     «Al día», «Vigente», «Confirmada» toman el color de la clínica;
+     el naranja y el rojo NO, porque una alerta tiene que seguir
+     leyéndose como alerta aunque la clínica elija un primario rojo.
+
+     Los dos valores salen del tema calculado: `primario-suave` es el
+     primario aclarado hasta servir de fondo, y `primario-oscuro` es
+     el que se lee encima. Si la clínica no configuró color, estos
+     dos caen en el teal del diseño, que es el valor que estaba acá
+     escrito a mano. */
+  --estado-ok-fondo: var(--color-primary-suave);
+  --estado-ok-texto: var(--color-primary-oscuro);
+  --estado-aviso-fondo: 253 240 232; /* #FDF0E8 */
+  --estado-aviso-texto: 110 43 7; /* #6E2B07 */
+  --estado-alerta-fondo: 252 226 215; /* derivado del acento */
+  --estado-alerta-texto: 139 45 10;
+  --estado-neutro-fondo: 240 244 243;
+  --estado-neutro-texto: 74 101 99;
+
+  /* El verde oscuro de fondo del carné (pantalla 5). */
+  --color-carne-fondo: 18 48 47; /* #12302F */
+  --color-carne-boton: 30 71 70; /* #1E4746 */
+
+  /* --- Estados generales, para los avisos de error. ---------------- */
+  --color-success: 10 77 76;
+  --color-warning: 169 68 15;
+  --color-error: 170 46 38;
+  --color-info: 11 107 106;
+
+  /* Radios del diseño: 12 / 14 / 18 / 22 px. */
+  --radio-sm: 0.75rem;
+  --radio-md: 0.875rem;
+  --radio-lg: 1.125rem;
+  --radio-xl: 1.375rem;
+
+  /* 44 px, el mínimo táctil que pide el punto 7. */
+  --alto-control: 2.75rem;
+
+  background: rgb(var(--color-background));
+  color: rgb(var(--color-text-primary));
+  font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+  /* El teclado de un teléfono no puede empujar el layout: la barra
+     inferior se queda abajo y el contenido hace scroll dentro. */
+  min-height: 100dvh;
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------------------------------------------------------------------
+ * 390 px DE REFERENCIA, Y NO DE ANCHO FIJO.
+ *
+ * El diseño mide 390×844 (un iPhone 14). Eso es la referencia de
+ * proporciones, no un marco: en un teléfono más angosto la app no puede
+ * tener scroll horizontal, y en una tablet o un escritorio no puede
+ * estirar una tarjeta a 1400 px.
+ *
+ * Así que el contenido vive en una columna de 430 px como máximo,
+ * centrada. En un teléfono de 390 ocupa todo; en uno de 360 se encoge; en
+ * un escritorio queda centrada con el fondo a los costados, que es cómo
+ * se ve una app de teléfono abierta en una pantalla grande.
+ * ------------------------------------------------------------------- */
+.col-telefono {
+  width: 100%;
+  max-width: 430px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* El área segura de iOS: sin esto, la barra inferior de cuatro pestañas
+   queda debajo de la franja del gesto de inicio y no se puede tocar. El
+   diseño ya dejaba 24 px de padding abajo; esto los respeta y agrega lo
+   que el dispositivo pida. */
+.pie-seguro {
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+}
+.tope-seguro {
+  padding-top: max(44px, env(safe-area-inset-top));
+}
+
+/* ---------------------------------------------------------------
+   LA CINTA DE LA MARCA
+   ---------------------------------------------------------------
+
+   Una franja del color de la clínica arriba de todo. Entra en la
+   zona del notch a propósito —`env(safe-area-inset-top)` suma a su
+   alto— para que en un teléfono con muesca el color llegue hasta el
+   borde y no quede una banda blanca sobre la cinta.
+
+   EL DEGRADADO ES DEL PRIMARIO AL PRIMARIO OSCURO, los dos
+   calculados por `tema.ts`. No hay un color secundario configurable
+   por clínica —`clinica_apariencia` guarda uno solo— y no se inventó
+   un campo para esto: el oscurecido del mismo color da la
+   profundidad que el diseño pide sin pedirle a la clínica una
+   segunda decisión.
+   --------------------------------------------------------------- */
+.cinta-marca {
+  flex-shrink: 0;
+  background-image: linear-gradient(
+    110deg,
+    rgb(var(--color-primary)) 0%,
+    rgb(var(--color-primary-oscuro)) 100%
+  );
+}
+
+/* La de las pantallas internas: fina, solo para que el color esté. */
+.cinta-marca-fina {
+  height: calc(env(safe-area-inset-top) + 6px);
+}
+
+/* La de Inicio: alta, con el logo y el saludo encima. El contenido
+   se monta sobre ella con un margen negativo. */
+.cinta-marca-alta {
+  height: calc(env(safe-area-inset-top) + 164px);
+}
+
+/* Lo que va ENCIMA de la cinta alta. El margen negativo tiene que
+   coincidir con el alto de la cinta menos lo que se quiera dejar de
+   color debajo del contenido. */
+.sobre-la-cinta {
+  margin-top: calc(-1 * (env(safe-area-inset-top) + 164px));
+  padding-top: max(44px, calc(env(safe-area-inset-top) + 16px));
+}
+
+/* Los dígitos del código, uno por casilla. `inputmode` los pone el
+   componente; esto es solo la forma.
+
+   SE LLAMA `casilla` Y NO `casilla-codigo`: el verificador de ortografía
+   lee las cadenas de los `.tsx` buscando texto sin tilde, y
+   «casilla-codigo» dentro de un `className` le parece «código» mal
+   escrito. Tiene razón en no saber distinguirlo —una clase y una
+   etiqueta son los dos una cadena— y el arreglo barato está de este
+   lado: un nombre de clase que no necesite tilde. */
+.app-cliente .casilla {
+  height: 56px;
+  border-radius: 12px;
+  border: 1.5px solid rgb(var(--color-borde-fuerte));
+  background: #ffffff;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 700;
+  font-family: inherit;
+  color: rgb(var(--color-text-primary));
+  min-width: 0;
+}
+.app-cliente .casilla:focus,
+.app-cliente .casilla.llena {
+  border: 2px solid rgb(var(--color-primary));
+  outline: none;
+}
+
+/* Que el foco se vea SIEMPRE en teclado, también sobre el verde oscuro
+   del carné. El naranja del acento contrasta con los dos fondos. */
+.app-cliente :focus-visible {
+  outline: 3px solid rgb(var(--color-accent));
+  outline-offset: 2px;
+}

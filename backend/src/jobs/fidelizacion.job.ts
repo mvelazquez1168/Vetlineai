@@ -19,6 +19,7 @@ import { crearToken, enlacePublico } from "../publico/tokens";
 import { avisosDePaquetes } from "../fidelizacion/avisosPaquetes";
 import { vencerLosQueCorresponden } from "../fidelizacion/operacionesPaquetes";
 import { calificarYOtorgar, vencerBeneficios } from "../fidelizacion/referidos";
+import { vencerPremios } from "../appCliente/retos";
 import {
   otorgarBeneficioDePrograma,
   textoDelBeneficioDePrograma,
@@ -73,6 +74,8 @@ export interface ResultadoFidelizacion {
   avisosDePaquete: number;
   referidosPremiados: number;
   beneficiosVencidos: number;
+  /** Premios de Comparte y gana que pasaron su fecha (17b). */
+  premiosVencidos: number;
   /** Beneficios de programa otorgados al salir el mensaje (§9 del 15a). */
   beneficiosOtorgados: number;
 }
@@ -453,6 +456,16 @@ export async function correrFidelizacionDe(
   const referidos = await calificarYOtorgar(db, tenantId);
   const beneficios = await vencerBeneficios(db, tenantId);
 
+  // 11. Y LOS PREMIOS DE COMPARTE Y GANA (17b), con el mismo criterio
+  //     que los beneficios: al final, porque uno que vence hoy ya tuvo
+  //     su chance de canjearse.
+  //
+  //     SIN ESTO, UN PREMIO VENCIDO SEGUÍA DICIENDO «Disponible» en la
+  //     app hasta que alguien intentara canjearlo en el mostrador. El
+  //     canje lo rechaza igual —comprueba la fecha— pero enterarse
+  //     frente al cajero es la peor forma de enterarse.
+  const premios = await vencerPremios(db, tenantId, await hoyEnLaClinica(db, tenantId));
+
   return {
     clinica: nombre,
     programasSembrados: sembrados,
@@ -472,6 +485,7 @@ export async function correrFidelizacionDe(
       avisosPaq.saldoBajo + avisosPaq.porVencer + avisosPaq.sesionProgramada + avisosPaq.agotado,
     referidosPremiados: referidos.premiados,
     beneficiosVencidos: beneficios.beneficios + beneficios.creditos,
+    premiosVencidos: premios,
     beneficiosOtorgados,
   };
 }

@@ -57,3 +57,48 @@ export function etiquetas(valores: (string | null | undefined)[], separador = " 
     .filter((v): v is string => v !== null)
     .join(separador);
 }
+
+// ---------------------------------------------------------------------
+// LOS TIPOS DE AVISO, CON NOMBRE DE PERSONA
+// ---------------------------------------------------------------------
+//
+// Va acá —y no en la pantalla que los muestra— porque ya hay TRES
+// pantallas que los nombran: el historial de notificaciones de la
+// agenda, la configuración de avisos y, desde el prompt 20, la bandeja
+// de WhatsApp. La de la agenda tenía su propio diccionario con NUEVE de
+// los doce tipos: los tres que faltaban se veían con el código crudo
+// («preventivo_por_vencer») en cualquier pantalla que los recibiera.
+//
+// Es la misma regla del archivo: el valor guardado no cambia, cambia
+// cómo se muestra, y en UN solo lugar.
+// ---------------------------------------------------------------------
+
+const TIPOS_DE_AVISO: Record<string, string> = {
+  recordatorio_cita: "Recordatorio de cita",
+  confirmacion_cita: "Confirmación de cita",
+  cita_cancelada_o_reprogramada: "Cita cancelada o reprogramada",
+  agenda_dia_siguiente: "Agenda del día siguiente",
+  vacunacion_proxima: "Vacunación próxima",
+  desparasitacion_proxima: "Desparasitación próxima",
+  resumen_preventivos: "Resumen de preventivos",
+  preventivo_por_vencer: "Preventivo por vencer",
+  control_no_agendado: "Control sin agendar",
+  seguimiento_posterior_consulta: "Seguimiento posterior a la consulta",
+  seguimiento_faltante: "Seguimiento faltante",
+  informe_disponible: "Informe clínico disponible",
+  recompra: "Recompra",
+  cumpleanos: "Cumpleaños",
+  recordatorio_saldo: "Recordatorio de saldo",
+  receta_emitida: "Receta emitida",
+  resultado_laboratorio: "Resultado de laboratorio",
+  certificado_vacunas: "Certificado de vacunas",
+  consentimiento_a_firmar: "Consentimiento por firmar",
+  consentimiento_firmado: "Consentimiento firmado",
+  comprobante_electronico: "Comprobante electrónico",
+};
+
+/** Un tipo de aviso, listo para mostrar. */
+export function etiquetaDeTipoDeAviso(tipo: string | null | undefined): string {
+  if (!tipo) return "—";
+  return TIPOS_DE_AVISO[tipo] ?? etiqueta(tipo);
+}

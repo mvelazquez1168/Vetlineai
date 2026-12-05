@@ -5,7 +5,7 @@
 -- QUÉ SE REUSA, Y POR ESO NO ESTÁ ACÁ
 -- ---------------------------------------------------------------------
 --
---   · el MÓDULO `app_cliente` ya existe (migración 248). El prompt 17
+--   · el MÓDULO `app_cliente` ya existe (migración 249). El prompt 17
 --     decía que lo creaba él; cuando se escribió, la fase 1 de la app
 --     todavía no existía. Se usa el que hay;
 --   · la SEGMENTACIÓN por segmento guardado es `crm_segmentos` y su

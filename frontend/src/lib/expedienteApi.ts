@@ -635,6 +635,8 @@ export interface ResumenExamen {
 
 /** Anexo del 07, A2 — quién está adentro ahora. */
 export interface PacienteEnLaClinica {
+  /** Entró hace demasiado y no es una estancia: nadie marcó su salida. */
+  sinSalidaRegistrada?: boolean;
   atencionId: string;
   pacienteId: string;
   paciente: string;

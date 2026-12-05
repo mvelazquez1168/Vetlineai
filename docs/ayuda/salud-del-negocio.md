@@ -32,25 +32,26 @@ Cambiar un supuesto del potencial pide además el permiso de configurar la clín
 ## Paso a paso
 
 1. **Reportes** › **Análisis** › pestaña **Salud del negocio**. Es la primera pestaña.
-2. Arriba, **la tabla por período**: una columna por año y la última columna son **los últimos 12
-   meses corridos**, que casi nunca coinciden con el año calendario y son lo que de verdad está
-   pasando ahora.
-3. Cada fila es un indicador. Los que más se miran:
+2. Arriba, **«Cómo viene la clínica»**: una **fila por año** y, al final, la fila **«Últimos 12
+   meses»**, que casi nunca coincide con el año calendario y es lo que de verdad está pasando
+   ahora. Un año que todavía no terminó lo dice al lado del número —*2026 · 11.1 meses*— porque no
+   es comparable con uno entero.
+3. Cada **columna** es un indicador. Los que más se miran:
    - **Venta neta** — sin IVA, sin notas de crédito.
    - **Clientes activos** — los que compraron o trajeron un paciente en el período.
    - **Retención** — de los activos del período anterior, cuántos volvieron.
    - **Visitas por cliente** y **venta por cliente**.
    - **Una sola visita** — qué porcentaje de los clientes del período vino una vez y no volvió.
    - **Concentración** — qué parte del ingreso viene del 10 % de clientes más grandes.
-4. **Cada número abre su lista.** Clic en los clientes perdidos o en los de una sola visita y sale
-   la lista con nombre y teléfono, para llamarlos. Si un número no se puede abrir, la pantalla lo
-   dice; no se queda mudo.
+4. **Debajo de la tabla, las dos listas**: *Ver los N clientes perdidos* y *Ver los que vinieron
+   una sola vez*. Salen con nombre y teléfono, para llamarlos. **Cuando no hay a quién ver, el
+   botón no aparece**: un botón que abre una lista vacía hace perder el clic.
 5. Más abajo, **la mezcla por línea de negocio** —consulta, farmacia, laboratorio, estética,
    alimento— y el **cumplimiento preventivo**: de las vacunas y desparasitaciones que tocaban,
    cuántas se aplicaron.
 6. Las **cohortes**: de los clientes que llegaron en 2024, cuántos seguían en 2025 y cuántos en
    2026. Es la forma honesta de ver si la clínica retiene o solo reemplaza.
-7. Abajo, **Potencial de crecimiento**: seis tarjetas, una por palanca. Cada una dice **qué habría
+7. Abajo, **«Cuánto podría crecer»** —el potencial—: seis tarjetas, una por palanca. Cada una dice **qué habría
    que hacer**, **cómo se calculó** y **cuánto daría**, en un rango de bajo a alto.
 8. Al final, los dos escenarios: **realista** (12 a 18 meses) y **maduro** (2 a 3 años).
 

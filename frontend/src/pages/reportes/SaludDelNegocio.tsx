@@ -160,6 +160,11 @@ export function SaludDelNegocio() {
     }
   };
 
+  // ¿Hay alguien que vino una sola vez? El último período es el que
+  // mira la pantalla, y es el que alimenta la lista.
+  const ultimo = salud.periodos[salud.periodos.length - 1];
+  const hayDeUnaSolaVisita = (ultimo?.unaSolaVisitaPct ?? 0) > 0;
+
   return (
     <div className="space-y-5">
       {dialogo}
@@ -226,21 +231,38 @@ export function SaludDelNegocio() {
             emptyMessage="Sin períodos que mostrar."
           />
         </div>
+        {/* NO HAY UN CONTEO DE «UNA SOLA VISITA» EN LA RESPUESTA —hay
+            un porcentaje por período—, así que la condición es que el
+            último período tenga alguno. Es la misma pregunta: ¿hay
+            alguien en esa lista? */}
+        {/* LOS DOS BOTONES SOLO CUANDO HAY A QUIÉN VER (pasada visual
+            del 16c, 2026-12-05). La pantalla ofrecía «Ver los 0
+            cliente(s) perdidos»: un botón que invita a abrir una lista
+            vacía, y que además arrastraba el «(s)» en vez de decirlo en
+            español. La tarjeta «Recuperar perdidos», más abajo, ya dice
+            «No hay clientes perdidos que recuperar»; acá alcanza con no
+            ofrecer el camino. */}
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => void abrirLista("perdidos", "Clientes sin actividad")}
-          >
-            Ver los {salud.perdidos.cantidad} cliente(s) perdidos
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => void abrirLista("una-sola-visita", "Clientes de una sola visita")}
-          >
-            Ver los que vinieron una sola vez
-          </Button>
+          {salud.perdidos.cantidad > 0 && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => void abrirLista("perdidos", "Clientes sin actividad")}
+            >
+              {salud.perdidos.cantidad === 1
+                ? "Ver el cliente perdido"
+                : `Ver los ${salud.perdidos.cantidad} clientes perdidos`}
+            </Button>
+          )}
+          {hayDeUnaSolaVisita && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => void abrirLista("una-sola-visita", "Clientes de una sola visita")}
+            >
+              Ver los que vinieron una sola vez
+            </Button>
+          )}
         </div>
       </Card>
 

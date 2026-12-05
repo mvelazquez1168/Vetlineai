@@ -217,7 +217,7 @@ async function main() {
   }
 
   // ===================================================================
-  // 0. EL ESQUEMA DE LA MIGRACIÓN 253
+  // 0. EL ESQUEMA DE LA MIGRACIÓN 254
   // ===================================================================
   for (const tabla of [
     "app_cli_push_dispositivos",
@@ -607,7 +607,7 @@ async function main() {
     // Esta prueba NO puede depender de qué índice único tiene hoy
     // `crm_consentimientos`: en la base de desarrollo compartida ese
     // índice va y viene según qué rama migró última (ver el comentario
-    // de la migración 250 y la sección del informe). Un `ON CONFLICT`
+    // de la migración 251 y la sección del informe). Un `ON CONFLICT`
     // acá haría fallar el verificador de la fase 4 por un problema que
     // no es suyo.
     await db.query(

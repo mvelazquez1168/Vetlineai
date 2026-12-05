@@ -127,7 +127,126 @@ Que una migración las deje diferidas como las de D-006, y que **un verificador 
 `antes-del-despliegue` falle si una tabla nueva trae una clave foránea sin diferir**, para que no vuelva
 a pasar. Despliega al cerrar.
 
+## 18. Correos del personal (hecho el 4 dic)
+
+Ver el informe del punto 18.
+
+> **ACLARACIÓN (4 dic, 18:57):** Miguel decidió **un solo despliegue con la app completa**, cuando la fase
+> 4 esté terminada. El punto 19 sigue siendo **solo análisis** (sobre el estado actual de la rama). La
+> unión y el despliegue se hacen después, cuando Miguel lo indique, según
+> `vetline-clinic-union-y-despliegue-app-cliente.md`.
+
+## 19. Preparar la unión con la rama de la app del cliente — SOLO ANÁLISIS
+
+La otra sesión (rama `app-cliente/fase-1`, worktree `..\vetplatform-app-cliente`) está cerrando la fase 4
+de la app del cliente: fases 1 a 4, banners (17) y Comparte y gana (17b). **No la unas todavía ni
+toques esa rama.** Que exista `docs/reportes/plan-de-union-app-cliente-<fecha>.md` con:
+
+- la lista de conflictos esperables, archivo por archivo, comparando `integracion/2026-11-28` con la
+  rama (`git diff`, `git merge-tree`), y cómo resolver cada uno;
+- **la decisión sobre el índice único de `crm_consentimientos`**: la rama lo pasa a 4 columnas
+  (`propietario, canal, finalidad, grupo`) para los consentimientos por grupo de los banners; tu código
+  de recordatorios espera 3. Propón cuál queda y qué se adapta del otro lado;
+- las migraciones de la rama (hoy 248 en adelante) contra las de integración, y el orden de aplicación
+  en producción;
+- los «Cambios en código compartido» que la rama anotó en sus informes, revisados uno por uno;
+- el plan de despliegue: respaldo, pasos, qué verificar en producción, que la app quede **apagada en
+  Medicavet** y encendida en Clinica Demo Vetline, y cómo hacer que el **código de acceso de la app**
+  salga a la lista de prueba en producción con los avisos al cliente apagados (lo mismo que hiciste en
+  el punto 18 para los correos del personal);
+- lo que **no** entra en esta unión: la rama del WhatsApp asistido (punto 12), que espera al arranque
+  del 16.
+
+## 20. Vetline Ai sin Vetline Clinic conserva todas sus funciones
+
+Requisito de producto: una clínica que contrata **solo Vetline Ai** (todos los módulos de Vetline Clinic
+apagados, como VetGlobal en producción) conserva asignación de agentes por médico, casos, consumo de
+IA, recargas, planes, facturación de la suscripción y notificaciones. Que un verificador en
+`antes-del-despliegue` lo compruebe con una clínica de prueba sin módulos: cada pantalla y endpoint de
+Vetline Ai responde, ninguno exige un módulo de Clinic, y el menú no muestra entradas de Clinic.
+Corrige lo que falle. Despliega al cerrar.
+
+## 21. Asesor: el pendiente de «Asesor en Inicio» y la pasada visual del 16c
+
+Del `backlog.md`: el punto 4 de «Asesor en Inicio» (atenciones «en consulta» desde hace días en la demo)
+y la **pasada visual del 16c** (Reportes › Análisis › Salud del negocio, las cinco preguntas del asesor y
+el manual contra la pantalla real), con capturas. Corrige lo que encuentres. Despliega al cerrar.
+
+## 22. Unir y desplegar el WhatsApp asistido, con el canal apagado
+
+Une la rama `vetline-clinic/20-whatsapp-asistido` a la integración y despliégala, con estas condiciones:
+
+- el canal **WhatsApp asistido queda apagado en todas las clínicas** (Medicavet incluida) hasta que
+  Miguel lo encienda: ningún aviso cambia de canal por esta unión;
+- **los recordatorios del arranque del 16 tienen que comportarse exactamente igual**: el verificador del
+  arranque pasa antes y después, con los mismos números (dueños del primer día, «Por recuperar»);
+- en el informe, cómo encenderlo para una clínica y qué verá recepción.
+
+## 23. Medicamentos controlados: terminar el 19
+
+`vetline-clinic-19-medicamentos-controlados.md`, retomando desde lo que ya está (sección «19 —
+Medicamentos controlados: PARCIAL» de `backlog.md`): enganchar `registrarMovimiento`, envases en la
+atención, receta y dispensa con formulario oficial, arqueos, alertas, reportes, pantallas, verificador y
+manual. El resguardo sigue la recomendación del relevamiento de sucursales para que pase a la sede sin
+migración dolorosa. La semilla de sustancias sigue «por verificar». Inventario está apagado en
+Medicavet: despliega sin afectarla.
+
+## 24. Caja, inventario y facturación listos para enero
+
+`vetline-clinic-caja-inventario-facturacion-listos-para-enero.md`. Despliega con los módulos apagados en
+Medicavet.
+
+## 25. Registro único de envíos a clientes y su purga
+
+`vetline-clinic-registro-unico-de-envios-y-purga.md`. Despliega al cerrar.
+
+## 26. Compras completas
+
+La base de compras ya existe (prompt 06 §4: proveedores, orden sugerida, estados, recepción con lote,
+vencimiento y costo, devoluciones; y el 09b: la compra desde el XML del comprobante recibido). Falta:
+
+1. **`vetline-clinic-ajustes-compras-inventario-2026-12-01.md`**, que nunca se ejecutó: que el registro de
+   una factura de proveedor se encuentre, la factura sin XML, orden de compra y factura enlazadas sin
+   que una compra entre dos veces al inventario, cuentas por pagar automáticas, y órdenes de compra
+   armadas y editadas por la clínica (no solo sugeridas).
+2. **Revisa el §4 del prompt 06 contra lo construido** y completa lo que falte.
+3. **La entrada de controlados**: una compra de un producto controlado escribe su asiento en el libro
+   (punto 23), por el mismo camino.
+4. **Sedes**: numeración y bodegas según la recomendación del relevamiento de sucursales, para no
+   rehacerlo en enero. No construyas sedes.
+
+Inventario está apagado en Medicavet: despliega sin afectarla. Despliega al cerrar.
+
+## 27. Catálogo de productos de Medicavet
+
+Medicavet no tiene **ningún producto** en Vetline: la migración trajo clientes, pacientes, servicios e
+historial, pero no el catálogo de productos. Por eso la receta de insumos de un servicio no tiene qué
+elegir, y hay 200 «líneas de venta sin catálogo». Que exista el catálogo, **sin existencias** (las fija la
+toma física de enero):
+
+1. **Desde lo que ya está en Vetline:** las ventas importadas (etapa 2 y la importación diaria con el
+   GEN-399) traen código, descripción, costo y precio de cada producto vendido en seis años. Que se cree
+   el producto de cada código distinto (con el último costo y el último precio, la línea de negocio y la
+   categoría que se puedan deducir), y que las líneas de venta se liguen a su producto. Lo que no se pueda
+   deducir (presentación, unidad base, fracción, IVA) queda marcado **por revisar** en Calidad de datos,
+   con corrección en bloque.
+2. **Releva** en `docs/migracion/digital-vet.md`, en los archivos de `C:\AI-VET\importaciones\` y en lo
+   que sepas de Digital Vet, **qué reporte de Digital Vet trae el catálogo completo** (incluidos los
+   productos nunca vendidos, con presentación y existencia). Dile a Miguel **el nombre exacto y la ruta
+   en el menú** para exportarlo. Si lo trae, que el mismo guion lo pueda cargar después para completar
+   el catálogo, sin duplicar por código.
+3. **El selector de producto de la receta de insumos** (y cualquier otro selector de producto que traiga
+   solo los primeros 100) pasa a ser un **buscador** por nombre o código, reutilizando `BuscadorProducto`.
+4. Primero `--dry-run` con el resumen (cuántos productos, cuántas líneas se ligan, cuántos por revisar);
+   después aplicar **solo en Medicavet**. Inventario sigue apagado: nada mueve existencias.
+
+Despliega al cerrar.
+
 ---
 
-**Al terminar el punto 17, detente.** No sigas con nada más de la cola ni del backlog (el rediseño de
+**Al terminar el punto 27, detente.**
+
+> **Si Miguel indica la unión de la app del cliente** (fase 4 terminada), esa unión pasa **antes** que
+> el punto en el que estés: termínalo, haz la unión y el despliegue según
+> `vetline-clinic-union-y-despliegue-app-cliente.md`, y después retoma la cola. No sigas con nada más de la cola ni del backlog (el rediseño de
 Movimientos, los avisos push del calendario y las sucursales quedan para después).

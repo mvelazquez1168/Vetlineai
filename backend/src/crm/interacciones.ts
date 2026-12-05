@@ -130,7 +130,7 @@ export type TipoInteraccion =
   // Comparte y gana (prompt 17b). Ganar y canjear son dos hechos
   // distintos y pueden estar en meses distintos: una sola línea
   // taparía uno de los dos. Sus filas de `crm_tipos_evento` las pone
-  // la migración 252, en el mismo cambio.
+  // la migración 253, en el mismo cambio.
   | "premio_ganado"
   | "premio_canjeado";
 

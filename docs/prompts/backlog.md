@@ -17,18 +17,18 @@
 - **Revisar y publicar los textos legales de Vetline** (términos y privacidad): en producción hay texto de ejemplo desde agosto. Code los deja en borrador con «⚠ confirmar».
 - **Términos y privacidad de la clínica para la app del cliente**: el texto base tiene que decir que se registra qué banners ve, toca y comparte cada cliente (pendiente del 17).
 
+- **Cambiar el «responder a» de los correos a clientes** (hoy `vamzz@hotmail.com`, el correo personal de Miguel) por un correo de Medicavet. **Antes del 16**, cuando se encienden los avisos. Falta que Miguel diga qué correo.
+
 ### Después del arranque del 16 de diciembre
-- **Unión y despliegue (decisión de Miguel, 4 dic):** cuando la sesión 1 cierre el punto 15 (y el 16 y 17 si ya están) y la sesión 2 cierre el 17b y la fase 4, se une `app-cliente/fase-1` a la integración y se despliega todo lo pendiente. La rama del WhatsApp asistido (punto 12) **no** entra en esa unión: espera al arranque del 16. Antes: snapshot de RDS, renumerar migraciones (integración ya llega a la 246), **reconciliar el índice único de `crm_consentimientos`** (la rama de la app lo pasa a 4 columnas con `grupo`; el código de recordatorios de la integración espera 3: elegir uno y adaptar el otro), revisar «Cambios en código compartido», cadena completa. Resolver que el código de acceso de la app salga a la lista de prueba en producción aunque `CORREOS_APAGADOS=1`. La app queda apagada en Medicavet y encendida en Clinica Demo Vetline.
+- **Un solo despliegue con la app completa (decisión de Miguel, 4 dic 18:55):** cuando la sesión 2 cierre la fase 4, la sesión 1 une la rama entera y despliega (`vetline-clinic-union-y-despliegue-app-cliente.md`).
+- **Unión y despliegue (plan original, 4 dic):** cuando la sesión 1 cierre el punto 15 (y el 16 y 17 si ya están) y la sesión 2 cierre el 17b y la fase 4, se une `app-cliente/fase-1` a la integración y se despliega todo lo pendiente. La rama del WhatsApp asistido (punto 12) **no** entra en esa unión: espera al arranque del 16. Antes: snapshot de RDS, renumerar migraciones (integración ya llega a la 246), **reconciliar el índice único de `crm_consentimientos`** (la rama de la app lo pasa a 4 columnas con `grupo`; el código de recordatorios de la integración espera 3: elegir uno y adaptar el otro), revisar «Cambios en código compartido», cadena completa. Resolver que el código de acceso de la app salga a la lista de prueba en producción aunque `CORREOS_APAGADOS=1`. La app queda apagada en Medicavet y encendida en Clinica Demo Vetline.
 - **Unir la rama de la app del cliente y desplegarla** (revisar «Cambios en código compartido» del informe: `labModelo.ts` renombrado, firma de `firmarRecetaDeAtencion`).
 - **Ajustes del asesor** (sección «Asesor en Inicio», punto 4) y la **pasada visual del 16c**.
 
 ### Enero
-- **Soporte para varias sucursales** (IMPORTANTE): el relevamiento va en la cola (punto 13); la construcción, en enero.
-- **Toma física de inventario** y paso de caja, inventario y facturación de Medicavet a Vetline (arqueo ciego, facturación con Hacienda, tarifas de IVA, precios por revisar).
-- **19 · Medicamentos controlados** (PARCIAL): retomar después de sucursales y de la toma física, antes de compras.
-- **Compras**.
-- **20 · Canal WhatsApp asistido**: se construye en la cola (punto 12) en rama propia; **unir y desplegar después del 16**.
-- **Lanzamiento de la app del cliente en Medicavet**.
+- **Soporte para varias sucursales** (IMPORTANTE): construir según el relevamiento (`docs/reportes/relevamiento-sucursales-2026-12-04.md`), con las decisiones de Miguel.
+- **Toma física de inventario y encender caja, inventario y facturación en Medicavet** (la preparación se hace en la cola, punto 24).
+- **Encender la app del cliente en Medicavet**.
 
 ---
 

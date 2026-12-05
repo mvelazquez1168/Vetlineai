@@ -80,11 +80,17 @@ export async function paquetesDe(
     total: string;
     usado: string;
   }>(
-    `SELECT s.paquete_id, c.nombre, s.total::text, s.usado::text
+    // `c.etiqueta` Y NO `c.nombre`: la columna de
+    // `fid_paquete_componentes` se llama `etiqueta`. La versión
+    // anterior pedía `nombre`, que no existe, así que la pantalla 15
+    // devolvía 500 para cualquier cliente CON un paquete —y 200 para
+    // el que no tenía ninguno, porque ahí esta consulta no corre.
+    // Lo encontró el verificador de la fase 4.
+    `SELECT s.paquete_id, c.etiqueta AS nombre, s.total::text, s.usado::text
        FROM fid_paquete_saldos s
        JOIN fid_paquete_componentes c ON c.id = s.componente_id
       WHERE s.tenant_id = $1 AND s.paquete_id = ANY($2::uuid[])
-      ORDER BY c.nombre`,
+      ORDER BY c.orden, c.etiqueta`,
     [tenantId, r.rows.map((f) => f.id)]
   );
 

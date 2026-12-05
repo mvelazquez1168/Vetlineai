@@ -1,5 +1,6 @@
 import { PoolClient } from "pg";
 import webpush from "web-push";
+import { esClinicaDeDemostracion, esDireccionDePrueba } from "../clinicaDemostracion";
 
 // ---------------------------------------------------------------------
 // NOTIFICACIONES PUSH — fase 4, punto 2.
@@ -132,6 +133,37 @@ export async function enviarPush(
   );
   if (dispositivos.rows.length === 0) {
     return { enviados: 0, dadosDeBaja: 0, motivo: "el cliente no tiene ningún dispositivo" };
+  }
+
+  // LA CLÍNICA DE DEMOSTRACIÓN TAMBIÉN APAGA EL PUSH.
+  //
+  // `veredictoDeDemostracion` cubre los correos, y el push es el
+  // mismo problema con otra tubería: la Clinica Demo Vetline está
+  // cargada con datos anonimizados de una clínica real, y un aviso
+  // de vacuna en el teléfono de una persona de verdad, firmado por
+  // una clínica que no existe, no se puede desenviar.
+  //
+  // LA EXCEPCIÓN ES LA MISMA LISTA que desbloquea el código de
+  // acceso: `app_cli_correos_prueba`. Sin eso la app no se puede
+  // mostrar en una demo, que es exactamente para lo que existe esa
+  // clínica. Se mira el correo del CLIENTE y no el del dispositivo
+  // —un endpoint de push no tiene dirección— y por eso la pregunta
+  // se hace una vez por envío y no una por teléfono.
+  if (await esClinicaDeDemostracion(db, tenantId)) {
+    const p = await db.query<{ email: string | null }>(
+      `SELECT email FROM propietarios WHERE id = $1 AND tenant_id = $2`,
+      [propietarioId, tenantId]
+    );
+    const email = p.rows[0]?.email ?? "";
+    if (!email || !(await esDireccionDePrueba(db, email))) {
+      return {
+        enviados: 0,
+        dadosDeBaja: 0,
+        motivo:
+          "Clínica de demostración: el push solo sale a los clientes de la lista de prueba " +
+          "(app_cli_correos_prueba).",
+      };
+    }
   }
 
   const claves = await clavesVapid(db);

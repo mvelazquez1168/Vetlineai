@@ -165,6 +165,22 @@ export interface ContextoDelPaciente {
  * pantalla. Ver el encabezado: esa es la garantía de que nada no
  * publicado llega acá.
  */
+/**
+ * Cómo se nombra cada pieza publicada en el contexto.
+ *
+ * SIN EL TÍTULO DEL DOCUMENTO: `app_cli_publicaciones` no lo guarda
+ * —cada tipo lo saca de su propia tabla— y traerlo obligaría a cuatro
+ * joins para decirle al modelo algo que no cambia su respuesta. Lo
+ * que el asistente necesita saber es QUE EXISTE un resultado de
+ * laboratorio del mes pasado, no cómo se titula.
+ */
+const ETIQUETA_PUBLICADA: Record<string, string> = {
+  informe: "el resumen de una visita",
+  documento: "un documento",
+  resultado: "un resultado de laboratorio",
+  receta: "una receta",
+};
+
 export async function contextoDe(
   db: PoolClient,
   tenantId: string,
@@ -230,24 +246,30 @@ export async function contextoDe(
           .join("")
     );
   }
-  // LO PUBLICADO: informes, documentos y resultados. Solo el TÍTULO y
-  // la fecha; el contenido de un informe es largo y el asistente no
-  // necesita leerlo entero para saber que existe.
-  const pub = await db.query<{ tipo: string; titulo: string; publicado_en: string }>(
-    `SELECT tipo, titulo, publicado_en::text
-       FROM app_cli_publicaciones
-      WHERE tenant_id = $1 AND propietario_id = $2 AND paciente_id = $3
-        AND estado = 'publicado'
-      ORDER BY publicado_en DESC LIMIT 10`,
-    [tenantId, propietarioId, pacienteId]
-  );
-  if (pub.rows.length > 0) {
+  // LO PUBLICADO, POR `publicadas()`.
+  //
+  // DEFECTO QUE ESTO CIERRA, y lo encontró el verificador de la
+  // fase 4: acá había una consulta propia a `app_cli_publicaciones`
+  // pidiendo una columna `titulo` que esa tabla NO TIENE. O sea el
+  // contexto del asistente reventaba justo en el punto donde este
+  // archivo dice, en su encabezado, que no hay que escribir
+  // consultas propias. La función que ya existía habría sido
+  // correcta la primera vez.
+  const { publicadas } = await import("./publicaciones");
+  const pub = await publicadas(db, propietarioId, { pacienteId }).catch(() => []);
+  if (pub.length > 0) {
     partes.push(
-      "LO QUE LA CLÍNICA YA LE COMPARTIÓ:\n" +
-        pub.rows.map((x) => `- ${x.tipo}: ${x.titulo} (${x.publicado_en.slice(0, 10)})`).join("\n")
+      "LO QUE LA CLÍNICA YA LE COMPARTIÓ:" +
+        pub
+          .slice(0, 10)
+          .map(
+            (x) =>
+              `${String.fromCharCode(10)}- ${ETIQUETA_PUBLICADA[x.tipo] ?? x.tipo}` +
+              (x.publicadoEn ? ` del ${x.publicadoEn.slice(0, 10)}` : "")
+          )
+          .join("")
     );
   }
-
   return { texto: partes.join("\n\n"), partes };
 }
 
@@ -282,6 +304,37 @@ export interface Conversacion {
   mensajes: Mensaje[];
 }
 
+/**
+ * La conversación en curso de esta mascota, o `null`.
+ *
+ * «EN CURSO» ES UNA SOLA DEFINICIÓN —el último mensaje tiene menos
+ * de 24 horas— y vive acá para que la pantalla y `abrirConversacion`
+ * no puedan discrepar. La ruta tenía su propia consulta, con un
+ * `cerrada_en IS NULL` sobre una columna que la tabla no tiene: o
+ * sea, devolvía 500. Y aun arreglando la columna, dos definiciones
+ * distintas habrían dejado a la pantalla mostrando un hilo que el
+ * siguiente mensaje no iba a continuar.
+ *
+ * NO CREA NADA. Abrir la pantalla no es escribir: una conversación
+ * vacía en la ficha del paciente le diría a la clínica que el
+ * cliente consultó algo cuando solamente miró.
+ */
+export async function conversacionAbierta(
+  db: PoolClient,
+  tenantId: string,
+  propietarioId: string,
+  pacienteId: string
+): Promise<string | null> {
+  const r = await db.query<{ id: string }>(
+    `SELECT id FROM app_cli_conversaciones
+      WHERE tenant_id = $1 AND propietario_id = $2 AND paciente_id = $3
+        AND ultimo_en > now() - interval '24 hours'
+      ORDER BY ultimo_en DESC LIMIT 1`,
+    [tenantId, propietarioId, pacienteId]
+  );
+  return r.rows[0]?.id ?? null;
+}
+
 export async function abrirConversacion(
   db: PoolClient,
   tenantId: string,
@@ -291,14 +344,8 @@ export async function abrirConversacion(
   // UNA CONVERSACIÓN ABIERTA POR MASCOTA. Dos hilos a la vez sobre el
   // mismo perro serían dos historias que la clínica tendría que juntar
   // a mano para entender qué pasó.
-  const ya = await db.query<{ id: string }>(
-    `SELECT id FROM app_cli_conversaciones
-      WHERE tenant_id = $1 AND propietario_id = $2 AND paciente_id = $3
-        AND ultimo_en > now() - interval '24 hours'
-      ORDER BY ultimo_en DESC LIMIT 1`,
-    [tenantId, propietarioId, pacienteId]
-  );
-  if (ya.rows[0]) return ya.rows[0].id;
+  const ya = await conversacionAbierta(db, tenantId, propietarioId, pacienteId);
+  if (ya) return ya;
 
   const r = await db.query<{ id: string }>(
     `INSERT INTO app_cli_conversaciones (tenant_id, propietario_id, paciente_id)

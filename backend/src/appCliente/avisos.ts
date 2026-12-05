@@ -22,10 +22,24 @@ import { PoolClient } from "pg";
 // ---------------------------------------------------------------------
 //
 // Un aviso bloqueado por consentimiento o por la franja horaria queda
-// en `notificaciones` con estado `bloqueada` —la clínica necesita verlo
-// para entender por qué no salió— pero al CLIENTE no se le muestra: él
-// no recibió nada, y verlo en su lista le diría que la clínica le
-// escribió cuando no lo hizo.
+// en `notificaciones` con estado **`fallida`** y el motivo en `error`.
+// La clínica necesita verlo para entender por qué no salió; al CLIENTE
+// no se le muestra, porque él no recibió nada y verlo en su lista le
+// diría que la clínica le escribió cuando no lo hizo. Lo mismo con
+// `encolada` (todavía no salió) y `vencida` (ya no sale).
+//
+// NO EXISTE UN ESTADO `bloqueada`: este comentario decía que sí, y era
+// falso. El CHECK de `notificaciones.estado` admite `simulada`,
+// `enviada`, `fallida`, `encolada`, `vencida` y `asistida`, y el
+// bloqueo por consentimiento escribe `fallida` (ver
+// `notificaciones.ts`). Lo encontró el verificador de la fase 4 al
+// intentar insertar el estado que el comentario inventaba.
+//
+// `simulada` SÍ SE MUESTRA. Es lo que escribe una clínica de
+// demostración, o el ambiente con los correos apagados: el correo no
+// salió, pero el aviso dentro de la app ES la entrega, y esconderlo
+// dejaría la pantalla 16 vacía justo en la clínica que existe para
+// mostrarla.
 // ---------------------------------------------------------------------
 
 export type GrupoDeFecha = "hoy" | "semana" | "antes";
@@ -106,7 +120,7 @@ export async function avisosDe(
         AND n.destinatario_tipo = 'propietario'
         AND n.destinatario_id = $2
         -- SOLO LO QUE LE LLEGÓ. Ver el comentario del encabezado.
-        AND n.estado = 'enviada'
+        AND n.estado IN ('enviada', 'simulada')
       ORDER BY n.creado_en DESC
       LIMIT $3`,
     [tenantId, propietarioId, limite]
@@ -143,7 +157,7 @@ export async function sinLeer(
   const r = await db.query<{ n: string }>(
     `SELECT count(*)::text AS n FROM notificaciones
       WHERE tenant_id = $1 AND destinatario_tipo = 'propietario'
-        AND destinatario_id = $2 AND estado = 'enviada' AND NOT leida`,
+        AND destinatario_id = $2 AND estado IN ('enviada','simulada') AND NOT leida`,
     [tenantId, propietarioId]
   );
   return Number(r.rows[0]?.n ?? 0);

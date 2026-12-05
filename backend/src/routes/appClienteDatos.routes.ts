@@ -101,6 +101,7 @@ import {
   aceptoElAviso,
   agendarDesdeAsistente,
   configuracion as configDelAsistente,
+  conversacionAbierta,
   responder as responderElAsistente,
   verConversacion,
 } from "../appCliente/asistente";
@@ -1424,7 +1425,7 @@ appClienteDatosRouter.post("/instagram/verificar", async (req, res) => {
 // PAQUETES Y PAGOS (pantalla 15) — fase 4, punto 1
 // ---------------------------------------------------------------------
 
-appClienteDatosRouter.get("/mi/paquetes-y-pagos", async (req, res) => {
+appClienteDatosRouter.get("/paquetes-y-pagos", async (req, res) => {
   try {
     const tenantId = req.cliente!.tenantId;
     const propietarioId = req.cliente!.propietarioId;
@@ -1447,7 +1448,7 @@ appClienteDatosRouter.get("/mi/paquetes-y-pagos", async (req, res) => {
  * compra: la pregunta «¿esta factura es de este cliente?» es de
  * `elComprobanteEsDe`, y se contesta primero.
  */
-appClienteDatosRouter.get("/mi/comprobantes/:id/pdf", async (req, res) => {
+appClienteDatosRouter.get("/comprobantes/:id/pdf", async (req, res) => {
   try {
     const tenantId = req.cliente!.tenantId;
     const esSuyo = await elComprobanteEsDe(
@@ -1470,7 +1471,7 @@ appClienteDatosRouter.get("/mi/comprobantes/:id/pdf", async (req, res) => {
 });
 
 /** El paquete que anuncia un banner. Se mira; la venta es en la clínica. */
-appClienteDatosRouter.get("/mi/paquetes-ofrecidos/:id", async (req, res) => {
+appClienteDatosRouter.get("/paquetes-ofrecidos/:id", async (req, res) => {
   try {
     const p = await paqueteOfrecido(req.db!, req.cliente!.tenantId, req.params.id);
     if (!p) return res.status(404).json({ error: "Ese paquete ya no está disponible." });
@@ -1485,7 +1486,7 @@ appClienteDatosRouter.get("/mi/paquetes-ofrecidos/:id", async (req, res) => {
 // AVISOS Y PUSH (pantalla 16) — fase 4, punto 2
 // ---------------------------------------------------------------------
 
-appClienteDatosRouter.get("/mi/avisos", async (req, res) => {
+appClienteDatosRouter.get("/avisos", async (req, res) => {
   try {
     const tenantId = req.cliente!.tenantId;
     const hoy = await hoyEnLaClinica(req.db!, tenantId);
@@ -1496,7 +1497,7 @@ appClienteDatosRouter.get("/mi/avisos", async (req, res) => {
   }
 });
 
-appClienteDatosRouter.get("/mi/avisos/sin-leer", async (req, res) => {
+appClienteDatosRouter.get("/avisos/sin-leer", async (req, res) => {
   try {
     res.json({
       sinLeer: await sinLeer(req.db!, req.cliente!.tenantId, req.cliente!.propietarioId),
@@ -1507,7 +1508,7 @@ appClienteDatosRouter.get("/mi/avisos/sin-leer", async (req, res) => {
   }
 });
 
-appClienteDatosRouter.post("/mi/avisos/leidos", async (req, res) => {
+appClienteDatosRouter.post("/avisos/leidos", async (req, res) => {
   try {
     const avisoId = typeof req.body?.avisoId === "string" ? req.body.avisoId : null;
     const n = await marcarLeido(
@@ -1524,7 +1525,7 @@ appClienteDatosRouter.post("/mi/avisos/leidos", async (req, res) => {
 });
 
 /** La clave pública VAPID. Sin ella el navegador no puede suscribirse. */
-appClienteDatosRouter.get("/mi/push/clave", async (req, res) => {
+appClienteDatosRouter.get("/push/clave", async (req, res) => {
   try {
     res.json({ clave: await clavePublicaDePush(req.db!) });
   } catch (err) {
@@ -1533,7 +1534,7 @@ appClienteDatosRouter.get("/mi/push/clave", async (req, res) => {
   }
 });
 
-appClienteDatosRouter.post("/mi/push/dispositivos", async (req, res) => {
+appClienteDatosRouter.post("/push/dispositivos", async (req, res) => {
   try {
     const { endpoint, p256dh, auth } = req.body ?? {};
     if (typeof endpoint !== "string" || typeof p256dh !== "string" || typeof auth !== "string") {
@@ -1552,7 +1553,7 @@ appClienteDatosRouter.post("/mi/push/dispositivos", async (req, res) => {
   }
 });
 
-appClienteDatosRouter.delete("/mi/push/dispositivos", async (req, res) => {
+appClienteDatosRouter.delete("/push/dispositivos", async (req, res) => {
   try {
     const endpoint = typeof req.body?.endpoint === "string" ? req.body.endpoint : "";
     if (!endpoint) return res.status(400).json({ error: "Falta el endpoint." });
@@ -1568,7 +1569,7 @@ appClienteDatosRouter.delete("/mi/push/dispositivos", async (req, res) => {
 // INVITE A UN AMIGO (pantalla 18) — fase 4, punto 3
 // ---------------------------------------------------------------------
 
-appClienteDatosRouter.get("/mi/invitar", async (req, res) => {
+appClienteDatosRouter.get("/invitar", async (req, res) => {
   try {
     const base = (process.env.FRONTEND_URL ?? "").trim() || "https://app.vetlineai.com";
     res.json(
@@ -1591,7 +1592,7 @@ appClienteDatosRouter.get("/mi/invitar", async (req, res) => {
  * lo pide así: sin saldo o apagado, el asistente no se ve, no se ve
  * gris con un cartel.
  */
-appClienteDatosRouter.get("/mi/asistente", async (req, res) => {
+appClienteDatosRouter.get("/asistente", async (req, res) => {
   try {
     const tenantId = req.cliente!.tenantId;
     const cfg = await configDelAsistente(req.db!, tenantId);
@@ -1607,7 +1608,7 @@ appClienteDatosRouter.get("/mi/asistente", async (req, res) => {
   }
 });
 
-appClienteDatosRouter.post("/mi/asistente/aviso", async (req, res) => {
+appClienteDatosRouter.post("/asistente/aviso", async (req, res) => {
   try {
     await aceptarElAviso(req.db!, req.cliente!.tenantId, req.cliente!.propietarioId);
     res.json({ ok: true });
@@ -1617,33 +1618,30 @@ appClienteDatosRouter.post("/mi/asistente/aviso", async (req, res) => {
   }
 });
 
-appClienteDatosRouter.get("/mi/asistente/:pacienteId", async (req, res) => {
+appClienteDatosRouter.get("/asistente/:pacienteId", async (req, res) => {
   try {
     const tenantId = req.cliente!.tenantId;
     const propietarioId = req.cliente!.propietarioId;
     if (!(await mascotaEsDelCliente(req.db!, propietarioId, req.params.pacienteId))) {
       return res.status(404).json({ error: "No encontramos esa mascota." });
     }
-    // LA CONVERSACIÓN ABIERTA, SIN CREARLA. Abrir la pantalla no es
-    // escribir: una conversación vacía en la ficha del paciente le
-    // diría a la clínica que el cliente consultó algo cuando solo
-    // miró.
-    const c = await req.db!.query<{ id: string }>(
-      `SELECT id FROM app_cli_conversaciones
-        WHERE tenant_id = $1 AND propietario_id = $2 AND paciente_id = $3
-          AND cerrada_en IS NULL
-        ORDER BY ultimo_en DESC LIMIT 1`,
-      [tenantId, propietarioId, req.params.pacienteId]
+    // LA CONVERSACIÓN EN CURSO, SIN CREARLA Y CON LA MISMA
+    // DEFINICIÓN que usa `responder`. Ver `conversacionAbierta`.
+    const id = await conversacionAbierta(
+      req.db!,
+      tenantId,
+      propietarioId,
+      req.params.pacienteId
     );
-    if (!c.rows[0]) return res.json({ conversacion: null });
-    res.json({ conversacion: await verConversacion(req.db!, tenantId, c.rows[0].id) });
+    if (!id) return res.json({ conversacion: null });
+    res.json({ conversacion: await verConversacion(req.db!, tenantId, id) });
   } catch (err) {
     console.error("[app-cliente] GET /mi/asistente/:pacienteId", err);
     res.status(500).json({ error: "No se pudo cargar la conversación." });
   }
 });
 
-appClienteDatosRouter.post("/mi/asistente/:pacienteId", async (req, res) => {
+appClienteDatosRouter.post("/asistente/:pacienteId", async (req, res) => {
   try {
     const tenantId = req.cliente!.tenantId;
     const propietarioId = req.cliente!.propietarioId;
@@ -1682,7 +1680,7 @@ appClienteDatosRouter.post("/mi/asistente/:pacienteId", async (req, res) => {
  * `app_cli_mensaje_fotos` es solo el vínculo con el mensaje.
  */
 appClienteDatosRouter.post(
-  "/mi/asistente/:pacienteId/foto",
+  "/asistente/:pacienteId/foto",
   subirFoto.single("foto"),
   async (req, res) => {
     try {
@@ -1732,7 +1730,7 @@ appClienteDatosRouter.post(
 );
 
 /** Una foto que el propio cliente mandó. Solo las suyas. */
-appClienteDatosRouter.get("/mi/asistente/fotos/:archivoId", async (req, res) => {
+appClienteDatosRouter.get("/asistente/fotos/:archivoId", async (req, res) => {
   try {
     const r = await req.db!.query<{ url: string; tipo: string | null }>(
       `SELECT a.url, a.tipo
@@ -1754,7 +1752,7 @@ appClienteDatosRouter.get("/mi/asistente/fotos/:archivoId", async (req, res) => 
   }
 });
 
-appClienteDatosRouter.post("/mi/asistente/:pacienteId/agendar", async (req, res) => {
+appClienteDatosRouter.post("/asistente/:pacienteId/agendar", async (req, res) => {
   try {
     const tenantId = req.cliente!.tenantId;
     const propietarioId = req.cliente!.propietarioId;

@@ -1,25 +1,24 @@
-# Unión y despliegue de la app del cliente (fases 1 a 3, 17 y 17b)
+# Unión y despliegue de la app del cliente (completa: fases 1 a 4, 17 y 17b)
 
-> **Decisión de Miguel (4 dic, 18:52):** desplegar la app del cliente ya, sin esperar la fase 4.
-> Lo hace **esta sesión** (rama `integracion/2026-11-28`, carpeta principal). La otra sesión sigue con la
-> fase 4 en su rama: **no toques su worktree ni reescribas su rama.**
+> **Decisión de Miguel (4 dic, 18:55):** **un solo despliegue, cuando la fase 4 esté terminada.** Lo hace
+> **esta sesión** (rama `integracion/2026-11-28`, carpeta principal), **cuando Miguel lo indique**, después
+> de que la otra sesión cierre la fase 4 y deje su rama unida con integración. Hasta entonces, **no toques
+> su worktree ni su rama.**
 
 ## Qué se une
 
-**La rama `app-cliente/fase-1` hasta el commit `e73a44e`** (renumeración a 248–252), que contiene las
-fases 1, 2 y 3, el 17 (banners) y el 17b (Comparte y gana), ya unidas con integración hasta `300bb0c`.
-**No** los commits posteriores (`1db84be` en adelante): son la fase 4 a medio hacer y se unirán cuando
-esté terminada.
+**La rama `app-cliente/fase-1` completa**, en el commit que la otra sesión indique al cerrar la fase 4:
+fases 1 a 4, el 17 (banners) y el 17b (Comparte y gana).
 
 ```
-git merge e73a44e
+git merge app-cliente/fase-1
 ```
 
 **No entra:** la rama `vetline-clinic/20-whatsapp-asistido` (punto 12), que espera al arranque del 16.
 
 ## Antes de unir — el análisis del punto 19, corto
 
-Haz el análisis del punto 19 **sobre `e73a44e`** y déjalo en
+Usa el análisis del punto 19 (hecho antes, mientras la fase 4 se terminaba) y actualízalo **sobre la rama final** y déjalo en
 `docs/reportes/plan-de-union-app-cliente-<fecha>.md`, pero sin demorarte: lo que importa es resolver
 bien estos puntos al unir.
 
@@ -28,7 +27,7 @@ bien estos puntos al unir.
    el de 4, con `grupo` nulo o por defecto para los consentimientos existentes) y **adapta el otro lado**
    para que los recordatorios del arranque del 16 sigan funcionando exactamente igual. El verificador del
    arranque tiene que pasar después de la unión.
-2. **Migraciones.** Las de la rama son 248–252; integración llega a la 247. Comprueba el orden y que en
+2. **Migraciones.** Las de la rama son 248 en adelante (la fase 4 agrega más); integración llega a la 247. Comprueba el orden y que en
    producción se apliquen una sola vez.
 3. **Cambios en código compartido** que la rama anotó en sus informes (`docs/reportes/` de las fases 1
    a 3, 17 y 17b): `labModelo.ts` → `modeloDelExpediente.ts`, la firma de `firmarRecetaDeAtencion`
@@ -45,7 +44,7 @@ bien estos puntos al unir.
 - Cadena completa `antes-del-despliegue` y `npm run build` en verde **después** de la unión.
 - **Respaldo de producción verificado** antes de desplegar, como siempre.
 - Desplegar con el guion. Comprobar en producción:
-  - migraciones 248–252 aplicadas una vez;
+  - las migraciones de la rama aplicadas una vez;
   - el módulo `app_cliente` **apagado en Medicavet** y **encendido en Clinica Demo Vetline**
     (`8e2ce86d-dc24-4571-898f-d4d0b99e927b`), marcada como demostración;
   - el bloqueo de correos de la clínica de demostración activo;
@@ -53,7 +52,7 @@ bien estos puntos al unir.
     sirven, y la app se puede instalar;
   - el código de acceso llega a `vamzz2026@gmail.com` y se puede entrar;
   - el cliente de prueba existe **en producción** en Clinica Demo Vetline, con sus mascotas y datos de
-    prueba de las fases 1 a 3, 17 y 17b (corre el guion de cliente de prueba contra producción, solo
+    prueba de las fases 1 a 4, 17 y 17b (corre el guion de cliente de prueba contra producción, solo
     para esa clínica). Que no se mezcle con los clientes anonimizados: márcalo como de prueba;
   - Medicavet sigue funcionando igual (Inicio, agenda, expediente, CRM) y los recordatorios del
     arranque no cambiaron.

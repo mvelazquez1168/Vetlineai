@@ -184,6 +184,30 @@ guardas + eslint + vite) y la cadena `antes-del-despliegue` entera.
 **Lo que NO se verificó:** no hubo pasada en el navegador. Las tres pantallas se probaron por API y
 por base, y compilan; nadie las vio dibujadas. Queda para la primera sesión con el navegador abierto.
 
+## El despliegue
+
+Commit `bc2c853`, desplegado el 2026-12-05 con respaldo verificado previo
+(`vetplatform-20261205-120123.dump`, restaurado entero en un Postgres limpio antes de migrar). La
+migración 255 fue la única pendiente y aplicó limpia; `app.vetlineai.com` y `/api/health`
+responden 200.
+
+Comprobado en la base de producción después de desplegar:
+
+| Qué | Lo que devolvió |
+|---|---|
+| `arqueo.ciego` | existe, `booleano`, por omisión `false` |
+| Clínicas que la encendieron | **0** |
+| `inv_conteos_tipo_check` | admite `total, ciclico, grupo, inicial` |
+| `idx_inv_conteos_una_inicial_por_bodega` | creado, parcial sobre `tipo='inicial' AND estado<>'cancelado'` |
+| Motivo `toma_inicial` | activo |
+| `vta_sesiones_caja_conteo_confirmado_por_fkey` | `DEFERRABLE INITIALLY DEFERRED` |
+| Sesiones con conteo sellado | **0** |
+| Conteos iniciales | **0** |
+| Módulos | Medicavet: `ventas` y `inventario` **habilitados**, `facturacion` deshabilitado. La de demostración los tiene los tres apagados. |
+
+Las dos últimas filas son la prueba de que **el despliegue no cambió ningún dato de ninguna
+clínica**, y la última confirma por tercera vez la corrección de la premisa.
+
 ## Hacienda
 
 **No se emitió nada en producción y no se habló con Hacienda.** La lista de verificación solo lee la

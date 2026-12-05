@@ -110,3 +110,57 @@ local y falló (`simulado: true`), que es exactamente lo que tiene que pasar ah�
 `seSimulaElEnvio`.
 
 Más la cadena completa `antes-del-despliegue` y `tsc` del backend sin errores.
+
+## La prueba en producción
+
+Desplegado **`86ba25b`** (migración 247) y después **`904d1a4`** (el guion de prueba), con respaldo
+verificado antes: `vetplatform-20261205-000131.dump`, restaurado entero en un Postgres limpio. La
+aplicación responde 200 en `/` y en `/api/health`.
+
+### Con la cuenta real, `vamzz2026@gmail.com`
+
+| Qué | Resultado |
+|---|---|
+| `POST /api/restablecer-contrasena` | **200** |
+| La fila nueva en `correos_enviados` (00:07:49 UTC) | `enviado`, con id del proveedor **`01a24387-…`** — no `sim-mail-N` |
+| Las tres de la demostración (18:35–18:39) | su `proveedor_message_id` es **`sim-mail-1/2/3`**: la prueba de que se simularon |
+| `GET /api/restablecer-contrasena/<token>` | **200 `{"ok":true}`** |
+| Un token inventado | **400 «Enlace no válido»** |
+
+**El enlace quedó sin usar a propósito**: cambiar la contraseña de una cuenta real la deja con una
+credencial que su dueño no eligió. Eso lo hace Miguel desde su bandeja.
+
+### Con un usuario desechable, el ciclo completo — **13 de 13**
+
+Creado en la clínica de demostración y borrado al terminar (comprobado: cero personas de prueba en
+la base y el usuario de Keycloak ya no existe).
+
+| Qué se vio | Resultado |
+|---|---|
+| El pedido de restablecimiento por la API pública | 200, y el correo **sale** con id real del proveedor |
+| El enlace del correo | válido |
+| Confirmar con una contraseña nueva | 200 |
+| Entrar con la nueva / con la vieja | **entra** / **no entra** |
+| Usar el mismo enlace dos veces | rechazado, `token_usado` |
+| «Mi perfil» con la contraseña actual equivocada | **401**, «La contraseña actual no es correcta» |
+| «Mi perfil» con la correcta | 200, y se entra con la nueva |
+| El aviso «su contraseña cambió» | **sale**, con el apagado puesto |
+
+**Dos aserciones se vieron fallar antes de quedar bien**, y las dos eran de la prueba y no del
+producto:
+
+1. la primera versión envolvía `confirmarRestablecimiento` en `conAlcanceTenant`, y la ruta real lo
+   llama con el `pool` —la tabla de restablecimientos no es de ninguna clínica—: estaba probando un
+   camino que no existe. Se rehízo **por HTTP**, que es el camino de la pantalla;
+2. la otra esperaba 400 o 403 donde el tipo del error dice 401. El 401 era lo correcto.
+
+Y una tercera cosa que encontró la limpieza: `bitacora_auditoria` referencia a la persona, así que
+borrar el usuario de prueba exige borrar antes su rastro de auditoría. Está en el guion.
+
+## Lo que queda para vos
+
+- **Confirmar que el correo llegó a tu bandeja** y, si querés, usar el enlace: es lo único que no
+  puedo ver desde acá.
+- **«Cambiar contraseña» de Mi perfil con tu propia cuenta**: hace falta tu contraseña actual, y no
+  la tengo ni la voy a cambiar. El camino quedó probado de punta a punta con el usuario desechable;
+  si querés que lo compruebe con la tuya, pasame la contraseña actual o probalo vos.

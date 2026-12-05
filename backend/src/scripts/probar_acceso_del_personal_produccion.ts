@@ -1,41 +1,38 @@
-// Punto 18 — la prueba de punta a punta, en producción, con un usuario
-// DESECHABLE.
+// Punto 18 — la prueba de punta a punta del acceso del personal, con un
+// usuario DESECHABLE.
 //
-//   docker exec ubuntu-backend-1 node dist/scripts/probar_acceso_del_personal_produccion.js
+//   docker compose exec backend npx ts-node \
+//     src/scripts/probar_acceso_del_personal_produccion.ts
+//
+// Con `BASE_API` apunta a donde se le diga; por omisión, al backend
+// local. En producción se corrió esta misma secuencia contra
+// `https://app.vetlineai.com/api` (ver el informe del punto 18): la
+// imagen de producción no trae `src/scripts` —`tsconfig.build.json` los
+// excluye— así que allá se ejecutó el equivalente en JS contra los
+// módulos de `dist/`.
 //
 // ---------------------------------------------------------------------
-// POR QUÉ UN USUARIO DESECHABLE Y NO LA CUENTA DE MIGUEL
+// POR QUÉ UN USUARIO DESECHABLE Y NO UNA CUENTA REAL
 // ---------------------------------------------------------------------
 //
 // Lo que hay que probar es que **el enlace cambia la contraseña** y que
-// **«Cambiar contraseña» de Mi perfil funciona**. Las dos cosas
-// terminan con una contraseña nueva, y hacerlas sobre una cuenta real
-// la deja con una credencial que su dueño no eligió. Es exactamente el
-// incidente que ya pasó una vez y la razón de la regla: para probar, se
-// crea un usuario propio y se borra.
-//
-// De la cuenta real se prueba lo único que se puede probar sin tocarla:
-// que el correo SALE —con su identificador de Resend— y que el enlace
-// que llega es válido. Lo demás lo hace su dueño desde su bandeja.
+// **«Cambiar contraseña» de Mi perfil funciona**. Las dos cosas terminan
+// con una contraseña nueva, y hacerlas sobre una cuenta real la deja con
+// una credencial que su dueño no eligió. De una cuenta real se prueba lo
+// único que se puede probar sin tocarla: que el correo sale —con su
+// identificador del proveedor— y que el enlace que llega es válido.
 //
 // ---------------------------------------------------------------------
-// QUÉ HACE, EN ORDEN
+// Y POR QUÉ POR HTTP
 // ---------------------------------------------------------------------
 //
-//   1. crea una persona de prueba en la clínica de demostración, con su
-//      usuario de Keycloak y una contraseña conocida;
-//   2. abre un restablecimiento como lo abre la pantalla pública —la
-//      misma fila en `restablecimientos_contrasena`— y lo confirma con
-//      una contraseña nueva;
-//   3. comprueba que con esa contraseña nueva se obtiene un token de
-//      Keycloak, que el enlace quedó usado y que no se puede reusar;
-//   4. cambia la contraseña otra vez por «Mi perfil», comprobando que
-//      con la contraseña equivocada NO deja;
-//   5. borra la persona y su usuario de Keycloak.
-//
-// NO MANDA NINGÚN CORREO A UNA CASILLA QUE NO EXISTE: el token se abre
-// por el mismo camino que la pantalla, pero sin el envío, que ya se
-// probó con la dirección real.
+// La primera versión llamaba a los módulos directamente y envolvía
+// `confirmarRestablecimiento` en `conAlcanceTenant`. La ruta real lo
+// llama con el `pool`, sin alcance de clínica —la tabla de
+// restablecimientos no es de ninguna—, así que esa prueba estaba
+// probando un camino que no existe, y «el enlace no se puede usar dos
+// veces» falló por eso. Se hace por HTTP, que es el camino de la
+// pantalla.
 // ---------------------------------------------------------------------
 
 import { pool } from "../db";
@@ -45,9 +42,8 @@ import {
   eliminarUsuarioKeycloak,
   obtenerTokenParaUsuario,
 } from "../keycloakAdmin";
-import { confirmarRestablecimiento, validarTokenRestablecimiento } from "../restablecerContrasena";
-import { cambiarContrasenaPropia, CambioDeContrasenaInvalido } from "../contrasenaPropia";
 
+const BASE = process.env.BASE_API ?? "http://localhost:3000/api";
 const SELLO = Date.now();
 const EMAIL = `prueba.acceso.${SELLO}@vetlineai.com`;
 const CLAVE_1 = `Prueba-${SELLO}-uno`;
@@ -60,6 +56,29 @@ function assert(cond: boolean, msg: string, detalle?: unknown) {
   total += 1;
   console.log(`[${cond ? "OK" : "FALLO"}] ${msg}`, detalle ?? "");
   if (!cond) ok = false;
+}
+
+async function pedir(
+  metodo: string,
+  ruta: string,
+  cuerpo?: unknown,
+  bearer?: string | null
+): Promise<{ estado: number; json: Record<string, unknown> | null }> {
+  const r = await fetch(BASE + ruta, {
+    method: metodo,
+    headers: {
+      "content-type": "application/json",
+      ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
+    },
+    body: cuerpo ? JSON.stringify(cuerpo) : undefined,
+  });
+  let json: Record<string, unknown> | null = null;
+  try {
+    json = (await r.json()) as Record<string, unknown>;
+  } catch {
+    json = null;
+  }
+  return { estado: r.status, json };
 }
 
 async function main() {
@@ -97,90 +116,111 @@ async function main() {
 
     // `obtenerTokenParaUsuario` LANZA cuando la contraseña no sirve, así
     // que «¿entra?» se escribe como una función y no como un booleano.
-    const entra = async (clave: string): Promise<boolean> => {
+    const entra = async (clave: string): Promise<string | null> => {
       try {
         const t = await obtenerTokenParaUsuario(EMAIL, clave);
-        return Boolean(t?.access_token);
+        return t?.access_token ?? null;
       } catch {
-        return false;
+        return null;
       }
     };
 
-    assert(await entra(CLAVE_1), "el usuario desechable entra con su contraseña inicial");
+    assert(Boolean(await entra(CLAVE_1)), "el usuario desechable entra con su contraseña inicial");
 
     // =================================================================
-    console.log("\n1. El enlace del correo cambia la contraseña");
+    console.log("\n1. «¿Olvidó su contraseña?», por la API pública");
     // =================================================================
+    const pedido = await pedir("POST", "/restablecer-contrasena", { email: EMAIL });
+    assert(pedido.estado === 200, "el pedido de restablecimiento responde 200", pedido.estado);
+
+    const correo = await pool.query<{ resultado: string; proveedor_message_id: string }>(
+      `SELECT resultado, proveedor_message_id FROM correos_enviados
+        WHERE destinatario = $1 AND tipo = 'restablecimiento_contrasena'
+        ORDER BY enviado_en DESC LIMIT 1`,
+      [EMAIL]
+    );
+    const filaCorreo = correo.rows[0];
+    assert(
+      filaCorreo?.resultado === "enviado" &&
+        !String(filaCorreo?.proveedor_message_id ?? "").startsWith("sim-"),
+      "y el correo SALE de verdad con el apagado puesto: su id es del proveedor, no simulado",
+      filaCorreo
+    );
+
     const token = (
       await pool.query<{ token: string }>(
-        `INSERT INTO restablecimientos_contrasena (persona_id, expira_en)
-         VALUES ($1, now() + interval '60 minutes') RETURNING token`,
+        `SELECT token FROM restablecimientos_contrasena
+          WHERE persona_id = $1 ORDER BY creado_en DESC LIMIT 1`,
         [personaId]
       )
     ).rows[0].token;
 
-    const valido = await validarTokenRestablecimiento(pool, token);
-    assert(valido.ok, "el enlace recién abierto es válido", valido);
+    const valido = await pedir("GET", `/restablecer-contrasena/${token}`);
+    assert(valido.estado === 200, "el enlace del correo es válido", valido.estado);
 
-    const confirmado = await conAlcanceTenant(tenantId, (db) =>
-      confirmarRestablecimiento(db, token, CLAVE_2)
-    );
-    assert(confirmado.ok, "y deja poner una contraseña nueva", confirmado);
+    const confirmado = await pedir("POST", `/restablecer-contrasena/${token}/confirmar`, {
+      password: CLAVE_2,
+    });
+    assert(confirmado.estado === 200, "y deja poner una contraseña nueva", confirmado.json);
 
-    assert(await entra(CLAVE_2), "CON LA CONTRASEÑA NUEVA SE ENTRA: el enlace sirvió de verdad");
+    assert(Boolean(await entra(CLAVE_2)), "CON LA NUEVA SE ENTRA: el enlace sirvió de verdad");
     assert(!(await entra(CLAVE_1)), "y con la vieja ya no se entra");
 
-    const reusado = await validarTokenRestablecimiento(pool, token);
-    assert(
-      !reusado.ok,
-      "el mismo enlace no se puede usar dos veces",
-      reusado.ok ? "" : reusado.motivo
-    );
+    const reusado = await pedir("GET", `/restablecer-contrasena/${token}`);
+    assert(reusado.estado !== 200, "el mismo enlace no se puede usar dos veces", reusado.json);
 
     // =================================================================
-    console.log("\n2. «Cambiar contraseña» de Mi perfil");
+    console.log("\n2. «Cambiar contraseña» de Mi perfil, por la API");
     // =================================================================
-    let conLaEquivocada = "";
-    try {
-      await conAlcanceTenant(tenantId, (db) =>
-        cambiarContrasenaPropia(db, {
-          personaId: personaId!,
-          actual: "la-que-no-es",
-          nueva: CLAVE_3,
-        })
-      );
-    } catch (err) {
-      if (err instanceof CambioDeContrasenaInvalido) conLaEquivocada = err.message;
-      else throw err;
-    }
+    const sesion = await entra(CLAVE_2);
+    const conLaEquivocada = await pedir(
+      "POST",
+      "/auth/mi-contrasena",
+      { actual: "la-que-no-es", nueva: CLAVE_3 },
+      sesion
+    );
+    // 401 ES EL CÓDIGO CORRECTO y lo dice el propio tipo del error: «400
+    // cuando el dato está mal; 401 cuando la actual no es la que es». La
+    // primera versión de esta aserción pedía 400 o 403 y falló con el
+    // comportamiento bueno.
     assert(
-      conLaEquivocada !== "",
-      "con la contraseña actual equivocada NO deja, y lo dice",
-      conLaEquivocada
+      conLaEquivocada.estado === 401 &&
+        String(conLaEquivocada.json?.error ?? "").includes("no es correcta"),
+      "con la contraseña actual equivocada NO deja: 401 y lo dice",
+      conLaEquivocada.json
     );
 
-    await conAlcanceTenant(tenantId, (db) =>
-      cambiarContrasenaPropia(db, { personaId: personaId!, actual: CLAVE_2, nueva: CLAVE_3 })
+    const cambio = await pedir(
+      "POST",
+      "/auth/mi-contrasena",
+      { actual: CLAVE_2, nueva: CLAVE_3 },
+      sesion
     );
-    assert(await entra(CLAVE_3), "con la actual correcta, la cambia y se entra con la nueva");
+    assert(cambio.estado === 200, "con la actual correcta, la cambia", cambio.json);
+    assert(Boolean(await entra(CLAVE_3)), "y se entra con la nueva");
 
-    const avisoDelCambio = await pool.query<{ resultado: string; proveedor_message_id: string }>(
+    const aviso = await pool.query<{ resultado: string; proveedor_message_id: string }>(
       `SELECT resultado, proveedor_message_id FROM correos_enviados
         WHERE destinatario = $1 AND tipo = 'contrasena_cambiada'
         ORDER BY enviado_en DESC LIMIT 1`,
       [EMAIL]
     );
+    const filaAviso = aviso.rows[0];
     assert(
-      avisoDelCambio.rows[0]?.resultado === "enviado" &&
-        !String(avisoDelCambio.rows[0]?.proveedor_message_id ?? "").startsWith("sim-"),
-      "y el aviso de «su contraseña cambió» SALIÓ, con el apagado de correos puesto",
-      avisoDelCambio.rows[0]
+      filaAviso?.resultado === "enviado" &&
+        !String(filaAviso?.proveedor_message_id ?? "").startsWith("sim-"),
+      "y el aviso de «su contraseña cambió» también SALE",
+      filaAviso
     );
   } finally {
     // =================================================================
     console.log("\n3. Se borra el usuario desechable");
     // =================================================================
     if (personaId) {
+      // LA BITÁCORA REFERENCIA A LA PERSONA: el cambio de contraseña deja
+      // su rastro de auditoría, y por eso se borra antes. Lo encontró
+      // esta misma prueba, fallando al limpiar.
+      await pool.query(`DELETE FROM bitacora_auditoria WHERE persona_id = $1`, [personaId]);
       await pool.query(`DELETE FROM restablecimientos_contrasena WHERE persona_id = $1`, [
         personaId,
       ]);

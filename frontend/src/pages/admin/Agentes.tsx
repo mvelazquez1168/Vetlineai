@@ -92,6 +92,25 @@ export function Agentes() {
   const activos = agentes.filter((a) => a.estado_tenant === "habilitado");
   const desactivados = agentes.filter((a) => a.estado_tenant === "deshabilitado");
   const sinCupo = cupos?.agentesDisponibles != null && cupos.agentesDisponibles <= 0;
+  /**
+   * CUPOS ILIMITADOS: `agentesDisponibles` llega en `null`, no en un
+   * número (ver `cupos.ts`, donde `null` ES el ilimitado).
+   *
+   * DEFECTO REAL, visto en producción el 5 de diciembre: Medicavet, con
+   * el plan interno de cupos ilimitados, no podía habilitar NINGÚN
+   * agente. La pantalla decía «0 de ∞ agentes en uso» y no dibujaba ni
+   * el botón ni una sola tarjeta de «Agregar agente», porque las
+   * tarjetas salían de `Array.from({ length: cupos.agentesDisponibles })`
+   * y `length: null` es cero.
+   *
+   * Con ilimitado se dibuja UNA tarjeta: la tarjeta es un botón para
+   * abrir el catálogo, y con cupo infinito no tiene sentido dibujar
+   * infinitas. Con cupo finito se siguen dibujando tantas como cupos
+   * queden, que es lo que le dice a la clínica cuántos le faltan por
+   * usar.
+   */
+  const ilimitado = cupos != null && cupos.agentesDisponibles == null;
+  const tarjetasParaAgregar = ilimitado ? 1 : Math.max(cupos?.agentesDisponibles ?? 0, 0);
 
   return (
     <div>
@@ -109,7 +128,7 @@ export function Agentes() {
             </p>
           )}
         </div>
-        {!sinCupo && cupos?.agentesDisponibles != null && cupos.agentesDisponibles > 0 && (
+        {!sinCupo && tarjetasParaAgregar > 0 && (
           <Button onClick={() => setCatalogoAbierto(true)}>+ agregar agente</Button>
         )}
       </div>
@@ -251,8 +270,7 @@ export function Agentes() {
                 </Link>
               </div>
             ) : (
-              cupos?.agentesDisponibles != null &&
-              Array.from({ length: cupos.agentesDisponibles }).map((_, i) => (
+              Array.from({ length: tarjetasParaAgregar }).map((_, i) => (
                 <button
                   key={i}
                   type="button"

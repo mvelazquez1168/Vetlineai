@@ -26,7 +26,18 @@
 //   3. Quitarlo y que desaparezca, sin volver a iniciar sesión.
 //   4. La tarjeta del agente dice a QUIÉNES está asignado, y el conteo
 //      no cuenta los deshabilitados.
+//   5. EL PLAN DE CUPOS ILIMITADOS (5 de diciembre). Medicavet no podía
+//      habilitar NINGÚN agente: la pantalla decía «0 de ∞ agentes en
+//      uso» y no dibujaba ni el botón ni una tarjeta para agregar,
+//      porque las tarjetas salían de
+//      `Array.from({ length: cupos.agentesDisponibles })` y con cupos
+//      ilimitados ese valor es `null`, no un número.
+//
+//      Se prueba de los dos lados: que el backend DEJE habilitar sin
+//      tope, y que la pantalla no vuelva a depender de que el cupo sea
+//      un número.
 
+import { readFileSync } from "fs";
 import { pool } from "../db";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import { crearInvitacion } from "../invitaciones";
@@ -291,6 +302,102 @@ async function main() {
       (tarjeta2?.medicos ?? []).length === 0 && Number(tarjeta2?.medicos_asignados) === 0,
       "y la tarjeta vuelve a decir que nadie lo tiene: antes el conteo incluía los deshabilitados",
       { medicos: tarjeta2?.medicos, n: tarjeta2?.medicos_asignados }
+    );
+    // =================================================================
+    console.log("\n=== 5. El plan de cupos ILIMITADOS ===");
+    // =================================================================
+    //
+    // El plan interno no se cobra y no tiene tope: `agentes_contratados`
+    // en NULL es el ilimitado (ver `cupos.ts`). Lo que sigue prueba que
+    // con ese plan se puede habilitar, y que con un tope alcanzado no.
+    const { obtenerConteoCupos, habilitarAgente } = await import("../cupos");
+
+    const suscripcion = await pool.query<{ id: string }>(
+      `INSERT INTO suscripciones (tenant_id, plan_id, estado, periodicidad, periodo_inicio,
+                                  periodo_fin, agentes_contratados, medicos_contratados,
+                                  precio_pactado_usd, credito_pactado_usd)
+       VALUES ($1, (SELECT id FROM planes ORDER BY nombre LIMIT 1), 'activa', 'mensual',
+               now() - interval '1 day', now() + interval '29 days', NULL, 5, 0, 0)
+       RETURNING id`,
+      [tenantId]
+    );
+    // LA SUSCRIPCIÓN SE RESUELVE POR `tenants.suscripcion_id`, no
+    // buscándola por tenant: sin este UPDATE, `obtenerConteoCupos`
+    // devuelve null y la prueba no mide nada.
+    await pool.query(`UPDATE tenants SET suscripcion_id = $2 WHERE id = $1`, [
+      tenantId,
+      suscripcion.rows[0].id,
+    ]);
+
+    const conIlimitado = await obtenerConteoCupos(pool, tenantId);
+    assert(
+      conIlimitado !== null && conIlimitado.agentesContratados === null &&
+        conIlimitado.agentesDisponibles === null,
+      "con el plan interno, los cupos de agentes llegan en null: eso ES el ilimitado",
+      conIlimitado
+    );
+
+    // El segundo agente del catálogo, para habilitarlo con el plan
+    // ilimitado y ver que el backend lo permite.
+    const otro = (
+      await pool.query<{ id: string }>(
+        `SELECT id FROM agentes WHERE estado = 'activo' AND id <> $1 ORDER BY nombre LIMIT 1`,
+        [agente.id]
+      )
+    ).rows[0];
+    if (otro) {
+      const r = await habilitarAgente(pool, tenantId, otro.id);
+      assert(
+        r.permitido === true,
+        "y habilitar un agente más NO se frena: el plan interno no tiene tope",
+        r
+      );
+    } else {
+      assert(false, "hace falta un segundo agente activo en el catálogo para esta prueba");
+    }
+
+    // Y EL TOPE SIGUE MORDIENDO cuando el plan lo tiene: se pone en 1,
+    // con dos habilitados, y habilitar otro tiene que negarse.
+    await pool.query(
+      `UPDATE suscripciones SET agentes_contratados = 1 WHERE tenant_id = $1`,
+      [tenantId]
+    );
+    const conTope = await obtenerConteoCupos(pool, tenantId);
+    const tercero = (
+      await pool.query<{ id: string }>(
+        `SELECT id FROM agentes WHERE estado = 'activo'
+           AND id NOT IN (SELECT agente_id FROM tenant_agentes WHERE tenant_id = $1)
+         ORDER BY nombre LIMIT 1`,
+        [tenantId]
+      )
+    ).rows[0];
+    if (tercero) {
+      const r = await habilitarAgente(pool, tenantId, tercero.id);
+      assert(
+        r.permitido === false && r.motivo === "sin_cupo_agentes",
+        "con el tope alcanzado SÍ se frena: la guarda sigue ahí",
+        { disponibles: conTope?.agentesDisponibles, r }
+      );
+    }
+
+    // LA PANTALLA. Lo que rompía era el `length` de un `null`, y eso no
+    // se ve por HTTP: se lee el archivo.
+    //
+    // SE MIRAN LAS LÍNEAS DE CÓDIGO, no los comentarios: el comentario
+    // que explica el defecto nombra el patrón viejo a propósito, y una
+    // búsqueda sobre el archivo entero se encontraría a sí misma.
+    const pantalla = readFileSync("/app/frontend-src/pages/admin/Agentes.tsx", "utf8");
+    const lineas = pantalla.split(String.fromCharCode(10));
+    const soloCodigo = lineas
+      .filter((l) => !/^\s*(\*|\/\/|\/\*)/.test(l))
+      .join(String.fromCharCode(10));
+    assert(
+      !/Array\.from\(\{\s*length:\s*cupos[?.]*\.agentesDisponibles/.test(soloCodigo),
+      "la pantalla ya NO dibuja las tarjetas con el cupo como largo: con ilimitado era cero"
+    );
+    assert(
+      /const ilimitado = /.test(pantalla) && /tarjetasParaAgregar/.test(pantalla),
+      "y resuelve el ilimitado en un solo lugar, con nombre propio"
     );
   } finally {
     await limpiar();

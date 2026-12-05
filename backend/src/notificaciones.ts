@@ -319,7 +319,12 @@ export async function emitirNotificacion<T extends TipoCorreo>(
     if (!veredicto.puede) {
       bloqueo = veredicto.explicacion ?? veredicto.motivo ?? "sin motivo";
     } else {
-      canalElegido = veredicto.canal;
+      // NUNCA ES `push` ACÁ: `ordenDeCanales` solo prueba WhatsApp y
+      // correo, y este llamado no pide canal. La comprobación está
+      // escrita igual porque es lo que hace que el compilador
+      // garantice la invariante en vez de que la garantice un
+      // comentario.
+      if (veredicto.canal !== "push") canalElegido = veredicto.canal;
       canalAlternativo = veredicto.canalAlternativo === true;
     }
   }
@@ -486,6 +491,7 @@ export async function despacharNotificacion(
         `[notificaciones] ${datos.tipo} salió por WhatsApp y no por el canal preferido del cliente.`
       );
     }
+    await tambienPorPush(db, datos);
     return;
   }
 
@@ -515,6 +521,74 @@ export async function despacharNotificacion(
       correoEnviadoId: envio.rows[0]?.correo_enviado_id ?? null,
     });
   }
+
+  await tambienPorPush(db, datos);
+}
+
+/**
+ * Y TAMBIÉN AL TELÉFONO, si el cliente lo pidió — fase 4, punto 2.
+ *
+ * ES UN ENVÍO ADICIONAL, no una alternativa: el aviso ya salió por su
+ * canal. Un push que reemplazara al correo dejaría al cliente sin el
+ * aviso el día que cambie de teléfono, y nadie se enteraría.
+ *
+ * PASA POR `puedeEnviar` IGUAL, pidiendo el canal `push`: así el
+ * mismo consentimiento, la misma franja horaria, el mismo tope de
+ * promociones y el mismo bloqueo de las clínicas de demostración
+ * valen acá sin reimplementar ninguno.
+ *
+ * NUNCA TUMBA EL AVISO. Si el push falla, el correo ya salió: lo que
+ * se pierde es la campanita, no la información.
+ */
+async function tambienPorPush(
+  db: EjecutorSql,
+  datos: {
+    tenantId: string;
+    tipo: TipoCorreo;
+    destinatarioTipo: "propietario" | "medico";
+    destinatarioId: string;
+    pacienteId: string | null;
+    asunto: string;
+    contenido: string;
+  }
+): Promise<void> {
+  if (datos.destinatarioTipo !== "propietario") return;
+  try {
+    const { puedeEnviar } = await import("./crm/consentimientos");
+    const v = await puedeEnviar(db, {
+      tenantId: datos.tenantId,
+      propietarioId: datos.destinatarioId,
+      finalidad: finalidadDe(datos.tipo),
+      tipo: datos.tipo,
+      canal: "push",
+    });
+    if (!v.puede) return;
+
+    const { enviarPush } = await import("./appCliente/push");
+    await enviarPush(db as PoolClient, datos.tenantId, datos.destinatarioId, {
+      titulo: datos.asunto,
+      // EL CUERPO, RECORTADO: un push no es un correo. Android lo
+      // corta igual; recortarlo acá evita mandar cuatro párrafos por
+      // la red para que el teléfono muestre dos líneas.
+      cuerpo: datos.contenido.replace(/\s+/g, " ").slice(0, 160),
+      url: "/avisos",
+    });
+  } catch (err) {
+    console.error(`[push] el aviso ${datos.tipo} no se pudo empujar:`, (err as Error).message);
+  }
+}
+
+/**
+ * Salud o promociones, para el permiso del push.
+ *
+ * Es el MISMO mapa que ya usa el resto: `GRUPO_DEL_AVISO` dice a qué
+ * interruptor responde cada tipo, y los que no están ahí son avisos
+ * que la clínica le debe al cliente, o sea salud.
+ */
+function finalidadDe(tipo: string): "salud" | "promociones" {
+  return tipo.startsWith("aviso_reto") || tipo.startsWith("promocion")
+    ? "promociones"
+    : "salud";
 }
 
 // Lee el toggle de un aviso para un tenant — configuracion_notificaciones

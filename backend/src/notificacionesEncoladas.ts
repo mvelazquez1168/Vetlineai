@@ -326,7 +326,10 @@ export async function despacharEncoladas(
       asunto: f.asunto,
       contenido: f.contenido,
       datosCorreo: f.datos_correo ?? {},
-      canal: veredicto.canal,
+      // NUNCA ES `push` ACÁ: este reintento no pide canal, y
+      // `ordenDeCanales` solo prueba WhatsApp y correo. El ternario deja
+      // que el compilador lo garantice en vez de un comentario.
+      canal: veredicto.canal === "push" ? "correo" : veredicto.canal,
       canalAlternativo: veredicto.canalAlternativo === true,
     });
     enviadas++;

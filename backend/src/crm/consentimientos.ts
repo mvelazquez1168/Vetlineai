@@ -22,7 +22,17 @@ import { horaEnZona, proximaVezQueSeanLasHoras, zonaDeLaClinica } from "../fecha
 
 type EjecutorSql = Pool | PoolClient;
 
-export type Canal = "correo" | "whatsapp";
+/**
+ * Por dónde puede salir un aviso.
+ *
+ * `push` NO COMPITE CON LOS OTROS DOS. `ordenDeCanales` solo prueba
+ * WhatsApp y correo, así que el push nunca se elige solo: hay que
+ * pedirlo. Es a propósito —un aviso de vacuna que saliera SOLO al
+ * teléfono se pierde con el teléfono— y es lo que permite que el push
+ * use las mismas cinco reglas de `puedeEnviar` sin convertirse en una
+ * alternativa al correo.
+ */
+export type Canal = "correo" | "whatsapp" | "push";
 export type Finalidad = "salud" | "promociones";
 
 /**

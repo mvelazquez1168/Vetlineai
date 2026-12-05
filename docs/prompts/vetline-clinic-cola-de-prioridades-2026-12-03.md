@@ -131,6 +131,10 @@ a pasar. Despliega al cerrar.
 
 Ver el informe del punto 18.
 
+> **CAMBIO (4 dic, 18:55):** Miguel decidió desplegar la app ya. El punto 19 se convierte en
+> **análisis + unión + despliegue** según `vetline-clinic-union-y-despliegue-app-cliente.md` (unir la rama
+> de la app **hasta `e73a44e`**, sin la fase 4). Hazlo antes que el 20 y el 21.
+
 ## 19. Preparar la unión con la rama de la app del cliente — SOLO ANÁLISIS
 
 La otra sesión (rama `app-cliente/fase-1`, worktree `..\vetplatform-app-cliente`) está cerrando la fase 4

@@ -247,6 +247,30 @@ export async function cerrarSesion(
 
   const esperadas = await esperadoDeSesion(db, sesionId);
 
+  // --- EL CONTEO A CIEGAS, SI YA SE CONFIRMÓ (punto 24, §1) ---------
+  //
+  // Cuando la sesión tiene un conteo confirmado, lo declarado ya está
+  // escrito y sellado con su hora: ES ESO lo que se cierra, y no lo que
+  // llegue ahora. Si llega distinto, el cierre se NIEGA.
+  //
+  // Esa negativa es la razón de ser del arqueo ciego: sin ella, alguien
+  // podría contar, ver el esperado y «corregir» su conteo para que
+  // cuadre, que es exactamente lo que el control viene a impedir.
+  const { conteoConfirmado } = await import("./arqueoCiego");
+  const sellado = await conteoConfirmado(db, sesionId);
+  if (sellado) {
+    for (const d of datos.lineas) {
+      const s2 = sellado.find((x) => x.medio === d.medio && x.moneda === d.moneda);
+      if (s2 && Math.abs(Number(d.declarado) - s2.declarado) > 0.009) {
+        throw new Error(
+          `Lo contado en ${d.medio} ${d.moneda} ya se confirmó en ${s2.declarado} y ahora llega ` +
+            `en ${d.declarado}. Un conteo a ciegas no se cambia después de ver el esperado: si de ` +
+            `verdad hay que contar otra vez, un administrador reabre el conteo.`
+        );
+      }
+    }
+  }
+
   // EL CONTEO POR DENOMINACIÓN, CUANDO LO HAY, ES EL DECLARADO.
   //
   // Contar los billetes y además escribir el total a mano serían dos
@@ -281,9 +305,12 @@ export async function cerrarSesion(
 
   const lineas = esperadas.map((e) => {
     const d = datos.lineas.find((x) => x.medio === e.medio && x.moneda === e.moneda);
+    // CON CONTEO CONFIRMADO, LO SELLADO MANDA sobre todo lo demás: es
+    // lo que la persona contó antes de ver el esperado.
+    const delSello = sellado?.find((x) => x.medio === e.medio && x.moneda === e.moneda)?.declarado;
     const porDenominacion = e.medio === "efectivo" ? contado.get(e.moneda) : undefined;
     const delLote = e.medio === "tarjeta" ? porLote.get(e.moneda) : undefined;
-    const contadoAparte = porDenominacion ?? delLote;
+    const contadoAparte = delSello ?? porDenominacion ?? delLote;
     const declarado =
       contadoAparte !== undefined
         ? Math.round(contadoAparte * 100) / 100
@@ -293,6 +320,10 @@ export async function cerrarSesion(
     return {
       ...e,
       declarado,
+      // La bandera dice lo que dice: que el número salió de CONTAR
+      // billetes. Un declarado que viene del conteo sellado no es
+      // necesariamente por denominación, y decir que sí sería mentirle
+      // al reporte.
       contadoPorDenominacion: porDenominacion !== undefined,
       /** El declarado de tarjeta salió del lote del datáfono. */
       contadoPorLote: delLote !== undefined,

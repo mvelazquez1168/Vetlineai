@@ -6,6 +6,13 @@ import { marcaYAutor } from "../marca/marcaDeLaSolicitud";
 import { esReporteConocido, reporteDeVentas } from "../ventas/reportes";
 import { requiereModulo } from "../tenantModulos";
 import {
+  confirmarConteo,
+  conteoConfirmado,
+  hayQueEsconderElEsperado,
+  queContar,
+  reabrirConteo,
+} from "../ventas/arqueoCiego";
+import {
   abrirSesion,
   cerrarSesion,
   esperadoDeSesion,
@@ -138,6 +145,59 @@ ventasRouter.post("/cajas", permisoConfig, async (req, res) => {
     fallo(res, err, "POST /ventas/cajas");
   }
 });
+
+// --- EL ARQUEO CIEGO (punto 24, §1) ----------------------------------
+
+ventasRouter.get("/sesiones/:id/que-contar", async (req, res) => {
+  try {
+    res.json(await queContar(req.db!, req.auth!.tenantId!, req.params.id));
+  } catch (err) {
+    fallo(res, err, "GET /ventas/sesiones/:id/que-contar");
+  }
+});
+
+/**
+ * Confirma el conteo y DEVUELVE la comparación con el esperado.
+ *
+ * Es el único lugar donde el esperado aparece mientras la sesión está
+ * abierta y la clínica cuenta a ciegas.
+ */
+ventasRouter.post("/sesiones/:id/arqueo", async (req, res) => {
+  try {
+    res.json(
+      await confirmarConteo(req.db!, req.auth!.tenantId!, req.params.id, {
+        lineas: req.body?.lineas ?? [],
+        denominaciones: req.body?.denominaciones,
+        loteDatafono: req.body?.loteDatafono,
+        personaId: req.auth!.userId,
+      })
+    );
+  } catch (err) {
+    fallo(res, err, "POST /ventas/sesiones/:id/arqueo");
+  }
+});
+
+/**
+ * Permite contar otra vez. SOLO ADMINISTRACIÓN: borra el sello del
+ * conteo, que es justamente lo que impide «corregir» lo contado después
+ * de ver el esperado.
+ */
+ventasRouter.post(
+  "/sesiones/:id/arqueo/reabrir",
+  // `caja.aprobar` es el permiso que ya existe para aprobar una
+  // diferencia de arqueo: reabrir el conteo es la misma clase de
+  // decisión, y un permiso nuevo sin reparto sería un permiso que nadie
+  // tiene.
+  exigirPermiso("caja.aprobar"),
+  async (req, res) => {
+    try {
+      await reabrirConteo(req.db!, req.auth!.tenantId!, req.params.id);
+      res.json({ ok: true });
+    } catch (err) {
+      fallo(res, err, "POST /ventas/sesiones/:id/arqueo/reabrir");
+    }
+  }
+);
 
 ventasRouter.get("/sesiones/:id", async (req, res) => {
   try {
@@ -274,10 +334,31 @@ ventasRouter.get("/sesiones/:id", async (req, res) => {
       else comprobantes.sinComprobante += 1;
     }
 
+    // EL ESPERADO NO VIAJA MIENTRAS SE CUENTA A CIEGAS (punto 24, §1).
+    //
+    // Se quita acá, en el servidor, y no en la pantalla: una pantalla
+    // que recibe el número y lo esconde lo sigue teniendo en la
+    // respuesta, y basta abrir las herramientas del navegador para
+    // verlo. El arqueo ciego que se puede espiar no es un arqueo ciego.
+    const esconder = await hayQueEsconderElEsperado(
+      req.db!,
+      req.auth!.tenantId!,
+      s.rows[0] as { estado: string; conteo_confirmado_en: string | Date | null }
+    );
+
     res.json({
       sesion: s.rows[0],
       comprobantes,
-      esperado,
+      arqueoCiego: esconder,
+      // LO QUE SE CONTÓ Y QUEDÓ SELLADO, si ya se confirmó el conteo.
+      // La pantalla lo necesita para mostrarlo sin dejar cambiarlo: el
+      // cierre rechaza un declarado distinto, y pedirle a la persona que
+      // vuelva a escribir el mismo número solo serviría para que se
+      // equivoque y el cierre la rechace.
+      conteoSellado: await conteoConfirmado(req.db!, req.params.id),
+      esperado: esconder
+        ? esperado.map((e) => ({ ...e, esperado: null, esperadoOculto: true }))
+        : esperado,
       cobros: cobros.rows,
       movimientos: movimientos.rows,
       cuentasAbiertas: cuentas.rows,

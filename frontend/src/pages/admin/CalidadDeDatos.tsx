@@ -8,6 +8,8 @@ import {
   Tabs,
 } from "../../components/ui";
 import { useEffect, useState } from "react";
+import { PrecioPorRevisar, TarifaQueNoCuadra, migracionApi } from "../../lib/migracionApi";
+import { useToast } from "../../components/ui";
 import { ETIQUETA_ORIGEN, crmGestionApi } from "../../lib/crmGestionApi";
 import { Duplicados } from "./Duplicados";
 import { SinClasificar } from "../inventario/SinClasificar";
@@ -57,6 +59,20 @@ export function CalidadDeDatos() {
           // del CRM: es un precio que falta en el catálogo, y el lugar
           // de eso es esta pantalla.
           { clave: "precios", etiqueta: "Oportunidades sin precio", icono: "caja" },
+          // LO QUE HACE QUE HACIENDA RECHACE UN COMPROBANTE (punto 24,
+          // §3). Está acá y no en Facturación porque es la misma tarea
+          // de las otras: un dato del catálogo está mal y alguien tiene
+          // que mirarlo. La lista de verificación de Facturación lo
+          // cuenta y manda para acá.
+          ...(veLaMigracion
+            ? [
+                {
+                  clave: "tarifas",
+                  etiqueta: "Tarifas y precios",
+                  icono: "recibidos" as const,
+                },
+              ]
+            : []),
           // LO QUE DEJO LA MIGRACION (prompt 21 §8). Esta acá y no en
           // una pantalla propia porque es exactamente la misma tarea de
           // las otras cuatro: algo está incompleto y alguien tiene que
@@ -68,7 +84,9 @@ export function CalidadDeDatos() {
         porDefecto="duplicados"
       >
         {(activa) =>
-          activa === "migracion" ? (
+          activa === "tarifas" ? (
+            <TarifasYPrecios />
+          ) : activa === "migracion" ? (
             <div className="mt-4">
               <ColasDeMigracion />
             </div>
@@ -177,5 +195,211 @@ function OportunidadesSinPrecio() {
         </Link>
       </div>
     </Card>
+  );
+}
+
+/**
+ * Las dos colas que hacen que un comprobante electrónico salga mal.
+ *
+ * NO SE CORRIGEN SOLAS, y es la razón de que esto sea una pantalla y no
+ * un script: una tarifa distinta de la que sugiere el CABYS puede ser
+ * correcta —un servicio exento— y un precio promediado puede estar
+ * bien. Las dos son decisiones de la clínica; acá se ven juntas y se
+ * aceptan en bloque las que estén bien.
+ */
+function TarifasYPrecios() {
+  const toast = useToast();
+  const [tarifas, setTarifas] = useState<TarifaQueNoCuadra[] | null>(null);
+  const [precios, setPrecios] = useState<PrecioPorRevisar[] | null>(null);
+  const [elegidasTarifa, setElegidasTarifa] = useState<Record<string, boolean>>({});
+  const [elegidosPrecio, setElegidosPrecio] = useState<Record<string, boolean>>({});
+  const [ocupado, setOcupado] = useState(false);
+
+  const cargar = () => {
+    migracionApi
+      .tarifasQueNoCuadran()
+      .then((r) => setTarifas(r.filas))
+      .catch(() => setTarifas([]));
+    migracionApi
+      .preciosPorRevisar()
+      .then((r) => setPrecios(r.servicios))
+      .catch(() => setPrecios([]));
+  };
+
+  useEffect(cargar, []);
+
+  const idsTarifa = Object.keys(elegidasTarifa).filter((k) => elegidasTarifa[k]);
+  const idsPrecio = Object.keys(elegidosPrecio).filter((k) => elegidosPrecio[k]);
+
+  const aceptarTarifas = async () => {
+    setOcupado(true);
+    try {
+      const r = await migracionApi.aceptarTarifasSugeridas(idsTarifa);
+      toast.exito(
+        `Se corrigieron ${r.servicios} servicio(s) y ${r.productos} producto(s) con la tarifa que sugiere su CABYS.`
+      );
+      setElegidasTarifa({});
+      cargar();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const confirmarPrecios = async () => {
+    setOcupado(true);
+    try {
+      const r = await migracionApi.confirmarPreciosRevisados(idsPrecio);
+      toast.exito(
+        `${r.confirmados} precio(s) quedaron confirmados. No se cambió ningún precio: solo se les quitó la marca de «por revisar».`
+      );
+      setElegidosPrecio({});
+      cargar();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  return (
+    <div className="mt-4 space-y-4">
+      <Card>
+        <CardTitle>Tarifas que no cuadran con su CABYS</CardTitle>
+        <CardDescription>
+          El catálogo CABYS trae la tarifa de impuesto que corresponde a cada código. Un servicio
+          con CABYS de tarifa reducida y 13 % cargado emite un comprobante que Hacienda puede
+          rechazar, y el rechazo llega días después. <strong>Hay excepciones legítimas</strong>: si
+          esta tarifa es la correcta, deje la fila como está.
+        </CardDescription>
+        {tarifas === null ? (
+          <p className="mt-3 text-sm text-text-muted">Cargando…</p>
+        ) : tarifas.length === 0 ? (
+          <p className="mt-3 text-sm text-success">
+            Todas las tarifas coinciden con la que sugiere su CABYS.
+          </p>
+        ) : (
+          <>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[640px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-black/5 text-xs uppercase text-text-muted">
+                    <th className="py-2"></th>
+                    <th className="py-2">Qué es</th>
+                    <th className="py-2">CABYS</th>
+                    <th className="py-2">Tarifa cargada</th>
+                    <th className="py-2">La que sugiere el CABYS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tarifas.map((t) => (
+                    <tr key={t.id} className="border-b border-black/5">
+                      <td className="py-2">
+                        <input
+                          type="checkbox"
+                          checked={elegidasTarifa[t.id] ?? false}
+                          onChange={(e) =>
+                            setElegidasTarifa((m) => ({ ...m, [t.id]: e.target.checked }))
+                          }
+                        />
+                      </td>
+                      <td className="py-2">
+                        <span className="font-medium">{t.nombre}</span>
+                        <span className="block text-xs text-text-muted">
+                          {t.clase === "servicio" ? "Servicio" : "Producto"}
+                        </span>
+                      </td>
+                      <td className="py-2 font-mono text-xs">{t.codigoCabys}</td>
+                      <td className="py-2">{t.tarifaCargada}</td>
+                      <td className="py-2 font-semibold">{t.tarifaSugerida}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="mt-3 flex items-center gap-3">
+              <Button disabled={ocupado || idsTarifa.length === 0} onClick={aceptarTarifas}>
+                Aceptar la tarifa sugerida ({idsTarifa.length})
+              </Button>
+              <span className="text-xs text-text-muted">
+                Cambia la tarifa de lo marcado por la del CABYS. No toca el precio.
+              </span>
+            </div>
+          </>
+        )}
+      </Card>
+
+      <Card>
+        <CardTitle>Precios por revisar</CardTitle>
+        <CardDescription>
+          Estos precios salieron de dividir el acumulado del período importado entre las unidades
+          vendidas: es un promedio y puede incluir descuentos. Confirmarlos{" "}
+          <strong>no cambia ningún precio</strong>: solo dice que la clínica ya los miró.
+        </CardDescription>
+        {precios === null ? (
+          <p className="mt-3 text-sm text-text-muted">Cargando…</p>
+        ) : precios.length === 0 ? (
+          <p className="mt-3 text-sm text-success">Ningún precio quedó marcado para revisar.</p>
+        ) : (
+          <>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[520px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-black/5 text-xs uppercase text-text-muted">
+                    <th className="py-2"></th>
+                    <th className="py-2">Servicio</th>
+                    <th className="py-2 text-right">Precio importado</th>
+                    <th className="py-2"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {precios.map((s) => (
+                    <tr key={s.id} className="border-b border-black/5">
+                      <td className="py-2">
+                        <input
+                          type="checkbox"
+                          checked={elegidosPrecio[s.id] ?? false}
+                          onChange={(e) =>
+                            setElegidosPrecio((m) => ({ ...m, [s.id]: e.target.checked }))
+                          }
+                        />
+                      </td>
+                      <td className="py-2">
+                        <span className="font-medium">{s.nombre}</span>
+                        <span className="block font-mono text-xs text-text-muted">{s.codigo}</span>
+                      </td>
+                      <td className="py-2 text-right">
+                        {Number(s.precio).toLocaleString("es-CR", {
+                          style: "currency",
+                          currency: "CRC",
+                          maximumFractionDigits: 2,
+                        })}
+                      </td>
+                      <td className="py-2 text-right">
+                        <Link
+                          className="text-xs font-semibold text-primary hover:underline"
+                          to="/inventario/servicios"
+                        >
+                          Corregirlo en el catálogo
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="mt-3 flex items-center gap-3">
+              <Button disabled={ocupado || idsPrecio.length === 0} onClick={confirmarPrecios}>
+                Confirmar los marcados ({idsPrecio.length})
+              </Button>
+              <span className="text-xs text-text-muted">
+                También cierra su fila en «De la migración»: es el mismo hecho.
+              </span>
+            </div>
+          </>
+        )}
+      </Card>
+    </div>
   );
 }

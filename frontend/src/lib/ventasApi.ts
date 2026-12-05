@@ -372,7 +372,18 @@ export const ventasApi = {
     pedir<{
       sesion: Sesion;
       comprobantes: { facturas: number; tiquetes: number; sinComprobante: number };
-      esperado: LineaEsperada[];
+      /**
+       * La clínica cuenta a ciegas y el conteo todavía no se confirmó:
+       * el esperado NO viene en la respuesta (el servidor lo quita, no
+       * la pantalla lo esconde).
+       */
+      arqueoCiego?: boolean;
+      /**
+       * Lo contado que quedó sellado al confirmar, o `null` si todavía
+       * no se confirmó. Se muestra sin poder cambiarse.
+       */
+      conteoSellado?: Array<{ medio: string; moneda: string; declarado: number }> | null;
+      esperado: Array<LineaEsperada & { esperadoOculto?: boolean }>;
       cobros: CobroListado[];
       movimientos: MovimientoEfectivo[];
       cuentasAbiertas: CuentaListada[];
@@ -388,6 +399,34 @@ export const ventasApi = {
       umbral: number;
       aprobacionId?: string;
     }>(`/ventas/sesiones/${id}/cerrar`, "POST", d),
+  /** Qué hay que contar, sin decir cuánto (arqueo ciego). */
+  queContar: (id: string) =>
+    pedir<{
+      ciego: boolean;
+      conteoConfirmado: boolean;
+      confirmadoEn: string | null;
+      aContar: Array<{ medio: string; moneda: string }>;
+    }>(`/ventas/sesiones/${id}/que-contar`),
+
+  /**
+   * Confirma el conteo y devuelve la comparación con el esperado.
+   *
+   * Es el único momento en que el esperado aparece: desde acá, lo
+   * contado ya no se puede cambiar.
+   */
+  confirmarArqueo: (id: string, d: Record<string, unknown>) =>
+    json<{
+      lineas: Array<LineaEsperada & { declarado: number; diferencia: number }>;
+      diferenciaTotalCrc: number;
+      umbral: number;
+      pasaElUmbral: boolean;
+      pideMotivo: boolean;
+    }>(`/ventas/sesiones/${id}/arqueo`, "POST", d),
+
+  /** Deja contar otra vez. Solo quien puede aprobar diferencias. */
+  reabrirArqueo: (id: string) =>
+    json<{ ok: true }>(`/ventas/sesiones/${id}/arqueo/reabrir`, "POST", {}),
+
   movimientoEfectivo: (sesionId: string, d: Record<string, unknown>) =>
     json<{ id: string }>(`/ventas/sesiones/${sesionId}/efectivo`, "POST", d),
 

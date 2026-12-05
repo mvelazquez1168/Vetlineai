@@ -49,7 +49,7 @@ export async function abrirConteo(
   tenantId: string,
   datos: {
     bodegaId: string;
-    tipo: "total" | "ciclico" | "grupo";
+    tipo: "total" | "ciclico" | "grupo" | "inicial";
     clasificacion?: "A" | "B" | "C";
     creadoPor?: string;
     /** Para el cíclico: qué productos entran. */
@@ -57,8 +57,39 @@ export async function abrirConteo(
     /** Para el grupo: por qué se agrupa y con qué valor. */
     grupoCriterio?: CriterioGrupo;
     grupoValor?: string;
+    /**
+     * Por qué se cuenta. OBLIGATORIO en la toma inicial, donde además
+     * queda en el historial: una toma que fija existencias sin decir por
+     * qué es la que después nadie puede explicar.
+     */
+    motivo?: string;
   }
 ): Promise<ConteoAbierto> {
+  // --- LA TOMA INICIAL (punto 24, §2) -------------------------------
+  //
+  // Es la que fija la existencia de partida de una bodega. Se hace UNA
+  // vez —el índice parcial de la migración 255 lo garantiza— y sus
+  // diferencias NO son mermas: cierran con el motivo `toma_inicial`.
+  if (datos.tipo === "inicial") {
+    if (!datos.motivo?.trim()) {
+      throw new Error(
+        "Una toma inicial tiene que decir por qué se hace: queda en el historial y sus diferencias no son mermas."
+      );
+    }
+    const ya = await db.query<{ id: string; estado: string }>(
+      `SELECT id, estado FROM inv_conteos
+        WHERE tenant_id = $1 AND bodega_id = $2 AND tipo = 'inicial' AND estado <> 'cancelado'`,
+      [tenantId, datos.bodegaId]
+    );
+    if (ya.rows[0]) {
+      throw new Error(
+        ya.rows[0].estado === "abierto"
+          ? "Esta bodega ya tiene una toma inicial abierta: hay que terminarla o cancelarla."
+          : "Esta bodega ya tuvo su toma inicial. La existencia de partida se fija una vez; de acá en adelante se cuenta con las tomas periódicas."
+      );
+    }
+  }
+
   if (datos.tipo === "ciclico" && (!datos.productoIds || datos.productoIds.length === 0)) {
     throw new Error("Un conteo cíclico tiene que decir qué productos se cuentan.");
   }
@@ -73,8 +104,8 @@ export async function abrirConteo(
 
   const c = await db.query<{ id: string }>(
     `INSERT INTO inv_conteos (tenant_id, bodega_id, tipo, clasificacion, creado_por,
-                              grupo_criterio, grupo_valor)
-     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+                              grupo_criterio, grupo_valor, motivo)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
     [
       tenantId,
       datos.bodegaId,
@@ -83,6 +114,7 @@ export async function abrirConteo(
       datos.creadoPor ?? null,
       datos.tipo === "grupo" ? datos.grupoCriterio : null,
       datos.tipo === "grupo" ? datos.grupoValor ?? null : null,
+      datos.motivo?.trim() || null,
     ]
   );
   const conteoId = c.rows[0].id;
@@ -190,8 +222,8 @@ export async function cerrarConteo(
   conteoId: string,
   cerradoPor?: string
 ): Promise<ResultadoCierre> {
-  const c = await db.query<{ estado: string; bodega_id: string }>(
-    `SELECT estado, bodega_id FROM inv_conteos WHERE id = $1`,
+  const c = await db.query<{ estado: string; bodega_id: string; tipo: string }>(
+    `SELECT estado, bodega_id, tipo FROM inv_conteos WHERE id = $1`,
     [conteoId]
   );
   if (c.rows.length === 0) throw new Error(`No existe el conteo ${conteoId}.`);
@@ -233,10 +265,17 @@ export async function cerrarConteo(
   let ajustePositivoId: string | undefined;
   let ajusteNegativoId: string | undefined;
 
+  // EL MOTIVO DEL AJUSTE DISTINGUE LA TOMA INICIAL de las periódicas. Sin
+  // esto, la primera toma de Medicavet —cientos de líneas, varias
+  // arrancando de existencias negativas por las ventas importadas sin su
+  // inventario— aparecería en el reporte de mermas como la peor merma
+  // del año.
+  const motivoDelAjuste = c.rows[0].tipo === "inicial" ? "toma_inicial" : "diferencia_conteo";
+
   if (sobrantes.length > 0) {
     const r = await solicitarAjuste(db, tenantId, {
       tipo: "positivo",
-      motivo: "diferencia_conteo",
+      motivo: motivoDelAjuste,
       lineas: sobrantes.map(aLineaAjuste),
       solicitadoPor: cerradoPor,
       conteoId,
@@ -246,7 +285,7 @@ export async function cerrarConteo(
   if (faltantes.length > 0) {
     const r = await solicitarAjuste(db, tenantId, {
       tipo: "negativo",
-      motivo: "diferencia_conteo",
+      motivo: motivoDelAjuste,
       lineas: faltantes.map(aLineaAjuste),
       solicitadoPor: cerradoPor,
       conteoId,

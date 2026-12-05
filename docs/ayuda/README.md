@@ -101,6 +101,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [Los recordatorios a los clientes](recordatorios-a-los-clientes.md) | Un correo por dueño con todo lo pendiente, el tope de antigüedad, las tandas por día y el enlace para dejar de recibirlos. |
 | [Las políticas de la clínica](politicas-de-la-clinica.md) | Los topes y las decisiones que cada clínica toma distinto, con su historial. |
 | [Los catálogos de la clínica](catalogos-y-clasificacion.md) | Familias, marcas, ubicaciones y las listas de cada módulo, en un solo lugar. |
+| [La toma inicial del inventario y su planilla](inventario-toma-inicial-y-planilla.md) | Fijar la existencia de partida de una bodega, y contar con una planilla de Excel que se baja y se vuelve a cargar. |
 | [Registrar un movimiento de inventario](inventario-movimientos.md) | Los siete movimientos que mueven existencias sin ser una venta ni una compra, el panel que dice qué va a pasar antes de registrarlo, y los ajustes que esperan aprobación. |
 | [El código CABYS de los servicios y los productos](codigo-cabys.md) | Buscar el código por palabras o por su número, la tarifa de impuesto que viene con él, y clasificar en bloque los servicios que vinieron del sistema anterior. |
 | [Medicamentos controlados: el libro, los frascos y los arqueos](medicamentos-controlados.md) | El libro de control que se escribe solo y no se edita, los frascos abiertos con su resto, el desecho con testigo, los arqueos con su justificación y el reporte para la autoridad. |

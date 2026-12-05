@@ -55,6 +55,19 @@ export function ConteoFisico() {
   const [contadoBase, setContadoBase] = useState<Record<string, number>>({});
   const [catalogos, setCatalogos] = useState<CatalogosInventario | null>(null);
   const [grupo, setGrupo] = useState({ criterio: "linea_negocio", valor: "" });
+  // LA TOMA INICIAL (punto 24, §2). Su motivo es obligatorio: una toma
+  // que fija existencias sin decir por qué es justo lo que después nadie
+  // puede explicar.
+  const [motivoInicial, setMotivoInicial] = useState("");
+  // El resultado de cargar la planilla llena. Se muestra entero, con
+  // las filas rechazadas y su motivo: media planilla bien cargada es
+  // mejor que una carga que falla entera, pero hay que decir qué quedó
+  // afuera.
+  const [cargaDeLaPlanilla, setCargaDeLaPlanilla] = useState<{
+    anotadas: number;
+    vacias: number;
+    rechazadas: Array<{ fila: number; motivo: string; valor?: string }>;
+  } | null>(null);
 
   const recargar = () =>
     inventarioApi.conteos().then((r) => setConteos(r.conteos)).catch(() => setConteos([]));
@@ -72,12 +85,13 @@ export function ConteoFisico() {
     recargar();
   }, []);
 
-  const abrirConteo = async (tipo: "total" | "ciclico" | "grupo") => {
+  const abrirConteo = async (tipo: "total" | "ciclico" | "grupo" | "inicial") => {
     setOcupado(true);
     try {
       const r = await inventarioApi.abrirConteo({
         bodegaId,
         tipo,
+        ...(tipo === "inicial" ? { motivo: motivoInicial.trim() } : {}),
         ...(tipo === "grupo"
           ? {
               grupoCriterio: grupo.criterio,
@@ -129,6 +143,36 @@ export function ConteoFisico() {
     }
   };
 
+  const cargarPlanilla = async (archivo: File) => {
+    if (!abierto) return;
+    setOcupado(true);
+    setCargaDeLaPlanilla(null);
+    try {
+      const r = await inventarioApi.cargarPlanilla(abierto.conteo.id, archivo);
+      setCargaDeLaPlanilla(r);
+      if (r.rechazadas.length === 0) {
+        toast.exito(
+          `Se anotaron ${plural(r.anotadas, "línea", "líneas")}.` +
+            (r.vacias > 0
+              ? ` Quedaron ${plural(r.vacias, "línea", "líneas")} en blanco, sin tocar.`
+              : "")
+        );
+      } else {
+        toast.aviso(
+          `Se anotaron ${plural(r.anotadas, "línea", "líneas")} y ${plural(r.rechazadas.length, "fila quedó", "filas quedaron")} sin leer. Abajo está el detalle.`
+        );
+      }
+      // Se vuelve a abrir para que la tabla muestre lo que entró: lo
+      // anotado lo convirtió el backend, y repetir la conversión acá
+      // sería la misma regla en dos lugares.
+      await abrir(abierto.conteo.id);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  };
+
   const cerrar = async () => {
     if (!abierto) return;
     setOcupado(true);
@@ -165,6 +209,7 @@ export function ConteoFisico() {
             {c.tipo === "grupo" && c.grupo_criterio
               ? ` · por ${c.grupo_criterio.replace("_", " ")}`
               : ""}
+            {c.tipo === "inicial" && c.motivo ? ` · ${c.motivo}` : ""}
           </span>
         </button>
       ),
@@ -225,6 +270,41 @@ export function ConteoFisico() {
             >
               Conteo cíclico (ABC)
             </Button>
+          </div>
+        </div>
+
+        {/* ------------------------------------- Toma inicial */}
+        <div className="mt-4 rounded-xl border border-primary/20 bg-primary/5 p-3">
+          <p className="text-sm font-semibold text-text-primary">
+            Toma inicial de la bodega
+          </p>
+          <p className="mt-1 text-xs text-text-muted">
+            La que fija la existencia <strong>de partida</strong>: se usa una sola vez por bodega,
+            al empezar a llevar el inventario en el sistema. Sus diferencias{" "}
+            <strong>no son mermas</strong> —se anotan con el motivo «toma inicial», aparte del
+            reporte de mermas—, y por eso puede arrancar de existencias en cero o en negativo sin
+            ensuciar los números del mes.
+          </p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            <div className="sm:col-span-2">
+              <Input
+                name="motivo-inicial"
+                label="Por qué se hace (obligatorio)"
+                value={motivoInicial}
+                onChange={(e) => setMotivoInicial(e.target.value)}
+                placeholder="Arranque del inventario en el sistema, enero 2027"
+              />
+            </div>
+            <div className="flex items-end">
+              <Button
+                variant="secondary"
+                className="w-full"
+                disabled={ocupado || !bodegaId || motivoInicial.trim().length < 5}
+                onClick={() => abrirConteo("inicial")}
+              >
+                Abrir la toma inicial
+              </Button>
+            </div>
           </div>
         </div>
 
@@ -309,6 +389,65 @@ export function ConteoFisico() {
           <CardDescription>
             Lo que no se cuente queda sin tocar: no contar algo no es decir que hay cero.
           </CardDescription>
+
+          {/* ---------------------------------------- La planilla */}
+          {abierto.conteo.estado === "abierto" && (
+            <div className="mt-3 rounded-xl border border-black/5 p-3">
+              <p className="text-sm font-semibold text-text-primary">
+                Contar con una planilla
+              </p>
+              <p className="mt-1 text-xs text-text-muted">
+                Descárguela, cuente con ella en la mano y vuelva a cargarla. Llene solo la columna{" "}
+                <strong>CONTADO</strong> y <strong>no cambie la columna «ID de la línea»</strong>:
+                es la que dice a qué lote corresponde cada fila. Las filas que no se puedan leer se
+                informan con su número; nada se adivina.
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <a
+                  className="rounded-lg border border-black/10 px-3 py-1.5 text-sm font-semibold hover:bg-background"
+                  href={inventarioApi.rutaDeLaPlanilla(abierto.conteo.id)}
+                >
+                  Descargar la planilla
+                </a>
+                <label className="cursor-pointer rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-sobre-primary hover:opacity-90">
+                  Cargar la planilla llena
+                  <input
+                    type="file"
+                    className="hidden"
+                    accept=".xlsx"
+                    disabled={ocupado}
+                    onChange={(e) => {
+                      const archivo = e.target.files?.[0];
+                      // Se limpia el input para que cargar el MISMO
+                      // archivo corregido dos veces siga disparando el
+                      // evento.
+                      e.target.value = "";
+                      if (archivo) void cargarPlanilla(archivo);
+                    }}
+                  />
+                </label>
+              </div>
+              {cargaDeLaPlanilla && (
+                <div className="mt-3 text-xs">
+                  <p className="text-text-muted">
+                    {plural(cargaDeLaPlanilla.anotadas, "línea anotada", "líneas anotadas")} ·{" "}
+                    {cargaDeLaPlanilla.vacias} en blanco ·{" "}
+                    {cargaDeLaPlanilla.rechazadas.length} sin leer
+                  </p>
+                  {cargaDeLaPlanilla.rechazadas.length > 0 && (
+                    <ul className="mt-2 space-y-1">
+                      {cargaDeLaPlanilla.rechazadas.map((r) => (
+                        <li key={r.fila} className="text-error">
+                          Fila {r.fila}: {r.motivo}
+                          {r.valor ? ` («${r.valor}»)` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-sm">

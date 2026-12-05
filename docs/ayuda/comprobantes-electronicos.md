@@ -72,6 +72,43 @@ crédito** que lo referencia: es lo que la ley pide y lo que deja la historia co
 Si Hacienda está caída, el comprobante entra en **contingencia** y la pantalla de ese nombre
 muestra lo que quedó pendiente de enviar.
 
+## ¿Se puede facturar ya?
+
+**Dónde:** **Facturación** › **Emisor y credenciales**, arriba de todo.
+
+Una lista con todo lo que hace falta para emitir, cada punto con **cómo se resuelve** y un enlace a
+donde se resuelve. Antes la respuesta estaba repartida en cinco pantallas y dos tablas, y nadie
+podía contestar «¿puede esta clínica emitir hoy?» sin recorrerlas.
+
+Los puntos vienen en tres estados:
+
+- **Listo.**
+- **Falta** — se configura acá: la actividad económica predeterminada, los consecutivos, el
+  catálogo CABYS, las tarifas.
+- **Lo trae la clínica** — no lo puede resolver nadie del sistema: la **llave criptográfica** del
+  ATV, el **usuario de Hacienda**, la **actividad económica inscrita**. Son trámites de la clínica
+  ante Hacienda.
+
+Por omisión la lista muestra **solo lo que falta**; **Ver los N puntos** muestra todo.
+
+> La lista **no emite nada y no habla con Hacienda**: lee la configuración y la compara con lo que
+> un comprobante necesita.
+
+### Tarifas que no cuadran con su CABYS
+
+**Dónde:** **Administración** › **Calidad de datos** › **Tarifas y precios**.
+
+Cada código CABYS trae la tarifa de impuesto que le corresponde. Un servicio con un CABYS de tarifa
+reducida y 13 % cargado emite un comprobante que **Hacienda puede rechazar días después**.
+
+La cola los junta y permite **aceptar la tarifa sugerida en bloque**. No se corrige solo, y es a
+propósito: hay excepciones legítimas —un servicio exento— y la tarifa es una decisión fiscal de la
+clínica.
+
+En la misma pantalla están los **precios por revisar**: los que la importación calculó promediando
+el acumulado del período entre las unidades vendidas. Confirmarlos **no cambia ningún precio**: dice
+que la clínica ya los miró.
+
 ## Preguntas frecuentes
 
 **El cliente quiere la factura en dólares pero paga en colones.**

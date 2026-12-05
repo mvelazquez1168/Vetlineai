@@ -211,7 +211,12 @@ export interface LineaOrdenDetalle {
 export interface Conteo {
   id: string;
   bodega: string;
-  tipo: "total" | "ciclico" | "grupo";
+  tipo: "total" | "ciclico" | "grupo" | "inicial";
+  /**
+   * Por qué se hizo. Obligatorio en la toma inicial: fija la existencia
+   * de partida de una bodega y sus diferencias no son mermas.
+   */
+  motivo: string | null;
   /** Por qué se agrupó, cuando el conteo es de un grupo. */
   grupo_criterio: string | null;
   grupo_valor: string | null;
@@ -508,6 +513,33 @@ export const inventarioApi = {
       "PUT",
       d
     ),
+  /**
+   * La planilla del conteo, para llenarla a mano.
+   *
+   * Devuelve la RUTA y no el archivo: la descarga la hace el navegador
+   * con su propia barra de progreso, que es lo que una planilla de mil
+   * líneas necesita.
+   */
+  rutaDeLaPlanilla: (conteoId: string) => `/api/inventario/conteos/${conteoId}/planilla.xlsx`,
+
+  /** La planilla llena. Devuelve qué se anotó y qué no se pudo leer. */
+  cargarPlanilla: async (conteoId: string, archivo: File) => {
+    const cuerpo = new FormData();
+    cuerpo.append("planilla", archivo);
+    const r = await fetch(`/api/inventario/conteos/${conteoId}/planilla`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${getStoredToken() ?? ""}` },
+      body: cuerpo,
+    });
+    const datos = await r.json();
+    if (!r.ok) throw new Error(datos?.error ?? "No se pudo cargar la planilla.");
+    return datos as {
+      anotadas: number;
+      vacias: number;
+      rechazadas: Array<{ fila: number; motivo: string; valor?: string }>;
+    };
+  },
+
   cerrarConteo: (id: string) =>
     json<{ diferencias: unknown[]; sinContar: number }>(
       `/inventario/conteos/${id}/cerrar`,

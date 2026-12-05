@@ -19,6 +19,7 @@ import {
   useToast,
 } from "../../components/ui";
 import { plural } from "../../lib/plural";
+import { useAuth } from "../../hooks/useAuth";
 import { QueSignifica } from "../../components/asesor/QueSignifica";
 import { guardarComoArchivo } from "../../lib/descargas";
 import {
@@ -67,6 +68,7 @@ export function CajaDelDia() {
   const { id: sesionIdParam } = useParams();
   const navegar = useNavigate();
   const toast = useToast();
+  const { puede } = useAuth();
 
   const [cajas, setCajas] = useState<Caja[]>([]);
   // Las denominaciones vigentes de la clínica y el modo predeterminado
@@ -85,7 +87,11 @@ export function CajaDelDia() {
   const [sesionId, setSesionId] = useState(sesionIdParam ?? "");
   const [datos, setDatos] = useState<{
     sesion: Sesion;
-    esperado: LineaEsperada[];
+    /** La clínica cuenta a ciegas y el conteo todavía no se confirmó. */
+    arqueoCiego?: boolean;
+    /** Lo contado que quedó sellado al confirmar, si ya se confirmó. */
+    conteoSellado?: Array<{ medio: string; moneda: string; declarado: number }> | null;
+    esperado: Array<LineaEsperada & { esperadoOculto?: boolean }>;
     cobros: CobroListado[];
     movimientos: MovimientoEfectivo[];
     cuentasAbiertas: CuentaListada[];
@@ -117,6 +123,20 @@ export function CajaDelDia() {
   const [fondoUsd, setFondoUsd] = useState("0");
 
   const [cerrando, setCerrando] = useState(false);
+  /**
+   * La comparación que devuelve el conteo confirmado.
+   *
+   * Vive acá y no en `datos` porque es de ESTE momento: el esperado que
+   * la pantalla puede mostrar es el que el servidor acaba de devolver,
+   * no uno que estuviera cargado antes.
+   */
+  const [comparacion, setComparacion] = useState<{
+    lineas: Array<{ medio: string; moneda: string; esperado: number; declarado: number; diferencia: number }>;
+    diferenciaTotalCrc: number;
+    umbral: number;
+    pasaElUmbral: boolean;
+    pideMotivo: boolean;
+  } | null>(null);
   const [declarado, setDeclarado] = useState<Record<string, string>>({});
   const [justificacion, setJustificacion] = useState<Record<string, string>>({});
   // EL CONTEO POR DENOMINACIÓN, opcional. Clave `moneda|valor` →
@@ -240,17 +260,103 @@ export function CajaDelDia() {
     return propias.reduce((a, d) => a + d.valor * d.cantidad, 0);
   };
 
+  // --- EL ARQUEO CIEGO (punto 24, §1) ------------------------------
+  //
+  // Cuando la clínica cuenta a ciegas, el servidor NO manda el esperado:
+  // la pantalla no lo tiene y por eso no lo puede mostrar ni por error.
+  // Al confirmar el conteo llega la comparación y recién entonces se
+  // piden los motivos.
+  const ciego = datos?.arqueoCiego === true;
+  /**
+   * El esperado no está en la pantalla porque no está en la respuesta.
+   *
+   * `comparacion` es lo que devolvió la confirmación de ESTE momento;
+   * mientras no exista y el servidor siga escondiéndolo, no hay número
+   * que mostrar ni diferencia que calcular.
+   */
+  const escondido = ciego && comparacion === null;
+  /**
+   * Lo que se contó y quedó sellado al confirmar.
+   *
+   * Se muestra y NO se puede cambiar: el cierre rechaza un declarado
+   * distinto del sellado, así que un campo editable acá solo serviría
+   * para que la persona se equivoque y el cierre la rechace.
+   */
+  const sellado = datos?.conteoSellado ?? null;
+  const selladoDe = (l: { medio: string; moneda: string }) =>
+    sellado?.find((x) => x.medio === l.medio && x.moneda === l.moneda) ?? null;
+  const reabrir = async () => {
+    setOcupado(true);
+    try {
+      await ventasApi.reabrirArqueo(sesionId);
+      setComparacion(null);
+      toast.exito("Conteo reabierto: se puede contar otra vez.");
+      await recargar(sesionId);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo reabrir el conteo.");
+    } finally {
+      setOcupado(false);
+    }
+  };
+  const confirmarElConteo = async () => {
+    if (!datos) return;
+    setOcupado(true);
+    try {
+      const r = await ventasApi.confirmarArqueo(sesionId, {
+        lineas: datos.esperado.map((l) => ({
+          medio: l.medio,
+          moneda: l.moneda,
+          declarado: Number((declarado[clave(l)] ?? "").replace(",", ".")) || 0,
+        })),
+        denominaciones: denominacionesEscritas(),
+        loteDatafono: lote
+          .filter((l) => l.banco.trim() && Number(l.monto.replace(",", ".")) > 0)
+          .map((l) => ({
+            banco: l.banco.trim(),
+            tipoTarjeta: l.tipoTarjeta,
+            cantidad: Number(l.cantidad) || 0,
+            monto: Number(l.monto.replace(",", ".")),
+            numeroLote: l.numeroLote.trim() || undefined,
+          })),
+      });
+      setComparacion(r);
+      toast.exito(
+        r.pideMotivo
+          ? "Conteo confirmado. Ahora escriba el motivo de cada diferencia."
+          : "Conteo confirmado: cuadra."
+      );
+      // Se refresca la sesión —ahora sí trae el esperado— SIN limpiar lo
+      // que se escribió: lo declarado ya está sellado y el cierre lo va
+      // a comparar contra lo que escribió esta pantalla.
+      setDatos(await ventasApi.sesion(sesionId));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo confirmar el conteo.");
+    } finally {
+      setOcupado(false);
+    }
+  };
+
   const cerrar = async () => {
     if (!datos) return;
     setOcupado(true);
     try {
       const r = await ventasApi.cerrarSesion(sesionId, {
-        lineas: datos.esperado.map((l) => ({
-          medio: l.medio,
-          moneda: l.moneda,
-          declarado: Number((declarado[clave(l)] ?? "").replace(",", ".")) || 0,
-          justificacion: justificacion[clave(l)]?.trim() || undefined,
-        })),
+        // CON CONTEO CONFIRMADO SE MANDA LO SELLADO, no lo que haya en
+        // los campos: el servidor rechaza un declarado distinto del que
+        // se confirmó, y mandar otro número sería pedirle que rechace.
+        lineas: datos.esperado.map((l) => {
+          const sellada =
+            comparacion?.lineas.find((c) => c.medio === l.medio && c.moneda === l.moneda) ??
+            selladoDe(l);
+          return {
+            medio: l.medio,
+            moneda: l.moneda,
+            declarado:
+              sellada?.declarado ??
+              (Number((declarado[clave(l)] ?? "").replace(",", ".")) || 0),
+            justificacion: justificacion[clave(l)]?.trim() || undefined,
+          };
+        }),
         denominaciones: denominacionesEscritas(),
         // Las líneas con banco y monto: una fila a medio escribir no se
         // manda, para no guardar un lote de ₡0 que después nadie
@@ -582,17 +688,42 @@ export function CajaDelDia() {
             Lo que debería haber{" "}
             <QueSignifica clave="caja.arqueo" que="el arqueo de la caja" />
           </CardTitle>
-          <CardDescription>Calculado por el sistema. Se compara con lo contado al cerrar.</CardDescription>
-          <ul className="mt-3 space-y-1 text-sm">
-            {datos.esperado.map((l) => (
-              <li key={clave(l)} className="flex justify-between border-b border-black/5 pb-1">
-                <span className="text-text-muted">
-                  {ETIQUETA_MEDIO[l.medio] ?? l.medio} {l.moneda !== "CRC" && l.moneda}
-                </span>
-                <span className="font-medium">{formatearMonto(l.esperado, l.moneda)}</span>
-              </li>
-            ))}
-          </ul>
+          <CardDescription>
+            {escondido
+              ? "Esta clínica cuenta a ciegas: el esperado no se muestra hasta que se confirme el conteo del cierre."
+              : "Calculado por el sistema. Se compara con lo contado al cerrar."}
+          </CardDescription>
+          {/* CON ARQUEO CIEGO, ESTA TARJETA NO TIENE NADA QUE MOSTRAR, y
+              no porque se esconda: el servidor no manda el esperado
+              mientras el conteo no se confirme (`esperado: null`).
+              Esconderlo solo en el cierre y dejarlo acá todo el día
+              habría dejado el control abierto por la puerta de al lado:
+              basta mirar esta tarjeta antes de contar. */}
+          {escondido ? (
+            <ul className="mt-3 space-y-1 text-sm">
+              {datos.esperado.map((l) => (
+                <li key={clave(l)} className="flex justify-between border-b border-black/5 pb-1">
+                  <span className="text-text-muted">
+                    {ETIQUETA_MEDIO[l.medio] ?? l.medio} {l.moneda !== "CRC" && l.moneda}
+                  </span>
+                  <span className="text-text-muted">se cuenta a ciegas</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ul className="mt-3 space-y-1 text-sm">
+              {datos.esperado.map((l) => (
+                <li key={clave(l)} className="flex justify-between border-b border-black/5 pb-1">
+                  <span className="text-text-muted">
+                    {ETIQUETA_MEDIO[l.medio] ?? l.medio} {l.moneda !== "CRC" && l.moneda}
+                  </span>
+                  <span className="font-medium">
+                    {l.esperado === null ? "—" : formatearMonto(l.esperado, l.moneda)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
 
         <Card>
@@ -794,39 +925,96 @@ export function CajaDelDia() {
       <Modal
         open={cerrando}
         onClose={() => setCerrando(false)}
-        title="Cerrar con arqueo"
-        description="Escriba lo CONTADO en cada medio. El esperado está al lado para comparar, no para copiar."
+        title={escondido ? "Contar la caja" : "Cerrar con arqueo"}
+        description={
+          escondido
+            ? "Cuente y escriba lo CONTADO en cada medio. Esta clínica cuenta a ciegas: el esperado aparece cuando confirme el conteo, y desde ahí lo contado ya no se cambia."
+            : sellado !== null
+              ? "El conteo ya se confirmó: esto es lo que había contra lo que debía haber, y lo contado no se cambia."
+              : "Escriba lo CONTADO en cada medio. El esperado está al lado para comparar, no para copiar."
+        }
         ancho="xl"
         footer={
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setCerrando(false)}>
               Cancelar
             </Button>
-            <Button disabled={ocupado} onClick={cerrar}>
-              Cerrar la caja
-            </Button>
+            {sellado !== null &&
+              datos.sesion.estado === "abierta" &&
+              puede("caja.aprobar") && (
+                <Button variant="secondary" disabled={ocupado} onClick={reabrir}>
+                  Contar otra vez
+                </Button>
+              )}
+            {escondido ? (
+              <Button disabled={ocupado} onClick={confirmarElConteo}>
+                Confirmar el conteo
+              </Button>
+            ) : (
+              <Button disabled={ocupado} onClick={cerrar}>
+                Cerrar la caja
+              </Button>
+            )}
           </div>
         }
       >
+        {comparacion !== null && (
+          <div
+            className={`mb-4 rounded-xl border p-3 text-sm ${
+              comparacion.diferenciaTotalCrc === 0
+                ? "border-success/30 bg-success/5"
+                : comparacion.pasaElUmbral
+                  ? "border-error/30 bg-error/5"
+                  : "border-warning/30 bg-warning/5"
+            }`}
+          >
+            <p className="font-semibold text-text-primary">
+              {comparacion.diferenciaTotalCrc === 0
+                ? "El conteo cuadra."
+                : `Diferencia de ${formatearMonto(comparacion.diferenciaTotalCrc)} contra un umbral de ${formatearMonto(comparacion.umbral)}.`}
+            </p>
+            {comparacion.pasaElUmbral && (
+              <p className="mt-1 text-text-muted">
+                Pasa el umbral: al cerrar, la caja queda pendiente de que un administrador apruebe
+                la diferencia.
+              </p>
+            )}
+            {comparacion.pideMotivo && (
+              <p className="mt-1 text-text-muted">
+                Escriba el motivo de cada línea que no cuadra antes de cerrar.
+              </p>
+            )}
+          </div>
+        )}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead>
               <tr className="border-b border-black/5 text-xs uppercase text-text-muted">
                 <th className="py-2">Medio</th>
-                <th className="py-2 text-right">Esperado</th>
-                <th className="py-2 text-right">Declarado</th>
-                <th className="py-2 text-right">Diferencia</th>
-                <th className="py-2">Justificación</th>
+                {!escondido && <th className="py-2 text-right">Esperado</th>}
+                <th className="py-2 text-right">{escondido ? "Contado" : "Declarado"}</th>
+                {!escondido && <th className="py-2 text-right">Diferencia</th>}
+                {!escondido && <th className="py-2">Justificación</th>}
               </tr>
             </thead>
             <tbody>
               {datos.esperado.map((l) => {
                 const k = clave(l);
-                const porConteo = l.medio === "efectivo" ? contadoEn(l.moneda) : null;
+                const delSello = selladoDe(l);
+                const porConteo =
+                  delSello !== null
+                    ? delSello.declarado
+                    : l.medio === "efectivo"
+                      ? contadoEn(l.moneda)
+                      : null;
                 const valor =
                   porConteo !== null ? String(porConteo) : declarado[k] ?? "";
+                // Sin esperado no hay diferencia: `l.esperado` llega en
+                // `null` mientras el servidor lo esconde.
                 const dif =
-                  valor === "" ? null : Number(valor.replace(",", ".")) - l.esperado;
+                  escondido || valor === "" || l.esperado === null
+                    ? null
+                    : Number(valor.replace(",", ".")) - l.esperado;
                 return (
                   <tr key={k} className="border-b border-black/5">
                     <td className="py-2">
@@ -838,7 +1026,15 @@ export function CajaDelDia() {
                         {QUE_DECLARAR[l.medio] ?? "El total confirmado"}
                       </span>
                     </td>
-                    <td className="py-2 text-right">{formatearMonto(l.esperado, l.moneda)}</td>
+                    {!escondido && (
+                      <td className="py-2 text-right">
+                        {l.esperado === null ? (
+                          <span className="text-text-muted">—</span>
+                        ) : (
+                          formatearMonto(l.esperado, l.moneda)
+                        )}
+                      </td>
+                    )}
                     <td className="py-2 text-right">
                       <input
                         className={`w-32 rounded-lg border border-black/10 px-2 py-1 text-right ${
@@ -848,17 +1044,22 @@ export function CajaDelDia() {
                         placeholder="0"
                         readOnly={porConteo !== null}
                         title={
-                          porConteo !== null
-                            ? "Sale del conteo por denominación de abajo"
-                            : undefined
+                          delSello !== null
+                            ? "Quedó sellado al confirmar el conteo: no se puede cambiar"
+                            : porConteo !== null
+                              ? "Sale del conteo por denominación de abajo"
+                              : undefined
                         }
                         onChange={(e) => setDeclarado((d) => ({ ...d, [k]: e.target.value }))}
                       />
                       {porConteo !== null && (
-                        <span className="block text-xs text-text-muted">del conteo</span>
+                        <span className="block text-xs text-text-muted">
+                          {delSello !== null ? "sellado" : "del conteo"}
+                        </span>
                       )}
                     </td>
-                    <td className="py-2 text-right">
+                    {!escondido && (
+                      <td className="py-2 text-right">
                       {dif === null ? (
                         <span className="text-text-muted">—</span>
                       ) : dif === 0 ? (
@@ -869,7 +1070,9 @@ export function CajaDelDia() {
                           {formatearMonto(dif, l.moneda)}
                         </span>
                       )}
-                    </td>
+                      </td>
+                    )}
+                    {!escondido && (
                     <td className="py-2">
                       {dif !== null && dif !== 0 && (
                         <input
@@ -882,6 +1085,7 @@ export function CajaDelDia() {
                         />
                       )}
                     </td>
+                    )}
                   </tr>
                 );
               })}

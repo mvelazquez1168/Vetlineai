@@ -152,6 +152,24 @@ export interface ServicioSinCabys {
   detalle: string;
 }
 
+/** Un servicio o producto cuya tarifa de IVA no es la que sugiere su CABYS. */
+export interface TarifaQueNoCuadra {
+  id: string;
+  clase: "servicio" | "producto";
+  nombre: string;
+  codigoCabys: string;
+  tarifaCargada: string;
+  tarifaSugerida: string;
+}
+
+/** Un servicio cuyo precio salió de promediar el acumulado importado. */
+export interface PrecioPorRevisar {
+  id: string;
+  codigo: string;
+  nombre: string;
+  precio: string;
+}
+
 export const migracionApi = {
   estado: () => pedir<EstadoMigracion>("/migracion/estado"),
   colas: () => pedir<{ colas: ResumenDeCola[] }>("/migracion/colas"),
@@ -261,6 +279,24 @@ export const migracionApi = {
   /** Cierra las filas cuyo servicio ya se clasificó desde el catálogo. */
   cerrarServiciosYaClasificados: () =>
     enviarJson<{ cerrados: number }>("/migracion/servicios-sin-cabys/cerrar-hechos", {}),
+
+  // --- Tarifas y precios (punto 24, §3) ---------------------------
+  //
+  // Las dos colas que hacen que un comprobante salga mal y que el
+  // rechazo de Hacienda llegue días después. No se corrigen solas: una
+  // tarifa distinta de la que sugiere el CABYS puede ser correcta —un
+  // servicio exento—, así que la clínica acepta o deja con su motivo.
+  tarifasQueNoCuadran: () =>
+    pedir<{ filas: TarifaQueNoCuadra[] }>("/migracion/tarifas-que-no-cuadran"),
+  aceptarTarifasSugeridas: (ids: string[]) =>
+    enviarJson<{ servicios: number; productos: number }>(
+      "/migracion/tarifas-que-no-cuadran/aceptar",
+      { ids }
+    ),
+  preciosPorRevisar: () =>
+    pedir<{ servicios: PrecioPorRevisar[] }>("/migracion/precios-por-revisar"),
+  confirmarPreciosRevisados: (ids: string[]) =>
+    enviarJson<{ confirmados: number }>("/migracion/precios-revisados", { ids }),
 
   /** «Marcar como resuelto» a mano, con su motivo (sección 3). */
   marcar: (id: string, estado: "resuelto" | "descartado", nota?: string | null) =>

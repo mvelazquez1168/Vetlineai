@@ -355,7 +355,33 @@ export interface NivelUbicacion {
   catalogoVacio: boolean;
 }
 
+/** Un renglón de la lista de verificación para emitir. */
+export interface ItemDeLaLista {
+  clave: string;
+  titulo: string;
+  /**
+   * Tres estados y no dos: «depende_de_la_clinica» es lo que nadie de
+   * acá puede resolver —la llave criptográfica, el usuario del ATV, la
+   * actividad inscrita—, y mezclarlo con «falta» haría que la lista se
+   * lea como un reproche en vez de un plan.
+   */
+  estado: "listo" | "falta" | "depende_de_la_clinica";
+  detalle: string;
+  comoSeResuelve: string;
+  donde?: string;
+}
+
+export interface ListaParaEmitir {
+  puedeEmitir: boolean;
+  ambiente: "pruebas" | "produccion" | null;
+  items: ItemDeLaLista[];
+  resumen: { listos: number; faltan: number; dependenDeLaClinica: number };
+}
+
 export const facturacionCrApi = {
+  /** Qué falta para poder facturar. Solo lee: no toca Hacienda. */
+  listaParaEmitir: () => authedFetch<ListaParaEmitir>("/facturacion/lista-para-emitir"),
+
   catalogos: () => authedFetch<Catalogos>("/facturacion/catalogos"),
 
   buscarCabys: (q: string) =>

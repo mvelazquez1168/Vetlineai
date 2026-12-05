@@ -52,6 +52,10 @@ import {
 } from "../inventario/compras";
 import { abrirConteo, anotarConteo, cerrarConteo } from "../inventario/conteos";
 import {
+  cargarPlanillaDeConteo,
+  planillaDeConteo,
+} from "../inventario/planillaDeConteo";
+import {
   COLUMNAS_PLANTILLA,
   analizarImportacion,
   COLUMNAS_OPCIONALES,
@@ -1041,6 +1045,63 @@ inventarioRouter.put("/conteos/:id/lineas/:lineaId", async (req, res) => {
   } catch (err) {
     fallo(res, err, "PUT /inventario/conteos/:id/lineas/:lineaId");
   }
+});
+
+// --- LA PLANILLA DEL CONTEO (punto 24, §2) ---------------------------
+
+inventarioRouter.get("/conteos/:id/planilla.xlsx", async (req, res) => {
+  try {
+    const xlsx = await planillaDeConteo(req.db!, req.auth!.tenantId!, req.params.id, {
+      usuario: req.auth!.userId,
+      zonaHoraria: req.auth!.zonaHoraria,
+    });
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+    res.setHeader("Content-Disposition", `attachment; filename="planilla-de-conteo.xlsx"`);
+    res.end(xlsx);
+  } catch (err) {
+    fallo(res, err, "GET /inventario/conteos/:id/planilla.xlsx");
+  }
+});
+
+/**
+ * La planilla llena.
+ *
+ * `memoryStorage` y un tope de 5 MB: una planilla de mil líneas pesa
+ * unos 60 KB, y lo que llegue por encima de eso no es una planilla de
+ * conteo. No se guarda en disco porque no hace falta guardarla: lo que
+ * importa queda en las líneas del conteo.
+ */
+const subirPlanilla = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+});
+
+inventarioRouter.post("/conteos/:id/planilla", (req, res) => {
+  subirPlanilla.single("planilla")(req, res, async (err: unknown) => {
+    try {
+      if (err) {
+        return res.status(400).json({
+          error:
+            "No pude recibir el archivo. Tiene que ser el .xlsx de la planilla y pesar menos de 5 MB.",
+        });
+      }
+      const archivo = (req as unknown as { file?: { buffer: Buffer } }).file;
+      if (!archivo) return res.status(400).json({ error: "No vino ningún archivo." });
+      res.json(
+        await cargarPlanillaDeConteo(
+          req.db!,
+          req.auth!.tenantId!,
+          req.params.id,
+          archivo.buffer
+        )
+      );
+    } catch (e) {
+      fallo(res, e, "POST /inventario/conteos/:id/planilla");
+    }
+  });
 });
 
 inventarioRouter.post("/conteos/:id/cerrar", async (req, res) => {

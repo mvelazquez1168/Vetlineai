@@ -63,6 +63,14 @@ const NO_VAN_EN_PRODUCCION: Record<string, string> = {
     "A qué clínica le siembra los datos de demostración del canal de WhatsApp " +
     "(`sembrar_whatsapp_demostracion.ts`, por omisión «demo»). Se pasa a mano al correr el " +
     "guion; la imagen de producción no lleva `src/scripts`.",
+  CLINICA:
+    "A qué clínica mira `conciliar_destino_medicavet.ts` (punto 28), por nombre y por omisión " +
+    "«medicavet». Es un guion de conciliación que se corre a mano y SOLO LEE; la imagen de " +
+    "producción no lleva `src/scripts`.",
+  ORIGEN:
+    "La carpeta donde están los archivos exportados de Digital Vet para " +
+    "`conciliar_origen_digitalvet.ts` (punto 28). Son datos de la clínica que nunca entran al " +
+    "repo ni al servidor: el guion se corre en la máquina de desarrollo.",
   SOLO_SQL:
     "Bandera de `cargar_borrador_legal.ts`: le dice que imprima el INSERT en vez de "    +
     "escribir en la base. El guion se corre a mano y la imagen de producción no lleva "    +

@@ -274,10 +274,16 @@ async function main() {
   // ellos arrastran algo que conviene revisar antes de encender.
   await paso(
     "arranque",
+    // DESDE LA VISTA `preventivos_vigentes`, que es LA definición de qué
+    // preventivo cuenta (migración 234): la última aplicación de cada
+    // serie, de un paciente activo. Antes esta consulta comparaba la
+    // fecha contra hoy sobre `cuidados_preventivos` y contaba
+    // aplicaciones ya cubiertas por una posterior: el mismo defecto que
+    // mostraba 49 avisos vencidos en la ficha de Maylo.
     `WITH duenos AS (
        SELECT DISTINCT pa.propietario_id id
-         FROM cuidados_preventivos cp JOIN pacientes pa ON pa.id = cp.paciente_id
-        WHERE cp.tenant_id = $1 AND pa.estado = 'activo'
+         FROM preventivos_vigentes cp JOIN pacientes pa ON pa.id = cp.paciente_id
+        WHERE cp.tenant_id = $1
           AND cp.fecha_proxima_recomendada <= CURRENT_DATE + 30
      )
      SELECT count(*)::int duenos,

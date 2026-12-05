@@ -54,14 +54,19 @@ export async function comprobanteDeCierre(
     cerrada_por: string | null;
     fondo_crc: string;
     fondo_usd: string;
+    conteo_confirmado_en: string | null;
+    conteo_confirmado_por: string | null;
   }>(
     `SELECT c.nombre AS caja_nombre, ses.abierta_en::text, ses.cerrada_en::text,
             ses.estado, pa.nombre AS abierta_por, pc.nombre AS cerrada_por,
-            ses.fondo_crc::text, ses.fondo_usd::text
+            ses.fondo_crc::text, ses.fondo_usd::text,
+            ses.conteo_confirmado_en::text,
+            pk.nombre AS conteo_confirmado_por
        FROM vta_sesiones_caja ses
        JOIN vta_cajas c ON c.id = ses.caja_id
        LEFT JOIN personas pa ON pa.id = ses.abierta_por
        LEFT JOIN personas pc ON pc.id = ses.cerrada_por
+       LEFT JOIN personas pk ON pk.id = ses.conteo_confirmado_por
       WHERE ses.id = $1`,
     [sesionId]
   );
@@ -152,6 +157,24 @@ export async function comprobanteDeCierre(
     doc.y,
     { width: anchoUtil }
   );
+
+  // --- EL CONTEO A CIEGAS, SI LO FUE (punto 24, §1) ------------------
+  //
+  // Va en el comprobante porque es lo que lo hace valer como control: no
+  // es lo mismo un arqueo donde la persona vio el esperado mientras
+  // contaba que uno donde lo contado quedó sellado antes. Quien firma
+  // este papel tiene derecho a saber cuál de los dos leyó.
+  if (sesion.conteo_confirmado_en) {
+    doc.text(
+      `Conteo a ciegas: lo contado quedó sellado el ` +
+        `${sesion.conteo_confirmado_en.slice(0, 16).replace("T", " ")}` +
+        (sesion.conteo_confirmado_por ? ` por ${sesion.conteo_confirmado_por}` : "") +
+        `, antes de ver el esperado.`,
+      izq,
+      doc.y + 4,
+      { width: anchoUtil }
+    );
+  }
 
   // --- EL ARQUEO -----------------------------------------------------
   titulo("Arqueo por medio de pago");

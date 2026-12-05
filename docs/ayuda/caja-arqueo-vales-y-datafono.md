@@ -29,6 +29,33 @@ es de un administrador.
 > Si prefiere escribir solo el total, no complete el conteo. La clínica elige cuál de las dos formas
 > es la predeterminada en **Caja › Configuración**.
 
+### Contar sin ver el esperado (arqueo ciego)
+
+Hay dos formas de cerrar, y la clínica elige cuál usa:
+
+- **A la vista** (como viene de fábrica): el esperado está al lado del campo donde se escribe lo
+  contado, para comparar.
+- **A ciegas**: quien cuenta **no ve cuánto debería haber** hasta que confirma su conteo.
+
+Se enciende en **Administración** › **Clínica** › **Políticas** › *«Contar la caja sin ver el
+esperado»*. **Viene apagado**: encenderlo cambia cómo se cierra la caja, y esa es una decisión de la
+clínica, no del sistema.
+
+Con el arqueo ciego, el cierre tiene dos pasos:
+
+1. **Caja** › **Cerrar con arqueo**. La tabla muestra **qué** contar —efectivo en colones, dólares,
+   tarjeta, SINPE— y **no cuánto**: no hay columna «Esperado».
+2. Cuente y escriba lo contado. **Confirmar el conteo**.
+3. Ahí aparecen el esperado, la diferencia y, si no cuadra, los campos para el motivo.
+4. **Cerrar la caja**.
+
+Lo contado **queda sellado con su hora** al confirmar, y desde ese momento no se puede cambiar: si
+intenta cerrar con otro número, el sistema lo rechaza. Es justamente lo que el arqueo ciego viene a
+impedir —contar, ver el esperado y «corregir» el conteo para que cuadre—.
+
+Si alguien se equivocó de verdad al contar, un administrador (permiso de aprobar cajas) usa
+**Contar otra vez**: borra el conteo, el esperado vuelve a esconderse y se cuenta de nuevo.
+
 ### Un vale de caja
 
 1. **Caja** › **Movimiento de efectivo**.
@@ -94,6 +121,14 @@ comprobante dice cuántos cobros están en ese caso.
 La clínica no cargó la comisión de ese banco y tipo de tarjeta, o el cobro no dice de qué banco es.
 El sistema **no inventa un porcentaje**: una comisión supuesta ensuciaría la rentabilidad con un
 costo que nadie cobró.
+
+**Conté a ciegas y me equivoqué: ¿puedo arreglar el número?**
+No por su cuenta, y es a propósito. Pida a un administrador **Contar otra vez** desde el mismo
+cierre: queda registrado que se volvió a contar.
+
+**Encendí el arqueo ciego y la caja que ya estaba abierta sigue mostrando el esperado.**
+Si esa sesión ya tenía el conteo confirmado, sí: a partir de ahí el esperado se puede ver. La
+política afecta a las sesiones cuyo conteo todavía no se confirmó.
 
 **¿El vale necesita el respaldo escaneado?**
 No es obligatorio. Lo que sí queda es quién lo recibió, quién lo registró y el motivo, que es lo

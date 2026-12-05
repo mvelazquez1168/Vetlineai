@@ -32,8 +32,16 @@ Lo que faltaba era todo lo que toca al resto del sistema. Eso es lo que se hizo.
 | **Datos de demostración** | `sembrar_controlados_demostracion.ts` |
 | **El manual** | `docs/ayuda/medicamentos-controlados.md` |
 
-**Inventario sigue apagado en Medicavet**, así que para ella todo esto contesta 403 con su motivo
-hasta que encienda el módulo con la toma física. El despliegue no la toca.
+**CORRECCIÓN del 2026-12-05, medida después de desplegar.** Acá decía que «inventario sigue apagado
+en Medicavet». **No es así**: leído de `tenant_modulos` en producción, Medicavet tiene
+`inventario=habilitado` y `ventas=habilitado`; la única apagada es `facturacion`. La que los tiene
+apagados es la **clínica de demostración**. Era un supuesto que venía del texto de la cola y que no
+medí antes de escribirlo.
+
+Lo que sí es cierto, y es lo que importa: para Medicavet **no cambia nada en la práctica**, porque su
+catálogo de inventario tiene **cero productos** y por lo tanto ninguno con sustancia controlada. La
+pantalla de controlados se puede abrir y está vacía, y el libro no tiene ni un asiento. El despliegue
+no le cambió ningún dato.
 
 ## 2. La decisión de fondo: cómo se cuenta un frasco
 

@@ -23,6 +23,7 @@ import {
   Catalogos,
   CredencialPublica,
   Emisor,
+  ListaParaEmitir,
   facturacionCrApi,
 } from "../../lib/facturacionCrApi";
 
@@ -216,6 +217,8 @@ export function ConfiguracionEmisor() {
           Solo un administrador de la clínica puede cambiar estos datos. Puede verlos.
         </div>
       )}
+
+      <ListaDeVerificacion />
 
       <Card className="mt-6">
         <CardTitle>Datos fiscales</CardTitle>
@@ -574,5 +577,116 @@ export function ConfiguracionEmisor() {
         )}
       </Card>
     </div>
+  );
+}
+
+/**
+ * QUÉ FALTA PARA FACTURAR, en un solo lugar (punto 24, §3).
+ *
+ * Existe porque hasta ahora la respuesta estaba repartida en cinco
+ * pantallas y dos tablas, y nadie podía contestar «¿puede esta clínica
+ * emitir hoy?» sin recorrerlas. La lista no emite nada ni toca
+ * Hacienda: solo lee la configuración y dice qué falta y dónde se
+ * arregla.
+ *
+ * SE DISTINGUE LO QUE PODEMOS ARREGLAR DE LO QUE NO. Un ítem «depende
+ * de la clínica» —la llave criptográfica, el usuario del ATV, la
+ * actividad inscrita— no es un pendiente nuestro: es un trámite de la
+ * clínica ante Hacienda, y pintarlo igual que un dato que se corrige
+ * con un clic haría que la lista se lea como un reproche.
+ */
+function ListaDeVerificacion() {
+  const [lista, setLista] = useState<ListaParaEmitir | null>(null);
+  const [abierta, setAbierta] = useState(false);
+
+  useEffect(() => {
+    facturacionCrApi
+      .listaParaEmitir()
+      .then(setLista)
+      // Sin la lista la pantalla sigue sirviendo: es un resumen de lo
+      // que ya está abajo, no la fuente.
+      .catch(() => setLista(null));
+  }, []);
+
+  if (!lista) return null;
+
+  const pendientes = lista.items.filter((i) => i.estado !== "listo");
+  const visibles = abierta ? lista.items : pendientes;
+
+  return (
+    <Card className="mt-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <CardTitle>¿Se puede facturar ya?</CardTitle>
+          <CardDescription>
+            {lista.puedeEmitir
+              ? "Sí: no falta nada de la configuración. El ambiente activo decide si los comprobantes son de prueba o reales."
+              : `No todavía: ${lista.resumen.faltan} por configurar acá y ${lista.resumen.dependenDeLaClinica} que dependen de la clínica o de Hacienda.`}
+          </CardDescription>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge variant={lista.puedeEmitir ? "success" : "warning"} dot>
+            {lista.resumen.listos} de {lista.items.length} listos
+          </Badge>
+          {lista.ambiente && (
+            <Badge variant={lista.ambiente === "produccion" ? "error" : "neutral"}>
+              ambiente: {lista.ambiente}
+            </Badge>
+          )}
+        </div>
+      </div>
+
+      <ul className="mt-4 space-y-2">
+        {visibles.map((i) => (
+          <li
+            key={i.clave}
+            className={`rounded-xl border p-3 ${
+              i.estado === "listo"
+                ? "border-success/20 bg-success/5"
+                : i.estado === "falta"
+                  ? "border-warning/30 bg-warning/5"
+                  : "border-black/10 bg-background"
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold text-text-primary">{i.titulo}</span>
+              <Badge
+                variant={
+                  i.estado === "listo" ? "success" : i.estado === "falta" ? "warning" : "neutral"
+                }
+              >
+                {i.estado === "listo"
+                  ? "listo"
+                  : i.estado === "falta"
+                    ? "falta"
+                    : "lo trae la clínica"}
+              </Badge>
+            </div>
+            <p className="mt-1 text-sm text-text-muted">{i.detalle}</p>
+            {i.comoSeResuelve && (
+              <p className="mt-1 text-xs text-text-muted">
+                <strong>Cómo se resuelve:</strong> {i.comoSeResuelve}
+              </p>
+            )}
+            {i.donde && i.estado !== "listo" && (
+              <Link
+                className="mt-2 inline-block text-xs font-semibold text-primary hover:underline"
+                to={i.donde}
+              >
+                Ir a resolverlo
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      {pendientes.length === 0 && !abierta && (
+        <p className="mt-3 text-sm text-success">Toda la configuración está completa.</p>
+      )}
+
+      <Button variant="secondary" className="mt-3" onClick={() => setAbierta((v) => !v)}>
+        {abierta ? "Ver solo lo que falta" : `Ver los ${lista.items.length} puntos`}
+      </Button>
+    </Card>
   );
 }

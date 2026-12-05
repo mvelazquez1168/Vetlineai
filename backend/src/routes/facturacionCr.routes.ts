@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response, Router } from "express";
+import { listaParaEmitir } from "../facturacion/listaParaEmitir";
 import multer from "multer";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { exigirPermiso, soloPersonalDeLaClinica } from "../permisos";
@@ -1272,3 +1273,16 @@ function mensajeDeError(err: unknown): string {
   }
   return e.message ?? "No se pudo completar la operación.";
 }
+
+// --- LA LISTA DE VERIFICACIÓN PARA EMITIR (punto 24, §3) -------------
+//
+// Qué falta para facturar electrónicamente, con su estado y cómo se
+// resuelve. SOLO LEE: no toca Hacienda ni emite nada.
+facturacionCrRouter.get("/lista-para-emitir", async (req, res) => {
+  try {
+    res.json(await listaParaEmitir(req.db!, req.auth!.tenantId!));
+  } catch (err) {
+    console.error("GET /facturación/lista-para-emitir", err);
+    res.status(500).json({ error: err instanceof Error ? err.message : "Error inesperado." });
+  }
+});

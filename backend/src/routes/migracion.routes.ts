@@ -35,6 +35,12 @@ import {
   estudiosPorAsignar,
 } from "../migracion/estudiosPorAsignar";
 import {
+  aceptarTarifasSugeridas,
+  confirmarPreciosRevisados,
+  preciosPorRevisar,
+  tarifasQueNoCuadran,
+} from "../facturacion/listaParaEmitir";
+import {
   asignarDuenoDePaciente,
   colasDeMigracion,
   estadoDeMigracion,
@@ -76,6 +82,75 @@ migracionRouter.get("/estado", exigirPermiso("clinica.configurar"), async (req, 
     fallo(res, err, "estado");
   }
 });
+
+// --- TARIFAS QUE NO CUADRAN CON SU CABYS (punto 24, §3) --------------
+//
+// Vive acá, con las otras colas de Calidad de datos, aunque NO sea de la
+// migración: es el mismo trabajo —revisar lo que quedó dudoso— y la
+// misma persona en la misma pantalla. Lo que la distingue es que se
+// CALCULA: no hay filas de hallazgo, hay una consulta.
+migracionRouter.get(
+  "/tarifas-que-no-cuadran",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    try {
+      res.json({ filas: await tarifasQueNoCuadran(req.db!, req.auth!.tenantId!) });
+    } catch (err) {
+      fallo(res, err, "tarifas-que-no-cuadran");
+    }
+  }
+);
+
+migracionRouter.post(
+  "/tarifas-que-no-cuadran/aceptar",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    try {
+      const ids: string[] = Array.isArray(req.body?.ids) ? req.body.ids : [];
+      if (ids.length === 0) {
+        return res.status(400).json({ error: "Hay que elegir cuáles se aceptan." });
+      }
+      res.json(await aceptarTarifasSugeridas(req.db!, req.auth!.tenantId!, ids));
+    } catch (err) {
+      fallo(res, err, "tarifas-que-no-cuadran/aceptar");
+    }
+  }
+);
+
+migracionRouter.get(
+  "/precios-por-revisar",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    try {
+      res.json({ servicios: await preciosPorRevisar(req.db!, req.auth!.tenantId!) });
+    } catch (err) {
+      fallo(res, err, "precios-por-revisar");
+    }
+  }
+);
+
+migracionRouter.post(
+  "/precios-revisados",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    try {
+      const ids: string[] = Array.isArray(req.body?.ids) ? req.body.ids : [];
+      if (ids.length === 0) {
+        return res.status(400).json({ error: "Hay que elegir cuáles se confirman." });
+      }
+      res.json({
+        confirmados: await confirmarPreciosRevisados(
+          req.db!,
+          req.auth!.tenantId!,
+          ids,
+          req.auth!.userId ?? null
+        ),
+      });
+    } catch (err) {
+      fallo(res, err, "precios-revisados");
+    }
+  }
+);
 
 migracionRouter.get("/colas", exigirPermiso("clinica.configurar"), async (req, res) => {
   try {

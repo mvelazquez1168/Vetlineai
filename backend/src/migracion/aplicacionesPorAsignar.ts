@@ -3,6 +3,7 @@ import { calcularEdadEfectiva } from "../edadPaciente";
 import { registrarInteraccion } from "../crm/interacciones";
 import { vencimientoDe } from "./etapa2";
 import { resolverPendiente } from "./estado";
+import { quitarMarcaDePrecio } from "../facturacion/listaParaEmitir";
 
 // ---------------------------------------------------------------------
 // VACUNAS Y DESPARASITACIONES POR ASIGNAR, RESOLUBLES EN PANTALLA
@@ -789,6 +790,20 @@ export async function marcarResueltoAMano(
     datos.estado
   );
   if (!ok) throw new AsignacionInvalida("Esa fila ya no está pendiente.");
+
+  // SI LA FILA ERA DE «PRECIOS POR REVISAR», la marca del servicio se
+  // va con ella. El hecho es uno —«este precio ya se revisó»— y estaba
+  // escrito en dos lugares: resolver solo la cola dejaba la lista de
+  // verificación de facturación contando precios que nadie iba a volver
+  // a mirar. Ver `confirmarPreciosRevisados`.
+  const dela = await db.query<{ cola: string; destino_id: string | null }>(
+    `SELECT cola, destino_id FROM mig_pendientes WHERE tenant_id = $1 AND id = $2`,
+    [tenantId, datos.pendienteId]
+  );
+  if (dela.rows[0]?.cola === "precio_por_revisar" && dela.rows[0].destino_id) {
+    await quitarMarcaDePrecio(db, tenantId, dela.rows[0].destino_id);
+  }
+
   if (datos.nota?.trim()) {
     await db.query(
       `UPDATE mig_pendientes SET motivo_resolucion = $3 WHERE tenant_id = $1 AND id = $2`,

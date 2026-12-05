@@ -114,6 +114,7 @@ export function Mascota() {
   const [error, setError] = useState<string | null>(null);
   const [subiendo, setSubiendo] = useState(false);
   const archivo = useRef<HTMLInputElement | null>(null);
+  const [asistenteDisponible, setAsistenteDisponible] = useState(false);
 
   async function cargar() {
     try {
@@ -141,6 +142,17 @@ export function Mascota() {
     void cargar();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [marca.slug, id]);
+
+  useEffect(() => {
+    let vivo = true;
+    apiCliente
+      .asistente(marca.slug)
+      .then((r) => vivo && setAsistenteDisponible(r.disponible))
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [marca.slug]);
 
   async function cambiarFoto(entrada: File) {
     setSubiendo(true);
@@ -354,6 +366,27 @@ export function Mascota() {
                 ? "Queda 1 dosis para hoy"
                 : `Quedan ${ficha.dosisPendientesHoy} dosis para hoy`}
             </span>
+            <IconoFlecha tamano={18} />
+          </Link>
+        )}
+
+        {/* EL ASISTENTE (pantalla 21). La entrada EXISTE SOLO SI la
+            clínica lo tiene encendido y hay saldo: el backend contesta
+            `disponible: false` en los dos casos y acá no se dibuja
+            nada. Un botón gris con «no disponible» le contaría al
+            cliente un problema de la clínica que no es suyo. */
+        }
+        {asistenteDisponible && (
+          <Link
+            to={`/c/${marca.slug}/mascotas/${ficha.id}/asistente`}
+            className="flex items-center justify-between gap-3 rounded-[18px] bg-surface p-4 no-underline"
+          >
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[15px] font-semibold">Consultar al asistente</span>
+              <span className="text-[13px] text-text-tenue-fuerte">
+                Orienta con lo que la clínica tiene registrado. No reemplaza a la veterinaria.
+              </span>
+            </div>
             <IconoFlecha tamano={18} />
           </Link>
         )}

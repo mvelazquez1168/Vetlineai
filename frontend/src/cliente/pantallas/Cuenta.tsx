@@ -10,6 +10,7 @@ import {
   fechaCorta,
 } from "../componentes";
 import { useMarca } from "../marca";
+import { olvidarPush } from "../push";
 
 // ---------------------------------------------------------------------
 // PANTALLA 14 · MI CUENTA
@@ -354,6 +355,9 @@ export function Cuenta({ nombre }: { nombre: string }) {
   async function salirDeTodo() {
     setSaliendo(true);
     try {
+      // EL PUSH SE DA DE BAJA ANTES DE SOLTAR EL TOKEN: la llamada va
+      // autenticada. Después del `olvidarToken` ya no habría con qué.
+      await olvidarPush(marca.slug);
       await apiCliente.salirDeTodo(marca.slug).catch(() => undefined);
     } finally {
       olvidarToken(marca.slug);
@@ -370,6 +374,7 @@ export function Cuenta({ nombre }: { nombre: string }) {
       // teléfono dejaría una sesión válida en la base. Si la llamada
       // falla —sin conexión— se borra igual del teléfono: lo que el
       // cliente pidió es dejar de estar adentro acá.
+      await olvidarPush(marca.slug);
       await apiCliente.salir(marca.slug).catch(() => undefined);
     } finally {
       olvidarToken(marca.slug);
@@ -449,6 +454,26 @@ export function Cuenta({ nombre }: { nombre: string }) {
             alCambiar={(a) => setDatos({ ...datos, avisos: a })}
           />
         )}
+
+        {/* FASE 4 · las dos entradas que faltaban en Mi cuenta. */}
+        <div className="flex flex-col rounded-[18px] bg-surface px-4">
+          <button
+            type="button"
+            onClick={() => navegar(`/c/${marca.slug}/paquetes-y-pagos`)}
+            className="flex min-h-[52px] items-center justify-between border-b border-black/5 text-[15px] font-semibold"
+          >
+            Paquetes y pagos
+            <IconoFlecha tamano={18} />
+          </button>
+          <button
+            type="button"
+            onClick={() => navegar(`/c/${marca.slug}/invitar`)}
+            className="flex min-h-[52px] items-center justify-between text-[15px] font-semibold"
+          >
+            Invite a un amigo
+            <IconoFlecha tamano={18} />
+          </button>
+        </div>
 
         {terminos && (
           <div className="flex flex-col gap-2 rounded-[18px] bg-surface p-4">

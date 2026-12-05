@@ -6,6 +6,7 @@ import {
   Route,
   Routes,
   useLocation,
+  useNavigate,
   useParams,
 } from "react-router-dom";
 import {
@@ -36,6 +37,10 @@ import { Promociones } from "./pantallas/Promociones";
 import { CompartirYGanar } from "./pantallas/CompartirYGanar";
 import { MisPremios } from "./pantallas/MisPremios";
 import { ContenidoDeBanner } from "./pantallas/ContenidoDeBanner";
+import { PaquetesYPagos } from "./pantallas/PaquetesYPagos";
+import { Avisos } from "./pantallas/Avisos";
+import { Invitar } from "./pantallas/Invitar";
+import { Asistente } from "./pantallas/Asistente";
 import { CarnePublico } from "./pantallas/CarnePublico";
 import { AvisoDeError } from "./componentes";
 import "./cliente.css";
@@ -74,6 +79,27 @@ import "./cliente.css";
 function MarcoDeLaClinica() {
   const { slug } = useParams();
   const ubicacion = useLocation();
+  const navegar = useNavigate();
+
+  // EL TOQUE EN UN AVISO PUSH. El service worker no puede navegar la
+  // app: lo que hace es enfocar la ventana y mandar el destino por
+  // `postMessage`. Acá se traduce a una navegación del router, que es
+  // lo que evita recargar la app entera cuando ya estaba abierta.
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const alMensaje = (e: MessageEvent) => {
+      const datos = e.data as { tipo?: string; destino?: string | null } | null;
+      // EL DESTINO VIENE RELATIVO A LA APP («/avisos»), no absoluto:
+      // el backend no sabe bajo qué clínica está abierta la ventana.
+      // Sin el prefijo, `navegar("/avisos")` saldría de `/c/<slug>/` y
+      // caería en la página neutra.
+      if (datos?.tipo === "vetline:ir" && typeof datos.destino === "string" && slug) {
+        navegar(`/c/${slug}${datos.destino}`);
+      }
+    };
+    navigator.serviceWorker.addEventListener("message", alMensaje);
+    return () => navigator.serviceWorker.removeEventListener("message", alMensaje);
+  }, [navegar, slug]);
   const estado = useMarcaDeLaClinica(slug);
   const [sesion, setSesion] = useState<string | null>(() => (slug ? tokenGuardado(slug) : null));
   const [aceptacion, setAceptacion] = useState<EstadoDeAceptacion | null>(null);
@@ -213,6 +239,11 @@ function MarcoDeLaClinica() {
         {/* PROMPT 17 · promociones. */}
         <Route path="promociones" element={<Promociones />} />
         <Route path="promociones/:id" element={<ContenidoDeBanner />} />
+        {/* FASE 4 · pagos, avisos, invitaciones y asistente. */}
+        <Route path="paquetes-y-pagos" element={<PaquetesYPagos />} />
+        <Route path="avisos" element={<Avisos />} />
+        <Route path="invitar" element={<Invitar />} />
+        <Route path="mascotas/:id/asistente" element={<Asistente />} />
         <Route path="cuenta" element={<Cuenta nombre={inicio.datos.cliente.nombre} />} />
         {/* Cualquier otra cosa, a Inicio: un enlace viejo o una ruta de
             una fase que todavía no existe no puede dejar la app en

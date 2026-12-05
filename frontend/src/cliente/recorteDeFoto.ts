@@ -97,3 +97,36 @@ async function cargar(archivo: File): Promise<ImageBitmap | HTMLImageElement> {
     URL.revokeObjectURL(url);
   }
 }
+
+/**
+ * La foto para el asistente: entera, nada más reducida.
+ *
+ * NO SE RECORTA. Lo que el cliente fotografía —una herida, una oreja,
+ * el contenido de la bandeja— no está centrado, y un cuadrado centrado
+ * le cortaría justo lo que quiere mostrar. Lo único que hace falta es
+ * que entre en los 5 MB del servidor: 1600 px de lado mayor alcanzan
+ * para que la doctora vea una lesión y dejan el archivo en unos pocos
+ * cientos de kilobytes.
+ */
+export async function reducirParaEnviar(archivo: File, ladoMayor = 1600): Promise<Blob> {
+  const bitmap = await cargar(archivo);
+  const mayor = Math.max(bitmap.width, bitmap.height);
+  const escala = mayor > ladoMayor ? ladoMayor / mayor : 1;
+  const ancho = Math.round(bitmap.width * escala);
+  const alto = Math.round(bitmap.height * escala);
+
+  const lienzo = document.createElement("canvas");
+  lienzo.width = ancho;
+  lienzo.height = alto;
+  const ctx = lienzo.getContext("2d");
+  if (!ctx) throw new Error("Este navegador no puede preparar la foto.");
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(bitmap, 0, 0, ancho, alto);
+  if ("close" in bitmap && typeof bitmap.close === "function") bitmap.close();
+
+  const blob = await new Promise<Blob | null>((resolver) =>
+    lienzo.toBlob(resolver, "image/jpeg", CALIDAD)
+  );
+  if (!blob) throw new Error("No se pudo preparar la foto.");
+  return blob;
+}

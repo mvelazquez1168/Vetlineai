@@ -121,6 +121,16 @@ export default defineConfig(({ mode }) => {
         // panel de plataforma. Queda anotado como deuda, con su número:
         // 2,11 MB en un solo archivo.
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        // LOS AVISOS PUSH, ENGANCHADOS AL WORKER GENERADO.
+        //
+        // `generateSW` escribe el worker entero, así que no hay un
+        // archivo fuente donde poner `addEventListener("push")`.
+        // `importScripts` es el enganche previsto: el worker generado
+        // carga `/push-sw.js` (que vive en `public/`) y los dos
+        // escuchadores quedan registrados. Pasar a `injectManifest`
+        // para lo mismo obligaría a mantener a mano toda esta
+        // configuración de caché.
+        importScripts: ["/push-sw.js"],
         // El armazón (JS/CSS/íconos) se precarga para que la segunda
         // apertura sea instantánea. "html" quedó afuera a propósito — ver
         // el bug real de dos despliegues seguidos: index.html precacheado

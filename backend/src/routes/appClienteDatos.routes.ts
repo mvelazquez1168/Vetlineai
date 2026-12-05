@@ -1640,6 +1640,90 @@ appClienteDatosRouter.post("/mi/asistente/:pacienteId", async (req, res) => {
   }
 });
 
+/**
+ * Una foto para el asistente.
+ *
+ * QUEDA EN LA FICHA DEL PACIENTE, no en la conversación: se guarda
+ * en `archivos` con `es_externo = true`, que es como el expediente
+ * marca «esto lo trajo el cliente». Así la foto de la herida aparece
+ * en los documentos de la mascota, que es donde la doctora la va a
+ * buscar, y no solamente dentro de un hilo de chat.
+ *
+ * `app_cli_mensaje_fotos` es solo el vínculo con el mensaje.
+ */
+appClienteDatosRouter.post(
+  "/mi/asistente/:pacienteId/foto",
+  subirFoto.single("foto"),
+  async (req, res) => {
+    try {
+      const tenantId = req.cliente!.tenantId;
+      const propietarioId = req.cliente!.propietarioId;
+      if (!req.file) return res.status(400).json({ error: "No llegó ninguna foto." });
+      const extension = TIPOS_DE_FOTO[req.file.mimetype];
+      if (!extension) {
+        return res.status(400).json({ error: "La foto tiene que ser JPG, PNG o WEBP." });
+      }
+      if (req.file.size > TOPE_FOTO_BYTES) {
+        return res.status(400).json({
+          error: `La foto pesa más de ${TOPE_FOTO_BYTES / (1024 * 1024)} MB.`,
+        });
+      }
+      if (!(await mascotaEsDelCliente(req.db!, propietarioId, req.params.pacienteId))) {
+        return res.status(404).json({ error: "No encontramos esa mascota." });
+      }
+
+      const clave =
+        `asistente/${tenantId}/${req.params.pacienteId}/` +
+        `${crypto.randomUUID()}.${extension}`;
+      await almacenamientoPrivado.guardar(clave, req.file.buffer, req.file.mimetype);
+
+      const a = await req.db!.query<{ id: string }>(
+        `INSERT INTO archivos
+           (nombre_archivo, tipo, url, paciente_id, es_externo, descripcion, tamano_bytes)
+         VALUES ($1,$2,$3,$4,true,$5,$6) RETURNING id`,
+        [
+          req.file.originalname?.slice(0, 180) || `foto.${extension}`,
+          req.file.mimetype,
+          clave,
+          req.params.pacienteId,
+          "Foto enviada por el cliente desde el asistente de la app",
+          req.file.size,
+        ]
+      );
+      res.status(201).json({ archivoId: a.rows[0].id });
+    } catch (err) {
+      if ((err as { code?: string }).code === "LIMIT_FILE_SIZE") {
+        return res.status(400).json({ error: "La foto pesa más de 5 MB." });
+      }
+      console.error("[app-cliente] POST /mi/asistente/:pacienteId/foto", err);
+      res.status(500).json({ error: "No se pudo guardar la foto." });
+    }
+  }
+);
+
+/** Una foto que el propio cliente mandó. Solo las suyas. */
+appClienteDatosRouter.get("/mi/asistente/fotos/:archivoId", async (req, res) => {
+  try {
+    const r = await req.db!.query<{ url: string; tipo: string | null }>(
+      `SELECT a.url, a.tipo
+         FROM archivos a
+         JOIN app_cli_mensaje_fotos f ON f.archivo_id = a.id
+         JOIN app_cli_mensajes m ON m.id = f.mensaje_id
+         JOIN app_cli_conversaciones c ON c.id = m.conversacion_id
+        WHERE a.id = $1 AND c.tenant_id = $2 AND c.propietario_id = $3
+        LIMIT 1`,
+      [req.params.archivoId, req.cliente!.tenantId, req.cliente!.propietarioId]
+    );
+    if (!r.rows[0]) return res.status(404).json({ error: "No encontramos esa foto." });
+    const cuerpo = await almacenamientoPrivado.leer(r.rows[0].url);
+    res.setHeader("Content-Type", r.rows[0].tipo ?? contentTypePorClave(r.rows[0].url));
+    res.send(cuerpo);
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/asistente/fotos/:archivoId", err);
+    res.status(500).json({ error: "No se pudo abrir la foto." });
+  }
+});
+
 appClienteDatosRouter.post("/mi/asistente/:pacienteId/agendar", async (req, res) => {
   try {
     const tenantId = req.cliente!.tenantId;

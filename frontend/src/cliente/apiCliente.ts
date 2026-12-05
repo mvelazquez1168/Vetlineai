@@ -641,7 +641,196 @@ export interface PremioDelCliente {
   beneficioId: string | null;
 }
 
+// =====================================================================
+// FASE 4 · PAQUETES, AVISOS, INVITACIONES Y ASISTENTE
+// =====================================================================
+
+export interface ComponenteDelPaquete {
+  nombre: string;
+  total: number;
+  usado: number;
+  quedan: number;
+  lectura: string;
+}
+
+export interface PaqueteDelCliente {
+  id: string;
+  nombre: string;
+  pacienteId: string | null;
+  paciente: string | null;
+  estado: "vigente" | "agotado" | "vencido" | "congelado" | "cancelado";
+  venceEn: string;
+  compradoEn: string;
+  componentes: ComponenteDelPaquete[];
+}
+
+export interface LineaDeCompra {
+  descripcion: string;
+  paciente: string | null;
+  monto: number;
+  cubiertoPorPaquete: boolean;
+}
+
+export interface CompraDelCliente {
+  id: string;
+  fecha: string;
+  total: number;
+  lineas: LineaDeCompra[];
+  comprobanteId: string | null;
+  tipoComprobante: string | null;
+}
+
+export interface PaquetesYPagos {
+  vigentes: PaqueteDelCliente[];
+  anteriores: PaqueteDelCliente[];
+  compras: CompraDelCliente[];
+}
+
+export interface AvisoDelCliente {
+  id: string;
+  tipo: string;
+  titulo: string;
+  detalle: string | null;
+  pacienteId: string | null;
+  paciente: string | null;
+  fecha: string;
+  leida: boolean;
+  grupo: "hoy" | "semana" | "antes";
+  destino: string | null;
+}
+
+export interface Invitacion {
+  activo: boolean;
+  codigo: string | null;
+  enlace: string | null;
+  ganaQuienInvita: string | null;
+  ganaElInvitado: string | null;
+  textoParaCompartir: string | null;
+  invitados: Array<{
+    nombre: string;
+    estado: "invitado" | "registrado" | "primera_visita" | "beneficio";
+    etiqueta: string;
+    registradoEn: string;
+  }>;
+  quedanEsteAno: number | null;
+}
+
+export interface OfertaDeHoras {
+  servicioId: string;
+  etiqueta: string;
+  fecha: string;
+  horas: Array<{ hora: string; medicoId: string }>;
+}
+
+export interface MensajeDelAsistente {
+  id: string;
+  rol: "cliente" | "asistente";
+  texto: string;
+  horasOfrecidas: OfertaDeHoras | null;
+  urgencia: boolean;
+  fotos: Array<{ archivoId: string }>;
+  creadoEn: string;
+}
+
+export interface ConversacionDelAsistente {
+  id: string;
+  pacienteId: string;
+  paciente: string;
+  urgencia: boolean;
+  citaId: string | null;
+  mensajes: MensajeDelAsistente[];
+}
+
+export interface RespuestaDelAsistente {
+  ok: boolean;
+  motivo?: "apagado" | "fuera_de_horario" | "tope_diario" | "sin_saldo" | "sin_modelo";
+  mensaje: string;
+  urgencia: boolean;
+  telefono?: string | null;
+  horas?: Array<{ hora: string; medicoId: string }>;
+  servicioId?: string | null;
+  fecha?: string;
+  servicio?: string;
+  conversacionId?: string;
+}
+
 export const apiCliente = {
+  // --- Fase 4 --------------------------------------------------
+  paquetesYPagos: (slug: string) =>
+    llamar<PaquetesYPagos>(`/app-cliente/mi/paquetes-y-pagos`, { slug }),
+
+  comprobante: (slug: string, id: string) =>
+    descargarAutenticado(slug, `/app-cliente/mi/comprobantes/${id}/pdf`),
+
+  avisos: (slug: string) =>
+    llamar<{ avisos: AvisoDelCliente[]; sinLeer: number }>(`/app-cliente/mi/avisos`, { slug }),
+
+  avisosSinLeer: (slug: string) =>
+    llamar<{ sinLeer: number }>(`/app-cliente/mi/avisos/sin-leer`, { slug }),
+
+  marcarAvisoLeido: (slug: string, avisoId: string | null) =>
+    llamar<{ marcados: number }>(`/app-cliente/mi/avisos/leidos`, {
+      slug,
+      cuerpo: { avisoId },
+    }),
+
+  clavePush: (slug: string) =>
+    llamar<{ clave: string }>(`/app-cliente/mi/push/clave`, { slug }),
+
+  registrarPush: (slug: string, s: { endpoint: string; p256dh: string; auth: string }) =>
+    llamar<{ ok: true }>(`/app-cliente/mi/push/dispositivos`, { slug, cuerpo: s }),
+
+  darDeBajaPush: (slug: string, endpoint: string) =>
+    llamar<{ ok: true }>(`/app-cliente/mi/push/dispositivos`, {
+      slug,
+      metodo: "DELETE",
+      cuerpo: { endpoint },
+    }),
+
+  invitacion: (slug: string) => llamar<Invitacion>(`/app-cliente/mi/invitar`, { slug }),
+
+  asistente: (slug: string) =>
+    llamar<{ disponible: boolean; desde: string; hasta: string; avisoAceptado: boolean }>(
+      `/app-cliente/mi/asistente`,
+      { slug }
+    ),
+
+  aceptarAvisoDelAsistente: (slug: string) =>
+    llamar<{ ok: true }>(`/app-cliente/mi/asistente/aviso`, { slug, metodo: "POST", cuerpo: {} }),
+
+  conversacion: (slug: string, pacienteId: string) =>
+    llamar<{ conversacion: ConversacionDelAsistente | null }>(
+      `/app-cliente/mi/asistente/${pacienteId}`,
+      { slug }
+    ),
+
+  consultarAlAsistente: (
+    slug: string,
+    pacienteId: string,
+    texto: string,
+    fotos: string[]
+  ) =>
+    llamar<RespuestaDelAsistente>(`/app-cliente/mi/asistente/${pacienteId}`, {
+      slug,
+      cuerpo: { texto, fotos },
+    }),
+
+  agendarConElAsistente: (
+    slug: string,
+    pacienteId: string,
+    datos: {
+      conversacionId: string;
+      servicioId: string;
+      medicoId: string;
+      fecha: string;
+      hora: string;
+    }
+  ) =>
+    llamar<{ ok: boolean; modo?: string; citaId?: string }>(
+      `/app-cliente/mi/asistente/${pacienteId}/agendar`,
+      { slug, cuerpo: datos }
+    ),
+
   // --- Comparte y gana (17b) -----------------------------------
   retos: (slug: string) => llamar<DatosDeRetos>(`/app-cliente/mi/retos`, { slug }),
 

@@ -6,6 +6,7 @@ import {
   AvisoSinConexion,
   ChipEstado,
   FotoDeMascota,
+  IconoCampana,
   IconoFlecha,
   IconoJeringa,
   IconoReloj,
@@ -168,6 +169,7 @@ export function Inicio({
   const marca = useMarca();
   const primerNombre = datos.cliente.nombre.trim().split(/\s+/)[0] || "";
   const [banners, setBanners] = useState<BannerDelCliente[]>([]);
+  const [sinLeer, setSinLeer] = useState(0);
 
   useEffect(() => {
     let vivo = true;
@@ -177,6 +179,12 @@ export function Inicio({
       .catch(() => {
         /* sin promociones la pantalla se dibuja igual */
       });
+    // EL PUNTO DE LA CAMPANA, aparte. Si falla no se dibuja: un
+    // contador que no se pudo leer es cero y no un error en pantalla.
+    apiCliente
+      .avisosSinLeer(marca.slug)
+      .then((r) => vivo && setSinLeer(r.sinLeer))
+      .catch(() => undefined);
     return () => {
       vivo = false;
     };
@@ -195,8 +203,22 @@ export function Inicio({
           ) : (
             <div className="text-[18px] font-extrabold tracking-tight">{marca.nombre}</div>
           )}
-          {/* El botón de avisos del diseño es de la fase 4 (pantalla 16).
-              No se dibuja un campanita que no abre nada. */}
+          {/* LA CAMPANA (pantalla 16, fase 4). El punto sale del conteo
+              real de `notificaciones` sin leer: no hay un contador
+              propio que pueda discrepar con lo que muestra la lista. */}
+          <Link
+            to={`/c/${marca.slug}/avisos`}
+            aria-label={sinLeer > 0 ? `Avisos, ${sinLeer} sin leer` : "Avisos"}
+            className="relative flex h-11 w-11 items-center justify-center text-text no-underline"
+          >
+            <IconoCampana />
+            {sinLeer > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute right-[9px] top-[9px] h-[9px] w-[9px] rounded-full border-2 border-fondo bg-primary"
+              />
+            )}
+          </Link>
         </div>
 
         <h1 className="m-0 text-[26px] font-bold leading-tight">

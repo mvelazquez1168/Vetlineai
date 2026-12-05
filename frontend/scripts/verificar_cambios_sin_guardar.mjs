@@ -50,6 +50,18 @@ const EXCEPCIONES = {
     "de datos. Cambiar el router de la app entera por tres campos cortos con su botón de guardar " +
     "—teléfono, dirección y el correo nuevo— sería al revés. Lo que sí se puede sin router de " +
     "datos está hecho: el aviso del navegador al cerrar o recargar con algo escrito",
+  "cliente/pantallas/Asistente.tsx":
+    "el asistente es una conversación, no un formulario: lo que hay escrito es un mensaje sin " +
+    "enviar, y preguntarle al cliente si quiere perder «mi perro está decaído» al tocar Volver " +
+    "sería tratar un chat como un alta de paciente. El mensaje que SÍ importa —el que ya se " +
+    "mandó— está guardado del lado del servidor antes de que el asistente conteste. Además " +
+    "vale lo de `cliente/pantallas/Cuenta.tsx`: la app del cliente no usa el router de datos",
+  "pages/crm/AppClienteAsistente.tsx":
+    "no hay nada sin guardar que perder: el interruptor guarda al tocarlo y los tres límites " +
+    "—tope diario y las dos horas— guardan al salir del campo (`onBlur`). Un aviso de salida " +
+    "avisaría de cambios que ya están en la base. Vive además dentro de " +
+    "`pages/crm/AppCliente.tsx`, que tiene su `useFormularioSucio`, y el router admite UN " +
+    "bloqueo por ruta",
   "pages/crm/AppClienteReservas.tsx":
     "la configuración de reservas no se dibuja sola: vive dentro de `pages/crm/AppCliente.tsx`, " +
     "que ya tiene su `useFormularioSucio` con el `ref` puesto en el contenedor que la incluye. " +

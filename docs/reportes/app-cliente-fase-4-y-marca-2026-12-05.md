@@ -103,6 +103,30 @@ clínica lo cambia, la app cambia sola. Un referido `rechazado` no aparece.
   marca. El naranja y el rojo **no**: una alerta tiene que leerse como alerta aunque la clínica
   elija un primario rojo.
 
+### Ajuste posterior · la clínica ve su promoción como la ve el cliente
+
+En **CRM › App del cliente › Promociones en la app**, cada fila muestra a la izquierda la
+promoción dibujada, y lo mismo en el editor —viva, mientras se escribe—, en «Ver números» y en
+«Ver como cliente». Tocarla la abre a tamaño real (390 px, el ancho con el que la app la dibuja).
+
+**Es el componente de la app, no una copia.** Lo que se dibuja se extrajo a
+`cliente/TarjetaDeBannerVisual.tsx`, puro: sin router, sin sesión y sin eventos. La tarjeta de la
+app es eso más el comportamiento (contar la vista cuando se ve de verdad, contar el clic, navegar,
+compartir). La separación no es estética: si el panel usara la tarjeta entera, previsualizar una
+promoción **contaría vistas y clics que ningún cliente hizo** e inflaría los números que la clínica
+mira al lado. La miniatura se obtiene con `transform: scale`, no volviéndola a maquetar.
+
+De paso, «Ver como cliente» tenía una maqueta a mano —imagen de 110 px, el título debajo si había
+foto y encima si no— que se parecía a la app sin serlo. Se reemplazó por el componente real.
+
+**La medida pedida no se pudo cumplir tal cual, y conviene saber por qué.** El pedido decía
+«360 × 120 px, la misma proporción 3:1». Esos dos datos no conviven con el componente de la app: la
+tarjeta es una banda de 390 × 150 con la etiqueta y el título encima y, **debajo**, una fila con el
+texto corto y el botón —unos 390 × 222, o sea 1,76:1—. El 3:1 es la proporción que el editor pide
+para la **imagen** que se sube, no la de la tarjeta. La miniatura mide **360 de ancho** y el alto
+que le toca: una de 3:1 con el texto corto y el botón encima de la foto habría sido exactamente la
+reproducción aparte que el pedido prohíbe, mostrando una tarjeta que la app no dibuja.
+
 ---
 
 ## 2. Los defectos reales que esto destapó
@@ -122,6 +146,8 @@ Todos corregidos en esta rama salvo donde se dice lo contrario.
 | 9 | «Marcela Jim…»: nombre truncado por una etiqueta de estado larga. Mismo defecto que «Comparte y ga…» del 17b. Etiquetas cortas y sin `truncate`. | Pasada visual |
 | 10 | `contextoDe` calculaba «hoy» en UTC para decidir qué receta sigue vigente: a las 18:00 en Costa Rica el asistente habría dicho «día 6 de 5». | `verificar_dia_de_la_clinica`, en la cadena |
 | 11 | El push **no respetaba el bloqueo de las clínicas de demostración**. El prompt lo pedía explícitamente. Ahora `enviarPush` consulta `esClinicaDeDemostracion` y solo deja pasar a los clientes de `app_cli_correos_prueba`. | Escribiendo el verificador |
+| 12 | **Ninguna imagen de promoción se vio nunca.** `urlDeImagen` armaba `/api/app-cliente/imagen/…`, pero la ruta que las sirve vive en `/api/app-cliente/**publico**/imagen/…`: contestaba 401 y el `<img>` quedaba roto, en el carrusel de Inicio y en la pantalla de promociones. No se notó porque la tarjeta sin imagen se dibuja igual, con el color de la marca: el defecto se veía como una decisión de diseño. | La vista previa en el panel, que es donde la clínica mira justamente la foto que subió |
+| 13 | **Editarle la fecha o el título a una promoción le borraba la imagen y el PDF.** La lista no devuelve `imagenClave` ni `pdfClave`; el editor reenviaba el objeto que recibió, así que llegaban `undefined` y el UPDATE los escribía NULL. Sin aviso, sin error, y el archivo quedaba huérfano en el almacenamiento. Ahora, al editar, el campo que no vino **se conserva**; un `null` explícito sigue borrando. | Al necesitar la clave para la vista previa del editor |
 
 **Encontrado y no corregido** (de otro módulo, requiere migración ajena):
 `fid_paquete_plantillas.alcance` admite `'cualquier_mascota'` (17 caracteres) en su CHECK, pero la

@@ -129,7 +129,28 @@ Las únicas tres diferencias entre las dos corridas del arranque son **el orden 
 `ORDER BY`** (los mismos clientes, en otro orden) y **el token aleatorio del enlace de baja**, que es
 distinto cada vez por diseño. Ninguna es un número.
 
-## 7. Lo que NO se hizo
+## 7. Medido en producción, después de desplegar
+
+`57eedc1` desplegado, migraciones 243 y 248 aplicadas, `app.vetlineai.com` y `/api/health` en 200.
+Leído de la base de producción:
+
+| Clínica | Canal | Número |
+|---|---|---|
+| Medicavet | **apagado** | — |
+| Clínica Demo Vetline | **apagado** | — |
+| VetGlobal | **apagado** | — |
+| GastroCare Vet | **sin fila** en `configuracion_notificaciones` → apagado | — |
+
+`wa_envios`: **0 filas**. `wa_configuracion_tipo`: 48 filas —cuatro clínicas por doce tipos—, 40 en
+WhatsApp asistido y 8 en correo, que es la semilla intacta. Y el CHECK del canal quedó con
+`whatsapp_asistido`, que es justo lo que D-014 va a volver a romper si la unión de la app no lo
+cuida.
+
+La clínica sin fila importa: `canalAsistidoActivo` devuelve `false` cuando no hay fila, así que
+«nunca se configuró» y «apagado» son lo mismo. No hay un estado intermedio donde el canal esté
+encendido por omisión.
+
+## 8. Lo que NO se hizo
 
 - **No se corrieron los datos de demostración del canal** (`sembrar_whatsapp_demostracion.ts`). El
   informe de la rama decía que había que correrlos al unir, y no corresponde: sembrarían una bandeja
@@ -139,7 +160,7 @@ distinto cada vez por diseño. Ninguna es un número.
   verificaron por el verificador y por `tsc`, no mirándolos en pantalla.
 - **No se encendió el canal en ninguna clínica**, ni en la de demostración.
 
-## 8. De paso
+## 9. De paso
 
 **«Hoy: 12 mensaje(s) por despachar»** en la bandeja: el mismo «(s)» que se corrigió ayer en el
 botón de clientes perdidos. Ahora dice «1 mensaje» o «12 mensajes». Se corrigió acá porque esta

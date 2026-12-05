@@ -160,8 +160,20 @@ export function leerHojaXlsx(ruta: string, nombreHoja: string, queEs: string): F
 
 export interface Telefono {
   e164: string | null;
-  /** Por qué no se pudo, si no se pudo. */
+  /**
+   * Por qué no se pudo, si no se pudo **y vale la pena mirarlo**.
+   *
+   * `null` también cuando el valor NO ERA UN TELÉFONO: ver abajo.
+   */
   problema: string | null;
+  /**
+   * El valor traía algo, pero no era un teléfono: un residuo del export.
+   *
+   * Se distingue de `problema` porque son dos cosas distintas para la
+   * clínica: un teléfono mal escrito **se corrige llamando al cliente**;
+   * un «20» en la columna del teléfono no se corrige, se ignora.
+   */
+  noEraUnTelefono: boolean;
 }
 
 /**
@@ -170,17 +182,49 @@ export interface Telefono {
  * Ocho dígitos → `+506########`. Si ya viene con el código de país, se
  * respeta. Cualquier otra cosa se devuelve con su problema: un número
  * de siete dígitos puede ser un fijo viejo y no se inventa el octavo.
+ *
+ * ---------------------------------------------------------------------
+ * «NO SE ENTENDIÓ» Y «NO ERA UN TELÉFONO» SON DOS COSAS DISTINTAS
+ * ---------------------------------------------------------------------
+ *
+ * Medido en la conciliación de Medicavet (punto 29): de los 100 casos
+ * que fueron a la cola «Teléfonos que no se entendieron», **99 tienen
+ * cuatro, cinco o seis dígitos** —y en el export de clientes aparecen
+ * 505 celdas con el valor «20» en la columna del teléfono—. Eso no es un
+ * teléfono mal escrito: es un residuo del export de Digital Vet, un
+ * contador o un código que cayó en esa columna.
+ *
+ * La diferencia importa porque la cola existe para que **alguien llame
+ * al cliente y corrija el número**. Con residuos adentro, la cola deja
+ * de ser una lista de trabajo y se convierte en ruido que nadie mira.
+ *
+ * EL CORTE ESTÁ EN SIETE DÍGITOS, y no es arbitrario: Costa Rica pasó a
+ * ocho dígitos en 2008, y los fijos viejos de siete siguen apareciendo
+ * en fichas antiguas. Siete dígitos SÍ es un teléfono —al que le falta
+ * uno— y por eso sigue yendo a la cola. Seis o menos, no.
  */
 export function normalizarTelefono(crudo: string): Telefono {
   const limpio = (crudo ?? "").replace(/[^\d+]/g, "");
-  if (limpio === "") return { e164: null, problema: null };
-  if (/^\+506\d{8}$/.test(limpio)) return { e164: limpio, problema: null };
-  if (/^506\d{8}$/.test(limpio)) return { e164: `+${limpio}`, problema: null };
-  if (/^\d{8}$/.test(limpio)) return { e164: `+506${limpio}`, problema: null };
-  if (/^\+\d{10,15}$/.test(limpio)) return { e164: limpio, problema: null };
+  if (limpio === "") return { e164: null, problema: null, noEraUnTelefono: false };
+  if (/^\+506\d{8}$/.test(limpio)) return { e164: limpio, problema: null, noEraUnTelefono: false };
+  if (/^506\d{8}$/.test(limpio)) {
+    return { e164: `+${limpio}`, problema: null, noEraUnTelefono: false };
+  }
+  if (/^\d{8}$/.test(limpio)) {
+    return { e164: `+506${limpio}`, problema: null, noEraUnTelefono: false };
+  }
+  if (/^\+\d{10,15}$/.test(limpio)) {
+    return { e164: limpio, problema: null, noEraUnTelefono: false };
+  }
+  // Seis dígitos o menos, sin código de país: no es un teléfono.
+  const soloDigitos = limpio.replace(/\D/g, "");
+  if (!limpio.startsWith("+") && soloDigitos.length <= 6) {
+    return { e164: null, problema: null, noEraUnTelefono: true };
+  }
   return {
     e164: null,
     problema: `«${crudo}» no es un teléfono de ocho dígitos ni trae código de país.`,
+    noEraUnTelefono: false,
   };
 }
 

@@ -57,7 +57,15 @@ export interface ResumenEtapa1 {
     identificacionesPorRevisar: number;
     duplicadosUnificados: number;
     duplicadosARevisar: number;
+    /** Teléfonos que SÍ parecen teléfonos y no se pudieron normalizar. */
     telefonosInvalidos: number;
+    /**
+     * Celdas de la columna del teléfono que **no eran un teléfono**: un
+     * «20», un contador, un código del export. No van a ninguna cola
+     * —no hay nada que corregir— pero se cuentan, porque el día que
+     * sean miles quiere decir que el export cambió de forma.
+     */
+    telefonosQueNoEranTelefono: number;
   };
   pacientes: {
     leidos: number;
@@ -98,6 +106,7 @@ function vacio(): ResumenEtapa1 {
       duplicadosUnificados: 0,
       duplicadosARevisar: 0,
       telefonosInvalidos: 0,
+      telefonosQueNoEranTelefono: 0,
     },
     pacientes: {
       leidos: 0,
@@ -194,6 +203,8 @@ interface ClienteNormalizado {
   notas: string | null;
   identificacionPorRevisar: string | null;
   telefonosInvalidos: string[];
+  /** Cuántas celdas de teléfono traían algo que no era un teléfono. */
+  telefonosQueNoEranTelefono: number;
 }
 
 function normalizarCliente(fila: FilaLeida): ClienteNormalizado | null {
@@ -244,6 +255,7 @@ function normalizarCliente(fila: FilaLeida): ClienteNormalizado | null {
     telefonosInvalidos: [celular.problema, dom.problema, trab.problema].filter(
       (x): x is string => x !== null
     ),
+    telefonosQueNoEranTelefono: [celular, dom, trab].filter((t) => t.noEraUnTelefono).length,
   };
 }
 
@@ -446,6 +458,7 @@ async function cargarClientes(
       resumen.clientes.sinNingunContacto += 1;
     }
     resumen.clientes.telefonosInvalidos += c.telefonosInvalidos.length;
+    resumen.clientes.telefonosQueNoEranTelefono += c.telefonosQueNoEranTelefono;
 
     const normalizado = normalizarNombre(c.nombre);
     porNombre.set(normalizado, [...(porNombre.get(normalizado) ?? []), origenId]);
@@ -1052,6 +1065,9 @@ export function informeEtapa1(r: ResumenEtapa1, modo: Modo): string {
   l.push(`| **Sin ningún contacto** | ${r.clientes.sinNingunContacto} |`);
   l.push(`| Identificaciones por revisar | ${r.clientes.identificacionesPorRevisar} |`);
   l.push(`| Teléfonos que no se pudieron normalizar | ${r.clientes.telefonosInvalidos} |`);
+  l.push(
+    `| Celdas de teléfono que no eran un teléfono | ${r.clientes.telefonosQueNoEranTelefono} |`
+  );
   l.push(`| Posibles duplicados a revisar | ${r.clientes.duplicadosARevisar} |`);
   l.push("");
   l.push("## Pacientes");

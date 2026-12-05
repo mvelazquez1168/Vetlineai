@@ -188,13 +188,30 @@ async function main(): Promise<void> {
       normalizarTelefono("+506 2222 3333").e164 === "+50622223333",
       "ya con código de país: se respeta"
     );
-    const malo = normalizarTelefono("22-33");
+    // SIETE DÍGITOS SÍ ES UN TELÉFONO al que le falta uno —los fijos
+    // viejos de Costa Rica, de antes de 2008— y va a la cola para que
+    // alguien lo corrija llamando al cliente.
+    const fijoViejo = normalizarTelefono("222-3344");
     assert(
-      malo.e164 === null && malo.problema !== null,
-      "cuatro dígitos: NO se inventa el resto, se reporta",
-      malo.problema
+      fijoViejo.e164 === null && fijoViejo.problema !== null && !fijoViejo.noEraUnTelefono,
+      "siete dígitos: NO se inventa el octavo, y va a la cola para corregirlo",
+      fijoViejo.problema
     );
-    assert(normalizarTelefono("").e164 === null, "vacío no es un problema, es un vacío");
+    // CUATRO DÍGITOS NO ES UN TELÉFONO MAL ESCRITO: es un residuo del
+    // export (punto 29). No va a la cola —no hay nada que corregir— y
+    // se cuenta aparte. Medido en Medicavet: 99 de los 100 casos de esa
+    // cola eran esto, y 505 celdas traían el valor «20».
+    const residuo = normalizarTelefono("22-33");
+    assert(
+      residuo.e164 === null && residuo.problema === null && residuo.noEraUnTelefono,
+      "cuatro dígitos: no es un teléfono, no ensucia la cola de los que hay que corregir",
+      residuo
+    );
+    const vacio = normalizarTelefono("");
+    assert(
+      vacio.e164 === null && vacio.problema === null && !vacio.noEraUnTelefono,
+      "vacío no es un problema ni un residuo: es un vacío"
+    );
 
     // =================================================================
     console.log("\n=== 4. Nombres, fechas y «NO REGISTRA» ===");

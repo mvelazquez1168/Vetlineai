@@ -81,6 +81,24 @@ import { codigoDe as codigoDeReferido } from "../fidelizacion/referidos";
 import { fechaHoyEnZona, zonaDeLaClinica } from "../fecha";
 import { cerrarSesion } from "../appCliente/sesion";
 import { marcaDeLaClinica } from "../pdf/marcaPdf";
+// --- Fase 4 ---
+import { comprasDe, elComprobanteEsDe, paquetesDe } from "../appCliente/paquetesYPagos";
+import { avisosDe, marcarLeido, sinLeer } from "../appCliente/avisos";
+import {
+  clavePublica as clavePublicaDePush,
+  darDeBaja as darDeBajaElPush,
+  registrarDispositivo,
+} from "../appCliente/push";
+import { invitacionDe } from "../appCliente/invitar";
+import {
+  aceptarElAviso,
+  aceptoElAviso,
+  agendarDesdeAsistente,
+  configuracion as configDelAsistente,
+  responder as responderElAsistente,
+  verConversacion,
+} from "../appCliente/asistente";
+import { pdfDeComprobante } from "../facturacion/entrega";
 
 // ---------------------------------------------------------------------
 // LA API DE LA APP DEL CLIENTE, CON SESIÓN.
@@ -1381,5 +1399,281 @@ appClienteDatosRouter.post("/instagram/verificar", async (req, res) => {
   } catch (err) {
     console.error("[app-cliente] POST /mi/instagram/verificar", err);
     res.status(500).json({ error: "No se pudo verificar." });
+  }
+});
+
+// ---------------------------------------------------------------------
+// PAQUETES Y PAGOS (pantalla 15) — fase 4, punto 1
+// ---------------------------------------------------------------------
+
+appClienteDatosRouter.get("/mi/paquetes-y-pagos", async (req, res) => {
+  try {
+    const tenantId = req.cliente!.tenantId;
+    const propietarioId = req.cliente!.propietarioId;
+    const [paquetes, compras] = await Promise.all([
+      paquetesDe(req.db!, tenantId, propietarioId),
+      comprasDe(req.db!, tenantId, propietarioId),
+    ]);
+    res.json({ ...paquetes, compras });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/paquetes-y-pagos", err);
+    res.status(500).json({ error: "No se pudo cargar." });
+  }
+});
+
+/**
+ * El comprobante electrónico de una compra, en PDF.
+ *
+ * LA PERTENENCIA SE COMPRUEBA ANTES DE GENERAR NADA. `pdfDeComprobante`
+ * recibe el tenant y el id, y con eso solo no sabe de quién es la
+ * compra: la pregunta «¿esta factura es de este cliente?» es de
+ * `elComprobanteEsDe`, y se contesta primero.
+ */
+appClienteDatosRouter.get("/mi/comprobantes/:id/pdf", async (req, res) => {
+  try {
+    const tenantId = req.cliente!.tenantId;
+    const esSuyo = await elComprobanteEsDe(
+      req.db!,
+      tenantId,
+      req.cliente!.propietarioId,
+      req.params.id
+    );
+    // 404 Y NO 403: un 403 confirmaría que esa factura existe.
+    if (!esSuyo) return res.status(404).json({ error: "No encontramos ese comprobante." });
+
+    const pdf = await pdfDeComprobante(tenantId, req.params.id);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename="comprobante.pdf"`);
+    res.send(pdf);
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/comprobantes/:id/pdf", err);
+    res.status(500).json({ error: "No se pudo generar el comprobante." });
+  }
+});
+
+// ---------------------------------------------------------------------
+// AVISOS Y PUSH (pantalla 16) — fase 4, punto 2
+// ---------------------------------------------------------------------
+
+appClienteDatosRouter.get("/mi/avisos", async (req, res) => {
+  try {
+    const tenantId = req.cliente!.tenantId;
+    const hoy = await hoyEnLaClinica(req.db!, tenantId);
+    res.json(await avisosDe(req.db!, tenantId, req.cliente!.propietarioId, hoy));
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/avisos", err);
+    res.status(500).json({ error: "No se pudieron cargar los avisos." });
+  }
+});
+
+appClienteDatosRouter.get("/mi/avisos/sin-leer", async (req, res) => {
+  try {
+    res.json({
+      sinLeer: await sinLeer(req.db!, req.cliente!.tenantId, req.cliente!.propietarioId),
+    });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/avisos/sin-leer", err);
+    res.status(500).json({ error: "No se pudo consultar." });
+  }
+});
+
+appClienteDatosRouter.post("/mi/avisos/leidos", async (req, res) => {
+  try {
+    const avisoId = typeof req.body?.avisoId === "string" ? req.body.avisoId : null;
+    const n = await marcarLeido(
+      req.db!,
+      req.cliente!.tenantId,
+      req.cliente!.propietarioId,
+      avisoId
+    );
+    res.json({ marcados: n });
+  } catch (err) {
+    console.error("[app-cliente] POST /mi/avisos/leidos", err);
+    res.status(500).json({ error: "No se pudo marcar." });
+  }
+});
+
+/** La clave pública VAPID. Sin ella el navegador no puede suscribirse. */
+appClienteDatosRouter.get("/mi/push/clave", async (req, res) => {
+  try {
+    res.json({ clave: await clavePublicaDePush(req.db!) });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/push/clave", err);
+    res.status(500).json({ error: "No se pudo obtener la clave." });
+  }
+});
+
+appClienteDatosRouter.post("/mi/push/dispositivos", async (req, res) => {
+  try {
+    const { endpoint, p256dh, auth } = req.body ?? {};
+    if (typeof endpoint !== "string" || typeof p256dh !== "string" || typeof auth !== "string") {
+      return res.status(400).json({ error: "Falta la suscripción." });
+    }
+    await registrarDispositivo(req.db!, req.cliente!.tenantId, req.cliente!.propietarioId, {
+      endpoint,
+      p256dh,
+      auth,
+      userAgent: String(req.headers["user-agent"] ?? ""),
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("[app-cliente] POST /mi/push/dispositivos", err);
+    res.status(500).json({ error: "No se pudo registrar el dispositivo." });
+  }
+});
+
+appClienteDatosRouter.delete("/mi/push/dispositivos", async (req, res) => {
+  try {
+    const endpoint = typeof req.body?.endpoint === "string" ? req.body.endpoint : "";
+    if (!endpoint) return res.status(400).json({ error: "Falta el endpoint." });
+    await darDeBajaElPush(req.db!, req.cliente!.tenantId, endpoint);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("[app-cliente] DELETE /mi/push/dispositivos", err);
+    res.status(500).json({ error: "No se pudo dar de baja." });
+  }
+});
+
+// ---------------------------------------------------------------------
+// INVITE A UN AMIGO (pantalla 18) — fase 4, punto 3
+// ---------------------------------------------------------------------
+
+appClienteDatosRouter.get("/mi/invitar", async (req, res) => {
+  try {
+    const base = (process.env.FRONTEND_URL ?? "").trim() || "https://app.vetlineai.com";
+    res.json(
+      await invitacionDe(req.db!, req.cliente!.tenantId, req.cliente!.propietarioId, base)
+    );
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/invitar", err);
+    res.status(500).json({ error: "No se pudo cargar." });
+  }
+});
+
+// ---------------------------------------------------------------------
+// EL ASISTENTE (pantallas 21 y 22) — fase 4, punto 4
+// ---------------------------------------------------------------------
+
+/**
+ * Si el asistente está disponible, y si este cliente ya aceptó el aviso.
+ *
+ * `disponible: false` ESCONDE LA ENTRADA ENTERA en la app. El prompt
+ * lo pide así: sin saldo o apagado, el asistente no se ve, no se ve
+ * gris con un cartel.
+ */
+appClienteDatosRouter.get("/mi/asistente", async (req, res) => {
+  try {
+    const tenantId = req.cliente!.tenantId;
+    const cfg = await configDelAsistente(req.db!, tenantId);
+    res.json({
+      disponible: cfg.activo,
+      desde: cfg.horaDesde,
+      hasta: cfg.horaHasta,
+      avisoAceptado: await aceptoElAviso(req.db!, tenantId, req.cliente!.propietarioId),
+    });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/asistente", err);
+    res.status(500).json({ error: "No se pudo consultar." });
+  }
+});
+
+appClienteDatosRouter.post("/mi/asistente/aviso", async (req, res) => {
+  try {
+    await aceptarElAviso(req.db!, req.cliente!.tenantId, req.cliente!.propietarioId);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("[app-cliente] POST /mi/asistente/aviso", err);
+    res.status(500).json({ error: "No se pudo guardar." });
+  }
+});
+
+appClienteDatosRouter.get("/mi/asistente/:pacienteId", async (req, res) => {
+  try {
+    const tenantId = req.cliente!.tenantId;
+    const propietarioId = req.cliente!.propietarioId;
+    if (!(await mascotaEsDelCliente(req.db!, propietarioId, req.params.pacienteId))) {
+      return res.status(404).json({ error: "No encontramos esa mascota." });
+    }
+    // LA CONVERSACIÓN ABIERTA, SIN CREARLA. Abrir la pantalla no es
+    // escribir: una conversación vacía en la ficha del paciente le
+    // diría a la clínica que el cliente consultó algo cuando solo
+    // miró.
+    const c = await req.db!.query<{ id: string }>(
+      `SELECT id FROM app_cli_conversaciones
+        WHERE tenant_id = $1 AND propietario_id = $2 AND paciente_id = $3
+          AND cerrada_en IS NULL
+        ORDER BY ultimo_en DESC LIMIT 1`,
+      [tenantId, propietarioId, req.params.pacienteId]
+    );
+    if (!c.rows[0]) return res.json({ conversacion: null });
+    res.json({ conversacion: await verConversacion(req.db!, tenantId, c.rows[0].id) });
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/asistente/:pacienteId", err);
+    res.status(500).json({ error: "No se pudo cargar la conversación." });
+  }
+});
+
+appClienteDatosRouter.post("/mi/asistente/:pacienteId", async (req, res) => {
+  try {
+    const tenantId = req.cliente!.tenantId;
+    const propietarioId = req.cliente!.propietarioId;
+    if (!(await mascotaEsDelCliente(req.db!, propietarioId, req.params.pacienteId))) {
+      return res.status(404).json({ error: "No encontramos esa mascota." });
+    }
+    const texto = String(req.body?.texto ?? "").trim();
+    if (texto.length < 2) return res.status(400).json({ error: "Escriba su consulta." });
+
+    const fotos = Array.isArray(req.body?.fotos)
+      ? (req.body.fotos as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 3)
+      : [];
+
+    const r = await responderElAsistente(req.db!, tenantId, {
+      propietarioId,
+      pacienteId: req.params.pacienteId,
+      texto,
+      fotos,
+    });
+    res.json(r);
+  } catch (err) {
+    console.error("[app-cliente] POST /mi/asistente/:pacienteId", err);
+    res.status(500).json({ error: "No se pudo responder." });
+  }
+});
+
+appClienteDatosRouter.post("/mi/asistente/:pacienteId/agendar", async (req, res) => {
+  try {
+    const tenantId = req.cliente!.tenantId;
+    const propietarioId = req.cliente!.propietarioId;
+    if (!(await mascotaEsDelCliente(req.db!, propietarioId, req.params.pacienteId))) {
+      return res.status(404).json({ error: "No encontramos esa mascota." });
+    }
+    const { conversacionId, servicioId, medicoId, fecha, hora } = req.body ?? {};
+    if (![conversacionId, servicioId, medicoId, fecha, hora].every((x) => typeof x === "string")) {
+      return res.status(400).json({ error: "Faltan datos de la cita." });
+    }
+    // LA CONVERSACIÓN TIENE QUE SER SUYA. Sin esto, un id ajeno
+    // pegaría la cita de este cliente en el hilo de otro.
+    const mia = await req.db!.query(
+      `SELECT 1 FROM app_cli_conversaciones
+        WHERE id = $1 AND tenant_id = $2 AND propietario_id = $3`,
+      [conversacionId, tenantId, propietarioId]
+    );
+    if (mia.rows.length === 0) {
+      return res.status(404).json({ error: "No encontramos esa conversación." });
+    }
+    const r = await agendarDesdeAsistente(req.db!, tenantId, {
+      propietarioId,
+      pacienteId: req.params.pacienteId,
+      conversacionId,
+      servicioId,
+      medicoId,
+      fecha,
+      hora,
+    });
+    if (!r.ok) return res.status(409).json({ error: r.error });
+    res.json(r);
+  } catch (err) {
+    console.error("[app-cliente] POST /mi/asistente/:pacienteId/agendar", err);
+    res.status(500).json({ error: "No se pudo agendar." });
   }
 });

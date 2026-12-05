@@ -28,6 +28,13 @@ import {
 import { exigirPermiso, soloPersonalDeLaClinica } from "../permisos";
 // --- Fase 3 ---
 import { configuracion, guardarConfiguracion } from "../appCliente/reservas";
+// --- Fase 4: el asistente ---
+import {
+  configuracion as configDelAsistente,
+  guardarConfiguracion as guardarConfigDelAsistente,
+  marcarRevisada,
+  verConversacion,
+} from "../appCliente/asistente";
 import { bandeja, confirmar, proponerOtraHora, rechazar } from "../appCliente/solicitudes";
 // --- Prompt 17: banners ---
 import crypto from "crypto";
@@ -1650,6 +1657,176 @@ appClienteAdminRouter.get(
     } catch (err) {
       console.error("[retos] GET /admin/retos/:id/reporte", err);
       res.status(500).json({ error: "No se pudo armar el reporte." });
+    }
+  }
+);
+
+// ---------------------------------------------------------------------
+// PATROCINIOS (fase 4, punto 4b) — edición y cierre
+// ---------------------------------------------------------------------
+//
+// NO HAY COLUMNA `estado`: un patrocinio está cerrado cuando su
+// `hasta` ya pasó. Cerrarlo es ponerle de fecha de fin el día de hoy,
+// y eso lo deja igual que uno que venció solo. Un estado aparte
+// permitiría la combinación imposible «cerrado pero vigente hasta
+// marzo», que alguien tendría que decidir cómo interpretar.
+// ---------------------------------------------------------------------
+
+appClienteAdminRouter.patch(
+  "/patrocinios/:id",
+  exigirPermiso("app_cliente.retos"),
+  async (req, res) => {
+    try {
+      const b = req.body ?? {};
+      const tenantId = req.auth!.tenantId!;
+
+      const actual = await req.db!.query<{ unidades_usadas: number }>(
+        `SELECT unidades_usadas FROM app_patrocinios WHERE id = $1 AND tenant_id = $2`,
+        [req.params.id, tenantId]
+      );
+      if (!actual.rows[0]) return res.status(404).json({ error: "No existe ese patrocinio." });
+
+      // NO SE PUEDE APORTAR MENOS DE LO YA ENTREGADO. Bajar las
+      // unidades por debajo de las usadas dejaría «quedan -3», y los
+      // premios que ya se entregaron no se pueden deshacer desde acá.
+      if (b.unidades !== undefined && Number(b.unidades) < actual.rows[0].unidades_usadas) {
+        return res.status(409).json({
+          error:
+            `Ya se entregaron ${actual.rows[0].unidades_usadas} unidades de este patrocinio: ` +
+            `no puede aportar menos que eso.`,
+        });
+      }
+
+      await req.db!.query(
+        `UPDATE app_patrocinios SET
+           unidades_aportadas = COALESCE($3, unidades_aportadas),
+           hasta = CASE WHEN $4 THEN current_date ELSE COALESCE($5::date, hasta) END,
+           nota = COALESCE($6, nota)
+         WHERE id = $1 AND tenant_id = $2`,
+        [
+          req.params.id,
+          tenantId,
+          b.unidades ?? null,
+          b.cerrar === true,
+          b.hasta ?? null,
+          b.nota ?? null,
+        ]
+      );
+      res.json({ ok: true });
+    } catch (err) {
+      console.error("[retos] PATCH /admin/patrocinios/:id", err);
+      res.status(500).json({ error: "No se pudo guardar el patrocinio." });
+    }
+  }
+);
+
+// ---------------------------------------------------------------------
+// EL ASISTENTE, DEL LADO DE LA CLÍNICA (fase 4, punto 4)
+// ---------------------------------------------------------------------
+
+appClienteAdminRouter.get(
+  "/asistente/configuracion",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    try {
+      res.json(await configDelAsistente(req.db!, req.auth!.tenantId!));
+    } catch (err) {
+      console.error("[asistente] GET /admin/asistente/configuracion", err);
+      res.status(500).json({ error: "No se pudo cargar." });
+    }
+  }
+);
+
+appClienteAdminRouter.put(
+  "/asistente/configuracion",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    try {
+      const b = req.body ?? {};
+      if (b.topeDiario !== undefined && (Number(b.topeDiario) < 1 || Number(b.topeDiario) > 50)) {
+        return res.status(400).json({ error: "El tope diario va de 1 a 50 consultas." });
+      }
+      const guardada = await guardarConfigDelAsistente(req.db!, req.auth!.tenantId!, {
+        activo: typeof b.activo === "boolean" ? b.activo : undefined,
+        topeDiario: b.topeDiario === undefined ? undefined : Number(b.topeDiario),
+        horaDesde: b.horaDesde,
+        horaHasta: b.horaHasta,
+      });
+      res.json(guardada);
+    } catch (err) {
+      console.error("[asistente] PUT /admin/asistente/configuracion", err);
+      res.status(500).json({ error: "No se pudo guardar." });
+    }
+  }
+);
+
+/**
+ * Las conversaciones del asistente, para la clínica.
+ *
+ * SIN FILTRO DE PACIENTE DEVUELVE LAS PENDIENTES DE REVISAR, que es
+ * la pregunta que alguien de recepción se hace de verdad («¿quedó
+ * algo sin mirar?»). Con `pacienteId`, las de esa mascota, que es lo
+ * que muestra la ficha.
+ */
+appClienteAdminRouter.get(
+  "/asistente/conversaciones",
+  exigirPermiso("expediente.ver"),
+  async (req, res) => {
+    try {
+      const pacienteId = typeof req.query.pacienteId === "string" ? req.query.pacienteId : null;
+      const r = await req.db!.query(
+        `SELECT c.id, c.paciente_id, pa.nombre AS paciente, pr.nombre AS cliente,
+                c.urgencia, c.cita_id, c.revisada_en::text, c.ultimo_en::text,
+                (SELECT count(*) FROM app_cli_mensajes m WHERE m.conversacion_id = c.id)::int AS mensajes
+           FROM app_cli_conversaciones c
+           JOIN pacientes pa ON pa.id = c.paciente_id
+           JOIN propietarios pr ON pr.id = c.propietario_id
+          WHERE c.tenant_id = $1
+            AND ($2::uuid IS NULL OR c.paciente_id = $2)
+            AND ($2::uuid IS NOT NULL OR c.revisada_en IS NULL)
+          ORDER BY c.urgencia DESC, c.ultimo_en DESC
+          LIMIT 100`,
+        [req.auth!.tenantId!, pacienteId]
+      );
+      res.json({ conversaciones: r.rows });
+    } catch (err) {
+      console.error("[asistente] GET /admin/asistente/conversaciones", err);
+      res.status(500).json({ error: "No se pudieron cargar." });
+    }
+  }
+);
+
+appClienteAdminRouter.get(
+  "/asistente/conversaciones/:id",
+  exigirPermiso("expediente.ver"),
+  async (req, res) => {
+    try {
+      const c = await verConversacion(req.db!, req.auth!.tenantId!, req.params.id);
+      if (!c) return res.status(404).json({ error: "No existe esa conversación." });
+      res.json(c);
+    } catch (err) {
+      console.error("[asistente] GET /admin/asistente/conversaciones/:id", err);
+      res.status(500).json({ error: "No se pudo cargar." });
+    }
+  }
+);
+
+appClienteAdminRouter.post(
+  "/asistente/conversaciones/:id/revisada",
+  exigirPermiso("expediente.ver"),
+  async (req, res) => {
+    try {
+      const ok = await marcarRevisada(
+        req.db!,
+        req.auth!.tenantId!,
+        req.params.id,
+        req.auth!.userId ?? null
+      );
+      if (!ok) return res.status(409).json({ error: "Esa conversación ya estaba revisada." });
+      res.json({ ok: true });
+    } catch (err) {
+      console.error("[asistente] POST /admin/asistente/conversaciones/:id/revisada", err);
+      res.status(500).json({ error: "No se pudo marcar." });
     }
   }
 );

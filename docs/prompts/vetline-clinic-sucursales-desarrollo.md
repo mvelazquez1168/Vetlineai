@@ -25,6 +25,11 @@
    órdenes, consecutivos de Hacienda) siguen exactamente donde iban.
 7. Las FK nuevas hacia `sedes` nacen `DEFERRABLE INITIALLY DEFERRED` (la purga de clínicas no se
    puede volver a trabar; ver punto 17 de la cola).
+8. **Al cerrar cada etapa, traer integración a esta rama** (`git merge integracion/2026-11-28`),
+   en un solo sentido: esta rama nunca se une hacia integración. En los conflictos manda lo de
+   integración para el comportamiento de una clínica de una sola sede. Después, aplicar a
+   `vetplatform_sucursales` las migraciones nuevas de integración, volver a correr los
+   verificadores y anotar en el informe de la etapa qué trajo el merge y qué se resolvió.
 
 ## Seguimiento paso a paso
 

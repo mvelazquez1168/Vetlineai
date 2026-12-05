@@ -127,7 +127,47 @@ Que una migración las deje diferidas como las de D-006, y que **un verificador 
 `antes-del-despliegue` falle si una tabla nueva trae una clave foránea sin diferir**, para que no vuelva
 a pasar. Despliega al cerrar.
 
+## 18. Correos del personal (hecho el 4 dic)
+
+Ver el informe del punto 18.
+
+## 19. Preparar la unión con la rama de la app del cliente — SOLO ANÁLISIS
+
+La otra sesión (rama `app-cliente/fase-1`, worktree `..\vetplatform-app-cliente`) está cerrando la fase 4
+de la app del cliente: fases 1 a 4, banners (17) y Comparte y gana (17b). **No la unas todavía ni
+toques esa rama.** Que exista `docs/reportes/plan-de-union-app-cliente-<fecha>.md` con:
+
+- la lista de conflictos esperables, archivo por archivo, comparando `integracion/2026-11-28` con la
+  rama (`git diff`, `git merge-tree`), y cómo resolver cada uno;
+- **la decisión sobre el índice único de `crm_consentimientos`**: la rama lo pasa a 4 columnas
+  (`propietario, canal, finalidad, grupo`) para los consentimientos por grupo de los banners; tu código
+  de recordatorios espera 3. Propón cuál queda y qué se adapta del otro lado;
+- las migraciones de la rama (hoy 248 en adelante) contra las de integración, y el orden de aplicación
+  en producción;
+- los «Cambios en código compartido» que la rama anotó en sus informes, revisados uno por uno;
+- el plan de despliegue: respaldo, pasos, qué verificar en producción, que la app quede **apagada en
+  Medicavet** y encendida en Clinica Demo Vetline, y cómo hacer que el **código de acceso de la app**
+  salga a la lista de prueba en producción con los avisos al cliente apagados (lo mismo que hiciste en
+  el punto 18 para los correos del personal);
+- lo que **no** entra en esta unión: la rama del WhatsApp asistido (punto 12), que espera al arranque
+  del 16.
+
+## 20. Vetline Ai sin Vetline Clinic conserva todas sus funciones
+
+Requisito de producto: una clínica que contrata **solo Vetline Ai** (todos los módulos de Vetline Clinic
+apagados, como VetGlobal en producción) conserva asignación de agentes por médico, casos, consumo de
+IA, recargas, planes, facturación de la suscripción y notificaciones. Que un verificador en
+`antes-del-despliegue` lo compruebe con una clínica de prueba sin módulos: cada pantalla y endpoint de
+Vetline Ai responde, ninguno exige un módulo de Clinic, y el menú no muestra entradas de Clinic.
+Corrige lo que falle. Despliega al cerrar.
+
+## 21. Asesor: el pendiente de «Asesor en Inicio» y la pasada visual del 16c
+
+Del `backlog.md`: el punto 4 de «Asesor en Inicio» (atenciones «en consulta» desde hace días en la demo)
+y la **pasada visual del 16c** (Reportes › Análisis › Salud del negocio, las cinco preguntas del asesor y
+el manual contra la pantalla real), con capturas. Corrige lo que encuentres. Despliega al cerrar.
+
 ---
 
-**Al terminar el punto 17, detente.** No sigas con nada más de la cola ni del backlog (el rediseño de
+**Al terminar el punto 21, detente.** No sigas con nada más de la cola ni del backlog (el rediseño de
 Movimientos, los avisos push del calendario y las sucursales quedan para después).

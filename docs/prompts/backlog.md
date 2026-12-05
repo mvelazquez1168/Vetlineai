@@ -17,6 +17,8 @@
 - **Revisar y publicar los textos legales de Vetline** (términos y privacidad): en producción hay texto de ejemplo desde agosto. Code los deja en borrador con «⚠ confirmar».
 - **Términos y privacidad de la clínica para la app del cliente**: el texto base tiene que decir que se registra qué banners ve, toca y comparte cada cliente (pendiente del 17).
 
+- **Cambiar el «responder a» de los correos a clientes** (hoy `vamzz@hotmail.com`, el correo personal de Miguel) por un correo de Medicavet. **Antes del 16**, cuando se encienden los avisos. Falta que Miguel diga qué correo.
+
 ### Después del arranque del 16 de diciembre
 - **Un solo despliegue con la app completa (decisión de Miguel, 4 dic 18:55):** cuando la sesión 2 cierre la fase 4, la sesión 1 une la rama entera y despliega (`vetline-clinic-union-y-despliegue-app-cliente.md`).
 - **Unión y despliegue (plan original, 4 dic):** cuando la sesión 1 cierre el punto 15 (y el 16 y 17 si ya están) y la sesión 2 cierre el 17b y la fase 4, se une `app-cliente/fase-1` a la integración y se despliega todo lo pendiente. La rama del WhatsApp asistido (punto 12) **no** entra en esa unión: espera al arranque del 16. Antes: snapshot de RDS, renumerar migraciones (integración ya llega a la 246), **reconciliar el índice único de `crm_consentimientos`** (la rama de la app lo pasa a 4 columnas con `grupo`; el código de recordatorios de la integración espera 3: elegir uno y adaptar el otro), revisar «Cambios en código compartido», cadena completa. Resolver que el código de acceso de la app salga a la lista de prueba en producción aunque `CORREOS_APAGADOS=1`. La app queda apagada en Medicavet y encendida en Clinica Demo Vetline.

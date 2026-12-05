@@ -171,6 +171,39 @@ columna es `VARCHAR(16)`: ese valor **no se puede guardar**. Queda anotado.
   tres íconos declarados: que respondan, que sean PNG **de verdad** (firma de 8 bytes, no el logo
   con otro nombre) y que midan lo que declaran.
 - Los dos están en `antes-del-despliegue`.
+
+### La cadena y el build
+
+`npm run build` del frontend: **verde** (`✓ built in 4m 41s`, salida 0). Falló dos veces antes, y
+las dos por lo mismo: `verificar_cambios_sin_guardar.mjs` pedía que las dos pantallas del
+asistente usaran `useCambiosSinGuardar` o declararan su excepción con el motivo. Quedaron
+declaradas: en el chat lo que hay escrito es un mensaje sin enviar —preguntarle al cliente si
+quiere perder «mi perro está decaído» al tocar Volver sería tratar un chat como un alta de
+paciente—, y en la configuración de la clínica no hay nada sin guardar: el interruptor guarda al
+tocarlo y los tres límites al salir del campo.
+
+`npm run antes-del-despliegue`: **53 de 55 pasos en verde.** Los dos que fallan NO son de esta
+rama, y conviene que la unión los vea:
+
+| Paso | Qué dice | De quién es |
+|---|---|---|
+| `fk-diferidas` | `ctl_plantillas_reporte.ctl_plantillas_reporte_validada_por_fkey -> personas` sin diferir (defecto D-006) | La tabla **no existe en ninguna migración de esta rama ni de `integracion/2026-11-28`**: la creó la otra sesión en la base de desarrollo compartida (migraciones `251_controlados_*`, `252_controlados_*`, `253_controlados_*`, aplicadas a la misma base). En una base limpia el paso pasa. No se agregó una migración para diferirla porque sería alterar una tabla que esta rama no conoce, y fallaría en un despliegue nuevo |
+| `permisos-declarados` | `controlados.registrar` no existe en el catálogo (`administracion.routes.ts:671` y `AdministracionCompleta.tsx:1181`) | Viene de **integración**: `git grep` lo encuentra en `integracion/2026-11-28` y `git blame` lo atribuye a commits anteriores a esta rama. No se corrigió porque el catálogo ofrece diez `controlados.*` y adivinar cuál quisieron decir sería inventar un permiso |
+
+Cuatro pasos de la cadena fallaban por causas propias y quedaron corregidos:
+
+- `app-cliente-fase1` y `app-cliente-fase2` exigían `correos_enviados.resultado = "enviado"`. Desde
+  la migración 247 de integración, un correo que no sale de verdad porque `CORREOS_APAGADOS` está
+  puesto se registra **`simulado`** en vez de mentir con `enviado`. Las dos aserciones prueban que
+  el consentimiento no frenó el envío, y eso vale con los dos estados.
+- `app-cliente-fase3` ponía la cita «de mañana a las 09:00» para probar que no se puede cancelar
+  dentro de la ventana de 24 horas. Eso solo es cierto si el verificador corre después de las
+  09:00: a las dos de la mañana faltan 31 horas y cancelarla es legítimo. **La prueba fallaba por
+  la hora del día**, y en esta misma jornada se le echó la culpa al servidor tres veces sin mirar
+  el reloj. Ahora la cita se calcula como `now() + 3 horas` en la zona de la clínica.
+- `comparte-y-gana` fallaba sus cuatro avisos con `fuera_de_horario`: `crm_politicas` calla de
+  20:00 a 08:00 por omisión y el verificador corre a cualquier hora. Abre la franja para su
+  tenant de prueba, igual que el de la fase 4. La franja tiene su propia prueba en el CRM.
 - **Pasada visual en navegador, literal**: Inicio, Paquetes y pagos, Avisos, Invite a un amigo, el
   aviso del asistente y Citas, capturados con Chrome por CDP. Y con **dos marcas**: el cian de la
   clínica de demostración y un amarillo claro, para ver el cambio de contraste. Cuatro de los once
@@ -214,6 +247,19 @@ Para revisar al unir las ramas.
 - **`backend/src/routes/appClientePublico.routes.ts`** — el manifiesto declara tres íconos y
   `/icono.png` pasa a componer. La ruta vieja **sigue respondiendo**: un 404 ahí dejaría con el
   ícono roto a quien ya tenga la app instalada.
+
+### Archivos compartidos tocados (segunda tanda)
+
+- **`backend/src/appCliente/banners.ts`** — `urlDeImagen` le faltaba `/publico/` (defecto 12), y
+  `guardar` ya no pisa `imagen_clave`/`pdf_clave`/`pdf_nombre` cuando el campo no vino
+  (defecto 13). Lo segundo cambia el contrato del PUT: **mandar el campo en `null` sigue
+  borrando; no mandarlo conserva**.
+- **`frontend/src/cliente/pantallas/Promociones.tsx`** — `TarjetaDeBanner` conserva el
+  comportamiento y delega el dibujo en `TarjetaDeBannerVisual`, nuevo.
+- **`frontend/scripts/verificar_cambios_sin_guardar.mjs`** — dos excepciones nuevas, con su
+  motivo.
+- **`backend/src/scripts/verificar_app_cliente_fase1.ts` y `fase2.ts`** — aceptan `simulado`
+  además de `enviado` (es el cambio de la migración 247 de integración).
 
 ### Renumeración de migraciones
 

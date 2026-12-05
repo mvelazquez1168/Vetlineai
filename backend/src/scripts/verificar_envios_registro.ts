@@ -50,6 +50,7 @@ import {
   resumenDeEnvios,
 } from "../envios/registro";
 import { TIPOS_CON_NOMBRE, etiquetaDeTipoDeEnvio } from "../envios/etiquetas";
+import { ASUNTO_CON_SECRETO, elAsuntoLlevaUnSecreto } from "../correos";
 import {
   anotarSimulacion,
   corridasDePurga,
@@ -246,6 +247,47 @@ async function main() {
       "los tipos que el navegador y el servidor nombran los dos, los nombran igual",
       distintos
     );
+
+    // EL ASUNTO QUE LLEVA UN SECRETO NO SE GUARDA.
+    //
+    // DEFECTO REAL, visto en producción el 5 de diciembre a los veinte
+    // minutos de desplegar el registro: la primera fila decía «289478 es
+    // su código de acceso». El código es la llave de la app —no hay
+    // contraseña— y quedaba legible para cualquiera del personal con
+    // `cliente.ver`.
+    assert(
+      elAsuntoLlevaUnSecreto("codigo_acceso_app") &&
+        elAsuntoLlevaUnSecreto("verificacion_correo") &&
+        elAsuntoLlevaUnSecreto("restablecimiento_contrasena"),
+      "los tipos cuyo asunto es una llave están declarados como tales",
+      [...ASUNTO_CON_SECRETO]
+    );
+    assert(
+      !elAsuntoLlevaUnSecreto("recordatorio_cita") &&
+        !elAsuntoLlevaUnSecreto("comprobante_electronico"),
+      "y la lista es estrecha: el asunto de un recordatorio sí se guarda, que es lo que hace útil el registro"
+    );
+    // Y se ve en una fila de verdad, no solo en la lista.
+    await conAlcanceTenant(c.tenantId, async (db) => {
+      const r = await db.query<{ id: string }>(
+        `INSERT INTO correos_enviados
+           (tenant_id, destinatario, tipo, resultado, asunto, origen, enviado_en)
+         VALUES ($1,$2,'codigo_acceso_app','enviado',
+                 CASE WHEN $3::boolean THEN NULL ELSE '289478 es su código de acceso' END,
+                 'acceso', now()) RETURNING id`,
+        [c.tenantId, `${PREFIJO}-uno-marta@probe.test`, elAsuntoLlevaUnSecreto("codigo_acceso_app")]
+      );
+      const g = await db.query<{ asunto: string | null }>(
+        `SELECT asunto FROM correos_enviados WHERE id = $1`,
+        [r.rows[0].id]
+      );
+      assert(
+        g.rows[0].asunto === null,
+        "una fila de código de acceso NO guarda su asunto: el código no queda en el registro",
+        g.rows[0].asunto
+      );
+      await db.query(`DELETE FROM correos_enviados WHERE id = $1`, [r.rows[0].id]);
+    });
 
     // =================================================================
     console.log("\n--- §1 el registro único ---");

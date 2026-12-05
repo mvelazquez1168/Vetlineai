@@ -182,6 +182,58 @@ export function esCorreoAlPersonal(tipo: TipoCorreo): boolean {
 }
 
 /**
+ * LOS CORREOS CUYO ASUNTO LLEVA UN SECRETO, Y POR ESO NO SE GUARDA.
+ *
+ * ---------------------------------------------------------------------
+ * EL DEFECTO QUE ESTO CIERRA, visto en producción el 5 de diciembre
+ * ---------------------------------------------------------------------
+ *
+ * El punto 25 empezó a guardar el asunto de cada correo en
+ * `correos_enviados.asunto`, para que el registro de envíos pueda decir
+ * qué se mandó. Minutos después del despliegue, la primera fila del
+ * registro era:
+ *
+ *     «289478 es su código de acceso»
+ *
+ * Es decir: **el código de acceso de un cliente, en claro, legible por
+ * cualquiera del personal con `cliente.ver`**. El código es la llave de
+ * la app —no hay contraseña— y vive diez minutos: diez minutos alcanzan
+ * para entrar a ver el expediente de las mascotas de ese cliente.
+ *
+ * El asunto de estos tipos NO SE GUARDA. El registro muestra el nombre
+ * del tipo —«Código de acceso a la app»—, que es lo que una persona
+ * necesita saber («se le mandó el código»), sin el secreto.
+ *
+ * ---------------------------------------------------------------------
+ * POR QUÉ UNA LISTA Y NO «NO GUARDAR NINGÚN ASUNTO»
+ * ---------------------------------------------------------------------
+ *
+ * Porque el asunto es justamente lo que hace útil el registro en los
+ * otros setenta tipos: «Recordatorio de la cita de Nube el martes» dice
+ * qué se mandó, y el nombre del tipo no. Lo que hay que quitar es el
+ * secreto, no la información.
+ *
+ * El criterio para entrar acá es estrecho: **el asunto contiene algo que
+ * sirve para entrar al sistema**. Un enlace de restablecimiento o un
+ * código de verificación cuentan; «Su comprobante electrónico» no.
+ */
+export const ASUNTO_CON_SECRETO: ReadonlySet<TipoCorreo> = new Set<TipoCorreo>([
+  "codigo_acceso_app",
+  "correo_nuevo_codigo",
+  "verificacion_correo",
+  "restablecimiento_contrasena",
+]);
+// `restablecer_contrasena` NO esta en la lista porque no es un tipo del
+// codigo: el CHECK de la base lo admite por una fila vieja, y el tipo
+// que el sistema manda hoy es `restablecimiento_contrasena`. Agregarlo
+// seria declarar que protegemos algo que no existe.
+
+/** `true` si el asunto de este tipo no se puede guardar. */
+export function elAsuntoLlevaUnSecreto(tipo: string): boolean {
+  return ASUNTO_CON_SECRETO.has(tipo as TipoCorreo);
+}
+
+/**
  * Lo que necesitan los seis correos de fidelizacion.
  *
  * EL CUERPO VIENE ARMADO. Lo escribio la clinica en la configuracion
@@ -1922,7 +1974,9 @@ export async function enviarCorreoTransaccional<T extends TipoCorreo>(
         tipo,
         proveedorMessageId,
         estado,
-        asunto,
+        // EL ASUNTO NO VIAJA CUANDO LLEVA UN SECRETO: ver
+        // `ASUNTO_CON_SECRETO`. El registro muestra el nombre del tipo.
+        elAsuntoLlevaUnSecreto(tipo) ? null : asunto,
         contexto?.propietarioId ?? null,
         contexto?.pacienteId ?? null,
         contexto?.origen ?? origenDelTipo(tipo),

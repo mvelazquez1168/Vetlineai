@@ -217,9 +217,34 @@ vencimiento y costo, devoluciones; y el 09b: la compra desde el XML del comproba
 
 Inventario está apagado en Medicavet: despliega sin afectarla. Despliega al cerrar.
 
+## 27. Catálogo de productos de Medicavet
+
+Medicavet no tiene **ningún producto** en Vetline: la migración trajo clientes, pacientes, servicios e
+historial, pero no el catálogo de productos. Por eso la receta de insumos de un servicio no tiene qué
+elegir, y hay 200 «líneas de venta sin catálogo». Que exista el catálogo, **sin existencias** (las fija la
+toma física de enero):
+
+1. **Desde lo que ya está en Vetline:** las ventas importadas (etapa 2 y la importación diaria con el
+   GEN-399) traen código, descripción, costo y precio de cada producto vendido en seis años. Que se cree
+   el producto de cada código distinto (con el último costo y el último precio, la línea de negocio y la
+   categoría que se puedan deducir), y que las líneas de venta se liguen a su producto. Lo que no se pueda
+   deducir (presentación, unidad base, fracción, IVA) queda marcado **por revisar** en Calidad de datos,
+   con corrección en bloque.
+2. **Releva** en `docs/migracion/digital-vet.md`, en los archivos de `C:\AI-VET\importaciones\` y en lo
+   que sepas de Digital Vet, **qué reporte de Digital Vet trae el catálogo completo** (incluidos los
+   productos nunca vendidos, con presentación y existencia). Dile a Miguel **el nombre exacto y la ruta
+   en el menú** para exportarlo. Si lo trae, que el mismo guion lo pueda cargar después para completar
+   el catálogo, sin duplicar por código.
+3. **El selector de producto de la receta de insumos** (y cualquier otro selector de producto que traiga
+   solo los primeros 100) pasa a ser un **buscador** por nombre o código, reutilizando `BuscadorProducto`.
+4. Primero `--dry-run` con el resumen (cuántos productos, cuántas líneas se ligan, cuántos por revisar);
+   después aplicar **solo en Medicavet**. Inventario sigue apagado: nada mueve existencias.
+
+Despliega al cerrar.
+
 ---
 
-**Al terminar el punto 26, detente.**
+**Al terminar el punto 27, detente.**
 
 > **Si Miguel indica la unión de la app del cliente** (fase 4 terminada), esa unión pasa **antes** que
 > el punto en el que estés: termínalo, haz la unión y el despliegue según

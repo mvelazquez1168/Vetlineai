@@ -111,6 +111,22 @@ async function crearClinica(sufijo: string): Promise<string> {
       [t.rows[0].id, m]
     );
   }
+
+  // LA FRANJA DE SILENCIO, ABIERTA DE PAR EN PAR PARA LA PRUEBA.
+  //
+  // DEFECTO DE ESTA PRUEBA, no del producto: `crm_politicas` calla de
+  // 20:00 a 08:00 por omisión, y este verificador corre a cualquier
+  // hora. De noche, los cuatro avisos del reto fallaban con
+  // `fuera_de_horario` —o sea por la regla correcta, aplicada a una
+  // prueba que quería medir otra cosa—. La franja tiene su propia
+  // prueba en el verificador del CRM; acá estorba.
+  await pool.query(
+    `INSERT INTO crm_politicas (tenant_id, hora_desde, hora_hasta)
+     VALUES ($1,'00:00','23:59')
+     ON CONFLICT (tenant_id) DO UPDATE SET hora_desde = '00:00', hora_hasta = '23:59'`,
+    [t.rows[0].id]
+  );
+
   return t.rows[0].id;
 }
 

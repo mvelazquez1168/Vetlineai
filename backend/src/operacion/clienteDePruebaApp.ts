@@ -494,7 +494,15 @@ async function main(): Promise<void> {
       pacientes: new Map(creadas.map((x) => [x.nombre, x.id])),
     });
 
-    return { propietarioId, creadas, deLaFase3 };
+    // LA FASE 4, también una sola vez y también de la clínica.
+    const deLaFase4 = await sembrarFase4(db, {
+      tenantId,
+      propietarioId: propietarioId!,
+      hoy,
+      pacientes: new Map(creadas.map((x) => [x.nombre, x.id])),
+    });
+
+    return { propietarioId, creadas, deLaFase3, deLaFase4 };
   });
 
   console.log(`Cliente: ${resumen.propietarioId}`);
@@ -507,6 +515,26 @@ async function main(): Promise<void> {
     console.log("De la clínica (fase 3)");
     for (const l of resumen.deLaFase3) console.log(`  · ${l}`);
   }
+  if (resumen.deLaFase4.length > 0) {
+    console.log("");
+    console.log("De la clínica (fase 4)");
+    for (const l of resumen.deLaFase4) console.log(`  · ${l}`);
+  }
+
+  console.log("");
+  console.log("QUÉ PREGUNTARLE AL ASISTENTE, para ver las tres formas de responder:");
+  console.log(
+    "  · orientación normal:  «A Toby le está dando comezón en una oreja desde ayer, " +
+      "¿qué le puedo hacer?»"
+  );
+  console.log(
+    "  · urgencia:            «Luna tiene convulsiones» → corta la orientación, muestra " +
+      "el teléfono y deja la tarea en recepción."
+  );
+  console.log(
+    "  · derivación a cita:   «Toby lleva tres días sin querer comer y está decaído» → " +
+      "dice que necesita a la doctora y ofrece las horas libres."
+  );
   console.log(
     `\nListo. Entre a /c/${slug ?? "<slug>"} con ${EMAIL} y pida el código.\n` +
       `Recuerde que en una clínica de demostración el código SOLO sale a las direcciones de ` +
@@ -1376,5 +1404,416 @@ async function sembrarBanners(
     "tres promociones activas y compartibles: el reglamento de referidos (con PDF), " +
       "el 15 % para gatos (solo a quien tenga uno) y el plan preventivo (con su página)"
   );
+  return notas;
+}
+
+// =====================================================================
+// LO QUE LA FASE 4 NECESITA PARA PROBARSE
+//
+// Un paquete con consumos, dos compras —una con su tiquete y otra
+// sin—, avisos de varios tipos, dos invitados en distinto estado y el
+// asistente encendido.
+//
+// ---------------------------------------------------------------------
+// EL TIQUETE ELECTRÓNICO SOLO SI LA CLÍNICA TIENE EMISOR
+// ---------------------------------------------------------------------
+//
+// `fact_comprobantes` necesita un emisor configurado. Si la clínica de
+// demostración no lo tiene, la compra se siembra SIN comprobante y se
+// DICE en el resumen. Fabricar un comprobante con un emisor inventado
+// dejaría a la demo mostrando una factura electrónica que no
+// corresponde a nadie, y eso es peor que un botón menos.
+// =====================================================================
+
+async function sembrarFase4(
+  db: PoolClient,
+  c: { tenantId: string; propietarioId: string; hoy: string; pacientes: Map<string, string> }
+): Promise<string[]> {
+  const notas: string[] = [];
+  const toby = c.pacientes.get("Toby") ?? null;
+
+  // -------------------------------------------------------------------
+  // EL ASISTENTE, ENCENDIDO
+  // -------------------------------------------------------------------
+  await db.query(
+    `INSERT INTO app_cli_asistente_config
+       (tenant_id, activo, tope_diario, hora_desde, hora_hasta)
+     VALUES ($1, true, 10, '07:00', '21:00')
+     ON CONFLICT (tenant_id) DO UPDATE SET activo = true, tope_diario = 10`,
+    [c.tenantId]
+  );
+  notas.push("asistente encendido, 10 consultas por día, de 07:00 a 21:00");
+
+  // -------------------------------------------------------------------
+  // UN PAQUETE CON CONSUMOS
+  // -------------------------------------------------------------------
+  //
+  // «Quedan 2 de 4» y «quedan 1 de 2»: dos componentes con distinto
+  // avance, porque un paquete con todo sin usar no muestra la barra.
+  const plantilla = await db.query<{ id: string }>(
+    // `fid_paquete_plantillas` NO TIENE `origen_sistema`: de las tablas
+    // que este guion toca, solo `propietarios` y `vta_cuentas` la
+    // tienen. Lo que marca a esta plantilla como de prueba es su
+    // código, `DEMO-PLAN-SANO`.
+    `INSERT INTO fid_paquete_plantillas
+       (tenant_id, codigo, nombre, descripcion, precio, vigencia_dias,
+        activa, vigente, alcance)
+     VALUES ($1,'DEMO-PLAN-SANO','Plan Sano Anual',
+             'Cuatro consultas de control y dos baños medicados en el año.',
+             85000, 365, true, true, 'compartido')
+     ON CONFLICT (tenant_id, codigo, version) DO UPDATE SET nombre = EXCLUDED.nombre
+     RETURNING id`,
+    [c.tenantId]
+  );
+  const plantillaId = plantilla.rows[0].id;
+
+  const componentes: Array<{ etiqueta: string; total: number; usado: number; valor: number }> = [
+    { etiqueta: "Consulta de control", total: 4, usado: 2, valor: 18000 },
+    { etiqueta: "Baño medicado", total: 2, usado: 1, valor: 12000 },
+  ];
+  const compIds: string[] = [];
+  for (let i = 0; i < componentes.length; i += 1) {
+    // SE BUSCA ANTES DE INSERTAR, y no con `ON CONFLICT`:
+    // `fid_paquete_componentes` no tiene ningún índice único además de
+    // la clave primaria, así que un `ON CONFLICT DO NOTHING` nunca
+    // chocaría y cada corrida agregaría dos componentes más al mismo
+    // paquete. Este guion tiene que poder correrse dos veces.
+    const ya = await db.query<{ id: string }>(
+      `SELECT id FROM fid_paquete_componentes
+        WHERE plantilla_id = $1 AND etiqueta = $2 LIMIT 1`,
+      [plantillaId, componentes[i].etiqueta]
+    );
+    if (ya.rows[0]) {
+      compIds.push(ya.rows[0].id);
+    } else {
+      const comp = await db.query<{ id: string }>(
+        // `valor_referencia` ES OBLIGATORIO: es lo que valdría suelto
+        // cada sesión, y de ahí sale el descuento que el paquete
+        // representa. Sin él, el tablero de paquetes no puede decir
+        // cuánto ahorra el cliente.
+        // `grupo` Y NO `servicio_id`: el CHECK `fid_componente_una_forma`
+        // exige exactamente UNA de las tres formas —una presentación, un
+        // servicio o un grupo de servicios—, y el guion no puede
+        // suponer que la clínica de demostración tenga un servicio con
+        // un nombre determinado. El grupo por etiqueta vale para la
+        // demo y no inventa un id.
+        `INSERT INTO fid_paquete_componentes
+           (tenant_id, plantilla_id, orden, etiqueta, cantidad, valor_referencia, grupo)
+         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb) RETURNING id`,
+        [
+          c.tenantId,
+          plantillaId,
+          i + 1,
+          componentes[i].etiqueta,
+          componentes[i].total,
+          componentes[i].valor,
+          JSON.stringify({ etiqueta: componentes[i].etiqueta, servicios: [] }),
+        ]
+      );
+      compIds.push(comp.rows[0].id);
+    }
+  }
+
+  const paqueteYa = await db.query<{ id: string }>(
+    `SELECT id FROM fid_paquetes
+      WHERE tenant_id = $1 AND propietario_id = $2 AND plantilla_id = $3`,
+    [c.tenantId, c.propietarioId, plantillaId]
+  );
+  const paqueteId =
+    paqueteYa.rows[0]?.id ??
+    (
+      await db.query<{ id: string }>(
+        `INSERT INTO fid_paquetes
+           (tenant_id, plantilla_id, propietario_id, precio_cobrado, estado,
+            comprado_en, vence_en, condiciones, origen)
+         VALUES ($1,$2,$3,85000,'vigente', now() - interval '120 days',
+                 current_date + 245, '{}'::jsonb, 'vetline')
+         RETURNING id`,
+        [c.tenantId, plantillaId, c.propietarioId]
+      )
+    ).rows[0].id;
+
+  for (let i = 0; i < compIds.length; i += 1) {
+    await db.query(
+      // `valor_referencia` SE COPIA DEL COMPONENTE: el saldo guarda el
+      // valor que tenía al comprarse, para que un cambio de precio
+      // posterior no reescriba lo que el cliente ya pagó.
+      `INSERT INTO fid_paquete_saldos
+         (tenant_id, paquete_id, componente_id, total, usado, valor_referencia)
+       VALUES ($1,$2,$3,$4,$5,$6)
+       ON CONFLICT (paquete_id, componente_id) DO UPDATE
+         SET total = EXCLUDED.total, usado = EXCLUDED.usado`,
+      [
+        c.tenantId,
+        paqueteId,
+        compIds[i],
+        componentes[i].total,
+        componentes[i].usado,
+        componentes[i].valor,
+      ]
+    );
+  }
+  notas.push("un paquete «Plan Sano Anual» con consumos (2 de 4 consultas, 1 de 2 baños)");
+
+  // -------------------------------------------------------------------
+  // DOS COMPRAS
+  // -------------------------------------------------------------------
+  const emisor = await db.query<{ id: string }>(
+    `SELECT id FROM fact_emisores WHERE tenant_id = $1 LIMIT 1`,
+    [c.tenantId]
+  );
+  const sesion = await db.query<{ id: string }>(
+    `SELECT id FROM vta_sesiones_caja WHERE tenant_id = $1 ORDER BY abierta_en DESC LIMIT 1`,
+    [c.tenantId]
+  );
+
+  const compras: Array<{ dias: number; conTiquete: boolean; lineas: Array<[string, number]> }> = [
+    {
+      dias: -40,
+      conTiquete: true,
+      lineas: [
+        ["Consulta general", 18000],
+        ["Vacuna triple felina", 12500],
+      ],
+    },
+    {
+      dias: -12,
+      conTiquete: true,
+      // CERO A PROPÓSITO: es la línea que la app muestra como
+      // «Cubierto por paquete», y sin una compra así esa etiqueta no
+      // se puede ver en la demo.
+      lineas: [
+        ["Consulta de control (Plan Sano)", 0],
+        ["Alimento medicado 2 kg", 23400],
+      ],
+    },
+  ];
+
+  let sembradas = 0;
+  let conTiquete = 0;
+  for (const compra of compras) {
+    const total = compra.lineas.reduce((a, l) => a + l[1], 0);
+    const ya = await db.query<{ id: string }>(
+      `SELECT id FROM vta_cuentas
+        WHERE tenant_id = $1 AND propietario_id = $2 AND origen_sistema = 'prueba_app_cliente'
+          AND cerrada_en::date = (current_date + ($3 || ' days')::interval)::date`,
+      [c.tenantId, c.propietarioId, String(compra.dias)]
+    );
+    if (ya.rows[0]) {
+      sembradas += 1;
+      continue;
+    }
+
+    const numero = await db.query<{ n: number }>(
+      `SELECT COALESCE(max(numero), 0) + 1 AS n FROM vta_cuentas WHERE tenant_id = $1`,
+      [c.tenantId]
+    );
+    const cuenta = await db.query<{ id: string }>(
+      `INSERT INTO vta_cuentas
+         (tenant_id, numero, propietario_id, cliente_nombre, estado,
+          abierta_en, cerrada_en, origen_sistema)
+       VALUES ($1,$2,$3,$4,'cobrada',
+               now() + ($5 || ' days')::interval, now() + ($5 || ' days')::interval,
+               'prueba_app_cliente')
+       RETURNING id`,
+      [c.tenantId, numero.rows[0].n, c.propietarioId, "Cliente de prueba", String(compra.dias)]
+    );
+    for (const [descripcion, monto] of compra.lineas) {
+      await db.query(
+        `INSERT INTO vta_cargos
+           (tenant_id, cuenta_id, origen, descripcion, paciente_id, cantidad, precio_unitario)
+         VALUES ($1,$2,'mostrador',$3,$4,1,$5)
+        `,
+        [c.tenantId, cuenta.rows[0].id, descripcion, toby, monto]
+      );
+    }
+
+    // EL TIQUETE, SOLO SI HAY EMISOR Y SESIÓN DE CAJA.
+    if (compra.conTiquete && emisor.rows[0] && sesion.rows[0]) {
+      // LA CLAVE SON 50 DÍGITOS Y EL CONSECUTIVO 20, lo impone el CHECK
+      // (y antes que el CHECK, Hacienda). Una clave con letras —como
+      // «...DEMO»— no pasa, y está bien que no pase: la clave es un
+      // número con estructura, no una etiqueta.
+      //
+      // Estos son números de relleno para la demo, no claves emitidas:
+      // el comprobante nace en `aceptado` sin haber pasado por Hacienda
+      // porque el proveedor de esta instalación es SIMULADO.
+      const relleno = String(Date.now()).slice(-9) + String(sembradas).padStart(2, "0");
+      const consecutivo = `0010000101${relleno}`.slice(0, 20).padEnd(20, "0");
+      const clave = `506${relleno}${"0".repeat(50)}`.slice(0, 50);
+      const comp = await db.query<{ id: string }>(
+        `INSERT INTO fact_comprobantes
+           (tenant_id, emisor_id, tipo_comprobante, sucursal, terminal, clave, consecutivo,
+            fecha_emision, condicion_venta, total_venta, total_venta_neta,
+            total_comprobante, estado)
+         VALUES ($1,$2,'04','001','00001',$3,$4,
+                 now() + ($5 || ' days')::interval, '01', $6, $6, $6, 'aceptado')
+         RETURNING id`,
+        [
+          c.tenantId,
+          emisor.rows[0].id,
+          clave,
+          consecutivo,
+          String(compra.dias),
+          total,
+        ]
+      );
+      await db.query(
+        `INSERT INTO vta_cobros (tenant_id, sesion_id, cuenta_id, total, comprobante_id)
+         VALUES ($1,$2,$3,$4,$5)`,
+        [c.tenantId, sesion.rows[0].id, cuenta.rows[0].id, total, comp.rows[0].id]
+      );
+      conTiquete += 1;
+    } else if (compra.conTiquete) {
+      notas.push(
+        "SIN TIQUETE: la clínica de demostración no tiene emisor de facturación o sesión " +
+          "de caja, así que esta compra queda sin comprobante descargable. No se inventa uno."
+      );
+    }
+    sembradas += 1;
+  }
+  notas.push(`${sembradas} compras en el historial, ${conTiquete} con tiquete descargable`);
+
+  // -------------------------------------------------------------------
+  // AVISOS DE VARIOS TIPOS
+  // -------------------------------------------------------------------
+  //
+  // `simulada` Y NO `enviada`: en una clínica de demostración ningún
+  // correo sale, y escribir `enviada` diría que salió. La pantalla 16
+  // muestra los dos estados —ver `appCliente/avisos.ts`—, así que la
+  // demo se ve igual sin mentir en el registro.
+  const avisos: Array<{ tipo: string; asunto: string; contenido: string; dias: number }> = [
+    {
+      tipo: "recordatorio_cita",
+      asunto: "Su cita del jueves",
+      contenido: "Le recordamos la cita de Toby el jueves a las 10:30.",
+      dias: 0,
+    },
+    {
+      tipo: "informe_disponible",
+      asunto: "El resumen de la visita de Toby",
+      contenido: "Ya puede leer el resumen de la visita del martes en la app.",
+      dias: -2,
+    },
+    {
+      tipo: "resultado_laboratorio",
+      asunto: "Los resultados de Toby",
+      contenido: "El hemograma de Toby ya está disponible en la app.",
+      dias: -3,
+    },
+    {
+      tipo: "vacunacion_proxima",
+      asunto: "A Luna le toca la triple felina",
+      contenido: "La vacuna de Luna vence este mes.",
+      dias: -9,
+    },
+    {
+      tipo: "recordatorio_dosis",
+      asunto: "La dosis de las 8 de la noche",
+      contenido: "Le toca el meloxicam de Toby a las 20:00.",
+      dias: -20,
+    },
+  ];
+  let puestos = 0;
+  for (const a of avisos) {
+    const paciente = a.asunto.includes("Luna")
+      ? (c.pacientes.get("Luna") ?? null)
+      : toby;
+    const r = await db.query(
+      `INSERT INTO notificaciones
+         (tenant_id, tipo, destinatario_tipo, destinatario_id, paciente_id,
+          asunto, contenido, estado, creado_en, leida)
+       SELECT $1,$2,'propietario',$3,$4,$5,$6,'simulada',
+              now() + ($7 || ' days')::interval, $8
+        WHERE NOT EXISTS (
+          SELECT 1 FROM notificaciones
+           WHERE tenant_id = $1 AND destinatario_id = $3 AND asunto = $5
+        )`,
+      [
+        c.tenantId,
+        a.tipo,
+        c.propietarioId,
+        paciente,
+        a.asunto,
+        a.contenido,
+        String(a.dias),
+        // LOS DOS MÁS VIEJOS, LEÍDOS: así la pantalla muestra las dos
+        // formas —con punto y sin punto— y el «marcar todo» tiene algo
+        // que hacer.
+        a.dias <= -9,
+      ]
+    );
+    puestos += r.rowCount ?? 0;
+  }
+  notas.push(`${puestos} avisos nuevos en el centro de avisos (3 sin leer, 2 leídos)`);
+
+  // -------------------------------------------------------------------
+  // DOS INVITADOS, EN DISTINTO ESTADO
+  // -------------------------------------------------------------------
+  const cfg = await db.query<{ n: string }>(
+    `SELECT count(*)::text AS n FROM fid_referidos_config WHERE tenant_id = $1 AND activo`,
+    [c.tenantId]
+  );
+  if (cfg.rows[0].n === "0") {
+    await db.query(
+      `INSERT INTO fid_referidos_config
+         (tenant_id, activo, beneficio_refiere, beneficio_referido, dias_para_calificar,
+          beneficio_vence_dias, tope_anual, rechazar_mismo_contacto)
+       VALUES ($1, true, '{\"tipo\":\"credito\",\"monto\":10000}'::jsonb,
+               '{\"tipo\":\"descuento\",\"porcentaje\":20}'::jsonb, 90, 180, 10, true)
+       ON CONFLICT (tenant_id) DO UPDATE SET activo = true`,
+      [c.tenantId]
+    );
+    notas.push("programa de referidos encendido (₡10 000 a favor / 20 % de descuento)");
+  }
+
+  // EL CÓDIGO DEL CLIENTE, por la misma función que lo crea en la app:
+  // `fid_referidos.codigo` es obligatorio porque un referido sin código
+  // no se puede rastrear hasta quién invitó.
+  const { codigoDe } = await import("../fidelizacion/referidos");
+  const miCodigo = await codigoDe(db, c.tenantId, c.propietarioId);
+
+  const invitados: Array<{ nombre: string; estado: string; dias: number }> = [
+    { nombre: "Marcela Jiménez", estado: "pendiente", dias: -10 },
+    { nombre: "Óscar Rodríguez", estado: "premiado", dias: -60 },
+  ];
+  let referidos = 0;
+  for (const i of invitados) {
+    const ya = await db.query<{ id: string }>(
+      `SELECT p.id FROM propietarios p WHERE p.tenant_id = $1 AND p.nombre = $2`,
+      [c.tenantId, i.nombre]
+    );
+    const invitadoId =
+      ya.rows[0]?.id ??
+      (
+        await db.query<{ id: string }>(
+          `INSERT INTO propietarios (tenant_id, nombre, email, telefono, origen_sistema)
+           VALUES ($1,$2,$3,'0000-0000','prueba_app_cliente') RETURNING id`,
+          [
+            c.tenantId,
+            i.nombre,
+            `invitado.${i.nombre.split(" ")[0].toLowerCase()}@demo.vetlineai.com`,
+          ]
+        )
+      ).rows[0].id;
+
+    const r = await db.query(
+      `INSERT INTO fid_referidos
+         (tenant_id, quien_refiere_id, referido_id, codigo, estado,
+          registrado_en, califica_hasta)
+       SELECT $1,$2,$3,$6,$4, now() + ($5 || ' days')::interval,
+              (now() + ($5 || ' days')::interval + interval '90 days')::date
+        WHERE NOT EXISTS (
+          SELECT 1 FROM fid_referidos
+           WHERE tenant_id = $1 AND quien_refiere_id = $2 AND referido_id = $3
+        )`,
+      [c.tenantId, c.propietarioId, invitadoId, i.estado, String(i.dias), miCodigo]
+    );
+    referidos += r.rowCount ?? 0;
+  }
+  if (referidos > 0) {
+    notas.push(`${referidos} invitados: uno registrado sin visita y uno con el beneficio dado`);
+  }
+
   return notas;
 }

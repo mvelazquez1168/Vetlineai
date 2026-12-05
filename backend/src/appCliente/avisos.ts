@@ -80,15 +80,41 @@ const DESTINO: Record<string, (a: { pacienteId: string | null }) => string | nul
   desparasitacion_proxima: (a) => (a.pacienteId ? `/mascotas/${a.pacienteId}` : null),
   preventivo_por_vencer: (a) => (a.pacienteId ? `/mascotas/${a.pacienteId}` : null),
   resumen_preventivos: (a) => (a.pacienteId ? `/mascotas/${a.pacienteId}` : null),
-  informe_publicado: (a) => (a.pacienteId ? `/mascotas/${a.pacienteId}/visitas` : null),
-  resultado_publicado: (a) => (a.pacienteId ? `/mascotas/${a.pacienteId}/resultados` : null),
-  documento_publicado: (a) => (a.pacienteId ? `/mascotas/${a.pacienteId}/documentos` : null),
-  seguimiento_dia_3: () => "/seguimiento",
-  aviso_reto: () => "/comparte-y-gana",
+  // LOS CÓDIGOS SON LOS DEL CHECK DE `notificaciones.tipo`, no los que
+  // uno supondría. Acá decían `informe_publicado`,
+  // `resultado_publicado`, `documento_publicado`, `seguimiento_dia_3` y
+  // `aviso_reto`: CINCO claves que no existen, así que esos cinco avisos
+  // no llevaban a ninguna parte y el toque no hacía nada. Un mapa con
+  // claves inventadas no da error: simplemente nunca coincide. Lo
+  // encontró la siembra de la demo al intentar escribir uno de esos
+  // tipos y chocar con el CHECK.
+  informe_disponible: (a) => (a.pacienteId ? `/mascotas/${a.pacienteId}/visitas` : null),
+  resultado_laboratorio: (a) => (a.pacienteId ? `/mascotas/${a.pacienteId}/resultados` : null),
+  documento_compartido: (a) => (a.pacienteId ? `/mascotas/${a.pacienteId}/documentos` : null),
+  seguimiento_app: () => "/seguimiento",
+  seguimiento_posterior_consulta: () => "/seguimiento",
+  certificado_vacunas: (a) => (a.pacienteId ? `/mascotas/${a.pacienteId}/carne` : null),
+  receta_emitida: (a) => (a.pacienteId ? `/mascotas/${a.pacienteId}/receta` : null),
+  comprobante_electronico: () => "/paquetes-y-pagos",
+  paquete_por_vencer: () => "/paquetes-y-pagos",
+  paquete_agotado: () => "/paquetes-y-pagos",
+  paquete_saldo_bajo: () => "/paquetes-y-pagos",
+  paquete_sesion_programada: () => "/citas",
+  cita_solicitada: () => "/citas",
+  referido_premiado: () => "/invitar",
 };
 
-function grupoDe(fechaIso: string, hoy: string): GrupoDeFecha {
-  const dia = fechaIso.slice(0, 10);
+/**
+ * «Hoy», «esta semana» o «antes», con el DÍA DE LA CLÍNICA.
+ *
+ * `dia` lo calcula la base convirtiendo `creado_en` a la zona del
+ * tenant, y NO se recorta de la marca UTC. Recortarla era el defecto
+ * que esto cierra: un aviso de las 20:55 en Costa Rica es 02:55 UTC del
+ * día siguiente, así que la pantalla lo mostraba bajo «Esta semana» el
+ * mismo rato en que llegó. Se vio en la demo, con el aviso recién
+ * sembrado cayendo fuera de «Hoy».
+ */
+function grupoDe(dia: string, hoy: string): GrupoDeFecha {
   if (dia === hoy) return "hoy";
   const hace7 = new Date(`${hoy}T12:00:00Z`);
   hace7.setUTCDate(hace7.getUTCDate() - 7);
@@ -110,11 +136,15 @@ export async function avisosDe(
     paciente_id: string | null;
     paciente: string | null;
     creado_en: string;
+    dia: string;
     leida: boolean;
   }>(
     `SELECT n.id, n.tipo, n.asunto, n.contenido, n.paciente_id,
-            pa.nombre AS paciente, n.creado_en::text, n.leida
+            pa.nombre AS paciente, n.creado_en::text, n.leida,
+            (n.creado_en AT TIME ZONE COALESCE(t.zona_horaria, 'America/Costa_Rica'))::date::text
+              AS dia
        FROM notificaciones n
+       JOIN tenants t ON t.id = n.tenant_id
        LEFT JOIN pacientes pa ON pa.id = n.paciente_id
       WHERE n.tenant_id = $1
         AND n.destinatario_tipo = 'propietario'
@@ -140,7 +170,7 @@ export async function avisosDe(
       paciente: f.paciente,
       fecha: f.creado_en,
       leida: f.leida === true,
-      grupo: grupoDe(f.creado_en, hoy),
+      grupo: grupoDe(f.dia, hoy),
       destino,
     };
   });

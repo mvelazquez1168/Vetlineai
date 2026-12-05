@@ -191,9 +191,15 @@ export function Inicio({
   }, [marca.slug]);
 
   return (
-    <Pantalla slug={marca.slug}>
-      <div className="tope-seguro flex flex-col gap-4 px-6 pb-6">
-        <div className="flex items-center justify-between">
+    // `conCinta={false}`: Inicio pone la suya, alta, con el logo y el
+    // saludo encima. Dos cintas serían dos franjas pegadas.
+    <Pantalla slug={marca.slug} conCinta={false}>
+      <div className="cinta-marca cinta-marca-alta" aria-hidden="true" />
+      <div className="sobre-la-cinta flex flex-col gap-4 px-6 pb-6">
+        {/* SOBRE LA CINTA, EL TEXTO VA EN `sobre-primary`: el color que
+            `tema.ts` calculó para que se lea encima del primario, sea
+            este el celeste de una clínica o el amarillo de otra. */}
+        <div className="flex items-center justify-between text-sobre-primary">
           {marca.logoUrl ? (
             <img
               src={marca.logoUrl}
@@ -209,19 +215,28 @@ export function Inicio({
           <Link
             to={`/c/${marca.slug}/avisos`}
             aria-label={sinLeer > 0 ? `Avisos, ${sinLeer} sin leer` : "Avisos"}
-            className="relative flex h-11 w-11 items-center justify-center text-text no-underline"
+            className="relative flex h-11 w-11 items-center justify-center text-sobre-primary no-underline"
           >
             <IconoCampana />
             {sinLeer > 0 && (
               <span
                 aria-hidden="true"
-                className="absolute right-[9px] top-[9px] h-[9px] w-[9px] rounded-full border-2 border-fondo bg-primary"
+                className="absolute right-[9px] top-[8px] h-[10px] w-[10px] rounded-full border-2"
+                style={{
+                  // SOBRE LA CINTA, EL PUNTO NO PUEDE SER DEL COLOR DE
+                  // LA CINTA. Era `bg-primary` con borde del fondo: en
+                  // Inicio ahora está justamente encima del primario, y
+                  // desaparecía. Se invierte: relleno del color que se
+                  // lee encima, borde del primario.
+                  background: "rgb(var(--color-sobre-primary))",
+                  borderColor: "rgb(var(--color-primary))",
+                }}
               />
             )}
           </Link>
         </div>
 
-        <h1 className="m-0 text-[26px] font-bold leading-tight">
+        <h1 className="m-0 text-[26px] font-bold leading-tight text-sobre-primary">
           {primerNombre ? `Hola, ${primerNombre}` : "Hola"}
         </h1>
 

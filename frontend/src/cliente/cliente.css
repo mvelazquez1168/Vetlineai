@@ -66,8 +66,19 @@
      distinga de «vence en N días» sin introducir un color nuevo al
      sistema. Queda anotado porque es el único color de esta app que no
      sale del diseño. */
-  --estado-ok-fondo: 234 243 242; /* #EAF3F2 */
-  --estado-ok-texto: 10 77 76; /* #0A4D4C */
+  /* EL TONO «OK» ES EL DE LA MARCA (prompt de la marca, punto 6).
+
+     «Al día», «Vigente», «Confirmada» toman el color de la clínica;
+     el naranja y el rojo NO, porque una alerta tiene que seguir
+     leyéndose como alerta aunque la clínica elija un primario rojo.
+
+     Los dos valores salen del tema calculado: `primario-suave` es el
+     primario aclarado hasta servir de fondo, y `primario-oscuro` es
+     el que se lee encima. Si la clínica no configuró color, estos
+     dos caen en el teal del diseño, que es el valor que estaba acá
+     escrito a mano. */
+  --estado-ok-fondo: var(--color-primary-suave);
+  --estado-ok-texto: var(--color-primary-oscuro);
   --estado-aviso-fondo: 253 240 232; /* #FDF0E8 */
   --estado-aviso-texto: 110 43 7; /* #6E2B07 */
   --estado-alerta-fondo: 252 226 215; /* derivado del acento */
@@ -133,6 +144,50 @@
 }
 .tope-seguro {
   padding-top: max(44px, env(safe-area-inset-top));
+}
+
+/* ---------------------------------------------------------------
+   LA CINTA DE LA MARCA
+   ---------------------------------------------------------------
+
+   Una franja del color de la clínica arriba de todo. Entra en la
+   zona del notch a propósito —`env(safe-area-inset-top)` suma a su
+   alto— para que en un teléfono con muesca el color llegue hasta el
+   borde y no quede una banda blanca sobre la cinta.
+
+   EL DEGRADADO ES DEL PRIMARIO AL PRIMARIO OSCURO, los dos
+   calculados por `tema.ts`. No hay un color secundario configurable
+   por clínica —`clinica_apariencia` guarda uno solo— y no se inventó
+   un campo para esto: el oscurecido del mismo color da la
+   profundidad que el diseño pide sin pedirle a la clínica una
+   segunda decisión.
+   --------------------------------------------------------------- */
+.cinta-marca {
+  flex-shrink: 0;
+  background-image: linear-gradient(
+    110deg,
+    rgb(var(--color-primary)) 0%,
+    rgb(var(--color-primary-oscuro)) 100%
+  );
+}
+
+/* La de las pantallas internas: fina, solo para que el color esté. */
+.cinta-marca-fina {
+  height: calc(env(safe-area-inset-top) + 6px);
+}
+
+/* La de Inicio: alta, con el logo y el saludo encima. El contenido
+   se monta sobre ella con un margen negativo. */
+.cinta-marca-alta {
+  height: calc(env(safe-area-inset-top) + 164px);
+}
+
+/* Lo que va ENCIMA de la cinta alta. El margen negativo tiene que
+   coincidir con el alto de la cinta menos lo que se quiera dejar de
+   color debajo del contenido. */
+.sobre-la-cinta {
+  margin-top: calc(-1 * (env(safe-area-inset-top) + 164px));
+  padding-top: max(44px, calc(env(safe-area-inset-top) + 16px));
 }
 
 /* Los dígitos del código, uno por casilla. `inputmode` los pone el

@@ -7,6 +7,7 @@ import { apariencia } from "../apariencia";
 import { almacenamientoPublico, claveLogoDesdeValorGuardado } from "../almacenamiento";
 import { contentTypePorClave } from "../almacenamiento/contentType";
 import { verificarCarne } from "../appCliente/carne";
+import { TAMANOS, componerIcono } from "../appCliente/iconoDeLaApp";
 import {
   MINUTOS_DE_VIGENCIA_DEL_CODIGO,
   clinicaPorSlug,
@@ -131,6 +132,9 @@ appClientePublicoRouter.get("/clinica/:slug", async (req, res) => {
 // `scope` y `start_url` apuntan a `/c/<slug>/`, así que cada clínica se
 // instala como una app distinta y el teléfono no las mezcla.
 // ---------------------------------------------------------------------
+/** De dónde cuelgan los íconos. Una sola vez, para no repetirla. */
+const BASE_ICONO = "/api/app-cliente/publico/clinica";
+
 appClientePublicoRouter.get("/clinica/:slug/manifest.webmanifest", async (req, res) => {
   try {
     const clinica = await clinicaPorSlug(req.params.slug);
@@ -143,18 +147,11 @@ appClientePublicoRouter.get("/clinica/:slug/manifest.webmanifest", async (req, r
     const ap = await apariencia(pool, clinica.tenantId);
     const base = `/c/${clinica.slug}/`;
 
-    // EL TIPO REAL DEL ÍCONO, no «image/png» por el nombre del
-    // endpoint. El logo de una clínica puede ser un JPEG, y hasta acá
-    // el manifiesto declaraba PNG igual: el navegador lo acepta porque
-    // mira el contenido, pero un manifiesto que miente sobre lo que
-    // sirve es un dato que alguien va a creer.
-    const logo = await pool.query<{ logo_url: string | null }>(
-      `SELECT logo_url FROM tenants WHERE id = $1`,
-      [clinica.tenantId]
-    );
-    const tipoDelIcono = logo.rows[0]?.logo_url
-      ? contentTypePorClave(claveLogoDesdeValorGuardado(logo.rows[0].logo_url))
-      : "image/png";
+    // EL TIPO YA NO SE DEDUCE DEL LOGO: el ícono que se sirve es un
+    // PNG compuesto por nosotros, sea cual sea el formato del archivo
+    // que la clínica subió. El comentario anterior —«un manifiesto que
+    // miente sobre lo que sirve es un dato que alguien va a creer»—
+    // sigue valiendo; lo que cambió es que ahora SIEMPRE es PNG.
     res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
     res.send(
       JSON.stringify({
@@ -169,21 +166,35 @@ appClientePublicoRouter.get("/clinica/:slug/manifest.webmanifest", async (req, r
         orientation: "portrait",
         theme_color: ap.calculado.primario,
         background_color: "#F4F7F6",
+        // TRES ÍCONOS, Y LOS TRES COMPUESTOS (fase 4).
+        //
+        // Antes había uno solo: el archivo del logo tal cual, con
+        // `purpose: "any"` y un comentario que explicaba por qué no se
+        // podía prometer `maskable` —el logo no es cuadrado y Android
+        // le recortaría las esquinas, o sea las letras—.
+        //
+        // Ahora el ícono se COMPONE: el logo centrado sobre el color
+        // de la clínica, y la versión maskable con el logo dentro del
+        // 60 % central. Con eso la promesa es cierta y lo que el
+        // recorte se lleva es color de fondo. Ver `iconoDeLaApp.ts`.
         icons: [
           {
-            src: `/api/app-cliente/publico/clinica/${clinica.slug}/icono.png`,
-            // `sizes` es una DECLARACIÓN, no un recorte: el navegador
-            // escala. Se declaran los dos tamaños que Android y iOS
-            // buscan, con la misma imagen.
-            sizes: "192x192 512x512",
-            type: tipoDelIcono,
-            // `purpose: "any"` Y NO «maskable», a propósito. Un ícono
-            // maskable se recorta en círculo y el logo de una clínica
-            // casi nunca es cuadrado: lo que se perdería son las
-            // esquinas, o sea las letras. Hasta que haya una imagen
-            // cuadrada de verdad, es más honesto no prometer que sirve
-            // de máscara. Ver el informe de la fase 1.
+            src: `${BASE_ICONO}/${clinica.slug}/icono-192.png`,
+            sizes: "192x192",
+            type: "image/png",
             purpose: "any",
+          },
+          {
+            src: `${BASE_ICONO}/${clinica.slug}/icono-512.png`,
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "any",
+          },
+          {
+            src: `${BASE_ICONO}/${clinica.slug}/icono-512.png?mascara=1`,
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "maskable",
           },
         ],
       })
@@ -194,37 +205,82 @@ appClientePublicoRouter.get("/clinica/:slug/manifest.webmanifest", async (req, r
   }
 });
 
+/**
+ * El ícono de la app: el logo de la clínica sobre su color.
+ *
+ * `/icono.png` SIGUE RESPONDIENDO porque es lo que declaran los
+ * manifiestos que ya estén instalados en el teléfono de alguien: un
+ * 404 ahí le dejaría el ícono roto hasta que reinstale la app.
+ * Devuelve el de 512 sin máscara.
+ */
+async function servirIcono(
+  req: { params: { slug: string }; query: Record<string, unknown> },
+  res: {
+    status: (n: number) => { end: () => void };
+    setHeader: (k: string, v: string) => void;
+    send: (b: Buffer) => void;
+  },
+  lado: number
+): Promise<void> {
+  const clinica = await clinicaPorSlug(req.params.slug);
+  if (!clinica || !clinica.moduloEncendido) {
+    res.status(404).end();
+    return;
+  }
+
+  const ap = await apariencia(pool, clinica.tenantId);
+  const r = await pool.query<{ logo_url: string | null }>(
+    `SELECT logo_url FROM tenants WHERE id = $1`,
+    [clinica.tenantId]
+  );
+
+  let logo: Buffer | null = null;
+  const guardado = r.rows[0]?.logo_url;
+  if (guardado) {
+    try {
+      logo = await almacenamientoPublico.leer(claveLogoDesdeValorGuardado(guardado));
+    } catch (err) {
+      // El logo configurado ya no está en el almacenamiento. Se
+      // sirve el cuadrado de color en vez de fallar: un ícono roto
+      // en la pantalla de inicio es peor que uno sin logo.
+      console.error("[app-cliente] no se pudo leer el logo:", (err as Error).message);
+    }
+  }
+
+  const png = await componerIcono({
+    logo,
+    fondo: ap.calculado.primario,
+    lado,
+    proposito: req.query.mascara === "1" ? "maskable" : "any",
+  });
+  res.setHeader("Content-Type", "image/png");
+  // UNA HORA, igual que antes. Cambiar el logo o el color de la
+  // clínica tarda hasta una hora en verse en un teléfono que ya
+  // tenía el ícono; el navegador además lo cachea por su cuenta al
+  // instalar la app, así que bajar este número no cambiaría mucho.
+  res.setHeader("Cache-Control", "public, max-age=3600");
+  res.send(png);
+}
+
+for (const lado of TAMANOS) {
+  appClientePublicoRouter.get(`/clinica/:slug/icono-${lado}.png`, async (req, res) => {
+    try {
+      await servirIcono(req, res, lado);
+    } catch (err) {
+      console.error("[app-cliente] GET icono", err);
+      res.status(500).end();
+    }
+  });
+}
+
 appClientePublicoRouter.get("/clinica/:slug/icono.png", async (req, res) => {
   try {
-    const clinica = await clinicaPorSlug(req.params.slug);
-    if (!clinica || !clinica.moduloEncendido) return res.status(404).end();
-
-    const r = await pool.query<{ logo_url: string | null }>(
-      `SELECT logo_url FROM tenants WHERE id = $1`,
-      [clinica.tenantId]
-    );
-    const guardado = r.rows[0]?.logo_url;
-    if (!guardado) {
-      // SIN LOGO, se cae al ícono de la plataforma, que el frontend ya
-      // sirve en la raíz. Un 404 acá dejaría la app instalable sin
-      // ningún ícono, y el teléfono pone una captura de la pantalla.
-      return res.redirect(302, "/icon-512.png");
-    }
-    const clave = claveLogoDesdeValorGuardado(guardado);
-    const datos = await almacenamientoPublico.leer(clave);
-    // El tipo sale de la clave, con la ÚNICA tabla de extensión → tipo
-    // del backend. El nombre del endpoint dice `.png` porque es lo que
-    // el manifiesto declara; si el logo es un JPEG se sirve como JPEG y
-    // el navegador lo acepta igual (mira el contenido, no el nombre).
-    res.setHeader("Content-Type", contentTypePorClave(clave));
-    res.setHeader("Cache-Control", "public, max-age=3600");
-    res.send(datos);
+    await servirIcono(req, res, 512);
   } catch (err) {
     console.error("[app-cliente] GET icono", err);
-    res.status(404).end();
+    res.status(500).end();
   }
 });
-
 // ---------------------------------------------------------------------
 // PEDIR EL CÓDIGO
 //

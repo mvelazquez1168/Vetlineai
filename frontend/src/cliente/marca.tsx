@@ -43,8 +43,27 @@ function aRgb(hex: string): string {
   return `${(n >> 16) & 255} ${(n >> 8) & 255} ${n & 255}`;
 }
 
+/**
+ * Escribe el tema de la clínica como variables CSS.
+ *
+ * EN `body.app-cliente`, NO EN `<html>`. Esto es un defecto real que
+ * se encontró recién al poner la cinta de color: `cliente.css` declara
+ * la paleta en `.app-cliente`, que es el `<body>`. Las propiedades
+ * personalizadas se heredan, pero una declaración EN EL PROPIO
+ * ELEMENTO le gana a lo heredado, sin importar la especificidad del
+ * selector ni que lo de arriba sea un estilo en línea. Así que escribir
+ * en `<html>` —que es lo que esto hacía— no cambiaba absolutamente
+ * nada: la app del cliente se veía con el teal del diseño en TODAS las
+ * clínicas, y el color configurado solo se notaba en los pocos lugares
+ * que lo leen por su cuenta.
+ *
+ * El síntoma era el pedido de Miguel («le faltan detalles que la hagan
+ * sentir propia de cada clínica»). La causa era una línea.
+ */
 function aplicarTema(tema: TemaCalculado): void {
-  const raiz = document.documentElement;
+  const raiz = document.body.classList.contains("app-cliente")
+    ? document.body
+    : document.documentElement;
   const pares: Array<[string, string]> = [
     ["--color-primary", tema.primario],
     ["--color-primary-hover", tema.primarioHover],
@@ -72,9 +91,13 @@ function aplicarManifiesto(slug: string, nombre: string): void {
   // el cliente instala la app de su veterinaria con el ícono de Vetline.
   const icono = document.querySelector('link[rel="apple-touch-icon"]');
   if (icono) {
+    // 180 px ES EL TAMAÑO QUE SAFARI PIDE para `apple-touch-icon`.
+    // Antes apuntaba a `/icono.png`, que ahora son 512: el teléfono lo
+    // reduce igual, pero bajar 512 px para mostrar 180 es tráfico que
+    // el cliente paga por nada.
     icono.setAttribute(
       "href",
-      `/api/app-cliente/publico/clinica/${encodeURIComponent(slug)}/icono.png`
+      `/api/app-cliente/publico/clinica/${encodeURIComponent(slug)}/icono-180.png`
     );
   }
 

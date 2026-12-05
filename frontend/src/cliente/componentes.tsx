@@ -406,40 +406,59 @@ export function FotoDeMascota({
 // de relleno que el prompt de la fase 1 prohibía.
 // =====================================================================
 
+/**
+ * La barra inferior, con la marca de la clínica.
+ *
+ * TRES COSAS LA HACEN DE LA CLÍNICA y no de Vetline: el borde
+ * superior en el color de la marca, la píldora que marca la pestaña
+ * activa y el ícono y el texto activos en `text-primary` —que no es
+ * el primario: es el primario oscurecido hasta leerse sobre blanco,
+ * calculado por `tema.ts`—.
+ *
+ * LA PÍLDORA NO ES DECORACIÓN. Con solo el color, una clínica cuyo
+ * primario se parezca al gris del texto inactivo no tendría forma de
+ * mostrar en qué pestaña está. La píldora se ve siempre, sea cual sea
+ * el color.
+ */
 export function BarraInferior({ slug }: { slug: string }) {
   const base = `/c/${slug}`;
-  const clase = ({ isActive }: { isActive: boolean }) =>
-    [
-      "flex flex-col items-center gap-1 py-1.5 text-[12px] no-underline",
-      isActive ? "font-bold text-primary" : "font-semibold text-text-muted",
-    ].join(" ");
+
+  const pestanas: Array<{ a: string; fin?: boolean; icono: React.ReactNode; texto: string }> = [
+    { a: `${base}/inicio`, fin: true, icono: <IconoCasa />, texto: "Inicio" },
+    { a: `${base}/mascotas`, icono: <IconoHuella />, texto: "Mascotas" },
+    { a: `${base}/citas`, icono: <IconoCalendario />, texto: "Citas" },
+    { a: `${base}/cuenta`, icono: <IconoPersona />, texto: "Cuenta" },
+  ];
 
   return (
     <nav
       aria-label="Navegación"
-      className="pie-seguro grid shrink-0 grid-cols-4 border-t bg-surface px-2 pt-2"
-      style={{ borderColor: "rgb(var(--color-borde))" }}
+      className="pie-seguro grid shrink-0 grid-cols-4 bg-surface px-2 pt-2"
+      style={{ borderTop: "2px solid rgb(var(--color-primary))" }}
     >
-      <NavLink to={`${base}/inicio`} className={clase} end>
-        <IconoCasa />
-        Inicio
-      </NavLink>
-      <NavLink to={`${base}/mascotas`} className={clase}>
-        <IconoHuella />
-        Mascotas
-      </NavLink>
-      <NavLink to={`${base}/citas`} className={clase}>
-        <IconoCalendario />
-        Citas
-      </NavLink>
-      <NavLink to={`${base}/cuenta`} className={clase}>
-        <IconoPersona />
-        Cuenta
-      </NavLink>
+      {pestanas.map((p) => (
+        <NavLink key={p.a} to={p.a} end={p.fin} className="no-underline">
+          {({ isActive }) => (
+            <span
+              className={[
+                "flex flex-col items-center gap-1 rounded-[12px] py-1.5 text-[12px]",
+                isActive ? "font-bold text-primary" : "font-semibold text-text-muted",
+              ].join(" ")}
+              style={
+                isActive
+                  ? { background: "rgb(var(--color-primary) / 0.12)" }
+                  : undefined
+              }
+            >
+              {p.icono}
+              {p.texto}
+            </span>
+          )}
+        </NavLink>
+      ))}
     </nav>
   );
 }
-
 // =====================================================================
 // EL MARCO DE UNA PANTALLA
 // =====================================================================
@@ -455,13 +474,20 @@ export function Pantalla({
   slug,
   children,
   conBarra = true,
+  conCinta = true,
 }: {
   slug: string;
   children: React.ReactNode;
   conBarra?: boolean;
+  /** `false` en las pantallas que ponen su propia cinta (Inicio). */
+  conCinta?: boolean;
 }) {
   return (
     <div className="col-telefono flex min-h-[100dvh] flex-col">
+      {/* LA CINTA DE LA MARCA. Fina en las pantallas internas: el
+          color está, y no le roba espacio al contenido. Inicio pone
+          la suya, alta, y por eso puede apagar esta. */}
+      {conCinta && <div className="cinta-marca cinta-marca-fina" aria-hidden="true" />}
       <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>
       {conBarra && <BarraInferior slug={slug} />}
     </div>

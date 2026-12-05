@@ -497,8 +497,16 @@ async function main() {
     "y queda registrado con su motivo, no en silencio",
     bloqueado?.error?.slice(0, 60)
   );
+  // `simulado` CUENTA COMO QUE SALIÓ, y es lo correcto: desde la
+  // migración 247 un correo que no se manda de verdad porque
+  // `CORREOS_APAGADOS` está puesto se registra `simulado` en vez de
+  // mentir con `enviado`. Esta aserción pide lo contrario de la de
+  // arriba —que la clínica de demostración NO frene a una dirección de
+  // la lista de prueba—, y eso se cumple igual con los dos estados. En
+  // desarrollo el valor real es `simulado`; en producción, `enviado`.
   assert(
-    permitido !== undefined && permitido.resultado === "enviado",
+    permitido !== undefined &&
+      (permitido.resultado === "enviado" || permitido.resultado === "simulado"),
     "el código a una dirección de la lista SÍ sale",
     permitido?.resultado
   );

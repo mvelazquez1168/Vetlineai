@@ -862,8 +862,14 @@ async function main() {
       WHERE tenant_id = $1 AND destinatario = $2 AND tipo = 'recordatorio_dosis'`,
     [clinica.tenantId, emailAna]
   );
+  // `simulado` TAMBIÉN ES «SALIÓ». Desde la migración 247, un correo
+  // que no se manda de verdad porque `CORREOS_APAGADOS` está puesto se
+  // registra `simulado` en vez de mentir con `enviado`. Lo que esta
+  // aserción prueba es que el consentimiento no lo frenó, y eso vale
+  // con cualquiera de los dos.
   assert(
-    correoDeAna.rows.length === 1 && correoDeAna.rows[0].resultado === "enviado",
+    correoDeAna.rows.length === 1 &&
+      ["enviado", "simulado"].includes(correoDeAna.rows[0].resultado),
     "al cliente que no dijo nada, el recordatorio de dosis SÍ le sale",
     correoDeAna.rows.map((f) => `${f.resultado} ${f.error ?? ""}`).join(" | ") || "ninguno"
   );

@@ -431,8 +431,19 @@ async function main() {
   console.log("\n=== 4. Cancelar fuera de la ventana se rechaza ===");
   // ===================================================================
 
-  // Dos citas de Ana: una para dentro de una semana y otra para
-  // mañana. La ventana son 24 horas.
+  // Dos citas de Ana: una para dentro de una semana y otra DENTRO DE
+  // TRES HORAS. La ventana son 24 horas.
+  //
+  // DEFECTO DE ESTA PRUEBA, no del producto: la cita de cerca decía
+  // `current_date + 1` a las 09:00. Eso está dentro de las 24 horas
+  // solo si el verificador corre después de las 09:00; a las dos de la
+  // mañana faltan 31 horas y cancelarla es legítimo, así que la
+  // aserción fallaba por la hora del día y no por el código. Pasó tres
+  // veces en una misma jornada y se le echó la culpa al servidor sin
+  // mirar el reloj.
+  //
+  // Ahora la hora se calcula desde `now()` EN LA ZONA DE LA CLÍNICA,
+  // que es la misma que mira la regla de cancelación.
   const lejos = await pool.query<{ id: string }>(
     `INSERT INTO citas (tenant_id, paciente_id, medico_id, fecha, hora_inicio, hora_fin,
                         duracion_minutos, estado, pedida_desde_app)
@@ -440,9 +451,15 @@ async function main() {
     [e.tenantId, e.ana.mascota, e.medicoId]
   );
   const cerca = await pool.query<{ id: string }>(
-    `INSERT INTO citas (tenant_id, paciente_id, medico_id, fecha, hora_inicio, hora_fin,
+    `WITH t AS (
+       SELECT (now() AT TIME ZONE 'America/Costa_Rica') + interval '3 hours' AS cuando
+     )
+     INSERT INTO citas (tenant_id, paciente_id, medico_id, fecha, hora_inicio, hora_fin,
                         duracion_minutos, estado, pedida_desde_app)
-     VALUES ($1,$2,$3, current_date + 1, '09:00','09:30',30,'confirmada',true) RETURNING id`,
+     SELECT $1,$2,$3, t.cuando::date, t.cuando::time,
+            (t.cuando + interval '30 minutes')::time, 30, 'confirmada', true
+       FROM t
+     RETURNING id`,
     [e.tenantId, e.ana.mascota, e.medicoId]
   );
 
@@ -452,7 +469,7 @@ async function main() {
   );
   assert(
     cancelarCerca.estado === 409,
-    "la cita de mañana NO se puede cancelar sola: faltan menos de 24 horas",
+    "la cita de dentro de tres horas NO se puede cancelar sola: la ventana es de 24",
     cancelarCerca.estado
   );
   assert(

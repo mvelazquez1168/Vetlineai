@@ -131,3 +131,36 @@ de desplegar.
   imágenes por clínica, generadas a mano. Lo anotó la otra sesión y no se construyó.
 - El **push en un teléfono real** no se probó: necesita HTTPS y el servidor del fabricante. Con el
   despliegue, eso ya se puede hacer.
+
+## Para Miguel: la app en el celular
+
+**La dirección:** `https://app.vetlineai.com/c/clinica-demo-vetline`
+
+El tramo final es el *slug* de la clínica, que la migración 249 deriva de su nombre. Si no coincide,
+el valor exacto está en `tenants.slug` y queda comprobado abajo, en las verificaciones de
+producción.
+
+**Con qué correo entrar:** `vamzz2026@gmail.com`. Se escribe la dirección, llega un **código de seis
+dígitos** que vence en diez minutos, y con eso se entra. No hay contraseña.
+
+Ese correo llega **aunque los avisos a los clientes estén apagados** por el arranque de Medicavet, y
+**solo** a esa dirección: está en `app_cli_correos_prueba`. A cualquier otra, el código no sale y
+queda registrado por qué.
+
+**Para instalarla en el teléfono:**
+
+- **Android (Chrome):** abrir la dirección → menú **⋮** → **Instalar aplicación** (o *Agregar a la
+  pantalla de inicio*). Queda con el nombre y el color de la clínica.
+- **iPhone (Safari):** abrir la dirección → botón **Compartir** (el cuadrado con la flecha hacia
+  arriba) → **Agregar a inicio**. Safari **no ofrece instalar nada solo**: hay que hacerlo a mano, y
+  la app lo explica en *Cuenta* mientras no esté instalada.
+
+**Qué se puede probar** (lo dejó sembrado el guion del cliente de prueba): las mascotas con su
+ficha y su carné, las citas, los paquetes con su avance, dos compras con tiquete, cinco avisos de
+cinco tipos, los invitados de «Comparte y gana», y el asistente —preguntarle «a Toby le está dando
+comezón en una oreja», «Luna tiene convulsiones» para ver el corte por urgencia, y «Toby lleva tres
+días sin comer» para ver la derivación a cita—.
+
+> **Un dato que falta para la demostración:** la clínica de demostración no tiene **teléfono**
+> cargado. Sin él, la respuesta de urgencia del asistente dice «llame a la clínica» sin número y no
+> hay botón de llamar. Se carga en la configuración de la clínica; no se inventó un número.

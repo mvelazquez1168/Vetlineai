@@ -96,12 +96,22 @@ async function procesarRecordatoriosCita() {
     );
     if (result.rows.length > 0) {
       creadas++;
-      await enviarNotificacionPorCorreo(pool, c.tenant_id, result.rows[0].id, "propietario", c.propietario_id, "recordatorio_cita", {
-        nombrePaciente: c.paciente_nombre,
-        fecha: formatoFechaCorta(c.fecha),
-        hora: String(c.hora_inicio).slice(0, 5),
-        medicoNombre: c.medico_nombre,
-      });
+      await enviarNotificacionPorCorreo(
+        pool,
+        c.tenant_id,
+        result.rows[0].id,
+        "propietario",
+        c.propietario_id,
+        "recordatorio_cita",
+        {
+          nombrePaciente: c.paciente_nombre,
+          fecha: formatoFechaCorta(c.fecha),
+          hora: String(c.hora_inicio).slice(0, 5),
+          medicoNombre: c.medico_nombre,
+        },
+        undefined,
+        c.paciente_id
+      );
     }
   }
   if (creadas > 0) console.log(`[jobs:notificaciones] ${creadas} recordatorio(s) de cita creado(s).`);

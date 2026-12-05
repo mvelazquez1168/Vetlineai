@@ -98,6 +98,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [Estudios de laboratorio por asignar](migracion-estudios-por-asignar.md) | La cola más grande de la migración: de cuál mascota del cliente era cada muestra, el cierre en bloque de lo viejo, y por qué el estudio importado no trae valores ni dispara avisos. |
 | [Migración y envíos](migracion-y-envios.md) | De dónde salieron los datos cuando vinieron de otro sistema, cómo resolver lo que quedó pendiente, y el interruptor que vuelve a encender los avisos a los clientes. |
 | [WhatsApp asistido: despachar los mensajes del día](whatsapp-asistido.md) | Cómo mandar los avisos por WhatsApp con un clic desde la bandeja del CRM, qué hacer si un número está mal, y cómo registrar lo que contestó el cliente. |
+| [Envíos a clientes](envios-a-clientes.md) | Todo lo que se le mandó a un cliente en un solo lugar —avisos, campañas, encuestas, comprobantes, accesos—, con sus filtros, su exportación y por cuánto tiempo se guarda el contenido. |
 | [Los recordatorios a los clientes](recordatorios-a-los-clientes.md) | Un correo por dueño con todo lo pendiente, el tope de antigüedad, las tandas por día y el enlace para dejar de recibirlos. |
 | [Las políticas de la clínica](politicas-de-la-clinica.md) | Los topes y las decisiones que cada clínica toma distinto, con su historial. |
 | [Los catálogos de la clínica](catalogos-y-clasificacion.md) | Familias, marcas, ubicaciones y las listas de cada módulo, en un solo lugar. |

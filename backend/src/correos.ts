@@ -1357,6 +1357,94 @@ export async function obtenerAdminClinica(
 // correos_enviados (no el de Resend) para que el llamador pueda guardar el
 // proveedor_message_id en la misma fila cuando corresponda (verificación
 // de correo — ver verificacionCorreo.ts) sin otra ida y vuelta.
+// ---------------------------------------------------------------------
+// EL ORIGEN POR OMISIÓN DE CADA TIPO (punto 25)
+//
+// El TIPO dice qué se mandó; el ORIGEN, por qué. La pantalla «Envíos a
+// clientes» agrupa por origen porque es la pregunta que hace la clínica:
+// «¿esto lo mandó el sistema solo, una campaña, o se lo mandé yo?».
+//
+// Se deriva del tipo y no se guarda en una tabla aparte: el tipo ya está
+// en el CHECK de `correos_enviados` y una segunda lista sería la misma
+// información en dos lugares. Quien manda el correo puede pasar un
+// origen más preciso —el id de una campaña, por ejemplo— y entonces
+// gana el que pasó.
+//
+// Lo que NO hace esta función es inventar: un tipo que no esté acá
+// devuelve `otro`, que es la verdad —«no sabemos por qué salió»— y no un
+// origen plausible.
+// ---------------------------------------------------------------------
+const ORIGEN_POR_TIPO: Record<string, string> = {
+  // La suscripción y la cuenta de la clínica: no son mensajes al cliente
+  // final, y el registro los muestra aparte.
+  autorecarga: "suscripcion",
+  autorecarga_fallida: "suscripcion",
+  cambio_plan: "suscripcion",
+  cobro_fallido: "suscripcion",
+  cuenta_bloqueada: "suscripcion",
+  cuenta_no_operativa: "suscripcion",
+  cuenta_suspendida: "suscripcion",
+  cuenta_suspendida_manual: "suscripcion",
+  entrada_ventana_cierre: "suscripcion",
+  pago_recibido: "suscripcion",
+  prueba_por_terminar: "suscripcion",
+  prueba_terminada: "suscripcion",
+  purga_aviso: "suscripcion",
+  purga_recordatorio: "suscripcion",
+  recarga_credito: "suscripcion",
+  recordatorio_eliminacion: "suscripcion",
+  saldo_proveedor_bajo: "suscripcion",
+  solicitud_vencida: "suscripcion",
+  suspension: "suscripcion",
+  tarjeta_por_vencer: "suscripcion",
+  exportacion_lista: "suscripcion",
+
+  // El acceso al sistema: personal de la clínica y dueños de la app.
+  bienvenida: "acceso",
+  codigo_acceso_app: "acceso",
+  contrasena_cambiada: "acceso",
+  correo_nuevo_codigo: "acceso",
+  invitacion_medico: "acceso",
+  restablecer_contrasena: "acceso",
+  restablecimiento_contrasena: "acceso",
+  verificacion_correo: "acceso",
+
+  // Facturación electrónica y documentos.
+  comprobante_electronico: "facturacion",
+  certificado_vacunas: "documento",
+  documento_compartido: "documento",
+  informe_disponible: "documento",
+  receta_emitida: "documento",
+  resultado_laboratorio: "documento",
+  consentimiento_a_firmar: "documento",
+  consentimiento_firmado: "documento",
+
+  // La encuesta de satisfacción.
+  encuesta_satisfaccion: "encuesta",
+
+  // Lo comercial del CRM y la fidelización.
+  recompra_sugerida: "campana",
+  recuperacion_cliente: "campana",
+  oportunidad_contacto: "campana",
+  referido_premiado: "fidelizacion",
+  paquete_agotado: "fidelizacion",
+  paquete_por_vencer: "fidelizacion",
+  paquete_saldo_bajo: "fidelizacion",
+  paquete_sesion_programada: "fidelizacion",
+
+  // Lo interno de la clínica, que no va a un cliente.
+  agenda_dia_siguiente: "interno",
+  arqueo_con_diferencia: "interno",
+  seguimiento_faltante: "interno",
+};
+
+/** El origen por omisión de un tipo de correo. Ver arriba. */
+export function origenDelTipo(tipo: string): string {
+  // Todo lo demás es un aviso automático al cliente: recordatorios de
+  // cita, preventivos, cumpleaños, condolencias, seguimientos.
+  return ORIGEN_POR_TIPO[tipo] ?? "aviso_automatico";
+}
+
 export async function enviarCorreoTransaccional<T extends TipoCorreo>(
   db: EjecutorSql,
   tenantId: string | null,
@@ -1375,7 +1463,23 @@ export async function enviarCorreoTransaccional<T extends TipoCorreo>(
    * es parte de lo que la plantilla dice, y meterlo en `DatosPlantilla`
    * obligaría a las otras 27 a declarar un campo que ignoran.
    */
-  enlaceBaja?: string | null
+  enlaceBaja?: string | null,
+  /**
+   * DE QUIÉN ES ESTE CORREO Y QUÉ LO ORIGINÓ (punto 25).
+   *
+   * Opcional porque no todos los correos tienen cliente —la invitación a
+   * un médico, el aviso de saldo del proveedor de IA— y porque los que
+   * sí lo tienen se van cableando de a poco. Cuando falta, el registro
+   * de envíos resuelve el cliente por la dirección de correo y lo
+   * muestra marcado como tal: una dirección no es una identidad, y decir
+   * que sí lo es sería inventar el dato.
+   */
+  contexto?: {
+    propietarioId?: string | null;
+    pacienteId?: string | null;
+    /** Por qué salió: aviso_automatico, campana, encuesta, facturacion… */
+    origen?: string | null;
+  }
 ): Promise<{
   correoEnviadoId: string | null;
   proveedorMessageId: string | null;
@@ -1416,10 +1520,24 @@ export async function enviarCorreoTransaccional<T extends TipoCorreo>(
     // nombre que dice algo que el código no hace. El estado nuevo es
     // `simulado` y la migración 247 lo admite en el CHECK.
     const estado = simulado ? "simulado" : "enviado";
+    // EL ASUNTO SE GUARDA ACÁ, donde ya está armado: es lo que la
+    // clínica lee para saber qué se mandó, y lo que la purga por
+    // retención borra pasado el plazo.
     const insert = await db.query(
-      `INSERT INTO correos_enviados (tenant_id, destinatario, tipo, resultado, proveedor_message_id)
-       VALUES ($1, $2, $3, $5, $4) RETURNING id`,
-      [tenantId, destinatario, tipo, proveedorMessageId, estado]
+      `INSERT INTO correos_enviados (tenant_id, destinatario, tipo, resultado, proveedor_message_id,
+                                     asunto, propietario_id, paciente_id, origen)
+       VALUES ($1, $2, $3, $5, $4, $6, $7, $8, $9) RETURNING id`,
+      [
+        tenantId,
+        destinatario,
+        tipo,
+        proveedorMessageId,
+        estado,
+        asunto,
+        contexto?.propietarioId ?? null,
+        contexto?.pacienteId ?? null,
+        contexto?.origen ?? origenDelTipo(tipo),
+      ]
     );
     return {
       correoEnviadoId: insert.rows[0].id,
@@ -1436,8 +1554,18 @@ export async function enviarCorreoTransaccional<T extends TipoCorreo>(
     let correoEnviadoId: string | null = null;
     try {
       const insertFallido = await db.query(
-        `INSERT INTO correos_enviados (tenant_id, destinatario, tipo, resultado, error) VALUES ($1, $2, $3, 'fallido', $4) RETURNING id`,
-        [tenantId, destinatario, tipo, err instanceof Error ? err.message : String(err)]
+        `INSERT INTO correos_enviados (tenant_id, destinatario, tipo, resultado, error,
+                                       propietario_id, paciente_id, origen)
+         VALUES ($1, $2, $3, 'fallido', $4, $5, $6, $7) RETURNING id`,
+        [
+          tenantId,
+          destinatario,
+          tipo,
+          err instanceof Error ? err.message : String(err),
+          contexto?.propietarioId ?? null,
+          contexto?.pacienteId ?? null,
+          contexto?.origen ?? origenDelTipo(tipo),
+        ]
       );
       correoEnviadoId = insertFallido.rows[0].id;
     } catch (errLog) {

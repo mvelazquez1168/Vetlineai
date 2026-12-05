@@ -8,6 +8,7 @@ import { iniciarJobCiclo } from "./jobs/ciclo.job";
 import { iniciarJobCicloCobro } from "./jobs/cicloCobro.job";
 import { iniciarJobTarjetaPorVencer } from "./jobs/tarjetaPorVencer.job";
 import { iniciarJobAuditoriaRls } from "./jobs/auditoriaRls.job";
+import { iniciarJobPurgaEnvios } from "./jobs/purgaEnvios.job";
 import { iniciarJobSaldoProveedorIa } from "./jobs/saldoProveedorIa.job";
 import { iniciarJobAnalisis } from "./jobs/analisis.job";
 import { iniciarJobEstacionalidad } from "./jobs/estacionalidad.job";
@@ -39,6 +40,7 @@ import { crmGestionRouter } from "./routes/crmGestion.routes";
 import { whatsappRouter } from "./routes/whatsapp.routes";
 import { controladosRouter } from "./routes/controlados.routes";
 import { migracionRouter } from "./routes/migracion.routes";
+import { enviosRouter } from "./routes/envios.routes";
 import { respuestaPublicaRouter } from "./routes/respuestaPublica.routes";
 import { bajaAvisosPublicaRouter } from "./routes/bajaAvisosPublica.routes";
 import { referidoPublicoRouter } from "./routes/referidoPublico.routes";
@@ -242,6 +244,7 @@ app.use("/api/crm", crmGestionRouter);
 app.use("/api/whatsapp", whatsappRouter);
 app.use("/api/controlados", controladosRouter);
 app.use("/api/migracion", migracionRouter);
+app.use("/api/envios", enviosRouter);
 // SIN authenticate a propósito: las abre el cliente de la clínica con su
 // enlace. Declarado en SIN_AUTENTICACION_GLOBAL con su motivo.
 app.use("/api/respuesta", respuestaPublicaRouter);
@@ -315,6 +318,9 @@ const server = process.env.SOLO_RUTAS === "1" ? null : app.listen(config.port, (
   iniciarJobCicloCobro();
   iniciarJobTarjetaPorVencer();
   iniciarJobAuditoriaRls();
+  // La purga de envíos a las 03:10: borra, así que no corre al arrancar
+  // —un reinicio no es un motivo para purgar—.
+  iniciarJobPurgaEnvios();
   iniciarJobSaldoProveedorIa();
 // Prompt 13: la base del análisis se recalcula de noche.
 iniciarJobAnalisis();

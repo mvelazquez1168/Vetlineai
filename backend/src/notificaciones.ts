@@ -35,7 +35,14 @@ export async function enviarNotificacionPorCorreo<T extends TipoCorreo>(
   destinatarioId: string,
   tipo: T,
   datos: DatosPlantilla[T],
-  adjuntos?: AdjuntoEmail[]
+  adjuntos?: AdjuntoEmail[],
+  /**
+   * De qué paciente es el aviso, cuando hay uno.
+   *
+   * Viaja hasta `correos_enviados` para que el registro de envíos pueda
+   * decir «a Marta, por Nube» sin resolverlo por la dirección de correo.
+   */
+  pacienteId?: string | null
 ): Promise<void> {
   try {
     const tabla = destinatarioTipo === "propietario" ? "propietarios" : "personas";
@@ -77,7 +84,16 @@ export async function enviarNotificacionPorCorreo<T extends TipoCorreo>(
       tipo,
       datos,
       adjuntos,
-      enlaceBaja
+      enlaceBaja,
+      // DE QUIÉN ES ESTE CORREO (punto 25). Es el camino por el que sale
+      // la mayor parte de lo que recibe un cliente, y es el único que
+      // sabe las tres cosas: el dueño, su mascota y que esto lo disparó
+      // el sistema. Sin esto, el registro de envíos tendría que
+      // adivinar el cliente por la dirección de correo.
+      {
+        propietarioId: destinatarioTipo === "propietario" ? destinatarioId : null,
+        pacienteId: pacienteId ?? null,
+      }
     );
     if (resultado === "no_configurado") return; // Resend no configurado: se mantiene 'simulada'.
     // `simulado` ES UN ESTADO PROPIO, no un fallo (punto 18). El correo
@@ -586,7 +602,8 @@ export async function despacharNotificacion(
     datos.destinatarioId,
     datos.tipo,
     datos.datosCorreo as never,
-    datos.adjuntos as never
+    datos.adjuntos as never,
+    datos.pacienteId ?? null
   );
 
   // El correo, anotado en el registro del CRM: es sobre esa tabla que se

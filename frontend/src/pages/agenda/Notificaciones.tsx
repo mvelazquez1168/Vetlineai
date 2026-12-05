@@ -1,4 +1,5 @@
 import { PageHeader } from "../../components/ui";
+import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { Badge, BadgeVariant } from "../../components/ui/Badge";
 import { useAuth } from "../../hooks/useAuth";
@@ -68,6 +69,19 @@ export function Notificaciones() {
         subtitulo="Historial de alertas y recordatorios automáticos generados por los agentes de IA."
         icono="campana"
         modulo="agenda"
+        secundarias={
+          // ESTA PANTALLA MUESTRA SOLO LOS AVISOS AUTOMÁTICOS, y nueve
+          // tipos de los cuarenta y tres que existen. Lo que se le mandó
+          // a un cliente —campañas, encuestas, comprobantes, códigos de
+          // acceso— está en el registro único (punto 25), y desde acá se
+          // llega en un clic en vez de con una explicación.
+          <Link
+            className="rounded-lg border border-black/10 px-3 py-1.5 text-sm font-semibold hover:bg-background"
+            to="/admin/envios"
+          >
+            Ver todos los envíos a clientes
+          </Link>
+        }
       />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>

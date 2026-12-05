@@ -82,6 +82,7 @@ import { Chat } from "./pages/chat/Chat";
 import { Iniciativas } from "./pages/admin/Iniciativas";
 import { PersonasContainer } from "./pages/admin/Personas.container";
 import { CalidadDeDatos } from "./pages/admin/CalidadDeDatos";
+import { EnviosAClientes } from "./pages/admin/EnviosAClientes";
 import { EstadoMigracion } from "./pages/admin/EstadoMigracion";
 import { ImportarVentasDigitalVet } from "./pages/ventas/ImportarVentasDigitalVet";
 import { SalasYEquipos } from "./pages/admin/SalasYEquipos";
@@ -334,6 +335,15 @@ export const rutasDeLaApp = (
           path="calidad-datos"
           element={
             <ConPermiso permiso="cliente.ver"><CalidadDeDatos /></ConPermiso>
+          }
+        />
+        {/* Punto 25: todo lo que se le mandó a un cliente, en un solo
+            lugar. Pide `cliente.ver` —es el historial de comunicación de
+            sus clientes— y la purga, adentro, pide `clinica.configurar`. */}
+        <Route
+          path="envios"
+          element={
+            <ConPermiso permiso="cliente.ver"><EnviosAClientes /></ConPermiso>
           }
         />
         {/* Prompt 21 §8: de dónde vinieron los datos y el interruptor

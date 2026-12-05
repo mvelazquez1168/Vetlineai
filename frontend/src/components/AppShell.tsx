@@ -352,6 +352,17 @@ const GRUPOS: Grupo[] = [
         ],
       },
       {
+        // Punto 25: el registro único de lo que se le mandó a un
+        // cliente. Va en Administración y no en CRM porque incluye lo
+        // que NO es comercial —comprobantes, códigos de acceso,
+        // certificados— y porque la pregunta que contesta («¿le
+        // avisamos?») la hace la recepción, no quien arma campañas.
+        to: "/admin/envios",
+        etiqueta: "Envíos a clientes",
+        icono: "campana",
+        permiso: "cliente.ver",
+      },
+      {
         // Posibles duplicados · Productos sin clasificar · Fichas por
         // completar. Tres listas que son la misma tarea y vivían en tres
         // módulos que no se hablaban.

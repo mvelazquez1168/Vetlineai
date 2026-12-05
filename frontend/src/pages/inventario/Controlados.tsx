@@ -14,6 +14,7 @@ import {
   useToast,
 } from "../../components/ui";
 import { useContextoDeTabs } from "../../lib/contextoPantalla";
+import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useAuth } from "../../hooks/useAuth";
 import {
   AlertaControlados,
@@ -785,7 +786,30 @@ function SustanciasYResguardo() {
   const [sustancias, setSustancias] = useState<Sustancia[] | null>(null);
   const [advertencia, setAdvertencia] = useState("");
   const [cfg, setCfg] = useState<ConfiguracionControlados | null>(null);
+  // LO GUARDADO, para saber si lo editado cambió algo. Sin esta copia no
+  // hay con qué comparar: `cfg` es el borrador y el servidor es la
+  // verdad, y pedirle la verdad otra vez en cada tecla sería una llamada
+  // por tecla.
+  const [guardado, setGuardado] = useState<ConfiguracionControlados | null>(null);
   const [ocupado, setOcupado] = useState(false);
+
+  // EL AVISO DE CAMBIOS SIN GUARDAR. Es la única parte de esta pantalla
+  // con un formulario que se edita y se guarda después: los frascos, los
+  // desechos y las líneas del arqueo guardan en el acto —al salir del
+  // campo— y no dejan nada pendiente que perder.
+  const hayCambios =
+    cfg !== null && guardado !== null && JSON.stringify(cfg) !== JSON.stringify(guardado);
+  const { dialogo } = useCambiosSinGuardar({
+    hayCambios,
+    queSePierde: "La configuración del resguardo de controlados que estaba editando.",
+    onGuardar: async () => {
+      if (cfg) {
+        const r = await controladosApi.guardarConfiguracion(cfg);
+        setCfg(r);
+        setGuardado(r);
+      }
+    },
+  });
 
   const cargar = () => {
     controladosApi
@@ -795,13 +819,20 @@ function SustanciasYResguardo() {
         setAdvertencia(r.advertencia);
       })
       .catch(() => setSustancias([]));
-    controladosApi.configuracion().then(setCfg).catch(() => setCfg(null));
+    controladosApi
+      .configuracion()
+      .then((r) => {
+        setCfg(r);
+        setGuardado(r);
+      })
+      .catch(() => setCfg(null));
   };
   useEffect(cargar, []);
   if (sustancias === null) return <LoadingState />;
 
   return (
     <div className="space-y-4">
+      {dialogo}
       {/* LA ADVERTENCIA DE LA LISTA, ANTES DE LA LISTA. La semilla no la
           verificó nadie, y usarla creyendo que cumple la norma es peor
           que no tenerla. */}
@@ -859,7 +890,9 @@ function SustanciasYResguardo() {
               onClick={async () => {
                 setOcupado(true);
                 try {
-                  setCfg(await controladosApi.guardarConfiguracion(cfg));
+                  const r = await controladosApi.guardarConfiguracion(cfg);
+                  setCfg(r);
+                  setGuardado(r);
                   toast.exito("Guardado.");
                 } catch (e) {
                   toast.error(e instanceof Error ? e.message : "No se pudo guardar.");

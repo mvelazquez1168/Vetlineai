@@ -28,7 +28,6 @@
 ### Enero
 - **Soporte para varias sucursales** (IMPORTANTE): construir según el relevamiento (`docs/reportes/relevamiento-sucursales-2026-12-04.md`), con las decisiones de Miguel.
 - **Toma física de inventario y encender caja, inventario y facturación en Medicavet** (la preparación se hace en la cola, punto 24).
-- **Compras**.
 - **Encender la app del cliente en Medicavet**.
 
 ---

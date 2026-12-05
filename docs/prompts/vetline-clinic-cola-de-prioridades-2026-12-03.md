@@ -200,9 +200,26 @@ Medicavet.
 
 `vetline-clinic-registro-unico-de-envios-y-purga.md`. Despliega al cerrar.
 
+## 26. Compras completas
+
+La base de compras ya existe (prompt 06 §4: proveedores, orden sugerida, estados, recepción con lote,
+vencimiento y costo, devoluciones; y el 09b: la compra desde el XML del comprobante recibido). Falta:
+
+1. **`vetline-clinic-ajustes-compras-inventario-2026-12-01.md`**, que nunca se ejecutó: que el registro de
+   una factura de proveedor se encuentre, la factura sin XML, orden de compra y factura enlazadas sin
+   que una compra entre dos veces al inventario, cuentas por pagar automáticas, y órdenes de compra
+   armadas y editadas por la clínica (no solo sugeridas).
+2. **Revisa el §4 del prompt 06 contra lo construido** y completa lo que falte.
+3. **La entrada de controlados**: una compra de un producto controlado escribe su asiento en el libro
+   (punto 23), por el mismo camino.
+4. **Sedes**: numeración y bodegas según la recomendación del relevamiento de sucursales, para no
+   rehacerlo en enero. No construyas sedes.
+
+Inventario está apagado en Medicavet: despliega sin afectarla. Despliega al cerrar.
+
 ---
 
-**Al terminar el punto 25, detente.**
+**Al terminar el punto 26, detente.**
 
 > **Si Miguel indica la unión de la app del cliente** (fase 4 terminada), esa unión pasa **antes** que
 > el punto en el que estés: termínalo, haz la unión y el despliegue según

@@ -196,9 +196,13 @@ Medicavet: despliega sin afectarla.
 `vetline-clinic-caja-inventario-facturacion-listos-para-enero.md`. Despliega con los módulos apagados en
 Medicavet.
 
+## 25. Registro único de envíos a clientes y su purga
+
+`vetline-clinic-registro-unico-de-envios-y-purga.md`. Despliega al cerrar.
+
 ---
 
-**Al terminar el punto 24, detente.**
+**Al terminar el punto 25, detente.**
 
 > **Si Miguel indica la unión de la app del cliente** (fase 4 terminada), esa unión pasa **antes** que
 > el punto en el que estés: termínalo, haz la unión y el despliegue según

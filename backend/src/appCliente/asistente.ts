@@ -227,7 +227,12 @@ export async function contextoDe(
 
   // LAS RECETAS, por la MISMA función que dibuja la pantalla 10.
   const { recetasDelCliente } = await import("./dosis");
-  const hoyIso = new Date().toISOString().slice(0, 10);
+  // EL DÍA DE LA CLÍNICA, no el del servidor. `recetasDelCliente`
+  // usa esta fecha para decidir qué tratamiento sigue vigente y en
+  // qué día va: con UTC, una clínica de Costa Rica adelanta el día a
+  // las 18:00 y el asistente diría «día 6 de 5». Lo encontró
+  // `verificar_dia_de_la_clinica`, que vigila exactamente esto.
+  const hoyIso = await hoyEnLaClinica(db, tenantId);
   const recetas = await recetasDelCliente(db, propietarioId, pacienteId, hoyIso).catch(
     () => []
   );

@@ -259,3 +259,38 @@ export async function elComprobanteEsDe(
   );
   return r.rows.length > 0;
 }
+
+/**
+ * El comprobante de la visita, para el botón del informe.
+ *
+ * EL CAMINO ES `vta_cargos.origen = 'atencion'`, que es el único
+ * vínculo real entre lo que se cobró y la atención: `vta_cuentas` no
+ * tiene `atencion_id` —una cuenta puede juntar la consulta, el alimento
+ * y la vacuna de otra mascota— y los cargos sí lo tienen, uno por uno.
+ *
+ * DEVUELVE `null` CON MÁS DE UNA CUENTA. Si la visita se cobró en dos
+ * cuentas distintas, cuál es «la factura de la visita» no tiene una
+ * respuesta: el botón no aparece y el cliente las ve todas en la
+ * pantalla 15, con su fecha. Elegir una al azar sería darle el
+ * documento equivocado.
+ */
+export async function comprobanteDeLaVisita(
+  db: PoolClient,
+  tenantId: string,
+  propietarioId: string,
+  atencionId: string
+): Promise<string | null> {
+  const r = await db.query<{ comprobante_id: string }>(
+    `SELECT DISTINCT fc.id AS comprobante_id
+       FROM vta_cargos ca
+       JOIN vta_cuentas cu ON cu.id = ca.cuenta_id
+       JOIN vta_cobros co ON co.cuenta_id = cu.id
+       JOIN fact_comprobantes fc ON fc.id = co.comprobante_id
+      WHERE ca.tenant_id = $1 AND ca.origen = 'atencion' AND ca.origen_id = $3
+        AND ca.anulado_en IS NULL
+        AND cu.propietario_id = $2
+        AND fc.estado IN ('aceptado', 'aceptado_parcial')`,
+    [tenantId, propietarioId, atencionId]
+  );
+  return r.rows.length === 1 ? r.rows[0].comprobante_id : null;
+}

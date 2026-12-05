@@ -106,8 +106,15 @@ export function TarjetaDeBanner({
       case "accion":
         if (b.accion === "reservar") {
           navegar(`/c/${marca.slug}/pedir-cita${b.accionRef ? `?servicio=${b.accionRef}` : ""}`);
-        } else if (b.accion === "comparte_y_gana" || b.accion === "invitar") {
+        } else if (b.accion === "comparte_y_gana") {
           navegar(`/c/${marca.slug}/comparte-y-gana`);
+        } else if (b.accion === "invitar") {
+          // LA PANTALLA 18 YA EXISTE (fase 4). Hasta ahora esta acción
+          // caía en «Comparte y gana», que es otro programa: el de
+          // retos por compartir, no el de referidos.
+          navegar(`/c/${marca.slug}/invitar`);
+        } else if (b.accion === "paquete" && b.accionRef) {
+          navegar(`/c/${marca.slug}/paquetes/${b.accionRef}`);
         }
         return;
     }

@@ -82,7 +82,12 @@ import { fechaHoyEnZona, zonaDeLaClinica } from "../fecha";
 import { cerrarSesion } from "../appCliente/sesion";
 import { marcaDeLaClinica } from "../pdf/marcaPdf";
 // --- Fase 4 ---
-import { comprasDe, elComprobanteEsDe, paquetesDe } from "../appCliente/paquetesYPagos";
+import {
+  comprasDe,
+  comprobanteDeLaVisita,
+  elComprobanteEsDe,
+  paquetesDe,
+} from "../appCliente/paquetesYPagos";
 import { avisosDe, marcarLeido, sinLeer } from "../appCliente/avisos";
 import {
   clavePublica as clavePublicaDePush,
@@ -90,6 +95,7 @@ import {
   registrarDispositivo,
 } from "../appCliente/push";
 import { invitacionDe } from "../appCliente/invitar";
+import { paqueteOfrecido } from "../appCliente/paqueteOfrecido";
 import {
   aceptarElAviso,
   aceptoElAviso,
@@ -539,6 +545,18 @@ appClienteDatosRouter.get("/informes/:id", async (req, res) => {
         // QUIÉN LO REVISÓ. El punto 1 lo pide por su nombre, y es lo
         // que hace que el informe sea de la clínica y no del modelo.
         revisadoPor: informe.revisadoNombre ?? a.rows[0]?.medico ?? null,
+        // LA FACTURA DE LA VISITA (fase 4, punto 1). `null` cuando la
+        // clínica todavía no emite comprobantes, cuando la visita no
+        // se cobró o cuando se cobró en más de una cuenta: en los tres
+        // casos el botón no se dibuja.
+        comprobanteId: informe.atencionId
+          ? await comprobanteDeLaVisita(
+              req.db!,
+              req.cliente!.tenantId,
+              req.cliente!.propietarioId,
+              informe.atencionId
+            )
+          : null,
       },
       // LA RECETA DE ESA VISITA, que se publica con ella (punto 3).
       recetas: (
@@ -1448,6 +1466,18 @@ appClienteDatosRouter.get("/mi/comprobantes/:id/pdf", async (req, res) => {
   } catch (err) {
     console.error("[app-cliente] GET /mi/comprobantes/:id/pdf", err);
     res.status(500).json({ error: "No se pudo generar el comprobante." });
+  }
+});
+
+/** El paquete que anuncia un banner. Se mira; la venta es en la clínica. */
+appClienteDatosRouter.get("/mi/paquetes-ofrecidos/:id", async (req, res) => {
+  try {
+    const p = await paqueteOfrecido(req.db!, req.cliente!.tenantId, req.params.id);
+    if (!p) return res.status(404).json({ error: "Ese paquete ya no está disponible." });
+    res.json(p);
+  } catch (err) {
+    console.error("[app-cliente] GET /mi/paquetes-ofrecidos/:id", err);
+    res.status(500).json({ error: "No se pudo cargar el paquete." });
   }
 });
 

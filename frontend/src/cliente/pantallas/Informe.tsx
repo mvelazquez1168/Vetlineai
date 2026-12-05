@@ -85,6 +85,7 @@ export function Informe() {
   const [informe, setInforme] = useState<InformeDeVisita | null>(null);
   const [recetas, setRecetas] = useState<RecetaDelCliente[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [bajandoFactura, setBajandoFactura] = useState(false);
 
   useEffect(() => {
     let vivo = true;
@@ -176,7 +177,32 @@ export function Informe() {
           </div>
         )}
 
-        {/* AQUÍ VA «DESCARGAR FACTURA DE LA VISITA» (fase 4). */}
+        {/* LA FACTURA DE LA VISITA (fase 4, punto 1).
+
+            SOLO SI HAY UNA. El backend devuelve `null` cuando la visita
+            no se cobró, cuando la clínica no emite comprobantes o
+            cuando se cobró en dos cuentas: ahí el cliente las ve todas
+            en «Paquetes y pagos», con su fecha, y no se le entrega un
+            documento que podría ser el equivocado. */}
+        {informe.comprobanteId && (
+          <button
+            type="button"
+            disabled={bajandoFactura}
+            onClick={() => {
+              setBajandoFactura(true);
+              void apiCliente
+                .comprobante(marca.slug, informe.comprobanteId!)
+                .then((r) => {
+                  if (r) window.open(r.url, "_blank", "noopener");
+                })
+                .catch(() => undefined)
+                .finally(() => setBajandoFactura(false));
+            }}
+            className="min-h-[46px] w-full rounded-[14px] border-2 border-primary bg-transparent text-[15px] font-bold text-primary disabled:opacity-60"
+          >
+            {bajandoFactura ? "Abriendo…" : "Descargar la factura de la visita"}
+          </button>
+        )}
 
         <div className="flex items-center justify-center gap-2 pt-1 text-[12px] text-text-muted">
           <IconoInfo tamano={14} />

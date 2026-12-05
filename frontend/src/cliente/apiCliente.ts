@@ -283,6 +283,8 @@ export interface InformeDeVisita {
   proximoControl: string;
   controlFecha: string | null;
   revisadoPor: string | null;
+  /** La factura de la visita, si hay una sola y Hacienda la aceptó. */
+  comprobanteId?: string | null;
 }
 
 export interface HorarioDeDosis {
@@ -754,8 +756,20 @@ export interface RespuestaDelAsistente {
   conversacionId?: string;
 }
 
+export interface PaqueteOfrecido {
+  id: string;
+  nombre: string;
+  descripcion: string | null;
+  precio: number;
+  descuentoPct: number | null;
+  vigenciaDias: number | null;
+  componentes: Array<{ etiqueta: string; cantidad: number; lectura: string }>;
+}
+
 export const apiCliente = {
   // --- Fase 4 --------------------------------------------------
+  paqueteOfrecido: (slug: string, id: string) =>
+    llamar<PaqueteOfrecido>(`/app-cliente/mi/paquetes-ofrecidos/${id}`, { slug }),
   paquetesYPagos: (slug: string) =>
     llamar<PaquetesYPagos>(`/app-cliente/mi/paquetes-y-pagos`, { slug }),
 

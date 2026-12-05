@@ -40,6 +40,7 @@ import { ContenidoDeBanner } from "./pantallas/ContenidoDeBanner";
 import { PaquetesYPagos } from "./pantallas/PaquetesYPagos";
 import { Avisos } from "./pantallas/Avisos";
 import { Invitar } from "./pantallas/Invitar";
+import { PaqueteOfrecido } from "./pantallas/PaqueteOfrecido";
 import { Asistente } from "./pantallas/Asistente";
 import { CarnePublico } from "./pantallas/CarnePublico";
 import { AvisoDeError } from "./componentes";
@@ -243,6 +244,7 @@ function MarcoDeLaClinica() {
         <Route path="paquetes-y-pagos" element={<PaquetesYPagos />} />
         <Route path="avisos" element={<Avisos />} />
         <Route path="invitar" element={<Invitar />} />
+        <Route path="paquetes/:id" element={<PaqueteOfrecido />} />
         <Route path="mascotas/:id/asistente" element={<Asistente />} />
         <Route path="cuenta" element={<Cuenta nombre={inicio.datos.cliente.nombre} />} />
         {/* Cualquier otra cosa, a Inicio: un enlace viejo o una ruta de

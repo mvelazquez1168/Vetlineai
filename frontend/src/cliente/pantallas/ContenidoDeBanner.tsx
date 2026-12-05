@@ -169,8 +169,20 @@ export function ContenidoDeBanner() {
                 {datos.boton}
               </BotonPrincipal>
             )}
-            {(datos.accion === "invitar" || datos.accion === "comparte_y_gana") && (
+            {datos.accion === "comparte_y_gana" && (
               <BotonPrincipal onClick={() => navegar(`/c/${marca.slug}/comparte-y-gana`)}>
+                {datos.boton}
+              </BotonPrincipal>
+            )}
+            {datos.accion === "invitar" && (
+              <BotonPrincipal onClick={() => navegar(`/c/${marca.slug}/invitar`)}>
+                {datos.boton}
+              </BotonPrincipal>
+            )}
+            {datos.accion === "paquete" && datos.accionRef && (
+              <BotonPrincipal
+                onClick={() => navegar(`/c/${marca.slug}/paquetes/${datos.accionRef}`)}
+              >
                 {datos.boton}
               </BotonPrincipal>
             )}

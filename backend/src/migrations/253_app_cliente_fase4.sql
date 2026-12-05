@@ -32,28 +32,68 @@
 -- Un «enviador de push» aparte habría tenido que volver a implementar
 -- las cinco reglas, y la sexta que se agregue el mes que viene solo
 -- entraría en uno de los dos.
+--
 -- ---------------------------------------------------------------------
-ALTER TABLE crm_consentimientos DROP CONSTRAINT IF EXISTS crm_consentimientos_canal_check;
-ALTER TABLE crm_consentimientos
-  ADD CONSTRAINT crm_consentimientos_canal_check
-  CHECK (canal IN ('correo', 'whatsapp', 'push'));
-
-ALTER TABLE crm_consentimiento_historial DROP CONSTRAINT IF EXISTS crm_consentimiento_historial_canal_check;
-ALTER TABLE crm_consentimiento_historial
-  ADD CONSTRAINT crm_consentimiento_historial_canal_check
-  CHECK (canal IN ('correo', 'whatsapp', 'push'));
-
+-- SE AGREGA `push` A LA LISTA QUE HAYA, NO SE REESCRIBE LA LISTA
+-- ---------------------------------------------------------------------
+--
+-- La primera versión de esta migración ponía
+-- `CHECK (canal IN ('correo','whatsapp','push'))`. Eso BORRABA
+-- `whatsapp_asistido`, que otra rama había agregado al mismo CHECK: la
+-- migración de ellos corre antes que esta, así que la última palabra la
+-- tiene esta, y su feature se habría caído sin que ninguna prueba lo
+-- notara —hasta que alguien intentara registrar un envío asistido en
+-- producción—. Es el mismo choque que ya había pasado con
+-- `fid_beneficios.tipo` y `producto_gratis`.
+--
+-- Por eso el bloque LEE los valores que el CHECK ya admite y les suma
+-- `push`. Si mañana otra rama agrega un canal más, esta migración no lo
+-- pisa.
+-- ---------------------------------------------------------------------
 DO $$
+DECLARE
+  objetivo RECORD;
+  definicion TEXT;
+  valores TEXT;
+  acepta_nulo BOOLEAN;
 BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_constraint WHERE conname = 'notificaciones_canal_check'
-  ) THEN
-    ALTER TABLE notificaciones DROP CONSTRAINT notificaciones_canal_check;
-  END IF;
+  FOR objetivo IN
+    SELECT * FROM (VALUES
+      ('crm_consentimientos', 'crm_consentimientos_canal_check', false),
+      ('crm_consentimiento_historial', 'crm_consentimiento_historial_canal_check', false),
+      ('notificaciones', 'notificaciones_canal_check', true)
+    ) AS t(tabla, restriccion, nulo)
+  LOOP
+    SELECT pg_get_constraintdef(c.oid) INTO definicion
+      FROM pg_constraint c
+     WHERE c.conrelid = objetivo.tabla::regclass
+       AND c.conname = objetivo.restriccion;
+
+    IF definicion IS NOT NULL AND position('''push''' IN definicion) > 0 THEN
+      CONTINUE;  -- ya lo admite
+    END IF;
+
+    IF definicion IS NULL THEN
+      valores := '''correo'',''whatsapp''';
+      acepta_nulo := objetivo.nulo;
+    ELSE
+      -- Los literales que el CHECK ya enumera, tal cual están.
+      SELECT string_agg(DISTINCT quote_literal(m[1]), ',')
+        INTO valores
+        FROM regexp_matches(definicion, '''([a-z_]+)''', 'g') AS m;
+      acepta_nulo := position('IS NULL' IN definicion) > 0;
+      EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I', objetivo.tabla, objetivo.restriccion);
+    END IF;
+
+    EXECUTE format(
+      'ALTER TABLE %I ADD CONSTRAINT %I CHECK (%s canal IN (%s,''push''))',
+      objetivo.tabla,
+      objetivo.restriccion,
+      CASE WHEN acepta_nulo THEN 'canal IS NULL OR' ELSE '' END,
+      valores
+    );
+  END LOOP;
 END $$;
-ALTER TABLE notificaciones
-  ADD CONSTRAINT notificaciones_canal_check
-  CHECK (canal IS NULL OR canal IN ('correo', 'whatsapp', 'push'));
 
 -- ---------------------------------------------------------------------
 -- 2. LOS DISPOSITIVOS

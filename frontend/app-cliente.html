@@ -3,6 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!--
+      EL TELÉFONO NO CONVIERTE HORAS EN NÚMEROS DE TELÉFONO.
+
+      Safari en iOS —y Chrome en Android— buscan teléfonos en el texto y
+      los vuelven enlaces. En esta app eso convierte «10:30» y «20:00»
+      en enlaces azules que, al tocarlos, intentan llamar: se vio en la
+      pasada visual de la pantalla de avisos, donde la hora de la cita y
+      la de la dosis salían pintadas y tocables.
+
+      El teléfono de la clínica, que SÍ se llama, es un `<a href="tel:">`
+      explícito en el asistente: no depende de esta detección.
+    -->
+    <meta name="format-detection" content="telephone=no" />
 
     <!-- ===============================================================
          LA APP DEL CLIENTE — segunda entrada del mismo paquete.

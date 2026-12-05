@@ -197,9 +197,12 @@ export async function comprasDe(
     cantidad: string;
     precio_unitario: string;
     descuento: string | null;
+    por_paquete: boolean;
   }>(
     `SELECT g.cuenta_id, g.descripcion, pa.nombre AS paciente,
-            g.cantidad::text, g.precio_unitario::text, g.descuento::text
+            g.cantidad::text, g.precio_unitario::text, g.descuento::text,
+            EXISTS (SELECT 1 FROM fid_paquete_consumos k WHERE k.cargo_id = g.id)
+              AS por_paquete
        FROM vta_cargos g
        LEFT JOIN pacientes pa ON pa.id = g.paciente_id
       WHERE g.tenant_id = $1 AND g.cuenta_id = ANY($2::uuid[])
@@ -222,7 +225,18 @@ export async function comprasDe(
         // vale ₡15 000 y se cobra ₡0 porque el paquete la cubrió no es
         // lo mismo que una línea gratis, y el cliente lee la
         // diferencia.
-        cubiertoPorPaquete: bruto > 0 && monto === 0,
+        // «CUBIERTO POR PAQUETE» LO DICE `fid_paquete_consumos`, no el
+        // monto.
+        //
+        // DEFECTO QUE ESTO CIERRA, visto en la pasada visual de la
+        // demo: acá decía `bruto > 0 && monto === 0`, o sea «tenía
+        // precio y quedó en cero por un descuento». Pero la caja NO
+        // descuenta un consumo de paquete: `consumoPaquetes.ts` le
+        // pone `precio_unitario = 0`. Con eso `bruto` es 0 y la
+        // condición nunca se cumplía: la etiqueta no podía aparecer
+        // nunca, y la línea se mostraba como «₡0», que al cliente le
+        // dice que le regalaron algo en vez de que usó su paquete.
+        cubiertoPorPaquete: g.por_paquete === true,
       },
     ]);
   }

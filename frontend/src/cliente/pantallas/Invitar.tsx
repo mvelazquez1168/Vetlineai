@@ -161,7 +161,10 @@ export function Invitar() {
                     }`}
                   >
                     <div className="flex min-w-0 flex-col gap-0.5">
-                      <span className="truncate text-[15px] font-semibold">{i.nombre}</span>
+                      {/* SIN `truncate`: un nombre cortado («Marcela
+                          Jim…») es exactamente el dato que el cliente
+                          vino a buscar. Que envuelva. */}
+                      <span className="text-[15px] font-semibold leading-snug">{i.nombre}</span>
                       <span className="text-[13px] text-text-tenue-fuerte">
                         {fechaCorta(i.registradoEn)}
                       </span>

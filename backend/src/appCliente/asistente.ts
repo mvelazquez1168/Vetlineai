@@ -443,7 +443,7 @@ export interface Respuesta {
 const SALTO = String.fromCharCode(10);
 
 const AVISO_URGENCIA =
-  "Esto no puede esperar y esta app no atiende emergencias. Llame a la clínica ahora mismo";
+  "esto no puede esperar y esta app no atiende emergencias. Llame a la clínica ahora mismo";
 
 export async function responder(
   db: PoolClient,

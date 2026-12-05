@@ -57,16 +57,21 @@ function comoLoVeElCliente(
   tuvoBeneficio: boolean
 ): { estado: EstadoDelInvitado; etiqueta: string } | null {
   if (estado === "rechazado") return null;
+  // ETIQUETAS CORTAS. Las primeras decían «Se registró, falta su
+  // primera visita»: en un teléfono de 390 px esa frase empujaba el
+  // nombre del invitado hasta dejarlo en «Marcela Jim…». El nombre es
+  // lo que el cliente está buscando en esa lista; el estado se explica
+  // en tres palabras.
   if (tuvoBeneficio || estado === "premiado") {
-    return { estado: "beneficio", etiqueta: "Ya recibió su beneficio" };
+    return { estado: "beneficio", etiqueta: "Beneficio entregado" };
   }
   if (estado === "calificado") {
-    return { estado: "primera_visita", etiqueta: "Ya vino a su primera visita" };
+    return { estado: "primera_visita", etiqueta: "Ya vino" };
   }
   if (estado === "vencido") {
-    return { estado: "registrado", etiqueta: "Se registró, pero no llegó a tiempo" };
+    return { estado: "registrado", etiqueta: "No llegó a tiempo" };
   }
-  return { estado: "registrado", etiqueta: "Se registró, falta su primera visita" };
+  return { estado: "registrado", etiqueta: "Falta su visita" };
 }
 
 export async function invitacionDe(

@@ -1444,6 +1444,24 @@ async function sembrarFase4(
   );
   notas.push("asistente encendido, 10 consultas por día, de 07:00 a 21:00");
 
+  // EL TELÉFONO DE LA CLÍNICA, QUE LA URGENCIA NECESITA.
+  //
+  // NO SE INVENTA: si la clínica de demostración no tiene teléfono
+  // cargado, el asistente dice «llame a la clínica» sin número y no
+  // hay botón de llamar. Se avisa acá para que quien prepare la demo
+  // lo cargue en la configuración de la clínica, que es donde vive.
+  const tel = await db.query<{ telefono: string | null }>(
+    `SELECT telefono FROM tenants WHERE id = $1`,
+    [c.tenantId]
+  );
+  if (!tel.rows[0]?.telefono) {
+    notas.push(
+      "SIN TELÉFONO: la clínica no tiene teléfono cargado, así que la respuesta de urgencia " +
+        "del asistente no puede mostrar un número ni el botón de llamar. Cárguelo en la " +
+        "configuración de la clínica antes de la demo."
+    );
+  }
+
   // -------------------------------------------------------------------
   // UN PAQUETE CON CONSUMOS
   // -------------------------------------------------------------------
@@ -1567,24 +1585,30 @@ async function sembrarFase4(
     [c.tenantId]
   );
 
-  const compras: Array<{ dias: number; conTiquete: boolean; lineas: Array<[string, number]> }> = [
+  const compras: Array<{
+    dias: number;
+    conTiquete: boolean;
+    /** descripción, precio de lista, descuento y si lo cubrió el paquete. */
+    lineas: Array<[string, number, number, boolean]>;
+  }> = [
     {
       dias: -40,
       conTiquete: true,
       lineas: [
-        ["Consulta general", 18000],
-        ["Vacuna triple felina", 12500],
+        ["Consulta general", 18000, 0, false],
+        ["Vacuna triple felina", 12500, 0, false],
       ],
     },
     {
       dias: -12,
       conTiquete: true,
-      // CERO A PROPÓSITO: es la línea que la app muestra como
-      // «Cubierto por paquete», y sin una compra así esa etiqueta no
-      // se puede ver en la demo.
+      // PRECIO 0 Y UNA FILA EN `fid_paquete_consumos`: es exactamente
+      // lo que deja la caja cuando una línea se paga con el paquete
+      // (ver `consumoPaquetes.ts`). La app la reconoce por el
+      // consumo, no por el monto.
       lineas: [
-        ["Consulta de control (Plan Sano)", 0],
-        ["Alimento medicado 2 kg", 23400],
+        ["Consulta de control (Plan Sano)", 0, 0, true],
+        ["Alimento medicado 2 kg", 23400, 0, false],
       ],
     },
   ];
@@ -1592,7 +1616,7 @@ async function sembrarFase4(
   let sembradas = 0;
   let conTiquete = 0;
   for (const compra of compras) {
-    const total = compra.lineas.reduce((a, l) => a + l[1], 0);
+    const total = compra.lineas.reduce((a, l) => a + (l[1] - l[2]), 0);
     const ya = await db.query<{ id: string }>(
       `SELECT id FROM vta_cuentas
         WHERE tenant_id = $1 AND propietario_id = $2 AND origen_sistema = 'prueba_app_cliente'
@@ -1618,14 +1642,31 @@ async function sembrarFase4(
        RETURNING id`,
       [c.tenantId, numero.rows[0].n, c.propietarioId, "Cliente de prueba", String(compra.dias)]
     );
-    for (const [descripcion, monto] of compra.lineas) {
-      await db.query(
+    for (const [descripcion, precio, descuento, porPaquete] of compra.lineas) {
+      const cargo = await db.query<{ id: string }>(
         `INSERT INTO vta_cargos
-           (tenant_id, cuenta_id, origen, descripcion, paciente_id, cantidad, precio_unitario)
-         VALUES ($1,$2,'mostrador',$3,$4,1,$5)
+           (tenant_id, cuenta_id, origen, descripcion, paciente_id, cantidad,
+            precio_unitario, descuento)
+         VALUES ($1,$2,'mostrador',$3,$4,1,$5,$6) RETURNING id
         `,
-        [c.tenantId, cuenta.rows[0].id, descripcion, toby, monto]
+        [c.tenantId, cuenta.rows[0].id, descripcion, toby, precio, descuento]
       );
+      if (porPaquete && compIds[0]) {
+        await db.query(
+          `INSERT INTO fid_paquete_consumos
+             (tenant_id, paquete_id, componente_id, cargo_id, paciente_id,
+              cantidad, valor_reconocido)
+           VALUES ($1,$2,$3,$4,$5,1,$6)`,
+          [
+            c.tenantId,
+            paqueteId,
+            compIds[0],
+            cargo.rows[0].id,
+            toby,
+            componentes[0].valor,
+          ]
+        );
+      }
     }
 
     // EL TIQUETE, SOLO SI HAY EMISOR Y SESIÓN DE CAJA.

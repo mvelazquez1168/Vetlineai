@@ -1,33 +1,19 @@
 import { PoolClient } from "pg";
-import {
-  createECDH,
-  createCipheriv,
-  createPrivateKey,
-  generateKeyPairSync,
-  hkdfSync,
-  randomBytes,
-} from "crypto";
-import jwt from "jsonwebtoken";
+import webpush from "web-push";
 
 // ---------------------------------------------------------------------
 // NOTIFICACIONES PUSH — fase 4, punto 2.
 //
 // ---------------------------------------------------------------------
-// SIN BIBLIOTECA NUEVA, Y NO POR DEPORTE
+// CON `web-push`, NO CON CIFRADO PROPIO
 // ---------------------------------------------------------------------
 //
-// Lo normal sería `web-push`. Acá no: el `node_modules` de este
-// worktree es un volumen COMPARTIDO con la otra sesión, y agregar un
-// paquete le escribe en el suyo y le deja un conflicto en
-// `package-lock.json`. Ya hubo un incidente parecido hoy —su backend y
-// el mío compartiendo nombre en la misma red— y no vale la pena repetir
-// la clase de problema por una dependencia.
-//
-// Lo que hace falta ya está instalado: `crypto` trae ECDH P-256, HKDF y
-// AES-128-GCM, y `jsonwebtoken` firma ES256. El protocolo es RFC 8291
-// (cifrado del contenido) y RFC 8292 (VAPID), y está implementado abajo
-// tal cual, con los nombres de los campos de la especificación para que
-// se pueda contrastar línea por línea.
+// La primera versión implementaba RFC 8291 (cifrado del contenido) y
+// RFC 8292 (VAPID) a mano con `crypto`, para no tocar el `node_modules`
+// que este worktree comparte con la otra sesión. Miguel lo revirtió, y
+// con razón: criptografía escrita a mano es código delicado que alguien
+// tiene que mantener, y el conflicto de `package-lock` se resuelve una
+// vez al unir las ramas.
 //
 // ---------------------------------------------------------------------
 // EL PUSH NO REEMPLAZA AL CORREO: LO ACOMPAÑA
@@ -49,18 +35,6 @@ export interface Suscripcion {
   userAgent?: string | null;
 }
 
-function b64url(b: Buffer): string {
-  return b.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function deB64url(s: string): Buffer {
-  return Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64");
-}
-
-// ---------------------------------------------------------------------
-// LAS CLAVES VAPID
-// ---------------------------------------------------------------------
-
 export interface ClavesVapid {
   publica: string;
   privada: string;
@@ -72,7 +46,9 @@ export interface ClavesVapid {
  * NO SE REGENERA NUNCA MIENTRAS HAYA DISPOSITIVOS: la clave pública es
  * parte de la suscripción que el navegador guardó, y cambiarla deja
  * mudos todos los teléfonos ya registrados sin que nadie se entere —no
- * hay error, simplemente no llega nada—.
+ * hay error, simplemente no llega nada—. Por eso el `ON CONFLICT DO
+ * NOTHING` y la relectura: dos procesos que arranquen a la vez no
+ * pueden terminar con dos pares distintos.
  */
 export async function clavesVapid(db: PoolClient): Promise<ClavesVapid> {
   const ya = await db.query<{ publica: string; privada: string }>(
@@ -80,94 +56,16 @@ export async function clavesVapid(db: PoolClient): Promise<ClavesVapid> {
   );
   if (ya.rows[0]) return ya.rows[0];
 
-  const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
-  // La pública, en el formato que el navegador espera: el punto sin
-  // comprimir de 65 bytes, que son los últimos del DER de SPKI.
-  const der = publicKey.export({ type: "spki", format: "der" });
-  const publica = b64url(der.subarray(der.length - 65));
-  const privada = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
-
+  const generadas = webpush.generateVAPIDKeys();
   await db.query(
     `INSERT INTO app_push_claves (id, publica, privada) VALUES (1, $1, $2)
      ON CONFLICT (id) DO NOTHING`,
-    [publica, privada]
+    [generadas.publicKey, generadas.privateKey]
   );
   const r = await db.query<{ publica: string; privada: string }>(
     `SELECT publica, privada FROM app_push_claves WHERE id = 1`
   );
   return r.rows[0];
-}
-
-/** La cabecera `Authorization: vapid …` para un servidor de push. */
-function cabeceraVapid(origen: string, claves: ClavesVapid, contacto: string): string {
-  const token = jwt.sign(
-    {
-      aud: origen,
-      // DOCE HORAS. La especificación permite hasta 24; doce deja margen
-      // para un reloj desfasado sin convertir el token en algo que
-      // sirve todo un día si se filtra.
-      exp: Math.floor(Date.now() / 1000) + 12 * 3600,
-      sub: contacto,
-    },
-    createPrivateKey(claves.privada),
-    { algorithm: "ES256" }
-  );
-  return `vapid t=${token}, k=${claves.publica}`;
-}
-
-// ---------------------------------------------------------------------
-// EL CIFRADO DEL CONTENIDO (RFC 8291, `aes128gcm`)
-// ---------------------------------------------------------------------
-
-export function cifrar(
-  texto: string,
-  p256dhCliente: string,
-  authCliente: string
-): Buffer {
-  const claveCliente = deB64url(p256dhCliente);
-  const authSecret = deB64url(authCliente);
-
-  // 1. Un par efímero por mensaje. Reutilizarlo rompería el secreto
-  //    hacia adelante, que es la razón de que exista este paso.
-  const ecdh = createECDH("prime256v1");
-  ecdh.generateKeys();
-  const clavePropia = ecdh.getPublicKey();
-  const secretoCompartido = ecdh.computeSecret(claveCliente);
-
-  const salt = randomBytes(16);
-
-  // 2. La clave intermedia, con las dos claves públicas adentro: así el
-  //    material depende de QUIÉN habla con QUIÉN y no solo del secreto.
-  const infoClave = Buffer.concat([
-    Buffer.from("WebPush: info\0"),
-    claveCliente,
-    clavePropia,
-  ]);
-  const ikm = Buffer.from(hkdfSync("sha256", secretoCompartido, authSecret, infoClave, 32));
-
-  const cek = Buffer.from(
-    hkdfSync("sha256", ikm, salt, Buffer.from("Content-Encoding: aes128gcm\0"), 16)
-  );
-  const nonce = Buffer.from(
-    hkdfSync("sha256", ikm, salt, Buffer.from("Content-Encoding: nonce\0"), 12)
-  );
-
-  // 3. El relleno: un 0x02 marca que este es el último registro.
-  const cuerpo = Buffer.concat([Buffer.from(texto, "utf8"), Buffer.from([0x02])]);
-  const cifrador = createCipheriv("aes-128-gcm", cek, nonce);
-  const cifrado = Buffer.concat([cifrador.update(cuerpo), cifrador.final(), cifrador.getAuthTag()]);
-
-  // 4. La cabecera va EN CLARO delante del cifrado: el navegador la
-  //    necesita para derivar la misma clave.
-  const tamanoRegistro = Buffer.alloc(4);
-  tamanoRegistro.writeUInt32BE(4096, 0);
-  return Buffer.concat([
-    salt,
-    tamanoRegistro,
-    Buffer.from([clavePropia.length]),
-    clavePropia,
-    cifrado,
-  ]);
 }
 
 // ---------------------------------------------------------------------
@@ -181,22 +79,22 @@ export interface ResultadoPush {
   motivo: string | null;
 }
 
-/** Para poder probar el envío sin un servidor de push de verdad. */
+/**
+ * Para poder probar el envío sin un servidor de push de verdad.
+ *
+ * El verificador necesita comprobar QUÉ se manda y a quién, y las
+ * reglas de baja por 404/410. Levantar un servidor de push falso para
+ * eso sería probar la red, no las reglas.
+ */
 export type Enviador = (
-  url: string,
-  cuerpo: Buffer,
-  cabeceras: Record<string, string>
+  suscripcion: webpush.PushSubscription,
+  payload: string
 ) => Promise<{ estado: number }>;
 
-const porFetch: Enviador = async (url, cuerpo, cabeceras) => {
-  const r = await fetch(url, { method: "POST", body: new Uint8Array(cuerpo), headers: cabeceras });
-  return { estado: r.status };
-};
-
-let enviador: Enviador = porFetch;
+let enviador: Enviador | null = null;
 
 /** Lo cambia el verificador; en producción nadie lo llama. */
-export function usarEnviador(nuevo: Enviador): void {
+export function usarEnviador(nuevo: Enviador | null): void {
   enviador = nuevo;
 }
 
@@ -237,6 +135,8 @@ export async function enviarPush(
   }
 
   const claves = await clavesVapid(db);
+  webpush.setVapidDetails(contacto, claves.publica, claves.privada);
+
   const payload = JSON.stringify({
     titulo: aviso.titulo,
     cuerpo: aviso.cuerpo,
@@ -246,50 +146,51 @@ export async function enviarPush(
   let enviados = 0;
   let dadosDeBaja = 0;
   for (const d of dispositivos.rows) {
+    const suscripcion: webpush.PushSubscription = {
+      endpoint: d.endpoint,
+      keys: { p256dh: d.p256dh, auth: d.auth },
+    };
+    let estado: number;
     try {
-      const cuerpo = cifrar(payload, d.p256dh, d.auth);
-      const origen = new URL(d.endpoint).origin;
-      const { estado } = await enviador(d.endpoint, cuerpo, {
-        Authorization: cabeceraVapid(origen, claves, contacto),
-        "Content-Encoding": "aes128gcm",
-        "Content-Type": "application/octet-stream",
-        "Content-Length": String(cuerpo.length),
-        TTL: "86400",
-      });
-
-      // 404 Y 410 SON DEFINITIVOS: el navegador borró la suscripción.
-      // Se da de baja en el acto en vez de acumular fallos, porque no
-      // va a volver a funcionar nunca.
-      if (estado === 404 || estado === 410) {
-        await db.query(`UPDATE app_cli_push_dispositivos SET activo = false WHERE id = $1`, [d.id]);
-        dadosDeBaja += 1;
-        continue;
+      if (enviador) {
+        estado = (await enviador(suscripcion, payload)).estado;
+      } else {
+        const r = await webpush.sendNotification(suscripcion, payload, { TTL: 86400 });
+        estado = r.statusCode;
       }
-      if (estado >= 200 && estado < 300) {
-        await db.query(
-          `UPDATE app_cli_push_dispositivos SET ultimo_envio_en = now(), fallos = 0 WHERE id = $1`,
-          [d.id]
-        );
-        enviados += 1;
-        continue;
-      }
-      // Un 5xx o un 429 pueden ser pasajeros: se cuentan, y al tercero
-      // seguido el dispositivo se apaga solo.
-      await db.query(
-        `UPDATE app_cli_push_dispositivos
-            SET fallos = fallos + 1, activo = (fallos + 1) < 3
-          WHERE id = $1`,
-        [d.id]
-      );
     } catch (err) {
-      console.error(`[push] no se pudo enviar a un dispositivo: ${(err as Error).message}`);
+      // `web-push` lanza con `statusCode` cuando el servidor contestó.
+      // Un error sin código es de red: ese sí es pasajero.
+      estado = (err as { statusCode?: number }).statusCode ?? 0;
+      if (estado === 0) {
+        console.error(`[push] no se pudo enviar a un dispositivo: ${(err as Error).message}`);
+      }
+    }
+
+    // 404 Y 410 SON DEFINITIVOS: el navegador borró la suscripción.
+    // Se da de baja en el acto en vez de acumular fallos, porque no va
+    // a volver a funcionar nunca.
+    if (estado === 404 || estado === 410) {
+      await db.query(`UPDATE app_cli_push_dispositivos SET activo = false WHERE id = $1`, [d.id]);
+      dadosDeBaja += 1;
+      continue;
+    }
+    if (estado >= 200 && estado < 300) {
       await db.query(
-        `UPDATE app_cli_push_dispositivos
-            SET fallos = fallos + 1, activo = (fallos + 1) < 3
-          WHERE id = $1`,
+        `UPDATE app_cli_push_dispositivos SET ultimo_envio_en = now(), fallos = 0 WHERE id = $1`,
         [d.id]
       );
+      enviados += 1;
+      continue;
     }
+    // Un 5xx, un 429 o un fallo de red pueden ser pasajeros: se
+    // cuentan, y al tercero seguido el dispositivo se apaga solo.
+    await db.query(
+      `UPDATE app_cli_push_dispositivos
+          SET fallos = fallos + 1, activo = (fallos + 1) < 3
+        WHERE id = $1`,
+      [d.id]
+    );
   }
   return { enviados, dadosDeBaja, motivo: null };
 }
@@ -343,9 +244,4 @@ export async function dispositivosDe(
 /** La clave pública que la app necesita para suscribirse. */
 export async function clavePublica(db: PoolClient): Promise<string> {
   return (await clavesVapid(db)).publica;
-}
-
-/** Sin uso fuera de las pruebas: deja el enviador real otra vez. */
-export function usarEnviadorReal(): void {
-  enviador = porFetch;
 }

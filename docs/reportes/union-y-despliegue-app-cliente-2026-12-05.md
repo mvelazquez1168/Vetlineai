@@ -132,6 +132,55 @@ de desplegar.
 - El **push en un teléfono real** no se probó: necesita HTTPS y el servidor del fabricante. Con el
   despliegue, eso ya se puede hacer.
 
+## El despliegue y lo comprobado en producción
+
+Commit **`467cd3b`** (la unión + el código de acceso) y **`165fb78`** (el arreglo del asunto, abajo),
+con respaldo verificado previo —`vetplatform-20261205-135841.dump`, restaurado entero en un Postgres
+limpio—. Las 7 migraciones pendientes aplicaron limpias y la app respondió 200 después.
+
+| Qué | Lo que devolvió producción |
+|---|---|
+| Las 14 migraciones nuevas (dos series) | **una vez cada una**, sin repeticiones |
+| Tablas `app_cli_*` | **23**, antes 0 |
+| `es_demostracion` | **solo** Clinica Demo Vetline |
+| `slug` | `clinica-demo-vetline`, `medicavet`, `gastrocare-vet`, `vetglobal` |
+| `app_cliente` | **habilitado solo en la de demostración**; Medicavet y las otras, sin fila |
+| `app_cli_correos_prueba` | `vamzz2026@gmail.com`, y nada más |
+| D-014 | `notificaciones_canal_check` con los cuatro canales, `whatsapp_asistido` incluido |
+| Índice de consentimientos | `(propietario_id, canal, finalidad, grupo) NULLS NOT DISTINCT` |
+| `arqueo.ciego` / `envios.*` | existen, por omisión apagadas, **0 clínicas** las cambiaron |
+| La app por HTTPS | `/c/clinica-demo-vetline` **200** y sirve el html de la app (`<title>Mi veterinaria</title>`), no la de la clínica |
+| El manifiesto de la clínica | 200, con su nombre, su color (`#0F766E`) y su `start_url` |
+| Los dos service workers | `push-sw.js` y `sw.js`, 200 |
+| El código de acceso | **salió de verdad** a `vamzz2026@gmail.com` (`resultado = enviado`, no `simulado`), con los avisos al cliente apagados |
+| Medicavet | 1 308 pacientes, 2 940 propietarios, 4 355 atenciones, 3 184 preventivos, freno del arranque en `2026-12-02` sin piloto, **sin fila de `app_cliente`**, cero sesiones de caja y cero conteos |
+
+El cliente de prueba quedó sembrado en producción **solo** en la clínica de demostración, con sus
+dos mascotas, su historia clínica, sus citas, el paquete, las dos compras, los cinco avisos, los dos
+invitados y el asistente encendido. Dos cosas que el guion **no inventó** y avisa: la clínica de
+demostración no tiene teléfono cargado (la respuesta de urgencia no puede mostrar un número) ni
+emisor de facturación (las dos compras quedan sin tiquete descargable).
+
+## Un defecto mío, encontrado en producción veinte minutos después
+
+**El asunto del código de acceso contenía el código.** La primera fila del registro único de envíos
+—que empezó a guardar el asunto de cada correo, del punto 25— decía:
+
+> «289478 es su código de acceso»
+
+El código **es** la llave de la app —no hay contraseña— y vive diez minutos. Guardado ahí, quedaba
+legible para cualquiera del personal con `cliente.ver`, y diez minutos alcanzan para entrar a ver el
+expediente de las mascotas de ese cliente.
+
+Corregido en `165fb78`: `ASUNTO_CON_SECRETO` declara los tipos cuyo asunto es una llave —código de
+la app, código del correo nuevo, verificación de correo, restablecimiento de contraseña— y de esos
+**el asunto no se escribe**. La lista es estrecha a propósito: el asunto es lo que hace útil el
+registro en los otros setenta tipos.
+
+Tres aserciones nuevas (45/45), una sobre una **fila de verdad** y no solo sobre la lista. Y la fila
+que ya estaba en producción quedó limpia: **1 asunto borrado, 0 quedan**. Comprobado después:
+el siguiente código salió `enviado` y con el asunto en `null`.
+
 ## Para Miguel: la app en el celular
 
 **La dirección:** `https://app.vetlineai.com/c/clinica-demo-vetline`

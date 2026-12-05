@@ -1504,7 +1504,25 @@ appClienteAdminRouter.get(
           ORDER BY pa.desde DESC`,
         [req.auth!.tenantId!]
       );
-      res.json({ patrocinios: r.rows });
+      // LOS PROVEEDORES Y LOS PRODUCTOS VIAJAN CON LA LISTA. La
+      // pantalla de patrocinios (fase 4, punto 4b) necesita los dos
+      // para el formulario de alta, y pedirlos por separado la
+      // obligaría a tres llamadas para dibujar una tabla.
+      const proveedores = await req.db!.query(
+        `SELECT id, nombre FROM inv_proveedores WHERE tenant_id = $1 AND activo
+          ORDER BY nombre`,
+        [req.auth!.tenantId!]
+      );
+      const productos = await req.db!.query(
+        `SELECT id, nombre FROM inv_productos WHERE tenant_id = $1 AND activo
+          ORDER BY nombre LIMIT 500`,
+        [req.auth!.tenantId!]
+      );
+      res.json({
+        patrocinios: r.rows,
+        proveedores: proveedores.rows,
+        productos: productos.rows,
+      });
     } catch (err) {
       console.error("[retos] GET /admin/patrocinios", err);
       res.status(500).json({ error: "No se pudieron cargar los patrocinios." });

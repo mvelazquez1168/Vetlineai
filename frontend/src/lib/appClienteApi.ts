@@ -485,3 +485,96 @@ export const appClienteExpedienteApi = {
       { tipoConsulta, activo, dias }
     ),
 };
+
+// =====================================================================
+// FASE 4 · PATROCINIOS Y ASISTENTE, DEL LADO DE LA CLÍNICA
+// =====================================================================
+
+export interface PatrocinioDeLaClinica {
+  id: string;
+  proveedor_id: string;
+  proveedor: string;
+  producto_id: string;
+  producto: string;
+  unidades_aportadas: number;
+  unidades_usadas: number;
+  desde: string;
+  hasta: string | null;
+  nota: string | null;
+}
+
+export const appClientePatrociniosApi = {
+  lista: () =>
+    pedir<{
+      patrocinios: PatrocinioDeLaClinica[];
+      proveedores: Array<{ id: string; nombre: string }>;
+      productos: Array<{ id: string; nombre: string }>;
+    }>(`/app-cliente/admin/patrocinios`),
+
+  crear: (datos: {
+    proveedorId: string;
+    productoId: string;
+    unidades: number;
+    desde: string;
+    hasta?: string | null;
+    nota?: string | null;
+  }) => enviar<{ id: string }>(`/app-cliente/admin/patrocinios`, "POST", datos),
+
+  actualizar: (
+    id: string,
+    datos: { unidades?: number; hasta?: string | null; nota?: string | null; cerrar?: boolean }
+  ) => enviar<{ ok: true }>(`/app-cliente/admin/patrocinios/${id}`, "PATCH", datos),
+};
+
+export interface ConfigDelAsistente {
+  activo: boolean;
+  topeDiario: number;
+  horaDesde: string;
+  horaHasta: string;
+}
+
+export interface ConversacionEnBandeja {
+  id: string;
+  paciente_id: string;
+  paciente: string;
+  cliente: string;
+  urgencia: boolean;
+  cita_id: string | null;
+  revisada_en: string | null;
+  ultimo_en: string;
+  mensajes: number;
+}
+
+export interface MensajeDeLaConversacion {
+  id: string;
+  rol: "cliente" | "asistente";
+  texto: string;
+  urgencia: boolean;
+  creadoEn: string;
+  fotos: Array<{ archivoId: string }>;
+  horasOfrecidas: { etiqueta: string; fecha: string } | null;
+}
+
+export const appClienteAsistenteApi = {
+  configuracion: () => pedir<ConfigDelAsistente>(`/app-cliente/admin/asistente/configuracion`),
+
+  guardarConfiguracion: (datos: Partial<ConfigDelAsistente>) =>
+    enviar<ConfigDelAsistente>(`/app-cliente/admin/asistente/configuracion`, "PUT", datos),
+
+  conversaciones: (pacienteId?: string) =>
+    pedir<{ conversaciones: ConversacionEnBandeja[] }>(
+      `/app-cliente/admin/asistente/conversaciones${pacienteId ? `?pacienteId=${pacienteId}` : ""}`
+    ),
+
+  conversacion: (id: string) =>
+    pedir<{
+      id: string;
+      paciente: string;
+      urgencia: boolean;
+      citaId: string | null;
+      mensajes: MensajeDeLaConversacion[];
+    }>(`/app-cliente/admin/asistente/conversaciones/${id}`),
+
+  marcarRevisada: (id: string) =>
+    enviar<{ ok: true }>(`/app-cliente/admin/asistente/conversaciones/${id}/revisada`, "POST"),
+};

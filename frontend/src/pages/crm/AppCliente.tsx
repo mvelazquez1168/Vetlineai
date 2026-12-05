@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { AppClienteReservas } from "./AppClienteReservas";
 import { AppClienteBanners } from "./AppClienteBanners";
 import { AppClienteRetos } from "./AppClienteRetos";
+import { AppClientePatrocinios } from "./AppClientePatrocinios";
+import { AppClienteAsistente } from "./AppClienteAsistente";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
 import {
@@ -141,6 +143,13 @@ export function AppCliente() {
       <AppClienteBanners />
 
       <AppClienteRetos />
+
+      {/* LOS PATROCINIOS (fase 4, punto 4b). Van junto a los retos: un
+          patrocinio existe para los premios de un reto. */}
+      <AppClientePatrocinios />
+
+      {/* EL ASISTENTE (fase 4, punto 4). */}
+      <AppClienteAsistente />
 
       {/* LA DIRECCIÓN. Es lo primero que la clínica necesita —para
           pegarla en su Instagram o imprimirla en el mostrador— y no hay

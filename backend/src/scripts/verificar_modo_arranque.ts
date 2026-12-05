@@ -42,6 +42,8 @@ import { moduloHabilitado } from "../tenantModulos";
 import { emitirNotificacion } from "../notificaciones";
 import { hoyEnLaClinica } from "../fecha";
 import { correoSoloA, correosApagados } from "../entorno";
+import { seSimulaElEnvio } from "../email";
+import { esCorreoAlPersonal } from "../correos";
 
 const PREFIJO = "probe-arranque";
 
@@ -359,6 +361,59 @@ async function main(): Promise<void> {
         "y con CORREOS_SOLO_A todo va a esa casilla, nunca al cliente",
         correoSoloA()
       );
+
+      // =============================================================
+      console.log("\n=== 8. El apagado NO alcanza a los correos del personal ===");
+      // =============================================================
+      //
+      // ES EL DEFECTO DEL 4 DE DICIEMBRE, en una aserción: con
+      // `CORREOS_APAGADOS=1` puesto para el arranque de Medicavet,
+      // «¿Olvidó su contraseña?» no mandó nada. El correo de
+      // restablecimiento pasaba por la misma puerta que los avisos a los
+      // dueños, y apagar los avisos dejó al personal sin poder entrar.
+      //
+      // Se prueba con el punto ÚNICO de envío y las dos clases de
+      // correo, con las variables puestas como están en producción.
+      assert(
+        esCorreoAlPersonal("restablecimiento_contrasena") &&
+          esCorreoAlPersonal("verificacion_correo") &&
+          esCorreoAlPersonal("invitacion_medico") &&
+          esCorreoAlPersonal("contrasena_cambiada"),
+        "los cuatro correos que dan acceso al sistema estan marcados como del personal"
+      );
+      assert(
+        !esCorreoAlPersonal("recordatorio_cita") &&
+          !esCorreoAlPersonal("resumen_preventivos") &&
+          !esCorreoAlPersonal("recompra_sugerida"),
+        "y los avisos al cliente NO lo estan: si no, el apagado no apagaria nada"
+      );
+
+      // LA DECISION SE PRUEBA SIN MANDAR NADA: `seSimulaElEnvio` es el
+      // punto unico que decide, y asi la asercion no depende de que
+      // Resend este configurado ni le manda un correo a nadie.
+      const antesReales = process.env.ENVIOS_REALES;
+      try {
+        // Como en produccion: ambiente NO local y el apagado puesto.
+        process.env.ENVIOS_REALES = "1";
+        assert(
+          seSimulaElEnvio(false),
+          "con el apagado puesto, el aviso al CLIENTE no sale: se simula"
+        );
+        assert(
+          !seSimulaElEnvio(true),
+          "y el del PERSONAL si sale, con el mismo apagado puesto"
+        );
+
+        // Y el ambiente local sigue frenando TODO, tambien al personal.
+        delete process.env.ENVIOS_REALES;
+        assert(
+          seSimulaElEnvio(true) && seSimulaElEnvio(false),
+          "en un ambiente local sin ENVIOS_REALES=1 no sale nada, ni para el personal"
+        );
+      } finally {
+        if (antesReales === undefined) delete process.env.ENVIOS_REALES;
+        else process.env.ENVIOS_REALES = antesReales;
+      }
     } finally {
       if (antesApagado === undefined) delete process.env.CORREOS_APAGADOS;
       else process.env.CORREOS_APAGADOS = antesApagado;

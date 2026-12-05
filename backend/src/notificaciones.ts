@@ -80,6 +80,14 @@ export async function enviarNotificacionPorCorreo<T extends TipoCorreo>(
       enlaceBaja
     );
     if (resultado === "no_configurado") return; // Resend no configurado: se mantiene 'simulada'.
+    // `simulado` ES UN ESTADO PROPIO, no un fallo (punto 18). El correo
+    // se armó bien y no salió porque el ambiente lo frena —local sin
+    // `ENVIOS_REALES=1`, o `CORREOS_APAGADOS=1` en el arranque—.
+    // Llamarlo «fallida» diría que algo se rompió, y llamarlo «enviada»
+    // diría que el cliente lo recibió: `notificaciones` ya tiene
+    // «simulada» para exactamente esto.
+    const estadoNotificacion =
+      resultado === "enviado" ? "enviada" : resultado === "simulado" ? "simulada" : "fallida";
     // `enviada_en` solo cuando salió de verdad: en una fallida queda en
     // NULL, que es la verdad. La rama de WhatsApp la escribe igual —ahí
     // se descubrió que la columna no existía (migración 148)—.
@@ -88,7 +96,7 @@ export async function enviarNotificacionPorCorreo<T extends TipoCorreo>(
           SET estado = $2, correo_enviado_id = $3,
               enviada_en = CASE WHEN $2 = 'enviada' THEN now() ELSE enviada_en END
         WHERE id = $1`,
-      [notificacionId, resultado === "enviado" ? "enviada" : "fallida", correoEnviadoId]
+      [notificacionId, estadoNotificacion, correoEnviadoId]
     );
 
     // ---------------------------------------------------------------

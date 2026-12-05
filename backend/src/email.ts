@@ -54,7 +54,7 @@ function enviarSimulado(
   destino: string,
   asunto: string,
   adjuntos: number
-): { id: string } {
+): { id: string; simulado: true } {
   simulados += 1;
   const id = `sim-mail-${simulados}`;
   console.log(
@@ -62,7 +62,7 @@ function enviarSimulado(
       (adjuntos > 0 ? ` | ${adjuntos} adjunto(s)` : "") +
       ` | ${explicacionDeSimulacion()}`
   );
-  return { id };
+  return { id, simulado: true };
 }
 
 // El dominio del remitente NO se toca — es el que está verificado en
@@ -165,6 +165,23 @@ export interface AdjuntoEmail {
 /** 20 MB, la mitad del tope de Resend. Un comprobante son ~15 KB de XML y ~40 KB de PDF. */
 const TOPE_ADJUNTOS_BYTES = 20 * 1024 * 1024;
 
+/**
+ * LA DECISIÓN DE SIMULAR, en una función aparte y exportada.
+ *
+ * Vive acá y no dentro de `enviarEmail` para que se pueda VERIFICAR sin
+ * mandar un correo: la regla del punto 18 —el apagado no alcanza a los
+ * correos del personal— se prueba sobre esto, con las variables puestas
+ * como en producción, y no hace falta que salga nada hacia Resend para
+ * saber que la puerta está donde tiene que estar.
+ */
+export function seSimulaElEnvio(alPersonal: boolean): boolean {
+  // EL AMBIENTE LOCAL MANDA SIEMPRE: sin `ENVIOS_REALES=1` no sale nada
+  // hacia ningún proveedor, ni para el personal. Eso no se negocia.
+  if (!enviosRealesHabilitados()) return true;
+  // Y EN PRODUCCIÓN, el apagado solo frena los correos al cliente.
+  return correosApagados() && !alPersonal;
+}
+
 export async function enviarEmail(
   destinatario: string,
   asunto: string,
@@ -174,13 +191,39 @@ export async function enviarEmail(
     nombreRemitente?: string | null;
     replyTo?: string | null;
     adjuntos?: AdjuntoEmail[];
+    /**
+     * Este correo es para el PERSONAL de la clínica, no para sus
+     * clientes (punto 18, 2026-12-04).
+     *
+     * Con `true`, `CORREOS_APAGADOS` y `CORREOS_SOLO_A` **no lo tocan**:
+     * sale, y sale a su destinatario real.
+     *
+     * POR QUÉ. El 4 de diciembre, en la demostración, «¿Olvidó su
+     * contraseña?» no mandó nada: el correo de restablecimiento pasaba
+     * por la misma puerta que los avisos a los dueños de las mascotas, y
+     * esa puerta estaba cerrada por el arranque de Medicavet
+     * (`CORREOS_APAGADOS=1`). Son dos cosas distintas: apagar los avisos
+     * a los clientes no puede dejar al personal sin poder entrar al
+     * sistema.
+     *
+     * Y TAMPOCO LO REDIRIGE `CORREOS_SOLO_A`: si el restablecimiento de
+     * la doctora fuera a la casilla de prueba, la doctora seguiría sin
+     * poder entrar. Esa variable existe para que no le llegue nada a un
+     * CLIENTE real.
+     *
+     * LO QUE SÍ LO SIGUE FRENANDO es el ambiente local sin
+     * `ENVIOS_REALES=1`: ahí no sale nada hacia ningún proveedor, y eso
+     * no se negocia.
+     */
+    alPersonal?: boolean;
   }
-): Promise<{ id: string | null }> {
+): Promise<{ id: string | null; simulado: boolean }> {
   // LA PUERTA, antes de cualquier otra cosa: en un ambiente local sin
   // `ENVIOS_REALES=1`, no se toca Resend. Las validaciones de
   // destinatario y adjuntos se siguen aplicando igual —si están mal, el
   // envío simulado también falla, que es lo que hace útil la prueba—.
-  const simular = !enviosRealesHabilitados() || correosApagados();
+  const alPersonal = opciones?.alPersonal === true;
+  const simular = seSimulaElEnvio(alPersonal);
 
   if (!simular && !resendClient) {
     throw new ResendNoConfiguradoError();
@@ -224,7 +267,9 @@ export async function enviarEmail(
   //
   // El destinatario original va en el asunto y no se pierde: una prueba
   // en la que no se sabe a quién iba el correo no prueba nada.
-  const soloA = correoSoloA();
+  //
+  // Y NO APLICA A LOS CORREOS AL PERSONAL: ver `alPersonal` arriba.
+  const soloA = alPersonal ? null : correoSoloA();
   const destinoFinal = soloA ?? destino;
   const asuntoFinal = soloA ? `[para ${destino}] ${asunto}` : asunto;
 
@@ -251,7 +296,7 @@ export async function enviarEmail(
   if (error) {
     throw new Error(error.message);
   }
-  return { id: data?.id ?? null };
+  return { id: data?.id ?? null, simulado: false };
 }
 
 export class ResendNoConfiguradoError extends Error {

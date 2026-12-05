@@ -96,6 +96,55 @@ export type TipoCorreo =
   | "resumen_preventivos";
 
 /**
+ * LOS CORREOS QUE SON PARA EL PERSONAL DE LA CLÍNICA, no para sus
+ * clientes (punto 18, 2026-12-04).
+ *
+ * ---------------------------------------------------------------------
+ * POR QUÉ ESTA LISTA EXISTE
+ * ---------------------------------------------------------------------
+ *
+ * El 4 de diciembre, en la demostración, «¿Olvidó su contraseña?» no
+ * mandó nada. La causa: el correo de restablecimiento pasaba por la
+ * misma puerta que los avisos a los dueños de las mascotas, y esa puerta
+ * estaba cerrada —`CORREOS_APAGADOS=1`, puesto para el arranque de
+ * Medicavet del 16—. Apagar los avisos a los clientes dejó al personal
+ * sin poder entrar al sistema.
+ *
+ * Son dos clases de correo con dos decisiones distintas detrás:
+ *
+ *   · AL CLIENTE —recordatorios, promociones, comprobantes— los decide
+ *     la clínica, y durante el arranque están apagados a propósito;
+ *   · AL PERSONAL —entrar al sistema, verificar la propia dirección,
+ *     aceptar una invitación— son la llave de la puerta. Si no salen, la
+ *     clínica no puede trabajar, y ninguna razón comercial justifica
+ *     apagarlos.
+ *
+ * ---------------------------------------------------------------------
+ * POR QUÉ SON ESTOS CUATRO Y NO MÁS
+ * ---------------------------------------------------------------------
+ *
+ * El criterio es estrecho a propósito: **sin este correo, alguien del
+ * equipo no puede usar el sistema**. No entran los que son para el
+ * personal pero solo informan —`agenda_dia_siguiente`,
+ * `saldo_proveedor_bajo`, los de facturación de la suscripción—: si esos
+ * esperan a que se enciendan los envíos, nadie queda afuera.
+ *
+ * Una lista más ancha convertiría `CORREOS_APAGADOS` en un interruptor
+ * que no apaga casi nada, y entonces no serviría para lo que se creó.
+ */
+export const CORREOS_AL_PERSONAL: ReadonlySet<TipoCorreo> = new Set<TipoCorreo>([
+  "restablecimiento_contrasena",
+  "contrasena_cambiada",
+  "verificacion_correo",
+  "invitacion_medico",
+]);
+
+/** `true` si este tipo de correo es para el personal de la clínica. */
+export function esCorreoAlPersonal(tipo: TipoCorreo): boolean {
+  return CORREOS_AL_PERSONAL.has(tipo);
+}
+
+/**
  * Lo que necesitan los seis correos de fidelizacion.
  *
  * EL CUERPO VIENE ARMADO. Lo escribio la clinica en la configuracion
@@ -1278,7 +1327,11 @@ export async function enviarCorreoTransaccional<T extends TipoCorreo>(
    * obligaría a las otras 27 a declarar un campo que ignoran.
    */
   enlaceBaja?: string | null
-): Promise<{ correoEnviadoId: string | null; proveedorMessageId: string | null; resultado: "enviado" | "fallido" | "no_configurado" }> {
+): Promise<{
+  correoEnviadoId: string | null;
+  proveedorMessageId: string | null;
+  resultado: "enviado" | "simulado" | "fallido" | "no_configurado";
+}> {
   if (!resendConfigurado()) return { correoEnviadoId: null, proveedorMessageId: null, resultado: "no_configurado" };
   // Quién firma este correo — ver marcaCorreo.ts. En los correos al
   // consumidor final el nombre visible del remitente también es el del
@@ -1288,17 +1341,42 @@ export async function enviarCorreoTransaccional<T extends TipoCorreo>(
   const marca = await resolverMarca(db, tipo, tenantId);
   const { asunto, texto, html } = construirCorreo(tipo, datos, marca, { enlaceBaja });
   try {
-    const { id: proveedorMessageId } = await enviarEmail(destinatario, asunto, texto, html, {
-      nombreRemitente: marca.esComercio ? marca.nombre : null,
-      replyTo: marca.replyTo,
-      adjuntos,
-    });
+    const { id: proveedorMessageId, simulado } = await enviarEmail(
+      destinatario,
+      asunto,
+      texto,
+      html,
+      {
+        nombreRemitente: marca.esComercio ? marca.nombre : null,
+        replyTo: marca.replyTo,
+        adjuntos,
+        // LA MARCA QUE ABRE LA PUERTA: ver `CORREOS_AL_PERSONAL` arriba.
+        alPersonal: esCorreoAlPersonal(tipo),
+      }
+    );
+    // «ENVIADO» SOLO SI SALIÓ DE VERDAD (punto 18).
+    //
+    // Antes esta fila decía siempre `enviado`, incluso cuando el envío
+    // se había simulado porque `CORREOS_APAGADOS` estaba puesto. Así, al
+    // diagnosticar por qué un correo no llegaba, el registro afirmaba
+    // que sí se había mandado: los tres intentos de restablecimiento de
+    // la demostración del 4 de diciembre figuraban como `enviado` y
+    // ninguno había salido del servidor.
+    //
+    // Es el mismo defecto que ya apareció tres veces en este sistema: un
+    // nombre que dice algo que el código no hace. El estado nuevo es
+    // `simulado` y la migración 247 lo admite en el CHECK.
+    const estado = simulado ? "simulado" : "enviado";
     const insert = await db.query(
       `INSERT INTO correos_enviados (tenant_id, destinatario, tipo, resultado, proveedor_message_id)
-       VALUES ($1, $2, $3, 'enviado', $4) RETURNING id`,
-      [tenantId, destinatario, tipo, proveedorMessageId]
+       VALUES ($1, $2, $3, $5, $4) RETURNING id`,
+      [tenantId, destinatario, tipo, proveedorMessageId, estado]
     );
-    return { correoEnviadoId: insert.rows[0].id, proveedorMessageId, resultado: "enviado" };
+    return {
+      correoEnviadoId: insert.rows[0].id,
+      proveedorMessageId,
+      resultado: estado as "enviado" | "simulado",
+    };
   } catch (err) {
     console.error(`correos: no se pudo enviar "${tipo}" a ${destinatario}`, err);
     // RETURNING id acá también (a diferencia de la versión anterior) — un

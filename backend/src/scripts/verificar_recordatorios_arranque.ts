@@ -107,8 +107,74 @@ const MARCA: MarcaCorreo = {
   esComercio: true,
 };
 
+/**
+ * EL `ON CONFLICT` DEL CÓDIGO Y EL ÍNDICE DE LA BASE TIENEN QUE DECIR LO
+ * MISMO.
+ *
+ * Si no coinciden, Postgres falla con «42P10 there is no unique or
+ * exclusion constraint matching the ON CONFLICT specification» a veinte
+ * aserciones de acá, y el mensaje no dice nada de lo que pasó. Esto lo
+ * dice en la primera línea, con qué espera cada lado.
+ *
+ * NO HAY UNA LISTA ESPERADA ESCRITA ACÁ: las columnas se LEEN del código
+ * y de la base y se comparan. Así esta guarda sigue sirviendo el día que
+ * el índice cambie a propósito —la rama de la app del cliente le agrega
+ * `grupo` en su migración 251, junto con el `ON CONFLICT` que lo usa—.
+ *
+ * Pasó SEIS veces esta semana: la base de desarrollo es compartida con
+ * la otra copia de trabajo, y cada vez que allá se aplica su migración,
+ * acá el índice queda en cuatro columnas y el código en tres.
+ */
+async function consentimientosCoinciden(): Promise<void> {
+  const fuente = readFileSync(join(__dirname, "../crm/consentimientos.ts"), "utf8");
+  const enElCodigo = fuente
+    .match(/ON CONFLICT \(propietario_id[^)]*\)/)?.[0]
+    ?.replace(/ON CONFLICT \(|\)/g, "")
+    .split(",")
+    .map((c) => c.trim())
+    .sort();
+
+  const enLaBase = (
+    await pool.query<{ columna: string }>(
+      `SELECT a.attname AS columna
+         FROM pg_index i
+         JOIN pg_class c ON c.oid = i.indexrelid
+         JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
+        WHERE i.indrelid = 'crm_consentimientos'::regclass
+          AND i.indisunique
+          AND a.attname <> 'id'`
+    )
+  ).rows
+    .map((f) => f.columna)
+    .sort();
+
+  const iguales =
+    enElCodigo !== undefined &&
+    enElCodigo.length === enLaBase.length &&
+    enElCodigo.every((c, i) => c === enLaBase[i]);
+
+  assert(
+    iguales,
+    "el ON CONFLICT de registrarConsentimiento y el índice único de la base coinciden",
+    iguales ? enLaBase.join(", ") : { codigo: enElCodigo, base: enLaBase }
+  );
+  if (!iguales) {
+    console.log(
+      [
+        "      Esto es lo que produce el error 42P10 de más abajo.",
+        "      Si la base quedó con el índice de la otra rama, se restablece con:",
+        "        DROP INDEX IF EXISTS crm_consentimientos_unico;",
+        "        ALTER TABLE crm_consentimientos ADD CONSTRAINT",
+        "          crm_consentimientos_propietario_id_canal_finalidad_key",
+        "          UNIQUE (propietario_id, canal, finalidad);",
+      ].join("\n")
+    );
+  }
+}
+
 async function main() {
   exigirEntornoDeDesarrollo("verificar_recordatorios_arranque");
+  await consentimientosCoinciden();
   await limpiar();
 
   const tenantId = await clinica("uno");

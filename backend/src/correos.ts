@@ -41,6 +41,9 @@ export type TipoCorreo =
   | "vacunacion_proxima"
   | "seguimiento_posterior_consulta"
   | "agenda_dia_siguiente"
+  // Controlados (prompt 19 §8): el arqueo cerró con diferencia y la
+  // dirección tiene que enterarse el mismo día.
+  | "arqueo_con_diferencia"
   | "confirmacion_cita"
   | "cita_cancelada_o_reprogramada"
   | "informe_disponible"
@@ -193,6 +196,19 @@ export interface DatosPlantilla {
   vacunacion_proxima: { nombrePaciente: string; vacuna: string; fechaProxima: string };
   seguimiento_posterior_consulta: { nombrePaciente: string };
   agenda_dia_siguiente: { fecha: string; citas: { hora: string; pacienteNombre: string; motivoConsulta: string | null }[] };
+  arqueo_con_diferencia: {
+    cuando: string;
+    quienConto: string | null;
+    testigo: string | null;
+    diferencias: Array<{
+      producto: string;
+      lote: string | null;
+      libro: number;
+      contado: number;
+      unidad: string;
+      justificacion: string | null;
+    }>;
+  };
   confirmacion_cita: { nombrePaciente: string; fecha: string; hora: string; medicoNombre: string };
   cita_cancelada_o_reprogramada: {
     nombrePaciente: string;
@@ -748,6 +764,39 @@ export function construirCorreo<T extends TipoCorreo>(
         asunto: `¿Cómo sigue ${d.nombrePaciente}?`,
         texto: `Esperamos que ${d.nombrePaciente} esté evolucionando bien. Si notás algo que le preocupe, no dudes en contactarnos.`,
         html: envolverLayoutInformativo(`¿Cómo sigue ${d.nombrePaciente}?`, cuerpo),
+      };
+    }
+    case "arqueo_con_diferencia": {
+      const d = datos as DatosPlantilla["arqueo_con_diferencia"];
+      const filas = d.diferencias
+        .map(
+          (x) =>
+            `<li><strong>${x.producto}</strong>${x.lote ? ` · lote ${x.lote}` : ""}: el libro dice ${
+              x.libro
+            } ${x.unidad} y se contaron ${x.contado} ${x.unidad}${
+              x.justificacion ? ` — ${x.justificacion}` : ""
+            }</li>`
+        )
+        .join("");
+      const cuerpo =
+        `<p>El arqueo de medicamentos controlados del ${d.cuando} cerró con ` +
+        `${d.diferencias.length} diferencia(s).</p><ul>${filas}</ul>` +
+        `<p>Contó ${d.quienConto ?? "—"}, con ${d.testigo ?? "—"} como testigo. ` +
+        `Cada diferencia quedó corregida en el libro con un asiento de ajuste y su justificación.</p>`;
+      return {
+        asunto: `Arqueo de controlados con ${d.diferencias.length} diferencia(s) — ${d.cuando}`,
+        texto:
+          `El arqueo de controlados del ${d.cuando} cerró con ${d.diferencias.length} diferencia(s): ` +
+          d.diferencias
+            .map(
+              (x) =>
+                `${x.producto}${x.lote ? ` (lote ${x.lote})` : ""}: libro ${x.libro} ${
+                  x.unidad
+                }, contado ${x.contado} ${x.unidad}`
+            )
+            .join("; ") +
+          `. Contó ${d.quienConto ?? "—"} con ${d.testigo ?? "—"} como testigo.`,
+        html: envolverLayoutInformativo("Diferencia en el arqueo de controlados", cuerpo),
       };
     }
     case "agenda_dia_siguiente": {

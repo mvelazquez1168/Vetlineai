@@ -48,6 +48,7 @@ import { ListasPrecio } from "./pages/inventario/ListasPrecio";
 import { Compras } from "./pages/inventario/Compras";
 import { ConteoFisico } from "./pages/inventario/ConteoFisico";
 import { MovimientosInventario } from "./pages/inventario/MovimientosInventario";
+import { Controlados } from "./pages/inventario/Controlados";
 import { ProductoEditor } from "./pages/inventario/ProductoEditor";
 import { ProductoFicha } from "./pages/inventario/ProductoFicha";
 import { SeccionesInventario } from "./pages/inventario/SeccionesInventario";
@@ -364,7 +365,7 @@ export const rutasDeLaApp = (
         <Route
           path="administracion"
           element={
-            <ConPermiso permiso={["catalogos.editar", "cumplimiento.gestionar", "auditoria.ver", "personal.gestionar", "comisiones.ver_todas", "procedimientos.editar", "controlados.registrar", "calendario_eventos.editar", "ventas.analisis_ver"]}><AdministracionCompleta /></ConPermiso>
+            <ConPermiso permiso={["catalogos.editar", "cumplimiento.gestionar", "auditoria.ver", "personal.gestionar", "comisiones.ver_todas", "procedimientos.editar", "controlados.ver_libro", "calendario_eventos.editar", "ventas.analisis_ver"]}><AdministracionCompleta /></ConPermiso>
           }
         />
         {/* Prompt 16b: las iniciativas del asesor y su resultado medido. */}
@@ -696,6 +697,18 @@ export const rutasDeLaApp = (
           <Route path="compras" element={<Compras />} />
           <Route path="conteos" element={<ConteoFisico />} />
           <Route path="alertas" element={<AlertasInventario />} />
+          {/* MEDICAMENTOS CONTROLADOS (prompt 19). Con `ConPermiso` y no
+              abierta a todo inventario: el libro de control es un
+              documento legal y quién lo ve es una decisión de la
+              clínica, no del módulo. */}
+          <Route
+            path="controlados"
+            element={
+              <ConPermiso permiso="controlados.ver_libro">
+                <Controlados />
+              </ConPermiso>
+            }
+          />
           <Route path="sin-clasificar" element={<SinClasificar />} />
           <Route path="producto/:id/consumo" element={<ConsumoDeProductoPagina />} />
         </Route>

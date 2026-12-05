@@ -86,13 +86,17 @@ export async function recetaDeAtencionEnPdf(
     indicaciones: string | null;
     observaciones: string | null;
     dispensado_aqui: boolean;
+    es_controlado: boolean;
+    formulario_oficial: string | null;
   }>(
     `SELECT ri.nombre_impreso AS nombre,
             ri.dosis, fr.etiqueta AS frecuencia,
             CASE WHEN ri.duracion_cantidad IS NOT NULL
                  THEN ri.duracion_cantidad || ' ' || ri.duracion_unidad
                  ELSE ri.duracion END AS duracion,
-            vi.etiqueta AS via, ri.indicaciones, ri.observaciones, ri.dispensado_aqui
+            vi.etiqueta AS via, ri.indicaciones, ri.observaciones, ri.dispensado_aqui,
+            (p.sustancia_controlada_id IS NOT NULL) AS es_controlado,
+            ri.formulario_oficial
        FROM receta_items ri
        LEFT JOIN medicamentos m ON m.id = ri.medicamento_id
        LEFT JOIN inv_presentaciones pr ON pr.id = ri.presentacion_id
@@ -143,7 +147,21 @@ export async function recetaDeAtencionEnPdf(
       // Las indicaciones para el propietario son lo que de verdad se
       // lee en la farmacia: van en la columna de observaciones, que es
       // la ancha.
-      observaciones: i.indicaciones ?? i.observaciones,
+      //
+      // Y LA LEYENDA DE CONTROLADOS (prompt 19 §7) va EN LA LÍNEA que lo
+      // es, no en un pie general: una receta con cuatro líneas y una
+      // controlada tiene que decir cuál. El texto es el que pide el
+      // prompt, con el número del formulario cuando está.
+      observaciones: [
+        i.indicaciones ?? i.observaciones,
+        i.es_controlado
+          ? `Medicamento controlado. Este documento no reemplaza el formulario oficial.${
+              i.formulario_oficial ? ` Formulario ${i.formulario_oficial}.` : ""
+            }`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
     })),
   };
 

@@ -341,20 +341,29 @@ inventarioRouter.post("/productos", async (req, res) => {
     const r = await req.db!.query<{ id: string }>(
       `INSERT INTO inv_productos (tenant_id, codigo, nombre, principio_activo, concentracion,
                                   medicamento_id, categoria, linea_negocio, codigo_cabys,
-                                  codigo_tarifa_iva, unidad_base, requiere_receta, es_controlado,
+                                  codigo_tarifa_iva, unidad_base, requiere_receta,
                                   requiere_refrigeracion, vida_util_apertura_dias,
                                   permite_stock_negativo, minimo, punto_reorden,
-                                  proveedor_preferido_id)
+                                  proveedor_preferido_id,
+                                  -- CONTROLADOS (migración 249): «es_controlado» ya NO se
+                                  -- escribe —es una columna generada de la sustancia—, así
+                                  -- que lo que se guarda es la sustancia y cómo se convierte
+                                  -- su unidad.
+                                  sustancia_controlada_id, unidad_control,
+                                  sustancia_por_unidad_base)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
-               COALESCE($12,false),COALESCE($13,false),COALESCE($14,false),$15,
-               COALESCE($16,false),COALESCE($17,0),COALESCE($18,0),$19)
+               COALESCE($12,false),COALESCE($13,false),$14,
+               COALESCE($15,false),COALESCE($16,0),COALESCE($17,0),$18,
+               $19,$20,$21)
        RETURNING id`,
       [
         req.auth!.tenantId, b.codigo, b.nombre, b.principioActivo ?? null, b.concentracion ?? null,
         b.medicamentoId ?? null, b.categoria ?? null, b.lineaNegocio, b.codigoCabys ?? null,
-        b.codigoTarifaIva ?? null, b.unidadBase, b.requiereReceta, b.esControlado,
+        b.codigoTarifaIva ?? null, b.unidadBase, b.requiereReceta,
         b.requiereRefrigeracion, b.vidaUtilAperturaDias ?? null, b.permiteStockNegativo,
         b.minimo, b.puntoReorden, b.proveedorPreferidoId ?? null,
+        b.sustanciaControladaId ?? null, b.unidadControl ?? null,
+        b.sustanciaPorUnidadBase ?? null,
       ]
     );
     res.status(201).json({ id: r.rows[0].id });
@@ -370,10 +379,16 @@ inventarioRouter.put("/productos/:id", async (req, res) => {
       `UPDATE inv_productos SET
          nombre = $2, principio_activo = $3, concentracion = $4, medicamento_id = $5,
          categoria = $6, linea_negocio = $7, codigo_cabys = $8, codigo_tarifa_iva = $9,
-         unidad_base = $10, requiere_receta = $11, es_controlado = $12,
+         unidad_base = $10, requiere_receta = $11,
          requiere_refrigeracion = $13, vida_util_apertura_dias = $14,
          permite_stock_negativo = $15, minimo = $16, punto_reorden = $17,
          proveedor_preferido_id = $18, activo = COALESCE($19, activo),
+         -- CONTROLADOS (migración 249): «es_controlado» se deriva de la
+         -- sustancia, así que lo que se edita es la sustancia. $12 era
+         -- la bandera vieja y queda sin usar para no renumerar 20
+         -- parámetros por un cambio de una columna.
+         sustancia_controlada_id = $33, unidad_control = $34,
+         sustancia_por_unidad_base = $35,
          -- POSOLOGÍA SUGERIDA (anexo 07-03, A3). Las columnas existían
          -- desde la migración 111 y no había ninguna forma de cargarlas:
          -- la receta no podía precargar nada porque el catálogo estaba
@@ -394,7 +409,9 @@ inventarioRouter.put("/productos/:id", async (req, res) => {
         req.params.id, b.nombre, b.principioActivo ?? null, b.concentracion ?? null,
         b.medicamentoId ?? null, b.categoria ?? null, b.lineaNegocio, b.codigoCabys ?? null,
         b.codigoTarifaIva ?? null, b.unidadBase, b.requiereReceta ?? false,
-        b.esControlado ?? false, b.requiereRefrigeracion ?? false,
+        // $12: la bandera `es_controlado` de antes de la migración 249.
+        // Ya no se escribe; el hueco se conserva para no renumerar.
+        null, b.requiereRefrigeracion ?? false,
         b.vidaUtilAperturaDias ?? null, b.permiteStockNegativo ?? false,
         b.minimo ?? 0, b.puntoReorden ?? 0, b.proveedorPreferidoId ?? null, b.activo ?? null,
         // El CHECK `producto_una_sola_dosis` de la migración 111 no deja
@@ -413,6 +430,10 @@ inventarioRouter.put("/productos/:id", async (req, res) => {
         b.codigoComercial && b.codigoComercialTipo ? b.codigoComercial : null,
         b.codigoComercial && b.codigoComercialTipo ? b.codigoComercialTipo : null,
         b.partidaArancelaria ?? null,
+        // $33-$35: la sustancia controlada y su conversión de unidades.
+        b.sustanciaControladaId ?? null,
+        b.unidadControl ?? null,
+        b.sustanciaPorUnidadBase ?? null,
       ]
     );
     res.json({ ok: true });

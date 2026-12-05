@@ -80,6 +80,21 @@ function sinImagenes(html: string): string {
 // TODOS pasen por el layout nuevo sin romperse.
 const MUESTRAS: { [K in TipoCorreo]: DatosPlantilla[K] } = {
   invitacion_medico: { nombreClinica: "Clínica Demo", enlace: "https://x/i", vigenciaDias: 7, nombreMedico: "Ana" },
+  arqueo_con_diferencia: {
+    cuando: "2026-12-05",
+    quienConto: "Ana Pérez",
+    testigo: "Bruno Mora",
+    diferencias: [
+      {
+        producto: "Ketamina 50 mg/mL",
+        lote: "L-2026-03",
+        libro: 500,
+        contado: 430,
+        unidad: "mg",
+        justificacion: "Se cayó un frasco al abrirlo.",
+      },
+    ],
+  },
   receta_emitida: { nombrePaciente: "Toby", medicoNombre: "Dra. Demo", fecha: "26/11/2026", lineas: 2 },
   consentimiento_a_firmar: {
     nombrePaciente: "Toby",

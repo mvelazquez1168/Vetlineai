@@ -1,4 +1,10 @@
 import { PoolClient } from "pg";
+import {
+  aUnidadDeControl,
+  escribirAsiento,
+  productoControlado,
+  tipoDeAsientoPara,
+} from "../controlados/libro";
 
 // ---------------------------------------------------------------------
 // EL PUNTO ÚNICO por donde se mueve el stock.
@@ -29,6 +35,13 @@ import { PoolClient } from "pg";
 //      de un lote con vida útil tras la apertura queda la fecha y su
 //      vencimiento efectivo, que la base calcula como el menor de los
 //      dos.
+//
+//   5. **El libro de controlados se escribe acá, en la misma
+//      transacción.** Si el producto tiene sustancia controlada, cada
+//      movimiento deja su asiento en `ctl_libro` antes de que la
+//      transacción cierre. No es un paso que el llamador pueda olvidar:
+//      caja, la atención, las compras y los ajustes ya pasan por acá, y
+//      un libro al que le falta un asiento no es un libro.
 //
 // Lo que NO hace: no decide precios, no factura y no sabe de pacientes
 // más allá de guardar el vínculo que le pasen. Es inventario.
@@ -93,6 +106,28 @@ export interface SolicitudMovimiento {
    * reservar.
    */
   ignorarReservas?: boolean;
+
+  /**
+   * LO QUE EL LIBRO DE CONTROLADOS NECESITA Y EL INVENTARIO NO.
+   *
+   * Solo se usan cuando el producto tiene sustancia controlada; para
+   * todo lo demás sobran y van vacíos. Viven en la misma solicitud —y
+   * no en una llamada aparte— porque el asiento tiene que ser atómico
+   * con el movimiento: dos llamadas serían dos transacciones y un libro
+   * al que se le puede caer un asiento.
+   */
+  controlados?: {
+    /** De qué frasco abierto salió la dosis (`ctl_envases`). */
+    envaseId?: string | null;
+    /** Quién acompañó un desecho o un ajuste. */
+    testigoId?: string | null;
+    /** El cliente al que se le entregó, en una dispensa. */
+    propietarioId?: string | null;
+    /** El respaldo en papel: la factura de la compra, el acta del desecho. */
+    documento?: string | null;
+    /** El número del formulario oficial, en receta y dispensa. */
+    formularioOficial?: string | null;
+  };
 
   /** Los cuatro vínculos opcionales. Que no haya paciente es normal. */
   pacienteId?: string;
@@ -395,6 +430,11 @@ export async function registrarMovimiento(
 ): Promise<MovimientoRegistrado[]> {
   const direccion = await direccionDe(db, solicitud.tipo);
   const producto = await leerProducto(db, solicitud.productoId);
+  // ¿ES CONTROLADO? Se pregunta UNA vez por movimiento, no una por
+  // lote: la respuesta es del producto. `null` para los 1789 productos
+  // que no lo son, y entonces nada de esto cuesta.
+  const controlado = await productoControlado(db, solicitud.productoId);
+  const asiento = controlado ? tipoDeAsientoPara(solicitud.tipo) : null;
   const { base, presentacionId, cantidadPresentacion } = await resolverCantidad(db, solicitud);
 
   const insertar = async (
@@ -432,6 +472,36 @@ export async function registrarMovimiento(
         solicitud.ajusteId ?? null,
       ]
     );
+    // EL ASIENTO DEL LIBRO, EN ESTA MISMA TRANSACCIÓN Y POR CADA LOTE.
+    // Uno por lote y no uno por movimiento: una salida por FEFO puede
+    // repartirse entre tres lotes, y el libro se lleva por lote —es lo
+    // que el regente compara contra los frascos del armario—.
+    if (controlado && asiento) {
+      await escribirAsiento(db, {
+        tenantId,
+        productoId: solicitud.productoId,
+        loteId,
+        envaseId: solicitud.controlados?.envaseId ?? null,
+        bodegaId: solicitud.bodegaId,
+        tipo: asiento,
+        // CON SIGNO, y el signo lo decide la dirección del tipo de
+        // movimiento —que sale de la base—, no quien llama: así una
+        // merma no puede sumar en el libro.
+        cantidad:
+          (direccion === "salida" ? -1 : 1) * aUnidadDeControl(controlado, cantidad),
+        unidad: controlado.unidadControl,
+        responsableId: solicitud.personaId ?? null,
+        testigoId: solicitud.controlados?.testigoId ?? null,
+        atencionId: solicitud.atencionId ?? null,
+        pacienteId: solicitud.pacienteId ?? null,
+        propietarioId: solicitud.controlados?.propietarioId ?? null,
+        movimientoId: r.rows[0].id,
+        documento: solicitud.controlados?.documento ?? null,
+        formularioOficial: solicitud.controlados?.formularioOficial ?? null,
+        motivo: solicitud.motivoDetalle ?? solicitud.motivo ?? null,
+      });
+    }
+
     return {
       id: r.rows[0].id,
       loteId,

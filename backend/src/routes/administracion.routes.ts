@@ -668,7 +668,7 @@ administracionRouter.post(
   }
 );
 
-administracionRouter.get("/controlados/libro", exigirPermiso("controlados.registrar"), async (req, res) => {
+administracionRouter.get("/controlados/libro", exigirPermiso("controlados.ver_libro"), async (req, res) => {
   try {
     const desde = (req.query.desde as string) || new Date().toISOString().slice(0, 8) + "01";
     const hasta = (req.query.hasta as string) || fechaHoyEnZona(req.auth!.zonaHoraria);

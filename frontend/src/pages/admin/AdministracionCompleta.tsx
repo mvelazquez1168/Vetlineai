@@ -1178,7 +1178,7 @@ function PanelCumplimiento() {
   const toast = useToast();
   const puedeGestionar = puede("cumplimiento.gestionar");
   const puedeFirmar = puede("controlados.firmar_cierre");
-  const puedeVerControlados = puede("controlados.registrar") || puedeFirmar;
+  const puedeVerControlados = puede("controlados.ver_libro") || puedeFirmar;
   const [permisos, setPermisos] = useState<PermisoCumplimiento[]>([]);
   const [libro, setLibro] = useState<Awaited<
     ReturnType<typeof administracionApi.libroControlados>

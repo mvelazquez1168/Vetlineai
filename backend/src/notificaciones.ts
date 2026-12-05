@@ -92,9 +92,20 @@ export async function enviarNotificacionPorCorreo<T extends TipoCorreo>(
     // NULL, que es la verdad. La rama de WhatsApp la escribe igual —ahí
     // se descubrió que la columna no existía (migración 148)—.
     await db.query(
+      // LOS DOS `::varchar` NO SOBRAN. Sin ellos, Postgres deduce
+      // `character varying` por el SET y `text` por la comparación del
+      // CASE, y rechaza la consulta entera con
+      // «42P08 inconsistent types deduced for parameter $2».
+      //
+      // Estaba así desde el 27 de noviembre (commit c9832d2) y el
+      // síntoma era el peor posible: el correo SALE y después esta
+      // actualización falla, con lo que la transacción se va atrás y el
+      // aviso queda sin registro de haberse enviado — o se reintenta y
+      // el cliente recibe el mismo correo otra vez. Lo encontró el
+      // verificador de controlados al mandar el aviso de un arqueo.
       `UPDATE notificaciones
-          SET estado = $2, correo_enviado_id = $3,
-              enviada_en = CASE WHEN $2 = 'enviada' THEN now() ELSE enviada_en END
+          SET estado = $2::varchar, correo_enviado_id = $3,
+              enviada_en = CASE WHEN $2::varchar = 'enviada' THEN now() ELSE enviada_en END
         WHERE id = $1`,
       [notificacionId, estadoNotificacion, correoEnviadoId]
     );

@@ -1,4 +1,10 @@
 import { PoolClient } from "pg";
+import {
+  aUnidadDeControl,
+  exigirColegiatura,
+  productoControlado,
+  ProductoControlado,
+} from "../controlados/libro";
 import { avisosAlRecetar } from "./atencion";
 
 // ---------------------------------------------------------------------
@@ -45,11 +51,23 @@ export interface LineaReceta {
    * todo el tratamiento. Por defecto una.
    */
   cantidadDispensada?: number | null;
+  /**
+   * EL NÚMERO DEL FORMULARIO OFICIAL (prompt 19 §7).
+   *
+   * Obligatorio cuando la línea es de un medicamento controlado y la
+   * clínica declaró que su país lo exige. Vetline NO reemplaza ese
+   * formulario: guarda su número para poder cruzarlo con el libro.
+   */
+  formularioOficial?: string | null;
 }
 
 export interface LineaCalculada extends LineaReceta {
   id: string;
   orden: number;
+  /** El producto de la línea tiene sustancia controlada. */
+  esControlado?: boolean;
+  /** Qué sustancia, para decirlo en la pantalla y en el PDF. */
+  sustanciaControlada?: string | null;
   nombre: string;
   pesoBaseKg: number | null;
   dosisTotal: number | null;
@@ -501,11 +519,17 @@ async function lineasDeReceta(db: PoolClient, recetaId: string): Promise<LineaCa
   const r = await db.query(
     `SELECT ri.*,
             ri.nombre_impreso AS nombre,
-            tr.nombre AS transcrita_por_nombre
+            tr.nombre AS transcrita_por_nombre,
+            -- CONTROLADOS (prompt 19 §7): la línea viaja sabiendo que lo
+            -- es, para que la pantalla pida el formulario y el PDF
+            -- imprima la leyenda sin volver a preguntarle a la base.
+            (p.sustancia_controlada_id IS NOT NULL) AS es_controlado,
+            sus.nombre AS sustancia_controlada
        FROM receta_items ri
        LEFT JOIN medicamentos m ON m.id = ri.medicamento_id
        LEFT JOIN inv_presentaciones pr ON pr.id = ri.presentacion_id
        LEFT JOIN inv_productos p ON p.id = pr.producto_id
+       LEFT JOIN ctl_sustancias sus ON sus.id = p.sustancia_controlada_id
        LEFT JOIN personas tr ON tr.id = ri.transcrita_por
       WHERE ri.receta_id = $1
       ORDER BY ri.orden, ri.id`,
@@ -527,6 +551,7 @@ async function lineasDeReceta(db: PoolClient, recetaId: string): Promise<LineaCa
       indicaciones: (x.indicaciones as string) ?? null,
       observaciones: (x.observaciones as string) ?? null,
       dispensadoAqui: Boolean(x.dispensado_aqui),
+      formularioOficial: (x.formulario_oficial as string) ?? null,
     };
     const pesoBase = x.peso_base_kg === null ? null : Number(x.peso_base_kg);
     const total = x.dosis_total === null ? null : Number(x.dosis_total);
@@ -546,6 +571,8 @@ async function lineasDeReceta(db: PoolClient, recetaId: string): Promise<LineaCa
       transcritaPorNombre: (x.transcrita_por_nombre as string) ?? null,
       confirmadaPor: (x.confirmada_por as string) ?? null,
       confirmadaEn: (x.confirmada_en as string) ?? null,
+      esControlado: Boolean(x.es_controlado),
+      sustanciaControlada: (x.sustancia_controlada as string) ?? null,
     };
   });
 }
@@ -639,6 +666,25 @@ export async function confirmarLineasTranscritas(
 // línea quita el ítem.
 // ---------------------------------------------------------------------
 
+/**
+ * El producto controlado detrás de una presentación del inventario.
+ *
+ * Una función y no un JOIN pegado en `agregarLinea` porque la dispensa
+ * de caja necesita exactamente lo mismo, y dos consultas distintas para
+ * «¿esto es controlado?» es como se desincronizan las reglas.
+ */
+export async function productoControladoDePresentacion(
+  db: PoolClient,
+  presentacionId: string
+): Promise<ProductoControlado | null> {
+  const r = await db.query<{ producto_id: string }>(
+    `SELECT producto_id FROM inv_presentaciones WHERE id = $1`,
+    [presentacionId]
+  );
+  if (!r.rows[0]) return null;
+  return productoControlado(db, r.rows[0].producto_id);
+}
+
 export async function agregarLinea(
   db: PoolClient,
   tenantId: string,
@@ -669,6 +715,46 @@ export async function agregarLinea(
     throw new Error(
       "Solo se puede dispensar en la clínica lo que está en el inventario: elija una presentación o desmarque «se dispensa acá»."
     );
+  }
+
+  // --- CONTROLADOS (prompt 19 §7) -----------------------------------
+  //
+  // Se pregunta por el PRODUCTO, no por el medicamento del catálogo
+  // clínico: lo controlado es el frasco que está en el armario, y es el
+  // producto el que lleva su sustancia. Una línea de texto libre o de
+  // catálogo clínico no tiene producto, así que no pasa por acá — y eso
+  // queda dicho en el manual: un controlado se receta desde el
+  // inventario.
+  const controlado = linea.presentacionId
+    ? await productoControladoDePresentacion(db, linea.presentacionId)
+    : null;
+  if (controlado) {
+    // SIN COLEGIATURA NO SE PRESCRIBE UN CONTROLADO (§12). Para la
+    // línea transcrita por recepción se exige la colegiatura DEL MÉDICO
+    // que la confirma, no la de quien escribe: eso lo hace
+    // `confirmarLineasTranscritas`, y acá la línea entra sin firmar.
+    if (!transcrita) await exigirColegiatura(db, personaId, "prescribir");
+    const exige = await db.query<{ exige: boolean }>(
+      `SELECT COALESCE(requiere_formulario_oficial, true) AS exige
+         FROM ctl_configuracion WHERE tenant_id = $1`,
+      [tenantId]
+    );
+    // Por omisión SÍ lo exige: en Costa Rica el reglamento lo pide, y
+    // una clínica que no configuró nada está mejor servida por el
+    // comportamiento estricto que por el permisivo.
+    if (exige.rows[0]?.exige !== false && !linea.formularioOficial?.trim()) {
+      throw new Error(
+        `${controlado.nombre} es un medicamento controlado (${controlado.sustancia}): hace falta el número del formulario oficial para recetarlo.`
+      );
+    }
+    if (controlado.maximoPorReceta !== null) {
+      const enControl = aUnidadDeControl(controlado, Number(linea.cantidadTotal ?? 0));
+      if (enControl > controlado.maximoPorReceta) {
+        throw new Error(
+          `El máximo por receta de ${controlado.sustancia} es ${controlado.maximoPorReceta} ${controlado.unidadControl} y esta línea lleva ${enControl}. Si de verdad hace falta más, va en dos recetas con sus formularios.`
+        );
+      }
+    }
   }
 
   const receta = (await recetaDeAtencion(db, tenantId, atencionId, true))!;
@@ -717,9 +803,9 @@ export async function agregarLinea(
         dosis_cantidad, dosis_unidad, dosis_por_kg, peso_base_kg, dosis_total,
         via_codigo, frecuencia_codigo, duracion_cantidad, duracion_unidad,
         cantidad_total, indicaciones, dispensado_aqui,
-        transcrita_por, transcrita_en)
+        transcrita_por, transcrita_en, formulario_oficial)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,
-             $24, CASE WHEN $24::uuid IS NULL THEN NULL ELSE now() END)
+             $24, CASE WHEN $24::uuid IS NULL THEN NULL ELSE now() END, $25)
      RETURNING id`,
     [
       receta.id,
@@ -746,6 +832,7 @@ export async function agregarLinea(
       indicaciones,
       linea.dispensadoAqui ?? false,
       transcrita ? (personaId ?? null) : null,
+      linea.formularioOficial?.trim() || null,
     ]
   );
 

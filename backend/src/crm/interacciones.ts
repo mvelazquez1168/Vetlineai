@@ -115,7 +115,11 @@ export type TipoInteraccion =
   // de la migración). Su fila de `crm_tipos_evento` la pone la migración
   // 236, en el mismo cambio: esta unión y ese catálogo son el mismo dato
   // en dos lugares, y ya hubo dos tipos que quedaron en uno solo.
-  | "dueno_cambiado";
+  | "dueno_cambiado"
+  // Controlados (prompt 19 §11). Sus filas de `crm_tipos_evento` las
+  // pone la migración 251, en el mismo cambio.
+  | "controlado_administrado"
+  | "controlado_dispensado";
 
 export interface SolicitudInteraccion {
   tenantId: string;

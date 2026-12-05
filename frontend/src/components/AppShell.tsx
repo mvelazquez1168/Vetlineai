@@ -161,6 +161,16 @@ const GRUPOS: Grupo[] = [
         modulo: "inventario",
         permiso: "inventario.ver",
       },
+      // MEDICAMENTOS CONTROLADOS (prompt 19). Entrada propia y no una
+      // pestaña más de Inventario: es un libro legal con su permiso, y
+      // quien lo lleva —el regente— entra ahí y a nada más.
+      {
+        to: "/inventario/controlados",
+        etiqueta: "Medicamentos controlados",
+        icono: "inventario",
+        modulo: "inventario",
+        permiso: "controlados.ver_libro",
+      },
       // Finanzas (prompt 10a). Va en «Comercial» y no en
       // «Administración» porque es plata que entra y sale, como la caja
       // y la facturación: quien trabaja en eso las mira juntas.
@@ -338,7 +348,7 @@ const GRUPOS: Grupo[] = [
           "personal.gestionar",
           "comisiones.ver_todas",
           "procedimientos.editar",
-          "controlados.registrar",
+          "controlados.ver_libro",
         ],
       },
       {

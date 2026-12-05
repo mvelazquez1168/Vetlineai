@@ -162,6 +162,7 @@ const NOMBRE_DE_RUTA: Record<string, string> = {
   "/crm": "CRM",
   "/facturacion": "Facturación electrónica",
   "/inventario": "Inventario",
+  "/inventario/controlados": "Medicamentos controlados",
   "/finanzas": "Finanzas",
   "/finanzas/gestion": "Resultados y rentabilidad",
   "/admin/casos": "Casos clínicos",

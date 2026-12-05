@@ -45,7 +45,7 @@ const ENDPOINTS: Array<{ ruta: string; permiso: string; que: string }> = [
   { ruta: "/administracion/auditoria", permiso: "auditoria.ver", que: "la auditoría" },
   { ruta: "/administracion/desechos", permiso: "cumplimiento.gestionar", que: "los desechos" },
   { ruta: "/administracion/comisiones/reglas", permiso: "comisiones.ver_todas", que: "las reglas de comisión" },
-  { ruta: "/administracion/controlados/libro?desde=2026-11-01&hasta=2026-11-30", permiso: "controlados.registrar", que: "el libro de controlados" },
+  { ruta: "/administracion/controlados/libro?desde=2026-11-01&hasta=2026-11-30", permiso: "controlados.ver_libro", que: "el libro de controlados" },
   { ruta: "/ayuda/sin-respuesta", permiso: "clinica.configurar", que: "la configuración de la clínica" },
   // LOS DOS PERMISOS DE SOLO LECTURA (migración 176, decisión de Miguel
   // del 2026-11-28). Están acá porque son los únicos dos casos en que

@@ -955,6 +955,46 @@ export async function cerrarAtencion(
     }
   }
 
+  // Y UN CONTROLADO SIN DOSIS, LOTE O FRASCO TAMPOCO DEJA CERRAR
+  // (prompt 19 §6). Es la segunda —y única otra— regla que bloquea, por
+  // el mismo motivo: un asiento del libro sin lote no se puede arquear
+  // contra el armario, y el libro es el documento que la autoridad
+  // mira. Avisar y dejar seguir dejaría el libro inservible.
+  if (atencion.estado !== "cerrada") {
+    const sinDatos = await db.query<{ nombre: string; falta: string }>(
+      `SELECT p.nombre,
+              CASE
+                WHEN ri.dosis_total IS NULL AND ri.dosis_cantidad IS NULL THEN 'la dosis'
+                ELSE 'el lote o el frasco'
+              END AS falta
+         FROM receta_items ri
+         JOIN recetas r ON r.id = ri.receta_id
+         JOIN inv_presentaciones pr ON pr.id = ri.presentacion_id
+         JOIN inv_productos p ON p.id = pr.producto_id
+        WHERE r.atencion_id = $1
+          AND p.sustancia_controlada_id IS NOT NULL
+          AND (
+            (ri.dosis_total IS NULL AND ri.dosis_cantidad IS NULL)
+            /* Lo administrado en la clínica tiene que haber dejado su
+               asiento con lote: si no hay asiento, nadie registró de
+               qué frasco salió. */
+            OR (ri.dispensado_aqui AND NOT EXISTS (
+                  SELECT 1 FROM ctl_libro l
+                   WHERE l.atencion_id = r.atencion_id
+                     AND l.producto_id = p.id
+                     AND l.lote_id IS NOT NULL))
+          )`,
+      [atencionId]
+    );
+    if (sinDatos.rows.length > 0) {
+      const detalle = sinDatos.rows.map((f) => `${f.nombre} (falta ${f.falta})`).join("; ");
+      throw new Error(
+        `Hay ${sinDatos.rows.length} medicamento(s) controlado(s) sin los datos que exige el libro: ` +
+          `${detalle}. Complételos antes de cerrar la atención.`
+      );
+    }
+  }
+
   if (atencion.cuenta_id) {
     const yaCuenta = await db.query<{ numero: number }>(
       `SELECT numero FROM vta_cuentas WHERE id = $1`,

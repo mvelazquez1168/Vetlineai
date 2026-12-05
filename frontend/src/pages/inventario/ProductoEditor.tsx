@@ -21,6 +21,7 @@ import {
   formatearCantidad,
   inventarioApi,
 } from "../../lib/inventarioApi";
+import { controladosApi, Sustancia } from "../../lib/controladosApi";
 
 // ---------------------------------------------------------------------
 // Alta y edición de un producto, con el CONSTRUCTOR DE PRESENTACIONES.
@@ -92,7 +93,12 @@ export function ProductoEditor() {
     codigoTarifaIva: "08",
     unidadBase: "",
     requiereReceta: false,
-    esControlado: false,
+    // CONTROLADOS (migración 249): «es controlado» ya no es una casilla.
+    // Un producto es controlado cuando tiene sustancia, y la base lo
+    // deriva: dos datos para lo mismo se desincronizan.
+    sustanciaControladaId: "",
+    unidadControl: "",
+    sustanciaPorUnidadBase: "",
     requiereRefrigeracion: false,
     vidaUtilAperturaDias: "",
     permiteStockNegativo: false,
@@ -117,9 +123,17 @@ export function ProductoEditor() {
   });
 
   const [nuevas, setNuevas] = useState<FormaPresentacion[]>([presentacionVacia()]);
+  // LAS SUSTANCIAS CONTROLADAS, si la persona puede verlas. Sin permiso
+  // la lista viene vacía y la sección no se dibuja: no es un secreto,
+  // es que asignar una sustancia es configurar el libro de control.
+  const [sustancias, setSustancias] = useState<Sustancia[]>([]);
 
   useEffect(() => {
     inventarioApi.catalogos().then(setCatalogos).catch(() => setCatalogos(null));
+    controladosApi
+      .sustancias()
+      .then((r) => setSustancias(r.sustancias))
+      .catch(() => setSustancias([]));
   }, []);
 
   useEffect(() => {
@@ -155,7 +169,12 @@ export function ProductoEditor() {
               ? ""
               : String(p.duracion_sugerida_cantidad),
           duracionSugeridaUnidad: String(p.duracion_sugerida_unidad ?? "dias"),
-          esControlado: !!p.es_controlado,
+          sustanciaControladaId: String(p.sustancia_controlada_id ?? ""),
+          unidadControl: String(p.unidad_control ?? ""),
+          sustanciaPorUnidadBase:
+            p.sustancia_por_unidad_base === null || p.sustancia_por_unidad_base === undefined
+              ? ""
+              : String(p.sustancia_por_unidad_base),
           requiereRefrigeracion: !!p.requiere_refrigeracion,
           vidaUtilAperturaDias: p.vida_util_apertura_dias ? String(p.vida_util_apertura_dias) : "",
           permiteStockNegativo: !!p.permite_stock_negativo,
@@ -206,7 +225,11 @@ export function ProductoEditor() {
         codigoTarifaIva: texto("codigoTarifaIva") || null,
         unidadBase: texto("unidadBase").trim(),
         requiereReceta: marcado("requiereReceta"),
-        esControlado: marcado("esControlado"),
+        sustanciaControladaId: texto("sustanciaControladaId") || null,
+        unidadControl: texto("unidadControl").trim() || null,
+        sustanciaPorUnidadBase: texto("sustanciaPorUnidadBase")
+          ? Number(texto("sustanciaPorUnidadBase").replace(",", "."))
+          : null,
         requiereRefrigeracion: marcado("requiereRefrigeracion"),
         vidaUtilAperturaDias: texto("vidaUtilAperturaDias")
           ? Number(texto("vidaUtilAperturaDias"))
@@ -481,11 +504,49 @@ export function ProductoEditor() {
             </div>
           </div>
 
+          {/* CONTROLADOS (prompt 19 §2). Acá y no en una pantalla aparte:
+              un producto es controlado por lo que ES, y eso se declara
+              donde se declara todo lo demás del producto. */}
+          {sustancias.length > 0 && (
+            <>
+              <CardTitle className="mt-6">Medicamento controlado</CardTitle>
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                <Select
+                  label="Sustancia controlada"
+                  value={texto("sustanciaControladaId")}
+                  onChange={(e) => set("sustanciaControladaId", e.target.value)}
+                  options={[
+                    { value: "", label: "No es controlado" },
+                    ...sustancias.map((s) => ({ value: s.id, label: s.nombre })),
+                  ]}
+                />
+                <Input
+                  label="Unidad del libro (mg, mL)"
+                  value={texto("unidadControl")}
+                  onChange={(e) => set("unidadControl", e.target.value)}
+                  placeholder={unidadBase}
+                />
+                <Input
+                  label={`Sustancia por ${unidadBase || "unidad"}`}
+                  value={texto("sustanciaPorUnidadBase")}
+                  onChange={(e) => set("sustanciaPorUnidadBase", e.target.value)}
+                  placeholder="50"
+                />
+              </div>
+              <p className="mt-1 text-xs text-text-muted">
+                Con sustancia asignada, el producto queda marcado como controlado en todo el
+                sistema y cada entrada y salida escribe su asiento en el libro. Si el libro se
+                lleva en otra unidad que el inventario —mL en el frasco, mg en el libro—, hace
+                falta cuánta sustancia hay por {unidadBase || "unidad"}: un frasco al 5 % son 50 mg
+                por mL.
+              </p>
+            </>
+          )}
+
           <CardTitle className="mt-6">Manejo</CardTitle>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {[
               ["requiereReceta", "Requiere receta"],
-              ["esControlado", "Es controlado"],
               ["requiereRefrigeracion", "Requiere refrigeración"],
               ["permiteStockNegativo", "Admite stock negativo"],
             ].map(([clave, etiqueta]) => (

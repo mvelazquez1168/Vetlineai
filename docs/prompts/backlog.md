@@ -14,7 +14,7 @@
 - **17b · Comparte y gana** (`vetline-clinic-17b-programa-comparte-y-gana.md`): encadenado en la sesión 2 después del 17. Va después del 17, en la fase 4 (pantallas 19 y 20).
 
 ### Antes del 16 de diciembre
-- **Conciliación de la migración de Medicavet** (cola, punto 28, va después del 23): cuadrar origen contra destino, consistencia interna y muestra de 30 pacientes para revisar con la clínica.
+- **Conciliación de la migración**: hecha (punto 28, seis hallazgos). **Correcciones aprobadas** en la cola, punto 29: teléfonos, correos de más, ventas con la clave correcta y descuentos, especie deducida. El hallazgo 6 (criterio de vacunas) lo confirma la hija de Miguel.
 
 ### Antes del piloto del 9 (de Miguel)
 - **Revisar y publicar los textos legales de Vetline** (términos y privacidad): en producción hay texto de ejemplo desde agosto. Code los deja en borrador con «⚠ confirmar».

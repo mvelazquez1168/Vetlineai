@@ -247,6 +247,11 @@ Despliega al cerrar.
 `vetline-clinic-conciliacion-migracion-medicavet.md`. **Hazlo al cerrar el punto 23, antes del 24**: Miguel
 necesita la semana previa al 16 para revisar los hallazgos con la clínica. Solo lectura sobre producción.
 
+## 29. Correcciones de la conciliación — PRIORIDAD ALTA, va primero
+
+`vetline-clinic-correcciones-conciliacion-medicavet.md` (aprobado por Miguel el 5 dic). **Hazlo antes que
+el 26 y el 27**, con A y B primero: afectan los recordatorios del 16.
+
 ---
 
 **Al terminar el punto 27, detente.**

@@ -1033,3 +1033,37 @@ equivocada no se mueve nada. Informe: `docs/reportes/cambiar-mi-contrasena-2026-
 **Lo que este cierre NO incluye**, y sigue pendiente: el «cambio obligatorio en el primer ingreso»
 como marca en `personas`. Hoy el usuario del arranque puede rotar su contraseña, pero nada lo obliga.
 El segundo párrafo de este criterio queda abierto como pedido aparte.
+
+---
+
+## D-014 — La migración 253 de la app del cliente borra `whatsapp_asistido` del CHECK del canal
+
+**Encontrado el 2026-12-04**, al unir `vetline-clinic/20-whatsapp-asistido` (punto 22 de la cola).
+**No corregido**: la corrección vive en la rama de la app, que todavía no se unió.
+
+### Qué pasa
+
+Dos ramas se escribieron en paralelo y las dos tocaron el mismo CHECK:
+
+| Migración | Rama | Cómo deja `notificaciones_canal_check` |
+|---|---|---|
+| **243** | `20-whatsapp-asistido` | `('correo','whatsapp','whatsapp_asistido')` |
+| **253** | `app-cliente/fase-1` | `('correo','whatsapp','push')` — **sin `whatsapp_asistido`** |
+
+La 253 tiene el número más alto, así que **corre última** y gana. El día que la rama de la app se
+una y se despliegue, cualquier aviso que intente guardarse con `canal = 'whatsapp_asistido'` va a
+fallar con `23514 violates check constraint`. Hoy no se nota porque **el canal está apagado en todas
+las clínicas** (migración 248) y nadie escribe ese valor.
+
+Se vio de verdad: en la base de desarrollo —compartida con la otra copia de trabajo— el CHECK ya
+estaba en la versión de la 253, y `verificar_whatsapp_asistido` falló con ese error exacto hasta que
+la migración 248 lo dejó completo otra vez.
+
+### Criterio de cierre
+
+Al unir la rama de la app (`docs/prompts/vetline-clinic-union-y-despliegue-app-cliente.md`), el CHECK
+tiene que quedar con **los cuatro valores**: `('correo','whatsapp','whatsapp_asistido','push')`, sea
+corrigiendo la 253 antes de unirla o con una migración posterior que lo declare completo. Y una
+aserción que lo lea de `pg_constraint` y falle si falta alguno de los cuatro: es la tercera vez que
+dos ramas se pisan el mismo CHECK (ver también `correos_enviados.tipo` en la migración 050 y
+`crm_consentimientos` en el índice único que cambió cinco veces esta semana).

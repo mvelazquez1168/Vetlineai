@@ -3,20 +3,12 @@ import { useEffect, useState } from "react";
 import { Badge, BadgeVariant } from "../../components/ui/Badge";
 import { useAuth } from "../../hooks/useAuth";
 import { formatearFechaRelativa } from "../../lib/formatFecha";
+import { etiquetaDeTipoDeAviso } from "../../lib/etiquetas";
 import { Notificacion, TipoNotificacion, notificacionesApi } from "../../lib/workspaceApi";
 
-const TIPO_LABEL: Record<TipoNotificacion, string> = {
-  recordatorio_cita: "Recordatorio de cita",
-  desparasitacion_proxima: "Desparasitación próxima",
-  seguimiento_faltante: "Seguimiento faltante",
-  vacunacion_proxima: "Vacunación próxima",
-  seguimiento_posterior_consulta: "Seguimiento posterior a la consulta",
-  agenda_dia_siguiente: "Agenda del día siguiente",
-  confirmacion_cita: "Confirmación de cita",
-  cita_cancelada_o_reprogramada: "Cita cancelada o reprogramada",
-  informe_disponible: "Informe clínico disponible",
-};
-
+// LOS NOMBRES COMPLETOS DE LOS TIPOS SALEN DE `etiquetas.ts` (prompt
+// 20): acá había un diccionario con NUEVE de los doce tipos de aviso, y
+// tres pantallas nombrándolos por su cuenta.
 // Etiqueta corta para la columna Tipo de la tabla — el filtro de arriba
 // usa el nombre completo (TIPO_LABEL), la celda de la tabla usa esta
 // versión abreviada, igual que en el mockup.
@@ -95,9 +87,9 @@ export function Notificaciones() {
         {(
           [
             { value: "" as const, label: "Todas" },
-            { value: "recordatorio_cita" as const, label: TIPO_LABEL.recordatorio_cita },
-            { value: "desparasitacion_proxima" as const, label: TIPO_LABEL.desparasitacion_proxima },
-            { value: "seguimiento_faltante" as const, label: TIPO_LABEL.seguimiento_faltante },
+            { value: "recordatorio_cita" as const, label: etiquetaDeTipoDeAviso("recordatorio_cita") },
+            { value: "desparasitacion_proxima" as const, label: etiquetaDeTipoDeAviso("desparasitacion_proxima") },
+            { value: "seguimiento_faltante" as const, label: etiquetaDeTipoDeAviso("seguimiento_faltante") },
           ]
         ).map((opt) => (
           <button

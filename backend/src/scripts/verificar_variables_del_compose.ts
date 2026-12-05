@@ -59,6 +59,10 @@ const NO_VAN_EN_PRODUCCION: Record<string, string> = {
   BASE_API:
     "Ídem, para `probar_acceso_del_personal_produccion.ts` (punto 18). Se pasa a mano cuando " +
     "ese guion se corre apuntando a producción; el servidor no la necesita.",
+  TENANT:
+    "A qué clínica le siembra los datos de demostración del canal de WhatsApp " +
+    "(`sembrar_whatsapp_demostracion.ts`, por omisión «demo»). Se pasa a mano al correr el " +
+    "guion; la imagen de producción no lleva `src/scripts`.",
   SOLO_SQL:
     "Bandera de `cargar_borrador_legal.ts`: le dice que imprima el INSERT en vez de "    +
     "escribir en la base. El guion se corre a mano y la imagen de producción no lleva "    +

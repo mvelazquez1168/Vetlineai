@@ -282,3 +282,28 @@ existente es el índice de `crm_consentimientos` (§2) y el `CHECK` de `tenant_m
   abierta; correrlos ahora mediría un estado que va a cambiar.
 - **No hubo pasada por navegador** de las pantallas de la app.
 - Todo lo de acá es del estado de hoy: `811ac82` contra `2733911`.
+
+---
+
+## 8. Agregado el 2026-12-04, al unir el WhatsApp asistido: una colisión que esta unión tiene que resolver
+
+Al unir `vetline-clinic/20-whatsapp-asistido` (punto 22) apareció algo que este plan no había
+visto, porque no está en el texto de los archivos sino en **el orden en que corren**:
+
+**`253_app_cliente_fase4.sql` rehace `notificaciones_canal_check` y lo deja en
+`('correo','whatsapp','push')`, sin `whatsapp_asistido`** —que la migración 243 había agregado—.
+La 253 tiene el número más alto, así que corre última y gana.
+
+Mientras el canal de WhatsApp esté apagado (lo está, en todas las clínicas) no se nota: nadie
+escribe ese valor. El día que se encienda **después** de esta unión, guardar el aviso falla con
+`23514`.
+
+**Qué hacer en la unión:** dejar el CHECK con **los cuatro valores**
+`('correo','whatsapp','whatsapp_asistido','push')` —corrigiendo la 253 antes de unirla, o con una
+migración posterior que lo declare completo— y agregar la aserción que lo lea de `pg_constraint` y
+falle si falta alguno. Queda abierto como **D-014**.
+
+Vale revisar lo mismo en los otros dos CHECK que toca la 253, `crm_consentimientos_canal_check` y
+`crm_consentimiento_historial_canal_check`: ahí `whatsapp_asistido` **no** hace falta —el
+consentimiento es del canal «whatsapp», no de quién lo despacha—, así que esos dos quedan bien como
+están. Lo digo porque la simetría invita a «arreglarlos» y no hay nada que arreglar.

@@ -13,6 +13,9 @@
 - **17 · Banners de la app del cliente** (`vetline-clinic-17-banners-app-cliente.md`): **en curso** en la sesión 2. Va en la fase 4 de la app (pantalla 17 Promociones y el carrusel de Inicio): administración de banners, segmentación, destino del clic (texto, PDF, URL, acción) y medición de vistas, clics y compartidos por cliente.
 - **17b · Comparte y gana** (`vetline-clinic-17b-programa-comparte-y-gana.md`): encadenado en la sesión 2 después del 17. Va después del 17, en la fase 4 (pantallas 19 y 20).
 
+### Antes del 16 de diciembre
+- **Conciliación de la migración de Medicavet** (cola, punto 28, va después del 23): cuadrar origen contra destino, consistencia interna y muestra de 30 pacientes para revisar con la clínica.
+
 ### Antes del piloto del 9 (de Miguel)
 - **Revisar y publicar los textos legales de Vetline** (términos y privacidad): en producción hay texto de ejemplo desde agosto. Code los deja en borrador con «⚠ confirmar».
 - **Términos y privacidad de la clínica para la app del cliente**: el texto base tiene que decir que se registra qué banners ve, toca y comparte cada cliente (pendiente del 17).

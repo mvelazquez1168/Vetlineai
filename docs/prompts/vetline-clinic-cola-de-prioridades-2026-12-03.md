@@ -242,6 +242,11 @@ toma física de enero):
 
 Despliega al cerrar.
 
+## 28. Conciliación de la migración de Medicavet — PRIORIDAD ALTA
+
+`vetline-clinic-conciliacion-migracion-medicavet.md`. **Hazlo al cerrar el punto 23, antes del 24**: Miguel
+necesita la semana previa al 16 para revisar los hallazgos con la clínica. Solo lectura sobre producción.
+
 ---
 
 **Al terminar el punto 27, detente.**

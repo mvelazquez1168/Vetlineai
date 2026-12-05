@@ -25,16 +25,19 @@ depende de Medicavet. Después construye lo que falta de esta lista.
 - El cierre queda en un reporte imprimible y exportable. Reutiliza el arqueo por denominación y los
   vales del 08b si ya existen; lo nuevo es el «ciego».
 
-## 2. Toma física de inventario, lista para usarse
+## 2. Toma física: solo dos agregados al conteo que ya existe
 
-- Un flujo completo para la toma inicial: generar la planilla por bodega (en pantalla, PDF y Excel), el
-  **conteo** (por código, por búsqueda o por lector), **conteo a ciegas** opcional (sin mostrar la
-  existencia del sistema), cargar el resultado desde Excel, ver diferencias, y **aplicar** como ajuste
-  inicial con su aprobación. Reutiliza `ConteoFisico.tsx` y los ajustes con aprobación.
-- **Toma inicial** distinta de las tomas periódicas: la inicial fija la existencia de partida (el
-  inventario hoy puede estar negativo por las ventas importadas desde Digital Vet) y deja registrado el
-  porqué.
-- Lotes y vencimientos en la toma, para los productos que los manejan.
+El conteo físico **ya existe** (`ConteoFisico.tsx`): congela la existencia lote por lote al abrir y, al
+cerrar, pide un ajuste que pasa por aprobación. **No lo rehagas.** Agrégale solo esto:
+
+- **Toma inicial**, distinta de las periódicas: fija la existencia de partida de una bodega (hoy puede
+  estar negativa por las ventas importadas desde Digital Vet), queda marcada como «toma inicial» en el
+  historial con su motivo, y no se mezcla con las diferencias normales en los reportes de mermas.
+- **Planilla en Excel:** descargar la planilla del conteo abierto (producto, código, lote, vencimiento,
+  columna para lo contado) y **cargarla** llena para completar el conteo, con validación de filas y
+  aviso de lo que no se pudo leer.
+
+Nada de conteo a ciegas ni lector de código de barras en este punto.
 
 ## 3. Facturación electrónica lista para encender
 
@@ -58,6 +61,6 @@ bodegas reales, etc.).
 ## Pruebas y entrega
 
 Verificadores en `antes-del-despliegue` para el arqueo ciego (el esperado no se ve antes de confirmar;
-la diferencia sobre el umbral queda pendiente), la toma física (la inicial fija la existencia y queda en
-el historial; nada se aplica sin aprobación) y la lista de verificación de facturación. Manual
+la diferencia sobre el umbral queda pendiente), la toma inicial (fija la existencia, queda marcada en el
+historial y no se aplica sin aprobación) y la carga de la planilla y la lista de verificación de facturación. Manual
 actualizado. Commit, despliegue (con los módulos apagados en Medicavet) e informe. **Detente.**

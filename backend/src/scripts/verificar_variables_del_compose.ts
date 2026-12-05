@@ -56,6 +56,9 @@ const NO_VAN_EN_PRODUCCION: Record<string, string> = {
   REPETICIONES: "Parámetro de un guion de medición.",
   VUELTAS: "Parámetro de un guion de medición.",
   SOLO_RUTAS: "Bandera del verificador de rutas sin sesión.",
+  BASE_API:
+    "Ídem, para `probar_acceso_del_personal_produccion.ts` (punto 18). Se pasa a mano cuando " +
+    "ese guion se corre apuntando a producción; el servidor no la necesita.",
   SOLO_SQL:
     "Bandera de `cargar_borrador_legal.ts`: le dice que imprima el INSERT en vez de "    +
     "escribir en la base. El guion se corre a mano y la imagen de producción no lleva "    +

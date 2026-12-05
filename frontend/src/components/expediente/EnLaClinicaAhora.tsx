@@ -23,9 +23,21 @@ import { QueSignifica } from "../asesor/QueSignifica";
 // treinta segundos de diferencia.
 // ---------------------------------------------------------------------
 
+/**
+ * EN DÍAS CUANDO SON DÍAS.
+ *
+ * «113 h 42 min» es un número que hay que dividir mentalmente para
+ * entender que son casi cinco días. A partir de 48 horas se dice en
+ * días, que es como lo diría una persona.
+ */
 function duracion(minutos: number): string {
   if (minutos < 60) return `${minutos} min`;
   const h = Math.floor(minutos / 60);
+  if (h >= 48) {
+    const d = Math.floor(h / 24);
+    const resto = h % 24;
+    return resto === 0 ? `${d} días` : `${d} días ${resto} h`;
+  }
   const m = minutos % 60;
   return m === 0 ? `${h} h` : `${h} h ${m} min`;
 }
@@ -107,10 +119,33 @@ export function EnLaClinicaAhora() {
               {p.esEstancia && p.estanciaMotivo && (
                 <p className="text-xs text-text-muted">Se queda: {p.estanciaMotivo}</p>
               )}
+              {/* LO QUE LA TARJETA NO PODÍA DECIR (backlog «Asesor en
+                  Inicio», punto 4). Un paciente «en consulta» desde hace
+                  días no está en consulta: o se quedó internado —y eso
+                  se marca como estancia, con su motivo— o ya se fue y
+                  nadie registró la salida. Decirlo con la misma cara que
+                  «40 min» hacía que la tarjeta se leyera como un error
+                  del sistema. */}
+              {p.sinSalidaRegistrada && (
+                <p className="text-xs text-warning">
+                  Entró hace más de seis horas y no está marcado como estancia. Si ya se fue,
+                  marque la salida; si se quedó internado, márquelo como estancia desde su
+                  atención.
+                </p>
+              )}
             </div>
             <div className="flex items-center gap-2">
-              <Badge variant={p.esEstancia ? "warning" : "info"}>
-                {p.esEstancia ? "En estancia" : "En consulta"} · {duracion(p.minutosAdentro)}
+              <Badge
+                variant={
+                  p.sinSalidaRegistrada ? "error" : p.esEstancia ? "warning" : "info"
+                }
+              >
+                {p.sinSalidaRegistrada
+                  ? "Sin salida registrada"
+                  : p.esEstancia
+                    ? "En estancia"
+                    : "En consulta"}{" "}
+                · {duracion(p.minutosAdentro)}
               </Badge>
               {/* AVISARLE AL MÉDICO DE ESTA ATENCIÓN (prompt 18, §4).
                   Abre el chat con el mensaje y el enlace a la atención ya

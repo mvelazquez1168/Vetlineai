@@ -36,6 +36,12 @@ export interface EnLaClinica {
   esEstancia: boolean;
   estanciaMotivo: string | null;
   estadoAtencion: string;
+  /**
+   * Entró hace demasiado y no es una estancia: lo más probable es que
+   * ya se haya ido y nadie lo marcó. Ver
+   * `HORAS_PARA_SOSPECHAR_SIN_SALIDA`.
+   */
+  sinSalidaRegistrada: boolean;
 }
 
 /**
@@ -110,6 +116,28 @@ export async function marcarEstancia(
 }
 
 /**
+ * A PARTIR DE CUÁNTO UNA «CONSULTA» YA NO ES UNA CONSULTA.
+ *
+ * Seis horas. Lo midió Miguel en la pantalla el 2 de diciembre: la
+ * tarjeta de Inicio decía «En consulta · 113 h 42 min» —casi cinco
+ * días— con la misma cara con la que dice «En consulta · 40 min».
+ *
+ * Un paciente no está cinco días en consulta: o se quedó internado —y
+ * entonces es una ESTANCIA, que se marca y lleva su motivo— o alguien
+ * no registró la salida. Las dos cosas hay que decirlas, y ninguna es
+ * «en consulta».
+ *
+ * EL UMBRAL VIVE ACÁ, al lado de la consulta que lo usa, y viaja en la
+ * respuesta como un booleano ya resuelto: si lo calculara la pantalla,
+ * el día que haya una segunda pantalla habría dos umbrales.
+ *
+ * SEIS HORAS Y NO DOS: una consulta larga con sedación, radiografías y
+ * espera de resultados puede pasar de cuatro. A las seis ya no es una
+ * consulta en curso, es un dato que nadie cerró.
+ */
+export const HORAS_PARA_SOSPECHAR_SIN_SALIDA = 6;
+
+/**
  * Quién está adentro ahora mismo.
  *
  * El criterio es «entró y no salió», no «la atención está en
@@ -145,5 +173,7 @@ export async function enLaClinicaAhora(db: PoolClient): Promise<EnLaClinica[]> {
     esEstancia: Boolean(f.es_estancia),
     estanciaMotivo: (f.estancia_motivo as string) ?? null,
     estadoAtencion: f.estado as string,
+    sinSalidaRegistrada:
+      !f.es_estancia && Number(f.minutos) >= HORAS_PARA_SOSPECHAR_SIN_SALIDA * 60,
   }));
 }

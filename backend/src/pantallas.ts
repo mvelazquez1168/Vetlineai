@@ -186,6 +186,10 @@ const NOMBRE_DE_RUTA: Record<string, string> = {
   "/admin/clinica": "Clínica",
   "/admin/administracion": "Catálogos y cumplimiento",
   "/admin/calidad-datos": "Calidad de datos",
+  // Punto 25. El nombre tiene que decir lo mismo que la opción del menú:
+  // el asesor la nombra cuando explica dónde está algo, y el verificador
+  // de pantallas compara las dos cosas.
+  "/admin/envios": "Envíos a clientes",
   "/admin/importar-ventas": "Importar ventas de Digital Vet",
   "/admin/migracion": "Migración y envíos",
   "/admin/plan": "Plan y suscripción",

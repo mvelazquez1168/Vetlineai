@@ -174,12 +174,21 @@ const TOPE_ADJUNTOS_BYTES = 20 * 1024 * 1024;
  * como en producción, y no hace falta que salga nada hacia Resend para
  * saber que la puerta está donde tiene que estar.
  */
-export function seSimulaElEnvio(alPersonal: boolean): boolean {
+export function seSimulaElEnvio(alPersonal: boolean, aLaListaDePrueba = false): boolean {
   // EL AMBIENTE LOCAL MANDA SIEMPRE: sin `ENVIOS_REALES=1` no sale nada
   // hacia ningún proveedor, ni para el personal. Eso no se negocia.
   if (!enviosRealesHabilitados()) return true;
   // Y EN PRODUCCIÓN, el apagado solo frena los correos al cliente.
-  return correosApagados() && !alPersonal;
+  //
+  // LA SEGUNDA EXCEPCIÓN ES LA LISTA DE PRUEBA (unión de la app del
+  // cliente, 5 de diciembre). El código de acceso de la app ES la llave:
+  // sin él, la app no se puede probar, y durante el arranque de
+  // Medicavet los correos al cliente están apagados. Lo que sale por
+  // esta puerta es un número de seis dígitos a UNA CASILLA NUESTRA
+  // —`app_cli_correos_prueba`—, nunca a un cliente real: quién decide si
+  // una dirección está en esa lista es `clinicaDemostracion.ts`, y acá
+  // solo llega el veredicto.
+  return correosApagados() && !alPersonal && !aLaListaDePrueba;
 }
 
 export async function enviarEmail(
@@ -216,6 +225,26 @@ export async function enviarEmail(
      * no se negocia.
      */
     alPersonal?: boolean;
+    /**
+     * Este correo va a una dirección de la LISTA DE PRUEBA de la app del
+     * cliente (`app_cli_correos_prueba`), y es de un tipo que esa lista
+     * puede desbloquear —hoy, solo el código de acceso—.
+     *
+     * Con `true`, `CORREOS_APAGADOS` no lo frena, por el mismo motivo que
+     * no frena los correos del personal: sin el código nadie puede abrir
+     * la app, y durante el arranque los avisos al cliente están
+     * apagados.
+     *
+     * NO ES LO MISMO QUE `alPersonal`, y por eso es otro campo: aquello
+     * dice «este correo es para quien trabaja en la clínica»; esto dice
+     * «este correo va a una casilla nuestra, de prueba». Reusar la otra
+     * bandera habría hecho que un nombre dijera algo que el código no
+     * hace.
+     *
+     * `CORREOS_SOLO_A` sí puede seguir redirigiéndolo: la dirección ya
+     * es de prueba, así que redirigirla a otra de prueba no rompe nada.
+     */
+    aLaListaDePrueba?: boolean;
   }
 ): Promise<{ id: string | null; simulado: boolean }> {
   // LA PUERTA, antes de cualquier otra cosa: en un ambiente local sin
@@ -223,7 +252,7 @@ export async function enviarEmail(
   // destinatario y adjuntos se siguen aplicando igual —si están mal, el
   // envío simulado también falla, que es lo que hace útil la prueba—.
   const alPersonal = opciones?.alPersonal === true;
-  const simular = seSimulaElEnvio(alPersonal);
+  const simular = seSimulaElEnvio(alPersonal, opciones?.aLaListaDePrueba === true);
 
   if (!simular && !resendClient) {
     throw new ResendNoConfiguradoError();

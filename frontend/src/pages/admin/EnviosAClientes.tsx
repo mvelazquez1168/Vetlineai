@@ -272,12 +272,20 @@ export function EnviosAClientes() {
           <KpiCard
             titulo="Simulados"
             valor={String(resumen.simulados)}
+            modulo="admin"
             detalle="Se armaron bien y no salieron: el ambiente frena el envío."
           />
-          <KpiCard titulo="Fallidos" valor={String(resumen.fallidos)} />
+          <KpiCard
+            titulo="Fallidos"
+            valor={String(resumen.fallidos)}
+            modulo="admin"
+            valorEstado={resumen.fallidos > 0 ? "error" : "neutro"}
+          />
           <KpiCard
             titulo="Rebotados"
             valor={String(resumen.rebotados)}
+            modulo="admin"
+            valorEstado={resumen.rebotados > 0 ? "aviso" : "neutro"}
             detalle="El servidor del cliente los devolvió: la dirección no existe o no acepta correo."
           />
         </TiraIndicadores>

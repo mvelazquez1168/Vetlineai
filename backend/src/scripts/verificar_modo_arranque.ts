@@ -404,11 +404,33 @@ async function main(): Promise<void> {
           "y el del PERSONAL si sale, con el mismo apagado puesto"
         );
 
+        // LA SEGUNDA EXCEPCION: el codigo de acceso de la app del
+        // cliente a una direccion de la lista de prueba (union de la app
+        // del cliente, 5 de diciembre). Sin esto la app no se puede
+        // probar durante el arranque, porque el codigo ES la llave.
+        //
+        // Se prueba que la excepcion sea ESTRECHA: abre con la bandera
+        // puesta y sigue cerrada sin ella. Quien decide si una direccion
+        // esta en la lista es `clinicaDemostracion.ts`; aca se prueba la
+        // puerta, no la lista.
+        assert(
+          !seSimulaElEnvio(false, true),
+          "el codigo de acceso a una direccion de PRUEBA sale, con el apagado puesto"
+        );
+        assert(
+          seSimulaElEnvio(false, false),
+          "y a cualquier otra direccion sigue sin salir: la excepcion no se ensancho"
+        );
+
         // Y el ambiente local sigue frenando TODO, tambien al personal.
         delete process.env.ENVIOS_REALES;
         assert(
           seSimulaElEnvio(true) && seSimulaElEnvio(false),
           "en un ambiente local sin ENVIOS_REALES=1 no sale nada, ni para el personal"
+        );
+        assert(
+          seSimulaElEnvio(false, true),
+          "ni el codigo de acceso a una direccion de prueba: el ambiente local manda sobre todo"
         );
       } finally {
         if (antesReales === undefined) delete process.env.ENVIOS_REALES;

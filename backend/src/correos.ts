@@ -2,7 +2,11 @@ import { Pool, PoolClient } from "pg";
 import { config } from "./config";
 import { enviarEmail, resendConfigurado, AdjuntoEmail } from "./email";
 import { MarcaCorreo, resolverMarca } from "./marcaCorreo";
-import { veredictoDeDemostracion } from "./clinicaDemostracion";
+import {
+  TIPOS_QUE_LA_LISTA_DE_PRUEBA_DESBLOQUEA,
+  esDireccionDePrueba,
+  veredictoDeDemostracion,
+} from "./clinicaDemostracion";
 
 // ---------------------------------------------------------------------
 // Correos transaccionales — plantillas con identidad visual + registro
@@ -1881,6 +1885,15 @@ export async function enviarCorreoTransaccional<T extends TipoCorreo>(
         adjuntos,
         // LA MARCA QUE ABRE LA PUERTA: ver `CORREOS_AL_PERSONAL` arriba.
         alPersonal: esCorreoAlPersonal(tipo),
+        // LA SEGUNDA PUERTA: el código de acceso de la app, a una
+        // dirección de la lista de prueba, sale aunque los avisos al
+        // cliente estén apagados. Es la misma excepción que ya aplica la
+        // clínica de demostración unas líneas más arriba —misma lista,
+        // mismos tipos, una sola función que la decide—, usada acá para
+        // el otro freno: `CORREOS_APAGADOS`.
+        aLaListaDePrueba:
+          TIPOS_QUE_LA_LISTA_DE_PRUEBA_DESBLOQUEA.has(tipo) &&
+          (await esDireccionDePrueba(db, destinatario)),
       }
     );
     // «ENVIADO» SOLO SI SALIÓ DE VERDAD (punto 18).

@@ -1,6 +1,6 @@
 {
- "bytes": 5395755,
- "mb": 5.15,
+ "bytes": 5843557,
+ "mb": 5.57,
  "capitulos": [
   {
    "id": "portada",
@@ -99,16 +99,34 @@
    "origen": "sistema"
   },
   {
+   "id": "presupuestos",
+   "titulo": "Presupuestos y encargos",
+   "parte": "Operación y dinero",
+   "origen": "sistema"
+  },
+  {
+   "id": "paquetes",
+   "titulo": "Paquetes prepagados",
+   "parte": "Operación y dinero",
+   "origen": "sistema"
+  },
+  {
+   "id": "descuentos",
+   "titulo": "Descuentos",
+   "parte": "Operación y dinero",
+   "origen": "sistema"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
    "origen": "sistema"
   }
  ],
- "capturas": 68,
+ "capturas": 74,
  "esquemas": 1,
  "glosario": 109,
- "enlacesInternos": 86,
+ "enlacesInternos": 105,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -195,22 +213,21 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 16,
+ "enlacesDiferidos": 18,
  "capitulosQueFaltan": [
+  "compras",
   "controlados",
   "crm",
-  "descuentos",
   "envios",
   "facturacion",
+  "fidelizacion",
   "finanzas",
   "inventario",
-  "paquetes",
   "personal",
-  "presupuestos",
+  "resultados",
   "sucursales"
  ],
  "terminosSinUsar": [
-  "Auditoría",
   "Calendario",
   "Calidad de datos",
   "Campaña",

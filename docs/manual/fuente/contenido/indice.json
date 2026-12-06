@@ -26,7 +26,7 @@
       },
       {
         "titulo": "Operación y dinero",
-        "capitulos": ["caja"]
+        "capitulos": ["caja", "presupuestos", "paquetes", "descuentos"]
       },
       {
         "titulo": "Para consultar",
@@ -62,7 +62,12 @@
     },
     {
       "titulo": "Operación y dinero",
-      "capitulos": ["15-caja.md"]
+      "capitulos": [
+        "15-caja.md",
+        "16-presupuestos.md",
+        "17-paquetes.md",
+        "18-descuentos.md"
+      ]
     }
   ]
 }

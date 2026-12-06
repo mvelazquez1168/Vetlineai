@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M3.2 — Presupuestos |
-| **Última terminada** | M3.1 — Caja y cobros |
-| **Fecha y hora** | 2026-12-06 10:55 (Costa Rica) |
-| **Tamaño del archivo** | 5,15 MB |
-| **Capturas** | 68, más 1 esquema |
+| **Tarea en curso** | M3.5 — Facturación electrónica |
+| **Última terminada** | M3.4 — Descuentos |
+| **Fecha y hora** | 2026-12-06 11:40 (Costa Rica) |
+| **Tamaño del archivo** | 5,57 MB |
+| **Capturas** | 74, más 1 esquema |
 | **Entradas del glosario** | 103 |
 
 ### Bloqueos
@@ -127,9 +127,17 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   *Seis capturas con el rol de caja. Encontrado y verificado el V-015: a la pantalla de cobro se
   puede llegar sin la sesión —desde el buscador y desde «Nueva venta» del tiquete— y entonces no
   cobra, con la caja abierta y la cuenta cargada.*
-- [ ] **M3.2** Presupuestos
-- [ ] **M3.3** Paquetes prepagados
-- [ ] **M3.4** Descuentos
+- [x] **M3.2** Presupuestos *(y encargos)*
+  *Se escribió como «Presupuestos y encargos»: son las dos pantallas de lo prometido que todavía
+  no es una venta, comparten pestaña y se leen juntas. El encargo reserva stock, y lo reservado no
+  se le puede vender a otro — el intento falla nombrando al cliente que lo espera.*
+- [x] **M3.3** Paquetes prepagados
+  *Lo que el capítulo insiste: la plata de un paquete entró pero no se ganó todavía. Y el
+  versionado — un paquete vendido no se edita, nace una versión nueva y la vieja conserva a sus
+  clientes.*
+- [x] **M3.4** Descuentos
+  *El tope es el menor de tres (producto, rol, clínica), «vacío» no es «sin límite», y dos motivos
+  piden autorización siempre. La tabla de motivos con su código de Hacienda sale de la pantalla.*
 - [ ] **M3.5** Facturación electrónica (emitidos y recibidos)
 - [ ] **M3.6** Inventario (catálogo, bodegas, movimientos, conteos, alertas)
 - [ ] **M3.7** Compras y proveedores

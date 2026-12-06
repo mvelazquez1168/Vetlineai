@@ -247,44 +247,57 @@ export async function armarCatalogo(
     }
     r.productosCreados += 1;
     if (!f.cabys) r.porRevisar += 1;
-    if (!opciones.escribir) continue;
 
-    const prod = await db.query<{ id: string }>(
-      `INSERT INTO inv_productos (tenant_id, codigo, nombre, linea_negocio, codigo_cabys,
-                                  codigo_tarifa_iva, unidad_base, minimo, proveedor_preferido_id)
-       VALUES ($1,$2,$3,$4,$5,$6,'unidad',$7,$8) RETURNING id`,
-      [
-        tenantId,
-        f.codigo,
-        f.nombre,
-        f.linea,
-        f.cabys,
-        f.tarifa,
-        f.minimo,
-        f.proveedor ? proveedores.get(f.proveedor.toLowerCase()) ?? null : null,
-      ]
-    );
-    // El código de barras es UNICO por clínica: si el reporte lo repite
-    // —pasa, y el informe del 26/11 lo dejó anotado— se carga sin él
-    // antes que perder el producto entero.
-    const pres = await db.query<{ id: string }>(
-      `INSERT INTO inv_presentaciones (tenant_id, producto_id, codigo_interno, codigo_barras,
-                                       nombre, factor, unidad_medida, precio_venta,
-                                       para_compra, para_venta, para_consumo)
-       VALUES ($1,$2,$3,
-               CASE WHEN $4::text IS NOT NULL AND NOT EXISTS (
-                      SELECT 1 FROM inv_presentaciones
-                       WHERE tenant_id = $1 AND codigo_barras = $4::text)
-                    THEN $4::text END,
-               'Unidad', 1, 'Unid', $5, true, true, true)
-       RETURNING id`,
-      [tenantId, prod.rows[0].id, `DV-${f.dvId}`, f.codigoBarras, f.precio]
-    );
+    // EL ENSAYO TAMBIEN INDEXA, y por eso esto no es un `continue`.
+    //
+    // La primera corrida contra producción dijo «1 483 productos
+    // creados desde las ventas» y «0 líneas ligadas»: en ensayo no se
+    // insertaba nada, así que el índice quedaba vacío y la etapa de las
+    // ventas creía que NINGUNO de los 891 existía. Un ensayo que no
+    // predice lo que va a pasar es peor que no tenerlo.
+    //
+    // Con el id de mentira el conteo es el mismo que al aplicar, y la
+    // base no se toca.
+    let presentacionId = `ensayo-${f.codigo}`;
+    if (opciones.escribir) {
+      const prod = await db.query<{ id: string }>(
+        `INSERT INTO inv_productos (tenant_id, codigo, nombre, linea_negocio, codigo_cabys,
+                                    codigo_tarifa_iva, unidad_base, minimo, proveedor_preferido_id)
+         VALUES ($1,$2,$3,$4,$5,$6,'unidad',$7,$8) RETURNING id`,
+        [
+          tenantId,
+          f.codigo,
+          f.nombre,
+          f.linea,
+          f.cabys,
+          f.tarifa,
+          f.minimo,
+          f.proveedor ? proveedores.get(f.proveedor.toLowerCase()) ?? null : null,
+        ]
+      );
+      // El código de barras es UNICO por clínica: si el reporte lo
+      // repite —pasa, y el informe del 26/11 lo dejó anotado— se carga
+      // sin él antes que perder el producto entero.
+      const pres = await db.query<{ id: string }>(
+        `INSERT INTO inv_presentaciones (tenant_id, producto_id, codigo_interno, codigo_barras,
+                                         nombre, factor, unidad_medida, precio_venta,
+                                         para_compra, para_venta, para_consumo)
+         VALUES ($1,$2,$3,
+                 CASE WHEN $4::text IS NOT NULL AND NOT EXISTS (
+                        SELECT 1 FROM inv_presentaciones
+                         WHERE tenant_id = $1 AND codigo_barras = $4::text)
+                      THEN $4::text END,
+                 'Unidad', 1, 'Unid', $5, true, true, true)
+         RETURNING id`,
+        [tenantId, prod.rows[0].id, `DV-${f.dvId}`, f.codigoBarras, f.precio]
+      );
+      presentacionId = pres.rows[0].id;
+    }
     yaEstan.add(f.codigo);
-    anotar(f.codigo, pres.rows[0].id);
-    anotar(`DV-${f.dvId}`, pres.rows[0].id);
-    if (f.codigoBarras) anotar(f.codigoBarras, pres.rows[0].id);
-    anotar(normalizar(f.nombre), pres.rows[0].id);
+    anotar(f.codigo, presentacionId);
+    anotar(`DV-${f.dvId}`, presentacionId);
+    if (f.codigoBarras) anotar(f.codigoBarras, presentacionId);
+    anotar(normalizar(f.nombre), presentacionId);
   }
 
   // --- 4. Lo que se vendió y no está en el reporte ------------------
@@ -318,7 +331,9 @@ export async function armarCatalogo(
     const presentacionId = indice.get(codigo) ?? indice.get(normalizar(nombre)) ?? null;
     if (presentacionId) {
       r.lineasLigadasAProducto += n;
-      if (opciones.escribir) {
+      // El id de mentira del ensayo no se escribe: solo sirvió para
+      // contar.
+      if (opciones.escribir && !presentacionId.startsWith("ensayo-")) {
         await db.query(
           `UPDATE vta_cargos SET presentacion_id = $2
             WHERE tenant_id = $1 AND descripcion = $3
@@ -357,7 +372,11 @@ export async function armarCatalogo(
     r.porRevisar += 1;
     r.lineasDeProductoNuevo += n;
     yaEstan.add(codigoNuevo);
-    if (!opciones.escribir) continue;
+    if (!opciones.escribir) {
+      anotar(codigoNuevo, `ensayo-${codigoNuevo}`);
+      anotar(normalizar(nombre), `ensayo-${codigoNuevo}`);
+      continue;
+    }
 
     const prod = await db.query<{ id: string }>(
       `INSERT INTO inv_productos (tenant_id, codigo, nombre, linea_negocio, unidad_base)

@@ -149,6 +149,16 @@ async function main(): Promise<void> {
     });
     assert(ensayo.productosCreados === 3, "cuenta los tres productos del reporte", ensayo.productosCreados);
     assert(
+      ensayo.lineasLigadasAProducto === 8,
+      "y las ocho lineas que el reporte liga (5 + 3) — el ensayo INDEXA lo que crearia",
+      ensayo.lineasLigadasAProducto
+    );
+    assert(
+      ensayo.productosDesdeVentas === 1,
+      "y no confunde con «desde las ventas» lo que el reporte ya trae",
+      ensayo.productosDesdeVentas
+    );
+    assert(
       ensayo.lineasLigadasAServicio === 7,
       "y las siete líneas que son de un servicio",
       ensayo.lineasLigadasAServicio
@@ -169,6 +179,15 @@ async function main(): Promise<void> {
       await db.query("COMMIT");
       return x;
     });
+    // LA ASERCION QUE JUSTIFICA EL ENSAYO: tiene que predecir lo mismo
+    // que aplicar, numero por numero. La primera corrida contra
+    // produccion decia «1 483 productos desde las ventas» y al aplicar
+    // habrian sido 537: el ensayo no indexaba lo que iba a crear.
+    assert(
+      JSON.stringify(ensayo) === JSON.stringify(r),
+      "EL ENSAYO PREDICE EXACTAMENTE LO QUE PASA AL APLICAR",
+      `ensayo ${JSON.stringify(ensayo)} vs aplicado ${JSON.stringify(r)}`
+    );
     assert(r.productosCreados === 3, "entran los tres del reporte", r.productosCreados);
     assert(r.proveedoresCreados === 2, "y sus dos proveedores", r.proveedoresCreados);
     assert(

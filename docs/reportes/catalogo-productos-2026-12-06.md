@@ -103,9 +103,32 @@ durante semanas—. En `src/migracion/` se compila a `dist/` y se puede correr d
 
 ---
 
+## El ensayo en vacío mentía, y lo dijo la primera corrida contra producción
+
+El primer ensayo sobre Medicavet devolvió **«1 483 productos creados desde las ventas»** y
+**«0 líneas ligadas a un producto»**, con 891 productos del reporte recién contados. Los dos
+números eran imposibles a la vez.
+
+La causa estaba en el propio guion: en modo ensayo el `continue` que evitaba escribir **también
+saltaba el indexado**, así que la etapa de las ventas creía que ninguno de los 891 existía y
+proponía crearlos de nuevo con el nombre de la venta. Al aplicar habrían sido 537, no 1 483.
+
+**Un ensayo que no predice lo que va a pasar es peor que no tenerlo**: da confianza falsa justo
+antes de tocar datos reales. Ahora el ensayo indexa con un identificador de mentira —que nunca se
+escribe— y cuenta exactamente lo mismo que aplicar.
+
+La aserción que lo deja clavado no compara contra un número escrito a mano: **corre el ensayo,
+aplica, y exige que los dos resúmenes sean idénticos campo por campo.**
+
+```
+[OK] EL ENSAYO PREDICE EXACTAMENTE LO QUE PASA AL APLICAR
+     ensayo   {"productosCreados":3,…,"lineasLigadasAProducto":8,…}
+     aplicado {"productosCreados":3,…,"lineasLigadasAProducto":8,…}
+```
+
 ## Verificación
 
-**`catalogo-27` — 24/24**, en la cadena antes de desplegar:
+**`catalogo-27` — 27/27**, en la cadena antes de desplegar:
 
 ```
 1. LA LECTURA DEL REPORTE            el CSV, el código de la descripción, la normalización
@@ -115,6 +138,7 @@ durante semanas—. En `src/migracion/` se compila a `dist/` y se puede correr d
                                      CABYS y precio salen del reporte
                                      12 líneas al producto, 7 al SERVICIO, 0 sueltas
                                      el descontinuado queda por revisar, y dice qué le falta
+                                     el ENSAYO predice lo aplicado, campo por campo
 4. CORRERLO DOS VECES NO DUPLICA     segunda corrida: 0 creados, siguen siendo 4
 ```
 

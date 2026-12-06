@@ -264,7 +264,10 @@ async function main(): Promise<void> {
     );
     assert(r3.documentosAnulados === 1, "la nota de crédito anula el documento", r3.documentosAnulados);
     const anulada = await pool.query<{ estado: string }>(
-      `SELECT estado FROM vta_cuentas WHERE tenant_id = $1 AND origen_id = 'F-101'`,
+      // La cuenta se identifica por tipo + año + número, no por el
+      // número solo: dos documentos con el mismo número en años o tipos
+      // distintos son documentos distintos (punto 29 C).
+      `SELECT estado FROM vta_cuentas WHERE tenant_id = $1 AND origen_id LIKE '%|2026|F-101'`,
       [tenantId]
     );
     assert(anulada.rows[0]?.estado === "anulada", "y la cuenta queda anulada, no borrada");

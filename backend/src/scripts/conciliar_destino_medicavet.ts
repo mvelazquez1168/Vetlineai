@@ -48,6 +48,62 @@ async function main() {
   salida.clinica = t.rows[0].nombre;
   salida.medidoEn = new Date().toISOString();
 
+  // --- 0. LO QUE LA IMPORTACIÓN LEYÓ DE VERDAD -----------------------
+  //
+  // ESTA ES LA LÍNEA BASE CORRECTA, y la lección más cara de la
+  // conciliación del 5 de diciembre.
+  //
+  // El punto 28 comparó producción contra el `Clientes.xlsx` que estaba
+  // ese día en la carpeta, y reportó dos hallazgos grandes: «el destino
+  // tiene 970 correos de más» y «se perdieron 1 518 teléfonos».
+  // **Los dos eran falsos.** El archivo de la carpeta NO era el que se
+  // importó: es un export posterior y más pobre de otra pantalla de
+  // Digital Vet.
+  //
+  // La prueba está acá: `mig_filas` guarda cada fila cruda tal como se
+  // leyó, con su hash. Esas filas traen 2 273 correos y 1 360 teléfonos;
+  // el archivo de hoy, 1 301 y 1 273. No se perdió nada: el archivo de
+  // hoy tiene MENOS.
+  //
+  // Por eso la conciliación mide primero contra `mig_filas` —lo que
+  // entró— y solo después contra un archivo, que puede ser cualquiera.
+  await paso(
+    "lo_que_se_importo",
+    `SELECT count(*) FILTER (WHERE entidad = 'cliente')::int AS filas_de_cliente,
+            count(*) FILTER (WHERE entidad = 'paciente')::int AS filas_de_paciente,
+            count(*) FILTER (WHERE entidad = 'servicio')::int AS filas_de_servicio,
+            count(*) FILTER (
+              WHERE entidad = 'cliente'
+                AND lower(btrim(coalesce(cruda->>'Email', cruda->>'email', ''))) ~
+                    '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'
+            )::int AS clientes_con_correo,
+            count(*) FILTER (
+              WHERE entidad = 'cliente'
+                AND (
+                  regexp_replace(coalesce(cruda->>'Tel Cel.', cruda->>'telcel', ''), '[^0-9]', '', 'g') ~ '^[0-9]{8}$'
+                  OR regexp_replace(coalesce(cruda->>'Tel Dom.', cruda->>'teldom', ''), '[^0-9]', '', 'g') ~ '^[0-9]{8}$'
+                )
+            )::int AS clientes_con_telefono
+       FROM mig_filas WHERE tenant_id = $1`,
+    [tid],
+    true
+  );
+
+  // Y DE QUÉ ARCHIVOS SE DIJO QUE VENÍAN. Si el archivo que alguien
+  // tiene hoy no está en esta lista —o está pero sus conteos no
+  // coinciden con los de arriba—, es otro export y compararlo produce
+  // diferencias que no existen.
+  await paso(
+    "lotes_de_importacion",
+    `SELECT etapa, modo, archivos, empezado_en::date::text AS dia,
+            resumen->'clientes'->>'leidos' AS clientes_leidos,
+            resumen->'clientes'->>'conCorreo' AS con_correo,
+            resumen->'clientes'->>'conCelular' AS con_celular,
+            resumen->'clientes'->>'telefonosInvalidos' AS telefonos_invalidos
+       FROM mig_lotes WHERE tenant_id = $1 ORDER BY empezado_en`,
+    [tid]
+  );
+
   // --- 1. CANTIDADES -------------------------------------------------
 
   await paso(

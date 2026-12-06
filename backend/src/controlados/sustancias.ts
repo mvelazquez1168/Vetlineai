@@ -8,11 +8,18 @@ import { PoolClient } from "pg";
 // y desactivar las que no maneja. Nunca edita ni borra las de
 // plataforma: si no las usa, las desactiva para ella.
 //
-// `verificada = false` ES EL ESTADO DE FÁBRICA, y es lo primero que la
+// «Sin verificar» ES EL ESTADO DE FÁBRICA, y es lo primero que la
 // pantalla dice. Las diez sustancias que sembró la migración 224 salen
 // de la literatura veterinaria, **no** de la Junta de Vigilancia de
 // Drogas ni del Colegio: afirmarlas como ciertas sería hacerle creer a
 // una clínica que su libro cumple una norma que nadie leyó.
+//
+// Y LA VERIFICACIÓN ES DE CADA CLÍNICA, no de la lista: vive en
+// `ctl_sustancias_verificadas`, una fila por clínica y sustancia, con
+// la norma contra la que se hizo. Si Medicavet confirma «Ketamina»
+// contra el reglamento 37111-S, ninguna otra clínica del país heredó
+// ese trabajo. Por eso `ctl_sustancias` ya no tiene columna
+// `verificada` (migración 257).
 // ---------------------------------------------------------------------
 
 export interface Sustancia {
@@ -25,6 +32,10 @@ export interface Sustancia {
   verificada: boolean;
   verificadaPorNombre: string | null;
   verificadaEn: string | null;
+  /** Contra qué norma o documento la verificó esta clínica. */
+  verificadaNorma: string | null;
+  /** Lo que anotó quien verificó; es de la verificación, no de la sustancia. */
+  verificadaNotas: string | null;
   notas: string | null;
   /** `true` si la clínica la creó; las de plataforma no se editan. */
   propia: boolean;
@@ -55,18 +66,23 @@ export async function sustanciasDeLaClinica(
     verificada: boolean;
     verificada_por_nombre: string | null;
     verificada_en: string | null;
+    verificada_norma: string | null;
+    verificada_notas: string | null;
     notas: string | null;
     propia: boolean;
     productos: string;
   }>(
     `SELECT s.id, s.nombre, s.clase, s.lista, s.maximo_por_receta::text,
-            s.activa, s.verificada, per.nombre AS verificada_por_nombre,
-            s.verificada_en::text, s.notas,
+            s.activa, (v.sustancia_id IS NOT NULL) AS verificada,
+            v.verificada_por_nombre, v.verificada_en::text,
+            v.norma AS verificada_norma, v.notas AS verificada_notas,
+            s.notas,
             (s.tenant_id IS NOT NULL) AS propia,
             (SELECT count(*)::text FROM inv_productos p
               WHERE p.sustancia_controlada_id = s.id) AS productos
        FROM ctl_sustancias s
-       LEFT JOIN personas per ON per.id = s.verificada_por
+       LEFT JOIN ctl_sustancias_verificadas v
+              ON v.sustancia_id = s.id AND v.tenant_id = $1
       WHERE s.pais_codigo = (SELECT pais_codigo FROM tenants WHERE id = $1)
         AND (s.tenant_id IS NULL OR s.tenant_id = $1)
         AND ($2::boolean OR s.activa)
@@ -83,6 +99,8 @@ export async function sustanciasDeLaClinica(
     verificada: f.verificada,
     verificadaPorNombre: f.verificada_por_nombre,
     verificadaEn: f.verificada_en,
+    verificadaNorma: f.verificada_norma,
+    verificadaNotas: f.verificada_notas,
     notas: f.notas,
     propia: f.propia,
     productos: Number(f.productos),
@@ -191,59 +209,118 @@ export async function guardarSustancia(
     }
   }
 
-  await db.query(
-    `UPDATE ctl_sustancias
-        SET nombre = COALESCE($2, nombre),
-            clase = COALESCE($3, clase),
-            lista = COALESCE($4, lista),
-            maximo_por_receta = COALESCE($5, maximo_por_receta),
-            notas = COALESCE($6, notas),
-            activa = COALESCE($7, activa),
-            actualizado_en = now()
-      WHERE id = $1 AND tenant_id = $8`,
-    [
-      datos.id,
-      datos.nombre?.trim() ?? null,
-      datos.clase ?? null,
-      datos.lista?.trim() ?? null,
-      datos.maximoPorReceta ?? null,
-      datos.notas?.trim() ?? null,
-      datos.activa ?? null,
-      tenantId,
-    ]
-  );
+  // EL UPDATE SE ARMA CON LOS CAMPOS QUE LLEGARON, no con COALESCE.
+  //
+  // Con `COALESCE($n, columna)` no hay forma de **vaciar** un campo: si
+  // alguien borra la lista o las notas en la pantalla, el valor viejo
+  // vuelve solo. «No mandó el campo» y «lo mandó vacío» son dos cosas
+  // distintas y acá se distinguen: `undefined` no se toca, `null` borra.
+  const campos: string[] = [];
+  const valores: unknown[] = [datos.id, tenantId];
+  const set = (columna: string, valor: unknown) => {
+    valores.push(valor);
+    campos.push(`${columna} = $${valores.length}`);
+  };
+  if (datos.nombre !== undefined) set("nombre", datos.nombre.trim());
+  if (datos.clase !== undefined) set("clase", datos.clase);
+  if (datos.lista !== undefined) set("lista", datos.lista?.trim() || null);
+  if (datos.maximoPorReceta !== undefined) set("maximo_por_receta", datos.maximoPorReceta);
+  if (datos.notas !== undefined) set("notas", datos.notas?.trim() || null);
+  if (datos.activa !== undefined) set("activa", datos.activa);
+  if (campos.length === 0) return;
+
+  try {
+    await db.query(
+      `UPDATE ctl_sustancias SET ${campos.join(", ")}, actualizado_en = now()
+        WHERE id = $1 AND tenant_id = $2`,
+      valores
+    );
+  } catch (err) {
+    if ((err as { code?: string }).code === "23505") {
+      throw new SustanciaNoValida(
+        `Ya existe otra sustancia con ese nombre en la lista de la clínica.`,
+        "repetida"
+      );
+    }
+    throw err;
+  }
 }
 
 /**
- * La clínica confirma que esa sustancia está en la norma vigente.
+ * La clínica declara que revisó esa sustancia contra una norma.
  *
- * QUEDA QUIÉN Y CUÁNDO, y se puede quitar: una lista que se marca como
- * verificada y no dice quién la verificó no es una verificación. Para
- * las de plataforma la marca es **de esta clínica** y no se guarda en la
- * fila compartida —otra clínica no heredó ese trabajo—, así que se
- * escribe en una fila propia que la referencia.
+ * QUEDA QUIÉN, CUÁNDO Y CONTRA QUÉ, y se puede quitar: una lista que se
+ * marca como verificada sin decir quién lo hizo ni contra qué documento
+ * no es una verificación, es una casilla.
+ *
+ * Sirve para las de plataforma y para las propias, porque la fila es de
+ * esta clínica en las dos: hasta la migración 257 esto escribía
+ * `WHERE tenant_id = $2` sobre `ctl_sustancias` y por eso las diez
+ * sustancias sembradas —las únicas que una clínica usa de verdad— no se
+ * podían verificar nunca.
  */
 export async function verificarSustancia(
   db: PoolClient,
   tenantId: string,
-  datos: { id: string; personaId: string; verificada: boolean; notas?: string | null }
+  datos: {
+    id: string;
+    personaId: string;
+    verificada: boolean;
+    norma?: string | null;
+    notas?: string | null;
+  }
 ): Promise<void> {
-  const r = await db.query(
-    `UPDATE ctl_sustancias
-        SET verificada = $3,
-            verificada_por = CASE WHEN $3 THEN $4::uuid ELSE NULL END,
-            verificada_en = CASE WHEN $3 THEN now() ELSE NULL END,
-            notas = COALESCE($5, notas),
-            actualizado_en = now()
-      WHERE id = $1 AND tenant_id = $2`,
-    [datos.id, tenantId, datos.verificada, datos.personaId, datos.notas?.trim() ?? null]
+  const existe = await db.query(
+    `SELECT 1 FROM ctl_sustancias
+      WHERE id = $1 AND (tenant_id IS NULL OR tenant_id = $2)
+        AND pais_codigo = (SELECT pais_codigo FROM tenants WHERE id = $2)`,
+    [datos.id, tenantId]
   );
-  if (r.rowCount === 0) {
+  if (!existe.rows[0]) throw new SustanciaNoValida("Esa sustancia no existe.", "no_existe");
+
+  if (!datos.verificada) {
+    await db.query(
+      `DELETE FROM ctl_sustancias_verificadas WHERE tenant_id = $1 AND sustancia_id = $2`,
+      [tenantId, datos.id]
+    );
+    return;
+  }
+
+  const norma = datos.norma?.trim();
+  if (!norma) {
     throw new SustanciaNoValida(
-      "Esa sustancia es de la lista del país y no de la clínica: para dejar constancia de que la revisó, créela como propia o anótelo en la configuración.",
-      "ajena"
+      "Falta contra qué norma o documento la verificó: sin eso, nadie puede volver a revisarla.",
+      "no_existe"
     );
   }
+
+  // El nombre de quien verifica se guarda junto a la fila, no se resuelve
+  // al leer: es quien lo hizo ese día, aunque después se renombre o deje
+  // la clínica.
+  const quien = await db.query<{ nombre: string }>(
+    `SELECT nombre FROM personas WHERE id = $1 AND tenant_id = $2`,
+    [datos.personaId, tenantId]
+  );
+
+  await db.query(
+    `INSERT INTO ctl_sustancias_verificadas
+       (tenant_id, sustancia_id, norma, verificada_en, verificada_por, verificada_por_nombre, notas)
+     VALUES ($1, $2, $3, now(), $4, $5, $6)
+     ON CONFLICT (tenant_id, sustancia_id) DO UPDATE
+        SET norma = EXCLUDED.norma,
+            verificada_en = EXCLUDED.verificada_en,
+            verificada_por = EXCLUDED.verificada_por,
+            verificada_por_nombre = EXCLUDED.verificada_por_nombre,
+            notas = EXCLUDED.notas`,
+    [
+      tenantId,
+      datos.id,
+      norma,
+      datos.personaId,
+      quien.rows[0]?.nombre ?? "sin registro",
+      datos.notas?.trim() || null,
+    ]
+  );
 }
 
 export interface ConfiguracionControlados {
@@ -281,7 +358,9 @@ export async function configuracionDeControlados(
             c.bodega_resguardo_id, b.nombre AS bodega,
             c.responsable_id, per.nombre AS responsable,
             (SELECT count(*)::text FROM ctl_sustancias s
-              WHERE NOT s.verificada AND s.activa
+              WHERE s.activa
+                AND NOT EXISTS (SELECT 1 FROM ctl_sustancias_verificadas v
+                                 WHERE v.sustancia_id = s.id AND v.tenant_id = t.id)
                 AND EXISTS (SELECT 1 FROM inv_productos p
                              WHERE p.sustancia_controlada_id = s.id)) AS sin_verificar
        FROM tenants t

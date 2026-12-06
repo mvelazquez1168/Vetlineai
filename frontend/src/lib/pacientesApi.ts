@@ -84,6 +84,12 @@ export interface PacienteFicha {
   /* Qué datos básicos le faltan a la ficha. Lo calcula la base, no la
      pantalla: lo leen el fichero, la ficha y el expediente. */
   datos_basicos_faltantes: string[];
+  /* DE DÓNDE SALIÓ LA ESPECIE (punto 29 D). «deducida» = la dedujo el
+     sistema de la historia del paciente y nadie la miró; nulo = la
+     escribió una persona. `especie_motivo` dice con qué evidencia. */
+  especie_origen: "deducida" | "confirmada" | null;
+  especie_motivo: string | null;
+  especie_deducida_en: string | null;
   /* De dónde salió la ficha, cuando no la escribió nadie de la clínica
      (prompt 21 §8). `expediente_anterior` es el número que traía el
      otro sistema cuando chocaba con uno de acá. */

@@ -39,10 +39,44 @@ En **Inventario › Medicamentos controlados › Sustancias y resguardo**:
 
 1. revisar la lista de sustancias y marcar las que la clínica maneja —y las que no, para que no
    aparezcan en los selectores—;
-2. elegir la **bodega de resguardo** (el armario bajo llave) y el **responsable**;
-3. decidir **cada cuántos días se arquea** y **cuántos días sirve un frasco abierto** (28 por
+2. **agregar, editar y verificar** sustancias (ver abajo);
+3. elegir la **bodega de resguardo** (el armario bajo llave) y el **responsable**;
+4. decidir **cada cuántos días se arquea** y **cuántos días sirve un frasco abierto** (28 por
    omisión);
-4. dejar marcado si el país exige el **formulario oficial** (en Costa Rica, sí).
+5. dejar marcado si el país exige el **formulario oficial** (en Costa Rica, sí).
+
+### La lista de sustancias: agregar, editar y verificar
+
+Las tres acciones son de quien tiene el permiso **«Configurar controlados»**. Quien no lo tiene ve
+la lista pero no los botones.
+
+**La lista de fábrica no la verificó nadie.** Las diez sustancias que trae Costa Rica salen de la
+literatura veterinaria, no de la Junta de Vigilancia de Drogas ni del Colegio. Por eso nacen con la
+etiqueta **Sin verificar**, y la pantalla lo dice arriba, antes de la lista.
+
+**Verificar** es la clínica diciendo «yo revisé esta sustancia». Pide **contra qué norma o
+documento** —«Reglamento 37111-S, Lista II», «oficio de la Junta del 12/11/2026»— y guarda **quién**
+la verificó y **cuándo**. Sin ese dato no se puede marcar: una casilla sin un documento detrás no
+sirve para nada el día que alguien pregunte.
+
+La verificación es **de su clínica**. Si Medicavet verifica «Ketamina», ninguna otra clínica del
+país hereda ese trabajo, y al revés: nadie puede marcar como verificada la lista de su clínica
+desde afuera. Se puede quitar («Quitar la verificación») y se puede actualizar si se revisó de nuevo
+contra otra norma —queda la fecha y el nombre de la última revisión—.
+
+**Agregar sustancia** es para un principio activo controlado que la lista del país no trae. Pide el
+**principio activo**, la **clase** (psicotrópico o estupefaciente), la **lista o anexo** de la norma
+y **notas**; el **máximo por receta** es opcional. La sustancia nueva nace **Sin verificar**, igual
+que las de fábrica: agregarla no la verifica.
+
+**Editar** aparece solo en las sustancias **de la clínica**. Las de la lista del país no se editan
+—su nombre y su clase son de la norma, no de la clínica—; de ellas solo se elige si se manejan o no.
+Si hace falta una variante propia, **Duplicar** abre el formulario con sus datos y crea una de la
+clínica, que sí se puede cambiar.
+
+Una sustancia **no se borra**: se deja de manejar. Y si algún producto del catálogo la tiene
+asignada, el sistema no deja desactivarla hasta que se le quite a esos productos: el libro de
+control no puede quedar apuntando a una sustancia que ya no existe.
 
 Y en la ficha de cada producto del inventario, en **Medicamento controlado**: elegir su
 **sustancia**, la **unidad del libro** (mg) y **cuánta sustancia hay por unidad base**. Un frasco de

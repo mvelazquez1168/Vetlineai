@@ -1067,3 +1067,66 @@ corrigiendo la 253 antes de unirla o con una migración posterior que lo declare
 aserción que lo lea de `pg_constraint` y falle si falta alguno de los cuatro: es la tercera vez que
 dos ramas se pisan el mismo CHECK (ver también `correos_enviados.tipo` en la migración 050 y
 `crm_consentimientos` en el índice único que cambió cinco veces esta semana).
+
+---
+
+## D-015 — «Comparte y gana»: un compartido no suma nunca (dos verificadores)
+
+**Encontrado el 2026-12-05**, al correr la cadena completa antes de desplegar el punto 29.
+**No corregido**: es de `app-cliente/fase-1` y no toca nada de lo que ese trabajo cambió.
+
+### Qué pasa
+
+`npm run comparte-y-gana` falla desde su sección 2 y arrastra todo lo que sigue:
+
+```
+[FALLO] tocar «Compartir» deja el reto ESPERANDO   { verificados: 0, esperando: 0, ... }
+[FALLO] desde WhatsApp sí: 1 de 2
+[FALLO] la misma promoción no vuelve a sumar en el período
+[FALLO] el compartido sumó en el primer reto
+[FALLO] Ana llegó a 2 de 2 y ganó
+TypeError: Cannot read properties of undefined (reading 'id')   (al leer el premio que no se emitió)
+```
+
+El primer fallo es el que importa: después de `registrar(..., tipo: "compartido")`, `progresoDe`
+devuelve **`esperando: 0`**. O el compartido no se escribió en `app_compartidos`, o se escribió con
+un `periodo_inicio` distinto del que `progresoDe` busca. Los demás fallos son consecuencia: sin
+compartidos no hay meta, sin meta no hay premio, y el guion revienta al leer el premio ausente.
+
+**Y rompe también `npm run instagram-follow`**, en la misma aserción y por la misma causa:
+
+```
+[FALLO] el compartido queda esperando
+[FALLO] y el compartido pasa a verificado   0
+[FALLO] queda anotado que se verificó por mención
+```
+
+Son los dos únicos pasos rojos de la cadena; los otros 57 pasan.
+
+### Qué se descartó
+
+- **No lo causó el punto 29.** Se comprobó **guardando el trabajo con `git stash` y corriendo el
+  verificador sobre el árbol limpio**: falla exactamente igual, con los mismos siete fallos.
+- No es la fecha: los banners y el reto del verificador se crean con fechas relativas
+  (`enDias(-1)`, `enDias(20)`, `hoyISO()`).
+- No es el cupo ni el tope: el progreso devuelve `cupoRestante: 2`, `cupoTotal: 2`,
+  `yaLlegoASuTope: false`.
+
+### Dónde mirar
+
+`registrar()` en `backend/src/appCliente/bannerEventos.ts` devuelve `{ ok: false, error }` en seis
+guardas distintas —banner inactivo, ubicación que no corresponde, cliente fuera del público, banner
+no compartible…— y **el verificador ignora ese resultado**: si la guarda rechaza el compartido, la
+prueba no se entera y falla tres líneas después con un número que no explica nada. Lo primero es
+hacer que el verificador afirme `r.ok`; eso va a decir cuál de las seis guardas es.
+
+### Criterio de cierre
+
+`npm run comparte-y-gana` **y `npm run instagram-follow`** en verde, y una aserción que falle con el **motivo** de `registrar`
+cuando el compartido no se registre, en vez de fallar después con `esperando: 0`.
+
+### Alcance en producción
+
+El módulo está desplegado. **No se midió si el defecto se reproduce en producción ni si alguna
+clínica tiene retos activos**: no se tocó producción para averiguarlo. Antes de prometerle
+«Comparte y gana» a una clínica hay que cerrar esto.

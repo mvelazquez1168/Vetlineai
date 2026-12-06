@@ -1,4 +1,6 @@
 import { PoolClient } from "pg";
+import { cuentaDesdeComprobanteRecibido } from "../finanzas/cuentasPagar";
+import { siguienteNumeroDeOrden } from "../inventario/numeroDeOrden";
 import { registrarMovimiento } from "../inventario/movimientos";
 
 // ---------------------------------------------------------------------
@@ -147,6 +149,80 @@ export async function lineasParaVincular(
   };
 }
 
+// ---------------------------------------------------------------------
+// A QUÉ ORDEN SE PUEDE LIGAR ESTA FACTURA
+// ---------------------------------------------------------------------
+//
+// El defecto que esto cierra: hasta acá `registrarCompraDesdeXml`
+// **siempre** creaba una orden nueva. Si la mercadería ya había entrado
+// al recibir la orden, registrar su factura la hacía entrar otra vez.
+// La única guarda que había impedía registrar el MISMO XML dos veces,
+// que no es lo mismo.
+//
+// Se ofrecen las órdenes de ese proveedor que todavía no tienen
+// factura: las abiertas —enviadas o recibidas en parte— y las recibidas
+// sin comprobante. Una orden cancelada no, y una que ya tiene su
+// factura tampoco.
+export interface OrdenParaFactura {
+  id: string;
+  numero: number;
+  estado: string;
+  creadoEn: string;
+  bodegaId: string;
+  bodega: string;
+  lineas: number;
+  /** Cuánto de lo pedido ya entró, en porcentaje redondeado. */
+  recibidoPorCiento: number;
+}
+
+export async function ordenesParaFactura(
+  db: PoolClient,
+  tenantId: string,
+  proveedorId: string
+): Promise<OrdenParaFactura[]> {
+  const r = await db.query<{
+    id: string;
+    numero: number;
+    estado: string;
+    creado_en: string;
+    bodega_id: string;
+    bodega: string;
+    lineas: string;
+    pedido_base: string;
+    recibido_base: string;
+  }>(
+    `SELECT o.id, o.numero, o.estado, o.creado_en::text, o.bodega_id,
+            b.nombre AS bodega,
+            count(l.id)::text AS lineas,
+            COALESCE(sum(l.cantidad_pedida * pres.factor), 0)::text AS pedido_base,
+            COALESCE(sum(l.cantidad_recibida_base), 0)::text AS recibido_base
+       FROM inv_ordenes_compra o
+       JOIN inv_bodegas b ON b.id = o.bodega_id
+       LEFT JOIN inv_orden_compra_lineas l ON l.orden_id = o.id
+       LEFT JOIN inv_presentaciones pres ON pres.id = l.presentacion_id
+      WHERE o.tenant_id = $1 AND o.proveedor_id = $2
+        AND o.estado IN ('aprobada','enviada','recibida_parcial','recibida')
+        AND o.recibido_id IS NULL
+        AND (o.factura_proveedor IS NULL OR btrim(o.factura_proveedor) = '')
+      GROUP BY o.id, b.nombre
+      ORDER BY o.numero DESC`,
+    [tenantId, proveedorId]
+  );
+  return r.rows.map((o) => ({
+    id: o.id,
+    numero: o.numero,
+    estado: o.estado,
+    creadoEn: o.creado_en,
+    bodegaId: o.bodega_id,
+    bodega: o.bodega,
+    lineas: Number(o.lineas),
+    recibidoPorCiento:
+      Number(o.pedido_base) > 0
+        ? Math.round((Number(o.recibido_base) / Number(o.pedido_base)) * 100)
+        : 0,
+  }));
+}
+
 export interface VinculoDeLinea {
   numeroLinea: number;
   productoId: string;
@@ -163,6 +239,23 @@ export interface ResultadoCompra {
   compraId: string;
   movimientos: number;
   equivalenciasGuardadas: number;
+  /** `true` si la factura se ligó a una orden que ya existía. */
+  ligadaAOrden?: boolean;
+  /** La cuenta por pagar que nació con la factura. Nulo si no se pudo. */
+  cuentaPorPagarId?: string | null;
+  /**
+   * Lo que la factura dice y la orden no, para que quede a la vista:
+   * cantidades que no coinciden con lo recibido y costos distintos al
+   * pedido. No se corrige sola —la clínica decide—, se muestra.
+   */
+  diferencias?: Array<{
+    producto: string;
+    cantidadFactura: number;
+    cantidadYaRecibida: number;
+    entraAhora: number;
+    costoFactura: number;
+    costoOrden: number | null;
+  }>;
 }
 
 /**
@@ -185,6 +278,14 @@ export async function registrarCompraDesdeXml(
     bodegaId: string;
     vinculos: VinculoDeLinea[];
     personaId?: string;
+    /**
+     * La orden a la que esta factura corresponde, si la hay.
+     *
+     * Con ella, la factura **se liga** a esa orden en vez de crear una
+     * nueva: lo que ya entró al recibirla no vuelve a entrar, y solo
+     * entra la diferencia cuando la factura trae más.
+     */
+    ordenId?: string | null;
   }
 ): Promise<ResultadoCompra> {
   const r = await db.query<{ compra_id: string | null; clave: string; fecha_emision: Date | null }>(
@@ -202,49 +303,138 @@ export async function registrarCompraDesdeXml(
   // LA COMPRA ES UNA ORDEN DE COMPRA RECIBIDA.
   //
   // No hay una tabla `inv_compras`: `inv_movimientos.compra_id` apunta a
-  // `inv_ordenes_compra`, que es donde el 06 modeló la compra. Así que
-  // una compra que entra desde un XML crea su orden ya **recibida** —no
-  // hubo orden previa, la factura llegó con la mercadería— y guarda la
-  // clave del comprobante en `factura_proveedor`, que es lo que permite
-  // llegar del movimiento de stock al XML que lo respalda.
+  // `inv_ordenes_compra`, que es donde el 06 modeló la compra.
   //
-  // Lo pensé al revés primero y escribí un INSERT contra una tabla que
-  // no existe; lo encontré consultando el esquema antes de correrlo.
-  await db.query(`SELECT pg_advisory_xact_lock(hashtext($1 || ':inv_orden_compra'))`, [tenantId]);
-  const ultimo = await db.query<{ numero: number }>(
-    `SELECT COALESCE(max(numero), 0) AS numero FROM inv_ordenes_compra WHERE tenant_id = $1`,
-    [tenantId]
-  );
-  const compra = await db.query<{ id: string }>(
-    `INSERT INTO inv_ordenes_compra
-       (tenant_id, numero, proveedor_id, bodega_id, estado, factura_proveedor, creado_por,
-        recibida_en)
-     VALUES ($1,$2,$3,$4,'recibida',$5,$6, COALESCE($7::timestamptz, now()))
-     RETURNING id`,
-    [
-      tenantId,
-      Number(ultimo.rows[0].numero) + 1,
-      datos.proveedorId,
-      datos.bodegaId,
-      r.rows[0].clave,
-      datos.personaId ?? null,
-      r.rows[0].fecha_emision,
-    ]
-  );
+  // DOS CAMINOS, y la diferencia entre los dos es el defecto que esto
+  // cierra:
+  //
+  //   · SIN orden: la factura llegó con la mercadería y no hubo pedido
+  //     previo. Se crea la orden ya recibida, como antes.
+  //   · CON orden: la mercadería ya entró cuando alguien recibió la
+  //     orden. La factura **se liga** a esa orden y NO crea otra. Lo ya
+  //     recibido no vuelve a entrar.
+  let compra: { rows: Array<{ id: string }> };
+  let ligadaAOrden = false;
+
+  if (datos.ordenId) {
+    const o = await db.query<{
+      id: string;
+      estado: string;
+      proveedor_id: string;
+      bodega_id: string;
+      recibido_id: string | null;
+    }>(
+      `SELECT id, estado, proveedor_id, bodega_id, recibido_id
+         FROM inv_ordenes_compra WHERE id = $1 AND tenant_id = $2`,
+      [datos.ordenId, tenantId]
+    );
+    if (o.rows.length === 0) throw new Error("Esa orden de compra no existe.");
+    if (o.rows[0].estado === "cancelada") {
+      throw new Error("Esa orden está cancelada: no se le puede ligar una factura.");
+    }
+    if (o.rows[0].recibido_id) {
+      throw new Error("Esa orden ya tiene su factura: una orden no se factura dos veces.");
+    }
+    if (o.rows[0].proveedor_id !== datos.proveedorId) {
+      throw new Error("Esa orden es de otro proveedor.");
+    }
+    compra = { rows: [{ id: o.rows[0].id }] };
+    ligadaAOrden = true;
+    await db.query(
+      `UPDATE inv_ordenes_compra
+          SET recibido_id = $2, factura_proveedor = $3,
+              factura_fecha = COALESCE($4::timestamptz::date, factura_fecha)
+        WHERE id = $1`,
+      [o.rows[0].id, recibidoId, r.rows[0].clave, r.rows[0].fecha_emision]
+    );
+  } else {
+    compra = await db.query<{ id: string }>(
+      `INSERT INTO inv_ordenes_compra
+         (tenant_id, numero, proveedor_id, bodega_id, estado, factura_proveedor, recibido_id,
+          creado_por, recibida_en)
+       VALUES ($1,$2,$3,$4,'recibida',$5,$6,$7, COALESCE($8::timestamptz, now()))
+       RETURNING id`,
+      [
+        tenantId,
+        await siguienteNumeroDeOrden(db, { tenantId }),
+        datos.proveedorId,
+        datos.bodegaId,
+        r.rows[0].clave,
+        recibidoId,
+        datos.personaId ?? null,
+        r.rows[0].fecha_emision,
+      ]
+    );
+  }
+
   const compraId = compra.rows[0].id;
 
   let movimientos = 0;
   let equivalencias = 0;
   const lineasXml = await lineasParaVincular(db, recibidoId);
+  const diferencias: NonNullable<ResultadoCompra["diferencias"]> = [];
+
+  // CUÁNTO YA ENTRÓ POR CADA PRODUCTO, cuando la factura se ligó a una
+  // orden. Es lo que permite entrar **solo la diferencia** en vez de
+  // duplicar la mercadería. Se mira por presentación, que es como la
+  // orden pide y como el XML factura.
+  const yaRecibido = new Map<string, { base: number; costo: number | null; lineaId: string }>();
+  if (ligadaAOrden) {
+    const r2 = await db.query<{
+      id: string;
+      presentacion_id: string;
+      cantidad_recibida_base: string;
+      costo_unitario: string;
+      factor: string;
+    }>(
+      `SELECT l.id, l.presentacion_id, l.cantidad_recibida_base, l.costo_unitario, pres.factor
+         FROM inv_orden_compra_lineas l
+         JOIN inv_presentaciones pres ON pres.id = l.presentacion_id
+        WHERE l.orden_id = $1`,
+      [compraId]
+    );
+    for (const l of r2.rows) {
+      yaRecibido.set(l.presentacion_id, {
+        base: Number(l.cantidad_recibida_base) / Number(l.factor || 1),
+        costo: Number(l.costo_unitario),
+        lineaId: l.id,
+      });
+    }
+  }
 
   for (const v of datos.vinculos) {
     const delXml = lineasXml.lineas.find((l) => l.numeroLinea === v.numeroLinea);
+
+    // LO QUE YA ESTÁ NO VUELVE A ENTRAR. Si la factura trae más que lo
+    // recibido, entra la diferencia; si trae lo mismo o menos, no entra
+    // nada. En los dos casos la diferencia queda anotada para que la
+    // clínica la vea: el sistema no decide quién tiene razón.
+    const previo = yaRecibido.get(v.presentacionId);
+    const entraAhora = previo ? Math.max(0, v.cantidad - previo.base) : v.cantidad;
+    if (previo) {
+      diferencias.push({
+        producto: delXml?.descripcion ?? v.productoId,
+        cantidadFactura: v.cantidad,
+        cantidadYaRecibida: previo.base,
+        entraAhora,
+        costoFactura: v.costoUnitario,
+        costoOrden: previo.costo,
+      });
+      if (previo.costo !== null && Math.abs(previo.costo - v.costoUnitario) > 0.0001) {
+        await db.query(
+          `UPDATE inv_orden_compra_lineas SET costo_unitario = $2 WHERE id = $1`,
+          [previo.lineaId, v.costoUnitario]
+        );
+      }
+    }
+    if (entraAhora <= 0) continue;
+
     const movs = await registrarMovimiento(db, tenantId, {
       tipo: "compra",
       productoId: v.productoId,
       bodegaId: datos.bodegaId,
       presentacionId: v.presentacionId,
-      cantidadPresentacion: v.cantidad,
+      cantidadPresentacion: entraAhora,
       lote: {
         numero: v.lote?.numero ?? `SIN-LOTE-${r.rows[0].clave.slice(-8)}`,
         vencimiento: v.lote?.vencimiento ?? null,
@@ -297,5 +487,42 @@ export async function registrarCompraDesdeXml(
     [recibidoId, compraId, datos.personaId ?? null]
   );
 
-  return { compraId, movimientos, equivalenciasGuardadas: equivalencias };
+  // LA CUENTA POR PAGAR NACE SOLA (sección 4 del prompt).
+  //
+  // Toda factura registrada aparece en Por pagar sin que nadie la
+  // cargue a mano: lo que se compró ya se debe. `cuentaDesdeComprobante
+  // Recibido` es idempotente —si la cuenta ya estaba, la devuelve— así
+  // que registrar la compra después de haber cargado la cuenta no la
+  // duplica.
+  //
+  // Si falla, la compra NO se deshace: la mercadería entró de verdad y
+  // revertirla por un problema de la cuenta sería peor. Se avisa y
+  // queda para cargarla a mano.
+  let cuentaPorPagarId: string | null = null;
+  try {
+    const cuenta = await cuentaDesdeComprobanteRecibido(db, tenantId, {
+      recibidoId,
+      proveedorId: datos.proveedorId,
+      personaId: datos.personaId ?? "",
+    });
+    cuentaPorPagarId = cuenta.id;
+    await db.query(`UPDATE fin_cuentas_pagar SET compra_id = $2 WHERE id = $1`, [
+      cuenta.id,
+      compraId,
+    ]);
+  } catch (err) {
+    console.error(
+      "registrarCompraDesdeXml: la compra entró pero la cuenta por pagar no se pudo crear",
+      err
+    );
+  }
+
+  return {
+    compraId,
+    movimientos,
+    equivalenciasGuardadas: equivalencias,
+    ligadaAOrden,
+    cuentaPorPagarId,
+    diferencias: diferencias.length > 0 ? diferencias : undefined,
+  };
 }

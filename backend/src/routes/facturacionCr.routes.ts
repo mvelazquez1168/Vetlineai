@@ -41,7 +41,11 @@ import {
 } from "../facturacion/catalogos";
 import { DocumentoVenta } from "../facturacion/tipos";
 import { recibirComprobante, emitirMensajeReceptor, listarRecibidos } from "../facturacion/recibidos";
-import { lineasParaVincular, registrarCompraDesdeXml } from "../facturacion/compraDesdeXml";
+import {
+  lineasParaVincular,
+  ordenesParaFactura,
+  registrarCompraDesdeXml,
+} from "../facturacion/compraDesdeXml";
 import {
   bitacoraDeEnvios,
   escribirZip,
@@ -1090,6 +1094,22 @@ facturacionCrRouter.get("/recibidos/:id/lineas", async (req, res) => {
   }
 });
 
+// A QUÉ ORDEN SE PUEDE LIGAR ESTA FACTURA. Se consulta antes de
+// registrar: si la mercadería ya entró al recibir una orden, registrar
+// el XML sin ligarlo la haría entrar dos veces.
+facturacionCrRouter.get("/recibidos/ordenes-del-proveedor/:proveedorId", async (req, res) => {
+  try {
+    res.json({
+      ordenes: await ordenesParaFactura(req.db!, req.auth!.tenantId!, req.params.proveedorId),
+    });
+  } catch (err) {
+    console.error("GET /facturación/recibidos/ordenes-del-proveedor/:proveedorId", err);
+    res.status(400).json({
+      error: err instanceof Error ? err.message : "Error al leer las órdenes del proveedor.",
+    });
+  }
+});
+
 facturacionCrRouter.post("/recibidos/:id/registrar-compra", async (req, res) => {
   try {
     const b = req.body ?? {};
@@ -1103,6 +1123,7 @@ facturacionCrRouter.post("/recibidos/:id/registrar-compra", async (req, res) => 
         proveedorId: b.proveedorId,
         bodegaId: b.bodegaId,
         vinculos: b.vinculos ?? [],
+        ordenId: b.ordenId ?? null,
         personaId: req.auth!.userId,
       })
     );

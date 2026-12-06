@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M2.4 — Receta y validación con IA |
-| **Última terminada** | M2.3 — Expediente y atención |
-| **Fecha y hora** | 2026-12-06 06:55 (Costa Rica) |
-| **Tamaño del archivo** | 3,44 MB |
-| **Capturas** | 44, más 1 esquema |
+| **Tarea en curso** | M2.5 — Vacunas y desparasitaciones |
+| **Última terminada** | M2.4 — Receta y validación con IA |
+| **Fecha y hora** | 2026-12-06 07:40 (Costa Rica) |
+| **Tamaño del archivo** | 3,82 MB |
+| **Capturas** | 47, más 1 esquema |
 | **Entradas del glosario** | 103 |
 
 ### Bloqueos
@@ -88,7 +88,12 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   atajos `Alt+letra` probados uno por uno —los seis abren su panel—, y tanto `Alt+C` como `F4`
   abren el cierre, así que el manual nombra los dos. El cuadro de «qué pasa al cerrar» sale del
   resumen que el propio sistema muestra antes de firmar.*
-- [ ] **M2.4** Receta y validación con IA
+- [x] **M2.4** Receta y validación con IA
+  *Se recetó de verdad: amoxicilina 15 mg/kg sobre Toby, que tiene la creatinina alta y una
+  enfermedad renal crónica. La revisión con IA devolvió 4 observaciones críticas y 1 de precaución,
+  cada una con el dato del expediente del que sale. El capítulo explica la diferencia entre la
+  alerta por sustancia y la de grupo farmacológico, que es lo que el aviso amarillo del panel
+  advierte que no pudo comprobar.*
 - [ ] **M2.5** Vacunas y desparasitaciones
 - [ ] **M2.6** Estudios y laboratorio
 - [ ] **M2.7** Imágenes y documentos

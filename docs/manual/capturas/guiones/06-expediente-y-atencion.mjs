@@ -107,17 +107,6 @@ export default [
     },
   },
   {
-    nombre: "atencion-panel-receta",
-    rol: "medico",
-    ruta: TOBY,
-    alto: 1100,
-    async antes(pagina) {
-      await pestanaAtencion(pagina);
-      await pagina.keyboard.press("Alt+r");
-      await pagina.waitForTimeout(2200);
-    },
-  },
-  {
     nombre: "atencion-cerrar",
     rol: "medico",
     ruta: TOBY,

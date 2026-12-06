@@ -1,6 +1,6 @@
 {
- "bytes": 3602787,
- "mb": 3.44,
+ "bytes": 4001249,
+ "mb": 3.82,
  "capitulos": [
   {
    "id": "portada",
@@ -45,16 +45,22 @@
    "origen": "sistema"
   },
   {
+   "id": "receta",
+   "titulo": "Receta y validación con IA",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
    "origen": "sistema"
   }
  ],
- "capturas": 44,
+ "capturas": 47,
  "esquemas": 1,
  "glosario": 103,
- "enlacesInternos": 29,
+ "enlacesInternos": 34,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -141,15 +147,15 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 11,
+ "enlacesDiferidos": 13,
  "capitulosQueFaltan": [
   "caja",
+  "controlados",
   "crm",
   "facturacion",
   "inventario",
   "personal",
   "preventivos",
-  "receta",
   "sucursales"
  ],
  "terminosSinUsar": [
@@ -207,8 +213,6 @@
   "Tiquete electrónico",
   "Vencimiento efectivo"
  ],
- "capturasSinUsar": [
-  "atencion-panel-receta"
- ],
+ "capturasSinUsar": [],
  "avisos": []
 }

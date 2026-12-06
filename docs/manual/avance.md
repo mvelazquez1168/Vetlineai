@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M2.8 — Consentimientos |
-| **Última terminada** | M2.7 — Imágenes y documentos |
-| **Fecha y hora** | 2026-12-06 09:00 (Costa Rica) |
-| **Tamaño del archivo** | 4,32 MB |
-| **Capturas** | 55, más 1 esquema |
+| **Tarea en curso** | M3.1 — Caja y cobros |
+| **Última terminada** | M2.11 — Abrir caso con IA (**etapa 2 cerrada**) |
+| **Fecha y hora** | 2026-12-06 10:10 (Costa Rica) |
+| **Tamaño del archivo** | 4,80 MB |
+| **Capturas** | 62, más 1 esquema |
 | **Entradas del glosario** | 103 |
 
 ### Bloqueos
@@ -106,10 +106,21 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   *Una captura. Lo que el capítulo deja claro: varias pestañas del expediente son la misma línea
   de tiempo con otro filtro —lo dice el propio sistema—, así que lo que se aprende en una sirve en
   todas.*
-- [ ] **M2.8** Consentimientos
-- [ ] **M2.9** Certificados
-- [ ] **M2.10** Hospitalización y cirugía
-- [ ] **M2.11** Abrir caso con IA
+- [x] **M2.8** Consentimientos
+  *Dos capturas. Lo que el capítulo subraya: el consentimiento guarda el texto tal como se firmó, y
+  el sistema no esconde los que quedaron «sin firma válida» — los deja a la vista con el motivo.*
+- [x] **M2.9** Certificados
+  *El certificado de vacunas: se emite y se descarga en un solo paso, se le manda al cliente y
+  cualquiera puede verificarlo sin entrar al sistema. Revocar sí es irreversible; quedar viejo no
+  es motivo para revocar.*
+- [x] **M2.10** Hospitalización y cirugía
+  *Describe lo que hay —la marca de estancia sobre la atención abierta— y dice explícitamente lo
+  que no hay: no existe hoja de hospitalización ni tablero de internados, ni construida ni
+  especificada (V-013). El recorrido de una cirugía va de punta a punta, en diez pasos.*
+- [x] **M2.11** Abrir caso con IA
+  *Tres capturas, una de ellas con «Qué le llega al agente» desplegado: los siete bloques que van y
+  la línea que encabeza la lista — «Nada del dueño: ni nombre, ni teléfono, ni correo, ni
+  identificación».*
 
 ### Etapa 3 — Operación y dinero
 - [ ] **M3.1** Caja y cobros

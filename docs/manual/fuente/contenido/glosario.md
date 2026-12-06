@@ -586,3 +586,23 @@ atenciones, Imágenes y documentos solo los archivos. Por eso todas ordenan y fe
 corta: Cada vez que el paciente vino y se le registró una atención.
 ejemplo: «Control anual y vacunación · 26 nov 2026 · Dra. Ramírez».
 relacionado: atención, línea de tiempo
+
+## Microchip
+corta: El identificador que se le implanta al animal bajo la piel y se lee con un lector.
+ejemplo: 900111222333444. Va en la ficha del paciente y sale en el certificado de vacunas.
+relacionado: paciente, certificado de vacunas
+
+## Certificado de vacunas
+corta: El carné del paciente, emitido por la clínica y verificable por quien lo recibe.
+ejemplo: La guardería pide el carné: se emite el PDF y se le manda al dueño por correo.
+relacionado: vacuna, expediente, microchip
+
+## Estancia
+corta: Un paciente que se queda internado en la clínica.
+ejemplo: Se opera a las 10:00 y se queda en observación hasta el día siguiente.
+relacionado: atención, hospitalización
+
+## Hospitalización
+corta: Que el paciente se quede internado. En el sistema se marca como estancia en su atención.
+ejemplo: «Se queda en la clínica» en la atención abierta, con el motivo.
+relacionado: estancia, atención, línea de negocio

@@ -1,6 +1,6 @@
 {
- "bytes": 4527058,
- "mb": 4.32,
+ "bytes": 5030692,
+ "mb": 4.8,
  "capitulos": [
   {
    "id": "portada",
@@ -69,16 +69,40 @@
    "origen": "sistema"
   },
   {
+   "id": "consentimientos",
+   "titulo": "Consentimientos",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
+   "id": "certificados",
+   "titulo": "Certificados",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
+   "id": "estancia",
+   "titulo": "Hospitalización y cirugía",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
+   "id": "caso-ia",
+   "titulo": "Abrir caso con IA",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
    "origen": "sistema"
   }
  ],
- "capturas": 55,
+ "capturas": 62,
  "esquemas": 1,
- "glosario": 105,
- "enlacesInternos": 50,
+ "glosario": 109,
+ "enlacesInternos": 75,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -165,33 +189,32 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 15,
+ "enlacesDiferidos": 16,
  "capitulosQueFaltan": [
   "caja",
-  "consentimientos",
   "controlados",
   "crm",
   "envios",
   "facturacion",
   "inventario",
   "personal",
+  "presupuestos",
   "sucursales"
  ],
  "terminosSinUsar": [
-  "Abono",
   "Anticipo",
   "Auditoría",
   "Calendario",
   "Calidad de datos",
   "Campaña",
   "Centro de costo",
+  "Certificado de vacunas",
   "Cierre de caja",
   "Cierre del mes",
   "Cobranza",
   "Cobro",
   "Conciliar",
   "Consecutivo",
-  "Consentimiento",
   "Costo promedio",
   "CRM",
   "Cuenta bancaria",
@@ -202,10 +225,11 @@
   "Dosis por kilo",
   "Emisor",
   "Envase abierto",
+  "Estancia",
   "Fidelización",
-  "Firma a distancia",
   "Flujo de caja",
   "Gasto",
+  "Hospitalización",
   "Importar",
   "Ítem en la base",
   "Kárdex",
@@ -229,8 +253,6 @@
   "Vencimiento efectivo",
   "Visita"
  ],
- "capturasSinUsar": [
-  "consentimientos-pestana"
- ],
+ "capturasSinUsar": [],
  "avisos": []
 }

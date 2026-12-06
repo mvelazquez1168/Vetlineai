@@ -17,7 +17,11 @@
           "receta",
           "preventivos",
           "laboratorio",
-          "documentos"
+          "documentos",
+          "consentimientos",
+          "certificados",
+          "estancia",
+          "caso-ia"
         ]
       },
       {
@@ -45,7 +49,11 @@
         "07-receta.md",
         "08-preventivos.md",
         "09-laboratorio.md",
-        "10-documentos.md"
+        "10-documentos.md",
+        "11-consentimientos.md",
+        "12-certificados.md",
+        "13-estancia-y-cirugia.md",
+        "14-caso-con-ia.md"
       ]
     }
   ]

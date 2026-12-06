@@ -267,3 +267,47 @@ palabras sin tilde en una sola oración. Está en
 nombre, en **Clínica › Propietarios**) tiene una pestaña **«Linea de tiempo»**, sin tilde, mientras
 que la ficha del paciente la escribe **«Línea de tiempo»**, con tilde. Las dos pestañas son la
 misma idea y están a un clic de distancia.
+
+---
+
+## V-013 · No hay hoja de hospitalización ni tablero de internados
+
+**Dónde:** el expediente, para un paciente que se queda varios días.
+
+**Qué se esperaba:** al escribir el capítulo de hospitalización y cirugía, una hoja de
+internamiento por turnos —constantes, fluidoterapia, medicación horaria, quién hizo cada cosa— y
+una pantalla que liste los internados del día.
+
+**Qué hay:** la [[atención]] abierta con la marca de **estancia** (`es_estancia`,
+`estancia_motivo`, `ingreso_en`, `salida_en`), el reloj corriendo en el encabezado, y la lista **En
+la clínica ahora** de Inicio, que muestra a todos los que entraron y todavía no salieron —
+internados y de paso mezclados, distinguidos por la marca de estancia—. Lo que se le va haciendo
+al paciente se carga en **Lo realizado**, sin turnos ni horas.
+
+**Cómo se comprobó:** recorrido en el navegador sobre una atención abierta, más una búsqueda en el
+código (`estancia.ts`, `IngresoYSalida.tsx`, `EnLaClinicaAhora.tsx`) y en las especificaciones.
+«Hospitalización» aparece en los prompts como **línea de negocio** y como **plantilla de
+consentimiento**, nunca como un módulo con pantallas propias.
+
+**Efecto en el manual:** el capítulo describe lo que hay y dice explícitamente lo que no hay, en
+vez de inventar una hoja de internamiento. No es un defecto del sistema: es una función que no
+está ni construida ni especificada, y conviene decidir si hace falta antes de que una clínica con
+internados la pida.
+
+---
+
+## V-014 · La ficha del propietario no se abre desde donde parece
+
+**Pantalla:** **Clínica › Propietarios**.
+
+**Qué pasa:** la fila entera de la tabla se ve pulsable —cambia de color al pasar el cursor— pero
+**solo el nombre abre la ficha**. Hacer clic en el teléfono, el correo o la columna de mascotas no
+hace nada. El nombre tampoco es un enlace: es un `<button>` sin `href`, así que no se puede abrir
+en otra pestaña ni copiar la dirección.
+
+**Cómo se comprobó:** en el navegador, haciendo clic en varias celdas de la primera fila; y en
+`frontend/src/pages/admin/Propietarios.tsx`, donde el `onClick` que abre la ficha está en el
+nombre y el resaltado del `hover` está en el `<tr>`.
+
+**Efecto en el manual:** el capítulo dice «al hacer clic en el **nombre**», con el nombre en
+negrita, para que nadie pierda tiempo probando en el resto de la fila.

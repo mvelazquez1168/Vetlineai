@@ -205,10 +205,11 @@ workspaceRouter.get("/agentes", async (req, res) => {
 workspaceRouter.get("/pacientes", async (req, res) => {
   try {
     const result = await req.db!.query(
-      `SELECT p.id, p.nombre, p.especie, r.nombre AS raza, pr.nombre AS propietario
+      `SELECT p.id, p.nombre, p.especie, raza_visible(p.raza_id, p.raza) AS raza,
+              foto_url_paciente(p.id, p.foto_clave, p.foto_actualizada_en) AS foto_url,
+              pr.nombre AS propietario
        FROM pacientes p
        JOIN propietarios pr ON pr.id = p.propietario_id
-       LEFT JOIN razas r ON r.id = p.raza_id
        ORDER BY p.nombre`
     );
     res.json({ pacientes: result.rows });
@@ -231,10 +232,10 @@ workspaceRouter.get("/casos", async (req, res) => {
   try {
     const result = await req.db!.query(
       `SELECT c.id, c.motivo, c.estado, c.severidad, c.confianza_diagnostica, c.creado_en, c.numero_expediente,
-              p.nombre AS paciente_nombre, p.especie, r.nombre AS raza
+              p.nombre AS paciente_nombre, p.especie, raza_visible(p.raza_id, p.raza) AS raza,
+              foto_url_paciente(p.id, p.foto_clave, p.foto_actualizada_en) AS foto_url
        FROM casos c
        JOIN pacientes p ON p.id = c.paciente_id
-       LEFT JOIN razas r ON r.id = p.raza_id
        WHERE c.medico_id = $1 AND c.agente_id = $2
        ORDER BY c.actualizado_en DESC`,
       [req.auth!.userId, agenteId]
@@ -257,14 +258,15 @@ workspaceRouter.get("/casos/:id", async (req, res) => {
               c.diagnostico_final, c.tratamiento_activo, c.tratamiento_activo_detalle, c.desenlace,
               c.cerrado_en, cerrador.nombre AS cerrado_por_nombre,
               c.motivo_reapertura, c.reabierto_en, reabridor.nombre AS reabierto_por_nombre,
-              p.id AS paciente_id, p.nombre AS paciente_nombre, p.especie, r.nombre AS raza, p.sexo,
+              p.id AS paciente_id, p.nombre AS paciente_nombre, p.especie,
+              raza_visible(p.raza_id, p.raza) AS raza,
+              foto_url_paciente(p.id, p.foto_clave, p.foto_actualizada_en) AS foto_url, p.sexo,
               p.edad_anios, p.fecha_nacimiento, p.estado AS paciente_estado,
               pr.id AS propietario_id, pr.nombre AS propietario_nombre,
               (a.system_prompt IS NOT NULL) AS agente_operativo
        FROM casos c
        JOIN pacientes p ON p.id = c.paciente_id
        JOIN propietarios pr ON pr.id = p.propietario_id
-       LEFT JOIN razas r ON r.id = p.raza_id
        JOIN agentes a ON a.id = c.agente_id
        LEFT JOIN personas cerrador ON cerrador.id = c.cerrado_por
        LEFT JOIN personas reabridor ON reabridor.id = c.reabierto_por

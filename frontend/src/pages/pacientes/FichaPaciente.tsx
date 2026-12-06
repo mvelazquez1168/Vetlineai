@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MarcaDeOrigen } from "../../components/migracion/MarcaDeOrigen";
 import { Link, useParams } from "react-router-dom";
+import { AvatarDeMascota } from "../../components/paciente/AvatarDeMascota";
 import { DarDeBajaPacienteModal } from "../../components/paciente/DarDeBajaPacienteModal";
 import { EditarPacienteModal } from "../../components/paciente/EditarPacienteModal";
 import {
@@ -189,6 +190,7 @@ export function FichaPaciente() {
         variante="compacta"
         titulo={p.nombre}
         icono="paciente"
+        avatar={<AvatarDeMascota fotoUrl={p.foto_url} nombre={p.nombre} tamano={36} />}
         modulo="expediente"
         padre={{ a: "/pacientes", etiqueta: "Pacientes" }}
         contexto={

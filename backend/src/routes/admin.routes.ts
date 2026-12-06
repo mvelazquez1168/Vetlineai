@@ -1847,12 +1847,11 @@ adminRouter.get("/casos", async (req, res) => {
 
     const result = await req.db!.query(
       `SELECT c.id, c.motivo, c.estado, c.severidad, c.confianza_diagnostica, c.creado_en, c.numero_expediente,
-              p.nombre AS paciente_nombre, p.especie, r.nombre AS raza,
+              p.nombre AS paciente_nombre, p.especie, raza_visible(p.raza_id, p.raza) AS raza,
               a.id AS agente_id, a.nombre AS agente_nombre,
               per.id AS medico_id, per.nombre AS medico_nombre
        FROM casos c
        JOIN pacientes p ON p.id = c.paciente_id
-       LEFT JOIN razas r ON r.id = p.raza_id
        JOIN agentes a ON a.id = c.agente_id
        JOIN personas per ON per.id = c.medico_id
        ${where}
@@ -2063,12 +2062,12 @@ adminRouter.get("/casos/:id", async (req, res) => {
               c.diagnostico_final, c.tratamiento_activo, c.tratamiento_activo_detalle, c.desenlace,
               c.cerrado_en, cerrador.nombre AS cerrado_por_nombre,
               c.motivo_reapertura, c.reabierto_en, reabridor.nombre AS reabierto_por_nombre,
-              p.id AS paciente_id, p.nombre AS paciente_nombre, p.especie, r.nombre AS raza, p.sexo, p.edad_anios, p.fecha_nacimiento,
+              p.id AS paciente_id, p.nombre AS paciente_nombre, p.especie,
+              raza_visible(p.raza_id, p.raza) AS raza, p.sexo, p.edad_anios, p.fecha_nacimiento,
               p.estado AS paciente_estado,
               per.nombre AS medico_nombre, a.nombre AS agente_nombre
        FROM casos c
        JOIN pacientes p ON p.id = c.paciente_id
-       LEFT JOIN razas r ON r.id = p.raza_id
        JOIN personas per ON per.id = c.medico_id
        JOIN agentes a ON a.id = c.agente_id
        LEFT JOIN personas cerrador ON cerrador.id = c.cerrado_por

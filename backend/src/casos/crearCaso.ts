@@ -124,8 +124,8 @@ export async function crearCasoDeVetlineAi(
   }
 
   const paciente = await db.query<{ nombre: string; especie: string; raza: string | null }>(
-    `SELECT p.nombre, p.especie, r.nombre AS raza
-       FROM pacientes p LEFT JOIN razas r ON r.id = p.raza_id
+    `SELECT p.nombre, p.especie, raza_visible(p.raza_id, p.raza) AS raza
+       FROM pacientes p
       WHERE p.id = $1`,
     [datos.pacienteId]
   );

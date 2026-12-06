@@ -203,6 +203,10 @@ citasRouter.get("/", async (req, res) => {
     const where = condiciones.length > 0 ? `WHERE ${condiciones.join(" AND ")}` : "";
     const result = await req.db!.query(
       `SELECT c.*, p.nombre AS paciente_nombre, p.especie,
+              -- LA FOTO DE LA MASCOTA EN LA AGENDA. La misma función
+              -- que la ficha: quien ve la agenda reconoce al perro
+              -- antes que al nombre.
+              foto_url_paciente(p.id, p.foto_clave, p.foto_actualizada_en) AS paciente_foto_url,
               -- El id del dueño, además del nombre: el detalle de la
               -- cita necesita preguntar por dónde se le puede avisar
               -- (anexo 07-03, B4), y con el nombre no se puede.

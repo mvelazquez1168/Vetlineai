@@ -901,7 +901,8 @@ propietariosRouter.patch("/:id", async (req, res) => {
 propietariosRouter.get("/:id/pacientes", async (req, res) => {
   try {
     const result = await req.db!.query(
-      `SELECT p.id, p.nombre, p.especie, r.nombre AS raza
+      `SELECT p.id, p.nombre, p.especie, raza_visible(p.raza_id, p.raza) AS raza,
+              foto_url_paciente(p.id, p.foto_clave, p.foto_actualizada_en) AS foto_url
        FROM pacientes p
        LEFT JOIN razas r ON r.id = p.raza_id
        WHERE p.propietario_id = $1

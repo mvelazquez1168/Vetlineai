@@ -288,10 +288,9 @@ export async function construirBloqueRazaDocumento(
   if (!documento?.contenido_texto) return "";
 
   const casoResult = await db.query(
-    `SELECT p.raza_id, p.especie, r.nombre AS raza
+    `SELECT p.raza_id, p.especie, raza_visible(p.raza_id, p.raza) AS raza
      FROM casos c
      JOIN pacientes p ON p.id = c.paciente_id
-     LEFT JOIN razas r ON r.id = p.raza_id
      WHERE c.id = $1`,
     [casoId]
   );

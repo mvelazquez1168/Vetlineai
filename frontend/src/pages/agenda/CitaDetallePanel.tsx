@@ -1,3 +1,4 @@
+import { AvatarDeMascota } from "../../components/paciente/AvatarDeMascota";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { PanelLateral } from "../../components/ui/PanelLateral";
@@ -153,6 +154,13 @@ export function CitaDetallePanel({ cita, onClose, onEditar, onActualizada, permi
 
       <div className="flex-1 space-y-5 overflow-y-auto p-6">
         <div className="flex items-start justify-between gap-2">
+          {/* LA FOTO DE LA MASCOTA EN LA AGENDA. Quien recibe en el
+              mostrador reconoce al perro antes que al nombre. */}
+          <AvatarDeMascota
+            fotoUrl={cita.paciente_foto_url}
+            nombre={cita.paciente_nombre}
+            tamano={44}
+          />
           <div>
             <h3 className="text-lg font-bold text-primary">
               {/* vetline-clinic-01, punto 3.3 — desde la cita a la ficha

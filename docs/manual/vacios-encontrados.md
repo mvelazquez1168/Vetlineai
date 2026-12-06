@@ -1,0 +1,158 @@
+# Vacíos encontrados al escribir el manual
+
+Lo que apareció mientras se recorría el sistema para documentarlo: pantallas incompletas, textos
+confusos, controles que no hacen lo que prometen. **Nada de esto se corrige en esta sesión** —es
+trabajo de documentación—, pero queda anotado con lo que se esperaba, lo que pasa y cómo se
+comprobó.
+
+Cada entrada dice **cómo se verificó**. Ninguna está acá por sospecha: todas se reprodujeron en el
+ambiente de esta sesión (ver `docs/manual/ambiente/README.md`).
+
+---
+
+## V-001 · «Recordar sesión» no hace nada
+
+**Pantalla:** la de ingreso (`/login`).
+
+**Qué se esperaba:** que marcarla o desmarcarla cambie cuánto dura la sesión.
+
+**Qué pasa:** la casilla viene marcada, se puede desmarcar y no cambia nada. En
+`frontend/src/pages/Login.tsx` su valor vive en el estado `recordar`, que no se le pasa a nadie: el
+envío llama a `login(email, password)`, y la firma de `login` en `useAuth` tiene exactamente esos
+dos argumentos.
+
+**Cómo se comprobó:** leyendo las dos fuentes —el único uso de `recordar` es la casilla misma— y
+confirmando la firma de `login` en `frontend/src/hooks/useAuth.tsx`.
+
+**Efecto en el manual:** la lista de partes de la pantalla la nombra y no le atribuye ningún
+comportamiento. Es lo único que se puede escribir sin inventar.
+
+---
+
+## V-002 · La pantalla de ingreso mezcla el «usted» con el «vos» y el «tú»
+
+**Pantallas:** la de ingreso y la de restablecer la contraseña.
+
+**Qué se esperaba:** un solo trato, el de usted, que es el del resto del sistema («Ingrese sus
+credenciales…», «Haga clic en…»).
+
+**Qué pasa:** en la misma tarjeta conviven los tres:
+
+| Texto | Trato |
+|---|---|
+| «Ingrese sus credenciales de veterinario para continuar.» | usted |
+| «¿Olvidaste tu contraseña?» | tú |
+| «¿No tiene cuenta todavía? **Registrá tu clínica**» | usted + vos, en la misma frase |
+| «Ingrese tu correo electrónico y te mandamos un enlace…» | usted + tú, en la misma frase |
+| «Si esa dirección está registrada, te enviamos las instrucciones para restablecer tu contraseña.» | tú |
+
+**Cómo se comprobó:** leído en pantalla, con el navegador, en `/login` y `/restablecer-contrasena`.
+
+**Efecto en el manual:** el manual cita los nombres de los botones **tal como están**, porque es lo
+que la persona ve. La inconsistencia se nota al leer.
+
+---
+
+## V-003 · Los Términos y Condiciones traen el preámbulo de un borrador
+
+**Pantalla:** `/legal`, pestaña **Términos y Condiciones**, versión 1.1, «última actualización 30
+jul 2026».
+
+**Qué se esperaba:** un texto legal.
+
+**Qué pasa:** el documento empieza con: «Puedo ayudarte a redactar un borrador sólido, con pleno
+conocimiento del sistema real que construimos — pero quiero ser directo sobre algo antes de
+dártelo:». Es la respuesta de un asistente al pedido de redactar los términos, guardada como si
+fuera el documento.
+
+**Cómo se comprobó:** abierto en el navegador, sin sesión, en el ambiente de esta sesión.
+
+**Efecto en el manual:** el manual no transcribe los términos. Queda anotado porque esa pantalla la
+ven los clientes.
+
+---
+
+## V-004 · Las imágenes de los banners de la app del cliente dan error 500
+
+**Pantalla:** **Comercial › App del cliente** (`/crm/app-cliente`).
+
+**Qué se esperaba:** que se vean las imágenes de los banners cargados.
+
+**Qué pasa:** dos peticiones a `/api/app-cliente/publico/imagen/banners/…` devuelven **500**, una
+por un `.webp` y otra por un `.png`. La pantalla abre, pero esos banners quedan sin imagen.
+
+**Cómo se comprobó:** recorrido automático de las 62 pantallas con el administrador
+(`npm run inventario`), que anota cada respuesta 4xx/5xx. Está en
+`docs/manual/inventario-del-sistema.md`.
+
+**Salvedad:** es un ambiente con los objetos copiados de la base de desarrollo y buckets propios de
+MinIO. Puede ser que los archivos de esos dos banners no existan en el bucket de esta sesión. Hay
+que confirmarlo contra un ambiente con su propio almacenamiento antes de darlo por defecto del
+sistema.
+
+---
+
+## V-005 · Inventario › Precios repite claves de React
+
+**Pantalla:** **Inventario › Precios** (`/inventario/precios`).
+
+**Qué pasa:** la consola del navegador repite cuatro veces «Encountered two children with the same
+key». Dos filas distintas de la lista se están dibujando con la misma clave, así que React puede
+duplicarlas o perder cuál es cuál al actualizar.
+
+**Cómo se comprobó:** el mismo recorrido automático; es el único aviso de React que aparece en las
+62 pantallas.
+
+---
+
+## V-006 · La secuencia `g` + `a` no lleva a la Agenda
+
+**Dónde:** en cualquier pantalla de la clínica.
+
+**Qué se esperaba:** que `g` y después `a` abran la **Agenda**. Es lo que declara el catálogo de
+comandos: el comando «Agenda» tiene `atajo: "a"`, igual que «Pacientes» tiene `p` y «Casos» tiene
+`c`, y los demás funcionan.
+
+**Qué pasa:** se abre el panel **Preguntar** y no se navega a ningún lado. El manejador de teclado
+atiende la tecla `a` suelta —que abre «Preguntar»— **antes** de mirar si se está en medio de una
+secuencia `g`, así que la `a` de la secuencia nunca llega a usarse.
+
+**Cómo se comprobó:** en el navegador, con dos personas distintas (la médica y la administradora),
+probando las seis secuencias declaradas. `g p`, `g t`, `g c` y `g n` funcionan; `g w` funciona con
+la médica —es un comando de su rol— y `g a` falla con las dos.
+
+**Efecto en el manual:** la lista de atajos **no incluye `g a`**, porque no funciona.
+
+---
+
+## V-007 · La pantalla de ingreso se presenta como «Vetline Ai»
+
+**Pantalla:** la de ingreso.
+
+**Qué pasa:** el encabezado dice «Vetline Ai» y el texto grande es «Inteligencia artificial al
+servicio de la medicina veterinaria». Una recepcionista que solo usa Vetline Clinic entra todos los
+días por una pantalla que anuncia otro producto. La pantalla de **Acceso suspendido** dice lo mismo:
+«El ingreso a tu clínica de Vetline Ai ha sido temporalmente inhabilitado».
+
+**Cómo se comprobó:** en el navegador, sin sesión.
+
+**Puede ser a propósito** —es la marca de la casa y el ingreso es compartido—, así que queda como
+observación y no como defecto. El manual lo describe tal cual para que nadie crea que se equivocó
+de dirección.
+
+---
+
+## V-008 · Los correos de invitación quedaron en «fallido» en este ambiente
+
+**Dónde:** al crear el equipo del manual con el camino real de la invitación.
+
+**Qué pasa:** las ocho filas de `correos_enviados` del tipo `invitacion_medico` quedaron con
+resultado **fallido**, mientras que el de restablecer la contraseña, disparado minutos después,
+quedó en **simulado** (que es lo correcto en un ambiente local: no sale nada hacia el proveedor).
+
+**Cómo se comprobó:** consultando `correos_enviados` en la base de esta sesión después de crear las
+ocho personas.
+
+**Salvedad:** es casi seguro una diferencia de ambiente y no del sistema —hay dos caminos de envío y
+solo uno reconoce que el ambiente es local—, pero conviene mirarlo porque la invitación es el único
+modo que tiene una persona nueva de entrar.

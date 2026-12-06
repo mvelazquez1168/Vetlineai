@@ -1,0 +1,24 @@
+{
+  "titulo": "Vetline Clinic · Manual de usuario",
+  "portada": {
+    "titulo": "Manual de usuario de Vetline Clinic",
+    "bajada": "Elija por dónde empezar. Cada tarjeta lleva a su capítulo: para qué sirve, qué hace falta antes, la pantalla con sus partes numeradas, el paso a paso de cada tarea, los campos, los estados, los errores y las preguntas frecuentes.",
+    "grupos": [
+      {
+        "titulo": "Para empezar",
+        "capitulos": ["entrar"]
+      },
+      {
+        "titulo": "Para consultar",
+        "chicas": true,
+        "capitulos": ["glosario"]
+      }
+    ]
+  },
+  "partes": [
+    {
+      "titulo": "Arranque",
+      "capitulos": ["01-que-es-y-como-entrar.md"]
+    }
+  ]
+}

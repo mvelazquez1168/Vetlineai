@@ -4,16 +4,26 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M0.2 — Inventario del sistema |
-| **Última terminada** | M0.1 — Ambiente propio y Clinica Demo Vetline |
-| **Fecha y hora** | 2026-12-06 01:30 (Costa Rica) |
-| **Tamaño del archivo** | todavía no hay HTML |
-| **Capturas** | 0 |
-| **Entradas del glosario** | 0 |
+| **Tarea en curso** | M1.2 — Inicio, menú, buscador, asistente y avisos |
+| **Última terminada** | M0.3 — Generador, esqueleto y capítulo de muestra (que es el M1.1) |
+| **Fecha y hora** | 2026-12-06 03:05 (Costa Rica) |
+| **Tamaño del archivo** | 0,49 MB |
+| **Capturas** | 4 |
+| **Entradas del glosario** | 103 |
 
 ### Bloqueos
 
 Ninguno.
+
+### Cambios del prompt ya incorporados
+
+- **2026-12-06, «Alcance»** (commit `6741bc4`): el manual describe el sistema completo, con varias
+  sucursales y todo lo que está en cola o en otras ramas, en presente y sin notas de estado. Se
+  agregó la etapa 4b. Ya está en la lista de tareas de abajo.
+- **2026-12-06, «Navegación y diseño»** (commit `963faca`): página principal con tarjetas grandes
+  por módulo y buscador tipo navegador con resultados que son vínculos y dejan la palabra
+  resaltada. Llegó con M0.3 todavía abierta, así que entró **dentro de M0.3** y no hizo falta una
+  M0.3b: el esqueleto ya nació con las dos cosas.
 
 ### Contradicciones entre especificaciones
 
@@ -26,13 +36,21 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
 ### Etapa 0 — Preparación
 - [x] **M0.1** Worktree, dependencias, ambiente propio (base y puertos) y Clinica Demo Vetline con
   datos de demostración suficientes para las capturas → `docs/manual/ambiente/`
-- [ ] **M0.2** Inventario del sistema: menú completo, rutas, módulos, permisos por rol, atajos de
-  teclado, y la lista de capítulos y procesos resultante
-- [ ] **M0.3** Generador: esqueleto del HTML con el diseño, comprobación de enlaces rotos, captura
-  automática con marcas numeradas, y un capítulo de muestra completo
+- [x] **M0.2** Inventario del sistema → `docs/manual/inventario-del-sistema.md`
+  *Levantado en el navegador con las ocho personas, no leyendo el código: 5 grupos y 32 opciones de
+  menú, quién ve cada una, 62 pantallas con su título y sus pestañas reales, y los 10 atajos de
+  teclado probados uno por uno. De ahí salieron 5 de los 8 vacíos anotados.*
+- [x] **M0.3** Generador, esqueleto y capítulo de muestra
+  *`npm run manual` arma el HTML autocontenido (tipografía Montserrat incrustada, portada de
+  tarjetas, menú plegable, migas, buscador tipo navegador con resaltado, recuadros, glosario con
+  globos, impresión y celular). Falla si hay un enlace roto, un término sin definir, una captura
+  que falta o un par de colores por debajo de AA. `npm run capturar` toma las capturas y calcula
+  las marcas numeradas por selector. Probado en el navegador sobre el archivo generado.*
 
 ### Etapa 1 — Arranque
-- [ ] **M1.1** Qué es Vetline Clinic y cómo entrar
+- [x] **M1.1** Qué es Vetline Clinic y cómo entrar
+  *Es el capítulo de muestra de M0.3: fija el formato de los capítulos. Cuatro capturas reales y
+  los cuatro mensajes de error recorridos de verdad.*
 - [ ] **M1.2** Inicio, menú, buscador, asistente y avisos
 - [ ] **M1.3** Puesta en marcha de una clínica, en orden
 

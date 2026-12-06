@@ -13,7 +13,19 @@
 
 ### Bloqueos
 
-Ninguno.
+- **2026-12-06 — Un encargo que es de la sesión 1, no de esta.** Llegó el pedido de *corregir* el
+  V-011 y el V-010 en el código, correr la cadena, hacer la pasada visual, **desplegar** y seguir
+  con el **punto 29** de la cola. Choca de frente con la regla 1 de esta sesión —«Nada va a
+  producción y no se toca el código de la aplicación. Solo se escribe en `docs/manual/` y en el
+  guion generador»— y el punto 29 es de la cola de la sesión 1, no de la lista de tareas de esta.
+  Esta sesión **encontró** los dos defectos; corregirlos y desplegarlos es de la sesión que trabaja
+  sobre `integracion/2026-11-28`.
+  **Qué se hizo mientras tanto, sin salirse de la regla:** el relevamiento de solo lectura que el
+  propio encargo pide *antes* de elegir la solución, en
+  [`relevamiento-v011-hoy-en-utc.md`](relevamiento-v011-hoy-en-utc.md). Está medido y comprobado:
+  cero columnas `timestamp without time zone`, el punto único identificado y probado, y la zona ya
+  disponible en la sesión sin una consulta más. **Reportado, a la espera de que Miguel diga en qué
+  sesión se hace el arreglo.**
 
 ### Cambios del prompt ya incorporados
 

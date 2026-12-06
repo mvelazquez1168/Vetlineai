@@ -277,6 +277,18 @@ las tres preguntas concretas que necesitamos que confirme.
 
 ---
 
+# Lo que la base enseñó al aplicarlo
+
+El primer intento de la recarga **falló en producción y revirtió entero**: la transacción borró las
+19 602 cuentas, chocó con el CHECK `vta_cargos_descuento_con_naturaleza` y dejó todo como estaba
+—se comprobó enseguida: 19 602 cuentas, 48 851 cargos, 3 184 preventivos, intactos—.
+
+La base tiene razón: **un descuento sin motivo no se puede declarar en una factura electrónica**.
+Y Digital Vet **no registra por qué** se descontó. El código honesto es entonces **«99 — otros»**
+con la naturaleza diciendo de dónde salió: «Descuento traído de Digital Vet; el motivo no quedó
+registrado en el origen». Inventarle «cliente frecuente» sería declararle a Hacienda un motivo que
+nadie eligió.
+
 # Verificación
 
 | Qué | Resultado |

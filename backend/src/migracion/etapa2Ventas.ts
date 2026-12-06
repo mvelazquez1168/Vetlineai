@@ -69,6 +69,15 @@ async function anotarPendiente(
   );
 }
 
+/**
+ * Qué se declara como motivo de un descuento que vino importado.
+ *
+ * Uno solo y compartido con la importación diaria: dos textos distintos
+ * para el mismo hecho serían dos cosas que explicar en una auditoría.
+ */
+export const MOTIVO_DEL_DESCUENTO_IMPORTADO =
+  "Descuento traído de Digital Vet; el motivo no quedó registrado en el origen";
+
 export interface LineaDeVenta {
   documento: string;
   /** «Factura electrónica», «Tiquete electrónico». Parte de la clave. */
@@ -269,10 +278,17 @@ export async function cargarVentas(
       const servicioId = servicioPorNombre.get(l.itemNormalizado) ?? null;
       if (!servicioId) sinCatalogo.add(l.item);
       await db.query(
+        // EL DESCUENTO VA CON SU CÓDIGO, que la base exige
+        // (`vta_cargos_descuento_con_naturaleza`): un descuento sin
+        // motivo no se puede declarar en una factura electrónica.
+        // Digital Vet NO registra por qué se descontó, así que el
+        // código honesto es «99 — otros» con la naturaleza diciendo de
+        // dónde vino. Inventarle «cliente frecuente» sería declararle a
+        // Hacienda un motivo que nadie eligió.
         `INSERT INTO vta_cargos
            (tenant_id, cuenta_id, origen, servicio_id, descripcion, cantidad,
-            precio_unitario, descuento, creado_en)
-         VALUES ($1,$2,'manual',$3,$4,$5,$6,$7,$8::date::timestamptz)`,
+            precio_unitario, descuento, descuento_codigo, descuento_naturaleza, creado_en)
+         VALUES ($1,$2,'manual',$3,$4,$5,$6,$7,$8,$9,$10::date::timestamptz)`,
         [
           o.tenantId,
           cuenta.rows[0].id,
@@ -281,6 +297,8 @@ export async function cargarVentas(
           l.cantidad,
           l.precio,
           l.descuento,
+          l.descuento > 0 ? "99" : null,
+          l.descuento > 0 ? MOTIVO_DEL_DESCUENTO_IMPORTADO : null,
           l.fecha,
         ]
       );

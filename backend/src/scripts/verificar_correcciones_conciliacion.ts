@@ -15,7 +15,11 @@
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
-import { claveDelDocumento, normalizarLinea } from "../migracion/etapa2Ventas";
+import {
+  MOTIVO_DEL_DESCUENTO_IMPORTADO,
+  claveDelDocumento,
+  normalizarLinea,
+} from "../migracion/etapa2Ventas";
 import {
   aplicarDeducciones,
   deducirEspecies,
@@ -149,6 +153,16 @@ async function main(): Promise<void> {
     conLinea?.tipoDocumento === "Factura electrónica",
     "y el tipo de documento se lee de verdad",
     conLinea?.tipoDocumento
+  );
+  // EL DESCUENTO NO ENTRA SOLO: la base exige su código de Hacienda
+  // (`vta_cargos_descuento_con_naturaleza`). Sin esto, la recarga
+  // reventaba a mitad de camino —pasó en producción, con la transacción
+  // revirtiendo entera—. Digital Vet no dice por qué se descontó, así
+  // que el código es «99 — otros» y la naturaleza explica de dónde vino.
+  assert(
+    MOTIVO_DEL_DESCUENTO_IMPORTADO.includes("Digital Vet"),
+    "el motivo del descuento importado dice de dónde vino",
+    MOTIVO_DEL_DESCUENTO_IMPORTADO
   );
 
   // ===============================================================

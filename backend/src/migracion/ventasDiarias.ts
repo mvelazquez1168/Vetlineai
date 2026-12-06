@@ -3,7 +3,7 @@ import { FilaLeida, decodificarEntidades, normalizarFecha, normalizarNombre, nor
 // LA MISMA CLAVE QUE LA MIGRACIÓN, importada y no copiada: si la
 // importación diaria agrupara distinto, una venta de diciembre podría
 // caer en una cuenta de 2025.
-import { claveDelDocumento } from "./etapa2Ventas";
+import { MOTIVO_DEL_DESCUENTO_IMPORTADO, claveDelDocumento } from "./etapa2Ventas";
 
 /**
  * Con qué buscar el documento que una nota de crédito anula.
@@ -410,10 +410,11 @@ export async function aplicar(
 
     for (const l of suyas) {
       await db.query(
+        // Con su código de Hacienda: ver `MOTIVO_DEL_DESCUENTO_IMPORTADO`.
         `INSERT INTO vta_cargos
            (tenant_id, cuenta_id, origen, servicio_id, descripcion, cantidad,
-            precio_unitario, descuento, creado_en)
-         VALUES ($1,$2,'manual',$3,$4,$5,$6,$7,$8::date::timestamptz)`,
+            precio_unitario, descuento, descuento_codigo, descuento_naturaleza, creado_en)
+         VALUES ($1,$2,'manual',$3,$4,$5,$6,$7,$8,$9,$10::date::timestamptz)`,
         [
           tenantId,
           cuenta.rows[0].id,
@@ -422,6 +423,8 @@ export async function aplicar(
           l.cantidad,
           l.precio,
           l.descuento,
+          l.descuento > 0 ? "99" : null,
+          l.descuento > 0 ? MOTIVO_DEL_DESCUENTO_IMPORTADO : null,
           l.fecha,
         ]
       );

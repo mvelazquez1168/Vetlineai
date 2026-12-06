@@ -1,6 +1,6 @@
 {
- "bytes": 5843557,
- "mb": 5.57,
+ "bytes": 6231241,
+ "mb": 5.94,
  "capitulos": [
   {
    "id": "portada",
@@ -117,16 +117,22 @@
    "origen": "sistema"
   },
   {
+   "id": "facturacion",
+   "titulo": "Facturación electrónica",
+   "parte": "Operación y dinero",
+   "origen": "sistema"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
    "origen": "sistema"
   }
  ],
- "capturas": 74,
+ "capturas": 78,
  "esquemas": 1,
  "glosario": 109,
- "enlacesInternos": 105,
+ "enlacesInternos": 111,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -219,7 +225,6 @@
   "controlados",
   "crm",
   "envios",
-  "facturacion",
   "fidelizacion",
   "finanzas",
   "inventario",
@@ -238,7 +243,6 @@
   "Cobranza",
   "Cobro",
   "Conciliar",
-  "Consecutivo",
   "Costo promedio",
   "CRM",
   "Cuenta bancaria",
@@ -246,7 +250,6 @@
   "Cuenta por pagar",
   "Devengado",
   "Dosis por kilo",
-  "Emisor",
   "Envase abierto",
   "Estancia",
   "Fidelización",

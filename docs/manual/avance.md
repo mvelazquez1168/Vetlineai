@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M3.5 — Facturación electrónica |
-| **Última terminada** | M3.4 — Descuentos |
-| **Fecha y hora** | 2026-12-06 11:40 (Costa Rica) |
-| **Tamaño del archivo** | 5,57 MB |
-| **Capturas** | 74, más 1 esquema |
+| **Tarea en curso** | M3.6 — Inventario |
+| **Última terminada** | M3.5 — Facturación electrónica |
+| **Fecha y hora** | 2026-12-06 12:10 (Costa Rica) |
+| **Tamaño del archivo** | 5,94 MB |
+| **Capturas** | 78, más 1 esquema |
 | **Entradas del glosario** | 103 |
 
 ### Bloqueos
@@ -138,7 +138,9 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
 - [x] **M3.4** Descuentos
   *El tope es el menor de tres (producto, rol, clínica), «vacío» no es «sin límite», y dos motivos
   piden autorización siempre. La tabla de motivos con su código de Hacienda sale de la pantalla.*
-- [ ] **M3.5** Facturación electrónica (emitidos y recibidos)
+- [x] **M3.5** Facturación electrónica (emitidos y recibidos)
+  *Cuatro capturas. Los siete estados en Hacienda con qué hacer en cada uno, y la idea que más
+  tranquiliza al mostrador: un comprobante pendiente de transmitir no bloquea la venta.*
 - [ ] **M3.6** Inventario (catálogo, bodegas, movimientos, conteos, alertas)
 - [ ] **M3.7** Compras y proveedores
 - [ ] **M3.8** Medicamentos controlados

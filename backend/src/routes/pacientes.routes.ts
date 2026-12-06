@@ -269,12 +269,13 @@ pacientesRouter.get("/", async (req, res) => {
     const result = await req.db!.query(
       `SELECT p.id, p.numero_expediente, p.nombre, p.especie, p.sexo, p.estado,
               p.fecha_nacimiento, p.fecha_nacimiento_estimada, p.edad_anios,
-              r.nombre AS raza,
+              raza_visible(p.raza_id, p.raza) AS raza,
+              foto_url_paciente(p.id, p.foto_clave, p.foto_actualizada_en) AS foto_url,
               prop.id AS propietario_id, prop.nombre AS propietario_nombre,
               -- «Ficha por completar»: lo que el alta rápida no pidió. La
               -- cuenta la hace la función de la migración 121, la misma
               -- que usan la ficha y el resumen del expediente.
-              pacientes_datos_basicos_faltantes(p.especie, r.nombre, p.raza_id, p.sexo,
+              pacientes_datos_basicos_faltantes(p.especie, p.raza, p.raza_id, p.sexo,
                 p.estado_reproductivo, p.fecha_nacimiento, p.edad_anios)
                 AS datos_basicos_faltantes
        FROM pacientes p
@@ -1174,7 +1175,9 @@ pacientesRouter.get("/:id/cronologia", async (req, res) => {
 pacientesRouter.get("/:id", async (req, res) => {
   try {
     const pacienteResult = await req.db!.query(
-      `SELECT p.id, p.numero_expediente, p.nombre, p.especie, p.raza_id, r.nombre AS raza,
+      `SELECT p.id, p.numero_expediente, p.nombre, p.especie, p.raza_id,
+              raza_visible(p.raza_id, p.raza) AS raza,
+              foto_url_paciente(p.id, p.foto_clave, p.foto_actualizada_en) AS foto_url,
               p.sexo, p.estado_reproductivo, p.fecha_nacimiento, p.fecha_nacimiento_estimada,
               p.edad_anios, p.microchip, p.color, p.alergias, p.alerta_manejo,
               p.estado, p.fecha_fallecimiento, p.creado_en,
@@ -1187,7 +1190,12 @@ pacientesRouter.get("/:id", async (req, res) => {
               -- viajar al navegador, y lo que la pantalla necesita es
               -- saber si hay foto y cuándo cambió —para no servir la
               -- anterior desde la caché—.
-              (p.foto_clave IS NOT NULL) AS tiene_foto,
+              -- LA URL LA ARMA foto_url_paciente(), la misma función que
+              -- usan la lista, el buscador, la agenda y el expediente.
+              -- Antes se componía acá abajo en TypeScript, y esa era la
+              -- única copia que existía: por eso ninguna otra pantalla
+              -- tenía la foto.
+              foto_url_paciente(p.id, p.foto_clave, p.foto_actualizada_en) AS foto_url,
               p.foto_actualizada_en,
               -- De dónde salió esta ficha (prompt 21 §8), más el número
               -- de expediente que traía el otro sistema cuando chocó con
@@ -1273,11 +1281,8 @@ pacientesRouter.get("/:id", async (req, res) => {
         // de acá: el cliente recibe la edad efectiva ya resuelta y la
         // bandera que dice si la fecha de la que sale es estimada.
         edad_anios: calcularEdadEfectiva(fila.fecha_nacimiento, fila.edad_anios),
-        // La URL ya armada, con la marca de tiempo: sin ella, cambiar la
-        // foto no se vería hasta que el navegador soltara la anterior.
-        foto_url: fila.tiene_foto
-          ? `/api/pacientes/${fila.id}/foto?v=${Date.parse(String(fila.foto_actualizada_en))}`
-          : null,
+        // `foto_url` VIENE DE LA CONSULTA, no se arma acá: ver el
+        // comentario del SELECT.
       },
       cuidadosPreventivos: cuidados.rows,
       atenciones: atenciones.rows,

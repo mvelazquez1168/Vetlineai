@@ -324,6 +324,7 @@ function Recordatorios({
 export function Cuenta({ nombre }: { nombre: string }) {
   const marca = useMarca();
   const navegar = useNavigate();
+  const [hayRetos, setHayRetos] = useState(false);
   const [terminos, setTerminos] = useState<TerminosVigentes | null>(null);
   const [saliendo, setSaliendo] = useState(false);
   const [datos, setDatos] = useState<CuentaDelCliente | null>(null);
@@ -347,6 +348,23 @@ export function Cuenta({ nombre }: { nombre: string }) {
       .catch(() => {
         /* sin conexión: queda lo mínimo, que es cerrar sesión */
       });
+    return () => {
+      vivo = false;
+    };
+  }, [marca.slug]);
+
+  // ¿LA CLÍNICA TIENE «COMPARTE Y GANA»? Se pregunta por lo mismo que
+  // dibuja esa pantalla: un reto vigente o un premio del cliente. Si
+  // falla, la entrada no se muestra: una pantalla de más es peor que
+  // una de menos cuando no se sabe si hay algo detrás.
+  useEffect(() => {
+    let vivo = true;
+    apiCliente
+      .retos(marca.slug)
+      .then((r) => {
+        if (vivo) setHayRetos(r.retos.length > 0 || r.premiosDisponibles > 0);
+      })
+      .catch(() => undefined);
     return () => {
       vivo = false;
     };
@@ -455,8 +473,30 @@ export function Cuenta({ nombre }: { nombre: string }) {
           />
         )}
 
-        {/* FASE 4 · las dos entradas que faltaban en Mi cuenta. */}
+        {/* FASE 4 · las entradas que faltaban en Mi cuenta. */}
         <div className="flex flex-col rounded-[18px] bg-surface px-4">
+          {/* COMPARTE Y GANA, DESDE ACÁ Y SIEMPRE.
+
+              Antes solo se llegaba tocando una promoción cuyo destino
+              fuera «Comparte y gana». Sin una promoción así, el cliente
+              no tenía forma de ver cuánto le falta ni de abrir sus
+              premios —«Mis premios» cuelga de esa pantalla—, aunque ya
+              hubiera ganado uno.
+
+              Se muestra cuando la clínica TIENE el programa: hay un
+              reto vigente o el cliente tiene premios. Un enlace a una
+              pantalla que diría «esta clínica no tiene retos» sería la
+              misma promesa incumplida que se evitó en Inicio. */}
+          {hayRetos && (
+            <button
+              type="button"
+              onClick={() => navegar(`/c/${marca.slug}/comparte-y-gana`)}
+              className="flex min-h-[52px] items-center justify-between border-b border-black/5 text-[15px] font-semibold"
+            >
+              Comparte y gana
+              <IconoFlecha tamano={18} />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => navegar(`/c/${marca.slug}/paquetes-y-pagos`)}

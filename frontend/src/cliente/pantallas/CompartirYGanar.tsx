@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { DatosDeRetos, apiCliente } from "../apiCliente";
+import { DatosDeRetos, PublicacionDelReto, apiCliente } from "../apiCliente";
 import {
   AvisoDeError,
   AvisoInformativo,
   BotonVolver,
   ChipEstado,
   IconoCheck,
+  IconoCompartir,
   IconoReloj,
   Pantalla,
 } from "../componentes";
@@ -34,6 +35,152 @@ import { useMarca } from "../marca";
 // escritas en la pantalla, arriba y abajo, porque enterarse después de
 // compartir diez veces es la peor forma de enterarse.
 // ---------------------------------------------------------------------
+
+/**
+ * Una publicación de la lista, con su botón de compartir.
+ *
+ * ---------------------------------------------------------------
+ * COMPARTE ACÁ MISMO, Y POR EL CAMINO DE SIEMPRE
+ * ---------------------------------------------------------------
+ *
+ * Antes la fila era un enlace a `/promociones` con un botón verde
+ * «+1». Dos problemas, y el segundo es el grave: «+1» no dice qué
+ * hace el botón —es el premio, no la acción—, y tocarlo llevaba a
+ * OTRA pantalla a buscar la misma promoción para compartirla desde
+ * ahí. El cliente venía del reto, con ganas de compartir, y se iba
+ * con una lista.
+ *
+ * El camino es el mismo de `Promociones.tsx`: se pide el enlace
+ * personal al servidor, se abre el menú del teléfono con
+ * `navigator.share` y, donde no hay menú, se copia. El evento
+ * `compartido` se registra DESPUÉS de compartir, no antes: abrir el
+ * menú y cerrarlo no es compartir, y el reto premia por compartir.
+ *
+ * ---------------------------------------------------------------
+ * SIN UBICACIÓN
+ * ---------------------------------------------------------------
+ *
+ * `eventoDeBanner` se llama sin `ubicacion`. Esto no es el carrusel
+ * de Inicio ni la lista de Promociones, y decir que sí ensuciaría
+ * la métrica de esas dos pantallas con algo que pasó en una
+ * tercera.
+ */
+function FilaParaCompartir({
+  p,
+  slug,
+  conBorde,
+  alCompartir,
+  alFallar,
+}: {
+  p: PublicacionDelReto;
+  slug: string;
+  conBorde: boolean;
+  alCompartir: () => void;
+  alFallar: (mensaje: string) => void;
+}) {
+  const [compartiendo, setCompartiendo] = useState(false);
+
+  async function compartir() {
+    setCompartiendo(true);
+    try {
+      const d = await apiCliente.enlaceParaCompartir(slug, p.id);
+      const texto = `${d.titulo}${d.texto ? ` — ${d.texto}` : ""}`;
+      if (navigator.share) {
+        await navigator.share({ title: d.titulo, text: texto, url: d.enlace });
+      } else {
+        await navigator.clipboard.writeText(`${texto}${String.fromCharCode(10)}${d.enlace}`);
+        alFallar("Enlace copiado. Péguelo en WhatsApp o en Instagram.");
+      }
+      await apiCliente.eventoDeBanner(slug, p.id, "compartido").catch(() => undefined);
+      // Y SE RECARGA: el estado de la fila lo decide el servidor
+      // —«esperando la primera visita» recién ahora—, y adivinarlo
+      // acá sería el primer lugar donde el progreso se calcula dos
+      // veces.
+      alCompartir();
+    } catch (err) {
+      // Cancelar el menú del teléfono tira `AbortError`, y cancelar
+      // no es un error que haya que contarle a nadie.
+      if ((err as { name?: string }).name !== "AbortError") {
+        alFallar(err instanceof Error ? err.message : "No se pudo compartir.");
+      }
+    } finally {
+      setCompartiendo(false);
+    }
+  }
+
+  const yaEsta = p.reto.estado === "ya_sumo" || p.reto.estado === "esperando";
+
+  return (
+    <div
+      className={`flex min-h-[58px] items-center gap-3 py-2 ${
+        conBorde ? "border-b border-black/5" : ""
+      }`}
+    >
+      {/* SIN IMAGEN, EL COLOR DE LA CLÍNICA. Un recuadro gris vacío
+          se lee como una imagen que no cargó; el color de la marca
+          se lee como lo que es, una promoción sin foto. */}
+      <div
+        className={`h-8 w-11 shrink-0 overflow-hidden rounded-lg ${
+          p.imagenUrl ? "bg-primary/15" : "bg-primary"
+        }`}
+      >
+        {p.imagenUrl && (
+          <img src={p.imagenUrl} alt="" className="h-full w-full object-cover" />
+        )}
+      </div>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* SIN `truncate`: «Plan preventivo an…» no le dice al cliente
+            qué va a compartir. Es la tercera vez en esta app que un
+            recorte se come el dato que la fila existe para mostrar. */}
+        <span className="text-[14px] font-semibold leading-snug">{p.titulo}</span>
+        {/* «+1 en 2 retos» ES LA LÍNEA SECUNDARIA, no un botón. Dice
+            cuánto suma esta publicación; el botón dice qué hacer. */}
+        <span
+          className={`text-[12px] ${p.reto.estado === "ya_sumo" ? "font-semibold" : ""} ${
+            p.reto.estado === "no_aplica" ? "text-text-tenue-fuerte" : ""
+          }`}
+          style={
+            p.reto.estado === "ya_sumo"
+              ? { color: "rgb(var(--estado-ok-texto))" }
+              : p.reto.estado === "esperando"
+                ? { color: "rgb(var(--estado-aviso-texto))" }
+                : undefined
+          }
+        >
+          {p.reto.lectura || "Se puede compartir, sin reto"}
+        </span>
+      </div>
+
+      {/* YA COMPARTIDA: el ícono, y nada de botón. Volver a
+          compartirla no suma otra vez —cada publicación cuenta una
+          sola vez por período— y ofrecerlo sería prometer un «+1»
+          que no va a llegar. */}
+      {p.reto.estado === "ya_sumo" && (
+        <span className="shrink-0" style={{ color: "rgb(var(--estado-ok-texto))" }}>
+          <IconoCheck tamano={18} />
+        </span>
+      )}
+      {p.reto.estado === "esperando" && (
+        <span className="shrink-0" style={{ color: "rgb(var(--estado-aviso-texto))" }}>
+          <IconoReloj tamano={18} />
+        </span>
+      )}
+      {!yaEsta && (
+        <button
+          type="button"
+          onClick={() => void compartir()}
+          disabled={compartiendo}
+          aria-label={`Compartir ${p.titulo}`}
+          className="flex h-[36px] shrink-0 items-center gap-1.5 rounded-[10px] bg-primary px-3 text-[13px] font-bold text-sobre-primary disabled:opacity-60"
+        >
+          <IconoCompartir tamano={15} />
+          {compartiendo ? "Un momento…" : "Compartir"}
+        </button>
+      )}
+    </div>
+  );
+}
 
 function Barra({ hecho, total, tono }: { hecho: number; total: number; tono: "claro" | "oscuro" }) {
   const pct = total === 0 ? 0 : Math.min(100, Math.round((hecho / total) * 100));
@@ -138,13 +285,22 @@ export function CompartirYGanar() {
               a pelear: con `truncate` el título salía «Comparte y ga…».
               Un título recortado es peor que un título en dos líneas. */}
           <h1 className="m-0 flex-1 text-[20px] font-bold leading-tight">Comparte y gana</h1>
+          {/* EL CHIP SE ENCIENDE CUANDO HAY ALGO QUE RETIRAR.
+
+              Estaba siempre en salmón —`estado-aviso`—, o sea con el
+              color que esta app usa para «esto necesita atención»:
+              una vacuna por vencer, un pago pendiente. Con cero
+              premios eso le pedía atención al cliente para decirle
+              que no tiene nada. Ahora: neutro cuando no hay premios,
+              y del color de la clínica —destacado, no de alerta—
+              cuando hay alguno sin canjear. */}
           <Link
             to={`/c/${marca.slug}/premios`}
-            className="flex h-10 shrink-0 items-center rounded-xl px-3 text-[13px] font-bold no-underline"
-            style={{
-              background: "rgb(var(--estado-aviso-fondo))",
-              color: "rgb(var(--estado-aviso-texto))",
-            }}
+            className={`flex h-10 shrink-0 items-center rounded-xl px-3 text-[13px] font-bold no-underline ${
+              (datos?.premiosDisponibles ?? 0) > 0
+                ? "bg-primary text-sobre-primary"
+                : "bg-black/5 text-text-tenue-fuerte"
+            }`}
           >
             Mis premios · {datos?.premiosDisponibles ?? 0}
           </Link>
@@ -251,62 +407,25 @@ export function CompartirYGanar() {
             <span className="pb-0.5 pt-3 text-[13px] font-bold uppercase tracking-wide text-text-tenue-fuerte">
               Publicaciones para compartir
             </span>
+            {/* CÓMO SUMA, ANTES DE LA LISTA Y NO DESPUÉS. El «+1» de
+                cada fila dice cuánto suma, no CUÁNDO: sumar depende
+                de que otra persona abra el enlace, y eso no se
+                adivina mirando un botón. */}
+            <span className="pb-2 text-[12px] leading-snug text-text-tenue-fuerte">
+              Comparta por WhatsApp o Instagram; suma cuando alguien abre su enlace.
+            </span>
             {(datos?.publicaciones ?? []).map((p, i, todas) => (
-              <Link
+              <FilaParaCompartir
                 key={p.id}
-                to={`/c/${marca.slug}/promociones`}
-                className={`flex min-h-[58px] items-center gap-3 py-2 no-underline text-text-primary ${
-                  i < todas.length - 1 ? "border-b border-black/5" : ""
-                }`}
-              >
-                {/* SIN IMAGEN, EL COLOR DE LA CLÍNICA. Un recuadro gris
-                    vacío se lee como una imagen que no cargó; el color
-                    de la marca se lee como lo que es, una promoción sin
-                    foto. La mayoría de las promociones no tiene foto. */}
-                <div
-                  className={`h-8 w-11 shrink-0 overflow-hidden rounded-lg ${
-                    p.imagenUrl ? "bg-primary/15" : "bg-primary"
-                  }`}
-                >
-                  {p.imagenUrl && (
-                    <img src={p.imagenUrl} alt="" className="h-full w-full object-cover" />
-                  )}
-                </div>
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-[14px] font-semibold">{p.titulo}</span>
-                  <span
-                    className={`text-[12px] ${
-                      p.reto.estado === "ya_sumo" ? "font-semibold" : ""
-                    } ${p.reto.estado === "no_aplica" ? "text-text-tenue-fuerte" : ""}`}
-                    style={
-                      p.reto.estado === "ya_sumo"
-                        ? { color: "rgb(var(--estado-ok-texto))" }
-                        : p.reto.estado === "esperando"
-                          ? { color: "rgb(var(--estado-aviso-texto))" }
-                          : undefined
-                    }
-                  >
-                    {p.reto.lectura || "Se puede compartir, sin reto"}
-                  </span>
-                </div>
-                {p.reto.estado === "ya_sumo" ? (
-                  <span className="shrink-0" style={{ color: "rgb(var(--estado-ok-texto))" }}>
-                    <IconoCheck tamano={18} />
-                  </span>
-                ) : p.reto.estado === "esperando" ? (
-                  <span className="shrink-0" style={{ color: "rgb(var(--estado-aviso-texto))" }}>
-                    <IconoReloj tamano={18} />
-                  </span>
-                ) : p.reto.estado === "suma" ? (
-                  <span className="flex h-[34px] shrink-0 items-center rounded-[10px] bg-primary px-3 text-[13px] font-bold text-sobre-primary">
-                    +1
-                  </span>
-                ) : null}
-              </Link>
+                p={p}
+                slug={marca.slug}
+                conBorde={i < todas.length - 1}
+                alCompartir={() => void cargar()}
+                alFallar={(m) => setAviso(m)}
+              />
             ))}
           </div>
         )}
-
         {/* LA REGLA CORTA O EL REGLAMENTO, NO LOS DOS. La primera versión
             ponía el texto fijo y debajo el reglamento de la clínica, que
             dice casi lo mismo con otras palabras: dos párrafos seguidos

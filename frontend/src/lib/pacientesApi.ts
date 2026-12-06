@@ -47,6 +47,8 @@ export interface PacienteListado {
   fecha_nacimiento_estimada: boolean;
   propietario_id: string;
   propietario_nombre: string;
+  /** La foto que subió el dueño desde la app, con su marca de tiempo. */
+  foto_url: string | null;
 }
 
 export interface PacienteFicha {
@@ -104,6 +106,8 @@ export interface PacienteFicha {
   propietario_direccion: string | null;
   propietario_numero_identificacion: string | null;
   propietario_tipo_identificacion_etiqueta: string | null;
+  /** La foto que subió el dueño desde la app, con su marca de tiempo. */
+  foto_url: string | null;
 }
 
 export interface CuidadoPreventivoFicha {

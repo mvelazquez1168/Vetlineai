@@ -47,6 +47,41 @@ import { AvisoDeError } from "./componentes";
 import "./cliente.css";
 
 // ---------------------------------------------------------------------
+// EL SERVICE WORKER DE LA APP DEL CLIENTE VIVE EN `/c/`
+// ---------------------------------------------------------------------
+//
+// Hasta acá la app del cliente NO registraba ninguno: el único que se
+// registraba era el de la app de la clínica (`components/PwaPrompts`,
+// montado en `src/main.tsx`), con alcance `/`. Dos consecuencias:
+//
+//   · el teléfono de un cliente terminaba con el service worker del
+//     SISTEMA DE LA CLÍNICA controlando sus pantallas, con el armazón
+//     de esa app precargado;
+//   · los avisos push —`public/push-sw.js`, que `workbox.importScripts`
+//     engancha al worker generado— nunca llegaban a registrarse para un
+//     cliente.
+//
+// Se registra el MISMO archivo con alcance `/c/`. Un service worker
+// puede tomar cualquier alcance igual o por debajo de su propia ruta, y
+// `/sw.js` está en la raíz, así que `/c/` está permitido sin cabeceras
+// extra. Entre dos registros, el navegador le da la página al de alcance
+// MÁS ESPECÍFICO: las pantallas de `/c/…` quedan con este y las del
+// sistema de la clínica con el otro.
+//
+// SOLO EN PRODUCCIÓN. En desarrollo `vite-plugin-pwa` sirve su propio
+// worker en `/dev-sw.js?dev-sw` con alcance `/`, y registrar además
+// `/sw.js` —que en desarrollo no existe— dejaría un error en la consola
+// de cada carga.
+// ---------------------------------------------------------------------
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    void navigator.serviceWorker
+      .register("/sw.js", { scope: "/c/" })
+      .catch((err) => console.error("[app-cliente] el service worker no se registró:", err));
+  });
+}
+
+// ---------------------------------------------------------------------
 // LA APP DEL CLIENTE — raíz.
 //
 // `BrowserRouter` y no el router de datos de `main.tsx`: ese existe por

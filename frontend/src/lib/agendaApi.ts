@@ -90,6 +90,8 @@ export interface Cita {
   actualizado_en: string;
   // Solo presentes en GET /citas (joins)
   paciente_nombre?: string;
+  /** La foto de la mascota, ya con su marca de tiempo. */
+  paciente_foto_url?: string | null;
   especie?: string;
   propietario_id?: string;
   propietario_nombre?: string;

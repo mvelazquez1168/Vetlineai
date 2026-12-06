@@ -34,12 +34,11 @@ type EjecutorSql = Pool | PoolClient;
 
 export async function construirBloqueContextoCaso(db: EjecutorSql, casoId: string): Promise<string> {
   const result = await db.query(
-    `SELECT p.nombre, p.especie, r.nombre AS raza, p.sexo, p.estado_reproductivo,
+    `SELECT p.nombre, p.especie, raza_visible(p.raza_id, p.raza) AS raza, p.sexo, p.estado_reproductivo,
             p.edad_anios, p.fecha_nacimiento, p.fecha_nacimiento_estimada,
             p.alergias, p.id AS paciente_id, c.motivo
      FROM casos c
      JOIN pacientes p ON p.id = c.paciente_id
-     LEFT JOIN razas r ON r.id = p.raza_id
      WHERE c.id = $1`,
     [casoId]
   );

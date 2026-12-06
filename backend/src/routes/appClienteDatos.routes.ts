@@ -1212,7 +1212,19 @@ appClienteDatosRouter.post("/banners/:id/eventos", async (req, res) => {
       bannerId: req.params.id,
       propietarioId: req.cliente!.propietarioId,
       tipo,
-      ubicacion: req.body?.ubicacion === "promociones" ? "promociones" : "inicio",
+      // SIN UBICACIÓN ES `null`, Y NO «inicio».
+      //
+      // Antes, cualquier cosa que no fuera «promociones» se guardaba
+      // como «inicio». Con dos pantallas eso era verdad por
+      // casualidad; con la tercera —compartir desde «Comparte y
+      // gana»— pasó a ser mentira: habría anotado en la métrica de
+      // Inicio un compartido que ocurrió en otra pantalla, y
+      // `registrar` lo habría RECHAZADO si el banner no está en
+      // Inicio. La columna admite NULL justamente para esto.
+      ubicacion:
+        req.body?.ubicacion === "promociones" || req.body?.ubicacion === "inicio"
+          ? req.body.ubicacion
+          : null,
       sesionId: req.cliente!.sesionId,
       // LA HUELLA DEL PROPIO CLIENTE, con la misma función que la del
       // visitante anónimo: es la única forma de que, después, una

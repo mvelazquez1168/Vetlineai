@@ -93,7 +93,8 @@ busquedaRouter.get("/", async (req, res) => {
     const buscarPacientes = (conDistancia: boolean) =>
       req.db!.query(
         `SELECT p.id, p.nombre, p.numero_expediente, p.especie, p.microchip, p.estado,
-                r.nombre AS raza,
+                raza_visible(p.raza_id, p.raza) AS raza,
+                foto_url_paciente(p.id, p.foto_clave, p.foto_actualizada_en) AS foto_url,
                 prop.nombre AS propietario_nombre,
                 GREATEST(
                   ${puntajeNombreParecido("p.nombre", 1)},
@@ -108,7 +109,6 @@ busquedaRouter.get("/", async (req, res) => {
                 ) AS puntaje
          FROM pacientes p
          JOIN propietarios prop ON prop.id = p.propietario_id
-         LEFT JOIN razas r ON r.id = p.raza_id
          WHERE p.unificado_hacia_id IS NULL
            AND (${condicionNombreParecido("p.nombre", 1, q, conDistancia)}
             OR p.numero_expediente::text = $1

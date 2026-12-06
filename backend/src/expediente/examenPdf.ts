@@ -52,7 +52,8 @@ export async function examenEnPdf(
     estado: string;
   }>(
     `SELECT COALESCE(at.cerrada_en, at.creado_en)::date::text AS fecha,
-            p.nombre AS paciente, p.especie, r.nombre AS raza, p.numero_expediente AS expediente,
+            p.nombre AS paciente, p.especie, raza_visible(p.raza_id, p.raza) AS raza,
+            p.numero_expediente AS expediente,
             pr.nombre AS propietario, m.nombre AS medico,
             at.peso, at.temperatura, at.frecuencia_cardiaca, at.frecuencia_respiratoria,
             at.condicion_corporal, at.mucosas, at.hidratacion,
@@ -60,7 +61,6 @@ export async function examenEnPdf(
        FROM atenciones at
        JOIN pacientes p ON p.id = at.paciente_id
        JOIN propietarios pr ON pr.id = p.propietario_id
-       LEFT JOIN razas r ON r.id = p.raza_id
        LEFT JOIN personas m ON m.id = at.medico_id
       WHERE at.id = $1 AND at.tenant_id = $2`,
     [atencionId, tenantId]

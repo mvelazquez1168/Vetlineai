@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M2.1 — Agenda y citas |
-| **Última terminada** | M1.3 — Puesta en marcha de una clínica, en orden (**etapa 1 cerrada**) |
-| **Fecha y hora** | 2026-12-06 04:40 (Costa Rica) |
-| **Tamaño del archivo** | 1,97 MB |
-| **Capturas** | 21 |
+| **Tarea en curso** | M2.2 — Clientes y pacientes |
+| **Última terminada** | M2.1 — Agenda y citas |
+| **Fecha y hora** | 2026-12-06 05:20 (Costa Rica) |
+| **Tamaño del archivo** | 2,58 MB |
+| **Capturas** | 30, más 1 esquema |
 | **Entradas del glosario** | 103 |
 
 ### Bloqueos
@@ -64,7 +64,11 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   el día que el capítulo exista; el generador informa cuántos quedan.*
 
 ### Etapa 2 — Clínica
-- [ ] **M2.1** Agenda y citas
+- [x] **M2.1** Agenda y citas
+  *Nueve capturas con recepción y el esquema de los siete estados de una cita, sacado de la tabla
+  de transiciones que comparten el frontend y el backend. Dos defectos nuevos: V-011 («hoy» en
+  Inicio es el día del servidor, no el de la clínica — la misma pantalla dice «sábado 5» y cuenta
+  la cita del domingo 6) y V-012 («Dia» sin tilde).*
 - [ ] **M2.2** Clientes y pacientes
 - [ ] **M2.3** Expediente y atención
 - [ ] **M2.4** Receta y validación con IA

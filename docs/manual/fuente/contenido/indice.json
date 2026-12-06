@@ -9,6 +9,10 @@
         "capitulos": ["entrar", "inicio"]
       },
       {
+        "titulo": "La clínica",
+        "capitulos": ["agenda"]
+      },
+      {
         "titulo": "Para consultar",
         "chicas": true,
         "capitulos": ["puesta-en-marcha", "glosario"]
@@ -23,6 +27,10 @@
         "02-inicio-menu-buscador-asistente.md",
         "03-puesta-en-marcha.md"
       ]
+    },
+    {
+      "titulo": "La clínica",
+      "capitulos": ["04-agenda.md"]
     }
   ]
 }

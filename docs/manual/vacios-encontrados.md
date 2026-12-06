@@ -202,3 +202,50 @@ una detrás de otra en el mismo ambiente, más el 403 que el recorrido automáti
 **Efecto en el manual:** las capturas del manual se toman con el rol al que le corresponde cada
 pantalla, así que algunas muestran el nombre de la clínica y otras no. El capítulo de Inicio lo
 advierte.
+
+---
+
+## V-011 · «Hoy» en Inicio es el día del servidor, no el de la clínica
+
+**Pantallas:** Inicio (las tarjetas **Citas de hoy**, **En sala de espera** y **Cobrado hoy**) y,
+por el mismo motivo, cualquier otra que cuente «hoy» en SQL.
+
+**Qué se esperaba:** que «hoy» sea el día de la clínica. Es una regla que el repositorio ya tiene
+escrita y con verificador propio (D-010, `verificar_dia_de_la_clinica.ts`), porque entre las 18:00
+y la medianoche de Costa Rica el servidor —que corre en UTC— ya está en el día siguiente.
+
+**Qué pasa:** la misma pantalla se contradice. A las 20:42 del sábado 5 de diciembre, Inicio
+mostraba en su encabezado **«Sábado, 5 de diciembre»** y, debajo, **«CITAS DE HOY: 1»**. Esa cita
+es la del **domingo 6 a las 09:00**, y es la única que hay: el 5 no hay ninguna. **Agenda › Centro
+de comando**, que sí usa el día de la clínica, mostraba **0 citas hoy** al mismo tiempo.
+
+**Dónde está:** `backend/src/routes/inicio.routes.ts`, líneas 49, 51, 56 y 85-87: `WHERE fecha =
+CURRENT_DATE`. `CURRENT_DATE` lo evalúa Postgres con la zona de la sesión, y la sesión no fija
+ninguna: el contenedor de la base reporta `TimeZone = Etc/UTC`.
+
+**Cómo se comprobó:** las dos pantallas abiertas una detrás de otra en el navegador; la consulta
+`SELECT fecha, hora_inicio FROM citas` sobre la base de esta sesión, que devuelve una sola cita, la
+del 6; y `SHOW timezone` más `SELECT current_date` contra la misma base, que a las 02:42 UTC
+devolvían `Etc/UTC` y `2026-12-06`.
+
+**El alcance puede ser mayor y vale la pena medirlo:** el backend usa `CURRENT_DATE` en **140**
+lugares fuera de los guiones. No todos están mal —muchos comparan rangos, donde un día de
+corrimiento no cambia el resultado—, pero el arreglo del D-010 fue sobre
+`new Date().toISOString()` en TypeScript, y esta es la misma idea del lado del SQL. El frontend
+tiene al menos un caso equivalente: la fecha por omisión de **Nueva Cita** se calcula con
+`new Date().toISOString().slice(0, 10)` en `NuevaCitaModal.tsx`.
+
+**Efecto en el manual:** el capítulo de Inicio describe qué cuenta cada tarjeta y no promete en qué
+huso. El de la agenda describe el centro de comando como la pantalla del día.
+
+---
+
+## V-012 · «Dia» sin tilde en el selector de la agenda
+
+**Pantalla:** **Agenda › Calendario**.
+
+**Qué pasa:** el primer botón del selector de período dice **«Dia»**, sin tilde, mientras que el
+botón **«Día»** del selector de al lado —**Ver por: Día / Médico / Sala**— sí la lleva. Dos
+palabras iguales, una al lado de la otra, escritas distinto.
+
+**Cómo se comprobó:** leído en la captura de la pantalla, con recepción.

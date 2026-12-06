@@ -1,0 +1,82 @@
+<svg viewBox="0 0 960 300" xmlns="http://www.w3.org/2000/svg" role="img"
+     aria-label="Los siete estados de una cita: programada, confirmada, en sala de espera, en consulta y completada forman el camino normal; cancelada y no-show son salidas.">
+  <defs>
+    <marker id="punta-cita" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#23B3B1"/>
+    </marker>
+    <marker id="punta-cita-coral" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#F47676"/>
+    </marker>
+    <style>
+      .caja { fill: #102F59; }
+      .caja-fin { fill: #1f7a6f; }
+      .caja-salida { fill: #FCF9F6; stroke: #F47676; stroke-width: 2; }
+      .nombre { font-family: Montserrat, Segoe UI, sans-serif; font-size: 15px; font-weight: 600; fill: #FFFFFF; }
+      .nombre-salida { font-family: Montserrat, Segoe UI, sans-serif; font-size: 15px; font-weight: 600; fill: #102F59; }
+      .paso { font-family: Montserrat, Segoe UI, sans-serif; font-size: 12.5px; fill: #4E6A8C; }
+      .flecha { stroke: #23B3B1; stroke-width: 2.4; fill: none; }
+      .flecha-salida { stroke: #F47676; stroke-width: 2; fill: none; stroke-dasharray: 6 4; }
+    </style>
+  </defs>
+
+  <!-- El camino normal -->
+  <g>
+    <rect class="caja" x="12" y="40" width="156" height="46" rx="9"/>
+    <text class="nombre" x="90" y="69" text-anchor="middle">Programada</text>
+
+    <rect class="caja" x="208" y="40" width="156" height="46" rx="9"/>
+    <text class="nombre" x="286" y="69" text-anchor="middle">Confirmada</text>
+
+    <rect class="caja" x="404" y="40" width="156" height="46" rx="9"/>
+    <text class="nombre" x="482" y="63" text-anchor="middle">En sala</text>
+    <text class="nombre" x="482" y="79" text-anchor="middle">de espera</text>
+
+    <rect class="caja" x="600" y="40" width="156" height="46" rx="9"/>
+    <text class="nombre" x="678" y="69" text-anchor="middle">En consulta</text>
+
+    <rect class="caja-fin" x="796" y="40" width="156" height="46" rx="9"/>
+    <text class="nombre" x="874" y="69" text-anchor="middle">Completada</text>
+  </g>
+
+  <!-- Las flechas del camino normal, con lo que las dispara -->
+  <g>
+    <path class="flecha" d="M168 63 H200" marker-end="url(#punta-cita)"/>
+    <text class="paso" x="184" y="104" text-anchor="middle">el cliente</text>
+    <text class="paso" x="184" y="119" text-anchor="middle">confirma</text>
+
+    <path class="flecha" d="M364 63 H396" marker-end="url(#punta-cita)"/>
+    <text class="paso" x="382" y="104" text-anchor="middle">llega a la</text>
+    <text class="paso" x="382" y="119" text-anchor="middle">clínica</text>
+
+    <path class="flecha" d="M560 63 H592" marker-end="url(#punta-cita)"/>
+    <text class="paso" x="576" y="104" text-anchor="middle">entra a</text>
+    <text class="paso" x="576" y="119" text-anchor="middle">consulta</text>
+
+    <path class="flecha" d="M756 63 H788" marker-end="url(#punta-cita)"/>
+    <text class="paso" x="772" y="104" text-anchor="middle">se cierra la</text>
+    <text class="paso" x="772" y="119" text-anchor="middle">atención</text>
+  </g>
+
+  <!-- Las dos salidas -->
+  <g>
+    <rect class="caja-salida" x="208" y="222" width="156" height="46" rx="9"/>
+    <text class="nombre-salida" x="286" y="251" text-anchor="middle">Cancelada</text>
+
+    <rect class="caja-salida" x="600" y="222" width="156" height="46" rx="9"/>
+    <text class="nombre-salida" x="678" y="251" text-anchor="middle">No-show</text>
+
+    <!-- Cancelada: desde los cuatro estados abiertos -->
+    <path class="flecha-salida" d="M90 86 V170 H286 V214" marker-end="url(#punta-cita-coral)"/>
+    <path class="flecha-salida" d="M286 86 V170"/>
+    <path class="flecha-salida" d="M482 86 V170"/>
+    <path class="flecha-salida" d="M678 86 V190 H286"/>
+    <text class="paso" x="120" y="162">desde los cuatro: se cancela</text>
+
+    <!-- No-show: solo desde programada y confirmada -->
+    <path class="flecha-salida" d="M140 86 V200 H678 V214" marker-end="url(#punta-cita-coral)"/>
+    <path class="flecha-salida" d="M336 86 V200"/>
+    <text class="paso" x="700" y="196">no llegó</text>
+  </g>
+
+  <text class="paso" x="12" y="292">Completada, Cancelada y No-show son finales: de ahí no se sale. Para volver a atender al paciente se agenda otra cita.</text>
+</svg>

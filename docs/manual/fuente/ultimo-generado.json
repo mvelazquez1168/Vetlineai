@@ -1,6 +1,6 @@
 {
- "bytes": 2068381,
- "mb": 1.97,
+ "bytes": 2705629,
+ "mb": 2.58,
  "capitulos": [
   {
    "id": "portada",
@@ -27,16 +27,22 @@
    "origen": "sistema"
   },
   {
+   "id": "agenda",
+   "titulo": "Agenda y citas",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
    "origen": "sistema"
   }
  ],
- "capturas": 21,
- "esquemas": 0,
+ "capturas": 30,
+ "esquemas": 1,
  "glosario": 103,
- "enlacesInternos": 12,
+ "enlacesInternos": 18,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -123,13 +129,15 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 5,
+ "enlacesDiferidos": 8,
  "capitulosQueFaltan": [
-  "agenda",
   "caja",
+  "expediente",
   "facturacion",
   "inventario",
-  "personal"
+  "pacientes",
+  "personal",
+  "sucursales"
  ],
  "terminosSinUsar": [
   "Abono",
@@ -179,9 +187,7 @@
   "Lista de precios",
   "Lote",
   "Medicamento controlado",
-  "Nota de crédito",
   "Orden de compra",
-  "Paquete prepagado",
   "Personal",
   "Posología",
   "Presupuesto",

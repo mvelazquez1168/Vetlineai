@@ -63,10 +63,17 @@ async function calcularMarcas(pagina, marcas, tamano, recorte) {
     const y = (caja.y - origenY + (m.dy ?? 10)) / alto;
     const marca = { numero: m.numero, x: Number(x.toFixed(5)), y: Number(y.toFixed(5)) };
     if (m.caja !== false) {
-      marca.ancho = Number((caja.width / ancho).toFixed(5));
-      marca.alto = Number((caja.height / alto).toFixed(5));
-      marca.x = Number(((caja.x - origenX) / ancho).toFixed(5));
-      marca.y = Number(((caja.y - origenY) / alto).toFixed(5));
+      // RECORTADO AL VISOR. Un elemento mas alto que la pantalla —el
+      // menu lateral, una tabla larga— tiene una caja que sigue mas
+      // abajo del recorte, y el recuadro de la marca se dibujaria
+      // saliendose de la imagen. La primera version marcaba el menu con
+      // un alto de 3,24 veces la captura.
+      const x0 = Math.max(0, (caja.x - origenX) / ancho);
+      const y0 = Math.max(0, (caja.y - origenY) / alto);
+      marca.x = Number(x0.toFixed(5));
+      marca.y = Number(y0.toFixed(5));
+      marca.ancho = Number(Math.min(caja.width / ancho, 1 - x0).toFixed(5));
+      marca.alto = Number(Math.min(caja.height / alto, 1 - y0).toFixed(5));
     }
     salida.push(marca);
   }

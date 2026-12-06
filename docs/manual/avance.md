@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M1.2 — Inicio, menú, buscador, asistente y avisos |
-| **Última terminada** | M0.3 — Generador, esqueleto y capítulo de muestra (que es el M1.1) |
-| **Fecha y hora** | 2026-12-06 03:05 (Costa Rica) |
-| **Tamaño del archivo** | 0,49 MB |
-| **Capturas** | 4 |
+| **Tarea en curso** | M1.3 — Puesta en marcha de una clínica, en orden |
+| **Última terminada** | M1.2 — Inicio, el menú, el buscador y el asistente |
+| **Fecha y hora** | 2026-12-06 04:05 (Costa Rica) |
+| **Tamaño del archivo** | 1,35 MB |
+| **Capturas** | 14 |
 | **Entradas del glosario** | 103 |
 
 ### Bloqueos
@@ -51,7 +51,11 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
 - [x] **M1.1** Qué es Vetline Clinic y cómo entrar
   *Es el capítulo de muestra de M0.3: fija el formato de los capítulos. Cuatro capturas reales y
   los cuatro mensajes de error recorridos de verdad.*
-- [ ] **M1.2** Inicio, menú, buscador, asistente y avisos
+- [x] **M1.2** Inicio, el menú, el buscador y el asistente
+  *Diez capturas con tres roles distintos. La tabla de quién ve cada opción del menú sale del
+  recorrido de M0.2, no de memoria, y los diez atajos de teclado se probaron uno por uno. Dos
+  defectos nuevos anotados: V-009 (los avisos del plan muestran el código interno) y V-010 (solo
+  quien administra ve el nombre y el logo de la clínica).*
 - [ ] **M1.3** Puesta en marcha de una clínica, en orden
 
 ### Etapa 2 — Clínica

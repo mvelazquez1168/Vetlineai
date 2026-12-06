@@ -156,3 +156,49 @@ ocho personas.
 **Salvedad:** es casi seguro una diferencia de ambiente y no del sistema —hay dos caminos de envío y
 solo uno reconoce que el ambiente es local—, pero conviene mirarlo porque la invitación es el único
 modo que tiene una persona nueva de entrar.
+
+---
+
+## V-009 · Los avisos del plan muestran el nombre interno del aviso
+
+**Dónde:** la campana de la barra superior, sección **Del plan y el consumo**. Solo la ve quien
+administra la clínica.
+
+**Qué se esperaba:** un título en castellano, como el del resto de los avisos («Arqueo de
+controlados con 1 diferencia(s)»).
+
+**Qué pasa:** salen `SUSCRIPCION_SUSPENDIDA` y `COBRO_FALLIDO`, en mayúsculas. En
+`frontend/src/components/NotificacionesPersonalesBell.tsx` la tabla `UMBRAL_LABEL` traduce tres
+umbrales —`80_plan`, `100_plan` y `limite_propio`— y los demás caen en el `?? n.umbral`, que es el
+código tal como está en la base. Hoy el backend emite al menos cuatro más
+(`suscripcion_suspendida`, `cobro_fallido`, `autorecarga_fallida` y el de la tarjeta por vencer).
+
+**Cómo se comprobó:** visto en el navegador con la administradora, y leído en las dos fuentes.
+
+**Efecto en el manual:** el capítulo de Inicio lo dice, para que nadie crea que su pantalla está
+rota.
+
+---
+
+## V-010 · Solo quien administra ve el nombre y el logo de la clínica
+
+**Dónde:** arriba del menú lateral, en todas las pantallas.
+
+**Qué se esperaba:** que todo el equipo vea el nombre de su clínica y su logo. Lo dice el propio
+código, en el comentario que está justo arriba del endpoint: «La LECTURA es para cualquiera con
+sesión: el tema lo necesita toda pantalla para pintarse, no solo el administrador».
+
+**Qué pasa:** `GET /api/admin/apariencia` cuelga de `adminRouter`, y ese router tiene un guardián
+que corta **antes** de llegar a la ruta: si la persona no es administradora de clínica, devuelve
+403. Así que la médica, la recepcionista, la cajera y el resto ven «Vetline» en vez del nombre de
+su clínica, y el ícono genérico en vez del logo. El título de Inicio también cambia: la
+administración lee «Clinica Demo Vetline» y los demás, «Inicio».
+
+**Cómo se comprobó:** tres capturas del mismo Inicio —administradora, médica y recepción— tomadas
+una detrás de otra en el mismo ambiente, más el 403 que el recorrido automático anotó en
+`/mi-perfil/calendario` con la médica. El guardián está en
+`backend/src/routes/admin.routes.ts`, pocas líneas después del `adminRouter.use(authenticate…)`.
+
+**Efecto en el manual:** las capturas del manual se toman con el rol al que le corresponde cada
+pantalla, así que algunas muestran el nombre de la clínica y otras no. El capítulo de Inicio lo
+advierte.

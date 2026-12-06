@@ -6,7 +6,7 @@
     "grupos": [
       {
         "titulo": "Para empezar",
-        "capitulos": ["entrar"]
+        "capitulos": ["entrar", "inicio"]
       },
       {
         "titulo": "Para consultar",
@@ -18,7 +18,7 @@
   "partes": [
     {
       "titulo": "Arranque",
-      "capitulos": ["01-que-es-y-como-entrar.md"]
+      "capitulos": ["01-que-es-y-como-entrar.md", "02-inicio-menu-buscador-asistente.md"]
     }
   ]
 }

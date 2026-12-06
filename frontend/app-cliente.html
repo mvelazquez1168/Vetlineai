@@ -56,9 +56,55 @@
          teléfonos hacen. -->
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
+    <!-- ===============================================================
+         LA CLÍNICA, YA EN EL HTML. NO POR JAVASCRIPT.
+         ===============================================================
+
+         `__SLUG__` lo reemplaza el servidor con el slug de la URL
+         (`location ~ ^/c/(?<slug>…)` en `nginx.conf`; en desarrollo lo
+         hace el plugin de `vite.config.ts`).
+
+         POR QUÉ NO ALCANZA CON `marca.tsx`. Safari lee el manifiesto,
+         el `apple-touch-icon` y el título **cuando se toca «Agregar a
+         pantalla de inicio»**, del HTML tal como llegó. `marca.tsx`
+         los reemplaza después, al resolver el slug, y para entonces
+         Safari ya guardó los otros: el ícono quedaba instalado con el
+         manifiesto de la plataforma, cuyo `start_url` es `/`, y al
+         tocarlo se abría el sistema de la clínica en vez de la app de
+         la veterinaria. El ícono y el nombre también eran los
+         genéricos.
+
+         `marca.tsx` los sigue reescribiendo y está bien: cubre al
+         cliente que navega entre clínicas sin recargar. Lo que cambia
+         es que ahora el HTML ya llega correcto.
+         =============================================================== -->
+    <link
+      rel="manifest"
+      href="/api/app-cliente/publico/clinica/__SLUG__/manifest.webmanifest"
+    />
+    <!-- EL NOMBRE SIGUE SIENDO GENÉRICO EN EL HTML, y es lo único de
+         este bloque que no se resuelve en el servidor.
+
+         nginx conoce el SLUG porque está en la URL; el NOMBRE de la
+         clínica no, y averiguarlo pide una subpetición al backend
+         (`auth_request` + una cabecera) que este nginx hoy no puede
+         hacer: no tiene al backend como upstream, la API entra por
+         otro camino.
+
+         Se deja el literal, NO un `__NOMBRE__` sin reemplazar: un
+         marcador que nadie sustituye terminaría como nombre de la app
+         en la pantalla de inicio de alguien. `marca.tsx` lo reescribe
+         con el nombre real apenas resuelve el slug, y el manifiesto
+         —que sí es de la clínica desde el primer byte— lleva su
+         `name` y su `short_name`, que es de donde Android toma el
+         nombre. Queda anotado en el informe qué falta para iOS. -->
     <meta name="apple-mobile-web-app-title" content="Mi veterinaria" />
     <link rel="icon" type="image/png" href="/favicon.png" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link
+      rel="apple-touch-icon"
+      href="/api/app-cliente/publico/clinica/__SLUG__/icono-180.png"
+    />
 
     <title>Mi veterinaria</title>
 

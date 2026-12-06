@@ -170,6 +170,21 @@ const GRUPOS: Grupo[] = [
         permiso: "facturacion.ver",
       },
       {
+        // LOS COMPROBANTES QUE LA CLÍNICA RECIBE, con entrada propia.
+        //
+        // Estaban solo detrás de un botón dentro de la lista de
+        // comprobantes emitidos, que es la pantalla de quien factura, no
+        // la de quien compra. Miguel no encontraba cómo registrar una
+        // factura de proveedor, y el motivo era ese. La misma pantalla
+        // también se alcanza desde Inventario, que es de donde se la
+        // busca cuando llega la mercadería.
+        to: "/facturacion/recibidos",
+        etiqueta: "Facturas de proveedores",
+        icono: "recibidos",
+        modulo: "facturacion",
+        permiso: "facturacion.ver",
+      },
+      {
         to: "/inventario",
         etiqueta: "Inventario",
         icono: "inventario",

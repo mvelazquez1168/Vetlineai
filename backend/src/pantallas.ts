@@ -169,6 +169,11 @@ const NOMBRE_DE_RUTA: Record<string, string> = {
   // se llama distinto es mandarlo a buscar.
   "/crm/app-cliente": "App del cliente",
   "/facturacion": "Facturación electrónica",
+  // Los comprobantes que la clínica RECIBE. Se llama como su opción
+  // del menú —no «Recibidos»— porque es el nombre por el que la
+  // busca quien compra, y porque el asesor nombra las pantallas
+  // igual que el menú o la persona no sabe de cuál le habla.
+  "/facturacion/recibidos": "Facturas de proveedores",
   "/inventario": "Inventario",
   "/inventario/controlados": "Medicamentos controlados",
   "/finanzas": "Finanzas",

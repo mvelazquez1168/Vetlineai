@@ -77,6 +77,26 @@ COPY src/seed/plataforma ./dist/seed/plataforma
 # niveles arriba de `dist/facturacion/`, que es /app — o sea, acá.
 COPY catalogos ./catalogos
 
+# EL MANUAL DE USUARIO, que es lo que contesta «Preguntarle al sistema».
+#
+# Defecto encontrado el 2026-12-06: `ayuda_paginas` estaba **vacía en
+# producción** —0 filas— y el agente respondía «eso todavía no está en
+# el manual» a todo, con 80 páginas escritas. Dos causas, las dos acá:
+# el comando `cargar-ayuda:prod` apuntaba a `dist/scripts/`, que esta
+# imagen no trae porque `tsconfig.build.json` excluye los guiones; y
+# **estos archivos tampoco viajaban**, así que aunque el comando hubiera
+# existido no habría tenido qué leer.
+#
+# Es el tercer caso del mismo patrón —el compose que no llegaba al
+# servidor, las planillas de CABYS, y ahora el manual—: un archivo que
+# está en el repositorio y no en lo que corre, no existe.
+#
+# `docs/ayuda/` vive en la raíz del repo y el contexto de este build es
+# `backend/`, así que el guion de despliegue los copia a
+# `backend/docs-ayuda` antes de construir. En desarrollo esa misma ruta
+# es un montaje (ver docker-compose.yml).
+COPY docs-ayuda ./docs-ayuda
+
 # Usuario sin privilegios de administrador dentro del contenedor — node:20-alpine
 # ya trae "node" (uid 1000) creado, no hace falta declarar uno nuevo.
 RUN chown -R node:node /app

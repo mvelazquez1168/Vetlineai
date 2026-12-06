@@ -4,7 +4,7 @@ import { PoolClient } from "pg";
 // EL NÚMERO CONSECUTIVO DE UNA ORDEN DE COMPRA, EN UN SOLO LUGAR
 //
 // Estaba escrito dos veces —el mismo `pg_advisory_xact_lock` y el mismo
-// `max(numero) + 1` en `crearOrden` y en `registrarCompraDesdeXml`—.
+// «el máximo más uno» en `crearOrden` y en `registrarCompraDesdeXml`—.
 // Hoy las dos copias coinciden, que es exactamente lo que hace peligrosa
 // a una copia: nada avisa cuando dejan de coincidir.
 //

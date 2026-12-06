@@ -68,6 +68,15 @@ export function SeccionesInventario() {
           { a: "/inventario/kardex", etiqueta: "Kardex", icono: "reportes" },
           { a: "/inventario/conteos", etiqueta: "Toma física", icono: "panel" },
           { a: "/inventario/compras", etiqueta: "Compras", icono: "caja" },
+          // LAS FACTURAS DE PROVEEDORES SE ENCUENTRAN DESDE INVENTARIO.
+          // Antes la pantalla existía pero solo se abría desde un botón
+          // dentro de Facturación electrónica: quien compra no entra ahí.
+          // Es la misma pantalla, con su entrada donde se la busca.
+          {
+            a: "/facturacion/recibidos",
+            etiqueta: "Facturas de proveedores",
+            icono: "recibidos",
+          },
           { a: "/inventario/precios", etiqueta: "Precios", icono: "plan" },
           { a: "/inventario/servicios", etiqueta: "Servicios", icono: "clinico" },
           { a: "/inventario/bodegas", etiqueta: "Bodegas", icono: "producto" },

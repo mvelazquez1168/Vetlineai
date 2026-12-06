@@ -63,8 +63,40 @@ async function limpiar() {
   await pool.query(`DELETE FROM tenants WHERE nombre LIKE $1`, [`${PREFIJO}%`]);
 }
 
-function hoyISO(): string {
-  return new Date().toISOString().slice(0, 10);
+/**
+ * «Hoy» EN LA ZONA DE LA CLÍNICA, no en UTC.
+ *
+ * ---------------------------------------------------------------
+ * ESTE ERA EL DEFECTO D-015
+ * ---------------------------------------------------------------
+ *
+ * Decía `new Date().toISOString().slice(0, 10)`, que es la fecha
+ * **UTC**, y con ella se creaba el reto (`desde`). El producto, en
+ * cambio, resuelve el día con `hoyEnLaClinica`, o sea en la zona del
+ * tenant.
+ *
+ * Entre las 00:00 y las 06:00 UTC, en Costa Rica todavía es el día
+ * anterior. Entonces `hoy (clínica) < desde (UTC)`, `retosVigentes`
+ * no devolvía ningún reto, `anotarCompartido` no escribía nada y
+ * `progresoDe` contestaba `esperando: 0`. De ahí en adelante caía
+ * todo: sin compartidos no hay meta, sin meta no hay premio, y el
+ * guion reventaba al leer el premio que nunca se emitió.
+ *
+ * Coincide con lo medido: fallaba a las 04:0x UTC y dejó de fallar a
+ * las 06:5x, cuando las dos zonas volvieron al mismo día. No era del
+ * producto: era de esta función.
+ *
+ * No se calcula en JavaScript: se le pregunta a la base, que es
+ * quien le contesta al producto.
+ */
+async function hoyDeLaClinica(tenantId: string): Promise<string> {
+  const r = await pool.query<{ d: string }>(
+    `SELECT (now() AT TIME ZONE COALESCE(
+              (SELECT zona_horaria FROM tenants WHERE id = $1),
+              'America/Costa_Rica'))::date::text AS d`,
+    [tenantId]
+  );
+  return r.rows[0].d;
 }
 
 async function main() {
@@ -96,7 +128,7 @@ async function main() {
 
   const ana = await cliente("ana");
   const beto = await cliente("beto");
-  const hoy = hoyISO();
+  const hoy = await hoyDeLaClinica(tenantId);
 
   // ===================================================================
   console.log("\n=== 1. Sin conectar la cuenta, el reto no se ofrece ===");

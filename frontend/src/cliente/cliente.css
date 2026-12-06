@@ -79,10 +79,27 @@
      escrito a mano. */
   --estado-ok-fondo: var(--color-primary-suave);
   --estado-ok-texto: var(--color-primary-oscuro);
-  --estado-aviso-fondo: 253 240 232; /* #FDF0E8 */
-  --estado-aviso-texto: 110 43 7; /* #6E2B07 */
-  --estado-alerta-fondo: 252 226 215; /* derivado del acento */
-  --estado-alerta-texto: 139 45 10;
+  /* AVISO Y ALERTA TIENEN QUE DISTINGUIRSE A SIMPLE VISTA.
+
+     «Por vencer en 4 días» y «vencida hace 43 días» son dos cosas
+     distintas: una es una tarea de la semana que viene y la otra es
+     algo que ya falló. Estaban en dos tonos del MISMO marrón
+     anaranjado —#FDF0E8/#6E2B07 y #FCE2D7/#8B2D0A—, con 1,11 de
+     diferencia de luminancia entre los fondos: en el teléfono se leían
+     igual, y la pantalla de Inicio mostraba las dos cosas del mismo
+     color.
+
+     Ahora el aviso es ÁMBAR y la alerta es ROJA. Los dos siguen
+     cumpliendo AA sobre su fondo, medido: 6,80:1 el ámbar y 6,69:1 el
+     rojo.
+
+     EL COLOR NO ES LO ÚNICO que distingue los dos estados: cada chip
+     dice en palabras qué pasa («por vencer», «vencida»). Quien no
+     distinga los colores lee lo mismo. */
+  --estado-aviso-fondo: 253 243 226; /* #FDF3E2, ámbar claro */
+  --estado-aviso-texto: 122 74 5; /* #7A4A05 */
+  --estado-alerta-fondo: 253 227 224; /* #FDE3E0, rojo claro */
+  --estado-alerta-texto: 155 28 28; /* #9B1C1C */
   --estado-neutro-fondo: 240 244 243;
   --estado-neutro-texto: 74 101 99;
 

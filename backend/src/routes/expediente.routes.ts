@@ -1509,6 +1509,7 @@ expedienteRouter.get("/catalogo-clinico", async (req, res) => {
         excluir: tipo ? undefined : ["vacuna", "antiparasitario"],
         busqueda: (req.query.q as string) || undefined,
         limite: req.query.q ? 40 : 100,
+        uso: req.query.uso === "consumo" ? "consumo" : "venta",
       }),
     });
   } catch (err) {

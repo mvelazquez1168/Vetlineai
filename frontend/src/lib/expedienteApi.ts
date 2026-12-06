@@ -778,11 +778,12 @@ export const atencionApi = {
   // --- prompt 07c ----------------------------------------------------
 
   /** Los productos de una acción, ya filtrados por su tipo clínico. */
-  catalogoClinico: (tipo?: TipoClinico, q?: string) =>
+  catalogoClinico: (tipo?: TipoClinico, q?: string, uso?: "venta" | "consumo") =>
     pedir<{ productos: ProductoClinico[] }>(
       `/expediente/catalogo-clinico?${new URLSearchParams({
         ...(tipo ? { tipo } : {}),
         ...(q ? { q } : {}),
+        ...(uso ? { uso } : {}),
       }).toString()}`
     ),
 

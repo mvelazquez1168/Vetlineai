@@ -86,9 +86,23 @@ export async function productosParaAtencion(
     excluir?: TipoClinico[];
     busqueda?: string;
     limite?: number;
+    /**
+     * Para qué se va a usar lo que se elija.
+     *
+     * La atención VENDE lo que receta, y por eso lo normal es "venta".
+     * La receta de insumos de un servicio CONSUME: ahí entra también la
+     * presentación marcada solo para consumo —el frasco del que se saca
+     * una dosis y que nunca se vende entero—, y ofrecer solo las de
+     * venta la dejaba fuera del único lugar donde tiene sentido.
+     */
+    uso?: "venta" | "consumo";
   }
 ): Promise<ProductoParaAtencion[]> {
-  const condiciones: string[] = ["p.activo", "pr.activo", "pr.para_venta"];
+  const condiciones: string[] = [
+    "p.activo",
+    "pr.activo",
+    opciones.uso === "consumo" ? "(pr.para_consumo OR pr.para_venta)" : "pr.para_venta",
+  ];
   const params: unknown[] = [];
 
   if (opciones.tipoClinico) {

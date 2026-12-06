@@ -1227,3 +1227,46 @@ Una consulta que liste los lotes con factor > 1 cuyo costo no se corresponda con
 de su presentación, revisada contra las facturas de compra de esos productos, y corregida una por
 una. **No sirve un UPDATE masivo.** Mientras tanto, cualquier clínica que empiece a comprar con
 presentaciones de factor > 1 ya queda bien desde la primera compra.
+
+---
+
+## D-017 — El buscador del manual trae la página equivocada en 4 de 59 preguntas
+
+> **Medido el 2026-12-06** con `npm run ayuda-manual`, que desde hoy existe como guion
+> con nombre. **No entra todavía en `antes-del-despliegue`**: una cadena con un paso en
+> rojo no deja desplegar, y estas cuatro no se arreglan con una línea.
+
+### Cómo se encontró
+
+«Preguntarle al sistema» contestaba «eso todavía no está en el manual» en producción. La causa
+principal era que **`ayuda_paginas` estaba vacía** —el cargador nunca corría en el despliegue—, y
+eso ya está corregido: 0 → 651 secciones.
+
+Pero al comprobar las dos preguntas del encargo apareció una segunda causa: **`palabrasDe` quitaba
+las tildes de la pregunta y el índice se armaba sobre el texto con tildes.** «Campaña» llegaba
+como «campana» y no encontraba nada. Corregido aplicando `inmutable_unaccent` en los dos lados.
+
+### Lo que queda
+
+Con las dos correcciones el banco pasa de **53/59 a 55/59**. Las cuatro que siguen fallando no son
+de tildes sino de **puntaje**: la página correcta existe, está cargada, y pierde contra otras.
+
+| Pregunta | Esperaba | Trae primero |
+|---|---|---|
+| ¿Qué pasa cuando firmo la consulta? | `atencion-cierre.md` | `consentimientos-firma.md` |
+| ¿Cómo le recuerdo a un cliente que me debe? | `finanzas-cobranza-y-cierre.md` | `clientes-datos-y-contacto.md` |
+| ¿Por qué las cuentas por cobrar no cambian cuando cambio el período? | `reportes-dashboards.md` | `caja-arqueo-vales-y-datafono.md` |
+| ¿Cómo cargo el historial que trajo el cliente de otra clínica? | `imagenes-y-documentos.md` | `reportes-dashboards.md` |
+
+Tres de las cuatro **ya fallaban antes** de tocar nada: el manual pasó de 47 a 79 páginas y las
+nuevas, más largas, entran antes. La cuarta —la del período— es consecuencia del cambio de tildes,
+que le movió el puntaje.
+
+Hay además una aserción aparte en rojo: **«la página declara el permiso que su acción necesita»**,
+que tampoco se midió hasta hoy.
+
+### Criterio de cierre
+
+`npm run ayuda-manual` en **59/59** con la aserción de permisos en verde, y el guion **dentro de
+`antes-del-despliegue`**. Que esté fuera de la cadena es justamente lo que permitió que se
+pudriera: nadie lo corría.

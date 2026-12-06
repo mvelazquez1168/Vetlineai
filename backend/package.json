@@ -80,6 +80,7 @@
     "whatsapp-asistido": "ts-node src/scripts/verificar_whatsapp_asistido.ts",
     "restauracion-limpia": "ts-node src/scripts/verificar_restauracion_limpia.ts",
     "compras-completas": "ts-node src/scripts/verificar_compras_completas.ts",
+    "ayuda-manual": "ts-node src/scripts/verificar_ayuda_16a.ts",
     "hora-de-la-clinica": "ts-node src/scripts/verificar_hora_de_la_clinica.ts",
     "correcciones-conciliacion": "ts-node src/scripts/verificar_correcciones_conciliacion.ts",
     "controlados-19": "ts-node src/scripts/verificar_controlados_19.ts",

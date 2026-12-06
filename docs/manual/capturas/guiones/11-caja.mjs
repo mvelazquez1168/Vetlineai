@@ -1,0 +1,86 @@
+// Capturas del capítulo «Caja y cobros».
+//
+// Las toma CAJA, que es quien vive en esta pantalla.
+
+async function recorteDesde(pagina, texto, alto = 560) {
+  const nodo = pagina.locator(`text=${texto}`).first();
+  await nodo.waitFor({ timeout: 20000 });
+  // AL TOPE DEL VISOR, no «lo justo para que se vea»:
+  // scrollIntoViewIfNeeded deja el elemento pegado al borde de abajo y
+  // el recorte queda de cien pixeles. Con block:"start" queda arriba y
+  // entra todo el bloque.
+  await nodo.evaluate((n) => n.scrollIntoView({ block: "start" }));
+  await pagina.waitForTimeout(800);
+  const caja = await nodo.boundingBox();
+  if (!caja) return undefined;
+  const visor = pagina.viewportSize();
+  const y = Math.max(0, caja.y - 40);
+  return { x: 0, y, width: 1280, height: Math.min(alto, visor.height - y) };
+}
+
+export default [
+  {
+    nombre: "caja-del-dia",
+    rol: "caja",
+    ruta: "/ventas",
+    alto: 1050,
+    marcas: [
+      { numero: 1, selector: 'text=/Caja principal/ >> xpath=ancestor::div[2]' },
+      { numero: 2, selector: 'button:has-text("Movimiento de efectivo")' },
+      { numero: 3, selector: 'button:has-text("Cerrar con arqueo")' },
+      { numero: 4, selector: 'button:has-text("Cobrar") >> nth=0' },
+      { numero: 5, selector: 'text=/cobrado hoy/i >> xpath=ancestor::div[2]' },
+    ],
+  },
+  {
+    nombre: "caja-lo-que-deberia-haber",
+    rol: "caja",
+    ruta: "/ventas",
+    alto: 1050,
+    async antes(pagina) {
+      return recorteDesde(pagina, "/Lo que debería haber/", 480);
+    },
+  },
+  {
+    nombre: "caja-cuentas-abiertas",
+    rol: "caja",
+    ruta: "/ventas",
+    alto: 1050,
+    async antes(pagina) {
+      return recorteDesde(pagina, "/Una cuenta puede quedar abierta varios días/", 520);
+    },
+  },
+  {
+    nombre: "caja-cobro",
+    rol: "caja",
+    ruta: "/ventas",
+    alto: 1050,
+    // POR LA PUERTA CORRECTA: desde «Cobrar» de la caja del día, que es
+    // la que lleva la sesión en la dirección. Entrar a /ventas/cobro
+    // directo deja la pantalla sin sesión (ver V-015).
+    async antes(pagina) {
+      await pagina.getByRole("button", { name: /^Cobrar$/ }).first().click();
+      await pagina.waitForTimeout(3500);
+    },
+  },
+  {
+    nombre: "caja-aprobaciones",
+    rol: "caja",
+    ruta: "/ventas/aprobaciones",
+    alto: 1050,
+    async antes(pagina) {
+      return recorteDesde(pagina, "/Quien pide no puede aprobar/", 460);
+    },
+  },
+  {
+    nombre: "caja-sin-sesion",
+    rol: "caja",
+    ruta: "/ventas/cobro",
+    alto: 1050,
+    // El V-015, para que el capítulo lo pueda mostrar.
+    async antes(pagina) {
+      await pagina.waitForTimeout(2500);
+      return recorteDesde(pagina, "/^Cobro/", 220);
+    },
+  },
+];

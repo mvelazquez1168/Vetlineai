@@ -25,6 +25,10 @@
         ]
       },
       {
+        "titulo": "Operación y dinero",
+        "capitulos": ["caja"]
+      },
+      {
         "titulo": "Para consultar",
         "chicas": true,
         "capitulos": ["puesta-en-marcha", "glosario"]
@@ -55,6 +59,10 @@
         "13-estancia-y-cirugia.md",
         "14-caso-con-ia.md"
       ]
+    },
+    {
+      "titulo": "Operación y dinero",
+      "capitulos": ["15-caja.md"]
     }
   ]
 }

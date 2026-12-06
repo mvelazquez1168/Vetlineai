@@ -311,3 +311,39 @@ nombre y el resaltado del `hover` está en el `<tr>`.
 
 **Efecto en el manual:** el capítulo dice «al hacer clic en el **nombre**», con el nombre en
 negrita, para que nadie pierda tiempo probando en el resto de la fila.
+
+---
+
+## V-015 · A la pantalla de cobro se puede llegar sin la sesión de caja, y entonces no cobra
+
+**Pantalla:** **Caja › Cobro** (`/ventas/cobro`).
+
+**Qué se esperaba:** que, con la caja abierta, la pantalla de cobro cobre, se llegue por donde se
+llegue.
+
+**Qué pasa:** la pantalla toma la sesión **de la dirección** (`?sesion=…`), no de la sesión abierta
+de la clínica. Si se llega sin ese parámetro, muestra «Sin sesión de caja: abra una para poder
+cobrar» y el botón **Cobrar (F4)** queda deshabilitado — **con una cuenta cargada y con la caja
+abierta**.
+
+**Dos caminos reales llevan ahí sin el parámetro**, y el segundo es el que más duele:
+
+1. el buscador {{Ctrl+K}} → **«Cobrar»** (grupo *Crear*), que navega a `/ventas/cobro`
+   (`frontend/src/lib/comandos.ts`, línea 157);
+2. el botón **«Nueva venta»** de la pantalla del tiquete ya impreso, que hace lo mismo
+   (`frontend/src/pages/ventas/TiqueteTermico.tsx`, línea 82) — y es justo lo que un cajero
+   presiona después de cada venta.
+
+**Cómo se comprobó**, en el navegador y con la caja de la clínica abierta:
+
+| Camino | Dirección | Aviso de «sin sesión» | Cobrar (F4) |
+|---|---|---|---|
+| Desde **Caja del día › Cobrar** | `/ventas/cobro?sesion=…` | no | habilitado al cargar la cuenta |
+| Entrando a `/ventas/cobro` | sin parámetro | **sí** | **deshabilitado** |
+
+Con la segunda, se cargó una línea de verdad —«Consulta general», Neto ₡25 000,00— y el botón
+**siguió deshabilitado**. En el código, `disabled={!sesionId || !totales || totales.saldo <= 0}`:
+sin `sesionId` no se habilita nunca, no importa lo que tenga la cuenta.
+
+**Efecto en el manual:** el capítulo de caja dice que se entre siempre desde **Caja del día**, y
+advierte los dos caminos que no funcionan. Un manual que no lo dijera dejaría al cajero probando.

@@ -1,6 +1,6 @@
 {
- "bytes": 5030692,
- "mb": 4.8,
+ "bytes": 5395755,
+ "mb": 5.15,
  "capitulos": [
   {
    "id": "portada",
@@ -93,16 +93,22 @@
    "origen": "sistema"
   },
   {
+   "id": "caja",
+   "titulo": "Caja y cobros",
+   "parte": "Operación y dinero",
+   "origen": "sistema"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
    "origen": "sistema"
   }
  ],
- "capturas": 62,
+ "capturas": 68,
  "esquemas": 1,
  "glosario": 109,
- "enlacesInternos": 75,
+ "enlacesInternos": 86,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -191,18 +197,19 @@
  ],
  "enlacesDiferidos": 16,
  "capitulosQueFaltan": [
-  "caja",
   "controlados",
   "crm",
+  "descuentos",
   "envios",
   "facturacion",
+  "finanzas",
   "inventario",
+  "paquetes",
   "personal",
   "presupuestos",
   "sucursales"
  ],
  "terminosSinUsar": [
-  "Anticipo",
   "Auditoría",
   "Calendario",
   "Calidad de datos",
@@ -221,7 +228,6 @@
   "Cuenta por cobrar",
   "Cuenta por pagar",
   "Devengado",
-  "Diferencia de arqueo",
   "Dosis por kilo",
   "Emisor",
   "Envase abierto",
@@ -236,16 +242,13 @@
   "Laboratorio",
   "Libro de controlados",
   "Línea de negocio",
-  "Lista de precios",
   "Orden de compra",
   "Personal",
   "Posología",
   "Proveedor",
   "Recepción (de una compra)",
-  "Receptor",
   "Registro",
   "Resultados",
-  "Sesión de caja",
   "Sincronizar",
   "Sustancia controlada",
   "Tipo de cambio",

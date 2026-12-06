@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M3.1 — Caja y cobros |
-| **Última terminada** | M2.11 — Abrir caso con IA (**etapa 2 cerrada**) |
-| **Fecha y hora** | 2026-12-06 10:10 (Costa Rica) |
-| **Tamaño del archivo** | 4,80 MB |
-| **Capturas** | 62, más 1 esquema |
+| **Tarea en curso** | M3.2 — Presupuestos |
+| **Última terminada** | M3.1 — Caja y cobros |
+| **Fecha y hora** | 2026-12-06 10:55 (Costa Rica) |
+| **Tamaño del archivo** | 5,15 MB |
+| **Capturas** | 68, más 1 esquema |
 | **Entradas del glosario** | 103 |
 
 ### Bloqueos
@@ -123,7 +123,10 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   identificación».*
 
 ### Etapa 3 — Operación y dinero
-- [ ] **M3.1** Caja y cobros
+- [x] **M3.1** Caja y cobros
+  *Seis capturas con el rol de caja. Encontrado y verificado el V-015: a la pantalla de cobro se
+  puede llegar sin la sesión —desde el buscador y desde «Nueva venta» del tiquete— y entonces no
+  cobra, con la caja abierta y la cuenta cargada.*
 - [ ] **M3.2** Presupuestos
 - [ ] **M3.3** Paquetes prepagados
 - [ ] **M3.4** Descuentos

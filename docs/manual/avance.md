@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M2.3 — Expediente y atención |
-| **Última terminada** | M2.2 — Clientes y pacientes |
-| **Fecha y hora** | 2026-12-06 06:10 (Costa Rica) |
-| **Tamaño del archivo** | 3,04 MB |
-| **Capturas** | 37, más 1 esquema |
+| **Tarea en curso** | M2.4 — Receta y validación con IA |
+| **Última terminada** | M2.3 — Expediente y atención |
+| **Fecha y hora** | 2026-12-06 06:55 (Costa Rica) |
+| **Tamaño del archivo** | 3,44 MB |
+| **Capturas** | 44, más 1 esquema |
 | **Entradas del glosario** | 103 |
 
 ### Bloqueos
@@ -83,7 +83,11 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   pestañas y la ficha del paciente con su franja de alertas y sus doce pestañas. Dos hallazgos
   menores sumados a los que ya estaban: «Linea de tiempo» sin tilde en la ficha del propietario
   (V-012) y dos rutas más que caen por el mismo guardián del V-010, una de ellas «mi correo».*
-- [ ] **M2.3** Expediente y atención
+- [x] **M2.3** Expediente y atención
+  *Se abrió una atención de verdad sobre Toby y se recorrió entera antes de escribirla: los seis
+  atajos `Alt+letra` probados uno por uno —los seis abren su panel—, y tanto `Alt+C` como `F4`
+  abren el cierre, así que el manual nombra los dos. El cuadro de «qué pasa al cerrar» sale del
+  resumen que el propio sistema muestra antes de firmar.*
 - [ ] **M2.4** Receta y validación con IA
 - [ ] **M2.5** Vacunas y desparasitaciones
 - [ ] **M2.6** Estudios y laboratorio

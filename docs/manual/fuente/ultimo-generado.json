@@ -1,6 +1,6 @@
 {
- "bytes": 3192356,
- "mb": 3.04,
+ "bytes": 3602787,
+ "mb": 3.44,
  "capitulos": [
   {
    "id": "portada",
@@ -39,16 +39,22 @@
    "origen": "sistema"
   },
   {
+   "id": "expediente",
+   "titulo": "Expediente y atención",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
    "origen": "sistema"
   }
  ],
- "capturas": 37,
+ "capturas": 44,
  "esquemas": 1,
  "glosario": 103,
- "enlacesInternos": 22,
+ "enlacesInternos": 29,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -135,19 +141,19 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 10,
+ "enlacesDiferidos": 11,
  "capitulosQueFaltan": [
   "caja",
   "crm",
-  "expediente",
   "facturacion",
   "inventario",
   "personal",
+  "preventivos",
+  "receta",
   "sucursales"
  ],
  "terminosSinUsar": [
   "Abono",
-  "Adenda",
   "Anticipo",
   "Auditoría",
   "Calendario",
@@ -167,15 +173,11 @@
   "Cuenta bancaria",
   "Cuenta por cobrar",
   "Cuenta por pagar",
-  "Desparasitación",
   "Devengado",
   "Diferencia de arqueo",
-  "Dispensar",
   "Dosis por kilo",
   "Emisor",
   "Envase abierto",
-  "Estudio",
-  "Existencia",
   "FEFO",
   "Fidelización",
   "Firma a distancia",
@@ -183,18 +185,14 @@
   "Gasto",
   "Importar",
   "Ítem en la base",
-  "IVA",
   "Kárdex",
   "Laboratorio",
   "Libro de controlados",
   "Línea de negocio",
   "Lista de precios",
-  "Lote",
-  "Medicamento controlado",
   "Orden de compra",
   "Personal",
   "Posología",
-  "Presupuesto",
   "Preventivo histórico",
   "Protocolo preventivo",
   "Proveedor",
@@ -209,6 +207,8 @@
   "Tiquete electrónico",
   "Vencimiento efectivo"
  ],
- "capturasSinUsar": [],
+ "capturasSinUsar": [
+  "atencion-panel-receta"
+ ],
  "avisos": []
 }

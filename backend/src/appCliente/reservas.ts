@@ -339,6 +339,22 @@ export async function pedirCita(
   const cfg = await configuracion(db, tenantId);
   if (!cfg.activo) return { ok: false, error: "Esta clínica no recibe reservas por la app." };
 
+  // LO VENCIDO SE MARCA ACÁ, no se espera al trabajo diario.
+  //
+  // Dos razones, y las dos importan. La primera es lo que la pantalla ya
+  // promete: una hora cuya retención venció vuelve a ofrecerse en el
+  // acto. La segunda es que el índice único que impide dos retenciones
+  // sobre la misma hora (migración 261) solo puede mirar
+  // `estado = 'retenida'` —un índice parcial no puede llamar a `now()`—,
+  // así que si lo vencido siguiera diciendo «retenida» bloquearía una
+  // hora que está libre.
+  await db.query(
+    `UPDATE app_cli_solicitudes_cita
+        SET estado = 'vencida'
+      WHERE tenant_id = $1 AND estado = 'retenida' AND retener_hasta <= now()`,
+    [tenantId]
+  );
+
   // LA MASCOTA ES SUYA Y ESTÁ ACTIVA.
   const p = await db.query<{ n: string }>(
     `SELECT count(*)::text AS n FROM pacientes
@@ -410,25 +426,40 @@ export async function pedirCita(
     return { ok: true, modo: "automatica", citaId };
   }
 
-  const s = await db.query<{ id: string; retener_hasta: string }>(
-    `INSERT INTO app_cli_solicitudes_cita
-       (tenant_id, propietario_id, paciente_id, servicio_id, medico_id,
-        fecha, hora_inicio, duracion_minutos, nota_cliente, retener_hasta)
-     VALUES ($1,$2,$3,$4,$5,$6::date,$7::time,$8,$9, now() + ($10 || ' minutes')::interval)
-     RETURNING id, retener_hasta::text`,
-    [
-      tenantId,
-      datos.propietarioId,
-      datos.pacienteId,
-      datos.servicioId,
-      datos.medicoId,
-      datos.fecha,
-      datos.hora,
-      servicio.duracionMinutos,
-      datos.nota?.trim() || null,
-      String(cfg.retencionMinutos),
-    ]
-  );
+  // SI DOS PEDIDOS LLEGAN A LA VEZ, uno escribe y el otro choca con el
+  // índice único. Perder esa carrera no es un error del sistema: es que
+  // alguien tomó la hora un segundo antes, y al cliente se le dice
+  // exactamente eso.
+  let s;
+  try {
+    s = await db.query<{ id: string; retener_hasta: string }>(
+      `INSERT INTO app_cli_solicitudes_cita
+         (tenant_id, propietario_id, paciente_id, servicio_id, medico_id,
+          fecha, hora_inicio, duracion_minutos, nota_cliente, retener_hasta)
+       VALUES ($1,$2,$3,$4,$5,$6::date,$7::time,$8,$9, now() + ($10 || ' minutes')::interval)
+       RETURNING id, retener_hasta::text`,
+      [
+        tenantId,
+        datos.propietarioId,
+        datos.pacienteId,
+        datos.servicioId,
+        datos.medicoId,
+        datos.fecha,
+        datos.hora,
+        servicio.duracionMinutos,
+        datos.nota?.trim() || null,
+        String(cfg.retencionMinutos),
+      ]
+    );
+  } catch (err) {
+    if ((err as { code?: string }).code === "23505") {
+      return {
+        ok: false,
+        error: "Esa hora ya no está disponible. Elija otra, por favor.",
+      };
+    }
+    throw err;
+  }
   return {
     ok: true,
     modo: "solicitud",

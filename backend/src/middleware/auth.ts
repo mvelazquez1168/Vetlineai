@@ -4,6 +4,7 @@ import jwksClient from "jwks-rsa";
 import { PoolClient } from "pg";
 import { config } from "../config";
 import { pool, tenantPool } from "../db";
+import { ZONA_POR_OMISION } from "../fecha";
 import { enSerie } from "../clienteEnSerie";
 import { permisosDePersona } from "../permisos";
 
@@ -506,6 +507,38 @@ export function withTenantClient(req: Request, res: Response, next: NextFunction
               req.auth!.userId,
             ]);
           }
+          // -------------------------------------------------------------
+          // EL «HOY» DE LA BASE ES EL DE LA CLÍNICA, NO EL DEL SERVIDOR
+          // (V-011)
+          // -------------------------------------------------------------
+          //
+          // El servidor corre en `Etc/UTC`, así que a partir de las 18:00
+          // de Costa Rica `CURRENT_DATE` ya decía mañana. Se vio así: a
+          // las 20:42 del sábado, Inicio decía «Sábado 5 de diciembre» —lo
+          // calcula TypeScript con la zona de la clínica— y al lado
+          // «CITAS DE HOY: 1», que era la cita del domingo. Dos relojes en
+          // la misma pantalla.
+          //
+          // La zona se fija acá y no en las 147 consultas que usan
+          // `CURRENT_DATE`: cualquier arreglo que dependa de que cada
+          // consulta se acuerde de algo ya nació roto. Es el mismo
+          // argumento —y el mismo punto— por el que `app.tenant_id` se
+          // pone acá.
+          //
+          // NO MUEVE NADA DE LO GUARDADO. Las 538 columnas de fecha y hora
+          // del esquema son `timestamptz`, que guarda un instante
+          // absoluto: la zona de la sesión solo cambia cómo se LEE. Lo
+          // único que cambiaría de significado es un literal sin huso
+          // convertido a `timestamptz`, y no hay ninguno en el backend —
+          // lo impide `verificar_hora_de_la_clinica`.
+          //
+          // `set_config(..., true)` es local a la transacción, igual que
+          // las dos de arriba: la conexión vuelve al pool sin la zona
+          // puesta. Si fuera de sesión, la clínica siguiente heredaría la
+          // zona de la anterior.
+          await client.query("SELECT set_config('TimeZone', $1, true)", [
+            req.auth!.zonaHoraria ?? ZONA_POR_OMISION,
+          ]);
         }
 
         // EN SERIE (ver clienteEnSerie.ts). Un `Promise.all` de

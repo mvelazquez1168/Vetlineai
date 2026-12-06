@@ -1070,14 +1070,29 @@ dos ramas se pisan el mismo CHECK (ver también `correos_enviados.tipo` en la mi
 
 ---
 
-## D-015 — «Comparte y gana»: un compartido no suma nunca (dos verificadores)
+## D-015 — «Comparte y gana»: un compartido no sumaba (NO REPRODUCE, sin causa encontrada)
+
+> **Actualizado el 2026-12-06, 06:55 UTC.** Dejó de reproducir. `comparte-y-gana` da **81/81** tres
+> veces seguidas y `instagram-follow` también pasa; la cadena completa quedó en verde, 62 pasos sin
+> un solo fallo. **No se encontró la causa**, así que el defecto NO se cierra: un verificador que
+> pasa de rojo a verde sin que nadie lo arregle es peor que uno que falla, porque la próxima vez
+> nadie le va a creer.
+>
+> El único dato nuevo: cuando fallaba eran las **04:0x UTC**, o sea que en Costa Rica todavía era el
+> día anterior; ahora son las 00:5x y las dos zonas están en el mismo día. Es una coincidencia
+> sugerente —los compartidos se escriben con el día de la base y se leen con un período calculado en
+> TypeScript— pero **no alcanza como explicación**: el reto que fallaba era mensual, y el primero
+> del mes es el mismo con las dos zonas. Se mira de nuevo la próxima vez que las zonas discrepen
+> (después de las 18:00 de Costa Rica).
+>
+> Lo que sigue es el registro de cuando fallaba, tal como se midió.
+
+### Lo que pasaba
 
 **Encontrado el 2026-12-05**, al correr la cadena completa antes de desplegar el punto 29.
 **No corregido**: es de `app-cliente/fase-1` y no toca nada de lo que ese trabajo cambió.
 
-### Qué pasa
-
-`npm run comparte-y-gana` falla desde su sección 2 y arrastra todo lo que sigue:
+`npm run comparte-y-gana` fallaba desde su sección 2 y arrastra todo lo que sigue:
 
 ```
 [FALLO] tocar «Compartir» deja el reto ESPERANDO   { verificados: 0, esperando: 0, ... }

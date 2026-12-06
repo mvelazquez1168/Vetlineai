@@ -3,9 +3,18 @@
 // encontrado y corregido en el reporte de atenciones: en Costa Rica
 // (UTC-6) eso hacía que todo lo posterior a las 6pm locales cayera en el
 // día siguiente. Mismo criterio que `frontend/src/lib/formatFecha.ts`.
+/**
+ * La zona de una clínica que no declaró la suya.
+ *
+ * Estaba escrita nueve veces en este archivo. Una clínica sin zona es un
+ * caso real —el alta no la pide— y el día que Vetline abra en otro país
+ * el valor tiene que cambiar en un solo lugar.
+ */
+export const ZONA_POR_OMISION = "America/Costa_Rica";
+
 export function fechaHoyEnZona(zonaHoraria: string | null | undefined): string {
   return new Intl.DateTimeFormat("en-CA", {
-    timeZone: zonaHoraria ?? "America/Costa_Rica",
+    timeZone: zonaHoraria ?? ZONA_POR_OMISION,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -22,7 +31,7 @@ export function fechaHoyEnZona(zonaHoraria: string | null | undefined): string {
  */
 export function horaAhoraEnZona(zonaHoraria: string | null | undefined): string {
   return new Intl.DateTimeFormat("en-GB", {
-    timeZone: zonaHoraria ?? "America/Costa_Rica",
+    timeZone: zonaHoraria ?? ZONA_POR_OMISION,
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
@@ -41,7 +50,7 @@ export async function zonaDeLaClinica(
   tenantId: string
 ): Promise<string> {
   const r = await db.query(`SELECT zona_horaria FROM tenants WHERE id = $1`, [tenantId]);
-  return r.rows[0]?.zona_horaria ?? "America/Costa_Rica";
+  return r.rows[0]?.zona_horaria ?? ZONA_POR_OMISION;
 }
 
 /**
@@ -52,7 +61,7 @@ export async function zonaDeLaClinica(
  */
 export function fechaEnZona(instante: Date, zonaHoraria: string | null | undefined): string {
   return new Intl.DateTimeFormat("en-CA", {
-    timeZone: zonaHoraria ?? "America/Costa_Rica",
+    timeZone: zonaHoraria ?? ZONA_POR_OMISION,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -71,7 +80,7 @@ export function fechaEnZona(instante: Date, zonaHoraria: string | null | undefin
  */
 export function horaEnZona(instante: Date, zonaHoraria: string | null | undefined): string {
   return new Intl.DateTimeFormat("en-GB", {
-    timeZone: zonaHoraria ?? "America/Costa_Rica",
+    timeZone: zonaHoraria ?? ZONA_POR_OMISION,
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
@@ -94,7 +103,7 @@ export function instanteDeHoraLocal(
   hhmm: string,
   diasDesplazados = 0
 ): Date {
-  const zona = zonaHoraria ?? "America/Costa_Rica";
+  const zona = zonaHoraria ?? ZONA_POR_OMISION;
   const [hh, mm] = hhmm.split(":").map(Number);
   const hoy = fechaHoyEnZona(zona);
   const [a, m, d] = hoy.split("-").map(Number);
@@ -108,7 +117,7 @@ export function desplazamientoDeZona(
   instante: Date
 ): number {
   const partes = new Intl.DateTimeFormat("en-GB", {
-    timeZone: zonaHoraria ?? "America/Costa_Rica",
+    timeZone: zonaHoraria ?? ZONA_POR_OMISION,
     timeZoneName: "longOffset",
   }).formatToParts(instante);
   const texto = partes.find((p) => p.type === "timeZoneName")?.value ?? "GMT+00:00";
@@ -143,9 +152,9 @@ export async function proximaVezQueSeanLasHoras(
                 THEN ((now() AT TIME ZONE z.zona)::date + $2::time) AT TIME ZONE z.zona
               ELSE (((now() AT TIME ZONE z.zona)::date + 1) + $2::time) AT TIME ZONE z.zona
             END AS cuando
-       FROM (SELECT COALESCE(zona_horaria, 'America/Costa_Rica') AS zona
+       FROM (SELECT COALESCE(zona_horaria, $3) AS zona
                FROM tenants WHERE id = $1) z`,
-    [tenantId, hhmm]
+    [tenantId, hhmm, ZONA_POR_OMISION]
   );
   return r.rows[0].cuando;
 }
@@ -192,7 +201,7 @@ export function fechaCortaEnZona(
   zonaHoraria: string | null | undefined
 ): string {
   return new Intl.DateTimeFormat("es-CR", {
-    timeZone: zonaHoraria ?? "America/Costa_Rica",
+    timeZone: zonaHoraria ?? ZONA_POR_OMISION,
     day: "2-digit",
     month: "short",
     year: "numeric",

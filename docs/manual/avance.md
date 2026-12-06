@@ -4,28 +4,25 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M2.2 — Clientes y pacientes |
-| **Última terminada** | M2.1 — Agenda y citas |
-| **Fecha y hora** | 2026-12-06 05:20 (Costa Rica) |
-| **Tamaño del archivo** | 2,58 MB |
-| **Capturas** | 30, más 1 esquema |
+| **Tarea en curso** | M2.3 — Expediente y atención |
+| **Última terminada** | M2.2 — Clientes y pacientes |
+| **Fecha y hora** | 2026-12-06 06:10 (Costa Rica) |
+| **Tamaño del archivo** | 3,04 MB |
+| **Capturas** | 37, más 1 esquema |
 | **Entradas del glosario** | 103 |
 
 ### Bloqueos
 
-- **2026-12-06 — Un encargo que es de la sesión 1, no de esta.** Llegó el pedido de *corregir* el
-  V-011 y el V-010 en el código, correr la cadena, hacer la pasada visual, **desplegar** y seguir
-  con el **punto 29** de la cola. Choca de frente con la regla 1 de esta sesión —«Nada va a
-  producción y no se toca el código de la aplicación. Solo se escribe en `docs/manual/` y en el
-  guion generador»— y el punto 29 es de la cola de la sesión 1, no de la lista de tareas de esta.
-  Esta sesión **encontró** los dos defectos; corregirlos y desplegarlos es de la sesión que trabaja
-  sobre `integracion/2026-11-28`.
-  **Qué se hizo mientras tanto, sin salirse de la regla:** el relevamiento de solo lectura que el
-  propio encargo pide *antes* de elegir la solución, en
-  [`relevamiento-v011-hoy-en-utc.md`](relevamiento-v011-hoy-en-utc.md). Está medido y comprobado:
-  cero columnas `timestamp without time zone`, el punto único identificado y probado, y la zona ya
-  disponible en la sesión sin una consulta más. **Reportado, a la espera de que Miguel diga en qué
-  sesión se hace el arreglo.**
+Ninguno.
+
+### Resuelto
+
+- **2026-12-06 — El encargo de corregir el V-011 y el V-010 era de la sesión 1** y se pegó en esta
+  ventana por error. Confirmado por Miguel: esta sesión **no toca el código**; la sesión 1 hace el
+  arreglo apoyándose en el relevamiento que quedó hecho acá,
+  [`relevamiento-v011-hoy-en-utc.md`](relevamiento-v011-hoy-en-utc.md) (cero columnas
+  `timestamp without time zone`, el punto único probado, la zona ya disponible en la sesión, el
+  inventario de los 147 cortes por día y los dos efectos de borde a decidir antes).
 
 ### Cambios del prompt ya incorporados
 
@@ -81,7 +78,11 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   de transiciones que comparten el frontend y el backend. Dos defectos nuevos: V-011 («hoy» en
   Inicio es el día del servidor, no el de la clínica — la misma pantalla dice «sábado 5» y cuenta
   la cita del domingo 6) y V-012 («Dia» sin tilde).*
-- [ ] **M2.2** Clientes y pacientes
+- [x] **M2.2** Clientes y pacientes
+  *Siete capturas: los dos ficheros, los dos formularios de alta, la ficha del cliente con sus seis
+  pestañas y la ficha del paciente con su franja de alertas y sus doce pestañas. Dos hallazgos
+  menores sumados a los que ya estaban: «Linea de tiempo» sin tilde en la ficha del propietario
+  (V-012) y dos rutas más que caen por el mismo guardián del V-010, una de ellas «mi correo».*
 - [ ] **M2.3** Expediente y atención
 - [ ] **M2.4** Receta y validación con IA
 - [ ] **M2.5** Vacunas y desparasitaciones

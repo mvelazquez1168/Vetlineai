@@ -10,7 +10,7 @@
       },
       {
         "titulo": "La clínica",
-        "capitulos": ["agenda"]
+        "capitulos": ["agenda", "pacientes"]
       },
       {
         "titulo": "Para consultar",
@@ -30,7 +30,7 @@
     },
     {
       "titulo": "La clínica",
-      "capitulos": ["04-agenda.md"]
+      "capitulos": ["04-agenda.md", "05-clientes-y-pacientes.md"]
     }
   ]
 }

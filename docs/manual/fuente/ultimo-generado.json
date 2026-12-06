@@ -1,6 +1,6 @@
 {
- "bytes": 2705629,
- "mb": 2.58,
+ "bytes": 3192356,
+ "mb": 3.04,
  "capitulos": [
   {
    "id": "portada",
@@ -33,16 +33,22 @@
    "origen": "sistema"
   },
   {
+   "id": "pacientes",
+   "titulo": "Clientes y pacientes",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
    "origen": "sistema"
   }
  ],
- "capturas": 30,
+ "capturas": 37,
  "esquemas": 1,
  "glosario": 103,
- "enlacesInternos": 18,
+ "enlacesInternos": 22,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -129,13 +135,13 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 8,
+ "enlacesDiferidos": 10,
  "capitulosQueFaltan": [
   "caja",
+  "crm",
   "expediente",
   "facturacion",
   "inventario",
-  "pacientes",
   "personal",
   "sucursales"
  ],
@@ -151,7 +157,6 @@
   "Centro de costo",
   "Cierre de caja",
   "Cierre del mes",
-  "Cliente",
   "Cobranza",
   "Cobro",
   "Conciliar",
@@ -160,7 +165,6 @@
   "Costo promedio",
   "CRM",
   "Cuenta bancaria",
-  "Cuenta corriente",
   "Cuenta por cobrar",
   "Cuenta por pagar",
   "Desparasitación",
@@ -192,15 +196,12 @@
   "Posología",
   "Presupuesto",
   "Preventivo histórico",
-  "Propietario",
   "Protocolo preventivo",
   "Proveedor",
   "Recepción (de una compra)",
   "Receptor",
   "Registro",
   "Resultados",
-  "Saldo",
-  "Segmento",
   "Sesión de caja",
   "Sincronizar",
   "Sustancia controlada",

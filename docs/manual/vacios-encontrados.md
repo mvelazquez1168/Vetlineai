@@ -199,6 +199,13 @@ una detrás de otra en el mismo ambiente, más el 403 que el recorrido automáti
 `/mi-perfil/calendario` con la médica. El guardián está en
 `backend/src/routes/admin.routes.ts`, pocas líneas después del `adminRouter.use(authenticate…)`.
 
+**No es la única ruta que cae por el mismo guardián.** Con recepción también devuelven 403
+`GET /api/admin/mi-correo` y `GET /api/admin/estado-suscripcion`. El segundo puede ser deliberado
+—el estado de la suscripción es de la administración—, pero el primero es, por su nombre, «mi
+correo»: es el que alimenta la banda de «Verifique su correo», así que hoy **una persona que no
+administra nunca ve ese aviso aunque su dirección esté sin confirmar**. Conviene revisar los tres
+juntos cuando se toque el guardián.
+
 **Efecto en el manual:** las capturas del manual se toman con el rol al que le corresponde cada
 pantalla, así que algunas muestran el nombre de la clínica y otras no. El capítulo de Inicio lo
 advierte.
@@ -249,3 +256,8 @@ botón **«Día»** del selector de al lado —**Ver por: Día / Médico / Sala*
 palabras iguales, una al lado de la otra, escritas distinto.
 
 **Cómo se comprobó:** leído en la captura de la pantalla, con recepción.
+
+**Un segundo caso, en otra pantalla:** la **Ficha del propietario** (se abre al hacer clic en el
+nombre, en **Clínica › Propietarios**) tiene una pestaña **«Linea de tiempo»**, sin tilde, mientras
+que la ficha del paciente la escribe **«Línea de tiempo»**, con tilde. Las dos pestañas son la
+misma idea y están a un clic de distancia.

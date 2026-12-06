@@ -141,9 +141,20 @@ el cursor muestra la definición corta, y al hacer clic lleva a la entrada compl
 
 ## Navegación y diseño del archivo
 
+- **Página principal** con **tarjetas grandes, una por módulo** (ícono, nombre y una línea de para qué
+  sirve), que llevan al capítulo; debajo, tarjetas para «Puesta en marcha», «Procesos de punta a
+  punta», «Glosario», «Atajos» y «¿Cómo hago…?». Desde cualquier parte del manual se vuelve a la
+  principal con un clic.
 - Menú lateral fijo con el índice (capítulos plegables), migas de pan arriba, botón «volver arriba».
-- **Buscador** dentro del archivo, sin servidor, que busque en títulos, texto y glosario y muestre
-  resultados mientras se escribe.
+- **Buscador tipo navegador**, siempre visible arriba y también con `Ctrl+K`/`Ctrl+F` dentro del
+  manual, sin servidor:
+  - busca palabras o temas en títulos, texto, campos, mensajes de error, glosario y «¿Cómo hago…?»,
+    sin importar tildes ni mayúsculas, y tolera errores de escritura leves;
+  - muestra los resultados mientras se escribe, agrupados por capítulo, cada uno con su título, la
+    ruta (capítulo › sección) y un fragmento con la palabra resaltada;
+  - **cada resultado es un vínculo** que lleva a ese punto exacto del manual y deja la palabra
+    resaltada en el texto, con «anterior / siguiente» para recorrer las coincidencias;
+  - se maneja con el teclado (flechas y Enter).
 - **Enlaces internos en todas partes**: cuando un texto menciona otra función, enlaza a ella. Ningún
   enlace roto: el generador lo comprueba y falla si hay uno.
 - Recuadros con estilo propio para **Antes de empezar**, **Importante**, **Consejo** y

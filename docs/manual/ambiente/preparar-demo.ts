@@ -156,6 +156,19 @@ async function main() {
     console.log(`[creada ] ${p.rol.padEnd(14)} ${p.correo}`);
   }
 
+  // EL CORREO, DADO POR VERIFICADO. Una persona recien invitada tiene
+  // el correo sin confirmar, y mientras lo esta el marco pinta una
+  // banda azul arriba de TODAS las pantallas («Verifique su correo. Le
+  // mandamos un enlace a…»). Esa banda saldria en cada captura del
+  // manual y no es parte de ninguna de las pantallas que se explican.
+  // Es el mismo estado al que llega una persona que abre el enlace del
+  // correo, solo que sin correo: en esta base no sale ninguno.
+  const verificados = await pool.query(
+    `UPDATE personas SET correo_verificado_en = now(), token_verificacion_correo = NULL
+      WHERE email LIKE 'manual.%@demo.vetlineai.com' AND correo_verificado_en IS NULL`
+  );
+  console.log(`correos dados por verificados: ${verificados.rowCount}`);
+
   // LOS AGENTES DE LA MEDICA. Un medico nace sin agentes asignados —la
   // pantalla se los da desde Administracion › Personas › Agentes de IA—
   // y sin ellos el area de trabajo clinica queda con el aviso de

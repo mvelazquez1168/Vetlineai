@@ -1,0 +1,2431 @@
+{
+ "generado": "2026-12-06T01:31:28.712Z",
+ "menuPorRol": {
+  "admin": {
+   "persona": {
+    "correo": "manual.admin@demo.vetlineai.com",
+    "nombre": "Marcela Soto Quesada",
+    "rol": "Administrador"
+   },
+   "entrada": "/inicio",
+   "menuLeidoEn": "/inicio",
+   "grupos": [
+    {
+     "titulo": "",
+     "opciones": [
+      {
+       "etiqueta": "Inicio",
+       "destino": "/inicio"
+      },
+      {
+       "etiqueta": "Chat del equipo",
+       "destino": "/chat"
+      }
+     ]
+    },
+    {
+     "titulo": "Clínica",
+     "opciones": [
+      {
+       "etiqueta": "Agenda",
+       "destino": "/agenda"
+      },
+      {
+       "etiqueta": "Pacientes",
+       "destino": "/pacientes"
+      },
+      {
+       "etiqueta": "Propietarios",
+       "destino": "/admin/propietarios"
+      }
+     ]
+    },
+    {
+     "titulo": "Comercial",
+     "opciones": [
+      {
+       "etiqueta": "Caja",
+       "destino": "/ventas"
+      },
+      {
+       "etiqueta": "CRM",
+       "destino": "/crm"
+      },
+      {
+       "etiqueta": "App del cliente",
+       "destino": "/crm/app-cliente"
+      },
+      {
+       "etiqueta": "Facturación electrónica",
+       "destino": "/facturacion"
+      },
+      {
+       "etiqueta": "Inventario",
+       "destino": "/inventario"
+      },
+      {
+       "etiqueta": "Medicamentos controlados",
+       "destino": "/inventario/controlados"
+      },
+      {
+       "etiqueta": "Finanzas",
+       "destino": "/finanzas"
+      },
+      {
+       "etiqueta": "Resultados y rentabilidad",
+       "destino": "/finanzas/gestion"
+      }
+     ]
+    },
+    {
+     "titulo": "Inteligencia",
+     "opciones": [
+      {
+       "etiqueta": "Asesor de gestión",
+       "destino": "(abre un panel)"
+      },
+      {
+       "etiqueta": "Casos clínicos",
+       "destino": "/admin/casos"
+      },
+      {
+       "etiqueta": "Casos sin actividad",
+       "destino": "/admin/casos-sin-actividad"
+      },
+      {
+       "etiqueta": "Agentes IA",
+       "destino": "/admin/agentes"
+      }
+     ]
+    },
+    {
+     "titulo": "Administración",
+     "opciones": [
+      {
+       "etiqueta": "Reportes",
+       "destino": "/reportes"
+      },
+      {
+       "etiqueta": "Iniciativas",
+       "destino": "/admin/iniciativas"
+      },
+      {
+       "etiqueta": "Fidelización",
+       "destino": "/admin/fidelizacion"
+      },
+      {
+       "etiqueta": "Ventas y estacionalidad",
+       "destino": "/reportes/ventas-estacionalidad"
+      },
+      {
+       "etiqueta": "Análisis",
+       "destino": "/reportes/analisis"
+      },
+      {
+       "etiqueta": "Personas",
+       "destino": "/admin/personas"
+      },
+      {
+       "etiqueta": "Clínica",
+       "destino": "/admin/clinica"
+      },
+      {
+       "etiqueta": "Catálogos y cumplimiento",
+       "destino": "/admin/administracion"
+      },
+      {
+       "etiqueta": "Envíos a clientes",
+       "destino": "/admin/envios"
+      },
+      {
+       "etiqueta": "Calidad de datos",
+       "destino": "/admin/calidad-datos"
+      },
+      {
+       "etiqueta": "Importar ventas de Digital Vet",
+       "destino": "/admin/importar-ventas"
+      },
+      {
+       "etiqueta": "Migración y envíos",
+       "destino": "/admin/migracion"
+      },
+      {
+       "etiqueta": "Plan y suscripción",
+       "destino": "/admin/plan"
+      },
+      {
+       "etiqueta": "Estado de Vetline Clinic",
+       "destino": "/clinic"
+      }
+     ]
+    }
+   ]
+  },
+  "medico": {
+   "persona": {
+    "correo": "manual.medico@demo.vetlineai.com",
+    "nombre": "Dra. Lucia Ramirez Mora",
+    "rol": "Médico"
+   },
+   "entrada": "/workspace",
+   "menuLeidoEn": "/pacientes",
+   "grupos": [
+    {
+     "titulo": "",
+     "opciones": [
+      {
+       "etiqueta": "Inicio",
+       "destino": "/inicio"
+      },
+      {
+       "etiqueta": "Chat del equipo",
+       "destino": "/chat"
+      }
+     ]
+    },
+    {
+     "titulo": "Clínica",
+     "opciones": [
+      {
+       "etiqueta": "Agenda",
+       "destino": "/agenda"
+      },
+      {
+       "etiqueta": "Pacientes",
+       "destino": "/pacientes"
+      },
+      {
+       "etiqueta": "Propietarios",
+       "destino": "/admin/propietarios"
+      }
+     ]
+    },
+    {
+     "titulo": "Comercial",
+     "opciones": [
+      {
+       "etiqueta": "Caja",
+       "destino": "/ventas"
+      },
+      {
+       "etiqueta": "Facturación electrónica",
+       "destino": "/facturacion"
+      },
+      {
+       "etiqueta": "Inventario",
+       "destino": "/inventario"
+      },
+      {
+       "etiqueta": "Medicamentos controlados",
+       "destino": "/inventario/controlados"
+      }
+     ]
+    },
+    {
+     "titulo": "Inteligencia",
+     "opciones": [
+      {
+       "etiqueta": "Área de trabajo",
+       "destino": "/workspace"
+      }
+     ]
+    },
+    {
+     "titulo": "Administración",
+     "opciones": [
+      {
+       "etiqueta": "Reportes",
+       "destino": "/reportes"
+      },
+      {
+       "etiqueta": "Personas",
+       "destino": "/admin/personas"
+      },
+      {
+       "etiqueta": "Catálogos y cumplimiento",
+       "destino": "/admin/administracion"
+      },
+      {
+       "etiqueta": "Envíos a clientes",
+       "destino": "/admin/envios"
+      },
+      {
+       "etiqueta": "Calidad de datos",
+       "destino": "/admin/calidad-datos"
+      },
+      {
+       "etiqueta": "Importar ventas de Digital Vet",
+       "destino": "/admin/importar-ventas"
+      }
+     ]
+    }
+   ]
+  },
+  "recepcion": {
+   "persona": {
+    "correo": "manual.recepcion@demo.vetlineai.com",
+    "nombre": "Karla Jimenez Alfaro",
+    "rol": "Recepción"
+   },
+   "entrada": "/agenda/calendario",
+   "menuLeidoEn": "/agenda/calendario",
+   "grupos": [
+    {
+     "titulo": "",
+     "opciones": [
+      {
+       "etiqueta": "Inicio",
+       "destino": "/inicio"
+      },
+      {
+       "etiqueta": "Chat del equipo",
+       "destino": "/chat"
+      }
+     ]
+    },
+    {
+     "titulo": "Clínica",
+     "opciones": [
+      {
+       "etiqueta": "Agenda",
+       "destino": "/agenda"
+      },
+      {
+       "etiqueta": "Pacientes",
+       "destino": "/pacientes"
+      },
+      {
+       "etiqueta": "Propietarios",
+       "destino": "/admin/propietarios"
+      }
+     ]
+    },
+    {
+     "titulo": "Comercial",
+     "opciones": [
+      {
+       "etiqueta": "Caja",
+       "destino": "/ventas"
+      },
+      {
+       "etiqueta": "CRM",
+       "destino": "/crm"
+      }
+     ]
+    },
+    {
+     "titulo": "Administración",
+     "opciones": [
+      {
+       "etiqueta": "Fidelización",
+       "destino": "/admin/fidelizacion"
+      },
+      {
+       "etiqueta": "Personas",
+       "destino": "/admin/personas"
+      },
+      {
+       "etiqueta": "Envíos a clientes",
+       "destino": "/admin/envios"
+      },
+      {
+       "etiqueta": "Calidad de datos",
+       "destino": "/admin/calidad-datos"
+      },
+      {
+       "etiqueta": "Importar ventas de Digital Vet",
+       "destino": "/admin/importar-ventas"
+      }
+     ]
+    }
+   ]
+  },
+  "caja": {
+   "persona": {
+    "correo": "manual.caja@demo.vetlineai.com",
+    "nombre": "Esteban Vargas Leon",
+    "rol": "Caja"
+   },
+   "entrada": "/ventas/caja/2137f568-c9ad-47fe-8b6f-4a926b9ac816",
+   "menuLeidoEn": "/ventas/caja/2137f568-c9ad-47fe-8b6f-4a926b9ac816",
+   "grupos": [
+    {
+     "titulo": "",
+     "opciones": [
+      {
+       "etiqueta": "Inicio",
+       "destino": "/inicio"
+      },
+      {
+       "etiqueta": "Chat del equipo",
+       "destino": "/chat"
+      }
+     ]
+    },
+    {
+     "titulo": "Clínica",
+     "opciones": [
+      {
+       "etiqueta": "Agenda",
+       "destino": "/agenda"
+      },
+      {
+       "etiqueta": "Pacientes",
+       "destino": "/pacientes"
+      },
+      {
+       "etiqueta": "Propietarios",
+       "destino": "/admin/propietarios"
+      }
+     ]
+    },
+    {
+     "titulo": "Comercial",
+     "opciones": [
+      {
+       "etiqueta": "Caja",
+       "destino": "/ventas"
+      },
+      {
+       "etiqueta": "Facturación electrónica",
+       "destino": "/facturacion"
+      },
+      {
+       "etiqueta": "Inventario",
+       "destino": "/inventario"
+      }
+     ]
+    },
+    {
+     "titulo": "Administración",
+     "opciones": [
+      {
+       "etiqueta": "Personas",
+       "destino": "/admin/personas"
+      },
+      {
+       "etiqueta": "Envíos a clientes",
+       "destino": "/admin/envios"
+      },
+      {
+       "etiqueta": "Calidad de datos",
+       "destino": "/admin/calidad-datos"
+      },
+      {
+       "etiqueta": "Importar ventas de Digital Vet",
+       "destino": "/admin/importar-ventas"
+      }
+     ]
+    }
+   ]
+  },
+  "farmacia": {
+   "persona": {
+    "correo": "manual.farmacia@demo.vetlineai.com",
+    "nombre": "Natalia Brenes Umana",
+    "rol": "Farmacia"
+   },
+   "entrada": "/inventario",
+   "menuLeidoEn": "/inventario",
+   "grupos": [
+    {
+     "titulo": "",
+     "opciones": [
+      {
+       "etiqueta": "Inicio",
+       "destino": "/inicio"
+      },
+      {
+       "etiqueta": "Chat del equipo",
+       "destino": "/chat"
+      }
+     ]
+    },
+    {
+     "titulo": "Clínica",
+     "opciones": [
+      {
+       "etiqueta": "Pacientes",
+       "destino": "/pacientes"
+      },
+      {
+       "etiqueta": "Propietarios",
+       "destino": "/admin/propietarios"
+      }
+     ]
+    },
+    {
+     "titulo": "Comercial",
+     "opciones": [
+      {
+       "etiqueta": "Caja",
+       "destino": "/ventas"
+      },
+      {
+       "etiqueta": "Facturación electrónica",
+       "destino": "/facturacion"
+      },
+      {
+       "etiqueta": "Inventario",
+       "destino": "/inventario"
+      },
+      {
+       "etiqueta": "Medicamentos controlados",
+       "destino": "/inventario/controlados"
+      }
+     ]
+    },
+    {
+     "titulo": "Administración",
+     "opciones": [
+      {
+       "etiqueta": "Personas",
+       "destino": "/admin/personas"
+      },
+      {
+       "etiqueta": "Catálogos y cumplimiento",
+       "destino": "/admin/administracion"
+      },
+      {
+       "etiqueta": "Envíos a clientes",
+       "destino": "/admin/envios"
+      },
+      {
+       "etiqueta": "Calidad de datos",
+       "destino": "/admin/calidad-datos"
+      },
+      {
+       "etiqueta": "Importar ventas de Digital Vet",
+       "destino": "/admin/importar-ventas"
+      }
+     ]
+    }
+   ]
+  },
+  "asistente": {
+   "persona": {
+    "correo": "manual.asistente@demo.vetlineai.com",
+    "nombre": "Diego Chaves Rojas",
+    "rol": "Asistente técnico"
+   },
+   "entrada": "/agenda/calendario",
+   "menuLeidoEn": "/agenda/calendario",
+   "grupos": [
+    {
+     "titulo": "",
+     "opciones": [
+      {
+       "etiqueta": "Inicio",
+       "destino": "/inicio"
+      },
+      {
+       "etiqueta": "Chat del equipo",
+       "destino": "/chat"
+      }
+     ]
+    },
+    {
+     "titulo": "Clínica",
+     "opciones": [
+      {
+       "etiqueta": "Agenda",
+       "destino": "/agenda"
+      },
+      {
+       "etiqueta": "Pacientes",
+       "destino": "/pacientes"
+      },
+      {
+       "etiqueta": "Propietarios",
+       "destino": "/admin/propietarios"
+      }
+     ]
+    },
+    {
+     "titulo": "Comercial",
+     "opciones": [
+      {
+       "etiqueta": "Inventario",
+       "destino": "/inventario"
+      }
+     ]
+    },
+    {
+     "titulo": "Administración",
+     "opciones": [
+      {
+       "etiqueta": "Personas",
+       "destino": "/admin/personas"
+      },
+      {
+       "etiqueta": "Envíos a clientes",
+       "destino": "/admin/envios"
+      },
+      {
+       "etiqueta": "Calidad de datos",
+       "destino": "/admin/calidad-datos"
+      }
+     ]
+    }
+   ]
+  },
+  "estetica": {
+   "persona": {
+    "correo": "manual.estetica@demo.vetlineai.com",
+    "nombre": "Paola Mendez Solis",
+    "rol": "Estética"
+   },
+   "entrada": "/pacientes",
+   "menuLeidoEn": "/pacientes",
+   "grupos": [
+    {
+     "titulo": "",
+     "opciones": [
+      {
+       "etiqueta": "Inicio",
+       "destino": "/inicio"
+      },
+      {
+       "etiqueta": "Chat del equipo",
+       "destino": "/chat"
+      }
+     ]
+    },
+    {
+     "titulo": "Clínica",
+     "opciones": [
+      {
+       "etiqueta": "Agenda",
+       "destino": "/agenda"
+      },
+      {
+       "etiqueta": "Pacientes",
+       "destino": "/pacientes"
+      },
+      {
+       "etiqueta": "Propietarios",
+       "destino": "/admin/propietarios"
+      }
+     ]
+    },
+    {
+     "titulo": "Administración",
+     "opciones": [
+      {
+       "etiqueta": "Personas",
+       "destino": "/admin/personas"
+      },
+      {
+       "etiqueta": "Envíos a clientes",
+       "destino": "/admin/envios"
+      },
+      {
+       "etiqueta": "Calidad de datos",
+       "destino": "/admin/calidad-datos"
+      }
+     ]
+    }
+   ]
+  },
+  "contador": {
+   "persona": {
+    "correo": "manual.contador@demo.vetlineai.com",
+    "nombre": "Rodolfo Arias Castro",
+    "rol": "Contador"
+   },
+   "entrada": "/facturacion",
+   "menuLeidoEn": "/facturacion",
+   "grupos": [
+    {
+     "titulo": "",
+     "opciones": [
+      {
+       "etiqueta": "Inicio",
+       "destino": "/inicio"
+      },
+      {
+       "etiqueta": "Chat del equipo",
+       "destino": "/chat"
+      }
+     ]
+    },
+    {
+     "titulo": "Comercial",
+     "opciones": [
+      {
+       "etiqueta": "Caja",
+       "destino": "/ventas"
+      },
+      {
+       "etiqueta": "Facturación electrónica",
+       "destino": "/facturacion"
+      },
+      {
+       "etiqueta": "Inventario",
+       "destino": "/inventario"
+      },
+      {
+       "etiqueta": "Finanzas",
+       "destino": "/finanzas"
+      },
+      {
+       "etiqueta": "Resultados y rentabilidad",
+       "destino": "/finanzas/gestion"
+      }
+     ]
+    },
+    {
+     "titulo": "Administración",
+     "opciones": [
+      {
+       "etiqueta": "Reportes",
+       "destino": "/reportes"
+      },
+      {
+       "etiqueta": "Ventas y estacionalidad",
+       "destino": "/reportes/ventas-estacionalidad"
+      },
+      {
+       "etiqueta": "Personas",
+       "destino": "/admin/personas"
+      },
+      {
+       "etiqueta": "Catálogos y cumplimiento",
+       "destino": "/admin/administracion"
+      },
+      {
+       "etiqueta": "Importar ventas de Digital Vet",
+       "destino": "/admin/importar-ventas"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "pantallas": [
+  {
+   "ruta": "/inicio",
+   "urlFinal": "/inicio",
+   "titulo": "Clinica Demo Vetline",
+   "pestanas": [],
+   "largoTexto": 5059,
+   "muestra": "Clinica Demo VetlineSábado, 5 de diciembreCitas de hoy11 sin confirmarEn sala de espera0Llegaron y todavía no entran a consultaCobrado hoy₡00 cobros · 7 cuentas abiertasVacunas por vencer3Vencidas o que vencen en 30 días",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/chat",
+   "urlFinal": "/chat",
+   "titulo": "Chat del equipo",
+   "pestanas": [],
+   "largoTexto": 261,
+   "muestra": "Chat del equipoLo que se coordina acá no entra al expediente: si algo tiene que quedar registrado, cópielo a la atención.BuscarNuevo grupoGeneralDra. Demo Vetline: El paciente llegóElija una conversaciónA la izquierda es",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/agenda/calendario",
+   "urlFinal": "/agenda/calendario",
+   "titulo": "Calendario",
+   "pestanas": [
+    {
+     "etiqueta": "Calendario",
+     "destino": "/agenda/calendario"
+    },
+    {
+     "etiqueta": "Centro de comando",
+     "destino": "/agenda/centro-comando"
+    },
+    {
+     "etiqueta": "Lista de espera",
+     "destino": "/agenda/lista-espera"
+    },
+    {
+     "etiqueta": "Horarios",
+     "destino": "/agenda/horarios"
+    },
+    {
+     "etiqueta": "Analíticas",
+     "destino": "/agenda/analiticas"
+    },
+    {
+     "etiqueta": "Notificaciones",
+     "destino": "/agenda/notificaciones"
+    }
+   ],
+   "largoTexto": 820,
+   "muestra": "CalendarioCentro de comandoLista de esperaHorariosAnalíticasNotificacionesCalendario+ Nueva CitaCitas de hoy11 sin confirmarEn sala de espera0Llegaron y todavía no entran a consultadiasemanamesVer porDíaMédicoSala‹Hoy›Mé",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/agenda/centro-comando",
+   "urlFinal": "/agenda/centro-comando",
+   "titulo": "Centro de comando diario",
+   "pestanas": [
+    {
+     "etiqueta": "Calendario",
+     "destino": "/agenda/calendario"
+    },
+    {
+     "etiqueta": "Centro de comando",
+     "destino": "/agenda/centro-comando"
+    },
+    {
+     "etiqueta": "Lista de espera",
+     "destino": "/agenda/lista-espera"
+    },
+    {
+     "etiqueta": "Horarios",
+     "destino": "/agenda/horarios"
+    },
+    {
+     "etiqueta": "Analíticas",
+     "destino": "/agenda/analiticas"
+    },
+    {
+     "etiqueta": "Notificaciones",
+     "destino": "/agenda/notificaciones"
+    }
+   ],
+   "largoTexto": 524,
+   "muestra": "CalendarioCentro de comandoLista de esperaHorariosAnalíticasNotificacionesCentro de comando diarioTotal de hoy0En sala de espera0En progreso0Completadas0No-shows / Canceladas0Duración promedio—Flujo Clínico de HoyNo hay ",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_CONNECTION_RESET"
+   ]
+  },
+  {
+   "ruta": "/agenda/lista-espera",
+   "urlFinal": "/agenda/lista-espera",
+   "titulo": "Lista de espera",
+   "pestanas": [
+    {
+     "etiqueta": "Calendario",
+     "destino": "/agenda/calendario"
+    },
+    {
+     "etiqueta": "Centro de comando",
+     "destino": "/agenda/centro-comando"
+    },
+    {
+     "etiqueta": "Lista de espera",
+     "destino": "/agenda/lista-espera"
+    },
+    {
+     "etiqueta": "Horarios",
+     "destino": "/agenda/horarios"
+    },
+    {
+     "etiqueta": "Analíticas",
+     "destino": "/agenda/analiticas"
+    },
+    {
+     "etiqueta": "Notificaciones",
+     "destino": "/agenda/notificaciones"
+    }
+   ],
+   "largoTexto": 195,
+   "muestra": "CalendarioCentro de comandoLista de esperaHorariosAnalíticasNotificacionesLista de espera+ Agregar a la listaTodasaltamediabajaTodas las especiesPerrosGatosNo hay pacientes en la lista de espera.",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/agenda/horarios",
+   "urlFinal": "/agenda/horarios",
+   "titulo": "Configuración de horarios",
+   "pestanas": [
+    {
+     "etiqueta": "Calendario",
+     "destino": "/agenda/calendario"
+    },
+    {
+     "etiqueta": "Centro de comando",
+     "destino": "/agenda/centro-comando"
+    },
+    {
+     "etiqueta": "Lista de espera",
+     "destino": "/agenda/lista-espera"
+    },
+    {
+     "etiqueta": "Horarios",
+     "destino": "/agenda/horarios"
+    },
+    {
+     "etiqueta": "Analíticas",
+     "destino": "/agenda/analiticas"
+    },
+    {
+     "etiqueta": "Notificaciones",
+     "destino": "/agenda/notificaciones"
+    }
+   ],
+   "largoTexto": 689,
+   "muestra": "CalendarioCentro de comandoLista de esperaHorariosAnalíticasNotificacionesConfiguración de horariosDra. Demo VetlineDra. Lucia Ramirez MoraPepeQA Facturacion AdminQA Marco 01cQA médica del navegadorUstedLunes+ Agregar fr",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/agenda/analiticas",
+   "urlFinal": "/agenda/analiticas",
+   "titulo": "Analíticas y reportes",
+   "pestanas": [
+    {
+     "etiqueta": "Calendario",
+     "destino": "/agenda/calendario"
+    },
+    {
+     "etiqueta": "Centro de comando",
+     "destino": "/agenda/centro-comando"
+    },
+    {
+     "etiqueta": "Lista de espera",
+     "destino": "/agenda/lista-espera"
+    },
+    {
+     "etiqueta": "Horarios",
+     "destino": "/agenda/horarios"
+    },
+    {
+     "etiqueta": "Analíticas",
+     "destino": "/agenda/analiticas"
+    },
+    {
+     "etiqueta": "Notificaciones",
+     "destino": "/agenda/notificaciones"
+    }
+   ],
+   "largoTexto": 232,
+   "muestra": "CalendarioCentro de comandoLista de esperaHorariosAnalíticasNotificacionesAnalíticas y reportesaTotal de citas66+22.2%vs. período anteriorTasa de no-show4.5%Duración promedio81mMotivos de Cancelación10Reprogramó6Se enfer",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/agenda/notificaciones",
+   "urlFinal": "/agenda/notificaciones",
+   "titulo": "Notificaciones de la plataforma",
+   "pestanas": [
+    {
+     "etiqueta": "Calendario",
+     "destino": "/agenda/calendario"
+    },
+    {
+     "etiqueta": "Centro de comando",
+     "destino": "/agenda/centro-comando"
+    },
+    {
+     "etiqueta": "Lista de espera",
+     "destino": "/agenda/lista-espera"
+    },
+    {
+     "etiqueta": "Horarios",
+     "destino": "/agenda/horarios"
+    },
+    {
+     "etiqueta": "Analíticas",
+     "destino": "/agenda/analiticas"
+    },
+    {
+     "etiqueta": "Notificaciones",
+     "destino": "/agenda/notificaciones"
+    }
+   ],
+   "largoTexto": 4542,
+   "muestra": "CalendarioCentro de comandoLista de esperaHorariosAnalíticasNotificacionesNotificaciones de la plataformaHistorial de alertas y recordatorios automáticos generados por los agentes de IA.Ver todos los envíos a clientesiMo",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/pacientes",
+   "urlFinal": "/pacientes",
+   "titulo": "Pacientes",
+   "pestanas": [],
+   "largoTexto": 1953,
+   "muestra": "PacientesFichero de pacientes de la clínica. Busque por nombre, número de expediente o nombre del propietario.+ Nuevo pacientePacientes activos102Sin contar los fallecidos ni los dados de bajaVacunas por vencer3Vencidas ",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/admin/propietarios",
+   "urlFinal": "/admin/propietarios",
+   "titulo": "Propietarios",
+   "pestanas": [],
+   "largoTexto": 1948,
+   "muestra": "PropietariosFichero de clientes de la clínica. Busque por nombre, teléfono, correo o número de identificación.Exportar+ Nuevo propietarioFiltrosGuardar como segmentoNombreIdentificaciónTeléfonoCorreoMascotasIngresóÚltima",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/admin/casos",
+   "urlFinal": "/admin/casos",
+   "titulo": "Casos clínicos",
+   "pestanas": [],
+   "largoTexto": 752,
+   "muestra": "Casos clínicosTodos los casos de la clínica, de todos los médicos. Ábralos o reasígnelos a otro médico.Todos los médicosDra. Demo VetlineDra. Lucia Ramirez MoraPepeQA Facturacion AdminQA Marco 01cQA médica del navegadorT",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/admin/casos-sin-actividad",
+   "urlFinal": "/admin/casos-sin-actividad",
+   "titulo": "Casos sin actividad",
+   "pestanas": [],
+   "largoTexto": 176,
+   "muestra": "Casos sin actividadCasos abiertos (no cerrados) de toda la clínica que nadie tocó desde hace tiempo — desde acá se pueden abrir y cerrar.Meses sin actividadFecha de corteBuscar",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/admin/agentes",
+   "urlFinal": "/admin/agentes",
+   "titulo": "Mis agentes",
+   "pestanas": [],
+   "largoTexto": 737,
+   "muestra": "Mis agentes3 de 10 agentes en uso · 7 disponibles+ agregar agente●ActivoCardiologíaAgente de IA especializado en cardiologia veterinaria.Médicos con accesoDra. Lucia Ramirez MoraAsignar médicos0 casos procesadosDesactiva",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/workspace",
+   "urlFinal": "/workspace",
+   "titulo": "Te damos la bienvenida",
+   "pestanas": [],
+   "largoTexto": 679,
+   "muestra": "try { var guardado = localStorage.getItem(\"vetline:apariencia\"); if (guardado) { var t = JSON.parse(guardado); if (t && t.variables) { for (var k in t.variables) { document.documentElement.style.setProperty(k, t.variable",
+   "fallas": [
+    "HTTP 403 http://localhost:4300/api/workspace/me",
+    "consola: Failed to load resource: the server responded with a status of 403 (Forbidden)",
+    "HTTP 403 http://localhost:4300/api/workspace/agentes",
+    "consola: Failed to load resource: the server responded with a status of 403 (Forbidden)",
+    "HTTP 403 http://localhost:4300/api/workspace/me",
+    "consola: Failed to load resource: the server responded with a status of 403 (Forbidden)",
+    "HTTP 403 http://localhost:4300/api/workspace/agentes",
+    "consola: Failed to load resource: the server responded with a status of 403 (Forbidden)"
+   ]
+  },
+  {
+   "ruta": "/ventas",
+   "urlFinal": "/ventas/caja/2137f568-c9ad-47fe-8b6f-4a926b9ac816",
+   "titulo": "Caja principal",
+   "pestanas": [
+    {
+     "etiqueta": "Caja del día",
+     "destino": "/ventas"
+    },
+    {
+     "etiqueta": "Cuentas de clientes",
+     "destino": "/ventas/cuenta-corriente"
+    },
+    {
+     "etiqueta": "Presupuestos",
+     "destino": "/ventas/presupuestos"
+    },
+    {
+     "etiqueta": "Encargos",
+     "destino": "/ventas/encargos"
+    },
+    {
+     "etiqueta": "Contingencia",
+     "destino": "/ventas/contingencia"
+    },
+    {
+     "etiqueta": "Reportes",
+     "destino": "/ventas/reportes"
+    },
+    {
+     "etiqueta": "Configuración",
+     "destino": "/ventas/configuracion"
+    }
+   ],
+   "largoTexto": 181513,
+   "muestra": "Caja del díaCuentas de clientesPresupuestosEncargosContingenciaReportesConfiguraciónAprobaciones1Caja principalAbierta por QA Facturacion Admin el 25/11/2026, 9:09:48 p. m. · fondo ₡75 000,00 y USD 200,00Caja abiertaMovi",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/ventas/cuenta-corriente",
+   "urlFinal": "/ventas/cuenta-corriente",
+   "titulo": "Cuenta corriente del cliente",
+   "pestanas": [
+    {
+     "etiqueta": "Caja del día",
+     "destino": "/ventas"
+    },
+    {
+     "etiqueta": "Cuentas de clientes",
+     "destino": "/ventas/cuenta-corriente"
+    },
+    {
+     "etiqueta": "Presupuestos",
+     "destino": "/ventas/presupuestos"
+    },
+    {
+     "etiqueta": "Encargos",
+     "destino": "/ventas/encargos"
+    },
+    {
+     "etiqueta": "Contingencia",
+     "destino": "/ventas/contingencia"
+    },
+    {
+     "etiqueta": "Reportes",
+     "destino": "/ventas/reportes"
+    },
+    {
+     "etiqueta": "Configuración",
+     "destino": "/ventas/configuracion"
+    }
+   ],
+   "largoTexto": 132,
+   "muestra": "Caja del díaCuentas de clientesPresupuestosEncargosContingenciaReportesConfiguraciónAprobaciones1Cuenta corriente del clienteCliente",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/ventas/encargos",
+   "urlFinal": "/ventas/encargos",
+   "titulo": "Encargos",
+   "pestanas": [
+    {
+     "etiqueta": "Caja del día",
+     "destino": "/ventas"
+    },
+    {
+     "etiqueta": "Cuentas de clientes",
+     "destino": "/ventas/cuenta-corriente"
+    },
+    {
+     "etiqueta": "Presupuestos",
+     "destino": "/ventas/presupuestos"
+    },
+    {
+     "etiqueta": "Encargos",
+     "destino": "/ventas/encargos"
+    },
+    {
+     "etiqueta": "Contingencia",
+     "destino": "/ventas/contingencia"
+    },
+    {
+     "etiqueta": "Reportes",
+     "destino": "/ventas/reportes"
+    },
+    {
+     "etiqueta": "Configuración",
+     "destino": "/ventas/configuracion"
+    }
+   ],
+   "largoTexto": 906,
+   "muestra": "Caja del díaCuentas de clientesPresupuestosEncargosContingenciaReportesConfiguraciónAprobaciones1Encargos2 encargos llegaron y hay que avisarle al cliente.Nuevo encargoAl marcarlo recibido se reserva el stock, y el reser",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/ventas/aprobaciones",
+   "urlFinal": "/ventas/aprobaciones",
+   "titulo": "Aprobaciones",
+   "pestanas": [
+    {
+     "etiqueta": "Caja del día",
+     "destino": "/ventas"
+    },
+    {
+     "etiqueta": "Cuentas de clientes",
+     "destino": "/ventas/cuenta-corriente"
+    },
+    {
+     "etiqueta": "Presupuestos",
+     "destino": "/ventas/presupuestos"
+    },
+    {
+     "etiqueta": "Encargos",
+     "destino": "/ventas/encargos"
+    },
+    {
+     "etiqueta": "Contingencia",
+     "destino": "/ventas/contingencia"
+    },
+    {
+     "etiqueta": "Reportes",
+     "destino": "/ventas/reportes"
+    },
+    {
+     "etiqueta": "Configuración",
+     "destino": "/ventas/configuracion"
+    }
+   ],
+   "largoTexto": 498,
+   "muestra": "Caja del díaCuentas de clientesPresupuestosEncargosContingenciaReportesConfiguraciónAprobaciones1Aprobaciones1 solicitud esperando.SolicitudesQuien pide no puede aprobar su propia solicitud: tiene que resolverla otra per",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/ventas/contingencia",
+   "urlFinal": "/ventas/contingencia",
+   "titulo": "Contingencia",
+   "pestanas": [
+    {
+     "etiqueta": "Caja del día",
+     "destino": "/ventas"
+    },
+    {
+     "etiqueta": "Cuentas de clientes",
+     "destino": "/ventas/cuenta-corriente"
+    },
+    {
+     "etiqueta": "Presupuestos",
+     "destino": "/ventas/presupuestos"
+    },
+    {
+     "etiqueta": "Encargos",
+     "destino": "/ventas/encargos"
+    },
+    {
+     "etiqueta": "Contingencia",
+     "destino": "/ventas/contingencia"
+    },
+    {
+     "etiqueta": "Reportes",
+     "destino": "/ventas/reportes"
+    },
+    {
+     "etiqueta": "Configuración",
+     "destino": "/ventas/configuracion"
+    }
+   ],
+   "largoTexto": 1831,
+   "muestra": "Caja del díaCuentas de clientesPresupuestosEncargosContingenciaReportesConfiguraciónAprobaciones1ContingenciaSi hay internet y Hacienda no responde, acá no hay nada que hacer.El facturador firma el comprobante, lo deja e",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/ventas/reportes",
+   "urlFinal": "/ventas/reportes",
+   "titulo": "Reportes de ventas",
+   "pestanas": [
+    {
+     "etiqueta": "Caja del día",
+     "destino": "/ventas"
+    },
+    {
+     "etiqueta": "Cuentas de clientes",
+     "destino": "/ventas/cuenta-corriente"
+    },
+    {
+     "etiqueta": "Presupuestos",
+     "destino": "/ventas/presupuestos"
+    },
+    {
+     "etiqueta": "Encargos",
+     "destino": "/ventas/encargos"
+    },
+    {
+     "etiqueta": "Contingencia",
+     "destino": "/ventas/contingencia"
+    },
+    {
+     "etiqueta": "Reportes",
+     "destino": "/ventas/reportes"
+    },
+    {
+     "etiqueta": "Configuración",
+     "destino": "/ventas/configuracion"
+    }
+   ],
+   "largoTexto": 1158,
+   "muestra": "Caja del díaCuentas de clientesPresupuestosEncargosContingenciaReportesConfiguraciónAprobaciones1Reportes de ventasExportarReporteVentas por cajero, caja y medio de pagoVentas por línea de negocioArqueos y diferenciasAnu",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/ventas/configuracion",
+   "urlFinal": "/ventas/configuracion",
+   "titulo": "Configuración de la caja",
+   "pestanas": [
+    {
+     "etiqueta": "Caja del día",
+     "destino": "/ventas"
+    },
+    {
+     "etiqueta": "Cuentas de clientes",
+     "destino": "/ventas/cuenta-corriente"
+    },
+    {
+     "etiqueta": "Presupuestos",
+     "destino": "/ventas/presupuestos"
+    },
+    {
+     "etiqueta": "Encargos",
+     "destino": "/ventas/encargos"
+    },
+    {
+     "etiqueta": "Contingencia",
+     "destino": "/ventas/contingencia"
+    },
+    {
+     "etiqueta": "Reportes",
+     "destino": "/ventas/reportes"
+    },
+    {
+     "etiqueta": "Configuración",
+     "destino": "/ventas/configuracion"
+    }
+   ],
+   "largoTexto": 2013,
+   "muestra": "Caja del díaCuentas de clientesPresupuestosEncargosContingenciaReportesConfiguraciónAprobaciones1Configuración de la cajaTopes de descuento, motivos, denominaciones del arqueo y comisiones del datáfono.Hasta cuánto puede",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/ventas/presupuestos",
+   "urlFinal": "/ventas/presupuestos",
+   "titulo": "Presupuestos",
+   "pestanas": [
+    {
+     "etiqueta": "Caja del día",
+     "destino": "/ventas"
+    },
+    {
+     "etiqueta": "Cuentas de clientes",
+     "destino": "/ventas/cuenta-corriente"
+    },
+    {
+     "etiqueta": "Presupuestos",
+     "destino": "/ventas/presupuestos"
+    },
+    {
+     "etiqueta": "Encargos",
+     "destino": "/ventas/encargos"
+    },
+    {
+     "etiqueta": "Contingencia",
+     "destino": "/ventas/contingencia"
+    },
+    {
+     "etiqueta": "Reportes",
+     "destino": "/ventas/reportes"
+    },
+    {
+     "etiqueta": "Configuración",
+     "destino": "/ventas/configuracion"
+    }
+   ],
+   "largoTexto": 436,
+   "muestra": "Caja del díaCuentas de clientesPresupuestosEncargosContingenciaReportesConfiguraciónAprobaciones1PresupuestosCotizaciones entregadas a los clientes. No son comprobantes electrónicos y no afectan el inventario hasta conve",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/ventas/cobro",
+   "urlFinal": "/ventas/cobro",
+   "titulo": "",
+   "pestanas": [],
+   "largoTexto": 975,
+   "muestra": "← CajaCobro · cuenta #2724F2 buscar · F4 cobrar · Esc cerrarSin sesión de caja: abra una para poder cobrarCliente de la cuentaDe quién es la cuenta: sus paquetes, su saldo a favor, sus beneficios y su cuenta corriente. N",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/inventario",
+   "urlFinal": "/inventario",
+   "titulo": "Catálogo",
+   "pestanas": [
+    {
+     "etiqueta": "Catálogo",
+     "destino": "/inventario"
+    },
+    {
+     "etiqueta": "Movimientos",
+     "destino": "/inventario/movimientos"
+    },
+    {
+     "etiqueta": "Kardex",
+     "destino": "/inventario/kardex"
+    },
+    {
+     "etiqueta": "Toma física",
+     "destino": "/inventario/conteos"
+    },
+    {
+     "etiqueta": "Compras",
+     "destino": "/inventario/compras"
+    },
+    {
+     "etiqueta": "Precios",
+     "destino": "/inventario/precios"
+    },
+    {
+     "etiqueta": "Servicios",
+     "destino": "/inventario/servicios"
+    },
+    {
+     "etiqueta": "Bodegas",
+     "destino": "/inventario/bodegas"
+    }
+   ],
+   "largoTexto": 2104,
+   "muestra": "CatálogoMovimientosKardexToma físicaComprasPreciosServiciosBodegasAlertas10Sin clasificar878Aprobaciones2CatálogoProductos con su existencia. Todo el stock se guarda en unidad base.Nuevo productoExistencias y capitalValo",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/inventario/servicios",
+   "urlFinal": "/inventario/servicios",
+   "titulo": "Servicios",
+   "pestanas": [
+    {
+     "etiqueta": "Catálogo",
+     "destino": "/inventario"
+    },
+    {
+     "etiqueta": "Movimientos",
+     "destino": "/inventario/movimientos"
+    },
+    {
+     "etiqueta": "Kardex",
+     "destino": "/inventario/kardex"
+    },
+    {
+     "etiqueta": "Toma física",
+     "destino": "/inventario/conteos"
+    },
+    {
+     "etiqueta": "Compras",
+     "destino": "/inventario/compras"
+    },
+    {
+     "etiqueta": "Precios",
+     "destino": "/inventario/precios"
+    },
+    {
+     "etiqueta": "Servicios",
+     "destino": "/inventario/servicios"
+    },
+    {
+     "etiqueta": "Bodegas",
+     "destino": "/inventario/bodegas"
+    }
+   ],
+   "largoTexto": 1533,
+   "muestra": "CatálogoMovimientosKardexToma físicaComprasPreciosServiciosBodegasAlertas10Sin clasificar878Aprobaciones2ServiciosCon su receta de insumos: qué consume cada vez que se realiza.BuscarEstadoActivosInactivosTodosLíneaTodasC",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/inventario/bodegas",
+   "urlFinal": "/inventario/bodegas",
+   "titulo": "Bodegas",
+   "pestanas": [
+    {
+     "etiqueta": "Catálogo",
+     "destino": "/inventario"
+    },
+    {
+     "etiqueta": "Movimientos",
+     "destino": "/inventario/movimientos"
+    },
+    {
+     "etiqueta": "Kardex",
+     "destino": "/inventario/kardex"
+    },
+    {
+     "etiqueta": "Toma física",
+     "destino": "/inventario/conteos"
+    },
+    {
+     "etiqueta": "Compras",
+     "destino": "/inventario/compras"
+    },
+    {
+     "etiqueta": "Precios",
+     "destino": "/inventario/precios"
+    },
+    {
+     "etiqueta": "Servicios",
+     "destino": "/inventario/servicios"
+    },
+    {
+     "etiqueta": "Bodegas",
+     "destino": "/inventario/bodegas"
+    }
+   ],
+   "largoTexto": 967,
+   "muestra": "CatálogoMovimientosKardexToma físicaComprasPreciosServiciosBodegasAlertas10Sin clasificar878Aprobaciones2BodegasDónde está guardado cada producto. Un movimiento sin bodega elegida va a la principal.Una bodega nuevaEl cód",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/inventario/precios",
+   "urlFinal": "/inventario/precios",
+   "titulo": "Listas de precio",
+   "pestanas": [
+    {
+     "etiqueta": "Catálogo",
+     "destino": "/inventario"
+    },
+    {
+     "etiqueta": "Movimientos",
+     "destino": "/inventario/movimientos"
+    },
+    {
+     "etiqueta": "Kardex",
+     "destino": "/inventario/kardex"
+    },
+    {
+     "etiqueta": "Toma física",
+     "destino": "/inventario/conteos"
+    },
+    {
+     "etiqueta": "Compras",
+     "destino": "/inventario/compras"
+    },
+    {
+     "etiqueta": "Precios",
+     "destino": "/inventario/precios"
+    },
+    {
+     "etiqueta": "Servicios",
+     "destino": "/inventario/servicios"
+    },
+    {
+     "etiqueta": "Bodegas",
+     "destino": "/inventario/bodegas"
+    }
+   ],
+   "largoTexto": 47426,
+   "muestra": "CatálogoMovimientosKardexToma físicaComprasPreciosServiciosBodegasAlertas10Sin clasificar878Aprobaciones2Listas de precioEl precio base vive en el producto y el servicio. Una lista lo reemplaza para los ítems que carga, ",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE",
+    "consola: Warning: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or o",
+    "consola: Warning: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or o",
+    "consola: Warning: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or o",
+    "consola: Warning: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or o"
+   ]
+  },
+  {
+   "ruta": "/inventario/movimientos",
+   "urlFinal": "/inventario/movimientos",
+   "titulo": "Movimientos",
+   "pestanas": [
+    {
+     "etiqueta": "Catálogo",
+     "destino": "/inventario"
+    },
+    {
+     "etiqueta": "Movimientos",
+     "destino": "/inventario/movimientos"
+    },
+    {
+     "etiqueta": "Kardex",
+     "destino": "/inventario/kardex"
+    },
+    {
+     "etiqueta": "Toma física",
+     "destino": "/inventario/conteos"
+    },
+    {
+     "etiqueta": "Compras",
+     "destino": "/inventario/compras"
+    },
+    {
+     "etiqueta": "Precios",
+     "destino": "/inventario/precios"
+    },
+    {
+     "etiqueta": "Servicios",
+     "destino": "/inventario/servicios"
+    },
+    {
+     "etiqueta": "Bodegas",
+     "destino": "/inventario/bodegas"
+    },
+    {
+     "etiqueta": "Recientes",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Pendientes de aprobación (2)",
+     "destino": ""
+    }
+   ],
+   "largoTexto": 7820,
+   "muestra": "CatálogoMovimientosKardexToma físicaComprasPreciosServiciosBodegasAlertas10Sin clasificar878Aprobaciones2MovimientosTodo lo que mueve stock sin ser una venta ni una compra. Elija qué necesita registrar y complete los dat",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/inventario/kardex",
+   "urlFinal": "/inventario/kardex",
+   "titulo": "Kardex",
+   "pestanas": [
+    {
+     "etiqueta": "Catálogo",
+     "destino": "/inventario"
+    },
+    {
+     "etiqueta": "Movimientos",
+     "destino": "/inventario/movimientos"
+    },
+    {
+     "etiqueta": "Kardex",
+     "destino": "/inventario/kardex"
+    },
+    {
+     "etiqueta": "Toma física",
+     "destino": "/inventario/conteos"
+    },
+    {
+     "etiqueta": "Compras",
+     "destino": "/inventario/compras"
+    },
+    {
+     "etiqueta": "Precios",
+     "destino": "/inventario/precios"
+    },
+    {
+     "etiqueta": "Servicios",
+     "destino": "/inventario/servicios"
+    },
+    {
+     "etiqueta": "Bodegas",
+     "destino": "/inventario/bodegas"
+    }
+   ],
+   "largoTexto": 72458,
+   "muestra": "CatálogoMovimientosKardexToma físicaComprasPreciosServiciosBodegasAlertas10Sin clasificar878Aprobaciones2KardexTodos los movimientos de inventario: entradas, salidas, traslados y ajustes aplicados.ExportarTipoTodosInvent",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/inventario/compras",
+   "urlFinal": "/inventario/compras",
+   "titulo": "Compras",
+   "pestanas": [
+    {
+     "etiqueta": "Catálogo",
+     "destino": "/inventario"
+    },
+    {
+     "etiqueta": "Movimientos",
+     "destino": "/inventario/movimientos"
+    },
+    {
+     "etiqueta": "Kardex",
+     "destino": "/inventario/kardex"
+    },
+    {
+     "etiqueta": "Toma física",
+     "destino": "/inventario/conteos"
+    },
+    {
+     "etiqueta": "Compras",
+     "destino": "/inventario/compras"
+    },
+    {
+     "etiqueta": "Precios",
+     "destino": "/inventario/precios"
+    },
+    {
+     "etiqueta": "Servicios",
+     "destino": "/inventario/servicios"
+    },
+    {
+     "etiqueta": "Bodegas",
+     "destino": "/inventario/bodegas"
+    }
+   ],
+   "largoTexto": 1255,
+   "muestra": "CatálogoMovimientosKardexToma físicaComprasPreciosServiciosBodegasAlertas10Sin clasificar878Aprobaciones2ComprasOrden sugeridaCalculada con el consumo real de los últimos 90 días, el tiempo de entrega del proveedor, los ",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/inventario/conteos",
+   "urlFinal": "/inventario/conteos",
+   "titulo": "Toma física",
+   "pestanas": [
+    {
+     "etiqueta": "Catálogo",
+     "destino": "/inventario"
+    },
+    {
+     "etiqueta": "Movimientos",
+     "destino": "/inventario/movimientos"
+    },
+    {
+     "etiqueta": "Kardex",
+     "destino": "/inventario/kardex"
+    },
+    {
+     "etiqueta": "Toma física",
+     "destino": "/inventario/conteos"
+    },
+    {
+     "etiqueta": "Compras",
+     "destino": "/inventario/compras"
+    },
+    {
+     "etiqueta": "Precios",
+     "destino": "/inventario/precios"
+    },
+    {
+     "etiqueta": "Servicios",
+     "destino": "/inventario/servicios"
+    },
+    {
+     "etiqueta": "Bodegas",
+     "destino": "/inventario/bodegas"
+    }
+   ],
+   "largoTexto": 1450,
+   "muestra": "CatálogoMovimientosKardexToma físicaComprasPreciosServiciosBodegasAlertas10Sin clasificar878Aprobaciones2Toma físicaAbrir un conteoAl abrirlo se congela la existencia de la bodega, lote por lote. Eso es lo que después se",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/inventario/alertas",
+   "urlFinal": "/inventario/alertas",
+   "titulo": "Alertas de inventario",
+   "pestanas": [
+    {
+     "etiqueta": "Catálogo",
+     "destino": "/inventario"
+    },
+    {
+     "etiqueta": "Movimientos",
+     "destino": "/inventario/movimientos"
+    },
+    {
+     "etiqueta": "Kardex",
+     "destino": "/inventario/kardex"
+    },
+    {
+     "etiqueta": "Toma física",
+     "destino": "/inventario/conteos"
+    },
+    {
+     "etiqueta": "Compras",
+     "destino": "/inventario/compras"
+    },
+    {
+     "etiqueta": "Precios",
+     "destino": "/inventario/precios"
+    },
+    {
+     "etiqueta": "Servicios",
+     "destino": "/inventario/servicios"
+    },
+    {
+     "etiqueta": "Bodegas",
+     "destino": "/inventario/bodegas"
+    }
+   ],
+   "largoTexto": 1292,
+   "muestra": "CatálogoMovimientosKardexToma físicaComprasPreciosServiciosBodegasAlertas10Sin clasificar878Aprobaciones2Alertas de inventario9 cosas para atender hoy.Lotes vencidos que todavía tienen existencia(0)No se pueden vender ni",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/inventario/controlados",
+   "urlFinal": "/inventario/controlados",
+   "titulo": "Medicamentos controlados",
+   "pestanas": [
+    {
+     "etiqueta": "Catálogo",
+     "destino": "/inventario"
+    },
+    {
+     "etiqueta": "Movimientos",
+     "destino": "/inventario/movimientos"
+    },
+    {
+     "etiqueta": "Kardex",
+     "destino": "/inventario/kardex"
+    },
+    {
+     "etiqueta": "Toma física",
+     "destino": "/inventario/conteos"
+    },
+    {
+     "etiqueta": "Compras",
+     "destino": "/inventario/compras"
+    },
+    {
+     "etiqueta": "Precios",
+     "destino": "/inventario/precios"
+    },
+    {
+     "etiqueta": "Servicios",
+     "destino": "/inventario/servicios"
+    },
+    {
+     "etiqueta": "Bodegas",
+     "destino": "/inventario/bodegas"
+    },
+    {
+     "etiqueta": "Libro de control",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Frascos abiertos",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Por entregar",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Arqueos",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Sustancias y resguardo",
+     "destino": ""
+    }
+   ],
+   "largoTexto": 1755,
+   "muestra": "CatálogoMovimientosKardexToma físicaComprasPreciosServiciosBodegasAlertas10Sin clasificar878Aprobaciones2Medicamentos controladosEl libro de control, los frascos abiertos, los arqueos y las sustancias de la clínica.El úl",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/inventario/sin-clasificar",
+   "urlFinal": "/inventario/sin-clasificar",
+   "titulo": "Productos sin clasificar",
+   "pestanas": [
+    {
+     "etiqueta": "Catálogo",
+     "destino": "/inventario"
+    },
+    {
+     "etiqueta": "Movimientos",
+     "destino": "/inventario/movimientos"
+    },
+    {
+     "etiqueta": "Kardex",
+     "destino": "/inventario/kardex"
+    },
+    {
+     "etiqueta": "Toma física",
+     "destino": "/inventario/conteos"
+    },
+    {
+     "etiqueta": "Compras",
+     "destino": "/inventario/compras"
+    },
+    {
+     "etiqueta": "Precios",
+     "destino": "/inventario/precios"
+    },
+    {
+     "etiqueta": "Servicios",
+     "destino": "/inventario/servicios"
+    },
+    {
+     "etiqueta": "Bodegas",
+     "destino": "/inventario/bodegas"
+    }
+   ],
+   "largoTexto": 11600,
+   "muestra": "CatálogoMovimientosKardexToma físicaComprasPreciosServiciosBodegasAlertas10Sin clasificar878Aprobaciones2← InventarioProductos sin clasificarEl tipo clínico decide en qué acción de la atención aparece cada producto.Qué e",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/inventario/venta-mostrador",
+   "urlFinal": "/inventario/venta-mostrador",
+   "titulo": "Venta de mostrador",
+   "pestanas": [],
+   "largoTexto": 4307,
+   "muestra": "Venta de mostradorEsta pantalla es provisoria.Registra la SALIDA de inventario por venta mientras no existe la caja. No cobra, no da vuelto y no emite comprobante. La caja real la reemplaza, usando el mismo punto único d",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/facturacion",
+   "urlFinal": "/facturacion",
+   "titulo": "Comprobantes electrónicos",
+   "pestanas": [],
+   "largoTexto": 3247,
+   "muestra": "Comprobantes electrónicosLo que se le emitió a Hacienda, con el estado que Hacienda devolvió. Emisor Perfiles de facturación Recibidos Emitir1 comprobante pendiente de transmitir a Hacienda.Se reintentan solos cada minut",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/facturacion/emitir",
+   "urlFinal": "/facturacion/emitir",
+   "titulo": "Emitir un comprobante",
+   "pestanas": [],
+   "largoTexto": 4328,
+   "muestra": "← ComprobantesEmitir un comprobantePara el caso suelto. Lo normal es que caja emita por la API.ComprobanteTipoFactura electrónicaNota de débito electrónicaNota de crédito electrónicaTiquete electrónicoRecibo electrónico ",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/facturacion/recibidos",
+   "urlFinal": "/facturacion/recibidos",
+   "titulo": "Comprobantes recibidos",
+   "pestanas": [],
+   "largoTexto": 359,
+   "muestra": "← ComprobantesComprobantes recibidosLas facturas que la clínica recibe de sus proveedores, y el mensaje con el que se aceptan o se rechazan.Descargar el mes (XML) Cargar un XMLTodavía no hay comprobantes de proveedoresCa",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/facturacion/emisor",
+   "urlFinal": "/facturacion/emisor",
+   "titulo": "Emisor y credenciales",
+   "pestanas": [],
+   "largoTexto": 3363,
+   "muestra": "← ComprobantesEmisor y credencialesLos datos fiscales con los que se emite, y las credenciales de Hacienda.¿Se puede facturar ya?No todavía: 3 por configurar acá y 0 que dependen de la clínica o de Hacienda.7 de 10 listo",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/facturacion/perfiles",
+   "urlFinal": "/facturacion/perfiles",
+   "titulo": "Perfiles de facturación",
+   "pestanas": [],
+   "largoTexto": 956,
+   "muestra": "← ComprobantesPerfiles de facturaciónA nombre de quién se factura cuando no es el dueño de la mascota: su empresa, una fundación que paga la atención, un familiar. Un perfil puede servir a varios clientes o a ninguno. La",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/finanzas",
+   "urlFinal": "/finanzas",
+   "titulo": "Finanzas",
+   "pestanas": [
+    {
+     "etiqueta": "Cuentas por pagar",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Gastos",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Cuentas por cobrar",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Cierre del día",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Para el contador",
+     "destino": ""
+    }
+   ],
+   "largoTexto": 466,
+   "muestra": "FinanzasLo que la clínica debe, lo que gasta, lo que le deben y el cierre del día.Cuentas por pagarGastosCuentas por cobrarCierre del díaPara el contadorTotal por pagar₡0Vencido₡0nada vencidoVence en 7 días₡0Vence en 30 ",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/finanzas/gestion",
+   "urlFinal": "/finanzas/gestion",
+   "titulo": "Resultados y rentabilidad",
+   "pestanas": [
+    {
+     "etiqueta": "Resultados",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Rentabilidad",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Flujo de caja",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Presupuesto",
+     "destino": ""
+    },
+    {
+     "etiqueta": "IVA del período",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Simulador",
+     "destino": ""
+    }
+   ],
+   "largoTexto": 1908,
+   "muestra": "Resultados y rentabilidadCuánto gana la clínica, qué le deja margen, cuánta plata va a tener y qué pasaría si cambia algo.DesdeHastaLas cifras son de gestión: no reemplazan los estados financieros del contador.Resultados",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/crm",
+   "urlFinal": "/crm",
+   "titulo": "CRM",
+   "pestanas": [
+    {
+     "etiqueta": "Hoy",
+     "destino": ""
+    },
+    {
+     "etiqueta": "WhatsApp",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Oportunidades",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Por recuperar",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Segmentos",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Campañas",
+     "destino": ""
+    }
+   ],
+   "largoTexto": 6239,
+   "muestra": "CRMA quién contactar hoy y por qué, los segmentos vivos y las campañas con su resultado.HoyWhatsAppOportunidadesPor recuperarSegmentosCampañasEl WhatsApp está simulado. Los mensajes se registran, cambian de estado y apar",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/crm/app-cliente",
+   "urlFinal": "/crm/app-cliente",
+   "titulo": "App del cliente",
+   "pestanas": [],
+   "largoTexto": 8064,
+   "muestra": "App del clienteLa dirección de su app, lo que sus clientes pueden pedir y los términos que aceptan al entrar.Citas pedidas desde la appLa hora les queda guardada mientras ustedes contestan. Si nadie contesta, se suelta s",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE",
+    "HTTP 500 http://localhost:5191/api/app-cliente/publico/imagen/banners%2F6fe3d9f0-7823-4cd3-b48a-8a232ddff83b%2Fb4ef0cf6-01a6-4d16-966c-443645ed7670.webp",
+    "consola: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "HTTP 500 http://localhost:5191/api/app-cliente/publico/imagen/banners%2F6fe3d9f0-7823-4cd3-b48a-8a232ddff83b%2F0079080c-350c-443b-8985-f19b9e511448.png",
+    "consola: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+   ]
+  },
+  {
+   "ruta": "/reportes",
+   "urlFinal": "/reportes",
+   "titulo": "Reportes",
+   "pestanas": [
+    {
+     "etiqueta": "Clínica",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Médicos",
+     "destino": ""
+    }
+   ],
+   "largoTexto": 248,
+   "muestra": "ReportesCómo va la clínica, y de cada número a la lista que lo explicaReporte de atencionesClínicaMédicosHoy7 díasMesTrimestreAñoPersonalizadoComparar con el período anterior06 nov 2026 — 05 dic 2026 · vs. 07 oct 2026 — ",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/reportes/analisis",
+   "urlFinal": "/reportes/analisis",
+   "titulo": "Análisis y correlaciones",
+   "pestanas": [
+    {
+     "etiqueta": "Salud del negocio",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Afinidad",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Gasto asociado",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Temporal",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Ingresos por línea",
+     "destino": ""
+    }
+   ],
+   "largoTexto": 4102,
+   "muestra": "Análisis y correlacionesCómo se relacionan las líneas de negocio entre sí. Cada cifra viene con su muestra.Recalcular ahoraCómo leer esta pantalla. Correlación no es causa. Dos líneas pueden moverse juntas porque las dos",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/reportes/ventas-estacionalidad",
+   "urlFinal": "/reportes/ventas-estacionalidad",
+   "titulo": "Ventas y estacionalidad",
+   "pestanas": [
+    {
+     "etiqueta": "Resumen",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Estacionalidad",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Día y hora",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Tendencia",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Proyección",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Calendario de picos",
+     "destino": ""
+    }
+   ],
+   "largoTexto": 2007,
+   "muestra": "Ventas y estacionalidadCuánto se vende, cuándo, qué crece de verdad y cuánto se espera vender.Recalcular ahoraDesdeHastaResumenEstacionalidadDía y horaTendenciaProyecciónCalendario de picosVenta del período₡22 654 897Tra",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/admin/iniciativas",
+   "urlFinal": "/admin/iniciativas",
+   "titulo": "Iniciativas",
+   "pestanas": [],
+   "largoTexto": 1875,
+   "muestra": "IniciativasLo que el asesor recomendó, se ejecutó y hay que medir.En curso2Vencidas sin medir0se miden solas a las 6:00Venta atribuida por cliente contactado—todavía no hay campañas medidasCómo leer esta pantalla. Cada i",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/admin/fidelizacion",
+   "urlFinal": "/admin/fidelizacion",
+   "titulo": "Fidelización",
+   "pestanas": [
+    {
+     "etiqueta": "Programas",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Tablero",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Voz del cliente",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Encuesta",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Paquetes",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Referidos",
+     "destino": ""
+    }
+   ],
+   "largoTexto": 1158,
+   "muestra": "FidelizaciónLos programas que hacen que el cliente vuelva, lo que opinan y lo que piden: retención, paquetes prepagados y referidos.ProgramasTableroVoz del clienteEncuestaPaquetesReferidos3 de 7 programas están apagados.",
+   "fallas": []
+  },
+  {
+   "ruta": "/admin/personas",
+   "urlFinal": "/admin/personas",
+   "titulo": "Personas",
+   "pestanas": [
+    {
+     "etiqueta": "Personal",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Invitaciones",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Roles y permisos",
+     "destino": ""
+    }
+   ],
+   "largoTexto": 1823,
+   "muestra": "PersonasQuién trabaja en la clínica, cómo entra alguien nuevo y qué puede hacer cada uno.PersonalInvitacionesRoles y permisosNombreRolesEstadoColegiaturaAgentes de IADesdeDemo Facturaciondemo.facturacion@vetlineai-test.c",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/admin/clinica",
+   "urlFinal": "/admin/clinica",
+   "titulo": "Clínica",
+   "pestanas": [
+    {
+     "etiqueta": "Datos",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Apariencia",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Salas y equipos",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Agenda",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Notificaciones y servicios de IA",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Políticas",
+     "destino": ""
+    }
+   ],
+   "largoTexto": 1117,
+   "muestra": "ClínicaLos datos del establecimiento y cómo trabaja: su apariencia, su agenda, sus avisos y sus políticas.DatosAparienciaSalas y equiposAgendaNotificaciones y servicios de IAPolíticasInformación GeneralNombre de la clíni",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/admin/administracion",
+   "urlFinal": "/admin/administracion",
+   "titulo": "Administración de la clínica",
+   "pestanas": [
+    {
+     "etiqueta": "Catálogos",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Calendario de eventos",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Personal y turnos",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Comisiones",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Cumplimiento",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Auditoría",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Procedimientos",
+     "destino": ""
+    }
+   ],
+   "largoTexto": 2650,
+   "muestra": "Administración de la clínicaLos catálogos, quién trabaja cuándo, cuánto se le paga, qué exige la ley y quién hizo qué.CatálogosCalendario de eventosPersonal y turnosComisionesCumplimientoAuditoríaProcedimientosUn solo lu",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/admin/envios",
+   "urlFinal": "/admin/envios",
+   "titulo": "Envíos a clientes",
+   "pestanas": [],
+   "largoTexto": 10176,
+   "muestra": "Envíos a clientesTodo lo que se le mandó a un cliente, sin importar qué lo originó.Exportar a ExcelRetención y purgaEnviados47Simulados11Se armaron bien y no salieron: el ambiente frena el envío.Fallidos19Rebotados0El se",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/admin/calidad-datos",
+   "urlFinal": "/admin/calidad-datos",
+   "titulo": "Calidad de datos",
+   "pestanas": [
+    {
+     "etiqueta": "Posibles duplicados",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Productos sin clasificar",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Fichas por completar",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Oportunidades sin precio",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Tarifas y precios",
+     "destino": ""
+    },
+    {
+     "etiqueta": "De la migración",
+     "destino": ""
+    }
+   ],
+   "largoTexto": 4723,
+   "muestra": "Calidad de datosLo que está repetido o incompleto, en un solo lugar.Posibles duplicadosProductos sin clasificarFichas por completarOportunidades sin precioTarifas y preciosDe la migraciónClientes (48)Pacientes (2)Ya unif",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/admin/importar-ventas",
+   "urlFinal": "/admin/importar-ventas",
+   "titulo": "Importar ventas de Digital Vet",
+   "pestanas": [],
+   "largoTexto": 389,
+   "muestra": "Importar ventas de Digital VetMientras la caja siga en el otro sistema, las ventas del día entran acá.Subir el archivo del díaEn Digital Vet: reporte Ventas detallado con precio costo, elija el día o el rango, apriete Ge",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/admin/migracion",
+   "urlFinal": "/admin/migracion",
+   "titulo": "Migración y envíos",
+   "pestanas": [],
+   "largoTexto": 449,
+   "muestra": "Migración y envíosDe dónde vinieron los datos de esta clínica y si ya se le puede escribir a sus clientes.Los envíos están encendidosLa clínica le escribe a sus clientes con normalidad.Volver a apagarlosLo que se importó",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/admin/plan",
+   "urlFinal": "/admin/plan",
+   "titulo": "Plan y suscripción",
+   "pestanas": [
+    {
+     "etiqueta": "Plan y consumo",
+     "destino": ""
+    },
+    {
+     "etiqueta": "Facturación de la suscripción",
+     "destino": ""
+    }
+   ],
+   "largoTexto": 583,
+   "muestra": "Plan y suscripciónLo que la clínica paga por Vetline, lo que lleva consumido y sus comprobantes.Plan y consumoFacturación de la suscripciónPlan actualInterno · sin vencimientoUSD 99.00 / mes · Renueva el 30 de noviembre ",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/admin/reporte-atenciones",
+   "urlFinal": "/admin/reporte-atenciones",
+   "titulo": "Reporte de atenciones",
+   "pestanas": [],
+   "largoTexto": 649,
+   "muestra": "Reporte de atencionesRespaldo de atenciones realizadas, listo para presentar ante el colegio de médicos veterinarios si lo solicita.DesdeHastaMes en cursoMes anteriorMédicoTodos los médicosDra. Demo VetlineDra. Lucia Ram",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/admin/salas-y-equipos",
+   "urlFinal": "/admin/salas-y-equipos",
+   "titulo": "Salas y equipos",
+   "pestanas": [],
+   "largoTexto": 737,
+   "muestra": "← ClínicaSalas y equiposDónde se atiende y con qué. La agenda usa los dos para saber si un horario se puede ofrecer.Para qué sirvenUn tipo de cita puede exigir una sala o un equipo. Cuando los que hay están ocupados, ese",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/clinic",
+   "urlFinal": "/clinic",
+   "titulo": "Vetline Clinic",
+   "pestanas": [],
+   "largoTexto": 384,
+   "muestra": "Vetline ClinicLos módulos de gestión de la clínica. Se habilitan de a uno; los que todavía no están disponibles no muestran nada.Expediente clínicoexpedienteHabilitadoInventario y farmaciainventarioHabilitadoVentas y caj",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE"
+   ]
+  },
+  {
+   "ruta": "/mi-perfil/calendario",
+   "urlFinal": "/mi-perfil/calendario",
+   "titulo": "Mi calendario",
+   "pestanas": [],
+   "largoTexto": 1206,
+   "muestra": "Mi calendarioSus citas de Vetline, en su calendario personal. Es opcional y lo puede cortar cuando quiera.Este sistema está usando el calendario simulado.La conexión funciona de punta a punta —se autoriza, se eligen cale",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_EMPTY_RESPONSE",
+    "consola: Failed to load resource: net::ERR_FAILED",
+    "consola: Error al cargar los avisos de consumo: ApiError: No se pudo conectar con el servidor. No se guardó nada; intente de nuevo.\n    at pedir (http://localhost:5191/src/lib/api.ts:26:34)\n    at async apiFet"
+   ]
+  },
+  {
+   "ruta": "/mi-perfil/contrasena",
+   "urlFinal": "/mi-perfil/contrasena",
+   "titulo": "",
+   "pestanas": [],
+   "largoTexto": 435,
+   "muestra": "try { var guardado = localStorage.getItem(\"vetline:apariencia\"); if (guardado) { var t = JSON.parse(guardado); if (t && t.variables) { for (var k in t.variables) { document.documentElement.style.setProperty(k, t.variable",
+   "fallas": [
+    "consola: Failed to load resource: net::ERR_CONNECTION_RESET",
+    "consola: Failed to load resource: net::ERR_CONNECTION_RESET"
+   ]
+  }
+ ],
+ "errores": []
+}

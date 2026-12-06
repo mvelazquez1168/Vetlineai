@@ -214,6 +214,19 @@ vencimiento y costo, devoluciones; y el 09b: la compra desde el XML del comproba
    (punto 23), por el mismo camino.
 4. **Sedes**: numeración y bodegas según la recomendación del relevamiento de sucursales, para no
    rehacerlo en enero. No construyas sedes.
+5. **Dos casos concretos que el 1 tiene que dejar resueltos** (anotados por Miguel el 5 de diciembre):
+   - **Compra directa, sin orden y sin XML**: comprar de urgencia con un tiquete de papel se registra en
+     un solo paso (proveedor, bodega, líneas con lote, vencimiento y costo, número del documento del
+     proveedor y adjunto opcional de la foto). Por dentro puede crear su orden ya recibida, como hace hoy
+     el XML, pero la persona no arma una orden para luego recibirla. No se resuelve con un ajuste
+     positivo.
+   - **La factura no duplica una orden ya recibida**: hoy `registrarCompraDesdeXml`
+     (`backend/src/facturacion/compraDesdeXml.ts`) crea siempre una orden nueva. Que al registrar un XML
+     se ofrezcan las órdenes abiertas o recibidas sin factura de ese proveedor, y que al elegir una la
+     factura **se ligue** a esa orden: lo ya recibido no vuelve a entrar al inventario, solo entra la
+     diferencia si la factura trae más, y las diferencias de cantidad o costo quedan a la vista. Que la
+     base impida que una misma mercadería entre dos veces (verificador con el caso «recibir la orden y
+     después registrar el XML»).
 
 Inventario está apagado en Medicavet: despliega sin afectarla. Despliega al cerrar.
 

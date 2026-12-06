@@ -68,7 +68,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [Presupuestos](presupuestos.md) | Cotizar antes de hacer, cobrar el anticipo y convertir lo aceptado en cargos. |
 | [Cerrar la caja: conteo, vales y datáfono](caja-arqueo-vales-y-datafono.md) | Contar billete por billete, los vales con quién recibió, y las tarjetas contra el lote. |
 | [Emitir un comprobante electrónico](comprobantes-electronicos.md) | La factura, el tiquete y la nota de crédito: moneda y tipo de cambio, la búsqueda de CABYS, el detalle que Hacienda admite y qué significa cada estado. |
-| [Las facturas que envían los proveedores](facturas-de-proveedores.md) | Qué es el XML, por qué hay que responderle a Hacienda, y cómo entra la compra al inventario. |
+| [Las facturas de los proveedores y las compras](facturas-de-proveedores.md) | Los tres caminos por los que entra la mercadería —orden, factura electrónica y compra de urgencia—, cómo se liga una factura a su orden para que nada entre dos veces, y las órdenes que arma la clínica. |
 | [Descuentos: topes y motivos](descuentos.md) | Hasta cuánto puede descontar cada quien, por qué motivo, y qué código lleva el comprobante. |
 | [La actividad económica del comprobante](actividad-economica.md) | Por qué una factura declara una sola actividad y qué hacer con una cuenta mixta. |
 

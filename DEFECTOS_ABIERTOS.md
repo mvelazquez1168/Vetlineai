@@ -1070,6 +1070,37 @@ dos ramas se pisan el mismo CHECK (ver también `correos_enviados.tipo` en la mi
 
 ---
 
+## D-015 — «Comparte y gana»: un compartido no sumaba — CERRADO 2026-12-06
+
+> **Causa encontrada y corregida el 2026-12-06**, en la rama `app-cliente/fase-1`.
+>
+> **Era del verificador, no del producto.** `verificar_comparte_y_gana.ts` creaba el reto con
+> `new Date().toISOString().slice(0, 10)` —la fecha **UTC**— y el producto busca los retos
+> vigentes con el día de la clínica (`hoyEnLaClinica`, zona del tenant).
+>
+> Entre las 00:00 y las 06:00 UTC, en Costa Rica todavía es el día anterior. Entonces
+> `hoy (clínica) < desde (UTC)`: `retosVigentes` no devolvía el reto, `anotarCompartido` no
+> escribía nada y `progresoDe` contestaba `esperando: 0`. Todo lo demás —la meta, el premio, el
+> `TypeError` al leer el premio ausente— era consecuencia. `verificar_instagram_follow.ts` tenía
+> la misma función y fallaba por lo mismo.
+>
+> Coincide con lo medido: fallaba a las **04:0x UTC** y dejó de fallar a las **06:5x**, cuando las
+> dos zonas volvieron al mismo día.
+>
+> **Corregido**: los dos verificadores le preguntan a la base el día de la clínica, igual que el
+> producto. Y se agregó una **sección 0 que reproduce el defecto sin esperar a esa hora**: crea un
+> reto que empieza hoy y comprueba que `retosVigentes` lo devuelve con el día de la clínica y NO
+> lo devuelve con el día anterior. Si alguien vuelve a mezclar las dos fechas, esa aserción lo
+> dice a cualquier hora.
+>
+> Lo que NO era, comprobado: no es que el compartido se descartara por ser de prueba
+> (`esPrueba` no lo pasa ningún llamador), ni un `periodo_inicio` escrito por un DEFAULT de la
+> base (`anotarCompartido` lo escribe explícito). Y con la clínica un día ADELANTE de UTC
+> —`Pacific/Kiritimati`— el verificador pasaba 81/81: el defecto solo aparecía en la dirección
+> contraria.
+
+<details><summary>El registro de cuando no se sabía la causa</summary>
+
 ## D-015 — «Comparte y gana»: un compartido no sumaba (NO REPRODUCE, sin causa encontrada)
 
 > **Actualizado el 2026-12-06, 06:55 UTC.** Dejó de reproducir. `comparte-y-gana` da **81/81** tres
@@ -1145,3 +1176,54 @@ cuando el compartido no se registre, en vez de fallar después con `esperando: 0
 El módulo está desplegado. **No se midió si el defecto se reproduce en producción ni si alguna
 clínica tiene retos activos**: no se tocó producción para averiguarlo. Antes de prometerle
 «Comparte y gana» a una clínica hay que cerrar esto.
+
+> **Al cerrarlo (2026-12-06):** este último párrafo queda sin efecto. El defecto era del
+> verificador, así que en producción nunca pudo pasar: el producto siempre usó el día de la
+> clínica en los dos lados.
+
+</details>
+
+---
+
+## D-016 — Los lotes cargados antes del 2026-12-06 pueden tener el costo de la caja, no el de la unidad
+
+> **Encontrado y acotado el 2026-12-06**, construyendo el punto 26 (compras completas).
+> El código ya está corregido; **las filas viejas no**.
+
+### Qué pasaba
+
+`inv_lotes.costo_unitario` es, por definición de la base, *«el costo de UNA unidad base: el costo
+de la caja dividido entre 20»*. Las tres entradas que trabajan con una presentación —la recepción
+de una orden, la factura electrónica y la compra de urgencia— pasaban el costo **de la caja** sin
+dividirlo por el factor.
+
+Medido con un caso de dos cajas de diez unidades a ₡5 000 la caja: la cuenta por pagar decía
+₡10 000 y el inventario valía ₡100 000.
+
+Arrastra más que el inventario: `inv_movimientos.costo_unitario` copia ese número y de ahí sale el
+costo de ventas de comisiones, rentabilidad, estacionalidad, paquetes y el asesor —todos calculan
+`cantidad_base × costo_unitario`—.
+
+### Qué se corrigió, y qué no
+
+- **Corregido**: `inventario/movimientos.ts` divide por el factor de la presentación en el único
+  lugar donde se crea un lote. Lo cubre `compras-completas`, con una aserción que compara el valor
+  del inventario contra el monto de la cuenta por pagar de la misma compra.
+- **No corregido**: los lotes ya escritos. **No se pueden distinguir** los que traen el costo de la
+  caja —escritos por la aplicación— de los que traen el de la unidad —escritos por la semilla y por
+  el importador de inventario, que siempre fueron correctos—. Dividir todos corrompería los
+  segundos.
+
+### Alcance medido
+
+En la base de desarrollo hay **6 presentaciones de compra con factor mayor que 1**; las demás
+tienen factor 1, donde dividir no cambia nada. **Medicavet no tiene ningún producto todavía**, así
+que no hay nada suyo que corregir. Las entradas que usan `cantidadBase` —ajustes e importación de
+inventario— nunca estuvieron afectadas.
+
+### Criterio de cierre
+
+Una consulta que liste los lotes con factor > 1 cuyo costo no se corresponda con el precio de venta
+de su presentación, revisada contra las facturas de compra de esos productos, y corregida una por
+una. **No sirve un UPDATE masivo.** Mientras tanto, cualquier clínica que empiece a comprar con
+presentaciones de factor > 1 ya queda bien desde la primera compra.

@@ -582,8 +582,35 @@ export const facturacionCrApi = {
       yaRegistrado: boolean;
     }>(`/facturacion/recibidos/${id}/lineas`),
 
+  /** Las órdenes de ese proveedor a las que esta factura se puede ligar. */
+  ordenesDelProveedor: (proveedorId: string) =>
+    authedFetch<{
+      ordenes: Array<{
+        id: string;
+        numero: number;
+        estado: string;
+        bodega: string;
+        lineas: number;
+        recibidoPorCiento: number;
+      }>;
+    }>(`/facturacion/recibidos/ordenes-del-proveedor/${proveedorId}`),
+
   registrarCompraDelRecibido: (id: string, d: Record<string, unknown>) =>
-    authedFetch<{ compraId: string; movimientos: number; equivalenciasGuardadas: number }>(
+    authedFetch<{
+      compraId: string;
+      movimientos: number;
+      equivalenciasGuardadas: number;
+      ligadaAOrden?: boolean;
+      cuentaPorPagarId?: string | null;
+      diferencias?: Array<{
+        producto: string;
+        cantidadFactura: number;
+        cantidadYaRecibida: number;
+        entraAhora: number;
+        costoFactura: number;
+        costoOrden: number | null;
+      }>;
+    }>(
       `/facturacion/recibidos/${id}/registrar-compra`,
       { method: "POST", body: JSON.stringify(d) }
     ),

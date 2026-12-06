@@ -1,112 +1,112 @@
-# Las facturas que envían los proveedores
+# Las facturas de los proveedores y las compras
 
 ## Para qué sirve
 
-Dos cosas distintas que se resuelven con el mismo archivo:
-
-1. **Aceptar o rechazar cada factura ante Hacienda.** Es lo que habilita usar el IVA que la clínica
-   pagó como crédito en su declaración. Si nadie responde, ese IVA se pierde.
-2. **Registrar la compra en inventario con el costo exacto.** El XML trae el precio real que pagó
-   la clínica, y ese costo es la base de todos los márgenes: sin él, el margen es una estimación.
-
-## Qué es ese XML
-
-Cuando un proveedor factura, emite un **comprobante electrónico**: un archivo `.xml` firmado
-digitalmente que Hacienda ya tiene. El PDF que a veces manda al lado es una representación del XML,
-no el comprobante. **El que vale es el XML.**
+Que todo lo que entra al inventario tenga su respaldo: la orden que se pidió, la factura que llegó
+y la plata que se debe. Y que **nada entre dos veces**.
 
 ## Cuándo se usa
 
-Cuando llega la factura del proveedor, que normalmente es cuando llega la mercadería. **Hay plazo**:
-el sistema avisa antes de que venza.
+Cada vez que llega mercadería, venga como venga. Hay tres caminos y conviene saber cuál es cuál.
 
-## Quién puede usarla
+| Lo que pasó | Qué se usa |
+|---|---|
+| Se pidió, llegó, y después llega la factura | **Orden de compra** → recibirla → ligarle la factura |
+| Llega la mercadería con su factura electrónica, sin pedido previo | **Facturas de proveedores** → registrar el XML |
+| Se compró de urgencia con un tiquete de papel | **Registrar una compra ya hecha** |
 
-Administradores de la clínica. Aceptar o rechazar ante Hacienda compromete la declaración.
+## Quién puede usarlas
+
+Quien entra a Inventario: el administrador de la clínica y el personal con permiso de inventario.
+
+---
+
+## Dónde está
+
+**Inventario › Facturas de proveedores**, y también en el menú de **Facturación electrónica** con
+el mismo nombre. Es la misma pantalla: se llega desde los dos lados porque quien compra y quien
+factura no son la misma persona.
 
 ## Paso a paso
 
-### Cargar la factura
+### La compra de urgencia, en un solo paso
 
-1. **Facturación electrónica** › **Comprobantes recibidos**.
-2. Arrastre el `.xml` o elíjalo con el botón.
-3. El sistema comprueba cuatro cosas y las muestra:
-   - que el archivo sea un comprobante v4.4 válido;
-   - que **la firma digital verifique**;
-   - que **el receptor sea la clínica**;
-   - que no esté cargado ya (se reconoce por su clave).
+Se acabó el suero un sábado, alguien fue a la agroveterinaria y volvió con una caja y un tiquete.
 
-### Responderle a Hacienda
+1. **Inventario › Compras** › **Registrar una compra ya hecha**.
+2. Elija el proveedor y la bodega, y escriba el **número del tiquete** y su fecha.
+3. Busque cada producto —por nombre, por código del catálogo o por código de barras— y ponga
+   **cantidad, costo, lote y vencimiento**. Si el tiquete no trae lote, se usa el número del
+   documento para poder rastrearlo después.
 
-1. Abra el comprobante.
-2. Elija: **aceptado**, **aceptado parcialmente** o **rechazado**.
-3. Si lo acepta, elija la **condición del impuesto** (si genera crédito del IVA, si lo genera
-   parcial, o si es un gasto).
-4. **Enviar el mensaje**.
+> **El costo que se escribe es el de lo que se compra: la caja, no la tableta.** Si compró una caja
+> de 20 tabletas en ₡6 900, escriba 6 900. El sistema reparte: cada tableta queda costando ₡345, y
+> así el margen de vender por tableta sale bien. El buscador propone el último costo pagado por esa
+> misma presentación, para no tener que buscarlo en una factura vieja.
+4. **Registrar la compra.**
 
-### Registrar la compra en inventario
+Entra al inventario con su costo y **queda en Finanzas › Por pagar**, marcada «sin comprobante».
+Cuando el proveedor mande el electrónico, se concilia con esa cuenta y no se debe dos veces.
 
-1. En el comprobante, **registrar la entrada a inventario**.
-2. Por cada línea del XML, elija **a qué producto y a qué presentación** corresponde. *«Caja x 20»*
-   del proveedor es una presentación de compra del producto.
-3. Escriba el **lote** y el **vencimiento** donde el producto los exige.
-4. **Confirmar**: el stock entra con el costo del XML.
+> **No se registra como un ajuste positivo.** Un ajuste dice «había más de lo que yo creía»: no
+> tiene proveedor, ni costo de compra, ni cuenta por pagar. Si una compra se carga así, el kardex no
+> sabe a quién se le compró, el costo promedio no se mueve y la plata que se debe no aparece.
 
-**La próxima factura de ese proveedor llega con las líneas ya reconocidas.** El sistema recuerda la
-equivalencia con el código que ese proveedor usa.
+### La factura que corresponde a una orden ya recibida
 
-### Lo que el contador pide cada mes
+Es el caso más común y el que antes duplicaba el inventario.
 
-**Facturación electrónica** › **Descargar el período**: un zip con los XML emitidos y recibidos del
-mes, y la respuesta de Hacienda al lado de cada uno.
+1. **Inventario › Facturas de proveedores**, y abra el comprobante.
+2. Elija la bodega.
+3. En **«¿Corresponde a una orden de compra?»** aparecen las órdenes de ese proveedor que todavía
+   no tienen factura, con cuánto se recibió de cada una. **Elija la que corresponde.**
+4. Vincule cada línea del XML con su producto del catálogo.
+5. **Registrar.**
 
-## Un ejemplo con números
+Lo que ya había entrado al recibir la orden **no vuelve a entrar**. Si la factura trae más que lo
+recibido, entra solo la diferencia. Y si la factura cobra un costo distinto al pedido, la diferencia
+queda anotada en la orden: el sistema no decide quién tiene razón, lo muestra.
 
-Llega la factura de Distribuidora del Valle: **4 sacos de alimento renal 10 kg a ₡18 000** y
-**2 cajas de jeringas a ₡9 000**. Total ₡90 000.
+Si la mercadería **no** había entrado —la factura llegó con el camión y no hubo pedido—, deje
+«No: la mercadería no había entrado» y todo entra normal.
 
-Se carga el XML. La primera vez hay que decir que «DV-ALM-10K» es el *Alimento medicado renal 10 kg*
-del catálogo, presentación *Saco de 10 kg*. Se escribe el lote `LOTE-NOV26` con vencimiento
-30/11/2027 y se confirma: entran **4 sacos a ₡18 000 de costo**.
+### La orden de compra que arma la clínica
 
-El mes siguiente llega otra factura del mismo proveedor con la misma línea: aparece **ya vinculada**.
-Solo se escribe el lote nuevo.
+La sugerencia del sistema es una ayuda, no la única forma de pedir.
 
-## Qué pasa después
+- **Editar una sugerida:** suba o baje cantidades, quite líneas, agregue productos que el sistema no
+  propuso. Cada línea cambiada muestra al lado **«sugería 12»**, para que se vea qué se modificó.
+- **Pasar una línea a otro proveedor:** en la línea, «Pasar a otro proveedor…». Si ese proveedor ya
+  tiene una orden abierta, la línea se suma ahí; si no, se crea una.
+- **Modificar una orden ya enviada:** se puede, pero **pide motivo**, queda en el historial y la
+  orden **vuelve a aprobación**: quien la aprobó había aprobado otra cosa.
+- **Una orden recibida no se edita.** Lo que llegó distinto de lo pedido se arregla en la recepción,
+  que es donde se mira contra la mercadería.
+- **Duplicar** una orden anterior, para los pedidos que se repiten.
+- **Cancelar** con motivo. La orden no se borra: queda cancelada y explicada.
+- **Historial:** quién la creó, la editó, la aprobó, la envió o la canceló, con la fecha y el motivo.
 
-- Lo que la clínica responde queda enviado a Hacienda con la **firma de la clínica**: es un acto
-  formal, no una nota interna.
-- El stock entra por el mismo camino que cualquier otra entrada, con su **lote** y su **costo**.
-- El costo del XML **actualiza el costo del producto**, que es lo que después calcula el margen.
-- Un comprobante **no se registra dos veces**: si ya entró, el sistema lo dice.
-- La equivalencia proveedor–producto queda guardada para las próximas compras.
+### Medicamentos controlados
 
-## Preguntas frecuentes y errores comunes
+Una compra de un producto con sustancia controlada **escribe sola su asiento de entrada** en el
+libro de control, venga por donde venga: orden, factura electrónica o compra de urgencia. No hay un
+paso aparte ni hay que acordarse de nada.
 
-**«No se puede aceptar ni rechazar un comprobante que no es de la clínica».**
-El receptor del XML es otra identificación. Puede ser que el proveedor mandó el archivo equivocado:
-pídaselo de nuevo. Aceptar una factura ajena sería declararle a Hacienda un gasto que no es de la
-clínica.
+---
 
-**La firma dice que no verifica.**
-El archivo se modificó después de firmarse, o no es el original. No lo responda: pida el XML tal
-como lo emitió el proveedor.
+## Lo que el sistema no deja hacer, y por qué
 
-**«El elemento raíz no corresponde a ningún comprobante de v4.4».**
-Lo que cargó no es un comprobante electrónico: puede ser el PDF renombrado, o un XML de otra cosa.
+- **Registrar dos veces el mismo tiquete del mismo proveedor.** Es el error de dedo más común
+  —cargarlo, dudar, cargarlo otra vez— y sería mercadería inventada.
+- **Ligarle dos facturas a una orden.** Una orden se factura una vez.
+- **Cancelar una orden que ya recibió mercadería.** Esa entrada existe. Lo que sobra se devuelve al
+  proveedor, que es otra cosa y queda registrada.
+- **Dejar una orden sin líneas.** Si no va a pedir nada, cancélela con su motivo.
 
-**Una línea de la factura no existe en mi catálogo.**
-Créela como producto y vincúlela. El sistema **no adivina por nombre parecido**: entrar un producto
-equivocado al inventario es un faltante de stock que aparece semanas después.
+## Si algo sale mal
 
-**El proveedor factura una presentación que no tengo cargada.**
-Cargue esa presentación en el producto (por ejemplo, *Caja x 20*) y vincule la línea ahí. El sistema
-sabe cuántas unidades base tiene cada presentación.
-
-**¿Qué pasa si no respondo a tiempo?**
-El plazo se vence y el crédito del IVA de esa factura queda en discusión con Hacienda. El sistema
-avisa antes; el plazo que usa es configurable y nace en 8 días desde la emisión.
-
-**El zip no trae los PDF.**
-A propósito: los PDF se generan cuando alguien los pide y doscientos PDF harían que la descarga
-tarde minutos. El contador necesita los XML, que son los que valen ante Hacienda.
+- **«Ese documento ya se registró de este proveedor»**: busque la compra con ese número; ya está.
+- **«Esa orden ya tiene su factura»**: el comprobante que está registrando corresponde a otra orden,
+  o ya se registró.
+- **La factura dice una cantidad y la orden otra**: regístrela igual. La diferencia queda anotada y
+  se resuelve hablando con el proveedor, no borrando la compra.

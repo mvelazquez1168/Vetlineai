@@ -95,6 +95,17 @@ export function ComprobantesRecibidos() {
   }>({ id: null, nombre: null });
   const [bodegas, setBodegas] = useState<Array<{ id: string; nombre: string }>>([]);
   const [bodegaId, setBodegaId] = useState("");
+  // A QUÉ ORDEN CORRESPONDE ESTA FACTURA.
+  //
+  // Sin esto, registrar el XML de una mercadería que ya se recibió la
+  // hacía entrar al inventario POR SEGUNDA VEZ: el registro creaba
+  // siempre una orden nueva. Ahora se ofrecen las órdenes de ese
+  // proveedor que todavía no tienen factura, y al elegir una la factura
+  // se liga en vez de duplicar.
+  const [ordenesDelProveedor, setOrdenesDelProveedor] = useState<
+    Array<{ id: string; numero: number; estado: string; bodega: string; recibidoPorCiento: number }>
+  >([]);
+  const [ordenElegida, setOrdenElegida] = useState("");
 
   const recargar = () => {
     setCargando(true);
@@ -167,6 +178,15 @@ export function ComprobantesRecibidos() {
         inventarioApi.bodegas(),
       ]);
       setProveedorDelXml({ id: datos.proveedorId, nombre: datos.proveedorNombre });
+      setOrdenElegida("");
+      if (datos.proveedorId) {
+        facturacionCrApi
+          .ordenesDelProveedor(datos.proveedorId)
+          .then((r) => setOrdenesDelProveedor(r.ordenes))
+          .catch(() => setOrdenesDelProveedor([]));
+      } else {
+        setOrdenesDelProveedor([]);
+      }
       setBodegas(b.bodegas.map((x) => ({ id: x.id, nombre: x.nombre })));
       setBodegaId(b.bodegas[0]?.id ?? "");
       setLineas(
@@ -266,11 +286,26 @@ export function ComprobantesRecibidos() {
         proveedorId: proveedorDelXml.id,
         bodegaId,
         vinculos,
+        ordenId: ordenElegida || null,
       });
+      // LO QUE SE DICE DEPENDE DE LO QUE PASÓ. Si la factura se ligó a
+      // una orden ya recibida, lo correcto es que NO entre nada: decir
+      // «entraron 0 movimientos» sin explicar por qué parecería un
+      // error.
       toast.mostrar(
         "exito",
-        `Entraron ${r.movimientos} movimiento(s) de stock. ${r.equivalenciasGuardadas} equivalencia(s) guardada(s) para la próxima compra.`
+        r.ligadaAOrden
+          ? r.movimientos === 0
+            ? "La factura quedó ligada a la orden. No entró stock nuevo: esa mercadería ya había entrado al recibirla."
+            : `La factura quedó ligada a la orden. Entró solo la diferencia: ${r.movimientos} movimiento(s).`
+          : `Entraron ${r.movimientos} movimiento(s) de stock. ${r.equivalenciasGuardadas} equivalencia(s) guardada(s) para la próxima compra.`
       );
+      if (r.diferencias && r.diferencias.length > 0) {
+        toast.mostrar(
+          "aviso",
+          `La factura no coincide con la orden en ${r.diferencias.length} línea(s). Quedó anotado en la orden.`
+        );
+      }
       setModalCompra(null);
       recargar();
     } catch (err) {
@@ -670,6 +705,34 @@ export function ComprobantesRecibidos() {
             onChange={(e) => setBodegaId(e.target.value)}
             options={bodegas.map((b) => ({ value: b.id, label: b.nombre }))}
           />
+
+          {/* ¿ESTA FACTURA ES DE UNA ORDEN QUE YA SE RECIBIÓ?
+              Es la pregunta que evita meter la mercadería dos veces. Si
+              se elige una orden, la factura se liga a ella y solo entra
+              lo que falte. */}
+          {ordenesDelProveedor.length > 0 && (
+            <div>
+              <Select
+                label="¿Corresponde a una orden de compra?"
+                value={ordenElegida}
+                onChange={(e) => setOrdenElegida(e.target.value)}
+                options={[
+                  { value: "", label: "No: la mercadería no había entrado" },
+                  ...ordenesDelProveedor.map((o) => ({
+                    value: o.id,
+                    label:
+                      `Orden n.º ${o.numero} · ${o.bodega}` +
+                      (o.recibidoPorCiento > 0 ? ` · ${o.recibidoPorCiento}% ya recibido` : " · sin recibir"),
+                  })),
+                ]}
+              />
+              <p className="mt-1 text-xs text-text-muted">
+                Si la mercadería ya entró al recibir la orden, elíjala acá: así la factura se liga a
+                esa compra y el inventario no la cuenta dos veces. Lo que la factura traiga de más sí
+                entra, y las diferencias quedan anotadas.
+              </p>
+            </div>
+          )}
 
           <div className="space-y-3">
             {lineas.map((l, i) => (

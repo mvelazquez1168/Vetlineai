@@ -1,6 +1,6 @@
 {
- "bytes": 4001249,
- "mb": 3.82,
+ "bytes": 4324683,
+ "mb": 4.12,
  "capitulos": [
   {
    "id": "portada",
@@ -51,16 +51,22 @@
    "origen": "sistema"
   },
   {
+   "id": "preventivos",
+   "titulo": "Vacunas y desparasitaciones",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
    "origen": "sistema"
   }
  ],
- "capturas": 47,
+ "capturas": 51,
  "esquemas": 1,
  "glosario": 103,
- "enlacesInternos": 34,
+ "enlacesInternos": 40,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -147,15 +153,15 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 13,
+ "enlacesDiferidos": 14,
  "capitulosQueFaltan": [
   "caja",
   "controlados",
   "crm",
+  "envios",
   "facturacion",
   "inventario",
   "personal",
-  "preventivos",
   "sucursales"
  ],
  "terminosSinUsar": [
@@ -184,7 +190,6 @@
   "Dosis por kilo",
   "Emisor",
   "Envase abierto",
-  "FEFO",
   "Fidelización",
   "Firma a distancia",
   "Flujo de caja",
@@ -199,8 +204,6 @@
   "Orden de compra",
   "Personal",
   "Posología",
-  "Preventivo histórico",
-  "Protocolo preventivo",
   "Proveedor",
   "Recepción (de una compra)",
   "Receptor",

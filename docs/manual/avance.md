@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M2.5 — Vacunas y desparasitaciones |
-| **Última terminada** | M2.4 — Receta y validación con IA |
-| **Fecha y hora** | 2026-12-06 07:40 (Costa Rica) |
-| **Tamaño del archivo** | 3,82 MB |
-| **Capturas** | 47, más 1 esquema |
+| **Tarea en curso** | M2.6 — Estudios y laboratorio |
+| **Última terminada** | M2.5 — Vacunas y desparasitaciones |
+| **Fecha y hora** | 2026-12-06 08:15 (Costa Rica) |
+| **Tamaño del archivo** | 4,12 MB |
+| **Capturas** | 51, más 1 esquema |
 | **Entradas del glosario** | 103 |
 
 ### Bloqueos
@@ -94,7 +94,10 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   cada una con el dato del expediente del que sale. El capítulo explica la diferencia entre la
   alerta por sustancia y la de grupo farmacológico, que es lo que el aviso amarillo del panel
   advierte que no pudo comprobar.*
-- [ ] **M2.5** Vacunas y desparasitaciones
+- [x] **M2.5** Vacunas y desparasitaciones
+  *Cuatro capturas de los paneles reales. Lo que el capítulo separa con cuidado: el lote es
+  obligatorio y por qué; «sin registro» no es «vencido»; y un preventivo histórico no cobra ni
+  mueve inventario, que es el error caro de cargarlo como una aplicación normal.*
 - [ ] **M2.6** Estudios y laboratorio
 - [ ] **M2.7** Imágenes y documentos
 - [ ] **M2.8** Consentimientos

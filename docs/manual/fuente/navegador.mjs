@@ -96,7 +96,12 @@ export async function abrirSesion(clave, opciones = {}) {
   // recorrido de sesenta pantallas no se puede caer por eso.
   let entro = false;
   let ultimoError = null;
-  for (let intento = 1; intento <= 3 && !entro; intento++) {
+  // CINCO INTENTOS Y UNA PAUSA ENTRE ELLOS. El servidor de desarrollo
+  // de Vite, sobre un montaje de Windows, deja caer la conexion
+  // (ERR_CONNECTION_RESET) cuando se le encima trabajo, y vuelve solo
+  // unos segundos despues. Reintentar en seguida lo empeora.
+  for (let intento = 1; intento <= 5 && !entro; intento++) {
+    if (intento > 1) await new Promise((r) => setTimeout(r, 8000));
     try {
       await pagina.goto(BASE + "/login", { waitUntil: "domcontentloaded", timeout: 180000 });
       const campoCorreo = pagina.locator('input[type="email"], input[name="username"]').first();
@@ -105,7 +110,12 @@ export async function abrirSesion(clave, opciones = {}) {
       await pagina.locator('input[type="password"]').first().fill(CLAVE);
       await pagina.locator('button[type="submit"]').first().click();
       // La entrada termina cuando el navegador deja /login.
-      await pagina.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 45000 });
+      // 120 s y no 45: con el servidor de desarrollo frio, una sola ruta
+      // tarda mas de treinta segundos en compilar sus modulos, y el
+      // cambio de pantalla despues de entrar es otra carga mas. Con 45
+      // el primer intento fallaba siempre y los tres reintentos no
+      // alcanzaban.
+      await pagina.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 120000 });
       entro = true;
     } catch (e) {
       ultimoError = e;

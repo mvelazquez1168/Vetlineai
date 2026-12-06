@@ -324,3 +324,87 @@ Ningún dato personal entra al repositorio.
 
 **Ningún correo ni aviso sale por estas correcciones**: no se tocan `correos_enviados`,
 `notificaciones` ni la configuración de envíos, y la ventana de arranque sigue siendo la del 16.
+
+---
+
+# Aplicado en producción — 6 de diciembre, 04:40 UTC
+
+Respaldo `vetplatform-20261206-015138.dump`, **verificado restaurándolo en un Postgres limpio** por
+el propio guion antes de tocar nada.
+
+## Parte C
+
+```
+HOY:   19 602 cuentas · 48 851 cargos · ₡699 140 764 sin IVA · 0 cargos con descuento
+       Preventivos importados (NO se tocan): 3 184
+       Cuentas hechas en Vetline (NO se tocan): 0
+
+Borradas 19 602 cuentas importadas (sus cargos, en cascada).
+Creadas  21 306 cuentas.
+```
+
+| Año | Cuentas | Bruto | **Neto** |
+|---|---:|---:|---:|
+| 2020 | 1 357 | ₡29 815 977 | ₡29 587 923 |
+| 2021 | 3 235 | ₡89 651 988 | ₡88 179 255 |
+| 2022 | 3 674 | ₡112 078 165 | ₡109 765 382 |
+| 2023 | 3 929 | ₡131 097 231 | ₡130 030 935 |
+| 2024 | 3 622 | ₡120 602 568 | ₡119 856 360 |
+| 2025 | 3 144 | ₡116 767 141 | ₡116 279 040 |
+| 2026 | 2 345 | ₡99 127 694 | ₡98 840 367 |
+
+Las dos comprobaciones que importan:
+
+- **Preventivos: 3 184 antes → 3 184 después.** No se duplicó ni se perdió una sola vacuna.
+- **Cuentas con cargos de más de un día: 0** (eran 1 024).
+
+La serie y la estacionalidad se recalcularon en la misma corrida: 82 meses, 2 series, 2
+pronósticos.
+
+> 2024, 2025 y 2026 cambian también de bruto respecto de la medición anterior porque las cuentas
+> ahora caen en el año del documento y no en el de la cuenta fusionada: los tiquetes de 2024 que
+> estaban dentro de facturas de 2025 volvieron a su año.
+
+## Parte D
+
+```
+Mascotas sin especie: 782
+  se puede deducir:         229
+  evidencia contradictoria:   3  (no se tocan)
+  sin evidencia:            550
+```
+
+| Regla | Mascotas |
+|---|---:|
+| vacuna que dice «canina» | 111 |
+| Simparica (solo perros) | 37 |
+| vacuna que dice «felina» | 35 |
+| bordetella o tos de perreras | 31 |
+| Canigen | 11 |
+| producto que dice «gatos» | 3 |
+| producto de cachorro de perro | 1 |
+
+**191 caninos y 38 felinos.** Quedan **553** mascotas sin especie y **229 con especie deducida por
+revisar**, marcadas en la ficha con su motivo.
+
+Las tres contradictorias se dejaron como estaban, y son instructivas: una tiene vacuna anual canina
+**y** vacuna anual felina; dos tienen Bravecto para gato y vacuna múltiple canina. O son fichas de
+dos animales mezcladas, o la venta se cargó a la mascota equivocada. Las decide la clínica.
+
+**Dueños con un recordatorio en los próximos 30 días y una mascota sin especie: 2.** Eran pocos
+desde antes; el ordenamiento de «Fichas por completar» los pone primero igual.
+
+## La conciliación, otra vez
+
+Corrida al terminar, con la sección nueva. Lo que mide ahora, antes de comparar contra ningún
+archivo:
+
+```
+lo_que_se_importo: 2 942 filas de cliente · 2 276 con correo · 1 358 con teléfono
+lotes_de_importacion: etapa1/etapa2, ensayo y aplicado, del 2026-12-03,
+                      con sus seis archivos y conCorreo 2273 / conCelular 1358
+arranque: 444 dueños · 12 sin correo útil · 70 sin teléfono ·
+          96 con mascota sin especie · 2 con mascota no activa · 3 sin ninguna venta
+```
+
+Ningún correo ni aviso salió por estas correcciones.

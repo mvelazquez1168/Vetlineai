@@ -1087,7 +1087,13 @@ export const apiCliente = {
     slug: string,
     id: string,
     tipo: "vista" | "clic" | "contenido_abierto" | "compartido",
-    ubicacion: "inicio" | "promociones"
+    /**
+     * Dónde pasó. Se omite cuando no fue en ninguna de las dos
+     * pantallas con métrica propia: compartir desde «Comparte y
+     * gana» es un compartido de verdad, pero no es una interacción
+     * con el carrusel de Inicio ni con la lista de Promociones.
+     */
+    ubicacion?: "inicio" | "promociones"
   ) =>
     llamar<{ ok: true; duplicado: boolean }>(`/app-cliente/mi/banners/${id}/eventos`, {
       slug,

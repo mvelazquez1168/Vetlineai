@@ -171,10 +171,11 @@ Es la pantalla más importante del expediente: lo que el médico mira antes de t
    esto**, **Editar ficha** y **Dar de baja**.
 4. **Datos del paciente**: nacimiento, microchip, color y alergias.
 5. **Propietario**, con **Cambiar de dueño** y **Dejar sin dueño**.
-6. **Tendencias**: peso, temperatura y condición corporal a lo largo del tiempo. Salen **solo de
-   las visitas firmadas**: una [[atención]] en borrador todavía no cuenta, porque el peso puede
-   estar a medio escribir.
 }}
+
+Más abajo, fuera de lo que entra en la captura, está **Tendencias**: peso, temperatura y condición
+corporal a lo largo del tiempo. Salen **solo de las visitas firmadas** —una [[atención]] en
+borrador todavía no cuenta, porque el peso puede estar a medio escribir—.
 
 ### Las pestañas del expediente
 

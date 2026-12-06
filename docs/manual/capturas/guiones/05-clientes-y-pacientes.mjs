@@ -71,7 +71,8 @@ export default [
       { numero: 3, selector: 'button:has-text("Registrar atención")' },
       { numero: 4, selector: ':text("Datos del paciente") >> xpath=ancestor::div[1]' },
       { numero: 5, selector: ':text("Propietario") >> xpath=ancestor::div[1]' },
-      { numero: 6, selector: ':text("Tendencias") >> xpath=ancestor::div[1]' },
+      // «Tendencias» arranca justo debajo del alto del visor, asi que no
+      // se puede marcar: se explica en el texto del capitulo.
     ],
   },
   {

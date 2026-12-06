@@ -70,10 +70,19 @@ async function calcularMarcas(pagina, marcas, tamano, recorte) {
       // un alto de 3,24 veces la captura.
       const x0 = Math.max(0, (caja.x - origenX) / ancho);
       const y0 = Math.max(0, (caja.y - origenY) / alto);
+      // FUERA DEL RECORTE NO SE MARCA. Si el elemento arranca mas abajo
+      // (o mas a la derecha) de lo que la captura abarca, el alto
+      // recortado da negativo y el navegador descarta el <rect> con un
+      // error de consola. Mejor avisar y no dibujar la marca que dejar
+      // un recuadro invalido en el archivo.
+      if (y0 >= 1 || x0 >= 1) {
+        console.log("    AVISO: la marca " + m.numero + " («" + m.selector + "») cae fuera del recorte");
+        continue;
+      }
       marca.x = Number(x0.toFixed(5));
       marca.y = Number(y0.toFixed(5));
-      marca.ancho = Number(Math.min(caja.width / ancho, 1 - x0).toFixed(5));
-      marca.alto = Number(Math.min(caja.height / alto, 1 - y0).toFixed(5));
+      marca.ancho = Number(Math.max(0, Math.min(caja.width / ancho, 1 - x0)).toFixed(5));
+      marca.alto = Number(Math.max(0, Math.min(caja.height / alto, 1 - y0)).toFixed(5));
     }
     salida.push(marca);
   }

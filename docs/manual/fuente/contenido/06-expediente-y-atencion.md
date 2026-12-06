@@ -63,8 +63,9 @@ desde la agenda cuando el paciente entra a consulta.
 2. **Entró a las…**, con cuánto lleva el paciente adentro, **Marcar la salida** y **Se queda en la
    clínica**.
 3. **Dictar la consulta**: hable de corrido y la IA lo ordena como borrador.
-4. **Subjetivo**, el primero de los cuatro bloques del registro.
 }}
+
+Debajo empiezan los cuatro bloques del registro, que es donde se escribe la consulta.
 
 :::importante
 **No hay botón de guardar: se guarda solo.** Lo que escribe queda a medida que escribe. Lo que sí

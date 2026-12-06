@@ -59,8 +59,9 @@ export default [
     marcas: [
       { numero: 1, selector: "text=/Atención en curso/" },
       { numero: 2, selector: 'text=/Entró a las/ >> xpath=ancestor::div[1]' },
+      // Tres marcas y no cuatro: «Subjetivo» arranca mas abajo del
+      // recorte, y una marca fuera del recorte no se dibuja.
       { numero: 3, selector: 'button:has-text("Dictar la consulta") >> nth=0' },
-      { numero: 4, selector: ':text("Subjetivo") >> xpath=ancestor::div[1]' },
     ],
   },
   {

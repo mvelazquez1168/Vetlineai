@@ -11,14 +11,18 @@
       {
         "titulo": "Para consultar",
         "chicas": true,
-        "capitulos": ["glosario"]
+        "capitulos": ["puesta-en-marcha", "glosario"]
       }
     ]
   },
   "partes": [
     {
       "titulo": "Arranque",
-      "capitulos": ["01-que-es-y-como-entrar.md", "02-inicio-menu-buscador-asistente.md"]
+      "capitulos": [
+        "01-que-es-y-como-entrar.md",
+        "02-inicio-menu-buscador-asistente.md",
+        "03-puesta-en-marcha.md"
+      ]
     }
   ]
 }

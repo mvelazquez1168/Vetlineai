@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M1.3 — Puesta en marcha de una clínica, en orden |
-| **Última terminada** | M1.2 — Inicio, el menú, el buscador y el asistente |
-| **Fecha y hora** | 2026-12-06 04:05 (Costa Rica) |
-| **Tamaño del archivo** | 1,35 MB |
-| **Capturas** | 14 |
+| **Tarea en curso** | M2.1 — Agenda y citas |
+| **Última terminada** | M1.3 — Puesta en marcha de una clínica, en orden (**etapa 1 cerrada**) |
+| **Fecha y hora** | 2026-12-06 04:40 (Costa Rica) |
+| **Tamaño del archivo** | 1,97 MB |
+| **Capturas** | 21 |
 | **Entradas del glosario** | 103 |
 
 ### Bloqueos
@@ -56,7 +56,12 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   recorrido de M0.2, no de memoria, y los diez atajos de teclado se probaron uno por uno. Dos
   defectos nuevos anotados: V-009 (los avisos del plan muestran el código interno) y V-010 (solo
   quien administra ve el nombre y el logo de la clínica).*
-- [ ] **M1.3** Puesta en marcha de una clínica, en orden
+- [x] **M1.3** Puesta en marcha de una clínica, en orden
+  *Doce pasos en orden, cada uno con qué deja de funcionar si se salta. Siete capturas de las
+  pantallas de configuración reales, incluida la lista «¿Se puede facturar ya?» que el propio
+  sistema lleva. Los enlaces a capítulos que todavía no existen usan la marca diferida
+  (`cap:agenda?`): hoy se ven como el nombre de la pantalla en negrita y se vuelven enlaces solos
+  el día que el capítulo exista; el generador informa cuántos quedan.*
 
 ### Etapa 2 — Clínica
 - [ ] **M2.1** Agenda y citas

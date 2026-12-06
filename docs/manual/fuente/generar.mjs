@@ -346,8 +346,31 @@ for (const parte of indiceContenido.partes) {
 for (const e of glosario.entradas) anclas.add(e.ancla);
 anclas.add("glosario");
 
-/** Resuelve un enlace del marcado y lo deja anotado para comprobarlo. */
+const enlacesDiferidos = [];
+
+/**
+ * Resuelve un enlace del marcado y lo deja anotado para comprobarlo.
+ *
+ * EL SIGNO DE PREGUNTA AL FINAL —`cap:agenda?`— es un ENLACE DIFERIDO: el
+ * texto quiere enlazar a un capitulo que todavia no esta escrito. Se
+ * dibuja como el nombre de la pantalla en negrita, y el dia que ese
+ * capitulo exista se convierte solo en un enlace, sin que nadie tenga
+ * que volver a recorrer el manual buscando donde faltaba uno. El
+ * generador informa cuantos quedan sin resolver.
+ *
+ * Es lo contrario de dejar el enlace roto y «arreglarlo despues»: el
+ * comprobador de enlaces sigue siendo estricto con todos los demas.
+ */
 function resolverEnlace(destino, visible, capituloId) {
+  if (destino.endsWith("?")) {
+    const limpio = destino.slice(0, -1);
+    const id = limpio.startsWith("cap:") ? limpio.slice(4).split("#")[0] : null;
+    if (!id || !anclas.has(id)) {
+      enlacesDiferidos.push({ destino: limpio, desde: capituloId, visible });
+      return `<strong>${escapar(visible)}</strong>`;
+    }
+    return resolverEnlace(limpio, visible, capituloId);
+  }
   let objetivo = destino;
   let href;
   if (destino.startsWith("cap:")) {
@@ -734,6 +757,17 @@ if (porEspecificacion.length || mixtos.length) {
   console.log("\nSecciones con origen «especificacion» (todavia sin capturas reales):");
   for (const c of [...porEspecificacion, ...mixtos]) console.log("  · " + c.id + " — " + c.titulo + " (" + c.origen + ")");
 }
+if (enlacesDiferidos.length) {
+  const porDestino = new Map();
+  for (const e of enlacesDiferidos) {
+    const k = e.destino.replace(/^cap:/, "");
+    porDestino.set(k, (porDestino.get(k) ?? 0) + 1);
+  }
+  console.log(
+    "\nEnlaces diferidos (el capitulo todavia no existe; se vuelven enlaces solos cuando exista): " +
+      [...porDestino.entries()].map(([k, n]) => k + " x" + n).join(", ")
+  );
+}
 if (sinUsar.length) console.log("\nTerminos del glosario que ningun capitulo usa todavia: " + sinUsar.map((e) => e.termino).join(", "));
 if (capturasSinUsar.length) console.log("Capturas en disco que ningun capitulo usa: " + capturasSinUsar.join(", "));
 if (esquemasSinUsar.length) console.log("Esquemas en disco que ningun capitulo usa: " + esquemasSinUsar.join(", "));
@@ -755,6 +789,8 @@ writeFileSync(
       glosario: glosario.entradas.length,
       enlacesInternos: enlaces.length,
       contraste: medidas,
+      enlacesDiferidos: enlacesDiferidos.length,
+      capitulosQueFaltan: [...new Set(enlacesDiferidos.map((e) => e.destino.replace(/^cap:/, "")))].sort(),
       terminosSinUsar: sinUsar.map((e) => e.termino),
       capturasSinUsar,
       avisos,

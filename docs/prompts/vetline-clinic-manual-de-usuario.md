@@ -13,6 +13,46 @@ aprender a usar Vetline Clinic y consultarlo después.
 Junto al archivo, el generador que lo arma (`docs/manual/fuente/` + un guion `npm run manual`), para
 que el manual se pueda regenerar cuando cambie el sistema sin reescribirlo a mano.
 
+## Alcance: el sistema completo, incluido lo que todavía está en construcción
+
+El manual describe **Vetline Clinic completo**, como si todo lo planificado ya estuviera hecho. Eso
+incluye lo que hoy está en cola, en otra rama o por enviar. **En el manual no aparece ninguna nota
+de estado**: ni «próximamente», ni «en desarrollo», ni «disponible en enero», ni fechas. Se escribe
+en presente, igual que lo demás.
+
+Fuentes de lo que todavía no está en `integracion` (léelas como especificación de cómo funciona):
+
+- **Varias sucursales**: `docs/prompts/vetline-clinic-sucursales-desarrollo.md` y
+  `docs/reportes/relevamiento-sucursales-2026-12-04.md`, y lo que ya haya en la rama
+  `sucursales/desarrollo` (léela con `git show`/`git diff`, no la unas). El manual tiene un
+  **capítulo propio de sucursales** (crear sedes, asignar personas, el selector de sede, qué es de
+  cada sede y qué es de toda la clínica) y además, **en cada capítulo afectado** (agenda, caja,
+  facturación, inventario, compras, controlados, reportes, CRM, app del cliente), una sección
+  «Si la clínica tiene varias sedes». Una clínica de un solo local tiene que poder leer el manual
+  sin tropezar con eso: las secciones de sedes van marcadas y se pueden saltar.
+- **La cola** `docs/prompts/vetline-clinic-cola-de-prioridades-2026-12-03.md`, todos sus puntos,
+  incluido el 26 completo (compra directa sin orden, la factura del proveedor ligada a la orden sin
+  duplicar, cuentas por pagar automáticas) y el 27 (catálogo y buscador de productos).
+- **Medicamentos controlados completo** (prompt 19 y su sección en `docs/prompts/backlog.md`): alta,
+  edición y verificación de sustancias, asociación al producto, libro, envases abiertos, dispensa,
+  arqueos, alertas y reportes.
+- **WhatsApp asistido** (rama `vetline-clinic/20-whatsapp-asistido`), la validación de recetas con IA
+  leyendo el expediente, los agentes de Vetline Ai habilitados por clínica y asignados por médico, y
+  los demás prompts de `docs/prompts/` y pendientes de `backlog.md`.
+
+Cómo se escriben esas partes:
+- El paso a paso sale de la especificación y, donde ya haya código en una rama, del código.
+- Donde la pantalla todavía no exista para capturarla, va un **diseño de la pantalla en SVG**, con el
+  mismo aspecto de la aplicación (mismos colores, componentes y nombres de botones), con sus marcas
+  numeradas igual que las capturas. Visualmente no se distingue como «pendiente».
+- En la **fuente** del generador (no en el HTML) cada sección lleva una marca interna
+  `origen: especificacion | sistema`, para que al terminar cada pieza se reemplacen los diseños por
+  capturas reales y se compruebe el paso a paso. El informe final lista las secciones que siguen
+  con origen `especificacion`.
+- Si dos especificaciones se contradicen, manda la más reciente; anótalo en el avance.
+- La regla «el manual no inventa» se aplica a lo que **no** está en ninguna especificación: eso va a
+  `vacios-encontrados.md`.
+
 ## Para quién se escribe — la regla que manda sobre todas
 
 El lector es **un médico veterinario o un recepcionista, no un contador ni un informático**.
@@ -136,9 +176,10 @@ el cursor muestra la definición corta, y al hacer clic lleva a la entrada compl
 1. Lee el código de la pantalla y sus rutas, el texto de ayuda que ya existe en `docs/ayuda/` (79
    archivos) y las explicaciones del asesor.
 2. **Ejecuta cada paso a paso de verdad** con Playwright en el ambiente local antes de escribirlo, y
-   escribe lo que pasó, no lo que el código parece prometer.
-3. Si una función no existe o no hace lo que se espera, **el manual no la inventa**: describe lo que
-   hay. Lo que encuentres incompleto o confuso va a `docs/manual/vacios-encontrados.md` (pantalla,
+   escribe lo que pasó, no lo que el código parece prometer. Lo que todavía solo existe como
+   especificación se escribe desde ella (ver «Alcance»).
+3. Si una función no existe en el sistema **ni en ninguna especificación** (ver «Alcance»), **el manual
+   no la inventa**: describe lo que hay. Lo que encuentres incompleto o confuso va a `docs/manual/vacios-encontrados.md` (pantalla,
    qué se esperaba, qué pasa) y **no se corrige**: no es trabajo de esta sesión.
 4. Las pantallas internas de la plataforma (administración de Vetline, galería de componentes,
    herramientas de desarrollo) no van en el manual.
@@ -191,6 +232,9 @@ gastos, cobranza, cierre del mes).
 **Etapa 4 — Clientes y crecimiento**: M4.x CRM (bandeja, segmentos, campañas, por recuperar);
 recordatorios y envíos; fidelización y referidos; app del cliente (banners, comparte y gana, pagos,
 asistente); WhatsApp (si está en la rama); chat del equipo.
+
+**Etapa 4b — Varias sucursales**: M4b.1 capítulo de sucursales · M4b.2 las secciones «Si la clínica
+tiene varias sedes» en cada capítulo afectado (agregarlas también a los capítulos ya escritos).
 
 **Etapa 5 — Gestión**: M5.x reportes y dashboards; salud del negocio; estacionalidad y proyección;
 resultados y rentabilidad; simulador; asesor de gestión; personal, roles, turnos y comisiones;

@@ -573,3 +573,16 @@ relacionado: expediente, atención, laboratorio
 corta: Los exámenes de sangre, orina y similares, con sus valores y sus referencias.
 ejemplo: Un hemograma con 18 analitos, cada uno con su valor y si está dentro o fuera del rango normal.
 relacionado: estudio, expediente
+
+## Línea de tiempo
+corta: Todo lo que le pasó a un paciente, en orden y con su fecha.
+ejemplo: Visitas, vacunas, estudios, recetas y documentos, uno debajo del otro, del más nuevo al más viejo.
+relacionado: expediente, visita
+
+Varias pestañas del expediente son **la misma línea de tiempo filtrada**: Visitas muestra solo las
+atenciones, Imágenes y documentos solo los archivos. Por eso todas ordenan y fechan igual.
+
+## Visita
+corta: Cada vez que el paciente vino y se le registró una atención.
+ejemplo: «Control anual y vacunación · 26 nov 2026 · Dra. Ramírez».
+relacionado: atención, línea de tiempo

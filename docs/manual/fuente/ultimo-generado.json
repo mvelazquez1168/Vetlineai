@@ -1,6 +1,6 @@
 {
- "bytes": 4324683,
- "mb": 4.12,
+ "bytes": 4527731,
+ "mb": 4.32,
  "capitulos": [
   {
    "id": "portada",
@@ -57,16 +57,28 @@
    "origen": "sistema"
   },
   {
+   "id": "laboratorio",
+   "titulo": "Estudios y laboratorio",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
+   "id": "documentos",
+   "titulo": "Imágenes y documentos",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
    "origen": "sistema"
   }
  ],
- "capturas": 51,
+ "capturas": 55,
  "esquemas": 1,
- "glosario": 103,
- "enlacesInternos": 40,
+ "glosario": 105,
+ "enlacesInternos": 50,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -153,9 +165,10 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 14,
+ "enlacesDiferidos": 15,
  "capitulosQueFaltan": [
   "caja",
+  "consentimientos",
   "controlados",
   "crm",
   "envios",
@@ -171,7 +184,6 @@
   "Calendario",
   "Calidad de datos",
   "Campaña",
-  "Catálogo",
   "Centro de costo",
   "Cierre de caja",
   "Cierre del mes",
@@ -214,8 +226,11 @@
   "Sustancia controlada",
   "Tipo de cambio",
   "Tiquete electrónico",
-  "Vencimiento efectivo"
+  "Vencimiento efectivo",
+  "Visita"
  ],
- "capturasSinUsar": [],
+ "capturasSinUsar": [
+  "consentimientos-pestana"
+ ],
  "avisos": []
 }

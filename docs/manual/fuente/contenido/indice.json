@@ -10,7 +10,15 @@
       },
       {
         "titulo": "La clínica",
-        "capitulos": ["agenda", "pacientes", "expediente", "receta", "preventivos"]
+        "capitulos": [
+          "agenda",
+          "pacientes",
+          "expediente",
+          "receta",
+          "preventivos",
+          "laboratorio",
+          "documentos"
+        ]
       },
       {
         "titulo": "Para consultar",
@@ -35,7 +43,9 @@
         "05-clientes-y-pacientes.md",
         "06-expediente-y-atencion.md",
         "07-receta.md",
-        "08-preventivos.md"
+        "08-preventivos.md",
+        "09-laboratorio.md",
+        "10-documentos.md"
       ]
     }
   ]

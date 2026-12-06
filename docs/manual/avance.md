@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M2.6 — Estudios y laboratorio |
-| **Última terminada** | M2.5 — Vacunas y desparasitaciones |
-| **Fecha y hora** | 2026-12-06 08:15 (Costa Rica) |
-| **Tamaño del archivo** | 4,12 MB |
-| **Capturas** | 51, más 1 esquema |
+| **Tarea en curso** | M2.8 — Consentimientos |
+| **Última terminada** | M2.7 — Imágenes y documentos |
+| **Fecha y hora** | 2026-12-06 09:00 (Costa Rica) |
+| **Tamaño del archivo** | 4,32 MB |
+| **Capturas** | 55, más 1 esquema |
 | **Entradas del glosario** | 103 |
 
 ### Bloqueos
@@ -98,8 +98,14 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   *Cuatro capturas de los paneles reales. Lo que el capítulo separa con cuidado: el lote es
   obligatorio y por qué; «sin registro» no es «vencido»; y un preventivo histórico no cobra ni
   mueve inventario, que es el error caro de cargarlo como una aplicación normal.*
-- [ ] **M2.6** Estudios y laboratorio
-- [ ] **M2.7** Imágenes y documentos
+- [x] **M2.6** Estudios y laboratorio
+  *Tres capturas. El capítulo separa **Estudios** de **Analítica**, que contestan preguntas
+  distintas: qué decía el informe del martes, contra si la creatinina viene subiendo. Un hallazgo
+  de ortografía: cinco palabras sin tilde en una sola frase de esa pestaña (V-012).*
+- [x] **M2.7** Imágenes y documentos
+  *Una captura. Lo que el capítulo deja claro: varias pestañas del expediente son la misma línea
+  de tiempo con otro filtro —lo dice el propio sistema—, así que lo que se aprende en una sirve en
+  todas.*
 - [ ] **M2.8** Consentimientos
 - [ ] **M2.9** Certificados
 - [ ] **M2.10** Hospitalización y cirugía

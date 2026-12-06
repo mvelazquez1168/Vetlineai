@@ -257,6 +257,12 @@ palabras iguales, una al lado de la otra, escritas distinto.
 
 **Cómo se comprobó:** leído en la captura de la pantalla, con recepción.
 
+**Un tercer caso, y este es una frase entera:** la pestaña **Laboratorio** del paciente dice
+«Registre un estudio ya realizado con su archivo, o **dejelo** pendiente si el resultado
+**todavia** no **llego**. **Tambien** entra lo que el cliente trae de otra **clinica**». Cinco
+palabras sin tilde en una sola oración. Está en
+`frontend/src/components/expediente/PestanasExpediente.tsx`, líneas 979-980.
+
 **Un segundo caso, en otra pantalla:** la **Ficha del propietario** (se abre al hacer clic en el
 nombre, en **Clínica › Propietarios**) tiene una pestaña **«Linea de tiempo»**, sin tilde, mientras
 que la ficha del paciente la escribe **«Línea de tiempo»**, con tilde. Las dos pestañas son la

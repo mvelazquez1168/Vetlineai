@@ -1,6 +1,6 @@
 {
- "bytes": 6744109,
- "mb": 6.43,
+ "bytes": 6857783,
+ "mb": 6.54,
  "capitulos": [
   {
    "id": "portada",
@@ -129,16 +129,22 @@
    "origen": "sistema"
   },
   {
+   "id": "compras",
+   "titulo": "Compras y proveedores",
+   "parte": "Operación y dinero",
+   "origen": "mixto"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
    "origen": "sistema"
   }
  ],
- "capturas": 85,
- "esquemas": 1,
+ "capturas": 87,
+ "esquemas": 2,
  "glosario": 109,
- "enlacesInternos": 120,
+ "enlacesInternos": 128,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -225,9 +231,8 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 15,
+ "enlacesDiferidos": 14,
  "capitulosQueFaltan": [
-  "compras",
   "controlados",
   "crm",
   "envios",
@@ -248,11 +253,9 @@
   "Cobranza",
   "Cobro",
   "Conciliar",
-  "Costo promedio",
   "CRM",
   "Cuenta bancaria",
   "Cuenta por cobrar",
-  "Cuenta por pagar",
   "Devengado",
   "Dosis por kilo",
   "Envase abierto",
@@ -264,7 +267,6 @@
   "Importar",
   "Ítem en la base",
   "Laboratorio",
-  "Libro de controlados",
   "Orden de compra",
   "Personal",
   "Posología",

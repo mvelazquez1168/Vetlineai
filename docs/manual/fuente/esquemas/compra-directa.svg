@@ -1,0 +1,105 @@
+<svg viewBox="0 0 1180 620" xmlns="http://www.w3.org/2000/svg" role="img"
+     aria-label="La pantalla de compra directa: proveedor, número y fecha del documento del proveedor, bodega a la que entra, y las líneas con producto, presentación, cantidad, costo, lote y vencimiento.">
+  <defs>
+    <style>
+      .lienzo { fill: #FCF9F6; }
+      .tarjeta { fill: #FFFFFF; stroke: #DFD9D2; stroke-width: 1.5; }
+      .campo { fill: #FFFFFF; stroke: #C9D3DE; stroke-width: 1.5; }
+      .cabecera { fill: #E7ECF2; }
+      .boton { fill: #102F59; }
+      .boton-sec { fill: #FFFFFF; stroke: #102F59; stroke-width: 1.5; }
+      .t { font-family: Montserrat, Segoe UI, sans-serif; fill: #102F59; }
+      .rotulo { font-family: Montserrat, Segoe UI, sans-serif; font-size: 12px; font-weight: 600; fill: #4E6A8C; }
+      .valor { font-family: Montserrat, Segoe UI, sans-serif; font-size: 13px; fill: #102F59; }
+      .hueco { font-family: Montserrat, Segoe UI, sans-serif; font-size: 13px; fill: #9AA8B8; }
+      .titulo { font-family: Montserrat, Segoe UI, sans-serif; font-size: 19px; font-weight: 700; fill: #102F59; }
+      .bajada { font-family: Montserrat, Segoe UI, sans-serif; font-size: 12.5px; fill: #4E6A8C; }
+      .th { font-family: Montserrat, Segoe UI, sans-serif; font-size: 11.5px; font-weight: 700; fill: #102F59; }
+      .btxt { font-family: Montserrat, Segoe UI, sans-serif; font-size: 13px; font-weight: 600; fill: #FFFFFF; }
+      .btxt-sec { font-family: Montserrat, Segoe UI, sans-serif; font-size: 13px; font-weight: 600; fill: #102F59; }
+      .filete { stroke: #EDE8E2; stroke-width: 1; }
+    </style>
+  </defs>
+
+  <rect class="lienzo" x="0" y="0" width="1180" height="620"/>
+
+  <text class="titulo" x="32" y="44">Compra directa</text>
+  <text class="bajada" x="32" y="66">Para la compra de urgencia que llega con un tiquete de papel. Entra al inventario en un solo paso.</text>
+
+  <!-- Datos del documento -->
+  <rect class="tarjeta" x="24" y="86" width="1132" height="130" rx="10"/>
+  <text class="rotulo" x="44" y="112">Proveedor</text>
+  <rect class="campo" x="44" y="120" width="330" height="34" rx="7"/>
+  <text class="valor" x="56" y="142">Droguería Veterinaria del Valle S.A.</text>
+
+  <text class="rotulo" x="398" y="112">Número del documento</text>
+  <rect class="campo" x="398" y="120" width="210" height="34" rx="7"/>
+  <text class="valor" x="410" y="142">TQ-004518</text>
+
+  <text class="rotulo" x="632" y="112">Fecha</text>
+  <rect class="campo" x="632" y="120" width="160" height="34" rx="7"/>
+  <text class="valor" x="644" y="142">06/12/2026</text>
+
+  <text class="rotulo" x="816" y="112">Entra a la bodega</text>
+  <rect class="campo" x="816" y="120" width="190" height="34" rx="7"/>
+  <text class="valor" x="828" y="142">Farmacia</text>
+
+  <text class="rotulo" x="44" y="184">Adjuntar la foto del tiquete (opcional)</text>
+  <rect class="boton-sec" x="44" y="190" width="186" height="32" rx="7"/>
+  <text class="btxt-sec" x="68" y="211">Elegir un archivo</text>
+  <text class="bajada" x="248" y="211">Sirve una foto del papel: queda guardada con la compra.</text>
+
+  <!-- Lineas -->
+  <rect class="tarjeta" x="24" y="236" width="1132" height="262" rx="10"/>
+  <rect class="cabecera" x="25" y="237" width="1130" height="32"/>
+  <text class="th" x="44" y="258">PRODUCTO</text>
+  <text class="th" x="420" y="258">PRESENTACIÓN</text>
+  <text class="th" x="596" y="258">CANT.</text>
+  <text class="th" x="676" y="258">COSTO</text>
+  <text class="th" x="790" y="258">LOTE</text>
+  <text class="th" x="930" y="258">VENCE</text>
+  <text class="th" x="1066" y="258">TOTAL</text>
+
+  <line class="filete" x1="25" y1="302" x2="1155" y2="302"/>
+  <text class="valor" x="44" y="292">Amoxicilina 500 mg comprimidos</text>
+  <text class="valor" x="420" y="292">Caja de 20</text>
+  <text class="valor" x="596" y="292">10</text>
+  <text class="valor" x="676" y="292">₡6 400,00</text>
+  <text class="valor" x="790" y="292">AMX-2027-B</text>
+  <text class="valor" x="930" y="292">30/09/2027</text>
+  <text class="valor" x="1050" y="292">₡64 000,00</text>
+
+  <line class="filete" x1="25" y1="342" x2="1155" y2="342"/>
+  <text class="valor" x="44" y="332">Jeringa descartable 5 ml</text>
+  <text class="valor" x="420" y="332">Bolsa de 100</text>
+  <text class="valor" x="596" y="332">2</text>
+  <text class="valor" x="676" y="332">₡7 900,00</text>
+  <text class="hueco" x="790" y="332">sin lote</text>
+  <text class="hueco" x="930" y="332">—</text>
+  <text class="valor" x="1050" y="332">₡15 800,00</text>
+
+  <!-- Linea en edicion -->
+  <rect class="campo" x="44" y="356" width="356" height="34" rx="7"/>
+  <text class="hueco" x="56" y="378">Nombre, código o código de barras…</text>
+  <rect class="campo" x="420" y="356" width="160" height="34" rx="7"/>
+  <text class="hueco" x="432" y="378">Presentación</text>
+  <rect class="campo" x="596" y="356" width="64" height="34" rx="7"/>
+  <rect class="campo" x="676" y="356" width="98" height="34" rx="7"/>
+  <rect class="campo" x="790" y="356" width="124" height="34" rx="7"/>
+  <rect class="campo" x="930" y="356" width="118" height="34" rx="7"/>
+  <rect class="boton-sec" x="1064" y="356" width="76" height="34" rx="7"/>
+  <text class="btxt-sec" x="1082" y="378">Agregar</text>
+
+  <text class="bajada" x="44" y="418">El lote y el vencimiento son obligatorios en lo que los lleva: vacunas, medicamentos y controlados.</text>
+
+  <rect class="cabecera" x="25" y="438" width="1130" height="59"/>
+  <text class="rotulo" x="820" y="462">Total de la compra</text>
+  <text class="titulo" x="1004" y="466">₡79 800,00</text>
+  <text class="bajada" x="44" y="476">Al registrarla: sube la existencia, se crea la cuenta por pagar y, si hay un producto controlado, se escribe su asiento en el libro.</text>
+
+  <!-- Pie -->
+  <rect class="boton-sec" x="860" y="524" width="120" height="40" rx="8"/>
+  <text class="btxt-sec" x="890" y="550">Cancelar</text>
+  <rect class="boton" x="996" y="524" width="160" height="40" rx="8"/>
+  <text class="btxt" x="1016" y="550">Registrar la compra</text>
+</svg>

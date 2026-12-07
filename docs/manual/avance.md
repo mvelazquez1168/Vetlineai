@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M3.7 — Compras y proveedores |
-| **Última terminada** | M3.6 — Inventario |
-| **Fecha y hora** | 2026-12-06 19:30 (Costa Rica) |
-| **Tamaño del archivo** | 6,43 MB |
-| **Capturas** | 85, más 1 esquema |
+| **Tarea en curso** | M3.8 — Medicamentos controlados |
+| **Última terminada** | M3.7 — Compras y proveedores |
+| **Fecha y hora** | 2026-12-06 20:05 (Costa Rica) |
+| **Tamaño del archivo** | 6,54 MB |
+| **Capturas** | 87, más 2 esquemas |
 | **Entradas del glosario** | 103 |
 
 ### Bloqueos
@@ -146,7 +146,11 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   registrado, elegir bien el tipo importa —una rotura cargada como «ajuste negativo» desaparece
   del reporte de mermas—, y «bajo el mínimo» no es «en punto de reorden»: el primero es que ya es
   tarde.*
-- [ ] **M3.7** Compras y proveedores
+- [x] **M3.7** Compras y proveedores — **origen mixto**
+  *Primer capítulo que mezcla lo construido con lo especificado: la orden sugerida y la recepción
+  salen de la pantalla; la compra directa, la factura sin XML, el enlace orden↔factura y las
+  órdenes armadas a mano salen del punto 26 de la cola. La compra directa lleva un diseño en SVG
+  con el aspecto de la aplicación, como pide el alcance.*
 - [ ] **M3.8** Medicamentos controlados
 - [ ] **M3.9** Finanzas (cuentas por pagar, gastos, cobranza, cierre del mes)
 

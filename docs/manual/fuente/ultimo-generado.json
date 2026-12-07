@@ -1,6 +1,6 @@
 {
- "bytes": 12181455,
- "mb": 11.62,
+ "bytes": 12434982,
+ "mb": 11.86,
  "capitulos": [
   {
    "id": "portada",
@@ -237,6 +237,12 @@
    "origen": "sistema"
   },
   {
+   "id": "migracion",
+   "titulo": "Migración, importación y calidad de datos",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
    "id": "sucursales",
    "titulo": "Varias sucursales",
    "parte": "Varias sucursales",
@@ -249,10 +255,10 @@
    "origen": "sistema"
   }
  ],
- "capturas": 153,
+ "capturas": 156,
  "esquemas": 5,
  "glosario": 111,
- "enlacesInternos": 323,
+ "enlacesInternos": 336,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",

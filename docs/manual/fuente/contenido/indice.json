@@ -63,7 +63,8 @@
           "asesor",
           "personal",
           "configuracion",
-          "cumplimiento"
+          "cumplimiento",
+          "migracion"
         ]
       },
       {
@@ -138,7 +139,8 @@
         "36-asesor.md",
         "37-personal.md",
         "38-configuracion.md",
-        "39-cumplimiento.md"
+        "39-cumplimiento.md",
+        "40-migracion.md"
       ]
     },
     {

@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M5.10 — Migración e historial importado |
-| **Última terminada** | M5.9 — Catálogos, cumplimiento y auditoría |
-| **Fecha y hora** | 2026-12-07 08:45 (Costa Rica) |
-| **Tamaño del archivo** | 11,62 MB |
-| **Capturas** | 153, más 5 esquemas |
+| **Tarea en curso** | M6.1 — Los procesos de punta a punta |
+| **Última terminada** | M5.10 — Migración, importación y calidad de datos (cierra la etapa 5) |
+| **Fecha y hora** | 2026-12-07 09:20 (Costa Rica) |
+| **Tamaño del archivo** | 11,86 MB |
+| **Capturas** | 156, más 5 esquemas |
 | **Entradas del glosario** | 111 |
 
 ### Bloqueos
@@ -266,7 +266,14 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   distintas de bodegas»); la lista de permisos viene sugerida y NO confirmada; y el calendario
   de eventos distingue «cerrada» de «vendió poco». **Vacío nuevo V-021**: la auditoría muestra
   direcciones de la API en la columna «Qué pasó», y el capítulo lo advierte en vez de callarlo.*
-- [ ] **M5.10** Migración e historial importado
+- [x] **M5.10** Migración, importación y calidad de datos
+  *Tres capturas. Lo que el capítulo rescata: los avisos a clientes arrancan APAGADOS a
+  propósito —una base recién importada tiene vacunas vencidas hace años y pacientes que ya no
+  viven—, un «ensayo» calcula todo sin escribir nada, el sistema propone duplicados con su
+  puntaje pero unificar lo decide una persona, y el exportador del sistema anterior baja lo
+  último que se generó y no lo que está en pantalla.*
+
+**Etapa 5 cerrada.**
 
 ### Etapa 6 — Transversales
 - [ ] **M6.1** Los procesos de punta a punta

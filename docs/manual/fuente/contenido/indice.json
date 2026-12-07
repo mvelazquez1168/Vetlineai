@@ -56,6 +56,7 @@
         "titulo": "Para consultar",
         "chicas": true,
         "capitulos": [
+          "sucursales",
           "puesta-en-marcha",
           "glosario"
         ]
@@ -110,6 +111,12 @@
         "27-app-cliente.md",
         "28-whatsapp.md",
         "29-chat.md"
+      ]
+    },
+    {
+      "titulo": "Varias sucursales",
+      "capitulos": [
+        "30-sucursales.md"
       ]
     }
   ]

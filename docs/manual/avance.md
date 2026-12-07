@@ -4,10 +4,10 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M4b.1 — Capítulo de sucursales |
-| **Última terminada** | M4.6 — Chat del equipo (cierra la etapa 4) |
-| **Fecha y hora** | 2026-12-07 01:35 (Costa Rica) |
-| **Tamaño del archivo** | 8,52 MB |
+| **Tarea en curso** | M4b.2 — Las secciones «Si la clínica tiene varias sedes» |
+| **Última terminada** | M4b.1 — Capítulo de sucursales |
+| **Fecha y hora** | 2026-12-07 03:05 (Costa Rica) |
+| **Tamaño del archivo** | 8,56 MB |
 | **Capturas** | 115, más 2 esquemas |
 | **Entradas del glosario** | 109 |
 
@@ -199,7 +199,12 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
 **Etapa 4 cerrada.**
 
 ### Etapa 4b — Varias sucursales
-- [ ] **M4b.1** Capítulo de sucursales
+- [x] **M4b.1** Capítulo de sucursales
+  *Origen especificación: nada de esto está construido en esta base (no hay tabla `sedes`), así
+  que el capítulo se escribió desde el prompt de sucursales y el relevamiento del 4 de diciembre,
+  con **tres esquemas SVG** nuevos —Configuración › Sedes, el selector de la barra con y sin
+  varias sedes, y el traslado en tránsito—. La frase que ordena el capítulo: el cliente y su
+  expediente son de la clínica; la caja, la bodega y la agenda son de cada local.*
 - [ ] **M4b.2** Las secciones «Si la clínica tiene varias sedes» en cada capítulo afectado
 
 ### Etapa 5 — Gestión

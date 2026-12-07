@@ -1,0 +1,69 @@
+<svg viewBox="0 0 1180 400" xmlns="http://www.w3.org/2000/svg" role="img"
+     aria-label="El traslado entre sedes en tres pasos: la sede que envía registra la salida, la mercadería queda en tránsito y no cuenta como existencia de nadie, y la sede que recibe confirma la entrada. Si lo que llega no coincide con lo que salió, la diferencia queda anotada.">
+  <defs>
+    <style>
+      .lienzo { fill: #FCF9F6; }
+      .tarjeta { fill: #FFFFFF; stroke: #DFD9D2; stroke-width: 1.5; }
+      .transito { fill: #FFFFFF; stroke: #F47676; stroke-width: 2; stroke-dasharray: 6 4; }
+      .titulo { font-family: Montserrat, Segoe UI, sans-serif; font-size: 19px; font-weight: 700; fill: #102F59; }
+      .bajada { font-family: Montserrat, Segoe UI, sans-serif; font-size: 12.5px; fill: #4E6A8C; }
+      .paso { font-family: Montserrat, Segoe UI, sans-serif; font-size: 15px; font-weight: 700; fill: #102F59; }
+      .valor { font-family: Montserrat, Segoe UI, sans-serif; font-size: 13px; fill: #102F59; }
+      .rotulo { font-family: Montserrat, Segoe UI, sans-serif; font-size: 11.5px; font-weight: 700; fill: #4E6A8C; }
+      .flecha { fill: none; stroke: #23B3B1; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+      .marca { fill: #23B3B1; }
+      .marca-coral { fill: #F47676; }
+      .marca-txt { font-family: Montserrat, Segoe UI, sans-serif; font-size: 13px; font-weight: 700; fill: #FFFFFF; }
+      .nota { font-family: Montserrat, Segoe UI, sans-serif; font-size: 12px; fill: #4E6A8C; }
+    </style>
+  </defs>
+
+  <rect class="lienzo" x="0" y="0" width="1180" height="400"/>
+
+  <text class="titulo" x="32" y="42">Un traslado entre dos sedes</text>
+  <text class="bajada" x="32" y="64">Mientras va en camino, la mercadería no cuenta como existencia de ninguna de las dos.</text>
+
+  <!-- Paso 1 -->
+  <rect class="tarjeta" x="32" y="94" width="320" height="160" rx="10"/>
+  <circle class="marca" cx="64" cy="126" r="15"/>
+  <text class="marca-txt" x="59" y="131">1</text>
+  <text class="paso" x="90" y="131">Escazú envía</text>
+  <text class="rotulo" x="56" y="166">BODEGA DE ORIGEN</text>
+  <text class="valor" x="56" y="188">Bodega Escazú</text>
+  <text class="rotulo" x="56" y="216">LO QUE SALE</text>
+  <text class="valor" x="56" y="238">12 frascos · lote L-2291 · vence 06/27</text>
+
+  <path class="flecha" d="M364 174 h66"/>
+  <path class="flecha" d="M420 166 l10 8 l-10 8"/>
+
+  <!-- En transito -->
+  <rect class="transito" x="442" y="94" width="296" height="160" rx="10"/>
+  <circle class="marca-coral" cx="474" cy="126" r="15"/>
+  <text class="marca-txt" x="469" y="131">2</text>
+  <text class="paso" x="500" y="131">En tránsito</text>
+  <text class="valor" x="466" y="164">Salió de Escazú y Heredia</text>
+  <text class="valor" x="466" y="184">todavía no lo recibió.</text>
+  <text class="nota" x="466" y="212">No suma en ninguna de las dos</text>
+  <text class="nota" x="466" y="230">bodegas, y por eso el inventario</text>
+  <text class="nota" x="466" y="248">de la cadena sigue cuadrando.</text>
+
+  <path class="flecha" d="M750 174 h66"/>
+  <path class="flecha" d="M806 166 l10 8 l-10 8"/>
+
+  <!-- Paso 3 -->
+  <rect class="tarjeta" x="828" y="94" width="320" height="160" rx="10"/>
+  <circle class="marca" cx="860" cy="126" r="15"/>
+  <text class="marca-txt" x="855" y="131">3</text>
+  <text class="paso" x="886" y="131">Heredia recibe</text>
+  <text class="rotulo" x="852" y="166">BODEGA DE DESTINO</text>
+  <text class="valor" x="852" y="188">Bodega Heredia</text>
+  <text class="rotulo" x="852" y="216">LO QUE SE RECIBE</text>
+  <text class="valor" x="852" y="238">Se confirma, y recién ahí entra</text>
+
+  <!-- Nota del faltante -->
+  <rect class="tarjeta" x="32" y="288" width="1116" height="82" rx="10"/>
+  <rect class="marca-coral" x="32" y="288" width="6" height="82" rx="3"/>
+  <text class="rotulo" x="56" y="316">SI LO QUE LLEGA NO ES LO QUE SALIÓ</text>
+  <text class="valor" x="56" y="344">La sede que recibe anota lo que recibió de verdad, y la diferencia queda registrada con su</text>
+  <text class="valor" x="56" y="362">motivo. Nadie la hace desaparecer ajustando una existencia a mano.</text>
+</svg>

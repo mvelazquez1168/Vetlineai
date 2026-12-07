@@ -1,6 +1,6 @@
 {
- "bytes": 8929941,
- "mb": 8.52,
+ "bytes": 8979718,
+ "mb": 8.56,
  "capitulos": [
   {
    "id": "portada",
@@ -183,6 +183,12 @@
    "origen": "sistema"
   },
   {
+   "id": "sucursales",
+   "titulo": "Varias sucursales",
+   "parte": "Varias sucursales",
+   "origen": "especificacion"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
@@ -190,9 +196,9 @@
   }
  ],
  "capturas": 115,
- "esquemas": 2,
+ "esquemas": 5,
  "glosario": 109,
- "enlacesInternos": 186,
+ "enlacesInternos": 205,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -279,11 +285,10 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 5,
+ "enlacesDiferidos": 4,
  "capitulosQueFaltan": [
   "personal",
-  "resultados",
-  "sucursales"
+  "resultados"
  ],
  "terminosSinUsar": [
   "Calendario",

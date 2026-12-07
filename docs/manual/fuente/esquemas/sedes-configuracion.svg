@@ -1,0 +1,94 @@
+<svg viewBox="0 0 1180 560" xmlns="http://www.w3.org/2000/svg" role="img"
+     aria-label="La pantalla de Configuración, Sedes: la lista de locales de la clínica con su código, su nombre, el código de sucursal de Hacienda, la dirección, el teléfono y cuál es la principal, más el botón de Nueva sede.">
+  <defs>
+    <style>
+      .lienzo { fill: #FCF9F6; }
+      .tarjeta { fill: #FFFFFF; stroke: #DFD9D2; stroke-width: 1.5; }
+      .campo { fill: #FFFFFF; stroke: #C9D3DE; stroke-width: 1.5; }
+      .cabecera { fill: #E7ECF2; }
+      .boton { fill: #102F59; }
+      .boton-sec { fill: #FFFFFF; stroke: #102F59; stroke-width: 1.5; }
+      .rotulo { font-family: Montserrat, Segoe UI, sans-serif; font-size: 12px; font-weight: 600; fill: #4E6A8C; }
+      .valor { font-family: Montserrat, Segoe UI, sans-serif; font-size: 13px; fill: #102F59; }
+      .hueco { font-family: Montserrat, Segoe UI, sans-serif; font-size: 13px; fill: #9AA8B8; }
+      .titulo { font-family: Montserrat, Segoe UI, sans-serif; font-size: 19px; font-weight: 700; fill: #102F59; }
+      .bajada { font-family: Montserrat, Segoe UI, sans-serif; font-size: 12.5px; fill: #4E6A8C; }
+      .th { font-family: Montserrat, Segoe UI, sans-serif; font-size: 11.5px; font-weight: 700; fill: #102F59; }
+      .btxt { font-family: Montserrat, Segoe UI, sans-serif; font-size: 13px; font-weight: 600; fill: #FFFFFF; }
+      .btxt-sec { font-family: Montserrat, Segoe UI, sans-serif; font-size: 13px; font-weight: 600; fill: #102F59; }
+      .filete { stroke: #EDE8E2; stroke-width: 1; }
+      .pastilla { fill: #23B3B1; }
+      .pastilla-txt { font-family: Montserrat, Segoe UI, sans-serif; font-size: 11px; font-weight: 700; fill: #FFFFFF; }
+      .pastilla-gris { fill: #E7ECF2; }
+      .pastilla-gris-txt { font-family: Montserrat, Segoe UI, sans-serif; font-size: 11px; font-weight: 700; fill: #4E6A8C; }
+    </style>
+  </defs>
+
+  <rect class="lienzo" x="0" y="0" width="1180" height="560"/>
+
+  <text class="titulo" x="32" y="44">Sedes</text>
+  <text class="bajada" x="32" y="66">Los locales de la clínica. El cliente y su expediente son de la clínica; la caja, la bodega y la agenda son de cada sede.</text>
+
+  <rect class="boton" x="1000" y="34" width="156" height="36" rx="8"/>
+  <text class="btxt" x="1024" y="57">Nueva sede</text>
+
+  <!-- Tabla -->
+  <rect class="tarjeta" x="24" y="94" width="1132" height="282" rx="10"/>
+  <rect class="cabecera" x="24" y="94" width="1132" height="36" rx="10"/>
+  <rect class="cabecera" x="24" y="118" width="1132" height="12"/>
+  <text class="th" x="44" y="117">CÓDIGO</text>
+  <text class="th" x="120" y="117">NOMBRE</text>
+  <text class="th" x="360" y="117">SUCURSAL DE HACIENDA</text>
+  <text class="th" x="556" y="117">DIRECCIÓN</text>
+  <text class="th" x="852" y="117">TELÉFONO</text>
+  <text class="th" x="1000" y="117">ESTADO</text>
+
+  <!-- Fila 1 -->
+  <text class="valor" x="44" y="162">CEN</text>
+  <text class="valor" x="120" y="162">Sede Central · Curridabat</text>
+  <text class="valor" x="360" y="162">001</text>
+  <text class="valor" x="556" y="162">200 m sur de la Pops, Curridabat</text>
+  <text class="valor" x="852" y="162">2234 1100</text>
+  <rect class="pastilla" x="1000" y="148" width="78" height="20" rx="10"/>
+  <text class="pastilla-txt" x="1011" y="162">PRINCIPAL</text>
+  <line class="filete" x1="24" y1="182" x2="1156" y2="182"/>
+
+  <!-- Fila 2 -->
+  <text class="valor" x="44" y="212">ESC</text>
+  <text class="valor" x="120" y="212">Escazú</text>
+  <text class="valor" x="360" y="212">002</text>
+  <text class="valor" x="556" y="212">Centro Comercial Paco, local 14</text>
+  <text class="valor" x="852" y="212">2289 4400</text>
+  <rect class="pastilla-gris" x="1000" y="198" width="60" height="20" rx="10"/>
+  <text class="pastilla-gris-txt" x="1012" y="212">ACTIVA</text>
+  <line class="filete" x1="24" y1="232" x2="1156" y2="232"/>
+
+  <!-- Fila 3 -->
+  <text class="valor" x="44" y="262">HER</text>
+  <text class="valor" x="120" y="262">Heredia</text>
+  <text class="valor" x="360" y="262">003</text>
+  <text class="valor" x="556" y="262">Avenida 7, frente al parque</text>
+  <text class="valor" x="852" y="262">2260 7788</text>
+  <rect class="pastilla-gris" x="1000" y="248" width="60" height="20" rx="10"/>
+  <text class="pastilla-gris-txt" x="1012" y="262">ACTIVA</text>
+  <line class="filete" x1="24" y1="282" x2="1156" y2="282"/>
+
+  <!-- Fila 4, inactiva -->
+  <text class="hueco" x="44" y="312">SJO</text>
+  <text class="hueco" x="120" y="312">San José Centro</text>
+  <text class="hueco" x="360" y="312">004</text>
+  <text class="hueco" x="556" y="312">Calle 3, avenida 10</text>
+  <text class="hueco" x="852" y="312">2221 0090</text>
+  <rect class="pastilla-gris" x="1000" y="298" width="76" height="20" rx="10"/>
+  <text class="pastilla-gris-txt" x="1011" y="312">INACTIVA</text>
+
+  <text class="bajada" x="44" y="352">La sede principal no se puede desactivar: es a donde va lo que no dice de qué sede es.</text>
+
+  <!-- Aviso -->
+  <rect class="tarjeta" x="24" y="398" width="1132" height="124" rx="10"/>
+  <rect class="pastilla" x="24" y="398" width="6" height="124" rx="3"/>
+  <text class="rotulo" x="48" y="428">UNA CLÍNICA DE UN SOLO LOCAL</text>
+  <text class="valor" x="48" y="456">Con una sola sede, nada de esto se ve: no hay selector en la barra, no hay columna de sede</text>
+  <text class="valor" x="48" y="478">en ninguna lista y los números de cuenta, de orden de compra y de factura siguen donde iban.</text>
+  <text class="valor" x="48" y="500">Esta pantalla aparece recién cuando se crea la segunda sede.</text>
+</svg>

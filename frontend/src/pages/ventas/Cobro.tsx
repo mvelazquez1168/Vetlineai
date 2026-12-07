@@ -121,7 +121,42 @@ type Hallazgo =
 export function Cobro() {
   const { id: cuentaIdParam } = useParams();
   const [parametros] = useSearchParams();
-  const sesionId = parametros.get("sesion") ?? "";
+
+  // LA SESION DE CAJA SE RESUELVE SOLA (V-015).
+  //
+  // Antes se tomaba UNICAMENTE de la direccion (`?sesion=...`). Dos
+  // caminos reales llegan acá sin ese parámetro —el buscador Ctrl+K con
+  // «Cobrar», y «Nueva venta» del tiquete recién impreso, que es lo que
+  // el cajero aprieta después de cada venta— y entonces la pantalla
+  // decía «Sin sesión de caja» y dejaba **Cobrar (F4) deshabilitado con
+  // la caja abierta y la cuenta cargada**.
+  //
+  // La sesión abierta es un hecho de la clínica, no de la dirección: si
+  // la dirección no la trae, se pregunta, igual que hace «Caja del día».
+  const [sesionId, setSesionId] = useState(parametros.get("sesion") ?? "");
+  const [buscandoSesion, setBuscandoSesion] = useState(!parametros.get("sesion"));
+
+  useEffect(() => {
+    const deLaDireccion = parametros.get("sesion") ?? "";
+    if (deLaDireccion) {
+      setSesionId(deLaDireccion);
+      setBuscandoSesion(false);
+      return;
+    }
+    let vivo = true;
+    setBuscandoSesion(true);
+    ventasApi
+      .cajas()
+      .then((r) => {
+        if (!vivo) return;
+        setSesionId(r.cajas.find((c) => c.sesion_abierta)?.sesion_abierta ?? "");
+      })
+      .catch(() => vivo && setSesionId(""))
+      .finally(() => vivo && setBuscandoSesion(false));
+    return () => {
+      vivo = false;
+    };
+  }, [parametros]);
   const navegar = useNavigate();
   const toast = useToast();
   const { puede } = useAuth();
@@ -572,10 +607,18 @@ export function Cobro() {
           </h2>
           <p className="mt-1 text-xs text-text-muted">F2 buscar · F4 cobrar · Esc cerrar</p>
         </div>
-        {!sesionId && (
-          <Badge variant="warning" dot>
-            Sin sesión de caja: abra una para poder cobrar
+        {/* El aviso solo cuando de verdad NO hay caja abierta: mientras
+            se averigua, decirlo es mentir medio segundo. */}
+        {buscandoSesion ? (
+          <Badge variant="neutral" dot>
+            Buscando la caja abierta…
           </Badge>
+        ) : (
+          !sesionId && (
+            <Badge variant="warning" dot>
+              Sin sesión de caja: abra una para poder cobrar
+            </Badge>
+          )
         )}
       </div>
 

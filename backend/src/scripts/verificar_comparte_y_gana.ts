@@ -860,10 +860,18 @@ async function main() {
   ).rows[0].id;
   const patrocinio = (
     await pool.query<{ id: string }>(
+      // EL DIA DE LA CLINICA, NO `current_date`. Es D-015 otra vez, en
+      // otra linea: `pool.query` corre SIN la zona de la clinica —esa
+      // la pone `conAlcanceTenant`— asi que `current_date` da el dia de
+      // UTC. Entre las 18:00 de Costa Rica y la medianoche de
+      // Greenwich, el patrocinio nacia «desde manana», no habia
+      // unidades vigentes, y el premio de tipo «producto» no se emitia.
+      // Los otros tres tipos no dependen de un patrocinio y por eso
+      // pasaban: el fallo parecia del tipo de premio y era de la fecha.
       `INSERT INTO app_patrocinios
          (tenant_id, proveedor_id, producto_id, unidades_aportadas, desde)
-       VALUES ($1,$2,$3,4,current_date) RETURNING id`,
-      [tenantId, proveedor, producto]
+       VALUES ($1,$2,$3,4,$4::date) RETURNING id`,
+      [tenantId, proveedor, producto, await hoyDeLaClinica(tenantId)]
     )
   ).rows[0].id;
 

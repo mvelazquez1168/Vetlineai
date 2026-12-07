@@ -567,7 +567,20 @@ async function main() {
         // ===========================================================
         console.log("\n12. LAS MÉTRICAS");
         // ===========================================================
-        const hoy = new Date().toISOString().slice(0, 10);
+        // EL DIA DE LA CLINICA, NO EL DE UTC. Tercera vez del mismo
+        // defecto en un dia: el verificador preguntaba por el dia de
+        // UTC y `metricasDeEnvios` cuenta con el de la clinica. Entre
+        // las 18:00 de Costa Rica y la medianoche de Greenwich son dos
+        // fechas distintas, y las metricas salian todas en cero. Es lo
+        // mismo que cerro D-015 en «comparte y gana».
+        const hoy = (
+          await db.query<{ d: string }>(
+            `SELECT (now() AT TIME ZONE COALESCE(
+                      (SELECT zona_horaria FROM tenants WHERE id = $1),
+                      'America/Costa_Rica'))::date::text AS d`,
+            [a.tenantId]
+          )
+        ).rows[0].d;
         const m = await metricasDeEnvios(db, a.tenantId, { desde: hoy, hasta: hoy });
         assert(
           m.porTipo.some((x) => x.tipo === "vacunacion_proxima" && x.enviados >= 1),

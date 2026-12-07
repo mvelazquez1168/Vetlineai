@@ -1270,3 +1270,71 @@ que tampoco se midió hasta hoy.
 `npm run ayuda-manual` en **59/59** con la aserción de permisos en verde, y el guion **dentro de
 `antes-del-despliegue`**. Que esté fuera de la cadena es justamente lo que permitió que se
 pudriera: nadie lo corría.
+
+---
+
+## D-018 — Diecisiete verificadores calculan «hoy» en UTC, y el producto lo busca con el día de la clínica
+
+> **Encontrado el 2026-12-07** al ampliar `dia-de-la-clinica` para que mire también
+> `src/scripts`. **Ninguno de los diecisiete se revisó**: lo que hay es un trinquete que impide
+> que entre uno nuevo.
+
+### Por qué importa, con dos casos ya pagados
+
+El mismo defecto aparecio tres veces en dos días, y **las tres en un verificador, no en el
+producto**:
+
+| Verificador | Qué costó |
+|---|---|
+| `comparte-y-gana` e `instagram-follow` | **D-015**: dos días buscando una causa que no estaba en el producto. Creaban el reto con la fecha UTC y el producto lo buscaba con la de la clínica. |
+| `whatsapp-asistido` | La sección 12 daba todas las métricas en cero a las 18:50 de Costa Rica. Corregido el 2026-12-07. |
+| `comparte-y-gana`, **otra vez** | El premio de tipo «producto» no se emitía a las 19:30 de Costa Rica. Corregido el 2026-12-07. |
+
+### Hay una SEGUNDA forma, y el guardián no la ve
+
+La tercera aparición no fue `new Date().toISOString()` sino **`current_date` dentro de un
+`pool.query`**:
+
+```sql
+INSERT INTO app_patrocinios (…, desde) VALUES (…, current_date)
+```
+
+`pool.query` corre **sin** la zona de la clínica —esa la pone `conAlcanceTenant` desde el V-011—,
+así que `current_date` da el día de UTC. El patrocinio nacía «desde mañana», no había unidades
+vigentes, y el premio no se emitía. Los otros tres tipos de premio no dependen de un patrocinio y
+pasaban: **el fallo parecía del tipo de premio y era de la fecha.**
+
+El guardián de la sección 4 **no detecta esta forma**: buscar `current_date` en el SQL de los
+verificadores daría demasiado ruido —en muchos casos es correcto— y distinguirlos pide leer cada
+uno. Queda dicho acá para que quien revise los diecisiete busque las dos formas, no una.
+
+**Un verificador que miente cuesta más caro que el defecto que buscaba**: manda a revisar producto
+sano, y la segunda vez que pasa nadie le cree al verificador.
+
+Y no falla siempre: solo entre las 18:00 de Costa Rica y la medianoche de Greenwich. Seis horas al
+día en que la cadena puede ponerse roja sin que nadie haya tocado nada — o verde cuando debería
+estar roja.
+
+### Los diecisiete
+
+`demo_fidelizacion`, `verificar_aprobacion_campanas`, `verificar_asesor_16b`,
+`verificar_comparte_y_gana`, `verificar_crm`, `verificar_dashboards_12`,
+`verificar_fsm_y_origen_receta`, `verificar_instagram_follow`, `verificar_inventario_compras`,
+`verificar_migracion_dv`, `verificar_migracion_dv_etapa2`, `verificar_referidos_y_reservas`,
+`verificar_revision_2026_11_27`, `verificar_ventas_caja`, `verificar_ventas_diarias`,
+`verificar_vincular_atencion_anterior`, `verificar_vinculo_caso_cita`.
+
+Algunos lo usan solo para fabricar una fecha que después comparan contra sí misma, y esos no
+tienen defecto. **Cuáles sí y cuáles no, no está medido**: eso es el trabajo.
+
+### Lo que ya está hecho
+
+`dia-de-la-clinica` ganó una **sección 4** que recorre `src/scripts`. Los diecisiete están
+declarados por nombre de archivo —no por línea, que se mueve con cualquier reformateo— y
+**cualquier archivo nuevo con el patrón pone la cadena en rojo**.
+
+### Criterio de cierre
+
+Los diecisiete revisados uno por uno: el que pregunte por un día para COMPARAR contra datos que el
+producto fecha en la zona de la clínica, se le pregunta a la base; el que solo arme una fecha para
+sí mismo, se deja con un comentario que lo diga. La lista `YA_ESTABAN` queda vacía y se borra.

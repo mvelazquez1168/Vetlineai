@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M5.8 — Configuración de la clínica |
-| **Última terminada** | M5.7 — Personal, roles, turnos y comisiones |
-| **Fecha y hora** | 2026-12-07 07:30 (Costa Rica) |
-| **Tamaño del archivo** | 10,93 MB |
-| **Capturas** | 145, más 5 esquemas |
+| **Tarea en curso** | M5.9 — Cumplimiento y auditoría |
+| **Última terminada** | M5.8 — Configuración de la clínica |
+| **Fecha y hora** | 2026-12-07 08:05 (Costa Rica) |
+| **Tamaño del archivo** | 11,24 MB |
+| **Capturas** | 149, más 5 esquemas |
 | **Entradas del glosario** | 109 |
 
 ### Bloqueos
@@ -254,7 +254,12 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   «y eso es lo que hace que una firma signifique algo». Queda claro que no se crean usuarios con
   contraseña puesta a mano (se invita), que desactivar no borra, que una invitación pendiente ya
   reserva cupo, y que el sistema NO tiene módulo de planilla.*
-- [ ] **M5.8** Configuración de la clínica
+- [x] **M5.8** Configuración de la clínica
+  *Cuatro capturas de las seis pestañas; «Salas y equipos» y «Agenda» se enlazan a donde ya
+  están explicadas en vez de repetir la imagen en tres capítulos. Lo que el capítulo rescata: la
+  apariencia mide el contraste y usa un tono más oscuro donde el color elegido no se leería; las
+  políticas traen etiqueta de origen (de la clínica / por omisión / de antes) e Historial; y hay
+  cosas que a propósito no se configuran, como que quien cobra no apruebe su propia anulación.*
 - [ ] **M5.9** Cumplimiento y auditoría
 - [ ] **M5.10** Migración e historial importado
 

@@ -1,6 +1,6 @@
 {
- "bytes": 11465742,
- "mb": 10.93,
+ "bytes": 11782194,
+ "mb": 11.24,
  "capitulos": [
   {
    "id": "portada",
@@ -225,6 +225,12 @@
    "origen": "sistema"
   },
   {
+   "id": "configuracion",
+   "titulo": "Configuración de la clínica",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
    "id": "sucursales",
    "titulo": "Varias sucursales",
    "parte": "Varias sucursales",
@@ -237,10 +243,10 @@
    "origen": "sistema"
   }
  ],
- "capturas": 145,
+ "capturas": 149,
  "esquemas": 5,
  "glosario": 109,
- "enlacesInternos": 293,
+ "enlacesInternos": 310,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -329,7 +335,6 @@
  ],
  "enlacesDiferidos": 2,
  "capitulosQueFaltan": [
-  "configuracion",
   "cumplimiento"
  ],
  "terminosSinUsar": [

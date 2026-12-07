@@ -59,7 +59,8 @@
           "analisis",
           "estacionalidad",
           "resultados",
-          "simulador"
+          "simulador",
+          "asesor"
         ]
       },
       {
@@ -130,7 +131,8 @@
         "32-analisis.md",
         "33-estacionalidad.md",
         "34-resultados.md",
-        "35-simulador.md"
+        "35-simulador.md",
+        "36-asesor.md"
       ]
     },
     {

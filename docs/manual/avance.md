@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M5.6 — Asesor de gestión |
-| **Última terminada** | M5.5 — Simulador |
-| **Fecha y hora** | 2026-12-07 06:20 (Costa Rica) |
-| **Tamaño del archivo** | 10,25 MB |
-| **Capturas** | 137, más 5 esquemas |
+| **Tarea en curso** | M5.7 — Personal, roles, turnos y comisiones |
+| **Última terminada** | M5.6 — Asesor de gestión |
+| **Fecha y hora** | 2026-12-07 06:55 (Costa Rica) |
+| **Tamaño del archivo** | 10,50 MB |
+| **Capturas** | 140, más 5 esquemas |
 | **Entradas del glosario** | 109 |
 
 ### Bloqueos
@@ -242,7 +242,12 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   baja el volumen por sí solo porque la elasticidad no está medida — si usted espera vender
   menos, lo pone usted y el supuesto queda escrito. Más los cuatro cuadrantes con qué hacer en
   cada uno y los tres diagnósticos de lo que no es rentable.*
-- [ ] **M5.6** Asesor de gestión
+- [x] **M5.6** Asesor de gestión
+  *Tres capturas, y la respuesta es REAL: se pulsó una pregunta sugerida y se esperó al modelo.
+  Lo que el capítulo separa con cuidado: la frase y la tabla las calcula el sistema, la lectura
+  la hace la IA sobre esa tabla, y «Ver de dónde sale» deja comprobarla. En la respuesta que
+  quedó capturada, el asesor avisa solo que la línea de mayor margen lo es porque no tiene costo
+  cargado. Incluye las iniciativas y su advertencia de causalidad.*
 - [ ] **M5.7** Personal, roles, turnos y comisiones
 - [ ] **M5.8** Configuración de la clínica
 - [ ] **M5.9** Cumplimiento y auditoría

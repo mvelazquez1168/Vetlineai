@@ -1,6 +1,6 @@
 {
- "bytes": 10752127,
- "mb": 10.25,
+ "bytes": 11097715,
+ "mb": 10.58,
  "capitulos": [
   {
    "id": "portada",
@@ -213,6 +213,12 @@
    "origen": "sistema"
   },
   {
+   "id": "asesor",
+   "titulo": "Asesor de gestión",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
    "id": "sucursales",
    "titulo": "Varias sucursales",
    "parte": "Varias sucursales",
@@ -225,10 +231,10 @@
    "origen": "sistema"
   }
  ],
- "capturas": 137,
+ "capturas": 140,
  "esquemas": 5,
  "glosario": 109,
- "enlacesInternos": 270,
+ "enlacesInternos": 280,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -315,9 +321,8 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 5,
+ "enlacesDiferidos": 2,
  "capitulosQueFaltan": [
-  "asesor",
   "personal"
  ],
  "terminosSinUsar": [

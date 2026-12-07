@@ -55,7 +55,8 @@
       {
         "titulo": "Gestión",
         "capitulos": [
-          "reportes"
+          "reportes",
+          "analisis"
         ]
       },
       {
@@ -122,7 +123,8 @@
     {
       "titulo": "Gestión",
       "capitulos": [
-        "31-reportes.md"
+        "31-reportes.md",
+        "32-analisis.md"
       ]
     },
     {

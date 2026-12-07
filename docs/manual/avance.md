@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M5.2 — Salud del negocio |
-| **Última terminada** | M5.1 — Reportes y dashboards |
-| **Fecha y hora** | 2026-12-07 04:15 (Costa Rica) |
-| **Tamaño del archivo** | 8,74 MB |
-| **Capturas** | 119, más 5 esquemas |
+| **Tarea en curso** | M5.3 — Estacionalidad y proyección |
+| **Última terminada** | M5.2 — Salud del negocio y análisis |
+| **Fecha y hora** | 2026-12-07 04:50 (Costa Rica) |
+| **Tamaño del archivo** | 9,20 MB |
+| **Capturas** | 124, más 5 esquemas |
 | **Entradas del glosario** | 109 |
 
 ### Bloqueos
@@ -219,7 +219,12 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   el gráfico lo dice con el número exacto; y la bandeja del día es una lista de tareas, no un
   tablero. El clic de una cifra a su lista se comprobó haciéndolo: la captura sale de clickear la
   tarjeta, no de escribir la dirección.*
-- [ ] **M5.2** Salud del negocio
+- [x] **M5.2** Salud del negocio y análisis
+  *Cinco capturas, las cinco pestañas menos «Gasto asociado», que es un formulario en blanco
+  hasta que alguien pulsa Calcular. Lo que el capítulo rescata: la advertencia de que
+  correlación no es causa encabeza la pantalla entera; un año incompleto dice cuántos meses
+  lleva para que nadie lo compare con uno entero; una celda con pocos clientes dice «datos
+  insuficientes» en vez de un número; y cada palanca de crecimiento trae su supuesto editable.*
 - [ ] **M5.3** Estacionalidad y proyección
 - [ ] **M5.4** Resultados y rentabilidad
 - [ ] **M5.5** Simulador

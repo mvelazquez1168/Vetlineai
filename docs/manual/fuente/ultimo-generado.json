@@ -1,6 +1,6 @@
 {
- "bytes": 9281886,
- "mb": 8.85,
+ "bytes": 9651415,
+ "mb": 9.2,
  "capitulos": [
   {
    "id": "portada",
@@ -189,6 +189,12 @@
    "origen": "sistema"
   },
   {
+   "id": "analisis",
+   "titulo": "Salud del negocio y análisis",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
    "id": "sucursales",
    "titulo": "Varias sucursales",
    "parte": "Varias sucursales",
@@ -201,10 +207,10 @@
    "origen": "sistema"
   }
  ],
- "capturas": 119,
+ "capturas": 124,
  "esquemas": 5,
  "glosario": 109,
- "enlacesInternos": 230,
+ "enlacesInternos": 237,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -291,9 +297,9 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 8,
+ "enlacesDiferidos": 10,
  "capitulosQueFaltan": [
-  "analisis",
+  "asesor",
   "estacionalidad",
   "personal",
   "resultados"

@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M6.1 — Los procesos de punta a punta |
-| **Última terminada** | M5.10 — Migración, importación y calidad de datos (cierra la etapa 5) |
-| **Fecha y hora** | 2026-12-07 09:20 (Costa Rica) |
-| **Tamaño del archivo** | 11,86 MB |
-| **Capturas** | 156, más 5 esquemas |
+| **Tarea en curso** | M6.2 — Glosario completo |
+| **Última terminada** | M6.1 — Los procesos de punta a punta |
+| **Fecha y hora** | 2026-12-07 10:10 (Costa Rica) |
+| **Tamaño del archivo** | 12,02 MB |
+| **Capturas** | 156, más 15 esquemas |
 | **Entradas del glosario** | 111 |
 
 ### Bloqueos
@@ -276,7 +276,12 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
 **Etapa 5 cerrada.**
 
 ### Etapa 6 — Transversales
-- [ ] **M6.1** Los procesos de punta a punta
+- [x] **M6.1** Los procesos de punta a punta
+  *Los diez del §3, un capítulo cada uno, con su esquema SVG. Los diez diagramas NO están
+  dibujados a mano: salen de `fuente/esquemas-procesos.mjs`, que guarda los pasos y dibuja —diez
+  archivos parecidos pero distintos serían diez archivos que corregir el día que cambie el
+  estilo—. Cada paso enlaza a su capítulo, y cada proceso cierra con «cuando no sale así», que
+  es donde está lo que el usuario busca de verdad.*
 - [ ] **M6.2** Glosario completo con las marcas en el texto
 - [ ] **M6.3** Atajos y «¿Cómo hago…?»
 - [ ] **M6.4** «Dónde está cada cosa»

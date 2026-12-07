@@ -68,6 +68,22 @@
         ]
       },
       {
+        "titulo": "De punta a punta",
+        "chicas": true,
+        "capitulos": [
+          "proceso-recepcion",
+          "proceso-consulta",
+          "proceso-cirugia",
+          "proceso-compra",
+          "proceso-cierre",
+          "proceso-paquete",
+          "proceso-campana",
+          "proceso-alta-persona",
+          "proceso-app",
+          "proceso-controlados"
+        ]
+      },
+      {
         "titulo": "Para consultar",
         "chicas": true,
         "capitulos": [
@@ -141,6 +157,21 @@
         "38-configuracion.md",
         "39-cumplimiento.md",
         "40-migracion.md"
+      ]
+    },
+    {
+      "titulo": "De punta a punta",
+      "capitulos": [
+        "41-proceso-dia-de-recepcion.md",
+        "42-proceso-consulta.md",
+        "43-proceso-cirugia.md",
+        "44-proceso-compra.md",
+        "45-proceso-cierre.md",
+        "46-proceso-paquete.md",
+        "47-proceso-campana.md",
+        "48-proceso-alta-persona.md",
+        "49-proceso-app-cliente.md",
+        "50-proceso-controlados.md"
       ]
     },
     {

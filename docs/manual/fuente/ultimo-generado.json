@@ -1,6 +1,6 @@
 {
- "bytes": 12434982,
- "mb": 11.86,
+ "bytes": 12601327,
+ "mb": 12.02,
  "capitulos": [
   {
    "id": "portada",
@@ -243,6 +243,66 @@
    "origen": "sistema"
   },
   {
+   "id": "proceso-recepcion",
+   "titulo": "Un día de recepción",
+   "parte": "De punta a punta",
+   "origen": "sistema"
+  },
+  {
+   "id": "proceso-consulta",
+   "titulo": "Una consulta completa",
+   "parte": "De punta a punta",
+   "origen": "sistema"
+  },
+  {
+   "id": "proceso-cirugia",
+   "titulo": "Una cirugía con presupuesto y consentimiento",
+   "parte": "De punta a punta",
+   "origen": "sistema"
+  },
+  {
+   "id": "proceso-compra",
+   "titulo": "Comprar mercadería y pagarle al proveedor",
+   "parte": "De punta a punta",
+   "origen": "mixto"
+  },
+  {
+   "id": "proceso-cierre",
+   "titulo": "Cerrar la caja del día y el mes",
+   "parte": "De punta a punta",
+   "origen": "sistema"
+  },
+  {
+   "id": "proceso-paquete",
+   "titulo": "Vender un paquete prepagado y consumirlo",
+   "parte": "De punta a punta",
+   "origen": "sistema"
+  },
+  {
+   "id": "proceso-campana",
+   "titulo": "Una campaña a clientes, de punta a punta",
+   "parte": "De punta a punta",
+   "origen": "mixto"
+  },
+  {
+   "id": "proceso-alta-persona",
+   "titulo": "Dar de alta a alguien del equipo",
+   "parte": "De punta a punta",
+   "origen": "sistema"
+  },
+  {
+   "id": "proceso-app",
+   "titulo": "La app del cliente, de los dos lados",
+   "parte": "De punta a punta",
+   "origen": "sistema"
+  },
+  {
+   "id": "proceso-controlados",
+   "titulo": "Medicamentos controlados, del alta al arqueo",
+   "parte": "De punta a punta",
+   "origen": "mixto"
+  },
+  {
    "id": "sucursales",
    "titulo": "Varias sucursales",
    "parte": "Varias sucursales",
@@ -256,9 +316,9 @@
   }
  ],
  "capturas": 156,
- "esquemas": 5,
+ "esquemas": 15,
  "glosario": 111,
- "enlacesInternos": 336,
+ "enlacesInternos": 474,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -361,7 +421,6 @@
   "Cuenta por cobrar",
   "Devengado",
   "Dosis por kilo",
-  "Estancia",
   "Fidelización",
   "Flujo de caja",
   "Hospitalización",

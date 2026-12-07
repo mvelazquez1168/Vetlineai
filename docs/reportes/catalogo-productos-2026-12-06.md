@@ -148,10 +148,40 @@ botón de agregar queda habilitado.
 
 Cadena completa, `tsc` del backend y del frontend, y `npm run build` del frontend en verde.
 
-## Lo que falta
+## Aplicado en Medicavet — 7 de diciembre, 01:30 UTC
 
-- **Aplicarlo en producción.** Se hace después de desplegar, porque el guion tiene que existir en
-  la imagen. Los números reales se agregan acá al cerrarlo.
+Con respaldo verificado inmediatamente antes (`vetplatform-20261207-012129.dump`) y **ensayo en
+vacío primero**. El ensayo predijo **exactamente** lo aplicado, campo por campo.
+
+| | |
+|---|---|
+| Productos del reporte | **891** |
+| Productos creados desde las ventas (descontinuados) | **518** |
+| **Total en el catálogo** | **1 409** |
+| Proveedores creados | 34 |
+| Líneas de venta ligadas a un producto | **24 612** |
+| Líneas ligadas a un servicio | 113 |
+| Líneas de los productos nuevos | 5 863 |
+| **Líneas que siguen sin catálogo** | **0** |
+| Existencia cargada | **0** |
+| Movimientos de inventario escritos | **0** |
+
+**24 612 + 113 + 5 863 = 30 588.** Cierra con el total que había, sin una línea suelta.
+
+Comprobado después, consultando la base de producción:
+
+- **809 productos con CABYS y 600 sin él** — los 82 del propio reporte más los 518 que salieron de
+  las ventas. Los 600 están en Calidad de datos, y **sin CABYS esos productos no se pueden
+  facturar**: es lo primero que la clínica tiene que completar.
+- **0 lotes**: el inventario arrancó en cero, como tenía que ser.
+- **1 280 presentaciones distintas** aparecen ya en alguna línea de venta: el historial de seis
+  años quedó legible por producto.
+- Una muestra leída a mano: `ENDOGARD 10 kg`, código `7502010421125`, farmacia, CABYS
+  `3564008000000`, precio ₡1 212,39 — los cuatro datos salen del reporte, no de una suposición.
+
+El CSV y el guion se borraron del servidor al terminar, como manda el procedimiento de migración.
+
+## Lo que falta
 - **Las 82 filas sin CABYS** del propio reporte: salen por la cola de Calidad de datos, y hay que
   completarlas antes de facturar esos productos.
 - **Las presentaciones reales.** Todo entra como «Unidad ×1». Si la caja trae 20 tabletas, hay que

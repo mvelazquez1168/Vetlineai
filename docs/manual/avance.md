@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M3.9 — Finanzas |
-| **Última terminada** | M3.8 — Medicamentos controlados |
-| **Fecha y hora** | 2026-12-06 20:40 (Costa Rica) |
-| **Tamaño del archivo** | 6,70 MB |
-| **Capturas** | 90, más 2 esquemas |
+| **Tarea en curso** | M4.1 — CRM |
+| **Última terminada** | M3.9 — Finanzas (**etapa 3 cerrada**) |
+| **Fecha y hora** | 2026-12-06 21:15 (Costa Rica) |
+| **Tamaño del archivo** | 6,94 MB |
+| **Capturas** | 95, más 2 esquemas |
 | **Entradas del glosario** | 103 |
 
 ### Bloqueos
@@ -155,7 +155,11 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   *Tres capturas. La idea que ordena el capítulo: el libro no se edita, cada asiento encadena con
   el anterior y el sistema lo verifica. Un error se corrige con un ajuste, nunca editando. El
   resto —dispensa con formulario, envases abiertos, alertas y reportes— sale del prompt 19.*
-- [ ] **M3.9** Finanzas (cuentas por pagar, gastos, cobranza, cierre del mes)
+- [x] **M3.9** Finanzas (cuentas por pagar, gastos, cobranza, cierre del mes)
+  *Cinco capturas, tomadas con el contador para que se vea su vista de solo lectura. Lo que el
+  capítulo destaca: las cuentas por pagar nacen solas al recibir la compra, el SINPE se concilia
+  cobro por cobro y no por el total —un cobro que no llegó cuadra con la caja y no con el banco—,
+  y la lista de deudores es por receptor de la factura, que puede no ser el dueño del paciente.*
 
 ### Etapa 4 — Clientes y crecimiento
 - [ ] **M4.1** CRM (bandeja, segmentos, campañas, por recuperar)

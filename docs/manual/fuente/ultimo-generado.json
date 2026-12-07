@@ -1,6 +1,6 @@
 {
- "bytes": 7021027,
- "mb": 6.7,
+ "bytes": 7277720,
+ "mb": 6.94,
  "capitulos": [
   {
    "id": "portada",
@@ -141,16 +141,22 @@
    "origen": "mixto"
   },
   {
+   "id": "finanzas",
+   "titulo": "Finanzas",
+   "parte": "Operación y dinero",
+   "origen": "sistema"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
    "origen": "sistema"
   }
  ],
- "capturas": 90,
+ "capturas": 95,
  "esquemas": 2,
  "glosario": 109,
- "enlacesInternos": 136,
+ "enlacesInternos": 145,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -237,12 +243,11 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 11,
+ "enlacesDiferidos": 8,
  "capitulosQueFaltan": [
   "crm",
   "envios",
   "fidelizacion",
-  "finanzas",
   "personal",
   "resultados",
   "sucursales"
@@ -257,7 +262,6 @@
   "Cierre del mes",
   "Cobranza",
   "Cobro",
-  "Conciliar",
   "CRM",
   "Cuenta bancaria",
   "Cuenta por cobrar",

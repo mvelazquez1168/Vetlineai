@@ -14,6 +14,7 @@ import {
   pedirCodigo,
   validarCodigo,
 } from "../appCliente/sesion";
+import { paginaDeLaClinica } from "../appCliente/paginaDeLaClinica";
 
 // ---------------------------------------------------------------------
 // LO QUE LA APP DEL CLIENTE SIRVE SIN SESIÓN.
@@ -134,6 +135,34 @@ appClientePublicoRouter.get("/clinica/:slug", async (req, res) => {
 // ---------------------------------------------------------------------
 /** De dónde cuelgan los íconos. Una sola vez, para no repetirla. */
 const BASE_ICONO = "/api/app-cliente/publico/clinica";
+
+// ---------------------------------------------------------------------
+// LA PÁGINA DE LA CLÍNICA, con su nombre en el HTML.
+//
+// nginx manda acá las visitas a `/c/<slug>/…`. Si algo falla —el
+// frontend no contesta, el slug no existe, la clínica no tiene la app—
+// se responde 404 y nginx sirve el archivo estático de siempre: la app
+// funciona igual, solo que el ícono del iPhone vuelve a decir «Mi
+// veterinaria». Ver `appCliente/paginaDeLaClinica.ts`.
+// ---------------------------------------------------------------------
+appClientePublicoRouter.get("/clinica/:slug/pagina", async (req, res) => {
+  try {
+    const clinica = await clinicaPorSlug(req.params.slug);
+    if (!clinica || !clinica.moduloEncendido) return res.status(404).json(NO_EXISTE);
+    const html = await paginaDeLaClinica(clinica.slug, clinica.nombre);
+    if (html === null) return res.status(404).json(NO_EXISTE);
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    res.send(html);
+  } catch (err) {
+    // 404 y no 500: el fallo acá no es del cliente ni rompe la app —
+    // nginx sirve el archivo de siempre— y un 500 en la carga de cada
+    // pantalla llenaría el registro de errores que nadie puede
+    // accionar. Queda la línea en la consola, que es lo que sirve.
+    console.error("[app-cliente] GET /publico/clinica/:slug/pagina", err);
+    res.status(404).json(NO_EXISTE);
+  }
+});
 
 appClientePublicoRouter.get("/clinica/:slug/manifest.webmanifest", async (req, res) => {
   try {

@@ -86,6 +86,16 @@ function AvisoActualizacion() {
       setInterval(() => {
         registration.update();
       }, INTERVALO_CHEQUEO_ACTUALIZACION_MS);
+      // Y AL VOLVER A PRIMER PLANO (2026-12-07). El intervalo de arriba
+      // no alcanza: cuando la pestaña está en segundo plano el
+      // navegador estira o congela los temporizadores, así que una
+      // pestaña dejada abierta toda la noche no pregunta nada hasta
+      // que alguien la mira. El momento en que la persona vuelve es
+      // justo cuando conviene enterarse, y antes de que empiece a
+      // escribir algo.
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") void registration.update();
+      });
     },
   });
 

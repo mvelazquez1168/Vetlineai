@@ -113,6 +113,10 @@ function appDelClienteEnDesarrollo() {
 export default defineConfig(({ mode }) => {
   const entorno = loadEnv(mode, ".", "VITE_");
   return {
+    // LA FECHA DEL BUILD, para que la app del cliente pueda decir qué
+    // versión tiene instalada. Se calcula una vez por build; en
+    // desarrollo cambia en cada arranque, que es lo correcto.
+    define: { __VERSION_APP__: JSON.stringify(new Date().toISOString()) },
   plugins: [
     react(),
     appDelClienteEnDesarrollo(),

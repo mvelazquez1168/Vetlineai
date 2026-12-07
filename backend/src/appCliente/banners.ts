@@ -116,7 +116,20 @@ function urlDeImagen(clave: string | null): string | null {
   // de la marca de fondo: el defecto se veía como una decisión de
   // diseño. Apareció al poner la vista previa en el panel de la
   // clínica, donde la clínica mira justamente la foto que subió.
-  return clave ? `/api/app-cliente/publico/imagen/${encodeURIComponent(clave)}` : null;
+  // LAS BARRAS NO SE ESCAPAN, Y ES LA SEGUNDA VEZ QUE ESTA URL ROMPE.
+  //
+  // `encodeURIComponent(clave)` convertía `banners/<tenant>/<id>.webp`
+  // en `banners%2F<tenant>%2F<id>.webp`, y así la ruta `/imagen/*`
+  // **contesta 404**: comprobado contra el backend, la forma escapada
+  // da 404 y la de barras reales da 200. O sea que la imagen de una
+  // promoción seguía sin verse, ahora por otro motivo.
+  //
+  // Se escapa SEGMENTO POR SEGMENTO: cada pedazo pierde lo que no
+  // puede viajar en una URL, y las barras —que son estructura de la
+  // ruta, no contenido— quedan en pie.
+  return clave
+    ? `/api/app-cliente/publico/imagen/${clave.split("/").map(encodeURIComponent).join("/")}`
+    : null;
 }
 
 function aBanner(f: Record<string, unknown>): Banner {

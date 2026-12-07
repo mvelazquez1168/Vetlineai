@@ -14,7 +14,13 @@ import {
   ChipEstado,
   FotoDeMascota,
   IconoCamara,
+  IconoDeSeccion,
+  IconoDocumento,
+  IconoEscudo,
+  IconoEstetoscopio,
   IconoFlecha,
+  IconoFrasco,
+  IconoJeringa,
   Pantalla,
   Separador,
   conMayuscula,
@@ -75,18 +81,22 @@ function SeccionDeLaFicha({
   titulo,
   detalle,
   nuevos,
+  icono,
 }: {
   a: string;
   titulo: string;
   detalle: string;
   nuevos: number;
+  /** El ícono de la sección, en su círculo de tono suave. */
+  icono: React.ReactNode;
 }) {
   return (
     <Link
       to={a}
       className="flex min-h-11 items-center justify-between gap-3 text-text-primary no-underline"
     >
-      <div className="flex flex-col gap-0.5">
+      <IconoDeSeccion>{icono}</IconoDeSeccion>
+      <div className="flex flex-1 flex-col gap-0.5">
         <span className="text-[15px] font-semibold">{titulo}</span>
         <span className="text-[13px] text-text-muted">
           {detalle}
@@ -201,21 +211,30 @@ export function Mascota() {
   }
 
   return (
-    <Pantalla slug={marca.slug}>
-      <div className="tope-seguro flex flex-col gap-3.5 px-5 pb-6">
-        <Link
-          to={`/c/${marca.slug}/inicio`}
-          aria-label="Volver"
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-surface text-text-primary no-underline"
-        >
-          <IconoFlecha className="rotate-180" />
-        </Link>
-
+    <Pantalla
+      slug={marca.slug}
+      titulo={ficha.nombre}
+      bajada={descripcionDe([ficha.raza ?? ficha.especie, conMayuscula(ficha.sexo), ficha.edad])}
+      volverA={`/c/${marca.slug}/inicio`}
+      montado
+    >
+      <div className="flex flex-col gap-3.5 px-5 pb-6">
         {guardadoEn && <AvisoSinConexion cuando={guardadoEn} />}
 
-        <div className="flex items-center gap-4">
+        {/* LA FOTO, MONTADA SOBRE EL BORDE DE LA FRANJA. El nombre y la
+            raza ya están arriba, en el encabezado: acá queda la foto
+            grande y lo que cambia —el peso—, que es lo que el dueño
+            viene a mirar. */}
+        <div className="foto-montada flex items-end gap-4">
           <div className="relative shrink-0">
-            <FotoDeMascota nombre={ficha.nombre} ruta={ficha.fotoUrl} slug={marca.slug} lado={88} />
+            {/* El anillo blanco la separa del degradado: sin él, una
+                foto oscura se funde con una marca oscura. */}
+            <span
+              className="block rounded-full"
+              style={{ padding: 4, background: "rgb(var(--color-surface))" }}
+            >
+              <FotoDeMascota nombre={ficha.nombre} ruta={ficha.fotoUrl} slug={marca.slug} lado={96} />
+            </span>
             {/* CAMBIAR LA FOTO: sin conexión no se puede, y el botón lo
                 dice apagándose. «Nada se edita sin conexión» (punto 7). */}
             <button
@@ -244,15 +263,15 @@ export function Mascota() {
               }}
             />
           </div>
-          <div className="flex flex-col gap-1">
-            <h1 className="m-0 text-[26px] font-bold">{ficha.nombre}</h1>
-            <span className="text-[14px] leading-snug text-text-muted">
-              {descripcionDe([ficha.raza ?? ficha.especie, conMayuscula(ficha.sexo), ficha.edad])}
-            </span>
+          <div className="flex min-w-0 flex-col gap-1 pb-1">
             {ficha.pesoKg !== null && (
-              <span className="text-[14px] text-text-muted">
+              <span className="text-[15px] font-bold text-text-primary">
                 {ficha.pesoKg.toLocaleString("es", { maximumFractionDigits: 1 })} kg
-                {ficha.pesoFecha ? ` · pesado el ${fechaCorta(ficha.pesoFecha)}` : ""}
+              </span>
+            )}
+            {ficha.pesoKg !== null && ficha.pesoFecha && (
+              <span className="text-[13px] text-text-muted">
+                pesado el {fechaCorta(ficha.pesoFecha)}
               </span>
             )}
           </div>
@@ -266,7 +285,12 @@ export function Mascota() {
         {/* VACUNAS */}
         <div className="flex flex-col gap-3 rounded-[18px] bg-surface p-4">
           <div className="flex items-center justify-between">
-            <h2 className="m-0 text-[16px] font-bold">Vacunas</h2>
+            <div className="flex items-center gap-2.5">
+              <IconoDeSeccion tamano={36}>
+                <IconoJeringa tamano={18} />
+              </IconoDeSeccion>
+              <h2 className="m-0 text-[16px] font-bold">Vacunas</h2>
+            </div>
             {ficha.tieneCarne && (
               <Link
                 to={`/c/${marca.slug}/mascotas/${ficha.id}/carne`}
@@ -292,7 +316,12 @@ export function Mascota() {
 
         {/* DESPARASITACIÓN */}
         <div className="flex flex-col gap-3 rounded-[18px] bg-surface p-4">
-          <h2 className="m-0 text-[16px] font-bold">Desparasitación</h2>
+          <div className="flex items-center gap-2.5">
+            <IconoDeSeccion tamano={36}>
+              <IconoEscudo tamano={18} />
+            </IconoDeSeccion>
+            <h2 className="m-0 text-[16px] font-bold">Desparasitación</h2>
+          </div>
           {ficha.desparasitaciones.length === 0 && (
             <span className="text-[14px] text-text-muted">
               Todavía no hay desparasitaciones registradas.
@@ -319,6 +348,7 @@ export function Mascota() {
               <SeccionDeLaFicha
                 a={`/c/${marca.slug}/mascotas/${ficha.id}/visitas`}
                 titulo="Visitas"
+                icono={<IconoEstetoscopio />}
                 detalle={`${ficha.visitas.total} ${ficha.visitas.total === 1 ? "resumen" : "resúmenes"}`}
                 nuevos={ficha.visitas.nuevos}
               />
@@ -329,6 +359,7 @@ export function Mascota() {
                 <SeccionDeLaFicha
                   a={`/c/${marca.slug}/mascotas/${ficha.id}/documentos`}
                   titulo="Documentos de la clínica"
+                icono={<IconoDocumento />}
                   detalle={`${ficha.documentos.total} ${ficha.documentos.total === 1 ? "documento" : "documentos"}`}
                   nuevos={ficha.documentos.nuevos}
                 />
@@ -340,6 +371,7 @@ export function Mascota() {
                 <SeccionDeLaFicha
                   a={`/c/${marca.slug}/mascotas/${ficha.id}/resultados`}
                   titulo="Resultados de laboratorio"
+                icono={<IconoFrasco />}
                   detalle={`${ficha.resultados.total} ${ficha.resultados.total === 1 ? "estudio" : "estudios"}`}
                   nuevos={ficha.resultados.nuevos}
                 />

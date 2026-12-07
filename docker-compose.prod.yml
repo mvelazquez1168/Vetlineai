@@ -73,6 +73,12 @@ services:
       PORT: 4000
       CORS_ORIGIN: ${APP_URL}
       FRONTEND_URL: ${APP_URL}
+      # De dónde saca el backend el HTML de la app del cliente para
+      # ponerle el nombre de la clínica (`paginaDeLaClinica.ts`). Es el
+      # contenedor del frontend por la red interna, NO `APP_URL`: pedirse
+      # a sí mismo por internet sería una vuelta entera por el balanceador
+      # para leer un archivo que está al lado.
+      APP_CLIENTE_HTML_ORIGEN: http://frontend
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
       RESEND_API_KEY: ${RESEND_API_KEY}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL}

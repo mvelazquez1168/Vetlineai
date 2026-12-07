@@ -6,6 +6,7 @@ import {
   AvisoInformativo,
   BotonPrincipal,
   ChipEstado,
+  IconoCalendario,
   IconoFlecha,
   IconoInfo,
   Pantalla,
@@ -137,20 +138,23 @@ export function Citas() {
     : null;
 
   return (
-    <Pantalla slug={marca.slug}>
-      <div className="tope-seguro px-5 pb-8">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="m-0 text-[26px] font-bold leading-tight">Citas</h1>
-          {datos.reservas.activo && (
-            <Link
-              to={`/c/${marca.slug}/pedir-cita`}
-              className="rounded-full bg-primary px-4 py-2 text-[14px] font-bold text-sobre-primary no-underline"
-            >
-              Pedir cita
-            </Link>
-          )}
-        </div>
-
+    <Pantalla
+      slug={marca.slug}
+      titulo="Citas"
+      volverA={`/c/${marca.slug}/inicio`}
+      icono={<IconoCalendario tamano={20} />}
+      derecha={
+        datos.reservas.activo ? (
+          <Link
+            to={`/c/${marca.slug}/pedir-cita`}
+            className="shrink-0 rounded-full bg-surface px-4 py-2 text-[14px] font-bold text-primary no-underline"
+          >
+            Pedir cita
+          </Link>
+        ) : undefined
+      }
+    >
+      <div className="px-5 pb-8">
         {error && <div className="mt-3"><AvisoDeError>{error}</AvisoDeError></div>}
 
         {vacia && (

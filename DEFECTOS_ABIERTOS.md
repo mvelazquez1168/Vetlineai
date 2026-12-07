@@ -1338,3 +1338,31 @@ declarados por nombre de archivo —no por línea, que se mueve con cualquier re
 Los diecisiete revisados uno por uno: el que pregunte por un día para COMPARAR contra datos que el
 producto fecha en la zona de la clínica, se le pregunta a la base; el que solo arme una fecha para
 sí mismo, se deja con un comentario que lo diga. La lista `YA_ESTABAN` queda vacía y se borra.
+
+---
+
+## D-019 · El compose de desarrollo no está versionado, y ya escondió un defecto
+
+**Encontrado:** 7 de diciembre de 2026, arreglando la presencia visual de la app del cliente.
+**Estado:** corregido EN ESTA MÁQUINA, sin forma de que llegue a otra.
+
+`docker-compose.yml` está en `.gitignore` (línea 6) y no hay plantilla de la cual partir. El
+servicio `frontend` no declaraba `networks:`, así que Compose lo dejaba en la red por omisión del
+proyecto —donde el nombre `backend` no resuelve— y el proxy de `/api` contestaba 500 a **toda ruta
+relativa**. Se arregló agregando `networks: [postgres_default]` y `VITE_DEV_API_PROXY`, pero el
+arreglo vive en un archivo que git no sigue: en otra máquina el defecto sigue entero.
+
+No se notaba porque casi todo el frontend pide por `VITE_API_URL`, que es absoluta y sale por el
+host. Lo encontró la imagen de las promociones, de las pocas que el navegador pide por ruta
+relativa (`<img src>`). En producción nginx sirve los dos del mismo origen y esto no ocurre.
+
+**Por qué importa más que un 500 en desarrollo:** el verificador `variables-compose` compara lo
+que el backend lee contra `docker-compose.prod.yml`. Del de desarrollo **no hay nada que
+comparar**, así que una diferencia entre las dos máquinas no la ve nadie hasta que algo se rompe
+raro. Es la misma familia que [[project_vetplatform_reproducibilidad]].
+
+### Criterio de cierre
+
+Existe `docker-compose.example.yml` versionado, sin secretos, con la red y las variables
+correctas; `.gitignore` sigue ocultando el real; y un verificador compara que el ejemplo declare,
+para cada servicio, al menos la red y las variables que el código necesita.

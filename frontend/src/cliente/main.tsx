@@ -44,6 +44,7 @@ import { PaqueteOfrecido } from "./pantallas/PaqueteOfrecido";
 import { Asistente } from "./pantallas/Asistente";
 import { CarnePublico } from "./pantallas/CarnePublico";
 import { AvisoDeError } from "./componentes";
+import { AvisoDeVersionNueva } from "./AvisoDeVersionNueva";
 import "./cliente.css";
 
 // ---------------------------------------------------------------------
@@ -247,6 +248,10 @@ function MarcoDeLaClinica() {
 
   return (
     <ProveedorDeMarca marca={marca}>
+      {/* Dentro del proveedor de marca: la barra usa el color de la
+          clínica. Y dentro del router, porque se esconde según la
+          pantalla. */}
+      <AvisoDeVersionNueva />
       <Routes>
         <Route index element={<Navigate to="inicio" replace />} />
         <Route

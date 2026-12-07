@@ -1,7 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { VisitaEnLista, apiCliente } from "../apiCliente";
-import { AvisoDeError, IconoFlecha, IconoInfo, Pantalla, fechaCorta } from "../componentes";
+import {
+  AvisoDeError,
+  IconoEstetoscopio,
+  IconoFlecha,
+  IconoInfo,
+  Pantalla,
+  fechaCorta,
+} from "../componentes";
 import { useMarca } from "../marca";
 
 // ---------------------------------------------------------------------
@@ -41,16 +48,13 @@ export function Visitas() {
   }, [marca.slug, id]);
 
   return (
-    <Pantalla slug={marca.slug}>
-      <div className="tope-seguro flex flex-col gap-3.5 px-5 pb-6">
-        <Link
-          to={`/c/${marca.slug}/mascotas/${id}`}
-          aria-label="Volver"
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-surface text-text-primary no-underline"
-        >
-          <IconoFlecha className="rotate-180" />
-        </Link>
-        <h1 className="m-0 text-[24px] font-bold">Visitas</h1>
+    <Pantalla
+      slug={marca.slug}
+      titulo="Visitas"
+      volverA={`/c/${marca.slug}/mascotas/${id}`}
+      icono={<IconoEstetoscopio tamano={20} />}
+    >
+      <div className="flex flex-col gap-3.5 px-5 pb-6">
 
         {error && <AvisoDeError>{error}</AvisoDeError>}
 

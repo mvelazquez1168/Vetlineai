@@ -1,7 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { DocumentoCompartido, apiCliente, descargarAutenticado } from "../apiCliente";
-import { AvisoDeError, IconoFlecha, IconoInfo, Pantalla, fechaCorta } from "../componentes";
+import {
+  AvisoDeError,
+  IconoDocumento,
+  IconoFlecha,
+  IconoInfo,
+  Pantalla,
+  fechaCorta,
+} from "../componentes";
 import { useMarca } from "../marca";
 
 // ---------------------------------------------------------------------
@@ -82,20 +89,14 @@ export function Documentos() {
   const visibles = (documentos ?? []).filter((d) => filtro === "todos" || d.tipo === filtro);
 
   return (
-    <Pantalla slug={marca.slug}>
-      <div className="tope-seguro flex flex-col gap-3.5 px-5 pb-6">
-        <Link
-          to={`/c/${marca.slug}/mascotas/${id}`}
-          aria-label="Volver"
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-surface text-text-primary no-underline"
-        >
-          <IconoFlecha className="rotate-180" />
-        </Link>
-
-        <div className="flex flex-col gap-1">
-          <h1 className="m-0 text-[24px] font-bold">Documentos</h1>
-          <span className="text-[14px] text-text-muted">Compartidos por la clínica</span>
-        </div>
+    <Pantalla
+      slug={marca.slug}
+      titulo="Documentos"
+      bajada="Compartidos por la clínica"
+      volverA={`/c/${marca.slug}/mascotas/${id}`}
+      icono={<IconoDocumento tamano={20} />}
+    >
+      <div className="flex flex-col gap-3.5 px-5 pb-6">
 
         {tipos.length > 1 && (
           <div className="flex gap-2 overflow-x-auto pb-1">

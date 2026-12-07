@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { versionInstalada } from "../AvisoDeVersionNueva";
 import { CuentaDelCliente, TerminosVigentes, apiCliente, olvidarToken } from "../apiCliente";
 import { olvidarFotos } from "../fotoAutenticada";
 import {
   AvisoDeError,
   BotonPrincipal,
   IconoFlecha,
+  IconoPersona,
   Pantalla,
   fechaCorta,
 } from "../componentes";
@@ -402,9 +404,13 @@ export function Cuenta({ nombre }: { nombre: string }) {
   }
 
   return (
-    <Pantalla slug={marca.slug}>
-      <div className="tope-seguro flex flex-col gap-4 px-6 pb-6">
-        <h1 className="m-0 text-[26px] font-bold leading-tight">Mi cuenta</h1>
+    <Pantalla
+      slug={marca.slug}
+      titulo="Mi cuenta"
+      volverA={`/c/${marca.slug}/inicio`}
+      icono={<IconoPersona tamano={20} />}
+    >
+      <div className="flex flex-col gap-4 px-6 pb-6">
 
         <div className="flex flex-col gap-3 rounded-[18px] bg-surface p-4">
           <div className="flex flex-col gap-0.5">
@@ -574,6 +580,15 @@ export function Cuenta({ nombre }: { nombre: string }) {
         >
           Cerrar sesión en todos mis dispositivos
         </button>
+
+        {/* LA VERSIÓN INSTALADA. Al final y en chico: no se mira nunca,
+            salvo cuando alguien llama a la clínica porque «no le
+            aparece» algo, y entonces es lo primero que hay que
+            preguntar. Es la fecha del build, que es lo que una persona
+            puede leer por teléfono. */}
+        <p className="m-0 text-center text-[12px] text-text-muted">
+          Versión instalada: {versionInstalada()}
+        </p>
       </div>
     </Pantalla>
   );

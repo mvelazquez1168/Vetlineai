@@ -249,6 +249,92 @@ export function IconoReloj({ tamano = 18, className }: PropsIcono) {
   );
 }
 
+// Los cuatro que faltaban para que cada seccion tenga el suyo:
+// desparasitacion, visitas, documentos y resultados. Mismo trazo de 2
+// sobre 24 que los demas, para que no se note cual se dibujo despues.
+
+export function IconoEscudo({ tamano = 18, className }: PropsIcono) {
+  return (
+    <svg
+      width={tamano}
+      height={tamano}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M12 3 5 6v5.5c0 4.3 2.9 7.6 7 9.5 4.1-1.9 7-5.2 7-9.5V6l-7-3Z" />
+      <path d="m9 12 2 2 4-4" />
+    </svg>
+  );
+}
+
+export function IconoEstetoscopio({ tamano = 18, className }: PropsIcono) {
+  return (
+    <svg
+      width={tamano}
+      height={tamano}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M5 3v5a4 4 0 0 0 8 0V3" />
+      <path d="M5 3H3.5M13 3h1.5" />
+      <path d="M9 12v2a5 5 0 0 0 10 0v-1" />
+      <circle cx="19" cy="10" r="2.2" />
+    </svg>
+  );
+}
+
+export function IconoDocumento({ tamano = 18, className }: PropsIcono) {
+  return (
+    <svg
+      width={tamano}
+      height={tamano}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />
+      <path d="M14 3v5h5M9 13h6M9 17h4" />
+    </svg>
+  );
+}
+
+export function IconoFrasco({ tamano = 18, className }: PropsIcono) {
+  return (
+    <svg
+      width={tamano}
+      height={tamano}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M10 3h4M10.5 3v6.2L5.4 18a2 2 0 0 0 1.7 3h9.8a2 2 0 0 0 1.7-3l-5.1-8.8V3" />
+      <path d="M7.6 14.5h8.8" />
+    </svg>
+  );
+}
+
 export function IconoCheck({ tamano = 14, className }: PropsIcono) {
   return (
     <svg
@@ -308,8 +394,17 @@ export function Tarjeta({
   children: React.ReactNode;
   className?: string;
 }) {
+  // SOMBRA SUAVE, no borde. Sobre un fondo con el tono de la marca una
+  // tarjeta blanca sin relieve se lee como un recuadro pegado; con la
+  // sombra se despega y la pantalla deja de parecer plana. Es tenue a
+  // propósito: en un teléfono al sol, una sombra fuerte se ve sucia.
   return (
-    <div className={`rounded-[18px] bg-surface p-4 ${className}`}>{children}</div>
+    <div
+      className={`rounded-[18px] bg-surface p-4 ${className}`}
+      style={{ boxShadow: "0 1px 2px rgb(18 48 47 / 0.04), 0 4px 12px rgb(18 48 47 / 0.06)" }}
+    >
+      {children}
+    </div>
   );
 }
 
@@ -475,33 +570,196 @@ export function Pantalla({
   children,
   conBarra = true,
   conCinta = true,
+  titulo,
+  bajada,
+  volverA,
+  volver,
+  derecha,
+  icono,
+  enCabecera,
+  montado = false,
 }: {
   slug: string;
   children: React.ReactNode;
   conBarra?: boolean;
   /** `false` en las pantallas que ponen su propia cinta (Inicio). */
   conCinta?: boolean;
+  /** Con título, la cinta pasa a ser el ENCABEZADO de color de 140 px. */
+  titulo?: string;
+  bajada?: string | null;
+  volverA?: string;
+  /** Volver sin cambiar de ruta. Ver `EncabezadoDePantalla`. */
+  volver?: () => void;
+  derecha?: React.ReactNode;
+  /** El ícono de la sección, en su círculo, al lado del título. */
+  icono?: React.ReactNode;
+  /** Lo que se monta sobre la franja (la foto de la mascota). */
+  enCabecera?: React.ReactNode;
+  /**
+   * Sube el contenido 36 px DENTRO de la franja de color.
+   *
+   * ES OPCIONAL Y POR OMISIÓN NO, aunque se vea bonito: lo que sube no
+   * es «la primera tarjeta» sino los primeros 36 px de lo que haya, y
+   * en Citas eso era el rótulo «Próximas», que quedaba tapado por el
+   * color. Lo usa la ficha de la mascota, que sí tiene algo pensado
+   * para montarse ahí: su foto.
+   */
+  montado?: boolean;
 }) {
   return (
-    <div className="col-telefono flex min-h-[100dvh] flex-col">
-      {/* LA CINTA DE LA MARCA. Fina en las pantallas internas: el
-          color está, y no le roba espacio al contenido. Inicio pone
-          la suya, alta, y por eso puede apagar esta. */}
-      {conCinta && <div className="cinta-marca cinta-marca-fina" aria-hidden="true" />}
-      <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>
+    // `h-[100dvh]` Y NO `min-h-`. Con `min-h-` el contenedor crece con
+    // el contenido, `main` nunca llega a desbordar y la barra inferior
+    // —que es `shrink-0`, al final de la columna— se va al final del
+    // DOCUMENTO: en Inicio quedaba cortada 47 px por debajo del borde
+    // de la pantalla, y en Citas había que bajar dos pantallazos para
+    // verla. Con el alto fijo, `main` es el único que desplaza y la
+    // barra queda pegada abajo, que es lo que el diseño pide.
+    <div className="col-telefono flex h-[100dvh] flex-col">
+      {/* CON TÍTULO, EL ENCABEZADO DE COLOR; sin él, la cinta fina.
+          Las dos salen del mismo degradado de la marca. Inicio pone la
+          suya, alta y con el saludo, y por eso puede apagar las dos. */}
+      {titulo ? (
+        <EncabezadoDePantalla
+          titulo={titulo}
+          bajada={bajada}
+          volverA={volverA}
+          volver={volver}
+          derecha={derecha}
+          icono={icono}
+        >
+          {enCabecera}
+        </EncabezadoDePantalla>
+      ) : (
+        conCinta && <div className="cinta-marca cinta-marca-fina" aria-hidden="true" />
+      )}
+      <main
+        className={`min-h-0 flex-1 overflow-y-auto${
+          titulo ? (montado ? " bajo-la-cabecera" : " pt-3.5") : ""
+        }`}
+      >
+        {children}
+      </main>
+      {/* LA BARRA INFERIOR TAMBIÉN EN LAS INTERNAS. Sin ella, desde una
+          pantalla de adentro la única salida era el botón de volver, y
+          se perdía dónde se estaba parado. */}
       {conBarra && <BarraInferior slug={slug} />}
     </div>
   );
 }
 
+// =====================================================================
+// EL ÍCONO DE UNA SECCIÓN
+//
+// Un círculo con el tono suave de la marca y el ícono adentro. Es lo
+// que hace que una lista de seis secciones se lea de un vistazo en vez
+// de como seis renglones de texto.
+//
+// El color sale del tema: `primary-suave` de fondo y `primary-texto`
+// —que `tema.ts` calcula para que se lea sobre fondos claros, no el
+// primario a secas— para el trazo.
+// =====================================================================
+
+export function IconoDeSeccion({
+  children,
+  tamano = 44,
+}: {
+  children: React.ReactNode;
+  tamano?: number;
+}) {
+  return (
+    <span
+      className="flex shrink-0 items-center justify-center rounded-full"
+      style={{
+        width: tamano,
+        height: tamano,
+        background: "rgb(var(--color-primary-suave))",
+        color: "rgb(var(--color-primary-texto))",
+      }}
+      aria-hidden="true"
+    >
+      {children}
+    </span>
+  );
+}
+
+// =====================================================================
+// EL ENCABEZADO DE COLOR DE UNA PANTALLA INTERNA
+//
+// Franja de 140 px con el degradado de la marca, el botón de volver y
+// el título. Antes las internas tenían 6 px de color y después blanco:
+// la app no se sentía de ninguna clínica en particular, que era el
+// pedido.
+//
+// El título va en `sobre-primary`, que `tema.ts` elige entre blanco y
+// casi negro según cuál se lea sobre el primario de esa clínica. Por
+// eso funciona igual con una marca clara y con una oscura sin escribir
+// un solo color acá.
+// =====================================================================
+
+export function EncabezadoDePantalla({
+  titulo,
+  bajada,
+  volverA,
+  volver,
+  derecha,
+  icono,
+  children,
+}: {
+  titulo: string;
+  bajada?: string | null;
+  volverA?: string;
+  /** Cuando volver no es ir a otra ruta sino soltar un estado de esta
+      misma pantalla (la evolución de un analito, en Resultados). */
+  volver?: () => void;
+  /** Una acción a la derecha del título. */
+  derecha?: React.ReactNode;
+  /** El ícono de la sección. Va en el círculo de tono suave, que sobre
+      el degradado de la marca se lee como una pastilla clara. */
+  icono?: React.ReactNode;
+  /** Lo que se monta sobre la franja: la foto de la mascota, por ejemplo. */
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="cinta-marca cabecera-marca relative flex flex-col">
+      <div className="tope-seguro flex items-start gap-3 px-4">
+        <BotonVolver a={volverA} alVolver={volver} />
+        {/* EL ÍCONO VA PEGADO AL BOTÓN DE VOLVER, no del otro lado: las
+            pantallas que ya tienen una acción a la derecha —Citas, con
+            «Pedir cita»— quedaban con dos pastillas peleándose el borde
+            en 390 px. Acá siempre se lee igual: volver, sección,
+            título. */}
+        {icono && <IconoDeSeccion tamano={40}>{icono}</IconoDeSeccion>}
+        <div className="min-w-0 flex-1 pt-1.5">
+          <h1
+            className="truncate text-[20px] font-extrabold leading-tight"
+            style={{ color: "rgb(var(--color-sobre-primary))" }}
+          >
+            {titulo}
+          </h1>
+          {bajada && (
+            <p
+              className="mt-0.5 truncate text-[13px] font-medium"
+              style={{ color: "rgb(var(--color-sobre-primary) / 0.85)" }}
+            >
+              {bajada}
+            </p>
+          )}
+        </div>
+        {derecha}
+      </div>
+      {children}
+    </div>
+  );
+}
+
 /** El botón de volver del diseño: círculo blanco de 44 px. */
-export function BotonVolver({ a }: { a?: string }) {
+export function BotonVolver({ a, alVolver }: { a?: string; alVolver?: () => void }) {
   const navegar = useNavigate();
   return (
     <button
       type="button"
       aria-label="Volver"
-      onClick={() => (a ? navegar(a) : navegar(-1))}
+      onClick={() => (alVolver ? alVolver() : a ? navegar(a) : navegar(-1))}
       className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-surface text-text-primary"
     >
       <IconoVolver />

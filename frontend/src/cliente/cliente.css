@@ -41,7 +41,14 @@
   --color-primary-texto: 11 107 106;
 
   /* --- Superficies y texto. Del diseño, no configurables. ---------- */
-  --color-background: 244 247 246; /* #F4F7F6 */
+  /* EL FONDO ES DE LA MARCA, no un gris casi blanco.
+     `--color-primary-suave` lo calcula `tema.ts` por clínica —el
+     primario aclarado hasta servir de fondo— y lo reescribe
+     `aplicarTema`. El #F4F7F6 de antes era el teal aclarado del
+     diseño: con una clínica de marca naranja el fondo seguía
+     siendo verdoso. Queda como valor de arranque, antes de que la
+     marca llegue. */
+  --color-background: var(--color-primary-suave, 244 247 246);
   --color-surface: 255 255 255;
   --color-text-primary: 18 48 47; /* #12302F */
   --color-text-muted: 74 101 99; /* #4A6563 */
@@ -188,9 +195,44 @@
   );
 }
 
-/* La de las pantallas internas: fina, solo para que el color esté. */
+/* La de las pantallas internas: fina, solo para que el color esté.
+   QUEDA para las pocas que no llevan encabezado propio (el carné, que
+   es todo verde oscuro, y el asistente a pantalla completa). */
 .cinta-marca-fina {
   height: calc(env(safe-area-inset-top) + 6px);
+}
+
+/* ---------------------------------------------------------------
+   EL ENCABEZADO DE LAS PANTALLAS INTERNAS
+   ---------------------------------------------------------------
+
+   Una franja de 140 px con el degradado de la marca, el botón de
+   volver y el título encima. Antes eran 6 px de color y después
+   blanco: la app se sentía de nadie, y eso era el pedido.
+
+   140 y no 120 ni 160: con 120 el título queda pegado al botón de
+   volver en un teléfono con muesca, y con 160 la primera tarjeta
+   del contenido ya no asoma en un iPhone SE. A 140 entra el botón,
+   el título en dos líneas si hace falta, y se ve que abajo sigue
+   habiendo algo.
+   --------------------------------------------------------------- */
+.cabecera-marca {
+  height: calc(env(safe-area-inset-top) + 140px);
+}
+
+/* El contenido que SUBE sobre la franja. El margen negativo deja
+   36 px de color visibles arriba de la primera tarjeta. */
+.bajo-la-cabecera {
+  margin-top: -36px;
+}
+
+/* La foto de la mascota montada sobre el borde de la franja.
+   `.bajo-la-cabecera` ya subio el contenido 36 px dentro del color, y
+   con 104 px de foto (96 + el anillo) eso la deja cruzando el borde.
+   NO LLEVA MARGEN INFERIOR NEGATIVO: lo llevaba, y lo que hacia era
+   subir la primera tarjeta por encima de la foto, tapandola. */
+.foto-montada {
+  margin-bottom: 2px;
 }
 
 /* La de Inicio: alta, con el logo y el saludo encima. El contenido

@@ -37,9 +37,10 @@
 // repetirlo tres veces sería tres lugares donde arreglar el día que
 // cambie una columna. Las secciones están numeradas como las listas.
 
-import { createHash } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
+import { almacenamientoPrivado } from "../almacenamiento";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import {
   TOPE_DEL_CARRUSEL,
@@ -190,6 +191,51 @@ async function main() {
     paraElCliente(db, a.tenantId, conPerro, "inicio")
   );
   assert(visibles.length === 1, "de los cinco, al cliente le llega UNO: el vigente", visibles.length);
+
+  await pool.query(`DELETE FROM app_banners WHERE tenant_id = $1`, [a.tenantId]);
+
+  // ===================================================================
+  console.log("\n=== 1b. La imagen del banner se puede PEDIR ===");
+  // ===================================================================
+  //
+  // No estaba probado, y por eso la URL se rompió DOS VECES: primero le
+  // faltaba `/publico/`, y después escapaba las barras de la clave
+  // (`banners%2F…`), que la ruta `/imagen/*` contesta con 404. Las dos
+  // se veían igual —la tarjeta se dibuja sin imagen, con el color de la
+  // marca— y por eso ninguna se notó mirando la pantalla.
+  //
+  // Acá se guarda un objeto de verdad, se arma el banner con su clave y
+  // **se pide la URL que el backend le da al navegador**. Mirar la
+  // cadena no alcanza: lo que importa es qué contesta el servidor.
+  const claveImagen = `banners/${a.tenantId}/${randomUUID()}.webp`;
+  const bytesDeLaImagen = Buffer.from("RIFF0000WEBPVP8 prueba", "utf8");
+  await almacenamientoPrivado.guardar(claveImagen, bytesDeLaImagen, "image/webp");
+  const conImagen = await nuevoBanner(a.tenantId, {
+    titulo: "Con imagen",
+    imagenClave: claveImagen,
+  });
+  const [servido] = await conAlcanceTenant(a.tenantId, (db) =>
+    paraElCliente(db, a.tenantId, conPerro, "inicio")
+  );
+  assert(
+    servido?.id === conImagen && typeof servido.imagenUrl === "string",
+    "el banner con imagen llega con su `imagenUrl`",
+    servido?.imagenUrl
+  );
+  assert(
+    (servido?.imagenUrl ?? "").includes(`banners/${a.tenantId}/`),
+    "la URL conserva las barras de la clave, no las escapa a %2F",
+    servido?.imagenUrl
+  );
+  const pedida = await fetch(`${API}${servido?.imagenUrl ?? ""}`);
+  assert(pedida.status === 200, "y pedirla al backend devuelve 200, no 404", pedida.status);
+  assert(
+    (await pedida.arrayBuffer()).byteLength === bytesDeLaImagen.length,
+    "con los bytes que se guardaron"
+  );
+  // Y SIGUE SIN SER UNA PUERTA AL RESTO DEL ALMACENAMIENTO.
+  const ajena = await fetch(`${API}/api/app-cliente/publico/imagen/pacientes/x/foto.png`);
+  assert(ajena.status === 404, "una clave que no empieza con `banners/` no se sirve", ajena.status);
 
   await pool.query(`DELETE FROM app_banners WHERE tenant_id = $1`, [a.tenantId]);
 

@@ -10,6 +10,7 @@ import {
 import {
   AvisoDeError,
   IconoFlecha,
+  IconoFrasco,
   IconoInfo,
   Pantalla,
   fechaCorta,
@@ -232,27 +233,24 @@ export function Resultados() {
   // PANTALLA 11 · EVOLUCIÓN
   if (evolucion) {
     return (
-      <Pantalla slug={marca.slug}>
-        <div className="tope-seguro flex flex-col gap-3.5 px-5 pb-6">
-          <button
-            type="button"
-            aria-label="Volver"
-            onClick={() => setEvolucion(null)}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-surface text-text-primary"
-          >
-            <IconoFlecha className="rotate-180" />
-          </button>
-          <div className="flex flex-col gap-1">
-            <h1 className="m-0 text-[24px] font-bold">{evolucion.analito}</h1>
-            <span className="text-[14px] text-text-muted">
-              {evolucion.puntos.length} análisis
-              {evolucion.unidad ? ` · ${evolucion.unidad}` : ""}
-              {evolucion.refMin !== null && evolucion.refMax !== null
-                ? ` · rango normal ${numeroCorto(evolucion.refMin)} – ${numeroCorto(evolucion.refMax)}`
-                : ""}
-            </span>
-          </div>
-
+      <Pantalla
+        slug={marca.slug}
+        titulo={evolucion.analito}
+        bajada={
+          `${evolucion.puntos.length} análisis` +
+          (evolucion.unidad ? ` · ${evolucion.unidad}` : "") +
+          (evolucion.refMin !== null && evolucion.refMax !== null
+            ? ` · rango normal ${numeroCorto(evolucion.refMin)} – ${numeroCorto(evolucion.refMax)}`
+            : "")
+        }
+        icono={<IconoFrasco tamano={20} />}
+        // EL VOLVER DE ESTA NO ES UNA RUTA: la evolución de un analito
+        // es un estado de esta misma pantalla, así que volver es
+        // soltarlo. `volverA` sin valor hace `navigate(-1)`, que acá
+        // sacaría al cliente de Resultados entero.
+        volver={() => setEvolucion(null)}
+      >
+        <div className="flex flex-col gap-3.5 px-5 pb-6">
           <div className="rounded-[18px] bg-surface p-4">
             <Grafico e={evolucion} />
           </div>
@@ -283,17 +281,13 @@ export function Resultados() {
 
   // PANTALLA 10 · RESULTADOS
   return (
-    <Pantalla slug={marca.slug}>
-      <div className="tope-seguro flex flex-col gap-3.5 px-5 pb-6">
-        <Link
-          to={`/c/${marca.slug}/mascotas/${id}`}
-          aria-label="Volver"
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-surface text-text-primary no-underline"
-        >
-          <IconoFlecha className="rotate-180" />
-        </Link>
-        <h1 className="m-0 text-[24px] font-bold">Resultados</h1>
-
+    <Pantalla
+      slug={marca.slug}
+      titulo="Resultados"
+      volverA={`/c/${marca.slug}/mascotas/${id}`}
+      icono={<IconoFrasco tamano={20} />}
+    >
+      <div className="flex flex-col gap-3.5 px-5 pb-6">
         {error && <AvisoDeError>{error}</AvisoDeError>}
         {aviso && (
           <div

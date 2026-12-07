@@ -93,7 +93,7 @@ esta lista que no se puede recuperar más tarde si algo sale mal.
 
 ## Lo que este capítulo no cuenta
 
-El sistema **no tiene una hoja de hospitalización** —esa planilla por turnos con las constantes, la
+El sistema **no tiene una hoja de [[hospitalización]]** —esa planilla por turnos con las constantes, la
 fluidoterapia y la medicación horaria— ni un tablero de internados aparte. Lo que hay es lo de
 arriba: la atención abierta, la marca de estancia y el reloj corriendo.
 

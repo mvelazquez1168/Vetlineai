@@ -82,6 +82,10 @@ va la plata que no es mercadería.
 
 ## Cuentas por cobrar
 
+Una **[[cuenta por cobrar]]** es plata que a la clínica le deben y todavía no entró. Acá están todas, con
+quién debe, cuánto y desde cuándo.
+
+
 {{captura finanzas-por-cobrar | **Finanzas › Cuentas por cobrar**.}}
 
 Lo que los clientes deben. Tres números arriba: **total por cobrar**, **vencido** y **clientes con
@@ -185,15 +189,26 @@ Las cinco exportaciones de **Para el contador**, más los XML de
 [comprobantes recibidos](cap:facturacion#los-comprobantes-que-llegan-de-los-proveedores).
 
 :::sedes
-Las **cuentas por pagar**, los **gastos** y la **cobranza** son de la clínica: el proveedor le
+Las **cuentas por pagar**, los **gastos** y la **[[cobranza]]** son de la clínica: el proveedor le
 factura a la clínica, no a un local.
 
 El **cierre del día** es **por sede**, porque cada una tiene su caja y sus depósitos. El
 consolidado se mira con el permiso de ver todas las sedes, y la suma de las sedes es el total de
 la clínica.
 
-Un gasto puede llevar su **centro de costo** por sede, que es lo que después permite ver qué local
+Un gasto puede llevar su **[[centro de costo]]** por sede, que es lo que después permite ver qué local
 gasta más.
+:::
+
+:::consejo
+Dos cosas que conviene tener claras antes de cerrar un mes:
+
+- Cada **[[cuenta bancaria]]** de la clínica se registra acá: es lo que permite conciliar lo que
+  salió de la caja contra lo que llegó al banco.
+- Los resultados se miran **[[devengado|devengados]]** —el ingreso cuenta en el mes en que se
+  hizo el trabajo— y el flujo de caja se mira por cuándo entra la plata. Una consulta del 30 de
+  noviembre pagada el 3 de diciembre está en noviembre para el resultado y en diciembre para el
+  flujo.
 :::
 
 ## Relacionado

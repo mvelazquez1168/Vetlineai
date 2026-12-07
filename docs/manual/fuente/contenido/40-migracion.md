@@ -16,8 +16,8 @@ cuaderno. Tres pantallas acompañan ese traslado:
 | Pantalla | Cuándo se usa |
 |---|---|
 | **Migración y envíos** | Una vez, al traer los datos |
-| **Importar ventas** | Todos los días, **mientras la caja siga en el sistema anterior** |
-| **Calidad de datos** | Después de migrar, y de ahí en adelante |
+| **[[Importar]] ventas** | Todos los días, **mientras la caja siga en el sistema anterior** |
+| **[[Calidad de datos]]** | Después de migrar, y de ahí en adelante |
 
 **Quién lo usa.** Quien administra la clínica, con ayuda de soporte en la migración.
 
@@ -133,6 +133,9 @@ Pares de fichas que podrían ser la misma persona, **con el motivo de la sospech
 | **Cuántas mascotas** tiene cada una | Es lo que suele decidir cuál es la buena |
 
 **Revisar** abre la comparación y permite **unificar**.
+
+Lo mismo pasa con los productos: si dos personas cargaron el mismo frasco con nombres distintos,
+en la base hay **dos [[ítem en la base|ítems]]** y las existencias quedan partidas en dos.
 
 :::importante
 **El sistema propone; unificar lo decide una persona.** Dos clientes pueden llamarse igual y ser

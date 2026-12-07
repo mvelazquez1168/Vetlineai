@@ -48,7 +48,7 @@ solo mira.
 1. **La sesión**: qué caja es, quién la abrió, cuándo y con qué fondo.
 2. **Movimiento de efectivo**: entradas y salidas que no son ventas.
 3. **Cerrar con arqueo**: el cierre del día.
-4. **Cobrar**: abre una cuenta nueva y lleva a la pantalla de cobro.
+4. **Cobrar**: abre una cuenta nueva y lleva a la pantalla de [[cobro]].
 5. **Cobrado hoy**, repartido por [[medio de pago]]: efectivo, tarjetas, SINPE Móvil, efectivo en
    dólares, a crédito y contra [[anticipo]].
 }}
@@ -159,7 +159,7 @@ cajero».
 |---|---|
 | **Abierta** | Acumula cargos. Puede quedar así varios días |
 | **Atrasada** | Abierta más días que el plazo de la política |
-| **Cobrada** | Se pagó, total o parcialmente con [[abono|abonos]] |
+| **Cobrada** | Se pagó, total o parcialmente con [[abono\|abonos]] |
 | **Anulada** | Se dejó sin efecto, con su aprobación y su [[nota de crédito]] |
 
 ## Errores y mensajes frecuentes

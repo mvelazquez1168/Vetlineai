@@ -10,7 +10,7 @@ modulo: expediente
 
 ## Para qué sirve
 
-Es todo lo que tiene que ver con **la gente**, y vive en dos entradas del menú:
+Es todo lo que tiene que ver con **el [[personal]]**, y vive en dos entradas del menú:
 
 | Dónde | Qué hay |
 |---|---|

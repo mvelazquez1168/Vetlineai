@@ -16,9 +16,9 @@ Cinco preguntas:
 
 | Pestaña | La pregunta |
 |---|---|
-| **Resultados** | ¿Cuánto ganó la clínica en el período? |
+| **[[Resultados]]** | ¿Cuánto ganó la clínica en el período? |
 | **Rentabilidad** | ¿Qué deja margen y qué no? |
-| **Flujo de caja** | ¿Cuánta plata voy a tener las próximas semanas? |
+| **[[Flujo de caja]]** | ¿Cuánta plata voy a tener las próximas semanas? |
 | **Presupuesto** | ¿Voy según lo planeado? |
 | **IVA del período** | ¿Cuánto IVA se juntó? |
 

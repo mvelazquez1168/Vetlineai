@@ -179,7 +179,7 @@ acciones administrativas —crear o borrar un grupo, cambiar participantes—, n
 
 ## Procedimientos
 
-«Los manuales de la clínica: limpieza del quirófano, emergencias, cierre de caja, manejo de
+«Los manuales de la clínica: limpieza del quirófano, emergencias, [[cierre de caja]], manejo de
 controlados.» Se cargan con **Agregar un procedimiento**.
 
 :::consejo

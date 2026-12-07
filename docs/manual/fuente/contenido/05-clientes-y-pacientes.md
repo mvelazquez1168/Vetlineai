@@ -106,7 +106,7 @@ Al hacer clic en el **nombre** de la lista se abre su ficha, con seis pestañas.
 | **Línea de tiempo** | Todo lo que pasó con ese cliente, en orden |
 | **Consentimientos** | Qué aceptó recibir y por qué canal |
 | **Visión 360 (CRM)** | La ficha comercial: oportunidades, campañas y por qué está en los segmentos en que está |
-| **Paquetes y referidos** | Sus [[paquete prepagado|paquetes]] y a quién refirió |
+| **Paquetes y referidos** | Sus [[paquete prepagado\|paquetes]] y a quién refirió |
 
 :::consejo
 **Valor del cliente** y el margen solo se ven con el permiso de ver costos. Sin ese permiso la
@@ -188,9 +188,9 @@ borrador todavía no cuenta, porque el peso puede estar a medio escribir—.
 | **Línea de tiempo** | Todo lo que le pasó al paciente, en orden |
 | **Visitas** | Las atenciones cerradas, una por una |
 | **Vacunas** · **Desparasitaciones** | Lo aplicado y cuándo toca lo siguiente |
-| **Laboratorio** | [[estudio|Estudios]] pedidos y sus resultados |
+| **Laboratorio** | [[estudio\|Estudios]] pedidos y sus resultados |
 | **Imágenes y documentos** | Radiografías, fotos y archivos adjuntos |
-| **Prescripciones** | Las [[receta|recetas]] emitidas |
+| **Prescripciones** | Las [[receta\|recetas]] emitidas |
 | **Grooming** | Baños, cortes y los hallazgos del groomer |
 | **Casos de Vetline Ai** | Las consultas hechas al agente sobre este paciente |
 | **Consentimientos** | Lo que el dueño firmó |

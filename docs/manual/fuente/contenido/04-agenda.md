@@ -9,7 +9,7 @@ origen: sistema
 
 ## Para qué sirve
 
-La [[agenda]] es el calendario de la clínica: quién atiende, a qué hora, a qué [[paciente]] y en
+La [[agenda]] es el [[calendario]] de la clínica: quién atiende, a qué hora, a qué [[paciente]] y en
 qué [[sala]]. No es solo una lista de horas: es por donde pasa el día entero: la [[cita]] se
 confirma, el paciente llega, entra a consulta y la cita se cierra cuando se cierra su
 [[atención]].
@@ -242,6 +242,12 @@ aparecen los que trabajan ese día en esa sede.
 
 El [[paciente]], su dueño y su [[expediente]] son **de la clínica**, no de una sede: la misma
 mascota se atiende en cualquiera de los locales y su historia es una sola.
+:::
+
+:::consejo
+Un médico puede **[[sincronizar]]** su propio calendario externo: la cita que se crea
+acá le aparece allá, y un bloqueo que ponga allá le tapa ese rato acá. Va en los dos sentidos, y
+lo enciende cada quien para su calendario.
 :::
 
 ## Relacionado

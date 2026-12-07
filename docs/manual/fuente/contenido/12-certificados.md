@@ -10,7 +10,7 @@ modulo: expediente
 
 ## Para qué sirve
 
-El **certificado de vacunas** es el carné del paciente: qué se le aplicó, cuándo y qué viene
+El **[[certificado de vacunas]]** es el carné del paciente: qué se le aplicó, cuándo y qué viene
 después. Es lo que el dueño necesita para un viaje, una guardería, una peluquería o un trámite.
 
 Tiene algo que un papel no tiene: **se puede verificar**. Cada certificado lleva una dirección
@@ -80,7 +80,7 @@ vacuna, **no hay que revocarlo**: se emite uno nuevo y listo.
 |---|---|---|
 | «No se pudo verificar el certificado.» | La dirección está mal copiada, o el certificado fue revocado | Pídale a la clínica uno nuevo |
 | El certificado sale sin alguna vacuna | Esa vacuna no está registrada en el expediente | Cárguela como [histórico](cap:preventivos#cargar-lo-que-se-aplico-antes) y emita de nuevo |
-| El cliente no recibió el correo | La ficha no tiene correo, o el cliente no acepta recibir avisos | Revise su ficha y sus [[consentimiento|consentimientos]] de contacto |
+| El cliente no recibió el correo | La ficha no tiene correo, o el cliente no acepta recibir avisos | Revise su ficha y sus [[consentimiento\|consentimientos]] de contacto |
 
 ## Preguntas frecuentes
 

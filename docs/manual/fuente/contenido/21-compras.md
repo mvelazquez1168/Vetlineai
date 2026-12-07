@@ -12,10 +12,10 @@ modulo: inventario
 
 Comprar tiene tres momentos y el sistema los separa a propósito:
 
-1. **Se pide** — la orden de compra, sugerida por el sistema o armada por la clínica.
+1. **Se pide** — la [[orden de compra]], sugerida por el sistema o armada por la clínica.
 2. **Llega** — la recepción, que sube la [[existencia]] con su [[lote]], su vencimiento y su
    costo.
-3. **Se debe** — la factura del proveedor, que crea la [[cuenta por pagar]] sin que nadie la
+3. **Se debe** — la factura del [[proveedor]], que crea la [[cuenta por pagar]] sin que nadie la
    cargue a mano.
 
 **Quién lo usa.** Farmacia pide y recibe; la administración aprueba; finanzas paga.
@@ -210,6 +210,12 @@ Las órdenes de compra son **por sede**, con su propia numeración, y la mercade
 
 Se puede hacer una **compra consolidada**: una sola orden a un proveedor que se reparte entre
 sedes al recibir, que es lo que conviene cuando el proveedor cobra por envío.
+:::
+
+:::consejo
+La **[[Recepción (de una compra)|recepción]]** es el momento en que la mercadería entra de verdad al
+inventario: hasta que alguien la recibe, lo pedido no cuenta como existencia por más que ya
+esté en la bodega.
 :::
 
 ## Relacionado

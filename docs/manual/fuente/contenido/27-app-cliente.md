@@ -94,7 +94,7 @@ dos reciben su beneficio.
 | En la app | De dónde sale |
 |---|---|
 | Sus mascotas, con especie, raza y edad | La ficha del [[paciente]] |
-| El carné de [[vacuna|vacunas]] y [[desparasitación|desparasitaciones]] | El [[expediente]] |
+| El carné de [[vacuna\|vacunas]] y [[desparasitación\|desparasitaciones]] | El [[expediente]] |
 | Lo que la clínica le publique de una visita | **Solo lo publicado** |
 | Sus citas, y pedir una nueva | La [[agenda]] |
 | Promociones y Comparta y gane | Esta pantalla |

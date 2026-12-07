@@ -285,15 +285,33 @@ function pasos(cuerpo, ctx) {
 }
 
 function tabla(filas, ctx) {
+  // LA BARRA ESCAPADA (\|) NO PARTE LA CELDA, y hace falta de verdad:
+  // un termino del glosario con texto propio se escribe [[clave|texto]],
+  // y esa barra adentro de una tabla partia la fila en una celda de mas.
+  // El resultado no era un error de compilacion sino columnas corridas y
+  // un «]]» suelto en la pantalla, que es peor: nadie lo ve hasta que
+  // alguien lee esa tabla.
   const celdas = (l) =>
     l
       .trim()
       .replace(/^\|/, "")
       .replace(/\|$/, "")
-      .split("|")
-      .map((c) => c.trim());
+      .split(/(?<!\\)\|/)
+      .map((c) => c.trim().replace(/\\\|/g, "|"));
   const encabezado = celdas(filas[0]);
   const cuerpo = filas.slice(2).map(celdas);
+  // UNA FILA CON MAS CELDAS QUE EL ENCABEZADO es, casi siempre, una
+  // barra sin escapar adentro de [[termino|texto]]. No rompe el build
+  // —la tabla se dibuja igual— y por eso hay que avisarlo: si no, se
+  // descubre leyendo el manual terminado.
+  for (const f of cuerpo) {
+    if (f.length > encabezado.length) {
+      ctx.avisar(
+        `una fila de tabla en ${ctx.capituloId} tiene ${f.length} celdas y el encabezado ` +
+          `${encabezado.length}: revise si hay una barra sin escapar (\|) adentro de la fila`
+      );
+    }
+  }
   const th = encabezado.map((c) => `<th>${enLineaCon(c, ctx)}</th>`).join("");
   const tr = cuerpo
     .map((f) => `<tr>${f.map((c) => `<td>${enLineaCon(c, ctx)}</td>`).join("")}</tr>`)

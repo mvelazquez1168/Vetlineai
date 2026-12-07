@@ -10,7 +10,7 @@ modulo: crm
 
 ## Para qué sirve
 
-El CRM contesta una pregunta todos los días: **a quién hay que llamar hoy, y por qué**.
+El [[CRM]] contesta una pregunta todos los días: **a quién hay que llamar hoy, y por qué**.
 
 No es una agenda de contactos. Es el sistema mirando el expediente y la caja y levantando la mano:
 este perro tiene la vacuna vencida hace 44 días; a esta gata le recomendaron un control en

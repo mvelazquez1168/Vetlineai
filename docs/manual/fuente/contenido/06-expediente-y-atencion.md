@@ -10,7 +10,7 @@ modulo: expediente
 
 ## Para qué sirve
 
-Una [[atención]] es el registro de una visita: lo que el dueño cuenta, lo que el examen encuentra,
+Una [[atención]] es el registro de una [[visita]]: lo que el dueño cuenta, lo que el examen encuentra,
 la evaluación y el plan. Es **la bisagra del sistema**: mientras está abierta es una hoja de
 trabajo, y al cerrarla todo lo que se cargó en ella sale hacia los demás módulos sin que nadie lo
 vuelva a escribir.
@@ -169,13 +169,13 @@ posterior es una [[adenda]]: se agrega al lado, con su fecha y su autor, sin bor
 
 | Qué | Dónde se ve |
 |---|---|
-| Los [[cargo|cargos]] pasan a la [[cuenta]] del cliente | **Caja** |
-| Los productos y los insumos descuentan [[existencia]] | [[kárdex|Kárdex]] e [[inventario]] |
-| Las [[vacuna|vacunas]] y [[desparasitación|desparasitaciones]] fijan su próxima fecha | Pestañas **Vacunas** y **Desparasitaciones** del paciente |
+| Los [[cargo\|cargos]] pasan a la [[cuenta]] del cliente | **Caja** |
+| Los productos y los insumos descuentan [[existencia]] | [[kárdex\|Kárdex]] e [[inventario]] |
+| Las [[vacuna\|vacunas]] y [[desparasitación\|desparasitaciones]] fijan su próxima fecha | Pestañas **Vacunas** y **Desparasitaciones** del paciente |
 | La [[receta]] queda firmada | Pestaña **Prescripciones** |
 | El control del plan se agenda | **Agenda**, y de ahí sale el [[recordatorio]] |
 | El peso y la temperatura entran en las tendencias | **Resumen** de la ficha |
-| Si el producto es [[medicamento controlado]], se escribe su asiento | [[libro de controlados|Libro de control]] |
+| Si el producto es [[medicamento controlado]], se escribe su asiento | [[libro de controlados\|Libro de control]] |
 
 ## Errores y mensajes frecuentes
 

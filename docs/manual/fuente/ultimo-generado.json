@@ -1,6 +1,6 @@
 {
- "bytes": 12601327,
- "mb": 12.02,
+ "bytes": 12658593,
+ "mb": 12.07,
  "capitulos": [
   {
    "id": "portada",
@@ -317,8 +317,8 @@
  ],
  "capturas": 156,
  "esquemas": 15,
- "glosario": 111,
- "enlacesInternos": 474,
+ "glosario": 113,
+ "enlacesInternos": 795,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -407,38 +407,7 @@
  ],
  "enlacesDiferidos": 0,
  "capitulosQueFaltan": [],
- "terminosSinUsar": [
-  "Calendario",
-  "Calidad de datos",
-  "Centro de costo",
-  "Certificado de vacunas",
-  "Cierre de caja",
-  "Cierre del mes",
-  "Cobranza",
-  "Cobro",
-  "CRM",
-  "Cuenta bancaria",
-  "Cuenta por cobrar",
-  "Devengado",
-  "Dosis por kilo",
-  "Fidelización",
-  "Flujo de caja",
-  "Hospitalización",
-  "Importar",
-  "Ítem en la base",
-  "Laboratorio",
-  "Orden de compra",
-  "Personal",
-  "Posología",
-  "Proveedor",
-  "Recepción (de una compra)",
-  "Registro",
-  "Resultados",
-  "Sincronizar",
-  "Tipo de cambio",
-  "Tiquete electrónico",
-  "Visita"
- ],
+ "terminosSinUsar": [],
  "capturasSinUsar": [],
  "avisos": []
 }

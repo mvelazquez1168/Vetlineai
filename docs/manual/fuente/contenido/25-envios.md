@@ -14,7 +14,7 @@ La clínica le escribe a sus clientes sin que nadie se acuerde: el recordatorio 
 solo**, **cómo se configura** y **dónde se comprueba que llegó**.
 
 Hay una regla que vale para todo lo que el sistema manda: **cuando no manda algo, lo dice y deja
-el registro de por qué**. No desaparece en silencio.
+el [[registro]] de por qué**. No desaparece en silencio.
 
 **Quién lo usa.** La administración configura. Todo el equipo puede mirar el registro de envíos.
 

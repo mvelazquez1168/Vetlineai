@@ -329,6 +329,11 @@ const terminosUsados = new Set();
 // entrada) no cuentan: lo que interesa saber es que termino no aparece
 // en ningun capitulo del manual.
 const terminosEnCapitulos = new Set();
+// EN QUE CAPITULOS SE USA CADA TERMINO. Es lo que llena el «Dónde
+// aparece» de la entrada del glosario sin que nadie lo escriba a mano:
+// una lista escrita aparte envejece en cuanto se mueve una seccion, y
+// esta sale de las mismas marcas [[termino]] del texto.
+const usosPorTermino = new Map();
 const capturasUsadas = new Set();
 const esquemasUsados = new Set();
 const secciones = [];
@@ -405,6 +410,10 @@ for (const cap of capitulos) {
     registrarTermino: (t) => {
       terminosUsados.add(t);
       terminosEnCapitulos.add(t);
+      const e = glosario.porClave.get(t);
+      if (!e) return;
+      if (!usosPorTermino.has(e.clave)) usosPorTermino.set(e.clave, new Map());
+      usosPorTermino.get(e.clave).set(meta.id, meta.titulo);
     },
     usarCaptura: (n) => capturasUsadas.add(n),
     usarEsquema: (n) => esquemasUsados.add(n),
@@ -460,8 +469,18 @@ for (const cap of capitulos) {
       const campos = [];
       if (e.ejemplo)
         campos.push(`<p class="campo"><span class="rotulo">En la clínica</span>${ctx.enLinea(e.ejemplo)}</p>`);
-      if (e.donde)
-        campos.push(`<p class="campo"><span class="rotulo">Dónde aparece</span>${ctx.enLinea(e.donde)}</p>`);
+      // DONDE APARECE, calculado. Si la entrada trae su propio
+      // «donde:» manda ese —a veces conviene apuntar a una pantalla
+      // concreta—; si no, se arma con los capitulos que de verdad
+      // marcaron el termino.
+      const usos = usosPorTermino.get(e.clave);
+      const donde = e.donde
+        ? e.donde
+        : usos && usos.size
+          ? [...usos.entries()].map(([id, titulo]) => `[${titulo}](cap:${id})`).join(' · ')
+          : '';
+      if (donde)
+        campos.push(`<p class="campo"><span class="rotulo">Dónde aparece</span>${ctx.enLinea(donde)}</p>`);
       if (e.relacionado)
         campos.push(
           `<p class="campo"><span class="rotulo">Relacionado</span>${ctx.enLinea(

@@ -16,7 +16,7 @@ tenga que acordarse de emitir.
 
 Hace tres cosas que ahorran errores:
 
-- **Calcula la dosis por kilo** con el peso del paciente, y muestra la cuenta completa, no solo el
+- **Calcula la [[dosis por kilo]]** con el peso del paciente, y muestra la cuenta completa, no solo el
   resultado.
 - **Decide si el medicamento sale de la clínica o no**: lo que se [[dispensar|dispensa]] genera su
   [[cargo]] y descuenta [[existencia]]; lo que no, es solo la indicación para que el cliente lo
@@ -202,6 +202,12 @@ Lo que se [[dispensar|dispensa]] sale de una [[bodega]] **de la sede donde se es
 su [[cargo]] entra en la cuenta del cliente para cobrarse en la caja de esa sede.
 
 La receta y el [[expediente]] no cambian: son de la clínica.
+:::
+
+:::consejo
+Lo que se imprime en cada línea es la **[[posología]]**: cuánto, por dónde, cada
+cuánto y por cuántos días. Escrita completa, es lo que evita la llamada del lunes preguntando
+«¿cada ocho o cada doce?».
 :::
 
 ## Relacionado

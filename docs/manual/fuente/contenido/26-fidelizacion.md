@@ -10,7 +10,7 @@ modulo: crm
 
 ## Para qué sirve
 
-Es la parte del sistema que trabaja sobre **la relación**, no sobre la visita: que el cliente
+La **[[fidelización]]** es la parte del sistema que trabaja sobre **la relación**, no sobre la visita: que el cliente
 vuelva, que diga qué le pareció y que traiga a otro.
 
 Cuatro cosas distintas bajo el mismo techo:

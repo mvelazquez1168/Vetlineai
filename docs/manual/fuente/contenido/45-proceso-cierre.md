@@ -22,7 +22,7 @@ modulo: ventas
 | 4 | **Ver la diferencia** | [Caja](cap:caja) |
 | 5 | **Aprobar si se pasa** | El umbral es una [política](cap:configuracion#politicas) |
 | 6 | **Depositar y conciliar** | [Finanzas](cap:finanzas) |
-| 7 | **Cerrar el mes** | [Finanzas](cap:finanzas) |
+| 7 | **[[Cierre del mes\|Cerrar el mes]]** | [Finanzas](cap:finanzas) |
 
 ## Por qué se cuenta a ciegas
 

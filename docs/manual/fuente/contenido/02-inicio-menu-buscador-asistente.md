@@ -41,10 +41,10 @@ menú**.
 
 | Tarjeta | Qué cuenta | Dónde se resuelve |
 |---|---|---|
-| **Citas de hoy** | Las [[cita|citas]] de hoy, y cuántas están sin confirmar | [Agenda](cap:inicio#el-menu) |
+| **Citas de hoy** | Las [[cita\|citas]] de hoy, y cuántas están sin confirmar | [Agenda](cap:inicio#el-menu) |
 | **En sala de espera** | Los que llegaron y todavía no entran a consulta | Agenda › Centro de comando |
-| **Cobrado hoy** | Lo que entró hoy, y cuántas [[cuenta|cuentas]] quedan abiertas | Caja |
-| **Vacunas por vencer** | [[vacuna|Vacunas]] vencidas o que vencen en 30 días | CRM › Envíos a clientes |
+| **Cobrado hoy** | Lo que entró hoy, y cuántas [[cuenta\|cuentas]] quedan abiertas | Caja |
+| **Vacunas por vencer** | [[vacuna\|Vacunas]] vencidas o que vencen en 30 días | CRM › Envíos a clientes |
 
 Cada tarjeta tiene un **?** al lado del título: lo abre el [asistente](#el-asistente) con la
 explicación de ese número, calculada sobre los datos de su clínica.
@@ -76,7 +76,7 @@ lleva a la pantalla donde se resuelve. Algunos traen además **Preguntarle al as
 | Stock que hay que pedir | Productos bajo el mínimo y en punto de reorden |
 | Laboratorios con resultado sin ver | Resultados que llegaron y nadie abrió |
 | Por cobrar | Cuánto deben los clientes, y entre cuántos |
-| Vencimientos | [[lote|Lotes]] que vencen pronto |
+| Vencimientos | [[lote\|Lotes]] que vencen pronto |
 | Controles recomendados sin cita | Controles que el médico indicó al cerrar y nadie agendó |
 | Iniciativas | Las mejoras en curso |
 

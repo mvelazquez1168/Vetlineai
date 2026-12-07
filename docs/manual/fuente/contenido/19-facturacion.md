@@ -63,7 +63,7 @@ caída, se cobra igual y el comprobante sale cuando vuelva.
 | Tipo | Cuándo |
 |---|---|
 | **Factura electrónica** | El cliente da su identificación y la quiere a su nombre |
-| **Tiquete electrónico** | Venta sin identificar. Es el que corresponde cuando no hay datos del receptor |
+| **[[Tiquete electrónico]]** | Venta sin identificar. Es el que corresponde cuando no hay datos del receptor |
 | **Nota de crédito electrónica** | Anula o rebaja una factura ya emitida |
 | **Nota de débito electrónica** | Aumenta una factura ya emitida |
 | **Recibo electrónico de pago** | El pago de una venta a crédito |
@@ -185,6 +185,11 @@ El **emisor es uno solo para toda la clínica**: la misma cédula jurídica y la
 credenciales. Lo que cambia por sede es la sucursal.
 
 No se puede crear una sede con un código de sucursal repetido: el sistema lo rechaza.
+:::
+
+:::consejo
+Un comprobante en dólares se registra con el **[[tipo de cambio]]** del día de la
+operación, y en colones queda ese monto: el del día en que se emitió, no el de hoy.
 :::
 
 ## Relacionado

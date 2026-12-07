@@ -4,12 +4,12 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M6.2 — Glosario completo |
-| **Última terminada** | M6.1 — Los procesos de punta a punta |
-| **Fecha y hora** | 2026-12-07 10:10 (Costa Rica) |
-| **Tamaño del archivo** | 12,02 MB |
+| **Tarea en curso** | M6.3 — Atajos y «¿Cómo hago…?» |
+| **Última terminada** | M6.2 — Glosario completo con las marcas en el texto |
+| **Fecha y hora** | 2026-12-07 11:00 (Costa Rica) |
+| **Tamaño del archivo** | 12,07 MB |
 | **Capturas** | 156, más 15 esquemas |
-| **Entradas del glosario** | 111 |
+| **Entradas del glosario** | 113 |
 
 ### Bloqueos
 
@@ -282,7 +282,13 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   archivos parecidos pero distintos serían diez archivos que corregir el día que cambie el
   estilo—. Cada paso enlaza a su capítulo, y cada proceso cierra con «cuando no sale así», que
   es donde está lo que el usuario busca de verdad.*
-- [ ] **M6.2** Glosario completo con las marcas en el texto
+- [x] **M6.2** Glosario completo con las marcas en el texto
+  *«Dónde aparece» de cada entrada ahora se CALCULA con las mismas marcas del texto, en vez de
+  escribirse a mano (una lista aparte envejece en cuanto se mueve una sección). Los 30 términos
+  que ningún capítulo usaba quedaron marcados donde correspondía; dos entradas nuevas (cargo
+  fugado, alergia). **Defecto propio encontrado y corregido**: 15 celdas de tabla estaban rotas
+  porque la barra de `[[clave|texto]]` partía la fila — el renderizador ahora acepta `\|` y
+  avisa cuando una fila tiene más celdas que su encabezado.*
 - [ ] **M6.3** Atajos y «¿Cómo hago…?»
 - [ ] **M6.4** «Dónde está cada cosa»
 

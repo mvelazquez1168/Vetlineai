@@ -34,7 +34,7 @@ expediente.
 {{captura lab-panel-registrar | El panel **Registrar laboratorio**, con {{tecla Alt+E}} desde la atención.}}
 
 :::pasos
-1. Con la atención abierta, presione {{tecla Alt+E}} o el botón **Laboratorio**.
+1. Con la atención abierta, presione {{tecla Alt+E}} o el botón **[[Laboratorio]]**.
 2. Escriba qué **Estudio** es.
 3. Marque **Lo hizo un laboratorio externo** si la muestra se mandó afuera.
 4. Elija el **Servicio del catálogo (para cobrarlo)**, o deje **Sin cargo: no se cobra aparte**.

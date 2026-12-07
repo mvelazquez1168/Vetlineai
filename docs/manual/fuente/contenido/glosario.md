@@ -13,6 +13,10 @@ Un expediente clínico no se reescribe. Cuando hace falta corregir o completar a
 [[atención]] ya cerrada, lo que se agrega es una **adenda**: un texto nuevo, con su fecha y su
 autor, que queda al lado de lo firmado. Lo anterior sigue visible tal como se firmó.
 
+## Alergia
+corta: Una reacción del paciente a un medicamento o a un alimento, anotada en su ficha.
+ejemplo: «Penicilina (grupo penicilinas) — Grave». Al recetar algo de ese grupo, la validación lo avisa antes de emitir.
+relacionado: paciente, receta, expediente
 ## Anticipo
 corta: Plata que el cliente deja por adelantado, antes de que exista lo que se le va a cobrar.
 ejemplo: Deja ₡50 000 el lunes para la cirugía del jueves. El jueves, cuando se arma la cuenta, ese anticipo se aplica y solo se cobra la diferencia.
@@ -53,6 +57,14 @@ relacionado: existencia, inventario, movimiento de inventario
 No es una categoría ni una estantería: es un lugar que **cuenta su propia existencia**. Mover algo
 de una bodega a otra no cambia cuánto hay en total, pero sí dónde está.
 
+## Cargo fugado
+corta: Algo que la clínica hizo y nunca cobró.
+ejemplo: Se aplicó una vacuna en la consulta, la atención se cerró y nadie la pasó a la cuenta. El trabajo se hizo, el producto salió de la bodega y no entró un colón.
+sinonimos: cargo sin cobrar
+relacionado: cargo, cuenta, atención, resultados
+
+Es distinto de una cuenta por cobrar: ahí el cliente debe y lo sabe. Un cargo fugado **nadie
+lo reclama**, porque nadie se enteró.
 ## Cargo
 corta: Una línea de lo que se le va a cobrar al cliente. Todavía no es un cobro.
 ejemplo: La consulta (₡18 000) y la vacuna (₡14 500) son dos cargos en la cuenta de Ana Rodríguez. Mientras nadie cobre, la cuenta sigue abierta.

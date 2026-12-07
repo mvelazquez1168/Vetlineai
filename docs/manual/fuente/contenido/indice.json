@@ -56,7 +56,8 @@
         "titulo": "Gestión",
         "capitulos": [
           "reportes",
-          "analisis"
+          "analisis",
+          "estacionalidad"
         ]
       },
       {
@@ -124,7 +125,8 @@
       "titulo": "Gestión",
       "capitulos": [
         "31-reportes.md",
-        "32-analisis.md"
+        "32-analisis.md",
+        "33-estacionalidad.md"
       ]
     },
     {

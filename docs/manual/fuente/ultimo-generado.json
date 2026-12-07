@@ -1,6 +1,6 @@
 {
- "bytes": 9651415,
- "mb": 9.2,
+ "bytes": 10129056,
+ "mb": 9.66,
  "capitulos": [
   {
    "id": "portada",
@@ -195,6 +195,12 @@
    "origen": "sistema"
   },
   {
+   "id": "estacionalidad",
+   "titulo": "Ventas y estacionalidad",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
    "id": "sucursales",
    "titulo": "Varias sucursales",
    "parte": "Varias sucursales",
@@ -207,10 +213,10 @@
    "origen": "sistema"
   }
  ],
- "capturas": 124,
+ "capturas": 130,
  "esquemas": 5,
  "glosario": 109,
- "enlacesInternos": 237,
+ "enlacesInternos": 247,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -297,10 +303,9 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 10,
+ "enlacesDiferidos": 8,
  "capitulosQueFaltan": [
   "asesor",
-  "estacionalidad",
   "personal",
   "resultados"
  ],

@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M5.3 — Estacionalidad y proyección |
-| **Última terminada** | M5.2 — Salud del negocio y análisis |
-| **Fecha y hora** | 2026-12-07 04:50 (Costa Rica) |
-| **Tamaño del archivo** | 9,20 MB |
-| **Capturas** | 124, más 5 esquemas |
+| **Tarea en curso** | M5.4 — Resultados y rentabilidad |
+| **Última terminada** | M5.3 — Ventas y estacionalidad |
+| **Fecha y hora** | 2026-12-07 05:30 (Costa Rica) |
+| **Tamaño del archivo** | 9,52 MB |
+| **Capturas** | 130, más 5 esquemas |
 | **Entradas del glosario** | 109 |
 
 ### Bloqueos
@@ -225,7 +225,12 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   correlación no es causa encabeza la pantalla entera; un año incompleto dice cuántos meses
   lleva para que nadie lo compare con uno entero; una celda con pocos clientes dice «datos
   insuficientes» en vez de un número; y cada palanca de crecimiento trae su supuesto editable.*
-- [ ] **M5.3** Estacionalidad y proyección
+- [x] **M5.3** Ventas y estacionalidad
+  *Seis capturas, una por pestaña. El capítulo está escrito alrededor de lo que la pantalla se
+  niega a inventar: el residuo se muestra en vez de repartirlo, lo que no se distingue del ruido
+  dice «oscila» y no un porcentaje, un índice de confianza baja se marca como tal, los meses
+  atípicos cuentan hasta que alguien los excluye y un supuesto manual exige motivo. Queda
+  explicada la diferencia con los «Ingresos» del tablero (cargos vs. comprobantes).*
 - [ ] **M5.4** Resultados y rentabilidad
 - [ ] **M5.5** Simulador
 - [ ] **M5.6** Asesor de gestión

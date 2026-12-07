@@ -23,7 +23,7 @@ Quien entra a Inventario: el administrador de la clínica y el personal con perm
 
 ## Dónde está
 
-**Inventario › Facturas de proveedores**, y también en el menú de **Facturación electrónica** con
+**Inventario › Compras › Facturas de proveedores**, y también en el menú de **Facturación electrónica** con
 el mismo nombre. Es la misma pantalla: se llega desde los dos lados porque quien compra y quien
 factura no son la misma persona.
 
@@ -33,7 +33,7 @@ factura no son la misma persona.
 
 Se acabó el suero un sábado, alguien fue a la agroveterinaria y volvió con una caja y un tiquete.
 
-1. **Inventario › Compras** › **Registrar una compra ya hecha**.
+1. **Inventario › Compras › Órdenes de compra** › **Registrar una compra ya hecha**.
 2. Elija el proveedor y la bodega, y escriba el **número del tiquete** y su fecha.
 3. Busque cada producto —por nombre, por código del catálogo o por código de barras— y ponga
    **cantidad, costo, lote y vencimiento**. Si el tiquete no trae lote, se usa el número del
@@ -56,7 +56,7 @@ Cuando el proveedor mande el electrónico, se concilia con esa cuenta y no se de
 
 Es el caso más común y el que antes duplicaba el inventario.
 
-1. **Inventario › Facturas de proveedores**, y abra el comprobante.
+1. **Inventario › Compras › Facturas de proveedores**, y abra el comprobante.
 2. Elija la bodega.
 3. En **«¿Corresponde a una orden de compra?»** aparecen las órdenes de ese proveedor que todavía
    no tienen factura, con cuánto se recibió de cada una. **Elija la que corresponde.**

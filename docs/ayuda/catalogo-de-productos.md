@@ -8,7 +8,7 @@ insumos, no hay kardex, no hay costo de ventas y la caja solo puede cobrar texto
 ## Cuándo se usa
 
 Una vez, al arrancar, para traer lo que ya existía en el sistema anterior. Después, cada vez que
-entra un producto nuevo, se agrega uno a uno desde **Inventario › Catálogo**.
+entra un producto nuevo, se agrega uno a uno desde **Inventario › Catálogo › Productos**.
 
 ## Quién puede usarlo
 
@@ -19,7 +19,7 @@ administrador de la clínica.
 
 ## Dónde está
 
-**Inventario › Catálogo.** Lo que se cargó queda ahí, y lo que quedó incompleto aparece en
+**Inventario › Catálogo › Productos.** Lo que se cargó queda ahí, y lo que quedó incompleto aparece en
 **Administración › Calidad de datos**, en la cola «Líneas de venta sin catálogo».
 
 ## De dónde sale el catálogo cuando se viene de Digital Vet
@@ -86,4 +86,4 @@ salió, y se corrige en bloque.
 - **Un producto quedó con el nombre raro o con un código que no reconoce**: es uno de los que
   salieron de las ventas. Está en Calidad de datos; corríjalo ahí o desactívelo.
 - **Falta un producto que la clínica sí maneja**: no estaba en el reporte ni se vendió nunca. Se
-  crea a mano desde Inventario › Catálogo.
+  crea a mano desde Inventario › Catálogo › Productos.

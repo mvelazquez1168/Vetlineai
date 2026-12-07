@@ -91,7 +91,7 @@ lleva B y B lleva A).
 
 ## Las bodegas
 
-**Inventario › Bodegas.** Una bodega es **dónde está guardado** cada producto: la farmacia, el
+**Inventario › Existencias › Bodegas.** Una bodega es **dónde está guardado** cada producto: la farmacia, el
 quirófano, la segunda sede.
 
 - Cada bodega tiene un **código corto** —FARM, QUIR— porque es con lo que se la elige al mover
@@ -106,7 +106,7 @@ quirófano, la segunda sede.
 
 ## Los insumos de un servicio
 
-**Inventario › Servicios**, en cada servicio. Es la «receta de insumos»: qué consume la clínica
+**Inventario › Catálogo › Servicios**, en cada servicio. Es la «receta de insumos»: qué consume la clínica
 cada vez que presta ese servicio —las gasas de una curación, el sedante de una profilaxis—, con
 **cantidad fraccionaria** (0,5 de un frasco).
 

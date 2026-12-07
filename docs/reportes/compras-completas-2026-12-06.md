@@ -249,6 +249,13 @@ nombres, y «Facturas de proveedores» abriendo desde el menú de Inventario.
 - **No se construyeron sedes**, como pedía el punto: solo quedó la costura por donde entran.
 - **Los lotes ya escritos no se migraron** (ver arriba): el costo queda bien de acá en adelante.
   Anotado como **D-016** en `DEFECTOS_ABIERTOS.md`, con su criterio de cierre y su alcance medido.
-- **El selector de orden dentro del XML de una factura no se vio en el navegador**: hace falta un
-  comprobante recibido real de un proveedor que además tenga una orden abierta, y en la base de
-  desarrollo no hay ese par. El resto de las pantallas sí se vio, y las capturas están.
+- ~~El selector de orden dentro del XML no se vio en el navegador~~ — **cerrado el 2026-12-07**.
+  Faltaba el par comprobante-más-orden, que en desarrollo no existía; se armó con
+  `sembrar_factura_con_orden.ts` y se vio funcionando: la pantalla ofrece **«Orden n.º 11 ·
+  Farmacia · 100% ya recibido»** y explica al lado que elegirla liga la factura a esa compra para
+  que el inventario no la cuente dos veces.
+
+  De paso quedó claro, viéndolo fallar primero, que **el proveedor del XML se empareja por cédula
+  y no por nombre**: con una cédula que no está en el catálogo la pantalla se niega y lo dice
+  —«cree el proveedor con esa identificación»— en vez de adivinar. Es lo correcto, y la primera
+  semilla estaba mal, no la pantalla.

@@ -84,12 +84,12 @@ que todavía no tienen tipo clínico, con la etiqueta «sin clasificar», y se p
 
 **«No hay vacunas en el catálogo», y sí las hay.**
 El producto necesita tener su [tipo clínico](glosario.md#tipo-clínico) puesto. Se arregla en
-**Inventario › Catálogo**, abriendo el producto y eligiendo *vacuna* o *antiparasitario*. Sin ese
+**Inventario › Catálogo › Productos**, abriendo el producto y eligiendo *vacuna* o *antiparasitario*. Sin ese
 dato el sistema no tiene cómo saber que una «Polivalente» es una vacuna y no un insumo.
 
 **El producto aparece pero sin lotes.**
 No hay existencia. No se puede aplicar lo que no hay: primero se registra la entrada en
-**Inventario › Compras** o con un movimiento de inventario.
+**Inventario › Compras › Órdenes de compra** o con un movimiento de inventario.
 
 **¿Puedo cambiar el lote que me sugiere?**
 Sí. Pero tenga en cuenta que el número que elija es el que va a quedar en la cartilla **y** el que

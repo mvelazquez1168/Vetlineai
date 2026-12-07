@@ -10,7 +10,7 @@ Sin él, ese servicio o producto no se puede facturar electrónicamente.
 
 ## Cuándo se usa
 
-- Al **crear o editar un servicio** (Inventario › Servicios) o un **producto** (Inventario ›
+- Al **crear o editar un servicio** (Inventario › Catálogo › Servicios) o un **producto** (Inventario ›
   Productos).
 - Al **terminar la carga de la clínica**, en Administración › Calidad de datos ›
   **«Servicios sin CABYS»**, que es donde quedaron los servicios que vinieron del sistema anterior:
@@ -70,7 +70,7 @@ mismo. Los que sí son distintos —radiografías, laboratorio, productos— se 
 ## Qué pasa después
 
 - El servicio o el producto queda con su código y su tarifa, y ya se puede facturar.
-- En **Inventario › Servicios** desaparece la marca **«sin CABYS»**, y el filtro «Sin CABYS» deja de
+- En **Inventario › Catálogo › Servicios** desaparece la marca **«sin CABYS»**, y el filtro «Sin CABYS» deja de
   mostrarlo.
 - En **Calidad de datos**, la cola baja. Si clasificó un servicio desde su ficha en vez de desde la
   cola, la cola lo nota y ofrece **cerrar esas filas** sin tocar nada.

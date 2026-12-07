@@ -22,7 +22,7 @@ Quien pueda ver el inventario (**Ver inventario**).
 
 ## Paso a paso
 
-1. **Inventario › Catálogo de productos.**
+1. **Inventario › Catálogo › Productos.**
 2. En el menú de acciones del producto (los tres puntos), **Consumo y trazabilidad**.
 3. Elija el período arriba.
 4. **En qué se fue** muestra el desglose por origen.

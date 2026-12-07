@@ -1,6 +1,6 @@
 {
- "bytes": 8305126,
- "mb": 7.92,
+ "bytes": 8504097,
+ "mb": 8.11,
  "capitulos": [
   {
    "id": "portada",
@@ -165,16 +165,22 @@
    "origen": "sistema"
   },
   {
+   "id": "app-cliente",
+   "titulo": "App del cliente",
+   "parte": "Clientes y crecimiento",
+   "origen": "sistema"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
    "origen": "sistema"
   }
  ],
- "capturas": 107,
+ "capturas": 110,
  "esquemas": 2,
  "glosario": 109,
- "enlacesInternos": 167,
+ "enlacesInternos": 175,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",

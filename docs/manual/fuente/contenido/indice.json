@@ -30,7 +30,7 @@
       },
       {
         "titulo": "Clientes y crecimiento",
-        "capitulos": ["crm", "envios", "fidelizacion"]
+        "capitulos": ["crm", "envios", "fidelizacion", "app-cliente"]
       },
       {
         "titulo": "Para consultar",
@@ -80,7 +80,12 @@
     },
     {
       "titulo": "Clientes y crecimiento",
-      "capitulos": ["24-crm.md", "25-envios.md", "26-fidelizacion.md"]
+      "capitulos": [
+        "24-crm.md",
+        "25-envios.md",
+        "26-fidelizacion.md",
+        "27-app-cliente.md"
+      ]
     }
   ]
 }

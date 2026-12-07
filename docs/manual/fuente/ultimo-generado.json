@@ -1,6 +1,6 @@
 {
- "bytes": 7277720,
- "mb": 6.94,
+ "bytes": 7754491,
+ "mb": 7.4,
  "capitulos": [
   {
    "id": "portada",
@@ -147,16 +147,22 @@
    "origen": "sistema"
   },
   {
+   "id": "crm",
+   "titulo": "CRM",
+   "parte": "Clientes y crecimiento",
+   "origen": "sistema"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
    "origen": "sistema"
   }
  ],
- "capturas": 95,
+ "capturas": 100,
  "esquemas": 2,
  "glosario": 109,
- "enlacesInternos": 145,
+ "enlacesInternos": 152,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -243,19 +249,18 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 8,
+ "enlacesDiferidos": 10,
  "capitulosQueFaltan": [
-  "crm",
   "envios",
   "fidelizacion",
   "personal",
   "resultados",
-  "sucursales"
+  "sucursales",
+  "whatsapp"
  ],
  "terminosSinUsar": [
   "Calendario",
   "Calidad de datos",
-  "Campaña",
   "Centro de costo",
   "Certificado de vacunas",
   "Cierre de caja",

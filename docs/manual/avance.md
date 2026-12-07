@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M4.1 — CRM |
-| **Última terminada** | M3.9 — Finanzas (**etapa 3 cerrada**) |
-| **Fecha y hora** | 2026-12-06 21:15 (Costa Rica) |
-| **Tamaño del archivo** | 6,94 MB |
-| **Capturas** | 95, más 2 esquemas |
+| **Tarea en curso** | M4.2 — Recordatorios y envíos |
+| **Última terminada** | M4.1 — CRM |
+| **Fecha y hora** | 2026-12-06 21:45 (Costa Rica) |
+| **Tamaño del archivo** | 7,40 MB |
+| **Capturas** | 100, más 2 esquemas |
 | **Entradas del glosario** | 103 |
 
 ### Bloqueos
@@ -162,7 +162,11 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   y la lista de deudores es por receptor de la factura, que puede no ser el dueño del paciente.*
 
 ### Etapa 4 — Clientes y crecimiento
-- [ ] **M4.1** CRM (bandeja, segmentos, campañas, por recuperar)
+- [x] **M4.1** CRM (bandeja, segmentos, campañas, por recuperar)
+  *Cinco capturas. Lo que distingue a este módulo y el capítulo rescata: no se atribuye ventas que
+  no provocó —mientras nadie contacte desde el CRM, dice que no puede medirse—, un segmento es una
+  regla y no una lista, y «Por recuperar» existe porque un correo que diga «su perro debe la
+  rabia» dos años después molesta y no trae a nadie.*
 - [ ] **M4.2** Recordatorios y envíos
 - [ ] **M4.3** Fidelización y referidos
 - [ ] **M4.4** App del cliente

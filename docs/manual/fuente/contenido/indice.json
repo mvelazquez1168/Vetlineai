@@ -29,6 +29,10 @@
         "capitulos": ["caja", "presupuestos", "paquetes", "descuentos", "facturacion", "inventario", "compras", "controlados", "finanzas"]
       },
       {
+        "titulo": "Clientes y crecimiento",
+        "capitulos": ["crm"]
+      },
+      {
         "titulo": "Para consultar",
         "chicas": true,
         "capitulos": ["puesta-en-marcha", "glosario"]
@@ -73,6 +77,10 @@
         "22-controlados.md",
         "23-finanzas.md"
       ]
+    },
+    {
+      "titulo": "Clientes y crecimiento",
+      "capitulos": ["24-crm.md"]
     }
   ]
 }

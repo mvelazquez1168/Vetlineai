@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M4.6 — Chat del equipo |
-| **Última terminada** | M4.5 — WhatsApp asistido |
-| **Fecha y hora** | 2026-12-06 23:55 (Costa Rica) |
-| **Tamaño del archivo** | 8,19 MB |
-| **Capturas** | 111, más 2 esquemas |
+| **Tarea en curso** | M4b.1 — Capítulo de sucursales |
+| **Última terminada** | M4.6 — Chat del equipo (cierra la etapa 4) |
+| **Fecha y hora** | 2026-12-07 01:35 (Costa Rica) |
+| **Tamaño del archivo** | 8,52 MB |
+| **Capturas** | 115, más 2 esquemas |
 | **Entradas del glosario** | 109 |
 
 ### Bloqueos
@@ -188,7 +188,15 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   el capítulo deja claro: el sistema arma el mensaje y una persona lo manda, se vuelve a comprobar
   si se puede enviar antes de abrir WhatsApp, y el estado «abierto» bloquea el envío para que no
   salga dos veces.*
-- [ ] **M4.6** Chat del equipo
+- [x] **M4.6** Chat del equipo
+  *Cuatro capturas, y el recorrido se hizo con DOS sesiones abiertas a la vez —Karla en recepción
+  y la Dra. Ramírez—: conversación directa, mensaje rápido, contador de no leídos, el mensaje que
+  llega sin recargar, grupo, mención, silenciar y el contexto ligado desde la ficha de Toby. Cinco
+  vacíos nuevos (V-016 a V-020): el «Visto» no se dibuja, «Avisar al médico» no llama a su ruta,
+  el pedido «cárgale esto» no tiene pantalla, dos cosas solo se pueden hacer por la API y el botón
+  de mencionar muestra la primera palabra del nombre.*
+
+**Etapa 4 cerrada.**
 
 ### Etapa 4b — Varias sucursales
 - [ ] **M4b.1** Capítulo de sucursales

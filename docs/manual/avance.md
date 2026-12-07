@@ -4,10 +4,10 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M6.3 — Atajos y «¿Cómo hago…?» |
-| **Última terminada** | M6.2 — Glosario completo con las marcas en el texto |
-| **Fecha y hora** | 2026-12-07 11:00 (Costa Rica) |
-| **Tamaño del archivo** | 12,07 MB |
+| **Tarea en curso** | M7.1 — Revisión de lenguaje |
+| **Última terminada** | M6.4 — «Dónde está cada cosa» (cierra la etapa 6) |
+| **Fecha y hora** | 2026-12-07 11:40 (Costa Rica) |
+| **Tamaño del archivo** | 12,11 MB |
 | **Capturas** | 156, más 15 esquemas |
 | **Entradas del glosario** | 113 |
 
@@ -289,8 +289,16 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   fugado, alergia). **Defecto propio encontrado y corregido**: 15 celdas de tabla estaban rotas
   porque la barra de `[[clave|texto]]` partía la fila — el renderizador ahora acepta `\|` y
   avisa cuando una fila tiene más celdas que su encabezado.*
-- [ ] **M6.3** Atajos y «¿Cómo hago…?»
-- [ ] **M6.4** «Dónde está cada cosa»
+- [x] **M6.3** Atajos y «¿Cómo hago…?»
+  *Los atajos salieron del código —comandos.ts, PaletaComandos, AtencionActual, Cobro,
+  DictadoVoz—, ninguno inventado, y el capítulo explica por qué la atención usa Alt+letra y no
+  teclas de función. El índice «¿cómo hago…?» tiene 45 preguntas escritas como las diría una
+  persona, cada una con su enlace.*
+- [x] **M6.4** «Dónde está cada cosa»
+  *El menú entero, grupo por grupo, extraído de AppShell.tsx, con qué hay en cada pantalla y en
+  qué capítulo está. Más la lista de lo que NO está en el menú y se abre desde donde se usa.*
+
+**Etapa 6 cerrada.**
 
 ### Etapa 7 — Cierre
 - [ ] **M7.1** Revisión de lenguaje

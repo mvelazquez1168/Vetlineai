@@ -1,6 +1,6 @@
 {
- "bytes": 7974445,
- "mb": 7.61,
+ "bytes": 8305126,
+ "mb": 7.92,
  "capitulos": [
   {
    "id": "portada",
@@ -159,16 +159,22 @@
    "origen": "sistema"
   },
   {
+   "id": "fidelizacion",
+   "titulo": "Fidelización y referidos",
+   "parte": "Clientes y crecimiento",
+   "origen": "sistema"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
    "origen": "sistema"
   }
  ],
- "capturas": 103,
+ "capturas": 107,
  "esquemas": 2,
  "glosario": 109,
- "enlacesInternos": 159,
+ "enlacesInternos": 167,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -255,9 +261,8 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 8,
+ "enlacesDiferidos": 6,
  "capitulosQueFaltan": [
-  "fidelizacion",
   "personal",
   "resultados",
   "sucursales",

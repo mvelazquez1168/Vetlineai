@@ -4,9 +4,9 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M4.3 — Fidelización y referidos |
-| **Última terminada** | M4.2 — Recordatorios y envíos |
-| **Fecha y hora** | 2026-12-06 22:10 (Costa Rica) |
+| **Tarea en curso** | M4.4 — App del cliente |
+| **Última terminada** | M4.3 — Fidelización y referidos |
+| **Fecha y hora** | 2026-12-06 22:40 (Costa Rica) |
 | **Tamaño del archivo** | 7,58 MB |
 | **Capturas** | 103, más 2 esquemas |
 | **Entradas del glosario** | 103 |
@@ -172,7 +172,11 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   único de todo lo que se mandó, con sus cinco estados; y las cuatro comprobaciones que corren
   antes de cada envío. La regla que ordena el capítulo: cuando el sistema no manda algo, lo dice
   y deja el registro de por qué.*
-- [ ] **M4.3** Fidelización y referidos
+- [x] **M4.3** Fidelización y referidos
+  *Cuatro capturas. Lo que el capítulo rescata: tres programas vienen apagados a propósito porque
+  encenderlos empieza a escribirles a los clientes; el tablero pone las definiciones a la vista
+  porque «el riesgo no es que un número esté mal, es que signifique algo distinto»; y los dos
+  límites que impiden que un referido se coma el margen.*
 - [ ] **M4.4** App del cliente
 - [ ] **M4.5** WhatsApp asistido
 - [ ] **M4.6** Chat del equipo

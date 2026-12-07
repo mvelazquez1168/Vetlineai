@@ -30,7 +30,7 @@
       },
       {
         "titulo": "Clientes y crecimiento",
-        "capitulos": ["crm", "envios"]
+        "capitulos": ["crm", "envios", "fidelizacion"]
       },
       {
         "titulo": "Para consultar",
@@ -80,7 +80,7 @@
     },
     {
       "titulo": "Clientes y crecimiento",
-      "capitulos": ["24-crm.md", "25-envios.md"]
+      "capitulos": ["24-crm.md", "25-envios.md", "26-fidelizacion.md"]
     }
   ]
 }

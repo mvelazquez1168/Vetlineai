@@ -72,15 +72,9 @@ export default [
       return recorteDesde(pagina, "/Quien pide no puede aprobar/", 460);
     },
   },
-  {
-    nombre: "caja-sin-sesion",
-    rol: "caja",
-    ruta: "/ventas/cobro",
-    alto: 1050,
-    // El V-015, para que el capítulo lo pueda mostrar.
-    async antes(pagina) {
-      await pagina.waitForTimeout(2500);
-      return recorteDesde(pagina, "/^Cobro/", 220);
-    },
-  },
+  // LA CAPTURA DEL V-015 SE FUE, y es la mejor razon posible: el
+  // defecto se corrigio. Entrar a /ventas/cobro sin el parametro de la
+  // sesion ya no muestra ningun aviso —la pantalla toma la sesion
+  // abierta de la clinica—, asi que la captura mostraba un recorte de
+  // 220 px de una pantalla normal.
 ];

@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | — (terminado) |
-| **Última terminada** | M7.4 — Informe final (cierra la etapa 7 y el manual) |
-| **Fecha y hora** | 2026-12-07 13:50 (Costa Rica) |
-| **Tamaño del archivo** | 12,13 MB |
-| **Capturas** | 156, más 15 esquemas |
+| **Tarea en curso** | — (en pausa: la Principal une y publica) |
+| **Última terminada** | M8 — Pasada de actualización contra integración |
+| **Fecha y hora** | 2026-12-07 16:10 (Costa Rica) |
+| **Tamaño del archivo** | 12,51 MB |
+| **Capturas** | 161, más 14 esquemas |
 | **Entradas del glosario** | 114 |
 
 ### Bloqueos
@@ -324,3 +324,19 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   que quedó pendiente y cómo se lee.*
 
 **Etapa 7 cerrada. El manual está terminado.**
+
+### M8 — Pasada de actualización contra integración (2026-12-07)
+
+- [x] **M8.1** Traer `integracion/2026-11-28` (merge limpio), aplicar las 6 migraciones nuevas a
+  `vetplatform_manual` y reiniciar el ambiente de esta sesión.
+- [x] **M8.2** Capítulo **Plan y suscripción** (cap. 53), con 5 capturas reales, enlazado desde
+  «Dónde está cada cosa», el asesor, el caso con IA, la receta e Inicio.
+- [x] **M8.3** Recorridas y recapturadas: inventario (ahora en **cuatro secciones**), compras,
+  finanzas, caja, controlados y app del cliente — 31 capturas rehechas.
+- [x] **M8.4** **Compras y controlados pasan de `mixto` a `sistema`**: la compra directa dejó de
+  ser un esquema y es la pantalla «Registrar una compra ya hecha». Lo mismo sus dos procesos.
+- [x] **M8.5** **V-015 corregido en integración**: comprobado de nuevo en el navegador, el aviso
+  del capítulo de caja y su captura se quitaron, y el vacío quedó marcado como corregido.
+- [x] **M8.6** Los tres verificadores en verde y el informe final al día.
+
+**En pausa.** La Principal une esta rama y publica el manual.

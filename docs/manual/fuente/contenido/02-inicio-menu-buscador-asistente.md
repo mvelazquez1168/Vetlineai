@@ -352,6 +352,12 @@ El [[buscador]] y el asistente **no** se limitan a la sede: un cliente o una mas
 estén donde estén, porque son de la clínica. Ver [Varias sucursales](cap:sucursales).
 :::
 
+:::consejo
+Tanto **Preguntar…** como el [asesor de gestión](cap:asesor) le piden algo a un modelo, así que
+**consumen [crédito de IA](cap:plan#el-credito-de-ia)**. El buscador no: busca en los datos de la
+clínica.
+:::
+
 ## Relacionado
 
 - [Qué es Vetline Clinic y cómo entrar](cap:entrar)

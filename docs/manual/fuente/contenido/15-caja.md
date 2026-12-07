@@ -166,20 +166,16 @@ cajero».
 
 | El mensaje | Por qué aparece | Cómo se resuelve |
 |---|---|---|
-| «Sin sesión de caja: abra una para poder cobrar» | La pantalla de cobro no recibió la sesión | Vuelva a **Caja › Caja del día** y entre por **Cobrar**. Ver el aviso de abajo |
+| «Sin sesión de caja: abra una para poder cobrar» | **No hay ninguna sesión abierta hoy** | Ábrala en **Caja › Caja del día** |
 | «Todavía no hay nada en la cuenta.» | La cuenta está vacía | Agregue lo que se lleva. Con la cuenta en cero, **Cobrar** no se habilita |
 | «Asocie el cliente a la cuenta para ver sus paquetes y poder venderle uno.» | La cuenta es sin cliente | Busque al cliente en **Cliente de la cuenta** |
 | «Quien pide no puede aprobar su propia solicitud» | Intentó aprobar lo que usted mismo pidió | Lo resuelve otra persona con permiso |
 
-:::importante
-**Entre a cobrar siempre desde «Caja del día».** Si llega a la pantalla de cobro por otro camino
-—el buscador {{tecla Ctrl+K}} con «Cobrar», o el botón **Nueva venta** del tiquete ya impreso—, la
-pantalla abre **sin la sesión**: muestra el aviso de arriba y el botón **Cobrar (F4)** no se
-habilita, aunque la clínica tenga la caja abierta y la cuenta tenga cargos. Está anotado como
-V-015.
+:::consejo
+**Se puede entrar a cobrar por cualquier camino**: desde **Caja del día**, desde el buscador
+{{tecla Ctrl+K}} con «Cobrar» o desde **Nueva venta** del tiquete recién impreso. La pantalla toma
+la sesión abierta de la clínica, así que por los tres se cobra igual.
 :::
-
-{{captura caja-sin-sesion | El encabezado de la pantalla de cobro cuando se llegó sin la sesión.}}
 
 ## Preguntas frecuentes
 

@@ -1,6 +1,6 @@
 {
- "bytes": 12715853,
- "mb": 12.13,
+ "bytes": 13116842,
+ "mb": 12.51,
  "capitulos": [
   {
    "id": "portada",
@@ -132,13 +132,13 @@
    "id": "compras",
    "titulo": "Compras y proveedores",
    "parte": "Operación y dinero",
-   "origen": "mixto"
+   "origen": "sistema"
   },
   {
    "id": "controlados",
    "titulo": "Medicamentos controlados",
    "parte": "Operación y dinero",
-   "origen": "mixto"
+   "origen": "sistema"
   },
   {
    "id": "finanzas",
@@ -243,6 +243,12 @@
    "origen": "sistema"
   },
   {
+   "id": "plan",
+   "titulo": "Plan y suscripción",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
    "id": "proceso-recepcion",
    "titulo": "Un día de recepción",
    "parte": "De punta a punta",
@@ -264,7 +270,7 @@
    "id": "proceso-compra",
    "titulo": "Comprar mercadería y pagarle al proveedor",
    "parte": "De punta a punta",
-   "origen": "mixto"
+   "origen": "sistema"
   },
   {
    "id": "proceso-cierre",
@@ -300,7 +306,7 @@
    "id": "proceso-controlados",
    "titulo": "Medicamentos controlados, del alta al arqueo",
    "parte": "De punta a punta",
-   "origen": "mixto"
+   "origen": "sistema"
   },
   {
    "id": "sucursales",
@@ -327,10 +333,10 @@
    "origen": "sistema"
   }
  ],
- "capturas": 156,
- "esquemas": 15,
+ "capturas": 161,
+ "esquemas": 14,
  "glosario": 114,
- "enlacesInternos": 941,
+ "enlacesInternos": 966,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",

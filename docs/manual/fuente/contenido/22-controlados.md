@@ -4,7 +4,7 @@ titulo: Medicamentos controlados
 icono: candado
 resumen: El libro que la ley exige: cada entrada, cada dosis y cada desecho, encadenados y sin huecos.
 bajada: Las sustancias, el resguardo, el libro de control, los frascos abiertos, la dispensa con formulario y el arqueo.
-origen: mixto
+origen: sistema
 modulo: inventario
 ---
 

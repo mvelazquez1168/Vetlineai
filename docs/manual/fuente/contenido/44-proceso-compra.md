@@ -4,7 +4,7 @@ titulo: Comprar mercadería y pagarle al proveedor
 icono: compras
 resumen: De la orden a la factura pagada, con la existencia y el costo al día.
 bajada: El circuito que cruza inventario y finanzas, y los tres momentos donde se suele perder la plata.
-origen: mixto
+origen: sistema
 modulo: inventario
 ---
 

@@ -4,7 +4,7 @@ titulo: Medicamentos controlados, del alta al arqueo
 icono: controlados
 resumen: El circuito donde cada mililitro tiene que estar contado.
 bajada: De declarar la sustancia al libro firmado, con la merma que se registra con testigo y el arqueo que no se puede maquillar.
-origen: mixto
+origen: sistema
 modulo: inventario
 ---
 

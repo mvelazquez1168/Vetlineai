@@ -17,7 +17,7 @@ cargado**: no hay que contarle quién es el paciente ni copiarle los laboratorio
 hayan asignado a él.
 
 :::importante
-**Conversar con el agente consume crédito de IA de la clínica.** El sistema lo avisa antes de
+**Conversar con el agente consume [crédito de IA](cap:plan#el-credito-de-ia) de la clínica.** El sistema lo avisa antes de
 abrir el caso. No es un gasto escondido: se ve en **Administración › Plan y suscripción**.
 :::
 

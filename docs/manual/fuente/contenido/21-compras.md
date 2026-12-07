@@ -4,7 +4,7 @@ titulo: Compras y proveedores
 icono: recibidos
 resumen: Pedirle al proveedor, recibir la mercadería y que la deuda quede registrada sola.
 bajada: La orden sugerida, la orden que arma la clínica, la compra de urgencia sin orden, la factura del proveedor y la cuenta por pagar que nace de todo eso.
-origen: mixto
+origen: sistema
 modulo: inventario
 ---
 
@@ -111,15 +111,23 @@ Una orden recibida **sin factura** queda marcada así hasta que se le enlace el 
 No toda compra nace de una orden. La de urgencia —la que se hace con un tiquete de papel— se
 registra **en un solo paso**: no hay que armar una orden para después recibirla.
 
-{{esquema compra-directa | La compra directa: el documento del proveedor, la bodega y las líneas con su lote, su vencimiento y su costo.}}
+{{captura compras-directa | **Registrar una compra ya hecha**, con el proveedor, la bodega y el documento.}}
+
+Lo dice la propia pantalla: «Para la compra de urgencia con tiquete de papel: **sin orden previa y
+sin comprobante electrónico**. Entra al inventario y queda en **Por pagar**, en un solo paso».
 
 :::pasos
-1. Entre a **Inventario › Compras** y elija **compra directa**.
-2. Cargue el **proveedor**, el **número del documento** del proveedor y la **fecha**, y elija la
-   **bodega** a la que entra.
-3. Adjunte la **foto del tiquete**, si la tiene.
-4. Agregue las líneas: producto, [[presentación]], cantidad, costo, **lote** y **vencimiento**.
+1. Entre a **Inventario › Compras › Órdenes de compra** y pulse **Registrar una compra ya hecha**.
+2. Conteste **¿a quién se le compró?** y **¿a qué bodega entra?**.
+3. Cargue el **número del tiquete o la factura** y la **fecha del documento**.
+4. **Agregue los productos**: se buscan arriba, por nombre. Cada línea va con su cantidad, su
+   costo, su **lote** y su **vencimiento**.
 5. **Registrar la compra**.
+:::
+
+:::consejo
+«Si no está en el catálogo, **créelo primero**.» La compra directa no inventa productos: entra
+mercadería al [[catálogo]] que ya existe.
 :::
 
 :::importante

@@ -5,12 +5,12 @@ abre con doble clic, sin servidor y sin conexión.
 
 | | |
 |---|---|
-| **Tamaño** | 12,13 MB (el tope del prompt era 40 MB) |
-| **Capítulos** | 54 |
-| **Capturas** | 156, todas reales, a 1280 px, en WebP |
-| **Esquemas** | 15 diagramas SVG propios |
+| **Tamaño** | 12,51 MB (el tope del prompt era 40 MB) |
+| **Capítulos** | 55 |
+| **Capturas** | 161, todas reales, a 1280 px, en WebP |
+| **Esquemas** | 14 diagramas SVG propios |
 | **Glosario** | 114 términos |
-| **Enlaces internos** | 941 en el texto fuente · **2 432 en el DOM**, todos con destino |
+| **Enlaces internos** | 966 en el texto fuente · **más de 2 400 en el DOM**, todos con destino |
 | **Contraste** | 12 pares comprobados, el peor en **5,18:1** (AA pide 4,5) |
 
 ---
@@ -21,14 +21,21 @@ abre con doble clic, sin servidor y sin conexión.
 
 | Origen | Capítulos | Qué significa |
 |---|---|---|
-| **sistema** | 47 | Se recorrió la pantalla en el navegador y se escribió lo que pasó |
-| **mixto** | 6 | Parte construida y capturada, parte escrita desde la especificación |
+| **sistema** | 52 | Se recorrió la pantalla en el navegador y se escribió lo que pasó |
+| **mixto** | 2 | Parte construida y capturada, parte escrita desde la especificación |
 | **especificación** | 1 | No existe en esta base: se escribió desde el prompt, con esquemas SVG |
 
-Los seis **mixtos** son compras, controlados, WhatsApp asistido y tres procesos de punta a punta.
-El único de **especificación** es **Varias sucursales**: en esta base no existe la tabla de sedes,
-así que el capítulo salió del prompt de sucursales y del relevamiento del 4 de diciembre, con tres
-esquemas dibujados con la paleta y la tipografía del sistema.
+**Los tres que no son enteramente del sistema, y nada más que esos tres:**
+
+| Capítulo | Origen | Qué le falta |
+|---|---|---|
+| **Varias sucursales** | especificación | En esta base no existe la tabla de sedes. Salió del prompt de sucursales y del relevamiento del 4 de diciembre, con **tres esquemas** dibujados con la paleta del sistema |
+| **WhatsApp asistido** | mixto | La bandeja existe y está capturada —con el canal apagado, que es como viene—; la cola por prioridad, los cinco estados y los botones de resultado salen del prompt 20 |
+| **Una campaña de punta a punta** | mixto | Solo por su paso de despacho por WhatsApp, que depende del anterior |
+
+Todo lo demás se recorrió. **Compras y medicamentos controlados pasaron de `mixto` a `sistema`**
+el 7 de diciembre: la compra directa dejó de ser un esquema dibujado y ahora es la pantalla
+**«Registrar una compra ya hecha»**, capturada como todas.
 
 ### Por parte
 
@@ -38,7 +45,7 @@ esquemas dibujados con la paleta y la tipografía del sistema.
 | La clínica | 11 |
 | Operación y dinero | 9 |
 | Clientes y crecimiento | 6 |
-| Gestión | 10 |
+| Gestión | 11 |
 | De punta a punta | 10 |
 | Varias sucursales | 1 |
 | Consulta rápida | 3 (atajos, dónde está cada cosa, glosario) |
@@ -55,33 +62,30 @@ que está en 39 capítulos.
 
 | Qué | Por qué |
 |---|---|
-| **Plan y suscripción** | Es la relación de la clínica con Vetline, no la gestión de la clínica. Aparece nombrado en «Dónde está cada cosa» y no tiene capítulo |
 | **Lo que administra la plataforma** | Tarifas, países, consumo global: no lo ve una clínica |
 | **Las pantallas de Vetline Ai** fuera del caso clínico | El manual es de Vetline Clinic; Vetline Ai se explica donde se cruzan |
 | **Instalación y despliegue** | No es de usuario |
 | **Lo que no existe ni en el sistema ni en ninguna especificación** | La regla del prompt: el manual no lo inventa. Lo que falta está en `vacios-encontrados.md` |
 
-Y dos cosas que el manual **describe sin haber podido recorrer**:
-
-- **Varias sucursales**, que no está construido en esta base.
-- Las partes de compras, controlados y WhatsApp que viven en otra rama.
-
-Están marcadas con su origen en el propio archivo: el lector sabe cuándo está leyendo una pantalla
-que existe.
+Y lo que el manual **describe sin haber podido recorrer** son los tres capítulos de la tabla de
+arriba, marcados con su origen en el propio archivo: el lector sabe cuándo está leyendo una
+pantalla que existe.
 
 ---
 
-## 3. Los 21 vacíos
+## 3. Los vacíos: 21 encontrados, 1 corregido
 
 `docs/manual/vacios-encontrados.md`. Cada uno con qué se esperaba, qué pasa, **cómo se comprobó** y
 qué efecto tuvo en el manual. **Ninguno se corrigió**: era una sesión de documentación.
 
-Los cinco que más cambian lo que el manual puede prometer:
+**V-015 —se podía llegar al cobro sin sesión de caja— se corrigió en integración el 7 de
+diciembre**, se volvió a comprobar en el navegador y el capítulo de caja ya no lo advierte.
+
+Los cuatro que siguen abiertos y más cambian lo que el manual puede prometer:
 
 | # | Qué |
 |---|---|
 | **V-013** | No hay hoja de hospitalización ni tablero de internados |
-| **V-015** | Se puede llegar al cobro sin sesión de caja, y entonces no cobra |
 | **V-017** | «Avisar al médico» existe entero en el servidor y ningún botón lo usa |
 | **V-018** | El pedido «cárgale esto» no tiene pantalla |
 | **V-021** | La auditoría muestra direcciones internas en la columna «Qué pasó» |
@@ -153,9 +157,9 @@ rectángulo imposible.
 | Qué | Por qué |
 |---|---|
 | **Recapturar «Varias sucursales»** cuando el módulo exista | Hoy son esquemas; el día que haya pantallas, el capítulo pasa de «especificación» a «sistema» |
-| **Lo mismo para compras, controlados y WhatsApp** | Son mixtos: les falta la parte que vive en otra rama |
-| **Un capítulo de «Plan y suscripción»** | Si se decide que el manual del usuario también lo cubra |
-| **Los 21 vacíos** | Son del código, no del manual |
+| **Completar «WhatsApp asistido»** y, con él, el proceso de campaña | Son los dos mixtos que quedan |
+| **Volver a capturar la app del cliente** cuando se despliegue su presencia visual nueva | Estaba anunciada para las horas siguientes a este cierre |
+| **Los 20 vacíos abiertos** | Son del código, no del manual |
 
 ---
 
@@ -172,5 +176,6 @@ se desplazan solas.
 
 ---
 
-*Generado el 2026-12-07 desde la rama `manual/usuario`. El avance tarea por tarea está en
+*Generado el 2026-12-07 desde la rama `manual/usuario`, con integración traída ese mismo día
+(punto 26, catálogo, V-015, inventario en cuatro secciones). El avance tarea por tarea está en
 `docs/manual/avance.md`.*

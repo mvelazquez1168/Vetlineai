@@ -43,14 +43,36 @@ todos quedan.
 {{captura inventario-catalogo | **Comercial › Inventario › Catálogo**.}}
 
 {{partes
-1. Las pestañas: **Catálogo**, **Movimientos**, **Kardex**, **Toma física**, **Compras**,
-   **Precios**, **Servicios**, **Bodegas**, y los contadores de **Alertas** y **Sin clasificar**.
-2. **Nuevo producto**.
-3. Los cuatro números de arriba: **valor del inventario** a costo, cuántos están **bajo el
+1. **Las cuatro secciones**, arriba: **Catálogo**, **Existencias**, **Toma física** y
+   **Compras**, más el contador de **Aprobaciones**.
+2. **Las pantallas de la sección** que esté abierta. En Catálogo: **Productos**, **Servicios**,
+   **Precios** y **Sin clasificar**, con su contador.
+3. **Nuevo producto**.
+4. Los cuatro números de arriba: **valor del inventario** a costo, cuántos están **bajo el
    mínimo**, cuántos **vencen en 60 días** y cuántos **ajustes esperan aprobación**.
-4. Los filtros: por [[línea de negocio]], por [[bodega]], por mínimo y por vencimiento.
-5. La lista, con la existencia de cada producto y cuándo vence su lote más próximo.
+5. Los filtros: por [[línea de negocio]], por [[bodega]], por mínimo y por vencimiento.
+6. La lista, con la existencia de cada producto y cuándo vence su lote más próximo.
 }}
+
+### Cómo está organizado
+
+Diez pantallas en **cuatro secciones**, y cada una contesta una pregunta distinta:
+
+| Sección | Qué hay | La pregunta |
+|---|---|---|
+| **Catálogo** | Productos · Servicios · Precios · Sin clasificar | ¿Qué vende la clínica? |
+| **Existencias** | Bodegas · Movimientos · Kárdex · Alertas | ¿Qué hay, dónde, y qué pasó con eso? |
+| **Toma física** | Toma física | ¿Lo que dice el sistema es lo que hay? |
+| **Compras** | Órdenes de compra · Facturas de proveedores | ¿Qué estoy pidiendo y qué me facturaron? |
+
+:::consejo
+**Los contadores viven en su pantalla, no al costado de todo.** «Alertas» y «Sin clasificar»
+llevan su número sobre la pantalla que los explica: un contador que vive aparte obliga a recordar
+cuál abría cuál.
+
+Las direcciones viejas siguen funcionando: si tenía guardado un enlace a una pestaña, lo lleva a
+su lugar nuevo.
+:::
 
 :::importante
 **Todo el stock se guarda en unidad base.** Un producto que se compra por caja de 20 y se vende

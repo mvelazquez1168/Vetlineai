@@ -183,7 +183,7 @@ Con la receta armada, el panel ofrece tres cosas:
 **¿La IA puede cambiar mi receta?**
 No. Solo deja observaciones al lado. Lo escrito es suyo y se firma como usted lo dejó.
 
-**¿Consume crédito de IA?**
+**¿Consume [crédito de IA](cap:plan#el-credito-de-ia)?**
 Sí, como cualquier uso del agente. Por eso es opcional y se pide cuando se quiere.
 
 **¿Puedo recetar sin peso del paciente?**

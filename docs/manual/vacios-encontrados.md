@@ -28,7 +28,7 @@ ambiente de esta sesión (ver `docs/manual/ambiente/README.md`).
 | **V-012** | «Dia» sin tilde | Agenda | Ortografía |
 | **V-013** | No hay hoja de hospitalización | Estancia | **Función que falta** |
 | **V-014** | La ficha del propietario no se abre desde donde parece | Propietarios | Zona clickeable |
-| **V-015** | Se puede llegar al cobro sin sesión de caja | Caja | **Camino que no cobra** |
+| ~~**V-015**~~ | ~~Se puede llegar al cobro sin sesión de caja~~ | Caja | **CORREGIDO el 2026-12-07** |
 | **V-016** | El «Visto» de las directas no se dibuja | Chat | Dato que viaja y no se pinta |
 | **V-017** | «Avisar al médico» no llama a su ruta | Inicio y caja | **Mecanismo entero sin usar** |
 | **V-018** | El pedido «cárgale esto» no tiene pantalla | Chat y atención | **Función solo en el servidor** |
@@ -36,9 +36,9 @@ ambiente de esta sesión (ver `docs/manual/ambiente/README.md`).
 | **V-020** | El botón de mencionar muestra la primera palabra | Chat | Etiqueta ambigua |
 | **V-021** | La auditoría muestra direcciones de la API | Auditoría | **Etiqueta técnica a la vista** |
 
-Los cinco en negrita son los que más cambian lo que el manual puede prometer: tres son funciones
-que existen en el servidor y no tienen pantalla, uno es una pantalla que no cumple lo que dice su
-propio encabezado, y el de la caja es un camino por el que un cajero no puede cobrar.
+Los cuatro en negrita son los que más cambian lo que el manual puede prometer: tres son funciones
+que existen en el servidor y no tienen pantalla, y uno es una pantalla que no cumple lo que dice
+su propio encabezado. El quinto —el camino de la caja que no cobraba— **ya se corrigió**.
 
 ---
 ## V-001 · «Recordar sesión» no hace nada
@@ -345,7 +345,7 @@ negrita, para que nadie pierda tiempo probando en el resto de la fila.
 
 ---
 
-## V-015 · A la pantalla de cobro se puede llegar sin la sesión de caja, y entonces no cobra
+## V-015 · A la pantalla de cobro se puede llegar sin la sesión de caja, y entonces no cobra — **CORREGIDO**
 
 **Pantalla:** **Caja › Cobro** (`/ventas/cobro`).
 
@@ -378,6 +378,9 @@ sin `sesionId` no se habilita nunca, no importa lo que tenga la cuenta.
 
 **Efecto en el manual:** el capítulo de caja dice que se entre siempre desde **Caja del día**, y
 advierte los dos caminos que no funcionan. Un manual que no lo dijera dejaría al cajero probando.
+
+
+**Corregido el 2026-12-07**, en integración. Comprobado de nuevo en el navegador: entrando directo a `/ventas/cobro`, sin el parámetro de la sesión, la pantalla abre la cuenta y **Cobrar (F4)** queda habilitado — la sesión la toma de la clínica, no de la dirección. El capítulo de caja ya no advierte nada y su captura del aviso se borró.
 
 ---
 

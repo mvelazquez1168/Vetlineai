@@ -22,7 +22,7 @@ lleva consumido.
 
 :::antes
 - Ser **administrador** de la clínica.
-- Para recargar o cambiar de plan, un **medio de pago registrado**. Sin él, los botones lo dicen
+- Para recargar o cambiar de plan, un **[[medio de pago]] registrado**. Sin él, los botones lo dicen
   y no dejan seguir.
 - Para que el comprobante salga bien, los **datos fiscales** cargados.
 :::
@@ -35,7 +35,7 @@ lleva consumido.
 1. **El plan actual**, con su precio, su vencimiento y **Cambiar plan**.
 2. **Agentes** y **médicos**: cuántos usa de cuántos entran, y cuántos quedan.
 3. **El crédito del período**, que se otorga solo al empezar cada mes.
-4. **El saldo de IA**, con la barra que separa el crédito del plan del comprado.
+4. **El [[saldo]] de IA**, con la barra que separa el crédito del plan del comprado.
 5. **El consumo del período**, por tipo.
 }}
 

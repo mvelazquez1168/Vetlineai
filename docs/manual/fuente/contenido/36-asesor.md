@@ -20,6 +20,12 @@ las calcula el sistema»**. La IA no suma: consulta, y después lee.
 **Quién lo usa.** Quien tenga el permiso de usar el asesor —por omisión, la dirección y la
 administración—.
 
+:::importante
+**Cada pregunta consume [crédito de IA](cap:plan#el-credito-de-ia) de la clínica**, igual que un
+caso clínico. En el consumo del período aparece como **operativo**, junto con el resumen del día
+y el panel **Preguntar…**.
+:::
+
 ## Antes de empezar
 
 :::antes

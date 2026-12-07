@@ -47,7 +47,8 @@ Más rápido que recorrer el menú: {{tecla Ctrl+K}} y escriba el nombre de lo q
 | **CRM** | Bandeja del día, segmentos, campañas, por recuperar, WhatsApp | [CRM](cap:crm) · [WhatsApp](cap:whatsapp) |
 | **App del cliente** | Reservas, promociones, términos | [App del cliente](cap:app-cliente) |
 | **Facturación electrónica** | Emitir, comprobantes, recibidos, emisor, perfiles | [Facturación electrónica](cap:facturacion) |
-| **Inventario** | Productos, existencias, movimientos, conteos, compras | [Inventario](cap:inventario) · [Compras](cap:compras) |
+| **Facturas de proveedores** | La misma pantalla de comprobantes recibidos, con su entrada donde se la busca | [Compras y proveedores](cap:compras) |
+| **Inventario** | Cuatro secciones: Catálogo, Existencias, Toma física y Compras | [Inventario](cap:inventario) · [Compras](cap:compras) |
 | **Medicamentos controlados** | Libro, saldos, arqueos, resguardo | [Medicamentos controlados](cap:controlados) |
 | **Finanzas** | Gastos, cuentas por pagar, por cobrar, cobranza, cierre | [Finanzas](cap:finanzas) |
 | **Resultados y rentabilidad** | Resultados, rentabilidad, flujo, presupuesto, [[IVA]], simulador | [Resultados](cap:resultados) · [Simulador](cap:simulador) |
@@ -78,7 +79,7 @@ Más rápido que recorrer el menú: {{tecla Ctrl+K}} y escriba el nombre de lo q
 | **Calidad de datos** | Duplicados, fichas incompletas, precios faltantes | [Migración y calidad de datos](cap:migracion) |
 | **Importar ventas** | Las ventas del día, mientras la caja siga afuera | [Migración y calidad de datos](cap:migracion) |
 | **Migración y envíos** | De dónde vinieron los datos y si ya se puede escribir | [Migración y calidad de datos](cap:migracion) |
-| **Plan y suscripción** | El plan de la clínica y su consumo | — |
+| **Plan y suscripción** | El plan, los cupos, el crédito de IA y su consumo | [Plan y suscripción](cap:plan) |
 | **Estado de Vetline Clinic** | Qué módulos están encendidos | [Qué es Vetline Clinic](cap:entrar) |
 
 ## Lo que no está en el menú

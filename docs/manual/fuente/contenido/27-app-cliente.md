@@ -33,8 +33,20 @@ La regla que gobierna todo el módulo, y que aparece repetida en varias pantalla
 
 {{captura app-cliente-general | **Comercial › App del cliente**.}}
 
-Tiene cuatro partes: **las citas pedidas** que esperan respuesta, **las reservas en línea**, **las
-promociones** y **los términos**.
+Tiene cinco partes: **la dirección de la app**, **las citas pedidas** que esperan respuesta,
+**las reservas en línea**, **las promociones** y **los términos**.
+
+### La dirección de la app
+
+Es lo primero que hace falta y no está en ningún otro lado: **la dirección que se le pasa a los
+clientes**, con su botón **Copiar** para pegarla en el Instagram de la clínica o imprimirla en el
+mostrador.
+
+:::importante
+**El cliente no crea una cuenta.** Entra «con el correo que tiene registrado acá y un código de
+6 dígitos: **no hay contraseña que recordar ni cuenta que crear**». Si su correo no está en la
+ficha, no puede entrar: ahí es donde se arregla.
+:::
 
 ## Las citas que piden los clientes
 

@@ -396,38 +396,45 @@ inventarioRouter.put("/productos/:id", async (req, res) => {
          nombre = $2, principio_activo = $3, concentracion = $4, medicamento_id = $5,
          categoria = $6, linea_negocio = $7, codigo_cabys = $8, codigo_tarifa_iva = $9,
          unidad_base = $10, requiere_receta = $11,
-         requiere_refrigeracion = $13, vida_util_apertura_dias = $14,
-         permite_stock_negativo = $15, minimo = $16, punto_reorden = $17,
-         proveedor_preferido_id = $18, activo = COALESCE($19, activo),
+         requiere_refrigeracion = $12, vida_util_apertura_dias = $13,
+         permite_stock_negativo = $14, minimo = $15, punto_reorden = $16,
+         proveedor_preferido_id = $17, activo = COALESCE($18, activo),
          -- CONTROLADOS (migración 249): «es_controlado» se deriva de la
-         -- sustancia, así que lo que se edita es la sustancia. $12 era
-         -- la bandera vieja y queda sin usar para no renumerar 20
-         -- parámetros por un cambio de una columna.
-         sustancia_controlada_id = $33, unidad_control = $34,
-         sustancia_por_unidad_base = $35,
+         -- sustancia, así que lo que se edita es la sustancia.
+         --
+         -- ACÁ HUBO UN HUECO, Y COSTÓ LA PANTALLA ENTERA. Al quitar la
+         -- bandera vieja se dejó de nombrar «$12» en el SQL pero se
+         -- siguió pasando un «null» en su posición, «para no renumerar
+         -- veinte parámetros». Postgres no puede inferir el tipo de un
+         -- parámetro que nadie usa, así que RECHAZABA LA CONSULTA
+         -- ENTERA: «could not determine data type of parameter $12», y
+         -- con eso NINGÚN producto se podía guardar.
+         --
+         -- Renumerar veinte parámetros es aburrido una vez; un hueco es
+         -- una trampa para siempre. No se dejan huecos.
+         sustancia_controlada_id = $32, unidad_control = $33,
+         sustancia_por_unidad_base = $34,
          -- POSOLOGÍA SUGERIDA (anexo 07-03, A3). Las columnas existían
          -- desde la migración 111 y no había ninguna forma de cargarlas:
          -- la receta no podía precargar nada porque el catálogo estaba
          -- vacío de este dato, y nadie podía llenarlo.
-         dosis_por_kg = $20, dosis_fija = $21, unidad_dosis = $22,
-         via_administracion = $23, frecuencia_sugerida = $24,
-         duracion_sugerida_cantidad = $25, duracion_sugerida_unidad = $26,
-         tipo_clinico = COALESCE($27, tipo_clinico),
+         dosis_por_kg = $19, dosis_fija = $20, unidad_dosis = $21,
+         via_administracion = $22, frecuencia_sugerida = $23,
+         duracion_sugerida_cantidad = $24, duracion_sugerida_unidad = $25,
+         tipo_clinico = COALESCE($26, tipo_clinico),
          -- DATOS FISCALES DE LA v4.4 (prompt 09b, B3). Las líneas del
          -- comprobante ya los llevaban; el producto no, así que había
          -- que escribirlos a mano en cada factura.
-         registro_medicamento = $28, forma_farmaceutica = $29,
-         codigo_comercial = $30, codigo_comercial_tipo = $31,
-         partida_arancelaria = $32,
+         registro_medicamento = $27, forma_farmaceutica = $28,
+         codigo_comercial = $29, codigo_comercial_tipo = $30,
+         partida_arancelaria = $31,
          actualizado_en = now()
        WHERE id = $1`,
       [
         req.params.id, b.nombre, b.principioActivo ?? null, b.concentracion ?? null,
         b.medicamentoId ?? null, b.categoria ?? null, b.lineaNegocio, b.codigoCabys ?? null,
         b.codigoTarifaIva ?? null, b.unidadBase, b.requiereReceta ?? false,
-        // $12: la bandera `es_controlado` de antes de la migración 249.
-        // Ya no se escribe; el hueco se conserva para no renumerar.
-        null, b.requiereRefrigeracion ?? false,
+        b.requiereRefrigeracion ?? false,
         b.vidaUtilAperturaDias ?? null, b.permiteStockNegativo ?? false,
         b.minimo ?? 0, b.puntoReorden ?? 0, b.proveedorPreferidoId ?? null, b.activo ?? null,
         // El CHECK `producto_una_sola_dosis` de la migración 111 no deja
@@ -446,7 +453,7 @@ inventarioRouter.put("/productos/:id", async (req, res) => {
         b.codigoComercial && b.codigoComercialTipo ? b.codigoComercial : null,
         b.codigoComercial && b.codigoComercialTipo ? b.codigoComercialTipo : null,
         b.partidaArancelaria ?? null,
-        // $33-$35: la sustancia controlada y su conversión de unidades.
+        // $32-$34: la sustancia controlada y su conversión de unidades.
         b.sustanciaControladaId ?? null,
         b.unidadControl ?? null,
         b.sustanciaPorUnidadBase ?? null,

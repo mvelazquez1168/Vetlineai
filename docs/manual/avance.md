@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M4.2 — Recordatorios y envíos |
-| **Última terminada** | M4.1 — CRM |
-| **Fecha y hora** | 2026-12-06 21:45 (Costa Rica) |
-| **Tamaño del archivo** | 7,40 MB |
-| **Capturas** | 100, más 2 esquemas |
+| **Tarea en curso** | M4.3 — Fidelización y referidos |
+| **Última terminada** | M4.2 — Recordatorios y envíos |
+| **Fecha y hora** | 2026-12-06 22:10 (Costa Rica) |
+| **Tamaño del archivo** | 7,58 MB |
+| **Capturas** | 103, más 2 esquemas |
 | **Entradas del glosario** | 103 |
 
 ### Bloqueos
@@ -167,7 +167,11 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   no provocó —mientras nadie contacte desde el CRM, dice que no puede medirse—, un segmento es una
   regla y no una lista, y «Por recuperar» existe porque un correo que diga «su perro debe la
   rabia» dos años después molesta y no trae a nadie.*
-- [ ] **M4.2** Recordatorios y envíos
+- [x] **M4.2** Recordatorios y envíos
+  *Tres capturas. Los ocho avisos a clientes y los dos a médicos, con su parámetro; el registro
+  único de todo lo que se mandó, con sus cinco estados; y las cuatro comprobaciones que corren
+  antes de cada envío. La regla que ordena el capítulo: cuando el sistema no manda algo, lo dice
+  y deja el registro de por qué.*
 - [ ] **M4.3** Fidelización y referidos
 - [ ] **M4.4** App del cliente
 - [ ] **M4.5** WhatsApp asistido

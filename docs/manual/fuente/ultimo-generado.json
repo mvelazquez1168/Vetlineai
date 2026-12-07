@@ -1,6 +1,6 @@
 {
- "bytes": 7754491,
- "mb": 7.4,
+ "bytes": 7974445,
+ "mb": 7.61,
  "capitulos": [
   {
    "id": "portada",
@@ -153,16 +153,22 @@
    "origen": "sistema"
   },
   {
+   "id": "envios",
+   "titulo": "Recordatorios y envíos",
+   "parte": "Clientes y crecimiento",
+   "origen": "sistema"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
    "origen": "sistema"
   }
  ],
- "capturas": 100,
+ "capturas": 103,
  "esquemas": 2,
  "glosario": 109,
- "enlacesInternos": 152,
+ "enlacesInternos": 159,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -249,9 +255,8 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 10,
+ "enlacesDiferidos": 8,
  "capitulosQueFaltan": [
-  "envios",
   "fidelizacion",
   "personal",
   "resultados",

@@ -1,6 +1,6 @@
 {
- "bytes": 11097715,
- "mb": 10.58,
+ "bytes": 11465742,
+ "mb": 10.93,
  "capitulos": [
   {
    "id": "portada",
@@ -219,6 +219,12 @@
    "origen": "sistema"
   },
   {
+   "id": "personal",
+   "titulo": "Personal, roles, turnos y comisiones",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
    "id": "sucursales",
    "titulo": "Varias sucursales",
    "parte": "Varias sucursales",
@@ -231,10 +237,10 @@
    "origen": "sistema"
   }
  ],
- "capturas": 140,
+ "capturas": 145,
  "esquemas": 5,
  "glosario": 109,
- "enlacesInternos": 280,
+ "enlacesInternos": 293,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -323,7 +329,8 @@
  ],
  "enlacesDiferidos": 2,
  "capitulosQueFaltan": [
-  "personal"
+  "configuracion",
+  "cumplimiento"
  ],
  "terminosSinUsar": [
   "Calendario",

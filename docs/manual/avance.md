@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M5.7 — Personal, roles, turnos y comisiones |
-| **Última terminada** | M5.6 — Asesor de gestión |
-| **Fecha y hora** | 2026-12-07 06:55 (Costa Rica) |
-| **Tamaño del archivo** | 10,50 MB |
-| **Capturas** | 140, más 5 esquemas |
+| **Tarea en curso** | M5.8 — Configuración de la clínica |
+| **Última terminada** | M5.7 — Personal, roles, turnos y comisiones |
+| **Fecha y hora** | 2026-12-07 07:30 (Costa Rica) |
+| **Tamaño del archivo** | 10,93 MB |
+| **Capturas** | 145, más 5 esquemas |
 | **Entradas del glosario** | 109 |
 
 ### Bloqueos
@@ -248,7 +248,12 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   la hace la IA sobre esa tabla, y «Ver de dónde sale» deja comprobarla. En la respuesta que
   quedó capturada, el asesor avisa solo que la línea de mayor margen lo es porque no tiene costo
   cargado. Incluye las iniciativas y su advertencia de causalidad.*
-- [ ] **M5.7** Personal, roles, turnos y comisiones
+- [x] **M5.7** Personal, roles, turnos y comisiones
+  *Cinco capturas. El tema vive en dos entradas del menú y el capítulo lo dice. La frase que lo
+  ordena es de la propia matriz: las casillas que no se pueden tocar son parte del producto,
+  «y eso es lo que hace que una firma signifique algo». Queda claro que no se crean usuarios con
+  contraseña puesta a mano (se invita), que desactivar no borra, que una invitación pendiente ya
+  reserva cupo, y que el sistema NO tiene módulo de planilla.*
 - [ ] **M5.8** Configuración de la clínica
 - [ ] **M5.9** Cumplimiento y auditoría
 - [ ] **M5.10** Migración e historial importado

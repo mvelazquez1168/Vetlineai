@@ -60,7 +60,8 @@
           "estacionalidad",
           "resultados",
           "simulador",
-          "asesor"
+          "asesor",
+          "personal"
         ]
       },
       {
@@ -132,7 +133,8 @@
         "33-estacionalidad.md",
         "34-resultados.md",
         "35-simulador.md",
-        "36-asesor.md"
+        "36-asesor.md",
+        "37-personal.md"
       ]
     },
     {

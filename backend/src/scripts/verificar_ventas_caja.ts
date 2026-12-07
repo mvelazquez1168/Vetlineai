@@ -8,6 +8,7 @@
 // prompt. Todo contra la base y el motor reales, con el proveedor
 // SIMULADO de Hacienda.
 import { pool, tenantPool } from "../db";
+import { diasDesde, hoyEnLaClinica } from "../fecha";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { generarCertificadoPrueba } from "../facturacion/certificadoPrueba";
 import { guardarCredenciales } from "../facturacion/credenciales";
@@ -1298,8 +1299,8 @@ async function main() {
 
   // -------------------------------------------------------------------
   console.log("\n=== 22. Los cinco reportes, con sus columnas ===");
-  const hoy = new Date().toISOString().slice(0, 10);
-  const hace30 = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+  const hoy = await hoyEnLaClinica(pool, tenantId);
+  const hace30 = diasDesde(hoy, -30);
 
   for (const cual of [
     "ventas",

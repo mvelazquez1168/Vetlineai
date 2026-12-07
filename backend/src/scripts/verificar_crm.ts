@@ -21,7 +21,7 @@
 //   * la línea de tiempo del expediente y la del CRM muestran lo mismo;
 //   * RLS: nada de otra clínica.
 import { pool } from "../db";
-import { horaEnZona, instanteDeHoraLocal } from "../fecha";
+import { horaEnZona, instanteDeHoraLocal, hoyEnLaClinica } from "../fecha";
 
 /** Las clinicas de prueba se crean en Costa Rica. */
 const ZONA = "America/Costa_Rica";
@@ -210,7 +210,7 @@ async function main() {
     const creada = await crearCita(cliente, tenantId, {
       pacienteId,
       medicoId,
-      fecha: new Date().toISOString().slice(0, 10),
+      fecha: await hoyEnLaClinica(pool, tenantId),
       horaInicio: "15:00",
       duracionMinutos: 30,
       motivoConsulta: "Esta cita se va a revertir",
@@ -239,11 +239,11 @@ async function main() {
 
   // -------------------------------------------------------------------
   console.log("\n=== 3. Un mismo origen no genera dos eventos del mismo tipo ===");
-  const citaReal = await conAlcanceTenant(tenantId, (db) =>
+  const citaReal = await conAlcanceTenant(tenantId, async (db) =>
     crearCita(db, tenantId, {
       pacienteId,
       medicoId,
-      fecha: new Date().toISOString().slice(0, 10),
+      fecha: await hoyEnLaClinica(pool, tenantId),
       horaInicio: "15:00",
       duracionMinutos: 30,
       motivoConsulta: "Control",
@@ -532,11 +532,11 @@ async function main() {
 
   // -------------------------------------------------------------------
   console.log("\n=== 9. El origen que ya no existe ===");
-  const borrable = await conAlcanceTenant(tenantId, (db) =>
+  const borrable = await conAlcanceTenant(tenantId, async (db) =>
     crearCita(db, tenantId, {
       pacienteId,
       medicoId,
-      fecha: new Date().toISOString().slice(0, 10),
+      fecha: await hoyEnLaClinica(pool, tenantId),
       // 16:00 Y NO 17:00: la clinica de prueba atiende de 08:00 a 17:00,
       // asi que una cita de 17:00 a 17:30 la rechaza el horario. El
       // fixture venia con 17:00 y esta seccion no llegaba a correr.

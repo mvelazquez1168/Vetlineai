@@ -1,4 +1,5 @@
 import { pool } from "../db";
+import { diasDesde, hoyEnLaClinica } from "../fecha";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import { guardarPrograma, programa, sembrarProgramas } from "../fidelizacion/programas";
@@ -370,7 +371,7 @@ async function main() {
           "El dueño dice: «sigue sin comer y está más decaído que ayer». " +
           "Lo contestó en el seguimiento de la bienvenida. Llamar hoy.",
         responsableId: medicoId,
-        vence: new Date().toISOString().slice(0, 10),
+        vence: await hoyEnLaClinica(pool, tenantId),
         origen: "fid_bienvenida_peor",
       });
       resumen.tareas++;
@@ -521,8 +522,8 @@ async function main() {
             "Plazo: 24 horas. Escuchar primero, no explicar primero.",
           vence:
             p.tarea === "vencida"
-              ? new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10)
-              : new Date().toISOString().slice(0, 10),
+              ? diasDesde(await hoyEnLaClinica(db, tenantId), -3)
+              : await hoyEnLaClinica(pool, tenantId),
           origen: "nps_detractor",
         });
         if (p.tarea === "resuelta") {
@@ -660,7 +661,7 @@ async function main() {
           "Menciona un posible mal resultado clínico y una amenaza de consultar con un abogado.\n\n" +
           `Lo que dijo: «${CRITICO}»\n\n` +
           "Esto lo marcó la IA y puede equivocarse: léalo y decida.",
-        vence: new Date().toISOString().slice(0, 10),
+        vence: await hoyEnLaClinica(pool, tenantId),
         origen: "voz_critico",
       });
       resumen.comentarios++;

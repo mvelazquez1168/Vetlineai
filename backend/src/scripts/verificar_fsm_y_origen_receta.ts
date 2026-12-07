@@ -1,4 +1,5 @@
 import { pool } from "../db";
+import { hoyEnLaClinica } from "../fecha";
 import { asignarNumeroExpedientePaciente } from "../expediente";
 import { crearUsuarioKeycloak, eliminarUsuarioKeycloak, obtenerTokenParaUsuario } from "../keycloakAdmin";
 import { almacenamientoPublico } from "../almacenamiento";
@@ -112,7 +113,7 @@ async function main() {
         body: JSON.stringify({
           pacienteId,
           medicoId: personaId,
-          fecha: new Date().toISOString().slice(0, 10),
+          fecha: await hoyEnLaClinica(pool, tenantId),
           horaInicio: hora,
           duracionMinutos: 30,
         }),
@@ -173,7 +174,7 @@ async function main() {
       body: JSON.stringify({
         pacienteId,
         medicoId: personaId,
-        fecha: new Date().toISOString().slice(0, 10),
+        fecha: await hoyEnLaClinica(pool, tenantId),
         horaInicio: "10:00",
         duracionMinutos: 30,
       }),

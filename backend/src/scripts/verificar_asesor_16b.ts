@@ -32,6 +32,7 @@
 
 import { PoolClient } from "pg";
 import { pool } from "../db";
+import { hoyEnLaClinica } from "../fecha";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import {
@@ -780,7 +781,7 @@ async function main() {
       deCampana?.valorInicial
     );
     assert(
-      deCampana !== undefined && deCampana.venceEn.slice(0, 10) > new Date().toISOString().slice(0, 10),
+      deCampana !== undefined && deCampana.venceEn.slice(0, 10) > await hoyEnLaClinica(pool, tenantId),
       "y con su horizonte en el futuro (la fecha viaja como TEXTO: con un Date la comparación daba falso siempre)",
       deCampana?.venceEn
     );

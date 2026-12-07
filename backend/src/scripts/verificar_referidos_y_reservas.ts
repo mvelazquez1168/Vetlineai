@@ -34,6 +34,7 @@
  *    ruta, esta aserción fallaría.
  */
 import { pool } from "../db";
+import { hoyEnLaClinica } from "../fecha";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import { abrirCuenta, agregarCargo, totalDeCuenta } from "../ventas/cuentas";
@@ -651,7 +652,7 @@ async function main() {
     );
 
     // --- Y LLEGA AL TABLERO, por programa.
-    const hoy = new Date().toISOString().slice(0, 10);
+    const hoy = await hoyEnLaClinica(pool, tenantId);
     const costos = await conAlcanceTenant(tenantId, (db) =>
       costoDeBeneficios(db, tenantId, { desde: hoy, hasta: hoy })
     );

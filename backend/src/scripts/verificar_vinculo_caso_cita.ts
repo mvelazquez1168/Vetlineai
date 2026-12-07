@@ -1,4 +1,5 @@
 import { pool } from "../db";
+import { hoyEnLaClinica } from "../fecha";
 import { eliminarUsuarioKeycloak } from "../keycloakAdmin";
 
 // ---------------------------------------------------------------------
@@ -86,7 +87,8 @@ async function main() {
       return data.paciente.id as string;
     };
 
-    const hoy = new Date().toISOString().slice(0, 10);
+    if (!tenantId) throw new Error("el registro no devolvió tenant");
+    const hoy = await hoyEnLaClinica(pool, tenantId);
 
     // ===============================================================
     // Escenario 1 — caso sin vincular cita.

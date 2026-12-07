@@ -12,6 +12,7 @@ import os from "os";
 import path from "path";
 import { zipSync, strToU8 } from "fflate";
 import { pool } from "../db";
+import { hoyEnLaClinica } from "../fecha";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { registrarMovimiento } from "../inventario/movimientos";
 import { aprobarAjuste, rechazarAjuste, solicitarAjuste } from "../inventario/ajustes";
@@ -421,7 +422,7 @@ async function main() {
     });
   });
 
-  const hoy = new Date().toISOString().slice(0, 10);
+  const hoy = await hoyEnLaClinica(pool, tenantId);
   const consumo = await conAlcanceTenant(tenantId, (db) =>
     consumoDeProducto(db, producto, "2000-01-01", hoy)
   );

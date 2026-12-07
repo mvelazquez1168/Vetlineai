@@ -128,7 +128,17 @@ async function alta2(
   return cuerpo.access_token;
 }
 
-/** El día UTC, que es lo que hacía el código viejo. */
+/**
+ * El día UTC, que es lo que hacía el código viejo.
+ *
+ * ES EL ÚNICO LUGAR DEL REPOSITORIO DONDE ESTO ESTÁ BIEN, y por eso
+ * lleva la marca. El trabajo de este verificador es demostrar que el
+ * producto **no** usa el día de UTC: necesita tenerlo a mano para
+ * comprobar que lo que contesta la clínica es otro. Cambiarlo por
+ * `hoyEnLaClinica` haría que la prueba compare el día de la clínica
+ * contra sí mismo y pase siempre.
+ */
+// dia-utc-a-proposito: es el valor INCORRECTO, a contrastar contra el de la clínica.
 const diaUtc = () => new Date().toISOString().slice(0, 10);
 
 async function main() {

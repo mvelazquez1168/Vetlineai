@@ -27,6 +27,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { pool } from "../db";
+import { hoyEnLaClinica } from "../fecha";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import { clasificarItem, mencionesDelTexto, normalizarItem, vencimientoDe } from "../migracion/etapa2";
@@ -473,7 +474,7 @@ async function main(): Promise<void> {
       "la vacuna de 2020 tiene su vencimiento en 2021",
       vieja.rows[0]?.proxima
     );
-    const hoy = new Date().toISOString().slice(0, 10);
+    const hoy = await hoyEnLaClinica(pool, tenantId);
     const avisables = await pool.query<{ n: string }>(
       `SELECT count(*)::text AS n FROM cuidados_preventivos
         WHERE tenant_id = $1 AND fecha_proxima_recomendada >= $2::date`,

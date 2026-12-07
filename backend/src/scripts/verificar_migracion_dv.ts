@@ -26,6 +26,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { pool } from "../db";
+import { hoyEnLaClinica } from "../fecha";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import {
@@ -512,7 +513,7 @@ async function main(): Promise<void> {
       [tenantId]
     );
     assert(
-      sinFecha.rows[0]?.ingreso === new Date().toISOString().slice(0, 10),
+      sinFecha.rows[0]?.ingreso === await hoyEnLaClinica(pool, tenantId),
       "y el que no trae fecha de ingreso entra con la de hoy, sin inventarse una",
       sinFecha.rows[0]?.ingreso
     );

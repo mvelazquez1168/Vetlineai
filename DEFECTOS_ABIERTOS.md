@@ -1273,71 +1273,48 @@ pudriera: nadie lo corría.
 
 ---
 
-## D-018 — Diecisiete verificadores calculan «hoy» en UTC, y el producto lo busca con el día de la clínica
+## D-018 — Diecisiete verificadores calculan «hoy» en UTC — **CERRADO el 7 de diciembre de 2026**
 
-> **Encontrado el 2026-12-07** al ampliar `dia-de-la-clinica` para que mire también
-> `src/scripts`. **Ninguno de los diecisiete se revisó**: lo que hay es un trinquete que impide
-> que entre uno nuevo.
+Se revisaron los diecisiete uno por uno. **Dieciséis tenían el defecto de verdad** y pasaron a
+`hoyEnLaClinica(pool, tenantId)`; el que queda, `verificar_revision_2026_11_27`, usa el día de UTC
+**a propósito** —su trabajo es demostrar que el producto NO lo usa— y lo declara en su propia
+línea con `// dia-utc-a-proposito:`.
 
-### Por qué importa, con dos casos ya pagados
+### Los dieciséis que sí lo tenían
 
-El mismo defecto aparecio tres veces en dos días, y **las tres en un verificador, no en el
-producto**:
-
-| Verificador | Qué costó |
+| Archivo | Qué comparaba contra el día de UTC |
 |---|---|
-| `comparte-y-gana` e `instagram-follow` | **D-015**: dos días buscando una causa que no estaba en el producto. Creaban el reto con la fecha UTC y el producto lo buscaba con la de la clínica. |
-| `whatsapp-asistido` | La sección 12 daba todas las métricas en cero a las 18:50 de Costa Rica. Corregido el 2026-12-07. |
-| `comparte-y-gana`, **otra vez** | El premio de tipo «producto» no se emitía a las 19:30 de Costa Rica. Corregido el 2026-12-07. |
+| `demo_fidelizacion` (×3) | el vencimiento de las tareas de CRM que después se leen como «vence hoy» |
+| `verificar_aprobacion_campanas` | el `desde` de la campaña — la misma forma exacta de D-015 |
+| `verificar_asesor_16b` | el horizonte de la iniciativa, contra el día de hoy |
+| `verificar_crm` (×3) | la fecha de tres citas, que el producto valida con el día de la clínica |
+| `verificar_dashboards_12` | el `hasta` del período de cargos fugados |
+| `verificar_fsm_y_origen_receta` (×2) | la fecha de dos citas |
+| `verificar_inventario_compras` | el tope del rango de consumo de un producto |
+| `verificar_migracion_dv` | el `creado_en::date` del cliente sin fecha de ingreso |
+| `verificar_migracion_dv_etapa2` | `fecha_proxima_recomendada >= hoy` |
+| `verificar_referidos_y_reservas` | `costoDeBeneficios({desde: hoy, hasta: hoy})` |
+| `verificar_ventas_caja` | el rango de los cinco reportes |
+| `verificar_ventas_diarias` | «hoy no cuenta» contra los días que devuelve el producto |
+| `verificar_vincular_atencion_anterior` | la fecha de la cita |
+| `verificar_vinculo_caso_cita` | la fecha de las citas del escenario |
 
-### Hay una SEGUNDA forma, y el guardián no la ve
+Tres de ellos tenían además el hermano `new Date(Date.now() - N * 86400000)`, que es «N días antes
+de hoy en UTC». Mezclado con un extremo que sí salía de la clínica, el rango no era de ninguna de
+las dos zonas. Ahora sale de `diasDesde(dia, n)`, que corre un día ya resuelto.
 
-La tercera aparición no fue `new Date().toISOString()` sino **`current_date` dentro de un
-`pool.query`**:
+### Lo que cambió en el detector, y por qué
 
-```sql
-INSERT INTO app_patrocinios (…, desde) VALUES (…, current_date)
-```
-
-`pool.query` corre **sin** la zona de la clínica —esa la pone `conAlcanceTenant` desde el V-011—,
-así que `current_date` da el día de UTC. El patrocinio nacía «desde mañana», no había unidades
-vigentes, y el premio no se emitía. Los otros tres tipos de premio no dependen de un patrocinio y
-pasaban: **el fallo parecía del tipo de premio y era de la fecha.**
-
-El guardián de la sección 4 **no detecta esta forma**: buscar `current_date` en el SQL de los
-verificadores daría demasiado ruido —en muchos casos es correcto— y distinguirlos pide leer cada
-uno. Queda dicho acá para que quien revise los diecisiete busque las dos formas, no una.
-
-**Un verificador que miente cuesta más caro que el defecto que buscaba**: manda a revisar producto
-sano, y la segunda vez que pasa nadie le cree al verificador.
-
-Y no falla siempre: solo entre las 18:00 de Costa Rica y la medianoche de Greenwich. Seis horas al
-día en que la cadena puede ponerse roja sin que nadie haya tocado nada — o verde cuando debería
-estar roja.
-
-### Los diecisiete
-
-`demo_fidelizacion`, `verificar_aprobacion_campanas`, `verificar_asesor_16b`,
-`verificar_comparte_y_gana`, `verificar_crm`, `verificar_dashboards_12`,
-`verificar_fsm_y_origen_receta`, `verificar_instagram_follow`, `verificar_inventario_compras`,
-`verificar_migracion_dv`, `verificar_migracion_dv_etapa2`, `verificar_referidos_y_reservas`,
-`verificar_revision_2026_11_27`, `verificar_ventas_caja`, `verificar_ventas_diarias`,
-`verificar_vincular_atencion_anterior`, `verificar_vinculo_caso_cita`.
-
-Algunos lo usan solo para fabricar una fecha que después comparan contra sí misma, y esos no
-tienen defecto. **Cuáles sí y cuáles no, no está medido**: eso es el trabajo.
-
-### Lo que ya está hecho
-
-`dia-de-la-clinica` ganó una **sección 4** que recorre `src/scripts`. Los diecisiete están
-declarados por nombre de archivo —no por línea, que se mueve con cualquier reformateo— y
-**cualquier archivo nuevo con el patrón pone la cadena en rojo**.
-
-### Criterio de cierre
-
-Los diecisiete revisados uno por uno: el que pregunte por un día para COMPARAR contra datos que el
-producto fecha en la zona de la clínica, se le pregunta a la base; el que solo arme una fecha para
-sí mismo, se deja con un comentario que lo diga. La lista `YA_ESTABAN` queda vacía y se borra.
+1. **No hay más lista de excepciones.** La `YA_ESTABAN` de diecisiete nombres se borró. La
+   excepción ahora es **local**: `// dia-utc-a-proposito: <motivo>` en la línea o la de arriba. Una
+   lista central envejece sin que nadie la mire; un comentario al lado del código lo lee el que lo
+   está cambiando.
+2. **Se mira el código, no la prosa.** Los comentarios se quitan antes de buscar. Sin eso, los dos
+   archivos que ya se habían arreglado seguían marcados —porque explican en un comentario cuál era
+   la forma mala— y la única manera de ponerlos en verde habría sido **dejar de explicarla**. Por
+   lo mismo el detector ya no se excluye a sí mismo.
+3. **El detector se prueba a sí mismo**: una aserción le pone un caso delante y comprueba que lo
+   encuentra. Un detector que dejó de detectar se ve igual que un repositorio limpio.
 
 ---
 
@@ -1366,3 +1343,29 @@ raro. Es la misma familia que [[project_vetplatform_reproducibilidad]].
 Existe `docker-compose.example.yml` versionado, sin secretos, con la red y las variables
 correctas; `.gitignore` sigue ocultando el real; y un verificador compara que el ejemplo declare,
 para cada servicio, al menos la red y las variables que el código necesita.
+## D-020 · Cinco verificadores fuera de la cadena llevan tiempo en rojo
+
+**Encontrado:** 7 de diciembre de 2026, al comprobar que los arreglos de D-018 no rompieran nada.
+**Estado:** medido y confirmado como **anterior** a esos arreglos; sin corregir.
+
+Para no atribuirme fallas ajenas, cada verificador tocado se corrió también con su versión de
+`HEAD`. Cinco fallan **exactamente igual antes y después**, así que el defecto no es de D-018:
+
+| Verificador | Qué dice |
+|---|---|
+| `verificar_crm` | `there is no unique or exclusion constraint matching the ON CONFLICT specification` |
+| `verificar_referidos_y_reservas` | 5 aserciones rojas: el beneficio de bienvenida no se otorga al salir el mensaje |
+| `verificar_asesor_16b` | «la semilla tiene las 30 preguntas» → encuentra 49 |
+| `verificar_ventas_caja` | `Error: No existe el comprobante undefined` |
+| `verificar_fsm_y_origen_receta` | 2 de 6: la transición ampliada desde «programada» |
+
+**Lo que los cinco tienen en común: ninguno está en `antes-del-despliegue`.** Un verificador que
+nadie corre no protege nada, y mientras tanto se pudre: cuando alguien finalmente lo corra, no va
+a saber cuál de los cambios de las últimas semanas lo rompió. Los de la cadena están todos en
+verde justamente porque se corren.
+
+### Criterio de cierre
+
+Los cinco en verde y **dentro de `antes-del-despliegue`**, o —si alguno quedó obsoleto a
+propósito— borrado con su motivo. Lo que no puede quedar es un verificador rojo que nadie corre.
+

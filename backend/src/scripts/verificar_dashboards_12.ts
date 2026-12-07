@@ -22,6 +22,7 @@
 //      «sin registro» que no son «no vacunado».
 
 import { pool } from "../db";
+import { diasDesde, hoyEnLaClinica } from "../fecha";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import {
@@ -453,8 +454,8 @@ async function main() {
         );
 
         const periodo: Periodo = {
-          desde: new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10),
-          hasta: new Date().toISOString().slice(0, 10),
+          desde: diasDesde(await hoyEnLaClinica(pool, tenantId), -7),
+          hasta: await hoyEnLaClinica(pool, tenantId),
         };
 
         // --- Cargo fugado -----------------------------------------

@@ -185,6 +185,24 @@ export async function hoyEnLaClinica(
 }
 
 /**
+ * Un día «AAAA-MM-DD» corrido N días, hacia atrás o hacia adelante.
+ *
+ * TRABAJA SOBRE EL DÍA, NO SOBRE EL INSTANTE. La forma que uno escribe
+ * sin pensar —`new Date(Date.now() - 30 * 86400000).toISOString()`— es
+ * «treinta días antes de hoy EN UTC», y mezclada con un extremo que sí
+ * salió de la clínica deja un rango que no es de ninguna de las dos
+ * zonas. Recibiendo el día ya resuelto, la zona dejó de estar en juego.
+ *
+ * El mediodía evita el otro clásico: a las 00:00 UTC, restar un día con
+ * horario de verano de por medio puede caer en el día equivocado.
+ */
+export function diasDesde(dia: string, dias: number): string {
+  const d = new Date(`${dia}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
  * «30 nov 2026» — una fecha para que la lea una persona.
  *
  * El backend arma algunos textos que van directo a la pantalla —el aviso

@@ -206,57 +206,90 @@ async function main() {
     // La seccion 3 no los veia porque `fuentes()` salta `src/scripts` a
     // proposito. Un verificador que miente cuesta mas caro que el defecto
     // que buscaba: manda a revisar producto sano.
-    // LOS QUE YA ESTABAN, declarados uno por uno.
     //
-    // Esto es un TRINQUETE, no un indulto: ninguno de estos se reviso, y
-    // cualquiera puede tener el mismo defecto que `whatsapp-asistido`.
-    // Lo que la lista garantiza es que **no entra uno nuevo**. Revisarlos
-    // es su propio trabajo y esta anotado como D-018, con la lista.
+    // ---------------------------------------------------------------
+    // YA NO HAY LISTA DE EXCEPCIONES: D-018 CERRADO
+    // ---------------------------------------------------------------
     //
-    // Se declara el ARCHIVO y no la linea: las lineas se mueven con
-    // cualquier reformateo y un trinquete que se rompe solo acaba
-    // ignorandose.
-    const YA_ESTABAN = new Set([
-      "demo_fidelizacion.ts",
-      "verificar_aprobacion_campanas.ts",
-      "verificar_asesor_16b.ts",
-      "verificar_comparte_y_gana.ts",
-      "verificar_crm.ts",
-      "verificar_dashboards_12.ts",
-      "verificar_fsm_y_origen_receta.ts",
-      "verificar_instagram_follow.ts",
-      "verificar_inventario_compras.ts",
-      "verificar_migracion_dv.ts",
-      "verificar_migracion_dv_etapa2.ts",
-      "verificar_referidos_y_reservas.ts",
-      "verificar_revision_2026_11_27.ts",
-      "verificar_ventas_caja.ts",
-      "verificar_ventas_diarias.ts",
-      "verificar_vincular_atencion_anterior.ts",
-      "verificar_vinculo_caso_cita.ts",
-    ]);
+    // Habia un trinquete con diecisiete nombres. Los diecisiete se
+    // revisaron uno por uno el 7 de diciembre: dieciseis preguntaban por
+    // un dia para COMPARAR contra datos que el producto fecha en la zona
+    // de la clinica, y pasaron a `hoyEnLaClinica(pool, tenantId)`. El que
+    // queda —`verificar_revision_2026_11_27`— usa el dia de UTC **a
+    // proposito**, porque su trabajo es demostrar que el producto NO lo
+    // usa, y lo declara en su propia linea.
+    //
+    // La excepcion es LOCAL y no central: se escribe
+    // `// dia-utc-a-proposito: <motivo>` en la linea o en la de arriba.
+    // Una lista en este archivo envejece sin que nadie la mire; un
+    // comentario al lado del codigo lo lee el que lo esta cambiando.
+    //
+    // ---------------------------------------------------------------
+    // SE MIRA EL CODIGO, NO LA PROSA
+    // ---------------------------------------------------------------
+    //
+    // Los comentarios se quitan antes de buscar. Sin eso, los dos
+    // archivos que YA se arreglaron seguian saliendo marcados —porque
+    // explican en un comentario cual era la forma mala— y la unica
+    // manera de ponerlos en verde habria sido **dejar de explicarla**.
+    // Un detector que castiga la documentacion termina borrandola.
+    //
+    // Por lo mismo este archivo ya no se excluye a si mismo: nombra el
+    // patron en su documentacion, y ahora eso no cuenta.
+    const PATRON = /new Date\(\)\s*\.toISOString\(\)\s*\.slice\(\s*0\s*,\s*(10|16|7)\s*\)/g;
+    const MARCA_A_PROPOSITO = "dia-utc-a-proposito";
+
+    /** El mismo texto con los comentarios en blanco, sin mover ni una linea. */
+    function sinComentarios(texto: string): string {
+      return texto
+        .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "))
+        // El `[^:]` deja afuera el `//` de «http://»: sin el, una linea
+        // con una direccion se borraba entera desde ahi, y el codigo que
+        // viniera despues dejaba de mirarse.
+        // La linea se acorta pero NO desaparece: la clase sin salto no
+        // cruza lineas, asi que la cuenta de lineas —y los numeros que
+        // este verificador informa— sigue siendo la del archivo real.
+        .replace(/(^|[^:])\/\/[^\n]*/g, (_todo, antes: string) => antes);
+    }
 
     const deScripts: string[] = [];
     for (const e of readdirSync("src/scripts")) {
-      // Este mismo archivo nombra el patron en su documentacion para
-      // explicarlo: si se denunciara a si mismo, el unico arreglo
-      // posible seria dejar de explicar que busca.
-      if (!e.endsWith(".ts") || e === "verificar_dia_de_la_clinica.ts") continue;
-      if (YA_ESTABAN.has(e)) continue;
+      if (!e.endsWith(".ts")) continue;
       const f = `src/scripts/${e}`;
-      const texto = readFileSync(f, "utf8");
-      const re = /new Date\(\)\s*\.toISOString\(\)\s*\.slice\(\s*0\s*,\s*(10|16|7)\s*\)/g;
+      const original = readFileSync(f, "utf8");
+      const lineas = original.split("\n");
+      const codigo = sinComentarios(original);
       let m: RegExpExecArray | null;
-      while ((m = re.exec(texto)) !== null) {
-        deScripts.push(`${f}:${texto.slice(0, m.index).split("\n").length}`);
+      PATRON.lastIndex = 0;
+      while ((m = PATRON.exec(codigo)) !== null) {
+        const nro = codigo.slice(0, m.index).split("\n").length;
+        // La marca vale en su linea o en la de arriba: a veces el motivo
+        // no entra al final de la linea de codigo.
+        const cerca = `${lineas[nro - 2] ?? ""}\n${lineas[nro - 1] ?? ""}`;
+        if (cerca.includes(MARCA_A_PROPOSITO)) continue;
+        deScripts.push(`${f}:${nro}`);
       }
     }
     assert(
       deScripts.length === 0,
-      "ningun verificador NUEVO calcula «hoy» en UTC: se le pregunta a la base por el dia de " +
-        `la clinica (${YA_ESTABAN.size} de antes quedan declarados, ver D-018)`,
+      "ningun verificador calcula «hoy» en UTC: se le pregunta a la base por el dia de la " +
+        `clinica, o se declara con «${MARCA_A_PROPOSITO}» por que no (D-018 cerrado)`,
       deScripts.slice(0, 10)
     );
+
+    // Y LA REGLA ENCUENTRA UNO. Sin esto, un detector que dejo de
+    // detectar —un `readdirSync` que mira la carpeta equivocada, un
+    // patron que una refactorizacion dejo sin coincidencias— se ve
+    // exactamente igual que un repositorio limpio.
+    const falso = [
+      "const x = new Date()",
+      "  .toISOString()",
+      "  .slice(0, 10);",
+    ].join("\n");
+    let encontradas = 0;
+    PATRON.lastIndex = 0;
+    while (PATRON.exec(sinComentarios(falso)) !== null) encontradas += 1;
+    assert(encontradas === 1, "y la regla lo encuentra cuando se le pone uno delante", encontradas);
   } finally {
     await pool.query(`DELETE FROM tenants WHERE nombre LIKE $1`, [`${PREFIJO}%`]);
     await pool.end();

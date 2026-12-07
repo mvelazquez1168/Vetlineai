@@ -20,6 +20,7 @@
 // Es lo que va a pasar de verdad: alguien sube el martes, duda, y
 // vuelve a subir el lunes al martes.
 import { pool } from "../db";
+import { hoyEnLaClinica } from "../fecha";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import {
@@ -332,7 +333,7 @@ async function main(): Promise<void> {
       "y el que SÍ se importó no aparece",
       faltan.includes("2026-12-02")
     );
-    const hoy = new Date().toISOString().slice(0, 10);
+    const hoy = await hoyEnLaClinica(pool, tenantId);
     assert(
       !faltan.includes(hoy),
       "HOY NO CUENTA: el día todavía no terminó, y un aviso siempre encendido es uno que nadie mira"

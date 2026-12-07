@@ -30,6 +30,7 @@
  *     silencio: el código no reconocería el valor y caería al automático.
  */
 import { pool } from "../db";
+import { hoyEnLaClinica } from "../fecha";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import {
@@ -128,7 +129,7 @@ async function campanaDe(tenantId: string, autor: string, nombre: string): Promi
       canal: "correo",
       asunto: "Promoción",
       cuerpo: "Hola, {{cliente}}.",
-      desde: new Date().toISOString().slice(0, 10),
+      desde: await hoyEnLaClinica(pool, tenantId),
       controlPct: 0,
     });
   });

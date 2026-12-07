@@ -67,8 +67,8 @@ sugiere queda como una opinión más dentro del caso, nunca como un diagnóstico
 2. **Contraseña**: la que eligió al aceptar la invitación, o la que puso la última vez que la cambió.
 3. **Recordar sesión**: viene marcada.
 4. **Iniciar Sesión**: entra. Mientras lo hace, el botón dice «Ingresando…».
-5. **¿Olvidaste tu contraseña?**: el camino para recuperarla sin molestar a nadie.
-6. **Registrá tu clínica**: para una clínica nueva que todavía no tiene cuenta. Si usted ya trabaja
+5. **«¿Olvidaste tu contraseña?»**: el camino para recuperarla sin molestar a nadie.
+6. **«Registrá tu clínica»**: para una clínica nueva que todavía no tiene cuenta. Si usted ya trabaja
    en una clínica que usa Vetline, **no es por acá**: pídale el alta a quien la administra.
 }}
 

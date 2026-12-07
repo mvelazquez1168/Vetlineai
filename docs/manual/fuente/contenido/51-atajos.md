@@ -27,7 +27,7 @@ saltar a otro lado.
 | {{tecla A}} | Abre **Preguntar…**, el panel que contesta dudas de uso |
 | {{tecla D}} | Abre el [asesor de gestión](cap:asesor) — **d** de datos |
 | {{tecla ?}} | Abre la lista de atajos |
-| {{tecla Esc}} | Cierra lo que esté abierto arriba de todo: el asesor, el panel de preguntar, la ayuda, el buscador, un modal |
+| {{tecla Esc}} | Cierra lo que esté abierto arriba de todo: el asesor, el panel de preguntar, la ayuda, el buscador, una ventana emergente |
 
 ### Ir a una pantalla: {{tecla G}} y una letra
 
@@ -77,7 +77,7 @@ medias es peor que uno distinto y consistente**: nadie se acuerda de cuál es de
 | Tecla | Qué hace |
 |---|---|
 | {{tecla F2}} | Va al **buscador de productos** y selecciona lo que haya escrito |
-| {{tecla F4}} | Abre el **panel de cobro**, si hay saldo por cobrar |
+| {{tecla F4}} | Abre el **panel de cobro**, si hay [[saldo]] por cobrar |
 
 ### Dictado y chat
 
@@ -130,11 +130,11 @@ medias es peor que uno distinto y consistente**: nadie se acuerda de cuál es de
 |---|---|
 | ¿Cómo abro la caja? | [Caja](cap:caja) |
 | ¿Cómo cobro una cuenta? | [Caja](cap:caja) |
-| ¿Cómo hago el arqueo? | [Cerrar la caja del día](cap:proceso-cierre) |
+| ¿Cómo hago el [[arqueo]]? | [Cerrar la caja del día](cap:proceso-cierre) |
 | ¿Cómo anulo una factura? | [Facturación electrónica](cap:facturacion) |
-| ¿Cómo hago una nota de crédito? | [Facturación electrónica](cap:facturacion) |
+| ¿Cómo hago una [[nota de crédito]]? | [Facturación electrónica](cap:facturacion) |
 | ¿Cómo aplico un descuento? | [Descuentos](cap:descuentos) |
-| ¿Cómo cobro un anticipo? | [Caja](cap:caja) |
+| ¿Cómo cobro un [[anticipo]]? | [Caja](cap:caja) |
 | ¿Cómo le cobro a alguien que debe de antes? | [Caja](cap:caja) · [Finanzas](cap:finanzas) |
 
 ### Inventario y compras
@@ -146,7 +146,7 @@ medias es peor que uno distinto y consistente**: nadie se acuerda de cuál es de
 | ¿Cómo recibo mercadería? | [Compras y proveedores](cap:compras) |
 | ¿Cómo registro una compra de urgencia sin orden? | [Compra directa](cap:compras) |
 | ¿Cómo registro que ya le pagué a un proveedor? | [Finanzas](cap:finanzas) |
-| ¿Cómo ajusto una existencia que no cuadra? | [Inventario](cap:inventario) |
+| ¿Cómo ajusto una [[existencia]] que no cuadra? | [Inventario](cap:inventario) |
 | ¿Cómo registro la merma de un controlado? | [Medicamentos controlados](cap:controlados) |
 
 ### Clientes, avisos y app
@@ -177,7 +177,7 @@ medias es peor que uno distinto y consistente**: nadie se acuerda de cuál es de
 |---|---|
 | ¿Cuánto vendí este mes? | [Reportes](cap:reportes) |
 | ¿Quién me debe y desde cuándo? | [Finanzas](cap:finanzas) |
-| ¿Qué línea me deja más margen? | [Resultados y rentabilidad](cap:resultados) |
+| ¿Qué línea me deja más [[margen]]? | [Resultados y rentabilidad](cap:resultados) |
 | ¿Crece de verdad o fue un buen diciembre? | [Ventas y estacionalidad](cap:estacionalidad#tendencia) |
 | ¿Cuánta plata voy a tener en seis semanas? | [Flujo de caja](cap:resultados#flujo-de-caja) |
 | ¿Qué pasa si subo los precios un 5 %? | [Simulador](cap:simulador) |

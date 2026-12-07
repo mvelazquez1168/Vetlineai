@@ -19,7 +19,7 @@ contesta **qué pasaría si**:
 - si abro dos horas más los sábados.
 
 Y, en el mismo lugar, **qué no es rentable hoy**: los cuadrantes del catálogo, los ítems con
-margen bajo y los que no tienen costo cargado.
+[[margen]] bajo y los que no tienen costo cargado.
 
 **Quién lo usa.** La dirección. Tiene su propio permiso.
 

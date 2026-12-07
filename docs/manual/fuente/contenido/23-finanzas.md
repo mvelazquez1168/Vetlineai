@@ -123,7 +123,7 @@ Debajo, tres bloques:
 | Bloque | Qué se marca |
 |---|---|
 | **SINPE Móvil, uno por uno** | Cada cobro, contra lo que de verdad llegó a la cuenta |
-| **Datáfono** | Los cobros con tarjeta, contra el lote del datáfono |
+| **Datáfono** | Los cobros con tarjeta, contra el [[lote]] del datáfono |
 | **Depósitos de efectivo** | Lo que se llevó al banco |
 
 :::importante

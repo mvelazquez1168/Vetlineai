@@ -68,7 +68,7 @@ Arriba, dos cosas:
 
 - **Libro íntegro · N asientos** — «Cada asiento encadena con el anterior: nadie lo editó ni le
   quitó una línea».
-- **Saldos de hoy** — lo que el libro dice que hay, **por producto y por lote**.
+- **[[saldo|Saldos]] de hoy** — lo que el libro dice que hay, **por producto y por lote**.
 
 Debajo, los asientos, con todo lo que la ley pide en cada uno:
 
@@ -76,7 +76,7 @@ Debajo, los asientos, con todo lo que la ley pide en cada uno:
 |---|---|
 | Fecha y hora | Cuándo |
 | Producto y **lote** | Qué, y de qué [[lote]] |
-| Movimiento | Entrada, Administración, Entrega, Desecho, Ajuste, Arqueo |
+| Movimiento | Entrada, Administración, Entrega, Desecho, Ajuste, [[Arqueo]] |
 | Cantidad y **saldo** | Cuánto, y con cuánto quedó |
 | **Responsable** | Quién lo hizo |
 | **Testigo** | Quién lo presenció |

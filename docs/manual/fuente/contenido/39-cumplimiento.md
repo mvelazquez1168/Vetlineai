@@ -144,7 +144,7 @@ Cada fila se completa con **Editar**: el número del documento, su vencimiento y
 ### El libro de medicamentos controlados
 
 Abajo, el mismo libro que vive en [Medicamentos controlados](cap:controlados), con sus saldos por
-lote y cada movimiento con su motivo, su cantidad, su paciente y quién lo indicó.
+[[lote]] y cada movimiento con su motivo, su cantidad, su paciente y quién lo indicó.
 
 > «**Se arma con los movimientos de inventario: no hay un segundo registro que pueda no
 > coincidir.**»

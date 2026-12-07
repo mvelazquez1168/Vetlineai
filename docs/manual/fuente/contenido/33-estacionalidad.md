@@ -78,7 +78,7 @@ alguien lo forzó y uno que dice honestamente hasta dónde llega la explicación
 :::
 
 Debajo, la tabla por **línea de negocio, categoría, producto, servicio o médico**, con venta,
-unidades, transacciones, margen, el año anterior y la variación; más **lo que más creció** y **lo
+unidades, transacciones, [[margen]], el año anterior y la variación; más **lo que más creció** y **lo
 que más cayó**.
 
 ## Estacionalidad

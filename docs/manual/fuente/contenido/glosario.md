@@ -298,6 +298,13 @@ corta: El puesto que una persona tiene en el sistema, y que decide qué ve y qu�
 ejemplo: Recepción, Caja, Médico, Farmacia, Administrador. Una misma persona puede tener dos.
 relacionado: permiso, módulo, personal
 
+## Pasivo
+corta: Algo que la clínica debe: plata, o trabajo que ya cobró y todavía no hizo.
+ejemplo: Un paquete de cinco baños vendido es un pasivo de ₡45 000 hasta que se den los cinco baños. La plata entró; el trabajo no se hizo.
+relacionado: paquete prepagado, saldo, cuenta por pagar, resultados
+
+No es una deuda en el sentido de una factura impaga: es **lo que la clínica le debe a
+alguien**, y por eso el ingreso de un paquete no se cuenta entero el día que se cobra.
 ## Precio
 corta: Lo que la clínica le cobra al cliente por un producto o un servicio.
 ejemplo: El alimento renal de 2 kg se vende a ₡18 000. Ese es su precio de lista; un convenio puede tener otro.

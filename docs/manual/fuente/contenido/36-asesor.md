@@ -25,7 +25,7 @@ administración—.
 :::antes
 - Movimiento cargado: el asesor contesta con **los datos de su clínica**, no con generalidades.
 - Los **costos** de productos y servicios. Sin ellos, el asesor contesta igual **pero avisa que el
-  margen está sobrevaluado**.
+  [[margen]] está sobrevaluado**.
 - El permiso de usar el asesor.
 :::
 

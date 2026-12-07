@@ -143,7 +143,7 @@ Responde en WhatsApp. Marque el **resultado** en la bandeja para que el sistema 
 Durante el resto del día, **No se envió** lo devuelve a pendiente.
 
 **¿Esto va a seguir siendo manual?**
-El envío asistido y el envío por una API son **el mismo registro con distinto proveedor**: cuando
+El envío asistido y el envío automático son **el mismo registro con distinto proveedor**: cuando
 la clínica conecte el proveedor real, los mismos mensajes salen solos, sin rehacer nada ni cambiar
 la forma de trabajar.
 

@@ -43,14 +43,14 @@ Más rápido que recorrer el menú: {{tecla Ctrl+K}} y escriba el nombre de lo q
 
 | Entrada | Qué hay | Capítulo |
 |---|---|---|
-| **Caja** | Caja del día, cobro, cuentas, arqueo | [Caja](cap:caja) |
+| **Caja** | Caja del día, cobro, cuentas, [[arqueo]] | [Caja](cap:caja) |
 | **CRM** | Bandeja del día, segmentos, campañas, por recuperar, WhatsApp | [CRM](cap:crm) · [WhatsApp](cap:whatsapp) |
 | **App del cliente** | Reservas, promociones, términos | [App del cliente](cap:app-cliente) |
 | **Facturación electrónica** | Emitir, comprobantes, recibidos, emisor, perfiles | [Facturación electrónica](cap:facturacion) |
 | **Inventario** | Productos, existencias, movimientos, conteos, compras | [Inventario](cap:inventario) · [Compras](cap:compras) |
 | **Medicamentos controlados** | Libro, saldos, arqueos, resguardo | [Medicamentos controlados](cap:controlados) |
 | **Finanzas** | Gastos, cuentas por pagar, por cobrar, cobranza, cierre | [Finanzas](cap:finanzas) |
-| **Resultados y rentabilidad** | Resultados, rentabilidad, flujo, presupuesto, IVA, simulador | [Resultados](cap:resultados) · [Simulador](cap:simulador) |
+| **Resultados y rentabilidad** | Resultados, rentabilidad, flujo, presupuesto, [[IVA]], simulador | [Resultados](cap:resultados) · [Simulador](cap:simulador) |
 
 ## Inteligencia
 

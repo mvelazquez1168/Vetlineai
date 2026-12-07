@@ -188,7 +188,7 @@ decidió.
 | **Hasta cuándo se recuerda un preventivo atrasado** | Más viejo que eso no genera correo: pasa a **Por recuperar** del [CRM](cap:crm), «que se trabaja por teléfono» |
 | **Cuántos dueños reciben recordatorios por día** | «Existe para que el primer día después de una migración **no salgan cientos de correos de golpe**: eso termina en la carpeta de no deseados y en llamadas a la clínica» |
 | **Días mínimos entre dos recordatorios al mismo dueño** | «Es **por dueño y no por vacuna**: así un dueño con cuatro mascotas recibe un correo cada tanto y no cuatro» |
-| **Margen mínimo** | Debajo de eso, el análisis avisa. **No bloquea la venta**: «hay productos que se venden al costo a propósito» |
+| **[[Margen]] mínimo** | Debajo de eso, el análisis avisa. **No bloquea la venta**: «hay productos que se venden al costo a propósito» |
 | **Mínimo de clientes para mostrar un análisis** | Debajo de eso, [el análisis](cap:analisis) dice «datos insuficientes» |
 
 :::importante

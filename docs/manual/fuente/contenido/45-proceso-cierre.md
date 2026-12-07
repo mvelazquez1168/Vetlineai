@@ -54,7 +54,7 @@ que cualquier manual:
 | Que los **gastos** estén asentados | [Finanzas](cap:finanzas) |
 | Que las **cuentas por pagar** estén al día | [Finanzas](cap:finanzas) |
 | Que la **cobranza** esté trabajada | [Finanzas](cap:finanzas) |
-| El **resumen de IVA** | [Resultados y rentabilidad](cap:resultados#iva-del-periodo) |
+| El **resumen de [[IVA]]** | [Resultados y rentabilidad](cap:resultados#iva-del-periodo) |
 
 :::consejo
 El resumen de IVA **no es la declaración**: la presenta el contador, y es él quien decide qué es

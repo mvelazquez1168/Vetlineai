@@ -163,7 +163,7 @@ es un correo que sale con un dato equivocado.
 | Lo que hace acá | Lo que pasa en otro lado |
 |---|---|
 | Enciende los envíos | La clínica empieza a mandar [recordatorios](cap:envios) |
-| Unifica dos clientes | Las mascotas, las visitas y el saldo quedan en una sola ficha |
+| Unifica dos clientes | Las mascotas, las visitas y el [[saldo]] quedan en una sola ficha |
 | Importa un día de ventas | Entra en los [reportes](cap:reportes) y en la [estacionalidad](cap:estacionalidad) |
 | Completa una ficha | Deja de aparecer en la lista y el paciente entra en los avisos |
 

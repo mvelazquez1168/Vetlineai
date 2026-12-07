@@ -4,12 +4,12 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M7.1 — Revisión de lenguaje |
-| **Última terminada** | M6.4 — «Dónde está cada cosa» (cierra la etapa 6) |
-| **Fecha y hora** | 2026-12-07 11:40 (Costa Rica) |
-| **Tamaño del archivo** | 12,11 MB |
+| **Tarea en curso** | M7.2 — Enlaces, buscador, impresión y celular |
+| **Última terminada** | M7.1 — Revisión de lenguaje |
+| **Fecha y hora** | 2026-12-07 12:30 (Costa Rica) |
+| **Tamaño del archivo** | 12,13 MB |
 | **Capturas** | 156, más 15 esquemas |
-| **Entradas del glosario** | 113 |
+| **Entradas del glosario** | 114 |
 
 ### Bloqueos
 
@@ -301,7 +301,11 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
 **Etapa 6 cerrada.**
 
 ### Etapa 7 — Cierre
-- [ ] **M7.1** Revisión de lenguaje
+- [x] **M7.1** Revisión de lenguaje
+  *Hecha con un verificador, no a ojo: `fuente/revisar-lenguaje.mjs` busca jerga de desarrollo,
+  tuteo y términos fiscales usados sin enlazar al glosario, y no cuenta lo que el manual CITA de
+  la pantalla. Quedó en verde: 3 usos de jerga reescritos, 2 citas de botones con tuteo puestas
+  entre comillas, 48 términos enlazados y una entrada nueva («pasivo»).*
 - [ ] **M7.2** Enlaces, buscador, impresión y celular comprobados
 - [ ] **M7.3** `vacios-encontrados.md` completo
 - [ ] **M7.4** Informe final `docs/manual/informe.md`

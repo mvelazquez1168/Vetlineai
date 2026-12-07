@@ -20,7 +20,7 @@ modulo: inventario
 | 2 | **Hacer la orden** | [Compras y proveedores](cap:compras) |
 | 3 | **El proveedor envía** | Con su factura electrónica |
 | 4 | **Recibir** | [Compras y proveedores](cap:compras) |
-| 5 | **Costo y existencia** | [Inventario](cap:inventario) |
+| 5 | **Costo y [[existencia]]** | [Inventario](cap:inventario) |
 | 6 | **Cuenta por pagar** | [Finanzas](cap:finanzas) |
 | 7 | **Pagar** | [Finanzas](cap:finanzas) |
 

@@ -93,7 +93,7 @@ La pantalla aclara para qué es: «Para el caso suelto. **Lo normal es que caja 
 
 :::pasos
 1. Entre a **Facturación electrónica › Emitir**.
-2. Elija el **Tipo**, la **Condición de venta**, el **Medio de pago** y la **Moneda**.
+2. Elija el **Tipo**, la **Condición de venta**, el **[[Medio de pago]]** y la **Moneda**.
 3. Elija el **Receptor**: búsquelo, o **Registrar a quién se le factura** si es nuevo.
    > «Una factura necesita identificación. **Sin ella, se emite tiquete**».
 4. Si quiere, cargue la **Dirección del receptor**. Es opcional; si la pone, va en el XML y en el

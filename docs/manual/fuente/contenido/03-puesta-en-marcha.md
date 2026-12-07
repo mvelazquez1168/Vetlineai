@@ -125,7 +125,7 @@ puede quedar ligado a un servicio del catálogo.
 **Dónde:** **Inventario › Servicios**.
 
 Un [[servicio]] es lo que la clínica hace y cobra: la consulta, la radiografía, el baño. Cada uno
-necesita **nombre**, **precio**, **línea de negocio** y, para poder facturarlo, su código
+necesita **nombre**, **precio**, **[[línea de negocio]]** y, para poder facturarlo, su código
 [[CABYS]] y su [[tarifa de IVA]].
 
 A un servicio se le pueden cargar sus **[[insumo|insumos]]**: los productos que consume cada vez
@@ -146,7 +146,7 @@ consistentes, ni margen, ni reportes por servicio.
    > El **código** es corto porque es con lo que se elige la bodega al mover existencias:
    > `FARM`, `QUIR`. Una queda marcada como **PRINCIPAL**: ahí va todo movimiento que no elija otra.
 2. Entre a **Inventario › Catálogo** y cargue los [[producto|productos]]: nombre,
-   [[presentación]], precio, [[tipo clínico]], CABYS y tarifa de IVA.
+   [[presentación]], precio, [[tipo clínico]], CABYS y tarifa de [[IVA]].
 3. Cargue las existencias iniciales con una **toma física** (**Inventario › Toma física**), no con
    un ajuste producto por producto.
 :::
@@ -181,7 +181,7 @@ propia lista de verificación, **¿Se puede facturar ya?**, con diez puntos y cu
 4. En **Numeración y ambiente**, deje **Sucursal** `001` y **Terminal** `00001` si tiene un solo
    local, y elija el **ambiente**: pruebas mientras se prueba, producción cuando se facture de
    verdad.
-5. Cargue las **credenciales de Hacienda**: el usuario y la contraseña de la API —se generan en el
+5. Cargue las **credenciales de Hacienda**: el usuario y la contraseña que Hacienda entrega para que los sistemas se conecten —se generan en el
    ATV y llegan al buzón electrónico— y la **llave criptográfica .p12** con su PIN.
    > Lo que se carga queda cifrado y **no se puede volver a ver**. Si se pierde, se carga de nuevo.
    > La llave tiene que ser RSA de 2048 o 4096 bits; si no, se avisa al cargarla.

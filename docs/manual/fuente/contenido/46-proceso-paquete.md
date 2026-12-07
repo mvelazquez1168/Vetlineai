@@ -18,7 +18,7 @@ modulo: ventas
 |---|---|---|
 | 1 | **Armar el paquete** | [Paquetes prepagados](cap:paquetes) |
 | 2 | **Venderlo** | [Caja](cap:caja) |
-| 3 | **Anotar el pasivo** | [Finanzas](cap:finanzas) |
+| 3 | **Anotar el [[pasivo]]** | [Finanzas](cap:finanzas) |
 | 4 | **Usar una sesión** | [Paquetes prepagados](cap:paquetes) |
 | 5 | **Reconocer el ingreso** | [Resultados y rentabilidad](cap:resultados) |
 | 6 | **Avisar lo que vence** | [Recordatorios y envíos](cap:envios) |

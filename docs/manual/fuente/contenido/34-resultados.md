@@ -20,7 +20,7 @@ Cinco preguntas:
 | **Rentabilidad** | ¿Qué deja margen y qué no? |
 | **[[Flujo de caja]]** | ¿Cuánta plata voy a tener las próximas semanas? |
 | **Presupuesto** | ¿Voy según lo planeado? |
-| **IVA del período** | ¿Cuánto IVA se juntó? |
+| **[[IVA]] del período** | ¿Cuánto IVA se juntó? |
 
 La sexta, el [simulador](cap:simulador), contesta «¿qué pasaría si…?» y tiene capítulo propio.
 
@@ -121,7 +121,7 @@ posible.
 
 {{captura gestion-flujo | El flujo proyectado, con todo lo que hay que saber antes de creerle.}}
 
-Proyecta el saldo semana a semana —4, 6, 8, 10 o 13 semanas— y avisa si cae por debajo del mínimo:
+Proyecta el [[saldo]] semana a semana —4, 6, 8, 10 o 13 semanas— y avisa si cae por debajo del mínimo:
 «En las próximas 8 semanas el saldo proyectado **no baja del mínimo de ₡500 000**».
 
 Cada semana trae **saldo inicial**, **entradas comprometidas**, **entradas estimadas**, **salidas

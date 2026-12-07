@@ -14,7 +14,7 @@ El inventario contesta cuatro preguntas: **qué hay**, **dónde está**, **cuán
 se vence**. De ahí sale todo lo demás: lo que la [[receta]] puede [[dispensar]], lo que la caja
 puede vender, el [[margen]] de cada venta y la lista de lo que hay que pedir.
 
-La regla que ordena todo: **las existencias solo se mueven con un movimiento registrado**. No hay
+La regla que ordena todo: **las [[existencia|existencias]] solo se mueven con un movimiento registrado**. No hay
 una casilla para «corregir» un número; hay movimientos que suman y movimientos que restan, y
 todos quedan.
 

@@ -104,7 +104,7 @@ desaparece. No se deshace.
 
 ## Lo que el paquete significa para la clínica
 
-Las otras dos vistas de la pestaña —**Vendidos** y **Pasivo y rentabilidad**— contestan la
+Las otras dos vistas de la pestaña —**Vendidos** y **[[Pasivo]] y rentabilidad**— contestan la
 pregunta incómoda: **cuánto de lo cobrado todavía se debe en servicios**.
 
 :::importante

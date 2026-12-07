@@ -43,7 +43,7 @@ La atención **no cierra** en dos casos, y son los únicos:
 
 1. **Hay líneas de receta transcritas sin confirmar** por el médico. Ver
    [el pedido «cárgale esto»](cap:chat#cuando-el-medico-pide-cargale-esto).
-2. **Un [[medicamento controlado]] sin dosis, lote o frasco.**
+2. **Un [[medicamento controlado]] sin dosis, [[lote]] o frasco.**
 
 Todo lo demás que falte —un control sin agendar, un cargo sin cobrar— **avisa y deja seguir**,
 porque es trabajo pendiente de otra persona.

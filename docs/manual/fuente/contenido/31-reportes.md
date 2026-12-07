@@ -52,7 +52,7 @@ suyo.
 | **Clientes nuevos** | Los que vinieron por primera vez |
 | **Ocupación de la agenda** | Minutos ocupados sobre minutos disponibles, con las dos cifras a la vista |
 | **Inasistencias** | Qué porcentaje de las citas no llegó, y cuántas de cuántas |
-| **Cuentas por cobrar** | **Saldo de hoy**, no del período |
+| **Cuentas por cobrar** | **[[Saldo]] de hoy**, no del período |
 | **[[cargo fugado\|Cargos fugados]]** | Lo que se hizo y no se cobró |
 
 :::importante
@@ -94,7 +94,7 @@ La dirección de esa lista lleva el período adentro, así que **se puede mandar
 | **Top 10** | Los diez que más ingreso —o más margen— dejaron. Se ordena por una cosa o la otra |
 | **Agenda: ocupación por médico** | Citas y no presentadas, médico por médico |
 | **Inasistencias por motivo** | Por qué no vinieron |
-| **Cobros por medio de pago** | Efectivo, tarjeta, SINPE, crédito, anticipo |
+| **Cobros por [[medio de pago]]** | Efectivo, tarjeta, SINPE, crédito, [[anticipo]] |
 | **Clientes** | Nuevos, los que volvieron, y la retención del período |
 
 :::importante
@@ -125,7 +125,7 @@ mes; **la bandeja dice qué hacer esta tarde**.
 ## Inventario crítico
 
 El último bloque repite **los mismos números del módulo de [Inventario](cap:inventario)**: bajo el
-mínimo, por vencer en 60 días y vencidos con existencia.
+mínimo, por vencer en 60 días y vencidos con [[existencia]].
 
 Y agrega el dato que evita la compra repetida: «**1 de los que están bajo el mínimo YA tienen una
 orden en camino**: esos no hay que volver a pedirlos». Cada producto muestra **SIN PEDIR** o la

@@ -53,7 +53,7 @@ Al cobrar, **todo eso ya está en la cuenta**: no hay que reconstruir la cirugí
 
 | Lo que pasa | Qué hacer |
 |---|---|
-| El cliente pide pagar en partes | Cobre un [anticipo](cap:caja); el saldo queda en su cuenta |
+| El cliente pide pagar en partes | Cobre un [anticipo](cap:caja); el [[saldo]] queda en su cuenta |
 | La cirugía se complica y sube el costo | Avísele antes: un presupuesto superado sin aviso es un reclamo seguro |
 | El dueño no puede venir a firmar | El consentimiento tiene una [página pública de un solo uso](cap:consentimientos) |
 | Hay que internarlo más días | La estancia sigue cargando; el alta la da el médico |

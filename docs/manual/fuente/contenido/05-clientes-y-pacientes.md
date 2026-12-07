@@ -109,7 +109,7 @@ Al hacer clic en el **nombre** de la lista se abre su ficha, con seis pestañas.
 | **Paquetes y referidos** | Sus [[paquete prepagado\|paquetes]] y a quién refirió |
 
 :::consejo
-**Valor del cliente** y el margen solo se ven con el permiso de ver costos. Sin ese permiso la
+**Valor del cliente** y el [[margen]] solo se ven con el permiso de ver costos. Sin ese permiso la
 tarjeta aparece igual y dice que hace falta el permiso, en vez de mostrar un hueco.
 :::
 

@@ -45,7 +45,7 @@ ningún análisis** ni dispara ningún recordatorio.
 | No vino | Márquelo como inasistencia **con su motivo**: de ahí sale el reporte de inasistencias |
 | Quiere mover la hora | Reprogramar avisa al cliente solo |
 | Pide precio antes de decidir | Ármele un [presupuesto](cap:presupuestos), que después se convierte en cuenta |
-| Paga una parte | El saldo queda en su [cuenta corriente](cap:caja) |
+| Paga una parte | El [[saldo]] queda en su [cuenta corriente](cap:caja) |
 | Es la primera vez | Créelo como cliente y cargue la mascota antes de agendar: [Clientes y pacientes](cap:pacientes) |
 
 ## Relacionado

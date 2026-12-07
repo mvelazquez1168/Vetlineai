@@ -41,8 +41,8 @@ Un frasco de 10 mL del que se usan 1,44: **sobran 8,56 que no se pueden guardar*
 desecha, y el desecho **se registra con testigo**.
 
 :::importante
-Sin la merma, el libro no cuadra nunca: el saldo diría que quedan ocho mililitros que ya no
-existen. Por eso **la atención no cierra con un controlado sin dosis, lote o frasco**: es una de
+Sin la merma, el libro no cuadra nunca: el [[saldo]] diría que quedan ocho mililitros que ya no
+existen. Por eso **la atención no cierra con un controlado sin dosis, [[lote]] o frasco**: es una de
 las dos únicas reglas que bloquean el cierre.
 :::
 
@@ -61,7 +61,7 @@ si se pudiera corregir hacia atrás, no probaría nada.
 | Lo que pasa | Qué hacer |
 |---|---|
 | El frasco se cayó y se rompió | Es una merma, con su motivo y su testigo |
-| Falta producto y nadie sabe por qué | El arqueo lo registra igual: esconderlo es lo grave |
+| Falta producto y nadie sabe por qué | El [[arqueo]] lo registra igual: esconderlo es lo grave |
 | Se recibió sin lote | No se puede: el lote es obligatorio en un controlado |
 | Hay que corregir un asiento viejo | Se hace un **ajuste**, que deja los dos movimientos a la vista |
 | El responsable del resguardo cambió | Se actualiza en [Cumplimiento](cap:cumplimiento) |

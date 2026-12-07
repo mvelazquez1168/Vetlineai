@@ -46,7 +46,7 @@ trabajando.
 | Los **clientes** y sus datos de contacto | La **caja**: sesiones, arqueos, caja chica, vales |
 | Los **pacientes** y todo el [[expediente]] | Las **bodegas** y lo que hay en cada una |
 | Los **consentimientos** y las preferencias de aviso | La **agenda**: salas, equipos y horario de atención |
-| La **cuenta corriente** y el [[saldo]] del cliente | Los **medicamentos controlados**: resguardo, responsable y libro |
+| La **[[cuenta corriente]]** y el [[saldo]] del cliente | Los **medicamentos controlados**: resguardo, responsable y libro |
 | Los **[[paquete prepagado\|paquetes prepagados]]** | Las **órdenes de compra** |
 | El **catálogo** de servicios, productos y medicamentos | Los **precios**, si esa sede tiene lista propia |
 | La **marca** de la clínica: nombre, logo, colores | La **dirección**, el teléfono y el WhatsApp del local |
@@ -141,7 +141,7 @@ tampoco. Lo único que agrega la sede es **sobre qué locales** se aplica ese pe
 
 ## El inventario, bodega por bodega
 
-Cada bodega **pertenece a una sede**. Las existencias, los movimientos, el [[kárdex]] y las
+Cada bodega **pertenece a una sede**. Las [[existencia|existencias]], los movimientos, el [[kárdex]] y las
 alertas de mínimo son de la bodega, así que son de la sede: el frasco que está en Heredia no
 aparece como disponible en Curridabat.
 
@@ -173,7 +173,7 @@ mano.
 
 - **Cada caja es de una sede.** Se abre, se arquea y se cierra en su local.
 - **Los números de cuenta no chocan.** Dos cajas de dos sedes cobrando al mismo tiempo no se pisan
-  el consecutivo.
+  el [[consecutivo]].
 - **Cada sede factura con su código de sucursal de Hacienda.** La clínica tiene **un solo emisor**
   —una cédula, un certificado— con **una sucursal por local**, que es como Hacienda espera que se
   haga.

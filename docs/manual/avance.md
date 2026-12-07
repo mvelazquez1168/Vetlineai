@@ -4,9 +4,9 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M7.3 — `vacios-encontrados.md` completo |
-| **Última terminada** | M7.2 — Enlaces, buscador, impresión y celular |
-| **Fecha y hora** | 2026-12-07 13:05 (Costa Rica) |
+| **Tarea en curso** | M7.4 — Informe final |
+| **Última terminada** | M7.3 — `vacios-encontrados.md` completo |
+| **Fecha y hora** | 2026-12-07 13:25 (Costa Rica) |
 | **Tamaño del archivo** | 12,13 MB |
 | **Capturas** | 156, más 15 esquemas |
 | **Entradas del glosario** | 114 |
@@ -313,5 +313,9 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   el celular a 390 px sin desplazamiento horizontal. **Defecto propio encontrado**: la portada
   de impresión no salía, porque la regla que la esconde en pantalla vive más abajo en la hoja y
   una media query no suma especificidad.*
-- [ ] **M7.3** `vacios-encontrados.md` completo
+- [x] **M7.3** `vacios-encontrados.md` completo
+  *21 vacíos, cada uno con qué se esperaba, qué pasa, cómo se comprobó y su efecto en el manual.
+  Se agregó el índice de un vistazo —con los cinco que más cambian lo que el manual puede
+  prometer—, la explicación de las tres maneras en que el manual los trata, y una sección con
+  los tres defectos del propio manual, que sí se corrigieron porque eran míos.*
 - [ ] **M7.4** Informe final `docs/manual/informe.md`

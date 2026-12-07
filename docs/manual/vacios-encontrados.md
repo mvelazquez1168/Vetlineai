@@ -10,6 +10,37 @@ ambiente de esta sesión (ver `docs/manual/ambiente/README.md`).
 
 ---
 
+## Los 21, de un vistazo
+
+| # | Qué | Dónde | Qué clase de vacío |
+|---|---|---|---|
+| **V-001** | «Recordar sesión» no hace nada | Ingreso | Control que no hace lo que promete |
+| **V-002** | Se mezclan el «usted», el «vos» y el «tú» | Ingreso | Lenguaje |
+| **V-003** | Los términos traen el preámbulo de un borrador | Legal | Contenido sin terminar |
+| **V-004** | Las imágenes de los banners dan error | App del cliente | Falla |
+| **V-005** | Avisos técnicos en la consola | Inventario › Precios | Falla sin efecto visible |
+| **V-006** | `g` + `a` no lleva a la agenda | Todo el sistema | Atajo roto |
+| **V-007** | El ingreso se presenta como «Vetline Ai» | Ingreso | Nombre equivocado |
+| **V-008** | Las invitaciones quedaron en «fallido» | Personas | Del ambiente, no del producto |
+| **V-009** | Se muestra el nombre interno de un aviso | Plan | Etiqueta técnica a la vista |
+| **V-010** | Solo quien administra ve el nombre y el logo | Todo el sistema | Permiso de más |
+| **V-011** | «Hoy» es el día del servidor | Inicio | Zona horaria |
+| **V-012** | «Dia» sin tilde | Agenda | Ortografía |
+| **V-013** | No hay hoja de hospitalización | Estancia | **Función que falta** |
+| **V-014** | La ficha del propietario no se abre desde donde parece | Propietarios | Zona clickeable |
+| **V-015** | Se puede llegar al cobro sin sesión de caja | Caja | **Camino que no cobra** |
+| **V-016** | El «Visto» de las directas no se dibuja | Chat | Dato que viaja y no se pinta |
+| **V-017** | «Avisar al médico» no llama a su ruta | Inicio y caja | **Mecanismo entero sin usar** |
+| **V-018** | El pedido «cárgale esto» no tiene pantalla | Chat y atención | **Función solo en el servidor** |
+| **V-019** | Mensajes rápidos y participantes, solo por la API | Chat | Función sin pantalla |
+| **V-020** | El botón de mencionar muestra la primera palabra | Chat | Etiqueta ambigua |
+| **V-021** | La auditoría muestra direcciones de la API | Auditoría | **Etiqueta técnica a la vista** |
+
+Los cinco en negrita son los que más cambian lo que el manual puede prometer: tres son funciones
+que existen en el servidor y no tienen pantalla, uno es una pantalla que no cumple lo que dice su
+propio encabezado, y el de la caja es un camino por el que un cajero no puede cobrar.
+
+---
 ## V-001 · «Recordar sesión» no hace nada
 
 **Pantalla:** la de ingreso (`/login`).
@@ -506,3 +537,33 @@ del sistema** en vez de nombres de acciones, con la indicación de buscar por fe
 —que sí funcionan— mientras eso no se corrija. Es la tercera vez que aparece el mismo patrón que
 está anotado en la memoria del proyecto: una etiqueta que promete algo que el contenido no
 cumple.
+
+---
+
+## Cómo se usó esta lista al escribir
+
+Cada vacío tiene una línea «**Efecto en el manual**», y no es decorativa: es la regla con la que
+se escribió el capítulo correspondiente. En resumen, tres maneras de tratarlos:
+
+| Cuando el vacío es… | El manual… |
+|---|---|
+| Un control que no hace nada | **Lo nombra y no le atribuye comportamiento.** Es lo único que se puede escribir sin inventar |
+| Una función que existe solo en el servidor | **Explica la regla** —que la atención no cierra con receta sin confirmar— y **no describe botones que no están** |
+| Una pantalla que muestra algo técnico o confuso | **Lo advierte** y dice qué sí sirve mientras tanto |
+
+> **Nada de esto se corrigió en esta sesión**, que era de documentación. Las correcciones las
+> decide quien lleva el código, y esta lista está escrita para que las pueda tomar sin volver a
+> investigar: cada entrada trae el archivo, la línea y cómo reproducirlo.
+
+## Defectos del propio manual
+
+Por simetría, los que aparecieron en el manual mismo y **sí se corrigieron**, porque eran míos:
+
+| Qué pasaba | Cómo se encontró | Qué se hizo |
+|---|---|---|
+| 15 celdas de tabla rotas: la barra de `[[clave\|texto]]` partía la fila | Al marcar los términos del glosario | El renderizador acepta la barra escapada y **avisa** cuando una fila tiene más celdas que su encabezado |
+| La portada de impresión no salía | El verificador del HTML, al emular la impresión | La regla que la escondía en pantalla ganaba por orden; ahora lleva `!important` con el motivo escrito |
+| Marcas numeradas fuera del recorte | El guion de capturas | Avisa y salta la marca, en vez de dibujar un rectángulo de alto negativo |
+
+Están contados acá porque el criterio es el mismo: **lo que se encuentra se escribe, aunque sea
+propio**.

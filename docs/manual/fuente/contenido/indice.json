@@ -6,7 +6,10 @@
     "grupos": [
       {
         "titulo": "Para empezar",
-        "capitulos": ["entrar", "inicio"]
+        "capitulos": [
+          "entrar",
+          "inicio"
+        ]
       },
       {
         "titulo": "La clínica",
@@ -26,16 +29,35 @@
       },
       {
         "titulo": "Operación y dinero",
-        "capitulos": ["caja", "presupuestos", "paquetes", "descuentos", "facturacion", "inventario", "compras", "controlados", "finanzas"]
+        "capitulos": [
+          "caja",
+          "presupuestos",
+          "paquetes",
+          "descuentos",
+          "facturacion",
+          "inventario",
+          "compras",
+          "controlados",
+          "finanzas"
+        ]
       },
       {
         "titulo": "Clientes y crecimiento",
-        "capitulos": ["crm", "envios", "fidelizacion", "app-cliente"]
+        "capitulos": [
+          "crm",
+          "envios",
+          "fidelizacion",
+          "app-cliente",
+          "whatsapp"
+        ]
       },
       {
         "titulo": "Para consultar",
         "chicas": true,
-        "capitulos": ["puesta-en-marcha", "glosario"]
+        "capitulos": [
+          "puesta-en-marcha",
+          "glosario"
+        ]
       }
     ]
   },
@@ -84,7 +106,8 @@
         "24-crm.md",
         "25-envios.md",
         "26-fidelizacion.md",
-        "27-app-cliente.md"
+        "27-app-cliente.md",
+        "28-whatsapp.md"
       ]
     }
   ]

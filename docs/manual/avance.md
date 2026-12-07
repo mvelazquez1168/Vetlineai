@@ -4,12 +4,12 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M4.5 — WhatsApp asistido |
-| **Última terminada** | M4.4 — App del cliente |
-| **Fecha y hora** | 2026-12-06 23:05 (Costa Rica) |
-| **Tamaño del archivo** | 7,58 MB |
-| **Capturas** | 103, más 2 esquemas |
-| **Entradas del glosario** | 103 |
+| **Tarea en curso** | M4.6 — Chat del equipo |
+| **Última terminada** | M4.5 — WhatsApp asistido |
+| **Fecha y hora** | 2026-12-06 23:55 (Costa Rica) |
+| **Tamaño del archivo** | 8,19 MB |
+| **Capturas** | 111, más 2 esquemas |
+| **Entradas del glosario** | 109 |
 
 ### Bloqueos
 
@@ -181,7 +181,13 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   *Tres capturas de la pantalla que ve la clínica. La regla que gobierna el capítulo es la que el
   propio sistema repite en el expediente: «El cliente solo ve lo que usted publique. Nada sale del
   expediente por su cuenta».*
-- [ ] **M4.5** WhatsApp asistido
+- [x] **M4.5** WhatsApp asistido
+  *Una captura de la bandeja con el canal apagado, que es como viene: la pantalla explica qué pasa
+  y quién lo enciende, y eso es justo lo que el capítulo necesitaba mostrar. Origen mixto — la
+  bandeja existe; la prioridad, los estados y los botones de resultado salen del prompt 20. Lo que
+  el capítulo deja claro: el sistema arma el mensaje y una persona lo manda, se vuelve a comprobar
+  si se puede enviar antes de abrir WhatsApp, y el estado «abierto» bloquea el envío para que no
+  salga dos veces.*
 - [ ] **M4.6** Chat del equipo
 
 ### Etapa 4b — Varias sucursales

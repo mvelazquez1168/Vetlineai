@@ -1,6 +1,6 @@
 {
- "bytes": 8504097,
- "mb": 8.11,
+ "bytes": 8590616,
+ "mb": 8.19,
  "capitulos": [
   {
    "id": "portada",
@@ -171,16 +171,22 @@
    "origen": "sistema"
   },
   {
+   "id": "whatsapp",
+   "titulo": "WhatsApp asistido",
+   "parte": "Clientes y crecimiento",
+   "origen": "mixto"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
    "origen": "sistema"
   }
  ],
- "capturas": 110,
+ "capturas": 111,
  "esquemas": 2,
  "glosario": 109,
- "enlacesInternos": 175,
+ "enlacesInternos": 181,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -267,12 +273,11 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 6,
+ "enlacesDiferidos": 4,
  "capitulosQueFaltan": [
   "personal",
   "resultados",
-  "sucursales",
-  "whatsapp"
+  "sucursales"
  ],
  "terminosSinUsar": [
   "Calendario",

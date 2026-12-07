@@ -1,6 +1,6 @@
 {
- "bytes": 10129056,
- "mb": 9.66,
+ "bytes": 10752127,
+ "mb": 10.25,
  "capitulos": [
   {
    "id": "portada",
@@ -201,6 +201,18 @@
    "origen": "sistema"
   },
   {
+   "id": "resultados",
+   "titulo": "Resultados y rentabilidad",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
+   "id": "simulador",
+   "titulo": "Simulador",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
    "id": "sucursales",
    "titulo": "Varias sucursales",
    "parte": "Varias sucursales",
@@ -213,10 +225,10 @@
    "origen": "sistema"
   }
  ],
- "capturas": 130,
+ "capturas": 137,
  "esquemas": 5,
  "glosario": 109,
- "enlacesInternos": 247,
+ "enlacesInternos": 270,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -303,11 +315,10 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 8,
+ "enlacesDiferidos": 5,
  "capitulosQueFaltan": [
   "asesor",
-  "personal",
-  "resultados"
+  "personal"
  ],
  "terminosSinUsar": [
   "Calendario",
@@ -326,7 +337,6 @@
   "Estancia",
   "Fidelización",
   "Flujo de caja",
-  "Gasto",
   "Hospitalización",
   "Importar",
   "Ítem en la base",
@@ -345,6 +355,7 @@
  ],
  "capturasSinUsar": [],
  "avisos": [
-  "el termino «buscador» no esta en el glosario (lo usa inicio)"
+  "el termino «buscador» no esta en el glosario (lo usa inicio)",
+  "el termino «margen de contribución» no esta en el glosario (lo usa resultados)"
  ]
 }

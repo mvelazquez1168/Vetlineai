@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M5.4 — Resultados y rentabilidad |
-| **Última terminada** | M5.3 — Ventas y estacionalidad |
-| **Fecha y hora** | 2026-12-07 05:30 (Costa Rica) |
-| **Tamaño del archivo** | 9,52 MB |
-| **Capturas** | 130, más 5 esquemas |
+| **Tarea en curso** | M5.6 — Asesor de gestión |
+| **Última terminada** | M5.5 — Simulador |
+| **Fecha y hora** | 2026-12-07 06:20 (Costa Rica) |
+| **Tamaño del archivo** | 10,25 MB |
+| **Capturas** | 137, más 5 esquemas |
 | **Entradas del glosario** | 109 |
 
 ### Bloqueos
@@ -231,8 +231,17 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   dice «oscila» y no un porcentaje, un índice de confianza baja se marca como tal, los meses
   atípicos cuentan hasta que alguien los excluye y un supuesto manual exige motivo. Queda
   explicada la diferencia con los «Ingresos» del tablero (cargos vs. comprobantes).*
-- [ ] **M5.4** Resultados y rentabilidad
-- [ ] **M5.5** Simulador
+- [x] **M5.4** Resultados y rentabilidad
+  *Cinco capturas (resultados, rentabilidad, flujo, presupuesto, IVA). Lo que el capítulo
+  rescata: el margen de contribución es la medida principal porque no depende del criterio de
+  reparto; la descomposición del margen declara su orden porque otro orden da otros tres números;
+  el saldo inicial del flujo es derivado y hay que escribir el real; un mes sin meta dice «sin
+  meta» y no «cumplida»; y el resumen de IVA no es la declaración.*
+- [x] **M5.5** Simulador
+  *Dos capturas. La frase que ordena el capítulo es la del propio sistema: cambiar el precio no
+  baja el volumen por sí solo porque la elasticidad no está medida — si usted espera vender
+  menos, lo pone usted y el supuesto queda escrito. Más los cuatro cuadrantes con qué hacer en
+  cada uno y los tres diagnósticos de lo que no es rentable.*
 - [ ] **M5.6** Asesor de gestión
 - [ ] **M5.7** Personal, roles, turnos y comisiones
 - [ ] **M5.8** Configuración de la clínica

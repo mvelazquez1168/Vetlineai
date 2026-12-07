@@ -238,6 +238,46 @@ async function main() {
   );
 
   // ===================================================================
+  console.log("\n4b. Ninguna comilla invertida dentro de lo que se le manda a ssh");
+  // ===================================================================
+  //
+  // ENCONTRADO DESPLEGANDO ce7ed34, el 7 de diciembre. El bloque de
+  // construcción viaja como una cadena ENTRECOMILLADA hacia ssh, y
+  // adentro había un comentario que citaba dos rutas entre comillas
+  // invertidas. Para el shell LOCAL eso es sustitución de comando: en
+  // cada despliegue intentaba ejecutar esas dos rutas y contestaba
+  // «Is a directory».
+  //
+  // No rompió nada porque eran carpetas. El día que entre comillas
+  // quede algo ejecutable, **se ejecuta en la máquina de quien
+  // despliega**, con sus credenciales, y el despliegue ni se entera.
+  //
+  // Es la cuarta vez que una comilla invertida adentro de una cadena
+  // muerde en este repositorio. Por eso es una aserción y no una nota.
+  const renglones = guion.split("\n");
+  const BLOQUE_INICIO = renglones.findIndex((l) => l.includes("setsid nohup bash -c"));
+  const conComillas: string[] = [];
+  if (BLOQUE_INICIO >= 0) {
+    for (let i = BLOQUE_INICIO; i < renglones.length; i += 1) {
+      // El bloque termina donde se cierra la cadena del ssh.
+      if (i > BLOQUE_INICIO && renglones[i].includes('construyendo en segundo plano')) break;
+      if (renglones[i].includes("`")) conComillas.push(`${i + 1}: ${renglones[i].trim().slice(0, 70)}`);
+    }
+  }
+  assert(BLOQUE_INICIO >= 0, "se encontró el bloque que se le manda a ssh");
+  assert(
+    conComillas.length === 0,
+    "y adentro no hay ni una comilla invertida: ahí el shell local las EJECUTA",
+    conComillas
+  );
+  // Y LA REGLA ENCUENTRA UNA cuando se le pone delante. Un detector que
+  // dejó de detectar se ve igual que un guion limpio.
+  assert(
+    "    # cita a `algo` adentro".includes("`"),
+    "y la regla reconoce una comilla invertida cuando se le pone delante"
+  );
+
+  // ===================================================================
   console.log("\n5. Ninguna tubería del guion se queda sin declarar");
   // ===================================================================
   //

@@ -173,8 +173,16 @@ $SSH "rm -f /home/ubuntu/build-$TAG.fin /home/ubuntu/build-$TAG.log
     rm -rf /home/ubuntu/build-$TAG && mkdir -p /home/ubuntu/build-$TAG
     tar xzf /home/ubuntu/fuente-$TAG.tar.gz -C /home/ubuntu/build-$TAG
     cd /home/ubuntu/build-$TAG
-    # EL MANUAL ENTRA AL CONTEXTO DEL BUILD. `docs/ayuda/` vive en la
-    # raíz del repo y el contexto del backend es `backend/`, así que
+    # EL MANUAL ENTRA AL CONTEXTO DEL BUILD. «docs/ayuda/» vive en la
+    # raíz del repo y el contexto del backend es «backend/», así que
+    #
+    # SIN COMILLAS INVERTIDAS ACÁ ADENTRO, aunque en el resto del
+    # archivo se usen: este comentario viaja dentro de la cadena
+    # ENTRECOMILLADA que se le pasa a ssh, y ahí una comilla invertida
+    # es sustitución de comando. El shell LOCAL ejecutaba «docs/ayuda/»
+    # y «backend/» en cada despliegue y contestaba «Is a directory».
+    # Hoy no rompió nada porque son carpetas; el día que entre comillas
+    # quede algo ejecutable, se ejecuta en la máquina de quien despliega.
     # Docker no puede alcanzarlo desde el Dockerfile. Se copia acá, que
     # es el único lugar donde se ve que esto pasa.
     mkdir -p backend/docs-ayuda && cp docs/ayuda/*.md backend/docs-ayuda/

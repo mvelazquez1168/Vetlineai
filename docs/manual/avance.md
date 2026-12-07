@@ -4,9 +4,9 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M7.4 — Informe final |
-| **Última terminada** | M7.3 — `vacios-encontrados.md` completo |
-| **Fecha y hora** | 2026-12-07 13:25 (Costa Rica) |
+| **Tarea en curso** | — (terminado) |
+| **Última terminada** | M7.4 — Informe final (cierra la etapa 7 y el manual) |
+| **Fecha y hora** | 2026-12-07 13:50 (Costa Rica) |
 | **Tamaño del archivo** | 12,13 MB |
 | **Capturas** | 156, más 15 esquemas |
 | **Entradas del glosario** | 114 |
@@ -318,4 +318,9 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   Se agregó el índice de un vistazo —con los cinco que más cambian lo que el manual puede
   prometer—, la explicación de las tres maneras en que el manual los trata, y una sección con
   los tres defectos del propio manual, que sí se corrigieron porque eran míos.*
-- [ ] **M7.4** Informe final `docs/manual/informe.md`
+- [x] **M7.4** Informe final `docs/manual/informe.md`
+  *Qué cubre (por origen y por parte), qué no cubre y por qué, los 21 vacíos con los cinco que
+  más pesan, cómo se regenera todo con un comando, los tres verificadores que lo sostienen, lo
+  que quedó pendiente y cómo se lee.*
+
+**Etapa 7 cerrada. El manual está terminado.**

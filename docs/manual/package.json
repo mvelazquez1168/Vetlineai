@@ -1,0 +1,15 @@
+{
+  "name": "vetline-clinic-manual",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Generador del manual de usuario de Vetline Clinic: un unico HTML autocontenido.",
+  "type": "module",
+  "scripts": {
+    "manual": "node fuente/generar.mjs",
+    "capturar": "node fuente/capturar.mjs",
+    "inventario": "node fuente/inventario.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.63.0"
+  }
+}

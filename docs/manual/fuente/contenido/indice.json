@@ -1,0 +1,195 @@
+{
+  "titulo": "Vetline Clinic · Manual de usuario",
+  "portada": {
+    "titulo": "Manual de usuario de Vetline Clinic",
+    "bajada": "Elija por dónde empezar. Cada tarjeta lleva a su capítulo: para qué sirve, qué hace falta antes, la pantalla con sus partes numeradas, el paso a paso de cada tarea, los campos, los estados, los errores y las preguntas frecuentes.",
+    "grupos": [
+      {
+        "titulo": "Para empezar",
+        "capitulos": [
+          "entrar",
+          "inicio",
+          "chat"
+        ]
+      },
+      {
+        "titulo": "La clínica",
+        "capitulos": [
+          "agenda",
+          "pacientes",
+          "expediente",
+          "receta",
+          "preventivos",
+          "laboratorio",
+          "documentos",
+          "consentimientos",
+          "certificados",
+          "estancia",
+          "caso-ia"
+        ]
+      },
+      {
+        "titulo": "Operación y dinero",
+        "capitulos": [
+          "caja",
+          "presupuestos",
+          "paquetes",
+          "descuentos",
+          "facturacion",
+          "inventario",
+          "compras",
+          "controlados",
+          "finanzas"
+        ]
+      },
+      {
+        "titulo": "Clientes y crecimiento",
+        "capitulos": [
+          "crm",
+          "envios",
+          "fidelizacion",
+          "app-cliente",
+          "whatsapp"
+        ]
+      },
+      {
+        "titulo": "Gestión",
+        "capitulos": [
+          "reportes",
+          "analisis",
+          "estacionalidad",
+          "resultados",
+          "simulador",
+          "asesor",
+          "personal",
+          "configuracion",
+          "cumplimiento",
+          "migracion",
+          "plan"
+        ]
+      },
+      {
+        "titulo": "De punta a punta",
+        "chicas": true,
+        "capitulos": [
+          "proceso-recepcion",
+          "proceso-consulta",
+          "proceso-cirugia",
+          "proceso-compra",
+          "proceso-cierre",
+          "proceso-paquete",
+          "proceso-campana",
+          "proceso-alta-persona",
+          "proceso-app",
+          "proceso-controlados"
+        ]
+      },
+      {
+        "titulo": "Para consultar",
+        "chicas": true,
+        "capitulos": [
+          "atajos",
+          "donde",
+          "sucursales",
+          "puesta-en-marcha",
+          "glosario"
+        ]
+      }
+    ]
+  },
+  "partes": [
+    {
+      "titulo": "Arranque",
+      "capitulos": [
+        "01-que-es-y-como-entrar.md",
+        "02-inicio-menu-buscador-asistente.md",
+        "03-puesta-en-marcha.md"
+      ]
+    },
+    {
+      "titulo": "La clínica",
+      "capitulos": [
+        "04-agenda.md",
+        "05-clientes-y-pacientes.md",
+        "06-expediente-y-atencion.md",
+        "07-receta.md",
+        "08-preventivos.md",
+        "09-laboratorio.md",
+        "10-documentos.md",
+        "11-consentimientos.md",
+        "12-certificados.md",
+        "13-estancia-y-cirugia.md",
+        "14-caso-con-ia.md"
+      ]
+    },
+    {
+      "titulo": "Operación y dinero",
+      "capitulos": [
+        "15-caja.md",
+        "16-presupuestos.md",
+        "17-paquetes.md",
+        "18-descuentos.md",
+        "19-facturacion.md",
+        "20-inventario.md",
+        "21-compras.md",
+        "22-controlados.md",
+        "23-finanzas.md"
+      ]
+    },
+    {
+      "titulo": "Clientes y crecimiento",
+      "capitulos": [
+        "24-crm.md",
+        "25-envios.md",
+        "26-fidelizacion.md",
+        "27-app-cliente.md",
+        "28-whatsapp.md",
+        "29-chat.md"
+      ]
+    },
+    {
+      "titulo": "Gestión",
+      "capitulos": [
+        "31-reportes.md",
+        "32-analisis.md",
+        "33-estacionalidad.md",
+        "34-resultados.md",
+        "35-simulador.md",
+        "36-asesor.md",
+        "37-personal.md",
+        "38-configuracion.md",
+        "39-cumplimiento.md",
+        "40-migracion.md",
+        "53-plan.md"
+      ]
+    },
+    {
+      "titulo": "De punta a punta",
+      "capitulos": [
+        "41-proceso-dia-de-recepcion.md",
+        "42-proceso-consulta.md",
+        "43-proceso-cirugia.md",
+        "44-proceso-compra.md",
+        "45-proceso-cierre.md",
+        "46-proceso-paquete.md",
+        "47-proceso-campana.md",
+        "48-proceso-alta-persona.md",
+        "49-proceso-app-cliente.md",
+        "50-proceso-controlados.md"
+      ]
+    },
+    {
+      "titulo": "Varias sucursales",
+      "capitulos": [
+        "30-sucursales.md"
+      ]
+    },
+    {
+      "titulo": "Consulta rápida",
+      "capitulos": [
+        "51-atajos.md",
+        "52-donde.md"
+      ]
+    }
+  ]
+}

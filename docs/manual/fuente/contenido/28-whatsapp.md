@@ -1,0 +1,160 @@
+---
+id: whatsapp
+titulo: WhatsApp asistido
+icono: chat
+resumen: El sistema arma el mensaje y recepción lo manda con un clic, desde el WhatsApp de la clínica.
+bajada: El canal donde están los clientes, sin integración: el sistema escribe, una persona revisa y envía, y el resultado vuelve al sistema.
+origen: mixto
+modulo: crm
+---
+
+## Para qué sirve
+
+Los clientes viven en WhatsApp y abren poco el correo. **WhatsApp asistido** usa ese canal sin
+necesidad de integrarse con Meta: **el sistema arma cada mensaje y una persona lo envía con un
+clic**, desde el WhatsApp Business de la clínica.
+
+El botón abre WhatsApp con **el chat del cliente y el texto ya escrito**; recepción revisa y pulsa
+enviar allá.
+
+**Quién lo usa.** Recepción despacha la bandeja. La administración enciende el canal y elige qué
+avisos van por ahí.
+
+:::consejo
+Mantener a una persona en el circuito no es una limitación disfrazada: evita el mensaje
+automático inoportuno, no cuesta nada por mensaje, y **se mide igual que un envío automático**.
+:::
+
+## Antes de empezar
+
+:::antes
+- El módulo **crm** habilitado.
+- El **WhatsApp Business de la clínica vinculado** en la computadora desde la que se despacha
+  —WhatsApp de escritorio o WhatsApp Web—. Desde el celular abre la aplicación directamente.
+- Los **teléfonos de los clientes** cargados y válidos.
+- El canal **encendido** en **Administración › Notificaciones › WhatsApp asistido**.
+:::
+
+## La bandeja
+
+{{captura whatsapp-bandeja | **CRM › WhatsApp**, con el canal todavía apagado.}}
+
+Arriba, la frase que resume el módulo: «**El sistema arma los mensajes; usted los envía.** Cada
+botón abre WhatsApp con el chat del cliente y el texto ya escrito — solo hay que revisar y pulsar
+enviar allá».
+
+Con el canal apagado, la bandeja lo dice y explica quién lo enciende: «Los avisos de la clínica
+están saliendo por correo. Mientras el canal esté apagado esta bandeja no recibe mensajes».
+
+### Cómo se trabaja
+
+La lista trae los envíos del día **ordenados por prioridad** y después por hora, agrupados por
+tipo con su contador: «hoy: 8 recordatorios, 3 confirmaciones, 2 encuestas».
+
+El orden de prioridad por omisión:
+
+1. Seguimiento urgente después de la visita
+2. Confirmación de la cita de mañana
+3. Recordatorio de [[vacuna]] o [[desparasitación]]
+4. Control recomendado
+5. Recompra
+6. Recuperación de clientes
+7. Encuesta
+8. Mensaje promocional
+
+:::pasos
+1. Entre a **CRM › WhatsApp**.
+2. Revise la **vista previa** del texto. Si hace falta, **edítelo**: queda registrado el texto
+   final.
+3. Presione **Enviar por WhatsApp**.
+   > Se abre WhatsApp con el chat del cliente y el texto puesto. Revise y envíe **allá**.
+4. Vuelva y marque el **resultado**.
+5. Con el **modo seguido**, el siguiente queda listo con un toque.
+:::
+
+:::importante
+**Antes de abrir WhatsApp, el sistema vuelve a comprobar si se puede enviar.** Si desde que se
+creó el envío el cliente retiró el [[consentimiento]], la mascota falleció o el cliente ya
+agendó, el envío pasa a **omitido con su motivo y no se abre**.
+:::
+
+## El resultado de la conversación
+
+La respuesta del cliente llega a WhatsApp, no al sistema. Para que el circuito se cierre igual,
+cada envío marcado tiene botones de resultado:
+
+| Resultado | Qué dispara |
+|---|---|
+| **Respondió** | Queda en la línea de tiempo del cliente |
+| **Agendó** | Abre la [[agenda]] con el cliente y la mascota cargados |
+| **No le interesa** | Cierra la oportunidad y corta la secuencia de recuperación |
+| **Número equivocado** | Marca el teléfono como inválido y lo manda a **Calidad de datos** |
+| **Sin respuesta** | Queda registrado para no insistir enseguida |
+
+## Estados de un envío
+
+| Estado | Qué significa |
+|---|---|
+| **Pendiente** | Listo en la bandeja |
+| **Abierto** | Alguien pulsó **Enviar por WhatsApp**. Queda quién y cuándo, y **bloquea el envío para que otra persona no lo mande dos veces** |
+| **Enviado** | Se marcó al enviar. Durante el resto del día se puede corregir con **No se envió**, que lo devuelve a pendiente |
+| **Omitido** | Recepción decidió no mandarlo, con su motivo: número equivocado, el cliente ya agendó, otro |
+| **Vencido** | Pasó su ventana de utilidad sin enviarse — la confirmación de una cita cuya hora ya pasó. Cada tipo define su vencimiento |
+
+## Elegir qué va por WhatsApp
+
+En **Administración › Clínica › Notificaciones**, cada tipo de aviso elige su canal: **correo**,
+**WhatsApp asistido** o **ambos**.
+
+Por omisión, los avisos de servicio —recordatorios de vacuna, desparasitación, cita y
+seguimiento— van por **WhatsApp asistido con respaldo por correo** cuando el cliente no tiene
+teléfono válido.
+
+:::importante
+**Se respeta el canal preferido del cliente.** Si prefiere correo, va por correo, aunque el tipo
+de aviso esté configurado para WhatsApp.
+:::
+
+Hay además un **tope diario configurable por tipo**, para no saturar ni a recepción ni al cliente.
+Lo que excede queda para el día siguiente, si su ventana lo permite.
+
+## Errores y mensajes frecuentes
+
+| El mensaje | Por qué aparece | Cómo se resuelve |
+|---|---|---|
+| «El canal de WhatsApp está apagado» | No se encendió todavía | **Administración › Notificaciones › WhatsApp asistido** |
+| «El WhatsApp está simulado… no salen a ningún teléfono.» | El ambiente no tiene proveedor real | Es correcto fuera de producción: los mensajes se registran y cambian de estado igual |
+| El envío pasa a **omitido** solo, antes de abrir | La comprobación previa falló: consentimiento retirado, paciente fallecido o cliente ya agendado | No hay nada que hacer: el motivo queda anotado |
+| El envío está **abierto** y no lo abrió usted | Otra persona lo está despachando | Es el bloqueo para que no salga dos veces |
+| No se abre WhatsApp al pulsar el botón | El WhatsApp Business de la clínica no está vinculado en esa computadora | Vincúlelo, o despache desde el celular |
+
+## Preguntas frecuentes
+
+**¿El mensaje sale solo?**
+No. El sistema lo arma; una persona lo revisa y lo envía desde WhatsApp.
+
+**¿Puedo cambiar el texto antes de mandarlo?**
+Sí, envío por envío. Queda registrado el texto final.
+
+**¿Y cuando el cliente responde?**
+Responde en WhatsApp. Marque el **resultado** en la bandeja para que el sistema lo sepa.
+
+**Mandé uno por error.**
+Durante el resto del día, **No se envió** lo devuelve a pendiente.
+
+**¿Esto va a seguir siendo manual?**
+El envío asistido y el envío automático son **el mismo registro con distinto proveedor**: cuando
+la clínica conecte el proveedor real, los mismos mensajes salen solos, sin rehacer nada ni cambiar
+la forma de trabajar.
+
+:::sedes
+Los mensajes salen del **WhatsApp de la sede** que despacha, y la bandeja se filtra por sede: cada
+local despacha lo suyo.
+:::
+
+## Relacionado
+
+- [CRM](cap:crm)
+- [Recordatorios y envíos](cap:envios)
+- [Clientes y pacientes](cap:pacientes)
+- [Fidelización y referidos](cap:fidelizacion)

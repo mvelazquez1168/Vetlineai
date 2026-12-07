@@ -1,0 +1,1228 @@
+/* =====================================================================
+   EL ASPECTO DEL MANUAL — libro de marca de GastroCare Vet
+
+   Los cinco colores son los de la marca de la familia, sin inventar
+   ninguno:
+
+     turquesa     #23B3B1   color principal
+     azul oscuro  #102F59   titulos y menu lateral
+     coral        #F47676   «Importante» y «Esto no se puede deshacer»
+     violeta      #8012FF   acentos y glosario, con moderacion
+     marfil       #FCF9F6   fondo
+
+   DONDE VA CADA UNO, Y POR QUE NO DONDE DECIA EL PEDIDO. El prompt pide
+   AA de contraste y eso decide varios usos; los numeros estan medidos
+   por `generar.mjs`, que falla si alguno baja del minimo:
+
+     · azul oscuro sobre marfil .... 13,0:1  texto y titulos
+     · violeta sobre marfil ........  5,8:1  los terminos del glosario
+     · turquesa sobre azul oscuro ...  5,2:1  el menu lateral y su opcion activa
+     · turquesa sobre marfil ........  2,5:1  NO ALCANZA ni para texto grande
+     · coral sobre marfil ...........  2,6:1  NO ALCANZA
+     · blanco sobre coral ...........  2,7:1  NO ALCANZA
+
+   Asi que el turquesa y el coral **no se usan para texto sobre el
+   fondo**: pintan filetes, iconos, barras de la opcion activa y fondos
+   suaves (el mismo color al 10-14 %), y encima siempre va el azul
+   oscuro. El turquesa si es color de texto donde tiene contraste: sobre
+   el azul oscuro del menu. Los enlaces del cuerpo son azul oscuro con
+   subrayado turquesa: se distinguen por la linea y no solo por el color,
+   que es mejor que el minimo.
+   ===================================================================== */
+
+:root {
+  --turquesa: #23b3b1;
+  --azul: #102f59;
+  --coral: #f47676;
+  --violeta: #8012ff;
+  --marfil: #fcf9f6;
+
+  --turquesa-suave: #e4f5f5;
+  --turquesa-filete: #a7dedd;
+  --coral-suave: #fdeaea;
+  --coral-filete: #f9b9b9;
+  --violeta-suave: #f1e7ff;
+  --azul-suave: #e7ecf2;
+
+  --texto: #102f59;
+  /* El azul oscuro aclarado para el texto secundario. Sobre marfil da
+     5,4:1, asi que tambien pasa AA. */
+  --texto-tenue: #4e6a8c;
+  --borde: #dfd9d2;
+  --papel: #ffffff;
+
+  --ancho-menu: 20rem;
+  --ancho-texto: 48rem;
+
+  --fuente: "Montserrat", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --fuente-mono: "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+}
+
+body {
+  margin: 0;
+  background: var(--marfil);
+  color: var(--texto);
+  font-family: var(--fuente);
+  font-size: 16px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* --- Encabezado fijo ------------------------------------------------ */
+
+.barra {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: 3.5rem;
+  padding: 0 1rem;
+  background: var(--azul);
+  color: #fff;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08);
+}
+
+.barra .marca {
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  font-size: 1rem;
+  white-space: nowrap;
+}
+
+.barra .marca em {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--turquesa);
+}
+
+.barra .separador {
+  flex: 1;
+}
+
+.barra button {
+  font: inherit;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 0.5rem;
+  padding: 0.35rem 0.7rem;
+  cursor: pointer;
+}
+
+.barra button:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* --- Buscador -------------------------------------------------------- */
+
+.buscador {
+  position: relative;
+  width: min(26rem, 42vw);
+}
+
+.buscador input {
+  width: 100%;
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.45rem 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.buscador input::placeholder {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.buscador input:focus {
+  outline: 2px solid var(--turquesa);
+  outline-offset: 1px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.resultados {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  left: 0;
+  right: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+  background: var(--papel);
+  color: var(--texto);
+  border: 1px solid var(--borde);
+  border-radius: 0.6rem;
+  box-shadow: 0 12px 32px rgba(16, 47, 89, 0.18);
+  display: none;
+}
+
+.resultados[data-abierto="si"] {
+  display: block;
+}
+
+.resultados a {
+  display: block;
+  padding: 0.55rem 0.8rem;
+  border-bottom: 1px solid var(--borde);
+  text-decoration: none;
+  color: var(--texto);
+}
+
+.resultados a:last-child {
+  border-bottom: 0;
+}
+
+.resultados a:hover,
+.resultados a[data-activo="si"] {
+  background: var(--turquesa-suave);
+}
+
+.resultados .donde {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--texto-tenue);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.resultados .que {
+  display: block;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.resultados .trozo {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--texto-tenue);
+}
+
+.resultados mark {
+  background: #fff3b0;
+  color: inherit;
+  padding: 0 0.1em;
+  border-radius: 2px;
+}
+
+.resultados .vacio {
+  padding: 0.8rem;
+  font-size: 0.9rem;
+  color: var(--texto-tenue);
+}
+
+/* --- Disposicion ----------------------------------------------------- */
+
+.disposicion {
+  display: flex;
+  align-items: flex-start;
+}
+
+.indice {
+  position: sticky;
+  top: 3.5rem;
+  flex: 0 0 var(--ancho-menu);
+  width: var(--ancho-menu);
+  height: calc(100vh - 3.5rem);
+  overflow-y: auto;
+  background: var(--azul);
+  color: #dbe4ee;
+  padding: 1rem 0 3rem;
+  font-size: 0.92rem;
+}
+
+.indice .parte {
+  margin: 0.2rem 0 0;
+}
+
+.indice .parte > button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--turquesa);
+  background: none;
+  border: 0;
+  padding: 0.8rem 1rem 0.35rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.indice .parte > button .flecha {
+  transition: transform 0.15s;
+  font-size: 0.8rem;
+}
+
+.indice .parte[data-plegada="si"] > button .flecha {
+  transform: rotate(-90deg);
+}
+
+.indice .parte[data-plegada="si"] > ul {
+  display: none;
+}
+
+.indice ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.indice a {
+  display: block;
+  padding: 0.38rem 1rem 0.38rem 1.35rem;
+  color: #dbe4ee;
+  text-decoration: none;
+  border-left: 3px solid transparent;
+}
+
+.indice a:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+
+.indice a[data-activo="si"] {
+  background: rgba(35, 179, 177, 0.14);
+  border-left-color: var(--turquesa);
+  color: var(--turquesa);
+  font-weight: 600;
+}
+
+.indice .subindice a {
+  padding-left: 2.4rem;
+  font-size: 0.85rem;
+  color: #aebfd2;
+}
+
+.indice .subindice {
+  display: none;
+}
+
+.indice li[data-abierto="si"] .subindice {
+  display: block;
+}
+
+.lectura {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 2rem 6rem;
+}
+
+/* --- Migas de pan ---------------------------------------------------- */
+
+.migas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  font-size: 0.8rem;
+  color: var(--texto-tenue);
+  padding: 1rem 0 0;
+  max-width: var(--ancho-texto);
+}
+
+.migas a {
+  color: var(--texto-tenue);
+  text-decoration: none;
+  border-bottom: 1px solid var(--turquesa-filete);
+}
+
+.migas a:hover {
+  color: var(--texto);
+}
+
+/* --- Tipografia del cuerpo ------------------------------------------- */
+
+.capitulo {
+  max-width: var(--ancho-texto);
+}
+
+.capitulo > h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  font-weight: 700;
+  color: var(--azul);
+  margin: 0.6rem 0 0.25rem;
+}
+
+.capitulo .bajada {
+  font-size: 1.05rem;
+  color: var(--texto-tenue);
+  margin: 0 0 1.5rem;
+}
+
+.capitulo h2 {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--azul);
+  margin: 2.4rem 0 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 2px solid var(--turquesa-filete);
+}
+
+.capitulo h3 {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--azul);
+  margin: 1.8rem 0 0.4rem;
+}
+
+.capitulo h4 {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--texto-tenue);
+  margin: 1.4rem 0 0.3rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.capitulo p {
+  margin: 0 0 0.9rem;
+}
+
+.capitulo ul,
+.capitulo ol {
+  margin: 0 0 1rem;
+  padding-left: 1.4rem;
+}
+
+.capitulo li {
+  margin: 0.25rem 0;
+}
+
+.capitulo li > ul,
+.capitulo li > ol {
+  margin: 0.25rem 0 0.4rem;
+}
+
+/* Los pasos: numerados, uno por accion, con lo que se ve despues. */
+.capitulo ol.pasos {
+  list-style: none;
+  counter-reset: paso;
+  padding-left: 0;
+}
+
+.capitulo ol.pasos > li {
+  counter-increment: paso;
+  position: relative;
+  padding: 0 0 0 2.6rem;
+  margin: 0 0 0.85rem;
+  min-height: 1.9rem;
+}
+
+.capitulo ol.pasos > li::before {
+  content: counter(paso);
+  position: absolute;
+  left: 0;
+  top: 0.05rem;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 50%;
+  /* La chapa del paso va en AZUL OSCURO y no en turquesa: el blanco
+     sobre turquesa da 2,6:1 y no llega ni al minimo de 3:1 que piden
+     los elementos de interfaz. El turquesa queda en el anillo, que es
+     decoracion y no texto. */
+  background: var(--azul);
+  box-shadow: 0 0 0 3px var(--turquesa-suave);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.9rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.capitulo ol.pasos .vera {
+  display: block;
+  font-size: 0.9rem;
+  color: var(--texto-tenue);
+  border-left: 2px solid var(--turquesa-filete);
+  padding-left: 0.6rem;
+  margin-top: 0.25rem;
+}
+
+.capitulo a {
+  color: var(--azul);
+  text-decoration: none;
+  border-bottom: 2px solid var(--turquesa);
+  padding-bottom: 0.5px;
+}
+
+.capitulo a:hover {
+  background: var(--turquesa-suave);
+}
+
+.capitulo a[href^="http"]::after {
+  content: " ↗";
+  font-size: 0.8em;
+  color: var(--texto-tenue);
+}
+
+.capitulo strong {
+  font-weight: 600;
+}
+
+.capitulo code {
+  font-family: var(--fuente-mono);
+  font-size: 0.88em;
+  background: var(--azul-suave);
+  border-radius: 0.25rem;
+  padding: 0.1em 0.35em;
+}
+
+kbd {
+  font-family: var(--fuente-mono);
+  font-size: 0.82em;
+  background: var(--papel);
+  border: 1px solid var(--borde);
+  border-bottom-width: 2px;
+  border-radius: 0.3rem;
+  padding: 0.1em 0.4em;
+  white-space: nowrap;
+}
+
+/* --- Tablas ---------------------------------------------------------- */
+
+.tabla-envoltura {
+  overflow-x: auto;
+  margin: 0 0 1.2rem;
+  border: 1px solid var(--borde);
+  border-radius: 0.6rem;
+  background: var(--papel);
+}
+
+.capitulo table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9rem;
+}
+
+.capitulo th,
+.capitulo td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.5rem 0.7rem;
+  border-bottom: 1px solid var(--borde);
+}
+
+.capitulo th {
+  background: var(--azul-suave);
+  font-weight: 700;
+  color: var(--azul);
+  white-space: nowrap;
+}
+
+.capitulo tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* --- Recuadros ------------------------------------------------------- */
+
+.recuadro {
+  margin: 1.2rem 0;
+  padding: 0.85rem 1rem 0.85rem 1rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--turquesa-filete);
+  border-left-width: 5px;
+  background: var(--turquesa-suave);
+}
+
+.recuadro > .titulo {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 700;
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--azul);
+  margin-bottom: 0.35rem;
+}
+
+.recuadro > :last-child {
+  margin-bottom: 0;
+}
+
+.recuadro.importante,
+.recuadro.irreversible {
+  border-color: var(--coral-filete);
+  background: var(--coral-suave);
+}
+
+.recuadro.consejo {
+  border-color: var(--violeta-suave);
+  background: var(--violeta-suave);
+}
+
+.recuadro .icono {
+  width: 1.05rem;
+  height: 1.05rem;
+  flex: 0 0 auto;
+}
+
+/* La seccion de varias sedes: marcada y salteable. */
+.sedes {
+  margin: 1.5rem 0;
+  border: 1px dashed var(--turquesa-filete);
+  border-radius: 0.6rem;
+  background: var(--papel);
+  padding: 0;
+  overflow: hidden;
+}
+
+.sedes > summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 0.7rem 1rem;
+  background: var(--turquesa-suave);
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--azul);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sedes > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sedes > summary .nota {
+  font-weight: 500;
+  font-size: 0.8rem;
+  color: var(--texto-tenue);
+}
+
+.sedes > .cuerpo {
+  padding: 0.9rem 1rem 0.2rem;
+}
+
+/* --- Figuras: capturas con marcas numeradas -------------------------- */
+
+figure.captura {
+  margin: 1.4rem 0;
+}
+
+figure.captura .lienzo {
+  position: relative;
+  display: block;
+  border: 1px solid var(--borde);
+  border-radius: 0.6rem;
+  overflow: hidden;
+  background: var(--papel);
+  line-height: 0;
+}
+
+figure.captura img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* Las marcas van en un SVG encima de la imagen, no pintadas en ella. */
+figure.captura svg.marcas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+figure.captura figcaption {
+  font-size: 0.85rem;
+  color: var(--texto-tenue);
+  margin-top: 0.45rem;
+}
+
+figure.captura figcaption .numero {
+  color: var(--azul);
+  font-weight: 700;
+}
+
+ol.partes-de-la-pantalla {
+  list-style: none;
+  counter-reset: parte;
+  padding-left: 0;
+  margin: 0.6rem 0 1.4rem;
+}
+
+ol.partes-de-la-pantalla > li {
+  counter-increment: parte;
+  position: relative;
+  padding-left: 2.3rem;
+  margin: 0.3rem 0;
+}
+
+ol.partes-de-la-pantalla > li::before {
+  content: counter(parte);
+  position: absolute;
+  left: 0;
+  top: 0.15rem;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  background: var(--azul);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* --- Esquemas en SVG ------------------------------------------------- */
+
+figure.esquema {
+  margin: 1.4rem 0;
+  overflow-x: auto;
+}
+
+figure.esquema svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+figure.esquema figcaption {
+  font-size: 0.85rem;
+  color: var(--texto-tenue);
+  margin-top: 0.45rem;
+}
+
+/* --- Glosario -------------------------------------------------------- */
+
+a.termino {
+  color: var(--violeta);
+  border-bottom: 1px dotted var(--violeta);
+  text-decoration: none;
+  cursor: help;
+}
+
+a.termino:hover {
+  background: var(--violeta-suave);
+}
+
+.globo {
+  position: fixed;
+  z-index: 60;
+  max-width: 22rem;
+  background: var(--azul);
+  color: #fff;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.5rem;
+  box-shadow: 0 10px 28px rgba(16, 47, 89, 0.3);
+  display: none;
+}
+
+.globo[data-abierto="si"] {
+  display: block;
+}
+
+.globo .cual {
+  display: block;
+  font-weight: 700;
+  color: var(--turquesa);
+  margin-bottom: 0.15rem;
+}
+
+.entrada-glosario {
+  border-top: 1px solid var(--borde);
+  padding: 1rem 0 0.4rem;
+}
+
+.entrada-glosario h3 {
+  margin-top: 0 !important;
+}
+
+.entrada-glosario .campo {
+  font-size: 0.9rem;
+  margin: 0.2rem 0;
+}
+
+.entrada-glosario .campo .rotulo {
+  font-weight: 700;
+  color: var(--texto-tenue);
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
+  margin-right: 0.35rem;
+}
+
+/* --- Pie de capitulo, «Relacionado» --------------------------------- */
+
+.relacionado {
+  margin-top: 2.5rem;
+  border-top: 2px solid var(--turquesa-filete);
+  padding-top: 0.8rem;
+}
+
+.relacionado .rotulo {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--texto-tenue);
+}
+
+.navegacion-capitulos {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 2.5rem;
+  max-width: var(--ancho-texto);
+}
+
+.navegacion-capitulos a {
+  flex: 1;
+  background: var(--papel);
+  border: 1px solid var(--borde);
+  border-radius: 0.6rem;
+  padding: 0.6rem 0.8rem;
+  text-decoration: none;
+  color: var(--texto);
+  font-size: 0.9rem;
+}
+
+.navegacion-capitulos a:hover {
+  border-color: var(--turquesa);
+}
+
+.navegacion-capitulos a .rotulo {
+  display: block;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--texto-tenue);
+}
+
+.navegacion-capitulos a.siguiente {
+  text-align: right;
+}
+
+/* --- Volver arriba --------------------------------------------------- */
+
+.volver-arriba {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 50;
+  width: 2.8rem;
+  height: 2.8rem;
+  border-radius: 50%;
+  border: 0;
+  background: var(--azul);
+  color: #fff;
+  font-size: 1.1rem;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(16, 47, 89, 0.3);
+  display: none;
+}
+
+.volver-arriba[data-visible="si"] {
+  display: block;
+}
+
+/* --- Un capitulo a la vez (solo con JS) ------------------------------ */
+
+.con-js .capitulo,
+.con-js .navegacion-capitulos {
+  display: none;
+}
+
+.con-js .capitulo[data-activo="si"],
+.con-js .navegacion-capitulos[data-activo="si"] {
+  display: block;
+}
+
+.con-js .navegacion-capitulos[data-activo="si"] {
+  display: flex;
+}
+
+/* --- Celular --------------------------------------------------------- */
+
+.boton-menu {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .boton-menu {
+    display: block;
+  }
+
+  .buscador {
+    width: auto;
+    flex: 1;
+  }
+
+  .barra .marca em {
+    display: none;
+  }
+
+  .indice {
+    position: fixed;
+    top: 3.5rem;
+    left: 0;
+    bottom: 0;
+    width: min(85vw, 20rem);
+    transform: translateX(-100%);
+    transition: transform 0.2s ease-out;
+    z-index: 45;
+    height: auto;
+  }
+
+  .indice[data-abierto="si"] {
+    transform: translateX(0);
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.35);
+  }
+
+  .lectura {
+    padding: 0 1rem 5rem;
+  }
+
+  .capitulo > h1 {
+    font-size: 1.5rem;
+  }
+
+  .capitulo h2 {
+    font-size: 1.2rem;
+  }
+
+  .navegacion-capitulos {
+    flex-direction: column;
+  }
+
+  .navegacion-capitulos a.siguiente {
+    text-align: left;
+  }
+}
+
+/* --- Impresion ------------------------------------------------------- */
+
+@media print {
+  @page {
+    margin: 16mm 14mm;
+  }
+
+  body {
+    background: #fff;
+    font-size: 10.5pt;
+  }
+
+  .barra,
+  .indice,
+  .volver-arriba,
+  .boton-menu,
+  .globo,
+  .navegacion-capitulos,
+  .resultados {
+    display: none !important;
+  }
+
+  .lectura {
+    padding: 0;
+  }
+
+  /* En papel va TODO, aunque en pantalla se vea un capitulo a la vez. */
+  .con-js .capitulo {
+    display: block !important;
+  }
+
+  .capitulo {
+    max-width: none;
+  }
+
+  .capitulo > h1 {
+    break-before: page;
+    font-size: 18pt;
+  }
+
+  .portada-impresion + .capitulo > h1,
+  .capitulo:first-of-type > h1 {
+    break-before: avoid;
+  }
+
+  .capitulo h2,
+  .capitulo h3 {
+    break-after: avoid;
+  }
+
+  figure,
+  .recuadro,
+  .tabla-envoltura,
+  ol.pasos > li {
+    break-inside: avoid;
+  }
+
+  .sedes[open] > .cuerpo,
+  .sedes > .cuerpo {
+    display: block !important;
+  }
+
+  .capitulo a {
+    border-bottom: 0;
+    color: var(--azul);
+  }
+
+  /* Un enlace en papel no se puede seguir: se escribe a donde va. */
+  .capitulo a[data-interno="si"]::after {
+    content: " (ver «" attr(data-destino) "»)";
+    font-size: 0.85em;
+    color: #555;
+  }
+
+  /* CON !important A PROPOSITO. La regla que la esconde en pantalla
+     vive MAS ABAJO en esta hoja y tiene la misma especificidad, asi
+     que sin esto gana ella y el manual se imprimiria sin portada. Una
+     media query no suma especificidad: solo acota cuando aplica. */
+  .portada-impresion {
+    display: block !important;
+    text-align: center;
+    padding: 20mm 0 10mm;
+  }
+}
+
+.portada-impresion {
+  display: none;
+}
+
+/* =====================================================================
+   LA PORTADA — tarjetas grandes, una por capitulo
+
+   Es la pantalla a la que se vuelve con un clic desde cualquier parte
+   (el nombre de la barra superior es el vinculo). Las tarjetas grandes
+   son los modulos; abajo, en tarjetas mas chicas, lo que no es un
+   modulo: la puesta en marcha, los procesos, el glosario, los atajos y
+   «¿Como hago…?».
+   ===================================================================== */
+
+.portada {
+  max-width: 64rem;
+}
+
+.portada > h1 {
+  font-size: 2.1rem;
+  font-weight: 700;
+  color: var(--azul);
+  margin: 1rem 0 0.3rem;
+}
+
+.portada .bajada {
+  font-size: 1.05rem;
+  color: var(--texto-tenue);
+  margin: 0 0 2rem;
+  max-width: 46rem;
+}
+
+.portada h2 {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--texto-tenue);
+  margin: 2.2rem 0 0.9rem;
+  border: 0;
+  padding: 0;
+}
+
+.tarjetas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: 0.9rem;
+}
+
+.tarjetas.chicas {
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+}
+
+a.tarjeta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 1.1rem 1.1rem 1.2rem;
+  background: var(--papel);
+  border: 1px solid var(--borde);
+  border-radius: 0.85rem;
+  text-decoration: none;
+  color: var(--texto);
+  transition: border-color 0.12s, transform 0.12s, box-shadow 0.12s;
+}
+
+a.tarjeta:hover {
+  border-color: var(--turquesa);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(16, 47, 89, 0.1);
+  background: var(--papel);
+}
+
+a.tarjeta .chapa {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 0.7rem;
+  background: var(--turquesa-suave);
+  color: var(--azul);
+}
+
+a.tarjeta .chapa .icono {
+  width: 1.45rem;
+  height: 1.45rem;
+}
+
+a.tarjeta .nombre {
+  font-weight: 700;
+  font-size: 1.02rem;
+  color: var(--azul);
+}
+
+a.tarjeta .para-que {
+  font-size: 0.86rem;
+  color: var(--texto-tenue);
+  line-height: 1.5;
+}
+
+a.tarjeta .activar {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--violeta);
+  font-weight: 700;
+}
+
+.tarjetas.chicas a.tarjeta {
+  padding: 0.9rem;
+}
+
+.tarjetas.chicas a.tarjeta .chapa {
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 0.55rem;
+  background: var(--violeta-suave);
+}
+
+.tarjetas.chicas a.tarjeta .nombre {
+  font-size: 0.95rem;
+}
+
+/* El nombre de la barra es el camino de vuelta a la portada. */
+.barra a.marca {
+  color: #fff;
+  text-decoration: none;
+}
+
+.barra a.marca:hover em {
+  color: #fff;
+}
+
+/* =====================================================================
+   EL BUSCADOR TIPO NAVEGADOR
+   ===================================================================== */
+
+.resultados .grupo {
+  padding: 0.35rem 0.8rem 0.2rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--texto-tenue);
+  background: var(--azul-suave);
+  border-bottom: 1px solid var(--borde);
+}
+
+.resultados .pie {
+  padding: 0.45rem 0.8rem;
+  font-size: 0.75rem;
+  color: var(--texto-tenue);
+  background: var(--azul-suave);
+}
+
+/* La palabra encontrada, resaltada dentro del texto del capitulo. */
+mark.hallazgo {
+  background: #ffe9a8;
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 0.08em;
+}
+
+mark.hallazgo[data-actual="si"] {
+  background: #ffb300;
+  outline: 2px solid #ffb300;
+}
+
+/* La barrita de «anterior / siguiente» entre coincidencias. */
+.coincidencias {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 4.6rem;
+  z-index: 55;
+  display: none;
+  align-items: center;
+  gap: 0.5rem;
+  background: var(--azul);
+  color: #fff;
+  border-radius: 999px;
+  padding: 0.35rem 0.5rem 0.35rem 0.9rem;
+  box-shadow: 0 8px 22px rgba(16, 47, 89, 0.3);
+  font-size: 0.85rem;
+}
+
+.coincidencias[data-visible="si"] {
+  display: flex;
+}
+
+.coincidencias button {
+  font: inherit;
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.coincidencias button:hover {
+  background: rgba(255, 255, 255, 0.26);
+}
+
+.coincidencias .cuenta {
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  .coincidencias {
+    display: none !important;
+  }
+
+  mark.hallazgo {
+    background: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .tarjetas,
+  .tarjetas.chicas {
+    grid-template-columns: 1fr;
+  }
+
+  .portada > h1 {
+    font-size: 1.5rem;
+  }
+}

@@ -1,0 +1,86 @@
+<svg viewBox="0 0 1180 628" xmlns="http://www.w3.org/2000/svg" role="img"
+     aria-label="Comprar mercadería y pagarle al proveedor: 1. Ver qué falta (inventario); 2. Hacer la orden (inventario); 3. Enviar la mercadería (el proveedor); 4. Recibir (inventario); 5. Actualizar costo y existencia (el sistema); 6. Registrar la cuenta por pagar (finanzas); 7. Pagar (finanzas).">
+  <defs><style>
+    .lienzo { fill: #FCF9F6; }
+    .caja { fill: #FFFFFF; stroke: #DFD9D2; stroke-width: 1.5; }
+    .titulo { font-family: Montserrat, Segoe UI, sans-serif; font-size: 19px; font-weight: 700; fill: #102F59; }
+    .bajada { font-family: Montserrat, Segoe UI, sans-serif; font-size: 12.5px; fill: #4E6A8C; }
+    .paso { font-family: Montserrat, Segoe UI, sans-serif; font-size: 14px; font-weight: 700; fill: #102F59; }
+    .quien { font-family: Montserrat, Segoe UI, sans-serif; font-size: 10.5px; font-weight: 700; fill: #4E6A8C; letter-spacing: 0.4px; }
+    .nota { font-family: Montserrat, Segoe UI, sans-serif; font-size: 11.5px; fill: #4E6A8C; }
+    .num { fill: #23B3B1; }
+    .numtxt { font-family: Montserrat, Segoe UI, sans-serif; font-size: 12px; font-weight: 700; fill: #FFFFFF; }
+    .flecha { fill: none; stroke: #23B3B1; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+    .cierre { fill: #FFFFFF; stroke: #8012FF; stroke-width: 2; }
+    .cierre-txt { font-family: Montserrat, Segoe UI, sans-serif; font-size: 13px; fill: #102F59; }
+    .cierre-rot { font-family: Montserrat, Segoe UI, sans-serif; font-size: 11px; font-weight: 700; fill: #8012FF; letter-spacing: 0.4px; }
+  </style></defs>
+  <rect class="lienzo" x="0" y="0" width="1180" height="628"/>
+  <text class="titulo" x="32" y="44">Comprar mercadería y pagarle al proveedor</text>
+  <text class="bajada" x="32" y="68">De la orden a la factura pagada, con la existencia y el costo al día.</text>
+  <rect class="caja" x="32" y="108" width="261" height="156" rx="10"/>
+  <circle class="num" cx="58" cy="134" r="13"/>
+  <text class="numtxt" x="54" y="139">1</text>
+  <text class="quien" x="80" y="139">INVENTARIO</text>
+  <text class="paso" x="52" y="170">Ver qué falta</text>
+  <text class="nota" x="52" y="198">Bajo el mínimo, y qué ya viene</text>
+  <text class="nota" x="52" y="213">en camino.</text>
+  <path class="flecha" d="M297 186 h12"/>
+  <path class="flecha" d="M303 181 l5 5 l-5 5"/>
+  <rect class="caja" x="317" y="108" width="261" height="156" rx="10"/>
+  <circle class="num" cx="343" cy="134" r="13"/>
+  <text class="numtxt" x="339" y="139">2</text>
+  <text class="quien" x="365" y="139">INVENTARIO</text>
+  <text class="paso" x="337" y="170">Hacer la orden</text>
+  <text class="nota" x="337" y="198">Lo que está en camino no</text>
+  <text class="nota" x="337" y="213">cuenta como existencia.</text>
+  <path class="flecha" d="M582 186 h12"/>
+  <path class="flecha" d="M588 181 l5 5 l-5 5"/>
+  <rect class="caja" x="602" y="108" width="261" height="156" rx="10"/>
+  <circle class="num" cx="628" cy="134" r="13"/>
+  <text class="numtxt" x="624" y="139">3</text>
+  <text class="quien" x="650" y="139">EL PROVEEDOR</text>
+  <text class="paso" x="622" y="170">Enviar la mercadería</text>
+  <text class="nota" x="622" y="198">Con su factura electrónica.</text>
+  <path class="flecha" d="M867 186 h12"/>
+  <path class="flecha" d="M873 181 l5 5 l-5 5"/>
+  <rect class="caja" x="887" y="108" width="261" height="156" rx="10"/>
+  <circle class="num" cx="913" cy="134" r="13"/>
+  <text class="numtxt" x="909" y="139">4</text>
+  <text class="quien" x="935" y="139">INVENTARIO</text>
+  <text class="paso" x="907" y="170">Recibir</text>
+  <text class="nota" x="907" y="198">Lote y vencimiento, siempre.</text>
+  <text class="nota" x="907" y="213">Se puede recibir parcial.</text>
+  <path class="flecha" d="M1017.5 264 v14 H162.5 v32"/>
+  <path class="flecha" d="M157.5 305 l5 5 l5 -5"/>
+  <rect class="caja" x="32" y="310" width="261" height="176" rx="10"/>
+  <circle class="num" cx="58" cy="336" r="13"/>
+  <text class="numtxt" x="54" y="341">5</text>
+  <text class="quien" x="80" y="341">EL SISTEMA</text>
+  <text class="paso" x="52" y="372">Actualizar costo y</text>
+  <text class="paso" x="52" y="392">existencia</text>
+  <text class="nota" x="52" y="420">El costo promedio cambia acá,</text>
+  <text class="nota" x="52" y="435">no al vender.</text>
+  <path class="flecha" d="M297 398 h12"/>
+  <path class="flecha" d="M303 393 l5 5 l-5 5"/>
+  <rect class="caja" x="317" y="310" width="261" height="176" rx="10"/>
+  <circle class="num" cx="343" cy="336" r="13"/>
+  <text class="numtxt" x="339" y="341">6</text>
+  <text class="quien" x="365" y="341">FINANZAS</text>
+  <text class="paso" x="337" y="372">Registrar la cuenta</text>
+  <text class="paso" x="337" y="392">por pagar</text>
+  <text class="nota" x="337" y="420">Desde la factura del</text>
+  <text class="nota" x="337" y="435">proveedor.</text>
+  <path class="flecha" d="M582 398 h12"/>
+  <path class="flecha" d="M588 393 l5 5 l-5 5"/>
+  <rect class="caja" x="602" y="310" width="261" height="176" rx="10"/>
+  <circle class="num" cx="628" cy="336" r="13"/>
+  <text class="numtxt" x="624" y="341">7</text>
+  <text class="quien" x="650" y="341">FINANZAS</text>
+  <text class="paso" x="622" y="372">Pagar</text>
+  <text class="nota" x="622" y="400">El pago sale del flujo de caja</text>
+  <text class="nota" x="622" y="415">proyectado.</text>
+  <rect class="cierre" x="32" y="532" width="1116" height="69" rx="10"/>
+  <text class="cierre-rot" x="52" y="558">LO QUE QUEDA HECHO</text>
+  <text class="cierre-txt" x="52" y="582">La existencia y el costo actualizados, la orden cerrada, la factura del proveedor conciliada y el pago registrado.</text>
+</svg>

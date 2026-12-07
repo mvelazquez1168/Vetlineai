@@ -1,0 +1,78 @@
+<svg viewBox="0 0 1180 643" xmlns="http://www.w3.org/2000/svg" role="img"
+     aria-label="La app del cliente, de los dos lados: 1. Abrir las reservas (administración); 2. Pedir una cita (el cliente); 3. Guardarle la hora (el sistema); 4. Confirmar (recepción); 5. Publicar lo de la visita (el médico); 6. Ver carné y pagos (el cliente).">
+  <defs><style>
+    .lienzo { fill: #FCF9F6; }
+    .caja { fill: #FFFFFF; stroke: #DFD9D2; stroke-width: 1.5; }
+    .titulo { font-family: Montserrat, Segoe UI, sans-serif; font-size: 19px; font-weight: 700; fill: #102F59; }
+    .bajada { font-family: Montserrat, Segoe UI, sans-serif; font-size: 12.5px; fill: #4E6A8C; }
+    .paso { font-family: Montserrat, Segoe UI, sans-serif; font-size: 14px; font-weight: 700; fill: #102F59; }
+    .quien { font-family: Montserrat, Segoe UI, sans-serif; font-size: 10.5px; font-weight: 700; fill: #4E6A8C; letter-spacing: 0.4px; }
+    .nota { font-family: Montserrat, Segoe UI, sans-serif; font-size: 11.5px; fill: #4E6A8C; }
+    .num { fill: #23B3B1; }
+    .numtxt { font-family: Montserrat, Segoe UI, sans-serif; font-size: 12px; font-weight: 700; fill: #FFFFFF; }
+    .flecha { fill: none; stroke: #23B3B1; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+    .cierre { fill: #FFFFFF; stroke: #8012FF; stroke-width: 2; }
+    .cierre-txt { font-family: Montserrat, Segoe UI, sans-serif; font-size: 13px; fill: #102F59; }
+    .cierre-rot { font-family: Montserrat, Segoe UI, sans-serif; font-size: 11px; font-weight: 700; fill: #8012FF; letter-spacing: 0.4px; }
+  </style></defs>
+  <rect class="lienzo" x="0" y="0" width="1180" height="643"/>
+  <text class="titulo" x="32" y="44">La app del cliente, de los dos lados</text>
+  <text class="bajada" x="32" y="68">Qué hace el dueño en su teléfono y qué decide la clínica.</text>
+  <rect class="caja" x="32" y="108" width="261" height="171" rx="10"/>
+  <circle class="num" cx="58" cy="134" r="13"/>
+  <text class="numtxt" x="54" y="139">1</text>
+  <text class="quien" x="80" y="139">ADMINISTRACIÓN</text>
+  <text class="paso" x="52" y="170">Abrir las reservas</text>
+  <text class="nota" x="52" y="198">Qué se puede pedir y con</text>
+  <text class="nota" x="52" y="213">cuánta antelación.</text>
+  <path class="flecha" d="M297 193.5 h12"/>
+  <path class="flecha" d="M303 188.5 l5 5 l-5 5"/>
+  <rect class="caja" x="317" y="108" width="261" height="171" rx="10"/>
+  <circle class="num" cx="343" cy="134" r="13"/>
+  <text class="numtxt" x="339" y="139">2</text>
+  <text class="quien" x="365" y="139">EL CLIENTE</text>
+  <text class="paso" x="337" y="170">Pedir una cita</text>
+  <text class="nota" x="337" y="198">Elige sede, servicio y hora.</text>
+  <path class="flecha" d="M582 193.5 h12"/>
+  <path class="flecha" d="M588 188.5 l5 5 l-5 5"/>
+  <rect class="caja" x="602" y="108" width="261" height="171" rx="10"/>
+  <circle class="num" cx="628" cy="134" r="13"/>
+  <text class="numtxt" x="624" y="139">3</text>
+  <text class="quien" x="650" y="139">EL SISTEMA</text>
+  <text class="paso" x="622" y="170">Guardarle la hora</text>
+  <text class="nota" x="622" y="198">Unos minutos. Si nadie</text>
+  <text class="nota" x="622" y="213">contesta, la suelta y le</text>
+  <text class="nota" x="622" y="228">avisa.</text>
+  <path class="flecha" d="M867 193.5 h12"/>
+  <path class="flecha" d="M873 188.5 l5 5 l-5 5"/>
+  <rect class="caja" x="887" y="108" width="261" height="171" rx="10"/>
+  <circle class="num" cx="913" cy="134" r="13"/>
+  <text class="numtxt" x="909" y="139">4</text>
+  <text class="quien" x="935" y="139">RECEPCIÓN</text>
+  <text class="paso" x="907" y="170">Confirmar</text>
+  <text class="nota" x="907" y="198">O entra sola, según cómo esté</text>
+  <text class="nota" x="907" y="213">configurado.</text>
+  <path class="flecha" d="M1017.5 279 v14 H162.5 v32"/>
+  <path class="flecha" d="M157.5 320 l5 5 l5 -5"/>
+  <rect class="caja" x="32" y="325" width="261" height="176" rx="10"/>
+  <circle class="num" cx="58" cy="351" r="13"/>
+  <text class="numtxt" x="54" y="356">5</text>
+  <text class="quien" x="80" y="356">EL MÉDICO</text>
+  <text class="paso" x="52" y="387">Publicar lo de la</text>
+  <text class="paso" x="52" y="407">visita</text>
+  <text class="nota" x="52" y="435">El cliente solo ve lo que se</text>
+  <text class="nota" x="52" y="450">le publique.</text>
+  <path class="flecha" d="M297 413 h12"/>
+  <path class="flecha" d="M303 408 l5 5 l-5 5"/>
+  <rect class="caja" x="317" y="325" width="261" height="176" rx="10"/>
+  <circle class="num" cx="343" cy="351" r="13"/>
+  <text class="numtxt" x="339" y="356">6</text>
+  <text class="quien" x="365" y="356">EL CLIENTE</text>
+  <text class="paso" x="337" y="387">Ver carné y pagos</text>
+  <text class="nota" x="337" y="415">Vacunas, desparasitaciones y</text>
+  <text class="nota" x="337" y="430">su cuenta.</text>
+  <rect class="cierre" x="32" y="547" width="1116" height="88" rx="10"/>
+  <text class="cierre-rot" x="52" y="573">LO QUE QUEDA HECHO</text>
+  <text class="cierre-txt" x="52" y="597">La cita pedida desde el teléfono y confirmada, lo publicado a la vista del dueño y nada del expediente saliendo por su</text>
+  <text class="cierre-txt" x="52" y="616">cuenta.</text>
+</svg>

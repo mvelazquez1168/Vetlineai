@@ -1,0 +1,431 @@
+{
+ "bytes": 13116842,
+ "mb": 12.51,
+ "capitulos": [
+  {
+   "id": "portada",
+   "titulo": "Manual de usuario de Vetline Clinic",
+   "parte": "",
+   "origen": "sistema"
+  },
+  {
+   "id": "entrar",
+   "titulo": "Qué es Vetline Clinic y cómo entrar",
+   "parte": "Arranque",
+   "origen": "sistema"
+  },
+  {
+   "id": "inicio",
+   "titulo": "Inicio, el menú, el buscador y el asistente",
+   "parte": "Arranque",
+   "origen": "sistema"
+  },
+  {
+   "id": "puesta-en-marcha",
+   "titulo": "Puesta en marcha de una clínica, en orden",
+   "parte": "Arranque",
+   "origen": "sistema"
+  },
+  {
+   "id": "agenda",
+   "titulo": "Agenda y citas",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
+   "id": "pacientes",
+   "titulo": "Clientes y pacientes",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
+   "id": "expediente",
+   "titulo": "Expediente y atención",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
+   "id": "receta",
+   "titulo": "Receta y validación con IA",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
+   "id": "preventivos",
+   "titulo": "Vacunas y desparasitaciones",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
+   "id": "laboratorio",
+   "titulo": "Estudios y laboratorio",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
+   "id": "documentos",
+   "titulo": "Imágenes y documentos",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
+   "id": "consentimientos",
+   "titulo": "Consentimientos",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
+   "id": "certificados",
+   "titulo": "Certificados",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
+   "id": "estancia",
+   "titulo": "Hospitalización y cirugía",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
+   "id": "caso-ia",
+   "titulo": "Abrir caso con IA",
+   "parte": "La clínica",
+   "origen": "sistema"
+  },
+  {
+   "id": "caja",
+   "titulo": "Caja y cobros",
+   "parte": "Operación y dinero",
+   "origen": "sistema"
+  },
+  {
+   "id": "presupuestos",
+   "titulo": "Presupuestos y encargos",
+   "parte": "Operación y dinero",
+   "origen": "sistema"
+  },
+  {
+   "id": "paquetes",
+   "titulo": "Paquetes prepagados",
+   "parte": "Operación y dinero",
+   "origen": "sistema"
+  },
+  {
+   "id": "descuentos",
+   "titulo": "Descuentos",
+   "parte": "Operación y dinero",
+   "origen": "sistema"
+  },
+  {
+   "id": "facturacion",
+   "titulo": "Facturación electrónica",
+   "parte": "Operación y dinero",
+   "origen": "sistema"
+  },
+  {
+   "id": "inventario",
+   "titulo": "Inventario",
+   "parte": "Operación y dinero",
+   "origen": "sistema"
+  },
+  {
+   "id": "compras",
+   "titulo": "Compras y proveedores",
+   "parte": "Operación y dinero",
+   "origen": "sistema"
+  },
+  {
+   "id": "controlados",
+   "titulo": "Medicamentos controlados",
+   "parte": "Operación y dinero",
+   "origen": "sistema"
+  },
+  {
+   "id": "finanzas",
+   "titulo": "Finanzas",
+   "parte": "Operación y dinero",
+   "origen": "sistema"
+  },
+  {
+   "id": "crm",
+   "titulo": "CRM",
+   "parte": "Clientes y crecimiento",
+   "origen": "sistema"
+  },
+  {
+   "id": "envios",
+   "titulo": "Recordatorios y envíos",
+   "parte": "Clientes y crecimiento",
+   "origen": "sistema"
+  },
+  {
+   "id": "fidelizacion",
+   "titulo": "Fidelización y referidos",
+   "parte": "Clientes y crecimiento",
+   "origen": "sistema"
+  },
+  {
+   "id": "app-cliente",
+   "titulo": "App del cliente",
+   "parte": "Clientes y crecimiento",
+   "origen": "sistema"
+  },
+  {
+   "id": "whatsapp",
+   "titulo": "WhatsApp asistido",
+   "parte": "Clientes y crecimiento",
+   "origen": "mixto"
+  },
+  {
+   "id": "chat",
+   "titulo": "Chat del equipo",
+   "parte": "Clientes y crecimiento",
+   "origen": "sistema"
+  },
+  {
+   "id": "reportes",
+   "titulo": "Reportes",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
+   "id": "analisis",
+   "titulo": "Salud del negocio y análisis",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
+   "id": "estacionalidad",
+   "titulo": "Ventas y estacionalidad",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
+   "id": "resultados",
+   "titulo": "Resultados y rentabilidad",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
+   "id": "simulador",
+   "titulo": "Simulador",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
+   "id": "asesor",
+   "titulo": "Asesor de gestión",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
+   "id": "personal",
+   "titulo": "Personal, roles, turnos y comisiones",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
+   "id": "configuracion",
+   "titulo": "Configuración de la clínica",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
+   "id": "cumplimiento",
+   "titulo": "Catálogos, cumplimiento y auditoría",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
+   "id": "migracion",
+   "titulo": "Migración, importación y calidad de datos",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
+   "id": "plan",
+   "titulo": "Plan y suscripción",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
+   "id": "proceso-recepcion",
+   "titulo": "Un día de recepción",
+   "parte": "De punta a punta",
+   "origen": "sistema"
+  },
+  {
+   "id": "proceso-consulta",
+   "titulo": "Una consulta completa",
+   "parte": "De punta a punta",
+   "origen": "sistema"
+  },
+  {
+   "id": "proceso-cirugia",
+   "titulo": "Una cirugía con presupuesto y consentimiento",
+   "parte": "De punta a punta",
+   "origen": "sistema"
+  },
+  {
+   "id": "proceso-compra",
+   "titulo": "Comprar mercadería y pagarle al proveedor",
+   "parte": "De punta a punta",
+   "origen": "sistema"
+  },
+  {
+   "id": "proceso-cierre",
+   "titulo": "Cerrar la caja del día y el mes",
+   "parte": "De punta a punta",
+   "origen": "sistema"
+  },
+  {
+   "id": "proceso-paquete",
+   "titulo": "Vender un paquete prepagado y consumirlo",
+   "parte": "De punta a punta",
+   "origen": "sistema"
+  },
+  {
+   "id": "proceso-campana",
+   "titulo": "Una campaña a clientes, de punta a punta",
+   "parte": "De punta a punta",
+   "origen": "mixto"
+  },
+  {
+   "id": "proceso-alta-persona",
+   "titulo": "Dar de alta a alguien del equipo",
+   "parte": "De punta a punta",
+   "origen": "sistema"
+  },
+  {
+   "id": "proceso-app",
+   "titulo": "La app del cliente, de los dos lados",
+   "parte": "De punta a punta",
+   "origen": "sistema"
+  },
+  {
+   "id": "proceso-controlados",
+   "titulo": "Medicamentos controlados, del alta al arqueo",
+   "parte": "De punta a punta",
+   "origen": "sistema"
+  },
+  {
+   "id": "sucursales",
+   "titulo": "Varias sucursales",
+   "parte": "Varias sucursales",
+   "origen": "especificacion"
+  },
+  {
+   "id": "atajos",
+   "titulo": "Atajos y «¿cómo hago…?»",
+   "parte": "Consulta rápida",
+   "origen": "sistema"
+  },
+  {
+   "id": "donde",
+   "titulo": "Dónde está cada cosa",
+   "parte": "Consulta rápida",
+   "origen": "sistema"
+  },
+  {
+   "id": "glosario",
+   "titulo": "Glosario",
+   "parte": "Consulta rápida",
+   "origen": "sistema"
+  }
+ ],
+ "capturas": 161,
+ "esquemas": 14,
+ "glosario": 114,
+ "enlacesInternos": 966,
+ "contraste": [
+  {
+   "que": "texto y titulos sobre el fondo",
+   "frente": "#102F59",
+   "fondo": "#FCF9F6",
+   "minimo": 4.5,
+   "medido": 12.73
+  },
+  {
+   "que": "texto secundario sobre el fondo",
+   "frente": "#4E6A8C",
+   "fondo": "#FCF9F6",
+   "minimo": 4.5,
+   "medido": 5.32
+  },
+  {
+   "que": "texto sobre papel blanco",
+   "frente": "#102F59",
+   "fondo": "#FFFFFF",
+   "minimo": 4.5,
+   "medido": 13.35
+  },
+  {
+   "que": "el menu lateral",
+   "frente": "#DBE4EE",
+   "fondo": "#102F59",
+   "minimo": 4.5,
+   "medido": 10.39
+  },
+  {
+   "que": "la opcion activa del menu",
+   "frente": "#23B3B1",
+   "fondo": "#102F59",
+   "minimo": 4.5,
+   "medido": 5.18
+  },
+  {
+   "que": "el titulo de la barra superior",
+   "frente": "#FFFFFF",
+   "fondo": "#102F59",
+   "minimo": 4.5,
+   "medido": 13.35
+  },
+  {
+   "que": "los terminos del glosario",
+   "frente": "#8012FF",
+   "fondo": "#FCF9F6",
+   "minimo": 4.5,
+   "medido": 5.81
+  },
+  {
+   "que": "el texto de los recuadros de aviso",
+   "frente": "#102F59",
+   "fondo": "#FDEAEA",
+   "minimo": 4.5,
+   "medido": 11.53
+  },
+  {
+   "que": "el texto de los recuadros de «antes de empezar»",
+   "frente": "#102F59",
+   "fondo": "#E4F5F5",
+   "minimo": 4.5,
+   "medido": 11.88
+  },
+  {
+   "que": "el texto de los recuadros de consejo",
+   "frente": "#102F59",
+   "fondo": "#F1E7FF",
+   "minimo": 4.5,
+   "medido": 11.2
+  },
+  {
+   "que": "el numero de los pasos",
+   "frente": "#FFFFFF",
+   "fondo": "#102F59",
+   "minimo": 4.5,
+   "medido": 13.35
+  },
+  {
+   "que": "la chapa de una marca sobre una captura",
+   "frente": "#FFFFFF",
+   "fondo": "#102F59",
+   "minimo": 4.5,
+   "medido": 13.35
+  }
+ ],
+ "enlacesDiferidos": 0,
+ "capitulosQueFaltan": [],
+ "terminosSinUsar": [],
+ "capturasSinUsar": [],
+ "avisos": []
+}

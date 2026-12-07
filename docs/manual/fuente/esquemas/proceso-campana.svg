@@ -1,0 +1,85 @@
+<svg viewBox="0 0 1180 608" xmlns="http://www.w3.org/2000/svg" role="img"
+     aria-label="Una campaña a clientes, de punta a punta: 1. Armar el segmento (administración); 2. Escribir el mensaje (administración); 3. Aprobar (administración); 4. Enviar por tandas (el sistema); 5. Despachar el WhatsApp (recepción); 6. Marcar el resultado (recepción); 7. Medir la iniciativa (el sistema).">
+  <defs><style>
+    .lienzo { fill: #FCF9F6; }
+    .caja { fill: #FFFFFF; stroke: #DFD9D2; stroke-width: 1.5; }
+    .titulo { font-family: Montserrat, Segoe UI, sans-serif; font-size: 19px; font-weight: 700; fill: #102F59; }
+    .bajada { font-family: Montserrat, Segoe UI, sans-serif; font-size: 12.5px; fill: #4E6A8C; }
+    .paso { font-family: Montserrat, Segoe UI, sans-serif; font-size: 14px; font-weight: 700; fill: #102F59; }
+    .quien { font-family: Montserrat, Segoe UI, sans-serif; font-size: 10.5px; font-weight: 700; fill: #4E6A8C; letter-spacing: 0.4px; }
+    .nota { font-family: Montserrat, Segoe UI, sans-serif; font-size: 11.5px; fill: #4E6A8C; }
+    .num { fill: #23B3B1; }
+    .numtxt { font-family: Montserrat, Segoe UI, sans-serif; font-size: 12px; font-weight: 700; fill: #FFFFFF; }
+    .flecha { fill: none; stroke: #23B3B1; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+    .cierre { fill: #FFFFFF; stroke: #8012FF; stroke-width: 2; }
+    .cierre-txt { font-family: Montserrat, Segoe UI, sans-serif; font-size: 13px; fill: #102F59; }
+    .cierre-rot { font-family: Montserrat, Segoe UI, sans-serif; font-size: 11px; font-weight: 700; fill: #8012FF; letter-spacing: 0.4px; }
+  </style></defs>
+  <rect class="lienzo" x="0" y="0" width="1180" height="608"/>
+  <text class="titulo" x="32" y="44">Una campaña a clientes, de punta a punta</text>
+  <text class="bajada" x="32" y="68">De la lista a la respuesta, con lo que se midió.</text>
+  <rect class="caja" x="32" y="108" width="261" height="156" rx="10"/>
+  <circle class="num" cx="58" cy="134" r="13"/>
+  <text class="numtxt" x="54" y="139">1</text>
+  <text class="quien" x="80" y="139">ADMINISTRACIÓN</text>
+  <text class="paso" x="52" y="170">Armar el segmento</text>
+  <text class="nota" x="52" y="198">Quiénes, y por qué cumplen la</text>
+  <text class="nota" x="52" y="213">condición.</text>
+  <path class="flecha" d="M297 186 h12"/>
+  <path class="flecha" d="M303 181 l5 5 l-5 5"/>
+  <rect class="caja" x="317" y="108" width="261" height="156" rx="10"/>
+  <circle class="num" cx="343" cy="134" r="13"/>
+  <text class="numtxt" x="339" y="139">2</text>
+  <text class="quien" x="365" y="139">ADMINISTRACIÓN</text>
+  <text class="paso" x="337" y="170">Escribir el mensaje</text>
+  <text class="nota" x="337" y="198">Con la marca de la clínica.</text>
+  <path class="flecha" d="M582 186 h12"/>
+  <path class="flecha" d="M588 181 l5 5 l-5 5"/>
+  <rect class="caja" x="602" y="108" width="261" height="156" rx="10"/>
+  <circle class="num" cx="628" cy="134" r="13"/>
+  <text class="numtxt" x="624" y="139">3</text>
+  <text class="quien" x="650" y="139">ADMINISTRACIÓN</text>
+  <text class="paso" x="622" y="170">Aprobar</text>
+  <text class="nota" x="622" y="198">Aprobada ya no se edita: ahí</text>
+  <text class="nota" x="622" y="213">alguien se hace responsable.</text>
+  <path class="flecha" d="M867 186 h12"/>
+  <path class="flecha" d="M873 181 l5 5 l-5 5"/>
+  <rect class="caja" x="887" y="108" width="261" height="156" rx="10"/>
+  <circle class="num" cx="913" cy="134" r="13"/>
+  <text class="numtxt" x="909" y="139">4</text>
+  <text class="quien" x="935" y="139">EL SISTEMA</text>
+  <text class="paso" x="907" y="170">Enviar por tandas</text>
+  <text class="nota" x="907" y="198">Respeta el consentimiento y el</text>
+  <text class="nota" x="907" y="213">tope diario.</text>
+  <path class="flecha" d="M1017.5 264 v14 H162.5 v32"/>
+  <path class="flecha" d="M157.5 305 l5 5 l5 -5"/>
+  <rect class="caja" x="32" y="310" width="261" height="156" rx="10"/>
+  <circle class="num" cx="58" cy="336" r="13"/>
+  <text class="numtxt" x="54" y="341">5</text>
+  <text class="quien" x="80" y="341">RECEPCIÓN</text>
+  <text class="paso" x="52" y="372">Despachar el WhatsApp</text>
+  <text class="nota" x="52" y="400">Lo que va por ese canal lo</text>
+  <text class="nota" x="52" y="415">manda una persona.</text>
+  <path class="flecha" d="M297 388 h12"/>
+  <path class="flecha" d="M303 383 l5 5 l-5 5"/>
+  <rect class="caja" x="317" y="310" width="261" height="156" rx="10"/>
+  <circle class="num" cx="343" cy="336" r="13"/>
+  <text class="numtxt" x="339" y="341">6</text>
+  <text class="quien" x="365" y="341">RECEPCIÓN</text>
+  <text class="paso" x="337" y="372">Marcar el resultado</text>
+  <text class="nota" x="337" y="400">Respondió, agendó, no le</text>
+  <text class="nota" x="337" y="415">interesa.</text>
+  <path class="flecha" d="M582 388 h12"/>
+  <path class="flecha" d="M588 383 l5 5 l-5 5"/>
+  <rect class="caja" x="602" y="310" width="261" height="156" rx="10"/>
+  <circle class="num" cx="628" cy="336" r="13"/>
+  <text class="numtxt" x="624" y="341">7</text>
+  <text class="quien" x="650" y="341">EL SISTEMA</text>
+  <text class="paso" x="622" y="372">Medir la iniciativa</text>
+  <text class="nota" x="622" y="400">Al llegar su horizonte, con la</text>
+  <text class="nota" x="622" y="415">misma función.</text>
+  <rect class="cierre" x="32" y="512" width="1116" height="88" rx="10"/>
+  <text class="cierre-rot" x="52" y="538">LO QUE QUEDA HECHO</text>
+  <text class="cierre-txt" x="52" y="562">La campaña enviada a quien dio consentimiento, las respuestas anotadas y la iniciativa medida contra su propia línea de</text>
+  <text class="cierre-txt" x="52" y="581">base.</text>
+</svg>

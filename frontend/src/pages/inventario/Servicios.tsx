@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { BuscadorCabys } from "../../components/catalogo/BuscadorCabys";
+import { BuscadorProducto } from "../../components/expediente/BuscadorProducto";
 import {
   Button,
   Card,
@@ -18,7 +19,6 @@ import {
 import {
   CatalogosInventario,
   DetalleProducto,
-  ProductoListado,
   CambioDePrecio,
   Servicio,
   UsoDelServicio,
@@ -44,7 +44,6 @@ export function Servicios() {
   const toast = useToast();
   const [catalogos, setCatalogos] = useState<CatalogosInventario | null>(null);
   const [servicios, setServicios] = useState<Servicio[]>([]);
-  const [productos, setProductos] = useState<ProductoListado[]>([]);
   const [detalles, setDetalles] = useState<Record<string, DetalleProducto>>({});
   const [ocupado, setOcupado] = useState(false);
 
@@ -95,6 +94,7 @@ export function Servicios() {
     insumos: Array<Record<string, string>>;
   } | null>(null);
   const [insumoProducto, setInsumoProducto] = useState("");
+  const [insumoNombre, setInsumoNombre] = useState("");
   const [insumoPresentacion, setInsumoPresentacion] = useState("");
   const [insumoCantidad, setInsumoCantidad] = useState("1");
 
@@ -112,10 +112,6 @@ export function Servicios() {
 
   useEffect(() => {
     inventarioApi.catalogos().then(setCatalogos).catch(() => setCatalogos(null));
-    inventarioApi
-      .productos({ porPagina: 100 })
-      .then((r) => setProductos(r.productos))
-      .catch(() => setProductos([]));
     recargar();
     recargarDuplicados();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -255,6 +251,7 @@ export function Servicios() {
     try {
       setAbierto(await inventarioApi.servicio(id));
       setInsumoProducto("");
+      setInsumoNombre("");
       setInsumoPresentacion("");
       setInsumoCantidad("1");
     } catch (err) {
@@ -811,20 +808,29 @@ export function Servicios() {
             </ul>
 
             <div className="mt-4 grid gap-2 border-t border-black/5 pt-4 sm:grid-cols-4">
+              {/* UN BUSCADOR, NO UNA LISTA. La lista traía los primeros
+                  cien productos del catálogo: con los 891 de una clínica
+                  real, la receta de insumos no podía elegir el 791 que
+                  faltaba. Es el mismo buscador de la atención, con
+                  `uso="consumo"` para que entre también la presentación
+                  marcada solo para consumo. */}
               <div className="sm:col-span-2">
-                <Select
-                  label="Producto"
-                  value={insumoProducto}
-                  onChange={(e) => {
-                    setInsumoProducto(e.target.value);
-                    setInsumoPresentacion("");
-                    cargarDetalle(e.target.value);
+                <BuscadorProducto
+                  etiqueta="Producto"
+                  placeholder="Nombre, código, principio activo o código de barras"
+                  puedeClasificar={false}
+                  autoFocus={false}
+                  uso="consumo"
+                  onElegir={(p) => {
+                    setInsumoProducto(p.productoId);
+                    setInsumoNombre(`${p.nombre} · ${p.presentacion}`);
+                    setInsumoPresentacion(p.presentacionId);
+                    cargarDetalle(p.productoId);
                   }}
-                  options={[
-                    { value: "", label: "Elija un producto" },
-                    ...productos.map((p) => ({ value: p.id, label: p.nombre })),
-                  ]}
                 />
+                {insumoNombre && (
+                  <p className="mt-1 text-xs text-text-muted">Elegido: {insumoNombre}</p>
+                )}
               </div>
               <Select
                 label="Presentación"

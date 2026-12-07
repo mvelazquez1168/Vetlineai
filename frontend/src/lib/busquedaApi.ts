@@ -13,6 +13,8 @@ export interface PacienteBuscado {
   estado: "activo" | "fallecido";
   raza: string | null;
   propietario_nombre: string;
+  /** La foto que subió el dueño desde la app, con su marca de tiempo. */
+  foto_url: string | null;
   puntaje: number;
 }
 

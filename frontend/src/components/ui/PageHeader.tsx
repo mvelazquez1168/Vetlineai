@@ -42,6 +42,15 @@ export interface PageHeaderProps {
   contexto?: ReactNode;
   /** Los indicadores, superpuestos al borde inferior. Solo en completa. */
   indicadores?: ReactNode;
+  /**
+   * Reemplaza el cuadrado del ícono. Para la ficha de un paciente, que
+   * muestra su foto y no unas huellas genéricas.
+   *
+   * NO ES UN `iconoUrl`: es un nodo, porque quien lo pasa ya sabe qué
+   * dibujar cuando no hay foto, y esa decisión no tiene por qué
+   * repetirse acá.
+   */
+  avatar?: ReactNode;
   variante?: "completa" | "compacta";
 }
 
@@ -70,6 +79,7 @@ export function PageHeader({
   padre,
   contexto,
   indicadores,
+  avatar,
   variante = "completa",
 }: PageHeaderProps) {
   const colorIcono = modulo ? (COLOR_ICONO[modulo] ?? "text-primary") : "text-primary";
@@ -78,11 +88,12 @@ export function PageHeader({
     return (
       <div className="franja-pegada -mx-4 mb-4 border-b border-black/5 bg-surface px-4 py-3 shadow-suave sm:-mx-6 sm:px-6">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          {icono && (
-            <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-primary-suave">
-              <Icono nombre={icono} tamano={20} className={colorIcono} />
-            </span>
-          )}
+          {avatar ??
+            (icono && (
+              <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-primary-suave">
+                <Icono nombre={icono} tamano={20} className={colorIcono} />
+              </span>
+            ))}
           <div className="min-w-0 flex-1">
             {padre && (
               <Link
@@ -108,11 +119,12 @@ export function PageHeader({
     <div className={indicadores ? "mb-4" : "mb-6"}>
       <div className="-mx-4 bg-primary px-4 pb-6 pt-5 text-sobre-primary sm:-mx-6 sm:px-6">
         <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-          {icono && (
-            <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-sobre-primary">
-              <Icono nombre={icono} tamano={24} className={colorIcono} />
-            </span>
-          )}
+          {avatar ??
+            (icono && (
+              <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-sobre-primary">
+                <Icono nombre={icono} tamano={24} className={colorIcono} />
+              </span>
+            ))}
           <div className="min-w-0 flex-1">
             {padre && (
               <Link

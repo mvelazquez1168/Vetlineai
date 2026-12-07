@@ -399,7 +399,7 @@ casosRouter.post("/:id/dashboard/actualizar", async (req, res) => {
     const casoResult = await req.db!.query(
       `SELECT c.id, c.agente_id, c.severidad, c.confianza_diagnostica, c.estado, c.motivo,
               c.dashboard_cache,
-              p.nombre AS paciente_nombre, p.especie, r.nombre AS raza,
+              p.nombre AS paciente_nombre, p.especie, raza_visible(p.raza_id, p.raza) AS raza,
               a.system_prompt
        FROM casos c
        JOIN pacientes p ON p.id = c.paciente_id
@@ -1485,7 +1485,8 @@ casosRouter.post("/:id/informe/generar", async (req, res) => {
     const casoResult = await req.db!.query(
       `SELECT c.id, c.agente_id, c.estado, c.motivo, c.numero_expediente,
               c.diagnostico_final, c.tratamiento_activo, c.tratamiento_activo_detalle, c.desenlace,
-              p.id AS paciente_id, p.nombre AS paciente_nombre, p.especie, r.nombre AS raza,
+              p.id AS paciente_id, p.nombre AS paciente_nombre, p.especie,
+              raza_visible(p.raza_id, p.raza) AS raza,
               p.sexo AS paciente_sexo, p.edad_anios AS paciente_edad_anios, p.fecha_nacimiento AS paciente_fecha_nacimiento,
               p.estado AS paciente_estado,
               pr.id AS propietario_id, pr.nombre AS propietario_nombre,

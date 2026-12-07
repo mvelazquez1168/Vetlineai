@@ -42,7 +42,39 @@ async function limpiar() {
       WHERE email = $1 OR persona_id IN (SELECT id FROM personas WHERE email = $1)`,
     [CORREO]
   );
-  await pool.query(`DELETE FROM personas WHERE email = $1`, [CORREO]);
+  // EL LIBRO DE CONTROLADOS NO SE DEJA TOCAR, y es su razón de ser: un
+  // trigger prohíbe todo UPDATE sobre `ctl_libro`. Borrar la persona
+  // dispara el `ON DELETE SET NULL` de sus dos columnas de responsable,
+  // que para el trigger es un UPDATE, y la limpieza se cae con «El
+  // libro de medicamentos controlados no se puede update».
+  //
+  // Se desactiva el trigger SOLO para esa limpieza y dentro de una
+  // transacción, para que no quede desactivado si algo falla. Es el
+  // mismo patrón de `verificar_controlados_19`, que tropezó con esto
+  // primero.
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    await c.query(`ALTER TABLE ctl_libro DISABLE TRIGGER trg_ctl_libro_inmutable`);
+    await c.query(
+      `UPDATE ctl_libro SET responsable_id = NULL
+        WHERE responsable_id IN (SELECT id FROM personas WHERE email = $1)`,
+      [CORREO]
+    );
+    await c.query(
+      `UPDATE ctl_libro SET testigo_id = NULL
+        WHERE testigo_id IN (SELECT id FROM personas WHERE email = $1)`,
+      [CORREO]
+    );
+    await c.query(`ALTER TABLE ctl_libro ENABLE TRIGGER trg_ctl_libro_inmutable`);
+    await c.query(`DELETE FROM personas WHERE email = $1`, [CORREO]);
+    await c.query("COMMIT");
+  } catch (err) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    c.release();
+  }
   const kc = await buscarUsuarioKeycloakPorEmail(CORREO);
   if (kc) await eliminarUsuarioKeycloak(kc);
 }

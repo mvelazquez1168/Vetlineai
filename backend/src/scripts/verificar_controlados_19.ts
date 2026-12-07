@@ -57,6 +57,14 @@ import { alertasDeControlados } from "../controlados/alertas";
 import { registrarMovimiento } from "../inventario/movimientos";
 import { tablaDelLibro, libroExcel, libroPdf } from "../controlados/reporte";
 import { agregarLinea } from "../expediente/receta";
+import {
+  configuracionDeControlados,
+  crearSustancia,
+  guardarSustancia,
+  sustanciasDeLaClinica,
+  SustanciaNoValida,
+  verificarSustancia,
+} from "../controlados/sustancias";
 
 const PREFIJO = "probe-ctl";
 
@@ -993,6 +1001,173 @@ async function main() {
         sus.rows[0].n === "0",
         "ni la sustancia propia de la otra clínica",
         sus.rows[0].n
+      );
+    });
+    // ===============================================================
+    console.log("\n14. AGREGAR, EDITAR Y VERIFICAR SUSTANCIAS");
+    // ===============================================================
+    //
+    // EL DEFECTO QUE CIERRA ESTA SECCIÓN: hasta la migración 257 la
+    // etiqueta «Sin verificar» de las diez sustancias sembradas no se
+    // podía quitar nunca, porque `verificarSustancia` escribía
+    // `WHERE tenant_id = $2` sobre `ctl_sustancias` y esas filas tienen
+    // `tenant_id IS NULL`. Eran justo las únicas que una clínica usa.
+    await conAlcanceTenant(a.tenantId, async (db) => {
+      const persona = (
+        await db.query<{ id: string }>(`SELECT id FROM personas WHERE tenant_id = $1 LIMIT 1`, [
+          a.tenantId,
+        ])
+      ).rows[0].id;
+
+      // --- Verificar una de PLATAFORMA (el defecto) ----------------
+      const deLista = (await sustanciasDeLaClinica(db, a.tenantId, { incluirInactivas: true })).find(
+        (x) => !x.propia
+      );
+      assert(deLista !== undefined, "hay sustancias de la lista del país para probar", deLista?.nombre);
+      if (deLista) {
+        assert(!deLista.verificada, "y nacen sin verificar", deLista.verificada);
+        await verificarSustancia(db, a.tenantId, {
+          id: deLista.id,
+          personaId: persona,
+          verificada: true,
+          norma: "Reglamento 37111-S, Lista II",
+          notas: "Revisado contra el reglamento publicado.",
+        });
+        const despues = (
+          await sustanciasDeLaClinica(db, a.tenantId, { incluirInactivas: true })
+        ).find((x) => x.id === deLista.id);
+        assert(
+          despues?.verificada === true,
+          "una sustancia de la lista del país SE PUEDE verificar (antes era imposible)",
+          despues?.verificada
+        );
+        assert(
+          despues?.verificadaNorma === "Reglamento 37111-S, Lista II",
+          "y queda contra qué norma se verificó",
+          despues?.verificadaNorma
+        );
+        assert(
+          Boolean(despues?.verificadaPorNombre) && Boolean(despues?.verificadaEn),
+          "con quién y cuándo",
+          { quien: despues?.verificadaPorNombre, cuando: despues?.verificadaEn }
+        );
+
+        // Sin la norma no se verifica: una casilla sin documento detrás
+        // no es una verificación.
+        let sinNorma = false;
+        try {
+          await verificarSustancia(db, a.tenantId, {
+            id: deLista.id,
+            personaId: persona,
+            verificada: true,
+            norma: "   ",
+          });
+        } catch (e) {
+          sinNorma = e instanceof SustanciaNoValida;
+        }
+        assert(sinNorma, "sin decir contra qué norma, NO se puede verificar");
+
+        // Y se puede quitar.
+        await verificarSustancia(db, a.tenantId, {
+          id: deLista.id,
+          personaId: persona,
+          verificada: false,
+        });
+        const quitada = (
+          await sustanciasDeLaClinica(db, a.tenantId, { incluirInactivas: true })
+        ).find((x) => x.id === deLista.id);
+        assert(quitada?.verificada === false, "quitar la verificación la devuelve a «Sin verificar»");
+      }
+
+      // --- Agregar una propia --------------------------------------
+      const creada = await crearSustancia(db, a.tenantId, {
+        nombre: `${PREFIJO} fenobarbital propio`,
+        clase: "psicotropico",
+        lista: "Lista IV",
+        notas: "Agregada por la clínica.",
+      });
+      const propia = (await sustanciasDeLaClinica(db, a.tenantId, { incluirInactivas: true })).find(
+        (x) => x.id === creada.id
+      );
+      assert(propia?.propia === true, "la clínica puede agregar una sustancia propia", propia?.nombre);
+      assert(propia?.verificada === false, "y nace sin verificar, como las de fábrica");
+      assert(propia?.lista === "Lista IV", "con su lista o anexo", propia?.lista);
+
+      // --- Editar la propia, incluido VACIAR un campo --------------
+      await guardarSustancia(db, a.tenantId, {
+        id: creada.id,
+        nombre: `${PREFIJO} fenobarbital editado`,
+        clase: "estupefaciente",
+        maximoPorReceta: 30,
+      });
+      let editada = (await sustanciasDeLaClinica(db, a.tenantId, { incluirInactivas: true })).find(
+        (x) => x.id === creada.id
+      );
+      assert(editada?.nombre.endsWith("editado") === true, "editar le cambia el nombre", editada?.nombre);
+      assert(editada?.clase === "estupefaciente", "y la clase", editada?.clase);
+      assert(editada?.maximoPorReceta === 30, "y el máximo por receta", editada?.maximoPorReceta);
+      assert(editada?.lista === "Lista IV", "sin tocar lo que no se mandó", editada?.lista);
+
+      // VACIAR: con el COALESCE anterior el valor viejo volvía solo.
+      await guardarSustancia(db, a.tenantId, { id: creada.id, lista: null, notas: "" });
+      editada = (await sustanciasDeLaClinica(db, a.tenantId, { incluirInactivas: true })).find(
+        (x) => x.id === creada.id
+      );
+      assert(editada?.lista === null, "borrar la lista en la pantalla la deja vacía de verdad", editada?.lista);
+      assert(editada?.notas === null, "y lo mismo las notas", editada?.notas);
+
+      // --- Las de plataforma NO se editan --------------------------
+      if (deLista) {
+        let ajena = false;
+        try {
+          await guardarSustancia(db, a.tenantId, { id: deLista.id, nombre: "Otra cosa" });
+        } catch (e) {
+          ajena = e instanceof SustanciaNoValida && e.motivo === "ajena";
+        }
+        assert(ajena, "una sustancia de la lista del país NO se puede editar: se duplica");
+
+        // Pero sí se puede dejar de manejar.
+        await guardarSustancia(db, a.tenantId, { id: deLista.id, activa: false });
+        const apagada = (
+          await sustanciasDeLaClinica(db, a.tenantId, { incluirInactivas: true })
+        ).find((x) => x.id === deLista.id);
+        assert(apagada?.activa === false, "de ella sí se elige si la clínica la maneja o no");
+        await guardarSustancia(db, a.tenantId, { id: deLista.id, activa: true });
+      }
+
+      // --- El conteo de «sin verificar» es por clínica -------------
+      const cfg = await configuracionDeControlados(db, a.tenantId);
+      assert(
+        typeof cfg.sustanciasSinVerificar === "number",
+        "la configuración cuenta las sustancias en uso sin verificar",
+        cfg.sustanciasSinVerificar
+      );
+    });
+
+    // La verificación de una clínica NO la hereda la vecina: es el
+    // motivo de que viva en su propia tabla y no en la fila compartida.
+    await conAlcanceTenant(a.tenantId, async (db) => {
+      const persona = (
+        await db.query<{ id: string }>(`SELECT id FROM personas WHERE tenant_id = $1 LIMIT 1`, [
+          a.tenantId,
+        ])
+      ).rows[0].id;
+      const deLista = (await sustanciasDeLaClinica(db, a.tenantId)).find((x) => !x.propia);
+      if (deLista) {
+        await verificarSustancia(db, a.tenantId, {
+          id: deLista.id,
+          personaId: persona,
+          verificada: true,
+          norma: "Reglamento 37111-S",
+        });
+      }
+    });
+    await conAlcanceTenant(b.tenantId, async (db) => {
+      const sus = await sustanciasDeLaClinica(db, b.tenantId);
+      assert(
+        sus.length > 0 && sus.every((x) => !x.verificada),
+        "la clínica vecina NO hereda la verificación: ve la misma lista sin verificar",
+        sus.filter((x) => x.verificada).map((x) => x.nombre)
       );
     });
   } finally {

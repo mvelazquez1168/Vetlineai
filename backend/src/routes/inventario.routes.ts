@@ -50,6 +50,18 @@ import {
   recibirOrden,
   sugerirOrden,
 } from "../inventario/compras";
+import { CompraDirectaInvalida, registrarCompraDirecta } from "../inventario/compraDirecta";
+import { buscarProductosParaComprar } from "../inventario/buscarParaComprar";
+import { fechaHoyEnZona } from "../fecha";
+import {
+  OrdenNoEditable,
+  anotarEnHistorial,
+  cancelarOrden,
+  duplicarOrden,
+  editarOrden,
+  historialDeOrden,
+  moverLineaDeProveedor,
+} from "../inventario/ordenesEdicion";
 import { abrirConteo, anotarConteo, cerrarConteo } from "../inventario/conteos";
 import {
   cargarPlanillaDeConteo,
@@ -936,6 +948,11 @@ inventarioRouter.post("/ordenes", async (req, res) => {
       ...req.body,
       creadoPor: req.auth!.userId,
     });
+    await anotarEnHistorial(req.db!, req.auth!.tenantId!, {
+      ordenId: r.id,
+      accion: "creada",
+      personaId: req.auth!.userId,
+    });
     res.status(201).json(r);
   } catch (err) {
     fallo(res, err, "POST /inventario/ordenes");
@@ -944,9 +961,13 @@ inventarioRouter.post("/ordenes", async (req, res) => {
 
 inventarioRouter.post("/ordenes/:id/estado", async (req, res) => {
   const estado = String(req.body?.estado ?? "");
-  if (!["aprobada", "enviada", "cancelada"].includes(estado)) {
+  // CANCELAR SALIÓ DE ACÁ: pide motivo y tiene su propia ruta. Dejarla
+  // en la lista de «cambiar el estado» era lo que permitía cancelar una
+  // orden sin decir por qué.
+  if (!["aprobada", "enviada"].includes(estado)) {
     return res.status(400).json({
-      error: "Desde acá una orden se aprueba, se envía o se cancela. Recibirla es otra cosa.",
+      error:
+        "Desde acá una orden se aprueba o se envía. Recibirla y cancelarla tienen su propio camino.",
     });
   }
   try {
@@ -956,9 +977,136 @@ inventarioRouter.post("/ordenes/:id/estado", async (req, res) => {
         WHERE id = $1`,
       [req.params.id, estado]
     );
+    await anotarEnHistorial(req.db!, req.auth!.tenantId!, {
+      ordenId: req.params.id,
+      accion: estado === "enviada" ? "enviada" : "aprobada",
+      personaId: req.auth!.userId,
+    });
     res.json({ ok: true });
   } catch (err) {
     fallo(res, err, "POST /inventario/ordenes/:id/estado");
+  }
+});
+
+// ---------------------------------------------------------------------
+// LA ORDEN LA ARMA LA CLÍNICA (sección 5 del prompt del 1 de diciembre)
+// ---------------------------------------------------------------------
+
+inventarioRouter.put("/ordenes/:id/lineas", async (req, res) => {
+  try {
+    const r = await editarOrden(req.db!, req.auth!.tenantId!, req.params.id, {
+      lineas: req.body?.lineas ?? [],
+      motivo: req.body?.motivo ?? null,
+      personaId: req.auth!.userId,
+    });
+    res.json(r);
+  } catch (err) {
+    if (err instanceof OrdenNoEditable) {
+      return res.status(409).json({ error: err.message, motivo: err.motivo });
+    }
+    fallo(res, err, "PUT /inventario/ordenes/:id/lineas");
+  }
+});
+
+inventarioRouter.post("/ordenes/lineas/:lineaId/proveedor", async (req, res) => {
+  try {
+    if (!req.body?.proveedorId) {
+      return res.status(400).json({ error: "Falta a qué proveedor pasa la línea." });
+    }
+    const r = await moverLineaDeProveedor(req.db!, req.auth!.tenantId!, {
+      lineaId: req.params.lineaId,
+      proveedorDestinoId: req.body.proveedorId,
+      personaId: req.auth!.userId,
+    });
+    res.json(r);
+  } catch (err) {
+    if (err instanceof OrdenNoEditable) {
+      return res.status(409).json({ error: err.message, motivo: err.motivo });
+    }
+    fallo(res, err, "POST /inventario/ordenes/lineas/:lineaId/proveedor");
+  }
+});
+
+inventarioRouter.post("/ordenes/:id/cancelar", async (req, res) => {
+  try {
+    await cancelarOrden(req.db!, req.auth!.tenantId!, req.params.id, {
+      motivo: String(req.body?.motivo ?? ""),
+      personaId: req.auth!.userId,
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    if (err instanceof OrdenNoEditable) {
+      return res.status(409).json({ error: err.message, motivo: err.motivo });
+    }
+    fallo(res, err, "POST /inventario/ordenes/:id/cancelar");
+  }
+});
+
+inventarioRouter.post("/ordenes/:id/duplicar", async (req, res) => {
+  try {
+    res.status(201).json(
+      await duplicarOrden(req.db!, req.auth!.tenantId!, req.params.id, req.auth!.userId)
+    );
+  } catch (err) {
+    if (err instanceof OrdenNoEditable) {
+      return res.status(409).json({ error: err.message, motivo: err.motivo });
+    }
+    fallo(res, err, "POST /inventario/ordenes/:id/duplicar");
+  }
+});
+
+inventarioRouter.get("/ordenes/:id/historial", async (req, res) => {
+  try {
+    res.json({ historial: await historialDeOrden(req.db!, req.auth!.tenantId!, req.params.id) });
+  } catch (err) {
+    fallo(res, err, "GET /inventario/ordenes/:id/historial");
+  }
+});
+
+// Buscar un producto para comprarlo: devuelve la PRESENTACIÓN de compra
+// y el último costo pagado. La consulta vive en el módulo para que el
+// verificador pueda llamarla; ver `inventario/buscarParaComprar.ts`.
+inventarioRouter.get("/productos-para-comprar", async (req, res) => {
+  try {
+    const productos = await buscarProductosParaComprar(req.db!, String(req.query.q ?? ""));
+    res.json({ productos });
+  } catch (err) {
+    fallo(res, err, "GET /inventario/productos-para-comprar");
+  }
+});
+
+// ---------------------------------------------------------------------
+// LA COMPRA DE URGENCIA, EN UN SOLO PASO
+// ---------------------------------------------------------------------
+//
+// Sin orden previa y sin comprobante electrónico: el tiquete de papel
+// de la agroveterinaria de la esquina. Ver `compraDirecta.ts`.
+inventarioRouter.post("/compras-directas", async (req, res) => {
+  try {
+    const b = req.body ?? {};
+    if (!b.proveedorId || !b.bodegaId) {
+      return res.status(400).json({ error: "Hay que decir a quién se le compró y a qué bodega entra." });
+    }
+    const r = await registrarCompraDirecta(req.db!, req.auth!.tenantId!, {
+      proveedorId: b.proveedorId,
+      bodegaId: b.bodegaId,
+      documento: String(b.documento ?? ""),
+      // EL DÍA DE LA CLÍNICA, no el de UTC: después de las 6 de la
+      // tarde en Costa Rica, `toISOString()` ya dice mañana y la compra
+      // de la noche quedaba fechada al día siguiente.
+      fecha: b.fecha ?? fechaHoyEnZona(req.auth!.zonaHoraria),
+      lineas: b.lineas ?? [],
+      adjuntoId: b.adjuntoId ?? null,
+      vencimiento: b.vencimiento ?? null,
+      moneda: b.moneda ?? "CRC",
+      personaId: req.auth!.userId,
+    });
+    res.status(201).json(r);
+  } catch (err) {
+    if (err instanceof CompraDirectaInvalida) {
+      return res.status(400).json({ error: err.message });
+    }
+    fallo(res, err, "POST /inventario/compras-directas");
   }
 });
 

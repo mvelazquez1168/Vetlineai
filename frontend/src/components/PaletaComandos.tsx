@@ -1,3 +1,4 @@
+import { AvatarDeMascota } from "./paciente/AvatarDeMascota";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Icono, NombreIcono } from "./ui/Icono";
@@ -56,8 +57,11 @@ function Fila({
   onClick,
   onMouseEnter,
   insignia,
+  avatar,
 }: {
   icono: NombreIcono;
+  /** Reemplaza al ícono. La foto de la mascota, cuando la hay. */
+  avatar?: React.ReactNode;
   titulo: string;
   detalle?: string;
   activa: boolean;
@@ -77,9 +81,11 @@ function Fila({
         activa ? "bg-background" : "hover:bg-background/60",
       ].join(" ")}
     >
-      <span className="flex-shrink-0 text-text-muted">
-        <Icono nombre={icono} tamano={16} />
-      </span>
+      {avatar ?? (
+        <span className="flex-shrink-0 text-text-muted">
+          <Icono nombre={icono} tamano={16} />
+        </span>
+      )}
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium text-text-primary">{titulo}</span>
         {detalle && <span className="block truncate text-xs text-text-muted">{detalle}</span>}
@@ -442,6 +448,9 @@ export function PaletaComandos() {
                     <Fila
                       key={`p-${p.id}`}
                       icono="paciente"
+                      avatar={
+                        <AvatarDeMascota fotoUrl={p.foto_url} nombre={p.nombre} tamano={28} />
+                      }
                       titulo={p.nombre}
                       detalle={[
                         `N.º ${p.numero_expediente}`,

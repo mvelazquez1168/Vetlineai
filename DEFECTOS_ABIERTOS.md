@@ -1067,3 +1067,274 @@ corrigiendo la 253 antes de unirla o con una migración posterior que lo declare
 aserción que lo lea de `pg_constraint` y falle si falta alguno de los cuatro: es la tercera vez que
 dos ramas se pisan el mismo CHECK (ver también `correos_enviados.tipo` en la migración 050 y
 `crm_consentimientos` en el índice único que cambió cinco veces esta semana).
+
+---
+
+## D-015 — «Comparte y gana»: un compartido no sumaba — CERRADO 2026-12-06
+
+> **Causa encontrada y corregida el 2026-12-06**, en la rama `app-cliente/fase-1`.
+>
+> **Era del verificador, no del producto.** `verificar_comparte_y_gana.ts` creaba el reto con
+> `new Date().toISOString().slice(0, 10)` —la fecha **UTC**— y el producto busca los retos
+> vigentes con el día de la clínica (`hoyEnLaClinica`, zona del tenant).
+>
+> Entre las 00:00 y las 06:00 UTC, en Costa Rica todavía es el día anterior. Entonces
+> `hoy (clínica) < desde (UTC)`: `retosVigentes` no devolvía el reto, `anotarCompartido` no
+> escribía nada y `progresoDe` contestaba `esperando: 0`. Todo lo demás —la meta, el premio, el
+> `TypeError` al leer el premio ausente— era consecuencia. `verificar_instagram_follow.ts` tenía
+> la misma función y fallaba por lo mismo.
+>
+> Coincide con lo medido: fallaba a las **04:0x UTC** y dejó de fallar a las **06:5x**, cuando las
+> dos zonas volvieron al mismo día.
+>
+> **Corregido**: los dos verificadores le preguntan a la base el día de la clínica, igual que el
+> producto. Y se agregó una **sección 0 que reproduce el defecto sin esperar a esa hora**: crea un
+> reto que empieza hoy y comprueba que `retosVigentes` lo devuelve con el día de la clínica y NO
+> lo devuelve con el día anterior. Si alguien vuelve a mezclar las dos fechas, esa aserción lo
+> dice a cualquier hora.
+>
+> Lo que NO era, comprobado: no es que el compartido se descartara por ser de prueba
+> (`esPrueba` no lo pasa ningún llamador), ni un `periodo_inicio` escrito por un DEFAULT de la
+> base (`anotarCompartido` lo escribe explícito). Y con la clínica un día ADELANTE de UTC
+> —`Pacific/Kiritimati`— el verificador pasaba 81/81: el defecto solo aparecía en la dirección
+> contraria.
+
+<details><summary>El registro de cuando no se sabía la causa</summary>
+
+## D-015 — «Comparte y gana»: un compartido no sumaba (NO REPRODUCE, sin causa encontrada)
+
+> **Actualizado el 2026-12-06, 06:55 UTC.** Dejó de reproducir. `comparte-y-gana` da **81/81** tres
+> veces seguidas y `instagram-follow` también pasa; la cadena completa quedó en verde, 62 pasos sin
+> un solo fallo. **No se encontró la causa**, así que el defecto NO se cierra: un verificador que
+> pasa de rojo a verde sin que nadie lo arregle es peor que uno que falla, porque la próxima vez
+> nadie le va a creer.
+>
+> El único dato nuevo: cuando fallaba eran las **04:0x UTC**, o sea que en Costa Rica todavía era el
+> día anterior; ahora son las 00:5x y las dos zonas están en el mismo día. Es una coincidencia
+> sugerente —los compartidos se escriben con el día de la base y se leen con un período calculado en
+> TypeScript— pero **no alcanza como explicación**: el reto que fallaba era mensual, y el primero
+> del mes es el mismo con las dos zonas. Se mira de nuevo la próxima vez que las zonas discrepen
+> (después de las 18:00 de Costa Rica).
+>
+> Lo que sigue es el registro de cuando fallaba, tal como se midió.
+
+### Lo que pasaba
+
+**Encontrado el 2026-12-05**, al correr la cadena completa antes de desplegar el punto 29.
+**No corregido**: es de `app-cliente/fase-1` y no toca nada de lo que ese trabajo cambió.
+
+`npm run comparte-y-gana` fallaba desde su sección 2 y arrastra todo lo que sigue:
+
+```
+[FALLO] tocar «Compartir» deja el reto ESPERANDO   { verificados: 0, esperando: 0, ... }
+[FALLO] desde WhatsApp sí: 1 de 2
+[FALLO] la misma promoción no vuelve a sumar en el período
+[FALLO] el compartido sumó en el primer reto
+[FALLO] Ana llegó a 2 de 2 y ganó
+TypeError: Cannot read properties of undefined (reading 'id')   (al leer el premio que no se emitió)
+```
+
+El primer fallo es el que importa: después de `registrar(..., tipo: "compartido")`, `progresoDe`
+devuelve **`esperando: 0`**. O el compartido no se escribió en `app_compartidos`, o se escribió con
+un `periodo_inicio` distinto del que `progresoDe` busca. Los demás fallos son consecuencia: sin
+compartidos no hay meta, sin meta no hay premio, y el guion revienta al leer el premio ausente.
+
+**Y rompe también `npm run instagram-follow`**, en la misma aserción y por la misma causa:
+
+```
+[FALLO] el compartido queda esperando
+[FALLO] y el compartido pasa a verificado   0
+[FALLO] queda anotado que se verificó por mención
+```
+
+Son los dos únicos pasos rojos de la cadena; los otros 57 pasan.
+
+### Qué se descartó
+
+- **No lo causó el punto 29.** Se comprobó **guardando el trabajo con `git stash` y corriendo el
+  verificador sobre el árbol limpio**: falla exactamente igual, con los mismos siete fallos.
+- No es la fecha: los banners y el reto del verificador se crean con fechas relativas
+  (`enDias(-1)`, `enDias(20)`, `hoyISO()`).
+- No es el cupo ni el tope: el progreso devuelve `cupoRestante: 2`, `cupoTotal: 2`,
+  `yaLlegoASuTope: false`.
+
+### Dónde mirar
+
+`registrar()` en `backend/src/appCliente/bannerEventos.ts` devuelve `{ ok: false, error }` en seis
+guardas distintas —banner inactivo, ubicación que no corresponde, cliente fuera del público, banner
+no compartible…— y **el verificador ignora ese resultado**: si la guarda rechaza el compartido, la
+prueba no se entera y falla tres líneas después con un número que no explica nada. Lo primero es
+hacer que el verificador afirme `r.ok`; eso va a decir cuál de las seis guardas es.
+
+### Criterio de cierre
+
+`npm run comparte-y-gana` **y `npm run instagram-follow`** en verde, y una aserción que falle con el **motivo** de `registrar`
+cuando el compartido no se registre, en vez de fallar después con `esperando: 0`.
+
+### Alcance en producción
+
+El módulo está desplegado. **No se midió si el defecto se reproduce en producción ni si alguna
+clínica tiene retos activos**: no se tocó producción para averiguarlo. Antes de prometerle
+«Comparte y gana» a una clínica hay que cerrar esto.
+
+> **Al cerrarlo (2026-12-06):** este último párrafo queda sin efecto. El defecto era del
+> verificador, así que en producción nunca pudo pasar: el producto siempre usó el día de la
+> clínica en los dos lados.
+
+</details>
+
+---
+
+## D-016 — Los lotes cargados antes del 2026-12-06 pueden tener el costo de la caja, no el de la unidad
+
+> **Encontrado y acotado el 2026-12-06**, construyendo el punto 26 (compras completas).
+> El código ya está corregido; **las filas viejas no**.
+
+### Qué pasaba
+
+`inv_lotes.costo_unitario` es, por definición de la base, *«el costo de UNA unidad base: el costo
+de la caja dividido entre 20»*. Las tres entradas que trabajan con una presentación —la recepción
+de una orden, la factura electrónica y la compra de urgencia— pasaban el costo **de la caja** sin
+dividirlo por el factor.
+
+Medido con un caso de dos cajas de diez unidades a ₡5 000 la caja: la cuenta por pagar decía
+₡10 000 y el inventario valía ₡100 000.
+
+Arrastra más que el inventario: `inv_movimientos.costo_unitario` copia ese número y de ahí sale el
+costo de ventas de comisiones, rentabilidad, estacionalidad, paquetes y el asesor —todos calculan
+`cantidad_base × costo_unitario`—.
+
+### Qué se corrigió, y qué no
+
+- **Corregido**: `inventario/movimientos.ts` divide por el factor de la presentación en el único
+  lugar donde se crea un lote. Lo cubre `compras-completas`, con una aserción que compara el valor
+  del inventario contra el monto de la cuenta por pagar de la misma compra.
+- **No corregido**: los lotes ya escritos. **No se pueden distinguir** los que traen el costo de la
+  caja —escritos por la aplicación— de los que traen el de la unidad —escritos por la semilla y por
+  el importador de inventario, que siempre fueron correctos—. Dividir todos corrompería los
+  segundos.
+
+### Alcance medido
+
+En la base de desarrollo hay **6 presentaciones de compra con factor mayor que 1**; las demás
+tienen factor 1, donde dividir no cambia nada. **Medicavet no tiene ningún producto todavía**, así
+que no hay nada suyo que corregir. Las entradas que usan `cantidadBase` —ajustes e importación de
+inventario— nunca estuvieron afectadas.
+
+### Criterio de cierre
+
+Una consulta que liste los lotes con factor > 1 cuyo costo no se corresponda con el precio de venta
+de su presentación, revisada contra las facturas de compra de esos productos, y corregida una por
+una. **No sirve un UPDATE masivo.** Mientras tanto, cualquier clínica que empiece a comprar con
+presentaciones de factor > 1 ya queda bien desde la primera compra.
+
+---
+
+## D-017 — El buscador del manual trae la página equivocada en 4 de 59 preguntas
+
+> **Medido el 2026-12-06** con `npm run ayuda-manual`, que desde hoy existe como guion
+> con nombre. **No entra todavía en `antes-del-despliegue`**: una cadena con un paso en
+> rojo no deja desplegar, y estas cuatro no se arreglan con una línea.
+
+### Cómo se encontró
+
+«Preguntarle al sistema» contestaba «eso todavía no está en el manual» en producción. La causa
+principal era que **`ayuda_paginas` estaba vacía** —el cargador nunca corría en el despliegue—, y
+eso ya está corregido: 0 → 651 secciones.
+
+Pero al comprobar las dos preguntas del encargo apareció una segunda causa: **`palabrasDe` quitaba
+las tildes de la pregunta y el índice se armaba sobre el texto con tildes.** «Campaña» llegaba
+como «campana» y no encontraba nada. Corregido aplicando `inmutable_unaccent` en los dos lados.
+
+### Lo que queda
+
+Con las dos correcciones el banco pasa de **53/59 a 55/59**. Las cuatro que siguen fallando no son
+de tildes sino de **puntaje**: la página correcta existe, está cargada, y pierde contra otras.
+
+| Pregunta | Esperaba | Trae primero |
+|---|---|---|
+| ¿Qué pasa cuando firmo la consulta? | `atencion-cierre.md` | `consentimientos-firma.md` |
+| ¿Cómo le recuerdo a un cliente que me debe? | `finanzas-cobranza-y-cierre.md` | `clientes-datos-y-contacto.md` |
+| ¿Por qué las cuentas por cobrar no cambian cuando cambio el período? | `reportes-dashboards.md` | `caja-arqueo-vales-y-datafono.md` |
+| ¿Cómo cargo el historial que trajo el cliente de otra clínica? | `imagenes-y-documentos.md` | `reportes-dashboards.md` |
+
+Tres de las cuatro **ya fallaban antes** de tocar nada: el manual pasó de 47 a 79 páginas y las
+nuevas, más largas, entran antes. La cuarta —la del período— es consecuencia del cambio de tildes,
+que le movió el puntaje.
+
+Hay además una aserción aparte en rojo: **«la página declara el permiso que su acción necesita»**,
+que tampoco se midió hasta hoy.
+
+### Criterio de cierre
+
+`npm run ayuda-manual` en **59/59** con la aserción de permisos en verde, y el guion **dentro de
+`antes-del-despliegue`**. Que esté fuera de la cadena es justamente lo que permitió que se
+pudriera: nadie lo corría.
+
+---
+
+## D-018 — Diecisiete verificadores calculan «hoy» en UTC, y el producto lo busca con el día de la clínica
+
+> **Encontrado el 2026-12-07** al ampliar `dia-de-la-clinica` para que mire también
+> `src/scripts`. **Ninguno de los diecisiete se revisó**: lo que hay es un trinquete que impide
+> que entre uno nuevo.
+
+### Por qué importa, con dos casos ya pagados
+
+El mismo defecto aparecio tres veces en dos días, y **las tres en un verificador, no en el
+producto**:
+
+| Verificador | Qué costó |
+|---|---|
+| `comparte-y-gana` e `instagram-follow` | **D-015**: dos días buscando una causa que no estaba en el producto. Creaban el reto con la fecha UTC y el producto lo buscaba con la de la clínica. |
+| `whatsapp-asistido` | La sección 12 daba todas las métricas en cero a las 18:50 de Costa Rica. Corregido el 2026-12-07. |
+| `comparte-y-gana`, **otra vez** | El premio de tipo «producto» no se emitía a las 19:30 de Costa Rica. Corregido el 2026-12-07. |
+
+### Hay una SEGUNDA forma, y el guardián no la ve
+
+La tercera aparición no fue `new Date().toISOString()` sino **`current_date` dentro de un
+`pool.query`**:
+
+```sql
+INSERT INTO app_patrocinios (…, desde) VALUES (…, current_date)
+```
+
+`pool.query` corre **sin** la zona de la clínica —esa la pone `conAlcanceTenant` desde el V-011—,
+así que `current_date` da el día de UTC. El patrocinio nacía «desde mañana», no había unidades
+vigentes, y el premio no se emitía. Los otros tres tipos de premio no dependen de un patrocinio y
+pasaban: **el fallo parecía del tipo de premio y era de la fecha.**
+
+El guardián de la sección 4 **no detecta esta forma**: buscar `current_date` en el SQL de los
+verificadores daría demasiado ruido —en muchos casos es correcto— y distinguirlos pide leer cada
+uno. Queda dicho acá para que quien revise los diecisiete busque las dos formas, no una.
+
+**Un verificador que miente cuesta más caro que el defecto que buscaba**: manda a revisar producto
+sano, y la segunda vez que pasa nadie le cree al verificador.
+
+Y no falla siempre: solo entre las 18:00 de Costa Rica y la medianoche de Greenwich. Seis horas al
+día en que la cadena puede ponerse roja sin que nadie haya tocado nada — o verde cuando debería
+estar roja.
+
+### Los diecisiete
+
+`demo_fidelizacion`, `verificar_aprobacion_campanas`, `verificar_asesor_16b`,
+`verificar_comparte_y_gana`, `verificar_crm`, `verificar_dashboards_12`,
+`verificar_fsm_y_origen_receta`, `verificar_instagram_follow`, `verificar_inventario_compras`,
+`verificar_migracion_dv`, `verificar_migracion_dv_etapa2`, `verificar_referidos_y_reservas`,
+`verificar_revision_2026_11_27`, `verificar_ventas_caja`, `verificar_ventas_diarias`,
+`verificar_vincular_atencion_anterior`, `verificar_vinculo_caso_cita`.
+
+Algunos lo usan solo para fabricar una fecha que después comparan contra sí misma, y esos no
+tienen defecto. **Cuáles sí y cuáles no, no está medido**: eso es el trabajo.
+
+### Lo que ya está hecho
+
+`dia-de-la-clinica` ganó una **sección 4** que recorre `src/scripts`. Los diecisiete están
+declarados por nombre de archivo —no por línea, que se mueve con cualquier reformateo— y
+**cualquier archivo nuevo con el patrón pone la cadena en rojo**.
+
+### Criterio de cierre
+
+Los diecisiete revisados uno por uno: el que pregunte por un día para COMPARAR contra datos que el
+producto fecha en la zona de la clínica, se le pregunta a la base; el que solo arme una fecha para
+sí mismo, se deja con un comentario que lo diga. La lista `YA_ESTABAN` queda vacía y se borra.

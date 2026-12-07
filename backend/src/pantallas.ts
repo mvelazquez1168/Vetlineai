@@ -169,6 +169,11 @@ const NOMBRE_DE_RUTA: Record<string, string> = {
   // se llama distinto es mandarlo a buscar.
   "/crm/app-cliente": "App del cliente",
   "/facturacion": "Facturación electrónica",
+  // Los comprobantes que la clínica RECIBE. Se llama como su opción
+  // del menú —no «Recibidos»— porque es el nombre por el que la
+  // busca quien compra, y porque el asesor nombra las pantallas
+  // igual que el menú o la persona no sabe de cuál le habla.
+  "/facturacion/recibidos": "Facturas de proveedores",
   "/inventario": "Inventario",
   "/inventario/controlados": "Medicamentos controlados",
   "/finanzas": "Finanzas",
@@ -204,8 +209,19 @@ const NOMBRE_DE_RUTA: Record<string, string> = {
   "/agenda/analiticas": "Agenda › Analíticas",
   "/agenda/notificaciones": "Agenda › Notificaciones",
   "/pacientes/:id": "Ficha del paciente",
-  "/inventario/compras": "Inventario › Compras",
-  "/inventario/servicios": "Inventario › Servicios",
+  // LAS CUATRO SECCIONES DE INVENTARIO Y SUS SUBPESTAÑAS (2026-12-07).
+  // El asesor nombra las pantallas igual que la pantalla: si dice
+  // «Inventario › Kárdex» y arriba pone «Existencias › Kárdex», la
+  // persona busca una pestaña que no existe.
+  "/inventario/servicios": "Inventario › Catálogo › Servicios",
+  "/inventario/precios": "Inventario › Catálogo › Precios",
+  "/inventario/sin-clasificar": "Inventario › Catálogo › Sin clasificar",
+  "/inventario/bodegas": "Inventario › Existencias › Bodegas",
+  "/inventario/movimientos": "Inventario › Existencias › Movimientos",
+  "/inventario/kardex": "Inventario › Existencias › Kárdex",
+  "/inventario/alertas": "Inventario › Existencias › Alertas",
+  "/inventario/conteos": "Inventario › Toma física",
+  "/inventario/compras": "Inventario › Compras › Órdenes de compra",
   "/ventas/presupuestos": "Caja › Presupuestos",
   "/mi-perfil/calendario": "Mi perfil › Calendario",
   "/reportes/lista/cargos_fugados": "Reportes › Cargos sin cobrar",

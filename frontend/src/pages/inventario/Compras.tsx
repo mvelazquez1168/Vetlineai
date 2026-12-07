@@ -26,6 +26,7 @@ import {
   formatearMonto,
   inventarioApi,
 } from "../../lib/inventarioApi";
+import { BuscadorDeCompra } from "../../components/inventario/BuscadorDeCompra";
 
 // ---------------------------------------------------------------------
 // Compras: la orden sugerida, las órdenes con sus estados y la
@@ -73,6 +74,44 @@ export function Compras() {
   } | null>(null);
   const [recepcion, setRecepcion] = useState<Record<string, { cantidad: string; lote: string; vencimiento: string; costo: string }>>({});
   const [factura, setFactura] = useState("");
+
+  // LA COMPRA DE URGENCIA. Un solo paso: no se arma una orden para
+  // después recibirla.
+  const [compraDirecta, setCompraDirecta] = useState<{
+    documento: string;
+    fecha: string;
+    lineas: Array<{
+      productoId: string;
+      presentacionId: string;
+      nombre: string;
+      cantidad: string;
+      costo: string;
+      lote: string;
+      vencimiento: string;
+    }>;
+  } | null>(null);
+
+  // LA EDICIÓN DE LA ORDEN. `lineas` es la orden entera: lo que no
+  // quede acá, se borró.
+  const [editando, setEditando] = useState<{
+    orden: OrdenListada;
+    motivo: string;
+    lineas: Array<{
+      id?: string;
+      productoId: string;
+      presentacionId: string;
+      nombre: string;
+      cantidad: string;
+      sugeria: string | null;
+      costo: string;
+    }>;
+  } | null>(null);
+
+  const [cancelando, setCancelando] = useState<{ orden: OrdenListada; motivo: string } | null>(null);
+  const [historial, setHistorial] = useState<{
+    orden: OrdenListada;
+    filas: Array<{ accion: string; motivo: string | null; persona: string | null; cuando: string }>;
+  } | null>(null);
 
   const recargar = () =>
     inventarioApi.ordenes().then((r) => setOrdenes(r.ordenes)).catch(() => setOrdenes([]));
@@ -205,6 +244,93 @@ export function Compras() {
     }
   };
 
+  const guardarCompraDirecta = async () => {
+    if (!compraDirecta) return;
+    const lineas = compraDirecta.lineas.filter((l) => Number(l.cantidad) > 0);
+    if (lineas.length === 0) {
+      toast.error("Agregue al menos un producto con cantidad.");
+      return;
+    }
+    setOcupado(true);
+    try {
+      const r = await inventarioApi.compraDirecta({
+        proveedorId,
+        bodegaId,
+        documento: compraDirecta.documento,
+        fecha: compraDirecta.fecha,
+        lineas: lineas.map((l) => ({
+          productoId: l.productoId,
+          presentacionId: l.presentacionId,
+          cantidad: Number(l.cantidad),
+          costoUnitario: Number(l.costo || 0),
+          lote: { numero: l.lote || null, vencimiento: l.vencimiento || null },
+        })),
+      });
+      toast.exito(
+        `Compra n.º ${r.numero} registrada. Entró al inventario` +
+          (r.cuentaPorPagarId ? " y quedó en Por pagar." : ".")
+      );
+      setCompraDirecta(null);
+      recargar();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const abrirEdicion = async (o: OrdenListada) => {
+    setOcupado(true);
+    try {
+      const d = await inventarioApi.orden(o.id);
+      setEditando({
+        orden: o,
+        motivo: "",
+        lineas: d.lineas.map((l) => ({
+          id: l.id,
+          productoId: l.producto_id,
+          presentacionId: l.presentacion_id,
+          nombre: l.producto,
+          cantidad: String(l.cantidad_pedida),
+          sugeria: l.cantidad_sugerida != null ? String(l.cantidad_sugerida) : null,
+          costo: String(l.costo_unitario ?? 0),
+        })),
+      });
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const guardarEdicion = async () => {
+    if (!editando) return;
+    setOcupado(true);
+    try {
+      const r = await inventarioApi.editarLineasDeOrden(editando.orden.id, {
+        lineas: editando.lineas.map((l) => ({
+          id: l.id,
+          productoId: l.productoId,
+          presentacionId: l.presentacionId,
+          cantidad: Number(l.cantidad),
+          costoUnitario: Number(l.costo || 0),
+        })),
+        motivo: editando.motivo || null,
+      });
+      toast.exito(
+        r.volvioAAprobacion
+          ? "Guardada. Como ya estaba enviada, vuelve a aprobación."
+          : "Orden guardada."
+      );
+      setEditando(null);
+      recargar();
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  };
+
   const columnas: TableColumn<OrdenListada>[] = [
     {
       key: "numero",
@@ -252,6 +378,51 @@ export function Compras() {
               Recibir
             </Button>
           )}
+          {/* EDITAR SEGÚN EL ESTADO. Una recibida no se edita: lo que
+              llegó distinto se arregla en la recepción, que es donde se
+              mira contra la mercadería. */}
+          {["sugerida", "aprobada", "enviada"].includes(o.estado) && (
+            <Button variant="ghost" disabled={ocupado} onClick={() => abrirEdicion(o)}>
+              {o.estado === "enviada" ? "Modificar la enviada" : "Editar"}
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            disabled={ocupado}
+            onClick={async () => {
+              setOcupado(true);
+              try {
+                const r = await inventarioApi.duplicarOrden(o.id);
+                toast.exito(`Se creó la orden n.º ${r.numero} con ${r.lineas} línea(s).`);
+                recargar();
+              } catch (err) {
+                toast.error((err as Error).message);
+              } finally {
+                setOcupado(false);
+              }
+            }}
+          >
+            Duplicar
+          </Button>
+          {!["recibida", "recibida_parcial", "cancelada"].includes(o.estado) && (
+            <Button
+              variant="ghost"
+              disabled={ocupado}
+              onClick={() => setCancelando({ orden: o, motivo: "" })}
+            >
+              Cancelar
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            disabled={ocupado}
+            onClick={async () => {
+              const h = await inventarioApi.historialDeOrden(o.id);
+              setHistorial({ orden: o, filas: h.historial });
+            }}
+          >
+            Historial
+          </Button>
         </div>
       ),
     },
@@ -264,6 +435,19 @@ export function Compras() {
         titulo="Compras"
         icono="caja"
         modulo="inventario"
+        accion={
+          <Button
+            onClick={() =>
+              setCompraDirecta({
+                documento: "",
+                fecha: new Date().toLocaleDateString("en-CA"),
+                lineas: [],
+              })
+            }
+          >
+            Registrar una compra ya hecha
+          </Button>
+        }
       />
 
       <Card className="mt-6">
@@ -424,6 +608,405 @@ export function Compras() {
           </div>
         )}
       </Modal>
+
+      {/* ------------------------------- Compra directa (de urgencia) */}
+      <Modal
+        open={compraDirecta !== null}
+        onClose={() => setCompraDirecta(null)}
+        title="Registrar una compra ya hecha"
+        description="Para la compra de urgencia con tiquete de papel: sin orden previa y sin comprobante electrónico. Entra al inventario y queda en Por pagar, en un solo paso."
+        ancho="xl"
+        hayCambios={Boolean(compraDirecta?.documento)}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setCompraDirecta(null)} disabled={ocupado}>
+              Cancelar
+            </Button>
+            <Button onClick={guardarCompraDirecta} disabled={ocupado}>
+              Registrar la compra
+            </Button>
+          </div>
+        }
+      >
+        {compraDirecta && (
+          <div className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Select
+                name="compra-proveedor"
+                label="¿A quién se le compró?"
+                value={proveedorId}
+                onChange={(e) => setProveedorId(e.target.value)}
+                /* LA PRIMERA OPCIÓN TIENE QUE SER VACÍA. Sin ella, el
+                   navegador muestra el primer proveedor de la lista
+                   aunque nadie lo haya elegido: la pantalla decía «AGE
+                   AGRO» y al registrar contestaba «hay que decir a quién
+                   se le compró». Lo que se ve y lo que el formulario
+                   tiene eran dos cosas distintas. */
+                options={[
+                  { value: "", label: "Elija un proveedor" },
+                  ...proveedores.map((p) => ({ value: p.id, label: p.nombre })),
+                ]}
+              />
+              <Select
+                name="compra-bodega"
+                label="¿A qué bodega entra?"
+                value={bodegaId}
+                onChange={(e) => setBodegaId(e.target.value)}
+                options={bodegas.map((b) => ({ value: b.id, label: b.nombre }))}
+              />
+              <Input
+                name="compra-documento"
+                label="Número del tiquete o la factura"
+                value={compraDirecta.documento}
+                onChange={(e) => setCompraDirecta({ ...compraDirecta, documento: e.target.value })}
+                placeholder="TIQ-0098"
+              />
+              <Input
+                name="compra-fecha"
+                label="Fecha del documento"
+                type="date"
+                value={compraDirecta.fecha}
+                onChange={(e) => setCompraDirecta({ ...compraDirecta, fecha: e.target.value })}
+              />
+            </div>
+
+            <BuscadorDeCompra
+              etiqueta="Agregar un producto"
+              onElegir={(prod) =>
+                setCompraDirecta((c) =>
+                  c === null
+                    ? c
+                    : {
+                        ...c,
+                        lineas: [
+                          ...c.lineas,
+                          {
+                            productoId: prod.productoId,
+                            presentacionId: prod.presentacionId,
+                            nombre: `${prod.nombre} · ${prod.presentacion}`,
+                            cantidad: "1",
+                            costo: String(prod.ultimoCosto ?? ""),
+                            lote: "",
+                            vencimiento: "",
+                          },
+                        ],
+                      }
+                )
+              }
+            />
+
+            {compraDirecta.lineas.length === 0 ? (
+              <p className="text-sm text-text-muted">
+                Busque arriba el producto que compró. Si no está en el catálogo, créelo primero.
+              </p>
+            ) : (
+              compraDirecta.lineas.map((l, i) => (
+                <div key={`${l.presentacionId}-${i}`} className="rounded-xl border border-black/5 p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm font-medium text-text-primary">{l.nombre}</p>
+                    <Button
+                      variant="ghost"
+                      onClick={() =>
+                        setCompraDirecta((c) =>
+                          c === null ? c : { ...c, lineas: c.lineas.filter((_, k) => k !== i) }
+                        )
+                      }
+                    >
+                      Quitar
+                    </Button>
+                  </div>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-4">
+                    {([
+                      ["cantidad", "Cantidad", "number"],
+                      ["costo", "Costo por unidad", "number"],
+                      ["lote", "Lote", "text"],
+                      ["vencimiento", "Vence", "date"],
+                    ] as const).map(([campo, etiqueta, tipo]) => (
+                      <Input
+                        key={campo}
+                        name={`linea-${i}-${campo}`}
+                        label={etiqueta}
+                        type={tipo}
+                        value={l[campo]}
+                        onChange={(e) =>
+                          setCompraDirecta((c) =>
+                            c === null
+                              ? c
+                              : {
+                                  ...c,
+                                  lineas: c.lineas.map((x, k) =>
+                                    k === i ? { ...x, [campo]: e.target.value } : x
+                                  ),
+                                }
+                          )
+                        }
+                      />
+                    ))}
+                  </div>
+                  <p className="mt-1 text-xs text-text-muted">
+                    Sin número de lote se usa el del documento, para poder rastrearlo después.
+                  </p>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </Modal>
+
+      {/* ------------------------------------------ Editar la orden */}
+      <Modal
+        open={editando !== null}
+        onClose={() => setEditando(null)}
+        title={editando ? `Orden n.º ${editando.orden.numero}` : ""}
+        description={
+          editando?.orden.estado === "enviada"
+            ? "Esta orden ya se envió al proveedor: el cambio pide motivo, queda en el historial y la orden vuelve a aprobación."
+            : "Suba o baje cantidades, quite líneas o agregue productos que el sistema no sugirió."
+        }
+        ancho="xl"
+        hayCambios={editando !== null}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setEditando(null)} disabled={ocupado}>
+              Cancelar
+            </Button>
+            <Button onClick={guardarEdicion} disabled={ocupado}>
+              Guardar la orden
+            </Button>
+          </div>
+        }
+      >
+        {editando && (
+          <div className="space-y-3">
+            {editando.orden.estado === "enviada" && (
+              <Input
+                name="motivo-modificacion"
+                label="¿Por qué se modifica?"
+                value={editando.motivo}
+                onChange={(e) => setEditando({ ...editando, motivo: e.target.value })}
+                placeholder="El proveedor ofreció descuento por volumen."
+              />
+            )}
+
+            <BuscadorDeCompra
+              etiqueta="Agregar un producto a la orden"
+              onElegir={(prod) =>
+                setEditando((o) =>
+                  o === null
+                    ? o
+                    : {
+                        ...o,
+                        lineas: [
+                          ...o.lineas,
+                          {
+                            productoId: prod.productoId,
+                            presentacionId: prod.presentacionId,
+                            nombre: `${prod.nombre} · ${prod.presentacion}`,
+                            cantidad: "1",
+                            sugeria: null,
+                            costo: String(prod.ultimoCosto ?? ""),
+                          },
+                        ],
+                      }
+                )
+              }
+            />
+
+            {editando.lineas.map((l, i) => (
+              <div key={l.id ?? `nueva-${i}`} className="rounded-xl border border-black/5 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-medium text-text-primary">{l.nombre}</p>
+                  <div className="flex items-center gap-2">
+                    {/* LO QUE EL SISTEMA SUGERÍA, al lado de lo que se
+                        pidió. Sin esto, editar una sugerencia borra la
+                        referencia y nadie puede juzgar el cambio. */}
+                    {l.sugeria !== null && Number(l.sugeria) !== Number(l.cantidad) && (
+                      <Badge variant="info">sugería {formatearCantidad(l.sugeria)}</Badge>
+                    )}
+                    {l.id && (
+                      <Select
+                        name={`mover-${i}`}
+                        label=""
+                        value=""
+                        onChange={async (e) => {
+                          if (!e.target.value) return;
+                          setOcupado(true);
+                          try {
+                            const r = await inventarioApi.moverLineaDeProveedor(l.id!, e.target.value);
+                            toast.exito(
+                              r.creada
+                                ? `La línea pasó a la orden nueva n.º ${r.numeroDestino}.`
+                                : `La línea pasó a la orden n.º ${r.numeroDestino}.`
+                            );
+                            setEditando(null);
+                            recargar();
+                          } catch (err) {
+                            toast.error((err as Error).message);
+                          } finally {
+                            setOcupado(false);
+                          }
+                        }}
+                        options={[
+                          { value: "", label: "Pasar a otro proveedor…" },
+                          ...proveedores
+                            .filter((p) => p.nombre !== editando.orden.proveedor)
+                            .map((p) => ({ value: p.id, label: p.nombre })),
+                        ]}
+                      />
+                    )}
+                    <Button
+                      variant="ghost"
+                      onClick={() =>
+                        setEditando((o) =>
+                          o === null ? o : { ...o, lineas: o.lineas.filter((_, k) => k !== i) }
+                        )
+                      }
+                    >
+                      Quitar
+                    </Button>
+                  </div>
+                </div>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  <Input
+                    name={`cantidad-${i}`}
+                    label="Cantidad a pedir"
+                    type="number"
+                    value={l.cantidad}
+                    onChange={(e) =>
+                      setEditando((o) =>
+                        o === null
+                          ? o
+                          : {
+                              ...o,
+                              lineas: o.lineas.map((x, k) =>
+                                k === i ? { ...x, cantidad: e.target.value } : x
+                              ),
+                            }
+                      )
+                    }
+                  />
+                  <Input
+                    name={`costo-${i}`}
+                    label="Costo esperado"
+                    type="number"
+                    value={l.costo}
+                    onChange={(e) =>
+                      setEditando((o) =>
+                        o === null
+                          ? o
+                          : {
+                              ...o,
+                              lineas: o.lineas.map((x, k) =>
+                                k === i ? { ...x, costo: e.target.value } : x
+                              ),
+                            }
+                      )
+                    }
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Modal>
+
+      {/* ------------------------------------------ Cancelar con motivo */}
+      <Modal
+        open={cancelando !== null}
+        onClose={() => setCancelando(null)}
+        title={cancelando ? `Cancelar la orden n.º ${cancelando.orden.numero}` : ""}
+        description="La orden no se borra: queda cancelada con su motivo, para que dentro de tres meses se pueda saber qué pasó."
+        hayCambios={Boolean(cancelando?.motivo)}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setCancelando(null)} disabled={ocupado}>
+              No cancelar
+            </Button>
+            <Button
+              variant="danger"
+              disabled={ocupado}
+              onClick={async () => {
+                if (!cancelando) return;
+                setOcupado(true);
+                try {
+                  await inventarioApi.cancelarOrden(cancelando.orden.id, cancelando.motivo);
+                  toast.exito("Orden cancelada.");
+                  setCancelando(null);
+                  recargar();
+                } catch (err) {
+                  toast.error((err as Error).message);
+                } finally {
+                  setOcupado(false);
+                }
+              }}
+            >
+              Cancelar la orden
+            </Button>
+          </div>
+        }
+      >
+        {cancelando && (
+          <Input
+            name="motivo-cancelacion"
+            label="¿Por qué se cancela?"
+            value={cancelando.motivo}
+            onChange={(e) => setCancelando({ ...cancelando, motivo: e.target.value })}
+            placeholder="El proveedor no tiene existencias."
+          />
+        )}
+      </Modal>
+
+      {/* ------------------------------------------------- Historial */}
+      <Modal
+        open={historial !== null}
+        onClose={() => setHistorial(null)}
+        title={historial ? `Historial de la orden n.º ${historial.orden.numero}` : ""}
+        description="Quién la creó, la editó, la aprobó, la envió o la canceló."
+        tipo="consulta"
+        ancho="lg"
+        footer={
+          <div className="flex justify-end">
+            <Button variant="secondary" onClick={() => setHistorial(null)}>
+              Cerrar
+            </Button>
+          </div>
+        }
+      >
+        {historial && (
+          <ul className="divide-y divide-black/5">
+            {historial.filas.length === 0 && (
+              <li className="py-2 text-sm text-text-muted">Todavía no hay nada anotado.</li>
+            )}
+            {historial.filas.map((h, i) => (
+              <li key={i} className="py-2">
+                <p className="text-sm font-medium text-text-primary">
+                  {ACCION[h.accion] ?? h.accion}
+                  {h.persona ? ` · ${h.persona}` : ""}
+                </p>
+                <p className="text-xs text-text-muted">
+                  {new Date(h.cuando).toLocaleString("es-CR", {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })}
+                  {h.motivo ? ` · ${h.motivo}` : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Modal>
     </div>
   );
 }
+
+/** Cómo se lee cada acción del historial. */
+const ACCION: Record<string, string> = {
+  creada: "Creada",
+  editada: "Editada",
+  aprobada: "Aprobada",
+  enviada: "Enviada al proveedor",
+  recibida: "Recibida",
+  cancelada: "Cancelada",
+  proveedor_cambiado: "Una línea pasó a otro proveedor",
+  factura_ligada: "Se le ligó la factura",
+};

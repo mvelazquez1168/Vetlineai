@@ -28,6 +28,15 @@
 - **Unir la rama de la app del cliente y desplegarla** (revisar «Cambios en código compartido» del informe: `labModelo.ts` renombrado, firma de `firmarRecetaDeAtencion`).
 - **Ajustes del asesor** (sección «Asesor en Inicio», punto 4) y la **pasada visual del 16c**.
 
+### Guardado para la Principal, sin enviar todavía (6 dic, decisión de Miguel)
+- **Chat del equipo: el backend existe y la pantalla no** (vacíos V-016 a V-020 de Manual, en `git show manual/usuario:docs/manual/vacios-encontrados.md`). Mensaje listo para la Principal:
+  > Que **«Avisarle al médico»** llame a `POST /chat/avisar-al-medico`, con el aviso ámbar y el recordatorio a los 15 minutos (V-017); que exista la pantalla del pedido **«cárgale esto»** —recepción pide la transcripción de una receta y el médico la revisa y confirma— (V-018); que se vea el **«Visto»** en las directas con `ultimoLeidoEn` (V-016); que se puedan editar los **mensajes rápidos** de la clínica y los **participantes de un grupo** (V-019); y que el botón de **mencionar** muestre un nombre que distinga a cada persona, no la primera palabra (V-020). Pasada visual con dos sesiones abiertas a la vez. Despliega al cerrar.
+
+### Publicar el manual dentro de Vetline Clinic (6 dic; manual terminado el 6 dic 23:30)
+- Decisión de Miguel: **se publica la versión completa** (una sola, sin versión recortada para la clínica).
+- **Principal**: unir `manual/usuario` (solo `docs/manual/`); servir el manual solo con sesión (`GET /api/manual`, fuera de la carpeta pública, abierto con el token como los PDF), entrada «Manual de usuario» en ayuda y Ctrl + K, «Ver en el manual» en las respuestas de la ayuda, capítulo de la pantalla actual desde «¿Qué estoy viendo aquí?», y el manual incluido en cada despliegue. Prueba: sin sesión, 401.
+- **21 vacíos** de `docs/manual/vacios-encontrados.md` por repartir (V-016 a V-020 ya guardados arriba).
+
 ### Enero
 - **Soporte para varias sucursales** (IMPORTANTE): construir según el relevamiento (`docs/reportes/relevamiento-sucursales-2026-12-04.md`), con las decisiones de Miguel.
 - **Toma física de inventario y encender caja, inventario y facturación en Medicavet** (la preparación se hace en la cola, punto 24).

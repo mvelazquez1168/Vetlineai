@@ -1,5 +1,19 @@
 import { PoolClient } from "pg";
 import { FilaLeida, decodificarEntidades, normalizarFecha, normalizarNombre, normalizarTelefono, vacioSiNoAporta } from "./lectores";
+// LA MISMA CLAVE QUE LA MIGRACIÓN, importada y no copiada: si la
+// importación diaria agrupara distinto, una venta de diciembre podría
+// caer en una cuenta de 2025.
+import { MOTIVO_DEL_DESCUENTO_IMPORTADO, claveDelDocumento } from "./etapa2Ventas";
+
+/**
+ * Con qué buscar el documento que una nota de crédito anula.
+ *
+ * La nota comparte **número y año** con el documento original, pero su
+ * tipo es otro, así que el tipo tiene que quedar fuera de la búsqueda.
+ */
+function patronDeAnulacion(l: { documento: string; fecha: string }): string {
+  return `%|${l.fecha.slice(0, 4)}|${l.documento}`;
+}
 import { hoyEnLaClinica } from "../fecha";
 
 // ---------------------------------------------------------------------
@@ -55,6 +69,8 @@ export interface LineaDiaria {
   cantidad: number;
   precio: number;
   iva: number;
+  /** Lo rebajado en esta línea, ya multiplicado por la cantidad. */
+  descuento: number;
   total: number;
   /** Una nota de crédito anula el documento al que se refiere. */
   esNotaDeCredito: boolean;
@@ -96,6 +112,10 @@ export function normalizarLineaDiaria(fila: FilaLeida): LineaDiaria | null {
     cantidad,
     precio,
     iva: numero(col(fila, "iv", "IVA", "iva")),
+    // El de línea ya viene multiplicado por la cantidad; el unitario no.
+    descuento:
+      numero(col(fila, "descuentolinea", "Descuento línea", "Descuento linea")) ||
+      numero(col(fila, "descuentounitario", "Descuento unitario")) * cantidad,
     total: numero(col(fila, "montototal", "Total con IVA", "montocobrado")) || cantidad * precio,
     esNotaDeCredito: esNotaDeCredito(tipo),
   };
@@ -161,13 +181,17 @@ async function resolver(
     porNombre.set(n, [...(porNombre.get(n) ?? []), c.id]);
   }
 
+  // Agrupadas por tipo + año + número, no por número: ver
+  // `claveDelDocumento`. Las claves de este mapa son las que terminan
+  // en `vta_cuentas.origen_id`.
   const porDocumento = new Map<string, LineaDiaria[]>();
   for (const l of lineas) {
-    porDocumento.set(l.documento, [...(porDocumento.get(l.documento) ?? []), l]);
+    const clave = claveDelDocumento(l);
+    porDocumento.set(clave, [...(porDocumento.get(clave) ?? []), l]);
   }
 
   const clientePorDocumento = new Map<string, string | null>();
-  for (const [documento, suyas] of porDocumento) {
+  for (const [clave, suyas] of porDocumento) {
     const primera = suyas[0];
     let id: string | null = null;
     if (primera.identificacion) {
@@ -177,7 +201,7 @@ async function resolver(
       const posibles = porNombre.get(normalizarNombre(primera.clienteNombre)) ?? [];
       if (posibles.length === 1) id = posibles[0];
     }
-    clientePorDocumento.set(documento, id);
+    clientePorDocumento.set(clave, id);
   }
 
   return { lineas, porDocumento, clientePorDocumento };
@@ -231,14 +255,14 @@ export async function previsualizar(
   let notas = 0;
   let total = 0;
 
-  for (const [documento, suyas] of porDocumento) {
+  for (const [clave, suyas] of porDocumento) {
     const esNota = suyas.some((l) => l.esNotaDeCredito);
     if (esNota) notas += 1;
     const monto = suyas.reduce((a, l) => a + l.total, 0);
     total += esNota ? -monto : monto;
 
-    if (repetidos.has(documento)) continue;
-    if (clientePorDocumento.get(documento)) {
+    if (repetidos.has(clave)) continue;
+    if (clientePorDocumento.get(clave)) {
       ligados += 1;
     } else {
       const nombre = suyas[0].clienteNombre ?? "(sin cliente en el archivo)";
@@ -339,29 +363,38 @@ export async function aplicar(
   let ligadosAtencion = 0;
   let totalImportado = 0;
 
-  for (const [documento, suyas] of porDocumento) {
+  for (const [clave, suyas] of porDocumento) {
     const ya = await db.query<{ id: string }>(
       `SELECT id FROM vta_cuentas
         WHERE tenant_id = $1 AND origen_sistema = 'digital_vet' AND origen_id = $2`,
-      [tenantId, documento]
+      [tenantId, clave]
     );
 
     // UNA NOTA DE CRÉDITO ANULA, no crea. Si el documento que anula ya
     // está, se marca anulado; si no está, se registra igual —el
     // documento original puede importarse después— y se anula cuando
     // llegue.
+    //
+    // Y NO SE BUSCA POR SU PROPIA CLAVE: la nota trae el **mismo
+    // número** que la factura que anula pero con otro tipo, así que su
+    // clave nunca va a coincidir con la de aquella. Se busca por año y
+    // número, que es lo que las une. (Con la clave vieja —solo el
+    // número— esto funcionaba de casualidad; acá queda dicho.)
     if (suyas.some((l) => l.esNotaDeCredito)) {
-      if (ya.rows[0]) {
-        await db.query(`UPDATE vta_cuentas SET estado = 'anulada' WHERE id = $1`, [ya.rows[0].id]);
-        anulados += 1;
-      }
+      const anulada = await db.query(
+        `UPDATE vta_cuentas SET estado = 'anulada'
+          WHERE tenant_id = $1 AND origen_sistema = 'digital_vet'
+            AND origen_id LIKE $2 AND estado <> 'anulada'`,
+        [tenantId, patronDeAnulacion(suyas[0])]
+      );
+      anulados += anulada.rowCount ?? 0;
       continue;
     }
 
     if (ya.rows[0]) continue; // la idempotencia: ya estaba
 
     const primera = suyas[0];
-    const propietarioId = clientePorDocumento.get(documento) ?? null;
+    const propietarioId = clientePorDocumento.get(clave) ?? null;
 
     const cuenta = await db.query<{ id: string }>(
       `INSERT INTO vta_cuentas
@@ -372,15 +405,16 @@ export async function aplicar(
                $2,$3,'cobrada',NULL,
                $4::date::timestamptz, $4::date::timestamptz, 'digital_vet', $5, now(), $6)
        RETURNING id`,
-      [tenantId, propietarioId, primera.clienteNombre, primera.fecha, documento, importacionId]
+      [tenantId, propietarioId, primera.clienteNombre, primera.fecha, clave, importacionId]
     );
 
     for (const l of suyas) {
       await db.query(
+        // Con su código de Hacienda: ver `MOTIVO_DEL_DESCUENTO_IMPORTADO`.
         `INSERT INTO vta_cargos
            (tenant_id, cuenta_id, origen, servicio_id, descripcion, cantidad,
-            precio_unitario, creado_en)
-         VALUES ($1,$2,'manual',$3,$4,$5,$6,$7::date::timestamptz)`,
+            precio_unitario, descuento, descuento_codigo, descuento_naturaleza, creado_en)
+         VALUES ($1,$2,'manual',$3,$4,$5,$6,$7,$8,$9,$10::date::timestamptz)`,
         [
           tenantId,
           cuenta.rows[0].id,
@@ -388,6 +422,9 @@ export async function aplicar(
           l.item,
           l.cantidad,
           l.precio,
+          l.descuento,
+          l.descuento > 0 ? "99" : null,
+          l.descuento > 0 ? MOTIVO_DEL_DESCUENTO_IMPORTADO : null,
           l.fecha,
         ]
       );

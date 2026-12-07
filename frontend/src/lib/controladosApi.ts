@@ -71,7 +71,11 @@ export interface Sustancia {
   verificada: boolean;
   verificadaPorNombre: string | null;
   verificadaEn: string | null;
+  /** Contra qué norma o documento la verificó esta clínica. */
+  verificadaNorma: string | null;
+  verificadaNotas: string | null;
   notas: string | null;
+  /** `true` si la clínica la creó; las de la lista del país no se editan. */
   propia: boolean;
   productos: number;
 }
@@ -199,12 +203,24 @@ export const controladosApi = {
     clase: "psicotropico" | "estupefaciente";
     lista?: string | null;
     maximoPorReceta?: number | null;
+    notas?: string | null;
   }) => enviar<{ id: string }>("/controlados/sustancias", "POST", datos),
   guardarSustancia: (id: string, datos: Partial<Sustancia>) =>
     enviar<{ ok: true }>(`/controlados/sustancias/${id}`, "PUT", datos),
-  verificarSustancia: (id: string, verificada: boolean, notas?: string | null) =>
+  /**
+   * `norma` es obligatoria cuando se verifica: el backend rechaza la
+   * llamada sin ella. Para quitar la verificación va `verificada: false`
+   * y la norma no hace falta.
+   */
+  verificarSustancia: (
+    id: string,
+    verificada: boolean,
+    norma?: string | null,
+    notas?: string | null
+  ) =>
     enviar<{ ok: true }>(`/controlados/sustancias/${id}/verificar`, "POST", {
       verificada,
+      norma,
       notas,
     }),
 

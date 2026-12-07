@@ -52,7 +52,44 @@ export const adminRouter = Router();
 
 adminRouter.use(authenticate, withTenantClient);
 
+// ---------------------------------------------------------------------
+// ESTE ROUTER ES DE LA ADMINISTRACIÓN, CON TRES EXCEPCIONES NOMBRADAS
+// ---------------------------------------------------------------------
+//
+// La puerta cerrada es la correcta por omisión: cualquier ruta nueva que
+// se agregue acá nace solo para quien administra, que es lo que se
+// espera de «/admin».
+//
+// Pero tres rutas que viven acá NO son de la administración, y el
+// guardián las estaba cortando antes de llegar a ellas (V-010):
+//
+//   · `GET /apariencia` — el nombre, el logo y el color de la clínica.
+//     Los necesita TODA pantalla para pintarse. Con el guardián, la
+//     médica, la recepcionista y la cajera veían «Vetline» y el ícono
+//     genérico en vez de su clínica. El propio endpoint ya lo decía en su
+//     comentario («la LECTURA es para cualquiera con sesión») y la
+//     escritura ya tiene su propio chequeo, así que lo que estaba mal era
+//     el guardián, no el comentario.
+//
+//   · `GET /mi-correo` y `POST /mi-correo/reenviar-verificacion` — son de
+//     la PROPIA persona: leen y actúan sobre `req.auth.userId`, nunca
+//     sobre un id recibido. Son los que alimentan la banda «Verifique su
+//     correo», así que con el guardián nadie fuera de la administración
+//     veía ese aviso aunque su dirección estuviera sin confirmar. `PUT
+//     /mi-correo` va con ellos por lo mismo: cambia el correo de quien
+//     llama.
+//
+// `GET /estado-suscripcion` se queda del lado cerrado a propósito: el
+// plan y lo que se paga son de quien administra, no de quien atiende.
+const ABIERTAS_A_TODA_LA_CLINICA: ReadonlySet<string> = new Set([
+  "GET /apariencia",
+  "GET /mi-correo",
+  "PUT /mi-correo",
+  "POST /mi-correo/reenviar-verificacion",
+]);
+
 adminRouter.use((req, res, next) => {
+  if (ABIERTAS_A_TODA_LA_CLINICA.has(`${req.method} ${req.path}`)) return next();
   if (!req.auth!.esAdminClinica) {
     return res.status(403).json({ error: "Esta sección es solo para administradores de clínica." });
   }
@@ -1847,12 +1884,11 @@ adminRouter.get("/casos", async (req, res) => {
 
     const result = await req.db!.query(
       `SELECT c.id, c.motivo, c.estado, c.severidad, c.confianza_diagnostica, c.creado_en, c.numero_expediente,
-              p.nombre AS paciente_nombre, p.especie, r.nombre AS raza,
+              p.nombre AS paciente_nombre, p.especie, raza_visible(p.raza_id, p.raza) AS raza,
               a.id AS agente_id, a.nombre AS agente_nombre,
               per.id AS medico_id, per.nombre AS medico_nombre
        FROM casos c
        JOIN pacientes p ON p.id = c.paciente_id
-       LEFT JOIN razas r ON r.id = p.raza_id
        JOIN agentes a ON a.id = c.agente_id
        JOIN personas per ON per.id = c.medico_id
        ${where}
@@ -2063,12 +2099,12 @@ adminRouter.get("/casos/:id", async (req, res) => {
               c.diagnostico_final, c.tratamiento_activo, c.tratamiento_activo_detalle, c.desenlace,
               c.cerrado_en, cerrador.nombre AS cerrado_por_nombre,
               c.motivo_reapertura, c.reabierto_en, reabridor.nombre AS reabierto_por_nombre,
-              p.id AS paciente_id, p.nombre AS paciente_nombre, p.especie, r.nombre AS raza, p.sexo, p.edad_anios, p.fecha_nacimiento,
+              p.id AS paciente_id, p.nombre AS paciente_nombre, p.especie,
+              raza_visible(p.raza_id, p.raza) AS raza, p.sexo, p.edad_anios, p.fecha_nacimiento,
               p.estado AS paciente_estado,
               per.nombre AS medico_nombre, a.nombre AS agente_nombre
        FROM casos c
        JOIN pacientes p ON p.id = c.paciente_id
-       LEFT JOIN razas r ON r.id = p.raza_id
        JOIN personas per ON per.id = c.medico_id
        JOIN agentes a ON a.id = c.agente_id
        LEFT JOIN personas cerrador ON cerrador.id = c.cerrado_por

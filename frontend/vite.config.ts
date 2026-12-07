@@ -15,6 +15,50 @@ import { VitePWA } from "vite-plugin-pwa";
  *
  * Es SOLO de desarrollo (`apply: "serve"`): no participa del build.
  */
+/**
+ * LA APP DEL CLIENTE NO LLEVA EL MANIFIESTO DE LA PLATAFORMA.
+ *
+ * `vite-plugin-pwa` inyecta `<link rel="manifest" href="/manifest.webmanifest">`
+ * en TODAS las entradas del build; no tiene forma de excluir una. Ese
+ * manifiesto dice «Vetline Ai», con el azul de la plataforma y
+ * `start_url: "/"`: correcto para el personal y equivocado para el
+ * cliente, que al instalar el ícono terminaba abriendo el sistema de
+ * la clínica.
+ *
+ * Este plugin corre DESPUÉS (`order: "post"`) y, solo en
+ * `app-cliente.html`, borra el que inyectó el otro. El de la clínica
+ * ya está escrito en el HTML con `__SLUG__`.
+ *
+ * SE BORRA POR EXPRESIÓN REGULAR Y NO POR CADENA EXACTA: el orden de
+ * los atributos que emite el plugin no es un contrato.
+ */
+function soloElManifiestoDeLaClinica() {
+  return {
+    name: "solo-el-manifiesto-de-la-clinica",
+    transformIndexHtml: {
+      order: "post" as const,
+      handler(
+        html: string,
+        ctx: { path?: string; filename?: string; originalUrl?: string }
+      ) {
+        const cual = ctx.filename ?? ctx.path ?? "";
+        if (!cual.includes("app-cliente")) return html;
+
+        const sinElDeLaPlataforma = html.replace(
+          /<link[^>]*rel="manifest"[^>]*href="\/manifest\.webmanifest"[^>]*>\s*/g,
+          ""
+        );
+
+        // EN DESARROLLO, EL SLUG SALE DE LA URL PEDIDA. En producción
+        // esto lo hace nginx con `sub_filter` (ver `nginx.conf`); acá no
+        // hay nginx, y sin esta línea el HTML de desarrollo pediría el
+        // manifiesto de una clínica llamada «__SLUG__».
+        const slug = /^\/c\/([A-Za-z0-9][A-Za-z0-9-]*)/.exec(ctx.originalUrl ?? "")?.[1];
+        return slug ? sinElDeLaPlataforma.split("__SLUG__").join(slug) : sinElDeLaPlataforma;
+      },
+    },
+  };
+}
 function appDelClienteEnDesarrollo() {
   return {
     name: "app-del-cliente-en-desarrollo",
@@ -167,9 +211,24 @@ export default defineConfig(({ mode }) => {
             // solo se usa como último recurso, sin conexión. Con esto, un
             // despliegue nuevo es visible en la próxima carga de página,
             // sin esperar ninguna expiración.
-            urlPattern: ({ request }) => request.mode === "navigate",
+            // Y NO LAS DE LA APP DEL CLIENTE. El mismo archivo de worker
+            // se registra dos veces: con alcance `/` desde la app de la
+            // clínica y con alcance `/c/` desde la del cliente. El
+            // navegador le da cada página al registro más específico,
+            // pero el documento de `/c/…` y el de `/` NO son el mismo
+            // HTML, y una sola caché de navegación los mezclaría: el
+            // cliente sin conexión podría recibir el armazón del sistema
+            // de la clínica. Se guardan en cachés distintas.
+            urlPattern: ({ request, url }) =>
+              request.mode === "navigate" && !url.pathname.startsWith("/c/"),
             handler: "NetworkFirst",
             options: { cacheName: "html-navigation", networkTimeoutSeconds: 10 },
+          },
+          {
+            urlPattern: ({ request, url }) =>
+              request.mode === "navigate" && url.pathname.startsWith("/c/"),
+            handler: "NetworkFirst",
+            options: { cacheName: "html-navegacion-cliente", networkTimeoutSeconds: 10 },
           },
           {
             // Decisión de privacidad del prompt: las respuestas de la API
@@ -199,6 +258,10 @@ export default defineConfig(({ mode }) => {
         ],
       },
     }),
+    // DESPUÉS de `VitePWA`, a propósito: entre dos plugins con
+    // `order: "post"` manda el orden de este arreglo, y lo que este
+    // hace es borrar lo que aquel inyecta.
+    soloElManifiestoDeLaClinica(),
   ],
   // ---------------------------------------------------------------------
   // DOS ENTRADAS: la app de la clínica y la app del cliente.

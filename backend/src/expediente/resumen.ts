@@ -84,7 +84,8 @@ export async function encabezadoDeExpediente(
   opciones: { verSaldo?: boolean } = {}
 ): Promise<Encabezado> {
   const p = await db.query(
-    `SELECT pa.*, r.nombre AS raza_nombre,
+    `SELECT pa.*, raza_visible(pa.raza_id, pa.raza) AS raza_nombre,
+            foto_url_paciente(pa.id, pa.foto_clave, pa.foto_actualizada_en) AS foto_url,
             (SELECT max(a.peso) FILTER (WHERE a.peso IS NOT NULL)
                FROM atenciones a WHERE a.paciente_id = pa.id
                 AND a.creado_en = (SELECT max(a2.creado_en) FROM atenciones a2

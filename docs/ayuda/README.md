@@ -68,7 +68,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [Presupuestos](presupuestos.md) | Cotizar antes de hacer, cobrar el anticipo y convertir lo aceptado en cargos. |
 | [Cerrar la caja: conteo, vales y datáfono](caja-arqueo-vales-y-datafono.md) | Contar billete por billete, los vales con quién recibió, y las tarjetas contra el lote. |
 | [Emitir un comprobante electrónico](comprobantes-electronicos.md) | La factura, el tiquete y la nota de crédito: moneda y tipo de cambio, la búsqueda de CABYS, el detalle que Hacienda admite y qué significa cada estado. |
-| [Las facturas que envían los proveedores](facturas-de-proveedores.md) | Qué es el XML, por qué hay que responderle a Hacienda, y cómo entra la compra al inventario. |
+| [Las facturas de los proveedores y las compras](facturas-de-proveedores.md) | Los tres caminos por los que entra la mercadería —orden, factura electrónica y compra de urgencia—, cómo se liga una factura a su orden para que nada entre dos veces, y las órdenes que arma la clínica. |
 | [Descuentos: topes y motivos](descuentos.md) | Hasta cuánto puede descontar cada quien, por qué motivo, y qué código lleva el comprobante. |
 | [La actividad económica del comprobante](actividad-economica.md) | Por qué una factura declara una sola actividad y qué hacer con una cuenta mixta. |
 
@@ -106,6 +106,9 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [Registrar un movimiento de inventario](inventario-movimientos.md) | Los siete movimientos que mueven existencias sin ser una venta ni una compra, el panel que dice qué va a pasar antes de registrarlo, y los ajustes que esperan aprobación. |
 | [El código CABYS de los servicios y los productos](codigo-cabys.md) | Buscar el código por palabras o por su número, la tarifa de impuesto que viene con él, y clasificar en bloque los servicios que vinieron del sistema anterior. |
 | [Medicamentos controlados: el libro, los frascos y los arqueos](medicamentos-controlados.md) | El libro de control que se escribe solo y no se edita, los frascos abiertos con su resto, el desecho con testigo, los arqueos con su justificación y el reporte para la autoridad. |
+| [De dónde salieron las vacunas y desparasitaciones de su historial](medicavet-criterio-de-vacunas-importadas.md) | Para Medicavet: cómo se armó el historial de vacunas a partir de las ventas de Digital Vet, qué quedó afuera y qué hay que confirmar. |
+| [Inventario: cómo está organizado](inventario-como-esta-organizado.md) | Las cuatro secciones —Catálogo, Existencias, Toma física y Compras—, qué hay en cada una y dónde quedó lo que antes era una pestaña suelta. |
+| [El catálogo de productos](catalogo-de-productos.md) | De dónde sale el catálogo cuando se viene de otro sistema, por qué el inventario arranca en cero, y qué queda por revisar. |
 | [Clasificar los productos del catálogo](inventario-clasificar-productos.md) | El tipo clínico que hace que el médico encuentre cada producto en su acción, y cómo asignarlo en lote. |
 | [Servicios: editar, desactivar y unificar duplicados](servicios-editar-y-unificar.md) | Corregir un servicio sin crear otro, qué pasa con lo ya emitido, desactivar, y juntar los que se cargaron dos veces. |
 | [Turnos, ausencias y comisiones](turnos-ausencias-y-comisiones.md) | Quién trabaja cuándo, quién está de vacaciones y cuánto se le paga por lo que hizo. |

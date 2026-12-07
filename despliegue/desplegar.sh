@@ -173,6 +173,11 @@ $SSH "rm -f /home/ubuntu/build-$TAG.fin /home/ubuntu/build-$TAG.log
     rm -rf /home/ubuntu/build-$TAG && mkdir -p /home/ubuntu/build-$TAG
     tar xzf /home/ubuntu/fuente-$TAG.tar.gz -C /home/ubuntu/build-$TAG
     cd /home/ubuntu/build-$TAG
+    # EL MANUAL ENTRA AL CONTEXTO DEL BUILD. `docs/ayuda/` vive en la
+    # raíz del repo y el contexto del backend es `backend/`, así que
+    # Docker no puede alcanzarlo desde el Dockerfile. Se copia acá, que
+    # es el único lugar donde se ve que esto pasa.
+    mkdir -p backend/docs-ayuda && cp docs/ayuda/*.md backend/docs-ayuda/
     docker build -q -f backend/Dockerfile.prod -t $ECR/vetplatform-backend:$TAG backend
     docker build -q -f frontend/Dockerfile.prod -t $ECR/vetplatform-frontend:$TAG frontend
     echo OK > /home/ubuntu/build-$TAG.fin
@@ -266,6 +271,42 @@ $SSH "cd /home/ubuntu
   echo "  ls -t /home/ubuntu/respaldos/ | head -3"
   exit 1
 }
+
+# ---------------------------------------------------------------------
+# EL MANUAL, SIEMPRE DESPUÉS DE LAS MIGRACIONES
+# ---------------------------------------------------------------------
+#
+# Lo que contesta «Preguntarle al sistema» no es el archivo en el repo:
+# es `ayuda_paginas` en la base. Si el manual no se carga, el agente
+# responde «eso todavía no está en el manual» con 80 páginas escritas.
+#
+# Pasó: el 2026-12-06 `ayuda_paginas` tenía **0 filas en producción**
+# porque este paso no existía —y porque el comando apuntaba a un archivo
+# que la imagen no traía—. Ahora corre siempre y dice cuánto cargó, para
+# que un cero se vea en el resumen del despliegue en vez de descubrirse
+# preguntándole al sistema.
+#
+# VA DESPUÉS DE LAS MIGRACIONES porque la tabla puede haber cambiado en
+# la misma entrega, y ANTES del chequeo de respuesta porque es parte de
+# lo que se despliega.
+#
+# LLEVA `|| true`: el manual vacío es malo, pero tirar abajo un
+# despliegue que ya migró y ya levantó es peor. Si falla se ve en el
+# resumen, en rojo, y se corre a mano.
+echo "== 5b. El manual del sistema =="
+# LA SALIDA VA A UN ARCHIVO Y EL CÓDIGO SE GUARDA ANTES DE IMPRIMIR,
+# igual que en las migraciones: con una tubería, el código que vuelve
+# sería el de `tail` y un fallo del cargador se vería como éxito. Lo
+# encontró `verificar_guion_de_despliegue` al escribir este paso: la
+# primera versión tenía justamente esa tubería.
+$SSH "cd /home/ubuntu
+  IMAGE_TAG=$TAG docker compose $COMPOSE_ENV -f docker-compose.prod.yml \
+    exec -T backend node dist/cargarAyuda.js > /tmp/ayuda-$TAG.log 2>&1
+  CODIGO=\$?
+  tail -3 /tmp/ayuda-$TAG.log
+  rm -f /tmp/ayuda-$TAG.log
+  exit \$CODIGO" || \
+  echo "   AVISO: el manual NO se cargó. «Preguntarle al sistema» va a responder que no sabe."
 
 echo "== 6. ¿Responde? =="
 sleep 5

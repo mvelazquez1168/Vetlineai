@@ -187,6 +187,76 @@ async function main() {
       culpables.slice(0, 10)
     );
     console.log(`  (${archivos.length} archivos revisados)`);
+
+    // =================================================================
+    console.log("\n=== 4. Y LOS VERIFICADORES TAMPOCO ===");
+    // =================================================================
+    //
+    // ESTA SECCION LA PAGO UN DIA ENTERO. El mismo defecto aparecio tres
+    // veces el 6 y el 7 de diciembre, y las tres en un VERIFICADOR, no
+    // en el producto:
+    //
+    //   * `comparte-y-gana` e `instagram-follow` creaban el reto con la
+    //     fecha UTC y el producto lo buscaba con la de la clinica (D-015,
+    //     dos dias buscando una causa que no estaba en el producto);
+    //   * `whatsapp-asistido` pedia las metricas del dia de UTC mientras
+    //     `metricasDeEnvios` contaba con el de la clinica, y a las 18:50
+    //     de Costa Rica daban todas cero.
+    //
+    // La seccion 3 no los veia porque `fuentes()` salta `src/scripts` a
+    // proposito. Un verificador que miente cuesta mas caro que el defecto
+    // que buscaba: manda a revisar producto sano.
+    // LOS QUE YA ESTABAN, declarados uno por uno.
+    //
+    // Esto es un TRINQUETE, no un indulto: ninguno de estos se reviso, y
+    // cualquiera puede tener el mismo defecto que `whatsapp-asistido`.
+    // Lo que la lista garantiza es que **no entra uno nuevo**. Revisarlos
+    // es su propio trabajo y esta anotado como D-018, con la lista.
+    //
+    // Se declara el ARCHIVO y no la linea: las lineas se mueven con
+    // cualquier reformateo y un trinquete que se rompe solo acaba
+    // ignorandose.
+    const YA_ESTABAN = new Set([
+      "demo_fidelizacion.ts",
+      "verificar_aprobacion_campanas.ts",
+      "verificar_asesor_16b.ts",
+      "verificar_comparte_y_gana.ts",
+      "verificar_crm.ts",
+      "verificar_dashboards_12.ts",
+      "verificar_fsm_y_origen_receta.ts",
+      "verificar_instagram_follow.ts",
+      "verificar_inventario_compras.ts",
+      "verificar_migracion_dv.ts",
+      "verificar_migracion_dv_etapa2.ts",
+      "verificar_referidos_y_reservas.ts",
+      "verificar_revision_2026_11_27.ts",
+      "verificar_ventas_caja.ts",
+      "verificar_ventas_diarias.ts",
+      "verificar_vincular_atencion_anterior.ts",
+      "verificar_vinculo_caso_cita.ts",
+    ]);
+
+    const deScripts: string[] = [];
+    for (const e of readdirSync("src/scripts")) {
+      // Este mismo archivo nombra el patron en su documentacion para
+      // explicarlo: si se denunciara a si mismo, el unico arreglo
+      // posible seria dejar de explicar que busca.
+      if (!e.endsWith(".ts") || e === "verificar_dia_de_la_clinica.ts") continue;
+      if (YA_ESTABAN.has(e)) continue;
+      const f = `src/scripts/${e}`;
+      const texto = readFileSync(f, "utf8");
+      const re = /new Date\(\)\s*\.toISOString\(\)\s*\.slice\(\s*0\s*,\s*(10|16|7)\s*\)/g;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(texto)) !== null) {
+        deScripts.push(`${f}:${texto.slice(0, m.index).split("\n").length}`);
+      }
+    }
+    assert(
+      deScripts.length === 0,
+      "ningun verificador NUEVO calcula «hoy» en UTC: se le pregunta a la base por el dia de " +
+        `la clinica (${YA_ESTABAN.size} de antes quedan declarados, ver D-018)`,
+      deScripts.slice(0, 10)
+    );
   } finally {
     await pool.query(`DELETE FROM tenants WHERE nombre LIKE $1`, [`${PREFIJO}%`]);
     await pool.end();

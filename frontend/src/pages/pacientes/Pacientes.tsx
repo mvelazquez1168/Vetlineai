@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { AvatarDeMascota } from "../../components/paciente/AvatarDeMascota";
 import {
   Badge,
   Button,
@@ -94,9 +95,7 @@ export function Pacientes() {
           onClick={() => navigate(`/pacientes/${p.id}`)}
           className="flex items-center gap-2 text-left font-semibold text-primary hover:underline"
         >
-          <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-primary-suave">
-            <Icono nombre="paciente" tamano={16} className="text-modulo-pacientes" />
-          </span>
+          <AvatarDeMascota fotoUrl={p.foto_url} nombre={p.nombre} tamano={32} />
           {p.nombre}
         </button>
       ),

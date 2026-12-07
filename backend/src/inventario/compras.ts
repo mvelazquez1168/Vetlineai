@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { siguienteNumeroDeOrden } from "./numeroDeOrden";
 import { registrarMovimiento } from "./movimientos";
 
 // ---------------------------------------------------------------------
@@ -158,22 +159,9 @@ export async function crearOrden(
 ): Promise<{ id: string; numero: number }> {
   if (datos.lineas.length === 0) throw new Error("Una orden sin líneas no pide nada.");
 
-  // El número es consecutivo POR CLÍNICA, y dos órdenes creadas a la
-  // vez leerían el mismo máximo y chocarían contra el UNIQUE.
-  //
-  // Se serializa con un LOCK DE TRANSACCIÓN y no con `FOR UPDATE`
-  // sobre el `max()`: Postgres no admite `FOR UPDATE` junto a una
-  // función de agregado ("FOR UPDATE is not allowed with aggregate
-  // functions"), y bloquear la última fila tampoco serviría cuando la
-  // clínica todavía no tiene ninguna orden. El lock se libera solo al
-  // COMMIT y es por clínica, así que dos clínicas no se estorban.
-  await db.query(`SELECT pg_advisory_xact_lock(hashtext($1 || ':inv_orden_compra'))`, [tenantId]);
-
-  const ultimo = await db.query<{ numero: number }>(
-    `SELECT COALESCE(max(numero), 0) AS numero FROM inv_ordenes_compra WHERE tenant_id = $1`,
-    [tenantId]
-  );
-  const numero = Number(ultimo.rows[0].numero) + 1;
+  // El número es consecutivo por clínica y lo da un solo lugar, que es
+  // además por donde va a entrar la sede (ver `numeroDeOrden.ts`).
+  const numero = await siguienteNumeroDeOrden(db, { tenantId });
 
   const o = await db.query<{ id: string }>(
     `INSERT INTO inv_ordenes_compra (tenant_id, numero, proveedor_id, bodega_id, estado, creado_por)

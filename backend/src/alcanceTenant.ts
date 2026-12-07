@@ -1,6 +1,7 @@
 import { PoolClient } from "pg";
 import { tenantPool } from "./db";
 import { enSerie } from "./clienteEnSerie";
+import { zonaDeLaClinica } from "./fecha";
 
 // ---------------------------------------------------------------------
 // Transacción CORTA con el alcance del tenant puesto, para usar después
@@ -48,6 +49,20 @@ export async function conAlcanceTenant<T>(
     if (personaId) {
       await client.query("SELECT set_config('app.persona_id', $1, true)", [personaId]);
     }
+    // EL «HOY» DE LA CLÍNICA, igual que en `withTenantClient` (V-011).
+    //
+    // Acá importa todavía más: los trabajos programados no tienen una
+    // solicitud de la cual sacar la zona, así que hasta ahora evaluaban
+    // «hoy» con el reloj del servidor para TODAS las clínicas a la vez.
+    // El job de recordatorios de una clínica de Buenos Aires decidía a
+    // qué dueños escribirle con la fecha UTC.
+    //
+    // La zona se lee de `tenants` con la misma consulta que usa el resto
+    // del sistema (`zonaDeLaClinica`), y se hace con el cliente que ya
+    // está en la transacción, no con una conexión aparte.
+    await client.query("SELECT set_config('TimeZone', $1, true)", [
+      await zonaDeLaClinica(client, tenantId),
+    ]);
     // EN SERIE, igual que en una solicitud HTTP (ver clienteEnSerie.ts):
     // los jobs y los verificadores usan este camino y tienen el mismo
     // `Promise.all` sobre un solo cliente que las rutas.

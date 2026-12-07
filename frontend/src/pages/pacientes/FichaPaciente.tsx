@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MarcaDeOrigen } from "../../components/migracion/MarcaDeOrigen";
 import { Link, useParams } from "react-router-dom";
+import { AvatarDeMascota } from "../../components/paciente/AvatarDeMascota";
 import { DarDeBajaPacienteModal } from "../../components/paciente/DarDeBajaPacienteModal";
 import { EditarPacienteModal } from "../../components/paciente/EditarPacienteModal";
 import {
@@ -189,6 +190,7 @@ export function FichaPaciente() {
         variante="compacta"
         titulo={p.nombre}
         icono="paciente"
+        avatar={<AvatarDeMascota fotoUrl={p.foto_url} nombre={p.nombre} tamano={36} />}
         modulo="expediente"
         padre={{ a: "/pacientes", etiqueta: "Pacientes" }}
         contexto={
@@ -226,6 +228,21 @@ export function FichaPaciente() {
                   {q.insignia}
                 </Badge>
               ))}
+            {/* Punto 29 D: la especie que dedujo el sistema de la historia
+                del paciente, no la que dijo alguien. Se marca hasta que
+                recepción la mire: una deducción que se ve igual que un
+                dato confirmado no la revisa nadie. Al guardar la ficha,
+                la marca se va. */}
+            {p.especie_origen === "deducida" && (
+              <span
+                title={
+                  (p.especie_motivo ?? "Deducida de la historia del paciente.") +
+                  " Abra «Editar» para confirmarla o corregirla."
+                }
+              >
+                <Badge variant="warning">Especie deducida</Badge>
+              </span>
+            )}
             {/* Anexo 07-03, A5: lo que falta por el alta rápida. */}
             {p.datos_basicos_faltantes?.length > 0 && (
               <span title={`Falta: ${p.datos_basicos_faltantes.join(", ")}.`}>

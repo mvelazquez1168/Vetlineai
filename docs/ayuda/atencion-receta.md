@@ -107,7 +107,7 @@ que ya tenían el tipo clínico puesto, y en un catálogo recién importado eso 
 el buscador muestra **todo el inventario** y marca cuáles están sin clasificar.
 
 **Quiero clasificar muchos de una vez.**
-*Inventario › Sin clasificar*. Está explicado en
+*Inventario › Catálogo › Sin clasificar*. Está explicado en
 [Clasificar los productos del catálogo](inventario-clasificar-productos.md).
 
 **«Falta el peso del paciente: la dosis por kilo no se puede calcular».**

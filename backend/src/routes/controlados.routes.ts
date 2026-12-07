@@ -159,6 +159,12 @@ controladosRouter.put(
   async (req, res) => {
     try {
       const b = req.body ?? {};
+      if (b.nombre !== undefined && !String(b.nombre).trim()) {
+        return res.status(400).json({ error: "El nombre no puede quedar vacío." });
+      }
+      if (b.clase !== undefined && b.clase !== "psicotropico" && b.clase !== "estupefaciente") {
+        return res.status(400).json({ error: "La clase es «psicotropico» o «estupefaciente»." });
+      }
       await guardarSustancia(req.db!, req.auth!.tenantId!, { id: req.params.id, ...b });
       res.json({ ok: true });
     } catch (err) {
@@ -176,6 +182,7 @@ controladosRouter.post(
         id: req.params.id,
         personaId: req.auth!.userId,
         verificada: req.body?.verificada !== false,
+        norma: req.body?.norma ?? null,
         notas: req.body?.notas ?? null,
       });
       res.json({ ok: true });

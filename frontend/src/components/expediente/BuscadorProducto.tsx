@@ -34,6 +34,7 @@ export function BuscadorProducto({
   puedeClasificar,
   onElegir,
   autoFocus = true,
+  uso,
 }: {
   /** El tipo que esta acción quiere. `undefined` = la acción «Producto». */
   tipo?: TipoClinico;
@@ -43,6 +44,12 @@ export function BuscadorProducto({
   puedeClasificar: boolean;
   onElegir: (p: ProductoClinico) => void;
   autoFocus?: boolean;
+  /**
+   * Para qué se elige. La atención vende lo que receta; la receta de
+   * insumos de un servicio consume, y ahí entra además la presentación
+   * marcada solo para consumo.
+   */
+  uso?: "venta" | "consumo";
 }) {
   const toast = useToast();
   const [texto, setTexto] = useState("");
@@ -64,7 +71,7 @@ export function BuscadorProducto({
     setBuscando(true);
     const t = window.setTimeout(() => {
       atencionApi
-        .catalogoClinico(tipo, consulta || undefined)
+        .catalogoClinico(tipo, consulta || undefined, uso)
         .then((r) => {
           if (!vivo) return;
           setResultados(r.productos);
@@ -77,7 +84,7 @@ export function BuscadorProducto({
       vivo = false;
       window.clearTimeout(t);
     };
-  }, [texto, tipo]);
+  }, [texto, tipo, uso]);
 
   const clasificar = async (p: ProductoClinico, comoTipo: TipoClinicoProducto) => {
     setClasificando(p.productoId);

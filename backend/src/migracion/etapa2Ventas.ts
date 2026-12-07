@@ -69,8 +69,19 @@ async function anotarPendiente(
   );
 }
 
+/**
+ * Qué se declara como motivo de un descuento que vino importado.
+ *
+ * Uno solo y compartido con la importación diaria: dos textos distintos
+ * para el mismo hecho serían dos cosas que explicar en una auditoría.
+ */
+export const MOTIVO_DEL_DESCUENTO_IMPORTADO =
+  "Descuento traído de Digital Vet; el motivo no quedó registrado en el origen";
+
 export interface LineaDeVenta {
   documento: string;
+  /** «Factura electrónica», «Tiquete electrónico». Parte de la clave. */
+  tipoDocumento: string;
   fecha: string;
   clienteOrigenId: string | null;
   clienteNombre: string | null;
@@ -78,7 +89,36 @@ export interface LineaDeVenta {
   itemNormalizado: string;
   cantidad: number;
   precio: number;
+  /** Lo rebajado en esta línea, ya multiplicado por la cantidad. */
+  descuento: number;
   iva: number;
+}
+
+/**
+ * QUÉ IDENTIFICA UN DOCUMENTO DE DIGITAL VET.
+ *
+ * El número **solo** no alcanza, y esto no es teórico: en los archivos
+ * de Medicavet hay **1 024 números** que aparecen con más de un tipo o
+ * más de un año —la numeración de tiquetes y la de facturas arrancan
+ * las dos en 1 cada año—. Con la clave vieja esos documentos cayeron en
+ * la misma cuenta: 1 024 cuentas de producción tienen cargos de días
+ * distintos, que es la huella de la fusión.
+ *
+ * El año sale de la fecha de la línea y no de la columna «Año»: el
+ * reporte diario no la trae y la fecha sí.
+ */
+export function claveDelDocumento(l: {
+  tipoDocumento?: string;
+  documento: string;
+  fecha: string;
+  clienteNombre?: string | null;
+}): string {
+  const tipo = (l.tipoDocumento ?? "").trim().toLowerCase() || "sin tipo";
+  const anio = l.fecha.slice(0, 4);
+  // Sin número no hay documento que identificar: se agrupa por día y
+  // cliente, como antes, para no juntar ventas que no tienen que ver.
+  if (!l.documento) return `${tipo}|${anio}|s/n|${l.fecha}|${l.clienteNombre ?? "mostrador"}`;
+  return `${tipo}|${anio}|${l.documento}`;
 }
 
 export function leerLineasDeVenta(carpeta: string): FilaLeida[] {
@@ -104,10 +144,22 @@ export function normalizarLinea(fila: FilaLeida): LineaDeVenta | null {
     col(fila, "Ítem", "Item", "item", "Descripcion", "Descripción", "Producto")
   );
   if (!fecha || !item) return null;
+  // EL DESCUENTO VIENE DE DOS MANERAS y hay que elegir una sola: el de
+  // línea ya está multiplicado por la cantidad y el unitario no. Se
+  // midió en los archivos reales (3 642 líneas con descuento): el
+  // «Total con IVA» del archivo cuadra con `unitario × cantidad −
+  // descuento de línea + IVA` en las 3 642, o sea que el descuento de
+  // línea es el bueno y el total del origen ya viene neto.
+  const descuentoLinea = numero(col(fila, "Descuento línea", "Descuento linea", "descuentolinea"));
+  const descuentoUnitario = numero(col(fila, "Descuento unitario", "descuentounitario"));
+  const cantidadLeida = numero(col(fila, "Cantidad", "cantidad")) || 1;
+
   return {
     documento: (
       col(fila, "No. documento", "documento", "Documento", "factura", "Factura") || ""
     ).trim(),
+    tipoDocumento: (col(fila, "Tipo documento", "Tipo Documento", "tipodocumento", "Tipo") || "").trim(),
+    descuento: descuentoLinea || descuentoUnitario * cantidadLeida,
     fecha,
     clienteOrigenId: (col(fila, "cliente id", "ClienteId", "id cliente") || "").trim() || null,
     clienteNombre: vacioSiNoAporta(col(fila, "Cliente", "cliente")),
@@ -155,19 +207,23 @@ export async function cargarVentas(
   );
 
   // Las líneas se agrupan por documento: un documento es una cuenta.
+  // La clave es tipo + año + número; ver `claveDelDocumento`.
   const porDocumento = new Map<string, LineaDeVenta[]>();
   for (const l of lineas) {
-    const clave = l.documento || `${l.fecha}|${l.clienteNombre ?? "mostrador"}`;
+    const clave = claveDelDocumento(l);
     porDocumento.set(clave, [...(porDocumento.get(clave) ?? []), l]);
   }
   resumen.ventas.documentos = porDocumento.size;
 
   const sinCatalogo = new Set<string>();
 
-  for (const [documento, suyas] of porDocumento) {
+  for (const [clave, suyas] of porDocumento) {
     const primera = suyas[0];
     const mes = primera.fecha.slice(0, 7);
-    const totalDoc = suyas.reduce((a, l) => a + l.cantidad * l.precio, 0);
+    // NETO, no bruto: si el descuento no se resta, la venta de Medicavet
+    // queda inflada en lo que la clínica regaló (₡6,6 millones en seis
+    // años, medidos en los archivos).
+    const totalDoc = suyas.reduce((a, l) => a + l.cantidad * l.precio - l.descuento, 0);
     resumen.ventas.porMes[mes] = (resumen.ventas.porMes[mes] ?? 0) + totalDoc;
 
     let propietarioId: string | null = null;
@@ -189,7 +245,7 @@ export async function cargarVentas(
     const ya = await db.query<{ id: string }>(
       `SELECT id FROM vta_cuentas
         WHERE tenant_id = $1 AND origen_sistema = 'digital_vet' AND origen_id = $2`,
-      [o.tenantId, documento]
+      [o.tenantId, clave]
     );
     if (ya.rows[0]) {
       resumen.ventas.yaEstaban += 1;
@@ -203,7 +259,9 @@ export async function cargarVentas(
     // EL NÚMERO SE CALCULA, no se copia del origen: `vta_cuentas.numero`
     // es un entero y los documentos de Digital Vet son «F-001». Se toma
     // el siguiente de la clínica, igual que una cuenta nueva — el
-    // número del otro sistema no se pierde: vive en `origen_id`.
+    // documento del otro sistema no se pierde: vive en `origen_id`, con
+    // su tipo y su año («factura electrónica|2025|1»), que es lo que lo
+    // identifica de verdad.
     const cuenta = await db.query<{ id: string }>(
       `INSERT INTO vta_cuentas
          (tenant_id, numero, propietario_id, cliente_nombre, estado, sesion_id,
@@ -213,18 +271,36 @@ export async function cargarVentas(
                $2,$3,'cobrada',NULL,
                $4::date::timestamptz, $4::date::timestamptz, 'digital_vet', $5, now())
        RETURNING id`,
-      [o.tenantId, propietarioId, primera.clienteNombre, primera.fecha, documento]
+      [o.tenantId, propietarioId, primera.clienteNombre, primera.fecha, clave]
     );
 
     for (const l of suyas) {
       const servicioId = servicioPorNombre.get(l.itemNormalizado) ?? null;
       if (!servicioId) sinCatalogo.add(l.item);
       await db.query(
+        // EL DESCUENTO VA CON SU CÓDIGO, que la base exige
+        // (`vta_cargos_descuento_con_naturaleza`): un descuento sin
+        // motivo no se puede declarar en una factura electrónica.
+        // Digital Vet NO registra por qué se descontó, así que el
+        // código honesto es «99 — otros» con la naturaleza diciendo de
+        // dónde vino. Inventarle «cliente frecuente» sería declararle a
+        // Hacienda un motivo que nadie eligió.
         `INSERT INTO vta_cargos
            (tenant_id, cuenta_id, origen, servicio_id, descripcion, cantidad,
-            precio_unitario, creado_en)
-         VALUES ($1,$2,'manual',$3,$4,$5,$6,$7::date::timestamptz)`,
-        [o.tenantId, cuenta.rows[0].id, servicioId, l.item, l.cantidad, l.precio, l.fecha]
+            precio_unitario, descuento, descuento_codigo, descuento_naturaleza, creado_en)
+         VALUES ($1,$2,'manual',$3,$4,$5,$6,$7,$8,$9,$10::date::timestamptz)`,
+        [
+          o.tenantId,
+          cuenta.rows[0].id,
+          servicioId,
+          l.item,
+          l.cantidad,
+          l.precio,
+          l.descuento,
+          l.descuento > 0 ? "99" : null,
+          l.descuento > 0 ? MOTIVO_DEL_DESCUENTO_IMPORTADO : null,
+          l.fecha,
+        ]
       );
     }
     resumen.ventas.creadas += 1;

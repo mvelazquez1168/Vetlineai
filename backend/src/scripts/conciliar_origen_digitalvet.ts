@@ -24,6 +24,11 @@
 import { readFileSync, readdirSync, existsSync } from "fs";
 import { join } from "path";
 import { unzipSync, strFromU8 } from "fflate";
+// LA MISMA FUNCIÓN QUE USA EL IMPORTADOR, no una copia: si la
+// conciliación contara los teléfonos con otra regla que la importación,
+// mediría una diferencia que no existe. Fue exactamente lo que pasó
+// (ver abajo).
+import { normalizarTelefono } from "../migracion/lectores";
 
 const ORIGEN = process.env.ORIGEN ?? "/tmp/origen";
 
@@ -127,11 +132,29 @@ function main() {
     const identificaciones = new Map<string, number>();
     let conEmail = 0;
     let conTelefono = 0;
+    let celdasQueNoEranTelefono = 0;
+    let conCeldaDeTelefonoNoVacia = 0;
     for (const f of datos) {
       const ident = (f.D ?? "").trim();
       if (ident) identificaciones.set(ident, (identificaciones.get(ident) ?? 0) + 1);
       if ((f.H ?? "").includes("@")) conEmail++;
-      if ((f.F ?? "").trim() || (f.G ?? "").trim()) conTelefono++;
+
+      // «CON TELÉFONO» ES «CON UN TELÉFONO QUE SE PUEDE USAR», no «con
+      // la celda llena».
+      //
+      // DEFECTO DE ESTE GUION, corregido el 5 de diciembre: contaba
+      // `f.F.trim() || f.G.trim()`, o sea celdas no vacías, y afirmó que
+      // el origen traía 2 942 teléfonos cuando los normalizables son
+      // 1 273. De ahí salió el «hallazgo 5: se perdieron 1 518
+      // teléfonos», que no existía: 1 566 de esas celdas traen valores
+      // de uno a cinco dígitos —505 de ellas, literalmente «20»— y la
+      // importación hizo bien en descartarlas.
+      const dom = normalizarTelefono(f.F ?? "");
+      const cel = normalizarTelefono(f.G ?? "");
+      if ((f.F ?? "").trim() || (f.G ?? "").trim()) conCeldaDeTelefonoNoVacia++;
+      if (dom.e164 || cel.e164) conTelefono++;
+      if (dom.noEraUnTelefono) celdasQueNoEranTelefono++;
+      if (cel.noEraUnTelefono) celdasQueNoEranTelefono++;
     }
     const repetidas = [...identificaciones.values()].filter((n) => n > 1);
     salida.clientes = {
@@ -144,6 +167,8 @@ function main() {
       filasConIdentificacionRepetida: repetidas.reduce((a, b) => a + b, 0),
       conEmail,
       conTelefono,
+      conCeldaDeTelefonoNoVacia,
+      celdasQueNoEranTelefono,
     };
   }
 

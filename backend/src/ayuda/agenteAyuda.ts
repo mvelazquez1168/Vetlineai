@@ -118,30 +118,48 @@ export async function buscarSecciones(
 
   const r = await db.query<SeccionEncontrada>(
     `WITH consulta AS (
-       SELECT websearch_to_tsquery('spanish', $1) AS q
+       -- SIN TILDES EN LOS DOS LADOS, y esto era un defecto real.
+       --
+       -- palabrasDe quita las tildes de la pregunta —y la Ñ se va con
+       -- ellas, porque en NFD es una N con virgulilla—, pero el índice
+       -- se armaba sobre el texto tal cual. Entonces «campaña» en la
+       -- pregunta llegaba como «campana» y NO encontraba la página de
+       -- campañas: la base buscaba una campana de bronce.
+       --
+       -- (Sin comillas invertidas: esto vive en una plantilla.)
+       --
+       -- Medido en producción el 2026-12-06: «cuál es el paso a paso
+       -- para crear una campaña» devolvía siete secciones y ninguna era
+       -- crm-segmentos-y-campanas.md.
+       --
+       -- inmutable_unaccent es la misma función del buscador tolerante
+       -- de nombres (migración 090). Aplicarla en los dos lados también
+       -- hace que escribir «campana» sin la eñe —que es lo que pasa con
+       -- medio teclado— encuentre lo mismo.
+       SELECT websearch_to_tsquery('spanish', inmutable_unaccent($1)) AS q
      ),
      puntuadas AS (
        SELECT a.archivo, a.titulo, a.seccion, a.contenido, a.ruta, a.permisos,
               ts_rank_cd(
-                setweight(to_tsvector('spanish', a.titulo), 'A') ||
-                setweight(to_tsvector('spanish', COALESCE(a.seccion, '')), 'B') ||
-                setweight(to_tsvector('spanish', a.contenido), 'C'),
+                setweight(to_tsvector('spanish', inmutable_unaccent(a.titulo)), 'A') ||
+                setweight(to_tsvector('spanish', inmutable_unaccent(COALESCE(a.seccion, ''))), 'B') ||
+                setweight(to_tsvector('spanish', inmutable_unaccent(a.contenido)), 'C'),
                 c.q
               ) AS puntaje,
               row_number() OVER (
                 PARTITION BY a.archivo
                 ORDER BY ts_rank_cd(
-                  setweight(to_tsvector('spanish', a.titulo), 'A') ||
-                  setweight(to_tsvector('spanish', COALESCE(a.seccion, '')), 'B') ||
-                  setweight(to_tsvector('spanish', a.contenido), 'C'),
+                  setweight(to_tsvector('spanish', inmutable_unaccent(a.titulo)), 'A') ||
+                  setweight(to_tsvector('spanish', inmutable_unaccent(COALESCE(a.seccion, ''))), 'B') ||
+                  setweight(to_tsvector('spanish', inmutable_unaccent(a.contenido)), 'C'),
                   c.q
                 ) DESC, a.orden
               ) AS puesto
          FROM ayuda_paginas a, consulta c
         WHERE (
-          setweight(to_tsvector('spanish', a.titulo), 'A') ||
-          setweight(to_tsvector('spanish', COALESCE(a.seccion, '')), 'B') ||
-          setweight(to_tsvector('spanish', a.contenido), 'C')
+          setweight(to_tsvector('spanish', inmutable_unaccent(a.titulo)), 'A') ||
+          setweight(to_tsvector('spanish', inmutable_unaccent(COALESCE(a.seccion, ''))), 'B') ||
+          setweight(to_tsvector('spanish', inmutable_unaccent(a.contenido)), 'C')
         ) @@ c.q
      )
      SELECT archivo, titulo, seccion, contenido, ruta, permisos, puntaje

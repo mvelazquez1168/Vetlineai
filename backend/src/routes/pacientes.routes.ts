@@ -111,6 +111,7 @@ const DEVUELTO_DEL_PACIENTE = `id, numero_expediente, nombre, especie, raza_id, 
                  microchip, color, alergias, alerta_manejo, estado,
                  ${COLUMNAS_OPCIONALES_A5.join(", ")},
                  baja_motivo, baja_en,
+                 especie_origen, especie_motivo, especie_deducida_en,
                  pacientes_datos_basicos_faltantes(especie, NULL, raza_id, sexo,
                    estado_reproductivo, fecha_nacimiento, edad_anios) AS datos_basicos_faltantes`;
 
@@ -219,13 +220,22 @@ pacientesRouter.get("/", async (req, res) => {
   // alfabético de siempre. Ordenar por nombre con una búsqueda tolerante
   // dejaría al paciente que se escribió bien en cualquier parte de la
   // página.
+  // Y CON EL FILTRO «POR COMPLETAR», PRIMERO LAS QUE CORREN (punto 29 D):
+  // las mascotas cuyo dueño va a recibir un recordatorio en los próximos
+  // treinta días. Completar la ficha de una mascota que nadie va a
+  // contactar en meses puede esperar; la del aviso del martes, no.
+  const urgentesPrimero = `(EXISTS (
+      SELECT 1 FROM cuidados_preventivos cp
+       WHERE cp.paciente_id = p.id
+         AND cp.fecha_proxima_recomendada BETWEEN current_date AND current_date + 30
+    )) DESC, `;
   const orden = q
-    ? `ORDER BY GREATEST(
+    ? `ORDER BY ${soloIncompletas ? urgentesPrimero : ""}GREATEST(
          ${puntajeNombreParecido("p.nombre", 1)},
          CASE WHEN p.numero_expediente::text = $1 THEN 1.0 ELSE 0 END,
          ${puntajeNombreParecido("prop.nombre", 1)} * 0.9
        ) DESC, p.nombre ASC`
-    : "ORDER BY p.nombre";
+    : `ORDER BY ${soloIncompletas ? urgentesPrimero : ""}p.nombre`;
 
   try {
     // El umbral de trigramas, local a esta transacción.
@@ -259,12 +269,13 @@ pacientesRouter.get("/", async (req, res) => {
     const result = await req.db!.query(
       `SELECT p.id, p.numero_expediente, p.nombre, p.especie, p.sexo, p.estado,
               p.fecha_nacimiento, p.fecha_nacimiento_estimada, p.edad_anios,
-              r.nombre AS raza,
+              raza_visible(p.raza_id, p.raza) AS raza,
+              foto_url_paciente(p.id, p.foto_clave, p.foto_actualizada_en) AS foto_url,
               prop.id AS propietario_id, prop.nombre AS propietario_nombre,
               -- «Ficha por completar»: lo que el alta rápida no pidió. La
               -- cuenta la hace la función de la migración 121, la misma
               -- que usan la ficha y el resumen del expediente.
-              pacientes_datos_basicos_faltantes(p.especie, r.nombre, p.raza_id, p.sexo,
+              pacientes_datos_basicos_faltantes(p.especie, p.raza, p.raza_id, p.sexo,
                 p.estado_reproductivo, p.fecha_nacimiento, p.edad_anios)
                 AS datos_basicos_faltantes
        FROM pacientes p
@@ -458,7 +469,23 @@ pacientesRouter.patch("/:id", async (req, res) => {
          fecha_nacimiento = $6, fecha_nacimiento_estimada = $7,
          microchip = $8, color = $9, alergias = $10, alerta_manejo = $11,
          pelaje = $13, caracter = $14, habitat = $15, tipo_dieta = $16,
-         alimentacion_detalle = $17, pedigri = $18, pedigri_registro = $19, partos = $20
+         alimentacion_detalle = $17, pedigri = $18, pedigri_registro = $19, partos = $20,
+         -- SI UNA PERSONA LA GUARDA, YA NO ES UNA DEDUCCIÓN. Quien edita
+         -- la ficha está mirando al animal o su historia; dejar la marca
+         -- «deducida» después de eso haría que la cola de revisión nunca
+         -- se vacíe.
+         especie_origen = CASE
+           WHEN especie_origen = 'deducida' AND $2 IS DISTINCT FROM especie THEN NULL
+           WHEN especie_origen = 'deducida' THEN 'confirmada'
+           ELSE especie_origen END,
+         -- Si la corrigieron, el motivo de la deducción ya no describe
+         -- nada: se borra en vez de quedar explicando una especie que
+         -- la ficha no tiene.
+         especie_motivo = CASE
+           WHEN especie_origen = 'deducida' AND $2 IS DISTINCT FROM especie THEN NULL
+           ELSE especie_motivo END,
+         especie_confirmada_por = CASE WHEN especie_origen = 'deducida' THEN $21::uuid ELSE especie_confirmada_por END,
+         especie_confirmada_en = CASE WHEN especie_origen = 'deducida' THEN now() ELSE especie_confirmada_en END
        WHERE id = $12
        RETURNING ${DEVUELTO_DEL_PACIENTE}`,
       [
@@ -479,6 +506,7 @@ pacientesRouter.patch("/:id", async (req, res) => {
         textoOpcional(body.alertaManejo),
         req.params.id,
         ...valoresOpcionalesA5(body),
+        req.auth!.userId,
       ]
     );
     if (result.rows.length === 0) {
@@ -1147,7 +1175,9 @@ pacientesRouter.get("/:id/cronologia", async (req, res) => {
 pacientesRouter.get("/:id", async (req, res) => {
   try {
     const pacienteResult = await req.db!.query(
-      `SELECT p.id, p.numero_expediente, p.nombre, p.especie, p.raza_id, r.nombre AS raza,
+      `SELECT p.id, p.numero_expediente, p.nombre, p.especie, p.raza_id,
+              raza_visible(p.raza_id, p.raza) AS raza,
+              foto_url_paciente(p.id, p.foto_clave, p.foto_actualizada_en) AS foto_url,
               p.sexo, p.estado_reproductivo, p.fecha_nacimiento, p.fecha_nacimiento_estimada,
               p.edad_anios, p.microchip, p.color, p.alergias, p.alerta_manejo,
               p.estado, p.fecha_fallecimiento, p.creado_en,
@@ -1160,7 +1190,12 @@ pacientesRouter.get("/:id", async (req, res) => {
               -- viajar al navegador, y lo que la pantalla necesita es
               -- saber si hay foto y cuándo cambió —para no servir la
               -- anterior desde la caché—.
-              (p.foto_clave IS NOT NULL) AS tiene_foto,
+              -- LA URL LA ARMA foto_url_paciente(), la misma función que
+              -- usan la lista, el buscador, la agenda y el expediente.
+              -- Antes se componía acá abajo en TypeScript, y esa era la
+              -- única copia que existía: por eso ninguna otra pantalla
+              -- tenía la foto.
+              foto_url_paciente(p.id, p.foto_clave, p.foto_actualizada_en) AS foto_url,
               p.foto_actualizada_en,
               -- De dónde salió esta ficha (prompt 21 §8), más el número
               -- de expediente que traía el otro sistema cuando chocó con
@@ -1246,11 +1281,8 @@ pacientesRouter.get("/:id", async (req, res) => {
         // de acá: el cliente recibe la edad efectiva ya resuelta y la
         // bandera que dice si la fecha de la que sale es estimada.
         edad_anios: calcularEdadEfectiva(fila.fecha_nacimiento, fila.edad_anios),
-        // La URL ya armada, con la marca de tiempo: sin ella, cambiar la
-        // foto no se vería hasta que el navegador soltara la anterior.
-        foto_url: fila.tiene_foto
-          ? `/api/pacientes/${fila.id}/foto?v=${Date.parse(String(fila.foto_actualizada_en))}`
-          : null,
+        // `foto_url` VIENE DE LA CONSULTA, no se arma acá: ver el
+        // comentario del SELECT.
       },
       cuidadosPreventivos: cuidados.rows,
       atenciones: atenciones.rows,

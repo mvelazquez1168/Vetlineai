@@ -199,7 +199,13 @@ async function direccionDe(db: PoolClient, tipo: string): Promise<DireccionMovim
 async function resolverCantidad(
   db: PoolClient,
   s: SolicitudMovimiento
-): Promise<{ base: number; presentacionId: string | null; cantidadPresentacion: number | null }> {
+): Promise<{
+  base: number;
+  presentacionId: string | null;
+  cantidadPresentacion: number | null;
+  /** Cuantas unidades base trae una de la presentacion. 1 si vino en base. */
+  factor: number;
+}> {
   const porPresentacion = s.presentacionId !== undefined;
   const porBase = s.cantidadBase !== undefined;
 
@@ -212,7 +218,7 @@ async function resolverCantidad(
   if (porBase) {
     const base = aNumero(s.cantidadBase, "la cantidad en unidad base");
     if (base <= 0) throw new Error("La cantidad tiene que ser mayor que cero.");
-    return { base, presentacionId: null, cantidadPresentacion: null };
+    return { base, presentacionId: null, cantidadPresentacion: null, factor: 1 };
   }
 
   const p = await db.query<{ factor: string; producto_id: string; nombre: string }>(
@@ -236,6 +242,7 @@ async function resolverCantidad(
     base: cantidad * Number(p.rows[0].factor),
     presentacionId: s.presentacionId!,
     cantidadPresentacion: cantidad,
+    factor: Number(p.rows[0].factor),
   };
 }
 
@@ -252,15 +259,24 @@ async function loteParaEntrada(
   db: PoolClient,
   tenantId: string,
   s: SolicitudMovimiento,
-  cantidadBase: number
+  cantidadBase: number,
+  factor: number
 ): Promise<{ id: string; numero: string; costoUnitario: number }> {
   if (!s.lote?.numero) {
     throw new Error(
       "Una entrada de inventario tiene que decir a qué lote entra: su número, y su vencimiento cuando el producto lo tenga."
     );
   }
-  const costoNuevo = s.lote.costoUnitario === undefined ? 0 : aNumero(s.lote.costoUnitario, "el costo unitario");
-  if (costoNuevo < 0) throw new Error("El costo unitario no puede ser negativo.");
+  // EL COSTO QUE LLEGA ES EL DE LA PRESENTACION CON QUE SE COMPRO
+  // —la caja—, y el lote guarda el de UNA UNIDAD BASE. Sin dividir por
+  // el factor, una caja de 20 tabletas a 6900 quedaba valorizada en
+  // 6900 POR TABLETA: el inventario valia 20 veces lo que decia la
+  // cuenta por pagar de la misma compra, y el margen de vender por
+  // tableta salia al reves.
+  const costoDeLaCompra =
+    s.lote.costoUnitario === undefined ? 0 : aNumero(s.lote.costoUnitario, "el costo unitario");
+  if (costoDeLaCompra < 0) throw new Error("El costo unitario no puede ser negativo.");
+  const costoNuevo = factor > 0 ? costoDeLaCompra / factor : costoDeLaCompra;
 
   const existente = await db.query<{ id: string; cantidad: string; costo_unitario: string }>(
     `SELECT id, cantidad, costo_unitario FROM inv_lotes
@@ -440,7 +456,7 @@ export async function registrarMovimiento(
   // que no lo son, y entonces nada de esto cuesta.
   const controlado = await productoControlado(db, solicitud.productoId);
   const asiento = controlado ? tipoDeAsientoPara(solicitud.tipo) : null;
-  const { base, presentacionId, cantidadPresentacion } = await resolverCantidad(db, solicitud);
+  const { base, presentacionId, cantidadPresentacion, factor } = await resolverCantidad(db, solicitud);
 
   const insertar = async (
     loteId: string,
@@ -519,7 +535,7 @@ export async function registrarMovimiento(
 
   // --- ENTRADA: un solo lote, el que dice la solicitud ---------------
   if (direccion === "entrada") {
-    const lote = await loteParaEntrada(db, tenantId, solicitud, base);
+    const lote = await loteParaEntrada(db, tenantId, solicitud, base, factor);
     return [await insertar(lote.id, lote.numero, base, lote.costoUnitario, cantidadPresentacion)];
   }
 

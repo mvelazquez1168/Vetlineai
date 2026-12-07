@@ -62,6 +62,7 @@ import {
   premiosDe,
   progresoDe,
   resumenDelReto,
+  retosVigentes,
   vencerPremios,
   verReto,
   verificarPorVisita,
@@ -94,8 +95,40 @@ function enDias(n: number): string {
   return new Date(Date.now() + n * 86400000).toISOString();
 }
 
-function hoyISO(): string {
-  return new Date().toISOString().slice(0, 10);
+/**
+ * «Hoy» EN LA ZONA DE LA CLÍNICA, no en UTC.
+ *
+ * ---------------------------------------------------------------
+ * ESTE ERA EL DEFECTO D-015
+ * ---------------------------------------------------------------
+ *
+ * Decía `new Date().toISOString().slice(0, 10)`, que es la fecha
+ * **UTC**, y con ella se creaba el reto (`desde`). El producto, en
+ * cambio, resuelve el día con `hoyEnLaClinica`, o sea en la zona del
+ * tenant.
+ *
+ * Entre las 00:00 y las 06:00 UTC, en Costa Rica todavía es el día
+ * anterior. Entonces `hoy (clínica) < desde (UTC)`, `retosVigentes`
+ * no devolvía ningún reto, `anotarCompartido` no escribía nada y
+ * `progresoDe` contestaba `esperando: 0`. De ahí en adelante caía
+ * todo: sin compartidos no hay meta, sin meta no hay premio, y el
+ * guion reventaba al leer el premio que nunca se emitió.
+ *
+ * Coincide con lo medido: fallaba a las 04:0x UTC y dejó de fallar a
+ * las 06:5x, cuando las dos zonas volvieron al mismo día. No era del
+ * producto: era de esta función.
+ *
+ * No se calcula en JavaScript: se le pregunta a la base, que es
+ * quien le contesta al producto.
+ */
+async function hoyDeLaClinica(tenantId: string): Promise<string> {
+  const r = await pool.query<{ d: string }>(
+    `SELECT (now() AT TIME ZONE COALESCE(
+              (SELECT zona_horaria FROM tenants WHERE id = $1),
+              'America/Costa_Rica'))::date::text AS d`,
+    [tenantId]
+  );
+  return r.rows[0].d;
 }
 
 async function crearClinica(sufijo: string): Promise<string> {
@@ -180,11 +213,14 @@ async function nuevoReto(
   tenantId: string,
   datos: Record<string, unknown>
 ): Promise<string> {
+  // EL DÍA DE LA CLÍNICA SE PIDE ANTES de abrir la transacción: dentro
+  // del `conAlcanceTenant` la función de flecha no es `async`.
+  const hoyDeAca = await hoyDeLaClinica(tenantId);
   const r = await conAlcanceTenant(tenantId, (db) =>
     guardarReto(db, tenantId, {
       nombre: "Reto",
       periodo: "mensual",
-      desde: hoyISO(),
+      desde: hoyDeAca,
       meta: 2,
       premioTipo: "credito",
       premioEtiqueta: "₡5 000 de crédito",
@@ -224,7 +260,7 @@ async function compartirYVisitar(
       origen: opciones.origen ?? "whatsapp",
       visitante: opciones.visitante ?? `visitante-${Math.round(performance.now() * 1000)}`,
       eventoId,
-      hoy: hoyISO(),
+      hoy: await hoyDeLaClinica(tenantId),
     });
   });
 }
@@ -259,8 +295,46 @@ async function main() {
   const b3 = await nuevoBanner(tenantId, "Promo tres");
   const bAjeno = await nuevoBanner(otra, "Promo de la otra");
 
-  const hoy = hoyISO();
+  const hoy = await hoyDeLaClinica(tenantId);
 
+  // ===================================================================
+  console.log("\n=== 0. El día que vale es el de la clínica (D-015) ===");
+  // ===================================================================
+  //
+  // D-015 fue esto: el reto se creaba con la fecha UTC y el producto lo
+  // buscaba con el día de la clínica. Entre las 00:00 y las 06:00 UTC,
+  // en Costa Rica todavía es el día anterior, y el reto quedaba fuera
+  // de su propia vigencia: `retosVigentes` no lo devolvía, el
+  // compartido no se escribía y todo lo que sigue caía.
+  //
+  // La prueba no espera a esa hora: pregunta por el día ANTERIOR, que
+  // es lo que el producto habría visto esa madrugada.
+  // EN SU PROPIA CLÍNICA. Un reto de más en el tenant principal le
+  // sumaría a Ana en dos retos a la vez y rompería las cuentas de los
+  // premios más abajo: pasó al escribir esto.
+  {
+    const soloParaElDia = await crearClinica("dia");
+    const hoyAlla = await hoyDeLaClinica(soloParaElDia);
+    const retoDeHoy = await nuevoReto(soloParaElDia, { nombre: "Reto de hoy" });
+    const ayer = new Date(`${hoyAlla}T12:00:00Z`);
+    ayer.setUTCDate(ayer.getUTCDate() - 1);
+    const vigentes = await conAlcanceTenant(soloParaElDia, (db) =>
+      retosVigentes(db, soloParaElDia, hoyAlla, "compartir")
+    );
+    assert(
+      vigentes.some((x) => x.id === retoDeHoy),
+      "un reto que empieza hoy está vigente hoy, con el día de la clínica",
+      vigentes.length
+    );
+    const deAyer = await conAlcanceTenant(soloParaElDia, (db) =>
+      retosVigentes(db, soloParaElDia, ayer.toISOString().slice(0, 10), "compartir")
+    );
+    assert(
+      !deAyer.some((x) => x.id === retoDeHoy),
+      "y NO estaba vigente ayer: por eso un día mal calculado lo borraba",
+      deAyer.length
+    );
+  }
   // ===================================================================
   console.log("\n=== 1. El período se calcula, y se reinicia solo ===");
   // ===================================================================
@@ -786,10 +860,18 @@ async function main() {
   ).rows[0].id;
   const patrocinio = (
     await pool.query<{ id: string }>(
+      // EL DIA DE LA CLINICA, NO `current_date`. Es D-015 otra vez, en
+      // otra linea: `pool.query` corre SIN la zona de la clinica —esa
+      // la pone `conAlcanceTenant`— asi que `current_date` da el dia de
+      // UTC. Entre las 18:00 de Costa Rica y la medianoche de
+      // Greenwich, el patrocinio nacia «desde manana», no habia
+      // unidades vigentes, y el premio de tipo «producto» no se emitia.
+      // Los otros tres tipos no dependen de un patrocinio y por eso
+      // pasaban: el fallo parecia del tipo de premio y era de la fecha.
       `INSERT INTO app_patrocinios
          (tenant_id, proveedor_id, producto_id, unidades_aportadas, desde)
-       VALUES ($1,$2,$3,4,current_date) RETURNING id`,
-      [tenantId, proveedor, producto]
+       VALUES ($1,$2,$3,4,$4::date) RETURNING id`,
+      [tenantId, proveedor, producto, await hoyDeLaClinica(tenantId)]
     )
   ).rows[0].id;
 

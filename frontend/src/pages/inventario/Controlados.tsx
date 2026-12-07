@@ -8,6 +8,7 @@ import {
   EmptyState,
   Input,
   LoadingState,
+  Modal,
   PageHeader,
   Select,
   Tabs,
@@ -793,6 +794,29 @@ function SustanciasYResguardo() {
   const [guardado, setGuardado] = useState<ConfiguracionControlados | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
+  // EL FORMULARIO DE UNA SUSTANCIA. `null` = cerrado; `{}` = agregando;
+  // con `id` = editando una de la clínica. Los números viajan como texto
+  // porque es lo que un `<input>` devuelve, y se convierten al guardar:
+  // un `Number("")` es 0 y 0 por receta no es «sin tope».
+  const [editando, setEditando] = useState<{
+    id?: string;
+    nombre?: string;
+    clase?: Sustancia["clase"];
+    lista?: string;
+    maximoPorReceta?: string;
+    notas?: string;
+  } | null>(null);
+  const [verificando, setVerificando] = useState<{
+    sustancia: Sustancia;
+    norma: string;
+    notas: string;
+  } | null>(null);
+
+  // SOLO QUIEN CONFIGURA. La pestaña se ve igual para todos —esconderla
+  // haría creer que la clínica no maneja controlados—, pero las tres
+  // acciones son de `controlados.configurar`.
+  const configurar = puede("controlados.configurar");
+
   // EL AVISO DE CAMBIOS SIN GUARDAR. Es la única parte de esta pantalla
   // con un formulario que se edita y se guarda después: los frascos, los
   // desechos y las líneas del arqueo guardan en el acto —al salir del
@@ -828,6 +852,80 @@ function SustanciasYResguardo() {
       .catch(() => setCfg(null));
   };
   useEffect(cargar, []);
+
+  const guardarLaSustancia = async () => {
+    if (!editando) return;
+    const nombre = (editando.nombre ?? "").trim();
+    if (!nombre) {
+      toast.error("Falta el principio activo.");
+      return;
+    }
+    const maximo = (editando.maximoPorReceta ?? "").trim();
+    const datos = {
+      nombre,
+      clase: editando.clase ?? ("psicotropico" as const),
+      lista: (editando.lista ?? "").trim() || null,
+      // Vacío es «sin tope definido», que es NULL y no 0.
+      maximoPorReceta: maximo === "" ? null : Number(maximo),
+      notas: (editando.notas ?? "").trim() || null,
+    };
+    setOcupado(true);
+    try {
+      if (editando.id) {
+        await controladosApi.guardarSustancia(editando.id, datos);
+        toast.exito("Guardada.");
+      } else {
+        await controladosApi.crearSustancia(datos);
+        toast.exito("Agregada. Queda «Sin verificar» hasta que alguien la revise.");
+      }
+      setEditando(null);
+      cargar();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo guardar.");
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const verificarLaSustancia = async () => {
+    if (!verificando) return;
+    if (!verificando.norma.trim()) {
+      toast.error("Falta contra qué norma o documento la verificó.");
+      return;
+    }
+    setOcupado(true);
+    try {
+      await controladosApi.verificarSustancia(
+        verificando.sustancia.id,
+        true,
+        verificando.norma,
+        verificando.notas
+      );
+      toast.exito("Verificada.");
+      setVerificando(null);
+      cargar();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo verificar.");
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const quitarLaVerificacion = async () => {
+    if (!verificando) return;
+    setOcupado(true);
+    try {
+      await controladosApi.verificarSustancia(verificando.sustancia.id, false);
+      toast.exito("La sustancia volvió a «Sin verificar».");
+      setVerificando(null);
+      cargar();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo.");
+    } finally {
+      setOcupado(false);
+    }
+  };
+
   if (sustancias === null) return <LoadingState />;
 
   return (
@@ -908,11 +1006,18 @@ function SustanciasYResguardo() {
       )}
 
       <Card>
-        <CardTitle>Sustancias controladas</CardTitle>
-        <CardDescription>
-          Las de la lista de {cfg?.paisCodigo ?? "su país"} y las que la clínica agregó. Un producto
-          del catálogo es controlado cuando se le asigna una de estas.
-        </CardDescription>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <CardTitle>Sustancias controladas</CardTitle>
+            <CardDescription>
+              Las de la lista de {cfg?.paisCodigo ?? "su país"} y las que la clínica agregó. Un
+              producto del catálogo es controlado cuando se le asigna una de estas.
+            </CardDescription>
+          </div>
+          {configurar && (
+            <Button onClick={() => setEditando({})}>Agregar sustancia</Button>
+          )}
+        </div>
         <ul className="mt-2 divide-y divide-black/5">
           {sustancias.map((s) => (
             <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -927,39 +1032,247 @@ function SustanciasYResguardo() {
                 <p className="text-xs text-text-muted">
                   {s.productos} producto{s.productos === 1 ? "" : "s"} del catálogo
                   {s.maximoPorReceta !== null ? ` · máximo ${s.maximoPorReceta} por receta` : ""}
-                  {s.verificada
-                    ? ` · verificada por ${s.verificadaPorNombre ?? "la clínica"}`
-                    : " · sin verificar"}
+                  {s.propia ? " · de la clínica" : ` · lista de ${cfg?.paisCodigo ?? "su país"}`}
                 </p>
+                {/* QUIÉN, CUÁNDO Y CONTRA QUÉ. Una verificación sin esas
+                    tres cosas no se puede volver a revisar, así que se
+                    muestran las tres y no solo la etiqueta verde. */}
+                {s.verificada && (
+                  <p className="text-xs text-text-muted">
+                    Verificada por {s.verificadaPorNombre ?? "la clínica"}
+                    {s.verificadaEn ? ` el ${soloFecha(s.verificadaEn)}` : ""}
+                    {s.verificadaNorma ? ` · ${s.verificadaNorma}` : ""}
+                  </p>
+                )}
               </div>
-              <div className="flex items-center gap-2">
-                {!s.verificada && <Badge variant="warning">Sin verificar</Badge>}
+              <div className="flex flex-wrap items-center gap-2">
+                {s.verificada ? (
+                  <Badge variant="success">Verificada</Badge>
+                ) : (
+                  <Badge variant="warning">Sin verificar</Badge>
+                )}
                 {!s.activa && <Badge variant="info">No la manejan</Badge>}
-                {puede("controlados.configurar") && (
-                  <Button
-                    variant="ghost"
-                    disabled={ocupado}
-                    onClick={async () => {
-                      setOcupado(true);
-                      try {
-                        await controladosApi.guardarSustancia(s.id, { activa: !s.activa });
-                        toast.exito(s.activa ? "Desactivada." : "Activada.");
-                        cargar();
-                      } catch (e) {
-                        toast.error(e instanceof Error ? e.message : "No se pudo.");
-                      } finally {
-                        setOcupado(false);
+                {configurar && (
+                  <>
+                    <Button
+                      variant="ghost"
+                      disabled={ocupado}
+                      onClick={() =>
+                        setVerificando({
+                          sustancia: s,
+                          norma: s.verificadaNorma ?? "",
+                          notas: s.verificadaNotas ?? "",
+                        })
                       }
-                    }}
-                  >
-                    {s.activa ? "No la manejamos" : "Sí la manejamos"}
-                  </Button>
+                    >
+                      {s.verificada ? "Ver verificación" : "Verificar"}
+                    </Button>
+                    {s.propia ? (
+                      <Button
+                        variant="ghost"
+                        disabled={ocupado}
+                        onClick={() =>
+                          setEditando({
+                            id: s.id,
+                            nombre: s.nombre,
+                            clase: s.clase,
+                            lista: s.lista ?? "",
+                            maximoPorReceta:
+                              s.maximoPorReceta === null ? "" : String(s.maximoPorReceta),
+                            notas: s.notas ?? "",
+                          })
+                        }
+                      >
+                        Editar
+                      </Button>
+                    ) : (
+                      // Las de la lista del país no se editan: su nombre y
+                      // su clase son de la norma. Duplicar abre el
+                      // formulario con sus datos para que la clínica tenga
+                      // una propia que sí puede cambiar.
+                      <Button
+                        variant="ghost"
+                        disabled={ocupado}
+                        onClick={() =>
+                          setEditando({
+                            nombre: `${s.nombre} (de la clínica)`,
+                            clase: s.clase,
+                            lista: s.lista ?? "",
+                            notas: s.notas ?? "",
+                          })
+                        }
+                      >
+                        Duplicar
+                      </Button>
+                    )}
+                    <Button
+                      variant="ghost"
+                      disabled={ocupado}
+                      onClick={async () => {
+                        setOcupado(true);
+                        try {
+                          await controladosApi.guardarSustancia(s.id, { activa: !s.activa });
+                          toast.exito(s.activa ? "Desactivada." : "Activada.");
+                          cargar();
+                        } catch (e) {
+                          toast.error(e instanceof Error ? e.message : "No se pudo.");
+                        } finally {
+                          setOcupado(false);
+                        }
+                      }}
+                    >
+                      {s.activa ? "No la manejamos" : "Sí la manejamos"}
+                    </Button>
+                  </>
                 )}
               </div>
             </li>
           ))}
         </ul>
       </Card>
+
+      {/* --- Agregar o editar una sustancia de la clínica ----------- */}
+      <Modal
+        open={editando !== null}
+        onClose={() => setEditando(null)}
+        title={editando?.id ? "Editar la sustancia" : "Agregar una sustancia"}
+        description={
+          editando?.id
+            ? "Es una sustancia de la clínica: se puede cambiar entera."
+            : "Para un principio activo controlado que la lista del país no trae."
+        }
+        ancho="lg"
+        hayCambios={Boolean(editando?.nombre?.trim())}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setEditando(null)} disabled={ocupado}>
+              Cancelar
+            </Button>
+            <Button onClick={guardarLaSustancia} disabled={ocupado}>
+              {editando?.id ? "Guardar" : "Agregar"}
+            </Button>
+          </div>
+        }
+      >
+        {editando && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input
+              name="sustancia-nombre"
+              label="Principio activo"
+              value={editando.nombre ?? ""}
+              onChange={(e) => setEditando({ ...editando, nombre: e.target.value })}
+            />
+            <Select
+              name="sustancia-clase"
+              label="Clase"
+              value={editando.clase ?? "psicotropico"}
+              onChange={(e) =>
+                setEditando({
+                  ...editando,
+                  clase: e.target.value as Sustancia["clase"],
+                })
+              }
+              options={[
+                { value: "psicotropico", label: "Psicotrópico" },
+                { value: "estupefaciente", label: "Estupefaciente" },
+              ]}
+            />
+            <Input
+              name="sustancia-lista"
+              label="Lista o anexo de la norma"
+              placeholder="Lista II, Anexo I…"
+              value={editando.lista ?? ""}
+              onChange={(e) => setEditando({ ...editando, lista: e.target.value })}
+            />
+            <Input
+              name="sustancia-maximo"
+              label="Máximo por receta (opcional)"
+              type="number"
+              value={editando.maximoPorReceta ?? ""}
+              onChange={(e) => setEditando({ ...editando, maximoPorReceta: e.target.value })}
+            />
+            <div className="flex flex-col gap-1 sm:col-span-2">
+              <label className="text-sm text-text-primary" htmlFor="sustancia-notas">
+                Notas
+              </label>
+              <textarea
+                id="sustancia-notas"
+                className="rounded-lg border border-black/10 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+                rows={3}
+                value={editando.notas ?? ""}
+                onChange={(e) => setEditando({ ...editando, notas: e.target.value })}
+              />
+            </div>
+            <p className="text-xs text-text-muted sm:col-span-2">
+              Agregarla no la verifica: nace «Sin verificar», como las de la lista del país.
+            </p>
+          </div>
+        )}
+      </Modal>
+
+      {/* --- Verificar contra la norma ------------------------------ */}
+      <Modal
+        open={verificando !== null}
+        onClose={() => setVerificando(null)}
+        title={`Verificar ${verificando?.sustancia.nombre ?? ""}`}
+        description="Deja constancia de quién la revisó, cuándo y contra qué documento. Es de esta clínica: otra clínica del país no hereda esta verificación."
+        ancho="lg"
+        hayCambios={Boolean(verificando?.norma.trim())}
+        footer={
+          <div className="flex flex-wrap justify-end gap-2">
+            {verificando?.sustancia.verificada && (
+              <Button variant="danger" onClick={quitarLaVerificacion} disabled={ocupado}>
+                Quitar la verificación
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => setVerificando(null)} disabled={ocupado}>
+              Cancelar
+            </Button>
+            <Button onClick={verificarLaSustancia} disabled={ocupado}>
+              {verificando?.sustancia.verificada ? "Actualizar" : "Marcar verificada"}
+            </Button>
+          </div>
+        }
+      >
+        {verificando && (
+          <div className="flex flex-col gap-3">
+            {verificando.sustancia.verificada && (
+              <p className="rounded-lg bg-background px-3 py-2 text-xs text-text-muted">
+                La verificó {verificando.sustancia.verificadaPorNombre ?? "la clínica"}
+                {verificando.sustancia.verificadaEn
+                  ? ` el ${soloFecha(verificando.sustancia.verificadaEn)}`
+                  : ""}
+                . Si se revisó de nuevo contra otra norma, actualícela y quedará su nombre y la
+                fecha de hoy.
+              </p>
+            )}
+            <Input
+              name="verificar-norma"
+              label="Contra qué norma o documento"
+              placeholder="Reglamento 37111-S, Lista II"
+              value={verificando.norma}
+              onChange={(e) => setVerificando({ ...verificando, norma: e.target.value })}
+            />
+            <div className="flex flex-col gap-1">
+              <label className="text-sm text-text-primary" htmlFor="verificar-notas">
+                Notas de la revisión (opcional)
+              </label>
+              <textarea
+                id="verificar-notas"
+                className="rounded-lg border border-black/10 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
+                rows={3}
+                placeholder="Consultado con la Junta de Vigilancia de Drogas el 4/12/2026."
+                value={verificando.notas}
+                onChange={(e) => setVerificando({ ...verificando, notas: e.target.value })}
+              />
+            </div>
+            <p className="text-xs text-text-muted">
+              Vetline no verifica nada por su cuenta: la lista de fábrica sale de la literatura
+              veterinaria y es la clínica la que la confirma contra la norma vigente.
+            </p>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

@@ -123,6 +123,20 @@ const BANCO: Array<{ pregunta: string; archivo: string }> = [
   { pregunta: "¿Puedo mandarle el consentimiento para que firme desde su casa?", archivo: "consentimientos-firma.md" },
   { pregunta: "¿Dónde subo una radiografía?", archivo: "imagenes-y-documentos.md" },
   { pregunta: "¿Cómo cargo el historial que trajo el cliente de otra clínica?", archivo: "imagenes-y-documentos.md" },
+
+  // --- PALABRAS CON TILDE Y CON EÑE (defecto del 2026-12-06) -------
+  //
+  // «campaña» llegaba a la consulta como «campana» —`palabrasDe` quita
+  // las tildes, y la eñe se va con ellas— mientras el índice se armaba
+  // sobre el texto tal cual. En producción, con 651 secciones
+  // cargadas, esta pregunta devolvía siete y ninguna era la suya.
+  //
+  // Las dos escrituras tienen que encontrar lo mismo: nadie escribe la
+  // eñe desde un teclado prestado.
+  { pregunta: "¿Cuál es el paso a paso para crear una campaña?", archivo: "crm-segmentos-y-campanas.md" },
+  { pregunta: "como creo una campana para los clientes", archivo: "crm-segmentos-y-campanas.md" },
+  { pregunta: "¿Cómo armo un segmento de clientes?", archivo: "crm-segmentos-y-campanas.md" },
+  { pregunta: "¿Para qué sirve Comparte y gana?", archivo: "app-cliente-comparte-y-gana.md" },
 ];
 
 async function main() {

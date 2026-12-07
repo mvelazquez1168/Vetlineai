@@ -129,7 +129,7 @@ export async function valoresDe(
     direccion: string | null;
     peso: string | null;
   }>(
-    `SELECT pa.nombre AS paciente, pa.especie, r.nombre AS raza, pa.sexo,
+    `SELECT pa.nombre AS paciente, pa.especie, raza_visible(pa.raza_id, pa.raza) AS raza, pa.sexo,
             CASE WHEN pa.fecha_nacimiento IS NOT NULL
                  THEN (date_part('year', age(pa.fecha_nacimiento))::int || ' años')
                  WHEN pa.edad_anios IS NOT NULL THEN (pa.edad_anios || ' años')
@@ -141,7 +141,6 @@ export async function valoresDe(
               WHERE a.paciente_id = pa.id AND a.peso IS NOT NULL
               ORDER BY a.creado_en DESC LIMIT 1) AS peso
        FROM pacientes pa
-       LEFT JOIN razas r ON r.id = pa.raza_id
        LEFT JOIN propietarios pr ON pr.id = pa.propietario_id
       WHERE pa.id = $1 AND pa.tenant_id = $2`,
     [datos.pacienteId, tenantId]

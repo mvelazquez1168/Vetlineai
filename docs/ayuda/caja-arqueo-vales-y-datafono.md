@@ -304,6 +304,15 @@ el descuento, que tiene su tope y su autorización.
 
 ## Cobrar
 
+**A la pantalla de cobro se llega por donde sea.** Desde **Caja del día**, desde el buscador
+{{Ctrl+K}} con «Cobrar», o con **Nueva venta** después de imprimir un tiquete: en los tres casos la
+pantalla busca sola la caja que está abierta. Mientras la busca dice «Buscando la caja abierta…», y
+solo si de verdad no hay ninguna avisa **«Sin sesión de caja: abra una para poder cobrar»**.
+
+> Antes no era así: entrando por el buscador o por «Nueva venta», la pantalla decía que no había
+> sesión —con la caja abierta— y el botón de cobrar quedaba muerto. Si todavía ve ese aviso con la
+> caja abierta, recargue la página.
+
 **Cobrar (F4)** abre una ventana con los medios de pago, el comprobante, a nombre
 de quién sale, la moneda y el vuelto. El vuelto va en grande, abajo, al lado del
 botón de confirmar: mal leído es plata perdida en el mostrador.

@@ -199,6 +199,8 @@ export interface OrdenListada {
 export interface LineaOrdenDetalle {
   id: string;
   producto: string;
+  producto_id: string;
+  presentacion_id: string;
   unidad_base: string;
   presentacion: string;
   factor: string;
@@ -206,6 +208,10 @@ export interface LineaOrdenDetalle {
   cantidad_recibida_base: string;
   costo_unitario: string;
   explicacion: string | null;
+  /** Lo que el sistema sugería, si la línea nació de una sugerencia y
+      después alguien la cambió. Nulo si nadie la tocó. */
+  cantidad_sugerida: string | null;
+  motivo_ajuste: string | null;
 }
 
 export interface Conteo {
@@ -486,6 +492,59 @@ export const inventarioApi = {
     json<{ id: string; numero: number }>("/inventario/ordenes", "POST", d),
   cambiarEstadoOrden: (id: string, estado: string) =>
     json<{ ok: true }>(`/inventario/ordenes/${id}/estado`, "POST", { estado }),
+  // --- La orden la arma y la edita la clínica (punto 26, sección 5) ---
+  editarLineasDeOrden: (
+    id: string,
+    d: { lineas: Array<Record<string, unknown>>; motivo?: string | null }
+  ) => json<{ lineas: number; volvioAAprobacion: boolean }>(
+    `/inventario/ordenes/${id}/lineas`,
+    "PUT",
+    d
+  ),
+  moverLineaDeProveedor: (lineaId: string, proveedorId: string) =>
+    json<{ ordenDestinoId: string; numeroDestino: number; creada: boolean }>(
+      `/inventario/ordenes/lineas/${lineaId}/proveedor`,
+      "POST",
+      { proveedorId }
+    ),
+  cancelarOrden: (id: string, motivo: string) =>
+    json<{ ok: true }>(`/inventario/ordenes/${id}/cancelar`, "POST", { motivo }),
+  duplicarOrden: (id: string) =>
+    json<{ id: string; numero: number; lineas: number }>(
+      `/inventario/ordenes/${id}/duplicar`,
+      "POST",
+      {}
+    ),
+  historialDeOrden: (id: string) =>
+    pedir<{
+      historial: Array<{
+        accion: string;
+        motivo: string | null;
+        persona: string | null;
+        cuando: string;
+      }>;
+    }>(`/inventario/ordenes/${id}/historial`),
+
+  /** Buscar un producto para comprarlo: presentación de compra y último costo. */
+  productosParaComprar: (q: string) =>
+    pedir<{
+      productos: Array<{
+        productoId: string;
+        presentacionId: string;
+        nombre: string;
+        presentacion: string;
+        ultimoCosto: number | null;
+      }>;
+    }>(`/inventario/productos-para-comprar?q=${encodeURIComponent(q)}`),
+
+  /** La compra de urgencia: sin orden previa y sin comprobante electrónico. */
+  compraDirecta: (d: Record<string, unknown>) =>
+    json<{ compraId: string; numero: number; movimientos: number; cuentaPorPagarId: string | null }>(
+      "/inventario/compras-directas",
+      "POST",
+      d
+    ),
+
   recibirOrden: (id: string, d: Record<string, unknown>) =>
     json<{ estado: string; diferencias: Array<Record<string, number | string>> }>(
       `/inventario/ordenes/${id}/recibir`,

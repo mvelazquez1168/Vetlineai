@@ -995,8 +995,12 @@ a.termino:hover {
     color: #555;
   }
 
+  /* CON !important A PROPOSITO. La regla que la esconde en pantalla
+     vive MAS ABAJO en esta hoja y tiene la misma especificidad, asi
+     que sin esto gana ella y el manual se imprimiria sin portada. Una
+     media query no suma especificidad: solo acota cuando aplica. */
   .portada-impresion {
-    display: block;
+    display: block !important;
     text-align: center;
     padding: 20mm 0 10mm;
   }

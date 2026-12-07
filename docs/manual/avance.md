@@ -4,9 +4,9 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M7.2 — Enlaces, buscador, impresión y celular |
-| **Última terminada** | M7.1 — Revisión de lenguaje |
-| **Fecha y hora** | 2026-12-07 12:30 (Costa Rica) |
+| **Tarea en curso** | M7.3 — `vacios-encontrados.md` completo |
+| **Última terminada** | M7.2 — Enlaces, buscador, impresión y celular |
+| **Fecha y hora** | 2026-12-07 13:05 (Costa Rica) |
 | **Tamaño del archivo** | 12,13 MB |
 | **Capturas** | 156, más 15 esquemas |
 | **Entradas del glosario** | 114 |
@@ -306,6 +306,12 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   tuteo y términos fiscales usados sin enlazar al glosario, y no cuenta lo que el manual CITA de
   la pantalla. Quedó en verde: 3 usos de jerga reescritos, 2 citas de botones con tuteo puestas
   entre comillas, 48 términos enlazados y una entrada nueva («pasivo»).*
-- [ ] **M7.2** Enlaces, buscador, impresión y celular comprobados
+- [x] **M7.2** Enlaces, buscador, impresión y celular comprobados
+  *`fuente/comprobar-html.mjs` abre el archivo terminado en el navegador y comprueba las cinco
+  cosas, con capturas en `docs/manual/comprobacion/`: 2 432 enlaces con destino real en el DOM,
+  un capítulo a la vez, el buscador que resalta la palabra al llegar («1 de 3»), la impresión y
+  el celular a 390 px sin desplazamiento horizontal. **Defecto propio encontrado**: la portada
+  de impresión no salía, porque la regla que la esconde en pantalla vive más abajo en la hoja y
+  una media query no suma especificidad.*
 - [ ] **M7.3** `vacios-encontrados.md` completo
 - [ ] **M7.4** Informe final `docs/manual/informe.md`

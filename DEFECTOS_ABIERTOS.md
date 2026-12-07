@@ -1369,3 +1369,40 @@ verde justamente porque se corren.
 Los cinco en verde y **dentro de `antes-del-despliegue`**, o —si alguno quedó obsoleto a
 propósito— borrado con su motivo. Lo que no puede quedar es un verificador rojo que nadie corre.
 
+
+---
+
+## D-021 · «Ya existe una cuenta con ese correo» no dice de qué cuenta habla
+
+**Encontrado:** 7 de diciembre de 2026, con el alta de la Dra. Melany en Medicavet.
+**Estado:** sin corregir. El incidente puntual se resolvió; el mensaje sigue igual.
+
+### Lo que pasó
+
+Medicavet invitó a la misma persona dos veces: primero a `medicavetcr@gmail.com` (la cuenta de la
+clínica) y después a su correo personal. Ese correo personal **ya es su cuenta de GastroCare Vet**,
+así que al aceptar, `crearUsuarioKeycloak` recibió un 409 de Keycloak y la pantalla contestó «Ya
+existe una cuenta con ese correo».
+
+El mensaje es cierto y **no sirve para nada**: no dice de qué cuenta habla, ni que es de otra
+clínica, ni que hoy una cuenta pertenece a una sola. Quien lo lee concluye lo contrario de lo que
+pasa —que el alta quedó a medias y hay basura que limpiar— y se pone a buscar un resto en
+`personas` que no existe, porque la transacción hace ROLLBACK y no deja nada.
+
+Media hora de diagnóstico fue descartar lo que el mensaje insinuaba.
+
+### Lo que habría que decir
+
+Cuando el 409 viene de Keycloak y el correo pertenece a una persona de **otra** clínica:
+
+> Ese correo ya tiene una cuenta en Vetline, en otra clínica. Hoy una cuenta pertenece a una sola
+> clínica: invítela con un correo distinto, o espere a que se pueda trabajar en varias.
+
+Y cuando el correo ya es de **esta** clínica, decirlo también, que es otro caso distinto.
+
+### Criterio de cierre
+
+`aceptarInvitacion` distingue los tres casos —correo de esta clínica, correo de otra clínica,
+colisión sin persona detrás— y cada uno tiene su mensaje. Con una aserción por caso.
+
+Relacionado: el relevamiento de **una persona en varias clínicas** (pendiente, ver el backlog).

@@ -62,7 +62,8 @@
           "simulador",
           "asesor",
           "personal",
-          "configuracion"
+          "configuracion",
+          "cumplimiento"
         ]
       },
       {
@@ -136,7 +137,8 @@
         "35-simulador.md",
         "36-asesor.md",
         "37-personal.md",
-        "38-configuracion.md"
+        "38-configuracion.md",
+        "39-cumplimiento.md"
       ]
     },
     {

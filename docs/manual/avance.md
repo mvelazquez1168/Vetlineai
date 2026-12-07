@@ -4,12 +4,12 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M5.9 — Cumplimiento y auditoría |
-| **Última terminada** | M5.8 — Configuración de la clínica |
-| **Fecha y hora** | 2026-12-07 08:05 (Costa Rica) |
-| **Tamaño del archivo** | 11,24 MB |
-| **Capturas** | 149, más 5 esquemas |
-| **Entradas del glosario** | 109 |
+| **Tarea en curso** | M5.10 — Migración e historial importado |
+| **Última terminada** | M5.9 — Catálogos, cumplimiento y auditoría |
+| **Fecha y hora** | 2026-12-07 08:45 (Costa Rica) |
+| **Tamaño del archivo** | 11,62 MB |
+| **Capturas** | 153, más 5 esquemas |
+| **Entradas del glosario** | 111 |
 
 ### Bloqueos
 
@@ -260,7 +260,12 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   apariencia mide el contraste y usa un tono más oscuro donde el color elegido no se leería; las
   políticas traen etiqueta de origen (de la clínica / por omisión / de antes) e Historial; y hay
   cosas que a propósito no se configuran, como que quien cobra no apruebe su propia anulación.*
-- [ ] **M5.9** Cumplimiento y auditoría
+- [x] **M5.9** Catálogos, cumplimiento y auditoría
+  *Cuatro capturas. Lo que el capítulo rescata: los catálogos que viven en su módulo se enlazan
+  y no se copian («dos lugares donde editar lo mismo es cómo una clínica termina con dos listas
+  distintas de bodegas»); la lista de permisos viene sugerida y NO confirmada; y el calendario
+  de eventos distingue «cerrada» de «vendió poco». **Vacío nuevo V-021**: la auditoría muestra
+  direcciones de la API en la columna «Qué pasó», y el capítulo lo advierte en vez de callarlo.*
 - [ ] **M5.10** Migración e historial importado
 
 ### Etapa 6 — Transversales

@@ -471,3 +471,38 @@ Paola · Pepe · QA · QA · QA · Rodolfo`. Al pulsar el primero, el cuadro que
 **Efecto en el manual:** el capítulo explica que se menciona **pulsando a la persona en la fila de
 "Mencionar"**, y advierte que el botón muestra solo la primera palabra del nombre, así que
 conviene fijarse en el orden —la lista va alfabética— antes de pulsar.
+
+---
+
+## V-021 · La auditoría muestra direcciones de la API en la columna «Qué pasó»
+
+**Pantalla:** **Administración › Catálogos y cumplimiento › Auditoría**.
+
+**Qué se esperaba:** lo que la propia pantalla promete arriba — «Lo que pasó en el sistema, de
+todas las fuentes: **anulaciones y descuentos autorizados, cambios de política y de precio,
+ajustes de inventario, fusiones de clientes, cambios de roles y exportaciones**».
+
+**Qué pasa:** la mayoría de las filas dice cosas como `POST /api/asesor/preguntar`,
+`PUT /api/citas/agenda/preferencias` o
+`POST /api/expediente/atenciones/ec928664-…/latido`, con el módulo en «sistema». El desplegable
+**Qué pasó** —que debería ser la lista de acciones auditables— ofrece esas mismas cadenas con su
+conteo: «POST /api/expediente/atenciones/ec928664-…/latido (184)».
+
+Las filas con nombre propio existen y se ven bien —`modulo_habilitado`,
+`admin_vio_caso_de_otro_medico`—, pero quedan sepultadas entre cientos de llamadas técnicas, y
+entre ellas el **latido** de la atención, que no es una acción de nadie: es el aviso automático
+que manda la pantalla abierta.
+
+**Por qué pasa:** la columna y el filtro pintan `e.tipo` tal cual
+(`frontend/src/pages/admin/AdministracionCompleta.tsx`, líneas 1509 y 1539), y para la fuente
+genérica ese campo es `MÉTODO /ruta`. No hay traducción ni filtro previo.
+
+**Cómo se comprobó:** en el navegador, con la clínica del manual; la captura
+`admin-auditoria.webp` del propio manual lo muestra. El desplegable se leyó entero.
+
+**Efecto en el manual:** el capítulo describe **para qué sirve** la auditoría y qué columnas
+tiene, dice que se exporta, y **advierte que hoy la columna «Qué pasó» trae direcciones internas
+del sistema** en vez de nombres de acciones, con la indicación de buscar por fecha y por persona
+—que sí funcionan— mientras eso no se corrija. Es la tercera vez que aparece el mismo patrón que
+está anotado en la memoria del proyecto: una etiqueta que promete algo que el contenido no
+cumple.

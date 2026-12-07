@@ -184,6 +184,11 @@ corta: El porcentaje de IVA que le toca a cada cosa, según su código CABYS.
 ejemplo: En Costa Rica los servicios veterinarios y varios medicamentos de uso animal llevan tarifas reducidas, no el 13 % general. La tarifa la define el CABYS, no la clínica.
 relacionado: IVA, CABYS
 
+## Buscador
+corta: El cuadro de arriba que encuentra cualquier cosa del sistema escribiendo unas letras.
+ejemplo: Escriba «Toby» y aparecen el paciente, su dueño y sus citas; escriba «cobrar» y aparece la acción. Se abre con Ctrl+K.
+sinonimos: búsqueda global, Ctrl+K
+relacionado: módulo, paciente, cliente
 ## Kárdex
 corta: El historial de un producto: cada entrada, cada salida y con qué existencia quedó.
 ejemplo: Del antibiótico: entraron 50 el 2 de octubre, salieron 3 el 4, 2 el 5… y hoy quedan 12. El kárdex es esa lista, en orden.
@@ -220,7 +225,17 @@ relacionado: lote, FEFO, envase abierto
 ## Margen
 corta: Lo que queda de una venta después de restarle lo que costó.
 ejemplo: Vende el alimento a ₡18 000 y le costó ₡13 500. El margen es ₡4 500, un 25 % del precio.
-relacionado: costo promedio, precio, resultados
+relacionado: costo promedio, precio, resultados, margen de contribución
+
+## Margen de contribución
+corta: Lo que deja una línea después de pagar lo que costó producirla, antes de tocar el alquiler y los servicios.
+ejemplo: Grooming vendió ₡88 000 y gastó ₡20 000 en insumos: su margen de contribución es ₡68 000. El alquiler del local no entra en esa cuenta.
+sinonimos: contribución marginal
+relacionado: margen, línea de negocio, resultados, costo promedio
+
+Es la medida principal de la pantalla de resultados porque **no depende de cómo se repartan los
+gastos generales**: repartir el alquiler por ingresos o por metros cambia qué línea *parece*
+rentable, y no cambia ni un colón del margen de contribución.
 
 ## Medio de pago
 corta: Con qué paga el cliente: efectivo, tarjeta, transferencia, SINPE, crédito de la clínica.

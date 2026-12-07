@@ -1,6 +1,6 @@
 {
- "bytes": 11782194,
- "mb": 11.24,
+ "bytes": 12181455,
+ "mb": 11.62,
  "capitulos": [
   {
    "id": "portada",
@@ -231,6 +231,12 @@
    "origen": "sistema"
   },
   {
+   "id": "cumplimiento",
+   "titulo": "Catálogos, cumplimiento y auditoría",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
    "id": "sucursales",
    "titulo": "Varias sucursales",
    "parte": "Varias sucursales",
@@ -243,10 +249,10 @@
    "origen": "sistema"
   }
  ],
- "capturas": 149,
+ "capturas": 153,
  "esquemas": 5,
- "glosario": 109,
- "enlacesInternos": 310,
+ "glosario": 111,
+ "enlacesInternos": 323,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -333,10 +339,8 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 2,
- "capitulosQueFaltan": [
-  "cumplimiento"
- ],
+ "enlacesDiferidos": 0,
+ "capitulosQueFaltan": [],
  "terminosSinUsar": [
   "Calendario",
   "Calidad de datos",
@@ -371,8 +375,5 @@
   "Visita"
  ],
  "capturasSinUsar": [],
- "avisos": [
-  "el termino «buscador» no esta en el glosario (lo usa inicio)",
-  "el termino «margen de contribución» no esta en el glosario (lo usa resultados)"
- ]
+ "avisos": []
 }

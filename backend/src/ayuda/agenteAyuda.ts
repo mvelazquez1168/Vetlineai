@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { capituloDeLaAyuda, capituloDeLaRuta } from "../manual/capitulos";
 import { requerirAnthropic } from "../anthropic";
 import { config } from "../config";
 import { registrarUsoApi, verificarAntesDeGenerar, mensajeRechazoGeneracion } from "../tarifas";
@@ -183,6 +184,16 @@ export interface RespuestaDeAyuda {
   /** Lo que el rol de quien pregunta no puede hacer. */
   permisoFaltante?: string;
   modelo?: string;
+  /**
+   * El capítulo del MANUAL COMPLETO donde seguir leyendo.
+   *
+   * No es lo mismo que `fuentes`: esas son las páginas cortas de
+   * `docs/ayuda/` con las que se armó la respuesta. Esto es a dónde
+   * lleva el botón «Ver en el manual», que abre el libro entero en la
+   * sección que corresponde. `null` cuando no hay ninguna: antes que
+   * mandar a la portada, no se ofrece el botón.
+   */
+  capituloManual: string | null;
 }
 
 const INSTRUCCION = `Sos la ayuda de Vetline Clinic, un sistema de gestión para clínicas veterinarias.
@@ -225,7 +236,12 @@ export async function responder(
 ): Promise<RespuestaDeAyuda> {
   const secciones = await buscarSecciones(db, datos.pregunta);
 
-  const anotar = async (r: RespuestaDeAyuda, uso?: { entrada: number; salida: number }) => {
+  // RECIBE LA RESPUESTA SIN EL CAPÍTULO, a propósito: así ningún
+  // camino de salida puede ponerlo por su cuenta ni olvidarse de él.
+  const anotar = async (
+    r: Omit<RespuestaDeAyuda, "capituloManual">,
+    uso?: { entrada: number; salida: number }
+  ): Promise<RespuestaDeAyuda> => {
     await db.query(
       `INSERT INTO ayuda_consultas
          (tenant_id, persona_id, pregunta, ruta_actual, paginas_usadas, respondio,
@@ -245,7 +261,17 @@ export async function responder(
         uso?.salida ?? 0,
       ]
     );
-    return r;
+    // EL CAPÍTULO SE RESUELVE ACÁ, EN UN SOLO LUGAR: `anotar` envuelve
+    // los cuatro caminos de salida —sin cobertura, sin crédito, sin
+    // modelo y la respuesta de verdad— y así ninguno se olvida de
+    // ponerlo. Primero por la página de ayuda que se usó, que es más
+    // específica; si no, por la pantalla donde está la persona.
+    return {
+      ...r,
+      capituloManual:
+        capituloDeLaAyuda(r.fuentes[0]?.archivo ?? null) ??
+        capituloDeLaRuta(datos.rutaActual ?? null),
+    };
   };
 
   if (secciones.length === 0) {

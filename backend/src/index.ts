@@ -66,6 +66,7 @@ import { appClienteDatosRouter } from "./routes/appClienteDatos.routes";
 import { appClienteAdminRouter } from "./routes/appClienteAdmin.routes";
 import { administracionRouter } from "./routes/administracion.routes";
 import { ayudaRouter } from "./routes/ayuda.routes";
+import { manualRouter } from "./routes/manual.routes";
 import { busquedaRouter } from "./routes/busqueda.routes";
 import { farmacosRouter } from "./routes/farmacos.routes";
 import { horariosRouter } from "./routes/horarios.routes";
@@ -295,6 +296,9 @@ app.use("/api/administracion", administracionRouter);
 // La ayuda del sistema (prompt 16a): responde cómo se usa Vetline
 // Clinic con el manual de docs/ayuda/, cargado en la base.
 app.use("/api/ayuda", ayudaRouter);
+// El manual de usuario completo, servido con sesion y fuera de la
+// carpeta publica del frontend (ver manual/manual.ts).
+app.use("/api/manual", manualRouter);
 // Busqueda global de la paleta de comandos (Ctrl/Cmd+K).
 app.use("/api/busqueda", busquedaRouter);
 app.use("/api/lista-espera", listaEsperaRouter);

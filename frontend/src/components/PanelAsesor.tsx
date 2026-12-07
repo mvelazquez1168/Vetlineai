@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useToast } from "./ui/Toast";
+import { abrirManual, capituloDelManual } from "../lib/manual";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button, Icono, PanelLateral, Table } from "./ui";
 import { formatearFechaCorta } from "../lib/formatFecha";
@@ -111,6 +113,14 @@ interface Turno {
   codigo?: string;
   respuesta?: RespuestaAsesor;
   error?: string;
+  /**
+   * El capítulo del manual de la pantalla que se explicó.
+   *
+   * Solo lo llena «¿Qué estoy viendo aquí?»: una pregunta sobre un
+   * número de la clínica no tiene capítulo, y ofrecerlo igual mandaría
+   * a cualquier lado.
+   */
+  capituloManual?: string | null;
   /** Cuando no hay cobertura: las tres más parecidas (§5). */
   sugerencias?: Interpretacion["sugerencias"];
   /**
@@ -256,6 +266,17 @@ export function PanelAsesor({
   const [texto, setTexto] = useState("");
   const [turnos, setTurnos] = useState<Turno[]>([]);
   const [pensando, setPensando] = useState(false);
+  const [abriendoManual, setAbriendoManual] = useState(false);
+  const avisos = useToast();
+
+  /** Abre el manual completo en un capítulo. Trece megabytes: avisa. */
+  async function verElManual(capitulo: string) {
+    if (abriendoManual) return;
+    setAbriendoManual(true);
+    const error = await abrirManual(capitulo);
+    if (error) avisos.error(error);
+    setAbriendoManual(false);
+  }
   const [interpretacion, setInterpretacion] = useState<Interpretacion | null>(null);
   const [conversacionId, setConversacionId] = useState<string | null>(null);
   const [verTodas, setVerTodas] = useState(false);
@@ -407,7 +428,13 @@ export function PanelAsesor({
         pantalla: contextoParaEnviar(),
       });
       setConversacionId(r.conversacionId);
-      setTurnos((t) => t.map((x, i) => (i === t.length - 1 ? { ...x, respuesta: r } : x)));
+      // EL CAPÍTULO SE PIDE DESPUÉS, no antes: la explicación es lo que
+      // la persona está esperando y no tiene por qué llegar más tarde
+      // por consultar un enlace.
+      const capitulo = await capituloDelManual({ ruta: ubicacion.pathname });
+      setTurnos((t) =>
+        t.map((x, i) => (i === t.length - 1 ? { ...x, respuesta: r, capituloManual: capitulo } : x))
+      );
     } catch (err) {
       const mensaje = err instanceof Error ? err.message : "No se pudo explicar la pantalla.";
       setTurnos((t) => t.map((x, i) => (i === t.length - 1 ? { ...x, error: mensaje } : x)));
@@ -1073,6 +1100,21 @@ export function PanelAsesor({
                     </>
                   )}
                 </div>
+              )}
+
+              {/* EL CAPÍTULO DE ESTA PANTALLA, en el manual completo.
+                  El asesor explica QUÉ dicen los números de esta
+                  pantalla; el manual explica CÓMO se usa. Son las dos
+                  mitades de la misma duda. */}
+              {t.capituloManual && (
+                <button
+                  type="button"
+                  className="rounded-full border border-black/10 bg-surface px-3 py-1 text-xs font-medium text-text hover:bg-primary/10 disabled:opacity-60"
+                  disabled={abriendoManual}
+                  onClick={() => void verElManual(t.capituloManual!)}
+                >
+                  {abriendoManual ? "Abriendo el manual…" : "Abrir el capítulo del manual"}
+                </button>
               )}
 
               {/* SIN COBERTURA: LAS TRES MÁS PARECIDAS, no un error (§5). */}

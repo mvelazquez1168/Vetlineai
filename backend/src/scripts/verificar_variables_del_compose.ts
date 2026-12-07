@@ -81,6 +81,10 @@ const NO_VAN_EN_PRODUCCION: Record<string, string> = {
     "Enciende el envío real EN LOCAL. En producción el envío real es el comportamiento por omisión; " +
     "lo que se declara acá es el apagado (CORREOS_APAGADOS).",
   AYUDA_DIR: "Ruta del manual en el árbol de desarrollo; en la imagen va en su lugar fijo.",
+  MANUAL_DIR:
+    "Ídem para el manual de usuario completo. En producción el guion de despliegue lo copia a "    +
+    "`backend/docs-manual` y la imagen lo sirve desde `/app/docs-manual`, que es el valor por "   +
+    "omisión; la variable existe solo para moverlo en un árbol de desarrollo.",
 
   // --- Modelo viejo de cobro, ya fuera de producción ---
   STRIPE_SECRET_KEY: "Stripe ya no corre en producción (ver el comentario del compose).",

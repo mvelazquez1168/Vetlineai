@@ -147,6 +147,7 @@ La definición exacta de cada número —qué cuenta, qué deja afuera y a qué 
 | Página | De qué trata |
 |---|---|
 | [Preguntarle al sistema cómo se hace algo](preguntarle-al-sistema.md) | El panel que responde con este manual, con el atajo y lo que hace cuando no sabe. |
+| [El manual de usuario completo](manual-de-usuario.md) | El libro entero del sistema: dónde se abre, por qué pide sesión y cómo cae en el capítulo de la pantalla. |
 | [Salud del negocio y potencial de crecimiento](salud-del-negocio.md) | Los doce indicadores año contra año, las cohortes, los clientes perdidos, y cuánto más podría vender la clínica con sus propios supuestos. |
 | [El asesor de gestión](asesor-de-gestion.md) | Preguntarle cómo va la clínica: las 30 preguntas, las cinco partes de cada respuesta, qué puede ejecutar y qué no, y las iniciativas con su medición. |
 

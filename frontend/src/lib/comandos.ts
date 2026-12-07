@@ -51,6 +51,11 @@ const CLINICA: Rol[] = ["medico", "admin_clinica"];
 export const RUTA_PREGUNTAR = "#preguntar";
 /** El panel del ASESOR DE GESTIÓN (16b). Tampoco navega: abre el panel. */
 export const RUTA_ASESOR = "#asesor";
+/**
+ * EL MANUAL DE USUARIO COMPLETO. Tampoco es una ruta: se baja con el
+ * token y se abre en otra pestaña, como los PDF del expediente.
+ */
+export const RUTA_MANUAL = "#manual";
 
 export const COMANDOS: Comando[] = [
   // --- Ir a ---
@@ -340,6 +345,19 @@ export const COMANDOS: Comando[] = [
     grupo: "Ayuda",
     a: RUTA_ASESOR,
     atajo: "d",
+    roles: CLINICA,
+  },
+  // EL MANUAL COMPLETO. «Preguntar…» contesta una duda puntual; esto
+  // abre el libro entero, que es lo que alguien quiere cuando está
+  // aprendiendo el sistema y no cuando está trabado en una pantalla.
+  {
+    id: "manual",
+    titulo: "Manual de usuario",
+    sinonimos: ["manual", "guia", "documentacion", "instrucciones", "libro", "ayuda completa"],
+    icono: "info",
+    grupo: "Ayuda",
+    a: RUTA_MANUAL,
+    atajo: undefined,
     roles: CLINICA,
   },
   {

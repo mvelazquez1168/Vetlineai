@@ -97,6 +97,16 @@ COPY catalogos ./catalogos
 # es un montaje (ver docker-compose.yml).
 COPY docs-ayuda ./docs-ayuda
 
+# EL MANUAL DE USUARIO COMPLETO, por el mismo camino y por el mismo
+# motivo: `docs/manual/` vive en la raiz del repositorio y el contexto
+# de este build es `backend/`. Un archivo que esta en el repositorio y
+# no en lo que corre, no existe — y este es el cuarto caso del patron.
+#
+# Son trece megabytes en un solo HTML: el manual entero con sus
+# capturas y sus fuentes adentro. Pesa, y es justo lo que lo hace
+# servible sin pedirle nada mas a la red.
+COPY docs-manual ./docs-manual
+
 # Usuario sin privilegios de administrador dentro del contenedor — node:20-alpine
 # ya trae "node" (uid 1000) creado, no hace falta declarar uno nuevo.
 RUN chown -R node:node /app

@@ -4,6 +4,8 @@ import { Button, Icono, Input, PanelLateral } from "./ui";
 import { apiFetch } from "../lib/api";
 import { getStoredToken } from "../hooks/useAuth";
 import { TextoMarkdown } from "./ui/TextoMarkdown";
+import { useToast } from "./ui/Toast";
+import { abrirManual, capituloDelManual } from "../lib/manual";
 
 // ---------------------------------------------------------------------
 // EL PANEL DE AYUDA — prompt 16a.
@@ -32,6 +34,8 @@ interface Respuesta {
   fuentes: Fuente[];
   ruta: string | null;
   permisoFaltante?: string;
+  /** El capítulo del manual completo donde seguir leyendo, si hay. */
+  capituloManual: string | null;
 }
 
 interface Turno {
@@ -46,7 +50,24 @@ export function PanelAyuda({ abierto, onCerrar }: { abierto: boolean; onCerrar: 
   const [pregunta, setPregunta] = useState("");
   const [turnos, setTurnos] = useState<Turno[]>([]);
   const [pensando, setPensando] = useState(false);
+  const [abriendoManual, setAbriendoManual] = useState(false);
   const campo = useRef<HTMLInputElement>(null);
+  const toast = useToast();
+
+  /**
+   * Abre el manual completo, en el capítulo que se le pase.
+   *
+   * Son trece megabytes: mientras baja, el botón lo dice. Sin eso, el
+   * primer clic parece no haber hecho nada y la gente clickea tres
+   * veces.
+   */
+  async function verElManual(capitulo: string | null) {
+    if (abriendoManual) return;
+    setAbriendoManual(true);
+    const error = await abrirManual(capitulo ?? (await capituloDelManual({ ruta: ubicacion.pathname })));
+    if (error) toast.error(error);
+    setAbriendoManual(false);
+  }
 
   useEffect(() => {
     if (abierto) campo.current?.focus();
@@ -106,6 +127,17 @@ export function PanelAyuda({ abierto, onCerrar }: { abierto: boolean; onCerrar: 
             <p className="text-xs">
               Responde sobre este sistema. No da consejo clínico ni de dosis.
             </p>
+            {/* EL LIBRO ENTERO, no una respuesta. Quien está aprendiendo
+                el sistema no tiene una pregunta todavía: tiene que poder
+                leerlo de corrido. */}
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={abriendoManual}
+              onClick={() => void verElManual(null)}
+            >
+              {abriendoManual ? "Abriendo el manual…" : "Manual de usuario"}
+            </Button>
           </div>
         )}
 
@@ -133,6 +165,17 @@ export function PanelAyuda({ abierto, onCerrar }: { abierto: boolean; onCerrar: 
                     }}
                   >
                     Ir a esa pantalla
+                  </Button>
+                )}
+
+                {t.respuesta.capituloManual && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={abriendoManual}
+                    onClick={() => void verElManual(t.respuesta!.capituloManual)}
+                  >
+                    {abriendoManual ? "Abriendo el manual…" : "Ver en el manual"}
                   </Button>
                 )}
 

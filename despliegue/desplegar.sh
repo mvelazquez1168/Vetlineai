@@ -178,6 +178,10 @@ $SSH "rm -f /home/ubuntu/build-$TAG.fin /home/ubuntu/build-$TAG.log
     # Docker no puede alcanzarlo desde el Dockerfile. Se copia acá, que
     # es el único lugar donde se ve que esto pasa.
     mkdir -p backend/docs-ayuda && cp docs/ayuda/*.md backend/docs-ayuda/
+    # Y EL MANUAL DE USUARIO, por lo mismo. Va SIEMPRE el del commit
+    # que se despliega: si faltara, GET /api/manual contesta 503 y lo
+    # dice, en vez de servir el manual de otro despliegue.
+    mkdir -p backend/docs-manual && cp docs/manual/manual-de-usuario-vetline-clinic.html backend/docs-manual/
     docker build -q -f backend/Dockerfile.prod -t $ECR/vetplatform-backend:$TAG backend
     docker build -q -f frontend/Dockerfile.prod -t $ECR/vetplatform-frontend:$TAG frontend
     echo OK > /home/ubuntu/build-$TAG.fin

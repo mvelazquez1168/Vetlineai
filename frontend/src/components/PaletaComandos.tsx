@@ -12,6 +12,7 @@ import {
   EVENTO_ABRIR_ASESOR,
   ATAJO_PREGUNTAR,
   RUTA_ASESOR,
+  RUTA_MANUAL,
   RUTA_PREGUNTAR,
   Comando,
   PREFIJO_SECUENCIA,
@@ -23,6 +24,8 @@ import { PacienteBuscado, PropietarioBuscado, busquedaApi } from "../lib/busqued
 import { etiqueta } from "../lib/etiquetas";
 import { CapaModal } from "./ui/CapaModal";
 import { PanelAyuda } from "./PanelAyuda";
+import { useToast } from "./ui/Toast";
+import { abrirManual, capituloDelManual } from "../lib/manual";
 import { PanelAsesor } from "./PanelAsesor";
 
 // ---------------------------------------------------------------------
@@ -111,9 +114,11 @@ export function PaletaComandos() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const toast = useToast();
 
   const [abierta, setAbierta] = useState(false);
   const [ayudaAbierta, setAyudaAbierta] = useState(false);
+  const [abriendoManual, setAbriendoManual] = useState(false);
   // EL PANEL QUE RESPONDE PREGUNTAS (prompt 16a), distinto de la lista
   // de atajos de arriba.
   const [preguntarAbierto, setPreguntarAbierto] = useState(false);
@@ -305,6 +310,15 @@ export function PaletaComandos() {
             setAsesorAbierto(true);
             break;
           }
+          // EL MANUAL NO NAVEGA: se baja con el token y se abre en otra
+          // pestaña, en el capítulo de donde estaba la persona.
+          if (resultado.comando.a === RUTA_MANUAL) {
+            void (async () => {
+              const error = await abrirManual(await capituloDelManual({ ruta: location.pathname }));
+              if (error) toast.error(error);
+            })();
+            break;
+          }
           navigate(resultado.comando.a);
           break;
         case "reciente":
@@ -329,7 +343,9 @@ export function PaletaComandos() {
           break;
       }
     },
-    [cerrar, navigate, registrar]
+    // `location` y `toast` entran: sin `location` el manual abriria
+    // siempre el capitulo de la pantalla donde se monto la paleta.
+    [cerrar, navigate, registrar, location, toast]
   );
 
   // EL ASESOR, ABIERTO DESDE UN BOTÓN. Ver `abrirAsesor` en
@@ -591,6 +607,37 @@ export function PaletaComandos() {
               Los atajos de dos teclas se escriben en secuencia: primero <Tecla>G</Tecla>, después la
               segunda. Tiene poco más de un segundo entre las dos.
             </p>
+
+            {/* EL MANUAL, DESDE EL CARTEL DE AYUDA. Es donde alguien
+                llega cuando apretó «?» porque no sabe qué hacer, y
+                hasta hoy lo único que encontraba era una lista de
+                atajos. */}
+            <div className="mt-6 border-t border-black/5 pt-4">
+              <button
+                type="button"
+                disabled={abriendoManual}
+                className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-primary/10 disabled:opacity-60"
+                onClick={() => {
+                  setAyudaAbierta(false);
+                  void (async () => {
+                    setAbriendoManual(true);
+                    const error = await abrirManual(
+                      await capituloDelManual({ ruta: location.pathname })
+                    );
+                    if (error) toast.error(error);
+                    setAbriendoManual(false);
+                  })();
+                }}
+              >
+                <span className="flex items-center gap-2 text-text-primary">
+                  <span className="text-text-muted">
+                    <Icono nombre="info" tamano={16} />
+                  </span>
+                  {abriendoManual ? "Abriendo el manual…" : "Manual de usuario"}
+                </span>
+                <span className="text-xs text-text-muted">se abre en otra pestaña</span>
+              </button>
+            </div>
         </CapaModal>
       )}
     </>

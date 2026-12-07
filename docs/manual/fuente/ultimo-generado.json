@@ -1,6 +1,6 @@
 {
- "bytes": 6231241,
- "mb": 5.94,
+ "bytes": 6744109,
+ "mb": 6.43,
  "capitulos": [
   {
    "id": "portada",
@@ -123,16 +123,22 @@
    "origen": "sistema"
   },
   {
+   "id": "inventario",
+   "titulo": "Inventario",
+   "parte": "Operación y dinero",
+   "origen": "sistema"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
    "origen": "sistema"
   }
  ],
- "capturas": 78,
+ "capturas": 85,
  "esquemas": 1,
  "glosario": 109,
- "enlacesInternos": 111,
+ "enlacesInternos": 120,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -219,7 +225,7 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 18,
+ "enlacesDiferidos": 15,
  "capitulosQueFaltan": [
   "compras",
   "controlados",
@@ -227,7 +233,6 @@
   "envios",
   "fidelizacion",
   "finanzas",
-  "inventario",
   "personal",
   "resultados",
   "sucursales"
@@ -258,10 +263,8 @@
   "Hospitalización",
   "Importar",
   "Ítem en la base",
-  "Kárdex",
   "Laboratorio",
   "Libro de controlados",
-  "Línea de negocio",
   "Orden de compra",
   "Personal",
   "Posología",

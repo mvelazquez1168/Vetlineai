@@ -26,7 +26,7 @@
       },
       {
         "titulo": "Operación y dinero",
-        "capitulos": ["caja", "presupuestos", "paquetes", "descuentos", "facturacion"]
+        "capitulos": ["caja", "presupuestos", "paquetes", "descuentos", "facturacion", "inventario"]
       },
       {
         "titulo": "Para consultar",
@@ -67,7 +67,8 @@
         "16-presupuestos.md",
         "17-paquetes.md",
         "18-descuentos.md",
-        "19-facturacion.md"
+        "19-facturacion.md",
+        "20-inventario.md"
       ]
     }
   ]

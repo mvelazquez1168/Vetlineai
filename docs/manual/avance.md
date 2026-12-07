@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M3.6 — Inventario |
-| **Última terminada** | M3.5 — Facturación electrónica |
-| **Fecha y hora** | 2026-12-06 12:10 (Costa Rica) |
-| **Tamaño del archivo** | 5,94 MB |
-| **Capturas** | 78, más 1 esquema |
+| **Tarea en curso** | M3.7 — Compras y proveedores |
+| **Última terminada** | M3.6 — Inventario |
+| **Fecha y hora** | 2026-12-06 19:30 (Costa Rica) |
+| **Tamaño del archivo** | 6,43 MB |
+| **Capturas** | 85, más 1 esquema |
 | **Entradas del glosario** | 103 |
 
 ### Bloqueos
@@ -141,7 +141,11 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
 - [x] **M3.5** Facturación electrónica (emitidos y recibidos)
   *Cuatro capturas. Los siete estados en Hacienda con qué hacer en cada uno, y la idea que más
   tranquiliza al mostrador: un comprobante pendiente de transmitir no bloquea la venta.*
-- [ ] **M3.6** Inventario (catálogo, bodegas, movimientos, conteos, alertas)
+- [x] **M3.6** Inventario (catálogo, bodegas, movimientos, conteos, alertas)
+  *Siete capturas. Lo que el capítulo insiste: las existencias solo se mueven con un movimiento
+  registrado, elegir bien el tipo importa —una rotura cargada como «ajuste negativo» desaparece
+  del reporte de mermas—, y «bajo el mínimo» no es «en punto de reorden»: el primero es que ya es
+  tarde.*
 - [ ] **M3.7** Compras y proveedores
 - [ ] **M3.8** Medicamentos controlados
 - [ ] **M3.9** Finanzas (cuentas por pagar, gastos, cobranza, cierre del mes)

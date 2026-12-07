@@ -87,6 +87,8 @@
         "titulo": "Para consultar",
         "chicas": true,
         "capitulos": [
+          "atajos",
+          "donde",
           "sucursales",
           "puesta-en-marcha",
           "glosario"
@@ -178,6 +180,13 @@
       "titulo": "Varias sucursales",
       "capitulos": [
         "30-sucursales.md"
+      ]
+    },
+    {
+      "titulo": "Consulta rápida",
+      "capitulos": [
+        "51-atajos.md",
+        "52-donde.md"
       ]
     }
   ]

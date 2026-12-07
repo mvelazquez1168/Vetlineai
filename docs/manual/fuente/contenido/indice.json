@@ -8,7 +8,8 @@
         "titulo": "Para empezar",
         "capitulos": [
           "entrar",
-          "inicio"
+          "inicio",
+          "chat"
         ]
       },
       {
@@ -107,7 +108,8 @@
         "25-envios.md",
         "26-fidelizacion.md",
         "27-app-cliente.md",
-        "28-whatsapp.md"
+        "28-whatsapp.md",
+        "29-chat.md"
       ]
     }
   ]

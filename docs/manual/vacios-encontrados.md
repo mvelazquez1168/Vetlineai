@@ -347,3 +347,127 @@ sin `sesionId` no se habilita nunca, no importa lo que tenga la cuenta.
 
 **Efecto en el manual:** el capítulo de caja dice que se entre siempre desde **Caja del día**, y
 advierte los dos caminos que no funcionan. Un manual que no lo dijera dejaría al cajero probando.
+
+---
+
+## V-016 · El «Visto» de las conversaciones directas no se dibuja
+
+**Pantalla:** **Chat del equipo** (`/chat` y el panel lateral), una conversación directa.
+
+**Qué se esperaba:** que, en una directa, el autor vea si el otro ya leyó. Es lo que pide el
+prompt 18 («En las directas se ve "Visto"») y lo que el propio backend da por hecho: el comentario
+de `backend/src/chat/mensajes.ts` dice «…que es lo que hace el "Visto"».
+
+**Qué pasa:** no aparece en ninguna parte. El dato **sí viaja**: `GET /chat/conversaciones/:id`
+devuelve `participantes[].ultimoLeidoEn`, y el frontend lo recibe tipado
+(`DetalleDeConversacion` en `frontend/src/lib/chatApi.ts`). Lo que no existe es el lugar donde se
+pinte: en `HiloChat.tsx` la palabra «Visto» no aparece, y `detalle` solo se usa para la lista de
+participantes a mencionar.
+
+**Cómo se comprobó:** en el navegador, con dos sesiones a la vez —Karla en recepción y la Dra.
+Ramírez—. Karla mandó dos mensajes, la médica abrió el hilo (el contador bajó de 2 a 0 de su
+lado) y del lado de Karla la burbuja siguió igual: hora, «Corregir» y «Eliminar», nada más.
+
+**Efecto en el manual:** el capítulo dice que **abrir la conversación es leerla** y que el
+contador del otro se apaga, que es lo que de verdad pasa. No promete un acuse de lectura.
+
+---
+
+## V-017 · «Avisar al médico» existe en el servidor, pero ningún botón lo usa
+
+**Pantallas:** **Inicio** y **Caja**, el bloque «En la clínica ahora».
+
+**Qué se esperaba:** que el aviso que manda la caja con el cliente delante sea **otra clase de
+mensaje**: marca ámbar en la bandeja, sonido propio y, si pasan quince minutos sin leerse, un
+recordatorio. Todo eso está construido —`es_aviso` en `chat_mensajes`, `aviso_pendiente` y
+`aviso_desde` en `chat_participantes`, el conteo `avisoEsperandoMinutos`, el aviso repetido de
+`IconoChat.tsx` y las dos notas que suben de `avisoSonoro.ts`—.
+
+**Qué pasa:** la única puerta de entrada a todo eso es `POST /chat/avisar-al-medico`
+(`backend/src/routes/chat.routes.ts`, línea 291), y **nadie la llama**. El cliente la tiene
+escrita (`chatApi.avisarAlMedico`) y no la usa ningún componente. El botón **«Avisarle al
+médico»** de «En la clínica ahora» abre el chat con el texto y el enlace puestos
+(`abrirChat({ contextoTipo: "atencion", … })`), y el mensaje sale como cualquier otro: sin
+`esAviso`, sin marca ámbar, sin insistencia.
+
+**Cómo se comprobó:** buscando `avisarAlMedico` en todo `frontend/src` —una sola aparición, la
+declaración— y leyendo el `onClick` del botón en
+`frontend/src/components/expediente/EnLaClinicaAhora.tsx`, línea 155.
+
+**Efecto en el manual:** el capítulo describe el botón por lo que hace —abre el chat con el
+médico de esa atención, con el mensaje y el enlace escritos— y **no menciona** la marca ámbar ni
+el recordatorio a los quince minutos, que hoy no se disparan desde ninguna pantalla.
+
+---
+
+## V-018 · El pedido «cárgale esto» no tiene pantalla
+
+**Pantallas:** el chat y la atención abierta.
+
+**Qué se esperaba:** lo que pide el §4 del prompt 18: que un mensaje ligado a una atención le
+ofrezca a recepción el botón **«Cargar en la atención»**, que quien no es médico pueda
+**transcribir la receta como borrador**, que cada línea quede marcada «transcrita por [nombre],
+pendiente de confirmación del médico» y que el médico la **confirme con un clic**.
+
+**Qué pasa:** el mecanismo está entero **en el servidor** y no tiene ni un control en pantalla:
+
+| Lo que existe | Dónde | Pantalla |
+|---|---|---|
+| Las cuatro columnas de la línea transcrita | migración 195 (`receta_items`) | — |
+| Transcribir una línea como borrador | `receta.ts`, parámetro `transcrita` | **no hay** |
+| Confirmar una o todas | `confirmarLineasTranscritas()` | **no hay** |
+| El bloqueo del cierre | `atencion.ts`, línea 946 | el mensaje sale al cerrar |
+| El permiso `atencion.cargar_items` | migración 195, apagado por omisión | está en la matriz |
+
+La palabra «transcrita» no aparece **en ningún archivo** de `frontend/src`.
+
+**Cómo se comprobó:** buscando `transcrita`, `cargar_items` y «Cargar en la atención» en todo
+`frontend/src` —cero resultados— contra los quince usos del backend.
+
+**Efecto en el manual:** el capítulo explica la **regla** —una receta que dictó el médico y
+escribió otra persona no se emite sin su confirmación, y la atención no cierra hasta entonces— y
+cita el mensaje real del cierre. No describe botones que no están.
+
+---
+
+## V-019 · Dos cosas del chat se pueden hacer por la API y no desde la pantalla
+
+**Pantalla:** **Chat del equipo**.
+
+**Qué se esperaba:** poder mantener el catálogo de mensajes rápidos de la clínica (hay un permiso
+dedicado, `chat.rapidos_editar`, encendido para el administrador) y poder **agregar o sacar gente
+de un grupo** después de crearlo.
+
+**Qué pasa:** las dos rutas existen —`POST /chat/rapidos` y
+`PATCH /chat/conversaciones/:id/participantes`— y ninguna pantalla las llama. Los cinco mensajes
+rápidos que se ven son los que siembra la migración 195, iguales para todas las clínicas, y un
+grupo queda con las personas que tenía al crearse.
+
+**Cómo se comprobó:** las dos rutas en `backend/src/routes/chat.routes.ts` (líneas 100 y 149)
+contra `frontend/src`, donde `rapidos` solo aparece dentro de `HiloChat.tsx` —para dibujar los
+botones— y `participantes` solo para contar y para listar a quién mencionar.
+
+**Efecto en el manual:** el capítulo nombra los cinco mensajes rápidos tal como vienen y dice que
+un grupo se arma al crearlo. No manda a nadie a buscar una pantalla de configuración que no está.
+
+---
+
+## V-020 · El botón de mencionar muestra la primera palabra del nombre
+
+**Pantalla:** **Chat del equipo**, un grupo o el canal «General».
+
+**Qué se esperaba:** poder distinguir a quién se está mencionando.
+
+**Qué pasa:** el botón y el texto que se inserta usan `nombre.split(" ")[0]`
+(`HiloChat.tsx`). Con los nombres reales de la clínica eso da botones que dicen **«Dra.»** —dos
+veces, uno por cada médica— y **«QA»** tres veces, y al pulsarlos el cuadro queda con `@Dra. `.
+La mención **sí llega a quien corresponde** —viaja el identificador de la persona, no el texto—,
+pero en pantalla no se sabe a cuál de las dos se eligió.
+
+**Cómo se comprobó:** en el navegador, en el canal «General» de la clínica del manual: la fila de
+mencionar mostró `Demo · Diego · Dra. · Dra. · Esteban · Juanita · Karla · Marcela · Natalia ·
+Paola · Pepe · QA · QA · QA · Rodolfo`. Al pulsar el primero, el cuadro quedó con `@Dra. `.
+
+**Efecto en el manual:** el capítulo explica que se menciona **pulsando a la persona en la fila de
+"Mencionar"**, y advierte que el botón muestra solo la primera palabra del nombre, así que
+conviene fijarse en el orden —la lista va alfabética— antes de pulsar.

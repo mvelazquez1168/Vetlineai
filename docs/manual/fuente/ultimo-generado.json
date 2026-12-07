@@ -1,6 +1,6 @@
 {
- "bytes": 8590616,
- "mb": 8.19,
+ "bytes": 8929941,
+ "mb": 8.52,
  "capitulos": [
   {
    "id": "portada",
@@ -177,16 +177,22 @@
    "origen": "mixto"
   },
   {
+   "id": "chat",
+   "titulo": "Chat del equipo",
+   "parte": "Clientes y crecimiento",
+   "origen": "sistema"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
    "origen": "sistema"
   }
  ],
- "capturas": 111,
+ "capturas": 115,
  "esquemas": 2,
  "glosario": 109,
- "enlacesInternos": 181,
+ "enlacesInternos": 186,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -273,7 +279,7 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 4,
+ "enlacesDiferidos": 5,
  "capitulosQueFaltan": [
   "personal",
   "resultados",

@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M3.8 — Medicamentos controlados |
-| **Última terminada** | M3.7 — Compras y proveedores |
-| **Fecha y hora** | 2026-12-06 20:05 (Costa Rica) |
-| **Tamaño del archivo** | 6,54 MB |
-| **Capturas** | 87, más 2 esquemas |
+| **Tarea en curso** | M3.9 — Finanzas |
+| **Última terminada** | M3.8 — Medicamentos controlados |
+| **Fecha y hora** | 2026-12-06 20:40 (Costa Rica) |
+| **Tamaño del archivo** | 6,70 MB |
+| **Capturas** | 90, más 2 esquemas |
 | **Entradas del glosario** | 103 |
 
 ### Bloqueos
@@ -151,7 +151,10 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
   salen de la pantalla; la compra directa, la factura sin XML, el enlace orden↔factura y las
   órdenes armadas a mano salen del punto 26 de la cola. La compra directa lleva un diseño en SVG
   con el aspecto de la aplicación, como pide el alcance.*
-- [ ] **M3.8** Medicamentos controlados
+- [x] **M3.8** Medicamentos controlados — **origen mixto**
+  *Tres capturas. La idea que ordena el capítulo: el libro no se edita, cada asiento encadena con
+  el anterior y el sistema lo verifica. Un error se corrige con un ajuste, nunca editando. El
+  resto —dispensa con formulario, envases abiertos, alertas y reportes— sale del prompt 19.*
 - [ ] **M3.9** Finanzas (cuentas por pagar, gastos, cobranza, cierre del mes)
 
 ### Etapa 4 — Clientes y crecimiento

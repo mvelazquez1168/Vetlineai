@@ -1,6 +1,6 @@
 {
- "bytes": 6857783,
- "mb": 6.54,
+ "bytes": 7021027,
+ "mb": 6.7,
  "capitulos": [
   {
    "id": "portada",
@@ -135,16 +135,22 @@
    "origen": "mixto"
   },
   {
+   "id": "controlados",
+   "titulo": "Medicamentos controlados",
+   "parte": "Operación y dinero",
+   "origen": "mixto"
+  },
+  {
    "id": "glosario",
    "titulo": "Glosario",
    "parte": "Consulta rápida",
    "origen": "sistema"
   }
  ],
- "capturas": 87,
+ "capturas": 90,
  "esquemas": 2,
  "glosario": 109,
- "enlacesInternos": 128,
+ "enlacesInternos": 136,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -231,9 +237,8 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 14,
+ "enlacesDiferidos": 11,
  "capitulosQueFaltan": [
-  "controlados",
   "crm",
   "envios",
   "fidelizacion",
@@ -258,7 +263,6 @@
   "Cuenta por cobrar",
   "Devengado",
   "Dosis por kilo",
-  "Envase abierto",
   "Estancia",
   "Fidelización",
   "Flujo de caja",
@@ -275,10 +279,8 @@
   "Registro",
   "Resultados",
   "Sincronizar",
-  "Sustancia controlada",
   "Tipo de cambio",
   "Tiquete electrónico",
-  "Vencimiento efectivo",
   "Visita"
  ],
  "capturasSinUsar": [],

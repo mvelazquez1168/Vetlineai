@@ -202,3 +202,4 @@ gasta más.
 - [Compras y proveedores](cap:compras)
 - [Facturación electrónica](cap:facturacion)
 - [Resultados y rentabilidad](cap:resultados?)
+- [Varias sucursales](cap:sucursales)

@@ -219,3 +219,4 @@ pisan.
 - [Descuentos](cap:descuentos?)
 - [Finanzas](cap:finanzas?)
 - [Expediente y atención](cap:expediente)
+- [Varias sucursales](cap:sucursales)

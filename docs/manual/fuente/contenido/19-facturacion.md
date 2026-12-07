@@ -193,3 +193,4 @@ No se puede crear una sede con un código de sucursal repetido: el sistema lo re
 - [Puesta en marcha: el emisor](cap:puesta-en-marcha#9-el-emisor-de-facturacion-y-los-cabys)
 - [Compras y proveedores](cap:compras?)
 - [Finanzas](cap:finanzas?)
+- [Varias sucursales](cap:sucursales)

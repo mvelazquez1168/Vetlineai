@@ -193,6 +193,19 @@ enlace de **¿Olvidaste tu contraseña?** que seguir probando.
 No. Una misma persona puede tener varios [[rol|roles]] y los ve todos con la misma cuenta: el menú
 muestra la suma de lo que cada rol le permite.
 
+:::sedes
+Si la clínica tiene **más de un local**, al entrar aparece un **selector de sede** en la barra de
+arriba, al lado del buscador. El sistema lo deja **en la última sede que usó**: no hay que
+elegirla todos los días.
+
+Una persona solo ve en ese selector **las sedes en las que trabaja**. La cuenta es una sola,
+aunque trabaje en dos locales.
+
+Con un solo local, el selector no se dibuja y nada de esto se nota. Ver
+[Varias sucursales](cap:sucursales).
+:::
+
 ## Relacionado
 
 - [Glosario](cap:glosario)
+- [Varias sucursales](cap:sucursales)

@@ -292,6 +292,23 @@ primera [[toma física]].
 Solo quien administra la clínica. Cada cambio de una política queda en su **Historial**, con quién
 lo hizo y cuándo.
 
+:::sedes
+Esta puesta en marcha se hace **una vez para la clínica**. Cuando se abre un segundo local, lo que
+se vuelve a configurar **para cada sede** es:
+
+| Se configura por sede | Sigue siendo de la clínica |
+|---|---|
+| El **horario de atención** y los feriados | Los **datos** y la **apariencia** |
+| Las **salas** y los equipos | Los **tipos de cita** |
+| Las **bodegas** | El **catálogo** de servicios y productos |
+| La **caja** | Las **políticas** |
+| El **resguardo de controlados** y su responsable | El **emisor** de facturación (lo que cambia por sede es la sucursal de Hacienda) |
+| Los **precios**, si esa sede lleva lista propia | Los **avisos a los clientes** |
+
+Una sede nueva **nace con el horario y los parámetros copiados de la clínica**, y después se
+ajusta. Ver [Varias sucursales](cap:sucursales).
+:::
+
 ## Relacionado
 
 - [Inicio, el menú, el buscador y el asistente](cap:inicio)
@@ -301,3 +318,4 @@ lo hizo y cuándo.
 - [Facturación electrónica](cap:facturacion?)
 - [Caja y cobros](cap:caja?)
 - [Personal, roles, turnos y comisiones](cap:personal?)
+- [Varias sucursales](cap:sucursales)

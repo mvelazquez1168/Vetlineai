@@ -230,3 +230,4 @@ cita**, no con los de la clínica en general.
 - [Fidelización y referidos](cap:fidelizacion?)
 - [WhatsApp asistido](cap:whatsapp?)
 - [Vacunas y desparasitaciones](cap:preventivos)
+- [Varias sucursales](cap:sucursales)

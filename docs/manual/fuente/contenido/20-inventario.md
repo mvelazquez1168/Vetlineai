@@ -248,3 +248,4 @@ omisión.
 - [Caja y cobros](cap:caja)
 - [Receta y validación con IA](cap:receta)
 - [Puesta en marcha](cap:puesta-en-marcha#8-los-productos-y-las-bodegas)
+- [Varias sucursales](cap:sucursales)

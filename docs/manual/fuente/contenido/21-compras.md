@@ -218,3 +218,4 @@ sedes al recibir, que es lo que conviene cuando el proveedor cobra por envío.
 - [Facturación electrónica](cap:facturacion)
 - [Finanzas](cap:finanzas?)
 - [Medicamentos controlados](cap:controlados?)
+- [Varias sucursales](cap:sucursales)

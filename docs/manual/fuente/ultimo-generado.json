@@ -1,6 +1,6 @@
 {
- "bytes": 8979718,
- "mb": 8.56,
+ "bytes": 8987980,
+ "mb": 8.57,
  "capitulos": [
   {
    "id": "portada",
@@ -198,7 +198,7 @@
  "capturas": 115,
  "esquemas": 5,
  "glosario": 109,
- "enlacesInternos": 205,
+ "enlacesInternos": 221,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -325,5 +325,7 @@
   "Visita"
  ],
  "capturasSinUsar": [],
- "avisos": []
+ "avisos": [
+  "el termino «buscador» no esta en el glosario (lo usa inicio)"
+ ]
 }

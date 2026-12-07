@@ -213,3 +213,4 @@ independiente.
 - [Compras y proveedores](cap:compras)
 - [Receta y validación con IA](cap:receta)
 - [Expediente y atención](cap:expediente)
+- [Varias sucursales](cap:sucursales)

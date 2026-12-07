@@ -152,3 +152,4 @@ de un local sin molestar a los clientes del otro.
 - [Fidelización y referidos](cap:fidelizacion)
 - [Agenda y citas](cap:agenda)
 - [Clientes y pacientes](cap:pacientes)
+- [Varias sucursales](cap:sucursales)

@@ -343,7 +343,17 @@ No. Contesta únicamente con los datos de su clínica.
 **¿Las preguntas que escribo quedan guardadas?**
 Las últimas quedan en **Recientes** del panel, a la vista de quien use el asesor en su clínica.
 
+:::sedes
+Con varias sedes, el **selector de la barra de arriba** decide de qué local habla el sistema. El
+**Inicio** —las citas de hoy, quién está en la clínica ahora, lo que hay pendiente— muestra el de
+la **sede activa**.
+
+El [[buscador]] y el asistente **no** se limitan a la sede: un cliente o una mascota se encuentran
+estén donde estén, porque son de la clínica. Ver [Varias sucursales](cap:sucursales).
+:::
+
 ## Relacionado
 
 - [Qué es Vetline Clinic y cómo entrar](cap:entrar)
 - [Glosario](cap:glosario)
+- [Varias sucursales](cap:sucursales)

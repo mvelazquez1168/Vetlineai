@@ -129,9 +129,18 @@ siguen funcionando igual.
 **¿Puedo elegir un agente que no tengo asignado?**
 No. La lista solo muestra los suyos.
 
+:::sedes
+El caso es del [[paciente]], y el paciente es **de la clínica**: un caso abierto en una sede se
+sigue leyendo y contestando desde cualquier otra.
+
+Los **agentes** y el **crédito de IA** también son de la clínica entera, no de cada local: no hay
+que repartir consultas por sucursal. Ver [Varias sucursales](cap:sucursales).
+:::
+
 ## Relacionado
 
 - [Qué es Vetline Clinic y cómo entrar](cap:entrar#vetline-clinic-y-vetline-ai)
 - [Expediente y atención](cap:expediente)
 - [Receta y validación con IA](cap:receta)
 - [Clientes y pacientes](cap:pacientes)
+- [Varias sucursales](cap:sucursales)

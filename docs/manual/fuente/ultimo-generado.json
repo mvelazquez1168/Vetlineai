@@ -1,6 +1,6 @@
 {
- "bytes": 8987980,
- "mb": 8.57,
+ "bytes": 9281886,
+ "mb": 8.85,
  "capitulos": [
   {
    "id": "portada",
@@ -183,6 +183,12 @@
    "origen": "sistema"
   },
   {
+   "id": "reportes",
+   "titulo": "Reportes",
+   "parte": "Gestión",
+   "origen": "sistema"
+  },
+  {
    "id": "sucursales",
    "titulo": "Varias sucursales",
    "parte": "Varias sucursales",
@@ -195,10 +201,10 @@
    "origen": "sistema"
   }
  ],
- "capturas": 115,
+ "capturas": 119,
  "esquemas": 5,
  "glosario": 109,
- "enlacesInternos": 221,
+ "enlacesInternos": 230,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -285,8 +291,10 @@
    "medido": 13.35
   }
  ],
- "enlacesDiferidos": 4,
+ "enlacesDiferidos": 8,
  "capitulosQueFaltan": [
+  "analisis",
+  "estacionalidad",
   "personal",
   "resultados"
  ],

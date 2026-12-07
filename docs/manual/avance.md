@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | M5.1 — Reportes y dashboards |
-| **Última terminada** | M4b.2 — Secciones de sedes (cierra la etapa 4b) |
-| **Fecha y hora** | 2026-12-07 03:40 (Costa Rica) |
-| **Tamaño del archivo** | 8,57 MB |
-| **Capturas** | 115, más 2 esquemas |
+| **Tarea en curso** | M5.2 — Salud del negocio |
+| **Última terminada** | M5.1 — Reportes y dashboards |
+| **Fecha y hora** | 2026-12-07 04:15 (Costa Rica) |
+| **Tamaño del archivo** | 8,74 MB |
+| **Capturas** | 119, más 5 esquemas |
 | **Entradas del glosario** | 109 |
 
 ### Bloqueos
@@ -213,7 +213,12 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
 **Etapa 4b cerrada.**
 
 ### Etapa 5 — Gestión
-- [ ] **M5.1** Reportes y dashboards
+- [x] **M5.1** Reportes y dashboards
+  *Cuatro capturas. Lo que el capítulo rescata: «cuentas por cobrar» y «cargos fugados» son el
+  saldo de hoy y no se mueven con el período; un ítem sin costo no cuenta como 100 % de margen y
+  el gráfico lo dice con el número exacto; y la bandeja del día es una lista de tareas, no un
+  tablero. El clic de una cifra a su lista se comprobó haciéndolo: la captura sale de clickear la
+  tarjeta, no de escribir la dirección.*
 - [ ] **M5.2** Salud del negocio
 - [ ] **M5.3** Estacionalidad y proyección
 - [ ] **M5.4** Resultados y rentabilidad

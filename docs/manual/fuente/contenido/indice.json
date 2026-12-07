@@ -53,6 +53,12 @@
         ]
       },
       {
+        "titulo": "Gestión",
+        "capitulos": [
+          "reportes"
+        ]
+      },
+      {
         "titulo": "Para consultar",
         "chicas": true,
         "capitulos": [
@@ -111,6 +117,12 @@
         "27-app-cliente.md",
         "28-whatsapp.md",
         "29-chat.md"
+      ]
+    },
+    {
+      "titulo": "Gestión",
+      "capitulos": [
+        "31-reportes.md"
       ]
     },
     {

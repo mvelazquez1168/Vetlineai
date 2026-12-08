@@ -77,6 +77,8 @@ export function SelectorBuscable({
   maximo = 40,
   vacio = "No hay nada que coincida.",
   alto = "max-h-72",
+  texto: textoDeFuera,
+  onTexto,
 }: {
   opciones: OpcionBuscable[];
   onElegir: (opcion: OpcionBuscable) => void;
@@ -86,8 +88,32 @@ export function SelectorBuscable({
   maximo?: number;
   vacio?: string;
   alto?: string;
+  /**
+   * LO ESCRITO, SI LO GUARDA QUIEN LLAMA.
+   *
+   * Hace falta de verdad, y por un defecto medido en producción: al
+   * abrir «Agregar un servicio» y teclear «a», «b», «c», en el campo
+   * quedaba «bc». La primera letra se perdía SIEMPRE —con el foco
+   * correcto, con 400 ms entre teclas y con cinco segundos de espera
+   * antes de empezar—, porque algo del árbol de la atención desmonta y
+   * vuelve a montar este componente una vez, justo después del primer
+   * cambio de estado, y con él se iba el estado interno.
+   *
+   * No encontré qué lo desmonta —queda anotado en la bitácora— y no
+   * hacía falta para arreglarlo: con el texto guardado afuera, el
+   * remonte ya no se lleva nada. Que una sola letra se pierda en
+   * silencio es peor que no tener buscador: nadie se da cuenta, y busca
+   * otra cosa.
+   */
+  texto?: string;
+  onTexto?: (valor: string) => void;
 }) {
-  const [texto, setTexto] = useState("");
+  const [textoPropio, setTextoPropio] = useState("");
+  const texto = textoDeFuera ?? textoPropio;
+  const setTexto = (v: string): void => {
+    if (onTexto) onTexto(v);
+    else setTextoPropio(v);
+  };
   const [indice, setIndice] = useState(0);
   const campo = useRef<HTMLInputElement>(null);
   const lista = useRef<HTMLUListElement>(null);

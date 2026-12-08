@@ -4,8 +4,58 @@ import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { NotificacionesPersonalesBell } from "../../components/NotificacionesPersonalesBell";
 import { useAuth } from "../../hooks/useAuth";
+import { plural } from "../../lib/plural";
 import { saludoMedico } from "../../lib/saludoMedico";
 import { AgenteResumen, workspaceApi } from "../../lib/workspaceApi";
+
+// ---------------------------------------------------------------------
+// LA MARCA DE CADA ESPECIALIDAD
+// ---------------------------------------------------------------------
+//
+// Las nueve tarjetas del área de trabajo mostraban el mismo círculo «●»
+// con el mismo color. Nueve tarjetas idénticas no son nueve tarjetas:
+// son una lista, y hay que leer el título de cada una para encontrar la
+// que se busca. Quien entra todos los días a Cardiología tiene que poder
+// reconocerla por la forma, no por el texto.
+//
+// ---------------------------------------------------------------------
+// DOS LETRAS Y UN TONO, NO UN ÍCONO DE BIBLIOTECA
+// ---------------------------------------------------------------------
+//
+// Las dos letras del nombre son inequívocas —«CA» es cardiología y nada
+// más— y no hacen falta cuatrocientos kilobytes de íconos para once
+// tarjetas. Un ícono de corazón para cardiología y un hueso para
+// ortopedia se entienden; para endocrinología o reproducción no existe
+// ninguno que alguien reconozca.
+//
+// EL TONO NO SALE DEL TEMA DE LA CLÍNICA, y es a propósito. El color de
+// la clínica dice «esto es Vetline de esta clínica»; esto dice «esta
+// tarjeta es cardiología». Son dos cosas distintas y mezclarlas haría
+// que las nueve volvieran a verse iguales en cuanto el tema cambie. Se
+// calcula del nombre, así que la misma especialidad siempre tiene el
+// mismo tono, y va en `style` y no en clases de Tailwind porque los
+// tonos son nueve valores calculados y no nueve clases escritas.
+// ---------------------------------------------------------------------
+
+/** Las dos letras con las que se reconoce una especialidad. */
+function siglaDe(nombre: string): string {
+  const limpio = nombre.replace(/[^\p{L} ]/gu, " ").trim();
+  const palabras = limpio.split(/\s+/).filter((p) => p.length > 2);
+  if (palabras.length >= 2) {
+    return (palabras[0][0] + palabras[1][0]).toUpperCase();
+  }
+  return limpio.slice(0, 2).toUpperCase();
+}
+
+/** Un tono estable por nombre: la misma especialidad, el mismo color. */
+function tonoDe(nombre: string): { backgroundColor: string; color: string } {
+  let suma = 0;
+  for (const c of nombre) suma = (suma * 31 + c.codePointAt(0)!) % 360;
+  return {
+    backgroundColor: `hsl(${suma} 72% 93%)`,
+    color: `hsl(${suma} 58% 30%)`,
+  };
+}
 
 export function AgentSelector() {
   const navigate = useNavigate();
@@ -150,8 +200,12 @@ export function AgentSelector() {
               ].join(" ")}
             >
               <div className="flex w-full items-start justify-between">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent/10 text-accent">
-                  ●
+                <div
+                  className="flex h-11 w-11 items-center justify-center rounded-xl text-sm font-bold"
+                  style={tonoDe(agente.nombre)}
+                  aria-hidden
+                >
+                  {siglaDe(agente.nombre)}
                 </div>
                 {!disponible && <Badge variant="info">Próximamente</Badge>}
               </div>
@@ -162,7 +216,9 @@ export function AgentSelector() {
                 {disponible ? (
                   <>
                     <span className="rounded-full bg-accent/10 px-3 py-1 text-xs font-semibold text-accent">
-                      {agente.casos_activos} casos activos
+                      {plural(agente.casos_activos, "caso activo", "casos activos", {
+                        cero: "sin casos abiertos",
+                      })}
                     </span>
                     <span className="text-sm font-semibold text-accent">Ingresar al área →</span>
                   </>

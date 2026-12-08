@@ -1,4 +1,4 @@
-import { getStoredToken } from "../hooks/useAuth";
+import { apiFetchFile } from "./api";
 
 // ---------------------------------------------------------------------
 // LAS FOTOS QUE PIDEN SESIÓN, EN UNA ETIQUETA <img>
@@ -33,20 +33,37 @@ import { getStoredToken } from "../hooks/useAuth";
 // avatar todavía está usando deja un cuadro roto, y lo que se retiene
 // son unas pocas decenas de miniaturas por sesión. Si algún día fueran
 // miles, el límite va acá y no en cada pantalla.
+//
+// ---------------------------------------------------------------------
+// POR `apiFetchFile` Y NO POR `fetch` A SECAS
+// ---------------------------------------------------------------------
+//
+// La primera versión usaba `fetch` con `getStoredToken()`, que lee el
+// token de `localStorage` **tal como está**. Si el token de acceso está
+// vencido —y vence seguido—, esa llamada devuelve 401 mientras todas
+// las demás pantallas siguen funcionando, porque el resto de la
+// aplicación pasa por `apiFetch`, que **renueva el token y reintenta**.
+//
+// Medido en la prueba de ida y vuelta del 8 de diciembre: un 401 sobre
+// `/api/pacientes/:id/foto?v=…` con la sesión abierta y todo lo demás
+// respondiendo 200.
+//
+// ---------------------------------------------------------------------
+// LO QUE FALLÓ NO SE GUARDA EN LA CACHÉ
+// ---------------------------------------------------------------------
+//
+// Y este era el defecto grave: la versión anterior guardaba **la
+// promesa**, fallara o no. Un 401 pasajero dejaba esa URL marcada como
+// «no hay foto» para toda la sesión. Es la explicación de «el
+// encabezado sigue con el ícono genérico» aunque la foto esté guardada.
 // ---------------------------------------------------------------------
 
 const enMemoria = new Map<string, Promise<string | null>>();
 
-async function traer(url: string): Promise<string | null> {
-  try {
-    const r = await fetch(url, {
-      headers: { Authorization: `Bearer ${getStoredToken() ?? ""}` },
-    });
-    if (!r.ok) return null;
-    return URL.createObjectURL(await r.blob());
-  } catch {
-    return null;
-  }
+async function traer(url: string): Promise<string> {
+  // `apiFetchFile` ya le pone el prefijo de la API.
+  const { blob } = await apiFetchFile(url.replace(/^\/api/, ""));
+  return URL.createObjectURL(blob);
 }
 
 /**
@@ -61,7 +78,33 @@ export function fotoConSesion(url: string | null | undefined): Promise<string | 
   if (!url.startsWith("/")) return Promise.resolve(url);
   const guardada = enMemoria.get(url);
   if (guardada) return guardada;
-  const pedido = traer(url);
+
+  const pedido = traer(url).catch(() => {
+    // EL FALLO SE OLVIDA. Si quedara guardado, un 401 de un segundo
+    // —un token que acababa de vencer— dejaría ese avatar con las
+    // huellas para TODA la sesión, y recargar la pestaña sería el
+    // único arreglo.
+    enMemoria.delete(url);
+    return null;
+  });
   enMemoria.set(url, pedido);
   return pedido;
+}
+
+/**
+ * Olvida la foto guardada para una URL.
+ *
+ * HACE FALTA AL CAMBIARLA DESDE LA CLÍNICA. La caché está indexada por
+ * URL completa, y la URL trae el `?v=` del momento en que la foto
+ * cambió: una foto nueva es una URL nueva y la caché no estorba.
+ *
+ * El problema es la URL VIEJA. Entre que se guarda la foto y que la
+ * pantalla vuelve a pedir el paciente —con su URL nueva—, cualquier
+ * componente que todavía tenga la vieja en las manos la resolvería con
+ * la imagen anterior, desde memoria, sin pedir nada. Se ve como «guardé
+ * la foto y no cambió».
+ */
+export function olvidarFoto(url: string | null | undefined): void {
+  if (!url) return;
+  enMemoria.delete(url);
 }

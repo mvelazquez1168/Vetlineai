@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MarcaDeOrigen } from "../../components/migracion/MarcaDeOrigen";
 import { Link, useParams } from "react-router-dom";
 import { AvatarDeMascota } from "../../components/paciente/AvatarDeMascota";
+import { ModalFotoDePaciente } from "../../components/paciente/ModalFotoDePaciente";
 import { DarDeBajaPacienteModal } from "../../components/paciente/DarDeBajaPacienteModal";
 import { EditarPacienteModal } from "../../components/paciente/EditarPacienteModal";
 import {
@@ -101,6 +102,8 @@ export function FichaPaciente() {
   // pantalla y falte en la otra.
   const avisarCambioDeDueno = useAvisoDeCambioDeDueno(() => cargar());
 
+  const [cambiandoFoto, setCambiandoFoto] = useState(false);
+
   const cargar = useCallback(() => {
     if (!id) return;
     setIsLoading(true);
@@ -191,7 +194,17 @@ export function FichaPaciente() {
         variante="compacta"
         titulo={p.nombre}
         icono="paciente"
-        avatar={<AvatarDeMascota fotoUrl={p.foto_url} nombre={p.nombre} tamano={36} />}
+        avatar={
+          /* EL AVATAR DEL ENCABEZADO ES EL BOTÓN para cambiar la foto.
+             Es donde la persona está mirando cuando piensa «esta foto
+             está mal», y no hace falta enseñarle otra ruta. */
+          <AvatarDeMascota
+            fotoUrl={p.foto_url}
+            nombre={p.nombre}
+            tamano={36}
+            alTocar={() => setCambiandoFoto(true)}
+          />
+        }
         modulo="expediente"
         padre={{ a: "/pacientes", etiqueta: "Pacientes" }}
         contexto={
@@ -539,6 +552,15 @@ export function FichaPaciente() {
           onDadoDeBaja={cargar}
         />
       )}
+
+      <ModalFotoDePaciente
+        abierto={cambiandoFoto}
+        pacienteId={p.id}
+        nombre={p.nombre}
+        fotoUrl={p.foto_url}
+        onCerrar={() => setCambiandoFoto(false)}
+        onCambiada={cargar}
+      />
 
       <CambiarDuenoModal
         abierto={cambiandoDueno}

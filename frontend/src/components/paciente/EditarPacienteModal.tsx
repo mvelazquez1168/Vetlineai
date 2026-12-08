@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { AvatarDeMascota } from "./AvatarDeMascota";
+import { ModalFotoDePaciente } from "./ModalFotoDePaciente";
 import { Button, Modal, useToast } from "../ui";
 import { FormularioPaciente, useFormularioPaciente, valoresDeLaFicha } from "./FormularioPaciente";
 import { PacienteFicha, pacientesApi } from "../../lib/pacientesApi";
@@ -35,6 +37,7 @@ export function EditarPacienteModal({ paciente, onClose, onGuardado }: EditarPac
   const form = useFormularioPaciente(valoresDeLaFicha(paciente));
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cambiandoFoto, setCambiandoFoto] = useState(false);
 
   const sexoViejoSinMigrar =
     paciente.sexo !== null && paciente.sexo !== "macho" && paciente.sexo !== "hembra";
@@ -89,6 +92,41 @@ export function EditarPacienteModal({ paciente, onClose, onGuardado }: EditarPac
           reproductivo.
         </p>
       )}
+
+      {/* LA FOTO VA ARRIBA Y JUNTO AL NOMBRE, que es donde alguien que
+          entró a «Editar ficha» la busca. No es un campo del formulario:
+          se guarda sola, en su propia llamada, porque sube un archivo y
+          porque quitarla no tiene que esperar a «Guardar cambios». */}
+      <div className="mb-4 flex items-center gap-3 rounded-xl border border-black/10 p-3">
+        <AvatarDeMascota
+          fotoUrl={paciente.foto_url}
+          nombre={paciente.nombre}
+          tamano={56}
+          alTocar={() => setCambiandoFoto(true)}
+        />
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-text-primary">{paciente.nombre}</p>
+          <button
+            type="button"
+            className="text-xs font-semibold text-accent hover:underline"
+            onClick={() => setCambiandoFoto(true)}
+          >
+            {paciente.foto_url ? "Cambiar o quitar la foto" : "Agregar una foto"}
+          </button>
+          <p className="text-xs text-text-muted">Es la misma que ve el dueño en la app.</p>
+        </div>
+      </div>
+
+      <ModalFotoDePaciente
+        abierto={cambiandoFoto}
+        pacienteId={paciente.id}
+        nombre={paciente.nombre}
+        fotoUrl={paciente.foto_url}
+        onCerrar={() => setCambiandoFoto(false)}
+        /* La ficha de abajo tiene que recargar: la URL de la foto
+           cambia, y el avatar de este mismo modal la lee de ahí. */
+        onCambiada={onGuardado}
+      />
 
       <FormularioPaciente form={form} deshabilitado={guardando} />
 

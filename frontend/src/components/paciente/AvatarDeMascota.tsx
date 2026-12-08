@@ -41,6 +41,7 @@ export function AvatarDeMascota({
   nombre,
   tamano = 32,
   className = "",
+  alTocar,
 }: {
   fotoUrl?: string | null;
   /** Para el texto alternativo. Lo lee quien no ve la imagen. */
@@ -48,6 +49,15 @@ export function AvatarDeMascota({
   /** El lado del cuadrado, en píxeles. */
   tamano?: number;
   className?: string;
+  /**
+   * Si viene, el avatar se vuelve un botón: cambiar la foto.
+   *
+   * ES UN `<button>` Y NO UN `<div onClick>`: así se llega con el
+   * tabulador y se activa con Enter, y el lector de pantalla dice que
+   * es un botón y para qué sirve. Un avatar que solo responde al ratón
+   * deja afuera a quien no usa ratón.
+   */
+  alTocar?: () => void;
 }) {
   const [fallo, setFallo] = useState(false);
   /**
@@ -76,8 +86,8 @@ export function AvatarDeMascota({
 
   const lado = { width: tamano, height: tamano };
 
-  if (src && !fallo) {
-    return (
+  const dibujo =
+    src && !fallo ? (
       <img
         src={src}
         alt={nombre ? `Foto de ${nombre}` : "Foto de la mascota"}
@@ -85,19 +95,43 @@ export function AvatarDeMascota({
         onError={() => setFallo(true)}
         className={`flex-shrink-0 rounded-lg object-cover ${className}`}
       />
+    ) : (
+      <span
+        style={lado}
+        className={`flex flex-shrink-0 items-center justify-center rounded-lg bg-primary-suave ${className}`}
+        aria-hidden="true"
+      >
+        {/* `Icono` SOLO ACEPTA CINCO TAMAÑOS, a propósito: el sistema de
+            diseño no quiere un ícono de 17 px. Se elige el mayor que
+            entra en el cuadrado. */}
+        <Icono nombre="paciente" tamano={tamanoDelIcono(tamano)} className="text-modulo-pacientes" />
+      </span>
     );
-  }
+
+  if (!alTocar) return dibujo;
 
   return (
-    <span
+    <button
+      type="button"
+      onClick={alTocar}
+      title={src && !fallo ? "Cambiar la foto" : "Agregar una foto"}
+      aria-label={
+        (src && !fallo ? "Cambiar la foto de " : "Agregar una foto de ") + (nombre ?? "la mascota")
+      }
+      className="group relative flex-shrink-0 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       style={lado}
-      className={`flex flex-shrink-0 items-center justify-center rounded-lg bg-primary-suave ${className}`}
-      aria-hidden="true"
     >
-      {/* `Icono` SOLO ACEPTA CINCO TAMAÑOS, a propósito: el sistema de
-          diseño no quiere un ícono de 17 px. Se elige el mayor que
-          entra en el cuadrado. */}
-      <Icono nombre="paciente" tamano={tamanoDelIcono(tamano)} className="text-modulo-pacientes" />
-    </span>
+      {dibujo}
+      {/* LA CÁMARA SE VE AL PASAR POR ENCIMA, y al enfocar con el
+          tabulador. Que esté siempre visible taparía la foto —que es
+          justamente lo que se quiere mirar—, y que no se vea nunca
+          dejaría un avatar que nadie sabe que se puede apretar. */}
+      <span className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-lg bg-black/45 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+        {/* `editar` y no una camara: el catalogo de iconos es una lista
+            cerrada a proposito, y agregar uno para esto seria el primero
+            de muchos. El lapiz dice «esto se cambia», que es lo que hace. */}
+        <Icono nombre="editar" tamano={tamanoDelIcono(tamano)} className="text-white" />
+      </span>
+    </button>
   );
 }

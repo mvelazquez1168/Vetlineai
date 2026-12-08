@@ -300,6 +300,25 @@ export const duenoApi = {
 };
 
 export const pacientesApi = {
+  /**
+   * Guarda la foto, ya recortada en cuadrado por el navegador.
+   *
+   * VA COMO `FormData` Y SIN `Content-Type` PUESTO A MANO: el navegador
+   * tiene que escribir el `boundary` del multipart, y si se le fija el
+   * encabezado lo manda sin él y el servidor no encuentra el archivo.
+   */
+  guardarFoto: (pacienteId: string, foto: Blob) => {
+    const cuerpo = new FormData();
+    cuerpo.append("foto", foto, "foto.jpg");
+    return authedFetch<{ ok: true }>(`/pacientes/${pacienteId}/foto`, {
+      method: "PUT",
+      body: cuerpo,
+    });
+  },
+
+  quitarFoto: (pacienteId: string) =>
+    authedFetch<{ habia: boolean }>(`/pacientes/${pacienteId}/foto`, { method: "DELETE" }),
+
   listar: (q: string, pagina: number, soloIncompletas = false) => {
     const params = new URLSearchParams({ pagina: String(pagina) });
     if (q) params.set("q", q);

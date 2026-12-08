@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AvatarDeMascota } from "../paciente/AvatarDeMascota";
 import { Icono, NombreIcono } from "../ui/Icono";
 import {
   EncabezadoExpediente,
@@ -128,11 +129,29 @@ export function ContextoDelPaciente({ pacienteId, encabezado }: ContextoDelPacie
     }
   }
 
+  // LA FOTO, en la columna donde el médico está mirando mientras
+  // escribe. Acá NO se puede cambiar: es una tarjeta de consulta en
+  // medio de una atención abierta, y abrir un selector de archivos sobre
+  // un SOAP a medio escribir es la forma de perder lo escrito. Se cambia
+  // en la ficha o en «Editar ficha».
+  const fotoUrl = (encabezado?.paciente?.foto_url as string | null) ?? null;
+  const nombreDelPaciente = (encabezado?.paciente?.nombre as string | null) ?? null;
+
   return (
     <div className="rounded-2xl border border-black/5 bg-surface p-4 shadow-sm">
-      <p className="text-xs font-bold uppercase tracking-wide text-text-muted">
-        Contexto del paciente
-      </p>
+      <div className="flex items-center gap-3">
+        <AvatarDeMascota fotoUrl={fotoUrl} nombre={nombreDelPaciente} tamano={40} />
+        <div className="min-w-0">
+          <p className="text-xs font-bold uppercase tracking-wide text-text-muted">
+            Contexto del paciente
+          </p>
+          {nombreDelPaciente && (
+            <p className="truncate text-sm font-semibold text-text-primary">
+              {nombreDelPaciente}
+            </p>
+          )}
+        </div>
+      </div>
 
       {(deCuidado.length > 0 || alergias.length > 0 || caracter) && (
         <Bloque titulo="Hay que tener cuidado">

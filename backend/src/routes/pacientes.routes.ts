@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { PoolClient } from "pg";
+import { subidaEnMemoria } from "../almacenamiento/nombreSubido";
 import { protocoloDeFallecimiento } from "../fidelizacion/motor";
 import { registrarInteraccion } from "../crm/interacciones";
 import { calcularEdadEfectiva, fechaNacimientoDesdeEdad } from "../edadPaciente";
@@ -9,6 +10,12 @@ import { authenticate, withTenantClient } from "../middleware/auth";
 import { soloPersonalDeLaClinica } from "../permisos";
 import { almacenamientoPrivado } from "../almacenamiento";
 import { contentTypePorClave } from "../almacenamiento/contentType";
+import {
+  FotoRechazada,
+  TOPE_FOTO_BYTES,
+  guardarFotoDePaciente,
+  quitarFotoDePaciente,
+} from "../pacientes/fotoDePaciente";
 import { carnesVivos, revocarCarnesDeMascota } from "../appCliente/carne";
 import {
   crearPropietario,
@@ -1305,6 +1312,54 @@ pacientesRouter.get("/:id", async (req, res) => {
 // foto y el mismo objeto que ve el cliente desde su app —un solo
 // archivo, no una copia—.
 // ---------------------------------------------------------------------
+// ---------------------------------------------------------------------
+// SUBIR, CAMBIAR Y QUITAR LA FOTO DESDE LA CLINICA
+// ---------------------------------------------------------------------
+//
+// Hasta hoy la foto solo podia entrar por la app del cliente. La clinica
+// la veia —cuando el cliente la habia subido— y no podia hacer nada: ni
+// ponerle una a un paciente que llega en brazos, ni corregir una que
+// quedo mal. De 3 265 pacientes en produccion, **uno** tenia foto.
+//
+// Es LA MISMA foto que ve el cliente: mismo objeto, misma columna. Las
+// reglas —formato, tope, borrado de la anterior— viven en
+// `pacientes/fotoDePaciente.ts`, compartidas con la ruta de la app, para
+// que no puedan divergir.
+//
+// El recorte cuadrado y la reduccion los hace el navegador, con la misma
+// funcion que usa la app (`cliente/recorteDeFoto.ts`).
+
+const subirFotoDePaciente = subidaEnMemoria({ limits: { fileSize: TOPE_FOTO_BYTES } });
+
+pacientesRouter.put("/:id/foto", subirFotoDePaciente.single("foto"), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: "No llego ninguna foto." });
+    await guardarFotoDePaciente(req.db!, req.auth!.tenantId!, req.params.id, req.file);
+    res.json({ ok: true });
+  } catch (err) {
+    if (err instanceof FotoRechazada) return res.status(400).json({ error: err.message });
+    // El error de tamano de multer llega como excepcion con codigo.
+    if ((err as { code?: string }).code === "LIMIT_FILE_SIZE") {
+      return res.status(400).json({
+        error: `La foto pesa mas de ${TOPE_FOTO_BYTES / (1024 * 1024)} MB. Pruebe con otra.`,
+      });
+    }
+    console.error("PUT /pacientes/:id/foto", err);
+    res.status(500).json({ error: "No se pudo guardar la foto." });
+  }
+});
+
+pacientesRouter.delete("/:id/foto", async (req, res) => {
+  try {
+    const r = await quitarFotoDePaciente(req.db!, req.params.id);
+    res.json(r);
+  } catch (err) {
+    if (err instanceof FotoRechazada) return res.status(400).json({ error: err.message });
+    console.error("DELETE /pacientes/:id/foto", err);
+    res.status(500).json({ error: "No se pudo quitar la foto." });
+  }
+});
+
 pacientesRouter.get("/:id/foto", async (req, res) => {
   try {
     const r = await req.db!.query<{ foto_clave: string | null }>(

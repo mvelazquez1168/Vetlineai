@@ -3,6 +3,10 @@ import { PoolClient } from "pg";
 import crypto from "crypto";
 import QRCode from "qrcode";
 import { subidaEnMemoria } from "../almacenamiento/nombreSubido";
+import {
+  TIPOS_DE_FOTO,
+  TOPE_FOTO_BYTES,
+} from "../pacientes/fotoDePaciente";
 import { almacenamientoPrivado } from "../almacenamiento";
 import { contentTypePorClave } from "../almacenamiento/contentType";
 import { autenticarCliente, soloCliente } from "../appCliente/autenticarCliente";
@@ -127,19 +131,13 @@ export const appClienteDatosRouter = Router();
 
 appClienteDatosRouter.use(autenticarCliente, soloCliente);
 
-// 5 MB, el tope del punto 5 del prompt. `multer` corta el flujo al
-// llegar, no bufferiza de más.
-const TOPE_FOTO_BYTES = 5 * 1024 * 1024;
+// EL TOPE Y LOS FORMATOS SON LOS DE `pacientes/fotoDePaciente.ts`, que
+// es el mismo módulo que usa la ruta de la clínica. Estaban escritos acá
+// y la clínica los habría copiado: un día la app aceptaría 5 MB y la web
+// 8, y nadie se enteraría hasta que un cliente se queje.
 const subirFoto = subidaEnMemoria({
   limits: { fileSize: TOPE_FOTO_BYTES },
 });
-
-/** Los tres formatos que un teléfono produce. Lista cerrada. */
-const TIPOS_DE_FOTO: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
 
 function ipDe(req: { ip?: string; headers: Record<string, unknown> }): string | null {
   const reenviada = req.headers["x-forwarded-for"];

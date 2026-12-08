@@ -104,7 +104,19 @@ export function Invitaciones({
   // frecuente; el formulario deja elegir cualquiera de los ocho, y así
   // la invitación pasa a ser el camino de alta de TODO el personal y no
   // solo de los veterinarios.
-  const [rolesInvitacion, setRolesInvitacion] = useState<string[]>(["medico"]);
+  /**
+   * NINGÚN ROL MARCADO AL EMPEZAR.
+   *
+   * Venía con «medico» puesto, y además el estado sobrevivía a cerrar el
+   * panel sin invitar: la siguiente invitación abría con los roles de la
+   * anterior. Así fue como dos invitaciones de Medicavet salieron con
+   * los mismos cuatro roles sin que nadie los eligiera.
+   *
+   * Quien invita tiene que decir qué rol le da a esa persona. Un valor
+   * por omisión en una decisión de permisos es un permiso que nadie
+   * tomó.
+   */
+  const [rolesInvitacion, setRolesInvitacion] = useState<string[]>([]);
   const [rolesDisponibles, setRolesDisponibles] = useState<RolDeLaClinica[]>([]);
 
   useEffect(() => {
@@ -129,7 +141,7 @@ export function Invitaciones({
       setModalAbierto(false);
       setEmail("");
       setNombreInvitacion("");
-      setRolesInvitacion(["medico"]);
+      setRolesInvitacion([]);
       cargar();
     } catch (err: any) {
       setError(err?.message ?? "No pudimos enviar la invitación.");
@@ -257,7 +269,19 @@ export function Invitaciones({
         <div>
           <p className="text-text-muted">{nombreClinica}</p>
         </div>
-        <Button onClick={() => setModalAbierto(true)}>+ Invitar a alguien</Button>
+        <Button
+          onClick={() => {
+            // El panel abre limpio SIEMPRE, no solo después de invitar:
+            // cerrarlo sin invitar dejaba los roles marcados.
+            setEmail("");
+            setNombreInvitacion("");
+            setRolesInvitacion([]);
+            setError(null);
+            setModalAbierto(true);
+          }}
+        >
+          + Invitar a alguien
+        </Button>
       </div>
 
       {cupos && (

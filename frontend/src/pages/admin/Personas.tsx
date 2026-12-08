@@ -242,7 +242,13 @@ export function Personas({
             {
               key: "colegiatura",
               header: "Colegiatura",
-              render: (p) => p.colegiatura ?? "—",
+              // LA COLEGIATURA ES DEL MÉDICO. A quien no tiene ese rol
+              // no se le pide, así que mostrarle la columna —aunque sea
+              // con un guion— sugiere que le falta un dato que no le
+              // corresponde. Y si alguna vez fue médico y dejó de serlo,
+              // el número que quedó guardado ya no dice nada de esa
+              // persona: Fiorela aparecía con la 2096 sin ser médica.
+              render: (p) => (p.es_medico ? (p.colegiatura ?? "—") : ""),
             },
             {
               key: "agentes",

@@ -5,7 +5,7 @@
 ## Lo que tiene que existir
 
 **Pantalla «Importar ventas del día»** en Comercial (permiso de recepción y administración):
-1. Se sube el archivo que exporta Digital Vet del reporte «Ventas detallado con precio costo» (GEN-399) para el día o el rango. El formato real se toma de los archivos en `C:\AI-VET\importaciones\digitalvet-ventas\`: tabla HTML de grilla ASP.NET con extensión .xls y entidades HTML.
+1. Se sube el archivo que exporta Digital Vet del **«Reporte de Ventas Detallado con Precio Costo»** —en **Reportes › Reportes Generales**, se encuentra escribiendo «precio costo» en «Filtro reportes» y Enter, y se puede marcar como favorito— para el día o el rango. (El nombre que decía antes esta línea, «Ventas detallado con precio costo (GEN-399)», estaba mal: lo escribimos de memoria y en Digital Vet no existe ningún reporte así.) El formato real se toma de los archivos en `C:\AI-VET\importaciones\digitalvet-ventas\`: tabla HTML de grilla ASP.NET con extensión .xls y entidades HTML.
 2. **Vista previa antes de aplicar:** líneas leídas, documentos nuevos, documentos ya importados (se omiten), clientes ligados, clientes sin ligar y totales del día.
 3. **Aplicar.** Las ventas quedan como ventas importadas: no mueven inventario, no pasan por caja, no generan comprobantes y no se envían a Hacienda.
 

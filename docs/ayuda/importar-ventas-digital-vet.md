@@ -20,14 +20,26 @@ cobrar; para **deshacer** una importación, el de configurar la clínica.
 
 ### 1. Sacar el archivo de Digital Vet
 
-1. Reporte **Ventas detallado con precio costo**.
-2. Elija el día (o el rango).
-3. **Apriete «Generar»** y espere a que la tabla se actualice.
-4. Recién entonces, exportar.
+1. En Digital Vet, **Reportes › Reportes Generales** (no «Reportes Dinámicos»).
+2. En **Filtro reportes** escriba `precio costo` y **Enter**: queda a la vista
+   **«Reporte de Ventas Detallado con Precio Costo»**. Conviene **marcarlo como favorito** la
+   primera vez, y de ahí en adelante se abre sin buscarlo.
+3. Elija el día (o el rango).
+4. **Apriete «Generar»** y espere a que la tabla se actualice.
+5. Recién entonces, exportar.
+
+> **Cómo saber que es el reporte correcto, sin exportar nada.** La tabla muestra **una fila por
+> cada ítem de la factura**, no una por factura, y entre sus columnas están **`preciocosto`**,
+> **`descuentolinea`** y **`montocobrado`**. Si no ve el costo, no es ese reporte.
 
 > **El orden importa.** Digital Vet exporta **el resultado del último «Generar»**, no lo que está
 > escrito en pantalla. Si cambia las fechas y exporta sin volver a generar, se lleva el rango
 > anterior. Por eso Vetline le muestra el rango real del archivo antes de aplicar.
+
+> **El archivo sale con extensión `.xls` pero no es un Excel**: por dentro es una tabla HTML.
+> **No lo abra ni lo guarde con Excel antes de subirlo** — súbalo tal como lo bajó el navegador.
+> Si quiere mirarlo, ábralo y ciérrelo **sin guardar**. Vetline acepta `.xls`, `.xlsx`, `.htm` y
+> `.html`.
 
 ### 2. Subirlo
 

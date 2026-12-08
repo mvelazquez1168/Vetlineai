@@ -1472,3 +1472,48 @@ Lo que **no** hay que hacer es la unión de las dos tablas, por lo de arriba.
 3. Una aserción que compare las dos pantallas en el mismo período y falle si difieren.
 4. Verificado en el navegador en Medicavet y en la demo: Reportes y Finanzas dan el mismo
    número de ingresos.
+
+---
+
+## D-023 · Un médico sin colegiatura no se puede editar en nada
+
+**Encontrado:** 2026-12-08, al aplicar la migración 269. **No corregido.**
+
+### Qué pasa
+
+`colegiatura_medico_obligatoria` es un CHECK `NOT VALID`:
+
+```
+CHECK (es_medico = false OR (colegiatura IS NOT NULL AND colegiatura <> '')) NOT VALID
+```
+
+Se creó así a propósito, porque hay **14 médicos preexistentes sin colegiatura** y ese dato no se
+puede inventar (quedó reportado en su momento). `NOT VALID` perdona las filas que ya estaban…
+
+**pero no perdona un UPDATE sobre ellas.** Postgres revalida la fila que se escribe. Así que esos
+14 médicos están congelados: no se les puede cambiar el nombre, ni el correo, ni la pantalla de
+inicio, ni el aviso sonoro. Y el error habla de la colegiatura, que no es lo que se estaba
+cambiando:
+
+```
+new row for relation "personas" violates check constraint "colegiatura_medico_obligatoria"
+```
+
+Lo encontró la migración 269 al intentar partir sus nombres. Para seguir, esa migración suelta la
+restricción y la vuelve a poner **exactamente igual** (`NOT VALID`): no debilita nada, pero tampoco
+arregla esto.
+
+### Por qué importa más de lo que parece
+
+Es la clase de defecto que aparece el día que una clínica quiere corregir el nombre de un médico, y
+el mensaje manda a buscar un problema de colegiatura que no existe. Es el mismo patrón de **D-021**:
+un mensaje cierto que lleva a la conclusión contraria.
+
+### Criterio de cierre
+
+Una de estas dos, con una aserción que edite el correo de un médico sin colegiatura y pase:
+
+1. **La colegiatura se exige al crear y al volver médico a alguien, no en cada UPDATE.** Un trigger
+   que mire `TG_OP` y la transición de `es_medico`, en vez de un CHECK sobre la fila.
+2. **O se completan las 14 colegiaturas** y la restricción se valida. Requiere el dato real: es una
+   decisión de Miguel, no se puede inventar.

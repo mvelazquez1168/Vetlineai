@@ -27,6 +27,11 @@ riesgos de compartir la base). Consultalo antes de asumir qué existe.
 Los cuatro `docs/inventario-*.md` están **desactualizados**: no los uses como fuente sin verificar
 contra el código.
 
+## Trabajo decidido y no hecho
+
+`docs/BACKLOG.md` — lo aprobado que espera turno, con su fecha límite cuando la tiene. Es otra
+cosa que los defectos: ahí está lo que falta, no lo que está mal.
+
 ## Defectos conocidos
 
 `DEFECTOS_ABIERTOS.md` — defectos encontrados y **no corregidos**, con su criterio de cierre.

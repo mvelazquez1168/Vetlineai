@@ -57,9 +57,13 @@ async function main(): Promise<void> {
   const db = await pool.connect();
   try {
     await db.query("BEGIN");
+    // LOS SERVICIOS PRIMERO, Y EL ORDEN NO ES CAPRICHO: el día de la
+    // clínica copia el CABYS y la tarifa del servicio a cada cargo de
+    // caja. Si se clasifica después, los cargos quedan con el CABYS que
+    // el servicio tenía antes —ninguno— y la venta no calcula IVA.
+    const srv = await clasificarServicios(db, t.rows[0].id);
     const r = await sembrarDiaDeLaClinica(db, t.rows[0].id);
     const cat = await sembrarCatalogo(db, t.rows[0].id, r.bodegaId, r.personaId);
-    const srv = await clasificarServicios(db, t.rows[0].id);
     await db.query("COMMIT");
     console.log("\n=== QUEDÓ CARGADO ===");
     console.log(`   médicos                ${r.medicos}`);

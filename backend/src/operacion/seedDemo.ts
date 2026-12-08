@@ -2,6 +2,7 @@ import { pool } from "../db";
 import { sembrarDiaDeLaClinica, SLUGS_PERMITIDOS } from "../seeds/demo/diaDeLaClinica";
 import { sembrarCatalogo } from "../seeds/demo/catalogoDemo";
 import { clasificarServicios } from "./clasificarServiciosDemo";
+import { sembrarFinanzas } from "../seeds/demo/finanzasDemo";
 
 // ---------------------------------------------------------------------
 // EL SEED DE LA CLÍNICA DE DEMOSTRACIÓN
@@ -64,6 +65,9 @@ async function main(): Promise<void> {
     const srv = await clasificarServicios(db, t.rows[0].id);
     const r = await sembrarDiaDeLaClinica(db, t.rows[0].id);
     const cat = await sembrarCatalogo(db, t.rows[0].id, r.bodegaId, r.personaId);
+    // Las finanzas al final: la receta de cada servicio necesita que los
+    // productos del catálogo ya existan.
+    const fin = await sembrarFinanzas(db, t.rows[0].id, r.personaId);
     await db.query("COMMIT");
     console.log("\n=== QUEDÓ CARGADO ===");
     console.log(`   médicos                ${r.medicos}`);
@@ -92,6 +96,16 @@ async function main(): Promise<void> {
     console.log(`   con CABYS y tarifa     ${srv.conCabys}`);
     console.log(`   cambiaron de línea     ${srv.cambiaronDeLinea}`);
     srv.porLinea.forEach((x) => console.log(`      ${x.linea.padEnd(16)} ${x.n}`));
+    console.log("   --- finanzas ---");
+    console.log(`   meses de gastos        ${fin.meses}`);
+    console.log(`   gastos cargados        ${fin.gastos}`);
+    console.log(`   total de gastos        ₡${fin.totalGastosCrc.toLocaleString("es-CR")}`);
+    console.log(`   gastos recurrentes     ${fin.recurrentes}`);
+    console.log(`   servicios con receta   ${fin.serviciosConReceta}`);
+    console.log(`   líneas de receta       ${fin.lineasDeReceta}`);
+    if (fin.sinProductoParaLaReceta.length > 0) {
+      console.log(`   SIN PRODUCTO para la receta: ${fin.sinProductoParaLaReceta.join(", ")}`);
+    }
     if (cat.sinCabys.length > 0) {
       console.log(`   DEJADOS AFUERA (${cat.sinCabys.length}):`);
       cat.sinCabys.forEach((x) => console.log(`      ${x}`));

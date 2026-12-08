@@ -71,25 +71,27 @@ export function normalizarBusqueda(texto: string): string {
 /**
  * LO ESCRITO, GUARDADO FUERA DE REACT.
  *
- * Tercer intento sobre el mismo defecto, y el que funciona. Medido en
- * producción las tres veces, tecleando letra por letra con 900 ms entre
- * cada una: «a», «b», «c» dejaban «bc».
+ * Sobrevive a que el componente se desmonte y se vuelva a montar, que
+ * es algo que el árbol de la atención hace sin que yo haya podido
+ * averiguar por qué. Se limpia al elegir y al cerrar el panel, así que
+ * no crece ni se arrastra de una apertura a la siguiente.
  *
- *   1. Creí que era el foco: lo puse en `autoFocus`. Siguió pasando, y
- *      el foco ya estaba bien antes de la primera tecla.
- *   2. Subí el texto al componente que llama. Siguió pasando: lo que se
- *      desmonta no es este selector, es el árbol de la atención entero,
- *      así que el estado del padre se va con él.
- *   3. Esto: un mapa de módulo. No es estado de React, así que ningún
- *      remonte se lo lleva.
+ * ---------------------------------------------------------------------
+ * LO QUE NO ARREGLÓ, Y HAY QUE DECIRLO
+ * ---------------------------------------------------------------------
  *
- * NO SÉ TODAVÍA QUÉ DESMONTA EL ÁRBOL —queda anotado en la bitácora—, y
- * esto no lo arregla: lo hace inofensivo para la búsqueda. Que una sola
- * letra se pierda en silencio es peor que no tener buscador, porque
- * nadie se da cuenta: busca otra cosa y no encuentra lo que pidió.
+ * Esto nació persiguiendo un síntoma: midiendo con un navegador
+ * automatizado, la PRIMERA tecla se perdía siempre. «a», «b», «c»
+ * dejaban «bc»; «rx» dejaba «x». Probé tres cosas —el foco en
+ * `autoFocus`, el texto en el componente que llama, y este mapa— y las
+ * tres veces siguió pasando exactamente igual.
  *
- * Se limpia al elegir y al cerrar el panel, así que no crece ni se
- * arrastra de una apertura a la siguiente.
+ * Con eso medido, lo más probable es que sea del navegador automatizado
+ * y no del producto: el valor del propio campo en el DOM queda vacío
+ * después de la primera tecla, aunque el foco esté puesto desde cinco
+ * segundos antes y no haya ninguna excepción. **Falta probarlo con una
+ * persona tecleando**, y hasta entonces no se puede afirmar ni que está
+ * roto ni que está bien.
  */
 const RECUERDO = new Map<string, string>();
 

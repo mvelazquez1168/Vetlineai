@@ -275,6 +275,9 @@ export interface ParDuplicado {
  * NO se marca por nombre parecido: «Consulta general» y «Consulta de
  * control» se parecen y son dos cosas distintas, y una pantalla que
  * sugiere unificarlas es una pantalla que alguien va a obedecer.
+ *
+ * El segundo criterio se desactiva solo cuando el CABYS deja de
+ * distinguir: ver `generico` más abajo.
  */
 export async function duplicados(db: PoolClient, tenantId: string): Promise<ParDuplicado[]> {
   const r = await db.query<{
@@ -295,15 +298,37 @@ export async function duplicados(db: PoolClient, tenantId: string): Promise<ParD
   );
 
   const porNombre = new Map<string, typeof r.rows>();
+  /** Por código solo, para medir si ese código discrimina algo. */
   const porCabys = new Map<string, typeof r.rows>();
+  /** Por código y precio: el criterio propiamente dicho. */
+  const porCabysYPrecio = new Map<string, typeof r.rows>();
   for (const s of r.rows) {
     const clave = normalizarNombre(s.nombre);
     porNombre.set(clave, [...(porNombre.get(clave) ?? []), s]);
     if (s.codigo_cabys) {
+      porCabys.set(s.codigo_cabys, [...(porCabys.get(s.codigo_cabys) ?? []), s]);
       const c = `${s.codigo_cabys}|${Number(s.precio).toFixed(2)}`;
-      porCabys.set(c, [...(porCabys.get(c) ?? []), s]);
+      porCabysYPrecio.set(c, [...(porCabysYPrecio.get(c) ?? []), s]);
     }
   }
+
+  // UN CABYS QUE LO TIENE TODO EL CATÁLOGO NO DISTINGUE NADA.
+  //
+  // El criterio «mismo CABYS y mismo precio» supone que el CABYS es
+  // específico de cada servicio. Cuando una clínica le pone el mismo
+  // código genérico a todo el catálogo —«servicios veterinarios para
+  // animales domésticos», que es cierto para los 197— el criterio se
+  // degrada a «mismo precio», y una eutanasia y una vacuna a domicilio
+  // que cuestan lo mismo aparecen como el mismo servicio cargado dos
+  // veces. Medido en la clínica de demostración: 18 grupos falsos.
+  //
+  // Un código que cubre a casi todo el catálogo se descarta para este
+  // criterio. El del nombre no se toca: ese sigue siendo bueno.
+  const CUBRE_DEMASIADO = 0.2;
+  const generico = (codigo: string): boolean => {
+    const cuantos = (porCabys.get(codigo) ?? []).length;
+    return cuantos >= 10 && cuantos > r.rows.length * CUBRE_DEMASIADO;
+  };
 
   const salida: ParDuplicado[] = [];
   const yaVistos = new Set<string>();
@@ -336,7 +361,8 @@ export async function duplicados(db: PoolClient, tenantId: string): Promise<ParD
   for (const [, grupo] of porNombre) {
     armar(grupo, "nombre", "Tienen el mismo nombre, sin contar tildes ni mayúsculas.");
   }
-  for (const [, grupo] of porCabys) {
+  for (const [clave, grupo] of porCabysYPrecio) {
+    if (generico(clave.split("|")[0])) continue;
     armar(grupo, "cabys_y_precio", "Tienen el mismo código CABYS y el mismo precio.");
   }
   return salida;

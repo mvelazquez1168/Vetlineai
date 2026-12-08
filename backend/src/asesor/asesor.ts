@@ -851,6 +851,13 @@ export function explicacionesPara(
  * catálogo. La regla vive acá y no en la pantalla para que el ícono, el
  * panel y el banco de evaluación elijan las mismas.
  */
+/**
+ * El código de la pregunta general del catálogo (migración 264). Se
+ * nombra una sola vez: si la pregunta cambia de texto o de diagnóstico,
+ * cambia en la base y acá no hay nada que tocar.
+ */
+export const PREGUNTA_GENERAL = "clinica_hoy";
+
 export async function preguntasDeLaPantalla(
   db: PoolClient,
   ctx: ContextoAsesor,
@@ -859,13 +866,27 @@ export async function preguntasDeLaPantalla(
 ): Promise<PreguntaDelCatalogo[]> {
   const todas = await preguntas(db, ctx);
   const limpia = normalizarRuta(ruta);
-  const exactas = todas.filter((p) => p.contexto === limpia);
+  const exactas = todas.filter((p) => p.contexto === limpia && p.codigo !== PREGUNTA_GENERAL);
   const heredadas = todas.filter(
-    (p) => p.contexto && p.contexto !== limpia && limpia.startsWith(p.contexto)
+    (p) =>
+      p.codigo !== PREGUNTA_GENERAL &&
+      p.contexto &&
+      p.contexto !== limpia &&
+      limpia.startsWith(p.contexto)
   );
   const ordenar = (lista: PreguntaDelCatalogo[]) =>
     [...lista].sort((a, b) => Number(b.favorita) - Number(a.favorita));
-  return [...ordenar(exactas), ...ordenar(heredadas)].slice(0, cuantas);
+
+  // LA GENERAL VA PRIMERO, EN CUALQUIER PANTALLA.
+  //
+  // «¿Cómo está mi clínica hoy?» no depende de dónde esté parado quien
+  // pregunta: es lo primero que alguien le pregunta a un asesor. Antes
+  // había dos preguntas parecidas y cada una vivía en una sola pantalla,
+  // así que desde Rentabilidad no había ninguna.
+  const general = todas.find((p) => p.codigo === PREGUNTA_GENERAL);
+  const resto = [...ordenar(exactas), ...ordenar(heredadas)];
+  const lista = general ? [general, ...resto] : resto;
+  return lista.slice(0, cuantas);
 }
 
 async function abrirConversacion(

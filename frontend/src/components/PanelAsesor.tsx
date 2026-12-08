@@ -285,6 +285,16 @@ export function PanelAsesor({
   const [contexto, setContexto] = useState<ContextoPantalla | null>(null);
   const [amplio, setAmplio] = useState(false);
   const campo = useRef<HTMLTextAreaElement>(null);
+  /**
+   * EL FONDO DE LA CONVERSACIÓN.
+   *
+   * Sin esto, una respuesta larga o el bloque de confirmación nacen
+   * fuera de la vista y el panel parece que no hizo nada. Es la mitad
+   * del defecto del 7 de diciembre: el asesor sí contestaba, pero más
+   * abajo de lo que se veía.
+   */
+  const fondo = useRef<HTMLDivElement>(null);
+
 
   // EL ANCHO ELEGIDO SE RECUERDA (§7.5). Si alguien trabaja con el panel
   // expandido, lo quiere expandido la próxima vez.
@@ -486,6 +496,12 @@ export function PanelAsesor({
   }
 
   /** Texto libre: PRIMERO se muestra lo que entendió. */
+  // Cada vez que entra algo nuevo —un turno, la confirmación o el
+  // «Calculando…»— el panel baja solo.
+  useEffect(() => {
+    fondo.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [turnos, interpretacion, pensando]);
+
   async function interpretarTexto() {
     const q = texto.trim();
     if (q.length < 4 || pensando) return;
@@ -563,6 +579,30 @@ export function PanelAsesor({
         return;
       }
       if (r.tipo === "pregunta" && r.codigo) {
+        // CON CONFIANZA ALTA SE CONTESTA, NO SE PREGUNTA SI ERA ESO.
+        //
+        // El paso de confirmación existía siempre, y en pantalla se
+        // veía como que el asesor no hacía nada: la pregunta se quedaba
+        // escrita en el campo y el bloque «Entendí: …» aparecía abajo,
+        // fuera de la vista. Medido el 7 de diciembre preguntando
+        // «¿Cómo está mi clínica hoy?» en la clínica de demostración.
+        //
+        // Confirmar tiene sentido cuando el asesor duda. Cuando no
+        // duda, preguntar «¿es eso?» es hacerle dar dos clics a alguien
+        // para llegar a lo que ya pidió.
+        if (r.confianza === "alta") {
+          setTexto("");
+          setInterpretacion(null);
+          await preguntarDelCatalogo({
+            codigo: r.codigo,
+            texto: r.texto ?? q,
+            parametros: r.parametros,
+          });
+          return;
+        }
+        // Con duda sí se confirma, pero el campo se limpia igual: si la
+        // pregunta sigue escrita, no se ve que haya pasado nada.
+        setTexto("");
         setInterpretacion(r);
         return;
       }
@@ -1432,7 +1472,16 @@ export function PanelAsesor({
             );
           })}
 
-          {pensando && <p className="text-sm text-text-muted">Calculando…</p>}
+          {pensando && (
+            // SE TIENE QUE VER QUE ESTÁ TRABAJANDO. Una respuesta del
+            // asesor tarda entre cinco y treinta segundos; sin señal, el
+            // panel parece muerto y la gente vuelve a preguntar.
+            <div className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-primary" aria-hidden />
+              <p className="text-sm font-medium text-text">Pensando…</p>
+              <p className="text-xs text-text-muted">puede tardar unos segundos</p>
+            </div>
+          )}
 
           {/* LO QUE ENTENDIÓ, ANTES DE EJECUTAR. */}
           {interpretacion?.codigo && (
@@ -1471,6 +1520,8 @@ export function PanelAsesor({
               )}
             </div>
           )}
+
+          <div ref={fondo} />
         </div>
       </div>
     </PanelLateral>

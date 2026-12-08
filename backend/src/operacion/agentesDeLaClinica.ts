@@ -63,7 +63,7 @@ export async function habilitarTodosLosAgentes(
   // demostración se vería peor, no mejor.
   const clinica = await db.query(
     `INSERT INTO tenant_agentes (tenant_id, agente_id, estado)
-     SELECT $1, a.id FROM agentes a
+     SELECT $1, a.id, 'habilitado' FROM agentes a
       WHERE a.estado = 'activo' AND a.estado_catalogo = 'disponible'
      ON CONFLICT (tenant_id, agente_id) DO UPDATE SET estado = 'habilitado'
      RETURNING agente_id`,

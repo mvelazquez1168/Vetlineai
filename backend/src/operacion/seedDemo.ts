@@ -1,0 +1,86 @@
+import { pool } from "../db";
+import { sembrarDiaDeLaClinica, SLUGS_PERMITIDOS } from "../seeds/demo/diaDeLaClinica";
+
+// ---------------------------------------------------------------------
+// EL SEED DE LA CLÍNICA DE DEMOSTRACIÓN
+//
+//   docker compose run --rm --no-deps backend \
+//     node dist/operacion/seedDemo.js --slug clinica-demo-vetline [--aplicar]
+//
+// Sin `--aplicar` dice qué clínica tocaría y no escribe nada.
+//
+// VIVE EN `operacion/` Y NO EN `scripts/` A PROPÓSITO: la imagen de
+// producción excluye `src/scripts` (ver tsconfig.build.json), y este
+// seed tiene que poder correrse EN PRODUCCIÓN, que es donde está la
+// clínica de demostración que se le muestra a la gente.
+//
+// Se resuelve por slug y no por id: el id de la demo no es el mismo en
+// la base local que en la de producción, y escribir un uuid a mano en
+// un comando es la forma de equivocarse de clínica.
+// ---------------------------------------------------------------------
+
+function argumento(nombre: string): string | null {
+  const i = process.argv.indexOf(`--${nombre}`);
+  if (i === -1) return null;
+  const v = process.argv[i + 1];
+  return v && !v.startsWith("--") ? v : "";
+}
+
+async function main(): Promise<void> {
+  const slug = argumento("slug");
+  const aplicar = argumento("aplicar") !== null;
+  if (!slug) {
+    console.log(`Falta --slug. Permitidos: ${SLUGS_PERMITIDOS.join(", ")}`);
+    process.exit(1);
+  }
+  if (!SLUGS_PERMITIDOS.includes(slug)) {
+    console.log(`ABORTA: «${slug}» no es una clínica de demostración.`);
+    process.exit(1);
+  }
+
+  const t = await pool.query<{ id: string; nombre: string }>(
+    `SELECT id, nombre FROM tenants WHERE slug = $1`, [slug]);
+  if (t.rows.length !== 1) {
+    console.log(`ABORTA: ${t.rows.length} clínicas con el slug «${slug}». Se esperaba exactamente una.`);
+    process.exit(1);
+  }
+  console.log(`Clínica: ${t.rows[0].nombre} (${slug})`);
+
+  if (!aplicar) {
+    console.log("Nada se escribió. Para aplicarlo: agregar --aplicar.");
+    await pool.end();
+    return;
+  }
+
+  const db = await pool.connect();
+  try {
+    await db.query("BEGIN");
+    const r = await sembrarDiaDeLaClinica(db, t.rows[0].id);
+    await db.query("COMMIT");
+    console.log("\n=== QUEDÓ CARGADO ===");
+    console.log(`   médicos                ${r.medicos}`);
+    console.log(`   personal               ${r.personal}`);
+    console.log(`   salas                  ${r.salas}`);
+    console.log(`   citas de hoy           ${r.citasHoy}`);
+    console.log(`   citas de mañana        ${r.citasManana}`);
+    console.log(`   citas del resto        ${r.citasSemana}`);
+    console.log(`   sesiones de caja       ${r.sesionesCaja}`);
+    console.log(`   cuentas cobradas       ${r.cuentasCobradas}`);
+    console.log(`   cuentas abiertas       ${r.cuentasAbiertas}`);
+    console.log(`   cobrado hoy            ₡${r.cobradoHoy.toLocaleString("es-CR")}`);
+    console.log(`   cobrado mañana         ₡${r.cobradoManana.toLocaleString("es-CR")}`);
+    console.log(`   laboratorios revisados ${r.labsRevisados}`);
+    console.log(`   laboratorios pendientes ${r.labsPendientes}`);
+  } catch (e) {
+    await db.query("ROLLBACK");
+    throw e;
+  } finally {
+    db.release();
+    await pool.end();
+  }
+}
+
+main().catch((e) => {
+  console.error(e instanceof Error ? (e.stack ?? e.message) : e);
+  process.exit(1);
+});

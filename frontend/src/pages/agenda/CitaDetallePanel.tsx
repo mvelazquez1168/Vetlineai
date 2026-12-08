@@ -17,6 +17,7 @@ import {
 } from "../../lib/agendaApi";
 import { etiqueta } from "../../lib/etiquetas";
 import { crmApi } from "../../lib/crmApi";
+import { NombreDeCliente } from "../../components/crm/NombreDeCliente";
 
 export interface CitaDetallePanelProps {
   cita: Cita | null;
@@ -171,7 +172,16 @@ export function CitaDetallePanel({ cita, onClose, onEditar, onActualizada, permi
               </Link>
               {cita.especie && <span className="ml-1 font-normal text-text-muted">({etiqueta(cita.especie)})</span>}
             </h3>
-            {cita.propietario_nombre && <p className="text-sm text-text-muted">Propietario: {cita.propietario_nombre}</p>}
+            {cita.propietario_nombre && (
+              <p className="text-sm text-text-muted">
+                Propietario:{" "}
+                {propietarioId ? (
+                  <NombreDeCliente propietarioId={propietarioId} nombre={cita.propietario_nombre} />
+                ) : (
+                  cita.propietario_nombre
+                )}
+              </p>
+            )}
             {aviso &&
               (aviso.puede ? (
                 <p className="mt-0.5 text-xs text-text-muted">

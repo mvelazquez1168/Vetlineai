@@ -34,6 +34,7 @@ import { PaqueteDelCliente, paquetesApi } from "../../lib/fidelizacionApi";
 import { abrirChat } from "../../lib/chatApi";
 import { QueSignifica } from "../../components/asesor/QueSignifica";
 import { AbrirCasoConIA } from "../../components/expediente/AbrirCasoConIA";
+import { NombreDeCliente } from "../../components/crm/NombreDeCliente";
 
 // ---------------------------------------------------------------------
 // vetline-clinic-01, punto 3.3 — la ficha del paciente.
@@ -400,9 +401,15 @@ export function FichaPaciente() {
             <Dato
               etiqueta="Nombre"
               valor={
-                <Link to="/admin/propietarios" className="text-primary hover:underline">
-                  {p.propietario_nombre}
-                </Link>
+                // ERA EL OCTAVO ENLACE ESCRITO A MANO, y el comentario de
+                // `NombreDeCliente` ya lo había anunciado: «el próximo
+                // lugar que muestre un cliente va a escribir el octavo».
+                // Este iba al fichero completo, no a la ficha: desde
+                // Mikka se llegaba a la lista de 2 943 propietarios.
+                <NombreDeCliente
+                  propietarioId={p.propietario_id}
+                  nombre={p.propietario_nombre}
+                />
               }
             />
             <Dato

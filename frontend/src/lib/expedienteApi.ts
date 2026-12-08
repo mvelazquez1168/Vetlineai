@@ -180,7 +180,19 @@ export interface EstudioLab {
   fecha_resultado: string | null;
   observaciones: string | null;
   solicitado_por_nombre: string | null;
+  solicitado_por: string | null;
   visto_en: string | null;
+  /**
+   * Un ultrasonido no es un laboratorio: va en «Imágenes y documentos».
+   * Lo decide la base a partir del nombre del tipo, en un solo lugar,
+   * para que corregir el tipo mueva el estudio de pestaña solo.
+   */
+  es_imagen: boolean;
+  anulado_en: string | null;
+  anulacion_motivo: string | null;
+  anulado_por_nombre: string | null;
+  /** Cuántas correcciones tiene: con cero no se ofrece su historia. */
+  cambios: number;
   /** Los archivos del resultado: uno o varios. */
   adjuntos: Array<{ id: string; nombre_archivo: string; tipo: string | null }>;
   resultados: Array<{
@@ -434,6 +446,46 @@ export const expedienteApi = {
 
   marcarVisto: (estudioId: string) =>
     json<{ ok: true }>(`/expediente/laboratorio/${estudioId}/visto`, "POST", {}),
+
+  /** Corregir un estudio ya cargado. Devuelve qué cambió. */
+  editarEstudio: (
+    estudioId: string,
+    cambios: {
+      tipoEstudio?: string;
+      fechaMuestra?: string | null;
+      esExterno?: boolean;
+      laboratorio?: string | null;
+      solicitadoPor?: string | null;
+      observaciones?: string | null;
+    }
+  ) =>
+    json<{
+      cambios: Array<{ campo: string; etiqueta: string; antes: string | null; despues: string | null }>;
+      cambioDePestana: boolean;
+      esImagenAhora: boolean;
+    }>(`/expediente/laboratorio/${estudioId}`, "PATCH", cambios),
+
+  anularEstudio: (estudioId: string, motivo: string) =>
+    json<{ ok: true }>(`/expediente/laboratorio/${estudioId}/anular`, "POST", { motivo }),
+
+  cambiosDelEstudio: (estudioId: string) =>
+    pedir<{
+      cambios: Array<{
+        campo: string;
+        etiqueta: string;
+        valor_antes: string | null;
+        valor_despues: string | null;
+        cambiado_en: string;
+        quien: string | null;
+      }>;
+    }>(`/expediente/laboratorio/${estudioId}/cambios`),
+
+  quitarAdjuntoDelEstudio: (estudioId: string, archivoId: string) =>
+    json<{ ok: true }>(
+      `/expediente/laboratorio/${estudioId}/adjuntos/${archivoId}`,
+      "DELETE",
+      {}
+    ),
   estudiosSinVer: () =>
     pedir<{
       estudios: Array<{

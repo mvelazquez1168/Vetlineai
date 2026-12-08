@@ -141,7 +141,7 @@ export async function encabezadoDeExpediente(
                            WHERE r.estudio_id = e.id AND r.bandera IN ('alto','bajo'))), 0)::text
               AS alterados
        FROM exp_estudios_lab e
-      WHERE e.paciente_id = $1 AND e.estado = 'resultado_recibido' AND e.visto_en IS NULL`,
+      WHERE e.paciente_id = $1 AND exp_estudio_pendiente_de_revisar(e)`,
     [pacienteId]
   );
 

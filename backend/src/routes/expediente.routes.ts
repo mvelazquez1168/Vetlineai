@@ -29,6 +29,12 @@ import {
   tendenciaDeAnalito,
 } from "../expediente/laboratorio";
 import {
+  anularEstudio,
+  editarEstudio,
+  historialDelEstudio,
+  quitarAdjunto,
+} from "../expediente/estudioEdicion";
+import {
   atenderHallazgo,
   groomingDePaciente,
   hallazgosPendientes,
@@ -1018,6 +1024,59 @@ expedienteRouter.post("/laboratorio/:id/visto", soloMedico, async (req, res) => 
     res.json({ ok: true });
   } catch (err) {
     fallo(res, err, "POST /expediente/laboratorio/:id/visto");
+  }
+});
+
+// --- CORREGIR UN ESTUDIO CARGADO (puntos del 2026-12-08) -------------
+//
+// La puerta NO es `soloMedico`: un administrador de la clínica también
+// corrige y anula, y quién puede tocar CADA estudio lo resuelve
+// `estudioEdicion` (el médico que lo cargó, o un administrador). Poner
+// `soloMedico` acá dejaría afuera justamente a quien arregla lo que el
+// médico no puede.
+
+expedienteRouter.patch('/laboratorio/:id', async (req, res) => {
+  try {
+    res.json(
+      await editarEstudio(req.db!, req.params.id, req.body ?? {}, {
+        personaId: req.auth!.userId!,
+        esAdminClinica: !!req.auth!.esAdminClinica,
+      })
+    );
+  } catch (err) {
+    fallo(res, err, 'PATCH /expediente/laboratorio/:id');
+  }
+});
+
+expedienteRouter.post('/laboratorio/:id/anular', async (req, res) => {
+  try {
+    await anularEstudio(req.db!, req.params.id, req.body?.motivo ?? '', {
+      personaId: req.auth!.userId!,
+      esAdminClinica: !!req.auth!.esAdminClinica,
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    fallo(res, err, 'POST /expediente/laboratorio/:id/anular');
+  }
+});
+
+expedienteRouter.get('/laboratorio/:id/cambios', async (req, res) => {
+  try {
+    res.json({ cambios: await historialDelEstudio(req.db!, req.params.id) });
+  } catch (err) {
+    fallo(res, err, 'GET /expediente/laboratorio/:id/cambios');
+  }
+});
+
+expedienteRouter.delete('/laboratorio/:id/adjuntos/:archivoId', async (req, res) => {
+  try {
+    await quitarAdjunto(req.db!, req.params.id, req.params.archivoId, {
+      personaId: req.auth!.userId!,
+      esAdminClinica: !!req.auth!.esAdminClinica,
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    fallo(res, err, 'DELETE /expediente/laboratorio/:id/adjuntos/:archivoId');
   }
 });
 

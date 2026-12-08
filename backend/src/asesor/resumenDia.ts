@@ -167,8 +167,8 @@ export async function bloquesDelDia(
   // `.catch(() => 0)` que tenía al lado el bloque habría desaparecido
   // del resumen para siempre sin que nadie se enterara.
   const labs = await db.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM exp_estudios_lab
-      WHERE tenant_id = $1 AND fecha_resultado IS NOT NULL AND visto_en IS NULL`,
+    `SELECT count(*)::int AS n FROM exp_estudios_lab e
+      WHERE e.tenant_id = $1 AND exp_estudio_pendiente_de_revisar(e)`,
     [tenantId]
   );
   if (labs.rows[0].n > 0) {

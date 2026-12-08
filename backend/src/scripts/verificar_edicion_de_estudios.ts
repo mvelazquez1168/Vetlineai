@@ -1,0 +1,319 @@
+import { pool } from "../db";
+import { conAlcanceTenant } from "../alcanceTenant";
+import {
+  anularEstudio,
+  editarEstudio,
+  historialDelEstudio,
+  quitarAdjunto,
+  NoEsSuyo,
+  EstudioAnulado,
+} from "../expediente/estudioEdicion";
+import { estudiosDePaciente, solicitarEstudio } from "../expediente/laboratorio";
+
+// ---------------------------------------------------------------------
+// CORREGIR, ANULAR Y MOVER DE PESTAÑA UN ESTUDIO CARGADO
+//   docker compose exec backend npx ts-node \
+//     src/scripts/verificar_edicion_de_estudios.ts
+//
+// SIN `--transpile-only`: ese modo apaga el chequeo de tipos y ya tapó
+// cuatro defectos reales en esta serie.
+//
+// Trabaja contra la clínica de desarrollo, crea sus propios estudios y
+// los deja anulados: no toca nada que ya existiera.
+// ---------------------------------------------------------------------
+
+let ok = 0;
+let mal = 0;
+function afirmar(que: string, condicion: boolean, detalle = ""): void {
+  if (condicion) {
+    ok++;
+    console.log(`   OK   ${que}`);
+  } else {
+    mal++;
+    console.log(`   MAL  ${que}${detalle ? " — " + detalle : ""}`);
+  }
+}
+
+async function main(): Promise<void> {
+  const t = await pool.query<{ id: string; slug: string }>(
+    `SELECT id, slug FROM tenants WHERE slug = 'clinica-all-pets' LIMIT 1`
+  );
+  if (t.rowCount === 0) {
+    console.error("No existe clinica-all-pets en esta base.");
+    process.exit(1);
+  }
+  const tenantId = t.rows[0].id;
+
+  await conAlcanceTenant(tenantId, async (db) => {
+    const pac = await db.query<{ id: string }>(
+      `SELECT id FROM pacientes WHERE tenant_id = $1 ORDER BY creado_en LIMIT 1`,
+      [tenantId]
+    );
+    const personas = await db.query<{ id: string; nombre: string }>(
+      `SELECT id, nombre FROM personas WHERE tenant_id = $1 AND es_medico ORDER BY creado_en LIMIT 2`,
+      [tenantId]
+    );
+    if (pac.rowCount === 0 || (personas.rowCount ?? 0) < 2) {
+      console.error("Hace falta un paciente y dos médicos en clinica-all-pets.");
+      process.exit(1);
+    }
+    const pacienteId = pac.rows[0].id;
+    const autor = personas.rows[0];
+    const otro = personas.rows[1];
+
+    console.log("1. El tipo decide la pestaña, y lo decide la base");
+    const clasifica = await db.query<{ t: string; imagen: boolean }>(
+      `SELECT t, exp_es_estudio_de_imagen(t) AS imagen
+         FROM unnest(ARRAY['Hemograma','Química sanguínea','Urianálisis','Coprológico',
+                           'Ultrasonido abdominal','ULTRASONIDO','Radiografía de tórax',
+                           'Rx de cadera','Ecocardiograma','TAC craneal','Endoscopia']) t`
+    );
+    const esperado: Record<string, boolean> = {
+      Hemograma: false,
+      "Química sanguínea": false,
+      Urianálisis: false,
+      Coprológico: false,
+      "Ultrasonido abdominal": true,
+      ULTRASONIDO: true,
+      "Radiografía de tórax": true,
+      "Rx de cadera": true,
+      Ecocardiograma: true,
+      "TAC craneal": true,
+      Endoscopia: true,
+    };
+    for (const f of clasifica.rows) {
+      afirmar(
+        `«${f.t}» ${esperado[f.t] ? "es imagen" : "es laboratorio"}`,
+        f.imagen === esperado[f.t]
+      );
+    }
+
+    console.log("\n2. El caso real: un ultrasonido cargado como «Hemograma»");
+    const { id: estudioId } = await solicitarEstudio(db, tenantId, {
+      pacienteId,
+      tipoEstudio: "Hemograma",
+      esExterno: true,
+      laboratorio: "Ibeitar",
+      personaId: autor.id,
+      fechaMuestra: "2026-12-01",
+      conResultado: true,
+    });
+
+    const antes = (await estudiosDePaciente(db, pacienteId)).find((e) => e.id === estudioId)!;
+    afirmar("nace como laboratorio", antes.es_imagen === false);
+    afirmar("nace sin correcciones", antes.cambios === 0);
+    afirmar("nace sin anular", antes.anulado_en === null);
+
+    const r = await editarEstudio(
+      db,
+      estudioId,
+      { tipoEstudio: "Ultrasonido abdominal", laboratorio: "Albeitar" },
+      { personaId: autor.id, esAdminClinica: false }
+    );
+    afirmar("cambiaron dos campos", r.cambios.length === 2, JSON.stringify(r.cambios));
+    afirmar("avisa que cambió de pestaña", r.cambioDePestana === true);
+    afirmar("ahora es de imágenes", r.esImagenAhora === true);
+
+    const despues = (await estudiosDePaciente(db, pacienteId)).find((e) => e.id === estudioId)!;
+    afirmar("el tipo quedó corregido", despues.tipo_estudio === "Ultrasonido abdominal");
+    afirmar("el laboratorio quedó corregido", despues.laboratorio === "Albeitar");
+    afirmar("es_imagen lo refleja", despues.es_imagen === true);
+
+    console.log("\n3. Ya NO cuenta como laboratorio por revisar");
+    const pendiente = await db.query<{ p: boolean }>(
+      `SELECT exp_estudio_pendiente_de_revisar(e) AS p FROM exp_estudios_lab e WHERE e.id = $1`,
+      [estudioId]
+    );
+    afirmar("el predicado dice que no", pendiente.rows[0].p === false);
+    const enLaBandeja = await db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM exp_estudios_lab e
+        WHERE e.id = $1 AND exp_estudio_pendiente_de_revisar(e)`,
+      [estudioId]
+    );
+    afirmar("no sale en la bandeja de pendientes", enLaBandeja.rows[0].n === 0);
+
+    console.log("\n4. La historia dice qué valor tenía antes, quién y cuándo");
+    const historia = await historialDelEstudio(db, estudioId);
+    afirmar("hay dos filas de historia", historia.length === 2, `hay ${historia.length}`);
+    const delTipo = historia.find((h) => h.campo === "tipo_estudio");
+    afirmar("guarda el valor anterior del tipo", delTipo?.valor_antes === "Hemograma");
+    afirmar("guarda el nuevo", delTipo?.valor_despues === "Ultrasonido abdominal");
+    afirmar("dice quién lo cambió", delTipo?.quien === autor.nombre, String(delTipo?.quien));
+    afirmar("tiene etiqueta legible", delTipo?.etiqueta === "Tipo de estudio");
+    const delLab = historia.find((h) => h.campo === "laboratorio");
+    afirmar("guarda «Ibeitar» → «Albeitar»", delLab?.valor_antes === "Ibeitar" && delLab?.valor_despues === "Albeitar");
+
+    console.log("\n5. La historia no se reescribe ni se borra");
+    // EL PUNTO DE GUARDA NO ES UN ADORNO. Un error de la base aborta la
+    // transaccion entera, y sin el SAVEPOINT todas las secciones de
+    // abajo fallaban con «current transaction is aborted» -- que es lo
+    // que paso la primera vez que corrio esto.
+    let historiaInmutable = false;
+    await db.query("SAVEPOINT antes_de_tocar_la_historia");
+    try {
+      await db.query(
+        `UPDATE exp_estudios_cambios SET valor_antes = 'otra cosa' WHERE estudio_id = $1`,
+        [estudioId]
+      );
+    } catch {
+      historiaInmutable = true;
+    }
+    await db.query("ROLLBACK TO SAVEPOINT antes_de_tocar_la_historia");
+    afirmar("el UPDATE a la historia se rechaza", historiaInmutable);
+
+    let historiaNoSeBorra = false;
+    await db.query("SAVEPOINT antes_de_borrar_la_historia");
+    try {
+      await db.query(`DELETE FROM exp_estudios_cambios WHERE estudio_id = $1`, [estudioId]);
+    } catch {
+      historiaNoSeBorra = true;
+    }
+    await db.query("ROLLBACK TO SAVEPOINT antes_de_borrar_la_historia");
+    afirmar("el DELETE a la historia se rechaza", historiaNoSeBorra);
+
+    console.log("\n6. Solo el autor o un administrador pueden corregir");
+    let rechazado = false;
+    try {
+      await editarEstudio(
+        db,
+        estudioId,
+        { observaciones: "me cuelo" },
+        { personaId: otro.id, esAdminClinica: false }
+      );
+    } catch (err) {
+      rechazado = err instanceof NoEsSuyo;
+    }
+    afirmar("otro médico no puede", rechazado);
+
+    const comoAdmin = await editarEstudio(
+      db,
+      estudioId,
+      { observaciones: "revisado por administración" },
+      { personaId: otro.id, esAdminClinica: true }
+    );
+    afirmar("un administrador sí puede", comoAdmin.cambios.length === 1);
+
+    console.log("\n7. Desmarcar «externo» no deja el laboratorio colgando");
+    const interno = await editarEstudio(
+      db,
+      estudioId,
+      { esExterno: false },
+      { personaId: autor.id, esAdminClinica: false }
+    );
+    afirmar(
+      "el nombre del laboratorio se limpia solo",
+      interno.cambios.some((c) => c.campo === "laboratorio" && c.despues === null),
+      JSON.stringify(interno.cambios)
+    );
+
+    console.log("\n8. Un cambio que no cambia nada no deja historia");
+    const sinCambio = await editarEstudio(
+      db,
+      estudioId,
+      { tipoEstudio: "Ultrasonido abdominal" },
+      { personaId: autor.id, esAdminClinica: false }
+    );
+    afirmar("no se registra nada", sinCambio.cambios.length === 0);
+    afirmar("no dice que cambió de pestaña", sinCambio.cambioDePestana === false);
+
+    console.log("\n9. El tipo no puede quedar vacío");
+    let sinTipo = false;
+    try {
+      await editarEstudio(db, estudioId, { tipoEstudio: "   " }, { personaId: autor.id, esAdminClinica: false });
+    } catch {
+      sinTipo = true;
+    }
+    afirmar("se rechaza un tipo en blanco", sinTipo);
+
+    console.log("\n10. Anular pide motivo, no borra, y deja de contar");
+    const { id: segundo } = await solicitarEstudio(db, tenantId, {
+      pacienteId,
+      tipoEstudio: "Hemograma",
+      personaId: autor.id,
+      fechaMuestra: "2026-12-02",
+      conResultado: true,
+    });
+    const antesDeAnular = await db.query<{ p: boolean }>(
+      `SELECT exp_estudio_pendiente_de_revisar(e) AS p FROM exp_estudios_lab e WHERE e.id = $1`,
+      [segundo]
+    );
+    afirmar("un hemograma sin revisar SÍ cuenta", antesDeAnular.rows[0].p === true);
+
+    let sinMotivo = false;
+    try {
+      await anularEstudio(db, segundo, "  ", { personaId: autor.id, esAdminClinica: false });
+    } catch {
+      sinMotivo = true;
+    }
+    afirmar("sin motivo no se anula", sinMotivo);
+
+    await anularEstudio(db, segundo, "Cargado en el paciente equivocado", {
+      personaId: autor.id,
+      esAdminClinica: false,
+    });
+    const anulado = (await estudiosDePaciente(db, pacienteId)).find((e) => e.id === segundo)!;
+    afirmar("la fila sigue existiendo", !!anulado);
+    afirmar("queda marcado como anulado", anulado.anulado_en !== null);
+    afirmar("guarda el motivo", anulado.anulacion_motivo === "Cargado en el paciente equivocado");
+    afirmar("dice quién lo anuló", anulado.anulado_por_nombre === autor.nombre);
+    const yaNo = await db.query<{ p: boolean }>(
+      `SELECT exp_estudio_pendiente_de_revisar(e) AS p FROM exp_estudios_lab e WHERE e.id = $1`,
+      [segundo]
+    );
+    afirmar("ya no cuenta como pendiente", yaNo.rows[0].p === false);
+
+    let anuladoNoSeEdita = false;
+    try {
+      await editarEstudio(db, segundo, { tipoEstudio: "Otra cosa" }, { personaId: autor.id, esAdminClinica: false });
+    } catch (err) {
+      anuladoNoSeEdita = err instanceof EstudioAnulado;
+    }
+    afirmar("un anulado no se edita", anuladoNoSeEdita);
+
+    console.log("\n11. Quitar un adjunto lo desprende, no lo borra");
+    const arch = await db.query<{ id: string }>(
+      `INSERT INTO archivos (paciente_id, estudio_lab_id, nombre_archivo, tipo, url)
+       VALUES ($1,$2,'Méndez prueba.pdf','pdf','prueba/verificador.pdf') RETURNING id`,
+      [pacienteId, estudioId]
+    );
+    const archivoId = arch.rows[0].id;
+    const conAdjunto = (await estudiosDePaciente(db, pacienteId)).find((e) => e.id === estudioId)!;
+    afirmar("el adjunto aparece en el estudio", conAdjunto.adjuntos.some((a) => a.id === archivoId));
+
+    await quitarAdjunto(db, estudioId, archivoId, { personaId: autor.id, esAdminClinica: false });
+    const sinAdjunto = (await estudiosDePaciente(db, pacienteId)).find((e) => e.id === estudioId)!;
+    afirmar(
+      "ya no cuelga del estudio",
+      !sinAdjunto.adjuntos.some((a) => a.id === archivoId)
+    );
+    const sigueExistiendo = await db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM archivos WHERE id = $1`,
+      [archivoId]
+    );
+    afirmar("el archivo NO se borró", sigueExistiendo.rows[0].n === 1);
+    const conAnotacion = await historialDelEstudio(db, estudioId);
+    afirmar(
+      "queda anotado en la historia",
+      conAnotacion.some((h) => h.campo === "adjunto" && h.valor_antes === "Méndez prueba.pdf")
+    );
+
+    console.log("\n12. La limpieza: lo que creó el verificador queda anulado");
+    await db.query(`DELETE FROM archivos WHERE id = $1`, [archivoId]);
+    await anularEstudio(db, estudioId, "Lo creó el verificador", {
+      personaId: autor.id,
+      esAdminClinica: true,
+    });
+    const limpio = await db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM exp_estudios_lab e
+        WHERE e.id = ANY($1::uuid[]) AND exp_estudio_pendiente_de_revisar(e)`,
+      [[estudioId, segundo]]
+    );
+    afirmar("ninguno de los dos quedó como pendiente", limpio.rows[0].n === 0);
+  });
+
+  console.log(`\n${ok} de ${ok + mal}`);
+  await pool.end();
+  process.exit(mal === 0 ? 0 : 1);
+}
+
+void main();

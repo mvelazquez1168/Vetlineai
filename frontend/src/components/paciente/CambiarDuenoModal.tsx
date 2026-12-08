@@ -316,7 +316,7 @@ export function CambiarDuenoModal({
               </label>
             )}
 
-            {error && <p className="text-sm text-danger">{error}</p>}
+            {error && <p className="text-sm text-error">{error}</p>}
 
             <div className="flex gap-2">
               <Button
@@ -332,7 +332,7 @@ export function CambiarDuenoModal({
           </div>
         )}
 
-        {!elegido && error && <p className="mt-3 text-sm text-danger">{error}</p>}
+        {!elegido && error && <p className="mt-3 text-sm text-error">{error}</p>}
       </Modal>
 
       <ModalNuevoPropietario
@@ -427,7 +427,7 @@ export function DejarSinDuenoModal({
             placeholder="En una frase"
           />
         )}
-        {error && <p className="text-sm text-danger">{error}</p>}
+        {error && <p className="text-sm text-error">{error}</p>}
         <div className="flex gap-2">
           <Button variant="secondary" onClick={() => void confirmar()} disabled={guardando}>
             {guardando ? "Guardando…" : "Dejar sin dueño"}

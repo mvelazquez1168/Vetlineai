@@ -119,7 +119,7 @@ export function BajaDeAvisos() {
       {estado.recibe && mensaje ? (
         <p className="mt-4 text-sm text-text-primary">{mensaje}</p>
       ) : null}
-      {error ? <p className="mt-4 text-sm text-danger">{error}</p> : null}
+      {error ? <p className="mt-4 text-sm text-error">{error}</p> : null}
 
       <p className="mt-6 text-center text-xs text-text-muted">
         Si prefiere hablar con alguien, escríbale directamente a {clinica}.

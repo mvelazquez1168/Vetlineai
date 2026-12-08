@@ -545,7 +545,7 @@ export async function dashboardMedico(
               e.laboratorio, e.id, pa.id AS paciente_id
          FROM exp_estudios_lab e JOIN pacientes pa ON pa.id = e.paciente_id
         WHERE e.tenant_id = $1 AND e.solicitado_por = $2
-          AND e.estado = 'resultado_recibido' AND e.visto_en IS NULL
+          AND exp_estudio_pendiente_de_revisar(e)
         ORDER BY e.fecha_resultado`,
       [tenantId, medicoId]
     )

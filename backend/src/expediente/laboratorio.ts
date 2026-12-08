@@ -57,7 +57,15 @@ export interface EstudioLab {
   fecha_resultado: string | null;
   observaciones: string | null;
   solicitado_por_nombre: string | null;
+  solicitado_por: string | null;
   visto_en: string | null;
+  /** Un ultrasonido no es un laboratorio: va en «Imagenes y documentos». */
+  es_imagen: boolean;
+  anulado_en: string | null;
+  anulacion_motivo: string | null;
+  anulado_por_nombre: string | null;
+  /** Cuantas correcciones tiene, para ofrecer su historia. */
+  cambios: number;
   /** Los archivos del resultado. Uno o varios (anexo 07-03, A6). */
   adjuntos: Array<{ id: string; nombre_archivo: string; tipo: string | null }>;
   resultados: Array<{
@@ -434,8 +442,12 @@ export async function estudiosDePaciente(
   const r = await db.query<EstudioLab>(
     `SELECT e.id, e.tipo_estudio, e.estado, e.es_externo, e.laboratorio, e.fecha_solicitud,
             e.fecha_muestra::text AS fecha_muestra,
-            e.fecha_resultado, e.observaciones, e.visto_en,
+            e.fecha_resultado, e.observaciones, e.visto_en, e.solicitado_por,
             per.nombre AS solicitado_por_nombre,
+            exp_es_estudio_de_imagen(e.tipo_estudio) AS es_imagen,
+            e.anulado_en, e.anulacion_motivo,
+            anu.nombre AS anulado_por_nombre,
+            (SELECT count(*) FROM exp_estudios_cambios c WHERE c.estudio_id = e.id)::int AS cambios,
             COALESCE((
               SELECT json_agg(json_build_object(
                        'id', ar.id, 'nombre_archivo', ar.nombre_archivo, 'tipo', ar.tipo)
@@ -451,6 +463,7 @@ export async function estudiosDePaciente(
             ), '[]'::json) AS resultados
        FROM exp_estudios_lab e
        LEFT JOIN personas per ON per.id = e.solicitado_por
+       LEFT JOIN personas anu ON anu.id = e.anulado_por
       WHERE e.paciente_id = $1
       ORDER BY e.fecha_solicitud DESC`,
     [pacienteId]
@@ -537,7 +550,7 @@ export async function estudiosSinVer(db: PoolClient) {
               WHERE r.estudio_id = e.id AND r.bandera IN ('alto','bajo'))::int AS alterados
        FROM exp_estudios_lab e
        JOIN pacientes p ON p.id = e.paciente_id
-      WHERE e.estado = 'resultado_recibido' AND e.visto_en IS NULL
+      WHERE exp_estudio_pendiente_de_revisar(e)
       ORDER BY e.fecha_resultado DESC
       LIMIT 100`
   );

@@ -193,7 +193,7 @@ export function EstadoMigracion() {
             <p className="text-sm text-text-secondary">
               Queda registrado quién lo encendió y cuándo. Se puede volver a apagar.
             </p>
-            {error && <p className="text-sm text-danger">{error}</p>}
+            {error && <p className="text-sm text-error">{error}</p>}
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="ghost" onClick={() => setConfirmando(false)}>
                 Cancelar

@@ -32,6 +32,7 @@ import {
 import { getStoredToken, useAuth } from "../../hooks/useAuth";
 import { AtencionActual } from "./AtencionActual";
 import { ModalLaboratorio } from "./ModalLaboratorio";
+import { ModalEditarEstudio } from "./ModalEditarEstudio";
 import { AnaliticaDeAnalitos } from "./AnaliticaDeAnalitos";
 import { LecturaDeInformeLab } from "./LecturaDeInformeLab";
 import { InterpretacionLabPanel } from "./InterpretacionLabPanel";
@@ -266,6 +267,13 @@ export function PestanasExpediente({
             caminos (un resultado de laboratorio, un caso). */}
         {pestana === "documentos" && (
           <div className="space-y-6">
+            {/* LOS ESTUDIOS DE IMAGENES VIVEN ACA (puntos del
+                2026-12-08). Un ultrasonido se carga por la misma puerta
+                que un hemograma —es lo mismo para quien lo registra—
+                pero no se lee igual: no tiene analitos ni rangos. Al
+                corregir el tipo, el estudio aparece en esta pestaña sin
+                que nadie lo mueva a mano. */}
+            <EstudiosDeImagenes pacienteId={pacienteId} onCambio={onCambio} />
             <DocumentosDelPaciente pacienteId={pacienteId} onCambio={onCambio} />
             <div>
               <h4 className="mb-2 text-xs font-bold uppercase tracking-wide text-text-muted">
@@ -899,6 +907,105 @@ function LineaDeTiempo({
 // =====================================================================
 // LABORATORIO
 // =====================================================================
+/**
+ * LOS ESTUDIOS DE IMÁGENES, en «Imágenes y documentos».
+ *
+ * Un ultrasonido o una radiografía se cargan por la misma puerta que un
+ * hemograma —para quien registra es lo mismo: un estudio con su
+ * archivo— pero no se leen igual: no tienen analitos, no tienen rangos
+ * y lo que importa es el informe y las imágenes. Mostrarlos en la
+ * pestaña de laboratorio los dejaba con una tabla vacía y los contaba
+ * como «resultado sin revisar» para siempre.
+ *
+ * Quién es imagen lo decide la base, no esta pantalla: así corregir el
+ * tipo de un estudio lo mueve de pestaña solo.
+ */
+function EstudiosDeImagenes({
+  pacienteId,
+  onCambio,
+}: {
+  pacienteId: string;
+  onCambio: () => void;
+}) {
+  const toast = useToast();
+  const [estudios, setEstudios] = useState<EstudioLab[]>([]);
+  const [corrigiendo, setCorrigiendo] = useState<EstudioLab | null>(null);
+
+  const recargar = () => {
+    expedienteApi
+      .laboratorio(pacienteId)
+      .then((r) => setEstudios(r.estudios.filter((e) => e.es_imagen)))
+      .catch(() => setEstudios([]));
+  };
+  useEffect(recargar, [pacienteId]);
+
+  const abrir = async (archivoId: string, nombre: string) => {
+    try {
+      const { blob } = await apiFetchFile(`/archivos/${archivoId}`, { token: getStoredToken() });
+      guardarComoArchivo(blob, nombre);
+    } catch (err) {
+      toast.error((err as Error).message);
+    }
+  };
+
+  if (estudios.length === 0) return null;
+
+  return (
+    <div className="space-y-3">
+      <h4 className="text-xs font-bold uppercase tracking-wide text-text-muted">
+        Estudios de imágenes
+      </h4>
+      <ModalEditarEstudio
+        estudio={corrigiendo}
+        onCerrar={() => setCorrigiendo(null)}
+        onGuardado={() => {
+          recargar();
+          onCambio();
+        }}
+      />
+      {estudios.map((e) => (
+        <Card key={e.id}>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <CardTitle>{e.tipo_estudio}</CardTitle>
+              <p className="text-xs text-text-muted">
+                {e.fecha_muestra
+                  ? `del ${fechaCorta(e.fecha_muestra)}`
+                  : fechaCorta(e.fecha_resultado ?? e.fecha_solicitud)}
+                {e.es_externo ? ` · externo${e.laboratorio ? `: ${e.laboratorio}` : ""}` : " · interno"}
+                {e.solicitado_por_nombre ? ` · pedido por ${e.solicitado_por_nombre}` : ""}
+              </p>
+            </div>
+            {!e.anulado_en && (
+              <Button variant="ghost" onClick={() => setCorrigiendo(e)}>
+                Corregir
+              </Button>
+            )}
+          </div>
+          {e.anulado_en && (
+            <p className="mt-2 rounded-lg bg-error/10 p-2 text-xs text-text-muted">
+              Anulado{e.anulado_por_nombre ? ` por ${e.anulado_por_nombre}` : ""} el{" "}
+              {fechaCorta(e.anulado_en)}
+              {e.anulacion_motivo ? `: ${e.anulacion_motivo}` : ""}.
+            </p>
+          )}
+          {e.observaciones && <p className="mt-2 text-sm text-text-muted">{e.observaciones}</p>}
+          {e.adjuntos?.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2 border-t border-black/5 pt-3">
+              {e.adjuntos.map((a) => (
+                <Chip key={a.id} onClick={() => void abrir(a.id, a.nombre_archivo)}>
+                  <Icono nombre={a.tipo === "imagen" ? "paciente" : "pdf"} tamano={14} />
+                  {a.nombre_archivo}
+                </Chip>
+              ))}
+            </div>
+          )}
+        </Card>
+      ))}
+    </div>
+  );
+}
+
 function Laboratorio({
   pacienteId,
   esMedico,
@@ -919,6 +1026,8 @@ function Laboratorio({
   const [cerrando, setCerrando] = useState<EstudioLab | null>(null);
   /** El estudio cuyo informe se está leyendo (prompt 07e, §1). */
   const [leyendoInforme, setLeyendoInforme] = useState<string | null>(null);
+  /** El estudio que se está corrigiendo (puntos del 2026-12-08). */
+  const [corrigiendo, setCorrigiendo] = useState<EstudioLab | null>(null);
 
   const recargar = () => {
     setCargando(true);
@@ -945,6 +1054,15 @@ function Laboratorio({
   // El adjunto se baja por el endpoint autenticado, igual que el de un
   // caso: nunca por una URL directa al almacenamiento, que no tiene
   // sesion ni chequeo de clinica.
+  /*
+   * UN ULTRASONIDO NO ES UN LABORATORIO y esta pestaña no es su lugar:
+   * no tiene analitos, no tiene rangos y lo que importa es el informe.
+   * Quién es imagen lo decide la base (`exp_es_estudio_de_imagen`), en
+   * un solo lugar, para que corregir el tipo mueva el estudio de
+   * pestaña sin que esta pantalla tenga su propia lista de palabras.
+   */
+  const deLaboratorio = estudios.filter((e) => !e.es_imagen);
+
   const abrirAdjunto = async (archivoId: string, nombre: string) => {
     try {
       const { blob } = await apiFetchFile(`/archivos/${archivoId}`, { token: getStoredToken() });
@@ -1005,14 +1123,28 @@ function Laboratorio({
           subiendo había que acordarse de que ese botón existía. */}
       <AnaliticaDeAnalitos pacienteId={pacienteId} />
 
+      <ModalEditarEstudio
+        estudio={corrigiendo}
+        onCerrar={() => setCorrigiendo(null)}
+        onGuardado={() => {
+          recargar();
+          onCambio();
+        }}
+      />
+
       {cargando ? (
         <LoadingState forma="tarjetas" cantidad={2} />
-      ) : estudios.length === 0 ? (
+      ) : deLaboratorio.length === 0 ? (
         <Card>
-          <p className="text-sm text-text-muted">Sin estudios de laboratorio.</p>
+          <p className="text-sm text-text-muted">
+            Sin estudios de laboratorio.
+            {estudios.some((e) => e.es_imagen)
+              ? " Los ultrasonidos y radiografías están en «Imágenes y documentos»."
+              : ""}
+          </p>
         </Card>
       ) : (
-        estudios.map((e) => (
+        deLaboratorio.map((e) => (
           <Card key={e.id}>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
@@ -1065,7 +1197,16 @@ function Laboratorio({
                     Leer el informe
                   </Button>
                 )}
-                {esMedico && e.estado === "resultado_recibido" && !e.visto_en && (
+                {/* CORREGIR (puntos del 2026-12-08). Se ofrece a
+                    cualquiera que entre acá y el backend decide si
+                    puede: el médico que lo cargó o un administrador.
+                    Un estudio anulado ya no se corrige. */}
+                {!e.anulado_en && (
+                  <Button variant="ghost" onClick={() => setCorrigiendo(e)}>
+                    Corregir
+                  </Button>
+                )}
+                {esMedico && e.estado === "resultado_recibido" && !e.visto_en && !e.anulado_en && (
                   <Button variant="secondary" onClick={() => marcarVisto(e.id)}>
                     Marcar visto
                   </Button>
@@ -1121,6 +1262,18 @@ function Laboratorio({
                 interpretar, y el panel lo diría después de cobrar la
                 llamada. */}
             {e.resultados.length > 0 && <InterpretacionLabPanel estudioId={e.id} />}
+
+            {/* ANULADO: la tarjeta queda, con el motivo a la vista. Si
+                no se dijera por qué, la fila sería un dato sin explicar
+                en medio de la historia clínica. */}
+            {e.anulado_en && (
+              <p className="mt-2 rounded-lg bg-error/10 p-2 text-xs text-text-muted">
+                Anulado{e.anulado_por_nombre ? ` por ${e.anulado_por_nombre}` : ""} el{" "}
+                {fechaCorta(e.anulado_en)}
+                {e.anulacion_motivo ? `: ${e.anulacion_motivo}` : ""}. No cuenta como pendiente de
+                revisar.
+              </p>
+            )}
 
             {e.observaciones && (
               <p className="mt-2 text-sm text-text-muted">{e.observaciones}</p>

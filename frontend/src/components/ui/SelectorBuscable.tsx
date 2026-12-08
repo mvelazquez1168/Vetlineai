@@ -210,8 +210,8 @@ export function SelectorBuscable({
       <label className="block text-sm font-medium text-text">{etiqueta}</label>
       <input
         ref={campo}
-        // eslint-disable-next-line jsx-a11y/no-autofocus -- es el único
-        // campo del panel y el panel se abre para escribir en él.
+        // El foco automático se justifica acá: es el único campo del
+        // panel y el panel se abre para escribir en él.
         autoFocus={autoFoco}
         type="text"
         value={texto}

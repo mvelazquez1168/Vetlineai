@@ -185,7 +185,22 @@ export async function verificarUmbralesYNotificar(db: PoolClient, tenantId: stri
 
   const candidatos: { umbral: string; mensaje: string }[] = [];
 
-  if (suscripcion.estado === "prueba") {
+  // UNA CLÍNICA INTERNA NO RECIBE AVISOS DE SALDO. Su saldo es cero y va
+  // a seguir siéndolo: no se le cobra y no tiene con qué recargar. El
+  // motor de crédito ya no la frena (ver `verificarAntesDeGenerar`), así
+  // que avisarle «se quedó sin saldo» sería avisar de algo que no va a
+  // pasar y pedirle una acción que nadie tiene que hacer.
+  const internoResult = await db.query(
+    `SELECT pl.interno FROM tenants t
+       JOIN planes pl ON pl.id = t.plan_id
+      WHERE t.id = $1`,
+    [tenantId]
+  );
+  const esInterna = Boolean(internoResult.rows[0]?.interno);
+
+  if (esInterna) {
+    // Nada que avisar.
+  } else if (suscripcion.estado === "prueba") {
     // Prueba gratuita: el umbral es el crédito pactado de la suscripción
     // (trial.credito_usd al momento de crearla), no saldo.umbral_aviso_usd
     // — ese es para clínicas con plan pago.
@@ -213,7 +228,7 @@ export async function verificarUmbralesYNotificar(db: PoolClient, tenantId: stri
     if (saldoDisponible <= 0) {
       candidatos.push({
         umbral: "saldo_agotado",
-        mensaje: "Tu clínica se quedó sin saldo de IA.",
+        mensaje: "Su clínica se quedó sin saldo de IA.",
       });
     } else if (umbralAvisoUsd > 0 && saldoDisponible < umbralAvisoUsd) {
       // Contenido del aviso: indica qué va a pasar, no solo "hay poco
@@ -231,11 +246,11 @@ export async function verificarUmbralesYNotificar(db: PoolClient, tenantId: stri
       const config = configResult.rows[0];
       const mensaje =
         config?.autorecarga_activa && config.credito_acreditado_usd != null
-          ? `Tu clínica tiene poco saldo de IA (USD ${saldoDisponible.toFixed(2)}) — la recarga automática de ` +
-            `USD ${Number(config.crédito_acreditado_usd).toFixed(2)} se activa apenas el saldo baje de ` +
+          ? `Su clínica tiene poco saldo de IA (USD ${saldoDisponible.toFixed(2)}) — la recarga automática de ` +
+            `USD ${Number(config.credito_acreditado_usd).toFixed(2)} se activa apenas el saldo baje de ` +
             `USD ${Number(config.umbral_usd).toFixed(2)}, no hace falta hacer nada.`
-          : `Tu clínica tiene poco saldo de IA (USD ${saldoDisponible.toFixed(2)}) — avisale a tu administrador de ` +
-            `clínica para recargar.`;
+          : `Su clínica tiene poco saldo de IA (USD ${saldoDisponible.toFixed(2)}) — avísele al administrador de ` +
+            `su clínica para recargar.`;
       candidatos.push({ umbral: "saldo_bajo", mensaje });
     }
   }
@@ -243,7 +258,7 @@ export async function verificarUmbralesYNotificar(db: PoolClient, tenantId: stri
   if (colchonUsado > 0) {
     candidatos.push({
       umbral: "colchon_agotado",
-      mensaje: "Tu clínica agotó el margen de gracia de este ciclo — avisale a tu administrador de clínica para recargar.",
+      mensaje: "Su clínica agotó el margen de gracia de este ciclo — avísele al administrador de su clínica para recargar.",
     });
   }
 

@@ -1357,7 +1357,7 @@ export function CasoWorkspace() {
                     que se deshabilitan juntos por falta de saldo. */}
                 {generacionDetenida && (
                   <p className="max-w-xs text-right text-xs font-medium text-error">
-                    La generación con IA está detenida — avisale a tu administrador de clínica para recargar.
+                    La generación con IA está detenida — avísele al administrador de su clínica para recargar.
                   </p>
                 )}
                 {/* Paso 6 — aviso de suficiencia clínica, no menciona costos. */}

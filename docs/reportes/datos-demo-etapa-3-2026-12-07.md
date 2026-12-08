@@ -131,7 +131,7 @@ Seis reglas reales que aparecieron construyendo esto. Ninguna es un estorbo:
 6. **La diferencia del arqueo la calcula la base**, y el CABYS y su tarifa salen del
    catálogo oficial.
 
-## Tres defectos míos, encontrados usándolo
+## Cinco defectos míos, encontrados usándolo
 
 - El `INSERT` de `tenant_agentes` declaraba tres columnas y seleccionaba dos.
 - Los pacientes se ordenaban por `actualizado_en`, que no existe en esa tabla.

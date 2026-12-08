@@ -1,6 +1,7 @@
 import { pool } from "../db";
 import { sembrarDiaDeLaClinica, SLUGS_PERMITIDOS } from "../seeds/demo/diaDeLaClinica";
 import { sembrarCatalogo } from "../seeds/demo/catalogoDemo";
+import { clasificarServicios } from "./clasificarServiciosDemo";
 
 // ---------------------------------------------------------------------
 // EL SEED DE LA CLÍNICA DE DEMOSTRACIÓN
@@ -58,6 +59,7 @@ async function main(): Promise<void> {
     await db.query("BEGIN");
     const r = await sembrarDiaDeLaClinica(db, t.rows[0].id);
     const cat = await sembrarCatalogo(db, t.rows[0].id, r.bodegaId, r.personaId);
+    const srv = await clasificarServicios(db, t.rows[0].id);
     await db.query("COMMIT");
     console.log("\n=== QUEDÓ CARGADO ===");
     console.log(`   médicos                ${r.medicos}`);
@@ -81,6 +83,11 @@ async function main(): Promise<void> {
     console.log(`   lotes por vencer       ${cat.lotesPorVencer}`);
     console.log(`   lotes vencidos         ${cat.lotesVencidos}`);
     console.log(`   órdenes de compra      ${cat.ordenesCompra}`);
+    console.log("   --- servicios ---");
+    console.log(`   servicios              ${srv.total}`);
+    console.log(`   con CABYS y tarifa     ${srv.conCabys}`);
+    console.log(`   cambiaron de línea     ${srv.cambiaronDeLinea}`);
+    srv.porLinea.forEach((x) => console.log(`      ${x.linea.padEnd(16)} ${x.n}`));
     if (cat.sinCabys.length > 0) {
       console.log(`   DEJADOS AFUERA (${cat.sinCabys.length}):`);
       cat.sinCabys.forEach((x) => console.log(`      ${x}`));

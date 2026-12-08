@@ -501,6 +501,29 @@ export async function verificarAntesDeGenerar(
     return { permitido: true };
   }
 
+  // UNA CLÍNICA INTERNA NO SE FRENA POR SALDO.
+  //
+  // `planInterno.js` termina diciendo «esta clínica no vence, no se
+  // cobra, no se suspende y no se bloquea. Su consumo de IA se sigue
+  // registrando: lo que no pasa es que la frene». Era mentira: el motor
+  // de crédito no sabía nada del plan interno, y la clínica de
+  // demostración —que no tiene con qué recargar, porque no se le cobra—
+  // amaneció con «La clínica agotó el margen de gracia para este ciclo»
+  // la noche antes de una demostración.
+  //
+  // El consumo se sigue registrando en `uso_api` igual que siempre: lo
+  // único que cambia es que no hay nada que descontar ni, por lo tanto,
+  // nada que agotar.
+  const internoResult = await db.query(
+    `SELECT pl.interno FROM tenants t
+       JOIN planes pl ON pl.id = t.plan_id
+      WHERE t.id = $1`,
+    [params.tenantId]
+  );
+  if (internoResult.rows[0]?.interno) {
+    return { permitido: true };
+  }
+
   const saldoResult = await db.query(
     `SELECT credito_plan_usd, credito_comprado_usd, colchon_usado_usd FROM saldos_ia WHERE tenant_id = $1`,
     [params.tenantId]
@@ -572,17 +595,17 @@ export async function verificarAntesDeGenerar(
 export function mensajeRechazoGeneracion(motivo: MotivoRechazoGeneracion): string {
   switch (motivo) {
     case "sin_saldo":
-      return "La clínica no tiene saldo de IA disponible — avisale al administrador de tu clínica para recargar.";
+      return "La clínica no tiene saldo de IA disponible — avísele al administrador de su clínica para recargar.";
     case "colchon_agotado":
-      return "La clínica agotó el margen de gracia para este ciclo — avisale al administrador de tu clínica para recargar.";
+      return "La clínica agotó el margen de gracia para este ciclo — avísele al administrador de su clínica para recargar.";
     case "agente_no_habilitado":
-      return "Este agente no está habilitado para tu clínica — consultá con tu administrador.";
+      return "Este agente no está habilitado para su clínica — consúltelo con su administrador.";
     case "agente_en_mantenimiento":
-      return "Este agente está temporalmente en mantenimiento — no depende de tu clínica, va a volver a estar disponible pronto.";
+      return "Este agente está temporalmente en mantenimiento — no depende de su clínica, va a volver a estar disponible pronto.";
     case "suscripcion_finalizada":
-      return "La suscripción de tu clínica no está activa — consultá con tu administrador.";
+      return "La suscripción de su clínica no está activa — consúltelo con su administrador.";
     case "fuera_de_ventana":
-      return "Tu clínica está en período de cierre — solo se puede generar el Informe para exportar el historial.";
+      return "Su clínica está en período de cierre — solo se puede generar el Informe para exportar el historial.";
   }
 }
 

@@ -68,12 +68,42 @@ export function normalizarBusqueda(texto: string): string {
     .replace(/[\u0300-\u036f]/g, "");
 }
 
+/**
+ * LO ESCRITO, GUARDADO FUERA DE REACT.
+ *
+ * Tercer intento sobre el mismo defecto, y el que funciona. Medido en
+ * producción las tres veces, tecleando letra por letra con 900 ms entre
+ * cada una: «a», «b», «c» dejaban «bc».
+ *
+ *   1. Creí que era el foco: lo puse en `autoFocus`. Siguió pasando, y
+ *      el foco ya estaba bien antes de la primera tecla.
+ *   2. Subí el texto al componente que llama. Siguió pasando: lo que se
+ *      desmonta no es este selector, es el árbol de la atención entero,
+ *      así que el estado del padre se va con él.
+ *   3. Esto: un mapa de módulo. No es estado de React, así que ningún
+ *      remonte se lo lleva.
+ *
+ * NO SÉ TODAVÍA QUÉ DESMONTA EL ÁRBOL —queda anotado en la bitácora—, y
+ * esto no lo arregla: lo hace inofensivo para la búsqueda. Que una sola
+ * letra se pierda en silencio es peor que no tener buscador, porque
+ * nadie se da cuenta: busca otra cosa y no encuentra lo que pidió.
+ *
+ * Se limpia al elegir y al cerrar el panel, así que no crece ni se
+ * arrastra de una apertura a la siguiente.
+ */
+const RECUERDO = new Map<string, string>();
+
+export function olvidarBusqueda(clave: string): void {
+  RECUERDO.delete(clave);
+}
+
 export function SelectorBuscable({
   opciones,
   onElegir,
   etiqueta = "Buscar",
   placeholder = "escriba para buscar…",
   autoFoco = true,
+  recuerdo,
   maximo = 40,
   vacio = "No hay nada que coincida.",
   alto = "max-h-72",
@@ -107,10 +137,19 @@ export function SelectorBuscable({
    */
   texto?: string;
   onTexto?: (valor: string) => void;
+  /**
+   * Con qué nombre recordar lo escrito entre remontes. Ver `RECUERDO`.
+   * Sin esto el selector se comporta como cualquier otro: lo escrito
+   * vive en su estado y se pierde si lo desmontan.
+   */
+  recuerdo?: string;
 }) {
-  const [textoPropio, setTextoPropio] = useState("");
+  const [textoPropio, setTextoPropio] = useState(() =>
+    recuerdo ? (RECUERDO.get(recuerdo) ?? "") : ""
+  );
   const texto = textoDeFuera ?? textoPropio;
   const setTexto = (v: string): void => {
+    if (recuerdo) RECUERDO.set(recuerdo, v);
     if (onTexto) onTexto(v);
     else setTextoPropio(v);
   };

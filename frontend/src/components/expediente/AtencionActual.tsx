@@ -47,7 +47,7 @@ import {
 } from "./AccionesClinicas";
 import { DictadoConsulta } from "./DictadoConsulta";
 import { ModalLaboratorio } from "./ModalLaboratorio";
-import { SelectorBuscable } from "../ui/SelectorBuscable";
+import { olvidarBusqueda, SelectorBuscable } from "../ui/SelectorBuscable";
 import { IngresoYSalida } from "./IngresoYSalida";
 import { AbrirCasoConIA } from "./AbrirCasoConIA";
 
@@ -238,15 +238,6 @@ export function AtencionActual({
   );
   const [busqueda, setBusqueda] = useState("");
   const [cantidad, setCantidad] = useState("1");
-  /**
-   * LO ESCRITO EN LOS BUSCADORES, GUARDADO ACÁ Y NO EN EL SELECTOR.
-   *
-   * Ver el comentario de `SelectorBuscable`: algo de este árbol lo
-   * desmonta una vez después del primer cambio de estado y se llevaba la
-   * primera letra. Guardado acá sobrevive.
-   */
-  const [busquedaServicio, setBusquedaServicio] = useState("");
-  const [busquedaProducto, setBusquedaProducto] = useState("");
   const [elegido, setElegido] = useState<PresentacionElegible | null>(null);
   const [lotes, setLotes] = useState<
     Array<{ id: string; numero: string; vencimiento: string | null; cantidad: string }>
@@ -1690,7 +1681,7 @@ export function AtencionActual({
         open={panel === "servicio"}
         onClose={() => {
           setPanel(null);
-          setBusquedaServicio("");
+          olvidarBusqueda("atencion:servicio");
         }}
         title="Agregar un servicio"
         description="Del catálogo de servicios de la clínica, con su línea de negocio y su precio."
@@ -1717,9 +1708,11 @@ export function AtencionActual({
               claves: [x.codigo, x.codigo_cabys],
               usos: x.usos,
             }))}
-            texto={busquedaServicio}
-            onTexto={setBusquedaServicio}
-            onElegir={(o) => void agregarServicio(o.id)}
+            recuerdo="atencion:servicio"
+            onElegir={(o) => {
+              olvidarBusqueda("atencion:servicio");
+              void agregarServicio(o.id);
+            }}
             vacio="Ningún servicio coincide. Revise el catálogo de la clínica."
           />
         </div>
@@ -1731,7 +1724,7 @@ export function AtencionActual({
           setPanel(null);
           setElegido(null);
           setAvisos([]);
-          setBusquedaProducto("");
+          olvidarBusqueda("atencion:producto");
         }}
         title="Agregar un producto"
         description="Lo que se aplica o se vende y no es vacuna, desparasitación ni receta: cada una de esas tiene su propia acción."
@@ -1767,9 +1760,9 @@ export function AtencionActual({
                 claves: [p.codigo, p.codigoBarras, p.principioActivo],
                 nota: p.existencia <= 0 ? "sin existencia" : null,
               }))}
-              texto={busquedaProducto}
-              onTexto={setBusquedaProducto}
+              recuerdo="atencion:producto"
               onElegir={(o) => {
+                olvidarBusqueda("atencion:producto");
                 const p = presentaciones.find((x) => x.id === o.id);
                 if (p) void elegirPresentacion(p);
               }}

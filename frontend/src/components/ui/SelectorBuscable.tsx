@@ -92,11 +92,22 @@ export function SelectorBuscable({
   const campo = useRef<HTMLInputElement>(null);
   const lista = useRef<HTMLUListElement>(null);
 
+  // EL FOCO VA EN EL ATRIBUTO, NO EN UN TEMPORIZADOR.
+  //
+  // La primera versión enfocaba con `setTimeout(…, 40)`. Medido en
+  // producción: al abrir «Agregar un servicio» y escribir «rx», en el
+  // campo quedaba **«x»**. La «r» se tecleó antes de que venciera el
+  // temporizador y se perdió en la nada.
+  //
+  // `autoFocus` lo hace React al montar, sin espera. El temporizador
+  // queda como respaldo por si el modal mueve el foco después de montar
+  // —hoy no lo hace—, y porque enfocar dos veces lo mismo no cuesta
+  // nada.
   useEffect(() => {
     if (autoFoco) {
-      // El `setTimeout` es por el modal: mientras se está montando, el
-      // foco todavía no puede ir a un hijo.
-      const t = setTimeout(() => campo.current?.focus(), 40);
+      const t = setTimeout(() => {
+        if (document.activeElement !== campo.current) campo.current?.focus();
+      }, 60);
       return () => clearTimeout(t);
     }
   }, [autoFoco]);
@@ -173,6 +184,9 @@ export function SelectorBuscable({
       <label className="block text-sm font-medium text-text">{etiqueta}</label>
       <input
         ref={campo}
+        // eslint-disable-next-line jsx-a11y/no-autofocus -- es el único
+        // campo del panel y el panel se abre para escribir en él.
+        autoFocus={autoFoco}
         type="text"
         value={texto}
         onChange={(e) => setTexto(e.target.value)}

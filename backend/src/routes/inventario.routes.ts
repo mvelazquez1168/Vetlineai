@@ -711,7 +711,21 @@ inventarioRouter.get("/servicios", async (req, res) => {
                WHERE si.servicio_id = s.id
             ), 0)::text AS costo_insumos,
             (SELECT nombre FROM inv_servicios x WHERE x.id = s.reemplazado_por_id)
-              AS reemplazado_por
+              AS reemplazado_por,
+            -- CUÁNTAS VECES SE COBRÓ EN LOS ÚLTIMOS NOVENTA DÍAS.
+            --
+            -- Es lo que ordena el selector de la atención cuando todavía
+            -- no se escribió nada: una clínica usa veinte servicios todos
+            -- los días y los otros ciento setenta una vez al mes. Sin
+            -- esto, «Agregar un servicio» abre en orden alfabético y la
+            -- consulta general queda en la mitad de la lista.
+            --
+            -- Noventa días y no «siempre»: lo que se usaba hace dos años
+            -- no es lo que se usa hoy, y el catálogo importado arrastra
+            -- servicios que ya nadie cobra.
+            (SELECT count(*) FROM vta_cargos vc
+              WHERE vc.servicio_id = s.id
+                AND vc.creado_en >= now() - interval '90 days')::int AS usos
        FROM inv_servicios s
       WHERE ${filtroEstado} ORDER BY s.nombre`
   );

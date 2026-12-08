@@ -251,6 +251,8 @@ export interface Servicio {
   reemplazado_por_id: string | null;
   reemplazado_por: string | null;
   codigo_alias: string[] | null;
+  /** Veces que se cobró en los últimos 90 días: ordena el selector. */
+  usos?: number;
 }
 
 /** Dónde está metido un servicio. Lo trae el detalle, para poder avisar antes de guardar. */

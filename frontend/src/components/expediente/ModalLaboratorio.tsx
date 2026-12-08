@@ -2,6 +2,8 @@ import { useState } from "react";
 import { fechaHoyEnZona } from "../../lib/formatFecha";
 import { Button, Input, Modal, Select, useToast } from "../ui";
 import { atencionApi } from "../../lib/expedienteApi";
+import { SelectorBuscable } from "../ui/SelectorBuscable";
+import { formatearMonto } from "../../lib/inventarioApi";
 
 // ---------------------------------------------------------------------
 // REGISTRAR UN LABORATORIO — anexo 07-03, A6.
@@ -203,15 +205,40 @@ export function ModalLaboratorio({
           />
         ) : atencionId ? (
           <>
-            <Select
-              label="Servicio del catálogo (para cobrarlo)"
-              value={servicioId}
-              onChange={(e) => setServicioId(e.target.value)}
-              options={[
-                { value: "", label: "Sin cargo: no se cobra aparte" },
-                ...servicios.map((s) => ({ value: s.id, label: s.nombre })),
-              ]}
-            />
+            {/* ERA UNA LISTA DESPLEGABLE CON 197 SERVICIOS. Con el
+                catálogo real cargado, elegir «Hemograma» significaba
+                recorrer la lista entera con la rueda del ratón. */}
+            {servicioId ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-black/10 p-2">
+                <span className="text-sm font-medium text-text-primary">
+                  {servicios.find((s) => s.id === servicioId)?.nombre ?? "Servicio elegido"}
+                </span>
+                <button
+                  type="button"
+                  className="text-xs font-semibold text-accent hover:underline"
+                  onClick={() => setServicioId("")}
+                >
+                  Quitar el cargo
+                </button>
+              </div>
+            ) : (
+              <SelectorBuscable
+                etiqueta="Servicio del catálogo (para cobrarlo)"
+                placeholder="hemograma, urianálisis, perfil…"
+                autoFoco={false}
+                alto="max-h-56"
+                opciones={servicios.map((s) => ({
+                  id: s.id,
+                  nombre: s.nombre,
+                  detalle: s.precio === null ? "sin precio" : formatearMonto(s.precio),
+                }))}
+                onElegir={(o) => setServicioId(o.id)}
+                vacio="Ningún servicio coincide. Se puede registrar sin cargo."
+              />
+            )}
+            <p className="text-xs text-text-muted">
+              Sin elegir nada, el estudio se registra sin cobrarse aparte.
+            </p>
             <p className="text-xs text-text-muted">
               Si elige un servicio, su cargo entra a la cuenta de esta atención como cualquier otra
               cosa que se hizo.

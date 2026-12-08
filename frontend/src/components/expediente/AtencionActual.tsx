@@ -47,6 +47,7 @@ import {
 } from "./AccionesClinicas";
 import { DictadoConsulta } from "./DictadoConsulta";
 import { ModalLaboratorio } from "./ModalLaboratorio";
+import { SelectorBuscable } from "../ui/SelectorBuscable";
 import { IngresoYSalida } from "./IngresoYSalida";
 import { AbrirCasoConIA } from "./AbrirCasoConIA";
 
@@ -97,6 +98,10 @@ interface PresentacionElegible {
   precio: string | null;
   existencia: number;
   unidad: string;
+  /** Lo que el selector busca además del nombre. */
+  codigo: string | null;
+  codigoBarras: string | null;
+  principioActivo: string | null;
 }
 
 const ESTADOS_SISTEMA: Array<{ valor: SistemaExaminado["estado"]; etiqueta: string }> = [
@@ -204,7 +209,16 @@ export function AtencionActual({
   const [plantillaElegida, setPlantillaElegida] = useState<string>("");
 
   const [servicios, setServicios] = useState<
-    Array<{ id: string; nombre: string; precio: string; linea_negocio: string | null }>
+    Array<{
+      id: string;
+      nombre: string;
+      precio: string;
+      linea_negocio: string | null;
+      // Para poder buscarlos: el selector mira nombre, código y CABYS.
+      codigo?: string | null;
+      codigo_cabys?: string | null;
+      usos?: number;
+    }>
   >([]);
   const [presentaciones, setPresentaciones] = useState<PresentacionElegible[]>([]);
 
@@ -395,6 +409,9 @@ export function AtencionActual({
             producto: pr.nombre,
             productoId: pr.productoId,
             precio: pr.precio === null ? null : String(pr.precio),
+            codigo: pr.codigo,
+            codigoBarras: pr.codigoBarras,
+            principioActivo: pr.principioActivo,
             // La existencia es la de sus lotes con stock, que es lo que
             // se puede dispensar hoy.
             existencia: pr.lotes.reduce((t: number, l) => t + Number(l.cantidad), 0),
@@ -1666,25 +1683,32 @@ export function AtencionActual({
         title="Agregar un servicio"
         description="Del catálogo de servicios de la clínica, con su línea de negocio y su precio."
       >
-        <Input label="Cantidad" value={cantidad} onChange={(e) => setCantidad(e.target.value)} />
-        <ul className="mt-3 max-h-72 overflow-auto rounded-lg border border-black/10">
-          {servicios.map((s) => (
-            <li key={s.id}>
-              <button
-                type="button"
-                onClick={() => agregarServicio(s.id)}
-                disabled={ocupado}
-                className="block w-full px-3 py-2 text-left text-sm hover:bg-black/5"
-              >
-                <span className="font-medium">{s.nombre}</span>
-                <span className="block text-xs text-text-muted">
-                  {formatearMonto(s.precio)}
-                  {s.linea_negocio ? ` · ${s.linea_negocio}` : ""}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        {/* LA CANTIDAD ES UN CAMPO APARTE, con 1 por omisión. Antes era el
+            ÚNICO campo del panel, así que lo primero que se veía al
+            querer agregar un servicio era una casilla que decía
+            «Cantidad» sobre una lista de 197 nombres sin buscador. */}
+        <div className="w-32">
+          <Input
+            label="Cantidad"
+            value={cantidad}
+            onChange={(e) => setCantidad(e.target.value)}
+          />
+        </div>
+        <div className="mt-3">
+          <SelectorBuscable
+            etiqueta="Servicio"
+            placeholder="rx, hemograma, castración, 8351000000000…"
+            opciones={servicios.map((x) => ({
+              id: x.id,
+              nombre: x.nombre,
+              detalle: `${formatearMonto(x.precio)}${x.linea_negocio ? ` · ${x.linea_negocio}` : ""}`,
+              claves: [x.codigo, x.codigo_cabys],
+              usos: x.usos,
+            }))}
+            onElegir={(o) => void agregarServicio(o.id)}
+            vacio="Ningún servicio coincide. Revise el catálogo de la clínica."
+          />
+        </div>
       </Modal>
 
       <Modal
@@ -1712,32 +1736,28 @@ export function AtencionActual({
       >
         {!elegido ? (
           <>
-            <Input
-              ref={refBusqueda}
-              label="Producto"
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
+            {/* EL MISMO SELECTOR QUE EL SERVICIO. Acá ya había un
+                buscador, pero propio: exigía dos letras antes de mostrar
+                nada, no toleraba tildes, no se movía con las flechas y
+                cortaba en ocho resultados sin decirlo. Seis copias de la
+                misma lista con seis comportamientos distintos es lo que
+                hace que una esté bien y las otras no. */}
+            <SelectorBuscable
+              etiqueta="Producto"
               placeholder="vacuna, amoxicilina, 7501234…"
+              opciones={presentaciones.map((p) => ({
+                id: p.id,
+                nombre: `${p.producto} — ${p.nombre}`,
+                detalle: `${p.precio ? formatearMonto(p.precio) : "sin precio"} · hay ${p.existencia} ${p.unidad}`,
+                claves: [p.codigo, p.codigoBarras, p.principioActivo],
+                nota: p.existencia <= 0 ? "sin existencia" : null,
+              }))}
+              onElegir={(o) => {
+                const p = presentaciones.find((x) => x.id === o.id);
+                if (p) void elegirPresentacion(p);
+              }}
+              vacio="Ningún producto coincide. Revise el inventario."
             />
-            <ul className="mt-2 max-h-72 overflow-auto rounded-lg border border-black/10">
-              {coincidencias.map((p) => (
-                <li key={p.id}>
-                  <button
-                    type="button"
-                    onClick={() => elegirPresentacion(p)}
-                    className="block w-full px-3 py-2 text-left text-sm hover:bg-black/5"
-                  >
-                    <span className="font-medium">
-                      {p.producto} — {p.nombre}
-                    </span>
-                    <span className="block text-xs text-text-muted">
-                      {p.precio ? formatearMonto(p.precio) : "sin precio"} · hay {p.existencia}{" "}
-                      {p.unidad}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
           </>
         ) : (
           <div className="space-y-3">

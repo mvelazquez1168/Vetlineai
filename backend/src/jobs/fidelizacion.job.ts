@@ -1,4 +1,3 @@
-import cron from "node-cron";
 import { PoolClient } from "pg";
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
@@ -25,6 +24,7 @@ import {
   textoDelBeneficioDePrograma,
 } from "../fidelizacion/costoDeBeneficios";
 import type { TipoCorreo } from "../correos";
+import { programar } from "./reloj";
 
 // ---------------------------------------------------------------------
 // EL TRABAJO NOCTURNO DE FIDELIZACIÓN — prompt 15a.
@@ -556,7 +556,7 @@ export async function correrFidelizacionDeTodas(): Promise<{
 }
 
 export function iniciarJobFidelizacion(): void {
-  cron.schedule("30 4 * * *", () => {
+  programar("30 4 * * *", () => {
     void correrFidelizacionDeTodas().then(({ resultados, fallaron, sinModulo }) => {
       const enviados = resultados.reduce((a, x) => a + x.pasosEnviados, 0);
       const encuestas = resultados.reduce((a, x) => a + x.encuestasPedidas, 0);

@@ -1,4 +1,3 @@
-import cron from "node-cron";
 import { pool } from "../db";
 import { ejecutarCambiosVencidos } from "../cambios";
 import {
@@ -11,6 +10,7 @@ import {
   procesarCierrePorImpago,
 } from "../purga";
 import { NO_ES_INTERNA } from "../suscripciones/planInterno";
+import { programar } from "./reloj";
 
 // ---------------------------------------------------------------------
 // Motor de crédito, Bloque 5 — trabajo programado del ciclo de
@@ -356,7 +356,7 @@ export async function ejecutarJobCiclo(): Promise<ResumenCiclo> {
 // que no hay urgencia de no esperar el primer horario — correrlo a mano
 // para verificar está disponible vía ejecutarJobCiclo().
 export function iniciarJobCiclo() {
-  cron.schedule("0 5 * * *", () => {
+  programar("0 5 * * *", () => {
     ejecutarJobCiclo();
   });
 }

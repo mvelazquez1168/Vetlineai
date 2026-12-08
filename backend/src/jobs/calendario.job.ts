@@ -1,8 +1,8 @@
-import cron from "node-cron";
 import { pool } from "../db";
 import { corridaDeCalendario, renovarCanales } from "../calendario/sincronizar";
 import { proveedorCalendarioActivo } from "../calendario/proveedorCalendarioActivo";
 import { urlDeAvisosCalendario } from "../calendario/rutaDeAvisos";
+import { programar } from "./reloj";
 
 // ---------------------------------------------------------------------
 // El trabajo que mantiene los calendarios al día (prompt 05, §4).
@@ -71,11 +71,11 @@ export async function corridaDelCalendario(): Promise<void> {
 export function iniciarJobCalendario(): void {
   const proveedor = proveedorCalendarioActivo();
 
-  cron.schedule(CADA, () => {
+  programar(CADA, () => {
     void corridaDelCalendario();
   });
 
-  cron.schedule(CADA_DIA, () => {
+  programar(CADA_DIA, () => {
     void renovar("renovación diaria");
   });
 

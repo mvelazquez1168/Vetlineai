@@ -1,4 +1,3 @@
-import cron from "node-cron";
 import { Pool } from "pg";
 import { pool } from "../db";
 import {
@@ -6,6 +5,7 @@ import {
   TABLAS_BORRADO_MANUAL_SIN_TENANT_ID,
   TABLAS_SIN_POLITICA_RLS_A_PROPOSITO,
 } from "../tablasTenant";
+import { programar } from "./reloj";
 
 // ---------------------------------------------------------------------
 // Auditoría estructural de aislamiento por tenant.
@@ -283,7 +283,7 @@ export async function ejecutarJobAuditoriaRls(db: Pool): Promise<HallazgosAudito
 // hasta el próximo horario programado.
 export function iniciarJobAuditoriaRls() {
   ejecutarJobAuditoriaRls(pool).catch((err) => console.error("[auditoriaRls.job] Error en el chequeo inicial", err));
-  cron.schedule("0 9 * * *", () => {
+  programar("0 9 * * *", () => {
     ejecutarJobAuditoriaRls(pool).catch((err) => console.error("[auditoriaRls.job] Error en el job", err));
   });
 }

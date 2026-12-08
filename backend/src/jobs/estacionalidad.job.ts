@@ -1,4 +1,3 @@
-import cron from "node-cron";
 import { PoolClient } from "pg";
 import { pool } from "../db";
 import { clinicasConVentasQueLeer } from "../tenantModulos";
@@ -13,6 +12,7 @@ import {
 import { recalcularPronosticos } from "../estacionalidad/diagnosticos";
 import { anotarReales } from "../estacionalidad/pronostico";
 import { sembrarEventosPlataforma } from "../estacionalidad/eventos";
+import { programar } from "./reloj";
 
 // ---------------------------------------------------------------------
 // EL TRABAJO NOCTURNO DE LA ESTACIONALIDAD — prompt 13b, §9.
@@ -205,7 +205,7 @@ export function iniciarJobEstacionalidad(): void {
       );
     });
 
-  cron.schedule("30 3 * * *", () => {
+  programar("30 3 * * *", () => {
     void recalcularEstacionalidadDeTodas().then(({ resultados, fallaron, eventosSembrados }) => {
       const conHistoria = resultados.filter((x) => x.conIndices > 0).length;
       console.log(

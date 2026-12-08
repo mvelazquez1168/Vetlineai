@@ -1,7 +1,7 @@
-import cron from "node-cron";
 import { Pool } from "pg";
 import { pool } from "../db";
 import { intentarEnviar } from "../facturacion/emision";
+import { programar } from "./reloj";
 
 // ---------------------------------------------------------------------
 // El trabajo que saca de la cola los comprobantes que Hacienda todavía
@@ -134,7 +134,7 @@ export function iniciarJobColaFacturacion() {
   // —Hacienda caída dos minutos— se resuelva sola sin que nadie se
   // entere, que es el objetivo: la venta no se bloquea y el comprobante
   // se transmite en cuanto se puede.
-  cron.schedule("* * * * *", () => {
+  programar("* * * * *", () => {
     ejecutarColaFacturacion(pool).catch((err) =>
       console.error("[facturacionCola.job] Error en la corrida", err)
     );

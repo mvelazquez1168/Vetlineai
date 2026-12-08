@@ -1,4 +1,3 @@
-import cron from "node-cron";
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { clinicasConModulo } from "../tenantModulos";
@@ -8,6 +7,7 @@ import { fechaHoyEnZona, zonaDeLaClinica } from "../fecha";
 import { dosisDeHoy } from "../appCliente/dosis";
 import { marcarAvisado, porAvisar } from "../appCliente/seguimiento";
 import { marcarVencida, vencidas } from "../appCliente/solicitudes";
+import { programar } from "./reloj";
 
 // ---------------------------------------------------------------------
 // EL TRABAJO DIARIO DE LA APP DEL CLIENTE — fase 2.
@@ -319,14 +319,14 @@ export async function sugerirCitas(soloTenantId?: string | null): Promise<number
 }
 
 export function iniciarJobAppCliente(): void {
-  cron.schedule("0 7 * * *", () => {
+  programar("0 7 * * *", () => {
     void recordarDosisDeHoy()
       .then((n) => {
         if (n > 0) console.log(`[app-cliente] ${n} recordatorio(s) de dosis.`);
       })
       .catch((err) => console.error("[app-cliente] el recordatorio de dosis falló", err));
   });
-  cron.schedule("0 10 * * *", () => {
+  programar("0 10 * * *", () => {
     void preguntarSeguimientos()
       .then((n) => {
         if (n > 0) console.log(`[app-cliente] ${n} pregunta(s) de seguimiento.`);
@@ -335,7 +335,7 @@ export function iniciarJobAppCliente(): void {
   });
   // CADA QUINCE MINUTOS, no una vez al día: ver el comentario de
   // `soltarRetencionesVencidas`.
-  cron.schedule("*/15 * * * *", () => {
+  programar("*/15 * * * *", () => {
     void soltarRetencionesVencidas()
       .then((n) => {
         if (n > 0) console.log(`[app-cliente] ${n} solicitud(es) vencida(s).`);
@@ -343,7 +343,7 @@ export function iniciarJobAppCliente(): void {
       .catch((err) => console.error("[app-cliente] soltar retenciones falló", err));
   });
   // Las sugerencias, con el resto del trabajo de la mañana.
-  cron.schedule("30 6 * * *", () => {
+  programar("30 6 * * *", () => {
     void sugerirCitas()
       .then((n) => {
         if (n > 0) console.log(`[app-cliente] ${n} cita(s) sugerida(s).`);

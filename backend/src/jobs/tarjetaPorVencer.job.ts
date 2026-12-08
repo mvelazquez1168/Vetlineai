@@ -1,8 +1,8 @@
-import cron from "node-cron";
 import { Pool } from "pg";
 import { pool } from "../db";
 import { enviarCorreoTransaccional, obtenerAdminClinica, urlMedioPago } from "../correos";
 import { NO_ES_INTERNA } from "../suscripciones/planInterno";
+import { programar } from "./reloj";
 
 // ---------------------------------------------------------------------
 // Correo 4 (tarjeta por vencer) — prompt_code_correos_y_logo. Es el
@@ -77,7 +77,7 @@ export async function ejecutarJobTarjetaPorVencer(db: Pool): Promise<{ evaluadas
 
 // Una vez al día alcanza — la anticipación se mide en días, no en horas.
 export function iniciarJobTarjetaPorVencer() {
-  cron.schedule("0 8 * * *", () => {
+  programar("0 8 * * *", () => {
     ejecutarJobTarjetaPorVencer(pool).catch((err) => console.error("[tarjetaPorVencer.job] Error en el job", err));
   });
 }

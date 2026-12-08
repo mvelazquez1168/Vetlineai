@@ -1,6 +1,6 @@
-import cron from "node-cron";
 import { pool } from "../db";
 import { vencerPresupuestos } from "../ventas/presupuestos";
+import { programar } from "./reloj";
 
 // ---------------------------------------------------------------------
 // VENCER LOS PRESUPUESTOS CUYA VIGENCIA PASÓ — prompt 08b, A1.
@@ -43,7 +43,7 @@ export async function ejecutarJobPresupuestos(): Promise<number> {
 // 6:10 AM: diez minutos después del job de notificaciones, para no
 // arrancar las dos cosas a la vez sobre la misma base.
 export function iniciarJobPresupuestos(): void {
-  cron.schedule("10 6 * * *", () => {
+  programar("10 6 * * *", () => {
     ejecutarJobPresupuestos();
   });
 }

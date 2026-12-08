@@ -1,4 +1,3 @@
-import cron from "node-cron";
 import { PoolClient } from "pg";
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
@@ -9,6 +8,7 @@ import { puedeEnviar } from "../crm/consentimientos";
 import { TIPO_POR_ORIGEN, datosDelCorreo } from "../crm/accionesOportunidad";
 import type { TipoCorreo } from "../correos";
 import { moduloHabilitado } from "../tenantModulos";
+import { programar } from "./reloj";
 
 // ---------------------------------------------------------------------
 // EL TRABAJO NOCTURNO DEL CRM — prompt 14, §3 y §4.
@@ -205,7 +205,7 @@ export async function correrCrmDeTodas(): Promise<{
 }
 
 export function iniciarJobCrm(): void {
-  cron.schedule("0 4 * * *", () => {
+  programar("0 4 * * *", () => {
     void correrCrmDeTodas().then(({ resultados, fallaron, sinModulo }) => {
       const detectadas = resultados.reduce((a, x) => a + x.detectadas, 0);
       const avisados = resultados.reduce((a, x) => a + x.avisados, 0);

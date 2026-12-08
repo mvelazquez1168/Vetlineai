@@ -95,6 +95,51 @@ function revisarLiterales(): void {
 }
 
 // =====================================================================
+// 1b. NINGÚN TRABAJO PROGRAMADO CON EL RELOJ DEL SERVIDOR
+// =====================================================================
+//
+// `cron.schedule("0 6 * * *", …)` sin zona se evalúa con el reloj del
+// proceso, que en producción es UTC. «Las seis de la mañana» pasaban a
+// ser la medianoche de Costa Rica: el resumen de la mañana de la clínica
+// de demostración decía «Generado el 2026-12-07 00:00».
+//
+// La puerta única es `programar()` de `jobs/reloj.ts`, que declara la
+// zona. Este chequeo existe para que el próximo trabajo no nazca otra vez
+// con el reloj del servidor: es más fácil escribir `cron.schedule` que
+// acordarse de la zona.
+function revisarTrabajosProgramados(): void {
+  const raiz = join(__dirname, "..");
+  const archivos = archivosTs(raiz, ["scripts", "migrations", "node_modules"]);
+  const sueltos: string[] = [];
+  for (const a of archivos) {
+    if (a.replace(/\\/g, "/").endsWith("jobs/reloj.ts")) continue;
+    const texto = readFileSync(a, "utf8");
+    // Sin los comentarios: este archivo y otros NOMBRAN la llamada
+    // prohibida para explicar por qué está prohibida.
+    const codigo = texto
+      .split("\n")
+      .filter((l) => !l.trim().startsWith("//"))
+      .join("\n");
+    for (const m of codigo.matchAll(/\bcron\.schedule\s*\(/g)) {
+      const linea = codigo.slice(0, m.index ?? 0).split("\n").length;
+      sueltos.push(`${a.replace(raiz, "src")}:~${linea}`);
+    }
+  }
+  assert(
+    sueltos.length === 0,
+    "ningún cron.schedule fuera de jobs/reloj.ts — todos pasan por programar()",
+    sueltos.slice(0, 8)
+  );
+
+  // Y que la puerta declare la zona de verdad.
+  const reloj = readFileSync(join(raiz, "jobs", "reloj.ts"), "utf8");
+  assert(
+    /cron\.schedule\([^)]*timezone/s.test(reloj),
+    "programar() le pasa la zona a node-cron"
+  );
+}
+
+// =====================================================================
 // 2. EL «HOY» A LAS 20:00 Y A LAS 23:30, EN DOS ZONAS
 // =====================================================================
 
@@ -222,6 +267,9 @@ async function main(): Promise<void> {
 
   console.log("\n1. NINGÚN LITERAL DE FECHA Y HORA SIN HUSO");
   revisarLiterales();
+
+  console.log("\n1b. NINGÚN TRABAJO PROGRAMADO CON EL RELOJ DEL SERVIDOR");
+  revisarTrabajosProgramados();
 
   // ===================================================================
   console.log("\n2. LA ZONA SE FIJA EN LA TRANSACCIÓN Y NO SE ESCAPA");

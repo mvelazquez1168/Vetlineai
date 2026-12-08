@@ -1,8 +1,8 @@
-import cron from "node-cron";
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { emitirNotificacion, enviarNotificacionPorCorreo } from "../notificaciones";
 import { enviarTandaDeResumenes } from "../recordatorios/resumenPreventivos";
+import { programar } from "./reloj";
 
 // ---------------------------------------------------------------------
 // Módulo de Notificaciones — job diario, común a cualquier agente clínico
@@ -46,6 +46,20 @@ const TENANTS_ACTIVOS = ["prueba", "activa"];
 // (disparados por hecho, no por este job) llevan el mismo filtro en su
 // punto de emisión — ver citas.routes.ts y casos.routes.ts.
 
+/**
+ * «12 de diciembre de 2026», para el texto de un aviso.
+ *
+ * `timeZone: "UTC"` ACÁ ESTÁ BIEN Y NO SE CAMBIA. Parece lo contrario de
+ * todo lo demás, pero lo que entra son columnas `date` sin hora
+ * (`citas.fecha`, un vencimiento): el controlador de Postgres las trae
+ * como medianoche UTC. Formatearlas en la zona de la clínica —seis horas
+ * atrás— devolvería el día ANTERIOR, que es justo el error que se quiso
+ * evitar. Una fecha sin hora no tiene zona; leerla en UTC es leerla tal
+ * como se guardó.
+ *
+ * Para un instante con hora —`creado_en`, `cobrado_en`— esto NO sirve:
+ * ahí va `fechaEnZona` de `fecha.ts`.
+ */
 function formatoFechaCorta(fecha: Date | string): string {
   const d = typeof fecha === "string" ? new Date(fecha) : fecha;
   return new Intl.DateTimeFormat("es", { day: "2-digit", month: "long", year: "numeric", timeZone: "UTC" }).format(d);
@@ -462,7 +476,7 @@ export async function ejecutarJobNotificaciones() {
 // hay urgencia de "no esperar el primer intervalo"; correrlo manualmente
 // para verificar está disponible vía ejecutarJobNotificaciones().
 export function iniciarJobNotificaciones() {
-  cron.schedule("0 6 * * *", () => {
+  programar("0 6 * * *", () => {
     ejecutarJobNotificaciones();
   });
 }

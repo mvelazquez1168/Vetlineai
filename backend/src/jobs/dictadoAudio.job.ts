@@ -1,7 +1,7 @@
-import cron from "node-cron";
 import { Pool } from "pg";
 import { pool } from "../db";
 import { almacenamientoPrivado } from "../almacenamiento";
+import { programar } from "./reloj";
 
 // ---------------------------------------------------------------------
 // EL BARRIDO DEL AUDIO DICTADO — prompt 07d, fase 2.
@@ -76,7 +76,7 @@ export async function ejecutarBarridoAudioDictado(db: Pool): Promise<ResultadoBa
 // Cada hora, no una vez al día: una retención configurada en 1 hora
 // tiene que significar una hora, no «hasta mañana a las 9».
 export function iniciarJobAudioDictado() {
-  cron.schedule("20 * * * *", () => {
+  programar("20 * * * *", () => {
     ejecutarBarridoAudioDictado(pool).catch((err) =>
       console.error("[dictadoAudio.job] Error en el job", err)
     );

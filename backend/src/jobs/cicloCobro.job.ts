@@ -1,6 +1,6 @@
-import cron from "node-cron";
 import { pool } from "../db";
 import { ejecutarJobCicloCobro } from "../pagos/cicloCobro";
+import { programar } from "./reloj";
 
 // ---------------------------------------------------------------------
 // Motor de cobros, Pasos 3-4 — trabajo programado del ciclo de cobro
@@ -14,7 +14,7 @@ import { ejecutarJobCicloCobro } from "../pagos/cicloCobro";
 // (0/3/7/10), no en horas.
 // ---------------------------------------------------------------------
 export function iniciarJobCicloCobro() {
-  cron.schedule("0 7 * * *", () => {
+  programar("0 7 * * *", () => {
     ejecutarJobCicloCobro(pool).catch((err) => console.error("[cicloCobro.job] Error en el job de cobro", err));
   });
 }

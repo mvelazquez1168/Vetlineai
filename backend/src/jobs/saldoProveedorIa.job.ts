@@ -1,6 +1,6 @@
-import cron from "node-cron";
 import { pool } from "../db";
 import { verificarYNotificarSaldoBajo } from "../saldoProveedorIa";
+import { programar } from "./reloj";
 
 // ---------------------------------------------------------------------
 // prompt_code_panel_consumo_sin_api, Paso 3 — aviso de saldo bajo.
@@ -8,7 +8,7 @@ import { verificarYNotificarSaldoBajo } from "../saldoProveedorIa";
 // derivado ya refleje el consumo/crédito procesado ese día.
 // ---------------------------------------------------------------------
 export function iniciarJobSaldoProveedorIa() {
-  cron.schedule("0 10 * * *", () => {
+  programar("0 10 * * *", () => {
     verificarYNotificarSaldoBajo(pool).catch((err) =>
       console.error("[saldoProveedorIa.job] Error en el job de saldo del proveedor de IA", err)
     );

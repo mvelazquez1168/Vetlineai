@@ -1,8 +1,8 @@
-import cron from "node-cron";
 import { Pool } from "pg";
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { purgarEnvios } from "../envios/purga";
+import { programar } from "./reloj";
 
 // ---------------------------------------------------------------------
 // LA PURGA DIARIA DE LOS ENVÍOS (punto 25, §2)
@@ -70,7 +70,7 @@ export async function ejecutarPurgaDeEnvios(p: Pool = pool): Promise<{
 }
 
 export function iniciarJobPurgaEnvios() {
-  cron.schedule("10 3 * * *", () => {
+  programar("10 3 * * *", () => {
     ejecutarPurgaDeEnvios(pool).catch((err) =>
       console.error("[purgaEnvios.job] Error en el job", err)
     );

@@ -1,9 +1,9 @@
-import cron from "node-cron";
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { moduloHabilitado } from "../tenantModulos";
 import { medirVencidas } from "../asesor/iniciativas";
 import { resumenDelDia } from "../asesor/resumenDia";
+import { programar } from "./reloj";
 
 // ---------------------------------------------------------------------
 // EL TRABAJO DE LA MAÑANA DEL ASESOR — prompt 16b, §4 y §5.
@@ -86,7 +86,7 @@ export async function correrAsesorDeTodas(): Promise<{
 }
 
 export function iniciarJobAsesor(): void {
-  cron.schedule("0 6 * * *", () => {
+  programar("0 6 * * *", () => {
     void correrAsesorDeTodas().then(({ resultados, fallaron, sinModulo }) => {
       const medidas = resultados.reduce((a, x) => a + x.iniciativasMedidas, 0);
       console.log(

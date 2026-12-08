@@ -1,8 +1,8 @@
-import cron from "node-cron";
 import { pool } from "../db";
 import { clinicasConVentasQueLeer } from "../tenantModulos";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { recalcularBase } from "../metricas/analisis";
+import { programar } from "./reloj";
 
 // ---------------------------------------------------------------------
 // RECÁLCULO NOCTURNO DE LA BASE DEL ANÁLISIS — prompt 13, §1.
@@ -62,7 +62,7 @@ export async function recalcularAnalisisDeTodas(): Promise<{
 }
 
 export function iniciarJobAnalisis(): void {
-  cron.schedule("0 3 * * *", () => {
+  programar("0 3 * * *", () => {
     void recalcularAnalisisDeTodas().then(({ clinicas, fallaron }) => {
       console.log(
         `[análisis] base recalculada en ${clinicas} clínica(s)` +

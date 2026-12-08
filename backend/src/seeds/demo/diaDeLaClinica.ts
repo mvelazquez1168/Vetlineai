@@ -60,6 +60,9 @@ export interface ResultadoDia {
   cobradoManana: number;
   labsRevisados: number;
   labsPendientes: number;
+  /** Para que el catálogo cargue en la misma bodega y con la misma persona. */
+  bodegaId: string;
+  personaId: string;
 }
 
 const MEDICOS = [
@@ -557,5 +560,7 @@ export async function sembrarDiaDeLaClinica(
     cobradoHoy, cobradoManana,
     labsRevisados: rev.rowCount ?? 0,
     labsPendientes: pend.rows[0].n,
+    bodegaId,
+    personaId: cajero,
   };
 }

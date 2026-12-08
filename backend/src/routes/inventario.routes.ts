@@ -259,7 +259,9 @@ inventarioRouter.get("/existencias-por-producto", async (req, res) => {
               COALESCE((
                 SELECT json_agg(json_build_object(
                          'id', l.id,
-                         'codigo', l.codigo,
+                         -- El lote se identifica por «numero» y no por
+                         -- «codigo»: en inv_lotes no existe esa columna.
+                         'codigo', l.numero,
                          'cantidad', l.cantidad::text,
                          'vencimiento', l.vencimiento_efectivo,
                          'bodega', b.nombre

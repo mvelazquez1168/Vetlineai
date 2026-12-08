@@ -1,6 +1,6 @@
 # Datos de demostración — el día de la clínica y el catálogo
 
-**Fecha:** lunes 7 de diciembre de 2026, 19:00 a 00:10 (hora de Costa Rica)
+**Fecha:** lunes 7 de diciembre de 2026, 19:00 a 22:20 (hora de Costa Rica)
 **Clínica:** Clinica Demo Vetline (`clinica-demo-vetline`), en producción
 **Commits:** `3c7c4c7`, `f5afa97`, `ec93b9c`, `05f7959`, `a3b1555`
 **Verificado:** en el navegador, en `app.vetlineai.com`, con `demo.admin@demo.vetlineai.com`

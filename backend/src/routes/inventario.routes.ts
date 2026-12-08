@@ -218,6 +218,79 @@ inventarioRouter.patch("/bodegas/:id", exigirPermiso("clinica.configurar"), asyn
 // =====================================================================
 // PRODUCTOS
 // =====================================================================
+// ---------------------------------------------------------------------
+// EXISTENCIAS POR PRODUCTO, LOTE A LOTE
+// ---------------------------------------------------------------------
+//
+// El grupo «Existencias» abría en Bodegas, que dice «136 producto(s) ·
+// 9 714 unidades» y nada más. La pregunta que se hace en una clínica es
+// la contraria: «¿cuánto me queda de este producto, en qué lote y
+// cuándo vence?». Eso estaba solo en la ficha de cada producto, de a uno.
+//
+// Las cantidades salen de `inv_lotes`, que es donde las mantiene el
+// trigger `inv_aplicar_movimiento_a_lote` desde los movimientos. No se
+// suma nada acá: si esta pantalla sumara por su cuenta, podría decir un
+// número distinto al del catálogo y al del kárdex.
+//
+// Un lote en CERO no se lista: ocupa una línea para decir que no hay
+// nada. Un producto sin ningún lote con existencia sí se lista, en cero,
+// porque «no me queda» es una respuesta.
+
+inventarioRouter.get("/existencias-por-producto", async (req, res) => {
+  const { q, bodega, soloConExistencia } = req.query as Record<string, string | undefined>;
+  const valores: unknown[] = [];
+  const condiciones = ["p.activo"];
+  if (q) {
+    valores.push(q);
+    condiciones.push(
+      `(inmutable_unaccent(lower(p.nombre)) ILIKE '%' || inmutable_unaccent(lower($${valores.length})) || '%'
+        OR p.codigo ILIKE $${valores.length} || '%')`
+    );
+  }
+  const filtroBodega = bodega ? `AND l.bodega_id = $${valores.length + 1}` : "";
+  if (bodega) valores.push(bodega);
+
+  try {
+    const r = await req.db!.query(
+      `SELECT p.id, p.codigo, p.nombre, p.categoria, p.unidad_base, p.minimo,
+              p.requiere_refrigeracion, p.es_controlado,
+              COALESCE((SELECT sum(l.cantidad) FROM inv_lotes l
+                         WHERE l.producto_id = p.id ${filtroBodega}), 0)::text AS existencia,
+              COALESCE((
+                SELECT json_agg(json_build_object(
+                         'id', l.id,
+                         'codigo', l.codigo,
+                         'cantidad', l.cantidad::text,
+                         'vencimiento', l.vencimiento_efectivo,
+                         'bodega', b.nombre
+                       ) ORDER BY l.vencimiento_efectivo NULLS LAST, l.codigo)
+                  FROM inv_lotes l
+                  LEFT JOIN inv_bodegas b ON b.id = l.bodega_id
+                 WHERE l.producto_id = p.id AND l.cantidad > 0 ${filtroBodega}
+              ), '[]'::json) AS lotes
+         FROM inv_productos p
+        WHERE ${condiciones.join(" AND ")}
+        ORDER BY p.nombre`,
+      valores
+    );
+    const productos = (soloConExistencia === "true"
+      ? r.rows.filter((x: Record<string, unknown>) => Number(x.existencia) > 0)
+      : r.rows);
+    res.json({
+      productos,
+      // El total se cuenta sobre lo que se devuelve: un encabezado que
+      // diga otro número que la lista de abajo es peor que no tenerlo.
+      total: productos.length,
+      unidades: productos.reduce(
+        (a: number, x: Record<string, unknown>) => a + Number(x.existencia),
+        0
+      ),
+    });
+  } catch (err) {
+    fallo(res, err, "GET /inventario/existencias-por-producto");
+  }
+});
+
 inventarioRouter.get("/productos", async (req, res) => {
   const { q, categoria, linea, bodega, bajoMinimo, porVencer } = req.query as Record<
     string,

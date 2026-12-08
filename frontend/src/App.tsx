@@ -54,6 +54,7 @@ import { ProductoEditor } from "./pages/inventario/ProductoEditor";
 import { ProductoFicha } from "./pages/inventario/ProductoFicha";
 import { SeccionesInventario } from "./pages/inventario/SeccionesInventario";
 import { Bodegas } from "./pages/inventario/Bodegas";
+import ExistenciasPorProducto from "./pages/inventario/ExistenciasPorProducto";
 import { SinClasificar } from "./pages/inventario/SinClasificar";
 import { Servicios as ServiciosInventario } from "./pages/inventario/Servicios";
 import { VentaMostrador } from "./pages/inventario/VentaMostrador";
@@ -712,6 +713,10 @@ export const rutasDeLaApp = (
         {/* Las bodegas (revisión del 30/11, §4). Sin `ConPermiso`: verlas
             es de todo el personal de inventario; editarlas pide
             `clinica.configurar` y la pantalla esconde los botones. */}
+          {/* EXISTENCIAS POR PRODUCTO. Solo mira: no tiene un botón que
+              escriba, así que no lleva `ConPermiso` —quien puede entrar a
+              inventario puede preguntar cuánto queda—. */}
+          <Route path="existencias" element={<ExistenciasPorProducto />} />
         <Route path="bodegas" element={<Bodegas />} />
           <Route path="precios" element={<ListasPrecio />} />
           <Route path="movimientos" element={<MovimientosInventario />} />

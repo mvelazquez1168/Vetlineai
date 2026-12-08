@@ -154,6 +154,10 @@ export function SeccionesInventario() {
       etiqueta: "Existencias",
       icono: "ajustes",
       hijas: [
+        // VA PRIMERA, y es la que abre el grupo: «Existencias» llevaba a
+        // Bodegas, que dice «136 producto(s) · 9 714 unidades» y nada
+        // más. La pregunta que se hace en una clínica es por producto.
+        { a: "/inventario/existencias", etiqueta: "Por producto", icono: "inventario" },
         { a: "/inventario/bodegas", etiqueta: "Bodegas", icono: "producto" },
         { a: "/inventario/movimientos", etiqueta: "Movimientos", icono: "ajustes" },
         { a: "/inventario/kardex", etiqueta: "Kárdex", icono: "reportes" },

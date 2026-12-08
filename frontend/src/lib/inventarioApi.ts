@@ -337,6 +337,45 @@ export const inventarioApi = {
       tipo,
     }),
   bodegas: () => pedir<{ bodegas: Bodega[] }>("/inventario/bodegas"),
+
+  /**
+   * Cuánto hay de cada producto, lote a lote.
+   *
+   * El filtro de bodega va al SERVIDOR y no a la pantalla: cambia la
+   * cantidad de cada lote, no solo qué filas se muestran.
+   */
+  existenciasPorProducto: (f: {
+    q?: string;
+    bodega?: string;
+    soloConExistencia?: boolean;
+  }) => {
+    const p = new URLSearchParams();
+    if (f.q) p.set("q", f.q);
+    if (f.bodega) p.set("bodega", f.bodega);
+    if (f.soloConExistencia) p.set("soloConExistencia", "true");
+    return pedir<{
+      productos: Array<{
+        id: string;
+        codigo: string;
+        nombre: string;
+        categoria: string | null;
+        unidad_base: string;
+        minimo: string | null;
+        requiere_refrigeracion: boolean;
+        es_controlado: boolean;
+        existencia: string;
+        lotes: Array<{
+          id: string;
+          codigo: string | null;
+          cantidad: string;
+          vencimiento: string | null;
+          bodega: string | null;
+        }>;
+      }>;
+      total: number;
+      unidades: number;
+    }>(`/inventario/existencias-por-producto?${p.toString()}`);
+  },
   crearBodega: (d: {
     codigo: string;
     nombre: string;

@@ -265,7 +265,7 @@ inventarioRouter.get("/existencias-por-producto", async (req, res) => {
                          'cantidad', l.cantidad::text,
                          'vencimiento', l.vencimiento_efectivo,
                          'bodega', b.nombre
-                       ) ORDER BY l.vencimiento_efectivo NULLS LAST, l.codigo)
+                       ) ORDER BY l.vencimiento_efectivo NULLS LAST, l.numero)
                   FROM inv_lotes l
                   LEFT JOIN inv_bodegas b ON b.id = l.bodega_id
                  WHERE l.producto_id = p.id AND l.cantidad > 0 ${filtroBodega}

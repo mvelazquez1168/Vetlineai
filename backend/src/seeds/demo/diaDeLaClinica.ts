@@ -127,14 +127,22 @@ export async function sembrarDiaDeLaClinica(
   // El día de la clínica, de la base y en su zona (V-011). Calcularlo
   // en JavaScript daría el día de UTC y a las 18:00 de Costa Rica la
   // agenda «de mañana» saldría pasado mañana.
-  const d = await db.query<{ hoy: string; manana: string }>(
-    `SELECT (now() AT TIME ZONE COALESCE(
+  const d = await db.query<{ hoy: string; manana: string; zona: string }>(
+    `SELECT COALESCE((SELECT zona_horaria FROM tenants WHERE id = $1), 'America/Costa_Rica') AS zona,
+            (now() AT TIME ZONE COALESCE(
                (SELECT zona_horaria FROM tenants WHERE id = $1), 'America/Costa_Rica'))::date::text AS hoy,
             ((now() AT TIME ZONE COALESCE(
                (SELECT zona_horaria FROM tenants WHERE id = $1), 'America/Costa_Rica'))::date + 1)::text AS manana`,
     [tenantId]
   );
-  const { hoy, manana } = d.rows[0];
+  const { hoy, manana, zona } = d.rows[0];
+
+  // LA HORA TAMBIÉN VA EN LA ZONA DE LA CLÍNICA, NO SOLO EL DÍA. Un
+  // «07:45» escrito sin zona lo guarda la base como 07:45 UTC, y en
+  // pantalla la caja aparecía abierta «a la 1:45 a. m.» y los cobros de
+  // las nueve figuraban a las tres de la madrugada. Cada marca de tiempo
+  // de este seed se construye con AT TIME ZONE sobre esta zona.
+  const enZona = (expr: string): string => `((${expr}) AT TIME ZONE '${zona}')`;
 
   // =================================================================
   // 1. BORRAR LO QUE ESTE SEED CREÓ ANTES
@@ -271,7 +279,7 @@ export async function sembrarDiaDeLaClinica(
     await db.query(
       `INSERT INTO citas (tenant_id, sala_id, paciente_id, medico_id, fecha, hora_inicio, hora_fin,
                           duracion_minutos, prioridad, motivo_consulta, estado, check_in_en)
-       VALUES ($1,$2,$3,$4,$5::date,$6::time,$7::time,30,'normal',$8,$9,$10)`,
+       VALUES ($1,$2,$3,$4,$5::date,$6::time,$7::time,30,'normal',$8,$9,${enZona("$10::timestamp")})`,
       [
         tenantId, salaIds[indice % salaIds.length], paciente, medicoId, fecha,
         `${hh}:${mm}`, `${hhFin}:${mmFin}`,
@@ -402,7 +410,7 @@ export async function sembrarDiaDeLaClinica(
     // recién entonces se cierra, igual que en la clínica.
     const s = await db.query<{ id: string }>(
       `INSERT INTO vta_sesiones_caja (tenant_id, caja_id, estado, abierta_por, abierta_en, fondo_crc)
-       VALUES ($1,$2,'abierta',$3,$4::date + time '07:45',50000)
+       VALUES ($1,$2,'abierta',$3,${enZona("$4::date + time '07:45'")},50000)
        RETURNING id`,
       [tenantId, enCaja, cajero, fecha]
     );
@@ -414,7 +422,7 @@ export async function sembrarDiaDeLaClinica(
       const c = await db.query<{ id: string }>(
         `INSERT INTO vta_cuentas (tenant_id, numero, propietario_id, cliente_nombre, estado,
                                   sesion_id, abierta_en, cerrada_en, origen_sistema)
-         VALUES ($1,$2,$3,$4,$5,$6,$7::date + ($8 || ' hours')::interval, $9, $10)
+         VALUES ($1,$2,$3,$4,$5,$6,${enZona("$7::date + ($8 || ' hours')::interval")}, ${enZona("$9::timestamp")}, $10)
          RETURNING id`,
         [tenantId, numero++, prop.id, prop.nombre, abierta ? "abierta" : "cobrada",
          s.rows[0].id, fecha, String(8 + (i % 9)),
@@ -431,7 +439,7 @@ export async function sembrarDiaDeLaClinica(
           `INSERT INTO vta_cargos (tenant_id, cuenta_id, origen, servicio_id, descripcion,
                                    cantidad, precio_unitario, codigo_cabys, codigo_tarifa_iva,
                                    linea_negocio, creado_por, creado_en)
-           VALUES ($1,$2,'mostrador',$3,$4,1,$5,$6,$7,$8,$9,$10::date + ($11 || ' hours')::interval)`,
+           VALUES ($1,$2,'mostrador',$3,$4,1,$5,$6,$7,$8,$9,${enZona("$10::date + ($11 || ' hours')::interval")})`,
           [tenantId, c.rows[0].id, sv.id, sv.nombre, precio, sv.codigo_cabys,
            sv.codigo_tarifa_iva, sv.linea_negocio, cajero, fecha, String(8 + (i % 9))]
         );
@@ -441,34 +449,39 @@ export async function sembrarDiaDeLaClinica(
       totalDelDia += totalCuenta;
       const cobro = await db.query<{ id: string }>(
         `INSERT INTO vta_cobros (tenant_id, cuenta_id, sesion_id, cobrado_por, total, estado, creado_en)
-         VALUES ($1,$2,$3,$4,$5,'aplicado',$6::date + ($7 || ' hours')::interval)
+         VALUES ($1,$2,$3,$4,$5,'aplicado',${enZona("$6::date + ($7 || ' hours')::interval")})
          RETURNING id`,
         [tenantId, c.rows[0].id, s.rows[0].id, cajero, totalCuenta, fecha, String(9 + (i % 8))]
       );
       // Medios variados: efectivo, tarjeta y SINPE.
-      const medio = ["efectivo", "tarjeta", "sinpe"][i % 3];
+      // LOS MEDIOS SON LOS CÓDIGOS DE HACIENDA, no las palabras. Con
+      // «efectivo»/«tarjeta»/«sinpe» la caja mostraba los ₡657 656 del
+      // día entero en la fila «Otros» y cero en las tres que importan.
+      // 01 efectivo · 02 tarjeta · 06 SINPE móvil.
+      const medio = ["01", "02", "06"][i % 3];
       await db.query(
-        `INSERT INTO vta_cobro_medios (tenant_id, cobro_id, medio, moneda, monto, monto_crc, tipo_cambio)
-         VALUES ($1,$2,$3,'CRC',$4,$4,1)`,
-        [tenantId, cobro.rows[0].id, medio, totalCuenta]
+        `INSERT INTO vta_cobro_medios (tenant_id, cobro_id, medio, moneda, monto, monto_crc, tipo_cambio, referencia)
+         VALUES ($1,$2,$3,'CRC',$4,$4,1,$5)`,
+        [tenantId, cobro.rows[0].id, medio, totalCuenta,
+         medio === "01" ? null : `REF-${String(i + 1).padStart(4, "0")}`]
       );
     }
     if (cerrar) {
       // El arqueo: lo que la caja dice que debería haber.
-      for (const medio of ["efectivo", "tarjeta", "sinpe"]) {
+      for (const medio of ["01", "02", "06"]) {
         const esperado = Math.round(totalDelDia / 3);
         await db.query(
           // `diferencia` es una columna generada: la calcula la base. Si se
           // la mandamos, aunque sea un cero correcto, Postgres rechaza la fila.
           `INSERT INTO vta_arqueo_lineas (tenant_id, sesion_id, medio, moneda, esperado, declarado, declarado_en)
-           VALUES ($1,$2,$3,'CRC',$4,$4,$5)`,
+           VALUES ($1,$2,$3,'CRC',$4,$4,${enZona("$5::timestamp")})`,
           [tenantId, s.rows[0].id, medio, esperado, `${fecha} 18:25:00`]
         );
       }
       // Y recién ahora se cierra, con el arqueo ya declarado.
       await db.query(
         `UPDATE vta_sesiones_caja
-            SET estado = 'cerrada', cerrada_por = $2, cerrada_en = $3
+            SET estado = 'cerrada', cerrada_por = $2, cerrada_en = ${enZona("$3::timestamp")}
           WHERE id = $1`,
         [s.rows[0].id, cajero, `${fecha} 18:30:00`]
       );
@@ -481,8 +494,12 @@ export async function sembrarDiaDeLaClinica(
     const f = await db.query<{ f: string }>(`SELECT ($1::date - $2::int)::text AS f`, [hoy, atras]);
     await jornada(f.rows[0].f, 6 + (atras % 5), true);
   }
-  cobradoHoy = await jornada(hoy, 9, false);
-  cobradoManana = await jornada(manana, 7, false, cajaDos);
+  // LA DE MAÑANA VA EN LA CAJA PRINCIPAL, y no es un detalle: la pantalla
+  // «Caja del día» salta sola a la primera caja con sesión abierta, y la
+  // primera es la principal. Como la demostración es por la mañana, la
+  // caja que se abre sola tiene que ser la del día que se está mostrando.
+  cobradoHoy = await jornada(hoy, 9, false, cajaDos);
+  cobradoManana = await jornada(manana, 7, false, cajaId);
 
   // =================================================================
   // 6. LABORATORIOS — revisados los viejos, pendientes unos pocos

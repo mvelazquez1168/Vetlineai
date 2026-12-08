@@ -150,6 +150,16 @@ export async function sembrarDiaDeLaClinica(
   // =================================================================
   // 1. BORRAR LO QUE ESTE SEED CREÓ ANTES
   // =================================================================
+  // LOS AVISOS DE ESAS CITAS, PRIMERO. `notificaciones.cita_id` no es
+  // una clave diferida, así que borrar una cita con un recordatorio ya
+  // emitido falla. Apareció al segundo día de correr el seed: la primera
+  // vez no había avisos todavía porque el trabajo diario no había
+  // pasado.
+  await db.query(
+    `DELETE FROM notificaciones WHERE tenant_id = $1 AND cita_id IN
+       (SELECT id FROM citas WHERE tenant_id = $1 AND motivo_consulta LIKE $2)`,
+    [tenantId, `%[${MARCA}]`]
+  );
   await db.query(
     `DELETE FROM citas WHERE tenant_id = $1 AND motivo_consulta LIKE $2`,
     [tenantId, `%[${MARCA}]`]

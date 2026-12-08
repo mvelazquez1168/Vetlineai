@@ -3,6 +3,7 @@ import { sembrarDiaDeLaClinica, SLUGS_PERMITIDOS } from "../seeds/demo/diaDeLaCl
 import { sembrarCatalogo } from "../seeds/demo/catalogoDemo";
 import { clasificarServicios } from "./clasificarServiciosDemo";
 import { sembrarFinanzas } from "../seeds/demo/finanzasDemo";
+import { sembrarPropietarios } from "../seeds/demo/propietariosDemo";
 
 // ---------------------------------------------------------------------
 // EL SEED DE LA CLÍNICA DE DEMOSTRACIÓN
@@ -63,6 +64,9 @@ async function main(): Promise<void> {
     // caja. Si se clasifica después, los cargos quedan con el CABYS que
     // el servicio tenía antes —ninguno— y la venta no calcula IVA.
     const srv = await clasificarServicios(db, t.rows[0].id);
+    // Los clientes antes del día: el día de la clínica reparte cuentas
+    // entre ellos y conviene que ya tengan teléfono y mascota.
+    const prop = await sembrarPropietarios(db, t.rows[0].id);
     const r = await sembrarDiaDeLaClinica(db, t.rows[0].id);
     const cat = await sembrarCatalogo(db, t.rows[0].id, r.bodegaId, r.personaId);
     // Las finanzas al final: la receta de cada servicio necesita que los
@@ -96,6 +100,13 @@ async function main(): Promise<void> {
     console.log(`   con CABYS y tarifa     ${srv.conCabys}`);
     console.log(`   cambiaron de línea     ${srv.cambiaronDeLinea}`);
     srv.porLinea.forEach((x) => console.log(`      ${x.linea.padEnd(16)} ${x.n}`));
+    console.log("   --- clientes ---");
+    console.log(`   propietarios           ${prop.total}`);
+    console.log(`   teléfono completado    ${prop.conTelefonoNuevo}`);
+    console.log(`   cédula completada      ${prop.conCedulaNueva}`);
+    console.log(`   mascota nueva          ${prop.conMascotaNueva}`);
+    console.log(`   inactivados            ${prop.inactivados}`);
+    console.log(`   activos al final       ${prop.activos}`);
     console.log("   --- finanzas ---");
     console.log(`   meses de gastos        ${fin.meses}`);
     console.log(`   gastos cargados        ${fin.gastos}`);

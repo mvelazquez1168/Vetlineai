@@ -402,7 +402,7 @@ export function describirFiltros(f: FiltrosDeFichero): string {
  * columnas que la tabla que el usuario estaba mirando.
  */
 const SELECT_DEL_FICHERO = `
-  SELECT p.id, p.nombre, p.telefono, p.email, p.numero_identificacion,
+  SELECT p.id, p.nombre, p.telefono, p.email, p.numero_identificacion, p.activo,
          ti.etiqueta AS tipo_identificacion_etiqueta,
          p.creado_en::date::text AS ingreso,
          (SELECT COUNT(*) FROM pacientes pa
@@ -432,16 +432,36 @@ propietariosRouter.get("/", async (req, res) => {
     // rama y no en la otra.
     const { cte, donde, args } = predicado(req.auth!.tenantId!, regla);
 
+    // LOS INACTIVOS NO ESTÁN POR OMISIÓN (migración 265).
+    //
+    // El fichero de la demostración abría con páginas enteras de restos
+    // de la importación: 0 mascotas, sin teléfono, sin cédula, última
+    // visita «Nunca». No se borran —una venta vieja puede apuntarles—,
+    // pero no son lo que alguien viene a buscar al fichero. Con
+    // `?inactivos=1` se ven.
+    //
+    // Va en la condición y no en el motor de segmentos a propósito: una
+    // campaña no debería escribirle a un cliente desactivado, y ese es
+    // un cambio más grande que esta pantalla. Queda anotado.
+    const verInactivos = String(req.query.inactivos ?? "") === "1";
+    const soloActivos = verInactivos
+      ? ""
+      : " AND EXISTS (SELECT 1 FROM propietarios pa WHERE pa.id = base.id AND pa.activo)";
+
     const totalResult = await req.db!.query<{ n: number }>(
-      `${cte} SELECT count(*)::int AS n FROM base WHERE ${donde}`,
+      `${cte} SELECT count(*)::int AS n FROM base WHERE ${donde}${soloActivos}`,
       args
     );
     const total = totalResult.rows[0].n;
 
     const result = await req.db!.query(
       `${cte} ${SELECT_DEL_FICHERO}
-        WHERE ${donde}
-        ORDER BY p.nombre
+        WHERE ${donde}${soloActivos}
+        -- POR ÚLTIMA VISITA, LA MÁS RECIENTE PRIMERO, y no alfabético.
+        -- Quien abre el fichero está buscando a alguien que estuvo acá
+        -- hace poco; el orden alfabético no responde ninguna pregunta y
+        -- deja a los Aguilar siempre en la primera pantalla.
+        ORDER BY ultima_visita DESC NULLS LAST, p.nombre
         LIMIT ${PROPIETARIOS_POR_PAGINA} OFFSET ${(pagina - 1) * PROPIETARIOS_POR_PAGINA}`,
       args
     );

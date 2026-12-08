@@ -70,7 +70,7 @@ platformRouter.get("/clinicas", async (req, res) => {
   try {
     const result = await req.db!.query(
       `SELECT
-         t.id, t.nombre, t.pais_codigo, t.ciudad, t.plan,
+         t.id, t.nombre, t.pais_codigo, t.ciudad, t.plan, t.sin_limite_ia,
          (SELECT COUNT(*) FROM tenant_agentes ta WHERE ta.tenant_id = t.id AND ta.estado = 'habilitado') AS agentes_habilitados,
          (SELECT COUNT(*) FROM personas p WHERE p.tenant_id = t.id AND p.es_admin_clinica = false AND p.estado = 'activo') AS medicos_activos
        FROM tenants t
@@ -82,6 +82,47 @@ platformRouter.get("/clinicas", async (req, res) => {
   } catch (err) {
     console.error("GET /platform/clínicas", err);
     res.status(500).json({ error: "Error al listar clínicas." });
+  }
+});
+
+// ---------------------------------------------------------------------
+// SIN LÍMITE DE IA — la decisión comercial, con dueño y fecha
+//
+// No se deduce del plan: ver el comentario de la migración 263. Lo marca
+// una persona desde el Administrador de plataforma y queda escrito quién
+// fue. Si se desmarca, se borra la marca pero no el registro de que
+// alguna vez estuvo: el `desde` y el `por` se limpian porque ya no rige.
+// ---------------------------------------------------------------------
+platformRouter.put("/clinicas/:tenantId/sin-limite-ia", async (req, res) => {
+  const { tenantId } = req.params;
+  const activar = req.body?.activar === true;
+  try {
+    const r = await req.db!.query(
+      `UPDATE tenants
+          SET sin_limite_ia = $2,
+              sin_limite_ia_desde = CASE WHEN $2 THEN now() END,
+              sin_limite_ia_por = CASE WHEN $2 THEN $3::text END
+        WHERE id = $1
+        RETURNING id, nombre, sin_limite_ia`,
+      [tenantId, activar, req.auth?.userId ?? null]
+    );
+    if (r.rows.length === 0) return res.status(404).json({ error: "No existe esa clínica." });
+
+    // EL COLCHÓN CONSUMIDO SE SUELTA AL MARCARLA. Si no, la clínica
+    // queda exenta pero con el ciclo marcado como agotado, y el primer
+    // reporte que mire `colchon_usado_usd` va a decir que se frenó algo
+    // que ya no se frena.
+    if (activar) {
+      await req.db!.query(
+        `UPDATE saldos_ia SET colchon_usado_usd = 0, actualizado_en = now()
+          WHERE tenant_id = $1 AND colchon_usado_usd <> 0`,
+        [tenantId]
+      );
+    }
+    res.json({ clinica: r.rows[0] });
+  } catch (err) {
+    console.error("PUT /platform/clinicas/:tenantId/sin-limite-ia", err);
+    res.status(500).json({ error: "No se pudo cambiar el límite de IA." });
   }
 });
 

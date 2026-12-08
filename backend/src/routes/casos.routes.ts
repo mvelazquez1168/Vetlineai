@@ -431,7 +431,7 @@ casosRouter.post("/:id/dashboard/actualizar", async (req, res) => {
     if (suscripcionBloqueaGeneracionIa(estadoSuscripcion)) {
       return res.status(402).json({
         error:
-          "Tu clínica está en período de cierre o sin suscripción activa — no se pueden generar dashboards nuevos. Podés seguir consultando el historial y exportar los datos.",
+          "La clínica está en período de cierre o sin suscripción activa: no se pueden generar tableros nuevos. Puede seguir consultando el historial y exportar los datos.",
         motivo: "fuera_de_ventana",
       });
     }

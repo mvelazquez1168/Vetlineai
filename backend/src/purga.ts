@@ -85,7 +85,7 @@ export async function procesarFinDePruebas(db: Pool): Promise<{ procesadas: numb
       purgaProgramadaPara = tenantResult.rows[0].purga_programada_para;
       await client.query(
         `INSERT INTO notificaciones_uso (tenant_id, umbral, mensaje)
-         VALUES ($1, 'trial_agotado', 'Tu período de prueba terminó — elegí un plan para seguir usando Vetline Ai.')`,
+         VALUES ($1, 'trial_agotado', 'Su período de prueba terminó. Elija un plan para seguir usando Vetline Ai.')`,
         [fila.tenant_id]
       );
       await client.query("COMMIT");

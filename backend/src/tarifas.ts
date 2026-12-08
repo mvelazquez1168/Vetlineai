@@ -440,6 +440,24 @@ export interface VerificarAntesDeGenerarParams {
   disparadoPor: DisparadoPor;
 }
 
+/**
+ * Si esta clínica está exenta del límite de saldo de IA.
+ *
+ * ES LA ÚNICA DEFINICIÓN. El motor de crédito, los avisos de consumo y
+ * la pantalla de plan preguntan por acá: una exención que se calcula en
+ * tres lugares es una exención que algún día va a valer distinto en cada
+ * uno.
+ */
+export async function sinLimiteDeIa(db: EjecutorSql, tenantId: string): Promise<boolean> {
+  const r = await db.query(
+    `SELECT t.sin_limite_ia, pl.interno
+       FROM tenants t LEFT JOIN planes pl ON pl.id = t.plan_id
+      WHERE t.id = $1`,
+    [tenantId]
+  );
+  return Boolean(r.rows[0]?.sin_limite_ia) || Boolean(r.rows[0]?.interno);
+}
+
 export async function verificarAntesDeGenerar(
   db: EjecutorSql,
   params: VerificarAntesDeGenerarParams
@@ -501,26 +519,27 @@ export async function verificarAntesDeGenerar(
     return { permitido: true };
   }
 
-  // UNA CLÍNICA INTERNA NO SE FRENA POR SALDO.
+  // UNA CLÍNICA SIN LÍMITE NO SE FRENA POR SALDO.
   //
   // `planInterno.js` termina diciendo «esta clínica no vence, no se
   // cobra, no se suspende y no se bloquea. Su consumo de IA se sigue
   // registrando: lo que no pasa es que la frene». Era mentira: el motor
-  // de crédito no sabía nada del plan interno, y la clínica de
-  // demostración —que no tiene con qué recargar, porque no se le cobra—
-  // amaneció con «La clínica agotó el margen de gracia para este ciclo»
-  // la noche antes de una demostración.
+  // de crédito no miraba el plan, y la clínica de demostración —que no
+  // tiene con qué recargar, porque no se le cobra— amaneció con «La
+  // clínica agotó el margen de gracia» la noche antes de una
+  // demostración.
+  //
+  // Pero deducirlo del plan tampoco alcanza: Medicavet es un cliente de
+  // verdad, no tiene plan interno, y durante el piloto tampoco puede
+  // frenarse. Por eso la exención es una columna que alguien marca, no
+  // una deducción: `tenants.sin_limite_ia`. El plan interno la implica,
+  // porque una clínica a la que no se le cobra no tiene forma de
+  // recargar.
   //
   // El consumo se sigue registrando en `uso_api` igual que siempre: lo
   // único que cambia es que no hay nada que descontar ni, por lo tanto,
   // nada que agotar.
-  const internoResult = await db.query(
-    `SELECT pl.interno FROM tenants t
-       JOIN planes pl ON pl.id = t.plan_id
-      WHERE t.id = $1`,
-    [params.tenantId]
-  );
-  if (internoResult.rows[0]?.interno) {
+  if (await sinLimiteDeIa(db, params.tenantId)) {
     return { permitido: true };
   }
 
@@ -597,7 +616,7 @@ export function mensajeRechazoGeneracion(motivo: MotivoRechazoGeneracion): strin
     case "sin_saldo":
       return "La clínica no tiene saldo de IA disponible — avísele al administrador de su clínica para recargar.";
     case "colchon_agotado":
-      return "La clínica agotó el margen de gracia para este ciclo — avísele al administrador de su clínica para recargar.";
+      return "La clínica agotó su saldo de IA de este ciclo. Avísele al administrador de su clínica para recargar.";
     case "agente_no_habilitado":
       return "Este agente no está habilitado para su clínica — consúltelo con su administrador.";
     case "agente_en_mantenimiento":

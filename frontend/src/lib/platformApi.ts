@@ -14,6 +14,8 @@ export interface ClinicaResumen {
   plan: string;
   agentes_habilitados: number;
   medicos_activos: number;
+  /** Decisión comercial: esta clínica no se frena por saldo de IA. */
+  sin_limite_ia: boolean;
 }
 
 export interface AgenteCatalogo {
@@ -39,6 +41,13 @@ export const platformApi = {
     const qs = params.toString();
     return authedFetch<{ clinicas: ClinicaResumen[] }>(`/platform/clinicas${qs ? `?${qs}` : ""}`);
   },
+
+  /** Marca o desmarca «Sin límite de IA» para una clínica. */
+  sinLimiteIa: (tenantId: string, activar: boolean) =>
+    authedFetch<{ clinica: { id: string; nombre: string; sin_limite_ia: boolean } }>(
+      `/platform/clinicas/${tenantId}/sin-limite-ia`,
+      { method: "PUT", body: JSON.stringify({ activar }) }
+    ),
 
   crearClinica: (data: {
     nombre: string;

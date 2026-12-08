@@ -1,5 +1,6 @@
 import { PoolClient } from "pg";
 import { requerirStripe } from "./stripe";
+import { sinLimiteDeIa } from "./tarifas";
 
 // Mínimo necesario de PoolClient/Pool para estas funciones — así se
 // pueden llamar tanto desde un handler de request (req.db, un PoolClient
@@ -185,18 +186,13 @@ export async function verificarUmbralesYNotificar(db: PoolClient, tenantId: stri
 
   const candidatos: { umbral: string; mensaje: string }[] = [];
 
-  // UNA CLÍNICA INTERNA NO RECIBE AVISOS DE SALDO. Su saldo es cero y va
-  // a seguir siéndolo: no se le cobra y no tiene con qué recargar. El
-  // motor de crédito ya no la frena (ver `verificarAntesDeGenerar`), así
-  // que avisarle «se quedó sin saldo» sería avisar de algo que no va a
-  // pasar y pedirle una acción que nadie tiene que hacer.
-  const internoResult = await db.query(
-    `SELECT pl.interno FROM tenants t
-       JOIN planes pl ON pl.id = t.plan_id
-      WHERE t.id = $1`,
-    [tenantId]
-  );
-  const esInterna = Boolean(internoResult.rows[0]?.interno);
+  // UNA CLÍNICA SIN LÍMITE NO RECIBE AVISOS DE SALDO. Su saldo puede
+  // estar en cero y no significa nada: el motor de crédito ya no la
+  // frena (ver `sinLimiteDeIa`), así que avisarle «se quedó sin saldo»
+  // sería avisar de algo que no va a pasar y pedirle una acción que
+  // nadie tiene que hacer. La resolución de más abajo se encarga de
+  // apagar los avisos que hubieran quedado de antes.
+  const esInterna = await sinLimiteDeIa(db, tenantId);
 
   if (esInterna) {
     // Nada que avisar.
@@ -210,13 +206,13 @@ export async function verificarUmbralesYNotificar(db: PoolClient, tenantId: stri
       candidatos.push({
         umbral: "trial_agotado",
         mensaje: agotadaPorTiempo
-          ? "Tu período de prueba terminó — elegí un plan para seguir generando con IA."
-          : "Tu prueba agotó el crédito incluido — elegí un plan para seguir generando con IA.",
+          ? "Su período de prueba terminó. Elija un plan para seguir generando con IA."
+          : "Su prueba agotó el crédito incluido. Elija un plan para seguir generando con IA.",
       });
     } else if (creditoPactado > 0 && creditoPactado - saldoDisponible >= creditoPactado * 0.8) {
       candidatos.push({
         umbral: "trial_80",
-        mensaje: `Tu prueba ya usó el 80% del crédito incluido ($${(creditoPactado - saldoDisponible).toFixed(2)} de $${creditoPactado.toFixed(2)}) — elegí un plan antes de que se agote.`,
+        mensaje: `Su prueba ya usó el 80% del crédito incluido ($${(creditoPactado - saldoDisponible).toFixed(2)} de $${creditoPactado.toFixed(2)}). Elija un plan antes de que se agote.`,
       });
     }
   } else {
@@ -228,7 +224,7 @@ export async function verificarUmbralesYNotificar(db: PoolClient, tenantId: stri
     if (saldoDisponible <= 0) {
       candidatos.push({
         umbral: "saldo_agotado",
-        mensaje: "Su clínica se quedó sin saldo de IA.",
+        mensaje: "La clínica se quedó sin saldo de IA.",
       });
     } else if (umbralAvisoUsd > 0 && saldoDisponible < umbralAvisoUsd) {
       // Contenido del aviso: indica qué va a pasar, no solo "hay poco
@@ -246,10 +242,10 @@ export async function verificarUmbralesYNotificar(db: PoolClient, tenantId: stri
       const config = configResult.rows[0];
       const mensaje =
         config?.autorecarga_activa && config.credito_acreditado_usd != null
-          ? `Su clínica tiene poco saldo de IA (USD ${saldoDisponible.toFixed(2)}) — la recarga automática de ` +
+          ? `La clínica tiene poco saldo de IA (USD ${saldoDisponible.toFixed(2)}) — la recarga automática de ` +
             `USD ${Number(config.credito_acreditado_usd).toFixed(2)} se activa apenas el saldo baje de ` +
             `USD ${Number(config.umbral_usd).toFixed(2)}, no hace falta hacer nada.`
-          : `Su clínica tiene poco saldo de IA (USD ${saldoDisponible.toFixed(2)}) — avísele al administrador de ` +
+          : `La clínica tiene poco saldo de IA (USD ${saldoDisponible.toFixed(2)}) — avísele al administrador de ` +
             `su clínica para recargar.`;
       candidatos.push({ umbral: "saldo_bajo", mensaje });
     }
@@ -258,7 +254,7 @@ export async function verificarUmbralesYNotificar(db: PoolClient, tenantId: stri
   if (colchonUsado > 0) {
     candidatos.push({
       umbral: "colchon_agotado",
-      mensaje: "Su clínica agotó el margen de gracia de este ciclo — avísele al administrador de su clínica para recargar.",
+      mensaje: "La clínica agotó su saldo de IA de este ciclo. Avísele al administrador de su clínica para recargar.",
     });
   }
 

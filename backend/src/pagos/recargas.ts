@@ -456,7 +456,7 @@ export async function dispararAutorecargaSiCorresponde(
       if (yaAvisado.rows.length === 0) {
         await db.query(`INSERT INTO notificaciones_uso (tenant_id, umbral, mensaje) VALUES ($1, 'tope_recargas', $2)`, [
           tenantId,
-          "Tu clínica alcanzó el tope mensual de recargas automáticas — la autorecarga queda en pausa hasta el próximo ciclo. Podés recargar manualmente si lo necesitás.",
+          "La clínica alcanzó el tope mensual de recargas automáticas: la autorecarga queda en pausa hasta el próximo ciclo. Puede recargar a mano si lo necesita.",
         ]);
       }
       return; // No se reintenta hasta el próximo período (pedido explícito).
@@ -471,7 +471,7 @@ export async function dispararAutorecargaSiCorresponde(
   if (!metodo) {
     await db.query(`INSERT INTO notificaciones_uso (tenant_id, umbral, mensaje) VALUES ($1, 'autorecarga_fallida', $2)`, [
       tenantId,
-      "Tu clínica tiene la recarga automática activa pero no hay un medio de pago registrado — agregá uno para que pueda funcionar.",
+      "La clínica tiene la recarga automática activa pero no hay un medio de pago registrado: agregue uno para que pueda funcionar.",
     ]);
     const adminSinMetodo = await obtenerAdminClinica(db, tenantId);
     if (adminSinMetodo) {

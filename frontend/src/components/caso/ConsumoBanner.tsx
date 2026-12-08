@@ -37,7 +37,7 @@ function BarraDePrueba({ prueba }: { prueba: NonNullable<ConsumoWorkspace["prueb
       </div>
       {prueba.umbralAlcanzado && (
         <p className="mt-2 text-sm font-medium text-warning">
-          Ya usaste la mayor parte del crédito de tu prueba — contrate un plan para seguir sin interrupciones.
+          Ya usó la mayor parte del crédito de la prueba. Contrate un plan para seguir sin interrupciones.
         </p>
       )}
     </div>
@@ -60,7 +60,7 @@ function AvisoDeSaldo({ aviso }: { aviso: NonNullable<ConsumoWorkspace["aviso"]>
       <p className="font-medium">{aviso.mensaje}</p>
       {aviso.umbral === "colchon_agotado" && (
         <p className="mt-1 text-xs text-text-muted">
-          La generación con IA está detenida hasta que se recargue saldo.
+          La generación con IA está detenida hasta que se recargue el saldo.
         </p>
       )}
     </div>

@@ -36,6 +36,7 @@ export function Clinicas() {
   const [adminNombre, setAdminNombre] = useState("");
   const [adminEmail, setAdminEmail] = useState("");
   const [creando, setCreando] = useState(false);
+  const [cambiandoLimite, setCambiandoLimite] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const cargar = () => {
@@ -104,6 +105,32 @@ export function Clinicas() {
     }
   };
 
+  /**
+   * El cambio se pinta enseguida y se confirma con lo que devuelve el
+   * servidor. Si falla, la casilla vuelve sola: una casilla que se queda
+   * marcada sin que el cambio haya entrado es peor que una que no se
+   * mueve.
+   */
+  const cambiarLimiteIa = async (tenantId: string, activar: boolean): Promise<void> => {
+    setCambiandoLimite(tenantId);
+    setClinicas((prev) =>
+      prev.map((x) => (x.id === tenantId ? { ...x, sin_limite_ia: activar } : x))
+    );
+    try {
+      const r = await platformApi.sinLimiteIa(tenantId, activar);
+      setClinicas((prev) =>
+        prev.map((x) => (x.id === tenantId ? { ...x, sin_limite_ia: r.clinica.sin_limite_ia } : x))
+      );
+    } catch (err: any) {
+      setClinicas((prev) =>
+        prev.map((x) => (x.id === tenantId ? { ...x, sin_limite_ia: !activar } : x))
+      );
+      setError(err?.message ?? "No pudimos cambiar el límite de IA.");
+    } finally {
+      setCambiandoLimite(null);
+    }
+  };
+
   const columns: TableColumn<ClinicaResumen>[] = [
     {
       key: "nombre",
@@ -142,6 +169,28 @@ export function Clinicas() {
           </div>
         );
       },
+    },
+    {
+      key: "sin_limite_ia",
+      header: "IA sin límite",
+      // SE DICE Y SE CAMBIA DESDE ACÁ. Antes, «esta clínica no se frena
+      // por saldo» se deducía del plan interno y no se veía en ninguna
+      // pantalla: la clínica de demostración amaneció bloqueada y nadie
+      // tenía dónde mirarlo ni dónde arreglarlo.
+      render: (c) => (
+        <label className="flex cursor-pointer items-center gap-2">
+          <input
+            type="checkbox"
+            checked={Boolean(c.sin_limite_ia)}
+            disabled={cambiandoLimite === c.id}
+            onChange={(e) => cambiarLimiteIa(c.id, e.target.checked)}
+            className="h-4 w-4 accent-primary"
+          />
+          <span className="text-xs text-text-muted">
+            {c.sin_limite_ia ? "No se frena por saldo" : "Con límite"}
+          </span>
+        </label>
+      ),
     },
     {
       key: "acciones",

@@ -97,7 +97,7 @@ export async function crearCasoDeVetlineAi(
   const estado = suscripcion.rows[0]?.estado;
   if (estado === "ventana_purga" || estado === "finalizada") {
     throw new CasoNoPermitido(
-      "No se pueden crear casos nuevos — tu clínica está en período de cierre o sin suscripción activa.",
+      "No se pueden crear casos nuevos: la clínica está en período de cierre o sin suscripción activa.",
       402,
       "fuera_de_ventana"
     );
@@ -110,7 +110,7 @@ export async function crearCasoDeVetlineAi(
     [datos.tenantId, datos.agenteId]
   );
   if (deLaClinica.rows[0]?.estado !== "habilitado") {
-    throw new CasoNoPermitido("Este agente no está habilitado para tu clínica.", 403);
+    throw new CasoNoPermitido("Este agente no está habilitado para su clínica.", 403);
   }
 
   // 3. EL AGENTE, PARA ESTE MÉDICO.

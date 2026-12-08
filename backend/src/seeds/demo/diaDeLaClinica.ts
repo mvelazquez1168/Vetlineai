@@ -372,12 +372,11 @@ export async function sembrarDiaDeLaClinica(
       )
     ).rows[0].id;
   }
-  // DOS CAJAS, Y NO POR ADORNO: `idx_vta_sesiones_una_abierta` permite una
-  // sola sesión abierta por caja. La demo necesita dos abiertas a la vez
-  // —la de hoy y la de mañana, para que el día de la demostración la caja
-  // ya tenga movimiento sin depender de que alguien corra nada—, así que
-  // la clínica tiene mostrador y recepción, como cualquier clínica con
-  // dos puntos de cobro.
+  // UNA SOLA CAJA. Hubo dos un rato, porque
+  // `idx_vta_sesiones_una_abierta` permite una sola sesión abierta por
+  // caja y el seed dejaba abiertas la de hoy y la de mañana. La de
+  // mañana se fue —una caja abierta en el futuro no existe— y con ella
+  // la segunda caja.
   // El terminal va explícito: `vta_cajas_tenant_id_sucursal_terminal_key`
   // es única y los valores por omisión son los mismos para todas, así que
   // dos cajas sin terminal propio chocan entre sí. Además es el número de
@@ -416,7 +415,6 @@ export async function sembrarDiaDeLaClinica(
   // clínica de demostración no tiene otras cajas con esos nombres, así
   // que el nombre alcanza para encontrarlas y borrarlas.
   const cajaId = await laCaja("Caja principal");
-  const cajaDos = await laCaja("Caja recepción");
 
   const servicios = await db.query<{ id: string; nombre: string; precio: string; codigo_cabys: string | null; codigo_tarifa_iva: string | null; linea_negocio: string }>(
     `SELECT id, nombre, precio, codigo_cabys, codigo_tarifa_iva,
@@ -534,12 +532,18 @@ export async function sembrarDiaDeLaClinica(
     const f = await db.query<{ f: string }>(`SELECT ($1::date - $2::int)::text AS f`, [hoy, atras]);
     await jornada(f.rows[0].f, 6 + (atras % 5), true);
   }
-  // LA DE MAÑANA VA EN LA CAJA PRINCIPAL, y no es un detalle: la pantalla
-  // «Caja del día» salta sola a la primera caja con sesión abierta, y la
-  // primera es la principal. Como la demostración es por la mañana, la
-  // caja que se abre sola tiene que ser la del día que se está mostrando.
-  cobradoHoy = await jornada(hoy, 9, false, cajaDos);
-  cobradoManana = await jornada(manana, 7, false, cajaId);
+  // LA CAJA ABIERTA ES LA DE HOY, Y NO HAY NINGUNA DE MAÑANA.
+  //
+  // La primera versión dejaba la jornada de mañana abierta en la caja
+  // principal, porque la demostración era al día siguiente. Al correr
+  // el seed el día de la demostración, el encabezado de «Caja del día»
+  // decía «Abierta el 9/12 a las 7:45»: una caja abierta en el futuro,
+  // que ninguna clínica tiene.
+  //
+  // Una sola caja y una sola sesión abierta, la de hoy, con las ventas
+  // del día adentro. El seed se vuelve a correr y «hoy» se mueve solo.
+  cobradoHoy = await jornada(hoy, 9, false, cajaId);
+  cobradoManana = 0;
 
   // =================================================================
   // 6. LABORATORIOS — revisados los viejos, pendientes unos pocos

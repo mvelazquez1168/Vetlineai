@@ -523,8 +523,10 @@ function EditarPrograma({
               className="mt-1 w-full rounded-lg border border-black/10 bg-background px-3 py-2 text-sm"
             />
             <span className="mt-1 block text-xs text-text-muted">
-              Sin enlace, al promotor se le agradece y nada más: un botón que no lleva a ningún
-              lado es peor que no tener botón.
+              Se le ofrece a <strong>todo</strong> el que responda, sea cual sea la nota. Filtrar
+              por puntaje antes de pedir la reseña está prohibido por Google y puede costar el
+              perfil de la clínica. Sin enlace, se agradece y nada más: un botón que no lleva a
+              ningún lado es peor que no tener botón.
             </span>
           </label>
         ) : null}

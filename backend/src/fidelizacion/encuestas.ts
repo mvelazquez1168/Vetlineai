@@ -276,7 +276,19 @@ export async function responderEncuesta(
       await db.query(`UPDATE nps_encuestas SET tarea_id = $2 WHERE id = $1`, [e.id, tareaId]);
     }
 
-    if (clasificacion === "promotor" && prog.configuracion.enlaceResenas) {
+    // LA RESEÑA SE LE OFRECE A TODOS, NO SOLO A LOS PROMOTORES.
+    //
+    // Antes el enlace a Google salía solo con 9 o 10. Eso tiene nombre:
+    // es filtrar reseñas por nota antes de pedirlas, y las plataformas
+    // lo prohíben expresamente —Google lo llama «review gating»—. El
+    // riesgo no es teórico: una clínica a la que le quitan el perfil de
+    // Google pierde su principal fuente de clientes nuevos.
+    //
+    // Y además no hace falta. Quien califica con 7 y deja un comentario
+    // honesto escribe una reseña creíble; un perfil con solo dieces no
+    // se lo cree nadie. Lo que sí sigue pasando aparte es la llamada al
+    // detractor, que es atención y no reputación.
+    if (prog.configuracion.enlaceResenas) {
       await db.query(`UPDATE nps_encuestas SET resena_invitada = true WHERE id = $1`, [e.id]);
     }
 
@@ -380,8 +392,9 @@ export async function responderEncuesta(
         : clasificacion === "detractor"
           ? "Gracias por decírnoslo. Alguien de la clínica lo va a contactar."
           : "Gracias por contestarnos.",
-    enlaceResenas:
-      clasificacion === "promotor" ? (prog.configuracion.enlaceResenas ?? null) : null,
+    // El enlace va para cualquier nota: ver el comentario de arriba
+    // sobre por qué filtrar por puntaje no se hace.
+    enlaceResenas: prog.configuracion.enlaceResenas ?? null,
   };
 }
 

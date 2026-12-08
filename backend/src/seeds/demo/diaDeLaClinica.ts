@@ -211,19 +211,40 @@ export async function sembrarDiaDeLaClinica(
   // =================================================================
   // 3. SALAS
   // =================================================================
+  // PRIMERO SE DESDUPLICA LO QUE DEJÓ UNA CORRIDA ANTERIOR. `salas` no
+  // tiene índice único por nombre, así que el ON CONFLICT DO NOTHING que
+  // había acá no evitaba nada: la primera corrida dejó cuatro salas y la
+  // segunda, otras cuatro con el mismo nombre. En la agenda se veían
+  // «Consultorio 1» dos veces, una al lado de la otra.
+  await db.query(
+    `WITH sobreviviente AS (
+       SELECT DISTINCT ON (nombre) id, nombre
+         FROM salas WHERE tenant_id = $1 ORDER BY nombre, creado_en
+     ), repetida AS (
+       SELECT s.id, v.id AS hacia FROM salas s
+         JOIN sobreviviente v ON v.nombre = s.nombre AND v.id <> s.id
+        WHERE s.tenant_id = $1
+     ), movidas AS (
+       UPDATE citas c SET sala_id = r.hacia FROM repetida r
+        WHERE c.tenant_id = $1 AND c.sala_id = r.id
+     )
+     DELETE FROM salas WHERE id IN (SELECT id FROM repetida)`,
+    [tenantId]
+  );
+
   const salaIds: string[] = [];
   for (const nombre of SALAS) {
-    const r = await db.query<{ id: string }>(
-      `INSERT INTO salas (tenant_id, nombre, activa) VALUES ($1, $2, true)
-       ON CONFLICT DO NOTHING RETURNING id`,
+    const ya = await db.query<{ id: string }>(
+      `SELECT id FROM salas WHERE tenant_id = $1 AND nombre = $2 LIMIT 1`,
       [tenantId, nombre]
     );
-    if (r.rows[0]) salaIds.push(r.rows[0].id);
-  }
-  if (salaIds.length === 0) {
-    const r = await db.query<{ id: string }>(
-      `SELECT id FROM salas WHERE tenant_id = $1 AND activa LIMIT 4`, [tenantId]);
-    salaIds.push(...r.rows.map((x) => x.id));
+    const id = ya.rows[0]?.id ?? (
+      await db.query<{ id: string }>(
+        `INSERT INTO salas (tenant_id, nombre, activa) VALUES ($1, $2, true) RETURNING id`,
+        [tenantId, nombre]
+      )
+    ).rows[0].id;
+    salaIds.push(id);
   }
 
   // =================================================================

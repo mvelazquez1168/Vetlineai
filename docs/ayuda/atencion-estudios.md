@@ -78,6 +78,10 @@ El día en que se le sacó la sangre o se tomó la radiografía, que puede ser u
 llegue el informe. Es lo que hace que el valor se pueda comparar con el de la vez anterior en la
 fecha correcta.
 
+**Cargué un estudio con el tipo equivocado.**
+Se corrige: vea [Corregir un estudio cargado](corregir-un-estudio-cargado.md). Si cambia a un
+ultrasonido o una radiografía, el registro pasa solo a **Imágenes y documentos**.
+
 **Pedí el estudio y no veo el cargo en caja.**
 Los cargos entran a caja **al cerrar la atención**, no antes. Vea
 [Cerrar la atención](atencion-cierre.md).

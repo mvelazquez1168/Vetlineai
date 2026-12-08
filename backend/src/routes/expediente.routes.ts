@@ -1027,6 +1027,34 @@ expedienteRouter.post("/laboratorio/:id/visto", soloMedico, async (req, res) => 
   }
 });
 
+// --- LOS MEDICOS DE LA CLINICA ---------------------------------------
+//
+// No existia un endpoint de «listar medicos» que un medico pudiera
+// llamar: el unico era GET /admin/medicos, solo para administradores.
+// El frontend lo rodeaba derivando la lista de GET /horarios, con un
+// comentario que decia que era un rodeo —y que deja afuera a cualquier
+// medico sin horario configurado—.
+//
+// Hace falta de verdad en el selector «Medico que lo pidio» al corregir
+// un estudio: quien corrige suele ser el medico, y el desplegable le
+// salia vacio (403 en la consola).
+//
+// Devuelve id y nombre, nada mas: no es la pantalla de personal.
+
+expedienteRouter.get('/medicos', async (req, res) => {
+  try {
+    const r = await req.db!.query(
+      `SELECT id, nombre FROM personas
+        WHERE tenant_id = $1 AND es_medico AND estado = 'activo'
+        ORDER BY nombre`,
+      [req.auth!.tenantId!]
+    );
+    res.json({ medicos: r.rows });
+  } catch (err) {
+    fallo(res, err, 'GET /expediente/medicos');
+  }
+});
+
 // --- CORREGIR UN ESTUDIO CARGADO (puntos del 2026-12-08) -------------
 //
 // La puerta NO es `soloMedico`: un administrador de la clínica también

@@ -447,6 +447,13 @@ export const expedienteApi = {
   marcarVisto: (estudioId: string) =>
     json<{ ok: true }>(`/expediente/laboratorio/${estudioId}/visto`, "POST", {}),
 
+  /**
+   * Los médicos de la clínica, para los selectores del expediente.
+   * Existe porque `GET /admin/medicos` es solo para administradores.
+   */
+  medicosDeLaClinica: () =>
+    pedir<{ medicos: Array<{ id: string; nombre: string }> }>("/expediente/medicos"),
+
   /** Corregir un estudio ya cargado. Devuelve qué cambió. */
   editarEstudio: (
     estudioId: string,

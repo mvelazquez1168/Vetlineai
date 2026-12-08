@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Badge, Button, Input, Modal, useToast } from "../ui";
 import { atencionApi, expedienteApi, type EstudioLab } from "../../lib/expedienteApi";
-import { adminApi, type Medico } from "../../lib/adminApi";
 
 // ---------------------------------------------------------------------
 // CORREGIR UN ESTUDIO YA CARGADO
@@ -55,7 +54,7 @@ export function ModalEditarEstudio({
   const [laboratorio, setLaboratorio] = useState("");
   const [solicitadoPor, setSolicitadoPor] = useState("");
   const [observaciones, setObservaciones] = useState("");
-  const [medicos, setMedicos] = useState<Medico[]>([]);
+  const [medicos, setMedicos] = useState<Array<{ id: string; nombre: string }>>([]);
   const [nuevos, setNuevos] = useState<File[]>([]);
   const [quitados, setQuitados] = useState<string[]>([]);
   const [historia, setHistoria] = useState<
@@ -89,8 +88,12 @@ export function ModalEditarEstudio({
     setVerHistoria(false);
     setAnulando(false);
     setMotivo("");
-    adminApi
-      .listarMedicos()
+    // POR `expedienteApi` Y NO POR `adminApi`: GET /admin/medicos es
+    // solo para administradores, y acá el caso normal es que corrija el
+    // médico que cargó el estudio. Con la ruta de administración el
+    // desplegable le salía vacío y la consola mostraba un 403.
+    expedienteApi
+      .medicosDeLaClinica()
       .then((r) => setMedicos(r.medicos))
       .catch(() => setMedicos([]));
     if (estudio.cambios > 0) {

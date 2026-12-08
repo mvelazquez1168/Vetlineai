@@ -1,6 +1,6 @@
 import { getStoredToken } from "../hooks/useAuth";
-import { adminApi } from "./adminApi";
 import { apiFetch } from "./api";
+import { expedienteApi } from "./expedienteApi";
 
 function authedFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   return apiFetch<T>(path, { ...options, token: getStoredToken() });
@@ -299,10 +299,16 @@ export interface AnaliticasAgenda {
 
 // =====================================================================
 // Médico ligero — id + nombre, para selectores/filtros/leyenda de color.
-// No existe un endpoint de "listar médicos" accesible a rol medico (solo
-// GET /admin/medicos, que es admin_clinica-only), así que se deriva de
-// GET /horarios (accesible a ambos roles) más el usuario actual, en vez
-// de tocar permisos de backend fuera del alcance de este prompt.
+//
+// ANTES SE DERIVABA DE `GET /horarios` porque no había un endpoint de
+// «listar médicos» que un rol medico pudiera llamar. El rodeo dejaba
+// afuera a cualquier médico sin horario configurado: no aparecía en los
+// filtros de la agenda ni se le podía agendar nada.
+//
+// Ya existe el endpoint (`GET /expediente/medicos`, abierto a los dos
+// roles) y la lista sale de ahí para todos. Se conserva el agregado del
+// usuario actual: si quien mira es médico, tiene que verse a sí mismo
+// aunque la lista llegue vacía por un fallo de red.
 // =====================================================================
 
 export interface MedicoLigero {
@@ -316,16 +322,12 @@ export async function listarMedicosLigero(
 ): Promise<MedicoLigero[]> {
   const mapa = new Map<string, string>();
 
-  if (esAdminClinica) {
-    const { medicos } = await adminApi.listarMedicos();
-    for (const m of medicos) {
-      if (m.estado === "activo") mapa.set(m.id, m.nombre);
-    }
-  } else {
-    const { horarios } = await horariosApi.listar();
-    for (const h of horarios) {
-      mapa.set(h.medico_id, h.medico_nombre);
-    }
+  try {
+    const { medicos } = await expedienteApi.medicosDeLaClinica();
+    for (const m of medicos) mapa.set(m.id, m.nombre);
+  } catch {
+    // Que no haya lista no puede dejar la agenda sin dibujar: abajo se
+    // agrega al menos el usuario actual.
   }
 
   if (usuarioActual && !mapa.has(usuarioActual.id)) {

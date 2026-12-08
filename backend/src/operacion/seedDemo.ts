@@ -4,6 +4,7 @@ import { sembrarCatalogo } from "../seeds/demo/catalogoDemo";
 import { clasificarServicios } from "./clasificarServiciosDemo";
 import { sembrarFinanzas } from "../seeds/demo/finanzasDemo";
 import { sembrarPropietarios } from "../seeds/demo/propietariosDemo";
+import { sembrarCrm } from "../seeds/demo/crmDemo";
 
 // ---------------------------------------------------------------------
 // EL SEED DE LA CLÍNICA DE DEMOSTRACIÓN
@@ -72,6 +73,7 @@ async function main(): Promise<void> {
     // Las finanzas al final: la receta de cada servicio necesita que los
     // productos del catálogo ya existan.
     const fin = await sembrarFinanzas(db, t.rows[0].id, r.personaId);
+    const crm = await sembrarCrm(db, t.rows[0].id, r.personaId);
     await db.query("COMMIT");
     console.log("\n=== QUEDÓ CARGADO ===");
     console.log(`   médicos                ${r.medicos}`);
@@ -117,6 +119,11 @@ async function main(): Promise<void> {
     if (fin.sinProductoParaLaReceta.length > 0) {
       console.log(`   SIN PRODUCTO para la receta: ${fin.sinProductoParaLaReceta.join(", ")}`);
     }
+    console.log("   --- CRM ---");
+    console.log(`   campañas               ${crm.campanas}`);
+    console.log(`   destinatarios          ${crm.destinatarios}`);
+    console.log(`   con venta atribuida    ${crm.conVenta}`);
+    console.log(`   iniciativas            ${crm.iniciativas}`);
     if (cat.sinCabys.length > 0) {
       console.log(`   DEJADOS AFUERA (${cat.sinCabys.length}):`);
       cat.sinCabys.forEach((x) => console.log(`      ${x}`));

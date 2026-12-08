@@ -163,17 +163,22 @@ export async function sembrarDiaDeLaClinica(
   // ya emitido falla. Apareció al segundo día de correr el seed: la
   // primera vez no había avisos porque el trabajo diario no había
   // pasado.
+  //
+  // UNA CITA CON ATENCIÓN NO ES DEL SEED Y NO SE BORRA. Si alguien
+  // atendió a ese paciente, la cita dejó de ser un hueco en la agenda y
+  // pasó a ser historia clínica: `atenciones.cita_id` lo dice, y su
+  // clave foránea —que no está diferida— lo impide con razón.
+  const DE_ESTOS_DIAS = `
+    SELECT c.id FROM citas c
+     WHERE c.tenant_id = $1
+       AND c.fecha BETWEEN $2::date AND ($2::date + 5)
+       AND NOT EXISTS (SELECT 1 FROM atenciones a WHERE a.cita_id = c.id)
+  `;
   await db.query(
-    `DELETE FROM notificaciones WHERE tenant_id = $1 AND cita_id IN
-       (SELECT id FROM citas WHERE tenant_id = $1
-          AND fecha BETWEEN $2::date AND ($2::date + 5))`,
+    `DELETE FROM notificaciones WHERE tenant_id = $1 AND cita_id IN (${DE_ESTOS_DIAS})`,
     [tenantId, hoy]
   );
-  await db.query(
-    `DELETE FROM citas WHERE tenant_id = $1
-       AND fecha BETWEEN $2::date AND ($2::date + 5)`,
-    [tenantId, hoy]
-  );
+  await db.query(`DELETE FROM citas WHERE id IN (${DE_ESTOS_DIAS})`, [tenantId, hoy]);
 
   // SE BORRA LA CAJA, NO LA SESIÓN. Una sesión cerrada está protegida
   // por `vta_sesion_cerrada_inmutable`, y está bien que lo esté: el

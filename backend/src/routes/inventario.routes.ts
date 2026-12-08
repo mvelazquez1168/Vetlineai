@@ -9,6 +9,7 @@ import {
   ServicioInvalido,
   dondeSeUsa,
   duplicados,
+  descartarDuplicado,
   editarServicio,
   historialDePrecios,
   unificarServicios,
@@ -796,6 +797,35 @@ inventarioRouter.patch(
 inventarioRouter.get("/servicios-duplicados", async (req, res) => {
   res.json({ pares: await duplicados(req.db!, req.auth!.tenantId!) });
 });
+
+/**
+ * «No son duplicados»: la decisión se guarda y el grupo no se vuelve a
+ * sugerir. Exige el permiso de editar el catálogo, igual que unificar:
+ * las dos son decisiones sobre qué es el catálogo.
+ */
+inventarioRouter.post(
+  "/servicios-duplicados/descartar",
+  exigirPermiso("catalogo.editar"),
+  async (req, res) => {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
+    if (ids.length < 2) {
+      return res.status(400).json({ error: "Hacen falta al menos dos servicios." });
+    }
+    try {
+      const n = await descartarDuplicado(
+        req.db!,
+        req.auth!.tenantId!,
+        ids,
+        req.auth!.userId ?? null,
+        typeof req.body?.motivo === "string" ? req.body.motivo : undefined
+      );
+      res.json({ parejasDescartadas: n });
+    } catch (err) {
+      console.error("POST /inventario/servicios-duplicados/descartar", err);
+      res.status(500).json({ error: "No se pudo guardar la decisión." });
+    }
+  }
+);
 
 inventarioRouter.post(
   "/servicios/unificar",

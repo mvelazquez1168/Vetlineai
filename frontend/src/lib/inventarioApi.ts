@@ -448,7 +448,7 @@ export const inventarioApi = {
   serviciosDuplicados: () =>
     pedir<{
       pares: Array<{
-        motivo: "nombre" | "cabys_y_precio";
+        motivo: "nombre" | "parecido";
         explicacion: string;
         servicios: Array<{
           id: string;
@@ -460,6 +460,14 @@ export const inventarioApi = {
         }>;
       }>;
     }>("/inventario/servicios-duplicados"),
+
+  /** «No son duplicados»: el grupo deja de sugerirse en esta clínica. */
+  descartarDuplicado: (ids: string[], motivo?: string) =>
+    json<{ parejasDescartadas: number }>(
+      "/inventario/servicios-duplicados/descartar",
+      "POST",
+      { ids, motivo }
+    ),
 
   unificarServicios: (d: { sobrevivienteId: string; absorbidoId: string; motivo?: string }) =>
     json<{ movido: Record<string, number> }>("/inventario/servicios/unificar", "POST", d),

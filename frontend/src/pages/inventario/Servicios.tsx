@@ -76,6 +76,7 @@ export function Servicios() {
   const [lineaFiltro, setLineaFiltro] = useState("");
   const [soloSinCabys, setSoloSinCabys] = useState(false);
   const [soloSinPrecio, setSoloSinPrecio] = useState(false);
+  const [descartando, setDescartando] = useState<string | null>(null);
   const [pares, setPares] = useState<
     Array<{
       motivo: string;
@@ -380,6 +381,27 @@ export function Servicios() {
     (p) => p.activo && (p.para_consumo || p.para_venta)
   );
 
+  /**
+   * «No son duplicados»: se guarda y el grupo desaparece de la lista sin
+   * recargar la pantalla. Si falla, vuelve: una fila que se va sin que
+   * el cambio haya entrado es peor que una que se queda.
+   */
+  const descartar = async (ids: string[]): Promise<void> => {
+    const clave = ids.join("-");
+    setDescartando(clave);
+    const antes = pares;
+    setPares((p) => p.filter((x) => x.servicios.map((y) => y.id).join("-") !== clave));
+    try {
+      await inventarioApi.descartarDuplicado(ids);
+      toast.exito("Anotado: no se vuelven a sugerir.");
+    } catch (err) {
+      setPares(antes);
+      toast.error((err as Error).message);
+    } finally {
+      setDescartando(null);
+    }
+  };
+
   return (
     <div>
       <PageHeader
@@ -477,6 +499,21 @@ export function Servicios() {
                   }
                 >
                   Unificar
+                </Button>
+                {/* «NO SON DUPLICADOS». Sin esto, un par equivocado
+                    —«OVH 0 a 10 KG» y «OVH 11 a 25 KG» se parecen
+                    muchísimo y son dos servicios— se vuelve a sugerir
+                    cada vez que alguien abre la pantalla, para siempre.
+                    Una sugerencia que no se puede descartar deja de ser
+                    una sugerencia: es ruido, y el ruido enseña a
+                    ignorar la pantalla entera. */}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={descartando === par.servicios.map((x) => x.id).join("-")}
+                  onClick={() => void descartar(par.servicios.map((x) => x.id))}
+                >
+                  No son duplicados
                 </Button>
               </li>
             ))}

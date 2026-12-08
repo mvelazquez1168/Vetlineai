@@ -251,7 +251,7 @@ export async function editarServicio(
 // ---------------------------------------------------------------------
 
 export interface ParDuplicado {
-  motivo: "nombre" | "cabys_y_precio";
+  motivo: "nombre" | "parecido";
   explicacion: string;
   servicios: Array<{
     id: string;
@@ -266,18 +266,36 @@ export interface ParDuplicado {
 /**
  * Los posibles duplicados del catálogo.
  *
- * DOS CRITERIOS, y los dos con su motivo:
- *   · **mismo nombre normalizado** —sin tildes ni mayúsculas—, que es
- *     el caso de «Consulta general» con dos códigos;
- *   · **mismo CABYS y mismo precio**, que delata el mismo servicio
- *     cargado dos veces con nombres distintos.
+ * ---------------------------------------------------------------------
+ * EL CRITERIO ES EL NOMBRE. El CABYS y el precio solo refuerzan.
+ * ---------------------------------------------------------------------
  *
- * NO se marca por nombre parecido: «Consulta general» y «Consulta de
- * control» se parecen y son dos cosas distintas, y una pantalla que
- * sugiere unificarlas es una pantalla que alguien va a obedecer.
+ * Hasta el 8 de diciembre había dos criterios sueltos y el segundo
+ * —«mismo CABYS y mismo precio»— proponía unificar «CONSULTA
+ * GERIÁTRICA» con «SEDACIÓN 30-40KG». Suponía que el CABYS distingue un
+ * servicio de otro, y en cuanto la clínica le pone el mismo código
+ * genérico a todo el catálogo el criterio se degrada a «cuestan lo
+ * mismo», que no dice nada.
  *
- * El segundo criterio se desactiva solo cuando el CABYS deja de
- * distinguir: ver `generico` más abajo.
+ * Dos servicios son el mismo servicio cargado dos veces cuando se
+ * LLAMAN casi igual. Eso es lo que se mide, con trigramas sobre el
+ * nombre sin tildes ni mayúsculas. El CABYS igual y el precio igual
+ * bajan el listón —de 0,74 a 0,62—, porque suman evidencia; por sí
+ * solos no alcanzan para nada.
+ *
+ * ---------------------------------------------------------------------
+ * SE COMPARAN PARES, Y LOS GRUPOS SE ARMAN DESPUÉS
+ * ---------------------------------------------------------------------
+ *
+ * Si A se parece a B y B a C, los tres salen juntos. Importa que el
+ * par sea la unidad: `inv_duplicados_descartados` guarda pares, así que
+ * decir «estos dos no» saca una sola arista y el resto del grupo sigue
+ * sugiriéndose.
+ *
+ * El umbral alto está puesto a propósito: «Consulta general» y
+ * «Consulta de control» se parecen y son dos cosas distintas. Una
+ * pantalla que sugiere unificarlas es una pantalla que alguien va a
+ * obedecer.
  */
 export async function duplicados(db: PoolClient, tenantId: string): Promise<ParDuplicado[]> {
   const r = await db.query<{
@@ -286,86 +304,106 @@ export async function duplicados(db: PoolClient, tenantId: string): Promise<ParD
     nombre: string;
     precio: string;
     activo: boolean;
-    codigo_cabys: string | null;
     cargos: string;
   }>(
-    `SELECT s.id, s.codigo, s.nombre, s.precio::text, s.activo, s.codigo_cabys,
+    `SELECT s.id, s.codigo, s.nombre, s.precio::text, s.activo,
             (SELECT count(*) FROM vta_cargos c WHERE c.servicio_id = s.id)::text AS cargos
        FROM inv_servicios s
       WHERE s.tenant_id = $1 AND s.reemplazado_por_id IS NULL
       ORDER BY s.nombre`,
     [tenantId]
   );
+  const porId = new Map(r.rows.map((x) => [x.id, x]));
 
-  const porNombre = new Map<string, typeof r.rows>();
-  /** Por código solo, para medir si ese código discrimina algo. */
-  const porCabys = new Map<string, typeof r.rows>();
-  /** Por código y precio: el criterio propiamente dicho. */
-  const porCabysYPrecio = new Map<string, typeof r.rows>();
-  for (const s of r.rows) {
-    const clave = normalizarNombre(s.nombre);
-    porNombre.set(clave, [...(porNombre.get(clave) ?? []), s]);
-    if (s.codigo_cabys) {
-      porCabys.set(s.codigo_cabys, [...(porCabys.get(s.codigo_cabys) ?? []), s]);
-      const c = `${s.codigo_cabys}|${Number(s.precio).toFixed(2)}`;
-      porCabysYPrecio.set(c, [...(porCabysYPrecio.get(c) ?? []), s]);
+  // LOS PARES, EN LA BASE. `similarity` es de pg_trgm, que ya está
+  // instalada y es la misma que usa el buscador tolerante del 090.
+  const pares = await db.query<{
+    menor: string;
+    mayor: string;
+    sim: number;
+    identico: boolean;
+  }>(
+    `WITH s AS (
+       SELECT id, inmutable_unaccent(lower(regexp_replace(nombre, '[[:space:]]+', ' ', 'g'))) AS n,
+              codigo_cabys, precio
+         FROM inv_servicios
+        WHERE tenant_id = $1 AND reemplazado_por_id IS NULL
+     )
+     SELECT least(a.id, b.id) AS menor, greatest(a.id, b.id) AS mayor,
+            similarity(a.n, b.n) AS sim,
+            (a.n = b.n) AS identico
+       FROM s a JOIN s b ON a.id < b.id
+      WHERE similarity(a.n, b.n) >= CASE
+              -- El CABYS y el precio iguales suman evidencia y bajan el
+              -- listón; solos no bastan.
+              WHEN a.codigo_cabys IS NOT NULL AND a.codigo_cabys = b.codigo_cabys
+                   AND a.precio = b.precio THEN 0.62
+              ELSE 0.74
+            END`,
+    [tenantId]
+  );
+
+  const descartados = await db.query<{ menor: string; mayor: string }>(
+    `SELECT menor::text, mayor::text FROM inv_duplicados_descartados
+      WHERE tenant_id = $1 AND tipo = 'servicio'`,
+    [tenantId]
+  );
+  const fuera = new Set(descartados.rows.map((d) => `${d.menor}|${d.mayor}`));
+
+  // Union-find sobre las aristas que quedan.
+  const padre = new Map<string, string>();
+  const raiz = (x: string): string => {
+    let v = padre.get(x) ?? x;
+    while (v !== (padre.get(v) ?? v)) v = padre.get(v) ?? v;
+    padre.set(x, v);
+    return v;
+  };
+  const unir = (a: string, b: string): void => {
+    const ra = raiz(a);
+    const rb = raiz(b);
+    if (ra !== rb) padre.set(ra, rb);
+  };
+
+  const vivos = pares.rows.filter((p) => !fuera.has(`${p.menor}|${p.mayor}`));
+  for (const p of vivos) unir(p.menor, p.mayor);
+
+  const grupos = new Map<string, Set<string>>();
+  const identicos = new Set<string>();
+  for (const p of vivos) {
+    const k = raiz(p.menor);
+    if (!grupos.has(k)) grupos.set(k, new Set());
+    grupos.get(k)!.add(p.menor);
+    grupos.get(k)!.add(p.mayor);
+    if (p.identico) {
+      identicos.add(p.menor);
+      identicos.add(p.mayor);
     }
   }
 
-  // UN CABYS QUE LO TIENE TODO EL CATÁLOGO NO DISTINGUE NADA.
-  //
-  // El criterio «mismo CABYS y mismo precio» supone que el CABYS es
-  // específico de cada servicio. Cuando una clínica le pone el mismo
-  // código genérico a todo el catálogo —«servicios veterinarios para
-  // animales domésticos», que es cierto para los 197— el criterio se
-  // degrada a «mismo precio», y una eutanasia y una vacuna a domicilio
-  // que cuestan lo mismo aparecen como el mismo servicio cargado dos
-  // veces. Medido en la clínica de demostración: 18 grupos falsos.
-  //
-  // Un código que cubre a casi todo el catálogo se descarta para este
-  // criterio. El del nombre no se toca: ese sigue siendo bueno.
-  const CUBRE_DEMASIADO = 0.2;
-  const generico = (codigo: string): boolean => {
-    const cuantos = (porCabys.get(codigo) ?? []).length;
-    return cuantos >= 10 && cuantos > r.rows.length * CUBRE_DEMASIADO;
-  };
-
   const salida: ParDuplicado[] = [];
-  const yaVistos = new Set<string>();
-  const armar = (
-    grupo: typeof r.rows,
-    motivo: ParDuplicado["motivo"],
-    explicacion: string
-  ): void => {
-    if (grupo.length < 2) return;
-    const clave = grupo
-      .map((s) => s.id)
-      .sort()
-      .join("|");
-    if (yaVistos.has(clave)) return;
-    yaVistos.add(clave);
+  for (const [, ids] of grupos) {
+    const servicios = [...ids].map((id) => porId.get(id)).filter(Boolean) as typeof r.rows;
+    if (servicios.length < 2) continue;
+    const todosIdenticos = servicios.every((x) => identicos.has(x.id));
     salida.push({
-      motivo,
-      explicacion,
-      servicios: grupo.map((s) => ({
-        id: s.id,
-        codigo: s.codigo,
-        nombre: s.nombre,
-        precio: Number(s.precio),
-        activo: s.activo,
-        cargos: Number(s.cargos),
-      })),
+      motivo: todosIdenticos ? "nombre" : "parecido",
+      explicacion: todosIdenticos
+        ? "Tienen el mismo nombre, sin contar tildes ni mayúsculas."
+        : "Se llaman casi igual.",
+      servicios: servicios
+        .map((x) => ({
+          id: x.id,
+          codigo: x.codigo,
+          nombre: x.nombre,
+          precio: Number(x.precio),
+          activo: x.activo,
+          cargos: Number(x.cargos),
+        }))
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
     });
-  };
-
-  for (const [, grupo] of porNombre) {
-    armar(grupo, "nombre", "Tienen el mismo nombre, sin contar tildes ni mayúsculas.");
   }
-  for (const [clave, grupo] of porCabysYPrecio) {
-    if (generico(clave.split("|")[0])) continue;
-    armar(grupo, "cabys_y_precio", "Tienen el mismo código CABYS y el mismo precio.");
-  }
-  return salida;
+  // Primero los idénticos, que son los seguros.
+  return salida.sort((a, b) => Number(b.motivo === "nombre") - Number(a.motivo === "nombre"));
 }
 
 export interface ResultadoUnificacion {
@@ -375,21 +413,34 @@ export interface ResultadoUnificacion {
 }
 
 /**
- * Unifica dos servicios duplicados.
- *
- * QUÉ SE MUEVE Y QUÉ NO, que es toda la decisión:
- *
- *   · **se mueven** las cosas que apuntan al servicio como catálogo —
- *     componentes de paquete, receta de insumos, precios de lista,
- *     tipos de cita, reglas de comisión—, porque de ahora en adelante
- *     tienen que usar el que queda;
- *   · **NO se mueve** el historial: `vta_cargos`, `exp_atencion_items`,
- *     los comprobantes. Un cargo cobrado es un hecho y decía lo que
- *     decía. Los reportes suman los dos siguiendo `reemplazado_por_id`.
- *
- * El absorbido se desactiva y queda apuntando al sobreviviente. **Nada
- * se borra.**
+ * «Estos dos no son el mismo servicio»: se guarda y no se vuelve a
+ * sugerir. Se recibe el GRUPO y se descartan todas sus parejas: si el
+ * usuario dice que el grupo entero está mal, está diciendo que ninguna
+ * de sus parejas vale.
  */
+export async function descartarDuplicado(
+  db: PoolClient,
+  tenantId: string,
+  ids: string[],
+  personaId: string | null,
+  motivo?: string
+): Promise<number> {
+  const limpios = [...new Set(ids)].sort();
+  let n = 0;
+  for (let i = 0; i < limpios.length; i++) {
+    for (let j = i + 1; j < limpios.length; j++) {
+      const r = await db.query(
+        `INSERT INTO inv_duplicados_descartados (tenant_id, tipo, menor, mayor, motivo, descartado_por)
+         VALUES ($1, 'servicio', least($2::uuid,$3::uuid), greatest($2::uuid,$3::uuid), $4, $5)
+         ON CONFLICT (tenant_id, tipo, menor, mayor) DO NOTHING`,
+        [tenantId, limpios[i], limpios[j], motivo ?? null, personaId]
+      );
+      n += r.rowCount ?? 0;
+    }
+  }
+  return n;
+}
+
 export async function unificarServicios(
   db: PoolClient,
   tenantId: string,

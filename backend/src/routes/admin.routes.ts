@@ -1448,7 +1448,7 @@ adminRouter.get("/uso-facturacion", async (req, res) => {
     const tenant = tenantResult.rows[0];
     if (!tenant.plan_id) {
       return res.status(500).json({
-        error: "Esta clínica no tiene un plan asignado — contactá a soporte.",
+        error: "Esta clínica no tiene un plan asignado — contacte a soporte.",
       });
     }
 

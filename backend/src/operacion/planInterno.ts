@@ -148,6 +148,24 @@ async function main(): Promise<void> {
       tenantId,
     ]);
 
+    // EL PLAN TAMBIÉN VA EN `tenants.plan_id`, Y FALTABA.
+    //
+    // Este guion dejaba el plan solo en `suscripciones`, pero media
+    // aplicación —entre ella `GET /admin/plan`, que es la pantalla «Plan
+    // y consumo»— lo lee de `tenants.plan_id`. Resultado medido el 7 de
+    // diciembre en la clínica de demostración: tenía su suscripción
+    // interna desde el día 3 y la pantalla igual decía «Esta clínica no
+    // tiene un plan asignado», y por eso no se le podían asignar agentes
+    // de IA a nadie.
+    //
+    // Es el mismo dato en dos lugares, que es un defecto aunque hoy
+    // coincidan. Mientras las dos columnas existan, este guion escribe
+    // las dos.
+    await cliente.query(`UPDATE tenants SET plan_id = $2 WHERE id = $1`, [
+      tenantId,
+      plan.rows[0].id,
+    ]);
+
     // La ventana de purga que pudiera haber quedado abierta: si la
     // clínica es interna, no se borra nunca.
     await cliente.query(

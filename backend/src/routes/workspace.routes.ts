@@ -627,7 +627,7 @@ workspaceRouter.post("/casos/:id/mensajes", async (req, res) => {
     // mensaje — pero nunca se pierde lo que el médico escribió.
     if (await debeBloquearseMensaje(req.db!, req.auth!.tenantId!)) {
       return res.status(402).json({
-        error: "Límite de uso alcanzado — contactá a tu administrador de clínica.",
+        error: "Límite de uso alcanzado — contacte a su administrador de clínica.",
         mensaje: mensaje ? { ...mensaje, archivos: archivosVinculados } : null,
       });
     }

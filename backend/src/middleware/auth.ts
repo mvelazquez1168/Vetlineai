@@ -303,7 +303,7 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
     if (!auth) {
       return res.status(401).json({
         error:
-          "Usuario autenticado en Keycloak pero no registrado en Vetline Ai — contactá a soporte.",
+          "Usuario autenticado en Keycloak pero no registrado en Vetline Ai — contacte a soporte.",
       });
     }
     req.auth = auth;

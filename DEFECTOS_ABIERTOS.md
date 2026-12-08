@@ -1406,3 +1406,69 @@ Y cuando el correo ya es de **esta** clínica, decirlo también, que es otro cas
 colisión sin persona detrás— y cada uno tiene su mensaje. Con una aserción por caso.
 
 Relacionado: el relevamiento de **una persona en varias clínicas** (pendiente, ver el backlog).
+
+---
+
+## D-022 · «Ingresos ₡0» en Reportes: dos pantallas contestan «cuánto vendimos» desde dos tablas
+
+**Encontrado:** 2026-12-08, diagnóstico pedido por Miguel. **Solo lectura, nada corregido todavía.**
+
+### El síntoma
+
+**Reportes** muestra **INGRESOS ₡0** en Medicavet y en la clínica de demostración, mientras
+**Finanzas → Resultados y rentabilidad**, en el mismo período, muestra cifras reales. Dos
+pantallas del mismo sistema dan respuestas distintas a la misma pregunta.
+
+### La causa, medida
+
+`ingresos()` (`backend/src/metricas/diccionario.ts:266`) suma **únicamente**
+`fact_comprobantes` —los comprobantes electrónicos—, con
+`tipo_comprobante IN ('01','04')` menos las notas de crédito `'03'`, y solo en estados
+`aceptado / aceptado_parcial / enviado / en_cola`.
+
+Lo que hay de verdad en producción:
+
+| | Medicavet | Clínica Demo Vetline |
+|---|---|---|
+| `fact_comprobantes` (lo que lee INGRESOS) | **0 filas** | **0 filas** |
+| `fact_emisores` (el emisor para facturar) | **0** | **0** |
+| `vta_cuentas` | **21 313** (2020-02-09 → 2026-12-07) | 19 696 |
+| `vta_cargos` sin anular | 48 868 líneas · **₡692 755 222,68** | 49 031 líneas · ₡810 969 640,42 |
+
+Y Finanzas lee lo otro: `finanzas/costos.ts:125`, `rentabilidad.ts:660`,
+`presupuesto.ts:221` todas consultan **`vta_cargos`**. De ahí que una pantalla diga ₡0 y la
+otra no.
+
+**No es un error de suma ni un dato faltante.** La factura electrónica de Medicavet arranca
+en enero: hoy no hay ni un comprobante y no tiene por qué haberlo. Su venta real entró por
+la importación de Digital Vet —las 21 313 cuentas están todas en estado `cobrada` y con
+`origen_sistema = 'digital_vet'`— y eso vive en `vta_cuentas`/`vta_cargos`.
+
+Le va a pasar lo mismo a **cualquier clínica nueva** entre que empieza a atender y el día
+que enciende la facturación electrónica.
+
+### Un hallazgo que condiciona el arreglo
+
+**`fact_comprobantes` no tiene ninguna columna que lo ligue a `vta_cuentas`** —se buscó
+`%cuenta%`, `%vta%`, `%sesion%`, `%origen%`: ninguna—. Así que **no se puede** «sumar las
+dos tablas sin contar doble» con un JOIN: no hay por dónde unirlas. Cualquier intento de
+cruzarlas por fecha y monto sería adivinar.
+
+### Lo que hay que hacer
+
+«Ingresos» tiene que contestar lo que la clínica vendió, y eso es **la venta**, no el
+comprobante: `vta_cargos` de cuentas no anuladas, que es lo mismo que ya usa Finanzas. El
+comprobante electrónico es la **vista fiscal** de esa venta y merece su propia cifra
+—«Facturado electrónicamente»—, que para Medicavet hoy es ₡0 y es correcto que lo sea.
+
+Lo que **no** hay que hacer es la unión de las dos tablas, por lo de arriba.
+
+### Criterio de cierre
+
+1. `ingresos()` suma `vta_cargos` de cuentas no anuladas, con el mismo criterio que
+   `finanzas/` —o, mejor, llamando a la misma función, para que no puedan volver a divergir—.
+2. Reportes muestra además «Facturado electrónicamente», leído de `fact_comprobantes`, con
+   su propio nombre y sin mezclarse.
+3. Una aserción que compare las dos pantallas en el mismo período y falle si difieren.
+4. Verificado en el navegador en Medicavet y en la demo: Reportes y Finanzas dan el mismo
+   número de ingresos.

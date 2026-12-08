@@ -1,8 +1,8 @@
 import { toFile } from "@anthropic-ai/sdk";
 import crypto from "crypto";
 import { Request, Response, Router } from "express";
-import multer from "multer";
 import path from "path";
+import { subidaEnMemoria } from "../almacenamiento/nombreSubido";
 import { requerirAnthropic } from "../anthropic";
 import { esLegiblePorAgente } from "../archivosDelCaso";
 import { almacenamientoPrivado } from "../almacenamiento";
@@ -32,7 +32,7 @@ export const archivosRouter = Router();
 // archivo es este valor, nunca el tamaño real del archivo que alguien
 // intente mandar.
 const LIMITE_TAMANO_ARCHIVO = 25 * 1024 * 1024;
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: LIMITE_TAMANO_ARCHIVO } });
+const upload = subidaEnMemoria({ limits: { fileSize: LIMITE_TAMANO_ARCHIVO } });
 
 function inferirTipo(nombreOriginal: string): string {
   const ext = path.extname(nombreOriginal).toLowerCase().replace(".", "");

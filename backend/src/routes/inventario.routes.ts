@@ -2,7 +2,7 @@ import { NextFunction, Request, Response, Router } from "express";
 import fs from "fs";
 import os from "os";
 import path from "path";
-import multer from "multer";
+import { subidaEnMemoria } from "../almacenamiento/nombreSubido";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { exigirPermiso, soloPersonalDeLaClinica } from "../permisos";
 import {
@@ -101,7 +101,7 @@ import {
 // ---------------------------------------------------------------------
 export const inventarioRouter = Router();
 
-const subir = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+const subir = subidaEnMemoria({ limits: { fileSize: 10 * 1024 * 1024 } });
 
 inventarioRouter.use(authenticate, withTenantClient);
 
@@ -1273,8 +1273,7 @@ inventarioRouter.get("/conteos/:id/planilla.xlsx", async (req, res) => {
  * conteo. No se guarda en disco porque no hace falta guardarla: lo que
  * importa queda en las líneas del conteo.
  */
-const subirPlanilla = multer({
-  storage: multer.memoryStorage(),
+const subirPlanilla = subidaEnMemoria({
   limits: { fileSize: 5 * 1024 * 1024 },
 });
 

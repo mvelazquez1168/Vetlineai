@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { PoolClient } from "pg";
+import { subidaEnMemoria } from "../almacenamiento/nombreSubido";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { SinCreditoParaIa } from "../expediente/labModelo";
@@ -38,7 +39,6 @@ import {
 import { bandeja, confirmar, proponerOtraHora, rechazar } from "../appCliente/solicitudes";
 // --- Prompt 17: banners ---
 import crypto from "crypto";
-import multer from "multer";
 import { almacenamientoPrivado } from "../almacenamiento";
 import {
   TOPE_DEL_CARRUSEL,
@@ -862,8 +862,7 @@ appClienteAdminRouter.post(
 // publicar una promoción es trabajo comercial. Ver la migración 252.
 // =====================================================================
 
-const subirArchivoDeBanner = multer({
-  storage: multer.memoryStorage(),
+const subirArchivoDeBanner = subidaEnMemoria({
   // 10 MB, que es el tope del PDF. La imagen se comprueba aparte: su
   // tope es 1 MB y lo dice el prompt.
   limits: { fileSize: 10 * 1024 * 1024 },

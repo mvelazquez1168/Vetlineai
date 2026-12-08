@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response, Router } from "express";
+import { subidaEnMemoria } from "../almacenamiento/nombreSubido";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import {
   itemsConCobertura,
@@ -75,7 +76,6 @@ import {
   emitirCertificadoVacunas,
   enviarCertificadoAlCliente,
 } from "../expediente/certificadoVacunas";
-import multer from "multer";
 import { puedeEnviar } from "../crm/consentimientos";
 import { emitirNotificacion } from "../notificaciones";
 import {
@@ -114,8 +114,7 @@ import {
  * laboratorio pesa menos de uno, y lo que no cabe acá es un escaneo de
  * 200 páginas que además no se podría leer.
  */
-const subirInforme = multer({
-  storage: multer.memoryStorage(),
+const subirInforme = subidaEnMemoria({
   limits: { fileSize: 15 * 1024 * 1024 },
 });
 import {

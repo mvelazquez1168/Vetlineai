@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response, Router } from "express";
+import { subidaEnMemoria } from "../almacenamiento/nombreSubido";
 import { listaParaEmitir } from "../facturacion/listaParaEmitir";
-import multer from "multer";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { exigirPermiso, soloPersonalDeLaClinica } from "../permisos";
 import { requiereModulo } from "../tenantModulos";
@@ -78,7 +78,7 @@ export const facturacionCrRouter = Router();
  * decenas. 2 MB es holgado y evita que alguien suba un archivo enorme por
  * error. `memoryStorage` igual que el resto del backend.
  */
-const subir = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 } });
+const subir = subidaEnMemoria({ limits: { fileSize: 2 * 1024 * 1024 } });
 
 facturacionCrRouter.use(authenticate, withTenantClient);
 

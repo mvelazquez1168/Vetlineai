@@ -1,7 +1,7 @@
 import { Response, Router } from "express";
+import { subidaEnMemoria } from "../almacenamiento/nombreSubido";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { exigirPermiso, soloPersonalDeLaClinica } from "../permisos";
-import multer from "multer";
 import {
   aplicar as aplicarVentasDiarias,
   deshacer as deshacerImportacion,
@@ -564,7 +564,7 @@ migracionRouter.post("/envios/apagar", exigirPermiso("clinica.configurar"), asyn
 // 8 MB es suficiente: el reporte de un día pesa unos pocos cientos de
 // kilobytes, y el de un año entero menos de dos megas. Un archivo mucho
 // más grande que eso es otra cosa.
-const subida = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
+const subida = subidaEnMemoria({ limits: { fileSize: 8 * 1024 * 1024 } });
 
 /**
  * Lee el archivo subido con el mismo criterio que la migración: por su

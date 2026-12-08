@@ -1,8 +1,8 @@
 import { Router } from "express";
 import { PoolClient } from "pg";
 import crypto from "crypto";
-import multer from "multer";
 import QRCode from "qrcode";
+import { subidaEnMemoria } from "../almacenamiento/nombreSubido";
 import { almacenamientoPrivado } from "../almacenamiento";
 import { contentTypePorClave } from "../almacenamiento/contentType";
 import { autenticarCliente, soloCliente } from "../appCliente/autenticarCliente";
@@ -130,8 +130,7 @@ appClienteDatosRouter.use(autenticarCliente, soloCliente);
 // 5 MB, el tope del punto 5 del prompt. `multer` corta el flujo al
 // llegar, no bufferiza de más.
 const TOPE_FOTO_BYTES = 5 * 1024 * 1024;
-const subirFoto = multer({
-  storage: multer.memoryStorage(),
+const subirFoto = subidaEnMemoria({
   limits: { fileSize: TOPE_FOTO_BYTES },
 });
 

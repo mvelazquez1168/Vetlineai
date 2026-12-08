@@ -1,8 +1,8 @@
 import crypto from "crypto";
+import { subidaEnMemoria } from "../almacenamiento/nombreSubido";
 import { apariencia, guardarApariencia, restablecerApariencia } from "../apariencia";
 import { calcularTema } from "../tema";
 import { Router } from "express";
-import multer from "multer";
 import path from "path";
 import { PoolClient } from "pg";
 import { almacenamientoPrivado, almacenamientoPublico, claveLogoDesdeValorGuardado } from "../almacenamiento";
@@ -1381,8 +1381,7 @@ adminRouter.patch("/clinica/numeracion-expedientes", async (req, res) => {
 // que sin eso no se acepta, y no se acepta.
 const TIPOS_LOGO_VALIDOS = ["image/png", "image/jpeg", "image/webp"];
 
-const uploadLogo = multer({
-  storage: multer.memoryStorage(),
+const uploadLogo = subidaEnMemoria({
   limits: { fileSize: 2 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (!TIPOS_LOGO_VALIDOS.includes(file.mimetype)) {

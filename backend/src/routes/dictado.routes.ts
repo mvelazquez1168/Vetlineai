@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { NextFunction, Request, Response, Router } from "express";
-import multer from "multer";
+import { subidaEnMemoria } from "../almacenamiento/nombreSubido";
 import { almacenamientoPrivado } from "../almacenamiento";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { authenticate, withTenantClient } from "../middleware/auth";
@@ -49,7 +49,7 @@ export const dictadoRouter = Router();
 // consulta dictada. El tope existe para que un archivo equivocado falle
 // rápido, no para limitar el dictado.
 const LIMITE_AUDIO = 20 * 1024 * 1024;
-const subirAudio = multer({ storage: multer.memoryStorage(), limits: { fileSize: LIMITE_AUDIO } });
+const subirAudio = subidaEnMemoria({ limits: { fileSize: LIMITE_AUDIO } });
 
 // El modelo que ordena. Mismo identificador que usan las otras cuatro
 // generaciones; el precio sale de `tarifas_modelo` vía `tarifas.ts`.

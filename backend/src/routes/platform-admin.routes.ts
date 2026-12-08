@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { Request, Response, Router } from "express";
-import multer from "multer";
 import path from "path";
+import { subidaEnMemoria } from "../almacenamiento/nombreSubido";
 import { almacenamientoPrivado } from "../almacenamiento";
 import { contentTypePorExtension } from "../almacenamiento/contentType";
 import { registrarEventoFacturacion } from "../facturacion";
@@ -36,7 +36,7 @@ export const platformAdminRouter = Router();
 // se aplica DURANTE la subida (multer corta el stream, no bufferiza el
 // archivo completo antes de rechazarlo).
 const LIMITE_TAMANO_ARCHIVO = 25 * 1024 * 1024;
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: LIMITE_TAMANO_ARCHIVO } });
+const upload = subidaEnMemoria({ limits: { fileSize: LIMITE_TAMANO_ARCHIVO } });
 
 platformAdminRouter.use(authenticate, withTenantClient);
 

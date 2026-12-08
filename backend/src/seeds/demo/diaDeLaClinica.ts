@@ -469,28 +469,38 @@ export async function sembrarDiaDeLaClinica(
   //
   // El resumen de la mañana avisaba de 1 299 resultados sin ver. Un
   // aviso de mil doscientos no es un aviso: es ruido, y enseña a
-  // ignorar el tablero. Se marcan como vistos los de más de 7 días,
-  // con el médico que los pidió como revisor, y quedan los recientes.
+  // ignorar el tablero. Quedan sin ver los CUATRO más recientes, que es
+  // lo que una clínica al día tiene pendiente un martes a las ocho, y
+  // el resto queda revisado por el médico que lo pidió.
+  //
+  // El criterio es «los cuatro últimos» y no «los de menos de 7 días»:
+  // con el corte por antigüedad, la demo quedó con UN resultado
+  // pendiente, porque los datos importados casi no tienen nada
+  // reciente. Un número fijo no depende de cómo vengan los datos.
+  // SON DOS PASOS Y NO UNO PARA QUE CONVERJA. Marcar «todos menos los
+  // cuatro últimos» solo acierta la primera vez: si una corrida anterior
+  // ya marcó esos cuatro, volver a correrlo no los devuelve a pendientes
+  // y la demo se queda sin bandeja. Se marcan todos y después se
+  // devuelven los cuatro, así el resultado es el mismo se corra una vez
+  // o diez. Es una clínica de demostración: aquí la bandeja se decide,
+  // no se respeta.
   const rev = await db.query(
     `UPDATE exp_estudios_lab
         SET visto_en = fecha_resultado + interval '1 day',
             visto_por = COALESCE(solicitado_por, $2)
       WHERE tenant_id = $1 AND fecha_resultado IS NOT NULL AND visto_en IS NULL
-        AND fecha_resultado < (now() - interval '7 days')
       RETURNING id`,
     [tenantId, todosLosMedicos[0]]
   );
-  // De los que quedan, dejar solo cuatro sin ver.
   await db.query(
     `UPDATE exp_estudios_lab
-        SET visto_en = fecha_resultado + interval '1 day',
-            visto_por = COALESCE(solicitado_por, $2)
-      WHERE tenant_id = $1 AND fecha_resultado IS NOT NULL AND visto_en IS NULL
-        AND id NOT IN (
+        SET visto_en = NULL, visto_por = NULL
+      WHERE tenant_id = $1
+        AND id IN (
           SELECT id FROM exp_estudios_lab
-           WHERE tenant_id = $1 AND fecha_resultado IS NOT NULL AND visto_en IS NULL
+           WHERE tenant_id = $1 AND fecha_resultado IS NOT NULL
            ORDER BY fecha_resultado DESC LIMIT 4)`,
-    [tenantId, todosLosMedicos[0]]
+    [tenantId]
   );
   const pend = await db.query<{ n: number }>(
     `SELECT count(*)::int AS n FROM exp_estudios_lab

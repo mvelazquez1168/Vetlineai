@@ -216,7 +216,12 @@ export function AgentSelector() {
                 {disponible ? (
                   <>
                     <span className="rounded-full bg-accent/10 px-3 py-1 text-xs font-semibold text-accent">
-                      {plural(agente.casos_activos, "caso activo", "casos activos", {
+                      {/* `Number(...)` NO ES DECORACIÓN. El tipo dice
+                          `number` pero `count(*)` de Postgres llega como
+                          cadena: con «1» el `=== 1` de `plural` falla y
+                          en pantalla salía «1 casos activos». Visto en
+                          producción después de desplegarlo. */}
+                      {plural(Number(agente.casos_activos), "caso activo", "casos activos", {
                         cero: "sin casos abiertos",
                       })}
                     </span>

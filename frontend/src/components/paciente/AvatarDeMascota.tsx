@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icono } from "../ui";
+import { fotoConSesion } from "../../lib/fotoProtegida";
 
 // ---------------------------------------------------------------------
 // LA FOTO DE LA MASCOTA, DONDE ANTES HABÍA UNAS HUELLAS.
@@ -49,12 +50,36 @@ export function AvatarDeMascota({
   className?: string;
 }) {
   const [fallo, setFallo] = useState(false);
+  /**
+   * LA FOTO SE PIDE CON LA SESIÓN, no con el `src` a secas.
+   *
+   * `GET /api/pacientes/:id/foto` exige el token y una etiqueta `<img>`
+   * no manda la cabecera Authorization: medido en producción, devolvía
+   * **401** y el avatar caía siempre a las huellas, aunque la foto
+   * estuviera guardada. `fotoConSesion` la trae con `fetch` y la deja
+   * como URL de objeto, con caché por URL.
+   */
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    setFallo(false);
+    setSrc(null);
+    void fotoConSesion(fotoUrl).then((u) => {
+      if (!vivo) return;
+      if (u) setSrc(u);
+      else if (fotoUrl) setFallo(true);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [fotoUrl]);
+
   const lado = { width: tamano, height: tamano };
 
-  if (fotoUrl && !fallo) {
+  if (src && !fallo) {
     return (
       <img
-        src={fotoUrl}
+        src={src}
         alt={nombre ? `Foto de ${nombre}` : "Foto de la mascota"}
         style={lado}
         onError={() => setFallo(true)}

@@ -26,7 +26,7 @@ secciones** y, debajo, las pantallas de la sección en la que está.
 | Sección | La pregunta que contesta | Lo que hay adentro |
 |---|---|---|
 | **Catálogo** | ¿Qué vende y qué cobra esta clínica? | Productos · Servicios · Precios · Sin clasificar |
-| **Existencias** | ¿Cuánto hay, cómo llegó a eso y qué me falta? | Bodegas · Movimientos · Kárdex · Alertas |
+| **Existencias** | ¿Cuánto hay, cómo llegó a eso y qué me falta? | Por producto · Bodegas · Movimientos · Kárdex · Alertas |
 | **Toma física** | — | Va sola |
 | **Compras** | ¿Qué le pido al proveedor y qué me facturó? | Órdenes de compra · Facturas de proveedores |
 

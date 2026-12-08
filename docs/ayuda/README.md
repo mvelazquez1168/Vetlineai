@@ -109,6 +109,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [Medicamentos controlados: el libro, los frascos y los arqueos](medicamentos-controlados.md) | El libro de control que se escribe solo y no se edita, los frascos abiertos con su resto, el desecho con testigo, los arqueos con su justificación y el reporte para la autoridad. |
 | [De dónde salieron las vacunas y desparasitaciones de su historial](medicavet-criterio-de-vacunas-importadas.md) | Para Medicavet: cómo se armó el historial de vacunas a partir de las ventas de Digital Vet, qué quedó afuera y qué hay que confirmar. |
 | [Inventario: cómo está organizado](inventario-como-esta-organizado.md) | Las cuatro secciones —Catálogo, Existencias, Toma física y Compras—, qué hay en cada una y dónde quedó lo que antes era una pestaña suelta. |
+| [Existencias por producto](existencias-por-producto.md) | Cuánto queda de cada producto, en qué lote, en qué bodega y cuándo vence. Solo mira. |
 | [El catálogo de productos](catalogo-de-productos.md) | De dónde sale el catálogo cuando se viene de otro sistema, por qué el inventario arranca en cero, y qué queda por revisar. |
 | [Clasificar los productos del catálogo](inventario-clasificar-productos.md) | El tipo clínico que hace que el médico encuentre cada producto en su acción, y cómo asignarlo en lote. |
 | [Servicios: editar, desactivar y unificar duplicados](servicios-editar-y-unificar.md) | Corregir un servicio sin crear otro, qué pasa con lo ya emitido, desactivar, y juntar los que se cargaron dos veces. |

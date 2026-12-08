@@ -22,7 +22,20 @@
 // Ningún correo sale de acá.
 // =====================================================================
 
-export const MARCA_CRM = "[seed-demo]";
+/**
+ * CÓMO SE RECONOCE LO QUE ESTE SEED CREÓ, SIN QUE SE VEA EN PANTALLA.
+ *
+ * La primera versión colgaba «[seed-demo]» del nombre de la campaña y
+ * del título de la iniciativa. Funcionaba para volver a correr el seed
+ * y se veía horrible en la demostración: «Vacunación al día
+ * [seed-demo]» en la lista de campañas, delante de un cliente.
+ *
+ * La marca va en un campo que la pantalla no muestra: el motivo de
+ * autoaprobación de la campaña y el `a_pedido_de` de la iniciativa.
+ */
+const MOTIVO_SEED = "Demostración: no se envió nada";
+// `iniciativas.a_pedido_de` es un uuid, no un texto: no sirve de marca.
+// Las del seed se reconocen por su título exacto, que es fijo.
 
 export interface ResultadoCrm {
   campanas: number;
@@ -53,7 +66,7 @@ interface CampanaDemo {
 
 const CAMPANAS: CampanaDemo[] = [
   {
-    nombre: `Vacunación al día ${MARCA_CRM}`,
+    nombre: "Vacunación al día",
     canal: "correo",
     asunto: "A {paciente} le toca su refuerzo",
     cuerpo:
@@ -67,7 +80,7 @@ const CAMPANAS: CampanaDemo[] = [
     convierten: 47,
   },
   {
-    nombre: `Clientes que no vuelven hace 8 meses ${MARCA_CRM}`,
+    nombre: "Clientes que no vuelven hace 8 meses",
     canal: "correo",
     asunto: "Hace rato que no vemos a {paciente}",
     cuerpo:
@@ -81,7 +94,7 @@ const CAMPANAS: CampanaDemo[] = [
     convierten: 22,
   },
   {
-    nombre: `Desparasitación de temporada lluviosa ${MARCA_CRM}`,
+    nombre: "Desparasitación de temporada lluviosa",
     canal: "whatsapp",
     asunto: "Desparasitación de temporada",
     cuerpo:
@@ -112,7 +125,7 @@ interface IniciativaDemo {
 // la conversación con el asesor, no acá.
 const INICIATIVAS: IniciativaDemo[] = [
   {
-    titulo: `Recuperar los clientes de grooming ${MARCA_CRM}`,
+    titulo: "Recuperar los clientes de grooming",
     diagnostico: "Grooming cayó 18% contra el trimestre",
     accion: "Llamar a quienes no vuelven",
     metrica: "ingresos_grooming",
@@ -122,7 +135,7 @@ const INICIATIVAS: IniciativaDemo[] = [
     haceDias: 75,
   },
   {
-    titulo: `Bajar las citas que nadie confirma ${MARCA_CRM}`,
+    titulo: "Bajar las citas que nadie confirma",
     diagnostico: "Una de cada cinco citas sin confirmar",
     accion: "Recordatorio 26 horas antes",
     metrica: "inasistencias_pct",
@@ -132,7 +145,7 @@ const INICIATIVAS: IniciativaDemo[] = [
     haceDias: 12,
   },
   {
-    titulo: `Completar el CABYS del catálogo ${MARCA_CRM}`,
+    titulo: "Completar el CABYS del catálogo",
     diagnostico: "197 servicios sin CABYS, y enero factura",
     accion: "Asignar el CABYS por familia",
     metrica: "servicios_sin_cabys",
@@ -150,12 +163,12 @@ export async function sembrarCrm(
 ): Promise<ResultadoCrm> {
   // Lo de la corrida anterior.
   await db.query(
-    `DELETE FROM crm_campanas WHERE tenant_id = $1 AND nombre LIKE $2`,
-    [tenantId, `%${MARCA_CRM}`]
+    `DELETE FROM crm_campanas WHERE tenant_id = $1 AND autoaprobada_motivo = $2`,
+    [tenantId, MOTIVO_SEED]
   );
   await db.query(
-    `DELETE FROM iniciativas WHERE tenant_id = $1 AND titulo LIKE $2`,
-    [tenantId, `%${MARCA_CRM}`]
+    `DELETE FROM iniciativas WHERE tenant_id = $1 AND titulo = ANY($2)`,
+    [tenantId, INICIATIVAS.map((i) => i.titulo)]
   );
 
   const clientes = await db.query<{ id: string }>(
@@ -182,7 +195,7 @@ export async function sembrarCrm(
                now() - ($7 || ' days')::interval,
                NULL, now() - ($7 || ' days')::interval,
                now() - ($7 || ' days')::interval,
-               true, 'Demostración: no se envió nada')
+               true, $11)
        RETURNING id`,
       [
         tenantId,
@@ -195,6 +208,7 @@ export async function sembrarCrm(
         String(c.ventanaDias),
         c.controlPct,
         personaId,
+        MOTIVO_SEED,
       ]
     );
 

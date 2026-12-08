@@ -150,29 +150,47 @@ export async function sembrarDiaDeLaClinica(
   // =================================================================
   // 1. BORRAR LO QUE ESTE SEED CREÓ ANTES
   // =================================================================
-  // LOS AVISOS DE ESAS CITAS, PRIMERO. `notificaciones.cita_id` no es
-  // una clave diferida, así que borrar una cita con un recordatorio ya
-  // emitido falla. Apareció al segundo día de correr el seed: la primera
-  // vez no había avisos todavía porque el trabajo diario no había
+  // LAS CITAS DEL SEED SE RECONOCEN POR SU FECHA, NO POR EL MOTIVO.
+  //
+  // Antes el motivo llevaba «[seed-demo]» colgado, y eso se veía en el
+  // detalle de la cita en la agenda, delante de quien estuviera mirando
+  // la demostración. El seed es dueño de hoy y de los cinco días que
+  // siguen: con eso alcanza para saber qué borrar, y el motivo queda
+  // limpio.
+  //
+  // Los avisos de esas citas van primero: `notificaciones.cita_id` no
+  // es una clave diferida, así que borrar una cita con un recordatorio
+  // ya emitido falla. Apareció al segundo día de correr el seed: la
+  // primera vez no había avisos porque el trabajo diario no había
   // pasado.
   await db.query(
     `DELETE FROM notificaciones WHERE tenant_id = $1 AND cita_id IN
-       (SELECT id FROM citas WHERE tenant_id = $1 AND motivo_consulta LIKE $2)`,
-    [tenantId, `%[${MARCA}]`]
+       (SELECT id FROM citas WHERE tenant_id = $1
+          AND fecha BETWEEN $2::date AND ($2::date + 5))`,
+    [tenantId, hoy]
   );
   await db.query(
-    `DELETE FROM citas WHERE tenant_id = $1 AND motivo_consulta LIKE $2`,
-    [tenantId, `%[${MARCA}]`]
+    `DELETE FROM citas WHERE tenant_id = $1
+       AND fecha BETWEEN $2::date AND ($2::date + 5)`,
+    [tenantId, hoy]
   );
-  // SE BORRA LA CAJA, NO LA SESIÓN. Una sesión cerrada está protegida por
-  // `vta_sesion_cerrada_inmutable`, y está bien que lo esté: el arqueo es
-  // el registro de lo que había en la gaveta. La protección solo mira la
-  // operación directa (`pg_trigger_depth() = 1`), así que borrar la caja
-  // del seed se lleva en cascada sus sesiones, sus cobros y sus arqueos
-  // sin pelearse con la regla. Por eso el seed tiene cajas propias.
+
+  // SE BORRA LA CAJA, NO LA SESIÓN. Una sesión cerrada está protegida
+  // por `vta_sesion_cerrada_inmutable`, y está bien que lo esté: el
+  // arqueo es el registro de lo que había en la gaveta. La protección
+  // solo mira la operación directa (`pg_trigger_depth() = 1`), así que
+  // borrar la caja del seed se lleva en cascada sus sesiones, sus
+  // cobros y sus arqueos sin pelearse con la regla.
+  //
+  // Los nombres van sin marca porque se ven en pantalla, y se incluyen
+  // también los marcados para que una base que venga de la versión
+  // anterior quede limpia en la primera corrida.
   await db.query(
-    `DELETE FROM vta_cajas WHERE tenant_id = $1 AND nombre LIKE $2`,
-    [tenantId, `%[${MARCA}]`]
+    `DELETE FROM vta_cajas WHERE tenant_id = $1 AND nombre = ANY($2)`,
+    [
+      tenantId,
+      ["Caja principal", "Caja recepción", `Caja principal [${MARCA}]`, `Caja recepción [${MARCA}]`],
+    ]
   );
   await db.query(
     `DELETE FROM vta_cuentas WHERE tenant_id = $1 AND origen_sistema = $2`,
@@ -296,7 +314,7 @@ export async function sembrarDiaDeLaClinica(
       [
         tenantId, salaIds[indice % salaIds.length], paciente, medicoId, fecha,
         `${hh}:${mm}`, `${hhFin}:${mmFin}`,
-        `${MOTIVOS[indice % MOTIVOS.length]} [${MARCA}]`,
+        MOTIVOS[indice % MOTIVOS.length],
         estado,
         ["registrada", "en_consulta", "completada"].includes(estado)
           ? `${fecha} ${hh}:${mm}:00`
@@ -388,8 +406,12 @@ export async function sembrarDiaDeLaClinica(
     );
     return ya.rows[0]?.id ?? (await crearCaja(nombre));
   };
-  const cajaId = await laCaja(`Caja principal [${MARCA}]`);
-  const cajaDos = await laCaja(`Caja recepción [${MARCA}]`);
+  // LOS NOMBRES DE LAS CAJAS NO LLEVAN MARCA: se ven en pantalla —«Caja
+  // principal [seed-demo]» salía en el encabezado de Caja del día— y la
+  // clínica de demostración no tiene otras cajas con esos nombres, así
+  // que el nombre alcanza para encontrarlas y borrarlas.
+  const cajaId = await laCaja("Caja principal");
+  const cajaDos = await laCaja("Caja recepción");
 
   const servicios = await db.query<{ id: string; nombre: string; precio: string; codigo_cabys: string | null; codigo_tarifa_iva: string | null; linea_negocio: string }>(
     `SELECT id, nombre, precio, codigo_cabys, codigo_tarifa_iva,

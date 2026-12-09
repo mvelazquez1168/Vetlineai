@@ -1,5 +1,6 @@
 import { readFileSync } from "fs";
 import { pool } from "../db";
+import { normalizar, partirLinea, sinDato } from "./digitalVetMaestros";
 
 // ---------------------------------------------------------------------
 // LOS COSTOS DE MEDICAVET, DESDE MANTENIMIENTOS → INSUMOS DE DIGITAL VET
@@ -59,6 +60,8 @@ interface FilaInsumo {
   costo: number | null;
   moneda: string;
   unidad: string;
+  /** El NOMBRE del proveedor, para ligarlo. «ND» es sin dato. */
+  proveedor: string | null;
 }
 
 function argumento(nombre: string): string | null {
@@ -66,38 +69,6 @@ function argumento(nombre: string): string | null {
   if (i === -1) return null;
   const v = process.argv[i + 1];
   return v && !v.startsWith("--") ? v : "";
-}
-
-/**
- * Un CSV con campos entrecomillados y comas adentro.
- *
- * NO se usa una biblioteca: el archivo es de una sola forma conocida y
- * una dependencia nueva en la imagen de producción por esto no se paga.
- * Lo que sí se respeta es la comilla doble escapada («""»), que aparece
- * en los nombres de marca.
- */
-function partirLinea(linea: string): string[] {
-  const campos: string[] = [];
-  let actual = "";
-  let dentro = false;
-  for (let i = 0; i < linea.length; i++) {
-    const ch = linea[i];
-    if (ch === '"') {
-      if (dentro && linea[i + 1] === '"') {
-        actual += '"';
-        i++;
-      } else {
-        dentro = !dentro;
-      }
-    } else if (ch === "," && !dentro) {
-      campos.push(actual);
-      actual = "";
-    } else {
-      actual += ch;
-    }
-  }
-  campos.push(actual);
-  return campos;
 }
 
 /**
@@ -111,16 +82,6 @@ function montoDigitalVet(bruto: string): number | null {
   const n = Number(limpio);
   if (!Number.isFinite(n) || n <= 0) return null;
   return n;
-}
-
-/** Para la tercera pasada: sin tildes, sin mayúsculas, sin ruido. */
-function normalizar(texto: string): string {
-  return (texto ?? "")
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
 }
 
 function leerArchivo(ruta: string): FilaInsumo[] {
@@ -140,6 +101,7 @@ function leerArchivo(ruta: string): FilaInsumo[] {
   const iCos = indice("costo");
   const iMon = indice("moneda");
   const iUni = indice("unidad");
+  const iProv = indice("proveedor");
 
   const filas: FilaInsumo[] = [];
   for (let n = 1; n < lineas.length; n++) {
@@ -152,9 +114,28 @@ function leerArchivo(ruta: string): FilaInsumo[] {
       costo: montoDigitalVet(c[iCos] ?? ""),
       moneda: (c[iMon] ?? "").trim(),
       unidad: (c[iUni] ?? "").trim(),
+      proveedor: sinDato(c[iProv] ?? ""),
     });
   }
   return filas;
+}
+
+/**
+ * Dos nombres que hablan del mismo producto.
+ *
+ * No es similitud fina: alcanza con que uno contenga al otro o que
+ * compartan la primera palabra significativa. Sirve para DESCARTAR una
+ * coincidencia de codigo que es casualidad, no para encontrar nada.
+ */
+function seParecen(a: string, b: string): boolean {
+  const x = normalizar(a);
+  const y = normalizar(b);
+  if (x === "" || y === "") return false;
+  if (x === y || x.includes(y) || y.includes(x)) return true;
+  const primera = (t: string) => t.split(" ").find((w) => w.length >= 4) ?? "";
+  const pa = primera(x);
+  const pb = primera(y);
+  return pa !== "" && pa === pb;
 }
 
 interface ProductoDelCatalogo {
@@ -220,6 +201,18 @@ async function main(): Promise<void> {
     porNombre.set(n, porNombre.has(n) ? (null as unknown as ProductoDelCatalogo) : p);
   }
 
+  // LOS PROVEEDORES, para ligar cada producto con el suyo. El archivo
+  // trae el NOMBRE del proveedor, no su id, asi que el cruce es por
+  // nombre normalizado -- la misma funcion que usa el importador de
+  // proveedores, para que lo que ese creo, este lo encuentre.
+  const provs = await pool.query<{ id: string; nombre: string }>(
+    `SELECT id, nombre FROM inv_proveedores WHERE tenant_id = $1 AND activo`,
+    [tenantId]
+  );
+  const provPorNombre = new Map<string, string>();
+  for (const pv of provs.rows) provPorNombre.set(normalizar(pv.nombre), pv.id);
+  console.log(`Proveedores en el catalogo: ${provs.rowCount}`);
+
   const asignados = new Map<string, { fila: FilaInsumo; pasada: string }>();
   const noEncontrados: FilaInsumo[] = [];
   const choques: Array<{ fila: FilaInsumo; producto: ProductoDelCatalogo; yaDe: FilaInsumo }> = [];
@@ -234,7 +227,13 @@ async function main(): Promise<void> {
     if (f.codigo && porCodigo.has(f.codigo)) {
       p = porCodigo.get(f.codigo);
       pasada = "codigo";
-    } else if (f.id_dv && porCodigo.has(f.id_dv)) {
+    } else if (f.id_dv && porCodigo.has(f.id_dv) && seParecen(porCodigo.get(f.id_dv)!.nombre, f.descripcion)) {
+      // EL id_dv SOLO VALE SI EL NOMBRE ACOMPANA. Es un numero de 3 o 4
+      // digitos y choca con codigos reales que significan otra cosa: en
+      // la corrida en seco, «MELOXIVET INYECTABLE 20 ML» cayo sobre
+      // «BOLSITA EARTH RATED UNIDAD» por esta via. Un costo puesto en el
+      // producto equivocado no se nota nunca, y envenena el margen de
+      // los dos.
       p = porCodigo.get(f.id_dv);
       pasada = "id_dv";
     } else {
@@ -278,6 +277,34 @@ async function main(): Promise<void> {
   console.log(`   de los asociados, con el MISMO costo que ya tenían: ${iguales}`);
   console.log(`   con costo distinto (o sin costo antes): ${distintos.length}`);
 
+  // EL PROVEEDOR DE CADA PRODUCTO ASOCIADO
+  const aLigar = new Map<string, string>();
+  const provNoEncontrados = new Map<string, number>();
+  let sinProveedorEnArchivo = 0;
+  for (const [idProducto, { fila }] of asignados) {
+    if (!fila.proveedor) {
+      sinProveedorEnArchivo++;
+      continue;
+    }
+    const idProv = provPorNombre.get(normalizar(fila.proveedor));
+    if (!idProv) {
+      provNoEncontrados.set(fila.proveedor, (provNoEncontrados.get(fila.proveedor) ?? 0) + 1);
+      continue;
+    }
+    aLigar.set(idProducto, idProv);
+  }
+  console.log("");
+  console.log(`PRODUCTOS A LIGAR CON SU PROVEEDOR: ${aLigar.size}`);
+  console.log(`   sin proveedor en el archivo (ND): ${sinProveedorEnArchivo}`);
+  console.log(`   con un proveedor que NO esta en el catalogo: ${[...provNoEncontrados.values()].reduce((a, b) => a + b, 0)}`);
+  if (provNoEncontrados.size > 0) {
+    console.log("");
+    console.log("--- PROVEEDORES DEL ARCHIVO DE COSTOS QUE NO ESTAN EN EL CATALOGO ---");
+    console.log("    (corra primero el importador de proveedores)");
+    for (const [nombre, cuantos] of [...provNoEncontrados].sort((a, b) => b[1] - a[1])) {
+      console.log(`   ${String(cuantos).padStart(4)} producto(s) - ${nombre}`);
+    }
+  }
   const quedanSinCosto = cat.rowCount! - asignados.size;
   console.log(`\nPRODUCTOS DEL CATÁLOGO QUE QUEDAN SIN COSTO: ${quedanSinCosto} de ${cat.rowCount}`);
 
@@ -315,7 +342,21 @@ async function main(): Promise<void> {
     );
     escritos += r.rowCount ?? 0;
   }
+  // EL PROVEEDOR SOLO SE PONE SI NO HABIA UNO. Si alguien ya eligio el
+  // proveedor preferido de un producto en la pantalla, el archivo no lo
+  // pisa: la decision de una persona vale mas que un maestro importado.
+  let ligados = 0;
+  for (const [idProducto, idProv] of aLigar) {
+    const r = await pool.query(
+      `UPDATE inv_productos SET proveedor_preferido_id = $2
+        WHERE id = $1 AND tenant_id = $3 AND proveedor_preferido_id IS NULL`,
+      [idProducto, idProv, tenantId]
+    );
+    ligados += r.rowCount ?? 0;
+  }
+
   console.log(`\nCOSTOS ESCRITOS: ${escritos}. No se tocaron existencias ni precios.`);
+  console.log(`PRODUCTOS LIGADOS A SU PROVEEDOR: ${ligados} (solo los que no tenian uno).`);
   await pool.end();
 }
 

@@ -77,9 +77,13 @@ COMMENT ON COLUMN personas.tratamiento IS
 CREATE OR REPLACE FUNCTION persona_titulo_del_nombre(completo TEXT)
 RETURNS TEXT
 LANGUAGE sql IMMUTABLE AS $$
+  -- CON PUNTO, es titulo pase lo que pase detras: «Dr.Roger Flores» está
+  -- así, pegado, en la base real —lo dejó dicho el comentario viejo de
+  -- `saludoMedico.ts`—. SIN punto, hace falta el espacio: «Dra Isabel»
+  -- es un titulo y «Draco Malfoy» no lo es.
   SELECT CASE
-           WHEN btrim(coalesce(completo, '')) ~* '^dra\.?(\s|$)' THEN 'Dra.'
-           WHEN btrim(coalesce(completo, '')) ~* '^dr\.?(\s|$)'  THEN 'Dr.'
+           WHEN btrim(coalesce(completo, '')) ~* '^dra(\.|\s)' THEN 'Dra.'
+           WHEN btrim(coalesce(completo, '')) ~* '^dr(\.|\s)'  THEN 'Dr.'
            ELSE NULL
          END
 $$;
@@ -120,7 +124,9 @@ DECLARE
   n          INT;
 BEGIN
   -- El título no es parte del nombre: se saca antes de contar palabras.
-  sin_titulo := btrim(regexp_replace(coalesce(completo, ''), '^(dra|dr)\.?\s*', '', 'i'));
+  -- El mismo criterio que `persona_titulo_del_nombre`: con punto alcanza,
+  -- sin punto hace falta el espacio. Si no, «Draco» perdería su «Dra».
+  sin_titulo := btrim(regexp_replace(coalesce(completo, ''), '^(dra|dr)(\.\s*|\s+)', '', 'i'));
   IF sin_titulo = '' THEN
     RETURN QUERY SELECT NULL::TEXT, NULL::TEXT, NULL::TEXT;
     RETURN;
@@ -131,8 +137,14 @@ BEGIN
   -- LAS PARTÍCULAS SE PEGAN A LO QUE SIGUE. Se acumulan hasta que
   -- aparece una palabra que no es partícula, y ahí sale una sola pieza.
   FOREACH palabra IN ARRAY crudas LOOP
+    -- `der`, `den`, `ter` y `du` entran porque las partículas se
+    -- ENCADENAN: «van der Berg» son tres palabras y un solo apellido, y
+    -- con solo «van» en la lista el resultado era pila «Ana van der» y
+    -- apellido «Berg». Ninguna de las cuatro es un nombre ni un
+    -- apellido por sí sola en español, así que no se tragan nada real.
     IF lower(palabra) IN ('de', 'del', 'la', 'las', 'los', 'y', 'da', 'das', 'dos',
-                          'di', 'van', 'von', 'san', 'santa') THEN
+                          'di', 'van', 'von', 'der', 'den', 'ter', 'du',
+                          'san', 'santa') THEN
       acumulado := btrim(acumulado || ' ' || palabra);
     ELSE
       juntas := juntas || btrim(acumulado || ' ' || palabra);

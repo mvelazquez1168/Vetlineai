@@ -1475,7 +1475,7 @@ Lo que **no** hay que hacer es la unión de las dos tablas, por lo de arriba.
 
 ---
 
-## D-023 · Un médico sin colegiatura no se puede editar en nada
+## D-023 · Un médico sin colegiatura no se puede editar en nada — CERRADO 2026-12-08 (en local)
 
 **Encontrado:** 2026-12-08, al aplicar la migración 269. **No corregido.**
 
@@ -1509,7 +1509,32 @@ Es la clase de defecto que aparece el día que una clínica quiere corregir el n
 el mensaje manda a buscar un problema de colegiatura que no existe. Es el mismo patrón de **D-021**:
 un mensaje cierto que lleva a la conclusión contraria.
 
-### Criterio de cierre
+### Cómo se cerró — opción 1, decidida por Miguel
+
+Migración **270**. El CHECK sobre la fila **se eliminó** y lo reemplaza un trigger que mira la
+**transición**:
+
+| Qué pasa | Qué hace |
+|---|---|
+| INSERT de un médico sin colegiatura | se rechaza |
+| Darle el rol de médico a alguien sin colegiatura | se rechaza |
+| Editar la ficha de un médico que ya estaba sin el dato | **pasa** — era el defecto |
+| Borrarle la colegiatura a un médico que la tenía | se rechaza |
+
+El mensaje habla de la colegiatura **solo en esos casos**, por construcción: es lo único que el
+trigger mira.
+
+**Cuántos había, medido:** en **producción, ninguno** — los 8 médicos de las 4 clínicas tienen su
+colegiatura (3 Medicavet, 3 demo, 1 gastrocare, 1 vetglobal). Los 14 que aparecían sin ella viven
+solo en la base de desarrollo, en clínicas de prueba viejas (mundovet, petmarket, tupets,
+vicovet…). Así que no hubo nada que completar ni que inventar.
+
+Falta: el aviso **«Falta colegiatura»** en Personas, para cuando aparezca alguno —por una
+importación, por ejemplo—. Va con el cableado del nombre por partes.
+
+4/4 en `verificar_nombre_y_colegiatura.ts` (sección 8).
+
+### Criterio de cierre original
 
 Una de estas dos, con una aserción que edite el correo de un médico sin colegiatura y pase:
 

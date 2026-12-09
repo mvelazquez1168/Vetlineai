@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Badge, Button, Input, Modal, useToast } from "../ui";
+import { Badge, Button, Input, Modal, Select, useToast } from "../ui";
 import { atencionApi, expedienteApi, type EstudioLab } from "../../lib/expedienteApi";
 
 // ---------------------------------------------------------------------
@@ -263,23 +263,18 @@ export function ModalEditarEstudio({
             />
           )}
 
-          <div>
-            <span className="mb-1 block text-sm font-semibold text-text-primary">
-              Médico que lo pidió
-            </span>
-            <select
-              value={solicitadoPor}
-              onChange={(e) => setSolicitadoPor(e.target.value)}
-              className="w-full rounded-lg border border-black/15 bg-superficie px-3 py-2 text-sm text-text-primary"
-            >
-              <option value="">Sin médico asignado</option>
-              {medicos.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.nombre}
-                </option>
-              ))}
-            </select>
-          </div>
+          {/* `Select` Y NO UN `<select>` A MANO: así hereda la regla del
+              buscador —con más de diez médicos se busca escribiendo— y
+              la del dato vacío que no aparenta estar elegido. */}
+          <Select
+            label="Médico que lo pidió"
+            value={solicitadoPor}
+            onChange={(e) => setSolicitadoPor(e.target.value)}
+            options={[
+              { value: "", label: "Sin médico asignado" },
+              ...medicos.map((m) => ({ value: m.id, label: m.nombre })),
+            ]}
+          />
 
           <Input
             label="Observaciones"

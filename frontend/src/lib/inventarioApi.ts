@@ -91,6 +91,27 @@ export interface LineaKardex {
   persona: string | null;
   paciente: string | null;
   atencion_id: string | null;
+  /** Cantidad x costo unitario, calculado en la base (cola C, punto 19). */
+  valor: string | null;
+  /**
+   * El saldo DESPUES de este movimiento. Solo viene con un producto
+   * fijado: con todos mezclados sumaria cajas con frascos.
+   */
+  saldo: string | null;
+  /** La otra mitad de un traslado, si lo es. */
+  movimiento_par_id: string | null;
+  /** La bodega de la otra mitad: «Farmacia -> Quirofano». */
+  bodega_par: string | null;
+}
+
+/** El saldo inicial y el final de un kardex de UN producto. */
+export interface SaldosDelKardex {
+  inicial: string;
+  final: string;
+  entradas: string;
+  salidas: string;
+  valorEntradas: string;
+  valorSalidas: string;
 }
 
 export interface Presentacion {
@@ -662,11 +683,20 @@ export const inventarioApi = {
   guardarParametros: (d: Record<string, unknown>) =>
     json<{ ok: true }>("/inventario/parametros", "PUT", d),
 
+  /** Los lotes que se movieron, para el filtro de lote. */
+  kardexLotes: (producto?: string) =>
+    pedir<{ lotes: Array<{ id: string; numero: string; producto: string }> }>(
+      `/inventario/kardex/lotes${producto ? `?producto=${producto}` : ""}`
+    ),
   /** El kardex general: el producto es un filtro mas, no un requisito. */
   kardexGeneral: (f: Record<string, string>) =>
-    pedir<{ movimientos: LineaKardex[]; tope: number; topeAlcanzado: boolean }>(
-      `/inventario/kardex?${new URLSearchParams(f).toString()}`
-    ),
+    pedir<{
+      movimientos: LineaKardex[];
+      /** El inicial y el final, o null sin un producto fijado. */
+      saldos: SaldosDelKardex | null;
+      tope: number;
+      topeAlcanzado: boolean;
+    }>(`/inventario/kardex?${new URLSearchParams(f).toString()}`),
   kardexPersonas: () =>
     pedir<{ personas: Array<{ id: string; nombre: string }> }>("/inventario/kardex/personas"),
   /**

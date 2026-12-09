@@ -314,6 +314,21 @@ export interface FiltrosKardex {
   tipo?: string;
   bodegaId?: string;
   personaId?: string;
+  /**
+   * El LOTE, que hasta hoy se mostraba y no se podía filtrar (cola C,
+   * punto 19). Es la pregunta de un retiro del mercado: «¿dónde fue a
+   * parar todo lo del lote ABC-123?».
+   */
+  loteId?: string;
+  /**
+   * El orden del tiempo. Por omisión `desc` —lo último primero—, que es
+   * lo que sirve para mirar qué pasó hoy.
+   *
+   * `asc` sirve para OTRA pregunta: seguir el saldo de un producto desde
+   * el principio, que es para lo que existe un kárdex de verdad. Con el
+   * saldo acumulado, leerlo al revés obliga a restar hacia atrás.
+   */
+  orden?: "asc" | "desc";
   /** Para la exportación, que no se corta en 500. */
   limite?: number;
 }
@@ -338,6 +353,34 @@ export interface LineaKardex {
   persona: string | null;
   paciente: string | null;
   atencion_id: string | null;
+  /**
+   * Lo que vale el movimiento: cantidad × costo unitario.
+   *
+   * Se calcula en la base y no en la pantalla porque lo leen tres —la
+   * pantalla, la exportación y el PDF— y porque `costo_unitario` viene
+   * con cinco decimales: multiplicar en JavaScript daría un centavo de
+   * diferencia según quién lo haga.
+   */
+  valor: string | null;
+  /**
+   * EL SALDO DESPUÉS DE ESTE MOVIMIENTO, y solo cuando el kárdex es de
+   * UN producto. Con todos los productos mezclados, un saldo acumulado
+   * no significa nada: sumaría cajas de amoxicilina con frascos de
+   * vacuna. Vale `null` ahí, y la pantalla no dibuja la columna.
+   *
+   * Es por bodega: un kárdex es de un producto EN UN LUGAR, y el saldo
+   * de la farmacia no se mezcla con el del quirófano.
+   */
+  saldo: string | null;
+  /**
+   * LA OTRA MITAD DE UN TRASLADO. Un traslado escribe dos movimientos
+   * —la salida de una bodega y la entrada en la otra— y se veían como
+   * dos líneas sueltas; con esto la pantalla las junta y las muestra
+   * como la operación que son.
+   */
+  movimiento_par_id: string | null;
+  /** La bodega de la otra mitad, para decir «Farmacia → Quirófano». */
+  bodega_par: string | null;
 }
 
 /**
@@ -370,8 +413,25 @@ export async function kardex(
   if (filtros.tipo) agregar("m.tipo = $?", filtros.tipo);
   if (filtros.bodegaId) agregar("m.bodega_id = $?", filtros.bodegaId);
   if (filtros.personaId) agregar("m.persona_id = $?", filtros.personaId);
+  if (filtros.loteId) agregar("m.lote_id = $?", filtros.loteId);
 
   const limite = Math.min(Math.max(filtros.limite ?? 500, 1), 20000);
+  const descendente = (filtros.orden ?? "desc") === "desc";
+
+  // EL SALDO ACUMULADO SOLO EXISTE CON UN PRODUCTO FIJADO. Ver el
+  // comentario de LineaKardex.saldo: sumar cajas de amoxicilina con
+  // frascos de vacuna no da un saldo, da un numero.
+  //
+  // Y SE ACUMULA SIEMPRE EN ORDEN CRONOLOGICO, aunque la pantalla lo
+  // muestre al reves: el saldo de una linea es lo que habia DESPUES de
+  // ese movimiento, y eso no depende de como se ordene la tabla. La
+  // ventana ordena ASC y el ORDER BY de afuera hace lo que pidieron.
+  const saldo = filtros.productoId
+    ? `sum(m.cantidad_base * CASE t.direccion WHEN 'entrada' THEN 1 ELSE -1 END)
+         OVER (PARTITION BY m.producto_id, m.bodega_id
+               ORDER BY m.creado_en, m.id
+               ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)`
+    : "NULL::numeric";
 
   const r = await db.query<LineaKardex>(
     `SELECT m.id, m.tipo, t.nombre AS tipo_nombre, t.direccion,
@@ -380,7 +440,11 @@ export async function kardex(
             b.nombre AS bodega, l.numero AS lote,
             pr.nombre AS presentacion, m.cantidad_presentacion,
             mo.nombre AS motivo, m.motivo_detalle,
-            per.nombre AS persona, pa.nombre AS paciente, m.atencion_id
+            per.nombre AS persona, pa.nombre AS paciente, m.atencion_id,
+            (m.cantidad_base * m.costo_unitario) AS valor,
+            ${saldo} AS saldo,
+            m.movimiento_par_id,
+            bpar.nombre AS bodega_par
        FROM inv_movimientos m
        JOIN inv_tipos_movimiento t ON t.codigo = m.tipo
        JOIN inv_productos p ON p.id = m.producto_id
@@ -390,12 +454,106 @@ export async function kardex(
        LEFT JOIN inv_motivos mo ON mo.codigo = m.motivo
        LEFT JOIN personas per ON per.id = m.persona_id
        LEFT JOIN pacientes pa ON pa.id = m.paciente_id
+       LEFT JOIN inv_movimientos mpar ON mpar.id = m.movimiento_par_id
+       LEFT JOIN inv_bodegas bpar ON bpar.id = mpar.bodega_id
       WHERE ${condiciones.join(" AND ")}
-      ORDER BY m.creado_en DESC, m.id DESC
+      ORDER BY m.creado_en ${descendente ? "DESC" : "ASC"},
+               m.id ${descendente ? "DESC" : "ASC"}
       LIMIT ${limite}`,
     valores
   );
   return r.rows;
+}
+
+export interface SaldosDelKardex {
+  /** Lo que habia antes del primer movimiento del periodo. */
+  inicial: string;
+  /** Lo que hay al final. */
+  final: string;
+  entradas: string;
+  salidas: string;
+  valorEntradas: string;
+  valorSalidas: string;
+}
+
+/**
+ * EL SALDO INICIAL Y EL FINAL de un kardex de UN producto.
+ *
+ * Un kardex sin saldo inicial no se puede cuadrar: las lineas dicen que
+ * entraron 40 y salieron 12, y nadie sabe si quedan 28 o 328.
+ *
+ * El inicial se calcula sumando TODO lo anterior a `desde`. No hay una
+ * tabla de saldos por fecha, y es correcto que no la haya: el saldo es
+ * la suma de sus movimientos, y tener las dos cosas seria tener dos
+ * verdades sobre la misma existencia.
+ *
+ * Devuelve null sin producto fijado, por lo mismo que el saldo por
+ * linea.
+ *
+ * EL FILTRO DE TIPO NO ENTRA EN EL SALDO, a proposito: filtrar «solo
+ * mermas» y mostrar un saldo que solo cuenta mermas daria un numero que
+ * no es el saldo de nada.
+ */
+export async function saldosDelKardex(
+  db: PoolClient,
+  filtros: FiltrosKardex
+): Promise<SaldosDelKardex | null> {
+  if (!filtros.productoId) return null;
+
+  const condiciones: string[] = ["m.producto_id = $1"];
+  const valores: unknown[] = [filtros.productoId];
+  const agregar = (sql: string, valor: unknown) => {
+    valores.push(valor);
+    condiciones.push(sql.replace("$?", `$${valores.length}`));
+  };
+  if (filtros.bodegaId) agregar("m.bodega_id = $?", filtros.bodegaId);
+  if (filtros.loteId) agregar("m.lote_id = $?", filtros.loteId);
+
+  valores.push(filtros.desde ?? null);
+  const pDesde = `$${valores.length}::date`;
+  valores.push(filtros.hasta ?? null);
+  const pHasta = `$${valores.length}::date`;
+
+  const signo = "m.cantidad_base * CASE t.direccion WHEN 'entrada' THEN 1 ELSE -1 END";
+  const antes = `(${pDesde} IS NOT NULL AND m.creado_en < ${pDesde})`;
+  const dentro =
+    `(${pDesde} IS NULL OR m.creado_en >= ${pDesde})` +
+    ` AND (${pHasta} IS NULL OR m.creado_en < ${pHasta} + interval '1 day')`;
+
+  const r = await db.query<{
+    inicial: string;
+    entradas: string;
+    salidas: string;
+    valor_entradas: string;
+    valor_salidas: string;
+  }>(
+    `SELECT
+       COALESCE(sum(CASE WHEN ${antes} THEN ${signo} ELSE 0 END), 0)::text AS inicial,
+       COALESCE(sum(CASE WHEN (${dentro}) AND t.direccion = 'entrada'
+                         THEN m.cantidad_base ELSE 0 END), 0)::text AS entradas,
+       COALESCE(sum(CASE WHEN (${dentro}) AND t.direccion = 'salida'
+                         THEN m.cantidad_base ELSE 0 END), 0)::text AS salidas,
+       COALESCE(sum(CASE WHEN (${dentro}) AND t.direccion = 'entrada'
+                         THEN m.cantidad_base * m.costo_unitario ELSE 0 END), 0)::text
+         AS valor_entradas,
+       COALESCE(sum(CASE WHEN (${dentro}) AND t.direccion = 'salida'
+                         THEN m.cantidad_base * m.costo_unitario ELSE 0 END), 0)::text
+         AS valor_salidas
+       FROM inv_movimientos m
+       JOIN inv_tipos_movimiento t ON t.codigo = m.tipo
+      WHERE ${condiciones.join(" AND ")}`,
+    valores
+  );
+  const f = r.rows[0];
+  const inicial = Number(f.inicial);
+  return {
+    inicial: f.inicial,
+    final: String(inicial + Number(f.entradas) - Number(f.salidas)),
+    entradas: f.entradas,
+    salidas: f.salidas,
+    valorEntradas: f.valor_entradas,
+    valorSalidas: f.valor_salidas,
+  };
 }
 
 /** El kardex de un producto. Es el general con el producto fijado. */

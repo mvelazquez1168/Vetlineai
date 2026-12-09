@@ -19,6 +19,7 @@ import {
   CatalogosInventario,
   LineaKardex,
   ProductoListado,
+  SaldosDelKardex,
   formatearCantidad,
   formatearMonto,
   inventarioApi,
@@ -42,7 +43,19 @@ import {
 // nadie lo notaría hasta contar las filas.
 // ---------------------------------------------------------------------
 
-const FILTROS_EN_URL = ["tipo", "producto", "bodega", "persona", "desde", "hasta"] as const;
+const FILTROS_EN_URL = [
+  "tipo",
+  "producto",
+  "bodega",
+  "persona",
+  "desde",
+  "hasta",
+  // EL LOTE Y EL ORDEN tambien viven en la URL (cola C, punto 19), por
+  // lo mismo que los otros seis: un kardex filtrado se pega en un
+  // mensaje y el otro ve exactamente lo mismo.
+  "lote",
+  "orden",
+] as const;
 
 export function KardexGeneral() {
   const toast = useToast();
@@ -51,8 +64,10 @@ export function KardexGeneral() {
   const [bodegas, setBodegas] = useState<Bodega[]>([]);
   const [productos, setProductos] = useState<ProductoListado[]>([]);
   const [personas, setPersonas] = useState<Array<{ id: string; nombre: string }>>([]);
+  const [lotes, setLotes] = useState<Array<{ id: string; numero: string }>>([]);
   const [datos, setDatos] = useState<{
     movimientos: LineaKardex[];
+    saldos: SaldosDelKardex | null;
     tope: number;
     topeAlcanzado: boolean;
   } | null>(null);
@@ -86,6 +101,16 @@ export function KardexGeneral() {
       .then((r) => setPersonas(r.personas))
       .catch(() => setPersonas([]));
   }, []);
+
+  // LOS LOTES SON DEL PRODUCTO ELEGIDO. Se vuelven a pedir al cambiar de
+  // producto porque la lista de todos los lotes de la clinica no le
+  // sirve a nadie.
+  useEffect(() => {
+    inventarioApi
+      .kardexLotes(filtros.producto)
+      .then((r) => setLotes(r.lotes))
+      .catch(() => setLotes([]));
+  }, [filtros.producto]);
 
   useEffect(() => {
     setCargando(true);
@@ -125,6 +150,54 @@ export function KardexGeneral() {
         <MenuExportar onExportar={exportar} deshabilitado={movimientos.length === 0} />
       </div>
 
+      {/* EL SALDO INICIAL Y EL FINAL, que son lo que hace que un kardex se
+          pueda CUADRAR: sin el inicial, las lineas dicen que entraron 40
+          y salieron 12 y nadie sabe si quedan 28 o 328.
+          Aparece solo con un producto elegido, que es cuando un saldo
+          acumulado significa algo. Lo decide el backend devolviendo
+          `saldos: null`, no esta pantalla. */}
+      {datos?.saldos && (
+        <Card className="mt-4">
+          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div>
+              <p className="text-xs text-text-muted">Saldo inicial</p>
+              <p className="text-lg font-semibold tabular-nums">
+                {formatearCantidad(datos.saldos.inicial)}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-text-muted">Entradas</p>
+              <p className="text-lg font-semibold tabular-nums text-success">
+                +{formatearCantidad(datos.saldos.entradas)}
+              </p>
+              <p className="text-xs text-text-muted">
+                {formatearMonto(datos.saldos.valorEntradas)}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-text-muted">Salidas</p>
+              <p className="text-lg font-semibold tabular-nums text-error">
+                -{formatearCantidad(datos.saldos.salidas)}
+              </p>
+              <p className="text-xs text-text-muted">
+                {formatearMonto(datos.saldos.valorSalidas)}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-text-muted">Saldo final</p>
+              <p className="text-lg font-semibold tabular-nums">
+                {formatearCantidad(datos.saldos.final)}
+              </p>
+            </div>
+            <p className="text-xs text-text-muted sm:col-span-2">
+              El saldo no cambia con el filtro de tipo: es de todos los movimientos del producto en
+              ese lugar. Filtrar «solo mermas» y mostrar un saldo de mermas no seria el saldo de
+              nada.
+            </p>
+          </div>
+        </Card>
+      )}
+
       <Card className="mt-4">
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Select
@@ -159,6 +232,19 @@ export function KardexGeneral() {
             options={[
               { value: "", label: "Todas" },
               ...bodegas.map((b) => ({ value: b.id, label: b.nombre })),
+            ]}
+          />
+          {/* EL LOTE. Es la pregunta de un retiro del mercado: «donde fue a
+              parar todo lo del lote ABC-123». Se mostraba en la tabla y no
+              se podia filtrar. */}
+          <Select
+            label="Lote"
+            value={filtros.lote ?? ""}
+            onChange={(e) => cambiar("lote", e.target.value)}
+            disabled={lotes.length === 0}
+            options={[
+              { value: "", label: "Todos" },
+              ...lotes.map((l) => ({ value: l.id, label: l.numero })),
             ]}
           />
           <Select
@@ -205,9 +291,21 @@ export function KardexGeneral() {
           {cargando ? "Movimientos" : `${plural(movimientos.length, "movimiento", "movimientos")}`}
         </CardTitle>
         <CardDescription>
-          Ordenados del más reciente al más viejo. Un movimiento no se edita ni se borra: una
-          corrección es otro movimiento.
+          Un movimiento no se edita ni se borra: una corrección es otro movimiento.
         </CardDescription>
+        {/* EL ORDEN SE INVIERTE, y no es decoración: para mirar «qué pasó
+            hoy» sirve lo último primero, y para SEGUIR EL SALDO de un
+            producto hay que leerlo desde el principio, porque el saldo de
+            una línea es lo que quedó después de ese movimiento. */}
+        <button
+          type="button"
+          className="mt-2 text-xs font-semibold text-accent hover:underline"
+          onClick={() => cambiar("orden", filtros.orden === "asc" ? "desc" : "asc")}
+        >
+          {filtros.orden === "asc"
+            ? "Del más viejo al más reciente ↑ — cambiar"
+            : "Del más reciente al más viejo ↓ — cambiar"}
+        </button>
 
         {datos?.topeAlcanzado && (
           <p className="mt-3 rounded-lg bg-warning/10 p-3 text-sm text-text-primary">
@@ -235,6 +333,11 @@ export function KardexGeneral() {
                   <th className="py-2">Bodega</th>
                   <th className="py-2">Lote</th>
                   <th className="py-2 text-right">Costo unit.</th>
+                  <th className="py-2 text-right">Valor</th>
+                  {/* EL SALDO SOLO CON UN PRODUCTO ELEGIDO. La columna no
+                      existe cuando no significa nada, en vez de existir
+                      llena de guiones. */}
+                  {datos?.saldos && <th className="py-2 text-right">Saldo</th>}
                   <th className="py-2">Motivo</th>
                   <th className="py-2">Quién</th>
                 </tr>
@@ -276,11 +379,41 @@ export function KardexGeneral() {
                         </span>
                       )}
                     </td>
-                    <td className="py-2 text-xs">{m.bodega}</td>
+                    <td className="py-2 text-xs">
+                      {/* UN TRASLADO ES UNA OPERACION, no dos lineas sueltas.
+                          Escribe dos movimientos —la salida de una bodega y la
+                          entrada en la otra— y se veian como dos renglones sin
+                          relacion. Con el par resuelto, cada uno dice de donde a
+                          donde fue. */}
+                      {m.bodega_par ? (
+                        m.direccion === "salida" ? (
+                          <span>
+                            {m.bodega} <span className="text-text-muted">→ {m.bodega_par}</span>
+                          </span>
+                        ) : (
+                          <span>
+                            <span className="text-text-muted">{m.bodega_par} →</span> {m.bodega}
+                          </span>
+                        )
+                      ) : (
+                        m.bodega
+                      )}
+                    </td>
                     <td className="py-2 text-xs">{m.lote ?? "—"}</td>
                     <td className="py-2 text-right text-xs">
                       {m.costo_unitario ? formatearMonto(m.costo_unitario) : "—"}
                     </td>
+                    {/* EL VALOR lo calcula la base: `costo_unitario` viene con
+                        cinco decimales y multiplicarlo acá daría un céntimo de
+                        diferencia contra la exportación. */}
+                    <td className="py-2 text-right text-xs">
+                      {m.valor ? formatearMonto(m.valor) : "—"}
+                    </td>
+                    {datos?.saldos && (
+                      <td className="py-2 text-right text-xs font-semibold tabular-nums">
+                        {m.saldo !== null ? formatearCantidad(m.saldo) : "—"}
+                      </td>
+                    )}
                     <td className="py-2 text-xs">
                       {m.motivo ?? "—"}
                       {m.motivo_detalle && (

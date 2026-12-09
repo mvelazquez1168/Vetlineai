@@ -35,6 +35,7 @@ import {
   existenciasDeProducto,
   kardex,
   kardexDeProducto,
+  saldosDelKardex,
   presentarExistencia,
 } from "../inventario/consultas";
 import {
@@ -1669,6 +1670,13 @@ const COLUMNAS_KARDEX: ColumnaExportable[] = [
   { clave: "bodega", titulo: "Bodega" },
   { clave: "lote", titulo: "Lote" },
   { clave: "costo_unitario", titulo: "Costo unit.", tipo: "dinero" },
+  // EL VALOR Y EL SALDO van tambien al archivo (cola C, punto 19): el
+  // kardex que se exporta para cuadrar con el contador es el mismo que
+  // se mira en pantalla, y si al archivo le falta el saldo hay que
+  // volver a calcularlo en Excel.
+  { clave: "valor", titulo: "Valor", tipo: "dinero" },
+  { clave: "saldo", titulo: "Saldo", tipo: "numero" },
+  { clave: "bodega_par", titulo: "Bodega del traslado" },
   { clave: "motivo", titulo: "Motivo" },
   { clave: "motivo_detalle", titulo: "Detalle" },
   { clave: "persona", titulo: "Persona" },
@@ -1682,6 +1690,11 @@ function filtrosDeKardex(req: Request): FiltrosKardex {
     tipo: q.tipo || undefined,
     bodegaId: q.bodega || undefined,
     personaId: q.persona || undefined,
+    // EL LOTE Y EL ORDEN (cola C, punto 19). Van por la URL como los
+    // otros seis: un kardex filtrado se pega en un mensaje y el otro ve
+    // lo mismo.
+    loteId: q.lote || undefined,
+    orden: q.orden === "asc" ? "asc" : "desc",
     desde: q.desde || undefined,
     hasta: q.hasta || undefined,
   };
@@ -1726,8 +1739,14 @@ inventarioRouter.get("/kardex", async (req, res) => {
   try {
     const filtros = filtrosDeKardex(req);
     const movimientos = await kardex(req.db!, filtros);
+    // LOS SALDOS VIENEN EN LA MISMA RESPUESTA y no en un segundo pedido:
+    // el saldo inicial y las lineas tienen que ser del MISMO momento, y
+    // dos llamadas con un movimiento en el medio darian un kardex que no
+    // cuadra. Es `null` cuando no hay un producto fijado.
+    const saldos = await saldosDelKardex(req.db!, filtros);
     res.json({
       movimientos,
+      saldos,
       // El tope se dice en vez de esconderse: una tabla cortada en
       // silencio se lee como "no hay más".
       tope: 500,
@@ -1735,6 +1754,32 @@ inventarioRouter.get("/kardex", async (req, res) => {
     });
   } catch (err) {
     fallo(res, err, "GET /inventario/kardex");
+  }
+});
+
+/**
+ * LOS LOTES QUE SE MOVIERON, para el filtro de lote.
+ *
+ * Acotado al producto cuando viene: la lista de TODOS los lotes de la
+ * clinica no le sirve a nadie, y con un producto fijado son tres o
+ * cuatro. Y son los lotes que APARECEN EN EL KARDEX, no los del
+ * catalogo: filtrar por un lote que nunca se movio da una tabla vacia.
+ */
+inventarioRouter.get("/kardex/lotes", async (req, res) => {
+  try {
+    const producto = (req.query.producto as string) || null;
+    const r = await req.db!.query(
+      `SELECT DISTINCT l.id, l.numero, p.nombre AS producto
+         FROM inv_movimientos m
+         JOIN inv_lotes l ON l.id = m.lote_id
+         JOIN inv_productos p ON p.id = m.producto_id
+        WHERE ($1::uuid IS NULL OR m.producto_id = $1::uuid)
+        ORDER BY l.numero`,
+      [producto]
+    );
+    res.json({ lotes: r.rows });
+  } catch (err) {
+    fallo(res, err, "GET /inventario/kardex/lotes");
   }
 });
 
@@ -1757,9 +1802,19 @@ inventarioRouter.get("/kardex/exportar", async (req, res) => {
   try {
     const filtros = { ...filtrosDeKardex(req), limite: 20000 };
     const movimientos = await kardex(req.db!, filtros);
+    // EL SALDO INICIAL Y EL FINAL VAN EN EL SUBTITULO del archivo, no en
+    // una fila: una fila mas en una tabla de 20 000 se pierde, y el
+    // inicial no es un movimiento. Sin el, el archivo no se puede
+    // cuadrar.
+    const saldos = await saldosDelKardex(req.db!, filtros);
     const tabla = {
       titulo: "Kardex de inventario",
-      subtitulo: await textoDeFiltros(req, filtros),
+      subtitulo:
+        (await textoDeFiltros(req, filtros)) +
+        (saldos
+          ? ` · Saldo inicial ${saldos.inicial} · entradas ${saldos.entradas}` +
+            ` · salidas ${saldos.salidas} · saldo final ${saldos.final}`
+          : ""),
       columnas: COLUMNAS_KARDEX,
       filas: movimientos as unknown as Array<Record<string, unknown>>,
       aviso:

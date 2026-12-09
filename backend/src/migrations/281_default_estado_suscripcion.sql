@@ -1,0 +1,33 @@
+-- 281 — el valor por omisión de tenants.estado_suscripcion era imposible
+--
+-- QUÉ PASABA
+--
+-- `tenants.estado_suscripcion` tenía `DEFAULT 'trial'`, y el CHECK de la
+-- columna —desde que la migración 024 renombró los estados— solo acepta
+-- pendiente_pago, prueba, activa, morosa, suspendida, ventana_purga,
+-- cancelada y finalizada. O sea: el valor por omisión era uno de los
+-- prohibidos, y cualquier
+--
+--     INSERT INTO tenants (nombre, slug) VALUES (...)
+--
+-- que no nombrara la columna fallaba con
+-- «violates check constraint tenants_estado_suscripcion_check».
+--
+-- POR QUÉ NADIE LO VIO
+--
+-- Los dos caminos que crean clínicas de verdad —el registro público y el
+-- administrador de plataforma— escriben el estado explícitamente, así
+-- que el valor por omisión no se usaba nunca. Lo encontró un verificador
+-- del punto 29 al crear una clínica de prueba con dos columnas.
+--
+-- En agosto se corrigieron las FILAS que habían quedado con el valor
+-- viejo; el DEFAULT quedó. Es la misma lección del nombre que no
+-- describe lo real: un valor por omisión que el CHECK rechaza no es un
+-- valor por omisión, es una trampa.
+--
+-- QUÉ QUEDA
+--
+-- `prueba`, que es lo que el renombre de la 024 quiso decir con `trial`
+-- y lo que ya tienen las 5 clínicas en prueba.
+ALTER TABLE tenants
+  ALTER COLUMN estado_suscripcion SET DEFAULT 'prueba';

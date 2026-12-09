@@ -107,10 +107,35 @@ export const CTE_COMISION_POR_CARGO = `
  */
 export const COSTO_DIRECTO = `
   (
-    COALESCE(m.cantidad_base * m.costo_unitario, 0)
+    -- EL COSTO DEL MOVIMIENTO SIEMPRE GANA: es lo que costó ESA unidad.
+    -- El costo de referencia del producto es el respaldo para los cargos
+    -- que no tienen movimiento, y solo para ellos.
+    --
+    -- Medicavet entra con 48 868 cargos importados de Digital Vet y CERO
+    -- movimientos de inventario —el inventario es una fase posterior—.
+    -- Sin este respaldo, 30 475 cargos de producto costaban 0, su margen
+    -- salía del 100 % y Rentabilidad los listaba todos como «sin costo
+    -- cargado». El día que enciendan el inventario, cada venta nueva se
+    -- costea con su compra real y esta rama deja de intervenir sola.
+    COALESCE(
+      m.cantidad_base * m.costo_unitario,
+      prod_ref.costo_referencia * c.cantidad,
+      0
+    )
     + COALESCE(cr.costo, 0) * c.cantidad
     + COALESCE(cc.comision, 0)
   )
+`;
+
+/**
+ * ¿El costo de este cargo es una ESTIMACIÓN o es el costo real?
+ *
+ * Hace falta que la pantalla lo pueda decir. Un margen calculado con el
+ * costo de lista no es el margen: es una estimación, y presentarla como
+ * un hecho es lo que convierte un reporte en una decisión equivocada.
+ */
+export const COSTO_ES_ESTIMADO = `
+  (m.id IS NULL AND prod_ref.costo_referencia IS NOT NULL)
 `;
 
 /**
@@ -127,6 +152,11 @@ export const FROM_CARGOS_CON_COSTO = `
   LEFT JOIN costo_receta cr ON cr.servicio_id = c.servicio_id
   LEFT JOIN comision_cargo cc ON cc.cargo_id = c.id
   LEFT JOIN fid_paquete_consumos pc ON pc.cargo_id = c.id
+  -- El producto del cargo, SOLO para su costo de referencia. Se une por
+  -- la presentación porque es lo que el cargo guarda; un cargo de
+  -- servicio no tiene presentación y no entra por acá.
+  LEFT JOIN inv_presentaciones pres_ref ON pres_ref.id = c.presentacion_id
+  LEFT JOIN inv_productos prod_ref ON prod_ref.id = pres_ref.producto_id
 `;
 
 /**

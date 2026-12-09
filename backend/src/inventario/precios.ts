@@ -324,6 +324,43 @@ export interface AlcanceMasivo {
   incluirServicios?: boolean;
   /** Redondeo del resultado: al colón, a la decena o a los 5 colones. */
   redondeo?: "ninguno" | "colon" | "decena" | "cinco";
+  /**
+   * SOLO LOS ÍTEMS DE ESTA LISTA (cola C, punto 21).
+   *
+   * Sin esto, «subir un 10% la lista nocturno» tocaba **todo el
+   * catálogo** y le creaba un precio de lista a los 1 409 productos,
+   * aunque la lista tuviera doce. Una lista que cubre todo deja de ser
+   * una lista: es otro catálogo.
+   *
+   * Solo tiene sentido con `destino: "lista"`, y se rechaza si no.
+   */
+  soloDeLaLista?: boolean;
+  /**
+   * EL PORCENTAJE SOLO A LO ELEGIDO.
+   *
+   * Cuando viene, los filtros no se usan: manda la selección. Es lo que
+   * hace falta para «a estos ocho, un 15%», que con filtros no se puede
+   * expresar —no hay filtro que agrupe ocho cosas sueltas—.
+   */
+  seleccion?: Array<{ presentacionId?: string | null; servicioId?: string | null }>;
+  /**
+   * PROTECCIÓN DE MARGEN: el porcentaje mínimo que el precio nuevo
+   * tiene que dejar sobre el costo.
+   *
+   * Lo que evita es la bajada que deja vendiendo a pérdida sin que
+   * nadie se entere: un −30% sobre una lista mayorista puede dejar el
+   * precio debajo del costo de reposición, y eso no se ve en una tabla
+   * de precios viejos y nuevos.
+   *
+   * NO BLOQUEA LA OPERACIÓN ENTERA: las filas que no cumplen salen
+   * marcadas y NO se aplican, y las demás sí. Bloquear todo obligaría a
+   * descubrir una por una cuál era el problema.
+   *
+   * `undefined` o `null` apaga la protección —hay rebajas legítimas por
+   * debajo del costo: liquidar algo que está por vencer—, y entonces la
+   * pantalla lo dice.
+   */
+  margenMinimo?: number | null;
 }
 
 export interface FilaMasiva {
@@ -332,6 +369,24 @@ export interface FilaMasiva {
   etiqueta: string;
   actual: number;
   nuevo: number;
+  /**
+   * El costo con el que se mide el margen, o `null` si no se conoce.
+   *
+   * Un ítem sin costo conocido NO se bloquea: no se puede afirmar que
+   * deje pérdida. Se dice que no se pudo comprobar, que es distinto de
+   * decir que está bien.
+   */
+  costo?: number | null;
+  /** El margen que deja el precio nuevo, en porcentaje sobre el costo. */
+  margen?: number | null;
+  /**
+   * Por qué esta fila no se va a aplicar. `null` cuando se aplica.
+   *
+   * Hoy solo hay un motivo —el margen— pero el campo es el motivo y no
+   * un booleano `bloqueada` a propósito: el día que haya otro, la
+   * pantalla ya sabe mostrarlo.
+   */
+  bloqueada?: string | null;
 }
 
 function redondear(valor: number, modo: AlcanceMasivo["redondeo"]): number {
@@ -349,6 +404,50 @@ function redondear(valor: number, modo: AlcanceMasivo["redondeo"]): number {
       // una cosa y la base otra.
       return Math.round(valor * 10000) / 10000;
   }
+}
+
+/**
+ * Los ids elegidos de un tipo, o `null` si no hay seleccion.
+ *
+ * `null` y no un arreglo vacio: en SQL el arreglo vacio con `= ANY()`
+ * no trae nada, asi que una seleccion vacia habria filtrado TODO en vez
+ * de no filtrar. Es la clase de diferencia que no falla, solo devuelve
+ * cero filas y parece que no hay nada que actualizar.
+ */
+function elegidos(
+  a: AlcanceMasivo,
+  campo: "presentacionId" | "servicioId"
+): string[] | null {
+  if (!a.seleccion || a.seleccion.length === 0) return null;
+  const ids = a.seleccion.map((x) => x[campo]).filter((x): x is string => Boolean(x));
+  // SIN NINGUNO DE ESTE TIPO, se filtra todo este tipo: una seleccion
+  // de tres servicios no tiene que tocar ningun producto.
+  return ids;
+}
+
+/** Calcula el margen que deja el precio nuevo y bloquea si no alcanza. */
+function conMargen(
+  fila: FilaMasiva,
+  costo: number | null,
+  margenMinimo: number | null | undefined
+): FilaMasiva {
+  const sinProteccion = margenMinimo === null || margenMinimo === undefined;
+  if (costo === null || costo <= 0) {
+    return { ...fila, costo: null, margen: null, bloqueada: null };
+  }
+  const margen = ((fila.nuevo - costo) / costo) * 100;
+  if (sinProteccion || margen >= margenMinimo) {
+    return { ...fila, costo, margen: Math.round(margen * 10) / 10, bloqueada: null };
+  }
+  return {
+    ...fila,
+    costo,
+    margen: Math.round(margen * 10) / 10,
+    bloqueada:
+      margen < 0
+        ? `quedaria por debajo del costo (${costo})`
+        : `dejaria un ${Math.round(margen)}% y el minimo es ${margenMinimo}%`,
+  };
 }
 
 /**
@@ -371,6 +470,14 @@ async function calcularMasiva(
   if (a.destino === "lista" && !a.listaId) {
     throw new Error("Para actualizar una lista hay que decir cuál.");
   }
+  if (a.soloDeLaLista && a.destino !== "lista") {
+    throw new Error(
+      "«Solo los ítems de esta lista» necesita una lista: el catálogo base no tiene ítems de lista."
+    );
+  }
+  if (a.margenMinimo !== null && a.margenMinimo !== undefined && a.margenMinimo < 0) {
+    throw new Error("El margen mínimo no puede ser negativo.");
+  }
 
   const incluirProductos = a.incluirProductos !== false;
   const incluirServicios = a.incluirServicios !== false;
@@ -390,11 +497,17 @@ async function calcularMasiva(
       presentacion_id: string;
       etiqueta: string;
       actual: string | null;
+      costo: string | null;
     }>(
       `SELECT pr.id AS presentacion_id,
               p.nombre || ' — ' || pr.nombre AS etiqueta,
               CASE WHEN $2::boolean THEN COALESCE(i.precio, pr.precio_venta)
-                   ELSE pr.precio_venta END AS actual
+                   ELSE pr.precio_venta END AS actual,
+              -- EL COSTO PARA MEDIR EL MARGEN: el de referencia del
+              -- producto, llevado a la presentacion por su factor.
+              -- Es el mismo que usa Finanzas; recalcularlo de los lotes
+              -- aca daria dos costos para el mismo producto.
+              (p.costo_referencia * COALESCE(pr.factor, 1)) AS costo
          FROM inv_presentaciones pr
          JOIN inv_productos p ON p.id = pr.producto_id
          LEFT JOIN inv_lista_precio_items i
@@ -402,18 +515,36 @@ async function calcularMasiva(
         WHERE pr.tenant_id = $1 AND pr.activo AND pr.para_venta
           AND ($4::varchar IS NULL OR p.linea_negocio = $4::varchar)
           AND ($5::varchar IS NULL OR p.categoria = $5::varchar)
+          -- SOLO LOS QUE YA ESTAN EN LA LISTA, cuando se pide.
+          AND ($6::boolean IS NOT TRUE OR i.id IS NOT NULL)
+          -- O SOLO LOS ELEGIDOS, que manda sobre los filtros.
+          AND ($7::uuid[] IS NULL OR pr.id = ANY($7::uuid[]))
         ORDER BY etiqueta`,
-      [tenantId, a.destino === "lista", a.listaId ?? null, a.lineaNegocio ?? null, a.categoria ?? null]
+      [
+        tenantId,
+        a.destino === "lista",
+        a.listaId ?? null,
+        a.lineaNegocio ?? null,
+        a.categoria ?? null,
+        a.soloDeLaLista === true,
+        elegidos(a, "presentacionId"),
+      ]
     );
     for (const f of r.rows) {
       const actual = Number(f.actual ?? 0);
-      filas.push({
-        presentacionId: f.presentacion_id,
-        servicioId: null,
-        etiqueta: f.etiqueta,
-        actual,
-        nuevo: redondear(actual * factor, a.redondeo),
-      });
+      filas.push(
+        conMargen(
+          {
+            presentacionId: f.presentacion_id,
+            servicioId: null,
+            etiqueta: f.etiqueta,
+            actual,
+            nuevo: redondear(actual * factor, a.redondeo),
+          },
+          f.costo === null ? null : Number(f.costo),
+          a.margenMinimo
+        )
+      );
     }
   }
 
@@ -426,18 +557,37 @@ async function calcularMasiva(
                 ON i.servicio_id = s.id AND i.lista_id = $3::uuid
         WHERE s.tenant_id = $1 AND s.activo
           AND ($4::varchar IS NULL OR s.linea_negocio = $4::varchar)
+          AND ($5::boolean IS NOT TRUE OR i.id IS NOT NULL)
+          AND ($6::uuid[] IS NULL OR s.id = ANY($6::uuid[]))
         ORDER BY etiqueta`,
-      [tenantId, a.destino === "lista", a.listaId ?? null, a.lineaNegocio ?? null]
+      [
+        tenantId,
+        a.destino === "lista",
+        a.listaId ?? null,
+        a.lineaNegocio ?? null,
+        a.soloDeLaLista === true,
+        elegidos(a, "servicioId"),
+      ]
     );
     for (const f of r.rows) {
       const actual = Number(f.actual);
-      filas.push({
-        presentacionId: null,
-        servicioId: f.servicio_id,
-        etiqueta: f.etiqueta,
-        actual,
-        nuevo: redondear(actual * factor, a.redondeo),
-      });
+      filas.push(
+        // UN SERVICIO NO TIENE COSTO DE REPOSICION, asi que la
+        // proteccion de margen no aplica: su costo es el tiempo del
+        // medico y el sistema no lo sabe. Se dice que no se pudo
+        // comprobar, no que esta bien.
+        conMargen(
+          {
+            presentacionId: null,
+            servicioId: f.servicio_id,
+            etiqueta: f.etiqueta,
+            actual,
+            nuevo: redondear(actual * factor, a.redondeo),
+          },
+          null,
+          a.margenMinimo
+        )
+      );
     }
   }
 
@@ -449,11 +599,23 @@ export async function vistaPreviaMasiva(
   db: PoolClient,
   tenantId: string,
   a: AlcanceMasivo
-): Promise<{ filas: FilaMasiva[]; cuantos: number; sinPrecio: number }> {
+): Promise<{
+  filas: FilaMasiva[];
+  cuantos: number;
+  sinPrecio: number;
+  bloqueadas: number;
+  sinCosto: number;
+}> {
   const filas = await calcularMasiva(db, tenantId, a);
   return {
     filas,
-    cuantos: filas.length,
+    // `cuantos` es lo que SE VA A APLICAR, no lo que la consulta trajo:
+    // decir «68 ítems» y aplicar 61 porque siete quedaban bajo el costo
+    // seria mentirle al que aprieta el boton.
+    cuantos: filas.filter((f) => !f.bloqueada).length,
+    bloqueadas: filas.filter((f) => f.bloqueada).length,
+    /** Cuántos no se pudieron comprobar: sin costo conocido. */
+    sinCosto: filas.filter((f) => f.presentacionId && (f.costo ?? 0) <= 0).length,
     // Los que están en cero: el porcentaje sobre cero sigue siendo
     // cero, así que la masiva no los arregla y conviene decirlo en vez
     // de dejar filas que "no cambian" sin explicación.
@@ -476,7 +638,14 @@ export async function aplicarMasiva(
   a: AlcanceMasivo
 ): Promise<{ aplicadas: number; filas: FilaMasiva[] }> {
   const filas = await calcularMasiva(db, tenantId, a);
-  const cambian = filas.filter((f) => f.nuevo !== f.actual);
+  // LA PROTECCION DE MARGEN BLOQUEA DE VERDAD, no solo avisa en la
+  // previa: una fila marcada NO se escribe. Si solo pintara un aviso,
+  // apretar «Aplicar» igual bajaria el precio debajo del costo, y la
+  // proteccion seria decorativa.
+  //
+  // Las demas SI se aplican: bloquear la operacion entera obligaria a
+  // descubrir una por una cual era el problema.
+  const cambian = filas.filter((f) => f.nuevo !== f.actual && !f.bloqueada);
 
   for (const f of cambian) {
     if (a.destino === "base") {

@@ -1708,6 +1708,19 @@ function cuerpoMasivo(b: Record<string, unknown> | undefined): AlcanceMasivo {
     incluirProductos: c.incluirProductos !== false,
     incluirServicios: c.incluirServicios !== false,
     redondeo: (c.redondeo as AlcanceMasivo["redondeo"]) ?? "colon",
+    // LO NUEVO DEL PUNTO 21 (cola C): el alcance acotado a la lista, la
+    // seleccion explicita y el margen minimo.
+    soloDeLaLista: c.soloDeLaLista === true,
+    seleccion: Array.isArray(c.seleccion)
+      ? (c.seleccion as Array<{ presentacionId?: string; servicioId?: string }>)
+      : undefined,
+    // EL MARGEN MINIMO VIENE DE LA PANTALLA Y PUEDE SER null: apagar la
+    // proteccion es una decision legitima —liquidar algo por vencer— y
+    // es distinto de pedir un minimo de cero.
+    margenMinimo:
+      c.margenMinimo === null || c.margenMinimo === undefined
+        ? null
+        : Number(c.margenMinimo),
   };
 }
 

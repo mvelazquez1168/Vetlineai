@@ -765,7 +765,16 @@ export const inventarioApi = {
   fijarItemListaPrecio: (id: string, d: Record<string, unknown>) =>
     json<{ ok: true }>(`/inventario/listas-precio/${id}/items`, "PUT", d),
   vistaPreviaPrecios: (d: Record<string, unknown>) =>
-    json<{ filas: FilaPrecioMasivo[]; cuantos: number; sinPrecio: number }>(
+    json<{
+      filas: FilaPrecioMasivo[];
+      /** Lo que SE VA A APLICAR: no cuenta las bloqueadas por margen. */
+      cuantos: number;
+      sinPrecio: number;
+      /** Cuantas quedan afuera por la proteccion de margen. */
+      bloqueadas: number;
+      /** Cuantas no se pudieron comprobar: sin costo conocido. */
+      sinCosto: number;
+    }>(
       "/inventario/precios/vista-previa",
       "POST",
       d
@@ -805,6 +814,12 @@ export interface FilaPrecioMasivo {
   etiqueta: string;
   actual: number;
   nuevo: number;
+  /** El costo con el que se midio el margen, o null si no se conoce. */
+  costo?: number | null;
+  /** El margen que deja el precio nuevo, en porcentaje sobre el costo. */
+  margen?: number | null;
+  /** Por que esta fila NO se va a aplicar. null cuando se aplica. */
+  bloqueada?: string | null;
 }
 
 /** Montos en colones, con el mismo formato que usa el facturador. */

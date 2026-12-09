@@ -83,11 +83,26 @@ export function ListasPrecio() {
     incluirProductos: true,
     incluirServicios: true,
     redondeo: "colon",
+    // LO NUEVO DEL PUNTO 21.
+    soloDeLaLista: false,
+    // EL MARGEN MINIMO ARRANCA VACIO, que significa «sin proteccion».
+    // No arranca en un numero porque no hay un minimo universal: el de
+    // una clinica no es el de otra, e inventarlo seria bloquear
+    // operaciones legitimas el primer dia.
+    margenMinimo: "",
   });
+  /**
+   * LOS ITEMS ELEGIDOS A MANO. Cuando hay alguno, manda la seleccion y
+   * los filtros no se usan: es lo que hace falta para «a estos ocho, un
+   * 15%», que con filtros no se puede expresar.
+   */
+  const [elegidos, setElegidos] = useState<Set<string>>(new Set());
   const [previa, setPrevia] = useState<{
     filas: FilaPrecioMasivo[];
     cuantos: number;
     sinPrecio: number;
+    bloqueadas: number;
+    sinCosto: number;
   } | null>(null);
 
   const recargarListas = async () => {
@@ -159,6 +174,55 @@ export function ListasPrecio() {
     }
   };
 
+  /**
+   * Agrega los items elegidos a la lista, AL PRECIO BASE.
+   *
+   * Al precio base y no a cero: el base es lo que el item cobra hoy,
+   * asi que agregarlo a la lista no cambia ni un cobro todavia —solo lo
+   * pone bajo el control de la lista—. A cero, el producto se regalaria
+   * hasta que alguien escriba el precio.
+   *
+   * SE SALTAN LOS QUE YA ESTAN: volver a fijarlos les pisaria el precio
+   * de lista que alguien ya habia puesto, que es justo lo contrario de
+   * «agregar».
+   */
+  const agregarElegidos = async () => {
+    const porAgregar = items.filter(
+      (i) => elegidos.has(claveItem(i)) && i.precioLista === null
+    );
+    const yaEstaban = elegidos.size - porAgregar.length;
+    if (porAgregar.length === 0) {
+      toast.aviso("Los elegidos ya tienen precio en esta lista.");
+      return;
+    }
+    setOcupado(true);
+    try {
+      for (const i of porAgregar) {
+        await inventarioApi.fijarItemListaPrecio(elegida, {
+          presentacionId: i.presentacionId,
+          servicioId: i.servicioId,
+          precio: i.precioBase,
+        });
+      }
+      // Se recargan los items desde el servidor: lo que la tabla
+      // muestra tiene que ser lo que quedo guardado, no lo que yo creo
+      // que guarde.
+      const r = await inventarioApi.itemsListaPrecio(elegida);
+      setItems(r.items);
+      await recargarListas();
+      setElegidos(new Set());
+      toast.exito(
+        yaEstaban > 0
+          ? `${porAgregar.length} agregados al precio base. ${yaEstaban} ya estaban y no se tocaron.`
+          : `${porAgregar.length} agregados al precio base.`
+      );
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  };
+
   const guardarItem = async (item: ItemListaPrecio, texto: string) => {
     const limpio = texto.trim().replace(",", ".");
     const precio = limpio === "" ? null : Number(limpio);
@@ -181,6 +245,10 @@ export function ListasPrecio() {
     }
   };
 
+  /** La clave de un item en la seleccion: el tipo y su id. */
+  const claveItem = (i: { presentacionId: string | null; servicioId: string | null }) =>
+    i.presentacionId ? `p:${i.presentacionId}` : `s:${i.servicioId}`;
+
   const cuerpoMasivo = () => ({
     destino: alcance.destino,
     listaId: alcance.destino === "lista" ? elegida : null,
@@ -188,6 +256,22 @@ export function ListasPrecio() {
     incluirProductos: alcance.incluirProductos,
     incluirServicios: alcance.incluirServicios,
     redondeo: alcance.redondeo,
+    soloDeLaLista: alcance.soloDeLaLista,
+    // VACIO = SIN PROTECCION, y se manda `null` explicito. Mandar 0
+    // seria pedir «margen cero o mas», que es otra cosa: prohibiria
+    // vender a perdida pero no avisaria de un margen del 1%.
+    margenMinimo:
+      alcance.margenMinimo.trim() === ""
+        ? null
+        : Number(alcance.margenMinimo.replace(",", ".")),
+    seleccion:
+      elegidos.size === 0
+        ? undefined
+        : [...elegidos].map((c) =>
+            c.startsWith("p:")
+              ? { presentacionId: c.slice(2) }
+              : { servicioId: c.slice(2) }
+          ),
   });
 
   const verPrevia = async () => {
@@ -324,10 +408,42 @@ export function ListasPrecio() {
               Se muestra todo lo vendible, no solo lo que la lista cubre. Un campo vacío significa
               que ese ítem se cobra al precio base.
             </CardDescription>
+
+            {/* AGREGAR LOS ELEGIDOS A LA LISTA (cola C, punto 21).
+                ENTRAN AL PRECIO BASE, no a cero: el precio base es lo
+                que el ítem cobra hoy, así que agregarlo a la lista no
+                cambia nada todavía. Entrar a cero regalaría el producto
+                hasta que alguien escriba el precio.
+                Reusa el mismo endpoint de un ítem —son ocho, no mil— en
+                vez de inventar uno masivo que haría lo mismo. */}
+            {elegidos.size > 0 && (
+              <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg bg-accent/10 p-3 text-sm">
+                <span>
+                  <strong>{elegidos.size}</strong>{" "}
+                  {elegidos.size === 1 ? "ítem elegido" : "ítems elegidos"}
+                </span>
+                <Button variant="secondary" disabled={ocupado} onClick={() => void agregarElegidos()}>
+                  Agregarlos a la lista al precio base
+                </Button>
+                <button
+                  type="button"
+                  className="font-semibold text-accent underline"
+                  onClick={() => setElegidos(new Set())}
+                >
+                  Quitar la selección
+                </button>
+              </div>
+            )}
+
             <div className="mt-3 overflow-x-auto">
               <table className="w-full min-w-[640px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-black/5 text-xs uppercase text-text-muted">
+                    {/* LA CASILLA PARA ELEGIR (punto 21): «a estos ocho,
+                        un 15%» no se puede expresar con un filtro. */}
+                    <th className="py-2 w-8">
+                      <span className="sr-only">Elegir</span>
+                    </th>
                     <th className="py-2">Producto o servicio</th>
                     <th className="py-2">Línea</th>
                     <th className="py-2 text-right">Precio base</th>
@@ -338,6 +454,28 @@ export function ListasPrecio() {
                 <tbody>
                   {visibles.map((i) => (
                     <tr key={i.etiqueta} className="border-b border-black/5">
+                      {/* ELEGIR ESTE ITEM. Cambiar la seleccion descarta
+                          la vista previa: una previa calculada con otra
+                          seleccion mostraria numeros que no son los que
+                          se van a aplicar, que es exactamente lo que la
+                          previa viene a evitar. */}
+                      <td className="py-2">
+                        <input
+                          type="checkbox"
+                          aria-label={`Elegir ${i.etiqueta}`}
+                          checked={elegidos.has(claveItem(i))}
+                          onChange={(e) => {
+                            const clave = claveItem(i);
+                            setElegidos((previos) => {
+                              const siguiente = new Set(previos);
+                              if (e.target.checked) siguiente.add(clave);
+                              else siguiente.delete(clave);
+                              return siguiente;
+                            });
+                            setPrevia(null);
+                          }}
+                        />
+                      </td>
                       <td className="py-2">
                         {i.etiqueta}
                         {i.servicioId && (
@@ -506,7 +644,61 @@ export function ListasPrecio() {
               />
               Servicios
             </label>
+            {/* «SOLO LOS ITEMS DE ESTA LISTA» (punto 21). Sin esto,
+                «subir un 10% la lista nocturno» tocaba el catalogo
+                entero y le creaba un precio de lista a los 1 409
+                productos, aunque la lista tuviera doce. Una lista que
+                cubre todo deja de ser una lista. */}
+            {alcance.destino === "lista" && (
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={alcance.soloDeLaLista}
+                  onChange={(e) => cambiarAlcance({ soloDeLaLista: e.target.checked })}
+                />
+                Solo los ítems que ya están en esta lista
+              </label>
+            )}
           </div>
+
+          {/* LA PROTECCION DE MARGEN. Vacio = sin proteccion, y se dice:
+              hay rebajas legitimas por debajo del costo —liquidar algo
+              que esta por vencer— y bloquearlas siempre seria pelear
+              con la clinica. */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input
+              label="Margen mínimo sobre el costo (%)"
+              value={alcance.margenMinimo}
+              onChange={(e) => cambiarAlcance({ margenMinimo: e.target.value })}
+              placeholder="vacío = sin protección"
+            />
+            <p className="self-end text-xs text-text-muted">
+              Las filas que queden por debajo salen marcadas y <strong>no se aplican</strong>; las
+              demás sí. Un servicio no tiene costo de reposición, así que no se puede comprobar.
+            </p>
+          </div>
+
+          {/* LA SELECCION MANDA SOBRE LOS FILTROS, y se dice cuando hay
+              alguna: si no, alguien elige ocho items, pone un filtro de
+              linea de negocio y no entiende por que se aplico a otra
+              cosa. */}
+          {elegidos.size > 0 && (
+            <p className="rounded-lg bg-accent/10 p-3 text-sm">
+              Hay <strong>{elegidos.size}</strong>{" "}
+              {elegidos.size === 1 ? "ítem elegido" : "ítems elegidos"} en la tabla: el porcentaje se
+              aplica <strong>solo a esos</strong> y los filtros de arriba no se usan.{" "}
+              <button
+                type="button"
+                className="font-semibold text-accent underline"
+                onClick={() => {
+                  setElegidos(new Set());
+                  setPrevia(null);
+                }}
+              >
+                Quitar la selección
+              </button>
+            </p>
+          )}
 
           {alcance.destino === "lista" && !elegida && (
             <p className="text-sm text-error">Primero hay que elegir una lista.</p>
@@ -528,6 +720,19 @@ export function ListasPrecio() {
                     que esos hay que cargarlos a mano.
                   </span>
                 )}
+                {previa.bloqueadas > 0 && (
+                  <span className="block text-warning">
+                    {previa.bloqueadas}{" "}
+                    {previa.bloqueadas === 1 ? "queda afuera" : "quedan afuera"} por la protección de
+                    margen, y no se van a aplicar. Están marcadas abajo.
+                  </span>
+                )}
+                {previa.sinCosto > 0 && alcance.margenMinimo.trim() !== "" && (
+                  <span className="block text-text-muted">
+                    De {previa.sinCosto} no se pudo comprobar el margen: no tienen costo de
+                    referencia cargado. Eso no es lo mismo que decir que están bien.
+                  </span>
+                )}
               </p>
               <div className="max-h-72 overflow-auto rounded-lg border border-black/5">
                 <table className="w-full text-left text-sm">
@@ -536,17 +741,48 @@ export function ListasPrecio() {
                       <th className="px-3 py-2">Ítem</th>
                       <th className="px-3 py-2 text-right">Hoy</th>
                       <th className="px-3 py-2 text-right">Queda en</th>
+                      <th className="px-3 py-2 text-right">Margen</th>
                     </tr>
                   </thead>
                   <tbody>
                     {previa.filas.map((f) => (
-                      <tr key={`${f.presentacionId ?? f.servicioId}`} className="border-b border-black/5">
-                        <td className="px-3 py-1.5">{f.etiqueta}</td>
+                      <tr
+                        key={`${f.presentacionId ?? f.servicioId}`}
+                        /* LA FILA BLOQUEADA SE VE DISTINTA, y no solo
+                           lleva un texto: la tabla puede tener sesenta
+                           renglones y el que va a apretar «Aplicar»
+                           tiene que ver de un vistazo cuales quedan
+                           afuera. */
+                        className={`border-b border-black/5 ${f.bloqueada ? "bg-warning/10" : ""}`}
+                      >
+                        <td className="px-3 py-1.5">
+                          {f.etiqueta}
+                          {f.bloqueada && (
+                            <span className="block text-xs text-warning">
+                              No se aplica: {f.bloqueada}
+                            </span>
+                          )}
+                        </td>
                         <td className="px-3 py-1.5 text-right text-text-muted">
                           {formatearMonto(f.actual)}
                         </td>
-                        <td className="px-3 py-1.5 text-right font-medium">
+                        <td
+                          className={`px-3 py-1.5 text-right font-medium ${f.bloqueada ? "line-through opacity-60" : ""}`}
+                        >
                           {formatearMonto(f.nuevo)}
+                        </td>
+                        <td className="px-3 py-1.5 text-right text-xs">
+                          {/* SIN COSTO NO SE DICE «0%»: se dice que no
+                              se sabe. Un cero inventado se lee como un
+                              margen malo y manda a investigar lo que
+                              esta bien. */}
+                          {f.margen === null || f.margen === undefined ? (
+                            <span className="text-text-muted">sin costo</span>
+                          ) : (
+                            <span className={f.margen < 0 ? "font-semibold text-error" : ""}>
+                              {f.margen}%
+                            </span>
+                          )}
                         </td>
                       </tr>
                     ))}

@@ -32,6 +32,7 @@ import {
   listasVacias,
   periodoDesdeParametros,
   preguntas,
+  PREGUNTA_GENERAL,
   preguntasDeLaPantalla,
   responderPantalla,
 } from "../asesor/asesor";
@@ -278,8 +279,17 @@ async function main() {
       console.log("\n5 bis. Inicio tiene preguntas propias en el catálogo");
       const deInicioPreg = await preguntasDeLaPantalla(db, ctx, "/inicio");
       assert(deInicioPreg.length >= 3, "Inicio ofrece al menos tres", deInicioPreg.length);
+      // SIN LA GENERAL, que va primera en CUALQUIER pantalla y tiene
+      // contexto nulo a proposito: «¿Como esta mi clinica hoy?» no
+      // depende de donde este parado quien pregunta. Es la misma
+      // decision que rompio la asercion equivalente de
+      // verificar_asesor_contextual, y por eso se excluye igual: lo que
+      // se quiere comprobar es que Inicio no HEREDE preguntas de otra
+      // pantalla, no que la general no exista.
       assert(
-        deInicioPreg.every((p) => p.contexto === "/inicio"),
+        deInicioPreg
+          .filter((p) => p.codigo !== PREGUNTA_GENERAL)
+          .every((p) => p.contexto === "/inicio"),
         "y todas son suyas, no heredadas",
         deInicioPreg.map((p) => `${p.codigo} (${p.contexto})`)
       );

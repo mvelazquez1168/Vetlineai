@@ -65,6 +65,9 @@ export const CAPITULO_POR_RUTA: Record<string, string> = {
 
   // --- Mirar el negocio ---
   "/reportes": "reportes",
+  // Los tres reportes básicos comparten pantalla y capítulo: el prefijo
+  // alcanza para los tres, y el más largo gana.
+  "/reportes/basicos": "reportes",
   "/reportes/analisis": "analisis",
   "/reportes/ventas-estacionalidad": "estacionalidad",
   "/admin/iniciativas": "asesor",
@@ -114,6 +117,7 @@ export const CAPITULO_POR_AYUDA: Array<[string, string]> = [
   ["cambiar-mi-contrasena", "personal"],
   ["cambios-sin-guardar", "inicio"],
   ["catalogo-de-productos", "inventario"],
+  ["catalogo-de-reportes", "reportes"],
   ["catalogos-y-clasificacion", "inventario"],
   ["certificado-de-vacunas", "certificados"],
   ["chat-del-equipo", "chat"],

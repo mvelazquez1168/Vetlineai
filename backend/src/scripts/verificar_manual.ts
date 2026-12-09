@@ -214,16 +214,37 @@ async function main(): Promise<void> {
   console.log("\n6. LAS PÁGINAS DE LA AYUDA TIENEN A DÓNDE IR");
   // =================================================================
   //
-  // No se exige el 100 %: el glosario y el README no son temas. Lo que
-  // se exige es que la cobertura no se caiga sin que nadie lo note.
+  // LA TOLERANCIA DE «HASTA DOS HUÉRFANAS» TAPÓ UN OLVIDO MÍO.
+  //
+  // Decía `huerfanas.length <= 2`, y el 9 de diciembre escribí
+  // `catalogo-de-reportes.md` sin ubicarla en ningún capítulo: la
+  // aserción pasó porque había margen. Un margen que absorbe el error
+  // que la aserción existe para encontrar no es una tolerancia, es un
+  // agujero — y es la segunda vez que esta misma cuenta deja pasar
+  // páginas sin capítulo.
+  //
+  // Ahora la lista de las que PUEDEN no tener capítulo es explícita. Si
+  // mañana hace falta otra, hay que nombrarla acá, que es justamente el
+  // momento de preguntarse si no debería tener uno.
+  const SIN_CAPITULO_A_PROPOSITO = new Set<string>([
+    // El glosario no es un tema: es el diccionario al que apuntan los
+    // demás.
+    "glosario.md",
+    // Y el manual completo tampoco: es el libro que contiene a los
+    // capítulos, no uno de ellos. La apareció la aserción al dejar de
+    // tolerar huérfanas, que es para lo que se la apretó.
+    "manual-de-usuario.md",
+  ]);
   const dirAyuda = process.env.AYUDA_DIR ?? "/app/docs-ayuda";
   const paginas = fs
     .readdirSync(dirAyuda)
     .filter((f) => f.endsWith(".md") && f !== "README.md");
-  const huerfanas = paginas.filter((f) => capituloDeLaAyuda(f) === null);
+  const huerfanas = paginas.filter(
+    (f) => capituloDeLaAyuda(f) === null && !SIN_CAPITULO_A_PROPOSITO.has(f)
+  );
   assert(
-    huerfanas.length <= 2,
-    `${paginas.length - huerfanas.length} de ${paginas.length} páginas de la ayuda llevan a un capítulo`,
+    huerfanas.length === 0,
+    `las ${paginas.length} páginas de la ayuda llevan a un capítulo, salvo las declaradas`,
     huerfanas
   );
 

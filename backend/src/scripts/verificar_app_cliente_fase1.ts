@@ -487,9 +487,15 @@ async function main() {
   );
   const bloqueado = correos.rows.find((c) => c.destinatario === emailDemoBloqueado);
   const permitido = correos.rows.find((c) => c.destinatario === emailDemoPermitido);
+  // «FRENADO», NO «FALLIDO» (migración 282). Un correo que el sistema
+  // decide no mandar no es un correo que falló: se registraba como
+  // fallido y la pantalla de Envíos lo contaba como una falla del
+  // sistema. Esta aserción decía `=== "fallido"` y es la que avisó del
+  // cambio al correr la cadena entera — que es exactamente para lo que
+  // está.
   assert(
-    bloqueado !== undefined && bloqueado.resultado === "fallido",
-    "el código a una dirección que NO está en la lista no sale",
+    bloqueado !== undefined && bloqueado.resultado === "frenado",
+    "el código a una dirección que NO está en la lista no sale, y queda como «frenado»",
     bloqueado?.resultado
   );
   assert(
@@ -531,7 +537,7 @@ async function main() {
     )
   );
   assert(
-    otroCorreo.resultado === "fallido",
+    otroCorreo.resultado === "frenado",
     "un recordatorio de cita de la clínica de demostración NO sale, ni a la lista de prueba",
     otroCorreo.resultado
   );

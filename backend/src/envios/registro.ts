@@ -413,6 +413,13 @@ export async function resumenDeEnvios(
       resumen.simulados += n;
     } else if (f.estado === "fallido" || f.estado === "fallida") {
       resumen.fallidos += n;
+    } else if (f.estado === "frenado") {
+      // FRENADO NO ES FALLIDO (migración 282). Se decidió no mandarlo
+      // —clínica de demostración, avisos apagados—, así que cuenta con
+      // los simulados: la pregunta que contesta este número es «¿está
+      // llegando el correo?», y un freno deliberado no la responde con
+      // un no.
+      resumen.simulados += n;
     }
     resumen.rebotados += Number(f.rebotados);
     resumen.sinCliente += Number(f.sin_cliente);

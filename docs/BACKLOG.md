@@ -61,28 +61,36 @@ puede reordenar en cualquier momento.
 | # | Qué | Estado |
 |---|---|---|
 | 1 | **Una sola fuente de ingresos** — los 7 lugares que leen `fact_comprobantes` (D-022) | **CERRADO 2026-12-09**, desplegado y medido |
-| 2 | Atención cerrada en modo consulta (resumen, PDF, panel en la atención nueva) | sin empezar |
+| 2 | Atención cerrada en modo consulta (resumen, PDF, panel en la atención nueva) | **CERRADO 2026-12-09** |
 | 3 | Buscar pacientes por propietario (nombre, teléfono, cédula) | **CERRADO 2026-12-09** — y el teléfono no se encontraba por el prefijo +506 |
 | 4 | Segmento «Sin vacunas desde» en CRM | **CERRADO 2026-12-09**, desplegado |
-| 5 | Selector universal con buscador + verificador (~20 selectores en 15 pantallas) | sin empezar |
-| 6 | Chat: administrar grupos y las menciones con el tratamiento | sin empezar |
+| 5 | Selector universal con buscador + verificador (~20 selectores en 15 pantallas) | **CERRADO 2026-12-09** |
+| 6 | Chat: administrar grupos y las menciones con el tratamiento | **CERRADO 2026-12-09** |
 | 7 | Nombre por partes: el cableado de la UI (Personas, invitación, Mi perfil, «Falta colegiatura») | migraciones hechas, UI sin empezar |
-| 8 | Agenda: color por médico, estados, superposiciones, la cita de las 00:36 | sin empezar |
-| 9 | Recientes (menú, Ctrl+K, «Atendidos hoy») | sin empezar |
-| 10 | Caja: aviso de cambio de día, «Usar los montos calculados», «Cobrado hoy» aparte | sin empezar |
-| 11 | Duplicados de propietarios: «No son la misma persona» + criterio estricto + un solo mecanismo | sin empezar |
+| 8 | Agenda: color por médico, estados, superposiciones, la cita de las 00:36 | **CERRADO 2026-12-09** |
+| 9 | Recientes (menú, Ctrl+K, «Atendidos hoy») | **CERRADO 2026-12-09** |
+| 10 | Caja: aviso de cambio de día, «Cerrar sin contar», «Cobrado hoy» aparte | **CERRADO 2026-12-09** |
+| 11 | Duplicados de propietarios: «No son la misma persona» + criterio estricto + un solo mecanismo | **CERRADO 2026-12-09** |
 | 12 | Kárdex del producto: filtros, saldo por línea, orden, costo, exportación, traslados | sin empezar |
-| 13 | Mínimos por bodega y sugerencia de reposición en vez de compra | sin empezar |
+| 13 | Mínimos por bodega y sugerencia de reposición en vez de compra | **CERRADO 2026-12-09** |
 | 14 | **Listas de precio: elegir ítems y aplicar porcentaje solo a esos** | sin empezar |
-| 15 | Reportes básicos: relevamiento, marco común y solo los ★ | sin empezar |
+| 15 | Reportes básicos: relevamiento, marco común y solo los ★ | **CERRADO 2026-12-09** — el ★ 14 («clientes que no regresan») espera el criterio de Miguel |
 | 16 | Importador de costos y proveedores en la demo (aparte de Medicavet) | sin empezar |
+
+De la cola del 8-9 quedan **tres**: el 7 (nombre por partes en la UI), el 12 (kárdex del
+producto) y el 14 (listas de precio con porcentaje a una selección). El 16 (importador de costos y
+proveedores en la demo) tampoco está hecho.
 
 **Decisiones que esperan a Miguel:**
 
 - ~~Los recordatorios de Medicavet~~ → **DECIDIDO el 2026-12-09.** Ver abajo.
 - **La demo de producción sigue teniendo 19 602 ventas y la historia clínica de Medicavet.** Los
   nombres de mascota ya NO (1 308 renombrados el 2026-12-09) y los dueños tampoco. La historia
-  clínica sí.
+  clínica sí. **El reemplazo está construido y verificado** (punto 29 de la cola C, commit
+  `c3f27c7`): la demostración se puebla con pacientes GENERADOS —`npm run demo:pacientes`— y lo de
+  origen Digital Vet se borra con `npm run demo:borrar-origen`, cuya guarda es
+  `tenants.es_demostracion`. **El borrado en producción no se corrió todavía**: va con respaldo
+  previo, fuera del horario de Medicavet.
 - **CORIVET** y **VIRBAC**: confirmado el 2026-12-09 que cada par tiene la **misma cédula**, o sea
   que son el mismo proveedor. Sin unificar, como pidió Miguel.
 - **553 pacientes de Medicavet con la especie vacía**: 548 de los activos ya aparecen en Calidad de

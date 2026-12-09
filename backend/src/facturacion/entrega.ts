@@ -292,7 +292,9 @@ export async function entregarComprobante(
         ? "Resend no está configurado: no se envió ningún correo."
         : resultado.resultado === "fallido"
           ? "El envío falló; quedó registrado en correos_enviados."
-          : undefined,
+          : resultado.resultado === "frenado"
+            ? "El correo no se mandó a propósito: esta clínica tiene los avisos frenados."
+            : undefined,
     destinatario: d.receptorCorreo ?? undefined,
     correoEnviadoId: resultado.correoEnviadoId,
   };

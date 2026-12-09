@@ -1886,7 +1886,7 @@ export async function enviarCorreoTransaccional<T extends TipoCorreo>(
 ): Promise<{
   correoEnviadoId: string | null;
   proveedorMessageId: string | null;
-  resultado: "enviado" | "simulado" | "fallido" | "no_configurado";
+  resultado: "enviado" | "simulado" | "fallido" | "frenado" | "no_configurado";
 }> {
   if (!resendConfigurado()) return { correoEnviadoId: null, proveedorMessageId: null, resultado: "no_configurado" };
 
@@ -1898,9 +1898,17 @@ export async function enviarCorreoTransaccional<T extends TipoCorreo>(
   // `avisoActivo()` vive en un solo lugar — un criterio repetido en
   // veinte sitios es un criterio que mañana va a decir veinte cosas.
   //
-  // Se registra como 'fallido' CON su motivo, en vez de devolver sin
-  // dejar rastro: la pregunta «¿por qué el cliente no recibió el aviso?»
-  // tiene que poder contestarse desde la base.
+  // Se registra CON su motivo, en vez de devolver sin dejar rastro: la
+  // pregunta «¿por qué el cliente no recibió el aviso?» tiene que poder
+  // contestarse desde la base.
+  //
+  // Y SE REGISTRA COMO 'frenado', NO COMO 'fallido' (migración 282).
+  // Decía fallido, y eso era una mentira con consecuencias: la pantalla
+  // de Envíos a clientes cuenta los fallidos como fallas del sistema, y
+  // la demostración de producción mostraba decenas de fallas que nunca
+  // ocurrieron. Un correo frenado no se reintenta, no indica un problema
+  // de entrega, y tampoco es «simulado» —simulado es «se hizo todo menos
+  // mandarlo»; frenado es «se decidió no mandarlo»—.
   // -------------------------------------------------------------------
   const demo = await veredictoDeDemostracion(db, tenantId, tipo, destinatario);
   if (demo.bloquear) {
@@ -1908,14 +1916,14 @@ export async function enviarCorreoTransaccional<T extends TipoCorreo>(
     try {
       const r = await db.query(
         `INSERT INTO correos_enviados (tenant_id, destinatario, tipo, resultado, error)
-         VALUES ($1, $2, $3, 'fallido', $4) RETURNING id`,
+         VALUES ($1, $2, $3, 'frenado', $4) RETURNING id`,
         [tenantId, destinatario, tipo, demo.motivo]
       );
       correoEnviadoId = r.rows[0].id;
     } catch (errLog) {
       console.error("correos: no se pudo registrar el bloqueo por clínica de demostración", errLog);
     }
-    return { correoEnviadoId, proveedorMessageId: null, resultado: "fallido" };
+    return { correoEnviadoId, proveedorMessageId: null, resultado: "frenado" };
   }
 
   // Quién firma este correo — ver marcaCorreo.ts. En los correos al

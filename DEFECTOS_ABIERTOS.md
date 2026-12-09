@@ -1576,3 +1576,100 @@ Una de estas dos, con una aserción que edite el correo de un médico sin colegi
    que mire `TG_OP` y la transición de `es_medico`, en vez de un CHECK sobre la fila.
 2. **O se completan las 14 colegiaturas** y la restricción se valida. Requiere el dato real: es una
    decisión de Miguel, no se puede inventar.
+
+## D-024 · El simulador cuenta como ingreso lo de las cuentas anuladas
+
+**Encontrado el 2026-12-09**, haciendo el punto 23 de la cola C (el margen de la ficha del cliente).
+Leído en la fuente, no inferido de un verificador.
+
+### Qué pasa
+
+`finanzas/costos.ts` tiene la definición única de «qué cargo cuenta como ingreso», y el 9 de
+diciembre se le agregó `CUENTA_NO_ANULADA` —`COALESCE(cu.estado, 'cobrada') <> 'anulada'`— porque
+una cuenta anulada entera seguía sumando. Se aplicó en los cuatro lugares que podían recibirla:
+`rentabilidad.ts`, `resultados.ts`, `metricas/saludNegocio.ts` y `crm/indicadores.ts`.
+
+**Faltan dos, y no por olvido:**
+
+| Archivo | Qué hace | Por qué quedó afuera |
+|---|---|---|
+| `finanzas/simulador.ts:603` | suma `INGRESO_CARGO` por línea y tipo para armar los escenarios | **no une `vta_cuentas`**: su `FROM` sale de `FROM_CARGOS_CON_COSTO` y no tiene la cuenta a mano |
+| `fidelizacion/limitesDelBeneficio.ts:113` | lee UN cargo para decidir si otorga un beneficio | mira `c.anulado_en IS NULL` del cargo, pero no si **la cuenta** se anuló |
+
+### Qué consecuencia tiene
+
+En el simulador, un escenario armado sobre un mes con cuentas anuladas parte de un ingreso más alto
+del real, y todo lo que proyecta encima arrastra el error. En los beneficios de fidelización, un
+cargo de una cuenta anulada todavía puede otorgar un premio: el cliente se queda con el beneficio
+de una venta que no existió.
+
+No es un número que alguien esté mirando hoy en producción —el simulador se usa poco y los
+beneficios están recién puestos— pero es la misma clase de divergencia que fue el D-022: dos
+pantallas que contestan la misma pregunta con números distintos.
+
+### Criterio de cierre
+
+Las dos consultas pasan por `CUENTA_NO_ANULADA`, con el `JOIN vta_cuentas` que haga falta, y una
+aserción que siembre una cuenta anulada y compruebe que **ni el simulador ni el beneficio la
+cuentan**. La aserción tiene que fallar si se le quita el criterio a una sola de las dos.
+
+---
+
+## D-025 · Cuatro funciones distintas para escribir un monto en colones
+
+**Encontrado el 2026-12-09**, haciendo el punto 22. Leído en la fuente.
+
+### Qué pasa
+
+`formatearMonto` está **declarada y exportada tres veces**, con el mismo cuerpo, en tres módulos de
+API del frontend:
+
+- `frontend/src/lib/facturacionCrApi.ts:682`
+- `frontend/src/lib/inventarioApi.ts:826`
+- `frontend/src/lib/ventasApi.ts:639`
+
+Y el 9 de diciembre se agregó una cuarta, `frontend/src/lib/colones.ts`, que es la que ahora usan
+las pantallas nuevas. **No se unificó en ese momento** porque tocar las tres habría metido un
+barrido por decenas de pantallas en un punto que no era ese, y quedó anotado acá en vez de
+quedar olvidado.
+
+### Qué consecuencia tiene
+
+Hoy las cuatro coinciden, y eso es lo que lo hace caro: la divergencia no va a romper nada visible.
+El día que alguien cambie los decimales en una —porque en inventario un precio unitario sí los
+necesita y en una factura no— van a convivir «₡1 234» y «₡1.234,00» en la misma pantalla, y nadie va
+a saber cuál está mal.
+
+Es exactamente el patrón de los tamaños del logo y de las tres tablas MIME.
+
+### Criterio de cierre
+
+Una sola función, en `lib/colones.ts`, importada por los tres módulos de API y por las pantallas;
+las tres copias borradas; y un verificador que falle si vuelve a aparecer una segunda declaración
+de un formateador de moneda en el frontend. Sin el verificador no se cierra: esta es la tercera vez
+que pasa lo mismo.
+
+---
+
+## D-026 · «digital_vet» está escrito a mano en catorce lugares
+
+**Encontrado el 2026-12-09**, haciendo el punto 29. Contado con grep sobre `src/migracion/`.
+
+### Qué pasa
+
+La clave de origen de la migración desde Digital Vet es la cadena literal `'digital_vet'`, y
+aparece escrita catorce veces en `backend/src/migracion/` (en `etapa1.ts`, `escribirEstudio.ts`,
+`estudiosPorAsignar.ts`, `aplicacionesPorAsignar.ts` y otros), más una en el guion de borrado del
+punto 29.
+
+### Qué consecuencia tiene
+
+Menor que las otras dos, y por eso va al final: la cadena no va a cambiar, porque ya hay datos
+escritos con ella. El riesgo real es el de un typo en un lugar nuevo —`'digitalvet'`,
+`'digital-vet'`— que no rompe nada y deja esas filas fuera de toda consulta que filtre por origen,
+incluida la del borrado de la demostración.
+
+### Criterio de cierre
+
+Una constante exportada —`ORIGEN_DIGITAL_VET`— usada por los quince lugares, y el verificador de la
+cadena previa al despliegue falla si vuelve a aparecer el literal fuera de esa constante.

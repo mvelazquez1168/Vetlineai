@@ -64,6 +64,11 @@ const ESTADO_VARIANTE: Record<string, "success" | "warning" | "error" | "neutral
   asistida: "success",
   simulado: "neutral",
   simulada: "neutral",
+  // FRENADO: se decidió no mandarlo (clínica de demostración, avisos
+  // apagados). No es un error ni hace falta reintentarlo, así que no va
+  // en rojo — iba como «fallido» y pintaba de rojo decenas de correos
+  // que nunca fallaron.
+  frenado: "neutral",
   fallido: "error",
   fallida: "error",
   encolada: "warning",

@@ -263,17 +263,48 @@ export interface ValorMetrica {
 }
 
 /** Ingresos: comprobantes de venta sin IVA, menos notas de crédito. */
-export async function ingresos(
+/**
+ * EL INGRESO ES LA VENTA, Y SALE DE UNA SOLA FUNCIÓN (D-022).
+ *
+ * Esto sumaba **solo `fact_comprobantes`**, y Medicavet no tiene ni uno
+ * —la factura electrónica arranca en enero—, así que Reportes, Inicio,
+ * el asesor y las exportaciones mostraban **₡0** mientras Finanzas
+ * mostraba ₡7,2 millones del mismo mes. Dos pantallas del mismo sistema
+ * contestando distinto a la misma pregunta.
+ *
+ * Ahora delega en `ingresoDeVenta` de `finanzas/costos.ts`, que es la
+ * que ya usaban el estado de resultados y la rentabilidad. No pueden
+ * volver a divergir porque no hay dos definiciones.
+ *
+ * Lo facturado electrónicamente tiene su propia cifra:
+ * `facturadoElectronicamente()`, acá abajo.
+ */
+export async function ingresos(db: PoolClient, tenantId: string, p: Periodo): Promise<number> {
+  const { ingresoDeVenta } = await import("../finanzas/costos");
+  return ingresoDeVenta(db, tenantId, { desde: p.desde, hasta: p.hasta });
+}
+
+/**
+ * Lo que pasó por Hacienda. Es la vista FISCAL de la venta, no la venta:
+ * para una clínica que todavía no factura electrónicamente es ₡0 y está
+ * bien que lo sea.
+ *
+ * NO se suma con el ingreso: `fact_comprobantes` no tiene ninguna
+ * columna que lo ligue a `vta_cuentas` —verificado—, así que no hay por
+ * dónde unirlos sin contar doble. Está en el backlog para antes del 1 de
+ * enero.
+ */
+export async function facturadoElectronicamente(
   db: PoolClient,
   tenantId: string,
   p: Periodo
 ): Promise<number> {
   const r = await db.query<{ total: string }>(
     `SELECT (
-       COALESCE((SELECT sum(${MONTO_SIN_IVA})
-                   FROM fact_comprobantes f WHERE ${COMPROBANTES_DE_VENTA}), 0)
-       - COALESCE((SELECT sum(${MONTO_SIN_IVA})
-                     FROM fact_comprobantes f WHERE ${NOTAS_DE_CREDITO}), 0)
+       COALESCE((SELECT sum(${"${MONTO_SIN_IVA}"})
+                   FROM fact_comprobantes f WHERE ${"${COMPROBANTES_DE_VENTA}"}), 0)
+       - COALESCE((SELECT sum(${"${MONTO_SIN_IVA}"})
+                     FROM fact_comprobantes f WHERE ${"${NOTAS_DE_CREDITO}"}), 0)
      )::numeric(14,2)::text AS total`,
     [tenantId, p.desde, p.hasta]
   );
@@ -281,30 +312,14 @@ export async function ingresos(
 }
 
 /** La lista que compone los ingresos. Mismo `WHERE` que el total. */
+/** El detalle del ingreso: los cargos, no los comprobantes (D-022). */
 export async function listaDeIngresos(
   db: PoolClient,
   tenantId: string,
   p: Periodo
 ): Promise<Array<Record<string, unknown>>> {
-  const r = await db.query(
-    `SELECT f.fecha_emision::date::text AS fecha,
-            f.tipo_comprobante AS tipo,
-            f.consecutivo,
-            COALESCE(f.receptor_nombre, pr.nombre, 'Contado') AS cliente,
-            f.moneda,
-            (CASE WHEN f.tipo_comprobante = '03' THEN -1 ELSE 1 END
-              * ${MONTO_SIN_IVA})::numeric(14,2) AS monto,
-            f.id
-       FROM fact_comprobantes f
-       LEFT JOIN propietarios pr ON pr.id = f.receptor_propietario_id
-      WHERE f.tenant_id = $1
-        AND f.fecha_emision::date BETWEEN $2::date AND $3::date
-        AND f.tipo_comprobante IN ('01', '03', '04')
-        AND f.estado IN ('aceptado', 'aceptado_parcial', 'enviado', 'en_cola')
-      ORDER BY f.fecha_emision DESC`,
-    [tenantId, p.desde, p.hasta]
-  );
-  return r.rows;
+  const { listaDeIngresoDeVenta } = await import("../finanzas/costos");
+  return listaDeIngresoDeVenta(db, tenantId, { desde: p.desde, hasta: p.hasta });
 }
 
 export async function atenciones(db: PoolClient, tenantId: string, p: Periodo): Promise<number> {
@@ -879,16 +894,21 @@ export async function serieDeIngresos(
 }
 
 /** Cuentas cobradas en el período: el denominador del ticket promedio. */
+/**
+ * Las cuentas del período, para el ticket promedio.
+ *
+ * Filtraba por `cerrada_en::date` **sin la zona de la clínica**, y en
+ * Medicavet **21 306 de 21 313** cuentas cobradas tienen el día de
+ * cierre distinto al de apertura por eso: el ticket salía de dividir el
+ * ingreso de unos días entre las cuentas de otros. Ahora cuenta las
+ * cuentas que tienen cargos del período, con el mismo filtro que el
+ * ingreso.
+ */
 export async function cuentasCobradas(
   db: PoolClient,
   tenantId: string,
   p: Periodo
 ): Promise<number> {
-  const r = await db.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM vta_cuentas
-      WHERE tenant_id = $1 AND estado = 'cobrada'
-        AND cerrada_en::date BETWEEN $2::date AND $3::date`,
-    [tenantId, p.desde, p.hasta]
-  );
-  return r.rows[0].n;
+  const { cuentasDeVenta } = await import("../finanzas/costos");
+  return cuentasDeVenta(db, tenantId, { desde: p.desde, hasta: p.hasta });
 }

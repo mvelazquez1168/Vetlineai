@@ -388,3 +388,105 @@ export async function costoDeServicios(
     };
   });
 }
+
+// =====================================================================
+// EL INGRESO DE LA VENTA: UNA SOLA FUNCIÓN PARA TODO EL SISTEMA
+// =====================================================================
+//
+// D-022. «Cuánto vendimos» se contestaba desde DOS tablas distintas:
+// Finanzas sumaba `vta_cargos` y Reportes, Inicio, el asesor, Ventas y
+// estacionalidad y las exportaciones sumaban `fact_comprobantes`. En
+// Medicavet, que no tiene ni un comprobante porque la factura
+// electrónica arranca en enero, eso daba **₡0 en una pantalla y ₡7,2
+// millones en la otra** para el mismo mes.
+//
+// La venta es la venta: lo que la clínica cobró, esté facturado
+// electrónicamente o no. El comprobante es la vista FISCAL de esa venta
+// y tiene su propia cifra —«Facturado electrónicamente»—, que para
+// Medicavet hoy es ₡0 y es correcto que lo sea.
+//
+// NO SE PUEDEN SUMAR LAS DOS. Se verificó: `fact_comprobantes` no tiene
+// ninguna columna que lo ligue a `vta_cuentas` —se buscaron `%cuenta%`,
+// `%vta%`, `%sesion%`, `%origen%`—, así que no hay por dónde unirlas sin
+// contar doble. Queda en el backlog, con fecha para antes del 1 de
+// enero.
+//
+// Esta función vive acá, al lado de `INGRESO_CARGO`, a propósito: quien
+// venga a cambiar la definición del ingreso ve las dos cosas juntas y no
+// puede cambiar una sin ver la otra.
+
+export interface PeriodoDeVenta {
+  desde: string;
+  hasta: string;
+}
+
+/**
+ * Lo que la clínica vendió en el período, del cargo mismo.
+ *
+ * Mismo `INGRESO_CARGO` y mismo `CARGOS_DEL_PERIODO` que usan el estado
+ * de resultados y la rentabilidad, así que las dos pantallas no pueden
+ * dar números distintos.
+ */
+export async function ingresoDeVenta(
+  db: PoolClient,
+  tenantId: string,
+  p: PeriodoDeVenta
+): Promise<number> {
+  const r = await db.query<{ total: string }>(
+    `SELECT COALESCE(sum(${INGRESO_CARGO}), 0)::numeric(14,2)::text AS total
+       FROM vta_cargos c
+       LEFT JOIN fid_paquete_consumos pc ON pc.cargo_id = c.id
+      WHERE ${CARGOS_DEL_PERIODO}`,
+    [tenantId, p.desde, p.hasta]
+  );
+  return Number(r.rows[0].total);
+}
+
+/** Las cuentas cobradas del período, para el ticket promedio. */
+export async function cuentasDeVenta(
+  db: PoolClient,
+  tenantId: string,
+  p: PeriodoDeVenta
+): Promise<number> {
+  // SE CUENTAN LAS CUENTAS QUE TIENEN CARGOS DEL PERÍODO, no las que
+  // tienen `cerrada_en` en el período.
+  //
+  // `cerrada_en` se leía sin la zona de la clínica, y en Medicavet
+  // **21 306 de 21 313** cuentas cobradas tienen el día de cierre
+  // distinto al de apertura por eso. El ticket promedio salía de dividir
+  // el ingreso de unos días entre las cuentas de otros.
+  const r = await db.query<{ n: number }>(
+    `SELECT count(DISTINCT c.cuenta_id)::int AS n
+       FROM vta_cargos c
+      WHERE ${CARGOS_DEL_PERIODO}`,
+    [tenantId, p.desde, p.hasta]
+  );
+  return r.rows[0].n;
+}
+
+/** El detalle que compone el ingreso. Mismo `WHERE` que el total. */
+export async function listaDeIngresoDeVenta(
+  db: PoolClient,
+  tenantId: string,
+  p: PeriodoDeVenta
+): Promise<Array<Record<string, unknown>>> {
+  const r = await db.query(
+    `SELECT c.creado_en::date::text AS fecha,
+            cu.numero AS cuenta,
+            COALESCE(pr.nombre, cu.cliente_nombre, 'Contado') AS cliente,
+            c.descripcion,
+            pac.nombre AS paciente,
+            c.linea_negocio,
+            (${INGRESO_CARGO})::numeric(14,2) AS monto,
+            c.id
+       FROM vta_cargos c
+       JOIN vta_cuentas cu ON cu.id = c.cuenta_id
+       LEFT JOIN fid_paquete_consumos pc ON pc.cargo_id = c.id
+       LEFT JOIN propietarios pr ON pr.id = cu.propietario_id
+       LEFT JOIN pacientes pac ON pac.id = c.paciente_id
+      WHERE ${CARGOS_DEL_PERIODO}
+      ORDER BY c.creado_en DESC`,
+    [tenantId, p.desde, p.hasta]
+  );
+  return r.rows;
+}

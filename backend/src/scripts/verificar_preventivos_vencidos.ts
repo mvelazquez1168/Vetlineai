@@ -106,6 +106,7 @@ async function main() {
         )
       ).rows[0].id;
 
+      let correlativoDeProbe = 0;
       /** Un preventivo histórico. */
       const preventivo = async (
         pacienteId: string,
@@ -130,7 +131,12 @@ async function main() {
             tipo === "vacunacion" ? etiqueta : null,
             tipo === "desparasitacion" ? etiqueta : null,
             tipo === "desparasitacion" ? subtipo ?? "interna" : null,
-            `${pacienteId}|${fecha}|${etiqueta}`,
+            // `origen_id` es varchar(60). Antes llevaba
+            // paciente|fecha|etiqueta, y con los nombres reales de
+            // Medicavet —«VACUNA ANUAL CANINA (MULTIPLE + RABIA)»— eso
+            // pasa de 60 y revienta. Un correlativo alcanza: lo unico
+            // que hace falta es que sea unico.
+            `probe-${++correlativoDeProbe}`,
           ]
         );
 
@@ -182,7 +188,7 @@ async function main() {
       );
       assert(
         vigentes.rows.some((x) => x.serie === "rabia") &&
-          vigentes.rows.some((x) => x.serie === "multiple"),
+          vigentes.rows.some((x) => x.serie === "multiple_canina"),
         "y rabia y múltiple siguen contando por separado: son dos esquemas",
         vigentes.rows.map((x) => x.serie)
       );
@@ -204,6 +210,127 @@ async function main() {
         Number(porMarca.rows[0].n) > vigentes.rowCount!,
         "agrupar por marca daría más vencidas: la marca no define la serie",
         { porMarca: porMarca.rows[0].n, porSerie: vigentes.rowCount }
+      );
+
+      // =============================================================
+      console.log("\n2b. La serie de la vacuna es QUÉ VACUNA, no cómo se escribió");
+      // =============================================================
+      //
+      // Migración 272. En Medicavet había 72 textos distintos para seis
+      // vacunas, y una aplicación nueva con otra redacción no cerraba la
+      // vieja: 1 197 vencidas de vacuna, 173 de 2021 o antes que ya se
+      // habían repuesto.
+      const series = async (texto: string) =>
+        (await db.query<{ s: string[] }>("SELECT prev_series_de_vacuna($1) AS s", [texto])).rows[0]
+          .s;
+
+      assert(
+        JSON.stringify(await series("1035 VACUNA MULTIPLE")) ===
+          JSON.stringify(await series("VACUNA MULTIPLE CANINA (CANIGEN-NOVIBAC)")),
+        "«1035 vacuna multiple» y «vacuna multiple canina (canigen-novibac)» son la MISMA serie",
+        await series("1035 VACUNA MULTIPLE")
+      );
+      assert(
+        JSON.stringify(await series("VACUNA ANUAL (MULTIPLE+TOS+RABIA)")) ===
+          JSON.stringify(["multiple_canina", "rabia", "tos_bordetella"]),
+        "una vacuna combinada cubre TRES series",
+        await series("VACUNA ANUAL (MULTIPLE+TOS+RABIA)")
+      );
+      assert(
+        (await series("VACUNACIÓN")).length === 0 &&
+          (await series("viene a vacunas pero se quedó prensada una uña")).length === 0,
+        "un texto que no nombra ninguna vacuna no inventa una serie",
+        await series("VACUNACIÓN")
+      );
+      assert(
+        JSON.stringify(await series("VACUNA CANIGEN PUPPY")) === JSON.stringify(["multiple_canina"]),
+        "la de cachorro es una múltiple, no una serie propia: si lo fuera, nadie la cerraría nunca",
+        await series("VACUNA CANIGEN PUPPY")
+      );
+      assert(
+        (await series("VACUNA RABIA")).length === 1 &&
+          (await series("vacuna de rabia"))[0] === "rabia",
+        "mayúsculas, tildes y redacción no cambian la serie"
+      );
+
+      // AHORA EL CIERRE, que es el defecto que se corrige: múltiple sola
+      // en 2021, y en 2025 la anual que la incluye.
+      const conAnual = (
+        await db.query<{ id: string }>(
+          `INSERT INTO pacientes
+             (tenant_id, propietario_id, nombre, especie, numero_expediente, estado)
+           VALUES ($1,$2,'Combinada','canino','900003','activo') RETURNING id`,
+          [tenantId, dueno]
+        )
+      ).rows[0].id;
+      await preventivo(conAnual, "vacunacion", "2021-05-01", "2022-05-01", "1035 VACUNA MULTIPLE");
+      await preventivo(
+        conAnual,
+        "vacunacion",
+        "2025-05-01",
+        "2026-05-01",
+        "VACUNA ANUAL CANINA (MULTIPLE + RABIA)"
+      );
+      const cerradas = await db.query<{ fecha_aplicacion: string; serie: string }>(
+        `SELECT fecha_aplicacion::text, serie FROM preventivos_vigentes
+          WHERE paciente_id = $1 ORDER BY fecha_aplicacion`,
+        [conAnual]
+      );
+      assert(
+        cerradas.rowCount === 1 && cerradas.rows[0].fecha_aplicacion === "2025-05-01",
+        "la múltiple de 2021 queda CERRADA por la anual de 2025 que la incluye",
+        cerradas.rows
+      );
+
+      // Y AL REVÉS NO: una rabia sola posterior no cierra una anual de
+      // múltiple+rabia, porque la múltiple sigue debiéndose.
+      const soloRabia = (
+        await db.query<{ id: string }>(
+          `INSERT INTO pacientes
+             (tenant_id, propietario_id, nombre, especie, numero_expediente, estado)
+           VALUES ($1,$2,'MediaCubierta','canino','900004','activo') RETURNING id`,
+          [tenantId, dueno]
+        )
+      ).rows[0].id;
+      await preventivo(
+        soloRabia,
+        "vacunacion",
+        "2021-05-01",
+        "2022-05-01",
+        "VACUNA ANUAL CANINA (MULTIPLE + RABIA)"
+      );
+      await preventivo(soloRabia, "vacunacion", "2025-05-01", "2026-05-01", "VACUNA RABIA");
+      const parcial = await db.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM preventivos_vigentes WHERE paciente_id = $1`,
+        [soloRabia]
+      );
+      assert(
+        parcial.rows[0].n === "2",
+        "una rabia sola NO cierra una anual de múltiple+rabia: la múltiple sigue debiéndose",
+        parcial.rows[0].n
+      );
+
+      // UNA NOTA DE CONSULTA SÍ LA CIERRA LA SIGUIENTE VACUNA. El arreglo
+      // vacío está contenido en cualquiera, y es lo que corresponde: no
+      // se sabe qué se puso, así que la siguiente aplicación la releva.
+      const conNota = (
+        await db.query<{ id: string }>(
+          `INSERT INTO pacientes
+             (tenant_id, propietario_id, nombre, especie, numero_expediente, estado)
+           VALUES ($1,$2,'ConNota','canino','900005','activo') RETURNING id`,
+          [tenantId, dueno]
+        )
+      ).rows[0].id;
+      await preventivo(conNota, "vacunacion", "2021-05-01", "2022-05-01", "VACUNACIÓN");
+      await preventivo(conNota, "vacunacion", "2025-05-01", "2026-05-01", "VACUNA RABIA");
+      const notaCerrada = await db.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM preventivos_vigentes WHERE paciente_id = $1`,
+        [conNota]
+      );
+      assert(
+        notaCerrada.rows[0].n === "1",
+        "una fila que no nombra vacuna la cierra la siguiente aplicación, sea cual sea",
+        notaCerrada.rows[0].n
       );
 
       // =============================================================

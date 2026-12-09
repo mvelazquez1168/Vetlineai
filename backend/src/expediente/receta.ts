@@ -430,6 +430,78 @@ export interface RecetaDeAtencion {
   } | null;
 }
 
+/**
+ * LA RECETA COMO SE IMPRIME, por atención.
+ *
+ * Es el texto YA RESUELTO de cada línea: el nombre impreso, la dosis
+ * escrita, la etiqueta de la frecuencia y de la vía —no sus códigos— y
+ * la duración armada. Distinto de `verReceta`, que devuelve la receta
+ * **para editarla**: dosis recalculada con el peso vigente, avisos de
+ * alergia, líneas sin confirmar y validación con IA.
+ *
+ * Existe acá, exportada, porque la leen DOS: el PDF de la receta y el
+ * resumen de la consulta (cola C, punto 15). Antes la consulta era una
+ * consulta suelta dentro de `recetaPdf.ts`; copiarla habría dejado dos
+ * formas de armar la duración de la misma línea, y el día que una
+ * cambie nadie se enteraría de que la otra no.
+ *
+ * Devuelve lista vacía cuando la atención no tiene receta: eso no es un
+ * error, es una consulta en la que no se recetó nada.
+ */
+export interface LineaImpresa {
+  nombre: string;
+  dosis: string | null;
+  frecuencia: string | null;
+  duracion: string | null;
+  via: string | null;
+  indicaciones: string | null;
+  observaciones: string | null;
+  dispensado_aqui: boolean;
+  es_controlado: boolean;
+  formulario_oficial: string | null;
+}
+
+export async function lineasImpresasDeReceta(
+  db: PoolClient,
+  recetaId: string
+): Promise<LineaImpresa[]> {
+  const r = await db.query<LineaImpresa>(
+    `SELECT ri.nombre_impreso AS nombre,
+            ri.dosis, fr.etiqueta AS frecuencia,
+            CASE WHEN ri.duracion_cantidad IS NOT NULL
+                 THEN ri.duracion_cantidad || ' ' || ri.duracion_unidad
+                 ELSE ri.duracion END AS duracion,
+            vi.etiqueta AS via, ri.indicaciones, ri.observaciones, ri.dispensado_aqui,
+            (p.sustancia_controlada_id IS NOT NULL) AS es_controlado,
+            ri.formulario_oficial
+       FROM receta_items ri
+       LEFT JOIN medicamentos m ON m.id = ri.medicamento_id
+       LEFT JOIN inv_presentaciones pr ON pr.id = ri.presentacion_id
+       LEFT JOIN inv_productos p ON p.id = pr.producto_id
+       LEFT JOIN exp_catalogos_clinicos fr
+              ON fr.tipo = 'frecuencia' AND fr.codigo = ri.frecuencia_codigo
+       LEFT JOIN exp_catalogos_clinicos vi
+              ON vi.tipo = 'via_administracion' AND vi.codigo = ri.via_codigo
+      WHERE ri.receta_id = $1
+      ORDER BY ri.orden, ri.id`,
+    [recetaId]
+  );
+  return r.rows;
+}
+
+/** Las líneas impresas de la receta de una atención, si tiene receta. */
+export async function lineasImpresasDeAtencion(
+  db: PoolClient,
+  atencionId: string
+): Promise<LineaImpresa[]> {
+  const r = await db.query<{ id: string }>(
+    `SELECT id FROM recetas WHERE atencion_id = $1 ORDER BY creado_en DESC LIMIT 1`,
+    [atencionId]
+  );
+  if (r.rows.length === 0) return [];
+  return lineasImpresasDeReceta(db, r.rows[0].id);
+}
+
 export async function verReceta(
   db: PoolClient,
   tenantId: string,

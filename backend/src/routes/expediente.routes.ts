@@ -61,6 +61,11 @@ import { enLaClinicaAhora, deshacerSalida, marcarEstancia, registrarSalida } fro
 import { guardarBorrador, liberar, tomarOLatir } from "../expediente/borrador";
 import { resumenDelExamen, tendenciaDeSignos } from "../expediente/examen";
 import { examenEnPdf } from "../expediente/examenPdf";
+import { atencionEnPdf } from "../expediente/atencionPdf";
+import {
+  resumenDeLaAtencion,
+  resumenDeLaAtencionAnterior,
+} from "../expediente/resumenAtencion";
 import {
   abrirAtencion,
   ConflictoDeVersionError,
@@ -2020,6 +2025,65 @@ expedienteRouter.get("/pacientes/:id/avisos-receta", async (req, res) => {
  * No es soloMedico, igual que el PDF de la receta: lo imprime quien
  * atiende al cliente en el mostrador.
  */
+/**
+ * LA CONSULTA, PARA LEERLA — cola C, punto 15.
+ *
+ * Lo mismo que muestra la pantalla cuando la atencion esta cerrada y lo
+ * mismo que imprime el PDF de abajo: una sola armada, tres usos.
+ *
+ * No es soloMedico: leer una consulta ya escrita es lo que hace quien
+ * atiende al cliente en el mostrador cuando pregunta que le pusieron a
+ * su perro el mes pasado.
+ */
+expedienteRouter.get("/atenciones/:id/resumen", async (req, res) => {
+  try {
+    res.json(await resumenDeLaAtencion(req.db!, req.auth!.tenantId!, req.params.id));
+  } catch (err) {
+    fallo(res, err, "GET /expediente/atenciones/:id/resumen");
+  }
+});
+
+/**
+ * LA CONSULTA ANTERIOR DE UN PACIENTE.
+ *
+ * El `?excluir=` es la atencion que se esta escribiendo ahora: sin eso,
+ * al abrir una atencion nueva el panel se mostraria a si mismo.
+ *
+ * Devuelve `null` —y no 404— cuando el paciente no tiene ninguna
+ * consulta cerrada antes de esta. Que sea la primera visita no es un
+ * error: es el caso de todo paciente nuevo.
+ */
+expedienteRouter.get("/pacientes/:id/atencion-anterior", async (req, res) => {
+  try {
+    const r = await resumenDeLaAtencionAnterior(
+      req.db!,
+      req.auth!.tenantId!,
+      req.params.id,
+      typeof req.query.excluir === "string" ? req.query.excluir : null
+    );
+    res.json({ anterior: r });
+  } catch (err) {
+    fallo(res, err, "GET /expediente/pacientes/:id/atencion-anterior");
+  }
+});
+
+/**
+ * La consulta completa en PDF, con la marca de la clinica.
+ *
+ * No es soloMedico, igual que los otros cuatro PDF del expediente: lo
+ * imprime quien esta en el mostrador.
+ */
+expedienteRouter.get("/atenciones/:id/consulta.pdf", async (req, res) => {
+  try {
+    const r = await atencionEnPdf(req.db!, req.auth!.tenantId!, req.params.id);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${r.nombreArchivo}"`);
+    res.send(r.buffer);
+  } catch (err) {
+    fallo(res, err, "GET /expediente/atenciones/:id/consulta.pdf");
+  }
+});
+
 expedienteRouter.get("/atenciones/:id/examen.pdf", async (req, res) => {
   try {
     const r = await examenEnPdf(req.db!, req.auth!.tenantId!, req.params.id);

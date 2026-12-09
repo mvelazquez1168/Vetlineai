@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PanelAppDelCliente } from "./PanelAppDelCliente";
+import { PanelConsultaCerrada } from "./PanelConsultaCerrada";
+import { ConsultaAnterior } from "./ConsultaAnterior";
 import {
   borrarBorradorLocal,
   EstadoGuardado,
@@ -899,6 +901,20 @@ export function AtencionActual({
             publicar un informe a mitad de la consulta es ofrecer
             publicar un borrador. Se dibuja solo si el módulo está
             encendido: lo decide el componente. */}
+        {/* LA CONSULTA, PARA LEERLA (cola C, punto 15). Va PRIMERA
+            cuando la atencion esta cerrada: quien abre una atencion
+            firmada viene a leer que paso ese dia, no a recorrer el
+            formulario con el que se escribio. Trae el PDF y la adenda.
+            */}
+        {cerrada && atencionId && (
+          <PanelConsultaCerrada atencionId={atencionId} esMedico={esMedico} />
+        )}
+        {/* LA CONSULTA ANTERIOR, al abrir una nueva. El componente
+            decide solo si corresponde: no se dibuja en la primera
+            visita del paciente. */}
+        {!cerrada && (
+          <ConsultaAnterior pacienteId={pacienteId} atencionActualId={atencionId} />
+        )}
         {cerrada && atencionId && (
           <PanelAppDelCliente
             pacienteId={pacienteId}

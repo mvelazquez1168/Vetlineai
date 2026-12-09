@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { lineasImpresasDeReceta } from "./receta";
 import { almacenamientoPublico, claveLogoDesdeValorGuardado } from "../almacenamiento";
 import { emitirNotificacion } from "../notificaciones";
 import { DatosPdfReceta, generarPdfReceta, sanitizarNombreArchivo } from "../routes/recetas.routes";
@@ -77,38 +78,11 @@ export async function recetaDeAtencionEnPdf(
   if (r.rows.length === 0) throw new Error("Esta atención no tiene receta.");
   const receta = r.rows[0];
 
-  const items = await db.query<{
-    nombre: string;
-    dosis: string | null;
-    frecuencia: string | null;
-    duracion: string | null;
-    via: string | null;
-    indicaciones: string | null;
-    observaciones: string | null;
-    dispensado_aqui: boolean;
-    es_controlado: boolean;
-    formulario_oficial: string | null;
-  }>(
-    `SELECT ri.nombre_impreso AS nombre,
-            ri.dosis, fr.etiqueta AS frecuencia,
-            CASE WHEN ri.duracion_cantidad IS NOT NULL
-                 THEN ri.duracion_cantidad || ' ' || ri.duracion_unidad
-                 ELSE ri.duracion END AS duracion,
-            vi.etiqueta AS via, ri.indicaciones, ri.observaciones, ri.dispensado_aqui,
-            (p.sustancia_controlada_id IS NOT NULL) AS es_controlado,
-            ri.formulario_oficial
-       FROM receta_items ri
-       LEFT JOIN medicamentos m ON m.id = ri.medicamento_id
-       LEFT JOIN inv_presentaciones pr ON pr.id = ri.presentacion_id
-       LEFT JOIN inv_productos p ON p.id = pr.producto_id
-       LEFT JOIN exp_catalogos_clinicos fr
-              ON fr.tipo = 'frecuencia' AND fr.codigo = ri.frecuencia_codigo
-       LEFT JOIN exp_catalogos_clinicos vi
-              ON vi.tipo = 'via_administracion' AND vi.codigo = ri.via_codigo
-      WHERE ri.receta_id = $1
-      ORDER BY ri.orden, ri.id`,
-    [receta.id]
-  );
+  // LAS LÍNEAS COMO SE IMPRIMEN, del lector único de `receta.ts`. La
+  // consulta vivía acá suelta, y el resumen de la consulta (cola C,
+  // punto 15) necesita exactamente estas mismas líneas: copiarla habría
+  // dejado dos formas de armar la duración de la misma receta.
+  const items = { rows: await lineasImpresasDeReceta(db, receta.id) };
   if (items.rows.length === 0) throw new Error("Esta receta no tiene líneas.");
 
   // LA MARCA, del punto único (`marca/marcaClinica.ts`): trae el logo en

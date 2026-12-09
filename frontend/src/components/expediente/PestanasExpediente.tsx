@@ -31,6 +31,7 @@ import {
 } from "../ui";
 import { getStoredToken, useAuth } from "../../hooks/useAuth";
 import { AtencionActual } from "./AtencionActual";
+import { PanelConsultaCerrada } from "./PanelConsultaCerrada";
 import { ModalLaboratorio } from "./ModalLaboratorio";
 import { ModalEditarEstudio } from "./ModalEditarEstudio";
 import { AnaliticaDeAnalitos } from "./AnaliticaDeAnalitos";
@@ -744,6 +745,10 @@ function LineaDeTiempo({
     );
   const [eventos, setEventos] = useState<EventoHistoria[]>([]);
   const [cargando, setCargando] = useState(true);
+  /** La consulta que se esta leyendo, si se abrio una. */
+  const [consultaAbierta, setConsultaAbierta] = useState<{ id: string; fecha: string } | null>(
+    null
+  );
   const [filtros, setFiltros] = useState({ tipo: "", desde: "", hasta: "" });
   const [busqueda, setBusqueda] = useState("");
   const [coincidencias, setCoincidencias] = useState<
@@ -879,6 +884,34 @@ function LineaDeTiempo({
                   >
                     {e.titulo}
                   </Link>
+                ) : e.tipo === "visita" ? (
+                  /* UNA CONSULTA DE LA HISTORIA SE PUEDE ABRIR Y LEER
+                     (cola C, punto 15).
+
+                     El tipo es «visita» y no «atencion»: la linea de
+                     tiempo traduce los tipos del CRM a los del
+                     expediente (`atencion_cerrada` -> `visita`), y es el
+                     mismo nombre con el que filtra la pestana
+                     «Visitas». Lo escribi mal la primera vez y el boton
+                     no aparecia en ninguna fila.
+
+                     Hasta hoy el evento era texto suelto: la visita del
+                     3 de marzo estaba en la lista y no habia ninguna
+                     forma de ver que se le hizo ese dia. La pestana
+                     «Atencion actual» solo muestra la que esta en curso,
+                     asi que una consulta cerrada no tenia puerta.
+
+                     Abre un modal con el resumen, su PDF y su adenda.
+                     No se inventa una ruta por atencion: el expediente
+                     son pestanas de un paciente, y la lectura de una
+                     visita no es una pantalla aparte. */
+                  <button
+                    type="button"
+                    onClick={() => setConsultaAbierta({ id: e.referencia_id, fecha: e.fecha })}
+                    className="text-sm font-medium text-primary hover:underline"
+                  >
+                    {e.titulo}
+                  </button>
                 ) : (
                   <span className="text-sm font-medium text-text-primary">{e.titulo}</span>
                 )}
@@ -900,6 +933,20 @@ function LineaDeTiempo({
           ))}
         </ol>
       )}
+
+      {/* LA CONSULTA, PARA LEERLA. El panel es el mismo que se dibuja en
+          la pestana de la atencion cuando esta cerrada: el resumen, el
+          PDF y la adenda. */}
+      <Modal
+        open={consultaAbierta !== null}
+        onClose={() => setConsultaAbierta(null)}
+        title={`La consulta del ${consultaAbierta ? fechaCorta(consultaAbierta.fecha) : ""}`}
+        ancho="xl"
+      >
+        {consultaAbierta && (
+          <PanelConsultaCerrada atencionId={consultaAbierta.id} esMedico={esMedico} />
+        )}
+      </Modal>
     </Card>
   );
 }

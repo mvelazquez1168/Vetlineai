@@ -1,0 +1,282 @@
+import { ResumenDeLaAtencion } from "../../lib/expedienteApi";
+import { formatearFecha, formatearFechaCorta } from "../../lib/formatFecha";
+import { formatearMonto } from "../../lib/ventasApi";
+import { useAuth } from "../../hooks/useAuth";
+import { Badge } from "../ui/Badge";
+
+// ---------------------------------------------------------------------
+// LA CONSULTA, PARA LEERLA — cola C, punto 15
+// ---------------------------------------------------------------------
+//
+// Una atención cerrada se veía en el MISMO formulario con el que se
+// escribió, con los campos deshabilitados. Eso sirve para comprobar qué
+// se tecleó; no sirve para leer la visita: hay que recorrer catorce
+// cajas de texto y trece sistemas para saber qué le pasó al paciente.
+//
+// Esto es la lectura, y se dibuja en DOS lugares con el mismo
+// componente:
+//
+//   · la atención cerrada, arriba de todo;
+//   · el panel «la consulta anterior» al abrir una nueva, en versión
+//     corta (`compacto`).
+//
+// NO ES UN FORMULARIO DESHABILITADO. No hay ni un campo: es texto. Un
+// formulario gris invita a intentar escribir en él y después avisa que
+// no se puede; un texto no promete nada que no vaya a cumplir.
+//
+// EL ORDEN Y EL CONTENIDO NO SE DECIDEN ACÁ: vienen armados de
+// `resumenDeLaAtencion` en el backend, que es el mismo que arma el PDF.
+// Si esta pantalla ordenara lo suyo, el papel y la pantalla podrían
+// decir cosas distintas de la misma visita.
+//
+// LO QUE ESTÁ VACÍO NO SE DIBUJA. Una consulta de control legítima
+// puede no tener examen por sistemas ni receta; una pantalla con nueve
+// secciones que dicen «—» obliga a buscar entre guiones las dos que
+// tienen algo.
+// ---------------------------------------------------------------------
+
+/** Una sección con título, que no existe si no hay nada que poner. */
+function Seccion({
+  titulo,
+  children,
+  hay,
+}: {
+  titulo: string;
+  hay: boolean;
+  children: React.ReactNode;
+}) {
+  if (!hay) return null;
+  return (
+    <section className="mt-4">
+      <h4 className="text-xs font-semibold uppercase tracking-wide text-text-muted">{titulo}</h4>
+      <div className="mt-1 text-sm text-text-primary">{children}</div>
+    </section>
+  );
+}
+
+/** Un párrafo que respeta los saltos de línea que escribió el médico. */
+function Parrafo({ children }: { children: React.ReactNode }) {
+  return <p className="whitespace-pre-wrap">{children}</p>;
+}
+
+export function ResumenDeLaConsulta({
+  resumen,
+  compacto = false,
+}: {
+  resumen: ResumenDeLaAtencion;
+  /**
+   * La versión corta, para «la consulta anterior»: motivo, examen,
+   * diagnósticos, plan y receta. Sin lo cobrado ni los signos sueltos.
+   *
+   * Por qué menos y no todo: al abrir una consulta nueva el médico
+   * necesita saber **qué le pasaba y qué se le hizo**, no revisar la
+   * cuenta de la visita pasada. Y cuando sí la necesita, «Ver todo» en
+   * el panel la abre completa ahí mismo.
+   */
+  compacto?: boolean;
+}) {
+  // LA ZONA DE LA CLINICA, NO LA DEL NAVEGADOR. `formatFecha` es el
+  // unico punto de formateo del frontend y pide la zona explicita; una
+  // fecha de calendario como «2026-11-12» la formatea sin convertirla,
+  // que es lo que evita mostrar el 11 en Costa Rica.
+  const { zonaHoraria } = useAuth();
+  const r = resumen;
+  const c = r.cabecera;
+
+  if (r.vacia) {
+    return (
+      <p className="text-sm text-text-muted">
+        Esta consulta quedó sin nada escrito: no tiene motivo, examen, diagnóstico, receta ni cargos.
+      </p>
+    );
+  }
+
+  return (
+    <div>
+      {/* LA CABECERA DICE DE QUÉ VISITA SE TRATA. En el panel de la
+          consulta anterior es lo primero que hay que saber —cuándo fue y
+          con quién—, y en la atención cerrada confirma que se está
+          leyendo la que se cree. */}
+      <div className="flex flex-wrap items-center gap-2 text-sm text-text-muted">
+        <span className="font-semibold text-text-primary">
+          {c.fecha ? formatearFechaCorta(c.fecha, zonaHoraria) : "sin fecha"}
+        </span>
+        {c.tipoConsulta && <span>· {c.tipoConsulta.replace(/_/g, " ")}</span>}
+        {c.medico && <span>· {c.medico}</span>}
+        {c.esEstancia && <Badge variant="info">Estancia</Badge>}
+        {!c.cerrada && <Badge variant="warning">Sin firmar</Badge>}
+        {/* IMPORTADA NO ES UN DEFECTO, ES UN DATO: esa consulta la
+            escribió otra persona en otro sistema, y quien la lee tiene
+            derecho a saber por qué no tiene examen por sistemas. */}
+        {c.importada && <Badge variant="neutral">Del sistema anterior</Badge>}
+      </div>
+
+      <Seccion titulo="Motivo" hay={Boolean(r.motivo.consulta || r.motivo.anamnesis)}>
+        {r.motivo.consulta && <Parrafo>{r.motivo.consulta}</Parrafo>}
+        {r.motivo.anamnesis && (
+          <Parrafo>
+            <span className="text-text-muted">{r.motivo.anamnesis}</span>
+          </Parrafo>
+        )}
+      </Seccion>
+
+      {!compacto && (
+        <Seccion titulo="Signos" hay={r.signos.length > 0}>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1">
+            {r.signos.map((s) => (
+              <li key={s.etiqueta}>
+                <span className="text-text-muted">{s.etiqueta}</span>{" "}
+                <span className="font-medium">{s.valor}</span>
+              </li>
+            ))}
+          </ul>
+        </Seccion>
+      )}
+
+      {/* EL EXAMEN, EN EL ORDEN DE LECTURA: primero lo anormal. Lo
+          decide `resumenDelExamen` en el backend, no esta lista. */}
+      <Seccion titulo="Revisión por sistemas" hay={!r.examen.sinExaminar}>
+        {r.examen.anormales.map((a) => (
+          <p key={a.sistema}>
+            <span className="font-semibold">{a.sistema}:</span>{" "}
+            {a.hallazgo ?? "anormal, sin detallar"}
+          </p>
+        ))}
+        {r.examen.normales.length > 0 && (
+          <p className="text-text-muted">
+            {r.examen.anormales.length > 0
+              ? `Resto sin alteraciones (${r.examen.normales.length}).`
+              : `Sin alteraciones en ${r.examen.normales.length === 1 ? "el sistema examinado" : `los ${r.examen.normales.length} sistemas examinados`}.`}
+          </p>
+        )}
+        {r.examen.noEvaluados.length > 0 && (
+          <p className="text-text-muted">Sin evaluar: {r.examen.noEvaluados.join(", ")}.</p>
+        )}
+      </Seccion>
+
+      <Seccion titulo="Diagnósticos" hay={r.diagnosticos.length > 0}>
+        <ul className="list-disc pl-5">
+          {r.diagnosticos.map((d, i) => (
+            <li key={i}>
+              {d.descripcion}
+              {d.tipo && <span className="text-text-muted"> ({d.tipo.replace(/_/g, " ")})</span>}
+            </li>
+          ))}
+        </ul>
+      </Seccion>
+
+      <Seccion titulo="Evaluación" hay={Boolean(r.evolucion.evaluacion)}>
+        <Parrafo>{r.evolucion.evaluacion}</Parrafo>
+      </Seccion>
+
+      <Seccion titulo="Plan" hay={Boolean(r.evolucion.plan)}>
+        <Parrafo>{r.evolucion.plan}</Parrafo>
+      </Seccion>
+
+      <Seccion titulo="Indicaciones para la casa" hay={Boolean(r.evolucion.indicacionesCliente)}>
+        <Parrafo>{r.evolucion.indicacionesCliente}</Parrafo>
+      </Seccion>
+
+      {!compacto && (
+        <Seccion titulo="Nota del médico" hay={Boolean(r.evolucion.notaMedica)}>
+          <Parrafo>{r.evolucion.notaMedica}</Parrafo>
+        </Seccion>
+      )}
+
+      <Seccion titulo="Lo que se recetó" hay={r.receta.length > 0}>
+        <ul className="space-y-1">
+          {r.receta.map((l, i) => (
+            <li key={i}>
+              <span className="font-medium">{l.medicamento}</span>
+              <span className="text-text-muted">
+                {" "}
+                {[l.dosis, l.frecuencia, l.duracion].filter(Boolean).join(" · ") ||
+                  "sin pauta escrita"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Seccion>
+
+      <Seccion titulo="Vacunas y desparasitaciones" hay={r.preventivos.length > 0}>
+        <ul className="list-disc pl-5">
+          {r.preventivos.map((p, i) => (
+            <li key={i}>
+              {p.tipo.replace(/_/g, " ")}
+              {p.detalle ? ` — ${p.detalle}` : ""}
+              {p.proxima && <span className="text-text-muted"> · próxima {p.proxima}</span>}
+            </li>
+          ))}
+        </ul>
+      </Seccion>
+
+      <Seccion titulo="Estudios" hay={r.estudios.length > 0}>
+        <ul className="list-disc pl-5">
+          {r.estudios.map((e, i) => (
+            <li key={i}>
+              {e.tipo}
+              {e.laboratorio ? ` (${e.laboratorio})` : ""}
+              <span className="text-text-muted"> — {e.estado.replace(/_/g, " ")}</span>
+            </li>
+          ))}
+        </ul>
+      </Seccion>
+
+      <Seccion titulo="Control" hay={Boolean(r.control.fecha)}>
+        <p>
+          {r.control.fecha}
+          {r.control.motivo ? ` — ${r.control.motivo}` : ""}
+        </p>
+      </Seccion>
+
+      {/* EL MONTO SE FORMATEA CON EL DE CAJA (`ventasApi`), que es de
+          donde sale la cuenta de la atencion. NO con uno nuevo: el
+          frontend ya tiene TRES `formatearMonto` y uno de ellos
+          —el de facturacion electronica— escribe «CRC 1 250,00» donde
+          los otros dos escriben «₡1 250,00». Queda anotado en la
+          bitacora del 9 de diciembre; agregar un cuarto habria sido
+          empeorarlo. */}
+      {!compacto && (
+        <Seccion titulo="Lo atendido" hay={r.cobrado.items.length > 0}>
+          <ul className="space-y-0.5">
+            {r.cobrado.items.map((i, n) => (
+              <li key={n} className="flex justify-between gap-4">
+                <span>
+                  {i.cantidad} × {i.descripcion}
+                </span>
+                <span className="tabular-nums text-text-muted">{formatearMonto(i.total)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 flex justify-between gap-4 border-t border-black/10 pt-1 font-semibold">
+            <span>Total{r.cobrado.cuentaNumero ? ` · cuenta #${r.cobrado.cuentaNumero}` : ""}</span>
+            <span className="tabular-nums">{formatearMonto(r.cobrado.total)}</span>
+          </p>
+        </Seccion>
+      )}
+
+      {/* LAS ADENDAS VAN AL FINAL Y CON SU MOTIVO. Una adenda es lo que
+          se agregó DESPUÉS de firmar; mezclarla con el cuerpo de la
+          consulta borraría justamente ese dato. */}
+      <Seccion titulo="Adendas" hay={r.adendas.length > 0}>
+        <ul className="space-y-2">
+          {r.adendas.map((a) => (
+            <li key={a.id} className="rounded-lg bg-black/5 px-3 py-2">
+              <p className="text-xs text-text-muted">
+                {a.motivo} · {a.autor_nombre ?? "sin autor"} ·{" "}
+                {formatearFecha(a.creado_en, zonaHoraria, {
+                  day: "2-digit",
+                  month: "short",
+                  year: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </p>
+              <Parrafo>{a.texto}</Parrafo>
+            </li>
+          ))}
+        </ul>
+      </Seccion>
+    </div>
+  );
+}

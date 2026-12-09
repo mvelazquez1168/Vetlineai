@@ -17,6 +17,80 @@ function json<T>(path: string, metodo: string, cuerpo: unknown): Promise<T> {
   return pedir<T>(path, { method: metodo, body: JSON.stringify(cuerpo) });
 }
 
+/**
+ * LA CONSULTA, LEIDA DE CORRIDO (cola C, punto 15).
+ *
+ * Espejo de `ResumenDeLaAtencion` del backend. Lo arma
+ * `expediente/resumenAtencion.ts` y lo leen tres: esta pantalla cuando
+ * la atencion esta cerrada, el panel de «la consulta anterior» al abrir
+ * una nueva, y el PDF.
+ */
+export interface ResumenDeLaAtencion {
+  cabecera: {
+    atencionId: string;
+    fecha: string | null;
+    cerradaEn: string | null;
+    estado: string;
+    cerrada: boolean;
+    tipoConsulta: string | null;
+    paciente: string;
+    especie: string | null;
+    raza: string | null;
+    expediente: number | null;
+    propietario: string | null;
+    medico: string | null;
+    firmadaPor: string | null;
+    ingresoEn: string | null;
+    salidaEn: string | null;
+    esEstancia: boolean;
+    importada: boolean;
+  };
+  motivo: { consulta: string | null; anamnesis: string | null };
+  signos: Array<{ etiqueta: string; valor: string }>;
+  examen: {
+    anormales: Array<{ sistema: string; hallazgo: string | null }>;
+    normales: string[];
+    noEvaluados: string[];
+    textoCorrido: string;
+    sinExaminar: boolean;
+  };
+  diagnosticos: Array<{ tipo: string; descripcion: string }>;
+  evolucion: {
+    evaluacion: string | null;
+    plan: string | null;
+    indicacionesCliente: string | null;
+    notaMedica: string | null;
+  };
+  control: { fecha: string | null; motivo: string | null };
+  cobrado: {
+    items: Array<{ descripcion: string; cantidad: number; total: number }>;
+    total: number;
+    cuentaNumero: number | null;
+  };
+  receta: Array<{
+    medicamento: string;
+    dosis: string | null;
+    frecuencia: string | null;
+    duracion: string | null;
+    indicaciones: string | null;
+  }>;
+  preventivos: Array<{
+    tipo: string;
+    detalle: string | null;
+    fecha: string | null;
+    proxima: string | null;
+  }>;
+  estudios: Array<{ tipo: string; estado: string; laboratorio: string | null }>;
+  adendas: Array<{
+    id: string;
+    motivo: string;
+    texto: string;
+    autor_nombre: string | null;
+    creado_en: string;
+  }>;
+  vacia: boolean;
+}
+
 export interface AlertaExpediente {
   tipo: "alergia" | "manejo" | "cronico" | "preventivo" | "saldo" | "hallazgo" | "estudio";
   severidad: "alta" | "media" | "baja";
@@ -320,6 +394,23 @@ export const expedienteApi = {
   avisosDeAlergia: (pacienteId: string, farmaco: Record<string, string>) =>
     pedir<{ avisos: Array<{ alergia: Alergia; porque: string }> }>(
       `/expediente/pacientes/${pacienteId}/avisos-alergia?${new URLSearchParams(farmaco)}`
+    ),
+
+  /**
+   * LA CONSULTA LEIDA DE CORRIDO (cola C, punto 15).
+   *
+   * El mismo objeto que arma el PDF. El tipo se declara acá entero y no
+   * se importa del backend porque este proyecto no comparte tipos entre
+   * los dos lados; lo que mantiene los dos de acuerdo es el verificador
+   * por HTTP, que pega al endpoint de verdad.
+   */
+  resumenDeLaAtencion: (atencionId: string) =>
+    pedir<ResumenDeLaAtencion>(`/expediente/atenciones/${atencionId}/resumen`),
+  /** La consulta anterior del paciente, excluyendo la que se escribe ahora. */
+  atencionAnterior: (pacienteId: string, excluir?: string | null) =>
+    pedir<{ anterior: ResumenDeLaAtencion | null }>(
+      `/expediente/pacientes/${pacienteId}/atencion-anterior` +
+        (excluir ? `?excluir=${encodeURIComponent(excluir)}` : "")
     ),
 
   adendas: (atencionId: string) =>

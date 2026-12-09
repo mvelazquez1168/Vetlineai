@@ -330,7 +330,29 @@ export async function reconstruirHistorial(
                       ('whatsapp', 'promociones', false))
               AS v(canal, finalidad, otorgado)
         WHERE p.tenant_id = $1
-       ON CONFLICT (propietario_id, canal, finalidad) DO NOTHING
+       -- EL grupo VA EN EL BLANCO DEL CONFLICTO, y es lo que faltaba.
+       --
+       -- DEFECTO REAL, encontrado el 9 de diciembre: la migracion 251
+       -- agrego grupo al indice unico de crm_consentimientos
+       -- —(propietario_id, canal, finalidad, grupo) NULLS NOT
+       -- DISTINCT— y esta consulta siguio nombrando tres columnas. El
+       -- blanco del ON CONFLICT se infiere por indice, asi que
+       -- Postgres cortaba con «there is no unique or exclusion
+       -- constraint matching the ON CONFLICT specification» y
+       -- reconstruirHistorial ENTERA se iba al rollback.
+       --
+       -- Consecuencia medida en local: 2 730 atenciones cerradas y
+       -- NUEVE eventos atencion_cerrada. La linea de tiempo del
+       -- expediente —y con ella las pestanas Visitas, Vacunas,
+       -- Prescripciones y Laboratorio— se dibuja desde
+       -- crm_interacciones, asi que para un paciente con historia
+       -- importada decia «Nada registrado de este tipo en ese
+       -- periodo»: el dato estaba en atenciones y nadie lo veia.
+       --
+       -- Lo gracioso y lo util: la 251 escribio en su comentario
+       -- exactamente este mensaje de error como el sintoma a esperar.
+       -- Lo que falto fue buscar quien nombraba esas tres columnas.
+       ON CONFLICT (propietario_id, canal, finalidad, grupo) DO NOTHING
        RETURNING propietario_id, canal, finalidad, otorgado
      )
      INSERT INTO crm_consentimiento_historial

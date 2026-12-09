@@ -262,6 +262,7 @@ export function FormularioPaciente({
           label="Especie"
           name="especie"
           options={opcionesDeEspecie(v.especie)}
+        placeholder="Elija la especie"
           value={v.especie}
           disabled={deshabilitado}
           onChange={(e) => set("especie", e.target.value)}
@@ -290,6 +291,7 @@ export function FormularioPaciente({
         label="Especie"
         name="especie"
         options={opcionesDeEspecie(v.especie)}
+        placeholder="Elija la especie"
         value={v.especie}
         disabled={deshabilitado}
         onChange={(e) => set("especie", e.target.value)}

@@ -482,3 +482,64 @@ export function aTablaHtml(encabezados: string[], filas: FilaLeida[]): string {
     .join("\n");
   return `<html><head><meta charset="utf-8"></head><body><table id="MainContent_grid_datos">\n${enc}\n${cuerpo}\n</table></body></html>`;
 }
+
+// ---------------------------------------------------------------------
+// EL NOMBRE DE LA MASCOTA
+// ---------------------------------------------------------------------
+//
+// Faltaba, y es el dato que quedó sin anonimizar en la clínica de
+// demostración: medido el 8 de diciembre, 766 de los 787 nombres de
+// mascota de la demo existen tal cual en Medicavet.
+//
+// UN NOMBRE DE MASCOTA NO ES UN DATO INOCENTE. «Mikka» más «9 Bebés» más
+// la fecha de la consulta identifica a una clienta para cualquiera que
+// conozca la clínica, y la historia clínica que cuelga de esa ficha es
+// real.
+//
+// La lista es de nombres de mascota de verdad —los que una veterinaria
+// de Costa Rica ve todos los días— porque la demo tiene que verse como
+// una clínica, no como una tabla de prueba. Son 120, y con el sufijo de
+// desambiguación alcanzan para los 1 308 pacientes sin que se note la
+// repetición.
+const NOMBRES_DE_MASCOTA = [
+  "Luna", "Rocky", "Mia", "Max", "Nala", "Simba", "Coco", "Toby", "Lola", "Thor",
+  "Bella", "Zeus", "Kira", "Bruno", "Maya", "Duke", "Canela", "Rex", "Pelusa", "Boby",
+  "Chispa", "Negro", "Blanquita", "Manchas", "Pecas", "Tigre", "Michi", "Garfield", "Pulga", "Osito",
+  "Copito", "Nieve", "Sol", "Lluvia", "Trueno", "Rayo", "Chiquita", "Gordo", "Flaco", "Pancho",
+  "Lupita", "Terry", "Lassie", "Dumbo", "Pinky", "Bolita", "Peluche", "Almendra", "Mango", "Cacao",
+  "Mocha", "Latte", "Galleta", "Dona", "Tofu", "Pimienta", "Sal", "Azúcar", "Miel", "Canelo",
+  "Tomás", "Benito", "Chico", "Chica", "Güero", "Moro", "Pinto", "Lobo", "Oso", "Puma",
+  "Linda", "Reina", "Princesa", "Duquesa", "Baron", "Conde", "Duque", "Capitán", "Sargento", "Coronel",
+  "Pompón", "Tango", "Salsa", "Merengue", "Bongo", "Conga", "Samba", "Rumba", "Mambo", "Chachi",
+  "Kiwi", "Piña", "Melón", "Sandía", "Cereza", "Uva", "Limón", "Naranja", "Mandarina", "Durazno",
+  "Nube", "Estrella", "Cometa", "Luna Nueva", "Aurora", "Alba", "Brisa", "Tormenta", "Huracán", "Tifón",
+  "Pulguita", "Motas", "Rayitas", "Carbón", "Ceniza", "Humo", "Chimuelo", "Colmillo", "Pata", "Orejas",
+];
+
+/**
+ * Un nombre de mascota ficticio, siempre el mismo para el mismo
+ * original. Determinista, igual que `nombreFicticio`.
+ *
+ * `ocupados` son los nombres REALES normalizados, y la precaución no es
+ * teórica: con 120 nombres y 1 308 pacientes, muchos candidatos caen
+ * sobre un nombre que existe de verdad en la otra clínica. Si eso pasa
+ * se prueba el siguiente, y si se agotan los intentos se desambigua con
+ * un número —un nombre repetido dentro de la demo es inofensivo; un
+ * nombre real pegado a la historia de otro animal, no—.
+ */
+export function nombreDeMascotaFicticio(
+  semilla: string,
+  original: string,
+  ocupados?: Set<string>
+): string {
+  for (let intento = 0; intento < 60; intento += 1) {
+    const sufijo = intento === 0 ? "" : `#${intento}`;
+    const n = derivar(semilla, original, `mascota${sufijo}`);
+    const candidato = NOMBRES_DE_MASCOTA[n % NOMBRES_DE_MASCOTA.length];
+    if (!ocupados || !ocupados.has(normalizarParaComparar(candidato))) return candidato;
+  }
+  const n = derivar(semilla, original, "mascota");
+  return `${NOMBRES_DE_MASCOTA[n % NOMBRES_DE_MASCOTA.length]} ${
+    (derivar(semilla, original, "mascotafinal") % 900) + 100
+  }`;
+}

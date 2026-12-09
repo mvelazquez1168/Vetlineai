@@ -1,3 +1,4 @@
+import { useAuth } from "../../hooks/useAuth";
 // ---------------------------------------------------------------------
 // «IMPORTADO DE DIGITAL VET» — prompt 21 §8.
 //
@@ -29,7 +30,24 @@ export function MarcaDeOrigen({
   /** Solo pacientes: el número que traía y que chocaba con uno de acá. */
   expedienteAnterior?: string | null;
 }) {
+  const { user } = useAuth();
+
   if (!origenSistema) return null;
+
+  // EN LA DEMOSTRACIÓN NO SE MUESTRA.
+  //
+  // La marca existe para que el médico sepa si una raza escrita raro la
+  // escribió alguien de la clínica o vino del sistema anterior. En la
+  // clínica de demostración esa pregunta no tiene a quién hacérsela, y
+  // en cambio le dice a quien está viendo la demo que los datos salieron
+  // de otra parte —que es cierto, y que es exactamente lo que no debe
+  // mostrar—.
+  //
+  // El dato NO se borra de la base: el `origen_sistema` sigue ahí y las
+  // colas de migración lo siguen usando. Lo único que cambia es qué se
+  // dice en la ficha.
+  if (user?.esDemostracion) return null;
+
   const sistema = NOMBRE_DEL_SISTEMA[origenSistema] ?? origenSistema;
 
   return (

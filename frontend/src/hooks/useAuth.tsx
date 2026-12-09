@@ -38,6 +38,15 @@ export interface AuthUser {
   esMedico: boolean;
   /** Zona horaria IANA del tenant activo. null para staff_plataforma. */
   zonaHoraria: string | null;
+  /**
+   * La clínica es de DEMOSTRACIÓN (`tenants.es_demostracion`).
+   *
+   * No cambia qué se puede ver ni qué se puede hacer: cambia qué se
+   * DICE. Hoy sirve para no mostrar «Importado de Digital Vet» en la
+   * ficha, que es cierto pero que a un cliente que está viendo la demo
+   * le sobra y lo confunde.
+   */
+  esDemostracion?: boolean;
   /** Roles de la clínica (`persona_roles`), prompt 04. */
   roles?: string[];
   /** Permisos efectivos, resueltos por el backend. Llegan como lista. */

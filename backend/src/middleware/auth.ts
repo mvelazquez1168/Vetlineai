@@ -28,6 +28,15 @@ export interface AuthPayload {
   /** Zona horaria IANA del tenant activo. null para staff_plataforma (sin tenant). */
   zonaHoraria: string | null;
   /**
+   * La clínica es de DEMOSTRACIÓN (`tenants.es_demostracion`).
+   *
+   * La pantalla la necesita para no mostrar cosas que son ciertas pero
+   * que a un cliente que está viendo la demo le sobran o lo confunden
+   * —hoy, «Importado de Digital Vet» en la ficha—. No es un permiso ni
+   * cambia qué datos se pueden leer: es solo qué se dice.
+   */
+  esDemostracion?: boolean;
+  /**
    * LOS ROLES Y LOS PERMISOS EFECTIVOS (prompt 04).
    *
    * Resueltos desde la base en cada solicitud, nunca desde el token: si
@@ -204,7 +213,7 @@ async function resolverPrincipal(payload: TokenKeycloak): Promise<AuthPayload | 
 
   if (payload.tenant_id) {
     const result = await pool.query(
-      `SELECT p.id, p.tenant_id, p.estado, t.zona_horaria,
+      `SELECT p.id, p.tenant_id, p.estado, t.zona_horaria, t.es_demostracion,
               s.estado AS suscripcion_estado
        FROM personas p
        JOIN tenants t ON t.id = p.tenant_id
@@ -243,6 +252,7 @@ async function resolverPrincipal(payload: TokenKeycloak): Promise<AuthPayload | 
       esAdminClinica: efectivos.esAdminClinica,
       esMedico: efectivos.esMedico,
       zonaHoraria: persona.zona_horaria,
+      esDemostracion: persona.es_demostracion === true,
       roles: efectivos.roles,
       permisos: efectivos.permisos,
       pantallaDelRol: efectivos.pantallaDelRol,
@@ -263,6 +273,8 @@ async function resolverPrincipal(payload: TokenKeycloak): Promise<AuthPayload | 
     esAdminClinica: false,
     esMedico: false,
     zonaHoraria: null,
+    // El staff de plataforma no está dentro de ninguna clínica.
+    esDemostracion: false,
     // El staff de plataforma no tiene roles de clínica: sus permisos son
     // los de las rutas de plataforma, que se gatean por `rol`.
     roles: [],

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 // ---------------------------------------------------------------------
 // ¿HAY ALGO ESCRITO Y SIN GUARDAR? — el compañero de
@@ -36,7 +36,21 @@ export const EVENTO_GUARDADO = "vetline:guardado";
 export interface FormularioSucio<T extends HTMLElement = HTMLDivElement> {
   /** Va en el contenedor del formulario, no en la pantalla. */
   ref: React.RefObject<T>;
-  hayCambios: boolean;
+  /**
+   * ES UNA FUNCIÓN, NO UN BOOLEANO, y ahí está el arreglo del defecto
+   * del campo que se borraba solo.
+   *
+   * Era useState, y pasar de false a true en la primera tecla disparaba
+   * un re-render. En Finanzas ese re-render remontaba el formulario y se
+   * llevaba lo escrito en el primer campo: descripción y después monto
+   * dejaba la descripción vacía; al revés, dejaba el monto vacío. Solo
+   * el primero, porque de la segunda tecla en adelante el booleano ya
+   * estaba en true.
+   *
+   * El valor vive en un ref y nadie lo pinta: lo único que lo lee es
+   * useCambiosSinGuardar, y lo lee cuando alguien intenta salir.
+   */
+  hayCambios: () => boolean;
   /** Para decir a mano que lo de este formulario ya se guardó. */
   marcarGuardado: () => void;
 }
@@ -75,29 +89,40 @@ export function useFormularioSucio<T extends HTMLElement = HTMLDivElement>(
 ): FormularioSucio<T> {
   const { limpiarAlGuardar = true } = opciones;
   const ref = useRef<T>(null);
-  const [hayCambios, setHayCambios] = useState(false);
+  // EN UN ref, NO EN ESTADO. Ver el comentario de `hayCambios` arriba.
+  const sucio = useRef(false);
 
-  const marcarGuardado = useCallback(() => setHayCambios(false), []);
+  const marcarGuardado = useCallback(() => {
+    sucio.current = false;
+  }, []);
+  const hayCambios = useCallback(() => sucio.current, []);
 
+  // EL OYENTE SE ENGANCHA EN `document`, NO EN EL NODO, y hace falta:
+  // con `ref.current` se perdía cada vez que el formulario aparecía
+  // DESPUÉS del montaje —un panel que se abre, una pestaña que se
+  // elige—, porque el efecto corre una vez y ahí `ref.current` todavía
+  // es null. Se filtra por `contains` para que siga contando solo lo que
+  // está dentro del formulario marcado.
   useEffect(() => {
-    const nodo = ref.current;
-    if (!nodo) return;
     const alEscribir = (e: Event) => {
       const destino = e.target as HTMLElement | null;
-      if (!destino || esFiltroOBusqueda(destino)) return;
-      setHayCambios(true);
+      if (!destino || !ref.current || !ref.current.contains(destino)) return;
+      if (esFiltroOBusqueda(destino)) return;
+      sucio.current = true;
     };
-    nodo.addEventListener("input", alEscribir);
-    nodo.addEventListener("change", alEscribir);
+    document.addEventListener("input", alEscribir, true);
+    document.addEventListener("change", alEscribir, true);
     return () => {
-      nodo.removeEventListener("input", alEscribir);
-      nodo.removeEventListener("change", alEscribir);
+      document.removeEventListener("input", alEscribir, true);
+      document.removeEventListener("change", alEscribir, true);
     };
   }, []);
 
   useEffect(() => {
     if (!limpiarAlGuardar) return;
-    const alGuardar = () => setHayCambios(false);
+    const alGuardar = () => {
+      sucio.current = false;
+    };
     window.addEventListener(EVENTO_GUARDADO, alGuardar);
     return () => window.removeEventListener(EVENTO_GUARDADO, alGuardar);
   }, [limpiarAlGuardar]);

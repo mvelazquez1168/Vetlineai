@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BlockerFunction, useBlocker } from "react-router-dom";
 
 // ---------------------------------------------------------------------
@@ -30,8 +30,30 @@ import { BlockerFunction, useBlocker } from "react-router-dom";
 // ---------------------------------------------------------------------
 
 export interface CambiosSinGuardar {
-  /** Si hay algo escrito y todavía no guardado. */
-  hayCambios: boolean;
+  /**
+   * Si hay algo escrito y todavía no guardado.
+   *
+   * ACEPTA UNA FUNCIÓN, y no es una comodidad: es lo que arregla el
+   * defecto del campo que se borraba solo.
+   *
+   * Con un booleano, la pantalla tiene que guardarlo en estado, y pasar
+   * de false a true en la primera tecla dispara un re-render. En
+   * Finanzas ese re-render remontaba el formulario y se llevaba lo
+   * escrito en el PRIMER campo: descripción y después monto dejaba la
+   * descripción vacía; al revés, dejaba el monto vacío. Solo el primero,
+   * porque de la segunda tecla en adelante el booleano ya estaba en true
+   * y no había cambio de estado.
+   *
+   * Con una función, el valor vive en un ref y no hay re-render que
+   * remontar. Los dos únicos consumidores —el bloqueador de navegación y
+   * beforeunload— necesitan el valor EN EL MOMENTO en que alguien
+   * intenta salir, no reactivamente, así que no pierden nada.
+   *
+   * Las pantallas que lo calculan de su propio estado siguen pasando un
+   * booleano y siguen funcionando: ahí el estado ya existía por otras
+   * razones.
+   */
+  hayCambios: boolean | (() => boolean);
   /**
    * Qué hacer con «Guardar». Sin esto el diálogo ofrece solo
    * «Descartar» y «Seguir editando», que es lo correcto cuando guardar
@@ -62,18 +84,32 @@ export function useCambiosSinGuardar({
   // `useBlocker` SOLO existe con el router de datos. Por eso `main.tsx`
   // usa `createBrowserRouter`: con `<BrowserRouter>` no hay forma de
   // interceptar un clic en el menú.
+  // SE LEE EN EL MOMENTO. Con la forma de función, lo que se recibe no
+  // cambia de identidad nunca, así que el bloqueador se registra una
+  // sola vez y el ref de adentro da siempre el valor de ahora.
+  const hayCambiosAhora = useRef(hayCambios);
+  hayCambiosAhora.current = hayCambios;
+  const sucio = useCallback(() => {
+    const v = hayCambiosAhora.current;
+    return typeof v === "function" ? v() : v;
+  }, []);
+
   const bloqueo = useBlocker(
     useCallback<BlockerFunction>(
       ({ currentLocation, nextLocation }) =>
-        hayCambios && currentLocation.pathname !== nextLocation.pathname,
-      [hayCambios]
+        sucio() && currentLocation.pathname !== nextLocation.pathname,
+      [sucio]
     )
   );
 
   // --- 2. Recargar o cerrar la pestaña ------------------------------
+  // EL OYENTE SE REGISTRA SIEMPRE y decide adentro. Antes se registraba
+  // solo cuando había cambios, que obligaba a que fuera un valor
+  // reactivo; con la forma de función no hay nada a lo que reaccionar, y
+  // preguntar dentro del manejador es igual de correcto.
   useEffect(() => {
-    if (!hayCambios) return;
     const alSalir = (e: BeforeUnloadEvent) => {
+      if (!sucio()) return;
       // La forma que piden los navegadores. El texto lo pone el
       // navegador; lo nuestro solo decide si pregunta o no.
       e.preventDefault();
@@ -81,7 +117,7 @@ export function useCambiosSinGuardar({
     };
     window.addEventListener("beforeunload", alSalir);
     return () => window.removeEventListener("beforeunload", alSalir);
-  }, [hayCambios]);
+  }, [sucio]);
 
   const preguntando = bloqueo.state === "blocked";
 

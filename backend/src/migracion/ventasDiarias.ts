@@ -14,7 +14,7 @@ import { MOTIVO_DEL_DESCUENTO_IMPORTADO, claveDelDocumento } from "./etapa2Venta
 function patronDeAnulacion(l: { documento: string; fecha: string }): string {
   return `%|${l.fecha.slice(0, 4)}|${l.documento}`;
 }
-import { hoyEnLaClinica } from "../fecha";
+import { hoyEnLaClinica, zonaDeLaClinica } from "../fecha";
 
 // ---------------------------------------------------------------------
 // IMPORTACIÓN DIARIA DE VENTAS DESDE DIGITAL VET — prompt 22.
@@ -546,24 +546,52 @@ export async function diasSinImportar(
 ): Promise<string[]> {
   const hoy = await hoyEnLaClinica(db, tenantId);
   const r = await db.query<{ dia: string }>(
-    `WITH rango AS (
-       SELECT min(desde) AS primera FROM mig_importaciones_diarias
-        WHERE tenant_id = $1 AND estado = 'aplicada'
+    // DE DÓNDE ARRANCA EL RANGO: del día siguiente al último que cubrió
+    // la CARGA HISTÓRICA, no de la primera importación diaria.
+    //
+    // Arrancaba en `min(desde)` de las importaciones diarias, y eso dejó
+    // un hueco silencioso: Medicavet cargó su historia hasta el 29 de
+    // noviembre y su primera importación diaria fue el **7 de
+    // diciembre**, así que el rango iba del 7 al 8 y del **1 al 6 de
+    // diciembre nadie se enteraba**. Medido el 8 de diciembre: la
+    // función devolvía una **lista vacía** con seis días sin importar.
+    //
+    // La carga histórica se reconoce porque dejó `importado_en` pero
+    // NO `importacion_id`: no pasó por esta pantalla. Si una clínica
+    // nunca hizo carga histórica, se cae a la primera importación
+    // diaria, que es el comportamiento de antes.
+    `WITH corte AS (
+       SELECT max((abierta_en AT TIME ZONE $4)::date) AS historica
+         FROM vta_cuentas
+        WHERE tenant_id = $1 AND importado_en IS NOT NULL AND importacion_id IS NULL
+     ),
+     rango AS (
+       SELECT COALESCE(
+                (SELECT historica + 1 FROM corte),
+                (SELECT min(desde) FROM mig_importaciones_diarias
+                  WHERE tenant_id = $1 AND estado = 'aplicada')
+              ) AS primera
      ),
      dias AS (
        SELECT generate_series((SELECT primera FROM rango), $2::date - 1, interval '1 day')::date AS dia
      )
      SELECT to_char(d.dia, 'YYYY-MM-DD') AS dia
        FROM dias d
-      WHERE extract(isodow FROM d.dia) <= 6
-        AND NOT EXISTS (
+      -- LOS DOMINGOS TAMBIÉN SE PIDEN. El filtro «isodow <= 6» los
+      -- escondía, y el 6 de diciembre de 2026 —uno de los días que a
+      -- Medicavet le falta— es domingo. Una clínica puede atender el
+      -- domingo, y esconder un día es peor que mostrar uno que resulte
+      -- no tener ventas: lo segundo se resuelve subiendo el archivo y
+      -- viendo que viene vacío; lo primero no se resuelve nunca, porque
+      -- nadie lo sabe.
+      WHERE NOT EXISTS (
           SELECT 1 FROM mig_importaciones_diarias i
            WHERE i.tenant_id = $1 AND i.estado = 'aplicada'
              AND d.dia BETWEEN i.desde AND i.hasta
         )
       ORDER BY d.dia DESC
       LIMIT $3`,
-    [tenantId, hoy, limite]
+    [tenantId, hoy, limite, await zonaDeLaClinica(db, tenantId)]
   );
   return r.rows.map((x) => x.dia);
 }

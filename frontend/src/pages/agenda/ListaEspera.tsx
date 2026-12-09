@@ -1,3 +1,4 @@
+import { useBuscarClientes } from "../../hooks/useBuscarClientes";
 import { PageHeader } from "../../components/ui";
 import { useEffect, useMemo, useState } from "react";
 import { Badge, BadgeVariant } from "../../components/ui/Badge";
@@ -218,8 +219,6 @@ function FormularioNuevoItem({
   onCreado: () => void;
 }) {
   const [busqueda, setBusqueda] = useState("");
-  const [buscando, setBuscando] = useState(false);
-  const [resultados, setResultados] = useState<Propietario[]>([]);
   const [propietario, setPropietario] = useState<Propietario | null>(null);
   const [pacientes, setPacientes] = useState<PacienteDePropietario[]>([]);
   const [pacienteId, setPacienteId] = useState("");
@@ -229,17 +228,14 @@ function FormularioNuevoItem({
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (propietario) return;
-    setBuscando(true);
-    const t = setTimeout(() => {
-      workspaceApi
-        .buscarPropietarios(busqueda)
-        .then((d) => setResultados(d.propietarios))
-        .finally(() => setBuscando(false));
-    }, 300);
-    return () => clearTimeout(t);
-  }, [busqueda, propietario]);
+  // El buscador unico del sistema. Antes esta promesa no tenia `catch`:
+  // una falla quedaba como rechazo sin atender en la consola y la lista
+  // vacia. Ahora el error se muestra.
+  const {
+    clientes: resultados,
+    error: errorBusqueda,
+    buscando,
+  } = useBuscarClientes(propietario ? null : busqueda, 0);
 
   const seleccionarPropietario = (p: Propietario) => {
     setPropietario(p);
@@ -280,6 +276,7 @@ function FormularioNuevoItem({
           />
           <div className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-black/10">
             {buscando && <p className="p-3 text-xs text-text-muted">Buscando…</p>}
+            {errorBusqueda && <p className="p-3 text-xs text-error">{errorBusqueda}</p>}
             {!buscando &&
               resultados.map((p) => (
                 <button

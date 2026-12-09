@@ -115,6 +115,7 @@ export function SelectorReceptor({
   const [busqueda, setBusqueda] = useState("");
   const [encontrados, setEncontrados] = useState<ReceptorPosible[]>([]);
   const [buscando, setBuscando] = useState(false);
+const [errorBusqueda, setErrorBusqueda] = useState<string | null>(null);
 
   /** Qué está elegido ahora. `null` = sin datos → tiquete. */
   const [elegido, setElegido] = useState<
@@ -152,14 +153,26 @@ export function SelectorReceptor({
   useEffect(() => {
     if (busqueda.trim().length < 2) {
       setEncontrados([]);
+      setErrorBusqueda(null);
       return;
     }
     setBuscando(true);
     const t = setTimeout(() => {
       facturacionCrApi
         .buscarReceptores(busqueda)
-        .then((r) => setEncontrados(r.receptores))
-        .catch(() => setEncontrados([]))
+        .then((r) => {
+          setEncontrados(r.receptores);
+          setErrorBusqueda(null);
+        })
+        .catch((e: unknown) => {
+          setEncontrados([]);
+          // No se migra a `useBuscarClientes` porque busca OTRA cosa:
+          // clientes Y perfiles de facturacion. Pero la regla es la
+          // misma: un error no se puede ver como una lista vacia.
+          setErrorBusqueda(
+            e instanceof Error && e.message ? e.message : "No se pudo buscar a quien facturar."
+          );
+        })
         .finally(() => setBuscando(false));
     }, 300);
     return () => clearTimeout(t);
@@ -388,6 +401,9 @@ export function SelectorReceptor({
             />
             {busqueda.trim().length >= 2 && (
               <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-black/10 bg-surface shadow-lg">
+                {errorBusqueda && (
+                  <p className="p-3 text-xs text-error">{errorBusqueda}</p>
+                )}
                 {buscando && encontrados.length === 0 && (
                   <li className="px-3 py-2 text-sm text-text-muted">Buscando…</li>
                 )}

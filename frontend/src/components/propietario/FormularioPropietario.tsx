@@ -173,6 +173,7 @@ export function FormularioPropietario({
   // ref y no estado porque cambiarla no tiene que redibujar nada.
   const consultado = useRef<string>("");
   const [candidatos, setCandidatos] = useState<Array<{ id: string; nombre: string }>>([]);
+const [errorReferidor, setErrorReferidor] = useState<string | null>(null);
 
   useEffect(() => {
     let vivo = true;
@@ -215,7 +216,13 @@ export function FormularioPropietario({
                 .slice(0, 6)
             )
         )
-        .catch(() => vivo && setCandidatos([]));
+        .catch(() => {
+          // Vaciar Y avisar. Vaciar solo haria que «no hay nadie con ese
+          // nombre» y «no se pudo buscar» se vieran igual.
+          if (!vivo) return;
+          setCandidatos([]);
+          setErrorReferidor("No se pudo buscar clientes.");
+        });
     }, 250);
     return () => {
       vivo = false;
@@ -413,6 +420,9 @@ export function FormularioPropietario({
                 disabled={deshabilitado}
                 onChange={(e) => setBuscaReferidor(e.target.value)}
               />
+              {errorReferidor && (
+                <p className="mt-1 text-xs text-error">{errorReferidor}</p>
+              )}
               {candidatos.length > 0 && (
                 <ul className="mt-1 divide-y divide-black/5 rounded-lg border border-black/10 bg-surface">
                   {candidatos.map((c) => (

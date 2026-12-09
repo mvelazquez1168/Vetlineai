@@ -1,3 +1,4 @@
+import { useBuscarClientes } from "../../hooks/useBuscarClientes";
 import { useEffect, useState } from "react";
 import { Button, Input, Modal, Select, useToast } from "../ui";
 import { ModalNuevoPropietario } from "../propietario/ModalNuevoPropietario";
@@ -92,7 +93,6 @@ export function CambiarDuenoModal({
 }) {
   const [opciones, setOpciones] = useState<OpcionesDeDueno | null>(null);
   const [busqueda, setBusqueda] = useState("");
-  const [resultados, setResultados] = useState<Array<{ id: string; nombre: string }>>([]);
   const [elegido, setElegido] = useState<ClienteParaConfirmar | null>(null);
   const [motivo, setMotivo] = useState("");
   const [nota, setNota] = useState("");
@@ -122,24 +122,16 @@ export function CambiarDuenoModal({
   // EL MISMO BUSCADOR TOLERANTE que usan el wizard de nuevo caso y el
   // modal de cita: aguanta tildes, apellidos invertidos y errores de
   // tipeo, que es justo lo que hace falta con un nombre importado.
-  useEffect(() => {
-    if (!abierto || elegido) return;
-    if (busqueda.trim().length < 2) {
-      setResultados([]);
-      return;
-    }
-    let vivo = true;
-    const t = setTimeout(() => {
-      workspaceApi
-        .buscarPropietarios(busqueda.trim())
-        .then((r) => vivo && setResultados(r.propietarios))
-        .catch(() => vivo && setResultados([]));
-    }, 250);
-    return () => {
-      vivo = false;
-      clearTimeout(t);
-    };
-  }, [abierto, busqueda, elegido]);
+  // EL BUSCADOR UNICO DEL SISTEMA (`useBuscarClientes`): aguanta tildes,
+  // apellidos invertidos y errores de tipeo, que es justo lo que hace
+  // falta con un nombre importado, y AVISA cuando la busqueda falla en
+  // vez de mostrar la lista vacia, que es como se escondio el defecto
+  // del buscador de los encargos.
+  const {
+    clientes: resultados,
+    error: errorBusqueda,
+    limpiar: limpiarResultados,
+  } = useBuscarClientes(abierto && !elegido ? busqueda : "");
 
   const elegir = async (propietarioId: string) => {
     setError(null);
@@ -211,6 +203,7 @@ export function CambiarDuenoModal({
                 precargado; si no es, cámbielo.
               </p>
             )}
+            {errorBusqueda && <p className="text-xs text-error">{errorBusqueda}</p>}
             {resultados.length > 0 ? (
               <ul className="space-y-1">
                 {resultados.slice(0, 8).map((p) => (

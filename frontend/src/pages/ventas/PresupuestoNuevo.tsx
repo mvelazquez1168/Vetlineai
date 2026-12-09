@@ -1,3 +1,4 @@
+import { useBuscarClientes } from "../../hooks/useBuscarClientes";
 import { useEffect, useState } from "react";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
@@ -66,10 +67,15 @@ export function PresupuestoNuevo() {
   const { mostrar } = useToast();
 
   const [clienteId, setClienteId] = useState(params.get("cliente") ?? "");
+  // EL NOMBRE DEL CLIENTE YA ELEGIDO, aparte de los resultados de la
+  // busqueda. Antes se guardaba metiendolo en la lista de resultados, y
+  // eso ya no se puede: la lista la maneja `useBuscarClientes`. Son dos
+  // cosas distintas de todos modos —quien esta elegido y que encontro la
+  // busqueda— y confundirlas era lo que hacia falta aclarar.
+  const [nombreDelCliente, setNombreDelCliente] = useState("");
   const [pacienteId, setPacienteId] = useState(params.get("paciente") ?? "");
   const atencionId = params.get("atencion") ?? "";
   const [busqueda, setBusqueda] = useState("");
-  const [clientes, setClientes] = useState<Array<{ id: string; nombre: string }>>([]);
   const [pacientes, setPacientes] = useState<Array<{ id: string; nombre: string }>>([]);
   const [observaciones, setObservaciones] = useState("");
   const [vigencia, setVigencia] = useState("");
@@ -98,20 +104,12 @@ export function PresupuestoNuevo() {
   }, []);
 
   // El typeahead de clientes, con la misma espera de 250 ms del resto.
-  useEffect(() => {
-    if (busqueda.trim().length < 2) return;
-    let vivo = true;
-    const t = setTimeout(() => {
-      workspaceApi
-        .buscarPropietarios(busqueda.trim())
-        .then((r) => vivo && setClientes(r.propietarios.map((p) => ({ id: p.id, nombre: p.nombre }))))
-        .catch(() => vivo && setClientes([]));
-    }, 250);
-    return () => {
-      vivo = false;
-      clearTimeout(t);
-    };
-  }, [busqueda]);
+  // El buscador unico del sistema, con el error a la vista.
+  const {
+    clientes,
+    error: errorBusqueda,
+    limpiar: limpiarClientes,
+  } = useBuscarClientes(busqueda);
 
   // VINIENDO DESDE LA CONSULTA llega el paciente y no el cliente: el
   // dueño sale de la ficha del paciente. Así el botón de la atención no
@@ -124,7 +122,7 @@ export function PresupuestoNuevo() {
       .obtener(delParam)
       .then((f) => {
         setClienteId(f.paciente.propietario_id);
-        setClientes([{ id: f.paciente.propietario_id, nombre: f.paciente.propietario_nombre }]);
+        setNombreDelCliente(f.paciente.propietario_nombre);
       })
       .catch(() => undefined);
   }, [params, clienteId]);
@@ -210,7 +208,9 @@ export function PresupuestoNuevo() {
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Cliente</p>
             <p className="mt-1 text-sm text-text-primary">
-              {clientes.find((c) => c.id === clienteId)?.nombre ?? "Cliente elegido"}
+              {nombreDelCliente ||
+                clientes.find((c) => c.id === clienteId)?.nombre ||
+                "Cliente elegido"}
             </p>
             <button
               type="button"
@@ -231,6 +231,9 @@ export function PresupuestoNuevo() {
               placeholder="Buscar por nombre o teléfono"
               onChange={(e) => setBusqueda(e.target.value)}
             />
+            {errorBusqueda && (
+              <p className="mt-1 text-xs text-error">{errorBusqueda}</p>
+            )}
             {clientes.length > 0 && (
               <ul className="mt-1 divide-y divide-black/5 rounded-lg border border-black/10">
                 {clientes.slice(0, 6).map((c) => (
@@ -238,7 +241,11 @@ export function PresupuestoNuevo() {
                     <button
                       type="button"
                       className="w-full px-3 py-2 text-left text-sm hover:bg-background"
-                      onClick={() => setClienteId(c.id)}
+                      onClick={() => {
+                        setClienteId(c.id);
+                        setNombreDelCliente(c.nombre);
+                        limpiarClientes();
+                      }}
                     >
                       {c.nombre}
                     </button>

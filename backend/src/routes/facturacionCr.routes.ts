@@ -473,24 +473,15 @@ facturacionCrRouter.get("/receptores", async (req, res) => {
   }
 });
 
-/**
- * `GET /clientes?q=` — SOLO clientes (`propietarios`).
- *
- * Existe aparte de `/receptores` porque son dos preguntas distintas: a
- * quién se le factura (clientes y perfiles) y de quién es la cuenta, el
- * encargo o la cuenta corriente (siempre un cliente). Antes las dos
- * usaban el mismo endpoint, y al sumar los perfiles habrían aparecido
- * como si se les pudiera abrir una cuenta.
- */
-facturacionCrRouter.get("/clientes", async (req, res) => {
-  const q = String(req.query.q ?? "").trim();
-  try {
-    res.json({ clientes: q ? await buscarPropietariosTolerante(req.db!, q, 10) : [] });
-  } catch (err) {
-    console.error("GET /facturación/clientes", err);
-    res.status(500).json({ error: "Error al buscar clientes." });
-  }
-});
+// `GET /clientes?q=` SE ELIMINO. Vive en `GET /propietarios/buscar`,
+// que no depende de ningun modulo.
+//
+// Estaba aca, detras de `requiereModulo("facturacion")`, y como ese
+// modulo esta apagado hasta que Medicavet encienda Hacienda en enero,
+// el buscador de cliente de los encargos, el cobro, la cuenta corriente
+// y los paquetes devolvia 403 y se veia como «no hay nadie con ese
+// nombre». De quien es la cuenta no es una pregunta de facturacion
+// electronica, y por eso no podia vivir aca.
 
 /**
  * `GET /clientes/:id/perfiles-facturación` — los perfiles de un

@@ -1,3 +1,4 @@
+import { useBuscarClientes } from "../../hooks/useBuscarClientes";
 import { useEffect, useState } from "react";
 import { Button, Input, Modal, useToast } from "../ui";
 import { AvisoDuplicado } from "../propietario/AvisoDuplicado";
@@ -42,7 +43,6 @@ export function ModalNuevoPaciente({
   const formDueno = useFormularioPropietario();
 
   const [busqueda, setBusqueda] = useState("");
-  const [resultados, setResultados] = useState<Propietario[]>([]);
   const [elegido, setElegido] = useState<{ id: string; nombre: string } | null>(
     propietarioFijo ?? null
   );
@@ -59,29 +59,19 @@ export function ModalNuevoPaciente({
 
   // Typeahead con el mismo endpoint tolerante que ya usan el wizard y la
   // cita — no se inventa otra búsqueda.
-  useEffect(() => {
-    if (busqueda.trim().length < 2) {
-      setResultados([]);
-      return;
-    }
-    let vivo = true;
-    const t = setTimeout(() => {
-      workspaceApi
-        .buscarPropietarios(busqueda.trim())
-        .then((r) => vivo && setResultados(r.propietarios))
-        .catch(() => vivo && setResultados([]));
-    }, 250);
-    return () => {
-      vivo = false;
-      clearTimeout(t);
-    };
-  }, [busqueda]);
+  // El buscador unico del sistema. No se inventa otra busqueda, y el
+  // error se ve en vez de parecer una lista vacia.
+  const {
+    clientes: resultados,
+    error: errorBusqueda,
+    limpiar: limpiarResultados,
+  } = useBuscarClientes(busqueda);
 
   const cerrar = () => {
     formPaciente.reiniciar();
     formDueno.reiniciar();
     setBusqueda("");
-    setResultados([]);
+    limpiarResultados();
     setElegido(propietarioFijo ?? null);
     setCreandoDueno(false);
     setError(null);
@@ -215,6 +205,9 @@ export function ModalNuevoPaciente({
                     onChange={(e) => setBusqueda(e.target.value)}
                     placeholder="Empeze a escribir…"
                   />
+                  {errorBusqueda && (
+                    <p className="mt-1 text-xs text-error">{errorBusqueda}</p>
+                  )}
                   {resultados.length > 0 && (
                     <ul className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-black/10">
                       {resultados.map((p) => (

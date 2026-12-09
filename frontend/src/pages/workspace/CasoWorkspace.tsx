@@ -1,3 +1,4 @@
+import { useBuscarClientes } from "../../hooks/useBuscarClientes";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
@@ -210,8 +211,6 @@ export function CasoWorkspace() {
   const [errorWizard, setErrorWizard] = useState<string | null>(null);
 
   const [busquedaPropietario, setBusquedaPropietario] = useState("");
-  const [resultadosPropietarios, setResultadosPropietarios] = useState<Propietario[]>([]);
-  const [buscandoPropietarios, setBuscandoPropietarios] = useState(false);
   const [propietarioSeleccionado, setPropietarioSeleccionado] = useState<Propietario | null>(null);
   const [formNuevoPropietarioAbierto, setFormNuevoPropietarioAbierto] = useState(false);
   const formDuenoWizard = useFormularioPropietario();
@@ -522,7 +521,6 @@ export function CasoWorkspace() {
     setPaso(1);
     setErrorWizard(null);
     setBusquedaPropietario("");
-    setResultadosPropietarios([]);
     setPropietarioSeleccionado(null);
     setFormNuevoPropietarioAbierto(false);
     formDuenoWizard.reiniciar();
@@ -578,6 +576,10 @@ export function CasoWorkspace() {
       workspaceApi
         .buscarPropietarioPorIdentificacion(tipoIdentificacionId, numeroIdentificacion.trim())
         .then((data) => setPropietarioEncontradoPorId(data.propietario))
+        // Sin `catch`, una falla aca se veia como «esa cedula no esta
+        // registrada», que es justo lo contrario de lo que significa: se
+        // daria de alta un duplicado.
+        .catch(() => setPropietarioEncontradoPorId(null))
         .finally(() => setBuscandoPorIdentificacion(false));
     }, 400);
     return () => clearTimeout(timer);
@@ -586,17 +588,12 @@ export function CasoWorkspace() {
 
   // Debounce ~300ms: no dispara una búsqueda por cada tecla. También trae
   // el listado inicial (query vacía) apenas se abre el paso 1.
-  useEffect(() => {
-    if (!modalAbierto || paso !== 1) return;
-    setBuscandoPropietarios(true);
-    const timer = setTimeout(() => {
-      workspaceApi
-        .buscarPropietarios(busquedaPropietario)
-        .then((data) => setResultadosPropietarios(data.propietarios))
-        .finally(() => setBuscandoPropietarios(false));
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [busquedaPropietario, modalAbierto, paso]);
+  // El buscador unico del sistema, con el error a la vista.
+  const {
+    clientes: resultadosPropietarios,
+    error: errorBusquedaPropietarios,
+    buscando: buscandoPropietarios,
+  } = useBuscarClientes(!modalAbierto || paso !== 1 ? null : busquedaPropietario, 0);
 
   // Reutilizada tanto al elegir un propietario existente como justo
   // después de crear uno nuevo — en ambos casos hay que traer sus
@@ -1950,7 +1947,12 @@ export function CasoWorkspace() {
                   {buscandoPropietarios && (
                     <p className="p-4 text-center text-sm text-text-muted">Buscando…</p>
                   )}
-                  {!buscandoPropietarios && resultadosPropietarios.length === 0 && (
+                  {errorBusquedaPropietarios && (
+                    <p className="p-3 text-xs text-error">{errorBusquedaPropietarios}</p>
+                  )}
+                  {!buscandoPropietarios &&
+                    !errorBusquedaPropietarios &&
+                    resultadosPropietarios.length === 0 && (
                     <p className="p-4 text-center text-sm text-text-muted">
                       No encontramos propietarios con esa búsqueda.
                     </p>

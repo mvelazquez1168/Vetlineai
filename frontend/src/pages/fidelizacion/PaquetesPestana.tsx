@@ -34,6 +34,7 @@ import {
   CategoriaPaquete,
   paquetesApi,
 } from "../../lib/fidelizacionApi";
+import { useBuscarClientes, detalleDelCliente } from "../../hooks/useBuscarClientes";
 
 // ---------------------------------------------------------------------
 // PAQUETES PREPAGADOS — prompt 15b, parte A.
@@ -1094,7 +1095,8 @@ function DetalleDePaquete({
   // no existe para la clínica.
   const [aQuien, setAQuien] = useState<ReceptorEncontrado | null>(null);
   const [buscaDestino, setBuscaDestino] = useState("");
-  const [destinos, setDestinos] = useState<ReceptorEncontrado[]>([]);
+  const { clientes: destinos, error: errorBusquedaDestino, limpiar: limpiarDestinos } =
+    useBuscarClientes(buscaDestino);
   const [componenteId, setComponenteId] = useState("");
   const [usado, setUsado] = useState("0");
   // Los saldos y los dos permisos salen del DETALLE y no de la fila de
@@ -1129,20 +1131,6 @@ function DetalleDePaquete({
   // A quién se le transfiere. Mismo buscador tolerante que el resto del
   // sistema —por nombre, cédula, teléfono o mascota—: un paquete se
   // transfiere a un cliente, no a un texto.
-  useEffect(() => {
-    if (buscaDestino.trim().length < 2) {
-      setDestinos([]);
-      return;
-    }
-    const t = setTimeout(() => {
-      facturacionCrApi
-        .buscarClientes(buscaDestino)
-        .then((r) => setDestinos(r.clientes))
-        .catch(() => setDestinos([]));
-    }, 300);
-    return () => clearTimeout(t);
-  }, [buscaDestino]);
-
   const ejecutar = async () => {
     if (motivo.trim().length < 4) {
       toast.error("Escriba el motivo: queda asentado con su nombre.");
@@ -1312,6 +1300,9 @@ function DetalleDePaquete({
                       }}
                       placeholder="Nombre, cédula, teléfono o mascota"
                     />
+                    {errorBusquedaDestino && (
+                      <p className="mt-1 text-xs text-error">{errorBusquedaDestino}</p>
+                    )}
                     {!aQuien && destinos.length > 0 && (
                       <ul className="absolute z-10 mt-1 max-h-40 w-full overflow-auto rounded-lg border border-black/10 bg-surface shadow-lg">
                         {destinos
@@ -1323,14 +1314,12 @@ function DetalleDePaquete({
                                 className="block w-full px-3 py-2 text-left text-sm hover:bg-black/5"
                                 onClick={() => {
                                   setAQuien(c);
-                                  setDestinos([]);
+                                  limpiarDestinos();
                                 }}
                               >
                                 {c.nombre}
                                 <span className="block text-xs text-text-muted">
-                                  {c.paciente_coincide
-                                    ? `dueño de ${c.paciente_coincide}`
-                                    : (c.numero_identificacion ?? "sin identificación")}
+                                  {detalleDelCliente(c) ?? "sin identificación"}
                                 </span>
                               </button>
                             </li>

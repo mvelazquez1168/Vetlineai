@@ -15,6 +15,7 @@ import {
 } from "../clientes/proveedorIdentificacionActivo";
 import { Regla, predicado } from "../crm/segmentos";
 import { sqlNivelDeRiesgo } from "../crm/indicadores";
+import { buscarPropietariosTolerante } from "../busquedaPropietarios";
 import { aExcel, aPdf, nombreDeArchivo } from "../exportacion/tabla";
 import { marcaYAutor } from "../marca/marcaDeLaSolicitud";
 import {
@@ -211,51 +212,50 @@ propietariosRouter.get("/buscar-por-identificacion", async (req, res) => {
 
 // ---------------------------------------------------------------------
 // GET /api/propietarios/buscar?q=texto
-// Búsqueda por nombre —TOLERANTE a errores de escritura, con el criterio
-// único de `busquedaTolerante.ts`— y por teléfono, correo o número de
-// identificación por subcadena. Máximo 10 resultados. Sin query (q vacío/ausente)
-// devuelve los primeros 10 alfabéticamente, para poblar el paso 1 del
-// wizard de "Nuevo caso" antes de que el médico escriba nada.
+//
+// EL UNICO BUSCADOR DE CLIENTE DEL SISTEMA.
+//
+// Antes habia dos. Este, con su propio SQL, y `GET /facturacion/clientes`,
+// que llamaba a `buscarPropietariosTolerante`. El segundo era el bueno
+// —puntaje, prefijo de telefono y de identificacion, y la MASCOTA que
+// hizo coincidir— pero vivia detras de `requiereModulo("facturacion")`.
+//
+// Medido en produccion el 9 de diciembre: el modulo `facturacion` esta
+// DESHABILITADO en Medicavet y en la demo, porque Hacienda arranca en
+// enero. Asi que las cinco pantallas que usaban ese endpoint —encargos,
+// cobro, cuenta corriente, paquetes y perfiles de facturacion— recibian
+// 403 y mostraban cero resultados. Todas tenian `.catch(() => setX([]))`,
+// que convierte un 403 en «no hay nadie con ese nombre»: el defecto no
+// se podia ver desde la pantalla, solo desde la consola del navegador.
+//
+// Ahora hay UNA busqueda —`buscarPropietariosTolerante`— detras de UN
+// endpoint que no depende de ningun modulo. El de facturacion se
+// elimino; el que queda ahi, `/facturacion/receptores`, busca otra cosa
+// (clientes Y perfiles de facturacion) y ahi si corresponde el modulo.
+//
+// Sin `q` devuelve los primeros 10 alfabeticamente, para poblar el paso
+// 1 del wizard de «Nuevo caso» antes de que el medico escriba nada.
 // ---------------------------------------------------------------------
 propietariosRouter.get("/buscar", async (req, res) => {
   const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
 
   try {
-    if (q) await fijarUmbralDeSimilitud(req.db!);
-    // DOS PASOS, como el resto de los buscadores: ver
-    // `busquedaTolerante.ts`.
-    const buscar = (conDistancia: boolean) =>
-      req.db!.query(
-      `SELECT p.id, p.nombre, p.telefono, p.email, p.numero_identificacion,
-              ti.etiqueta AS tipo_identificacion_etiqueta
-       FROM propietarios p
-       LEFT JOIN tipos_identificacion ti ON ti.id = p.tipo_identificacion_id
-      -- EL ABSORBIDO NO SE BUSCA (anexo 07-03, B1). La ficha sigue en la
-      -- base porque el historial del CRM y los comprobantes emitidos la
-      -- referencian, pero para la clínica ya no existe: aparecer en el
-      -- buscador sería volver a crear el duplicado que se acaba de
-      -- resolver.
-       WHERE p.unificado_hacia_id IS NULL
-         AND ($1 = ''
-          -- EL NOMBRE, TOLERANTE: mismo criterio que el resto del
-          -- sistema. El teléfono, el correo y la identificación siguen
-          -- por subcadena a propósito: en una cadena de dígitos un
-          -- parecido no es un error de tipeo, es otro número.
-          OR ${condicionNombreParecido("p.nombre", 1, q, conDistancia)}
-          OR p.telefono ILIKE '%' || $1 || '%'
-          OR p.email ILIKE '%' || $1 || '%'
-          OR p.numero_identificacion ILIKE '%' || $1 || '%')
-       ORDER BY ${q ? `${puntajeNombreParecido("p.nombre", 1)} DESC,` : ""} p.nombre
-       LIMIT 10`,
-        [q]
+    if (q === "") {
+      const r = await req.db!.query(
+        `SELECT p.id, p.nombre, p.telefono, p.email, p.numero_identificacion,
+                ti.etiqueta AS tipo_identificacion_etiqueta,
+                (SELECT count(*) FROM pacientes pa WHERE pa.propietario_id = p.id)::int
+                  AS cantidad_pacientes
+           FROM propietarios p
+           LEFT JOIN tipos_identificacion ti ON ti.id = p.tipo_identificacion_id
+          WHERE p.unificado_hacia_id IS NULL
+          ORDER BY p.nombre
+          LIMIT 10`
       );
-
-    let result = await buscar(false);
-    if (q && result.rows.length < MINIMO_RESULTADOS) {
-      const ancha = await buscar(true);
-      if (ancha.rows.length > result.rows.length) result = ancha;
+      res.json({ propietarios: r.rows });
+      return;
     }
-    res.json({ propietarios: result.rows });
+    res.json({ propietarios: await buscarPropietariosTolerante(req.db!, q, 10) });
   } catch (err) {
     console.error("GET /propietarios/buscar", err);
     res.status(500).json({ error: "Error al buscar propietarios." });

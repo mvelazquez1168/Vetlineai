@@ -19,6 +19,10 @@ import { Caja, CuentaListada, Encargo, formatearMonto, ventasApi } from "../../l
 import { ProductoListado, inventarioApi } from "../../lib/inventarioApi";
 import { ReceptorEncontrado, facturacionCrApi } from "../../lib/facturacionCrApi";
 import { plural } from "../../lib/plural";
+import { ModalNuevoPropietario } from "../../components/propietario/ModalNuevoPropietario";
+import { ElegirProducto } from "../../components/inventario/ElegirProducto";
+import { useBuscarClientes, detalleDelCliente } from "../../hooks/useBuscarClientes";
+import { Propietario } from "../../lib/workspaceApi";
 
 // ---------------------------------------------------------------------
 // ENCARGOS ESPECIALES: alimentos o medicamentos que se piden para un
@@ -79,8 +83,10 @@ export function Encargos() {
 
   const [creando, setCreando] = useState(false);
   const [busqueda, setBusqueda] = useState("");
-  const [clientes, setClientes] = useState<ReceptorEncontrado[]>([]);
-  const [cliente, setCliente] = useState<ReceptorEncontrado | null>(null);
+  const [cliente, setCliente] = useState<Propietario | null>(null);
+  // El buscador unico del sistema: ver useBuscarClientes.
+  const { clientes, error: errorBusqueda, limpiar: limpiarClientes } = useBuscarClientes(busqueda);
+  const [creandoCliente, setCreandoCliente] = useState(false);
   const [nuevo, setNuevo] = useState({
     productoId: "",
     descripcion: "",
@@ -130,20 +136,6 @@ export function Encargos() {
       .then((r) => setCajas(r.cajas))
       .catch(() => setCajas([]));
   }, []);
-
-  useEffect(() => {
-    if (busqueda.trim().length < 2) {
-      setClientes([]);
-      return;
-    }
-    const t = setTimeout(() => {
-      facturacionCrApi
-        .buscarClientes(busqueda)
-        .then((r) => setClientes(r.clientes))
-        .catch(() => setClientes([]));
-    }, 300);
-    return () => clearTimeout(t);
-  }, [busqueda]);
 
   /** Las presentaciones del producto del encargo, para pedir y entregar. */
   const cargarPresentaciones = async (productoId: string | null) => {
@@ -414,10 +406,15 @@ export function Encargos() {
                 setCliente(null);
                 setBusqueda(e.target.value);
               }}
-              placeholder="Buscar por nombre, identificación o teléfono"
+              placeholder="Nombre, apellidos, identificación, teléfono o la mascota"
             />
+            {/* UNA BÚSQUEDA QUE FALLA LO DICE. Antes esto era
+                `.catch(() => setClientes([]))`, y un 403 del módulo de
+                facturación apagado se leía como «ese cliente no
+                existe». */}
+            {errorBusqueda && <p className="mt-1 text-xs text-error">{errorBusqueda}</p>}
             {clientes.length > 0 && (
-              <ul className="absolute z-10 mt-1 max-h-40 w-full overflow-auto rounded-lg border border-black/10 bg-surface shadow-lg">
+              <ul className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-black/10 bg-surface shadow-lg">
                 {clientes.map((c) => (
                   <li key={c.id}>
                     <button
@@ -425,25 +422,49 @@ export function Encargos() {
                       className="block w-full px-3 py-2 text-left text-sm hover:bg-black/5"
                       onClick={() => {
                         setCliente(c);
-                        setClientes([]);
+                        limpiarClientes();
                       }}
                     >
-                      {c.nombre}
+                      <span className="block font-medium">{c.nombre}</span>
+                      {/* QUIÉN ES, no solo cómo se llama: en Medicavet
+                          hay ocho clientes que se llaman «MICHAEL». */}
+                      {detalleDelCliente(c) && (
+                        <span className="block text-xs text-text-muted">
+                          {detalleDelCliente(c)}
+                        </span>
+                      )}
                     </button>
                   </li>
                 ))}
               </ul>
             )}
+            {/* SI NO ESTÁ, SE CREA ACÁ. Salir del encargo para darlo de
+                alta y volver a empezar es donde se pierde la venta. */}
+            {!cliente && busqueda.trim().length >= 2 && clientes.length === 0 && !errorBusqueda && (
+              <p className="mt-1 text-xs text-text-muted">
+                Ningún cliente coincide.{" "}
+                <button
+                  type="button"
+                  className="font-semibold text-accent hover:underline"
+                  onClick={() => setCreandoCliente(true)}
+                >
+                  Crear «{busqueda.trim()}»
+                </button>
+              </p>
+            )}
           </div>
-          <Select
-            label="Producto del catálogo (opcional)"
-            value={nuevo.productoId}
-            onChange={(e) => setNuevo({ ...nuevo, productoId: e.target.value })}
-            options={[
-              { value: "", label: "No está en el catálogo" },
-              ...productos.map((p) => ({ value: p.id, label: p.nombre })),
-            ]}
+          <ElegirProducto
+            etiqueta="Producto del catálogo (opcional)"
+            productos={productos}
+            valor={nuevo.productoId}
+            onElegir={(id) => setNuevo({ ...nuevo, productoId: id })}
+            recuerdo="encargo-producto"
           />
+          {!nuevo.productoId && (
+            <p className="-mt-2 text-xs text-text-muted">
+              Si no está en el catálogo, deje esto vacío y escriba la descripción.
+            </p>
+          )}
           <Input
             label="Descripción"
             value={nuevo.descripcion}
@@ -599,6 +620,20 @@ export function Encargos() {
           </div>
         )}
       </Modal>
+
+      {/* EL MISMO MODAL DE ALTA DE CLIENTE QUE EL RESTO DEL SISTEMA, no
+          otro formulario: valida la identificación, avisa del duplicado
+          y deja la ficha completa. */}
+      <ModalNuevoPropietario
+        abierto={creandoCliente}
+        onCerrar={() => setCreandoCliente(false)}
+        onCreado={(id, nombre) => {
+          setCliente({ id, nombre, telefono: null, email: null });
+          setBusqueda(nombre);
+          limpiarClientes();
+          setCreandoCliente(false);
+        }}
+      />
     </div>
   );
 }

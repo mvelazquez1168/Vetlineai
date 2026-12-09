@@ -16,6 +16,7 @@ import {
 import { useAuth } from "../../hooks/useAuth";
 import { ReceptorEncontrado, facturacionCrApi } from "../../lib/facturacionCrApi";
 import { formatearMonto, ventasApi } from "../../lib/ventasApi";
+import { useBuscarClientes, detalleDelCliente } from "../../hooks/useBuscarClientes";
 
 // ---------------------------------------------------------------------
 // Cuenta corriente del cliente: lo que debe, con antigüedad, lo que
@@ -44,7 +45,7 @@ export function CuentaCorriente() {
   const { esAdminClinica } = useAuth();
 
   const [busqueda, setBusqueda] = useState("");
-  const [clientes, setClientes] = useState<ReceptorEncontrado[]>([]);
+  const { clientes, error: errorBusqueda, limpiar: limpiarClientes } = useBuscarClientes(busqueda);
   const [cliente, setCliente] = useState<ReceptorEncontrado | null>(null);
   const [datos, setDatos] = useState<Awaited<ReturnType<typeof ventasApi.cuentaCorriente>> | null>(
     null
@@ -56,23 +57,9 @@ export function CuentaCorriente() {
   const [anticipo, setAnticipo] = useState({ motivo: "", monto: "" });
   const [credito, setCredito] = useState({ habilitado: false, limite: "0", plazoDias: "30" });
 
-  useEffect(() => {
-    if (busqueda.trim().length < 2) {
-      setClientes([]);
-      return;
-    }
-    const t = setTimeout(() => {
-      facturacionCrApi
-        .buscarClientes(busqueda)
-        .then((r) => setClientes(r.clientes))
-        .catch(() => setClientes([]));
-    }, 300);
-    return () => clearTimeout(t);
-  }, [busqueda]);
-
   const cargar = async (c: ReceptorEncontrado) => {
     setCliente(c);
-    setClientes([]);
+    limpiarClientes();
     setBusqueda("");
     setCargando(true);
     try {
@@ -177,6 +164,7 @@ export function CuentaCorriente() {
             }}
             placeholder="Buscar por nombre, identificación o teléfono"
           />
+          {errorBusqueda && <p className="mt-1 text-xs text-error">{errorBusqueda}</p>}
           {clientes.length > 0 && (
             <ul className="absolute z-10 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-black/10 bg-surface shadow-lg">
               {clientes.map((c) => (
@@ -188,7 +176,7 @@ export function CuentaCorriente() {
                   >
                     {c.nombre}
                     <span className="block text-xs text-text-muted">
-                      {c.numero_identificacion ?? "sin identificación"}
+                      {detalleDelCliente(c) ?? "sin identificación"}
                     </span>
                   </button>
                 </li>

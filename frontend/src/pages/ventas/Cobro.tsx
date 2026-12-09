@@ -30,6 +30,7 @@ import {
 } from "../../components/SelectorReceptor";
 import { ReceptorEncontrado, facturacionCrApi } from "../../lib/facturacionCrApi";
 import { useAuth } from "../../hooks/useAuth";
+import { useBuscarClientes, detalleDelCliente } from "../../hooks/useBuscarClientes";
 
 // ---------------------------------------------------------------------
 // LA PANTALLA DE COBRO. Es la más usada de la clínica, así que está
@@ -231,7 +232,7 @@ export function Cobro() {
   // nunca porque no sabia que existia.
   const [saldoAFavor, setSaldoAFavor] = useState<number | null>(null);
   const [buscaCliente, setBuscaCliente] = useState("");
-  const [clientes, setClientes] = useState<ReceptorEncontrado[]>([]);
+  const { clientes, error: errorBusqueda, limpiar: limpiarClientes } = useBuscarClientes(buscaCliente);
 
   const [panelCobro, setPanelCobro] = useState(false);
   const [medios, setMedios] = useState<MedioElegido[]>([
@@ -372,20 +373,6 @@ export function Cobro() {
 
   // --- Búsqueda de cliente -------------------------------------------
   useEffect(() => {
-    if (buscaCliente.trim().length < 2) {
-      setClientes([]);
-      return;
-    }
-    const t = setTimeout(() => {
-      facturacionCrApi
-        .buscarClientes(buscaCliente)
-        .then((r) => setClientes(r.clientes))
-        .catch(() => setClientes([]));
-    }, 300);
-    return () => clearTimeout(t);
-  }, [buscaCliente]);
-
-  useEffect(() => {
     if (!cliente?.id) {
       setSaldoAFavor(null);
       return;
@@ -412,7 +399,7 @@ export function Cobro() {
       setCambiandoCliente(false);
       setVentaSinCliente(elegido === null);
       setBuscaCliente("");
-      setClientes([]);
+      limpiarClientes();
       // El receptor por defecto es el mismo cliente; si el cajero ya
       // había elegido otro a propósito, el selector lo conserva —esto
       // solo limpia lo que correspondía al cliente anterior—.
@@ -662,6 +649,7 @@ export function Cobro() {
                 placeholder="Nombre, cédula, teléfono o nombre de la mascota"
                 disabled={guardandoCliente}
               />
+              {errorBusqueda && <p className="mt-1 text-xs text-error">{errorBusqueda}</p>}
               {clientes.length > 0 && (
                 <ul className="absolute z-10 mt-1 max-h-56 w-full overflow-auto rounded-lg border border-black/10 bg-surface shadow-lg">
                   {clientes.map((c) => (
@@ -672,13 +660,13 @@ export function Cobro() {
                         onClick={() => void elegirCliente(c)}
                       >
                         {c.nombre}
+                        {/* QUIÉN ES, con el mismo formato en todas las
+                            pantallas: la mascota que coincidió —si no,
+                            buscar «Nube» devuelve nombres de personas y
+                            parece un error del buscador—, el teléfono y la
+                            identificación. */}
                         <span className="block text-xs text-text-muted">
-                          {/* POR QUÉ APARECIÓ: sin esto, buscar «Nube» devuelve
-                              nombres de personas que no se parecen a lo escrito
-                              y parece un error del buscador. */}
-                          {c.paciente_coincide
-                            ? `dueño de ${c.paciente_coincide}`
-                            : (c.numero_identificacion ?? "sin identificación")}
+                          {detalleDelCliente(c) ?? "sin identificación"}
                         </span>
                       </button>
                     </li>
@@ -701,7 +689,7 @@ export function Cobro() {
                     onClick={() => {
                       setCambiandoCliente(false);
                       setBuscaCliente("");
-                      setClientes([]);
+                      limpiarClientes();
                     }}
                   >
                     Cancelar

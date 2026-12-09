@@ -84,6 +84,7 @@ export function RecetaPanel({ origen, pacienteNombre, onClose }: RecetaPanelProp
   const [busqueda, setBusqueda] = useState("");
   const [resultados, setResultados] = useState<Medicamento[]>([]);
   const [buscando, setBuscando] = useState(false);
+const [errorBusqueda, setErrorBusqueda] = useState<string | null>(null);
   const [mostrarResultados, setMostrarResultados] = useState(false);
 
   const [validando, setValidando] = useState(false);
@@ -106,7 +107,19 @@ export function RecetaPanel({ origen, pacienteNombre, onClose }: RecetaPanelProp
     const timer = setTimeout(() => {
       workspaceApi
         .buscarMedicamentos(busqueda.trim())
-        .then((data) => setResultados(data.medicamentos))
+        .then((data) => {
+          setResultados(data.medicamentos);
+          setErrorBusqueda(null);
+        })
+        // SIN ESTE `catch` la promesa quedaba rechazada sin atender y el
+        // panel mostraba la lista vacia: «no hay ese medicamento» y «no
+        // se pudo buscar» se veian igual.
+        .catch((e: unknown) => {
+          setResultados([]);
+          setErrorBusqueda(
+            e instanceof Error && e.message ? e.message : "No se pudo buscar medicamentos."
+          );
+        })
         .finally(() => setBuscando(false));
     }, 300);
     return () => clearTimeout(timer);
@@ -415,6 +428,8 @@ export function RecetaPanel({ origen, pacienteNombre, onClose }: RecetaPanelProp
                 <div className="absolute inset-x-6 z-10 mt-1 max-h-56 overflow-y-auto rounded-lg border border-black/10 bg-surface shadow-lg">
                   {buscando ? (
                     <p className="p-3 text-xs text-text-muted">Buscando…</p>
+                  ) : errorBusqueda ? (
+                    <p className="p-3 text-xs text-error">{errorBusqueda}</p>
                   ) : resultados.length === 0 ? (
                     <p className="p-3 text-xs text-text-muted">Sin resultados en el catálogo.</p>
                   ) : (

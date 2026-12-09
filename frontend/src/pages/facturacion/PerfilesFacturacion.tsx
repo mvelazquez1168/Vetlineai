@@ -25,6 +25,7 @@ import {
   ReceptorEncontrado,
   facturacionCrApi,
 } from "../../lib/facturacionCrApi";
+import { useBuscarClientes } from "../../hooks/useBuscarClientes";
 
 // ---------------------------------------------------------------------
 // PERFILES DE FACTURACIÓN — a nombre de quién se factura cuando no es
@@ -79,7 +80,6 @@ export function PerfilesFacturacion() {
   // Para ligar un perfil a un cliente.
   const [ligando, setLigando] = useState<PerfilFacturacion | null>(null);
   const [busca, setBusca] = useState("");
-  const [clientes, setClientes] = useState<ReceptorEncontrado[]>([]);
   const [predeterminado, setPredeterminado] = useState(true);
 
   const recargar = () => {
@@ -96,19 +96,12 @@ export function PerfilesFacturacion() {
     return () => clearTimeout(t);
   }, [q]);
 
-  useEffect(() => {
-    if (busca.trim().length < 2) {
-      setClientes([]);
-      return;
-    }
-    const t = setTimeout(() => {
-      facturacionCrApi
-        .buscarClientes(busca)
-        .then((r) => setClientes(r.clientes))
-        .catch(() => setClientes([]));
-    }, 300);
-    return () => clearTimeout(t);
-  }, [busca]);
+  // El buscador unico del sistema, con el error a la vista.
+  const {
+    clientes,
+    error: errorBusqueda,
+    limpiar: limpiarClientes,
+  } = useBuscarClientes(busca);
 
   const abrirNuevo = () => {
     setDatos({

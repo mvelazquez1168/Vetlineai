@@ -1,5 +1,6 @@
 import { getStoredToken } from "../hooks/useAuth";
 import { apiFetch, apiFetchFile } from "./api";
+import { Propietario } from "./workspaceApi";
 
 // ---------------------------------------------------------------------
 // Cliente de la API del facturador electrónico de Costa Rica.
@@ -285,22 +286,19 @@ export interface PerfilFacturacion {
   activo: boolean;
 }
 
-export interface ReceptorEncontrado {
-  id: string;
-  nombre: string;
-  telefono: string | null;
-  email: string | null;
-  numero_identificacion: string | null;
-  tipo_identificacion_etiqueta: string | null;
-  tipo_identificacion_codigo: string | null;
-  cantidad_pacientes: number;
-  /**
-   * El nombre de la mascota que hizo coincidir, cuando se buscó por
-   * mascota. La lista lo muestra: sin eso, buscar «Nube» devuelve
-   * nombres de personas que no se parecen a lo escrito.
-   */
-  paciente_coincide?: string | null;
-}
+/**
+ * UN CLIENTE ENCONTRADO ES UN `Propietario`, no otro tipo.
+ *
+ * Esto era una segunda definicion del mismo dato, con los mismos campos
+ * escritos a mano. Convivieron mientras habia dos buscadores de cliente
+ * —uno aca y otro en `/propietarios/buscar`—; con un solo buscador, dos
+ * tipos para una sola cosa es la clase de copia que divergir no rompe
+ * nada visible hasta que si.
+ *
+ * El nombre se conserva como alias porque lo leen veinte archivos y
+ * renombrarlos no agrega nada.
+ */
+export type ReceptorEncontrado = Propietario;
 
 /**
  * Los totales calculados por el MISMO motor que emite. Los montos
@@ -461,15 +459,9 @@ export const facturacionCrApi = {
       body: JSON.stringify(documento),
     }),
 
-  /**
-   * Solo CLIENTES. Es la que usan la caja (para el dueño de la cuenta),
-   * la cuenta corriente y los encargos: ahí el receptor no aplica, lo
-   * que hace falta es el cliente.
-   */
-  buscarClientes: (q: string) =>
-    authedFetch<{ clientes: ReceptorEncontrado[] }>(
-      `/facturacion/clientes?q=${encodeURIComponent(q)}`
-    ),
+  // `buscarClientes` SE ELIMINO. Es `workspaceApi.buscarPropietarios`,
+  // que no depende del modulo de facturacion. Ver el comentario de
+  // `GET /propietarios/buscar` en el backend.
 
   /** Busca en clientes Y perfiles de facturación. */
   buscarReceptores: (q: string) =>

@@ -188,6 +188,16 @@ export interface Propietario {
   fuente_referencia_id?: string | null;
   referido_por_propietario_id?: string | null;
   referido_por_nombre?: string | null;
+  /** El código de Hacienda del tipo de identificación («01», «02», «03»). */
+  tipo_identificacion_codigo?: string | null;
+  /** Cuántas mascotas tiene. Lo trae el buscador único. */
+  cantidad_pacientes?: number;
+  /**
+   * El nombre de la mascota que hizo coincidir, cuando se buscó por
+   * mascota. La lista lo muestra: sin eso, buscar «Nube» devuelve
+   * nombres de personas que no se parecen a lo escrito.
+   */
+  paciente_coincide?: string | null;
   /** De dónde salió la ficha, cuando no la escribió nadie de la clínica (prompt 21 §8). */
   origen_sistema?: string | null;
   origen_id?: string | null;
@@ -776,6 +786,18 @@ export const workspaceApi = {
     return data.citas.filter((c) => c.estado !== "cancelada" && c.estado !== "no_show");
   },
 
+  /**
+   * EL UNICO BUSCADOR DE CLIENTE DEL SISTEMA. Lo usan el alta de
+   * paciente, el cambio de dueno, la lista de espera, la cita nueva, el
+   * presupuesto, el wizard de caso, el referidor, y desde el 9 de
+   * diciembre tambien los encargos, el cobro, la cuenta corriente y los
+   * paquetes, que antes llamaban a `/facturacion/clientes` y recibian
+   * 403 con el modulo de facturacion apagado.
+   *
+   * Busca por nombre y apellidos tolerando tildes y errores de
+   * escritura, por telefono, por identificacion, por correo y por el
+   * nombre de la mascota, y devuelve la mascota que coincidio.
+   */
   buscarPropietarios: (q: string) =>
     authedFetch<{ propietarios: Propietario[] }>(`/propietarios/buscar?q=${encodeURIComponent(q)}`),
 

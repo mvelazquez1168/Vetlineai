@@ -1,5 +1,6 @@
+import { useEffect, useState } from "react";
 import { SelectorBuscable, olvidarBusqueda } from "../ui/SelectorBuscable";
-import type { ProductoListado } from "../../lib/inventarioApi";
+import { inventarioApi, type ProductoListado } from "../../lib/inventarioApi";
 
 // ---------------------------------------------------------------------
 // ELEGIR UN PRODUCTO, CON BUSCADOR, EN CUALQUIER FORMULARIO
@@ -24,6 +25,30 @@ import type { ProductoListado } from "../../lib/inventarioApi";
 // Elegido: una línea compacta con el nombre y «Cambiar», para que el
 // formulario no quede con una lista de cuarenta líneas abierta debajo de
 // un producto ya elegido. Es el patrón que estrenó `ModalLaboratorio`.
+//
+// ---------------------------------------------------------------------
+// EL BUSCADOR LE PREGUNTA AL SERVIDOR, Y TIENE QUE HACERLO
+// ---------------------------------------------------------------------
+//
+// La primera versión de este componente filtraba la lista que le pasaba
+// la pantalla. Las seis pantallas la piden con `porPagina: 100`, y el
+// backend tiene `Math.min(100, …)` escrito a mano: **el tope son 100
+// productos, no es configurable**.
+//
+// Medicavet tiene 1 409. O sea que el buscador no encontraba el 93 % del
+// catálogo, y lo hacía de la peor manera: sin error, sin aviso, con un
+// «Ningún producto coincide» que se lee como «ese producto no existe».
+//
+// Defecto mío, del 8 de diciembre, encontrado al ir a arreglar el
+// buscador de cliente de los encargos —el mismo patrón, dos capas más
+// abajo—.
+//
+// Ahora: sin escribir nada se ven los que la pantalla ya trajo (los
+// primeros por nombre, que sirven para elegir de memoria); desde dos
+// letras se le pregunta al servidor, que busca sobre el catálogo
+// completo. Los resultados se mezclan con lo que ya había sin repetir
+// ids, porque el producto recién elegido tiene que seguir visible
+// mientras se escribe.
 //
 // POR QUÉ NO ES UN `<Select>` CON BÚSQUEDA: porque el nativo no la
 // tiene, y el `datalist` no permite mostrar la existencia ni la segunda
@@ -62,7 +87,52 @@ export function ElegirProducto({
   conExistencia?: boolean;
   deshabilitado?: boolean;
 }) {
-  const elegido = productos.find((p) => p.id === valor) ?? null;
+  // Lo escrito vive acá y no dentro de `SelectorBuscable`: hace falta
+  // para poder consultar al servidor, y además evita el remonte que se
+  // llevaba la primera letra (ver el encabezado de ese componente).
+  const [texto, setTexto] = useState("");
+  const [delServidor, setDelServidor] = useState<ProductoListado[]>([]);
+  const [buscando, setBuscando] = useState(false);
+  const [errorBusqueda, setErrorBusqueda] = useState<string | null>(null);
+
+  useEffect(() => {
+    const q = texto.trim();
+    if (q.length < 2) {
+      setDelServidor([]);
+      setErrorBusqueda(null);
+      setBuscando(false);
+      return;
+    }
+    setBuscando(true);
+    const t = setTimeout(() => {
+      inventarioApi
+        .productos({ q, porPagina: 100 })
+        .then((r) => {
+          setDelServidor(r.productos);
+          setErrorBusqueda(null);
+        })
+        .catch((e: unknown) => {
+          setDelServidor([]);
+          // Un buscador que falla lo dice. Si no, «no coincide» y «no se
+          // pudo buscar» se ven igual, y son cosas distintas.
+          setErrorBusqueda(
+            e instanceof Error && e.message ? e.message : "No se pudo buscar en el catálogo."
+          );
+        })
+        .finally(() => setBuscando(false));
+    }, 300);
+    return () => clearTimeout(t);
+  }, [texto]);
+
+  // Los del servidor primero: son la respuesta a lo que se escribió.
+  const vistos = new Set<string>();
+  const candidatos = [...delServidor, ...productos].filter((p) => {
+    if (vistos.has(p.id)) return false;
+    vistos.add(p.id);
+    return true;
+  });
+
+  const elegido = candidatos.find((p) => p.id === valor) ?? null;
 
   if (elegido) {
     return (
@@ -86,6 +156,7 @@ export function ElegirProducto({
               className="shrink-0 text-xs font-semibold text-accent hover:underline"
               onClick={() => {
                 onElegir("");
+                setTexto("");
                 if (recuerdo) olvidarBusqueda(recuerdo);
               }}
             >
@@ -104,8 +175,18 @@ export function ElegirProducto({
       autoFoco={autoFoco}
       recuerdo={recuerdo}
       alto="max-h-60"
-      vacio="Ningún producto coincide."
-      opciones={productos.map((p) => ({
+      texto={texto}
+      onTexto={setTexto}
+      vacio={
+        errorBusqueda
+          ? `No se pudo buscar: ${errorBusqueda}`
+          : buscando
+            ? "Buscando en el catálogo…"
+            : texto.trim().length < 2
+              ? "Escriba dos letras para buscar en todo el catálogo."
+              : "Ningún producto coincide."
+      }
+      opciones={candidatos.map((p) => ({
         id: p.id,
         nombre: p.nombre,
         detalle: conExistencia

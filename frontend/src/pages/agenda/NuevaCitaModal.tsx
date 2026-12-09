@@ -1,3 +1,4 @@
+import { useBuscarClientes } from "../../hooks/useBuscarClientes";
 import { useEffect, useState } from "react";
 import { paquetesApi } from "../../lib/fidelizacionApi";
 import { CapaModal } from "../../components/ui/CapaModal";
@@ -98,8 +99,6 @@ export function NuevaCitaModal({
   const [pacienteId, setPacienteId] = useState("");
   const [pacienteLabel, setPacienteLabel] = useState("");
   const [busquedaPropietario, setBusquedaPropietario] = useState("");
-  const [buscandoPropietarios, setBuscandoPropietarios] = useState(false);
-  const [resultadosPropietarios, setResultadosPropietarios] = useState<Propietario[]>([]);
   const [propietarioSeleccionado, setPropietarioSeleccionado] = useState<Propietario | null>(null);
   /**
    * LOS SERVICIOS QUE EL PAQUETE DEL CLIENTE CUBRE (defecto del
@@ -187,7 +186,6 @@ export function NuevaCitaModal({
     setPropietarioSeleccionado(null);
     setPacientesDelPropietario([]);
     setBusquedaPropietario("");
-    setResultadosPropietarios([]);
     setFormNuevaMascotaAbierto(false);
     setOcupacion(null);
     setEnElPasado(null);
@@ -240,17 +238,12 @@ export function NuevaCitaModal({
   // prompt_fix_agenda_permisos_paciente.md) — ahora también admin_clinica,
   // que es cualquiera que llegue a esta pantalla dado el ProtectedRoute
   // de /agenda, así que ya no hace falta gatear esto por rol acá.
-  useEffect(() => {
-    if (!open || pacienteFijo) return;
-    setBuscandoPropietarios(true);
-    const timer = setTimeout(() => {
-      workspaceApi
-        .buscarPropietarios(busquedaPropietario)
-        .then((data) => setResultadosPropietarios(data.propietarios))
-        .finally(() => setBuscandoPropietarios(false));
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [busquedaPropietario, open, pacienteFijo]);
+  // El buscador unico del sistema, con el error a la vista.
+  const {
+    clientes: resultadosPropietarios,
+    error: errorBusquedaPropietarios,
+    buscando: buscandoPropietarios,
+  } = useBuscarClientes(!open || pacienteFijo ? null : busquedaPropietario, 0);
 
   // LA FECHA POR DEFECTO: EL PRÓXIMO HORARIO LIBRE (punto 7).
   //
@@ -775,9 +768,14 @@ export function NuevaCitaModal({
                   />
                   <div className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-black/10">
                     {buscandoPropietarios && <p className="p-3 text-xs text-text-muted">Buscando…</p>}
-                    {!buscandoPropietarios && resultadosPropietarios.length === 0 && (
-                      <p className="p-3 text-xs text-text-muted">Sin resultados.</p>
+                    {errorBusquedaPropietarios && (
+                      <p className="p-3 text-xs text-error">{errorBusquedaPropietarios}</p>
                     )}
+                    {!buscandoPropietarios &&
+                      !errorBusquedaPropietarios &&
+                      resultadosPropietarios.length === 0 && (
+                        <p className="p-3 text-xs text-text-muted">Sin resultados.</p>
+                      )}
                     {!buscandoPropietarios &&
                       resultadosPropietarios.map((p) => (
                         <button

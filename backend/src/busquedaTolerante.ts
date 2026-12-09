@@ -208,6 +208,35 @@ export function condicionNombreParecido(
  * pide: quien escribe el nombre completo y bien no puede ver tercero al
  * paciente que buscaba. Después el que empieza igual, después la
  * similitud.
+ *
+ * ---------------------------------------------------------------------
+ * UNA PALABRA ENTERA VALE MÁS QUE UN PARECIDO, y antes no
+ * ---------------------------------------------------------------------
+ *
+ * Había solo tres escalones —exacto, empieza igual, similitud— y entre
+ * el segundo y el tercero se caía todo lo que importa de un nombre
+ * latinoamericano, que es **el apellido**.
+ *
+ * Medido en Medicavet el 9 de diciembre:
+ *
+ *   «alvarez» → GUILLERMO ALVAREZ con **0,44**
+ *
+ * «ALVAREZ» es una palabra entera del nombre y sacaba menos de la mitad
+ * del puntaje, porque la similitud trigramática compara la cadena
+ * COMPLETA y «guillermo alvarez» tiene el doble de largo que lo buscado.
+ * Un apellido completo y bien escrito competía de igual a igual con un
+ * error de tipeo en otro nombre.
+ *
+ * Ahora hay cinco escalones, y los dos nuevos son los que faltaban:
+ *
+ *   1,00  el nombre completo, igual
+ *   0,95  el nombre empieza así
+ *   0,90  **una palabra entera es exactamente lo buscado** (el apellido)
+ *   0,85  **una palabra empieza así**
+ *   …     la similitud, como antes
+ *
+ * El orden entre 0,90 y 0,85 importa: «mora» tiene que traer primero a
+ * MARY ALVAREZ MORA —palabra entera— y después a MORALES.
  */
 export function puntajeNombreParecido(columna: string, param: number): string {
   const col = normal(columna);
@@ -215,6 +244,31 @@ export function puntajeNombreParecido(columna: string, param: number): string {
   return `CASE
             WHEN ${col} = ${q} THEN 1.0
             WHEN ${col} LIKE ${q} || '%' THEN 0.95
+            WHEN ${col} LIKE '% ' || ${q} THEN 0.9
+            WHEN ${col} LIKE '% ' || ${q} || ' %' THEN 0.9
+            WHEN ${col} LIKE '% ' || ${q} || '%' THEN 0.85
             ELSE similarity(${col}, ${q})
           END`;
 }
+
+/**
+ * CUÁNTO PESA LA MASCOTA FRENTE AL CLIENTE, en un solo lugar.
+ *
+ * El criterio era «la mascota pesa menos que el cliente», y estaba
+ * escrito como `* 0.95` en la búsqueda de propietarios. Con eso una
+ * mascota de nombre EXACTO sacaba 1,00 × 0,95 = **0,95**, que es
+ * exactamente lo mismo que un cliente cuyo nombre EMPIEZA con lo
+ * buscado. Empate, y el desempate era alfabético.
+ *
+ * Medido: buscar «ana» en Medicavet devolvía primero a **AUGUSTO
+ * ALCIDES VALERIO RODRIGUEZ** —dueño de una mascota que empieza con
+ * «Ana»— y después a **ANA BEATRIZ MOYA**. Es el mismo defecto que
+ * Miguel reportó con «Sora» trayendo dueños «Mora».
+ *
+ * Con 0,8 la mascota queda por debajo de cualquier coincidencia de
+ * palabra entera del cliente (0,90) y por encima de un parecido flojo,
+ * que es el orden que corresponde: quien escribe un nombre de persona
+ * busca a la persona, y quien escribe un nombre de mascota que ningún
+ * cliente tiene igual sigue encontrando la mascota.
+ */
+export const PESO_DE_LA_MASCOTA = 0.8;

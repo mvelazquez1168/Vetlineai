@@ -1,6 +1,7 @@
 import { PoolClient } from "pg";
 import {
   MINIMO_RESULTADOS,
+  PESO_DE_LA_MASCOTA,
   condicionNombreParecido,
   fijarUmbralDeSimilitud,
   puntajeNombreParecido,
@@ -123,7 +124,13 @@ async function consultar(
               -- escribe «Mora» y hay una clienta Mora y un perro Mora
               -- está buscando a la clienta. El perro aparece debajo, no
               -- en lugar de ella.
-              COALESCE((SELECT max(${puntajeNombreParecido("pa.nombre", 1)}) * 0.95
+              --
+              -- EL PESO VIVE EN busquedaTolerante.ts y no acá: el 0.95
+              -- que tenía escrito a mano empataba con el 0.95 de un
+              -- cliente cuyo nombre empieza con lo buscado, y el
+              -- desempate era alfabético. El porqué, con el caso medido,
+              -- está en el comentario de PESO_DE_LA_MASCOTA.
+              COALESCE((SELECT max(${puntajeNombreParecido("pa.nombre", 1)}) * ${PESO_DE_LA_MASCOTA}
                           FROM pacientes pa WHERE pa.propietario_id = pr.id), 0)
             ) AS puntaje
        FROM propietarios pr

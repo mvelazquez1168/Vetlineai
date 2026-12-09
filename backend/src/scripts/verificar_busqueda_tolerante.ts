@@ -249,9 +249,21 @@ async function main() {
       !/p\.nombre ILIKE/.test(propietariosTs),
       "el buscador de clientes del wizard, tampoco"
     );
+    // ACEPTA LAS DOS FORMAS, y la segunda es mejor que la primera.
+    //
+    // Esta aserción pedía el literal `condicionNombreParecido("p.nombre"`
+    // dentro del router. El 9 de diciembre `GET /propietarios/buscar`
+    // dejó de tener SQL propio: delega en `buscarPropietariosTolerante`,
+    // que es la única búsqueda de cliente del sistema y que usa esa
+    // misma condición adentro.
+    //
+    // O sea que el literal desapareció y la intención se cumple MÁS que
+    // antes. Un verificador que exige una forma de escribir en vez de la
+    // propiedad que le importa bloquea justamente el arreglo que quería.
     assert(
-      /condicionNombreParecido\("p\.nombre"/.test(propietariosTs),
-      "y también usa la condición compartida"
+      /condicionNombreParecido\("p\.nombre"/.test(propietariosTs) ||
+        /buscarPropietariosTolerante/.test(propietariosTs),
+      "y también usa la condición compartida, o delega en el buscador único que la usa"
     );
 
     // La expresión del WHERE tiene que ser IDÉNTICA a la del índice GIN

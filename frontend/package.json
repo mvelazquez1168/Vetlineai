@@ -10,11 +10,12 @@
     "verificar-cambios-sin-guardar": "node scripts/verificar_cambios_sin_guardar.mjs",
     "verificar-menu": "node scripts/verificar_menu_con_permisos.mjs",
     "verificar-usted": "node scripts/verificar_trato_de_usted.mjs",
-    "build": "eslint . && node scripts/verificar_api_autenticada.mjs && node scripts/verificar_cambios_sin_guardar.mjs && node scripts/verificar_menu_con_permisos.mjs && node scripts/verificar_trato_de_usted.mjs && node scripts/verificar-paleta-datos.mjs && node scripts/verificar_tarjetas_con_color.mjs && node scripts/verificar_aviso_sonoro.mjs && node scripts/verificar_avisos_efimeros.mjs && node scripts/verificar_panel_asesor.mjs && node scripts/verificar_ruta_del_caso.mjs && node scripts/verificar_descargas_con_sesion.mjs && node scripts/verificar_busqueda_no_se_traga_el_error.mjs && tsc -b && vite build",
+    "build": "eslint . && node scripts/verificar_api_autenticada.mjs && node scripts/verificar_cambios_sin_guardar.mjs && node scripts/verificar_menu_con_permisos.mjs && node scripts/verificar_trato_de_usted.mjs && node scripts/verificar-paleta-datos.mjs && node scripts/verificar_tarjetas_con_color.mjs && node scripts/verificar_aviso_sonoro.mjs && node scripts/verificar_avisos_efimeros.mjs && node scripts/verificar_panel_asesor.mjs && node scripts/verificar_ruta_del_caso.mjs && node scripts/verificar_descargas_con_sesion.mjs && node scripts/verificar_busqueda_no_se_traga_el_error.mjs && node scripts/verificar_selector_con_buscador.mjs && tsc -b && vite build",
     "preview": "vite preview",
     "verificar-modales": "node scripts/verificar_modales.mjs",
     "verificar-panel-asesor": "node scripts/verificar_panel_asesor.mjs",
-    "verificar-ruta-del-caso": "node scripts/verificar_ruta_del_caso.mjs"
+    "verificar-ruta-del-caso": "node scripts/verificar_ruta_del_caso.mjs",
+    "verificar-selector-con-buscador": "node scripts/verificar_selector_con_buscador.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.80.0",

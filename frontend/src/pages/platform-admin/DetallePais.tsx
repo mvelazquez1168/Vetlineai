@@ -7,6 +7,7 @@ import { Button } from "../../components/ui/Button";
 import { KpiCard } from "../../components/ui/KpiCard";
 import { Card, CardTitle } from "../../components/ui/Card";
 import { Modal } from "../../components/ui/Modal";
+import { Select } from "../../components/ui/Select";
 import { ChecklistPais, DetallePais as DetallePaisData, platformAdminApi } from "../../lib/platformAdminApi";
 
 // Prompt A (platform_admin_registro), Paso 6 — Detalle de País.
@@ -435,17 +436,15 @@ export function DetallePais() {
             {detalle.pais.nombre}. Van a seguir operando y facturando con normalidad — esto solo bloquea altas
             nuevas.
           </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-semibold text-text-primary">Nuevo estado</label>
-            <select
-              value={estadoDestino}
-              onChange={(e) => setEstadoDestino(e.target.value as "no_disponible" | "lista_espera")}
-              className="rounded-lg border border-black/10 bg-background px-3 py-2 text-sm"
-            >
-              <option value="no_disponible">No disponible</option>
-              <option value="lista_espera">Lista de espera</option>
-            </select>
-          </div>
+          <Select
+            label="Nuevo estado"
+            value={estadoDestino}
+            onChange={(e) => setEstadoDestino(e.target.value as "no_disponible" | "lista_espera")}
+            options={[
+              { value: "no_disponible", label: "No disponible" },
+              { value: "lista_espera", label: "Lista de espera" },
+            ]}
+          />
           <div className="flex flex-col gap-1.5">
             <label className="text-sm font-semibold text-text-primary">Motivo (opcional, para auditoría)</label>
             <textarea

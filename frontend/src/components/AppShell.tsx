@@ -692,6 +692,12 @@ export function AppShell() {
               <label className="mt-3 block text-xs text-sobre-primary/75" htmlFor="pantalla-entrada">
                 Al entrar, ir a
               </label>
+              {/* SELECTOR-CRUDO-JUSTIFICADO: ocho pantallas como maximo
+                  —las que la persona tiene habilitadas—, y va sobre el
+                  panel del color de la clinica, con `text-sobre-primary`
+                  en el campo y en cada opcion. `<Select>` dibuja sobre
+                  `bg-background`: aca el texto quedaria blanco sobre
+                  blanco. */}
               <select
                 id="pantalla-entrada"
                 value={pantallaInicio ?? ""}
@@ -723,6 +729,8 @@ export function AppShell() {
               <label className="mt-3 block text-xs text-sobre-primary/75" htmlFor="aviso-sonoro">
                 Avisarme con un sonido
               </label>
+              {/* SELECTOR-CRUDO-JUSTIFICADO: tres opciones fijas, y el
+                  mismo panel de color que el selector de arriba. */}
               <select
                 id="aviso-sonoro"
                 value={avisoSonoro}

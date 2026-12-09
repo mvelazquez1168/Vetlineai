@@ -1,4 +1,4 @@
-import { PageHeader } from "../../components/ui";
+import { PageHeader, Select } from "../../components/ui";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Badge } from "../../components/ui/Badge";
@@ -163,34 +163,29 @@ export function MedioDePago() {
             />
           </div>
           <div className="grid grid-cols-3 gap-3">
-            <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-semibold text-text-primary">Mes</label>
-              <select
-                value={vencimientoMes}
-                onChange={(e) => setVencimientoMes(Number(e.target.value))}
-                className="rounded-lg border border-black/10 bg-background px-3 py-2.5 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
-              >
-                {MESES.map((m) => (
-                  <option key={m} value={m}>
-                    {String(m).padStart(2, "0")}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-semibold text-text-primary">Año</label>
-              <select
-                value={vencimientoAnio}
-                onChange={(e) => setVencimientoAnio(Number(e.target.value))}
-                className="rounded-lg border border-black/10 bg-background px-3 py-2.5 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
-              >
-                {ANIOS.map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {/* SIN-BUSCADOR-PORQUE: los doce meses y los doce años de
+                vencimiento son una lista ORDENADA, y el vencimiento se
+                lee de la tarjeta («08 / 29»): se busca por posición, no
+                por nombre. Nadie teclea «agosto» acá. */}
+            <Select
+              label="Mes"
+              sinBuscador
+              value={vencimientoMes}
+              onChange={(e) => setVencimientoMes(Number(e.target.value))}
+              options={MESES.map((m) => ({
+                value: String(m),
+                label: String(m).padStart(2, "0"),
+              }))}
+            />
+            {/* SIN-BUSCADOR-PORQUE: la misma razón que el mes de
+                arriba — doce años en orden, leídos de la tarjeta. */}
+            <Select
+              label="Año"
+              sinBuscador
+              value={vencimientoAnio}
+              onChange={(e) => setVencimientoAnio(Number(e.target.value))}
+              options={ANIOS.map((a) => ({ value: String(a), label: String(a) }))}
+            />
             <div className="flex flex-col gap-1.5">
               <label className="text-sm font-semibold text-text-primary">CVV</label>
               <input

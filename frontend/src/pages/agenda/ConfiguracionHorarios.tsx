@@ -248,6 +248,11 @@ export function ConfiguracionHorarios() {
                           onChange={(e) => actualizarBloque(dia, idx, { hora_fin: e.target.value })}
                           className="rounded-md border border-black/10 bg-surface px-2 py-1 text-xs"
                         />
+                        {/* SELECTOR-CRUDO-JUSTIFICADO: los tipos de
+                            franja son cuatro fijos y el selector vive en
+                            una fila de `text-xs` junto a dos campos de
+                            hora; `<Select>` trae etiqueta propia y
+                            `py-2.5`, y partiria la fila en dos. */}
                         <select
                           value={bloque.tipo}
                           onChange={(e) => actualizarBloque(dia, idx, { tipo: e.target.value as TipoBloqueHorario })}

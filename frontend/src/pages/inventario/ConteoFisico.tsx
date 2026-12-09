@@ -505,6 +505,10 @@ export function ConteoFisico() {
                         {formatearCantidad(sistema)} {l.unidad_base}
                       </td>
                       <td className="py-2">
+                        {/* SELECTOR-CRUDO-JUSTIFICADO: son las
+                            presentaciones de UN producto —una a tres, mas
+                            la unidad base—, no el catalogo entero, y van
+                            en una celda de la tabla del conteo. */}
                         <select
                           className="rounded-lg border border-black/10 bg-surface px-2 py-1 text-xs"
                           value={presElegida}

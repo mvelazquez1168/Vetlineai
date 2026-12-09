@@ -827,17 +827,23 @@ export function EmitirComprobante() {
                     />
                   </td>
                   <td className="py-2 pr-2">
-                    <select
-                      className="w-full rounded-lg border border-black/10 bg-surface px-2 py-1.5 text-sm"
+                    {/* LAS 101 UNIDADES DE HACIENDA, CON BUSCADOR. Es el
+                        caso exacto de la regla del 9 de diciembre: el
+                        catalogo de unidades de medida del Anexo 1 tiene
+                        101 entradas y se elegia bajando con la rueda en
+                        una celda de 90 pixeles. El codigo va como clave
+                        de busqueda porque quien factura teclea «Unid» o
+                        «Sp», no «Unidad de servicio». */}
+                    <Select
                       value={l.unidadMedida}
                       onChange={(e) => actualizarLinea(i, { unidadMedida: e.target.value })}
-                    >
-                      {(catalogos?.unidadesMedida ?? []).map((u) => (
-                        <option key={u.codigo} value={u.codigo}>
-                          {u.codigo} — {u.descripcion}
-                        </option>
-                      ))}
-                    </select>
+                      options={(catalogos?.unidadesMedida ?? []).map((u) => ({
+                        value: u.codigo,
+                        label: u.codigo,
+                        detalle: u.descripcion,
+                        claves: [u.descripcion],
+                      }))}
+                    />
                   </td>
                   <td className="py-2 pr-2">
                     <input
@@ -905,17 +911,14 @@ export function EmitirComprobante() {
                     )}
                   </td>
                   <td className="py-2 pr-2">
-                    <select
-                      className="w-full rounded-lg border border-black/10 bg-surface px-2 py-1.5 text-sm"
+                    <Select
                       value={l.codigoTarifaIva}
                       onChange={(e) => actualizarLinea(i, { codigoTarifaIva: e.target.value })}
-                    >
-                      {(catalogos?.tarifasIva ?? []).map((t) => (
-                        <option key={t.codigo} value={t.codigo}>
-                          {t.nombre}
-                        </option>
-                      ))}
-                    </select>
+                      options={(catalogos?.tarifasIva ?? []).map((t) => ({
+                        value: t.codigo,
+                        label: t.nombre,
+                      }))}
+                    />
                     <span className="mt-0.5 block text-right text-xs text-text-muted">
                       {tarifaDe(l.codigoTarifaIva)}%
                     </span>

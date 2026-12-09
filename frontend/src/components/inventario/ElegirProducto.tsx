@@ -172,6 +172,10 @@ export function ElegirProducto({
     <SelectorBuscable
       etiqueta={etiqueta}
       placeholder="nombre, código o CABYS…"
+      // Acá el CABYS sí existe —es una de las claves del producto—, así
+      // que se nombra. La ayuda por omisión no lo menciona porque no es
+      // verdad en los otros selectores. Ver `SelectorBuscable.ayuda`.
+      ayuda="Escriba el nombre, el código o el CABYS. Muévase con las flechas y elija con Enter."
       autoFoco={autoFoco}
       recuerdo={recuerdo}
       alto="max-h-60"

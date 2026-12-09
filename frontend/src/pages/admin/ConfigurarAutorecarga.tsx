@@ -1,4 +1,4 @@
-import { PageHeader } from "../../components/ui";
+import { PageHeader, Select } from "../../components/ui";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
 import { useEffect, useState } from "react";
@@ -142,20 +142,16 @@ export function ConfigurarAutorecarga() {
               />
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-semibold text-text-primary">Paquete a recargar</label>
-              <select
-                value={paqueteId}
-                onChange={(e) => setPaqueteId(e.target.value)}
-                className="rounded-lg border border-black/10 bg-background px-4 py-2.5 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
-              >
-                {paquetes.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.nombre} — USD {p.montoPagadoUsd.toFixed(2)}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <Select
+              label="Paquete a recargar"
+              value={paqueteId}
+              onChange={(e) => setPaqueteId(e.target.value)}
+              options={paquetes.map((p) => ({
+                value: p.id,
+                label: p.nombre,
+                detalle: `USD ${p.montoPagadoUsd.toFixed(2)}`,
+              }))}
+            />
 
             <div className="flex flex-col gap-1.5 sm:col-span-2">
               <label className="text-sm font-semibold text-text-primary">Tope mensual de recargas (USD, opcional)</label>

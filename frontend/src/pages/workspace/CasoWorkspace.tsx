@@ -1113,6 +1113,12 @@ export function CasoWorkspace() {
                 <div className="flex flex-wrap items-center justify-end gap-1.5">
                 {SELECTOR_REPORTES_VISIBLE && (
                   <div className="flex flex-col items-end gap-1">
+                    {/* SELECTOR-CRUDO-JUSTIFICADO: usa `<optgroup>` para
+                        agrupar los tipos de informe y `<Select>` no
+                        soporta grupos. Ademas esta apagado
+                        (`SELECTOR_REPORTES_VISIBLE = false`), asi que hoy
+                        no se dibuja. Si se vuelve a encender, lo que
+                        corresponde es que `<Select>` aprenda grupos. */}
                     <select
                       value={tipoReporteSeleccionado}
                       onChange={(e) => e.target.value && generarReporte(e.target.value)}

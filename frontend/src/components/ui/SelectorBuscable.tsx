@@ -99,6 +99,58 @@ export function olvidarBusqueda(clave: string): void {
   RECUERDO.delete(clave);
 }
 
+/**
+ * LA BÚSQUEDA, APARTE DEL DIBUJO.
+ *
+ * Está afuera del componente porque hay DOS formas de mostrar la misma
+ * lista y una sola forma correcta de filtrarla:
+ *
+ *   · este componente, con la lista siempre abierta debajo del campo —es
+ *     lo que corresponde en un panel que se abre para elegir una cosa:
+ *     «Agregar un servicio», el laboratorio, la receta—;
+ *   · `<Select>`, que dibuja una caja cerrada igual que un `<select>`
+ *     nativo y abre la lista flotando. Es lo que corresponde en un
+ *     formulario y en una celda de tabla.
+ *
+ * Si cada uno filtrara por su cuenta, «rx torax» encontraría la
+ * radiografía en un lado y no en el otro, y nadie sabría cuál de los dos
+ * está bien. Ver [[una sola fuente, no copias que divergen]].
+ */
+export function filtrarOpciones(
+  opciones: OpcionBuscable[],
+  texto: string,
+  maximo = 40
+): OpcionBuscable[] {
+  const palabras = normalizarBusqueda(texto).split(/\s+/).filter(Boolean);
+  if (palabras.length === 0) {
+    // SIN BÚSQUEDA: los más usados primero, y después alfabético. Una
+    // lista larga sin orden es una lista que no se puede recorrer.
+    return [...opciones]
+      .sort((a, b) => (b.usos ?? 0) - (a.usos ?? 0) || a.nombre.localeCompare(b.nombre, "es"))
+      .slice(0, maximo);
+  }
+  const puntaje = (o: OpcionBuscable): number => {
+    const nombre = normalizarBusqueda(o.nombre);
+    const claves = (o.claves ?? []).filter(Boolean).map((c) => normalizarBusqueda(String(c)));
+    const todo = [nombre, ...claves].join(" ");
+    if (!palabras.every((p) => todo.includes(p))) return -1;
+    // Lo que EMPIEZA con lo escrito va antes de lo que solo lo
+    // contiene: quien escribe «rx» espera «RX GERIOVET» antes que
+    // «CONSULTA+RX+PROCEDIMIENTO».
+    let p = 0;
+    if (nombre.startsWith(palabras[0])) p += 100;
+    if (claves.some((c) => c.startsWith(palabras[0]))) p += 80;
+    if (nombre.includes(palabras.join(" "))) p += 40;
+    return p + Math.min(o.usos ?? 0, 30);
+  };
+  return opciones
+    .map((o) => ({ o, p: puntaje(o) }))
+    .filter((x) => x.p >= 0)
+    .sort((a, b) => b.p - a.p || a.o.nombre.localeCompare(b.o.nombre, "es"))
+    .slice(0, maximo)
+    .map((x) => x.o);
+}
+
 export function SelectorBuscable({
   opciones,
   onElegir,
@@ -109,6 +161,7 @@ export function SelectorBuscable({
   maximo = 40,
   vacio = "No hay nada que coincida.",
   alto = "max-h-72",
+  ayuda,
   texto: textoDeFuera,
   onTexto,
 }: {
@@ -120,6 +173,21 @@ export function SelectorBuscable({
   maximo?: number;
   vacio?: string;
   alto?: string;
+  /**
+   * LA AYUDA DICE LO QUE ESTA LISTA ENCUENTRA, NO LO QUE ENCUENTRA OTRA.
+   *
+   * Decia «Escriba el nombre, el codigo o el CABYS» en TODOS los
+   * selectores, porque nacio en el de productos. Visto en el navegador el
+   * 9 de diciembre en Inventario -> Compras: el selector de **proveedor**
+   * ofrecia buscar por CABYS, que es el codigo de un bien o servicio y no
+   * existe para un proveedor. Una ayuda que nombra algo que no esta es
+   * peor que no tener ayuda: manda a escribir lo que no va a encontrar.
+   *
+   * Por omision se deriva de lo que la lista trae de verdad (si ninguna
+   * opcion tiene `claves`, no se menciona ningun codigo). Quien tenga un
+   * nombre mejor para sus claves lo pasa acá.
+   */
+  ayuda?: string;
   /**
    * LO ESCRITO, SI LO GUARDA QUIEN LLAMA.
    *
@@ -179,36 +247,7 @@ export function SelectorBuscable({
     }
   }, [autoFoco]);
 
-  const visibles = useMemo(() => {
-    const palabras = normalizarBusqueda(texto).split(/\s+/).filter(Boolean);
-    if (palabras.length === 0) {
-      // SIN BÚSQUEDA: los más usados primero, y después alfabético. Una
-      // lista larga sin orden es una lista que no se puede recorrer.
-      return [...opciones]
-        .sort((a, b) => (b.usos ?? 0) - (a.usos ?? 0) || a.nombre.localeCompare(b.nombre, "es"))
-        .slice(0, maximo);
-    }
-    const puntaje = (o: OpcionBuscable): number => {
-      const nombre = normalizarBusqueda(o.nombre);
-      const claves = (o.claves ?? []).filter(Boolean).map((c) => normalizarBusqueda(String(c)));
-      const todo = [nombre, ...claves].join(" ");
-      if (!palabras.every((p) => todo.includes(p))) return -1;
-      // Lo que EMPIEZA con lo escrito va antes de lo que solo lo
-      // contiene: quien escribe «rx» espera «RX GERIOVET» antes que
-      // «CONSULTA+RX+PROCEDIMIENTO».
-      let p = 0;
-      if (nombre.startsWith(palabras[0])) p += 100;
-      if (claves.some((c) => c.startsWith(palabras[0]))) p += 80;
-      if (nombre.includes(palabras.join(" "))) p += 40;
-      return p + Math.min(o.usos ?? 0, 30);
-    };
-    return opciones
-      .map((o) => ({ o, p: puntaje(o) }))
-      .filter((x) => x.p >= 0)
-      .sort((a, b) => b.p - a.p || a.o.nombre.localeCompare(b.o.nombre, "es"))
-      .slice(0, maximo)
-      .map((x) => x.o);
-  }, [texto, opciones, maximo]);
+  const visibles = useMemo(() => filtrarOpciones(opciones, texto, maximo), [texto, opciones, maximo]);
 
   useEffect(() => setIndice(0), [texto]);
 
@@ -245,6 +284,10 @@ export function SelectorBuscable({
 
   const sinBusqueda = texto.trim() === "";
   const hayUsos = opciones.some((o) => (o.usos ?? 0) > 0);
+  const hayClaves = opciones.some((o) => (o.claves ?? []).some(Boolean));
+  const ayudaVisible =
+    ayuda ??
+    `Escriba el nombre${hayClaves ? " o el código" : ""}. Muévase con las flechas y elija con Enter.`;
 
   return (
     <div>
@@ -262,9 +305,7 @@ export function SelectorBuscable({
         className="mt-1 w-full rounded-lg border border-black/15 px-3 py-2 text-sm focus:border-primary focus:outline-none"
         aria-label={etiqueta}
       />
-      <p className="mt-1 text-xs text-text-muted">
-        Escriba el nombre, el código o el CABYS. Muévase con las flechas y elija con Enter.
-      </p>
+      <p className="mt-1 text-xs text-text-muted">{ayudaVisible}</p>
 
       {sinBusqueda && hayUsos && (
         <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-text-muted">

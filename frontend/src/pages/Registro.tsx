@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
+import { Select } from "../components/ui/Select";
 import { useAuth } from "../hooks/useAuth";
 import { ApiError } from "../lib/api";
 import { AVISO_MINIMO_CONTRASENA, largoSuficiente } from "../lib/contrasena";
@@ -153,20 +154,18 @@ function PasoPais({
         Vetline Ai está expandiéndose de forma progresiva. Inicie su registro seleccionando tu ubicación actual.
       </p>
 
-      <div className="mt-8 flex flex-col gap-1.5">
-        <label className="text-sm font-semibold text-text-primary">País de operación clínica</label>
-        <select
+      <div className="mt-8">
+        <Select
+          label="País de operación clínica"
           value={codigo}
           onChange={(e) => setCodigo(e.target.value)}
-          className="rounded-lg border border-black/10 bg-background px-4 py-3 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
-        >
-          <option value="">Seleccione un país…</option>
-          {paises.map((p) => (
-            <option key={p.codigo_iso} value={p.codigo_iso}>
-              {p.nombre} {p.estado === "habilitado" ? "(disponible)" : ""}
-            </option>
-          ))}
-        </select>
+          placeholder="Seleccione un país…"
+          options={paises.map((p) => ({
+            value: p.codigo_iso,
+            label: p.nombre,
+            nota: p.estado === "habilitado" ? "disponible" : null,
+          }))}
+        />
       </div>
 
       <Button
@@ -326,21 +325,13 @@ function PasoDatos({
         />
 
         <div className="grid grid-cols-2 gap-4">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-semibold text-text-primary">Tipo de identificación</label>
-            <select
-              value={estado.tipoIdentificacionId}
-              onChange={(e) => onChange({ tipoIdentificacionId: e.target.value })}
-              className="rounded-lg border border-black/10 bg-background px-4 py-2.5 text-sm text-text-primary"
-            >
-              <option value="">Seleccione…</option>
-              {tipos.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.etiqueta}
-                </option>
-              ))}
-            </select>
-          </div>
+          <Select
+            label="Tipo de identificación"
+            value={estado.tipoIdentificacionId}
+            onChange={(e) => onChange({ tipoIdentificacionId: e.target.value })}
+            placeholder="Seleccione…"
+            options={tipos.map((t) => ({ value: t.id, label: t.etiqueta }))}
+          />
           <Input
             label="Número de identificación"
             value={estado.numeroIdentificacion}

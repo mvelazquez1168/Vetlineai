@@ -1,5 +1,6 @@
-import React, { useId, useState } from "react";
-import { SelectorBuscable } from "./SelectorBuscable";
+import React, { useId, useRef, useState } from "react";
+import { filtrarOpciones } from "./SelectorBuscable";
+import { ListaFlotante } from "./ListaFlotante";
 
 // ---------------------------------------------------------------------
 // NINGÚN SELECTOR LARGO SIN BUSCADOR — y la regla vive ACÁ
@@ -90,7 +91,8 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
    * «marzo» en un selector de meses.
    *
    * No es un escape para no poner el buscador: si se usa, hay que poder
-   * decir por qué la lista es ordenada.
+   * decir por qué la lista es ordenada, y el verificador exige esa
+   * razón escrita arriba de la llamada (`SIN-BUSCADOR-PORQUE:`).
    */
   sinBuscador?: boolean;
   /**
@@ -220,13 +222,49 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
 Select.displayName = "Select";
 
 /**
- * La misma caja, con buscador.
+ * La misma caja, con buscador: un **combo**.
  *
- * ELEGIDO Y SIN ELEGIR SON DOS DIBUJOS DISTINTOS, y es el patrón que ya
- * usan `ModalLaboratorio` y `ElegirProducto`: sin elegir, el buscador
- * abierto; elegido, una línea compacta con «Cambiar». Si no, el
- * formulario queda con una lista de cuarenta líneas abierta debajo de
- * algo ya elegido.
+ * ---------------------------------------------------------------------
+ * LA LISTA FLOTA; NO VIVE ABIERTA NI CUELGA DEL CAMPO
+ * ---------------------------------------------------------------------
+ *
+ * Dos versiones anteriores y lo que cada una enseñó, porque las dos se
+ * vieron en el navegador:
+ *
+ * **1. La lista siempre abierta debajo del campo.** En Inventario →
+ * Compras el formulario de la orden sugerida aparecía con los **41
+ * proveedores abiertos** bajo «Proveedor», y el campo de bodega y el
+ * botón «Calcular» empujados fuera de la vista. Un formulario con tres
+ * selectores así es una pared de listas.
+ *
+ * **2. La lista `absolute` colgando del campo.** Funciona en un
+ * formulario y **se recorta en una celda de tabla**: los renglones de
+ * «Emitir comprobante» viven dentro de un `overflow-x-auto`, y un
+ * contenedor con `overflow` recorta lo que sobresale sin importar el
+ * `z-index`. Es el mismo defecto que ya se había corregido para la
+ * búsqueda de CABYS de esa misma tabla —y la corrección de entonces es
+ * `ListaFlotante`, que dibuja en un portal al `body` con posición
+ * calculada—. Volver a resolverlo acá habría sido la segunda copia de
+ * un problema ya resuelto.
+ *
+ * Así que esto es un **combo**: el campo es un `<input>` que muestra lo
+ * elegido, y al escribir en él la lista aparece flotando con
+ * `ListaFlotante`. De ahí salen gratis el posicionamiento, abrir hacia
+ * arriba cerca del borde inferior, las flechas, Enter, Escape y el
+ * cierre al hacer clic afuera.
+ *
+ * ---------------------------------------------------------------------
+ * «NO ELEGIR» ES LA PRIMERA FILA DE LA LISTA
+ * ---------------------------------------------------------------------
+ *
+ * La opción de valor vacío que pone la pantalla —«Todos», «Sin
+ * asignar», «Elija un proveedor»— va **dentro de la lista, arriba**: es
+ * donde estaba en el desplegable nativo y es donde la gente la busca.
+ *
+ * Antes la puse como un botón suelto debajo del campo, y era un no-op
+ * en los dos estados posibles: mientras nada está elegido el valor ya
+ * es vacío, así que el botón no hacía nada. En el navegador se leía
+ * como un botón llamado **«Elija un proveedor»** que no respondía.
  */
 function SelectConBuscador({
   label,
@@ -249,91 +287,129 @@ function SelectConBuscador({
   etiquetaCrearNuevo?: string;
   rest: React.SelectHTMLAttributes<HTMLSelectElement>;
 }) {
+  const [abierto, setAbierto] = useState(false);
   const [texto, setTexto] = useState("");
+  const campo = useRef<HTMLInputElement>(null);
   const valor = String(rest.value ?? rest.defaultValue ?? "");
   const elegido = options.find((o) => o.value === valor && o.value !== "");
+  /** La opción de valor vacío que la pantalla haya puesto, si la puso. */
+  const laDeNoElegir = options.find((o) => o.value === "");
 
   /**
-   * EL EVENTO SINTÉTICO. Ver el encabezado: los 233 llamadores leen
-   * `e.target.value`, y el `name` va igual por si alguno lo necesitara.
+   * EL EVENTO SINTÉTICO. Ver el encabezado del archivo: los 233
+   * llamadores leen `e.target.value`, y el `name` va igual por si
+   * alguno lo necesitara.
    */
   const avisar = (value: string): void => {
     setTexto("");
+    setAbierto(false);
     rest.onChange?.({
       target: { value, name: rest.name ?? "" },
       currentTarget: { value, name: rest.name ?? "" },
     } as unknown as React.ChangeEvent<HTMLSelectElement>);
   };
 
-  /** La opción de valor vacío que la pantalla haya puesto, si la puso. */
-  const laDeNoElegir = options.find((o) => o.value === "");
+  // LA MISMA BÚSQUEDA QUE EL OTRO SELECTOR, no una parecida: una sola
+  // `filtrarOpciones` para los dos. Ver su comentario.
+  const visibles = filtrarOpciones(
+    [
+      // «No elegir» primero. `usos` al tope para que el orden por uso
+      // —el que manda cuando no se escribió nada— no la mande al final.
+      ...(laDeNoElegir
+        ? [
+            {
+              id: "",
+              nombre: laDeNoElegir.label,
+              detalle: null,
+              usos: Number.MAX_SAFE_INTEGER,
+            },
+          ]
+        : []),
+      ...elegibles.map((o) => ({
+        id: o.value,
+        nombre: o.label,
+        detalle: o.detalle ?? null,
+        claves: o.claves,
+        usos: o.usos,
+        nota: o.nota ?? null,
+      })),
+    ],
+    texto
+  );
+
+  const enBlanco = placeholder ?? laDeNoElegir?.label ?? "Elija una opción";
 
   return (
     <div className="flex flex-col gap-1.5">
       {label && (
-        <span id={`${selectId}-etiqueta`} className="text-sm font-semibold text-text-primary">
+        <label htmlFor={selectId} className="text-sm font-semibold text-text-primary">
           {label}
-        </span>
+        </label>
       )}
 
-      {elegido ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-black/10 px-4 py-2.5">
-          <span className="min-w-0">
-            <span className="block truncate text-sm text-text-primary">{elegido.label}</span>
-            {elegido.detalle && (
-              <span className="block truncate text-xs text-text-muted">{elegido.detalle}</span>
-            )}
-          </span>
-          <button
-            type="button"
-            className="shrink-0 text-xs font-semibold text-accent hover:underline"
-            onClick={() => avisar("")}
-          >
-            Cambiar
-          </button>
-        </div>
-      ) : (
-        <>
-          <SelectorBuscable
-            etiqueta=""
-            placeholder={placeholder ?? "escriba para buscar…"}
-            autoFoco={false}
-            texto={texto}
-            onTexto={setTexto}
-            alto="max-h-60"
+      <div className="relative">
+        {/* EL CAMPO, DIBUJADO COMO EL `<select>` NATIVO. Mismas clases
+            que la rama de arriba, para que un formulario con los dos
+            tipos de selector no se vea cosido a mano. */}
+        <input
+          ref={campo}
+          id={selectId}
+          type="text"
+          role="combobox"
+          aria-expanded={abierto}
+          autoComplete="off"
+          // MIENTRAS ESTÁ CERRADO MUESTRA LO ELEGIDO; al escribir
+          // muestra lo escrito. Si mostrara siempre lo elegido no se
+          // podría buscar, y si mostrara siempre lo escrito el campo
+          // quedaría en blanco con algo ya elegido.
+          value={abierto ? texto : (elegido?.label ?? "")}
+          placeholder={elegido ? elegido.label : enBlanco}
+          onFocus={() => {
+            setTexto("");
+            setAbierto(true);
+          }}
+          onChange={(e) => {
+            setTexto(e.target.value);
+            setAbierto(true);
+          }}
+          onClick={() => setAbierto(true)}
+          className={[
+            "w-full rounded-lg border border-black/10 bg-background px-4 py-2.5 text-sm",
+            "text-text-primary placeholder:text-text-muted",
+            "focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30",
+            error ? "border-error" : "",
+          ].join(" ")}
+        />
+
+        {abierto && (
+          <ListaFlotante
+            ancla={campo.current}
+            items={visibles}
+            claveDe={(o) => o.id || "__ninguna"}
             vacio="Ninguna opción coincide."
-            opciones={elegibles.map((o) => ({
-              id: o.value,
-              nombre: o.label,
-              detalle: o.detalle ?? null,
-              claves: o.claves,
-              usos: o.usos,
-              nota: o.nota ?? null,
-            }))}
             onElegir={(o) => avisar(o.id)}
+            onCerrar={() => setAbierto(false)}
+            render={(o) => (
+              <>
+                <span className="flex items-baseline justify-between gap-2">
+                  <span className="font-medium">{o.nombre}</span>
+                  {o.nota && <span className="shrink-0 text-xs text-warning">{o.nota}</span>}
+                </span>
+                {o.detalle && <span className="block text-text-muted">{o.detalle}</span>}
+              </>
+            )}
           />
-          {/* «NO ELEGIR» SIGUE SIENDO POSIBLE. Si la pantalla puso una
-              opción vacía —«Todos», «Sin asignar»— tiene que poder
-              elegirse, y en un buscador no aparece sola. */}
-          {laDeNoElegir && (
-            <button
-              type="button"
-              className="self-start text-xs font-semibold text-text-muted hover:underline"
-              onClick={() => avisar("")}
-            >
-              {laDeNoElegir.label}
-            </button>
-          )}
-          {onCrearNuevo && (
-            <button
-              type="button"
-              className="self-start text-xs font-semibold text-accent hover:underline"
-              onClick={onCrearNuevo}
-            >
-              {etiquetaCrearNuevo ?? "+ Crear nuevo"}
-            </button>
-          )}
-        </>
+        )}
+      </div>
+
+      {onCrearNuevo && (
+        <button
+          type="button"
+          className="self-start text-xs font-semibold text-accent hover:underline"
+          onClick={onCrearNuevo}
+        >
+          {etiquetaCrearNuevo ?? "+ Crear nuevo"}
+        </button>
       )}
 
       {error && <span className="text-xs text-error">{error}</span>}

@@ -26,22 +26,51 @@ const ES_MEDICO = process.argv.includes("--medico");
 const CORREO = `${PREFIJO}${ES_MEDICO ? "-medico" : ""}@probe.test`;
 const CLAVE = "Navegador2026!";
 
+/**
+ * LAS CLAVES FORÁNEAS SE LEEN DEL CATÁLOGO, NO SE ESCRIBEN A MANO.
+ *
+ * Esto anulaba DOS columnas a mano —`uso_api.persona_id` y
+ * `bitacora_auditoria.persona_id`— y se cayó el 9 de diciembre con
+ * `inv_movimientos_persona_id_fkey`: el usuario desechable de una
+ * corrida anterior había hecho un movimiento de inventario, y la
+ * tercera FK no estaba en la lista.
+ *
+ * Medido: hay **53 claves foráneas a `personas` con `NO ACTION`**. Una
+ * lista escrita a mano de 53 entradas se queda corta la primera vez que
+ * alguien agrega una tabla, y no falla al agregarla: falla meses después
+ * en la limpieza de un guion de prueba.
+ *
+ * Es exactamente la forma de D-006, donde la purga de una clínica se
+ * trabó por 42 FK que nadie había enumerado. La salida es la misma:
+ * preguntarle al catálogo.
+ */
+async function columnasQueApuntanAPersonas(): Promise<Array<{ tabla: string; columna: string }>> {
+  const r = await pool.query<{ tabla: string; columna: string }>(
+    `SELECT tc.table_name AS tabla, kcu.column_name AS columna
+       FROM information_schema.table_constraints tc
+       JOIN information_schema.key_column_usage kcu
+         ON kcu.constraint_name = tc.constraint_name
+       JOIN information_schema.constraint_column_usage ccu
+         ON ccu.constraint_name = tc.constraint_name
+       JOIN information_schema.referential_constraints rc
+         ON rc.constraint_name = tc.constraint_name
+      WHERE tc.constraint_type = 'FOREIGN KEY'
+        AND ccu.table_name = 'personas'
+        AND rc.delete_rule NOT IN ('CASCADE', 'SET NULL')
+      ORDER BY 1, 2`
+  );
+  return r.rows;
+}
+
 async function limpiar() {
-  await pool.query(
-    `UPDATE uso_api SET persona_id = NULL
-      WHERE persona_id IN (SELECT id FROM personas WHERE email = $1)`,
-    [CORREO]
-  );
-  await pool.query(
-    `UPDATE bitacora_auditoria SET persona_id = NULL
-      WHERE persona_id IN (SELECT id FROM personas WHERE email = $1)`,
-    [CORREO]
-  );
   await pool.query(
     `DELETE FROM invitaciones_medico
       WHERE email = $1 OR persona_id IN (SELECT id FROM personas WHERE email = $1)`,
     [CORREO]
   );
+
+  const columnas = await columnasQueApuntanAPersonas();
+
   // EL LIBRO DE CONTROLADOS NO SE DEJA TOCAR, y es su razón de ser: un
   // trigger prohíbe todo UPDATE sobre `ctl_libro`. Borrar la persona
   // dispara el `ON DELETE SET NULL` de sus dos columnas de responsable,
@@ -56,19 +85,71 @@ async function limpiar() {
   try {
     await c.query("BEGIN");
     await c.query(`ALTER TABLE ctl_libro DISABLE TRIGGER trg_ctl_libro_inmutable`);
-    await c.query(
-      `UPDATE ctl_libro SET responsable_id = NULL
-        WHERE responsable_id IN (SELECT id FROM personas WHERE email = $1)`,
-      [CORREO]
-    );
-    await c.query(
-      `UPDATE ctl_libro SET testigo_id = NULL
-        WHERE testigo_id IN (SELECT id FROM personas WHERE email = $1)`,
-      [CORREO]
-    );
+
+    // CADA COLUMNA EN SU SAVEPOINT. Si una tabla no se deja tocar —otro
+    // trigger de solo-escritura, un CHECK— eso no puede abortar la
+    // transacción entera y llevarse las cincuenta y dos restantes: es el
+    // defecto que me pasó con el verificador de la 234 y con el informe
+    // de listas de esta mañana.
+    const noSeDejaron: string[] = [];
+    for (const { tabla, columna } of columnas) {
+      await c.query("SAVEPOINT una_columna");
+      try {
+        await c.query(
+          `UPDATE ${tabla} SET ${columna} = NULL
+            WHERE ${columna} IN (SELECT id FROM personas WHERE email = $1)`,
+          [CORREO]
+        );
+        await c.query("RELEASE SAVEPOINT una_columna");
+      } catch {
+        await c.query("ROLLBACK TO SAVEPOINT una_columna");
+        noSeDejaron.push(`${tabla}.${columna}`);
+      }
+    }
+
+    // LAS QUE SE NEGARON: SE LES APAGA EL TRIGGER Y SE REINTENTA.
+    //
+    // `inv_movimientos` es un libro de SOLO AGREGAR, igual que
+    // `ctl_libro`: un trigger prohíbe UPDATE y DELETE. Eso está bien y no
+    // se discute —un movimiento de inventario no se corrige, se
+    // contra-asienta— pero deja la FK apuntando a una persona que este
+    // guion tiene que borrar.
+    //
+    // En vez de agregar `inv_movimientos` a una lista a mano —que es el
+    // defecto que acabo de sacar— se apaga el trigger de CUALQUIER tabla
+    // que se haya negado, derivado de lo que pasó, no de lo que supuse.
+    // Y se vuelve a encender siempre: todo esto vive dentro de la
+    // transacción, así que si algo falla el ROLLBACK lo deja como estaba.
+    const conTriggerApagado: string[] = [];
+    for (const nombre of noSeDejaron) {
+      const [tabla, columna] = nombre.split(".");
+      await c.query("SAVEPOINT reintento");
+      try {
+        await c.query(`ALTER TABLE ${tabla} DISABLE TRIGGER USER`);
+        await c.query(
+          `UPDATE ${tabla} SET ${columna} = NULL
+            WHERE ${columna} IN (SELECT id FROM personas WHERE email = $1)`,
+          [CORREO]
+        );
+        await c.query(`ALTER TABLE ${tabla} ENABLE TRIGGER USER`);
+        await c.query("RELEASE SAVEPOINT reintento");
+        conTriggerApagado.push(nombre);
+      } catch (err) {
+        await c.query("ROLLBACK TO SAVEPOINT reintento");
+        console.log(`   NO SE PUDO limpiar ${nombre}: ${(err as Error).message}`);
+      }
+    }
+
     await c.query(`ALTER TABLE ctl_libro ENABLE TRIGGER trg_ctl_libro_inmutable`);
     await c.query(`DELETE FROM personas WHERE email = $1`, [CORREO]);
     await c.query("COMMIT");
+
+    if (conTriggerApagado.length > 0) {
+      console.log(
+        `   (${conTriggerApagado.length} tabla(s) de solo-agregar, limpiadas apagando su ` +
+          `trigger dentro de la transacción: ${conTriggerApagado.join(", ")})`
+      );
+    }
   } catch (err) {
     await c.query("ROLLBACK").catch(() => {});
     throw err;

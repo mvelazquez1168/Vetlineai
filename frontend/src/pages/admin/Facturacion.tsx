@@ -1,4 +1,4 @@
-import { PageHeader } from "../../components/ui";
+import { PageHeader, Select } from "../../components/ui";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
 import { useEffect, useState } from "react";
@@ -238,22 +238,14 @@ export function Facturacion({
               El país y el tipo de persona se fijan en el registro. Para cambiarlos, contacte a soporte.
             </p>
 
-            <div className="flex flex-col gap-1.5">
-              <label className="text-sm font-semibold text-text-primary">Tipo de identificación</label>
-              <select
-                value={tipoIdentificacionId}
-                onChange={(e) => setTipoIdentificacionId(e.target.value)}
-                disabled={!paisCodigo || tipos.length === 0}
-                className="rounded-lg border border-black/10 bg-background px-4 py-2.5 text-sm text-text-primary focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:opacity-50"
-              >
-                <option value="">Seleccione…</option>
-                {tipos.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.etiqueta}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <Select
+              label="Tipo de identificación"
+              value={tipoIdentificacionId}
+              onChange={(e) => setTipoIdentificacionId(e.target.value)}
+              disabled={!paisCodigo || tipos.length === 0}
+              placeholder="Seleccione…"
+              options={tipos.map((t) => ({ value: t.id, label: t.etiqueta }))}
+            />
 
             <div className="flex flex-col gap-1.5">
               <label className="text-sm font-semibold text-text-primary">Número de identificación</label>

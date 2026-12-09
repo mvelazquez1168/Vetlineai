@@ -531,6 +531,9 @@ function ServicioEditable({
         <div className="mt-1 space-y-2">
           {franjas.map((f, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2">
+              {/* SELECTOR-CRUDO-JUSTIFICADO: los siete dias de la semana
+                  son una lista fija y ORDENADA, y la franja se arma en
+                  una fila junto a dos campos de hora. */}
               <select
                 value={f.diaSemana}
                 onChange={(e) =>

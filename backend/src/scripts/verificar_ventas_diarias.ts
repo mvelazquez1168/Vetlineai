@@ -338,9 +338,25 @@ async function main(): Promise<void> {
       !faltan.includes(hoy),
       "HOY NO CUENTA: el día todavía no terminó, y un aviso siempre encendido es uno que nadie mira"
     );
+    // LOS DOMINGOS SÍ CUENTAN, y es un cambio deliberado del 8 de
+    // diciembre.
+    //
+    // Esta asercion exigia que NUNCA aparecieran. El dia que la
+    // recepcionista de Medicavet tuvo que subir del 1 al 6 de diciembre,
+    // el 6 era domingo y la pantalla no lo pedia: un dia con ventas que
+    // el sistema decia que no hacia falta.
+    //
+    // Medicavet abre los siete dias. Un dia de la semana no es un dato
+    // sobre si la clinica trabajo: lo que lo dice es su horario.
+    //
+    // PENDIENTE, y no se construye a las 5 de la mañana: la regla buena
+    // es «un dia que la clinica no abre no puede faltar», leida de
+    // `clinica_horario`. Mientras no este, falta todo dia sin importar,
+    // que se equivoca del lado seguro --pedir un dia de mas es molesto;
+    // no pedir un dia con ventas es perder la venta--.
     assert(
-      faltan.every((d) => new Date(`${d}T12:00:00Z`).getUTCDay() !== 0),
-      "y los domingos tampoco",
+      faltan.some((d) => new Date(`${d}T12:00:00Z`).getUTCDay() === 0),
+      "los domingos TAMBIEN se piden: Medicavet abre los siete dias",
       faltan.filter((d) => new Date(`${d}T12:00:00Z`).getUTCDay() === 0)
     );
   } finally {

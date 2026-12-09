@@ -18,7 +18,11 @@ import {
   registrarConsentimiento,
 } from "../crm/consentimientos";
 import { recibirRespuesta } from "../crm/mensajeria";
-import { clientesDuplicadosDeLaClinica, pacientesParecidos } from "../crm/duplicados";
+import {
+  clientesDuplicadosDeLaClinica,
+  descartarPar,
+  pacientesParecidos,
+} from "../crm/duplicados";
 import {
   unificacionesHechas,
   unificarClientes,
@@ -226,6 +230,40 @@ crmRouter.get("/unificaciones", async (req, res) => {
  * camino —un conflicto de unicidad que no previmos, una FK nueva— no
  * queda media ficha movida.
  */
+/**
+ * «NO SON LA MISMA PERSONA» — cola C, punto 18.
+ *
+ * DESCARTAR ES DE QUIEN MIRA, NO DEL ADMINISTRADOR, y es a proposito:
+ * la recepcion es la que sabe que el senor Jimenez del telefono 8888 es
+ * el papa y el del 8889 es el hijo. Decir «estos dos no» no mueve ni un
+ * dato: solo saca una sugerencia equivocada de la lista, y es deshacible
+ * borrando la fila. Fusionar, que si mueve historia y plata, sigue
+ * pidiendo `cliente.unificar`.
+ */
+crmRouter.post("/duplicados/:entidad/descartar", async (req, res) => {
+  const entidad = req.params.entidad;
+  if (entidad !== "clientes" && entidad !== "pacientes") {
+    return res.status(404).json({ error: "Se descartan pares de clientes o de pacientes." });
+  }
+  const { ids, motivo } = req.body as { ids?: string[]; motivo?: string };
+  if (!Array.isArray(ids) || ids.length < 2) {
+    return res.status(400).json({ error: "Hacen falta al menos dos fichas." });
+  }
+  try {
+    const n = await descartarPar(
+      req.db!,
+      req.auth!.tenantId!,
+      entidad === "clientes" ? "propietario" : "paciente",
+      ids,
+      req.auth!.userId ?? null,
+      motivo ?? null
+    );
+    res.json({ descartados: n });
+  } catch (err) {
+    fallo(res, err, "POST /crm/duplicados/:entidad/descartar");
+  }
+});
+
 crmRouter.post("/unificar/:entidad", exigirPermiso("cliente.unificar"), async (req, res) => {
   const entidad = req.params.entidad;
   if (entidad !== "clientes" && entidad !== "pacientes") {

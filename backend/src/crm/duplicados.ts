@@ -310,6 +310,7 @@ export async function pacientesParecidos(
     porDuenoEspecie.set(clave, lista);
   }
 
+  const descartados = await paresDescartados(db, "paciente");
   const resultado: GrupoDePacientes[] = [];
   for (const filas of porDuenoEspecie.values()) {
     if (filas.length < 2) continue;
@@ -318,6 +319,11 @@ export async function pacientesParecidos(
     const raiz = (i: number): number => (padre[i] === i ? i : (padre[i] = raiz(padre[i])));
     for (let i = 0; i < filas.length; i++) {
       for (let j = i + 1; j < filas.length; j++) {
+        // UN PAR DESCARTADO NO UNE EL GRUPO. Es por esto que la tabla
+        // guarda PARES y no grupos: decir «estos dos no» saca una sola
+        // arista, y si el grupo tenia cuatro, los otros tres siguen
+        // proponiendose.
+        if (descartados.has(clavePar(filas[i].id, filas[j].id))) continue;
         if (mismoNombreDeMascota(normalizados[i], normalizados[j])) padre[raiz(j)] = raiz(i);
       }
     }
@@ -350,6 +356,147 @@ export async function pacientesParecidos(
     }
   }
   return resultado.slice(0, opciones.limite ?? 50);
+}
+
+// ---------------------------------------------------------------------
+// «NO SON LA MISMA PERSONA» Y EL CRITERIO ESTRICTO — cola C, punto 18
+// ---------------------------------------------------------------------
+//
+// Dos cosas que faltaban en la pantalla de posibles duplicados, y las
+// dos son sobre lo mismo: que la lista se pueda creer.
+//
+//   1. **Descartar un par.** Sin eso, un par equivocado vuelve cada vez
+//      que alguien abre la pantalla. Es el defecto que ya se corrigio
+//      para el catalogo de servicios, y se reusa SU TABLA
+//      —`inv_duplicados_descartados`— en vez de hacer otra igual.
+//
+//   2. **El criterio estricto.** Unificar dos clientes mueve su
+//      historia y marca uno como absorbido; proponerlo con poca
+//      evidencia es proponer un error que alguien va a confirmar.
+//
+// ---------------------------------------------------------------------
+// QUE HACE ESTRICTO AL CRITERIO
+// ---------------------------------------------------------------------
+//
+// **Una identificacion distinta VETA el par.** Es la regla que mas
+// ruido saca y la mas facil de defender: una cedula identifica a una
+// persona. Si los dos clientes tienen cedula y son distintas, no son la
+// misma persona, por mas que los nombres sean casi iguales. En Costa
+// Rica eso pasa todo el tiempo: «Patricia Zuniga Mora» y «Patricia
+// Zuniga Mata» son dos senoras.
+//
+// **El telefono distinto NO veta.** Una persona tiene dos telefonos, y
+// la clinica le anoto uno en 2021 y otro en 2024: eso es justamente el
+// caso de un duplicado.
+//
+// **El nombre solo no alcanza.** El criterio de busqueda usa el
+// operador `%` de pg_trgm, que es deliberadamente generoso —para
+// BUSCAR conviene traer de mas—. Para PROPONER UNA FUSION no: el
+// nombre solo entra si se parece mucho (`UMBRAL_NOMBRE_PARA_FUSION`) y
+// ademas los dos coinciden en algo mas, o a uno de los dos le falta el
+// dato con el que se podria contradecir.
+//
+// Es la misma conclusion que el catalogo de servicios escribio con
+// otras palabras: «una pantalla que sugiere unificar "Consulta general"
+// con "Consulta de control" es una pantalla que alguien va a obedecer».
+// ---------------------------------------------------------------------
+
+/**
+ * Cuanto tienen que parecerse DOS NOMBRES para proponer una fusion por
+ * el nombre.
+ *
+ * Mas alto que `UMBRAL_SIMILITUD` (0,82), que es el de las mascotas del
+ * mismo dueno: ahi el dueno y la especie ya acotaron el universo a dos
+ * o tres animales de una persona, y aca el universo son los 2 939
+ * clientes de la clinica.
+ */
+export const UMBRAL_NOMBRE_PARA_FUSION = 0.9;
+
+/** Los pares que alguien ya reviso y dijo que no son el mismo. */
+export async function paresDescartados(
+  db: PoolClient,
+  tipo: "propietario" | "paciente"
+): Promise<Set<string>> {
+  const r = await db.query<{ menor: string; mayor: string }>(
+    `SELECT menor::text, mayor::text FROM inv_duplicados_descartados WHERE tipo = $1`,
+    [tipo]
+  );
+  return new Set(r.rows.map((d) => `${d.menor}|${d.mayor}`));
+}
+
+/** La clave de un par, ordenada, que es como la guarda la tabla. */
+export function clavePar(a: string, b: string): string {
+  return [a, b].sort().join("|");
+}
+
+/**
+ * «Estos dos no son el mismo»: se guarda y no se vuelve a sugerir.
+ *
+ * Recibe el GRUPO y descarta todas sus parejas, igual que el catalogo:
+ * si alguien dice que el grupo esta mal, esta diciendo que ninguna de
+ * sus parejas vale. Para sacar UNO de un grupo de cuatro, se mandan los
+ * dos ids de esa pareja.
+ */
+export async function descartarPar(
+  db: PoolClient,
+  tenantId: string,
+  tipo: "propietario" | "paciente",
+  ids: string[],
+  personaId: string | null,
+  motivo?: string | null
+): Promise<number> {
+  const limpios = [...new Set(ids)].sort();
+  if (limpios.length < 2) {
+    throw new Error("Para decir que no son el mismo hacen falta al menos dos fichas.");
+  }
+  let n = 0;
+  for (let i = 0; i < limpios.length; i++) {
+    for (let j = i + 1; j < limpios.length; j++) {
+      const r = await db.query(
+        `INSERT INTO inv_duplicados_descartados
+           (tenant_id, tipo, menor, mayor, motivo, descartado_por)
+         VALUES ($1, $2, least($3::uuid,$4::uuid), greatest($3::uuid,$4::uuid), $5, $6)
+         ON CONFLICT (tenant_id, tipo, menor, mayor) DO NOTHING`,
+        [tenantId, tipo, limpios[i], limpios[j], motivo ?? null, personaId]
+      );
+      n += r.rowCount ?? 0;
+    }
+  }
+  return n;
+}
+
+/**
+ * ¿Hay evidencia suficiente para PROPONER que estos dos son el mismo
+ * cliente? Ver el encabezado del bloque.
+ *
+ * Devuelve el motivo del veto cuando no la hay, y `null` cuando el par
+ * se sostiene. Devolver el motivo y no un booleano es lo que permite
+ * contarlos y decir en la bitacora cuantos pares saco cada regla.
+ */
+export function vetoDelPar(
+  a: { numeroIdentificacion: string | null; telefono: string | null; email: string | null },
+  b: { numeroIdentificacion: string | null; telefono: string | null; email: string | null },
+  criterios: CriterioCoincidencia[],
+  similitudDelNombre: number
+): string | null {
+  const idA = (a.numeroIdentificacion ?? "").replace(/[^0-9A-Za-z]/g, "");
+  const idB = (b.numeroIdentificacion ?? "").replace(/[^0-9A-Za-z]/g, "");
+  if (idA && idB && idA !== idB) {
+    return "identificaciones distintas";
+  }
+  const fuerte = criterios.some((c) => c === "identificacion" || c === "telefono" || c === "correo");
+  if (fuerte) return null;
+
+  // Solo queda el nombre.
+  if (similitudDelNombre < UMBRAL_NOMBRE_PARA_FUSION) {
+    return "solo el nombre, y no se parece lo suficiente";
+  }
+  // El nombre se parece mucho. Alcanza si al menos a uno le falta el
+  // dato con el que podrian contradecirse: dos fichas de la misma
+  // persona donde una se cargo sin cedula ni telefono es el caso tipico
+  // de la recepcion apurada.
+  const faltanDatos = !idA || !idB || !a.telefono || !b.telefono;
+  return faltanDatos ? null : "solo el nombre, y los dos tienen datos propios distintos";
 }
 
 export interface ParDeClientes {
@@ -387,6 +534,9 @@ export async function clientesDuplicadosDeLaClinica(
   );
 
   const vistos = new Set<string>();
+  const descartados = await paresDescartados(db, "propietario");
+  /** Cuantos pares saco cada regla, para poder decirlo. */
+  const vetados: Record<string, number> = {};
   const pares: ParDeClientes[] = [];
   for (const fila of todos.rows) {
     const parecidos = await clientesParecidos(
@@ -401,9 +551,26 @@ export async function clientesDuplicadosDeLaClinica(
       { excluirId: fila.id, limite: 5 }
     );
     for (const otro of parecidos) {
-      const clave = [fila.id, otro.id].sort().join("|");
+      const clave = clavePar(fila.id, otro.id);
       if (vistos.has(clave)) continue;
       vistos.add(clave);
+      // «NO SON LA MISMA PERSONA»: alguien ya lo reviso.
+      if (descartados.has(clave)) continue;
+      // EL CRITERIO ESTRICTO. Ver `vetoDelPar`.
+      const veto = vetoDelPar(
+        {
+          numeroIdentificacion: fila.numero_identificacion,
+          telefono: fila.telefono,
+          email: fila.email,
+        },
+        otro,
+        otro.criterios,
+        similitudNombres(normalizarTexto(fila.nombre), normalizarTexto(otro.nombre))
+      );
+      if (veto) {
+        vetados[veto] = (vetados[veto] ?? 0) + 1;
+        continue;
+      }
       pares.push({
         a: {
           id: fila.id,
@@ -418,8 +585,15 @@ export async function clientesDuplicadosDeLaClinica(
         b: otro,
         puntaje: otro.puntaje,
       });
-      if (pares.length >= limite) return pares.sort((x, y) => y.puntaje - x.puntaje);
+      if (pares.length >= limite) break;
     }
+    if (pares.length >= limite) break;
+  }
+  if (Object.keys(vetados).length > 0) {
+    // SE DICE LO QUE SE SACO, y no se saca en silencio: si la pantalla
+    // muestra tres pares y la clinica cree que hay treinta, tiene que
+    // poder saber por que los otros no estan.
+    console.log("[duplicados] pares vetados por el criterio estricto:", vetados);
   }
   return pares.sort((x, y) => y.puntaje - x.puntaje);
 }

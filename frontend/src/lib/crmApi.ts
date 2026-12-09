@@ -123,6 +123,12 @@ export const crmApi = {
         hecho_por_nombre: string | null;
       }>;
     }>("/crm/unificaciones"),
+  /**
+   * «No son la misma persona» (cola C, punto 18). Guarda el par para que
+   * la pantalla no lo vuelva a sugerir. No mueve ningun dato.
+   */
+  descartarDuplicado: (entidad: "clientes" | "pacientes", d: { ids: string[]; motivo?: string }) =>
+    json<{ descartados: number }>(`/crm/duplicados/${entidad}/descartar`, "POST", d),
   unificar: (
     entidad: "clientes" | "pacientes",
     d: { sobrevivienteId: string; absorbidoId: string; elegido?: Record<string, unknown> }

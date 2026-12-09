@@ -94,6 +94,32 @@ export function Duplicados({
     setElegido(valores);
   };
 
+  /**
+   * «NO SON LA MISMA PERSONA» (cola C, punto 18).
+   *
+   * No pide confirmacion ni motivo: no mueve ni un dato —solo saca una
+   * sugerencia equivocada de la lista— y pedir un motivo haria que la
+   * gente escriba «no» para poder seguir. Si hace falta deshacerlo, se
+   * borra la fila de `inv_duplicados_descartados`.
+   *
+   * Y NO ES SOLO DEL ADMINISTRADOR, a diferencia de unificar: la
+   * recepcion es la que sabe que el senor Jimenez y su hijo son dos
+   * personas.
+   */
+  const noSonElMismo = async (entidad: "clientes" | "pacientes", ids: string[]) => {
+    setTrabajando(true);
+    try {
+      await crmApi.descartarDuplicado(entidad, { ids });
+      mostrar("exito", "Anotado: no se va a volver a sugerir.");
+      setAbierto(null);
+      setRecargar((n) => n + 1);
+    } catch (err) {
+      mostrar("error", err instanceof Error ? err.message : "No pudimos guardar la decision.");
+    } finally {
+      setTrabajando(false);
+    }
+  };
+
   const unificar = async (entidad: "clientes" | "pacientes", a: string, b: string) => {
     if (!sobreviviente) return;
     const absorbido = sobreviviente === a ? b : a;
@@ -199,6 +225,13 @@ export function Duplicados({
                           {esteAbierto ? "Cerrar" : "Revisar"}
                         </Button>
                       )}
+                      <Button
+                        variant="secondary"
+                        disabled={trabajando}
+                        onClick={() => void noSonElMismo("clientes", [par.a.id, par.b.id])}
+                      >
+                        No son la misma persona
+                      </Button>
                     </div>
                   </div>
 
@@ -324,22 +357,41 @@ export function Duplicados({
                         Mismo dueño: {g.propietarioNombre} · {etiqueta(uno.especie)}
                       </p>
                     </div>
-                    {esAdminClinica && g.grupo.length === 2 && (
+                    <div className="flex shrink-0 items-center gap-2">
+                      {esAdminClinica && g.grupo.length === 2 && (
+                        <Button
+                          variant="secondary"
+                          onClick={() =>
+                            esteAbierto
+                              ? setAbierto(null)
+                              : abrirPar(
+                                  clave,
+                                  uno.atenciones >= dos.atenciones ? uno.id : dos.id,
+                                  { nombre: uno.nombre }
+                                )
+                          }
+                        >
+                          {esteAbierto ? "Cerrar" : "Revisar"}
+                        </Button>
+                      )}
+                      {/* EN UN GRUPO DE TRES O MAS, esto descarta TODAS
+                          sus parejas: decir que el grupo esta mal es
+                          decir que ninguna de sus parejas vale. Para
+                          sacar una sola pareja de un grupo grande, la
+                          tabla guarda pares, no grupos. */}
                       <Button
                         variant="secondary"
+                        disabled={trabajando}
                         onClick={() =>
-                          esteAbierto
-                            ? setAbierto(null)
-                            : abrirPar(
-                                clave,
-                                uno.atenciones >= dos.atenciones ? uno.id : dos.id,
-                                { nombre: uno.nombre }
-                              )
+                          void noSonElMismo(
+                            "pacientes",
+                            g.grupo.map((x) => x.id)
+                          )
                         }
                       >
-                        {esteAbierto ? "Cerrar" : "Revisar"}
+                        No son el mismo animal
                       </Button>
-                    )}
+                    </div>
                   </div>
 
                   {/* TRES O MÁS NO SE UNIFICAN DE UNA. Se hace de dos en

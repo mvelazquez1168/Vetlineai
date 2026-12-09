@@ -1210,8 +1210,10 @@ ventasRouter.put("/parametros", permisoConfig, async (req, res) => {
       // otra pantalla había configurado. Lo que no viene en el body se
       // queda como está.
       `INSERT INTO vta_parametros (tenant_id, umbral_diferencia_arqueo, descuento_maximo_pct,
-                                  lista_precio_id, arqueo_por_denominacion)
-       VALUES ($1, COALESCE($2, 2000), COALESCE($3, 10), $4, COALESCE($5, false))
+                                  lista_precio_id, arqueo_por_denominacion,
+                                  cobra_fuera_de_vetline)
+       VALUES ($1, COALESCE($2, 2000), COALESCE($3, 10), $4, COALESCE($5, false),
+               COALESCE($7, false))
        ON CONFLICT (tenant_id) DO UPDATE SET
          umbral_diferencia_arqueo =
            COALESCE($2, vta_parametros.umbral_diferencia_arqueo),
@@ -1219,6 +1221,8 @@ ventasRouter.put("/parametros", permisoConfig, async (req, res) => {
          lista_precio_id = CASE WHEN $6::boolean THEN $4 ELSE vta_parametros.lista_precio_id END,
          arqueo_por_denominacion =
            COALESCE($5, vta_parametros.arqueo_por_denominacion),
+         cobra_fuera_de_vetline =
+           COALESCE($7, vta_parametros.cobra_fuera_de_vetline),
          actualizado_en = now()`,
       [
         req.auth!.tenantId,
@@ -1229,6 +1233,10 @@ ventasRouter.put("/parametros", permisoConfig, async (req, res) => {
         // «La lista vino en el body», aunque haya venido en null: null
         // explícito significa «a precio base» y tiene que poder guardarse.
         Object.prototype.hasOwnProperty.call(b, "listaPrecioId"),
+        // `?? null` y no `?? false`: con `false` cualquier pantalla que
+        // guarde otro parámetro apagaría el interruptor sin querer, que
+        // es el defecto que el COALESCE de arriba existe para evitar.
+        typeof b.cobraFueraDeVetline === "boolean" ? b.cobraFueraDeVetline : null,
       ]
     );
     res.json({ ok: true });

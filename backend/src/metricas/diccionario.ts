@@ -168,7 +168,8 @@ export const METRICAS: DefinicionMetrica[] = [
       "Lo que se registró en una atención ya cerrada y nunca se cobró. Es plata que la clínica hizo y no facturó.",
     formula: "cargos de cuentas abiertas cuya atención ya cerró, más las cuentas abiertas hace más de N días",
     fuente: "vta_cargos, vta_cuentas, atenciones",
-    excluye: "los cargos anulados y las cuentas ya cobradas",
+    excluye:
+      "los cargos anulados y las cuentas ya cobradas. Y TODO, si la clínica cobra en otro sistema: mientras «Esta clínica cobra fuera de Vetline» esté encendido, un cargo que nadie cobra acá es lo normal y no una fuga",
     imputacion: "la fecha del cargo",
     formato: "dinero",
     drillDown: "los cargos sin cobrar, con su cuenta y su paciente, para poder recuperarlos",
@@ -532,12 +533,37 @@ export async function ocupacion(
  * abierta. Más las cuentas abiertas hace más de N días, que es la misma
  * fuga por otra puerta.
  */
+/**
+ * ¿La clínica cobra en otro sistema?
+ *
+ * Mientras lo haga, «cargos fugados» no significa nada: un cargo que
+ * nace de una atención escrita acá y nadie cobra ACÁ es lo normal —se
+ * cobró allá—. Medicavet está así durante el arranque, y la métrica
+ * acusaba ₡486 254 de fuga que no eran fuga.
+ *
+ * Se lee una vez y lo usan el total y la lista, para que no puedan
+ * discrepar.
+ */
+export async function cobraFueraDeVetline(db: PoolClient, tenantId: string): Promise<boolean> {
+  const r = await db.query<{ v: boolean }>(
+    `SELECT COALESCE(bool_or(cobra_fuera_de_vetline), false) AS v
+       FROM vta_parametros WHERE tenant_id = $1`,
+    [tenantId]
+  );
+  return r.rows[0]?.v === true;
+}
+
 export async function cargosFugados(
   db: PoolClient,
   tenantId: string,
   p: Periodo,
   diasDeGracia = 2
 ): Promise<{ total: number; cantidad: number }> {
+  // SI LA CLÍNICA COBRA AFUERA, NO HAY FUGA QUE CONTAR. Y se devuelve
+  // cero, no `null`: la tarjeta sigue existiendo con su explicación, que
+  // es más útil que una tarjeta que desaparece sin decir por qué.
+  if (await cobraFueraDeVetline(db, tenantId)) return { total: 0, cantidad: 0 };
+
   const r = await db.query<{ total: string; cantidad: number }>(
     `SELECT COALESCE(sum((c.cantidad * c.precio_unitario) - COALESCE(c.descuento, 0)), 0)
               ::numeric(14,2)::text AS total,
@@ -564,6 +590,11 @@ export async function listaDeCargosFugados(
   p: Periodo,
   diasDeGracia = 2
 ): Promise<Array<Record<string, unknown>>> {
+  // MISMA REGLA QUE EL TOTAL. Si la lista trajera filas con el total en
+  // cero, serían dos respuestas distintas a la misma pregunta: es el
+  // defecto que el diccionario existe para evitar.
+  if (await cobraFueraDeVetline(db, tenantId)) return [];
+
   const r = await db.query(
     `SELECT c.creado_en::date::text AS fecha, c.descripcion,
             COALESCE(pr.nombre, cu.cliente_nombre) AS cliente,

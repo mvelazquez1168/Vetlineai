@@ -594,6 +594,8 @@ export const ventasApi = {
         lista_precio_id?: string | null;
         /** Si el cierre abre contando por denominación (prompt 08b, A2). */
         arqueo_por_denominacion?: boolean;
+    /** La clinica cobra en otro sistema: mientras sea true, «cargos fugados» no acusa nada. */
+    cobra_fuera_de_vetline?: boolean;
       };
     }>("/ventas/parametros"),
   guardarParametros: (d: Record<string, unknown>) =>

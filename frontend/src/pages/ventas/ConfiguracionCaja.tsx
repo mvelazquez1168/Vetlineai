@@ -53,6 +53,7 @@ export function ConfiguracionCaja() {
   const [comisiones, setComisiones] = useState<ComisionTarjeta[]>([]);
   const [recargar, setRecargar] = useState(0);
   const [porDenominacion, setPorDenominacion] = useState(false);
+const [cobraFuera, setCobraFuera] = useState(false);
 
   // Alta de comisión.
   const [nueva, setNueva] = useState({
@@ -81,6 +82,7 @@ export function ConfiguracionCaja() {
         setDenominaciones(d.denominaciones);
         setComisiones(c.comisiones);
         setPorDenominacion(p.parametros.arqueo_por_denominacion === true);
+        setCobraFuera(p.parametros.cobra_fuera_de_vetline === true);
       })
       .catch((err) =>
         mostrar("error", err instanceof Error ? err.message : "No pudimos cargar la configuración.")
@@ -206,6 +208,42 @@ export function ConfiguracionCaja() {
           />
           El cierre de caja abre contando por denominación
         </label>
+
+        {/* ----------------------------------------------------------
+            «ESTA CLÍNICA COBRA FUERA DE VETLINE»
+            ----------------------------------------------------------
+            Está en esta pantalla y no en Reportes porque es un hecho de
+            CÓMO COBRA la clínica, no una preferencia de un indicador.
+            Quien lo sabe es quien maneja la caja. */}
+        <div className="mt-6 border-t border-black/5 pt-4">
+          <label className="flex cursor-pointer items-start gap-2 text-sm text-text-primary">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 rounded border-black/20"
+              checked={cobraFuera}
+              disabled={!esAdminClinica}
+              onChange={async (e) => {
+                setCobraFuera(e.target.checked);
+                try {
+                  await ventasApi.guardarParametros({ cobraFueraDeVetline: e.target.checked });
+                  mostrar("exito", "Guardado.");
+                } catch (err) {
+                  mostrar("error", err instanceof Error ? err.message : "No pudimos guardarlo.");
+                }
+              }}
+            />
+            <span>
+              <span className="font-semibold">Esta clínica cobra fuera de Vetline</span>
+              <span className="mt-1 block text-xs text-text-muted">
+                Enciéndalo mientras la clínica siga cobrando en el sistema anterior y lo que entre
+                acá sean las ventas importadas. Mientras esté encendido,{" "}
+                <strong>«Cargos fugados» no acusa nada</strong>: un cargo que nadie cobró en Vetline
+                es lo normal, porque se cobró allá. No apaga la caja —se pueden abrir cuentas y
+                cobrar igual—, y apagarlo devuelve la métrica a su cuenta normal.
+              </span>
+            </span>
+          </label>
+        </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {denominaciones.map((d) => (
             <span

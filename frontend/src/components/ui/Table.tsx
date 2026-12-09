@@ -2,7 +2,18 @@ import React from "react";
 
 export interface TableColumn<T> {
   key: string;
-  header: string;
+  /**
+   * EL ENCABEZADO ES UN NODO, no un texto.
+   *
+   * Lo pide la columna de «elegir todos» de «Por recuperar» (cola C,
+   * punto 22): su encabezado ES la casilla. La alternativa era un
+   * `as unknown as string` en la pantalla, que es mentirle al tipo para
+   * que deje pasar lo que igual se iba a renderizar bien.
+   *
+   * Un texto sigue siendo válido, así que las ~90 tablas del sistema no
+   * se tocan.
+   */
+  header: React.ReactNode;
   render: (row: T) => React.ReactNode;
   className?: string;
 }

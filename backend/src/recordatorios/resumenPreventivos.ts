@@ -1,6 +1,9 @@
 import { Pool, PoolClient } from "pg";
 import { politicaNumero } from "../clinica/politicas";
 import { hoyEnLaClinica } from "../fecha";
+// LA UNICA DEFINICION DE INGRESO (D-022). Ver el comentario en la
+// subconsulta del gasto historico.
+import { INGRESO_CARGO } from "../finanzas/costos";
 import { emitirNotificacion } from "../notificaciones";
 
 // ---------------------------------------------------------------------
@@ -481,6 +484,27 @@ export interface ClientePorRecuperar {
    * distingue.
    */
   seguimiento: { resultado: string; cuando: string; quien: string | null } | null;
+  /**
+   * Lo que gasto en toda su historia, con la unica definicion de ingreso
+   * del sistema (ver la subconsulta). Sirve para decidir a quien llamar
+   * primero: recuperar a un cliente de dos millones no cuesta lo mismo
+   * que recuperar a uno de doce mil.
+   */
+  gastado: number;
+  /**
+   * QUIÉN TIENE LA LLAMADA ABIERTA, o `null` si no la tiene nadie.
+   *
+   * Es distinto del seguimiento: el seguimiento es en qué quedó una
+   * llamada que YA se hizo; esto es una llamada repartida y todavía sin
+   * hacer.
+   *
+   * Lo encontré mirando la pantalla después de repartir cuatro llamadas:
+   * el aviso decía «4 llamadas asignadas» y las cuatro filas seguían
+   * diciendo «sin llamar». Repartir sirve para que dos personas no
+   * llamen al mismo cliente, y eso no se cumple si la lista no dice que
+   * la llamada ya tiene dueño.
+   */
+  asignadaA: string | null;
 }
 
 /** Una página de la lista, con cuántos hay en total. */
@@ -489,6 +513,19 @@ export interface PaginaPorRecuperar {
   total: number;
   pagina: number;
   porPagina: number;
+  /**
+   * LAS ESPECIES QUE EXISTEN, para que el filtro ofrezca lo que hay.
+   *
+   * `pacientes.especie` es texto libre y los datos vienen migrados: hay
+   * «Canino», «canino», «Perro» y «CANINO» en la misma base. Una lista
+   * fija de tres opciones escrita en la pantalla sería la cuarta copia
+   * del mismo dato, y encima filtraría de menos —el que escribió
+   * «Perro» no entraría en «canino»—.
+   *
+   * Así que la lista sale de la base. Si mañana aparece una especie
+   * nueva, el filtro la ofrece sin que nadie toque código.
+   */
+  especiesDisponibles: string[];
 }
 
 /**
@@ -512,6 +549,54 @@ export interface PaginaPorRecuperar {
  * `CLIENTE_CON_ACTIVIDAD_RECIENTE`). Era el caso de Andrés Vidal Ortega,
  * que aparecía en esta lista con su última visita en septiembre de 2026.
  */
+/**
+ * CUANDO VINO POR ULTIMA VEZ, en una sola expresion.
+ *
+ * Es lo mas reciente entre una atencion, una cuenta de caja no anulada y
+ * una cita completada. Vive en una constante porque la leen DOS lugares
+ * de la misma consulta —la columna que se muestra y el filtro de rango
+ * del punto 22— y dos copias serian dos definiciones de «ultima
+ * actividad» a tres lineas de distancia.
+ *
+ * Es tambien la razon por la que la columna dejo de llamarse
+ * `ultimaVisita`: un cliente que paso a comprar alimento el mes pasado
+ * salia con «sin registro».
+ */
+/**
+ * LO QUE EL CLIENTE GASTO EN TODA SU HISTORIA.
+ *
+ * Usa INGRESO_CARGO de finanzas/costos.ts, que es la unica definicion de
+ * ingreso del sistema desde D-022, y no una suma parecida escrita aca.
+ * La diferencia no es cosmetica: esa expresion suma el valor reconocido
+ * de los consumos de paquetes prepagados. Sin ese LEFT JOIN, un cliente
+ * que pago un paquete de diez banios y consumio ocho apareceria gastando
+ * menos de lo que gasto, y la lista lo pondria en la categoria
+ * equivocada.
+ *
+ * Era el octavo consumidor de esa definicion; ayer se unificaron siete.
+ */
+const GASTO_HISTORICO = `
+  (SELECT COALESCE(sum(${INGRESO_CARGO}), 0)
+     FROM vta_cargos c
+     JOIN vta_cuentas cu2 ON cu2.id = c.cuenta_id
+     LEFT JOIN fid_paquete_consumos pc ON pc.cargo_id = c.id
+    WHERE cu2.propietario_id = pr.id
+      AND cu2.estado <> 'anulada'
+      AND c.anulado_en IS NULL)`;
+
+const ULTIMA_ACTIVIDAD = `
+  greatest(
+    (SELECT max(a.creado_en)::date
+       FROM atenciones a JOIN pacientes p2 ON p2.id = a.paciente_id
+      WHERE p2.propietario_id = pr.id),
+    (SELECT max(COALESCE(cu.cerrada_en, cu.abierta_en))::date
+       FROM vta_cuentas cu
+      WHERE cu.propietario_id = pr.id AND cu.estado <> 'anulada'),
+    (SELECT max(ci.fecha)
+       FROM citas ci JOIN pacientes p3 ON p3.id = ci.paciente_id
+      WHERE p3.propietario_id = pr.id AND ci.estado = 'completada')
+  )`;
+
 export async function clientesPorRecuperar(
   db: EjecutorSql,
   tenantId: string,
@@ -522,6 +607,30 @@ export async function clientesPorRecuperar(
     pagina?: number;
     /** 25 en la pantalla; la exportación pide todo con un número grande. */
     porPagina?: number;
+    /**
+     * LOS CUATRO FILTROS DEL PUNTO 22 (cola C).
+     *
+     * Para qué sirven, que es lo que decide cuáles son: la clínica no
+     * llama a 234 personas, llama a las que vale la pena llamar. Y «vale
+     * la pena» se decide con estas cuatro cosas:
+     *
+     *   · la ESPECIE, porque la campaña de vacunación felina no le habla
+     *     a los perros;
+     *   · cuánto hace que no viene (`actividadDesde`/`actividadHasta`),
+     *     porque el que se fue hace cuatro meses y el que se fue hace
+     *     cuatro años no son el mismo problema;
+     *   · cuánto GASTÓ en total, porque recuperar a un cliente de dos
+     *     millones no cuesta lo mismo que recuperar a uno de doce mil;
+     *   · cuántos PENDIENTES tiene, porque tres vacunas atrasadas es una
+     *     conversación distinta de una.
+     */
+    especies?: string[];
+    /** Última actividad DESDE esta fecha (los que volvieron más tarde). */
+    actividadDesde?: string | null;
+    /** Última actividad HASTA esta fecha (los que no vuelven desde antes). */
+    actividadHasta?: string | null;
+    gastoMinimo?: number | null;
+    pendientesMinimo?: number | null;
   }
 ): Promise<PaginaPorRecuperar> {
   const hoy = opciones?.hoy ?? (await hoyEnLaClinica(db, tenantId));
@@ -542,6 +651,8 @@ export async function clientesPorRecuperar(
     seg_resultado: string | null;
     seg_cuando: string | null;
     seg_quien: string | null;
+    asignada_a: string | null;
+    gastado: string | null;
     total: string;
   }>(
     `SELECT pr.id AS propietario_id, pr.nombre AS cliente, pr.email, pr.telefono,
@@ -552,17 +663,7 @@ export async function clientesPorRecuperar(
             -- atenciones. Si la columna mostrara una cosa y el filtro
             -- usara otra, la pantalla diría «sin registro» de un cliente
             -- excluido por tener una compra.
-            greatest(
-              (SELECT max(a.creado_en)::date
-                 FROM atenciones a JOIN pacientes p2 ON p2.id = a.paciente_id
-                WHERE p2.propietario_id = pr.id),
-              (SELECT max(COALESCE(cu.cerrada_en, cu.abierta_en))::date
-                 FROM vta_cuentas cu
-                WHERE cu.propietario_id = pr.id AND cu.estado <> 'anulada'),
-              (SELECT max(ci.fecha)
-                 FROM citas ci JOIN pacientes p3 ON p3.id = ci.paciente_id
-                WHERE p3.propietario_id = pr.id AND ci.estado = 'completada')
-            )::text AS ultima_actividad,
+            ${ULTIMA_ACTIVIDAD}::text AS ultima_actividad,
             -- EL SEGUIMIENTO DE LA LLAMADA, de «crm_tareas». Es una
             -- subconsulta y no un JOIN porque la lista está agrupada por
             -- cliente: un JOIN multiplicaría las filas de preventivos
@@ -580,6 +681,31 @@ export async function clientesPorRecuperar(
               WHERE t.tenant_id = pr.tenant_id AND t.propietario_id = pr.id
                 AND t.origen = 'por_recuperar'
               ORDER BY t.creado_en DESC LIMIT 1) AS seg_quien,
+            -- QUIÉN TIENE LA LLAMADA ABIERTA. Mira solo las SIN CERRAR,
+            -- que es lo que distingue «alguien la va a hacer» de
+            -- «alguien ya la hizo».
+            (SELECT COALESCE(per.nombre, 'alguien del equipo') FROM crm_tareas t
+               LEFT JOIN personas per ON per.id = t.responsable_id
+              WHERE t.tenant_id = pr.tenant_id AND t.propietario_id = pr.id
+                AND t.origen = 'por_recuperar'
+                AND t.cerrada_en IS NULL
+              ORDER BY t.creado_en DESC LIMIT 1) AS asignada_a,
+            -- EL GASTO HISTORICO del cliente (punto 22), con la UNICA
+            -- definicion de ingreso del sistema.
+            --
+            -- Usa INGRESO_CARGO de finanzas/costos.ts, que es la que
+            -- quedo despues de D-022, y no una suma parecida escrita
+            -- aca. La diferencia no es cosmetica: esa expresion suma
+            -- fid_paquete_consumos.valor_reconocido, que es el valor
+            -- de lo que se consume de un paquete prepagado. Sin ese
+            -- LEFT JOIN, un cliente que pago un paquete de diez banos y
+            -- consumio ocho apareceria gastando menos de lo que gasto, y
+            -- la lista de recuperacion lo pondria en la categoria
+            -- equivocada.
+            --
+            -- Era el octavo consumidor de esa definicion; ayer se
+            -- unificaron siete.
+            ${GASTO_HISTORICO}::text AS gastado,
             -- EL TOTAL VIAJA CON LAS FILAS. Contar aparte obligaría a
             -- repetir el HAVING y el filtro de actividad reciente en una
             -- segunda consulta, y el día que uno cambie, la pantalla
@@ -598,14 +724,65 @@ export async function clientesPorRecuperar(
         AND ($4 = ''
              OR inmutable_unaccent(lower(pr.nombre)) LIKE '%' || inmutable_unaccent(lower($4)) || '%'
              OR COALESCE(pr.telefono, '') LIKE '%' || $4 || '%')
+        -- LA ESPECIE ES DE ALGUNA DE SUS MASCOTAS, no de todas: un
+        -- cliente con un perro y un gato entra en la campana felina
+        -- porque tiene un gato. Exigir que TODAS sean de la especie
+        -- dejaria afuera a los clientes de varias mascotas, que son los
+        -- que mas vale recuperar.
+        AND ($7::text[] IS NULL OR EXISTS (
+              SELECT 1 FROM pacientes pe
+               WHERE pe.propietario_id = pr.id
+                 AND lower(COALESCE(pe.especie, '')) = ANY($7::text[])))
       GROUP BY pr.id, pr.nombre, pr.email, pr.telefono, pr.tenant_id
       -- «TODO lo que debe es más viejo que el tope»: se compara el MÁS
       -- RECIENTE de sus pendientes contra el tope. Si el más reciente ya
       -- está fuera, todos lo están.
      HAVING max(pv.fecha_proxima_recomendada) < $2::date - ($3::int || ' months')::interval
+        -- LOS TRES QUE DEPENDEN DEL AGRUPADO van en el HAVING: el conteo
+        -- de pendientes se calcula sobre el grupo, y el gasto y la
+        -- ultima actividad son expresiones del cliente que no se pueden
+        -- nombrar por su alias en el WHERE.
+        AND ($8::int IS NULL OR count(*) >= $8::int)
+        AND ($9::numeric IS NULL OR ${GASTO_HISTORICO} >= $9::numeric)
+        -- EL RANGO DE ULTIMA ACTIVIDAD. Un cliente SIN NINGUNA actividad
+        -- registrada no entra en ningun rango: no se sabe cuando vino, y
+        -- meterlo en «se fue hace mas de un anio» seria inventarlo. El
+        -- greatest da NULL ahi, y una comparacion con NULL es falsa,
+        -- asi que queda afuera por si misma.
+        AND ($10::date IS NULL OR ${ULTIMA_ACTIVIDAD} >= $10::date)
+        AND ($11::date IS NULL OR ${ULTIMA_ACTIVIDAD} <= $11::date)
       ORDER BY max(pv.fecha_proxima_recomendada) DESC
       LIMIT $5 OFFSET $6`,
-    [tenantId, hoy, meses, texto, porPagina, (pagina - 1) * porPagina]
+    [
+      tenantId,
+      hoy,
+      meses,
+      texto,
+      porPagina,
+      (pagina - 1) * porPagina,
+      opciones?.especies && opciones.especies.length > 0
+        ? opciones.especies.map((e) => e.toLowerCase())
+        : null,
+      opciones?.pendientesMinimo ?? null,
+      opciones?.gastoMinimo ?? null,
+      opciones?.actividadDesde ?? null,
+      opciones?.actividadHasta ?? null,
+    ]
+  );
+
+  // LAS ESPECIES QUE HAY, en minúsculas y sin repetir.
+  //
+  // NO LAS FILTRA LA SELECCIÓN ACTUAL a propósito: si elegir «felino»
+  // dejara el selector con «felino» como única opción, no habría forma
+  // de volver a «canino» sin recargar.
+  const espec = await db.query(
+    `SELECT DISTINCT lower(especie) AS especie
+       FROM pacientes
+      WHERE tenant_id = $1
+        AND estado = 'activo'
+        AND COALESCE(especie, '') <> ''
+      ORDER BY 1`,
+    [tenantId]
   );
 
   return {
@@ -618,6 +795,8 @@ export async function clientesPorRecuperar(
       pendientes: Number(f.pendientes),
       masReciente: f.mas_reciente,
       ultimaActividad: f.ultima_actividad,
+      gastado: Number(f.gastado ?? 0),
+      asignadaA: f.asignada_a,
       seguimiento: f.seg_resultado
         ? {
             resultado: f.seg_resultado,
@@ -631,5 +810,6 @@ export async function clientesPorRecuperar(
     total: Number(r.rows[0]?.total ?? 0),
     pagina,
     porPagina,
+    especiesDisponibles: espec.rows.map((f) => f.especie),
   };
 }

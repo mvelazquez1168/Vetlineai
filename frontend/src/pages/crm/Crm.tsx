@@ -13,10 +13,11 @@ import {
   EtiquetaDeEstado,
 } from "../../components/crm/AccionesDeOportunidad";
 import { PersonaDeLaClinica, clinicaApi } from "../../lib/clinicaApi";
+import { colones } from "../../lib/colones";
 import { ETIQUETA_ORIGEN } from "../../lib/crmGestionApi";
 import type { ReglaDeAprobacion } from "../../lib/crmGestionApi";
 import { CalendarioDePicos } from "../../components/crm/CalendarioDePicos";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Badge,
   Button,
@@ -72,13 +73,6 @@ import { BandejaWhatsApp } from "./BandejaWhatsApp";
 
 const etiquetaLinea = (l: string) =>
   ETIQUETA_LINEA_NEGOCIO[l as LineaNegocio] ?? (l === "sin_linea" ? "Sin línea" : l);
-
-const colones = (n: number) =>
-  new Intl.NumberFormat("es-CR", {
-    style: "currency",
-    currency: "CRC",
-    maximumFractionDigits: 0,
-  }).format(n);
 
 function AvisoSimulado({ simulado }: { simulado: boolean }) {
   if (!simulado) return null;
@@ -893,6 +887,43 @@ function Campanas() {
   const [nueva, setNueva] = useState(false);
   const [aprobacion, setAprobacion] = useState<ReglaDeAprobacion | null>(null);
 
+  // ---------------------------------------------------------------
+  // «CREAR CAMPAÑA» DESDE «POR RECUPERAR» (cola C, punto 22)
+  // ---------------------------------------------------------------
+  //
+  // Esa pantalla guarda un segmento con los clientes elegidos y manda
+  // acá con `?segmento=<id>`. El editor se abre con ese segmento ya
+  // puesto, que es lo que hace que el camino sea uno: elegir, guardar y
+  // escribir el mensaje, sin tener que buscar el segmento en una lista
+  // donde todos los nombres se parecen.
+  const [parametros, setParametros] = useSearchParams();
+  /**
+   * EL SEGMENTO PEDIDO SE GUARDA EN ESTADO, no se lee de la URL cada
+   * render.
+   *
+   * Lo encontré en el navegador: la campaña se abría pero con «Elija un
+   * segmento». La razón es el orden. Mientras `cargando` es true esta
+   * pantalla devuelve `LoadingState`, así que el modal **todavía no
+   * existe**; el efecto de abajo ya corrió y ya borró el parámetro de la
+   * URL. Cuando el modal por fin se monta, el parámetro no está y
+   * recibe cadena vacía.
+   *
+   * Guardarlo acá lo hace sobrevivir a ese hueco.
+   */
+  const [segmentoPedido, setSegmentoPedido] = useState("");
+  const enLaUrl = parametros.get("segmento") ?? "";
+  useEffect(() => {
+    if (!enLaUrl) return;
+    setSegmentoPedido(enLaUrl);
+    setNueva(true);
+    // EL PARÁMETRO SE QUITA al abrir: si quedara en la URL, cerrar el
+    // editor y recargar lo volvería a abrir para siempre.
+    const copia = new URLSearchParams(parametros);
+    copia.delete("segmento");
+    setParametros(copia, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enLaUrl]);
+
   const cargar = () => {
     setCargando(true);
     Promise.all([crmGestionApi.campanas(), crmGestionApi.segmentos()])
@@ -1073,11 +1104,16 @@ function Campanas() {
 
       <NuevaCampana
         abierto={nueva}
+        segmentoInicial={segmentoPedido}
         segmentos={segmentos}
         variables={variables}
-        onCerrar={() => setNueva(false)}
+        onCerrar={() => {
+          setNueva(false);
+          setSegmentoPedido("");
+        }}
         onGuardada={() => {
           setNueva(false);
+          setSegmentoPedido("");
           cargar();
         }}
       />
@@ -1164,12 +1200,15 @@ function PanelMedicion({ m }: { m: Medicion }) {
 
 function NuevaCampana({
   abierto,
+  segmentoInicial,
   segmentos,
   variables,
   onCerrar,
   onGuardada,
 }: {
   abierto: boolean;
+  /** El segmento con el que se llega desde «Por recuperar», si se llegó de ahí. */
+  segmentoInicial?: string;
   segmentos: Segmento[];
   variables: Array<{ clave: string; descripcion: string }>;
   onCerrar: () => void;
@@ -1177,7 +1216,14 @@ function NuevaCampana({
 }) {
   const toast = useToast();
   const [nombre, setNombre] = useState("");
-  const [segmentoId, setSegmentoId] = useState("");
+  const [segmentoId, setSegmentoId] = useState(segmentoInicial ?? "");
+  // EL SEGMENTO QUE LLEGA POR LA URL SE PONE CUANDO LLEGA, no solo al
+  // montar: el modal se monta antes de que la lista de segmentos
+  // termine de cargar, y el valor inicial del `useState` se evalúa una
+  // sola vez.
+  useEffect(() => {
+    if (segmentoInicial) setSegmentoId(segmentoInicial);
+  }, [segmentoInicial]);
   const [canal, setCanal] = useState<"whatsapp" | "correo">("whatsapp");
   const [asunto, setAsunto] = useState("");
   const [cuerpo, setCuerpo] = useState("");

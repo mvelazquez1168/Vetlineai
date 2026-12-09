@@ -14,6 +14,11 @@ import {
 import { oportunidadesSinEstimar } from "../crm/valorOportunidad";
 import { clientesPorRecuperar } from "../recordatorios/resumenPreventivos";
 import {
+  asignarLlamadas,
+  segmentoDesdeFiltros,
+  segmentoDesdeSeleccion,
+} from "../crm/recuperacion";
+import {
   RESULTADOS_POR_RECUPERAR,
   SeguimientoInvalido,
   registrarSeguimiento,
@@ -170,6 +175,27 @@ crmGestionRouter.get("/resumen", exigirPermiso("crm.ver"), async (req, res) => {
 // escribimos» no pueden dejar a alguien afuera de las dos listas ni
 // meterlo en las dos.
 // ---------------------------------------------------------------------
+/**
+ * LOS FILTROS DE «POR RECUPERAR», leidos de la URL en UN SOLO LUGAR.
+ *
+ * Los leen tres: la lista, la exportacion y el segmento dinamico. Si
+ * cada uno los leyera por su cuenta, el archivo exportado podria traer
+ * otra cosa que la pantalla —que es el defecto clasico de una
+ * exportacion— y el segmento guardaria un filtro distinto del que se
+ * veia.
+ */
+function filtrosDeRecuperacion(q: Record<string, string | undefined>) {
+  return {
+    // «canino,felino» → ["canino", "felino"]. Vacio es undefined y no
+    // un arreglo vacio: el arreglo vacio filtraria TODO.
+    especies: q.especies ? q.especies.split(",").filter(Boolean) : undefined,
+    actividadDesde: q.actividadDesde || null,
+    actividadHasta: q.actividadHasta || null,
+    gastoMinimo: q.gastoMinimo ? Number(q.gastoMinimo) : null,
+    pendientesMinimo: q.pendientesMinimo ? Number(q.pendientesMinimo) : null,
+  };
+}
+
 crmGestionRouter.get("/por-recuperar", exigirPermiso("crm.ver"), async (req, res) => {
   try {
     // PAGINADA Y BUSCABLE (hallazgo 6). La pantalla dibujaba los 234 en
@@ -179,12 +205,95 @@ crmGestionRouter.get("/por-recuperar", exigirPermiso("crm.ver"), async (req, res
         texto: req.query.q ? String(req.query.q) : "",
         pagina: Number(req.query.pagina ?? 1) || 1,
         porPagina: 25,
+        // LOS CUATRO FILTROS DEL PUNTO 22. Van por la URL para que una
+        // lista filtrada se pueda pegar en un mensaje.
+        ...filtrosDeRecuperacion(req.query as Record<string, string | undefined>),
       })
     );
   } catch (err) {
     fallo(res, err, "por-recuperar");
   }
 });
+
+// ---------------------------------------------------------------------
+// QUE SE HACE CON LA SELECCION — cola C, punto 22
+// ---------------------------------------------------------------------
+//
+// GUARDAR UN SEGMENTO Y REPARTIR LLAMADAS son del administrador, no de
+// quien mira: un segmento queda en el catalogo de la clinica y una
+// asignacion le pone trabajo a otra persona. Anotar el resultado de una
+// llamada, que es lo que hace la recepcion todo el dia, sigue con
+// `crm.ver`.
+
+/** Guarda la seleccion como un segmento FIJO: estos clientes y no otros. */
+crmGestionRouter.post(
+  "/por-recuperar/segmento",
+  // EL PERMISO QUE YA EXISTE Y DESCRIBE ESTO: «Crear y editar
+  // segmentos». Mi primera version puso `crm.editar`, que NO EXISTE;
+  // lo habria cachado `verificar_permisos_declarados`.
+  exigirPermiso("crm.segmentos.editar"),
+  async (req, res) => {
+    const { nombre, ids, desdeFiltros } = req.body as {
+      nombre?: string;
+      ids?: string[];
+      desdeFiltros?: boolean;
+    };
+    if (!nombre || nombre.trim().length < 3) {
+      return res.status(400).json({ error: "El segmento necesita un nombre de al menos 3 letras." });
+    }
+    try {
+      if (desdeFiltros) {
+        const r = await segmentoDesdeFiltros(req.db!, req.auth!.tenantId!, req.auth!.userId ?? null, {
+          nombre,
+          filtros: filtrosDeRecuperacion(req.query as Record<string, string | undefined>),
+        });
+        return res.status(201).json({ id: r.id, tipo: "dinamico", sinTraducir: r.sinTraducir });
+      }
+      const id = await segmentoDesdeSeleccion(
+        req.db!,
+        req.auth!.tenantId!,
+        req.auth!.userId ?? null,
+        { nombre, ids: ids ?? [] }
+      );
+      res.status(201).json({ id, tipo: "fijo", sinTraducir: [] });
+    } catch (err) {
+      fallo(res, err, "POST /por-recuperar/segmento");
+    }
+  }
+);
+
+/** Reparte las llamadas: una tarea abierta por cliente, con responsable. */
+crmGestionRouter.post(
+  "/por-recuperar/asignar",
+  // UNO NUEVO (migracion 278) y no `crm.oportunidades.asignar`:
+  // reusar ese haria que su etiqueta —«Asignar oportunidades»— dejara
+  // de describir lo que permite, y quien configura los roles decide
+  // con la etiqueta.
+  exigirPermiso("crm.llamadas.asignar"),
+  async (req, res) => {
+    const { ids, responsableId, nota } = req.body as {
+      ids?: string[];
+      responsableId?: string;
+      nota?: string;
+    };
+    if (!responsableId) return res.status(400).json({ error: "Falta a quien se le asigna." });
+    if (!Array.isArray(ids) || ids.length === 0) {
+      return res.status(400).json({ error: "No hay clientes elegidos." });
+    }
+    try {
+      res.json(
+        await asignarLlamadas(req.db!, req.auth!.tenantId!, {
+          ids,
+          responsableId,
+          creadoPor: req.auth!.userId ?? null,
+          nota: nota ?? null,
+        })
+      );
+    } catch (err) {
+      fallo(res, err, "POST /por-recuperar/asignar");
+    }
+  }
+);
 
 /** Los resultados posibles de la llamada, para que la pantalla no los copie. */
 crmGestionRouter.get(

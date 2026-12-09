@@ -339,6 +339,25 @@ export interface ClientePorRecuperar {
   ultimaActividad: string | null;
   /** En qué quedó la última llamada, o `null` si nadie llamó. */
   seguimiento: { resultado: string; cuando: string; quien: string | null } | null;
+  /**
+   * Lo que gastó en toda su historia (punto 22), con la única definición
+   * de ingreso del sistema. Sirve para decidir a quién llamar primero.
+   */
+  gastado: number;
+  /**
+   * Quién tiene la llamada abierta, o `null`. Es distinto del
+   * seguimiento: una llamada repartida y todavía sin hacer.
+   */
+  asignadaA: string | null;
+}
+
+/** Los cuatro filtros de «Por recuperar» (cola C, punto 22). */
+export interface FiltrosPorRecuperar {
+  especies?: string[];
+  actividadDesde?: string;
+  actividadHasta?: string;
+  gastoMinimo?: string;
+  pendientesMinimo?: string;
 }
 
 export interface PaginaPorRecuperar {
@@ -346,6 +365,8 @@ export interface PaginaPorRecuperar {
   total: number;
   pagina: number;
   porPagina: number;
+  /** Las especies que hay en la base, para que el filtro ofrezca lo que existe. */
+  especiesDisponibles: string[];
 }
 
 export interface ResultadoDeLlamada {
@@ -355,16 +376,65 @@ export interface ResultadoDeLlamada {
   ofrece: "baja_mascota" | "cortar_avisos" | null;
 }
 
+/**
+ * LA COLA DE LA URL, ARMADA UNA SOLA VEZ.
+ *
+ * La usan la lista y el segmento dinamico. Si cada uno la armara, el
+ * segmento podria guardar un filtro distinto del que se estaba viendo.
+ */
+function colaDeFiltros(opciones: {
+  pagina?: number;
+  q?: string;
+  filtros?: FiltrosPorRecuperar;
+}): string {
+  const q = new URLSearchParams();
+  if (opciones.pagina && opciones.pagina > 1) q.set("pagina", String(opciones.pagina));
+  if (opciones.q) q.set("q", opciones.q);
+  const f = opciones.filtros;
+  if (f) {
+    // UNA LISTA VACIA NO SE MANDA: el backend la leeria como «ninguna
+    // especie» y no traeria nada.
+    if (f.especies && f.especies.length > 0) q.set("especies", f.especies.join(","));
+    if (f.actividadDesde) q.set("actividadDesde", f.actividadDesde);
+    if (f.actividadHasta) q.set("actividadHasta", f.actividadHasta);
+    if (f.gastoMinimo) q.set("gastoMinimo", f.gastoMinimo);
+    if (f.pendientesMinimo) q.set("pendientesMinimo", f.pendientesMinimo);
+  }
+  return q.toString();
+}
+
 export const crmGestionApi = {
   hoy: () => pedir<Bandeja>("/crm/hoy"),
   resumen: () => pedir<ResumenOportunidades>("/crm/resumen"),
-  porRecuperar: (opciones: { pagina?: number; q?: string } = {}) => {
-    const q = new URLSearchParams();
-    if (opciones.pagina && opciones.pagina > 1) q.set("pagina", String(opciones.pagina));
-    if (opciones.q) q.set("q", opciones.q);
-    const cola = q.toString();
+  /**
+   * LOS FILTROS VIAJAN EN LA URL, no en el cuerpo, y en UN SOLO ARMADO
+   * (`colaDeFiltros`): la lista, la exportacion y el segmento dinamico
+   * usan el mismo, asi que el archivo exportado no puede traer otra
+   * cosa que la pantalla.
+   */
+  porRecuperar: (
+    opciones: { pagina?: number; q?: string; filtros?: FiltrosPorRecuperar } = {}
+  ) => {
+    const cola = colaDeFiltros(opciones);
     return pedir<PaginaPorRecuperar>(`/crm/por-recuperar${cola ? `?${cola}` : ""}`);
   },
+  /** Guarda la seleccion como segmento fijo, o los filtros como dinamico. */
+  segmentoPorRecuperar: (
+    d: { nombre: string; ids?: string[]; desdeFiltros?: boolean },
+    filtros?: FiltrosPorRecuperar
+  ) => {
+    const cola = colaDeFiltros({ filtros });
+    return enviarJson<{ id: string; tipo: "fijo" | "dinamico"; sinTraducir: string[] }>(
+      `/crm/por-recuperar/segmento${cola ? `?${cola}` : ""}`,
+      d
+    );
+  },
+  /** Reparte las llamadas entre el equipo. */
+  asignarLlamadas: (d: { ids: string[]; responsableId: string; nota?: string }) =>
+    enviarJson<{
+      asignadas: number;
+      yaAsignados: Array<{ propietarioId: string; responsable: string | null }>;
+    }>("/crm/por-recuperar/asignar", d),
   resultadosDeLlamada: () =>
     pedir<{ resultados: ResultadoDeLlamada[] }>("/crm/por-recuperar/resultados"),
   // SE LLAMA «DE RECUPERACIÓN» porque ya existe `registrarLlamada`, que

@@ -300,8 +300,19 @@ async function main() {
 
     // EL BUSCADOR, por el nombre de la MASCOTA. Es lo que el prompt pide
     // y lo que una clínica usa: el cliente se nombra por su animal.
-    const porMascota = await pedir("/facturacion/clientes?q=Nubecita");
-    const encontrados = (porMascota.cuerpo.clientes ?? []) as Array<{
+    //
+    // PEGABA A `/facturacion/clientes`, que el 9 de diciembre se
+    // ELIMINO. Vivia detras de `requiereModulo("facturacion")` y ese
+    // modulo esta apagado en Medicavet y en la demo hasta enero, asi que
+    // el buscador de cliente de cinco pantallas recibia 403 y mostraba
+    // cero resultados. De quien es la cuenta no es una pregunta de
+    // facturacion electronica.
+    //
+    // Este verificador lo habria atrapado el 8 de diciembre si hubiera
+    // pegado al endpoint que usa la pantalla en vez de a uno que
+    // funcionaba porque el verificador habilita todos los modulos.
+    const porMascota = await pedir("/propietarios/buscar?q=Nubecita");
+    const encontrados = (porMascota.cuerpo.propietarios ?? []) as Array<{
       id: string;
       nombre: string;
       paciente_coincide: string | null;

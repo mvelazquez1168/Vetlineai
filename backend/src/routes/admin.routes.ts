@@ -377,7 +377,17 @@ adminRouter.get("/agentes", async (req, res) => {
          -- QUIÉNES, para que la tarjeta lo diga sin abrir nada (§3 del
          -- prompt del 2026-12-01). Un contador no alcanza: lo que hacía
          -- falta ver era que la Dra. Demo NO estaba en ninguno.
-         COALESCE((SELECT array_agg(p.nombre ORDER BY p.nombre)
+         -- CON EL TITULO. La migracion 269 saco el «Dr./Dra.» del campo
+         -- nombre --el titulo es un dato, no parte del nombre-- y esta
+         -- lista lo perdio: decia «de prueba» donde antes decia «Dra. de
+         -- prueba». Lo atrapo la cadena de verificadores.
+         --
+         -- persona_nombre_con_titulo (migracion 275) es el unico lugar
+         -- donde se arma, y no es lo mismo que el tratamiento: eso da
+         -- «Dra. Velasquez» y sirve para hablarle; esto da «Dra. Melany
+         -- Velasquez Chaves» y sirve para elegir en una lista.
+         COALESCE((SELECT array_agg(persona_nombre_con_titulo(p.titulo, p.nombre)
+                                    ORDER BY p.nombre)
                      FROM medico_agente ma
                      JOIN personas p ON p.id = ma.persona_id
                     WHERE ma.agente_id = a.id AND p.tenant_id = $1

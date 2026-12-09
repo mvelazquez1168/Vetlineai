@@ -496,11 +496,33 @@ export function aTablaHtml(encabezados: string[], filas: FilaLeida[]): string {
 // conozca la clínica, y la historia clínica que cuelga de esa ficha es
 // real.
 //
-// La lista es de nombres de mascota de verdad —los que una veterinaria
-// de Costa Rica ve todos los días— porque la demo tiene que verse como
-// una clínica, no como una tabla de prueba. Son 120, y con el sufijo de
-// desambiguación alcanzan para los 1 308 pacientes sin que se note la
-// repetición.
+// LA LISTA NO EVITA LOS NOMBRES QUE EXISTEN EN OTRA CLÍNICA, y es una
+// decisión, no un descuido.
+//
+// Mi primera versión sí lo hacía, copiando el criterio de
+// `nombreFicticio`. Medido contra producción: de 120 nombres, Medicavet
+// tiene 47, así que quedaban **73 nombres para 1 308 pacientes** —once
+// mascotas por nombre, y buscar «Carbón» en la demo devolvía dieciocho
+// perros—. Una demo así no se ve como una clínica.
+//
+// Y el candado no servía para nada, porque **para una mascota la
+// coincidencia no filtra nada**. Es distinto que para una persona: un
+// nombre y dos apellidos identifican a alguien, así que un nombre
+// ficticio que caiga sobre uno real pega la historia de un animal a una
+// persona que existe. Una mascota llamada «Luna» no identifica a nadie:
+// «Luna» es el nombre de mascota más común de Costa Rica, y lo que hacía
+// identificable a la demo era que sus nombres eran los de Medicavet
+// **para los mismos animales**. Rota esa correspondencia, que la demo y
+// Medicavet tengan los dos una «Luna» no dice nada de ninguna de las
+// dos.
+//
+// Lo que se conserva como garantía es lo que importa: el nombre nuevo se
+// deriva del `origen_id` y **no guarda ninguna relación con el nombre
+// original**, así que no se puede volver atrás.
+//
+// Son 300 nombres de mascota de Costa Rica de verdad, que dan unos 4,4
+// pacientes por nombre — la misma distribución que tiene Medicavet (787
+// nombres para 3 265 pacientes).
 const NOMBRES_DE_MASCOTA = [
   "Luna", "Rocky", "Mia", "Max", "Nala", "Simba", "Coco", "Toby", "Lola", "Thor",
   "Bella", "Zeus", "Kira", "Bruno", "Maya", "Duke", "Canela", "Rex", "Pelusa", "Boby",
@@ -509,37 +531,41 @@ const NOMBRES_DE_MASCOTA = [
   "Lupita", "Terry", "Lassie", "Dumbo", "Pinky", "Bolita", "Peluche", "Almendra", "Mango", "Cacao",
   "Mocha", "Latte", "Galleta", "Dona", "Tofu", "Pimienta", "Sal", "Azúcar", "Miel", "Canelo",
   "Tomás", "Benito", "Chico", "Chica", "Güero", "Moro", "Pinto", "Lobo", "Oso", "Puma",
-  "Linda", "Reina", "Princesa", "Duquesa", "Baron", "Conde", "Duque", "Capitán", "Sargento", "Coronel",
-  "Pompón", "Tango", "Salsa", "Merengue", "Bongo", "Conga", "Samba", "Rumba", "Mambo", "Chachi",
+  "Linda", "Reina", "Princesa", "Duquesa", "Barón", "Conde", "Duque", "Capitán", "Sargento", "Coronel",
+  "Pompón", "Tango", "Salsa", "Merengue", "Bongó", "Conga", "Samba", "Rumba", "Mambo", "Chachi",
   "Kiwi", "Piña", "Melón", "Sandía", "Cereza", "Uva", "Limón", "Naranja", "Mandarina", "Durazno",
-  "Nube", "Estrella", "Cometa", "Luna Nueva", "Aurora", "Alba", "Brisa", "Tormenta", "Huracán", "Tifón",
-  "Pulguita", "Motas", "Rayitas", "Carbón", "Ceniza", "Humo", "Chimuelo", "Colmillo", "Pata", "Orejas",
+  "Nube", "Estrella", "Cometa", "Aurora", "Alba", "Brisa", "Tormenta", "Huracán", "Tifón", "Pulguita",
+  "Motas", "Rayitas", "Carbón", "Ceniza", "Humo", "Chimuelo", "Colmillo", "Patas", "Orejas", "Bigotes",
+  "Milo", "Olaf", "Nemo", "Dory", "Goofy", "Pluto", "Bambi", "Tribilín", "Scooby", "Snoopy",
+  "Mafalda", "Guille", "Pepe", "Lalo", "Nacho", "Chepe", "Tito", "Beto", "Gato", "Perla",
+  "Ámbar", "Jade", "Ópalo", "Rubí", "Zafiro", "Coral", "Marfil", "Ébano", "Cobre", "Plata",
+  "Oro", "Bronce", "Acero", "Hierro", "Diamante", "Cuarzo", "Topacio", "Esmeralda", "Turquesa", "Granate",
+  "Frida", "Dalí", "Picasso", "Monet", "Mozart", "Chopin", "Bach", "Vivaldi", "Elvis", "Lennon",
+  "Bowie", "Freddy", "Mick", "Janis", "Aretha", "Nina", "Billie", "Ella", "Celia", "Tito",
+  "Puente", "Chayote", "Yuca", "Camote", "Ayote", "Pejibaye", "Plátano", "Guineo", "Guayaba", "Carambola",
+  "Maracuyá", "Tamarindo", "Nance", "Jocote", "Anona", "Zapote", "Mamón", "Papaya", "Cas", "Cuadrado",
+  "Pipa", "Pura", "Vida", "Mae", "Tuanis", "Chunche", "Güila", "Pinche", "Macho", "Macha",
+  "Rubia", "Moreno", "Trigueño", "Zarco", "Chele", "Colocho", "Chino", "Chinita", "Flaquita", "Gordita",
+  "Negrita", "Morena", "Pacho", "Quico", "Tencha", "Lencha", "Chenta", "Tavo", "Nando", "Vico",
+  "Keko", "Memo", "Lupe", "Chata", "Chila", "Neto", "Beni", "Cuco", "Chucho", "Lucho",
+  "Pepa", "Pina", "Apolo", "Atenea", "Hera", "Ares", "Hermes", "Hades", "Eros", "Iris",
+  "Helios", "Selene", "Gaia", "Rea", "Dione", "Leto", "Hebe", "Ate", "Nix", "Eco",
+  "Clio", "Talía", "Kuma", "Hachi", "Sora", "Yuki", "Hana", "Momo", "Sakura", "Taro",
+  "Kenzo", "Ryo", "Akira", "Yoko", "Miso", "Ramen", "Sushi", "Wasabi", "Nori", "Udon",
+  "Mochi", "Dango", "Nilo", "Congo", "Ganges", "Tiber", "Duero", "Ebro", "Arno", "Sena",
+  "Támesis", "Volga", "Orinoco", "Paraná", "Amazonas", "Danubio", "Rin", "Loira", "Pampa", "Sierra",
+  "Selva", "Cerro",
 ];
 
 /**
  * Un nombre de mascota ficticio, siempre el mismo para el mismo
  * original. Determinista, igual que `nombreFicticio`.
  *
- * `ocupados` son los nombres REALES normalizados, y la precaución no es
- * teórica: con 120 nombres y 1 308 pacientes, muchos candidatos caen
- * sobre un nombre que existe de verdad en la otra clínica. Si eso pasa
- * se prueba el siguiente, y si se agotan los intentos se desambigua con
- * un número —un nombre repetido dentro de la demo es inofensivo; un
- * nombre real pegado a la historia de otro animal, no—.
+ * `clave` tiene que ser algo ESTABLE del paciente —el `origen_id`—, no
+ * su nombre: con el nombre como clave, volver a correr el renombrado
+ * sobre un nombre ya ficticio daría otro distinto cada vez.
  */
-export function nombreDeMascotaFicticio(
-  semilla: string,
-  original: string,
-  ocupados?: Set<string>
-): string {
-  for (let intento = 0; intento < 60; intento += 1) {
-    const sufijo = intento === 0 ? "" : `#${intento}`;
-    const n = derivar(semilla, original, `mascota${sufijo}`);
-    const candidato = NOMBRES_DE_MASCOTA[n % NOMBRES_DE_MASCOTA.length];
-    if (!ocupados || !ocupados.has(normalizarParaComparar(candidato))) return candidato;
-  }
-  const n = derivar(semilla, original, "mascota");
-  return `${NOMBRES_DE_MASCOTA[n % NOMBRES_DE_MASCOTA.length]} ${
-    (derivar(semilla, original, "mascotafinal") % 900) + 100
-  }`;
+export function nombreDeMascotaFicticio(semilla: string, clave: string): string {
+  const n = derivar(semilla, clave, "mascota");
+  return NOMBRES_DE_MASCOTA[n % NOMBRES_DE_MASCOTA.length];
 }

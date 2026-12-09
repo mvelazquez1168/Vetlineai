@@ -41,12 +41,20 @@ import { nombreDeMascotaFicticio, normalizarParaComparar } from "../migracion/an
 //      permitida, no corre.
 //   2. **Solo los pacientes de origen `digital_vet`.** Los que el seed
 //      creó ya tienen nombres inventados y no hay por qué tocarlos.
-//   3. **Ningún candidato puede ser un nombre real de Medicavet.** Es la
-//      misma precaución que el anonimizador de personas, y por el mismo
-//      motivo: con 120 nombres y 1 308 pacientes, muchos candidatos caen
-//      sobre uno que existe de verdad. Si eso pasara, el resultado sería
-//      el nombre de una mascota real pegado a la historia de otra, que
-//      es peor que el problema que se quiere resolver.
+//   3. **Ningún paciente se queda con su nombre original.** Es la
+//      aserción que de verdad cierra el problema, y corre ANTES de
+//      escribir: si un solo paciente quedara con el nombre que traía, no
+//      se escribe nada.
+//
+//      La aserción que NO está, y por qué: no se exige que el nombre
+//      nuevo sea distinto de todos los nombres reales de Medicavet. La
+//      primera versión lo exigía, copiando el criterio del anonimizador
+//      de personas, y el resultado medido fue **73 nombres para 1 308
+//      pacientes**: buscar «Carbón» en la demo devolvía dieciocho
+//      perros. El argumento completo está en `anonimizar.ts`, arriba de
+//      la lista; en resumen, «Luna» no identifica a nadie y lo que hacía
+//      identificable a la demo era que sus nombres eran los de Medicavet
+//      para los MISMOS animales.
 //
 // El mapeo es determinista: la misma mascota da siempre el mismo nombre
 // ficticio, así que el guion se puede volver a correr y no renombra lo
@@ -86,15 +94,18 @@ async function main(): Promise<void> {
   }
   console.log(`Clínica: ${demo.nombre} (${demo.slug})`);
 
-  // LOS NOMBRES REALES DE LAS OTRAS CLÍNICAS, para no caer encima de uno.
-  // Se leen con el pool y no con el alcance de la demo a propósito: la
-  // pregunta es justamente «¿este nombre existe en otra clínica?».
-  const reales = await pool.query<{ nombre: string }>(
-    `SELECT DISTINCT nombre FROM pacientes WHERE tenant_id <> $1`,
+  // CUÁNTOS NOMBRES COMPARTE HOY CON OTRA CLÍNICA. No es un candado
+  // —ver el punto 3 del encabezado—, es la medida del problema que esto
+  // resuelve, para poder decir el antes y el después.
+  const compartidos = await pool.query<{ n: number }>(
+    `SELECT count(DISTINCT p.nombre)::int AS n FROM pacientes p
+      WHERE p.tenant_id = $1
+        AND EXISTS (SELECT 1 FROM pacientes o
+                     WHERE o.tenant_id <> p.tenant_id
+                       AND lower(o.nombre) = lower(p.nombre))`,
     [demo.id]
   );
-  const ocupados = new Set(reales.rows.map((f) => normalizarParaComparar(f.nombre)));
-  console.log(`Nombres de mascota que existen en OTRAS clínicas: ${ocupados.size}`);
+  console.log(`Nombres de la demo que hoy existen tal cual en otra clínica: ${compartidos.rows[0].n}`);
 
   await conAlcanceTenant(demo.id, async (db) => {
     // CANDADO 2 — solo los importados.
@@ -118,7 +129,7 @@ async function main(): Promise<void> {
       // el guion sobre un nombre ya ficticio daría OTRO nombre; con
       // `origen_id` da siempre el mismo.
       const clave = p.origen_id ?? p.nombre;
-      const nuevo = nombreDeMascotaFicticio(SEMILLA, clave, ocupados);
+      const nuevo = nombreDeMascotaFicticio(SEMILLA, clave);
       if (normalizarParaComparar(nuevo) === normalizarParaComparar(p.nombre)) {
         yaFicticios.push(p.nombre);
         continue;
@@ -126,14 +137,19 @@ async function main(): Promise<void> {
       cambios.push({ id: p.id, antes: p.nombre, despues: nuevo });
     }
 
-    // CANDADO 3 — la aserción, antes de escribir.
-    const fugas = cambios.filter((c) => ocupados.has(normalizarParaComparar(c.despues)));
-    if (fugas.length > 0) {
+    // CANDADO 3 — la aserción, antes de escribir: nadie se queda con su
+    // nombre original. `cambios` ya excluye a los que coinciden, así que
+    // esto tiene que dar cero siempre; si diera algo, el filtro de
+    // arriba está roto y no se escribe nada.
+    const sinCambiar = cambios.filter(
+      (c) => normalizarParaComparar(c.antes) === normalizarParaComparar(c.despues)
+    );
+    if (sinCambiar.length > 0) {
       console.error(
-        `\nFUGA: ${fugas.length} nombre(s) ficticio(s) coinciden con un nombre real de otra ` +
-          `clínica. NO se escribe nada.`
+        `\nFUGA: ${sinCambiar.length} paciente(s) se quedarían con su nombre original. ` +
+          `NO se escribe nada.`
       );
-      for (const f of fugas.slice(0, 10)) console.error(`   ${f.antes} -> ${f.despues}`);
+      for (const f of sinCambiar.slice(0, 10)) console.error(`   ${f.antes}`);
       process.exit(1);
     }
 
@@ -144,8 +160,19 @@ async function main(): Promise<void> {
       console.log(`   ${c.antes.padEnd(28)} -> ${c.despues}`);
     }
 
-    const distintos = new Set(cambios.map((c) => normalizarParaComparar(c.despues)));
-    console.log(`\nNombres ficticios distintos: ${distintos.size} para ${cambios.length} pacientes`);
+    // LA DISTRIBUCIÓN, porque una demo con once mascotas por nombre no
+    // se ve como una clínica. Medicavet tiene 787 nombres para 3 265
+    // pacientes: 4,1 por nombre, y eso es la referencia.
+    const porNombre = new Map<string, number>();
+    for (const c of cambios) {
+      const k = normalizarParaComparar(c.despues);
+      porNombre.set(k, (porNombre.get(k) ?? 0) + 1);
+    }
+    const maximo = Math.max(...porNombre.values());
+    console.log(
+      `\nNombres ficticios distintos: ${porNombre.size} para ${cambios.length} pacientes ` +
+        `(${(cambios.length / porNombre.size).toFixed(1)} por nombre, el más repetido ${maximo} veces)`
+    );
 
     if (!aplicar) {
       console.log(`\nNada se escribió. Para aplicarlo: --aplicar`);

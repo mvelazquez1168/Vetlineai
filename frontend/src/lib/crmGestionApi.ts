@@ -33,6 +33,15 @@ export type Condicion =
   | { campo: "gasto_linea"; linea: string; op: "mayor" | "menor"; valor: number }
   | { campo: "usa_linea"; linea: string; op: "si" | "no" }
   | { campo: "preventivos_vencidos"; op: "mayor"; valor: number }
+  /**
+   * Ninguna de sus mascotas se vacunó en los últimos N meses.
+   *
+   * Es otra pregunta que «preventivos vencidos»: ese cuenta lo que ya
+   * venció según la fecha recomendada, y no ve al paciente que nunca
+   * tuvo una vacuna registrada. Este mira hacia atrás, que es la
+   * pregunta de una campaña de recuperación.
+   */
+  | { campo: "sin_vacunas_desde"; meses: number }
   | { campo: "consentimiento"; finalidad: "salud" | "promociones"; op: "si" | "no" }
   | { campo: "canal_preferido"; valores: Array<"whatsapp" | "correo"> }
   | { campo: "fuente_referencia"; valores: string[] }

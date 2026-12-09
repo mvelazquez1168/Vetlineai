@@ -52,6 +52,23 @@ export type Condicion =
   | { campo: "usa_linea"; linea: string; op: "si" | "no" }
   /** Tiene preventivos vencidos. */
   | { campo: "preventivos_vencidos"; op: "mayor"; valor: number }
+  /**
+   * NINGUNA DE SUS MASCOTAS SE VACUNO EN LOS ULTIMOS N MESES.
+   *
+   * Es distinto de `preventivos_vencidos`, y la diferencia es la que
+   * hace falta: ese campo cuenta lo que YA VENCIO segun la fecha
+   * recomendada, y no ve al paciente que nunca tuvo una vacuna
+   * registrada --no tiene nada que vencer-- ni al que tiene la fecha
+   * recomendada en blanco.
+   *
+   * Esta mira hacia atras: «quien no vacuna desde hace un ano», que es
+   * la pregunta de una campana de recuperacion.
+   *
+   * SOLO CLIENTES CON AL MENOS UNA MASCOTA ACTIVA. Sin eso, un cliente
+   * sin mascotas cumple siempre --nunca vacuno nada-- y la campana le
+   * escribiria a gente que no tiene a quien llevar.
+   */
+  | { campo: "sin_vacunas_desde"; meses: number }
   /** Consintió (o no) una finalidad. */
   | { campo: "consentimiento"; finalidad: "salud" | "promociones"; op: "si" | "no" }
   /** Canal preferido declarado. */
@@ -313,6 +330,31 @@ function compilar(
            AND cp.fecha_proxima_recomendada < CURRENT_DATE
       )`;
       return `${vencidos} > ${p(regla.valor)}`;
+    }
+
+    case "sin_vacunas_desde": {
+      // DESDE `preventivos_vigentes` y no desde `cuidados_preventivos`:
+      // es la definicion unica (migracion 234) y de paso descarta las
+      // aplicaciones de pacientes dados de baja.
+      //
+      // La ventana se cuenta hacia atras desde el dia de la clinica. El
+      // parametro va separado del SQL como todos: la regla la escribe
+      // alguien en una pantalla.
+      const meses = p(String(regla.meses));
+      return `(
+        EXISTS (
+          SELECT 1 FROM pacientes pa
+           WHERE pa.tenant_id = $1 AND pa.propietario_id = base.id
+             AND pa.estado = 'activo'
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM preventivos_vigentes cp
+            JOIN pacientes pa ON pa.id = cp.paciente_id
+           WHERE cp.tenant_id = $1 AND pa.propietario_id = base.id
+             AND cp.tipo = 'vacunacion'
+             AND cp.fecha_aplicacion > CURRENT_DATE - (${meses} || ' months')::interval
+        )
+      )`;
     }
 
     case "consentimiento": {

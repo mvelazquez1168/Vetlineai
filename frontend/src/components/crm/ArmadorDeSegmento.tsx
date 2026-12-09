@@ -42,7 +42,14 @@ const CAMPOS: Array<{
   campo: Condicion["campo"];
   etiqueta: string;
   /** Qué controles pide. */
-  forma: "valores" | "comparacion" | "si_no" | "texto" | "linea_comparacion" | "linea_si_no";
+  forma:
+    | "valores"
+    | "comparacion"
+    | "si_no"
+    | "texto"
+    | "meses"
+    | "linea_comparacion"
+    | "linea_si_no";
   /** Para los de lista cerrada. */
   opciones?: Array<{ value: string; label: string }>;
   unidad?: string;
@@ -72,6 +79,17 @@ const CAMPOS: Array<{
   { campo: "visitas", etiqueta: "Cantidad de visitas", forma: "comparacion", unidad: "visitas" },
   { campo: "cantidad_mascotas", etiqueta: "Cantidad de mascotas", forma: "comparacion", unidad: "mascotas" },
   { campo: "preventivos_vencidos", etiqueta: "Preventivos vencidos", forma: "comparacion", unidad: "vencidos" },
+  // «SIN VACUNAS DESDE» ES OTRA PREGUNTA QUE «PREVENTIVOS VENCIDOS».
+  // Ese cuenta lo que ya venció según la fecha recomendada, y no ve al
+  // paciente que nunca tuvo una vacuna registrada —no tiene nada que
+  // vencer—. Este mira hacia atrás, que es la pregunta de una campaña de
+  // recuperación.
+  {
+    campo: "sin_vacunas_desde",
+    etiqueta: "Sin vacunas desde hace",
+    forma: "meses",
+    unidad: "meses",
+  },
   { campo: "saldo", etiqueta: "Saldo pendiente", forma: "comparacion", unidad: "colones" },
   { campo: "gasto_linea", etiqueta: "Gasto en una línea", forma: "linea_comparacion", unidad: "colones" },
   { campo: "usa_linea", etiqueta: "Usa una línea de negocio", forma: "linea_si_no" },
@@ -169,6 +187,11 @@ function condicionNueva(campo: Condicion["campo"]): Condicion {
       return { campo: "cantidad_mascotas", op: "mayor", valor: 1 };
     case "preventivos_vencidos":
       return { campo: "preventivos_vencidos", op: "mayor", valor: 0 };
+    // DOCE MESES por omisión: la vacuna anual es la que se olvida, y
+    // «hace un año» es el corte que una clínica usa para una campaña de
+    // recuperación.
+    case "sin_vacunas_desde":
+      return { campo: "sin_vacunas_desde", meses: 12 };
     case "saldo":
       return { campo: "saldo", op: "mayor", valor: 0 };
     case "gasto_linea":
@@ -485,6 +508,21 @@ function EditorDeCondicion({
             value={String(condicion.valor)}
             onChange={(e) =>
               onCambiar({ ...condicion, valor: Number(e.target.value) || 0 } as Condicion)
+            }
+          />
+          <span className="pb-2 text-sm text-text-muted">{def.unidad}</span>
+        </div>
+      )}
+
+      {def?.forma === "meses" && "meses" in condicion && (
+        <div className="flex flex-wrap items-end gap-2">
+          <Input
+            name={`meses-${condicion.campo}`}
+            label=""
+            type="number"
+            value={String(condicion.meses)}
+            onChange={(e) =>
+              onCambiar({ ...condicion, meses: Number(e.target.value) || 0 } as Condicion)
             }
           />
           <span className="pb-2 text-sm text-text-muted">{def.unidad}</span>

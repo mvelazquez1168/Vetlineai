@@ -1,6 +1,6 @@
 import { ElegirProducto } from "../../components/inventario/ElegirProducto";
 import { plural } from "../../lib/plural";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   Badge,
@@ -167,7 +167,12 @@ const MOVIMIENTOS: Movimiento[] = [
  * romper por un rediseño.
  */
 function movimientoPedido(params: URLSearchParams): string | null {
-  const tipo = params.get("tipo");
+  // TRES NOMBRES PARA LO MISMO, y no es un descuido: `tipo` y `accion`
+  // los usan enlaces que ya estan en produccion, y `movimiento` es como
+  // lo llama el enlace de «Reponer desde otra bodega» (punto 20), que es
+  // el nombre que usa el backend. Aceptar los tres cuesta una linea;
+  // romper un enlace viejo cuesta una pantalla que no hace nada.
+  const tipo = params.get("tipo") ?? params.get("movimiento");
   if (tipo && MOVIMIENTOS.some((m) => m.clave === tipo)) return tipo;
   const accion = params.get("accion");
   if (accion === "traslado") return "traslado";
@@ -222,19 +227,38 @@ export function MovimientosInventario() {
       .then((r) => setProductos(r.productos))
       .catch(() => setProductos([]));
 
+  // CONGELADO AL MONTAR, y por eso no va en las dependencias: el efecto
+  // de abajo corre UNA vez —trae catalogos, bodegas y productos— y lo
+  // unico que necesita saber de la URL es si el enlace pidio un origen.
+  // Leer `params` adentro haria que el efecto se repitiera con cada
+  // cambio de la URL y volviera a pedir todo.
+  const origenAlEntrar = useRef(params.get("origen")).current;
+
   useEffect(() => {
     inventarioApi.catalogos().then(setCatalogos).catch(() => setCatalogos(null));
     inventarioApi
       .bodegas()
       .then((r) => {
         setBodegas(r.bodegas);
+        // LA BODEGA POR OMISION NO PISA LA QUE PIDIO EL ENLACE.
+        //
+        // CARRERA REAL, vista al escribir esto: la lista de bodegas
+        // llega DESPUES de que el efecto de los parametros puso el
+        // origen, asi que el `setBodegaId(def.id)` de aca lo borraba y
+        // el traslado de «Reponer desde» aparecia con la bodega
+        // equivocada. Un boton que arma el traslado mal es peor que uno
+        // que no lo arma.
+        if (origenAlEntrar) return;
         const def = r.bodegas.find((b) => b.es_default) ?? r.bodegas[0];
         if (def) setBodegaId(def.id);
       })
       .catch(() => setBodegas([]));
     void recargarProductos();
     recargarActividad();
-  }, []);
+    // `origenAlEntrar` esta congelado en un ref: ponerlo aca no hace que
+    // el efecto se repita —su valor no cambia nunca— y deja dicho que se
+    // lee adentro.
+  }, [origenAlEntrar]);
 
   // LOS ENLACES QUE YA EXISTEN. `?producto=` precarga el producto y
   // `?tipo=`/`?accion=` preseleccionan el movimiento; `?ver=aprobaciones`
@@ -244,6 +268,23 @@ export function MovimientosInventario() {
     if (producto) setProductoId(producto);
     const pedido = movimientoPedido(params);
     if (pedido) setClave(pedido);
+    // EL TRASLADO LLEGA ARMADO desde «Reponer desde otra bodega» (punto
+    // 20): origen, destino y cantidad.
+    //
+    // DEFECTO QUE ESTO CIERRA, y lo encontre antes de entregarlo: el
+    // boton ya mandaba esos tres parametros y esta pantalla solo leia
+    // `producto`, asi que llegaba con el producto puesto y las bodegas
+    // vacias. Un boton que promete dejar el traslado listo y deja la
+    // mitad es peor que un boton que no promete nada.
+    //
+    // NO SE GUARDA SOLO, a proposito: mover inventario es la decision de
+    // una persona, y ademas falta elegir el lote.
+    const origen = params.get("origen");
+    if (origen) setBodegaId(origen);
+    const destino = params.get("destino");
+    if (destino) setBodegaDestinoId(destino);
+    const cantidadPedida = params.get("cantidad");
+    if (cantidadPedida) setCantidad(cantidadPedida);
   }, [params]);
 
   // EL IMPACTO, con espera. Se pide cuando están los tres datos que lo

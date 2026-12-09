@@ -27,6 +27,11 @@ import {
 import { requiereModulo } from "../tenantModulos";
 import { esMovimientoManual, impactoDeMovimiento } from "../inventario/impactoMovimiento";
 import { registrarMovimiento, registrarTraslado } from "../inventario/movimientos";
+import {
+  fijarMinimoDeBodega,
+  minimosPorBodega,
+  sugerenciasDeTraslado,
+} from "../inventario/minimosPorBodega";
 import { aprobarAjuste, rechazarAjuste, solicitarAjuste } from "../inventario/ajustes";
 import {
   FiltrosKardex,
@@ -692,6 +697,65 @@ inventarioRouter.get("/resumen", async (req, res) => {
     res.json(r.rows[0]);
   } catch (err) {
     fallo(res, err, "GET /inventario/resumen");
+  }
+});
+
+// ---------------------------------------------------------------------
+// EL MINIMO POR BODEGA Y «REPONER DESDE» (cola C, punto 20)
+// ---------------------------------------------------------------------
+//
+// Leer es de todo el personal: quien atiende el quirofano tiene que
+// poder ver que le falta y de donde sacarlo. ESCRIBIR el minimo es
+// decidir cuanto inventario inmovilizado quiere la clinica en cada
+// lugar, asi que pide el permiso de inventario.
+inventarioRouter.get("/minimos-bodega", async (req, res) => {
+  try {
+    res.json({
+      minimos: await minimosPorBodega(req.db!, {
+        bodegaId: (req.query.bodega as string) || undefined,
+        productoId: (req.query.producto as string) || undefined,
+      }),
+    });
+  } catch (err) {
+    fallo(res, err, "GET /inventario/minimos-bodega");
+  }
+});
+
+inventarioRouter.put("/minimos-bodega", async (req, res) => {
+  const { productoId, bodegaId, minimo } = req.body as {
+    productoId?: string;
+    bodegaId?: string;
+    minimo?: number | null;
+  };
+  if (!productoId || !bodegaId) {
+    return res.status(400).json({ error: "Hacen falta el producto y la bodega." });
+  }
+  try {
+    await fijarMinimoDeBodega(req.db!, req.auth!.tenantId!, {
+      productoId,
+      bodegaId,
+      // `null` BORRA el control; cero significa «aca no hace falta
+      // tener». Son dos cosas distintas, ver `fijarMinimoDeBodega`.
+      minimo: minimo === null || minimo === undefined ? null : Number(minimo),
+      personaId: req.auth!.userId ?? null,
+    });
+    res.json({ guardado: true });
+  } catch (err) {
+    fallo(res, err, "PUT /inventario/minimos-bodega");
+  }
+});
+
+/**
+ * QUE SE PUEDE REPONER MOVIENDO, SIN COMPRAR.
+ *
+ * Es la respuesta a «el quirofano no tiene gasas» cuando hay cuatro
+ * paquetes en la farmacia: no se compra, se camina quince metros.
+ */
+inventarioRouter.get("/sugerencias-traslado", async (req, res) => {
+  try {
+    res.json({ sugerencias: await sugerenciasDeTraslado(req.db!) });
+  } catch (err) {
+    fallo(res, err, "GET /inventario/sugerencias-traslado");
   }
 });
 

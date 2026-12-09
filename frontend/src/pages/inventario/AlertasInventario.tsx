@@ -4,6 +4,7 @@ import { Card, CardDescription, CardTitle, LoadingState, useToast,
   PageHeader,
 } from "../../components/ui";
 import { Alertas, formatearCantidad, inventarioApi } from "../../lib/inventarioApi";
+import { ReponerDesdeOtraBodega } from "../../components/inventario/ReponerDesdeOtraBodega";
 import { plural } from "../../lib/plural";
 
 // ---------------------------------------------------------------------
@@ -156,6 +157,14 @@ export function AlertasInventario() {
           ? "Nada urgente: no hay vencidos con existencia, envases abiertos vencidos ni productos bajo el mínimo."
           : `${plural(totalUrgentes, "cosa", "cosas")} para atender hoy.`}
       </p>
+
+      {/* «REPONER DESDE OTRA BODEGA» VA PRIMERO (cola C, punto 20).
+          Arriba de las seis alertas porque es la unica que tiene una
+          respuesta que no cuesta plata: caminar quince metros. Las otras
+          piden comprar, dar de baja o esperar. */}
+      <div className="mt-6">
+        <ReponerDesdeOtraBodega />
+      </div>
 
       <div className="mt-6 space-y-4">
         {GRUPOS.map((g) => {

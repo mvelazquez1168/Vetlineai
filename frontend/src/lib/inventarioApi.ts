@@ -333,6 +333,36 @@ export interface ImpactoMovimiento {
   requiereAprobacion: boolean;
 }
 
+/** Cuanto tiene que haber de un producto EN UNA BODEGA (punto 20). */
+export interface MinimoDeBodega {
+  productoId: string;
+  producto: string;
+  bodegaId: string;
+  bodega: string;
+  unidadBase: string;
+  minimo: string;
+  existencia: string;
+}
+
+/** Que se puede reponer moviendo, sin comprar. */
+export interface SugerenciaDeTraslado {
+  productoId: string;
+  producto: string;
+  unidadBase: string;
+  destinoId: string;
+  destino: string;
+  existenciaDestino: string;
+  minimoDestino: string;
+  falta: string;
+  origenId: string;
+  origen: string;
+  existenciaOrigen: string;
+  minimoOrigen: string;
+  sugerido: string;
+  /** Si moviendo todo lo que el origen puede dar igual no alcanza. */
+  alcanzaSolo: boolean;
+}
+
 export const inventarioApi = {
   catalogos: () => pedir<CatalogosInventario>("/inventario/catalogos"),
 
@@ -472,6 +502,20 @@ export const inventarioApi = {
   }) => pedir<ImpactoMovimiento>(`/inventario/impacto?${new URLSearchParams(f).toString()}`),
 
   alertas: () => pedir<Alertas>("/inventario/alertas"),
+
+  // EL MINIMO POR BODEGA Y «REPONER DESDE» (cola C, punto 20). Distinto
+  // de `inv_productos.minimo`, que es el total y decide una compra:
+  // este decide un TRASLADO.
+  minimosBodega: (f: { bodega?: string; producto?: string } = {}) =>
+    pedir<{ minimos: MinimoDeBodega[] }>(
+      `/inventario/minimos-bodega?${new URLSearchParams(
+        Object.entries(f).filter(([, v]) => v) as [string, string][]
+      ).toString()}`
+    ),
+  fijarMinimoBodega: (d: { productoId: string; bodegaId: string; minimo: number | null }) =>
+    json<{ guardado: true }>("/inventario/minimos-bodega", "PUT", d),
+  sugerenciasTraslado: () =>
+    pedir<{ sugerencias: SugerenciaDeTraslado[] }>("/inventario/sugerencias-traslado"),
 
   /** Los cuatro indicadores del catálogo, en una sola consulta. */
   resumen: () => pedir<ResumenInventario>("/inventario/resumen"),

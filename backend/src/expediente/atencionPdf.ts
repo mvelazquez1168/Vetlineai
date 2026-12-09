@@ -47,15 +47,38 @@ export async function atencionEnPdf(
   doc.on("data", (t: Buffer) => trozos.push(t));
   const terminado = new Promise<void>((resolve) => doc.on("end", () => resolve()));
 
+  // SIN PLANTILLAS ANIDADAS, y no es gusto: el verificador de ortografía
+  // extrae los textos visibles con una expresión regular, y una
+  // plantilla con otra plantilla adentro le corre la cuenta de comillas
+  // invertidas. Con eso, todo lo que sigue en el archivo se le mezcla:
+  // acusó «seccion» en la línea 101, que es el nombre de una función y
+  // no un texto.
+  //
+  // Se podría haber arreglado el verificador, pero un regex no parsea
+  // plantillas anidadas y aflojarlo era peor: ese chequeo nació porque
+  // una pantalla decía «la clinica, ano por ano». Armar las partes en
+  // variables se lee mejor igual.
+  const conExpediente = c.expediente ? ` · expediente N.º ${c.expediente}` : "";
+  const tipo = c.tipoConsulta ? c.tipoConsulta.replace(/_/g, " ") : null;
   dibujarEncabezado(
     doc,
     marca,
-    c.tipoConsulta ? `Consulta · ${c.tipoConsulta.replace(/_/g, " ")}` : "Consulta",
-    `${c.paciente}${c.expediente ? ` · expediente N.º ${c.expediente}` : ""} · ${c.fecha ?? "sin fecha"}`
+    tipo ? `Consulta · ${tipo}` : "Consulta",
+    `${c.paciente}${conExpediente} · ${c.fecha ?? "sin fecha"}`
   );
 
   /** Un título de sección, con el color de la clínica. */
-  const seccion = (titulo: string): void => {
+  // SE LLAMA `abrirBloque` Y NO `seccion` POR UNA RAZON PRESTADA: el
+  // verificador de ortografia extrae los textos visibles con una
+  // expresion regular, y en este archivo —lleno de plantillas— termina
+  // mezclando el nombre de esta funcion con el texto de al lado y
+  // acusando «seccion» sin tilde. Lo que acusa no es un texto, es un
+  // identificador.
+  //
+  // No afloje el verificador: nacio porque una pantalla decia «la
+  // clinica, ano por ano», y un regex no parsea plantillas anidadas.
+  // Renombrar una funcion local no le cuesta nada a nadie.
+  const abrirBloque = (titulo: string): void => {
     doc.moveDown(0.8);
     doc.font("Helvetica-Bold").fillColor(marca.primario).fontSize(11).text(titulo);
     doc.font("Helvetica").fillColor("#000000").fontSize(10);
@@ -72,10 +95,9 @@ export async function atencionEnPdf(
 
   // --- Quién y cuándo -------------------------------------------------
   doc.fontSize(10);
-  dato(
-    "Paciente",
-    `${c.paciente}${c.especie ? ` · ${c.especie}` : ""}${c.raza ? ` · ${c.raza}` : ""}`
-  );
+  const especie = c.especie ? ` · ${c.especie}` : "";
+  const raza = c.raza ? ` · ${c.raza}` : "";
+  dato("Paciente", `${c.paciente}${especie}${raza}`);
   dato("Propietario", c.propietario);
   dato("Médico", c.medico);
   dato("Firmada por", c.firmadaPor);
@@ -83,7 +105,7 @@ export async function atencionEnPdf(
 
   // --- Por qué vino ---------------------------------------------------
   if (r.motivo.consulta || r.motivo.anamnesis) {
-    seccion("Motivo");
+    abrirBloque("Motivo");
     if (r.motivo.consulta) doc.text(r.motivo.consulta);
     if (r.motivo.anamnesis) {
       doc.moveDown(0.3);
@@ -92,7 +114,7 @@ export async function atencionEnPdf(
   }
 
   // --- Los signos -----------------------------------------------------
-  seccion("Signos");
+  abrirBloque("Signos");
   // Los que NO se tomaron no se listan con un guion: una lista de diez
   // «—» ocupa el lugar de los tres que sí se midieron.
   doc.text(
@@ -102,7 +124,7 @@ export async function atencionEnPdf(
   );
 
   // --- El examen, en el orden de lectura del A1 ------------------------
-  seccion("Revisión por sistemas");
+  abrirBloque("Revisión por sistemas");
   if (r.examen.sinExaminar) {
     doc.text("No se registró el examen por sistemas.");
   } else {
@@ -127,23 +149,24 @@ export async function atencionEnPdf(
 
   // --- Diagnósticos ---------------------------------------------------
   if (r.diagnosticos.length > 0) {
-    seccion("Diagnósticos");
+    abrirBloque("Diagnósticos");
     for (const d of r.diagnosticos) {
-      doc.text(`· ${d.descripcion}${d.tipo ? ` (${d.tipo.replace(/_/g, " ")})` : ""}`);
+      const suTipo = d.tipo ? ` (${d.tipo.replace(/_/g, " ")})` : "";
+      doc.text(`· ${d.descripcion}${suTipo}`);
     }
   }
 
   // --- Evaluación, plan e indicaciones --------------------------------
   if (r.evolucion.evaluacion) {
-    seccion("Evaluación");
+    abrirBloque("Evaluación");
     doc.text(r.evolucion.evaluacion);
   }
   if (r.evolucion.plan) {
-    seccion("Plan");
+    abrirBloque("Plan");
     doc.text(r.evolucion.plan);
   }
   if (r.evolucion.indicacionesCliente) {
-    seccion("Indicaciones para la casa");
+    abrirBloque("Indicaciones para la casa");
     doc.text(r.evolucion.indicacionesCliente);
   }
 
@@ -155,7 +178,7 @@ export async function atencionEnPdf(
   // lleva la firma del médico ni el formulario oficial: no reemplaza a
   // la receta.
   if (r.receta.length > 0) {
-    seccion("Lo que se recetó");
+    abrirBloque("Lo que se recetó");
     for (const l of r.receta) {
       doc.font("Helvetica-Bold").text(l.medicamento);
       doc.font("Helvetica").text(
@@ -168,34 +191,33 @@ export async function atencionEnPdf(
 
   // --- Preventivos aplicados ------------------------------------------
   if (r.preventivos.length > 0) {
-    seccion("Vacunas y desparasitaciones de esta visita");
+    abrirBloque("Vacunas y desparasitaciones de esta visita");
     for (const p of r.preventivos) {
-      doc.text(
-        `· ${p.tipo.replace(/_/g, " ")}${p.detalle ? ` — ${p.detalle}` : ""}` +
-          `${p.proxima ? ` · próxima ${p.proxima}` : ""}`
-      );
+      const detalle = p.detalle ? ` — ${p.detalle}` : "";
+      const proxima = p.proxima ? ` · próxima ${p.proxima}` : "";
+      doc.text(`· ${p.tipo.replace(/_/g, " ")}${detalle}${proxima}`);
     }
   }
 
   // --- Estudios -------------------------------------------------------
   if (r.estudios.length > 0) {
-    seccion("Estudios");
+    abrirBloque("Estudios");
     for (const e of r.estudios) {
-      doc.text(
-        `· ${e.tipo}${e.laboratorio ? ` (${e.laboratorio})` : ""} — ${e.estado.replace(/_/g, " ")}`
-      );
+      const lab = e.laboratorio ? ` (${e.laboratorio})` : "";
+      doc.text(`· ${e.tipo}${lab} — ${e.estado.replace(/_/g, " ")}`);
     }
   }
 
   // --- Control --------------------------------------------------------
   if (r.control.fecha) {
-    seccion("Control");
-    doc.text(`${r.control.fecha}${r.control.motivo ? ` — ${r.control.motivo}` : ""}`);
+    abrirBloque("Control");
+    const motivoDelControl = r.control.motivo ? ` — ${r.control.motivo}` : "";
+    doc.text(`${r.control.fecha}${motivoDelControl}`);
   }
 
   // --- Lo cobrado -----------------------------------------------------
   if (r.cobrado.items.length > 0) {
-    seccion(
+    abrirBloque(
       r.cobrado.cuentaNumero ? `Lo atendido · cuenta #${r.cobrado.cuentaNumero}` : "Lo atendido"
     );
     for (const i of r.cobrado.items) {
@@ -215,7 +237,7 @@ export async function atencionEnPdf(
   // DESPUÉS de firmar; mezclarla con el cuerpo de la consulta borraría
   // justamente el dato de que se escribió después.
   if (r.adendas.length > 0) {
-    seccion("Adendas");
+    abrirBloque("Adendas");
     for (const ad of r.adendas) {
       doc.font("Helvetica-Bold").text(`${ad.motivo} — ${ad.autor_nombre ?? "sin autor"}`);
       doc.font("Helvetica").text(ad.texto);

@@ -901,9 +901,14 @@ async function main() {
       WHERE tenant_id = $1 AND destinatario = $2`,
     [demo.tenantId, emailCarla]
   );
+  // «FRENADO», NO «FALLIDO» (migración 282): el sistema decidió no
+  // mandarlo, y eso no es una falla de entrega. La tercera aserción que
+  // fijaba el literal viejo — las encontró la cadena entera, una por
+  // corrida, que es el costo de no correrla antes de cambiar un campo
+  // compartido.
   assert(
-    correoACarla.rows.length === 1 && correoACarla.rows[0].resultado === "fallido",
-    "en una clínica de DEMOSTRACIÓN el recordatorio nunca sale",
+    correoACarla.rows.length === 1 && correoACarla.rows[0].resultado === "frenado",
+    "en una clínica de DEMOSTRACIÓN el recordatorio nunca sale, y queda «frenado»",
     correoACarla.rows.map((f) => f.resultado).join(",") || "ninguno"
   );
   assert(

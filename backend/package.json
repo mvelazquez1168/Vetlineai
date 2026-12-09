@@ -103,6 +103,7 @@
     "demo:pacientes": "ts-node src/scripts/sembrar_pacientes_demo.ts",
     "demo:borrar-origen": "ts-node src/scripts/borrar_origen_digital_vet.ts",
     "correos:frenados": "ts-node src/scripts/corregir_correos_frenados.ts",
+    "medir-pendientes": "ts-node src/scripts/medir_pendientes_2026_12_09.ts",
     "guion-de-despliegue": "ts-node src/scripts/verificar_guion_de_despliegue.ts",
     "anonimizacion": "ts-node src/scripts/verificar_anonimizacion.ts",
     "ventas-diarias": "ts-node src/scripts/verificar_ventas_diarias.ts",

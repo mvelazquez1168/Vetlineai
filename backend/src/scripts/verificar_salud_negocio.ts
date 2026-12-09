@@ -58,32 +58,37 @@ async function limpiar() {
 
 let secuencia = 0;
 
-/** Una factura aceptada, con su cliente y su monto sin impuestos. */
-async function facturar(
+/**
+ * UNA VENTA, COMO LA CUENTA MAS SU CARGO — y no como un comprobante.
+ *
+ * Este ayudante sembraba `fact_comprobantes`, y tenia que cambiar junto
+ * con el modulo: desde D-022, `saludNegocio` lee la venta de los CARGOS.
+ * Si el fixture siguiera sembrando comprobantes, el verificador pasaria
+ * verde mientras la pantalla muestra vacio, que es exactamente al revés
+ * de para lo que existe.
+ *
+ * Una venta = una cuenta cobrada con un cargo. Es la forma real: la caja
+ * abre la cuenta, le pone cargos y la cobra.
+ */
+async function vender(
   db: Parameters<typeof saludDelNegocio>[0],
   tenantId: string,
-  emisorId: string,
-  d: { fecha: string; clienteId: string | null; neto: number; nota?: boolean }
+  d: { fecha: string; clienteId: string | null; neto: number }
 ) {
   secuencia += 1;
+  const cuentaId = (
+    await db.query<{ id: string }>(
+      `INSERT INTO vta_cuentas
+         (tenant_id, numero, propietario_id, estado, abierta_en, cerrada_en)
+       VALUES ($1, $2, $3, 'cobrada', $4::date, $4::date) RETURNING id`,
+      [tenantId, 900000 + secuencia, d.clienteId, d.fecha]
+    )
+  ).rows[0].id;
   await db.query(
-    `INSERT INTO fact_comprobantes
-       (tenant_id, emisor_id, tipo_comprobante, estado, fecha_emision, receptor_propietario_id,
-        total_comprobante, total_impuesto, moneda, clave, consecutivo, sucursal, terminal,
-        condicion_venta)
-     VALUES ($1, $2, $3, 'aceptado', $4::date, $5, $6, 0, 'CRC', $7, $8, '001', '00001', '01')`,
-    [
-      tenantId,
-      emisorId,
-      d.nota ? "03" : "01",
-      d.fecha,
-      d.clienteId,
-      d.neto,
-      // La clave es de 50 digitos y el consecutivo de 20: lo exige un
-      // CHECK, porque son los formatos de Hacienda.
-      String(Date.now()).padStart(25, "9") + String(secuencia).padStart(25, "0"),
-      String(secuencia).padStart(20, "0"),
-    ]
+    `INSERT INTO vta_cargos
+       (tenant_id, cuenta_id, origen, descripcion, cantidad, precio_unitario, creado_en)
+     VALUES ($1, $2, 'manual', $3, 1, $4, $5::date)`,
+    [tenantId, cuentaId, `venta de prueba ${secuencia}`, d.neto, d.fecha]
   );
 }
 
@@ -110,19 +115,6 @@ async function main() {
           )
         ).rows[0].id;
 
-      // El emisor, que es obligatorio en un comprobante.
-      const emisorId = (
-        await db.query<{ id: string }>(
-          `INSERT INTO fact_emisores
-             (tenant_id, tipo_identificacion, numero_identificacion, nombre,
-              codigo_actividad_economica, ubicacion_provincia, ubicacion_canton,
-              ubicacion_distrito, ubicacion_otras_senas, correo, proveedor_sistemas)
-           VALUES ($1,'01','111111111','QA Salud','862001','1','01','01','Local de prueba del verificador',
-                   'qa@probe.test','Vetline') RETURNING id`,
-          [tenantId]
-        )
-      ).rows[0].id;
-
       const ana = await cliente("Ana");
       const bruno = await cliente("Bruno");
       const carla = await cliente("Carla");
@@ -130,20 +122,20 @@ async function main() {
       const elena = await cliente("Elena");
 
       // 2023: Ana, Bruno, Elena.
-      await facturar(db, tenantId, emisorId, { fecha: "2023-03-10", clienteId: ana, neto: 100_000 });
-      await facturar(db, tenantId, emisorId, { fecha: "2023-09-10", clienteId: ana, neto: 100_000 });
-      await facturar(db, tenantId, emisorId, { fecha: "2023-04-01", clienteId: bruno, neto: 50_000 });
-      await facturar(db, tenantId, emisorId, { fecha: "2023-05-01", clienteId: elena, neto: 30_000 });
+      await vender(db, tenantId, { fecha: "2023-03-10", clienteId: ana, neto: 100_000 });
+      await vender(db, tenantId, { fecha: "2023-09-10", clienteId: ana, neto: 100_000 });
+      await vender(db, tenantId, { fecha: "2023-04-01", clienteId: bruno, neto: 50_000 });
+      await vender(db, tenantId, { fecha: "2023-05-01", clienteId: elena, neto: 30_000 });
       // 2024: Ana, Bruno, Carla.
-      await facturar(db, tenantId, emisorId, { fecha: "2024-03-10", clienteId: ana, neto: 200_000 });
-      await facturar(db, tenantId, emisorId, { fecha: "2024-04-01", clienteId: bruno, neto: 60_000 });
-      await facturar(db, tenantId, emisorId, { fecha: "2024-06-01", clienteId: carla, neto: 40_000 });
+      await vender(db, tenantId, { fecha: "2024-03-10", clienteId: ana, neto: 200_000 });
+      await vender(db, tenantId, { fecha: "2024-04-01", clienteId: bruno, neto: 60_000 });
+      await vender(db, tenantId, { fecha: "2024-06-01", clienteId: carla, neto: 40_000 });
       // 2025: Ana, Carla, Diego y una venta de contado.
-      await facturar(db, tenantId, emisorId, { fecha: "2025-03-10", clienteId: ana, neto: 300_000 });
-      await facturar(db, tenantId, emisorId, { fecha: "2025-07-10", clienteId: ana, neto: 100_000 });
-      await facturar(db, tenantId, emisorId, { fecha: "2025-06-01", clienteId: carla, neto: 80_000 });
-      await facturar(db, tenantId, emisorId, { fecha: "2025-08-01", clienteId: diego, neto: 20_000 });
-      await facturar(db, tenantId, emisorId, { fecha: "2025-09-01", clienteId: null, neto: 10_000 });
+      await vender(db, tenantId, { fecha: "2025-03-10", clienteId: ana, neto: 300_000 });
+      await vender(db, tenantId, { fecha: "2025-07-10", clienteId: ana, neto: 100_000 });
+      await vender(db, tenantId, { fecha: "2025-06-01", clienteId: carla, neto: 80_000 });
+      await vender(db, tenantId, { fecha: "2025-08-01", clienteId: diego, neto: 20_000 });
+      await vender(db, tenantId, { fecha: "2025-09-01", clienteId: null, neto: 10_000 });
 
       // LA MISMA ACTIVIDAD, como cuentas de venta: `clientesConActividad`
       // mira atenciones y cuentas, no comprobantes. Sin esto la clínica

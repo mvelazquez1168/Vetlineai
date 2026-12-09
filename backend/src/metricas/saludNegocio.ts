@@ -1,6 +1,7 @@
 import { PoolClient } from "pg";
 import { fechaHoyEnZona, hoyEnLaClinica } from "../fecha";
-import { ESTADOS_DE_VENTA, MONTO_SIN_IVA, clientesConActividad } from "./diccionario";
+import { clientesConActividad } from "./diccionario";
+import { INGRESO_CARGO } from "../finanzas/costos";
 
 // ---------------------------------------------------------------------
 // SALUD DEL NEGOCIO — prompt 16c, §1.
@@ -42,22 +43,41 @@ import { ESTADOS_DE_VENTA, MONTO_SIN_IVA, clientesConActividad } from "./diccion
 // ---------------------------------------------------------------------
 
 /**
- * Lo facturado sin impuestos, con la NOTA DE CREDITO EN NEGATIVO.
+ * LA VENTA, DESDE LOS CARGOS Y NO DESDE LOS COMPROBANTES (D-022).
  *
- * `MONTO_SIN_IVA` viene del diccionario del 12 —incluye la conversion
- * de moneda por tipo de cambio— y NO se copia: una segunda formula del
- * monto es exactamente el defecto que ese modulo existe para evitar.
- * Lo unico que se agrega aca es el signo, porque esta consulta suma
- * ventas y notas en una sola pasada mientras que `ingresos` las resta
- * por separado.
+ * Este modulo sumaba `fact_comprobantes` en SEIS consultas. Para una
+ * clinica que todavia no factura electronicamente eso es cero, y Medicavet
+ * arranca con Hacienda en enero: TODO el analisis de clientes del asesor
+ * —valor historico, clientes perdidos, los de una sola visita, la
+ * concentracion en el top 20 %— le devolvia vacio.
+ *
+ * `INGRESO_CARGO` es la misma expresion que usa Finanzas y que ahora usa
+ * el diccionario: no se copia, se importa. Incluye el valor reconocido
+ * de un paquete prepagado, que es por lo que hace falta el LEFT JOIN de
+ * abajo.
+ *
+ * QUE CAMBIA DE SIGNIFICADO, y hay que saberlo:
+ *
+ *   · el CLIENTE pasa a ser `vta_cuentas.propietario_id`. Antes era
+ *     `fact_comprobantes.receptor_propietario_id`, que no es lo mismo: a
+ *     un cliente se le puede facturar a nombre de otro;
+ *   · «facturas» pasa a ser CUENTAS: `count(DISTINCT c.cuenta_id)`. Una
+ *     cuenta es una visita que se cobro, que es lo que estas metricas
+ *     querian contar;
+ *   · la NOTA DE CREDITO ya no resta aparte. Un cargo anulado no suma, y
+ *     esa es la forma que tiene una venta de deshacerse en los cargos.
  */
-const VENTA_NETA = `
-  (${MONTO_SIN_IVA}) * CASE WHEN f.tipo_comprobante = '03' THEN -1 ELSE 1 END`;
+const VENTA_CARGO = INGRESO_CARGO;
 
-const COMPROBANTE_VALIDO = `
-  f.tenant_id = $1
-  AND f.tipo_comprobante IN ('01', '03', '04')
-  AND f.estado IN (${ESTADOS_DE_VENTA.map((e) => `'${e}'`).join(", ")})`;
+/** De donde sale la venta por cliente. El LEFT JOIN es por los paquetes. */
+const FROM_CARGOS = `
+  FROM vta_cargos c
+  JOIN vta_cuentas cu ON cu.id = c.cuenta_id
+  LEFT JOIN fid_paquete_consumos pc ON pc.cargo_id = c.id`;
+
+const CARGO_VALIDO = `
+  c.tenant_id = $1
+  AND c.anulado_en IS NULL`;
 
 export interface PeriodoSalud {
   /** «2025», «Últimos 12 meses». */
@@ -168,13 +188,13 @@ async function metricasDe(
     con_cliente: string;
   }>(
     `WITH por_cliente AS (
-       SELECT f.receptor_propietario_id AS cliente,
-              sum(${VENTA_NETA}) AS monto,
-              count(*) FILTER (WHERE f.tipo_comprobante <> '03') AS facturas
-         FROM fact_comprobantes f
-        WHERE ${COMPROBANTE_VALIDO}
-          AND f.fecha_emision::date BETWEEN $2::date AND $3::date
-          AND f.receptor_propietario_id IS NOT NULL
+       SELECT cu.propietario_id AS cliente,
+              sum(${VENTA_CARGO}) AS monto,
+              count(DISTINCT c.cuenta_id) AS facturas
+         ${FROM_CARGOS}
+        WHERE ${CARGO_VALIDO}
+          AND c.creado_en::date BETWEEN $2::date AND $3::date
+          AND cu.propietario_id IS NOT NULL
         GROUP BY 1
      ),
      ordenados AS (
@@ -182,13 +202,13 @@ async function metricasDe(
          FROM por_cliente
      )
      SELECT
-       COALESCE((SELECT sum(${VENTA_NETA}) FROM fact_comprobantes f
-                  WHERE ${COMPROBANTE_VALIDO}
-                    AND f.fecha_emision::date BETWEEN $2::date AND $3::date), 0)::text AS total,
-       COALESCE((SELECT sum(${VENTA_NETA}) FROM fact_comprobantes f
-                  WHERE ${COMPROBANTE_VALIDO}
-                    AND f.fecha_emision::date BETWEEN $2::date AND $3::date
-                    AND f.receptor_propietario_id IS NULL), 0)::text AS contado,
+       COALESCE((SELECT sum(${VENTA_CARGO}) ${FROM_CARGOS}
+                  WHERE ${CARGO_VALIDO}
+                    AND c.creado_en::date BETWEEN $2::date AND $3::date), 0)::text AS total,
+       COALESCE((SELECT sum(${VENTA_CARGO}) ${FROM_CARGOS}
+                  WHERE ${CARGO_VALIDO}
+                    AND c.creado_en::date BETWEEN $2::date AND $3::date
+                    AND cu.propietario_id IS NULL), 0)::text AS contado,
        (SELECT count(*)::int FROM por_cliente) AS clientes,
        (SELECT COALESCE(sum(facturas), 0)::int FROM por_cliente) AS facturas,
        (SELECT count(*)::int FROM por_cliente WHERE facturas = 1) AS una_sola,
@@ -377,20 +397,22 @@ export async function saludDelNegocio(
         WHERE p.tenant_id = $1
           AND NOT EXISTS (SELECT 1 FROM activos a WHERE a.id = p.id)
           AND EXISTS (
-            SELECT 1 FROM fact_comprobantes f
-             WHERE f.tenant_id = $1 AND f.receptor_propietario_id = p.id
+            SELECT 1 FROM vta_cargos c
+              JOIN vta_cuentas cu ON cu.id = c.cuenta_id
+             WHERE c.tenant_id = $1 AND c.anulado_en IS NULL
+               AND cu.propietario_id = p.id
           )
      )
      SELECT (SELECT count(*)::int FROM perdidos) AS cantidad,
             COALESCE((
               SELECT avg(anual) FROM (
-                SELECT sum(${VENTA_NETA}) /
-                       GREATEST(1, EXTRACT(YEAR FROM age(max(f.fecha_emision), min(f.fecha_emision))) + 1)
+                SELECT sum(${VENTA_CARGO}) /
+                       GREATEST(1, EXTRACT(YEAR FROM age(max(c.creado_en), min(c.creado_en))) + 1)
                        AS anual
-                  FROM fact_comprobantes f
-                 WHERE ${COMPROBANTE_VALIDO}
-                   AND f.receptor_propietario_id IN (SELECT id FROM perdidos)
-                 GROUP BY f.receptor_propietario_id
+                  ${FROM_CARGOS}
+                 WHERE ${CARGO_VALIDO}
+                   AND cu.propietario_id IN (SELECT id FROM perdidos)
+                 GROUP BY cu.propietario_id
               ) x
             ), 0)::text AS promedio`,
     [tenantId, String(umbralPerdidoMeses), hoy]
@@ -573,12 +595,14 @@ export async function listaDeClientesPerdidos(
           AND cu.abierta_en > $3::date - ($2 || ' months')::interval
      )
      SELECT p.nombre AS cliente, p.telefono,
-            max(f.fecha_emision)::date::text AS ultima_compra,
-            count(*) FILTER (WHERE f.tipo_comprobante <> '03')::int AS facturas,
-            round(sum(${VENTA_NETA}))::int AS venta_historica,
+            max(c.creado_en)::date::text AS ultima_compra,
+            count(DISTINCT c.cuenta_id)::int AS facturas,
+            round(sum(${VENTA_CARGO}))::int AS venta_historica,
             p.id
        FROM propietarios p
-       JOIN fact_comprobantes f ON f.receptor_propietario_id = p.id AND ${COMPROBANTE_VALIDO}
+       JOIN vta_cuentas cu ON cu.propietario_id = p.id
+       JOIN vta_cargos c ON c.cuenta_id = cu.id AND ${CARGO_VALIDO}
+       LEFT JOIN fid_paquete_consumos pc ON pc.cargo_id = c.id
       WHERE p.tenant_id = $1
         AND NOT EXISTS (SELECT 1 FROM activos a WHERE a.id = p.id)
       GROUP BY p.id, p.nombre, p.telefono
@@ -595,15 +619,15 @@ export async function listaDeUnaSolaVisita(
 ): Promise<Array<Record<string, unknown>>> {
   const r = await db.query(
     `SELECT pr.nombre AS cliente, pr.telefono,
-            min(f.fecha_emision)::date::text AS unica_compra,
-            round(sum(${VENTA_NETA}))::int AS monto,
+            min(c.creado_en)::date::text AS unica_compra,
+            round(sum(${VENTA_CARGO}))::int AS monto,
             pr.id
-       FROM fact_comprobantes f
-       JOIN propietarios pr ON pr.id = f.receptor_propietario_id
-      WHERE ${COMPROBANTE_VALIDO}
-        AND f.fecha_emision::date BETWEEN $2::date AND $3::date
+       ${FROM_CARGOS}
+       JOIN propietarios pr ON pr.id = cu.propietario_id
+      WHERE ${CARGO_VALIDO}
+        AND c.creado_en::date BETWEEN $2::date AND $3::date
       GROUP BY pr.id, pr.nombre, pr.telefono
-     HAVING count(*) FILTER (WHERE f.tipo_comprobante <> '03') = 1
+     HAVING count(DISTINCT c.cuenta_id) = 1
       ORDER BY 4 DESC`,
     [tenantId, p.desde, p.hasta]
   );

@@ -1,12 +1,6 @@
 import { readFileSync } from "fs";
 import { pool } from "../db";
-import {
-  leerCsv,
-  normalizar,
-  sinDato,
-  soloDigitos,
-  tipoDeIdentificacion,
-} from "./digitalVetMaestros";
+import { leerCsv, normalizar, sinDato, soloDigitos } from "./digitalVetMaestros";
 
 // ---------------------------------------------------------------------
 // EL MAESTRO DE PROVEEDORES DE DIGITAL VET
@@ -130,7 +124,6 @@ async function main(): Promise<void> {
       contacto_telefono: sinDato(f.tel_celular) ?? sinDato(f.tel_trabajo),
       contacto_email: sinDato(f.email),
       numero_identificacion: sinDato(f.identificacion),
-      tipo_identificacion: tipoDeIdentificacion(digitos),
     };
 
     const ya = (digitos && porCedula.get(digitos)) || porNombre.get(normalizar(nombre));
@@ -180,15 +173,27 @@ async function main(): Promise<void> {
   let creados = 0;
   for (const p of aCrear) {
     await pool.query(
+      // EL TIPO DE IDENTIFICACION NO SE ESCRIBE, Y ES A PROPOSITO.
+      //
+      // `inv_proveedores.tipo_identificacion` es varchar(2): espera el
+      // codigo de Hacienda («01» fisica, «02» juridica, «03» DIMEX), el
+      // mismo vocabulario de las tablas fact_. Mi primera version
+      // escribia la palabra «juridica» y reventaba con «value too long
+      // for type character varying(2)».
+      //
+      // Lo correcto habria sido el codigo, pero los 40 proveedores que
+      // ya existen tienen la columna VACIA: no hay convencion
+      // establecida en esta tabla, y poner un codigo del que no estoy
+      // seguro seria inventar una. El tipo se deduce del numero cuando
+      // haga falta, y el numero si se guarda.
       `INSERT INTO inv_proveedores
-         (tenant_id, nombre, numero_identificacion, tipo_identificacion,
+         (tenant_id, nombre, numero_identificacion,
           contacto_nombre, contacto_telefono, contacto_email, activo)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,true)`,
+       VALUES ($1,$2,$3,$4,$5,$6,true)`,
       [
         tenantId,
         p.nombre,
         p.numero_identificacion,
-        p.tipo_identificacion,
         p.contacto_nombre,
         p.contacto_telefono,
         p.contacto_email,

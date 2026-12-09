@@ -1,3 +1,4 @@
+import { ElegirProducto } from "../../components/inventario/ElegirProducto";
 import { plural } from "../../lib/plural";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -430,12 +431,15 @@ export function MovimientosInventario() {
           </CardDescription>
 
           <div className="mt-3 space-y-3">
-            <Select
-              name="mov-producto"
-              label="Producto"
-              value={productoId}
-              onChange={(e) => setProductoId(e.target.value)}
-              options={[{ value: "", label: "Elija un producto" }, ...opcionesProducto]}
+            {/* CON BUSCADOR, no una lista desplegable. Con el catálogo de
+                Medicavet —1 409 productos— elegir uno significaba
+                recorrer la lista con la rueda del ratón. Es el mismo
+                `ElegirProducto` que usan Kárdex y la venta de mostrador. */}
+            <ElegirProducto
+              productos={productos}
+              valor={productoId}
+              onElegir={setProductoId}
+              recuerdo="movimientos-producto"
             />
             <Select
               name="mov-bodega"

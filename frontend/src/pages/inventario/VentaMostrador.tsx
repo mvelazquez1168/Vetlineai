@@ -1,3 +1,4 @@
+import { ElegirProducto } from "../../components/inventario/ElegirProducto";
 import { plural } from "../../lib/plural";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -170,20 +171,18 @@ export function VentaMostrador() {
               return (
                 <div key={i} className="grid gap-2 rounded-xl border border-black/5 p-3 sm:grid-cols-4">
                   <div className="sm:col-span-2">
-                    <Select
-                      label="Producto"
-                      value={l.productoId}
-                      onChange={(e) => {
-                        actualizar(i, { productoId: e.target.value, presentacionId: "" });
-                        cargarDetalle(e.target.value);
+                    {/* CON BUSCADOR. La venta de mostrador es la que más
+                        lo necesita: quien cobra tiene el producto en la
+                        mano y escribe su nombre, no lo busca en una
+                        lista de mil. */}
+                    <ElegirProducto
+                      productos={productos}
+                      valor={l.productoId}
+                      onElegir={(id) => {
+                        actualizar(i, { productoId: id, presentacionId: "" });
+                        if (id) cargarDetalle(id);
                       }}
-                      options={[
-                        { value: "", label: "Elija un producto" },
-                        ...productos.map((p) => ({
-                          value: p.id,
-                          label: `${p.nombre} — hay ${formatearCantidad(p.existencia)} ${p.unidad_base}`,
-                        })),
-                      ]}
+                      recuerdo={`mostrador-producto-${i}`}
                     />
                   </div>
                   <Select

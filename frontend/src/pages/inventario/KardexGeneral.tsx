@@ -1,3 +1,4 @@
+import { ElegirProducto } from "../../components/inventario/ElegirProducto";
 import { plural } from "../../lib/plural";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -138,14 +139,18 @@ export function KardexGeneral() {
               })),
             ]}
           />
-          <Select
-            label="Producto"
-            value={filtros.producto ?? ""}
-            onChange={(e) => cambiar("producto", e.target.value)}
-            options={[
-              { value: "", label: "Todos" },
-              ...productos.map((p) => ({ value: p.id, label: p.nombre })),
-            ]}
+          {/* EL KÁRDEX ES UN FILTRO, y «Todos» tiene que seguir
+              existiendo: acá el buscador aparece cuando no hay producto
+              elegido, y «Cambiar» vuelve a «Todos». La existencia no se
+              muestra porque en un kárdex no dice nada: lo que importa es
+              el movimiento. */}
+          <ElegirProducto
+            productos={productos}
+            valor={filtros.producto ?? ""}
+            onElegir={(id) => cambiar("producto", id)}
+            etiqueta="Producto (todos, si no elige)"
+            conExistencia={false}
+            recuerdo="kardex-producto"
           />
           <Select
             label="Bodega"

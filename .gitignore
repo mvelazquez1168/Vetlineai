@@ -81,3 +81,15 @@ digitalvet-*/
 # Vite escribe este archivo al cargar un vite.config.ts que es una
 # funcion. Es temporal y no va al repositorio.
 frontend/vite.config.ts.timestamp-*.mjs
+
+# ---------------------------------------------------------------------
+# DATOS REALES DE CLIENTES: NUNCA AL REPOSITORIO
+# ---------------------------------------------------------------------
+# `datos-locales/` es donde Miguel deja los export de Digital Vet para
+# importarlos (el reporte 1574 de insumos, por ejemplo). Son datos reales
+# de Medicavet: nombres de clientes, consumos, costos de proveedor.
+#
+# Se agrega ANTES de que el archivo exista, a propósito. Un export de
+# 20 000 filas que entra en un commit no se saca después: queda en la
+# historia del repositorio para siempre.
+datos-locales/

@@ -179,16 +179,28 @@ async function main(): Promise<void> {
     console.log(`\nRENOMBRADOS: ${cambios.length}`);
 
     // LA COMPROBACIÓN DE DESPUÉS, leyendo de la base y no de la memoria.
+    //
+    // ESTA CONSULTA NO PUEDE PREGUNTAR POR OTRA CLÍNICA, y la primera
+    // versión lo intentaba: tenía un `WHERE o.tenant_id <> p.tenant_id`
+    // y respondía 0. Un cero que no significaba nada: adentro de
+    // `conAlcanceTenant` la RLS limita `pacientes` a la demo, así que la
+    // subconsulta no podía ver ni una fila de otra clínica. Daba 0
+    // siempre, con o sin renombrado.
+    //
+    // Lo que sí se comprueba acá es lo que esta corrida tenía que
+    // lograr: que ningún paciente conserve el nombre con el que entró.
     const quedan = await db.query<{ n: number }>(
-      `SELECT count(*)::int AS n FROM pacientes p
-        WHERE p.origen_sistema = 'digital_vet'
-          AND EXISTS (SELECT 1 FROM pacientes o
-                       WHERE o.tenant_id <> p.tenant_id
-                         AND lower(o.nombre) = lower(p.nombre))`
+      `SELECT count(*)::int AS n FROM pacientes
+        WHERE origen_sistema = 'digital_vet'
+          AND nombre = ANY($1)`,
+      [cambios.map((c) => c.antes)]
     );
-    console.log(
-      `Pacientes de la demo cuyo nombre todavía existe en otra clínica: ${quedan.rows[0].n}`
-    );
+    console.log(`Pacientes que conservan un nombre de los originales: ${quedan.rows[0].n}`);
+    if (quedan.rows[0].n > 0) {
+      console.error(
+        "ATENCIÓN: quedó al menos un nombre original. Revisar antes de dar esto por hecho."
+      );
+    }
   });
 
   await pool.end();

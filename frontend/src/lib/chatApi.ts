@@ -69,11 +69,20 @@ export interface MensajeDeChat {
     /** Bytes. `null` en los adjuntos anteriores a la migración 210. */
     tamano: number | null;
   } | null;
+  /**
+   * «persona» es lo que alguien escribió; «sistema» es un aviso del hilo
+   * («agregó a Ana», «salió del grupo»), que se pinta como una línea en
+   * el medio y no como una burbuja.
+   */
+  tipo: "persona" | "sistema";
 }
 
 export interface PersonaDeChat {
   id: string;
+  /** «Dra. Melany Velásquez Chaves»: para ELEGIR en una lista. */
   nombre: string;
+  /** «Dra. Velásquez»: cómo se le HABLA, y lo que escribe «Mencionar». */
+  tratamiento: string;
   roles: string[];
 }
 
@@ -82,7 +91,14 @@ export interface DetalleDeConversacion {
   tipo: string;
   titulo: string;
   silenciada: boolean;
-  participantes: Array<{ id: string; nombre: string; ultimoLeidoEn: string | null }>;
+  participantes: Array<{
+    id: string;
+    nombre: string;
+    tratamiento: string;
+    /** Cuál de los participantes es quien está mirando la pantalla. */
+    esUsted: boolean;
+    ultimoLeidoEn: string | null;
+  }>;
 }
 
 export const chatApi = {
@@ -127,7 +143,7 @@ export const chatApi = {
   detalle: (id: string) => pedir<DetalleDeConversacion>(`/chat/conversaciones/${id}`),
 
   cambiarParticipantes: (id: string, datos: { agregar?: string[]; quitar?: string[] }) =>
-    enviarJson<{ agregados: number; quitados: number }>(
+    enviarJson<{ agregados: number; quitados: number; sali: boolean }>(
       `/chat/conversaciones/${id}/participantes`,
       datos,
       "PATCH"

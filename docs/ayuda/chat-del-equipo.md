@@ -201,7 +201,49 @@ Esto no: es la firma de quien receta.
 - Las acciones administrativas —crear o borrar un grupo, cambiar quién está— quedan en la
   auditoría. **El contenido de los mensajes no se copia a la auditoría.**
 
+## Cambiar quiénes están en un grupo
+
+En un grupo, la cabecera tiene el botón **Miembros**. Ahí están los tres cambios posibles:
+
+1. **Agregar a alguien.** Se elige del personal activo y se aprieta **Agregar**. Quien entra ve los
+   mensajes anteriores: el grupo no guarda una historia distinta por persona.
+2. **Sacar a alguien.** El botón **Sacar** de su fila.
+3. **Salirse uno mismo.** En su propia fila el botón dice **Salir del grupo**, porque es otra
+   decisión. Al salir, el grupo desaparece de su bandeja.
+
+**Los cambios quedan escritos en el hilo**, en el lugar donde pasaron: «Carla agregó a Dra. Salas»,
+«Carla sacó a Beto», «Dra. Salas salió del grupo». Se ven como una línea gris en el medio de la
+conversación y no como un mensaje de alguien. No suman mensajes sin leer y no suenan: que alguien
+entre a un grupo no es algo que haya que atender ahora mismo.
+
+Ese aviso **no se puede editar ni borrar**. Es el registro de quién cambió el grupo, y sirve
+justamente para que, tres semanas después, quien lea el hilo entienda por qué de un punto en
+adelante hay alguien más leyendo.
+
+## Cómo se escribe una mención
+
+Debajo del cuadro de texto está la fila **Mencionar:**, con el nombre de cada persona del grupo. Al
+apretarlo, el nombre se escribe en el mensaje **y la persona queda mencionada**: le llega el aviso
+aunque tenga la conversación silenciada. También hay un botón **Mencionar** en cada fila del panel
+de miembros.
+
+El nombre que se escribe es **como se la llama**: «@Dra. Salas», no el nombre completo. Si alguien
+prefiere que lo llamen de otra forma, se cambia en su ficha de **Administración › Personas**, y el
+chat lo respeta.
+
 ## Preguntas frecuentes
+
+**«No puedo sacar a la última persona del grupo.»**
+A propósito. Un grupo sin nadie adentro queda con sus mensajes y **nadie** puede volver a abrirlo,
+ni quien lo armó: el sistema solo muestra las conversaciones de las que uno es parte. Si el grupo ya
+no sirve, déjelo con una persona y no lo use más.
+
+**«Agregué a alguien dos veces y el hilo solo lo dice una.»**
+Porque la segunda no cambió nada: ya estaba. El aviso sale cuando alguien entra de verdad.
+
+**«El botón Miembros no aparece.»**
+Es solo para los grupos. El canal de la clínica lo arma el sistema con todo el personal activo, y
+una conversación directa es entre dos personas: en ninguno de los dos hay nada que administrar.
 
 **¿Me va a avisar al teléfono?**
 Todavía no. El aviso en el teléfono necesita una pieza que el sistema no tiene aún y queda para la

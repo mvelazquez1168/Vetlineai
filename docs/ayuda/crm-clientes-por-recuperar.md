@@ -53,7 +53,52 @@ cliente, no mirarla.
 - Si el cliente vuelve —una consulta, una compra, una cita— **deja de aparecer acá solo**, y vuelve a
   recibir sus recordatorios por correo como cualquier otro.
 
+## Acotar la lista y trabajarla en bloque
+
+Con doscientos clientes en la lista, llamarlos en orden no es un plan. Los cinco campos de arriba
+de la tabla sirven para quedarse con los que valen la pena hoy:
+
+| Campo | Para qué |
+|---|---|
+| **Especie** | La campaña de vacunación felina no le habla a los perros. Las opciones son las especies que de verdad hay en su base. |
+| **Sin venir desde / hasta** | El que se fue hace cuatro meses y el que se fue hace cuatro años no son el mismo problema. |
+| **Gastó al menos** | Lo que dejó en toda su historia. Recuperar a un cliente de dos millones no cuesta lo mismo que a uno de doce mil. |
+| **Debe al menos** | Tres vacunas atrasadas es otra conversación que una. |
+
+Con la lista acotada, la casilla de cada fila elige a ese cliente, y la del encabezado elige **los de
+esa página**. El contador de arriba dice cuántos hay elegidos en total: la selección sobrevive a
+cambiar de página, así que se pueden juntar treinta repartidos en dos.
+
+Con alguien elegido aparecen tres botones:
+
+- **Guardar como segmento.** Pide un nombre y pregunta qué guarda:
+  - **estos clientes y no otros** (fijo), que queda congelado hoy y sirve para una campaña puntual;
+  - **el filtro** (dinámico), que se vuelve a calcular cada vez que se usa, así que puede traer
+    clientes que hoy no están y dejar afuera a los que vuelvan.
+- **Guardar y crear campaña.** Lo mismo, pero sigue derecho al editor de campaña con ese segmento
+  ya elegido. Es el camino normal: el segmento no se guarda para mirarlo.
+- **Asignar llamadas.** Reparte las llamadas: elige quién llama y, si quiere, una nota para esa
+  persona. Queda una tarea abierta por cliente, y la columna **Seguimiento** pasa a decir «La tiene
+  Ana · sin llamar todavía». A quien ya tenía una llamada abierta **no se le pisa**, y el aviso dice
+  cuántos quedaron afuera por eso.
+
 ## Preguntas frecuentes y errores comunes
+
+**«Guardé un segmento dinámico y el aviso dijo que NO incluye el gasto mínimo.»** Es correcto y hay
+que leerlo. Un segmento guarda reglas, y las reglas que el sistema sabe evaluar no incluyen «gastó
+al menos» sobre el total (sabe filtrar gasto por línea de negocio, que es otra cosa). En vez de
+guardar algo que diría representar su filtro y representaría otro, se lo dice. Si el gasto mínimo es
+importante para esa campaña, elija los clientes a mano y guárdelos como segmento **fijo**.
+
+**«Asigné cuatro llamadas y el aviso dice que tres.»** Alguien ya tenía una llamada abierta con ese
+cliente. No se le pisó a propósito: que dos personas llamen al mismo número es justo lo que esta
+lista vino a evitar. En la fila se ve quién la tiene.
+
+**«Repartí las llamadas y las filas siguen diciendo “sin llamar”.»** Dicen «La tiene *quien sea* ·
+sin llamar todavía», que es otra cosa: la llamada tiene dueño y no se hizo. Cuando esa persona anote
+el resultado con «Llamado…», la columna pasa a mostrarlo.
+
+
 
 **«¿Por qué este cliente no está en la lista si debe una vacuna de 2024?»** Porque vino hace poco:
 compró algo o tuvo una consulta dentro del tope. Ese cliente **sí recibe el recordatorio por

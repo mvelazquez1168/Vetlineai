@@ -147,12 +147,36 @@ export function Ficha360({
       {dialogo}
 
       {/* --- §6: LOS INDICADORES, CADA UNO CON SU EXPLICACIÓN --- */}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           titulo="Margen acumulado"
           valor={colones(v?.margenAcumulado ?? 0)}
           metrica="margen"
-          detalle={`De ${colones(v?.gastoAcumulado ?? 0)} gastados`}
+          // EL DETALLE DICE CON QUÉ COSTO ESTÁ CALCULADO cuando es
+          // estimado. Un margen con el costo de lista no es el margen, y
+          // mostrarlo sin decirlo es cómo alguien decide un precio con un
+          // número que no era.
+          detalle={
+            `De ${colones(v?.gastoAcumulado ?? 0)} gastados` +
+            (v && v.cargosConCostoEstimado > 0
+              ? ` · ${v.cargosConCostoEstimado} cargo(s) con costo estimado`
+              : "")
+          }
+          valorEstado={v && v.cargosConCostoEstimado > 0 ? "aviso" : "normal"}
+        />
+        <KpiCard
+          titulo="Veces que vino"
+          valor={String(v?.visitas.diasConCompra ?? 0)}
+          metrica="clientes_nuevos"
+          // LAS DOS CIFRAS, y la de arriba es la que la clínica llama
+          // «visitas»: días en que vino. Las cuentas de caja se dicen
+          // aparte y solo cuando no coinciden, porque entonces alguien va
+          // a querer saber por qué los dos números no son el mismo.
+          detalle={
+            v && v.visitas.cuentas !== v.visitas.diasConCompra
+              ? `Días con compra. En ${v.visitas.cuentas} cuentas de caja: pagó aparte más de una vez el mismo día.`
+              : "Días distintos en que vino y dejó dinero"
+          }
         />
         <KpiCard
           titulo="Valor proyectado"

@@ -6,6 +6,7 @@ import {
   COSTO_DIRECTO,
   CTE_COMISION_POR_CARGO,
   CTE_COSTO_RECETA,
+  CUENTA_NO_ANULADA,
   FROM_CARGOS_CON_COSTO,
   INGRESO_CARGO,
 } from "./costos";
@@ -477,6 +478,9 @@ export async function detalleDeLaLinea(
        LEFT JOIN propietarios prop ON prop.id = cu.propietario_id
        LEFT JOIN vta_cobros co ON co.cuenta_id = cu.id AND co.anulado_en IS NULL
       WHERE ${CARGOS_DEL_PERIODO}
+        -- UNA VENTA ANULADA NO ES UN INGRESO. El COALESCE del predicado
+        -- deja pasar el cargo sin cuenta, que acá llega por LEFT JOIN.
+        AND ${CUENTA_NO_ANULADA}
         AND COALESCE(c.linea_negocio, 'sin_linea') = $4
       ORDER BY c.creado_en DESC`,
     [tenantId, p.desde, p.hasta, linea]

@@ -445,8 +445,8 @@ function conMargen(
     margen: Math.round(margen * 10) / 10,
     bloqueada:
       margen < 0
-        ? `quedaria por debajo del costo (${costo})`
-        : `dejaria un ${Math.round(margen)}% y el minimo es ${margenMinimo}%`,
+        ? `quedaría por debajo del costo (${costo})`
+        : `dejaría un ${Math.round(margen)}% y el mínimo es ${margenMinimo}%`,
   };
 }
 

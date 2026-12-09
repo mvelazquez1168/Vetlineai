@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { mensajeDelSistema } from "./mensajes";
 
 // ---------------------------------------------------------------------
 // LAS CONVERSACIONES DEL CHAT INTERNO — prompt 18, §1.
@@ -213,12 +214,32 @@ export async function crearGrupo(
 }
 
 /** Agrega o saca gente de un grupo. Solo quien está dentro. */
+/**
+ * Cómo se la nombra en un aviso del hilo: con su título.
+ *
+ * No es `personas.nombre` a secas: desde la 269 el «Dra.» vive en
+ * `titulo`, y un aviso que diga «Carla agregó a Salas» no se parece a
+ * cómo la clínica la llama.
+ */
+async function nombreParaAviso(
+  db: PoolClient,
+  tenantId: string,
+  personaId: string
+): Promise<string> {
+  const r = await db.query<{ n: string }>(
+    `SELECT persona_nombre_con_titulo(titulo, nombre) AS n
+       FROM personas WHERE id = $1 AND tenant_id = $2`,
+    [personaId, tenantId]
+  );
+  return r.rows[0]?.n ?? "alguien del equipo";
+}
+
 export async function cambiarParticipantes(
   db: PoolClient,
   tenantId: string,
   personaId: string,
   d: { conversacionId: string; agregar?: string[]; quitar?: string[] }
-): Promise<{ agregados: number; quitados: number }> {
+): Promise<{ agregados: number; quitados: number; sali: boolean }> {
   const mia = await participacion(db, tenantId, d.conversacionId, personaId);
   if (!mia) throw new ChatInvalido("No se encontró la conversación.");
 
@@ -234,27 +255,88 @@ export async function cambiarParticipantes(
     );
   }
 
+  // EL GRUPO NO PUEDE QUEDAR VACÍO.
+  //
+  // Sacar a todos deja un hilo con mensajes que nadie puede abrir: la
+  // RLS pide ser participante, así que ni quien lo armó lo vuelve a ver.
+  // No es un hilo cerrado, es un hilo perdido.
+  const dentro = await db.query<{ n: string }>(
+    `SELECT count(*)::text AS n FROM chat_participantes
+      WHERE conversacion_id = $1 AND tenant_id = $2 AND salio_en IS NULL`,
+    [d.conversacionId, tenantId]
+  );
+  const quitarDeVerdad = (d.quitar ?? []).length;
+  if (quitarDeVerdad > 0 && Number(dentro.rows[0].n) - quitarDeVerdad < 1) {
+    throw new ChatInvalido(
+      "El grupo quedaría sin nadie, y entonces ni quien lo armó podría volver a abrirlo. " +
+        "Dejá al menos una persona."
+    );
+  }
+
+  const quien = await nombreParaAviso(db, tenantId, personaId);
+
   let agregados = 0;
   for (const id of d.agregar ?? []) {
     const r = await db.query(
+      // EL `WHERE` DEL `DO UPDATE` ES LO QUE HACE QUE `rowCount` DIGA LA
+      // VERDAD.
+      //
+      // Lo encontró el verificador: sin él, agregar a quien YA ESTABA
+      // devolvía 1 —el UPDATE se ejecuta igual, aunque deje la fila
+      // idéntica— y el hilo recibía un segundo «agregó a Dora» por algo
+      // que no pasó. Con la condición, el conflicto sin cambio real no
+      // devuelve fila y `rowCount` es 0.
+      //
+      // Y la condición es la correcta: solo hay algo que hacer si la
+      // persona se había ido.
       `INSERT INTO chat_participantes (tenant_id, conversacion_id, persona_id, agregado_por)
        SELECT $1,$2,pe.id,$4 FROM personas pe
         WHERE pe.id = $3 AND pe.tenant_id = $1 AND pe.estado = 'activo'
-       ON CONFLICT (conversacion_id, persona_id) DO UPDATE SET salio_en = NULL`,
+       ON CONFLICT (conversacion_id, persona_id) DO UPDATE
+         SET salio_en = NULL, agregado_por = EXCLUDED.agregado_por
+         WHERE chat_participantes.salio_en IS NOT NULL`,
       [tenantId, d.conversacionId, id, personaId]
     );
-    agregados += r.rowCount ?? 0;
+    const sumados = r.rowCount ?? 0;
+    agregados += sumados;
+    // EL AVISO VA SOLO SI DE VERDAD ENTRÓ. Agregar a quien ya estaba no
+    // cambia nada, y un «agregó a Ana» por algo que no pasó es peor que
+    // no avisar.
+    if (sumados > 0) {
+      await mensajeDelSistema(db, tenantId, {
+        conversacionId: d.conversacionId,
+        autorId: personaId,
+        contenido: `${quien} agregó a ${await nombreParaAviso(db, tenantId, id)}.`,
+      });
+    }
   }
+
   let quitados = 0;
+  let sali = false;
   for (const id of d.quitar ?? []) {
     const r = await db.query(
       `UPDATE chat_participantes SET salio_en = now()
         WHERE conversacion_id = $1 AND persona_id = $2 AND tenant_id = $3 AND salio_en IS NULL`,
       [d.conversacionId, id, tenantId]
     );
-    quitados += r.rowCount ?? 0;
+    const salieron = r.rowCount ?? 0;
+    quitados += salieron;
+    if (salieron > 0) {
+      // SALIR UNO MISMO SE DICE DISTINTO que sacar a otro, porque es
+      // otra cosa. «Carla salió del grupo» y «Carla sacó a Carla» no
+      // significan lo mismo para quien lo lee mañana.
+      const propio = id === personaId;
+      if (propio) sali = true;
+      await mensajeDelSistema(db, tenantId, {
+        conversacionId: d.conversacionId,
+        autorId: personaId,
+        contenido: propio
+          ? `${quien} salió del grupo.`
+          : `${quien} sacó a ${await nombreParaAviso(db, tenantId, id)}.`,
+      });
+    }
   }
-  return { agregados, quitados };
+  return { agregados, quitados, sali };
 }
 
 /**
@@ -293,7 +375,13 @@ export async function conversacionesDe(
             to_char(c.ultimo_mensaje_en at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
               AS ultimo_mensaje_en,
             m.contenido AS ultimo_contenido,
-            m.autor AS ultimo_autor,
+            -- EL AUTOR VA EN NULO CUANDO EL ÚLTIMO ES UN AVISO DEL
+            -- SISTEMA. Lo vi en el navegador: la bandeja decía «QA del
+            -- navegador: QA del navegador agregó a Dra. Ugalde». El
+            -- aviso ya nombra a quien lo hizo, así que el prefijo lo
+            -- repite, y un texto duplicado se lee como una pantalla
+            -- rota.
+            CASE WHEN m.tipo = 'sistema' THEN NULL ELSE m.autor END AS ultimo_autor,
             p.no_leidos, p.silenciada, p.mencion_pendiente, p.aviso_pendiente,
             (SELECT count(*)::int FROM chat_participantes x
               WHERE x.conversacion_id = c.id AND x.salio_en IS NULL) AS participantes
@@ -302,7 +390,9 @@ export async function conversacionesDe(
        LEFT JOIN LATERAL (
          SELECT CASE WHEN mm.eliminado_en IS NOT NULL THEN 'Mensaje eliminado'
                      ELSE mm.contenido END AS contenido,
-                pe.nombre AS autor
+                mm.tipo,
+                -- CON SU TÍTULO, igual que en el hilo (migración 275).
+                persona_nombre_con_titulo(pe.titulo, pe.nombre) AS autor
            FROM chat_mensajes mm
            JOIN personas pe ON pe.id = mm.autor_id
           WHERE mm.conversacion_id = c.id
@@ -461,14 +551,34 @@ export async function personasParaChat(
   db: PoolClient,
   tenantId: string,
   personaId: string
-): Promise<Array<{ id: string; nombre: string; roles: string[] }>> {
-  const r = await db.query<{ id: string; nombre: string; roles: string[] }>(
-    `SELECT pe.id, pe.nombre,
+): Promise<Array<{ id: string; nombre: string; tratamiento: string; roles: string[] }>> {
+  const r = await db.query<{
+    id: string;
+    nombre: string;
+    tratamiento: string;
+    roles: string[];
+  }>(
+    // DOS NOMBRES, PORQUE SON DOS COSAS (migración 275):
+    //
+    //   · `nombre` es «Dra. Melany Velásquez Chaves», para ELEGIR en una
+    //     lista donde hay otra Velásquez;
+    //   · `tratamiento` es «Dra. Velásquez», que es cómo se le HABLA, y
+    //     es lo que el botón «Mencionar» escribe en el mensaje.
+    //
+    // Antes esta lista devolvía `pe.nombre` pelado, que desde la 269 ya
+    // no trae el título.
+    `SELECT pe.id,
+            persona_nombre_con_titulo(pe.titulo, pe.nombre) AS nombre,
+            COALESCE(
+              pe.tratamiento,
+              persona_tratamiento_sugerido(pe.titulo, pe.nombre_pila, pe.primer_apellido),
+              pe.nombre
+            ) AS tratamiento,
             COALESCE(array_agg(pr.rol) FILTER (WHERE pr.rol IS NOT NULL), '{}') AS roles
        FROM personas pe
        LEFT JOIN persona_roles pr ON pr.persona_id = pe.id
       WHERE pe.tenant_id = $1 AND pe.estado = 'activo' AND pe.id <> $2
-      GROUP BY pe.id, pe.nombre
+      GROUP BY pe.id, pe.titulo, pe.nombre, pe.tratamiento, pe.nombre_pila, pe.primer_apellido
       ORDER BY pe.nombre`,
     [tenantId, personaId]
   );
@@ -485,7 +595,22 @@ export async function detalleDeConversacion(
   tipo: string;
   titulo: string;
   silenciada: boolean;
-  participantes: Array<{ id: string; nombre: string; ultimoLeidoEn: string | null }>;
+  participantes: Array<{
+    id: string;
+    nombre: string;
+    /** Cómo se le habla: lo que escribe «Mencionar». */
+    tratamiento: string;
+    /**
+     * CUÁL DE LOS PARTICIPANTES ES QUIEN PREGUNTA.
+     *
+     * Lo necesita la pantalla para que el botón diga «Salir del grupo» y
+     * no «Sacar»: son dos decisiones distintas y la etiqueta tiene que
+     * decir cuál se está tomando. El frontend no lo puede deducir —no
+     * conoce su propio `persona_id`—, y el backend sí.
+     */
+    esUsted: boolean;
+    ultimoLeidoEn: string | null;
+  }>;
 } | null> {
   const mia = await participacion(db, tenantId, conversacionId, personaId);
   if (!mia) return null;
@@ -496,9 +621,19 @@ export async function detalleDeConversacion(
   const participantes = await db.query<{
     id: string;
     nombre: string;
+    tratamiento: string;
     ultimo_leido_en: string | null;
   }>(
-    `SELECT pe.id, pe.nombre,
+    // CON SU TÍTULO Y CON SU TRATAMIENTO, por lo mismo que la lista de
+    // personas: el título vive en su propia columna desde la 269, y el
+    // tratamiento es lo que «Mencionar» escribe en el mensaje.
+    `SELECT pe.id,
+            persona_nombre_con_titulo(pe.titulo, pe.nombre) AS nombre,
+            COALESCE(
+              pe.tratamiento,
+              persona_tratamiento_sugerido(pe.titulo, pe.nombre_pila, pe.primer_apellido),
+              pe.nombre
+            ) AS tratamiento,
             to_char(p.ultimo_leido_en at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
               AS ultimo_leido_en
        FROM chat_participantes p
@@ -517,6 +652,8 @@ export async function detalleDeConversacion(
     participantes: participantes.rows.map((p) => ({
       id: p.id,
       nombre: p.nombre,
+      tratamiento: p.tratamiento,
+      esUsted: p.id === personaId,
       ultimoLeidoEn: p.ultimo_leido_en,
     })),
   };

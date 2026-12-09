@@ -296,9 +296,17 @@ export interface IndicadoresCliente {
   valorDeVida: {
     margenAcumulado: number;
     gastoAcumulado: number;
+    /** Cargos costeados con el costo de lista y no con la compra real. */
+    cargosConCostoEstimado: number;
     proyeccion: number | null;
     supuesto: string;
     lectura: string;
+    /**
+     * Las dos cifras, porque son dos cosas: `cuentas` son las cuentas de
+     * caja —dos el mismo día son dos— y `diasConCompra` son los días en
+     * que dejó dinero, que es lo que la clínica llama una visita.
+     */
+    visitas: { cuentas: number; diasConCompra: number };
   };
   riesgo: {
     nivel: "bajo" | "medio" | "alto" | "sin_historial";

@@ -82,6 +82,15 @@ export interface MensajeDeChat {
   id: string;
   autorId: string;
   autor: string;
+  /**
+   * «persona» es lo que alguien escribió. «sistema» es un aviso del
+   * hilo —«agregó a Ana», «salió del grupo»—, que se pinta como una
+   * línea gris en medio y no como una burbuja.
+   *
+   * El autor de un aviso del sistema es QUIEN LO PROVOCÓ, no una fila
+   * fantasma: saber quién agregó a quién es el dato que importa.
+   */
+  tipo: "persona" | "sistema";
   contenido: string;
   creadoEn: string;
   editado: boolean;
@@ -231,6 +240,7 @@ export async function mensajesDe(
     id: string;
     autor_id: string;
     autor: string;
+    tipo: "persona" | "sistema";
     contenido: string;
     creado_en: string;
     editado_en: string | null;
@@ -243,7 +253,13 @@ export async function mensajesDe(
     archivo_tamano: string | null;
     menciones: string[];
   }>(
-    `SELECT m.id, m.autor_id, pe.nombre AS autor, m.contenido, ${creadoEnUtc("m")},
+    // EL AUTOR, CON SU TÍTULO. La 269 sacó el «Dra.» de `nombre` y lo
+    // puso en `titulo`; leer `nombre` a secas dejó al chat llamando
+    // «Salas» a quien la clínica llama «Dra. Salas». La función es la de
+    // la 275, que es la única forma de pedir «el nombre como se escribe».
+    `SELECT m.id, m.autor_id,
+            persona_nombre_con_titulo(pe.titulo, pe.nombre) AS autor,
+            m.tipo, m.contenido, ${creadoEnUtc("m")},
             m.editado_en, m.eliminado_en, m.contexto_tipo, m.contexto_id,
             ar.id AS archivo_id, ar.nombre_archivo, ar.tipo AS archivo_tipo,
             ar.tamano_bytes::text AS archivo_tamano,
@@ -255,7 +271,7 @@ export async function mensajesDe(
        LEFT JOIN chat_menciones x ON x.mensaje_id = m.id
       WHERE m.conversacion_id = $1
         AND ($2::timestamptz IS NULL OR m.creado_en > $2::timestamptz)
-      GROUP BY m.id, pe.nombre, ar.id, ar.nombre_archivo, ar.tipo
+      GROUP BY m.id, pe.titulo, pe.nombre, ar.id, ar.nombre_archivo, ar.tipo
       ORDER BY m.creado_en ASC
       LIMIT 100`,
     [conversacionId, desde && desde.trim() !== "" ? desde : null]
@@ -275,6 +291,7 @@ export async function mensajesDe(
       id: f.id,
       autorId: f.autor_id,
       autor: f.autor,
+      tipo: f.tipo,
       // El contenido de un mensaje eliminado NO se devuelve: el borrado
       // lógico sirve para no dejar un hueco, no para seguir leyéndolo.
       contenido: f.eliminado_en ? "" : f.contenido,
@@ -442,6 +459,58 @@ export async function enviar(
  * persona se mide con `ultimo_leido_en`, que es lo que hace el «Visto»
  * de las directas.
  */
+/**
+ * UN AVISO DEL HILO: quién entró, quién salió, quién sacó a quién.
+ *
+ * ---------------------------------------------------------------------
+ * POR QUÉ ES UN MENSAJE Y NO UN AVISO APARTE
+ * ---------------------------------------------------------------------
+ *
+ * Porque el lugar importa. «Carla agregó a Beto» tiene que quedar
+ * ENTRE el mensaje de antes y el de después, para que quien lea el hilo
+ * mañana entienda por qué a partir de ahí hay alguien más. Un panel de
+ * actividad al costado no contesta eso.
+ *
+ * ---------------------------------------------------------------------
+ * NO SUMA NO LEÍDOS NI SUENA
+ * ---------------------------------------------------------------------
+ *
+ * `enviar` incrementa `no_leidos` de los demás y dispara el aviso
+ * sonoro. Un aviso del sistema no hace ninguna de las dos cosas: nadie
+ * tiene que dejar lo que está haciendo porque alguien entró a un grupo,
+ * y una insignia roja que aparece por eso enseña a ignorar la insignia.
+ *
+ * Tampoco pasa por `participacion`: lo escribe el sistema a nombre de
+ * quien hizo el cambio, y para entonces esa persona puede ya haberse
+ * ido del grupo —es justo el caso de «salió»—.
+ */
+export async function mensajeDelSistema(
+  db: PoolClient,
+  tenantId: string,
+  d: { conversacionId: string; autorId: string; contenido: string }
+): Promise<void> {
+  await db.query(
+    // `clock_timestamp()` Y NO EL DEFAULT `now()`.
+    //
+    // `now()` es la marca de la TRANSACCIÓN, no del instante: dentro de
+    // una misma transacción devuelve el mismo valor siempre. Agregar a
+    // dos personas de una vez escribía dos avisos con el mismo
+    // `creado_en`, y el hilo los ordenaba al azar: el verificador los
+    // mostró con «salió» ANTES de «agregó».
+    //
+    // El resto de los mensajes conserva el default: cada uno llega en su
+    // propia petición y ahí los dos valores coinciden.
+    `INSERT INTO chat_mensajes (tenant_id, conversacion_id, autor_id, contenido, tipo, creado_en)
+     VALUES ($1, $2, $3, $4, 'sistema', clock_timestamp())`,
+    [tenantId, d.conversacionId, d.autorId, d.contenido.slice(0, MAX_CONTENIDO)]
+  );
+  // La conversación sube en la bandeja: algo pasó en ella.
+  await db.query(
+    `UPDATE chat_conversaciones SET ultimo_mensaje_en = now() WHERE id = $1 AND tenant_id = $2`,
+    [d.conversacionId, tenantId]
+  );
+}
+
 export async function marcarLeida(
   db: PoolClient,
   tenantId: string,
@@ -501,9 +570,30 @@ export async function eliminar(
   personaId: string,
   mensajeId: string
 ): Promise<void> {
+  // UN AVISO DEL SISTEMA NO SE BORRA DESDE LA PANTALLA.
+  //
+  // Se chequea acá y no solo con el filtro de abajo porque el autor del
+  // aviso ES la persona que lo provocó: sin este chequeo, la respuesta
+  // sería «solo se puede eliminar un mensaje propio», que para un
+  // mensaje que sí es suyo no explica nada.
+  //
+  // La base impide reescribirlo (migración 279) pero NO borrarlo: ahí el
+  // trigger habría trabado la purga de la clínica, que cascadea a esta
+  // tabla. Esta es la mitad de la regla que vive en la aplicación.
+  const esDelSistema = await db.query<{ tipo: string }>(
+    `SELECT tipo FROM chat_mensajes WHERE id = $1 AND tenant_id = $2`,
+    [mensajeId, tenantId]
+  );
+  if (esDelSistema.rows[0]?.tipo === "sistema") {
+    throw new ChatInvalido(
+      "Un aviso del grupo no se borra: es el registro de quién entró o salió."
+    );
+  }
+
   const r = await db.query(
     `UPDATE chat_mensajes SET eliminado_en = now()
-      WHERE id = $1 AND tenant_id = $2 AND autor_id = $3 AND eliminado_en IS NULL`,
+      WHERE id = $1 AND tenant_id = $2 AND autor_id = $3 AND eliminado_en IS NULL
+        AND tipo = 'persona'`,
     [mensajeId, tenantId, personaId]
   );
   if (r.rowCount === 0) throw new ChatInvalido("Solo se puede eliminar un mensaje propio.");

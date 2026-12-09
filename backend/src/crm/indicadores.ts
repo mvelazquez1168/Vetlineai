@@ -1,4 +1,14 @@
 import { PoolClient } from "pg";
+import {
+  COSTO_DIRECTO,
+  CUENTA_NO_ANULADA,
+  COSTO_ES_ESTIMADO,
+  CTE_COMISION_POR_CARGO,
+  CTE_COSTO_RECETA,
+  FROM_CARGOS_CON_COSTO,
+  INGRESO_CARGO,
+  SIN_COSTO,
+} from "../finanzas/costos";
 
 // ---------------------------------------------------------------------
 // INDICADORES POR CLIENTE — prompt 14, §6.
@@ -23,14 +33,46 @@ export type NivelRiesgo = "bajo" | "medio" | "alto" | "sin_historial";
 export type Nivel = "baja" | "media" | "alta";
 
 export interface ValorDeVida {
-  /** Margen acumulado real, del diccionario del 12. */
+  /**
+   * Margen acumulado, con la MISMA definición de costo que Finanzas
+   * (`COSTO_DIRECTO` de `finanzas/costos.ts`).
+   *
+   * Antes esta función sumaba `m.cantidad_base * m.costo_unitario` por su
+   * cuenta, y eso la hacía decir otra cosa que Rentabilidad: le faltaba
+   * el costo de referencia del producto (los 30 475 cargos importados de
+   * Medicavet costaban cero), el costo de la receta del servicio y la
+   * comisión aprobada. En la ficha de un cliente de Medicavet el margen
+   * salía igual al gasto.
+   */
   margenAcumulado: number;
-  /** Lo facturado, para contexto. */
+  /** Lo facturado, con `INGRESO_CARGO`: incluye lo consumido de un paquete. */
   gastoAcumulado: number;
+  /**
+   * Cuántos cargos tienen costo ESTIMADO —el de lista, no el de la compra
+   * real—. Un margen calculado con costo de lista es una estimación, y
+   * presentarla como un hecho es lo que convierte un número en una
+   * decisión equivocada.
+   */
+  cargosConCostoEstimado: number;
   /** La proyección, APARTE y con su supuesto. */
   proyeccion: number | null;
   supuesto: string;
   lectura: string;
+  /**
+   * CUÁNTAS VECES VINO, contado de las dos formas, porque son dos cosas
+   * distintas y antes solo se mostraba una.
+   *
+   *   · `cuentas` son las cuentas de caja. Es lo que había: una
+   *     consulta y una compra en farmacia el mismo día son DOS.
+   *   · `diasConCompra` son los días distintos en que dejó dinero. Es la
+   *     cifra que la clínica llama «visitas»: el cliente vino una vez.
+   *
+   * Las dos se muestran. La proyección usa los DÍAS, porque «viene cada
+   * cuánto» es una pregunta sobre días: con las cuentas, un cliente que
+   * paga aparte el baño y el alimento parecía venir el doble de seguido
+   * y su valor proyectado salía inflado.
+   */
+  visitas: { cuentas: number; diasConCompra: number };
 }
 
 export interface RiesgoAbandono {
@@ -60,8 +102,10 @@ export interface IndicadoresCliente {
 /**
  * VALOR DE VIDA: lo que dejó más lo que probablemente deje.
  *
- * El margen acumulado sale de `vta_cargos` menos el costo de
- * `inv_movimientos`, que es la definición del 12. La proyección es
+ * El margen acumulado usa las definiciones de `finanzas/costos.ts`
+ * —`INGRESO_CARGO` y `COSTO_DIRECTO`— y no una cuenta escrita acá, para
+ * que la ficha del cliente y Rentabilidad digan el mismo número. La
+ * proyección es
  * deliberadamente simple —frecuencia histórica × ticket histórico × 24
  * meses— y VA APARTE, con su supuesto escrito.
  *
@@ -83,40 +127,54 @@ export async function valorDeVida(
     gasto: string;
     costo: string;
     sin_costo: number;
-    visitas: number;
+    estimados: number;
+    cuentas: number;
+    dias_con_compra: number;
     primera: string | null;
     ultima: string | null;
   }>(
-    `SELECT COALESCE(sum((c.cantidad * c.precio_unitario) - COALESCE(c.descuento, 0)), 0)
-              ::numeric(14,2)::text AS gasto,
-            COALESCE(sum(m.cantidad_base * m.costo_unitario), 0)::numeric(14,2)::text AS costo,
-            count(*) FILTER (
-              WHERE c.presentacion_id IS NOT NULL
-                AND (m.costo_unitario IS NULL OR m.costo_unitario = 0)
-            )::int AS sin_costo,
-            count(DISTINCT cu.id)::int AS visitas,
+    // LOS DOS CTE Y EL `FROM` SON LOS DE FINANZAS, no una copia. El
+    // `FROM_CARGOS_CON_COSTO` trae el movimiento, la receta, la comisión,
+    // el consumo de paquete y el costo de referencia del producto; la
+    // cuenta se une acá porque es lo que ata el cargo al cliente.
+    `WITH ${CTE_COSTO_RECETA}, ${CTE_COMISION_POR_CARGO}
+     SELECT COALESCE(sum(${INGRESO_CARGO}), 0)::numeric(14,2)::text AS gasto,
+            COALESCE(sum(${COSTO_DIRECTO}), 0)::numeric(14,2)::text AS costo,
+            count(*) FILTER (WHERE ${SIN_COSTO})::int AS sin_costo,
+            count(*) FILTER (WHERE ${COSTO_ES_ESTIMADO})::int AS estimados,
+            count(DISTINCT cu.id)::int AS cuentas,
+            -- LOS DÍAS DISTINTOS EN QUE DEJÓ DINERO. Es lo que la clínica
+            -- llama «una visita»: dos cuentas el mismo día son una.
+            count(DISTINCT cu.abierta_en::date)::int AS dias_con_compra,
             min(cu.abierta_en)::date::text AS primera,
             max(cu.abierta_en)::date::text AS ultima
-       FROM vta_cuentas cu
-       JOIN vta_cargos c ON c.cuenta_id = cu.id AND c.anulado_en IS NULL
-       LEFT JOIN inv_movimientos m ON m.id = c.movimiento_id
-      WHERE cu.tenant_id = $1 AND cu.propietario_id = $2`,
+       ${FROM_CARGOS_CON_COSTO}
+       JOIN vta_cuentas cu ON cu.id = c.cuenta_id
+      WHERE c.tenant_id = $1
+        AND c.anulado_en IS NULL
+        AND cu.propietario_id = $2
+        -- UNA VENTA ANULADA NO ES UN INGRESO, con la definición
+        -- compartida y no con un literal repetido.
+        AND ${CUENTA_NO_ANULADA}`,
     [tenantId, propietarioId]
   );
   const f = r.rows[0];
   const gasto = Number(f.gasto);
   const margen = gasto - Number(f.costo);
+  // LA PROYECCIÓN SE CALCULA SOBRE LOS DÍAS, no sobre las cuentas: ver
+  // el comentario de `visitas` en el tipo.
+  const visitas = f.dias_con_compra;
 
   let proyeccion: number | null = null;
   let supuesto =
     "Sin al menos dos visitas no hay con qué proyectar: el valor que se muestra es solo lo que ya dejó.";
-  if (f.visitas >= 2 && f.primera && f.ultima && f.primera !== f.ultima) {
+  if (visitas >= 2 && f.primera && f.ultima && f.primera !== f.ultima) {
     const dias =
       (new Date(`${f.ultima}T00:00:00Z`).getTime() -
         new Date(`${f.primera}T00:00:00Z`).getTime()) /
       86400000;
-    const visitasPorAnio = dias > 0 ? (f.visitas / dias) * 365 : 0;
-    const margenPorVisita = f.visitas > 0 ? margen / f.visitas : 0;
+    const visitasPorAnio = dias > 0 ? (visitas / dias) * 365 : 0;
+    const margenPorVisita = visitas > 0 ? margen / visitas : 0;
     proyeccion = Math.round(visitasPorAnio * margenPorVisita * 2 * 100) / 100;
     supuesto =
       `Supone que sigue viniendo al mismo ritmo (${visitasPorAnio.toFixed(1)} visitas al año) ` +
@@ -127,18 +185,82 @@ export async function valorDeVida(
   return {
     margenAcumulado: Math.round(margen * 100) / 100,
     gastoAcumulado: gasto,
+    cargosConCostoEstimado: f.estimados,
+    visitas: { cuentas: f.cuentas, diasConCompra: f.dias_con_compra },
     proyeccion,
     supuesto,
     lectura:
-      `Dejó ${moneda(gasto)} en ${f.visitas} visita(s), con un margen de ${moneda(margen)}` +
+      // LA LECTURA DICE LAS DOS CIFRAS cuando no coinciden. Si coinciden
+      // —el caso normal— decir las dos sería ruido.
+      `Dejó ${moneda(gasto)} en ${visitas} visita(s)` +
+      (f.cuentas !== visitas ? ` repartidas en ${f.cuentas} cuentas de caja` : "") +
+      `, con un margen de ${moneda(margen)}` +
       (f.sin_costo > 0
-        ? `. Ojo: ${f.sin_costo} cargo(s) salieron de inventario sin costo cargado, así que el ` +
+        ? `. Ojo: ${f.sin_costo} cargo(s) no tienen costo cargado, así que el ` +
           `margen real es MENOR que ese.`
-        : ".") +
+        : f.estimados > 0
+          ? `. Ojo: ${f.estimados} cargo(s) se costearon con el costo de lista y no con la ` +
+            `compra real, así que ese margen es una estimación.`
+          : ".") +
       (proyeccion !== null
         ? ` Si sigue como viene, en dos años dejaría unos ${moneda(proyeccion)} más.`
         : ""),
   };
+}
+
+/**
+ * LOS DÍAS EN QUE EL CLIENTE VINO, de las TRES fuentes.
+ *
+ * ---------------------------------------------------------------------
+ * POR QUÉ TRES Y NO SOLO LAS ATENCIONES
+ * ---------------------------------------------------------------------
+ *
+ * Antes esto miraba únicamente `atenciones` cerradas, y eso hacía que el
+ * cliente que pasa cada mes a comprar alimento y nunca entra al
+ * consultorio apareciera con «Nunca tuvo una atención cerrada, así que
+ * no hay historial»: el sistema no sabía que venía.
+ *
+ * El resto del sistema ya decidió qué es «este cliente dio señales de
+ * vida»: una atención, una compra o una cita completada
+ * (`CLIENTE_CON_ACTIVIDAD_RECIENTE`, que es lo que decide quién entra en
+ * «Por recuperar»). Si el riesgo de abandono usara otra definición, un
+ * cliente podría estar afuera de «Por recuperar» por tener compras y a
+ * la vez «sin historial» en su propia ficha.
+ *
+ * Son DÍAS DISTINTOS, no eventos: una consulta y una compra en farmacia
+ * el mismo día son una visita, porque el cliente vino una vez. Es la
+ * misma razón por la que el valor de vida cuenta días y no cuentas.
+ */
+async function diasQueVino(
+  db: PoolClient,
+  tenantId: string,
+  propietarioId: string
+): Promise<string[]> {
+  const r = await db.query<{ dia: string }>(
+    `SELECT DISTINCT dia::text FROM (
+       SELECT a.cerrada_en::date AS dia
+         FROM atenciones a JOIN pacientes pa ON pa.id = a.paciente_id
+        WHERE a.tenant_id = $1 AND pa.propietario_id = $2 AND a.estado = 'cerrada'
+       UNION
+       -- LA COMPRA. «cerrada_en» cuando se cobró; «abierta_en» para la
+       -- que quedó abierta. Las importadas traen las dos con la fecha
+       -- real de la venta en el sistema anterior.
+       SELECT COALESCE(cu.cerrada_en, cu.abierta_en)::date AS dia
+         FROM vta_cuentas cu
+        WHERE cu.tenant_id = $1 AND cu.propietario_id = $2
+          AND ${CUENTA_NO_ANULADA}
+       UNION
+       -- LA CITA, SOLO SI SE COMPLETÓ. Una programada a futuro no dice
+       -- que el cliente vino, y una cancelada dice lo contrario.
+       SELECT ci.fecha::date AS dia
+         FROM citas ci JOIN pacientes pa2 ON pa2.id = ci.paciente_id
+        WHERE ci.tenant_id = $1 AND pa2.propietario_id = $2 AND ci.estado = 'completada'
+     ) d
+     WHERE dia IS NOT NULL
+     ORDER BY 1`,
+    [tenantId, propietarioId]
+  );
+  return r.rows.map((f) => f.dia);
 }
 
 /**
@@ -167,14 +289,7 @@ export async function riesgoDeAbandono(
   tenantId: string,
   propietarioId: string
 ): Promise<RiesgoAbandono> {
-  const r = await db.query<{ dia: string }>(
-    `SELECT DISTINCT a.cerrada_en::date::text AS dia
-       FROM atenciones a JOIN pacientes pa ON pa.id = a.paciente_id
-      WHERE a.tenant_id = $1 AND pa.propietario_id = $2 AND a.estado = 'cerrada'
-      ORDER BY 1`,
-    [tenantId, propietarioId]
-  );
-  const dias = r.rows.map((f) => f.dia);
+  const dias = await diasQueVino(db, tenantId, propietarioId);
 
   if (dias.length < VISITAS_MINIMAS_PARA_RIESGO) {
     return {
@@ -189,8 +304,10 @@ export async function riesgoDeAbandono(
       intervaloHabitual: null,
       lectura:
         dias.length === 0
-          ? "Nunca tuvo una atención cerrada, así que no hay historial con el que comparar."
-          : `Tiene ${dias.length} visita(s): con menos de tres no hay un intervalo habitual, y sin ` +
+          ? "No hay ninguna atención, compra ni cita completada suya, así que no hay historial " +
+            "con el que comparar."
+          : `Tiene ${dias.length} visita(s) —días en que vino, por atención, compra o cita—: ` +
+            `con menos de tres no hay un intervalo habitual, y sin ` +
             `eso «riesgo alto» sería una opinión. Sin historial suficiente.`,
     };
   }

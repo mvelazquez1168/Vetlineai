@@ -1,7 +1,10 @@
 import { PoolClient } from "pg";
 import { fechaHoyEnZona, hoyEnLaClinica } from "../fecha";
 import { clientesConActividad } from "./diccionario";
-import { INGRESO_CARGO } from "../finanzas/costos";
+import {
+  CUENTA_NO_ANULADA,
+  INGRESO_CARGO,
+} from "../finanzas/costos";
 
 // ---------------------------------------------------------------------
 // SALUD DEL NEGOCIO — prompt 16c, §1.
@@ -77,7 +80,10 @@ const FROM_CARGOS = `
 
 const CARGO_VALIDO = `
   c.tenant_id = $1
-  AND c.anulado_en IS NULL`;
+  AND c.anulado_en IS NULL
+  -- UNA VENTA ANULADA NO ES UN INGRESO (ver CUENTA_NO_ANULADA). Todas
+  -- las consultas de este archivo unen la cuenta con el alias cu.
+  AND ${CUENTA_NO_ANULADA}`;
 
 export interface PeriodoSalud {
   /** «2025», «Últimos 12 meses». */

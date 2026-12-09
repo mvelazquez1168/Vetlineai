@@ -193,6 +193,40 @@ export const INGRESO_CARGO = `
   ((c.cantidad * c.precio_unitario) - COALESCE(c.descuento, 0) + COALESCE(pc.valor_reconocido, 0))
 `;
 
+/**
+ * UNA VENTA ANULADA NO ES UN INGRESO, aunque el cargo siga vivo.
+ *
+ * ---------------------------------------------------------------------
+ * EL DEFECTO QUE ESTO CIERRA
+ * ---------------------------------------------------------------------
+ *
+ * Anular una cuenta pone `vta_cuentas.estado = 'anulada'` y NO toca
+ * `vta_cargos.anulado_en` de sus líneas. Así que toda consulta que
+ * filtrara solo `c.anulado_en IS NULL` seguía contando esas líneas como
+ * ingreso.
+ *
+ * Medido en la base local el 9 de diciembre de 2026: **19 cuentas
+ * anuladas con 17 cargos sin anular dentro**. Dos de los ocho
+ * consumidores de `INGRESO_CARGO` sí lo excluían —el gasto histórico de
+ * «Por recuperar» y la ficha del cliente— y seis no, así que la misma
+ * pregunta («cuánto dejó este cliente») tenía dos respuestas según la
+ * pantalla.
+ *
+ * Es el mismo defecto que D-022 pero en la otra dirección: ahí faltaba
+ * sumar el consumo del paquete, acá sobraba sumar la venta anulada.
+ *
+ * ---------------------------------------------------------------------
+ * CÓMO SE USA
+ * ---------------------------------------------------------------------
+ *
+ * Requiere la cuenta unida como `cu`. Donde la consulta no une la
+ * cuenta, no se puede aplicar: queda anotado en el informe en vez de
+ * agregar un join silencioso que cambie los conteos de arriba.
+ */
+export const CUENTA_NO_ANULADA = `
+  COALESCE(cu.estado, 'cobrada') <> 'anulada'
+`;
+
 export const CARGOS_DEL_PERIODO = `
   c.tenant_id = $1
   AND c.anulado_en IS NULL

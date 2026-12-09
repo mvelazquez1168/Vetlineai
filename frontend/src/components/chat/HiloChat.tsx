@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Badge, Button, useToast } from "../ui";
+import { Badge, Button, Modal, Select, useToast } from "../ui";
 import { AdjuntoDelMensaje } from "./AdjuntoDelMensaje";
 import { Icono } from "../ui/Icono";
 import {
@@ -10,6 +10,7 @@ import {
   chatApi,
   ConversacionDeChat,
   DetalleDeConversacion,
+  PersonaDeChat,
 } from "../../lib/chatApi";
 
 // ---------------------------------------------------------------------
@@ -96,6 +97,17 @@ export function HiloChat({
   const [intento, setIntento] = useState(0);
   const [rapidos, setRapidos] = useState<Array<{ id: string; texto: string }>>([]);
   const [mencionados, setMencionados] = useState<string[]>([]);
+  // ---------------------------------------------------------------
+  // LOS MIEMBROS DEL GRUPO — cola C, punto 24
+  // ---------------------------------------------------------------
+  //
+  // El endpoint para cambiarlos existía desde el 18 y NINGUNA pantalla
+  // lo llamaba: un grupo se armaba al crearlo y después no se podía
+  // tocar. Por la §12 de la guía, algo a lo que no se llega no existe.
+  const [abrirMiembros, setAbrirMiembros] = useState(false);
+  const [aAgregar, setAAgregar] = useState("");
+  const [cambiandoMiembros, setCambiandoMiembros] = useState(false);
+  const [personas, setPersonas] = useState<PersonaDeChat[]>([]);
   const [contexto, setContexto] = useState(contextoInicial ?? null);
   const [editando, setEditando] = useState<string | null>(null);
   const [textoEditado, setTextoEditado] = useState("");
@@ -203,6 +215,67 @@ export function HiloChat({
     return () => window.clearInterval(id);
   }, [sondear]);
 
+  // QUIÉNES SE PUEDEN AGREGAR: el personal activo. Se pide al abrir el
+  // panel y no al montar el hilo: en una conversación directa no hace
+  // falta nunca.
+  useEffect(() => {
+    if (!abrirMiembros || personas.length > 0) return;
+    chatApi
+      .personas()
+      .then((r) => setPersonas(r.personas))
+      .catch(() => setPersonas([]));
+  }, [abrirMiembros, personas.length]);
+
+  async function cambiarMiembros(datos: { agregar?: string[]; quitar?: string[] }) {
+    setCambiandoMiembros(true);
+    try {
+      const r = await chatApi.cambiarParticipantes(conversacion.id, datos);
+      // SI SALÍ YO, EL PANEL SE CIERRA Y LA BANDEJA SE RECARGA: la
+      // conversación ya no es mía y la RLS va a devolver 404 al próximo
+      // sondeo. Dejarla abierta mostraría «no se pudo cargar» por algo
+      // que la persona acaba de pedir a propósito.
+      if (r.sali) {
+        toast.exito("Salió del grupo.");
+        setAbrirMiembros(false);
+        onCambio();
+        return;
+      }
+      toast.exito(
+        r.agregados > 0
+          ? `${r.agregados} persona(s) agregada(s). El grupo lo ve en el hilo.`
+          : "Listo."
+      );
+      setAAgregar("");
+      // El hilo se vuelve a pedir desde cero para traer el aviso nuevo.
+      setIntento((n) => n + 1);
+      onCambio();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo cambiar el grupo.");
+    } finally {
+      setCambiandoMiembros(false);
+    }
+  }
+
+  /**
+   * «MENCIONAR»: escribe el TRATAMIENTO, no el nombre completo.
+   *
+   * «@Dra. Velásquez» es cómo se le habla; «@Dra. Melany Velásquez
+   * Chaves» es cómo se la nombra en una lista para distinguirla de otra
+   * Velásquez, y en un mensaje queda raro. Las dos cosas vienen del
+   * backend por separado a propósito (migración 275).
+   *
+   * Y además la deja MENCIONADA de verdad: la mención no es el texto,
+   * es la fila de `chat_menciones` que hace que le suene aunque tenga la
+   * conversación silenciada.
+   */
+  function mencionar(persona: { id: string; tratamiento: string }) {
+    setTexto((t) => `${t}${t.length > 0 && !t.endsWith(" ") ? " " : ""}@${persona.tratamiento} `);
+    setMencionados((previos) =>
+      previos.includes(persona.id) ? previos : [...previos, persona.id]
+    );
+    setAbrirMiembros(false);
+  }
+
   async function enviar(contenido?: string) {
     const cuerpo = (contenido ?? texto).trim();
     // CON ADJUNTO, EL TEXTO PUEDE SER SOLO EL NOMBRE DEL ARCHIVO: mandar
@@ -237,6 +310,10 @@ export function HiloChat({
         autorId: "",
         autor: "Usted",
         contenido: conTexto,
+        // LO QUE ESCRIBE UNA PERSONA ES DE TIPO «persona». El optimista
+        // tiene que declararlo igual que el real, o la burbuja propia se
+        // pintaría como un aviso del sistema hasta que llegue el sondeo.
+        tipo: "persona",
         creadoEn: creado.creadoEn,
         editado: false,
         eliminado: false,
@@ -266,7 +343,16 @@ export function HiloChat({
     }
   }
 
-  const otros = (detalle?.participantes ?? []).filter((p) => p.nombre !== "Usted");
+  // LOS DEMÁS, DE VERDAD.
+  //
+  // Lo que había era `p.nombre !== "Usted"`: una comparación contra un
+  // literal que el backend NUNCA manda —los participantes vienen con su
+  // nombre real—, así que el filtro no filtraba nada y uno aparecía en
+  // su propia fila de «Mencionar», pudiendo mencionarse a sí mismo.
+  //
+  // Ahora la ficha dice cuál participante es quien pregunta (`esUsted`),
+  // que es un dato y no una coincidencia de texto.
+  const otros = (detalle?.participantes ?? []).filter((p) => !p.esUsted);
 
   return (
     <section
@@ -287,6 +373,14 @@ export function HiloChat({
                 : (otros[0]?.nombre ?? "")}
           </p>
         </div>
+        {/* LOS MIEMBROS, SOLO EN UN GRUPO. El canal lo arma el sistema con
+            todo el personal y una directa es entre dos: en ninguno de
+            los dos hay nada que administrar. */}
+        {conversacion.tipo === "grupo" && (
+          <Button variant="secondary" size="sm" onClick={() => setAbrirMiembros(true)}>
+            Miembros
+          </Button>
+        )}
         <Button
           variant="secondary"
           size="sm"
@@ -342,7 +436,18 @@ export function HiloChat({
           </p>
         ) : (
           <ul className="flex flex-col gap-2">
-            {mensajes.map((m) => (
+            {mensajes.map((m) =>
+              // UN AVISO DEL HILO NO ES UNA BURBUJA. Va centrado, en
+              // gris y sin autor al costado: lo que dice ya nombra a
+              // quien lo hizo («Carla agregó a Beto»), y pintarlo como
+              // un mensaje haría creer que alguien lo escribió.
+              m.tipo === "sistema" ? (
+                <li key={m.id} className="py-1 text-center">
+                  <span className="rounded-full bg-background px-3 py-1 text-xs text-text-muted">
+                    {m.contenido} · {hora(m.creadoEn)}
+                  </span>
+                </li>
+              ) : (
               <li
                 key={m.id}
                 className={["flex flex-col", m.mio ? "items-end" : "items-start"].join(" ")}
@@ -467,7 +572,8 @@ export function HiloChat({
                   )}
                 </div>
               </li>
-            ))}
+              )
+            )}
           </ul>
         )}
         <div ref={finRef} />
@@ -512,6 +618,18 @@ export function HiloChat({
         {conversacion.tipo !== "directa" && otros.length > 0 && (
           <div className="mb-1 flex flex-wrap items-center gap-1 text-xs">
             <span className="text-text-muted">Mencionar:</span>
+            {/* ------------------------------------------------------------
+                LA FILA DE MENCIONES USA EL TRATAMIENTO (cola C, punto 24)
+                ------------------------------------------------------------
+                Lo que había era `p.nombre.split(" ")[0]`: la primera
+                palabra del nombre. Con el título separado del nombre
+                desde la migración 269, a la doctora Dora Salas la
+                nombraba **«Dra.»**, un título colgado sin nadie detrás.
+                Lo vi en el árbol de accesibilidad del chat de la demo,
+                con un botón que decía exactamente eso.
+                Es el mismo defecto que `saludoMedico.ts` documenta y
+                que la 275 resolvió en la base: el tratamiento no se
+                adivina partiendo el nombre, se pide. */}
             {otros.map((p) => (
               <button
                 key={p.id}
@@ -520,8 +638,8 @@ export function HiloChat({
                   setMencionados((prev) =>
                     prev.includes(p.id) ? prev.filter((x) => x !== p.id) : [...prev, p.id]
                   );
-                  if (!texto.includes(`@${p.nombre.split(" ")[0]}`)) {
-                    setTexto((t) => `@${p.nombre.split(" ")[0]} ${t}`.trimStart());
+                  if (!texto.includes(`@${p.tratamiento}`)) {
+                    setTexto((t) => `@${p.tratamiento} ${t}`.trimStart());
                   }
                 }}
                 className={[
@@ -531,7 +649,7 @@ export function HiloChat({
                     : "border border-black/10 hover:bg-black/5",
                 ].join(" ")}
               >
-                {p.nombre.split(" ")[0]}
+                {p.tratamiento}
               </button>
             ))}
             {mencionados.length > 0 && (
@@ -608,6 +726,75 @@ export function HiloChat({
           </p>
         )}
       </div>
+
+      {/* ----------------------------------------------------------------
+          LOS MIEMBROS DEL GRUPO — cola C, punto 24
+          ----------------------------------------------------------------
+          Tres cosas en un solo lugar, porque son la misma conversación:
+          quiénes están, quitar a alguien (o salirse) y sumar a alguien.
+          Y de paso «Mencionar», que es lo que uno quiere hacer después
+          de ver la lista. */}
+      <Modal
+        open={abrirMiembros}
+        onClose={() => setAbrirMiembros(false)}
+        title="Miembros del grupo"
+        ancho="lg"
+      >
+        <div className="space-y-4">
+          <ul className="divide-y divide-black/5">
+            {(detalle?.participantes ?? []).map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center gap-2 py-2">
+                <span className="flex-1 text-sm text-text-primary">{p.nombre}</span>
+                {/* MENCIONAR escribe el TRATAMIENTO, no el nombre
+                    completo: «@Dra. Velásquez» es cómo se le habla. */}
+                <Button variant="ghost" size="sm" onClick={() => mencionar(p)}>
+                  Mencionar
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={cambiandoMiembros}
+                  onClick={() => void cambiarMiembros({ quitar: [p.id] })}
+                >
+                  {/* SALIRSE Y SACAR A OTRO SE LLAMAN DISTINTO, porque son
+                      decisiones distintas: una la toma sobre sí misma. */}
+                  {p.esUsted ? "Salir del grupo" : "Sacar"}
+                </Button>
+              </li>
+            ))}
+          </ul>
+
+          <div className="space-y-2 border-t border-black/5 pt-3">
+            <Select
+              name="agregar-al-grupo"
+              label="Agregar a alguien"
+              value={aAgregar}
+              onChange={(e) => setAAgregar(e.target.value)}
+              options={[
+                { value: "", label: "Elija a quién" },
+                // QUIEN YA ESTÁ NO SE OFRECE: agregarlo no haría nada y
+                // el aviso del hilo no saldría, así que el botón
+                // parecería roto.
+                ...personas
+                  .filter((x) => !(detalle?.participantes ?? []).some((p) => p.id === x.id))
+                  .map((x) => ({ value: x.id, label: x.nombre })),
+              ]}
+            />
+            <div className="flex justify-end">
+              <Button
+                disabled={cambiandoMiembros || aAgregar === ""}
+                onClick={() => void cambiarMiembros({ agregar: [aAgregar] })}
+              >
+                {cambiandoMiembros ? "Agregando…" : "Agregar"}
+              </Button>
+            </div>
+            <p className="text-xs text-text-muted">
+              Entrar y salir queda escrito en el hilo, con quién lo hizo. Quien entra ve los
+              mensajes anteriores: el grupo no tiene historia privada por persona.
+            </p>
+          </div>
+        </div>
+      </Modal>
     </section>
   );
 }

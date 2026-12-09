@@ -7,6 +7,7 @@ import {
   COSTO_DIRECTO,
   CTE_COMISION_POR_CARGO,
   CTE_COSTO_RECETA,
+  CUENTA_NO_ANULADA,
   FROM_CARGOS_CON_COSTO,
   INGRESO_CARGO,
   SIN_COSTO,
@@ -1047,6 +1048,8 @@ export async function rentabilidadPorCliente(
          ${FROM_CARGOS_CON_COSTO}
          JOIN vta_cuentas cu ON cu.id = c.cuenta_id
         WHERE c.tenant_id = $1 AND c.anulado_en IS NULL
+          -- UNA VENTA ANULADA NO ES UN INGRESO: ver CUENTA_NO_ANULADA.
+          AND ${CUENTA_NO_ANULADA}
           AND cu.propietario_id IS NOT NULL
      )
      SELECT g.propietario_id,

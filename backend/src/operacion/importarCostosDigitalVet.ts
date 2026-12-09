@@ -356,7 +356,7 @@ async function main(): Promise<void> {
   }
 
   console.log(`\nCOSTOS ESCRITOS: ${escritos}. No se tocaron existencias ni precios.`);
-  console.log(`PRODUCTOS LIGADOS A SU PROVEEDOR: ${ligados} (solo los que no tenian uno).`);
+  console.log(`PRODUCTOS LIGADOS A SU PROVEEDOR: ${ligados} (solo los que no tenían uno).`);
   await pool.end();
 }
 

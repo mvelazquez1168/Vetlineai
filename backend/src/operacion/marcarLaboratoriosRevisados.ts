@@ -59,7 +59,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   if (!Number.isFinite(dias) || dias < 0) {
-    console.error("--dias tiene que ser un número de días.");
+    console.error("El parámetro de antigüedad en días tiene que ser un número.");
     process.exit(1);
   }
 

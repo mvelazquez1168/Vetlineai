@@ -26,7 +26,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { pool } from "../db";
-import { hoyEnLaClinica } from "../fecha";
+import { fechaEnZona, hoyEnLaClinica, zonaDeLaClinica } from "../fecha";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import {
@@ -507,15 +507,30 @@ async function main(): Promise<void> {
       "el cliente que Digital Vet dice que entró el 14/03/2019 entra con esa fecha, no con la de hoy",
       ingreso.rows[0]?.ingreso
     );
-    const sinFecha = await pool.query<{ ingreso: string }>(
-      `SELECT creado_en::date::text AS ingreso FROM propietarios
+    // EL DIA SE CONVIERTE A LA ZONA DE LA CLINICA ANTES DE COMPARAR.
+    //
+    // `creado_en::date` leido por este pool da el dia **en UTC** —la
+    // conexion de administracion corre en UTC— y se comparaba contra
+    // `hoyEnLaClinica`, que da el de Costa Rica. Despues de las 18:00
+    // locales son dos dias distintos y esta asercion fallaba sola, sin
+    // que nadie hubiera tocado la importacion. Lo encontro la cadena
+    // corriendo a las 21:08.
+    //
+    // Es el mismo D-018 de siempre, esta vez entre dos conexiones con
+    // husos distintos.
+    const sinFecha = await pool.query<{ creado_en: Date }>(
+      `SELECT creado_en FROM propietarios
         WHERE tenant_id = $1 AND origen_id = '1385'`,
       [tenantId]
     );
+    const zonaDeLaClinicaDeLaPrueba = await zonaDeLaClinica(pool, tenantId);
+    const ingresoEnLaClinica = sinFecha.rows[0]
+      ? fechaEnZona(sinFecha.rows[0].creado_en, zonaDeLaClinicaDeLaPrueba)
+      : null;
     assert(
-      sinFecha.rows[0]?.ingreso === await hoyEnLaClinica(pool, tenantId),
+      ingresoEnLaClinica === (await hoyEnLaClinica(pool, tenantId)),
       "y el que no trae fecha de ingreso entra con la de hoy, sin inventarse una",
-      sinFecha.rows[0]?.ingreso
+      ingresoEnLaClinica
     );
 
     const evento = await pool.query<{ n: string; resumen: string | null; cuando: string }>(

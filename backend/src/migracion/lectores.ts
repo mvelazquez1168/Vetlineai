@@ -286,6 +286,43 @@ export function normalizarNombre(texto: string): string {
 }
 
 /**
+ * El nombre SIN el tratamiento de adelante, ya normalizado.
+ *
+ * ---------------------------------------------------------------------
+ * EL DEFECTO QUE CIERRA
+ * ---------------------------------------------------------------------
+ *
+ * La importación de consultas liga cada una con su médico comparando el
+ * nombre del archivo contra `personas.nombre`, normalizado. Funcionaba
+ * porque las dos puntas traían el título: el archivo de Digital Vet dice
+ * «Dra. Ana Lopez» y la persona se llamaba «Dra. Ana Lopez».
+ *
+ * La migración 269 **sacó el «Dr./Dra.» del campo nombre** —el título es
+ * un dato y ahora vive en `personas.titulo`—, así que la persona pasó a
+ * llamarse «Ana Lopez» y la comparación dejó de coincidir. Resultado: la
+ * consulta se carga igual pero **sin médico**, con el nombre como texto.
+ *
+ * Lo encontró la cadena de verificadores: `medicosSinMapear` pasó de uno
+ * a dos, y las atenciones con el nombre suelto de uno a seis. Para
+ * Medicavet eso es exactamente el caso: sus médicos tienen el título en
+ * el nombre del export.
+ *
+ * ---------------------------------------------------------------------
+ * SE QUITA DE LAS DOS PUNTAS
+ * ---------------------------------------------------------------------
+ *
+ * No alcanza con agregarlo al nombre de la persona: el archivo puede
+ * traerlo o no, y de la segunda forma tampoco coincidiría. Quitándolo de
+ * los dos lados, las cuatro combinaciones funcionan.
+ *
+ * SOLO AL PRINCIPIO. «Dr» dentro de un nombre no es un tratamiento, y un
+ * apellido como «Drago» no tiene por qué perder sus letras.
+ */
+export function nombreSinTratamiento(texto: string): string {
+  return normalizarNombre(texto).replace(/^(dra|dr|doctora|doctor|lic|licda|md|mv|mvz)\s+/, "");
+}
+
+/**
  * Una fecha en día/mes/año a `YYYY-MM-DD`.
  *
  * Devuelve `null` si no se entiende, y **nunca adivina**: una fecha de

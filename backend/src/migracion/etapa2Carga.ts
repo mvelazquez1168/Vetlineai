@@ -7,6 +7,7 @@ import {
   claveDeOrigen,
   normalizarFecha,
   normalizarNombre,
+  nombreSinTratamiento,
   vacioSiNoAporta,
 } from "./lectores";
 import {
@@ -263,7 +264,13 @@ export async function cargarConsultas(
     `SELECT id, nombre FROM personas WHERE tenant_id = $1 AND es_medico AND estado = 'activo'`,
     [o.tenantId]
   );
-  const medicoPorNombre = new Map(medicos.rows.map((m) => [normalizarNombre(m.nombre), m.id]));
+  // POR NOMBRE SIN EL TRATAMIENTO DE ADELANTE. El porqué, con el caso
+  // medido, está en `nombreSinTratamiento`: la migración 269 saco el
+  // «Dr./Dra.» del campo nombre y esta comparación dejo de coincidir con
+  // el archivo de Digital Vet, que si lo trae.
+  const medicoPorNombre = new Map(
+    medicos.rows.map((m) => [nombreSinTratamiento(m.nombre), m.id])
+  );
 
   // DOS FORMAS DE ENCONTRAR A LA MASCOTA, y hacen falta las dos.
   //
@@ -322,7 +329,9 @@ export async function cargarConsultas(
     const medicoCrudo = vacioSiNoAporta(
       col(fila, "Usuario", "medico", "Médico", "Medico", "Veterinario")
     );
-    const medicoId = medicoCrudo ? medicoPorNombre.get(normalizarNombre(medicoCrudo)) ?? null : null;
+    const medicoId = medicoCrudo
+      ? medicoPorNombre.get(nombreSinTratamiento(medicoCrudo)) ?? null
+      : null;
     if (medicoCrudo) (medicoId ? mapeados : sinMapear).add(medicoCrudo);
 
     const expedienteOrigen = (

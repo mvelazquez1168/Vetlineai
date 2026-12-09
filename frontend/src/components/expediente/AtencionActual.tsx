@@ -139,9 +139,20 @@ const CLASES_ESTADO_SISTEMA: Record<
 > = {
   no_evaluado: {
     sinElegir: "border-black/15 bg-transparent text-text-muted hover:bg-black/5",
-    // Relleno neutro CLARO con texto oscuro. El `bg-black/20` anterior
-    // se veía apagado justo en el estado que es el de partida.
-    elegido: "border-black/10 bg-black/10 text-text-primary hover:bg-black/15",
+    // ELEGIDO TIENE QUE VERSE ELEGIDO, y acá no se veía.
+    //
+    // Los doce sistemas ARRANCAN en «No evaluado», así que este es el
+    // único de los tres botones cuyo estado elegido es también el estado
+    // de partida. Con un relleno de `bg-black/10` —un gris apenas más
+    // oscuro que el blanco de la tarjeta— apretarlo no cambiaba nada
+    // visible, y se leía como que el botón no funciona. Reportado el 9
+    // de diciembre: «que quede seleccionado».
+    //
+    // La diferencia ahora es la misma que usan «Normal» y «Anormal»:
+    // relleno sólido y borde del mismo color, no un tinte. Y el texto
+    // queda oscuro porque el relleno es claro: `text-text-primary`
+    // rgb(23 37 56) sobre `bg-black/10` sobre blanco da 14,8:1.
+    elegido: "border-text-muted bg-black/15 font-bold text-text-primary hover:bg-black/20",
   },
   normal: {
     sinElegir: "border-success/60 bg-transparent text-success hover:bg-success/10",
@@ -1166,9 +1177,18 @@ export function AtencionActual({
                         }
                         onConfirmar={() => marcar(s.sistema, "anormal", s.nota)}
                       />
+                      {/* ESTO DECÍA «no se puede cerrar», Y NO ERA
+                          CIERTO: las únicas dos reglas que bloquean el
+                          cierre son la receta transcrita sin confirmar y
+                          el controlado sin lote (`cerrarAtencion`). Un
+                          sistema anormal sin describir cierra igual.
+                          Una pantalla que inventa una regla es peor que
+                          una que no avisa: el médico busca por qué no lo
+                          deja y no hay por qué. */}
                       {faltaDetalle && (
-                        <p className="mt-1 text-xs text-error">
-                          Un sistema anormal sin describir no se puede cerrar.
+                        <p className="mt-1 text-xs text-warning">
+                          Marcado anormal sin describir el hallazgo. Cierra igual, pero el examen
+                          va a decir «anormal, sin detallar».
                         </p>
                       )}
                     </div>
@@ -1180,6 +1200,16 @@ export function AtencionActual({
               );
             })}
           </div>
+
+          {/* SI LOS BOTONES ESTÁN APAGADOS, SE DICE POR QUÉ. Un botón
+              deshabilitado que no explica nada se lee como un botón
+              roto: se aprieta, no pasa nada, y la conclusión es que el
+              sistema no guarda. */}
+          {!cerrada && !esMedico && detalle.sistemas.length > 0 && (
+            <p className="mt-2 text-xs text-text-muted">
+              El examen lo marca quien atiende. Usted puede leerlo, no cambiarlo.
+            </p>
+          )}
 
           {/* EL RESUMEN EN VIVO y "Todo normal". Sin esto hay que contar
               trece filas a ojo para saber si falta mirar algo. */}
@@ -1930,6 +1960,50 @@ export function AtencionActual({
             se descarga por lote"— que no decia QUE sale ni por cual
             lote. Ahora lo dice, leido del servidor. */}
         {panel === "cerrar" && atencionId && <ResumenDelCierre atencionId={atencionId} />}
+
+        {/* QUÉ QUEDA SIN MIRAR, Y NO BLOQUEA.
+            Hasta el 9 de diciembre el examen no decía nada al cerrar: el
+            contador «3 sin evaluar» estaba arriba, fuera de la vista, y
+            el único aviso que aparecía afirmaba una regla que no existe.
+            Acá se nombran los sistemas, porque «faltan 3» obliga a
+            volver a contar trece filas para saber cuáles. */}
+        {panel === "cerrar" && detalle && (() => {
+          const sinEvaluar = detalle.sistemas.filter((x) => x.estado === "no_evaluado");
+          const sinDetallar = detalle.sistemas.filter(
+            (x) => x.estado === "anormal" && !(x.nota ?? "").trim()
+          );
+          if (sinEvaluar.length === 0 && sinDetallar.length === 0) return null;
+          return (
+            <div className="mt-3 rounded-lg border border-warning/40 bg-warning/5 p-3">
+              <p className="text-sm font-semibold text-text-primary">
+                El examen queda incompleto, y cierra igual
+              </p>
+              {sinEvaluar.length > 0 && (
+                <p className="mt-1 text-xs text-text-muted">
+                  <strong>Sin evaluar:</strong> {sinEvaluar.map((x) => x.sistema).join(", ")}. En el
+                  examen van a figurar así, que es lo correcto: decir que no se miró no es lo mismo
+                  que decir que estaba bien.
+                </p>
+              )}
+              {sinDetallar.length > 0 && (
+                <p className="mt-1 text-xs text-text-muted">
+                  <strong>Anormales sin describir:</strong>{" "}
+                  {sinDetallar.map((x) => x.sistema).join(", ")}.
+                </p>
+              )}
+              {sinEvaluar.length > 0 && esMedico && (
+                <button
+                  type="button"
+                  className="mt-2 text-xs font-semibold text-accent hover:underline"
+                  disabled={ocupado}
+                  onClick={() => void todoNormal()}
+                >
+                  Marcar {plural(sinEvaluar.length, "el que falta", "los que faltan")} como normal
+                </button>
+              )}
+            </div>
+          );
+        })()}
         <p className="mt-3 text-sm text-text-primary">
           Después de firmar no se edita: la corrección es una adenda. Pasa todo junto o no pasa
           nada.

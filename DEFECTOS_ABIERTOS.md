@@ -1409,9 +1409,43 @@ Relacionado: el relevamiento de **una persona en varias clínicas** (pendiente, 
 
 ---
 
-## D-022 · «Ingresos ₡0» en Reportes: dos pantallas contestan «cuánto vendimos» desde dos tablas
+## D-022 · «Ingresos ₡0» en Reportes — CERRADO 2026-12-09, desplegado y medido
 
-**Encontrado:** 2026-12-08, diagnóstico pedido por Miguel. **Solo lectura, nada corregido todavía.**
+**Encontrado:** 2026-12-08, diagnóstico pedido por Miguel.
+**Cerrado:** 2026-12-09 de madrugada, en producción.
+
+### Cómo se cerró, y qué quedó medido
+
+Los **siete** lugares que leían `fact_comprobantes` para contestar «cuánto vendimos» pasan a
+`ingresoDeVenta()` en `finanzas/costos.ts`, al lado de `INGRESO_CARGO`. Seis quedaron arreglados por
+delegación —`ingresos()` del diccionario delega, y los cinco consumidores no se tocaron—; el séptimo,
+`metricas/saludNegocio.ts`, se reescribió entero porque agregaba **por cliente** sobre comprobantes:
+para Medicavet eso devolvía vacío y el asesor no tenía análisis de clientes.
+
+| Clínica | Rango | Finanzas | Reportes | ¿Igual? |
+|---|---|---|---|---|
+| Medicavet | 2 al 8 dic | 215 960,20 | 215 960,20 | **sí** |
+| Medicavet | noviembre | 7 226 158,42 | 7 226 158,42 | **sí** |
+| Demo | 2 al 8 dic | 4 585 949 | 4 585 949 | **sí** |
+
+Y el análisis de clientes de Medicavet pasó de vacío a **1 111 clientes perdidos** con ₡94 084 de
+venta anual promedio.
+
+«Facturado electrónicamente» es su propia métrica, con su propia definición y su propia tarjeta, y
+**no se suma** con el ingreso: `fact_comprobantes` no tiene ninguna columna que lo ligue a
+`vta_cuentas` —verificado— y cruzarlos por fecha y monto con 21 313 cuentas produciría pares que
+nadie puede auditar. Eso está en `docs/BACKLOG.md` con fecha para antes del 1 de enero.
+
+El ticket promedio también estaba mal, y era otra causa: `cuentasCobradas` filtraba por `cerrada_en`
+**sin la zona de la clínica**, y en Medicavet 21 306 de 21 313 cuentas tienen el día de cierre
+distinto al de apertura por eso.
+
+**Falta la pasada en el navegador**: no tengo credenciales de Medicavet. Lo verificado es la llamada
+real a las funciones del servidor en producción, con los datos de Medicavet.
+
+### El diagnóstico original, que se conserva porque explica el porqué
+
+**Era solo lectura cuando se escribió.**
 
 ### El síntoma
 

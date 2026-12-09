@@ -60,10 +60,10 @@ puede reordenar en cualquier momento.
 
 | # | Qué | Estado |
 |---|---|---|
-| 1 | **Una sola fuente de ingresos** — los 7 lugares que leen `fact_comprobantes` pasan a la función de venta de Finanzas (D-022) | **en curso** |
+| 1 | **Una sola fuente de ingresos** — los 7 lugares que leen `fact_comprobantes` (D-022) | **CERRADO 2026-12-09**, desplegado y medido |
 | 2 | Atención cerrada en modo consulta (resumen, PDF, panel en la atención nueva) | sin empezar |
-| 3 | Buscar pacientes por propietario (nombre, teléfono, cédula) | sin empezar |
-| 4 | Segmento «Sin vacunas desde» en CRM | sin empezar |
+| 3 | Buscar pacientes por propietario (nombre, teléfono, cédula) | **CERRADO 2026-12-09** — y el teléfono no se encontraba por el prefijo +506 |
+| 4 | Segmento «Sin vacunas desde» en CRM | **CERRADO 2026-12-09**, desplegado |
 | 5 | Selector universal con buscador + verificador (~20 selectores en 15 pantallas) | sin empezar |
 | 6 | Chat: administrar grupos y las menciones con el tratamiento | sin empezar |
 | 7 | Nombre por partes: el cableado de la UI (Personas, invitación, Mi perfil, «Falta colegiatura») | migraciones hechas, UI sin empezar |
@@ -77,11 +77,29 @@ puede reordenar en cualquier momento.
 | 15 | Reportes básicos: relevamiento, marco común y solo los ★ | sin empezar |
 | 16 | Importador de costos y proveedores en la demo (aparte de Medicavet) | sin empezar |
 
-**Decisiones que esperan a Miguel y bloquean trabajo:**
+**Decisiones que esperan a Miguel:**
 
-- **La demo de producción tiene 1 308 pacientes y 19 602 ventas de Medicavet** con los dueños
-  anonimizados pero los nombres de mascota y la historia clínica reales. Tres salidas propuestas.
-- **Cargos fugados**: qué regla usar para que un cargo cobrado por la importación no cuente como
-  fuga («interruptor por clínica» o «heurística por paciente y día»).
-- **CORIVET** y **VIRBAC**: dos pares de proveedores que son el mismo, sin unificar.
-- **553 pacientes de Medicavet con la especie vacía**: la clínica los tiene que completar.
+- **Los recordatorios de Medicavet están encendidos en `configuracion_notificaciones`** y lo único
+  que los frena es `CORREOS_APAGADOS=1`. Es la preparación para el 16. No se apagaron, porque
+  apagarlos los dejaría sin salir ese día sin que nadie lo note. Miguel confirma.
+- **La demo de producción sigue teniendo 19 602 ventas y la historia clínica de Medicavet.** Los
+  nombres de mascota ya NO (1 308 renombrados el 2026-12-09) y los dueños tampoco. La historia
+  clínica sí.
+- **CORIVET** y **VIRBAC**: confirmado el 2026-12-09 que cada par tiene la **misma cédula**, o sea
+  que son el mismo proveedor. Sin unificar, como pidió Miguel.
+- **553 pacientes de Medicavet con la especie vacía**: 548 de los activos ya aparecen en Calidad de
+  datos → Fichas por completar. La clínica los completa.
+- **212 filas de vacuna de Medicavet, en 173 pacientes, sin vacuna reconocible** —notas de consulta
+  que cayeron en la columna al importar—. No se inventaron.
+
+**Cerrado y ya no espera a nadie:**
+
+- **Cargos fugados**: se resolvió con el interruptor «Esta clínica cobra fuera de Vetline»
+  (migración 273), encendido en Medicavet, y no con la heurística. Probado en los dos sentidos.
+
+**Pendientes técnicos que salieron de la noche del 8 al 9:**
+
+- **Los días por importar y el horario de la clínica.** Hoy falta todo día sin importar, incluidos
+  los domingos —y tiene que ser así, porque el 6 de diciembre es domingo y la recepcionista lo tiene
+  que subir—. La regla buena es «un día que la clínica no abre no puede faltar», leída de
+  `clinica_horario`.

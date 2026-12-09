@@ -79,9 +79,7 @@ puede reordenar en cualquier momento.
 
 **Decisiones que esperan a Miguel:**
 
-- **Los recordatorios de Medicavet están encendidos en `configuracion_notificaciones`** y lo único
-  que los frena es `CORREOS_APAGADOS=1`. Es la preparación para el 16. No se apagaron, porque
-  apagarlos los dejaría sin salir ese día sin que nadie lo note. Miguel confirma.
+- ~~Los recordatorios de Medicavet~~ → **DECIDIDO el 2026-12-09.** Ver abajo.
 - **La demo de producción sigue teniendo 19 602 ventas y la historia clínica de Medicavet.** Los
   nombres de mascota ya NO (1 308 renombrados el 2026-12-09) y los dueños tampoco. La historia
   clínica sí.
@@ -91,6 +89,28 @@ puede reordenar en cualquier momento.
   datos → Fichas por completar. La clínica los completa.
 - **212 filas de vacuna de Medicavet, en 173 pacientes, sin vacuna reconocible** —notas de consulta
   que cayeron en la columna al importar—. No se inventaron.
+
+## DECIDIDO · Los recordatorios de Medicavet no se encienden todavía
+
+**Decisión de Miguel, 2026-12-09, por la mañana.** Tres condiciones, en orden:
+
+1. **Siguen frenados por el interruptor global.** `CORREOS_APAGADOS=1` en producción es lo que
+   sostiene esto, y no se toca. Los flags de `configuracion_notificaciones` quedan como están
+   —encendidos, listos para el 16— porque apagarlos los dejaría sin salir ese día sin que nadie lo
+   note.
+2. **No se encienden hasta que Miguel revise el arreglo de preventivos EN EL NAVEGADOR y lo
+   apruebe.** La razón es directa: el arreglo bajó «Vacunas por vencer» de **1 226 a 925** en
+   Medicavet, y de ese número salen los avisos. Encender antes de que alguien confirme en pantalla
+   que los 925 son los correctos sería mandar 925 correos sobre una cifra que nadie miró.
+3. **Cuando lo apruebe, se encienden SOLO POR CORREO.** No WhatsApp. Hoy
+   `whatsapp_asistido_activo = false` en Medicavet y así se queda; encender el canal de WhatsApp es
+   una decisión aparte que todavía no está tomada.
+
+**Qué NO hay que hacer:** poner `CORREOS_APAGADOS=0`, ni tocar `vacunacion_activo` /
+`desparasitacion_activo`, ni encender `whatsapp_asistido_activo`, hasta que las tres condiciones de
+arriba se cumplan.
+
+---
 
 **Cerrado y ya no espera a nadie:**
 

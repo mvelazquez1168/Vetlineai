@@ -2,6 +2,8 @@ import { PoolClient } from "pg";
 import {
   MINIMO_RESULTADOS,
   PESO_DE_LA_MASCOTA,
+  condicionIdentificacionPorDigitos,
+  condicionTelefonoPorDigitos,
   condicionNombreParecido,
   fijarUmbralDeSimilitud,
   puntajeNombreParecido,
@@ -118,8 +120,9 @@ async function consultar(
               LIMIT 1) AS paciente_coincide,
             GREATEST(
               ${puntajeNombreParecido("pr.nombre", 1)},
-              CASE WHEN pr.telefono LIKE $1 || '%' THEN 0.9 ELSE 0 END,
-              CASE WHEN pr.numero_identificacion LIKE $1 || '%' THEN 0.9 ELSE 0 END,
+              CASE WHEN ${condicionTelefonoPorDigitos("pr.telefono", 1)} THEN 0.9 ELSE 0 END,
+              CASE WHEN ${condicionIdentificacionPorDigitos("pr.numero_identificacion", 1)}
+                   THEN 0.9 ELSE 0 END,
               -- LA MASCOTA PESA MENOS QUE EL CLIENTE, a propósito: quien
               -- escribe «Mora» y hay una clienta Mora y un perro Mora
               -- está buscando a la clienta. El perro aparece debajo, no
@@ -142,8 +145,8 @@ async function consultar(
       -- resolver.
       WHERE pr.unificado_hacia_id IS NULL
         AND (${condicionNombreParecido("pr.nombre", 1, texto, conDistancia)}
-         OR pr.telefono LIKE $1 || '%'
-         OR pr.numero_identificacion LIKE $1 || '%'
+         OR ${condicionTelefonoPorDigitos("pr.telefono", 1)}
+         OR ${condicionIdentificacionPorDigitos("pr.numero_identificacion", 1)}
          OR EXISTS (SELECT 1 FROM pacientes pa
                      WHERE pa.propietario_id = pr.id
                        AND ${condicionNombreParecido("pa.nombre", 1, texto, conDistancia)}))

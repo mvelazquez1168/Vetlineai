@@ -272,3 +272,61 @@ export function puntajeNombreParecido(columna: string, param: number): string {
  * cliente tiene igual sigue encontrando la mascota.
  */
 export const PESO_DE_LA_MASCOTA = 0.8;
+
+/**
+ * UN TELÉFONO SE BUSCA POR DÍGITOS, NO POR TEXTO.
+ *
+ * ---------------------------------------------------------------------
+ * EL DEFECTO QUE CIERRA
+ * ---------------------------------------------------------------------
+ *
+ * La búsqueda de clientes y el fichero de pacientes comparaban
+ * `telefono LIKE $1 || '%'`. Medido en Medicavet el 9 de diciembre: los
+ * teléfonos están guardados **con el prefijo del país**:
+ *
+ *     AABUNDIA SRL   tel +50660164417
+ *
+ * Así que buscar «60164417» —los ocho dígitos que la recepcionista tiene
+ * en la pantalla del teléfono— no encontraba **nada**. Lo único que
+ * funcionaba era escribir «+506» primero, que nadie hace.
+ *
+ * Y al revés también: una clínica que guarde «8016-4417» con guion no
+ * encuentra «80164417».
+ *
+ * ---------------------------------------------------------------------
+ * LA REGLA
+ * ---------------------------------------------------------------------
+ *
+ * Se quitan los no-dígitos de los dos lados y se compara que el número
+ * guardado **termine** con lo buscado —que cubre el prefijo de país— o
+ * que **empiece** con lo buscado —que cubre al que escribe el número
+ * completo con código—.
+ *
+ * NO ES «CONTIENE», y la diferencia importa: «4417» dentro de
+ * «+50644174417» no es ese teléfono, es una casualidad. Terminar o
+ * empezar son las dos formas en que un número de verdad se escribe de
+ * menos.
+ *
+ * DESDE CUATRO DÍGITOS. Con menos, cualquier cosa coincide con media
+ * clínica y el resultado es ruido.
+ */
+export function condicionTelefonoPorDigitos(columna: string, param: number): string {
+  const col = `regexp_replace(COALESCE(${columna}, ''), '[^0-9]', '', 'g')`;
+  const q = `regexp_replace($${param}, '[^0-9]', '', 'g')`;
+  return `(length(${q}) >= 4
+           AND ${col} <> ''
+           AND (${col} LIKE '%' || ${q} OR ${col} LIKE ${q} || '%'))`;
+}
+
+/**
+ * Lo mismo para la identificación. Es otra función y no la misma con
+ * otro nombre porque **la regla es distinta**: una cédula se escribe
+ * entera o desde el principio, nunca desde el final —nadie busca a
+ * alguien por los últimos cuatro dígitos de su cédula—, y «termina con»
+ * traería cualquier cédula que acabe igual.
+ */
+export function condicionIdentificacionPorDigitos(columna: string, param: number): string {
+  const col = `regexp_replace(COALESCE(${columna}, ''), '[^0-9]', '', 'g')`;
+  const q = `regexp_replace($${param}, '[^0-9]', '', 'g')`;
+  return `(length(${q}) >= 4 AND ${col} <> '' AND ${col} LIKE ${q} || '%')`;
+}

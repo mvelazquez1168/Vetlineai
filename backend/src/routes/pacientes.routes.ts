@@ -37,7 +37,9 @@ import {
 } from "../pacientes/duenoDelPaciente";
 import {
   MINIMO_RESULTADOS,
+  condicionIdentificacionPorDigitos,
   condicionNombreParecido,
+  condicionTelefonoPorDigitos,
   fijarUmbralDeSimilitud,
   puntajeNombreParecido,
 } from "../busquedaTolerante";
@@ -225,8 +227,8 @@ pacientesRouter.get("/", async (req, res) => {
           -- la busqueda de clientes, y hacia falta aca porque el telefono
           -- es lo primero que la recepcionista tiene a mano cuando el
           -- dueño llama y no se acuerda del nombre de la mascota.
-          OR prop.telefono LIKE $1 || '%'
-          OR prop.numero_identificacion LIKE $1 || '%')`
+          OR ${condicionTelefonoPorDigitos("prop.telefono", 1)}
+          OR ${condicionIdentificacionPorDigitos("prop.numero_identificacion", 1)})`
       : `WHERE p.unificado_hacia_id IS NULL${porCompletar}`;
   const params = q ? [q] : [];
 
@@ -253,8 +255,9 @@ pacientesRouter.get("/", async (req, res) => {
          -- quien se busca: nadie escribe ocho digitos por casualidad.
          -- Queda en 0.9, debajo del nombre exacto de la mascota y del
          -- numero de expediente, que son la identificacion del paciente.
-         CASE WHEN prop.telefono LIKE $1 || '%' THEN 0.9 ELSE 0 END,
-         CASE WHEN prop.numero_identificacion LIKE $1 || '%' THEN 0.9 ELSE 0 END
+         CASE WHEN ${condicionTelefonoPorDigitos("prop.telefono", 1)} THEN 0.9 ELSE 0 END,
+         CASE WHEN ${condicionIdentificacionPorDigitos("prop.numero_identificacion", 1)}
+              THEN 0.9 ELSE 0 END
        ) DESC, p.nombre ASC`
     : `ORDER BY ${soloIncompletas ? urgentesPrimero : ""}p.nombre`;
 

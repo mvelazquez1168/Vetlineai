@@ -237,6 +237,8 @@ export const COLOR_METRICA: Record<string, string> = {
   // Dinero que entra
   ingresos: paleta.datos1,
   facturacion_atribuida: paleta.datos1,
+  // Un tono distinto del ingreso a proposito: son dos cifras, no una.
+  facturado_electronicamente: paleta.datos4,
   // Dinero que sale
   gastos: paleta.datos6,
   // Resultado y promedios
@@ -427,6 +429,7 @@ export function metricaEnElCatalogo(nombre: string): boolean {
 export const ICONO_METRICA: Record<string, string> = {
   ingresos: "caja",
   facturacion_atribuida: "caja",
+  facturado_electronicamente: "comprobante",
   gastos: "caja",
   utilidad: "reportes",
   ticket_promedio: "comprobante",

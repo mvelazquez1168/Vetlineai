@@ -50,6 +50,9 @@ const COMPORTAMIENTO: Record<
     lista: "cargos_fugados",
   },
   facturacion_atribuida: { sentido: "subir_es_bueno", icono: "caja", modulo: "caja" },
+  // Es la vista FISCAL de la venta, no la venta (D-022). Que suba es
+  // bueno, pero no lleva a la lista de ingresos: son otros registros.
+  facturado_electronicamente: { sentido: "subir_es_bueno", icono: "comprobante", modulo: "facturacion" },
   casos_abiertos: { sentido: "neutro", icono: "agente", modulo: "ia" },
 };
 

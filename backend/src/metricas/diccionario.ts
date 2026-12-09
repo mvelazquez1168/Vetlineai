@@ -40,6 +40,8 @@ export type ClaveMetrica =
   | "cargos_fugados"
   | "margen"
   | "retencion"
+  // La vista FISCAL de la venta, que es otra cosa que la venta (D-022).
+  | "facturado_electronicamente"
   // Del 13b. Vive acá porque el diccionario es UNA sola lista: una
   // métrica que existiera solo en su módulo sería una métrica que los
   // dashboards no pueden mostrar.
@@ -69,24 +71,35 @@ export const METRICAS: DefinicionMetrica[] = [
   {
     clave: "ingresos",
     nombre: "Ingresos",
+    descripcion: "Lo que la clínica vendió en el período, sin el IVA y sin los descuentos.",
+    formula: "suma(cantidad × precio − descuento) de los cargos no anulados",
+    fuente: "vta_cargos",
+    excluye:
+      "los cargos anulados; el IVA, que es de Hacienda y está de paso; lo que consume un paquete prepagado ya cobrado se cuenta por su valor reconocido, no otra vez",
+    imputacion:
+      "la fecha del cargo. Es cuando la clínica hizo el trabajo, y no cambia si el cliente paga tarde ni si la factura electrónica sale otro día",
+    formato: "dinero",
+    drillDown: "los cargos del período, con su cuenta, su paciente y su ítem",
+  },
+  {
+    clave: "facturado_electronicamente",
+    nombre: "Facturado electrónicamente",
     descripcion:
-      "Lo que la clínica facturó en el período, sin el IVA y descontando las notas de crédito.",
+      "De esa venta, cuánto pasó por Hacienda. Es la vista fiscal, y es OTRA cifra que los ingresos: no se suman.",
     formula: "suma(comprobantes de venta sin IVA) − suma(notas de crédito sin IVA)",
     fuente: "fact_comprobantes",
-    excluye:
-      "los comprobantes rechazados por Hacienda y los anulados; el IVA, que es de Hacienda y está de paso",
-    imputacion:
-      "la fecha de emisión del comprobante. Es la que el contador usa y la que no cambia si el cliente paga tarde",
+    excluye: "los comprobantes rechazados por Hacienda y los anulados",
+    imputacion: "la fecha de emisión del comprobante, que es la que usa el contador",
     formato: "dinero",
-    drillDown: "los comprobantes del período, con su cliente y su total",
   },
   {
     clave: "ticket_promedio",
     nombre: "Ticket promedio",
     descripcion: "Cuánto deja, en promedio, cada cuenta que se cobró.",
-    formula: "ingresos ÷ cantidad de cuentas cobradas",
-    fuente: "fact_comprobantes, vta_cuentas",
-    excluye: "las cuentas abiertas: todavía no son una venta",
+    formula: "ingresos ÷ cantidad de cuentas con cargos en el período",
+    fuente: "vta_cargos, vta_cuentas",
+    excluye:
+      "las cuentas sin ningún cargo del período: el divisor y el dividendo tienen que mirar los mismos días, o el promedio no significa nada",
     imputacion: "la del ingreso que promedia",
     formato: "dinero",
   },
@@ -238,18 +251,19 @@ export const MONTO_SIN_IVA = `
  */
 export const ESTADOS_DE_VENTA = ["aceptado", "aceptado_parcial", "enviado", "en_cola"];
 
-const COMPROBANTES_DE_VENTA = `
+/**
+ * Los comprobantes que cuentan, de venta y de nota de crédito juntos,
+ * con el signo en un `CASE`.
+ *
+ * Antes eran dos `WHERE` separados y dos subconsultas. Lo usa
+ * `facturadoElectronicamente()` y `resumenFacturacion()`, que son los
+ * dos únicos lugares que miran comprobantes para dar una cifra de
+ * dinero: desde D-022, el ingreso **no** sale de acá.
+ */
+const COMPROBANTES_QUE_CUENTAN = `
   f.tenant_id = $1
   AND f.fecha_emision::date BETWEEN $2::date AND $3::date
-  AND f.tipo_comprobante IN ('01', '04')
-  AND f.estado IN ('aceptado', 'aceptado_parcial', 'enviado', 'en_cola')
-`;
-
-/** Lo mismo para las notas de crédito, que RESTAN. */
-const NOTAS_DE_CREDITO = `
-  f.tenant_id = $1
-  AND f.fecha_emision::date BETWEEN $2::date AND $3::date
-  AND f.tipo_comprobante = '03'
+  AND f.tipo_comprobante IN ('01', '03', '04')
   AND f.estado IN ('aceptado', 'aceptado_parcial', 'enviado', 'en_cola')
 `;
 
@@ -299,13 +313,15 @@ export async function facturadoElectronicamente(
   tenantId: string,
   p: Periodo
 ): Promise<number> {
+  // Una sola pasada, con el signo en un CASE: la nota de crédito resta.
+  // Es el mismo molde de `resumenFacturacion` más abajo.
   const r = await db.query<{ total: string }>(
-    `SELECT (
-       COALESCE((SELECT sum(${"${MONTO_SIN_IVA}"})
-                   FROM fact_comprobantes f WHERE ${"${COMPROBANTES_DE_VENTA}"}), 0)
-       - COALESCE((SELECT sum(${"${MONTO_SIN_IVA}"})
-                     FROM fact_comprobantes f WHERE ${"${NOTAS_DE_CREDITO}"}), 0)
-     )::numeric(14,2)::text AS total`,
+    `SELECT COALESCE(sum(
+              CASE WHEN f.tipo_comprobante = '03' THEN -1 ELSE 1 END
+              * ${MONTO_SIN_IVA}
+            ), 0)::numeric(14,2)::text AS total
+       FROM fact_comprobantes f
+      WHERE ${COMPROBANTES_QUE_CUENTAN}`,
     [tenantId, p.desde, p.hasta]
   );
   return Number(r.rows[0].total);

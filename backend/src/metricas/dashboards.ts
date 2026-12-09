@@ -10,6 +10,7 @@ import {
   cuentasCobradas,
   inasistencias,
   ingresos,
+  facturadoElectronicamente,
   ocupacion,
   periodoAnterior,
   porCobrar,
@@ -168,6 +169,22 @@ export async function dashboardClinica(
   const agenda = await agendaDelPeriodo(db, tenantId, p);
   const campanas = await resultadoDeCampanas(db, tenantId, p);
 
+  // LO FACTURADO ELECTRÓNICAMENTE VA COMO CIFRA APARTE (D-022, decisión
+  // de Miguel del 8 de diciembre). No se suma con el ingreso.
+  //
+  // La tarjeta aparece solo si la clínica EMITIÓ algún comprobante
+  // alguna vez. Para Medicavet, que arranca con Hacienda en enero, una
+  // tarjeta en ₡0 no informaría nada y ocuparía el lugar de algo que sí:
+  // en enero, con el primer comprobante, aparece sola.
+  const facturado = await facturadoElectronicamente(db, tenantId, p);
+  const emiteComprobantes =
+    (
+      await db.query<{ hay: boolean }>(
+        `SELECT EXISTS (SELECT 1 FROM fact_comprobantes WHERE tenant_id = $1) AS hay`,
+        [tenantId]
+      )
+    ).rows[0].hay;
+
   const ticket = cuentas > 0 ? Math.round((ing / cuentas) * 100) / 100 : 0;
   const ticketAnt = cuentasAnt > 0 ? Math.round((ingAnt / cuentasAnt) * 100) / 100 : 0;
   const sinCosto = linea.reduce((s, l) => s + l.sin_costo, 0);
@@ -185,7 +202,7 @@ export async function dashboardClinica(
       valor: ticket,
       anterior: ticketAnt,
       variacion: variacion(ticket, ticketAnt),
-      detalle: `${cuentas} cuentas cobradas`,
+      detalle: `${cuentas} cuentas con cargos`,
     },
     { clave: "atenciones", valor: at, anterior: atAnt, variacion: variacion(at, atAnt) },
     {
@@ -228,6 +245,19 @@ export async function dashboardClinica(
       detalle: `${fuga.cantidad} cargos sin cobrar`,
     },
   ];
+
+  if (emiteComprobantes) {
+    const facturadoAnt = await facturadoElectronicamente(db, tenantId, anterior);
+    tarjetas.push({
+      clave: "facturado_electronicamente",
+      valor: facturado,
+      anterior: facturadoAnt,
+      variacion: variacion(facturado, facturadoAnt),
+      // La comparación con lo vendido es el dato útil: dice cuánto de la
+      // venta todavía no pasó por Hacienda.
+      detalle: facturado < ing ? `de ₡${ing.toLocaleString("es-CR")} vendidos` : undefined,
+    });
+  }
 
   return {
     periodo: p,

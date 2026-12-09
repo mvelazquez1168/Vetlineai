@@ -121,6 +121,10 @@ export const CAPITULO_POR_AYUDA: Array<[string, string]> = [
   ["codigo-cabys", "facturacion"],
   ["comprobantes-electronicos", "facturacion"],
   ["consentimientos-firma", "consentimientos"],
+  // Las tres que el verificador del manual encontro sin capitulo el 9 de
+  // diciembre. Las dos primeras son paginas que escribi en los dias
+  // anteriores y me olvide de ubicar; la tercera es el indice mismo.
+  ["corregir-un-estudio-cargado", "laboratorio"],
   ["crm-", "crm"],
   ["cumplimiento-y-auditoria", "cumplimiento"],
   ["descuentos", "descuentos"],
@@ -135,6 +139,7 @@ export const CAPITULO_POR_AYUDA: Array<[string, string]> = [
   ["horario-y-feriados", "configuracion"],
   ["imagenes-y-documentos", "documentos"],
   ["importar-ventas-digital-vet", "migracion"],
+  ["existencias-por-producto", "inventario"],
   ["inventario-", "inventario"],
   ["laboratorio-", "laboratorio"],
   ["medicamentos-controlados", "controlados"],

@@ -1,3 +1,4 @@
+import { descargarConSesion } from "../../lib/descargas";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -251,12 +252,18 @@ export function EnviosAClientes() {
         modulo="admin"
         secundarias={
           <div className="flex flex-wrap gap-2">
-            <a
-              className="rounded-lg border border-black/10 px-3 py-1.5 text-sm font-semibold hover:bg-background"
-              href={enviosApi.rutaDeLaPlanilla(filtros)}
-            >
-              Exportar a Excel
-            </a>
+            <button
+            type="button"
+            className="rounded-lg border border-black/10 px-3 py-1.5 text-sm font-semibold hover:bg-background"
+            onClick={() => {
+              void descargarConSesion(
+                enviosApi.rutaDeLaPlanilla(filtros),
+                "envios-a-clientes.xlsx"
+              );
+            }}
+          >
+            Exportar a Excel
+          </button>
             {puede("clinica.configurar") && (
               <Button variant="secondary" onClick={() => setVerPurga(true)}>
                 Retención y purga

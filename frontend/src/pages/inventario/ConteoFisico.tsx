@@ -1,3 +1,4 @@
+import { descargarConSesion } from "../../lib/descargas";
 import { plural } from "../../lib/plural";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -40,6 +41,7 @@ export function ConteoFisico() {
   const [conteos, setConteos] = useState<Conteo[]>([]);
   const [bodegaId, setBodegaId] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [descargando, setDescargando] = useState(false);
 
   const [abierto, setAbierto] = useState<{
     conteo: Conteo;
@@ -403,12 +405,30 @@ export function ConteoFisico() {
                 informan con su número; nada se adivina.
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-2">
-                <a
-                  className="rounded-lg border border-black/10 px-3 py-1.5 text-sm font-semibold hover:bg-background"
-                  href={inventarioApi.rutaDeLaPlanilla(abierto.conteo.id)}
+                {/* UN BOTON, NO UN ENLACE. Era un <a href> a la API y el
+                    token no viaja en un enlace: el navegador abria
+                    /api/.../planilla.xlsx en una pestana y mostraba
+                    «No autenticado. Falta el token.». */}
+                <button
+                  type="button"
+                  className="rounded-lg border border-black/10 px-3 py-1.5 text-sm font-semibold hover:bg-background disabled:opacity-50"
+                  disabled={descargando}
+                  onClick={async () => {
+                    setDescargando(true);
+                    try {
+                      await descargarConSesion(
+                        inventarioApi.rutaDeLaPlanilla(abierto.conteo.id),
+                        "toma-fisica.xlsx"
+                      );
+                    } catch (err) {
+                      toast.error((err as Error).message);
+                    } finally {
+                      setDescargando(false);
+                    }
+                  }}
                 >
-                  Descargar la planilla
-                </a>
+                  {descargando ? "Preparando…" : "Descargar la planilla"}
+                </button>
                 <label className="cursor-pointer rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-sobre-primary hover:opacity-90">
                   Cargar la planilla llena
                   <input

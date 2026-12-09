@@ -1,3 +1,4 @@
+import { descargarConSesion } from "../../lib/descargas";
 import { useEffect, useState } from "react";
 import {
   Badge,
@@ -166,7 +167,13 @@ function Libro() {
     const q = new URLSearchParams();
     if (desde) q.set("desde", desde);
     if (hasta) q.set("hasta", hasta);
-    window.open(`/api/controlados/libro.${formato}${q.toString() ? `?${q}` : ""}`, "_blank");
+    // CON LA SESION, no con window.open: el libro de controlados es un
+    // documento legal y la API lo exige autenticado. Abrirlo en una
+    // pestana mostraba el JSON del error.
+    void descargarConSesion(
+      `/api/controlados/libro.${formato}${q.toString() ? `?${q}` : ""}`,
+      `libro-de-controlados.${formato}`
+    );
   };
 
   return (

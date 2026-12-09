@@ -565,7 +565,32 @@ const NOMBRES_DE_MASCOTA = [
  * su nombre: con el nombre como clave, volver a correr el renombrado
  * sobre un nombre ya ficticio daría otro distinto cada vez.
  */
-export function nombreDeMascotaFicticio(semilla: string, clave: string): string {
+export function nombreDeMascotaFicticio(
+  semilla: string,
+  clave: string,
+  /**
+   * El nombre que tiene HOY. No se usa para derivar nada —el nombre
+   * nuevo sale solo de `clave`—: se usa para descartar el caso en que el
+   * sorteo devuelve justo el nombre que ya tenía.
+   *
+   * Medido en la demo: a **dos** de los 1 308 pacientes les tocaba su
+   * propio nombre. Son dos de 1 308 y los dos son nombres comunes, así
+   * que no identifican a nadie; pero «se cambiaron todos menos dos» es
+   * una excepción que después hay que explicar cada vez, y no cambiarlos
+   * no tiene ninguna ventaja.
+   */
+  nombreActual?: string
+): string {
+  const normalActual = nombreActual ? normalizarParaComparar(nombreActual) : null;
+  for (let intento = 0; intento < 10; intento += 1) {
+    const n = derivar(semilla, clave, intento === 0 ? "mascota" : `mascota#${intento}`);
+    const candidato = NOMBRES_DE_MASCOTA[n % NOMBRES_DE_MASCOTA.length];
+    if (!normalActual || normalizarParaComparar(candidato) !== normalActual) return candidato;
+  }
+  // Con 300 nombres, diez intentos fallidos no pasa. Si pasara, el
+  // sufijo garantiza que al menos el nombre cambia.
   const n = derivar(semilla, clave, "mascota");
-  return NOMBRES_DE_MASCOTA[n % NOMBRES_DE_MASCOTA.length];
+  return `${NOMBRES_DE_MASCOTA[n % NOMBRES_DE_MASCOTA.length]} ${
+    (derivar(semilla, clave, "mascotafinal") % 90) + 10
+  }`;
 }

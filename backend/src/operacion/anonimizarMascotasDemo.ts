@@ -122,18 +122,13 @@ async function main(): Promise<void> {
     console.log(`Pacientes que NO se tocan (del seed o creados a mano): ${otros.rows[0].n}`);
 
     const cambios: Array<{ id: string; antes: string; despues: string }> = [];
-    const yaFicticios: string[] = [];
     for (const p of pacientes.rows) {
       // La clave del mapeo es `origen_id` cuando existe —es estable—, y
       // el nombre cuando no. Con el nombre como clave, volver a correr
       // el guion sobre un nombre ya ficticio daría OTRO nombre; con
       // `origen_id` da siempre el mismo.
       const clave = p.origen_id ?? p.nombre;
-      const nuevo = nombreDeMascotaFicticio(SEMILLA, clave);
-      if (normalizarParaComparar(nuevo) === normalizarParaComparar(p.nombre)) {
-        yaFicticios.push(p.nombre);
-        continue;
-      }
+      const nuevo = nombreDeMascotaFicticio(SEMILLA, clave, p.nombre);
       cambios.push({ id: p.id, antes: p.nombre, despues: nuevo });
     }
 
@@ -154,7 +149,6 @@ async function main(): Promise<void> {
     }
 
     console.log(`\nPOR RENOMBRAR: ${cambios.length}`);
-    console.log(`YA tenían el nombre ficticio (nada que hacer): ${yaFicticios.length}`);
     console.log(`\nLos primeros 15:`);
     for (const c of cambios.slice(0, 15)) {
       console.log(`   ${c.antes.padEnd(28)} -> ${c.despues}`);

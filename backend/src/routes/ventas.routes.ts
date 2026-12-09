@@ -15,6 +15,7 @@ import {
 import {
   abrirSesion,
   cerrarSesion,
+  diaDeLaSesion,
   esperadoDeSesion,
   grupoDeArqueo,
   registrarMovimientoEfectivo,
@@ -375,6 +376,18 @@ ventasRouter.get("/sesiones/:id", async (req, res) => {
       porMedio: [...agrupado.values()]
         .sort((a, b) => Number(b.es_fiscal) - Number(a.es_fiscal) || b.monto_crc - a.monto_crc)
         .map((l) => ({ ...l, monto: l.monto.toFixed(2), monto_crc: l.monto_crc.toFixed(2) })),
+      // ---------------------------------------------------------------
+      // EL DÍA DE LA CLÍNICA Y EL DÍA DE LA SESIÓN (cola C, punto 27)
+      // ---------------------------------------------------------------
+      //
+      // Son dos fechas distintas y hasta ahora la pantalla no sabía ni
+      // una: una sesión abierta ayer y nunca cerrada sigue recibiendo
+      // los cobros de hoy, y el total de la pantalla —rotulado «Cobrado
+      // hoy»— sumaba los dos días.
+      //
+      // Se mandan las dos y el cobrado del día aparte. La pantalla
+      // decide qué decir; el backend no esconde la diferencia.
+      ...(await diaDeLaSesion(req.db!, req.auth!.tenantId!, req.params.id)),
     });
   } catch (err) {
     fallo(res, err, "GET /ventas/sesiones/:id");

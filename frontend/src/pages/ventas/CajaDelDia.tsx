@@ -99,9 +99,26 @@ export function CajaDelDia() {
     diasParaAlerta?: number;
     porMedio: LineaPorMedio[];
     comprobantes: { facturas: number; tiquetes: number; sinComprobante: number };
+    // ---------------------------------------------------------------
+    // EL DÍA DE LA SESIÓN Y EL DE LA CLÍNICA (cola C, punto 27)
+    // ---------------------------------------------------------------
+    //
+    // La caja no se cierra sola: una sesión abierta ayer sigue siendo la
+    // sesión abierta hoy, y los cobros de hoy entran en ella.
+    /** Hoy, en la zona de la clínica. */
+    diaDeLaClinica?: string;
+    /** El día en que esta sesión se abrió. */
+    diaEnQueSeAbrio?: string;
+    /** La sesión se abrió en un día distinto del de hoy. */
+    esDeOtroDia?: boolean;
+    /** Lo cobrado HOY en esta sesión, en colones. */
+    cobradoHoyCrc?: string;
+    cobrosDeHoy?: number;
   } | null>(null);
   const [cargando, setCargando] = useState(true);
   const [ocupado, setOcupado] = useState(false);
+  /** Por qué no se contó. Opcional: exigirlo haría que la gente vuelva a fingir el conteo. */
+  const [motivoSinConteo, setMotivoSinConteo] = useState("");
   // LA LISTA DE CUENTAS ABIERTAS: búsqueda, orden y página (§4 del
   // paquete de la noche del 2026-11-30).
   //
@@ -331,6 +348,45 @@ export function CajaDelDia() {
       setDatos(await ventasApi.sesion(sesionId));
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "No se pudo confirmar el conteo.");
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  /**
+   * CERRAR SIN HABER CONTADO (cola C, punto 27).
+   *
+   * No es un atajo: es lo que la gente ya hacía escribiendo el esperado
+   * en cada campo, pero dicho en voz alta. El arqueo queda marcado como
+   * «sin conteo» y el reporte puede distinguir una caja que cuadró de
+   * una que nadie abrió.
+   */
+  const cerrarSinContar = async () => {
+    if (!datos) return;
+    setOcupado(true);
+    try {
+      const r = await ventasApi.cerrarSesion(sesionId, {
+        sinConteo: true,
+        sinConteoMotivo: motivoSinConteo.trim() || undefined,
+        // SIN LÍNEAS: el servidor toma el esperado. Mandar números acá
+        // sería volver a fingir un conteo, que es lo que esto evita.
+        lineas: [],
+      });
+      if (r.cerrada) {
+        toast.exito("Caja cerrada SIN conteo. Queda anotado así en el arqueo.");
+        setCerrando(false);
+      } else {
+        // SIN CONTEO NO HAY DIFERENCIA, así que el servidor no puede
+        // pedir aprobación por este camino. Si igual la pide, se dice:
+        // es un caso que no debería ocurrir y callarlo dejaría la caja
+        // abierta sin que nadie sepa por qué.
+        toast.aviso(
+          `La caja NO se cerró: el servidor devolvió una diferencia de ${formatearMonto(r.diferenciaTotalCrc)}.`
+        );
+      }
+      await recargar(sesionId);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo cerrar la caja.");
     } finally {
       setOcupado(false);
     }
@@ -636,8 +692,15 @@ export function CajaDelDia() {
              colones al tipo con el que se cobro. La primera tarjeta es
              el total del dia: sin ella hay que sumar de memoria. */
           <TiraIndicadores>
+            {/* DOS TARJETAS, PORQUE SON DOS NÚMEROS (cola C, punto 27).
+                Lo que había era UNA rotulada «Cobrado hoy» que mostraba
+                el total de LA SESIÓN. Mientras la sesión se abre y se
+                cierra el mismo día coinciden; una sesión que quedó
+                abierta de ayer sumaba los dos días bajo una etiqueta que
+                decía uno, y es el número con el que alguien decide
+                cuánto efectivo tiene que haber en la gaveta. */}
             <KpiCard
-              titulo="Cobrado hoy"
+              titulo="Cobrado en esta sesión"
               valor={formatearMonto(totalCobradoCrc)}
               icono="caja"
               modulo="caja"
@@ -648,6 +711,19 @@ export function CajaDelDia() {
                 plural(datos.comprobantes?.tiquetes ?? 0, "tiquete", "tiquetes"),
               ].join(" · ")}
             />
+            {/* La del día solo cuando NO coincide con la sesión: dos
+                tarjetas con el mismo número son ruido. */}
+            {datos.esDeOtroDia && (
+              <KpiCard
+                titulo="Cobrado hoy"
+                valor={formatearMonto(datos.cobradoHoyCrc ?? "0")}
+                icono="hora"
+                modulo="caja"
+                variacionPorcentaje={null}
+                detalle={`${plural(datos.cobrosDeHoy ?? 0, "cobro", "cobros")} de hoy · la sesión es del ${datos.diaEnQueSeAbrio}`}
+                valorEstado="aviso"
+              />
+            )}
             {(datos.porMedio ?? []).map((l) => (
               <KpiCard
                 key={`${l.medio}-${l.moneda}`}
@@ -676,6 +752,27 @@ export function CajaDelDia() {
           </TiraIndicadores>
         }
       />
+
+      {/* ----------------------------------------------------------------
+          LA SESIÓN ES DE OTRO DÍA (cola C, punto 27)
+          ----------------------------------------------------------------
+          AVISA Y NO BLOQUEA. Una sesión que cruza la medianoche es
+          normal —una urgencia a las once de la noche— y también es lo que
+          pasa cuando alguien se olvidó de cerrar. Las dos se resuelven
+          cerrando la caja, nunca impidiendo cobrar: una caja que no deja
+          cobrar manda al cliente a la puerta. */}
+      {datos.esDeOtroDia && datos.sesion.estado === "abierta" && (
+        <div className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-text-primary">
+          <p className="font-semibold">
+            Esta caja se abrió el {datos.diaEnQueSeAbrio} y hoy es {datos.diaDeLaClinica}.
+          </p>
+          <p className="mt-1 text-text-muted">
+            Se puede seguir cobrando: lo que entra hoy queda en esta sesión. Pero el arqueo va a
+            comparar el efectivo de los dos días juntos, así que conviene cerrarla y abrir la del
+            día. «Cobrado hoy» está en su propia tarjeta, arriba.
+          </p>
+        </div>
+      )}
 
       {/* ARRIBA, DOS COLUMNAS AL 50 % (§4 del paquete de la noche del
           2026-11-30). Eran tres, y la del medio —«Cuentas abiertas»— se
@@ -946,6 +1043,14 @@ export function CajaDelDia() {
                   Contar otra vez
                 </Button>
               )}
+            {/* CERRAR SIN CONTAR, solo cuando NO hay un conteo sellado:
+                si la persona ya contó, lo contado es lo que se cierra y
+                el servidor rechaza lo demás. */}
+            {sellado === null && !escondido && (
+              <Button variant="ghost" disabled={ocupado} onClick={() => void cerrarSinContar()}>
+                Cerrar sin contar
+              </Button>
+            )}
             {escondido ? (
               <Button disabled={ocupado} onClick={confirmarElConteo}>
                 Confirmar el conteo
@@ -958,6 +1063,26 @@ export function CajaDelDia() {
           </div>
         }
       >
+        {/* EL MOTIVO DE NO HABER CONTADO (cola C, punto 27).
+            Opcional a propósito: exigirlo convertiría el aviso honesto en
+            un trámite, y entonces la gente volvería a escribir el
+            esperado a mano, que es lo que esto vino a evitar. */}
+        {sellado === null && !escondido && (
+          <div className="mb-4 rounded-xl border border-black/5 bg-background p-3">
+            <Input
+              name="motivo-sin-conteo"
+              label="Si va a cerrar SIN contar, ¿por qué? (opcional)"
+              value={motivoSinConteo}
+              onChange={(e) => setMotivoSinConteo(e.target.value)}
+              placeholder="No alcanzó el tiempo, cierro mañana con el conteo"
+            />
+            <p className="mt-1 text-xs text-text-muted">
+              Cerrar sin contar deja el arqueo marcado como «sin conteo»: una diferencia de cero ahí
+              no significa que la caja cuadró, y el reporte lo distingue.
+            </p>
+          </div>
+        )}
+
         {comparacion !== null && (
           <div
             className={`mb-4 rounded-xl border p-3 text-sm ${

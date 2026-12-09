@@ -1,6 +1,8 @@
 import { PoolClient } from "pg";
 import { LineaLoteDatafono, registrarLoteDatafono } from "./comisionesTarjeta";
 import { politicaNumero } from "../clinica/politicas";
+// EL DÍA DE LA CLÍNICA, de su única fuente (D-010).
+import { fechaHoyEnZona, zonaDeLaClinica } from "../fecha";
 
 // ---------------------------------------------------------------------
 // CAJAS Y SESIONES: apertura, arqueo y cierre.
@@ -196,6 +198,8 @@ export interface ResultadoCierre {
   lineas: Array<
     LineaEsperada & {
       declarado: number;
+      /** Esta línea no se contó: su declarado es el esperado. */
+      sinConteo?: boolean;
       diferencia: number;
       /** true si el declarado salió del conteo por denominación. */
       contadoPorDenominacion?: boolean;
@@ -218,6 +222,85 @@ const UMBRAL_POR_DEFECTO = 2000;
  * dejaría el arqueo firmado antes de que nadie lo mire, que es
  * exactamente lo contrario de un control.
  */
+/**
+ * EL DÍA DE LA SESIÓN, EL DE LA CLÍNICA, Y LO COBRADO HOY.
+ *
+ * ---------------------------------------------------------------------
+ * EL DEFECTO QUE ESTO CIERRA (cola C, punto 27)
+ * ---------------------------------------------------------------------
+ *
+ * La caja no se cierra sola. Una sesión abierta ayer a las 8 de la
+ * mañana y nunca cerrada sigue siendo la sesión abierta hoy, y los
+ * cobros de hoy entran en ella. El total que la pantalla mostraba
+ * —rotulado **«Cobrado hoy»**— era el de la SESIÓN: dos días sumados
+ * bajo una etiqueta que decía uno.
+ *
+ * Y eso no es un detalle de presentación: es el número con el que
+ * alguien decide cuánto efectivo hay que haber en la caja.
+ *
+ * Devuelve las tres cosas y **no bloquea nada**. Una sesión que cruza la
+ * medianoche es normal —una urgencia a las 11 de la noche— y además es
+ * lo que pasa cuando alguien se olvidó de cerrar. Las dos situaciones
+ * se resuelven cerrando la caja, no impidiendo cobrar.
+ */
+export async function diaDeLaSesion(
+  db: PoolClient,
+  tenantId: string,
+  sesionId: string
+): Promise<{
+  diaDeLaClinica: string;
+  diaEnQueSeAbrio: string;
+  esDeOtroDia: boolean;
+  cobradoHoyCrc: string;
+  cobrosDeHoy: number;
+}> {
+  const zona = await zonaDeLaClinica(db, tenantId);
+  const r = await db.query<{
+    dia_abierta: string;
+    cobrado_hoy: string;
+    cobros_hoy: number;
+  }>(
+    `SELECT (s.abierta_en AT TIME ZONE $2)::date::text AS dia_abierta,
+            -- EL COBRADO DE HOY, EN COLONES, de los cobros de ESTA
+            -- sesión que cayeron en el día de la clínica.
+            --
+            -- EL MONTO EN COLONES SALE DE vta_cobro_medios.monto_crc,
+            -- que la caja ya guardó al cobrar con el tipo de cambio de
+            -- ese momento. El cobro NO tiene monto ni moneda: tiene
+            -- medios, y cada medio su moneda. Mi primera version
+            -- multiplicaba co.total por un co.tipo_cambio que no
+            -- existe, y lo encontro el verificador antes que la
+            -- pantalla.
+            COALESCE(sum(
+              CASE WHEN (co.creado_en AT TIME ZONE $2)::date
+                        = (now() AT TIME ZONE $2)::date
+                   THEN cm.monto_crc
+                   ELSE 0 END
+            ), 0)::numeric(14,2)::text AS cobrado_hoy,
+            -- LOS COBROS, NO LOS MEDIOS: un cobro pagado mitad efectivo
+            -- y mitad tarjeta es UN cobro.
+            count(DISTINCT co.id) FILTER (
+              WHERE (co.creado_en AT TIME ZONE $2)::date = (now() AT TIME ZONE $2)::date
+            )::int AS cobros_hoy
+       FROM vta_sesiones_caja s
+       LEFT JOIN vta_cobros co
+              ON co.sesion_id = s.id AND co.estado = 'aplicado'
+       LEFT JOIN vta_cobro_medios cm ON cm.cobro_id = co.id
+      WHERE s.id = $1
+      GROUP BY s.abierta_en`,
+    [sesionId, zona]
+  );
+  const f = r.rows[0];
+  const hoy = fechaHoyEnZona(zona);
+  return {
+    diaDeLaClinica: hoy,
+    diaEnQueSeAbrio: f?.dia_abierta ?? hoy,
+    esDeOtroDia: Boolean(f && f.dia_abierta !== hoy),
+    cobradoHoyCrc: f?.cobrado_hoy ?? "0.00",
+    cobrosDeHoy: Number(f?.cobros_hoy ?? 0),
+  };
+}
+
 export async function cerrarSesion(
   db: PoolClient,
   tenantId: string,
@@ -236,6 +319,20 @@ export async function cerrarSesion(
     loteDatafono?: LineaLoteDatafono[];
     personaId?: string;
     aprobadoPor?: string;
+    /**
+     * CERRAR SIN HABER CONTADO (cola C, punto 27).
+     *
+     * Toma el esperado como declarado —no hay otro número— y lo **deja
+     * dicho**: la sesión queda marcada, el arqueo también, y el reporte
+     * puede distinguir una caja que cuadró de una que nadie abrió.
+     *
+     * Existe porque la alternativa real no era «no cerrar»: era escribir
+     * el esperado a mano en cada línea, que es lo mismo pero registrado
+     * como un conteo correcto. Un control que empuja a mentirle es peor
+     * que no tenerlo.
+     */
+    sinConteo?: boolean;
+    sinConteoMotivo?: string;
   }
 ): Promise<ResultadoCierre> {
   const s = await db.query<{ estado: string }>(
@@ -258,6 +355,19 @@ export async function cerrarSesion(
   // cuadre, que es exactamente lo que el control viene a impedir.
   const { conteoConfirmado } = await import("./arqueoCiego");
   const sellado = await conteoConfirmado(db, sesionId);
+
+  // UN CONTEO YA SELLADO NO SE TAPA CON «SIN CONTEO».
+  //
+  // Si la persona contó a ciegas y confirmó, ese número existe y es el
+  // bueno. Dejar que después se cierre «sin contar» borraría de la
+  // historia el único conteo que hubo, y sería una puerta para ocultar
+  // una diferencia: contar, ver que falta plata, y cerrar «sin conteo».
+  if (datos.sinConteo && sellado && sellado.length > 0) {
+    throw new Error(
+      "Esta caja ya tiene un conteo confirmado, así que no se puede cerrar «sin contar». " +
+        "Lo contado es lo que se cierra."
+    );
+  }
   if (sellado) {
     for (const d of datos.lineas) {
       const s2 = sellado.find((x) => x.medio === d.medio && x.moneda === d.moneda);
@@ -311,8 +421,12 @@ export async function cerrarSesion(
     const porDenominacion = e.medio === "efectivo" ? contado.get(e.moneda) : undefined;
     const delLote = e.medio === "tarjeta" ? porLote.get(e.moneda) : undefined;
     const contadoAparte = delSello ?? porDenominacion ?? delLote;
-    const declarado =
-      contadoAparte !== undefined
+    // SIN CONTEO, EL DECLARADO ES EL ESPERADO. No es un conteo que
+    // casualmente cuadró: es la ausencia de conteo, y así queda escrito
+    // en la línea.
+    const declarado = datos.sinConteo
+      ? e.esperado
+      : contadoAparte !== undefined
         ? Math.round(contadoAparte * 100) / 100
         : d
           ? Number(d.declarado)
@@ -329,6 +443,7 @@ export async function cerrarSesion(
       contadoPorLote: delLote !== undefined,
       diferencia: Math.round((declarado - e.esperado) * 100) / 100,
       justificacion: d?.justificacion,
+      sinConteo: Boolean(datos.sinConteo),
     };
   });
 
@@ -378,12 +493,21 @@ export async function cerrarSesion(
   for (const l of lineas) {
     await db.query(
       `INSERT INTO vta_arqueo_lineas (tenant_id, sesion_id, medio, moneda, esperado, declarado,
-                                      justificacion)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)
+                                      justificacion, sin_conteo)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
        ON CONFLICT (sesion_id, medio, moneda) DO UPDATE SET
          esperado = EXCLUDED.esperado, declarado = EXCLUDED.declarado,
-         justificacion = EXCLUDED.justificacion`,
-      [tenantId, sesionId, l.medio, l.moneda, l.esperado, l.declarado, l.justificacion ?? null]
+         justificacion = EXCLUDED.justificacion, sin_conteo = EXCLUDED.sin_conteo`,
+      [
+        tenantId,
+        sesionId,
+        l.medio,
+        l.moneda,
+        l.esperado,
+        l.declarado,
+        l.justificacion ?? null,
+        Boolean(datos.sinConteo),
+      ]
     );
   }
 
@@ -401,9 +525,18 @@ export async function cerrarSesion(
   await db.query(
     `UPDATE vta_sesiones_caja
         SET estado = 'cerrada', cerrada_por = $2, cerrada_en = now(),
-            diferencia_aprobada_por = $3
+            diferencia_aprobada_por = $3,
+            -- QUEDA DICHO EN LA SESIÓN, no solo en las líneas: el
+            -- reporte de cierres y el PDF lo leen de acá.
+            cerrada_sin_conteo = $4, sin_conteo_motivo = $5
       WHERE id = $1`,
-    [sesionId, datos.personaId ?? null, datos.aprobadoPor ?? null]
+    [
+      sesionId,
+      datos.personaId ?? null,
+      datos.aprobadoPor ?? null,
+      Boolean(datos.sinConteo),
+      datos.sinConteo ? (datos.sinConteoMotivo?.trim() || null) : null,
+    ]
   );
 
   return { cerrada: true, lineas, diferenciaTotalCrc, umbral };

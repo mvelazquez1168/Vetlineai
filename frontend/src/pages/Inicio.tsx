@@ -41,6 +41,13 @@ interface Indicadores {
   casos_pendientes: number;
   pacientes_activos: number;
   vacunas_por_vencer: number;
+  /**
+   * Pacientes DISTINTOS con una atención cerrada hoy.
+   *
+   * Nace con la fecha de la clínica y no con la del servidor: ver el
+   * comentario del backend.
+   */
+  atendidos_hoy: number;
   caja: {
     sesion_abierta: string | null;
     cobrado_hoy: string;
@@ -150,6 +157,18 @@ export function Inicio() {
                   alClic={() => navegar("/pacientes")}
                 />
               )}
+              {/* ATENDIDOS HOY (cola C, punto 26). Va al lado de «Citas
+                  de hoy» porque son las dos caras del día: cuántos están
+                  agendados y cuántos ya pasaron. */}
+              <KpiCard
+                titulo="Atendidos hoy"
+                valor={String(datos.atendidos_hoy)}
+                icono="clinico"
+                modulo="pacientes"
+                variacionPorcentaje={null}
+                detalle="Pacientes con su atención cerrada hoy"
+                alClic={() => navegar("/admin/casos")}
+              />
               <KpiCard
                 titulo="Vacunas por vencer"
                 explicacion={<QueSignifica clave="inicio.vacunas_por_vencer" que="las vacunas por vencer" tamano={14} comoSpan />}

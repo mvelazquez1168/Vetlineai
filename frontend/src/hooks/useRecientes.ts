@@ -40,10 +40,39 @@ function leer(userId: string | null): Reciente[] {
   }
 }
 
+/**
+ * LOS QUE ESTÁN MIRANDO LA LISTA, PARA AVISARLES.
+ *
+ * ---------------------------------------------------------------------
+ * POR QUÉ HACE FALTA
+ * ---------------------------------------------------------------------
+ *
+ * Desde el punto 26 hay DOS lugares que muestran los recientes: la
+ * paleta (Ctrl+K) y la barra lateral. Cada `useRecientes` tenía su
+ * propio `useState` leído de `localStorage` al montar, así que la ficha
+ * de un paciente podía escribir uno nuevo y la barra —montada desde
+ * antes— seguía mostrando la lista vieja hasta recargar la página.
+ *
+ * Dos copias del mismo dato que se desincronizan es el defecto que este
+ * repo ya tiene anotado tres veces. Acá se resuelve con un aviso: quien
+ * escribe notifica, y todos los que escuchan se actualizan.
+ *
+ * No se usa el evento `storage` del navegador porque **no se dispara en
+ * la pestaña que escribió**, que es justo la que necesita enterarse.
+ */
+const escuchando = new Set<(lista: Reciente[]) => void>();
+
 export function useRecientes(userId: string | null) {
   const [recientes, setRecientes] = useState<Reciente[]>([]);
 
   useEffect(() => setRecientes(leer(userId)), [userId]);
+
+  useEffect(() => {
+    escuchando.add(setRecientes);
+    return () => {
+      escuchando.delete(setRecientes);
+    };
+  }, []);
 
   const registrar = useCallback(
     (reciente: Reciente) => {
@@ -58,6 +87,10 @@ export function useRecientes(userId: string | null) {
         } catch {
           // Cuota llena o modo privado: los recientes son una comodidad,
           // no se rompe la navegación por esto.
+        }
+        // TODOS LOS QUE MIRAN LA LISTA SE ENTERAN, no solo este.
+        for (const avisar of escuchando) {
+          if (avisar !== setRecientes) avisar(actualizados);
         }
         return actualizados;
       });

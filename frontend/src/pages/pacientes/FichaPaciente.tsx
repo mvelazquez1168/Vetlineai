@@ -31,6 +31,7 @@ import {
   FichaCompleta,
   pacientesApi,
 } from "../../lib/pacientesApi";
+import { useRecientes } from "../../hooks/useRecientes";
 import { PaqueteDelCliente, paquetesApi } from "../../lib/fidelizacionApi";
 import { abrirChat } from "../../lib/chatApi";
 import { QueSignifica } from "../../components/asesor/QueSignifica";
@@ -70,7 +71,7 @@ export function FichaPaciente() {
   // con una ruta que necesita el agenteId y que la cronología no tiene).
   // Para un médico el caso se muestra como texto: mandarlo a una ruta
   // que lo va a rebotar a /unauthorized es peor que no enlazar.
-  const { zonaHoraria, esAdminClinica, esMedico } = useAuth();
+  const { zonaHoraria, esAdminClinica, esMedico, user } = useAuth();
   const [ficha, setFicha] = useState<FichaCompleta | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -136,6 +137,31 @@ export function FichaPaciente() {
   }, [id]);
 
   useEffect(cargar, [cargar]);
+
+  // ABRIR LA FICHA ES «HABERLO VISTO» (cola C, punto 26).
+  //
+  // Antes el paciente quedaba en los recientes **solo si se había
+  // llegado por la paleta**: abrirlo desde el listado, desde la agenda o
+  // desde un enlace del chat no lo registraba. O sea que la lista de
+  // recientes recordaba por dónde entró uno y no qué estuvo mirando, que
+  // es lo que se quiere encontrar cinco minutos después.
+  //
+  // Se registra acá porque es el único lugar que tiene el nombre: la
+  // ruta sola diría «/pacientes/9ce5…».
+  const { registrar } = useRecientes(user?.userId ?? null);
+  const nombreDelPaciente = ficha?.paciente.nombre;
+  useEffect(() => {
+    if (!id || !nombreDelPaciente) return;
+    registrar({
+      tipo: "paciente",
+      a: `/pacientes/${id}`,
+      titulo: nombreDelPaciente,
+      detalle: ficha?.paciente.especie ?? undefined,
+    });
+    // `registrar` es estable por `userId`; incluirlo volvería a correr
+    // esto en cada render del padre.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, nombreDelPaciente]);
 
   // Esqueleto en vez de "Cargando…": la ficha tiene encabezado, dos
   // tarjetas y cuatro secciones, así que la espera se siente como un

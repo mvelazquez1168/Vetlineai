@@ -16,6 +16,7 @@ import { useApariencia } from "../hooks/useApariencia";
 import { useAuth } from "../hooks/useAuth";
 import { useMenuColapsable } from "../hooks/useMenuColapsable";
 import { useModulos } from "../hooks/useModulos";
+import { useRecientes } from "../hooks/useRecientes";
 
 // ---------------------------------------------------------------------
 // EL MARCO ÚNICO — prompt 01c, sección 1.
@@ -472,6 +473,9 @@ export function AppShell() {
     elegirAvisoSonoro,
   } = useAuth();
   const { tieneModulo } = useModulos();
+  // LO ÚLTIMO QUE ABRIÓ, del mismo lugar que lo lee la paleta: una sola
+  // lista de recientes, no dos que se desincronizan.
+  const { recientes } = useRecientes(user?.userId ?? null);
   const { apariencia, colorDeModulo } = useApariencia();
   const { abierto, alternar, cerrar } = useMenuColapsable();
   // EL MISMO CONTADOR QUE EL ÍCONO DE LA BARRA: un solo sondeo para los
@@ -662,6 +666,50 @@ export function AppShell() {
                 </div>
               );
             })}
+
+            {/* ------------------------------------------------------------
+                LO ÚLTIMO QUE ABRIÓ (cola C, punto 26)
+                ------------------------------------------------------------
+                El menú lleva a las PANTALLAS; esto lleva a los
+                REGISTROS: el paciente que estaba viendo hace cinco
+                minutos, el que atendió antes del almuerzo. Es la mitad
+                visible de lo que la paleta (Ctrl+K) ya guardaba y solo
+                mostraba al abrirla, que es pedirle al usuario que
+                recuerde un atajo para encontrar algo que acaba de ver.
+
+                No aparece hasta que hay algo: una sección vacía
+                titulada «Recientes» es ruido en una barra que ya tiene
+                treinta opciones. */}
+            {!colapsado && recientes.length > 0 && (
+              <div>
+                <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-sobre-primary/50">
+                  Recientes
+                </p>
+                <div className="flex flex-col gap-0.5">
+                  {recientes.slice(0, 5).map((r) => (
+                    <NavLink
+                      key={r.a}
+                      to={r.a}
+                      className={({ isActive }) =>
+                        [
+                          "flex min-h-9 items-center gap-3 rounded-lg px-3 text-sm transition-colors",
+                          isActive
+                            ? "bg-sobre-primary/15 text-sobre-primary"
+                            : "text-sobre-primary/70 hover:bg-sobre-primary/10 hover:text-sobre-primary",
+                        ].join(" ")
+                      }
+                    >
+                      <Icono
+                        nombre={r.tipo === "paciente" ? "paciente" : "menu"}
+                        tamano={16}
+                        className="flex-shrink-0"
+                      />
+                      <span className="truncate">{r.titulo}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              </div>
+            )}
           </nav>
         </div>
 

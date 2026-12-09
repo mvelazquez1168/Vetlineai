@@ -1,5 +1,7 @@
 import { Router } from "express";
 import { authenticate, withTenantClient } from "../middleware/auth";
+// LA FECHA DE LA CLÍNICA, de su única fuente.
+import { hoyEnLaClinica } from "../fecha";
 
 // ---------------------------------------------------------------------
 // LOS INDICADORES DEL INICIO Y DEL MENÚ — prompt 01c, secciones 1 y 5.
@@ -43,6 +45,7 @@ inicioRouter.get("/indicadores", async (req, res) => {
       casos_pendientes: number;
       pacientes_activos: number;
       vacunas_por_vencer: number;
+      atendidos_hoy: number;
     }>(
       `SELECT
          (SELECT count(*)::int FROM citas
@@ -63,7 +66,28 @@ inicioRouter.get("/indicadores", async (req, res) => {
          (SELECT count(*)::int FROM preventivos_vigentes cp
           WHERE cp.tipo = 'vacunacion'
             AND cp.fecha_proxima_recomendada IS NOT NULL
-            AND cp.fecha_proxima_recomendada <= CURRENT_DATE + 30) AS vacunas_por_vencer`
+            AND cp.fecha_proxima_recomendada <= CURRENT_DATE + 30) AS vacunas_por_vencer,
+         -- CUÁNTOS PACIENTES SE ATENDIERON HOY (cola C, punto 26).
+         --
+         -- Son PACIENTES DISTINTOS con una atención cerrada hoy, no
+         -- atenciones: una mascota que entró dos veces en el día es un
+         -- paciente atendido, y la pregunta de quien mira Inicio es
+         -- «cuántos pasaron».
+         --
+         -- CON LA FECHA DE LA CLÍNICA Y NO CURRENT_DATE. Los
+         -- indicadores de arriba usan CURRENT_DATE, que es la fecha
+         -- del SERVIDOR —UTC— y en Costa Rica cambia de día a las 18:00:
+         -- es D-010/D-011, que está en la cola y no se arregla acá para
+         -- no meter media corrección. Pero lo nuevo no suma otro caso:
+         -- este indicador nace con la zona correcta.
+         (SELECT count(DISTINCT a.paciente_id)::int
+            FROM atenciones a
+           WHERE a.estado = 'cerrada'
+             AND (a.cerrada_en AT TIME ZONE $2)::date = $1::date) AS atendidos_hoy`,
+      [
+        await hoyEnLaClinica(req.db!, req.auth!.tenantId!),
+        req.auth!.zonaHoraria ?? "America/Costa_Rica",
+      ]
     );
 
     // Caja: solo si el módulo está habilitado. Las tablas existen igual

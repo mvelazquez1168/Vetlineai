@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Cita, citasApi, etiquetaEstadoCita } from "../../lib/agendaApi";
 import { etiqueta } from "../../lib/etiquetas";
+// LA VENTANA DE HORAS Y LOS CARRILES viven aparte para poder probarlos
+// con los casos que la base no tiene: ver la cabecera de ese archivo.
+import {
+  HORA_FIN_HABITUAL,
+  HORA_INICIO_HABITUAL,
+  carrilesPorSolape,
+  ventanaDeHoras,
+} from "../../lib/agendaCarriles";
 
 // ---------------------------------------------------------------------
 // LA GRILLA DE LA AGENDA (prompt 05, §2).
@@ -28,8 +36,10 @@ import { etiqueta } from "../../lib/etiquetas";
 // iguales sin que nadie lo haya decidido.
 // ---------------------------------------------------------------------
 
-export const HORA_INICIO_GRID = 7;
-export const HORA_FIN_GRID = 20;
+// SE RE-EXPORTAN desde acá porque `Calendario.tsx` ya los pedía a esta
+// ruta: mover el archivo no es motivo para tocar al que lo usa.
+export { HORA_FIN_HABITUAL, HORA_INICIO_HABITUAL, carrilesPorSolape, ventanaDeHoras };
+
 const PX_POR_HORA = 56;
 const PX_POR_MINUTO = PX_POR_HORA / 60;
 
@@ -59,11 +69,17 @@ function aHora(minutos: number): string {
   return `${pad(Math.floor(minutos / 60))}:${pad(minutos % 60)}`;
 }
 
-/** Los minutos del día en que cayó un clic o una soltada, redondeados a 15. */
-function minutosDelEvento(elemento: HTMLElement, clientY: number): number {
+/**
+ * Los minutos del día en que cayó un clic o una soltada, redondeados a 15.
+ *
+ * RECIBE LA HORA DE ARRANQUE DE LA GRILLA. Antes usaba la constante, y
+ * el día que la grilla arranca a otra hora —porque hay una cita de
+ * madrugada— un clic habría agendado seis horas corridas.
+ */
+function minutosDelEvento(elemento: HTMLElement, clientY: number, horaDesde: number): number {
   const rect = elemento.getBoundingClientRect();
   const y = Math.max(0, clientY - rect.top);
-  const crudos = HORA_INICIO_GRID * 60 + y / PX_POR_MINUTO;
+  const crudos = horaDesde * 60 + y / PX_POR_MINUTO;
   return Math.round(crudos / 15) * 15;
 }
 
@@ -159,11 +175,16 @@ export function GrillaAgenda({
   onMovida: () => void;
   onError: (mensaje: string) => void;
 }) {
+  // LA VENTANA SALE DE LAS CITAS, no de dos constantes. Un día normal da
+  // 7–20, igual que antes; un día con una urgencia de las 00:36 se
+  // estira hasta cubrirla, que es la única forma de dibujarla en SU
+  // hora.
+  const ventana = useMemo(() => ventanaDeHoras(citas), [citas]);
   const horasGrid = Array.from(
-    { length: HORA_FIN_GRID - HORA_INICIO_GRID },
-    (_, i) => HORA_INICIO_GRID + i
+    { length: ventana.hasta - ventana.desde },
+    (_, i) => ventana.desde + i
   );
-  const alturaGrid = (HORA_FIN_GRID - HORA_INICIO_GRID) * PX_POR_HORA;
+  const alturaGrid = (ventana.hasta - ventana.desde) * PX_POR_HORA;
 
   const [arrastrando, setArrastrando] = useState<string | null>(null);
   const [moviendo, setMoviendo] = useState(false);
@@ -231,6 +252,18 @@ export function GrillaAgenda({
     return mapa;
   }, [ejes, citas]);
 
+  // LOS CARRILES SE CALCULAN POR COLUMNA, no sobre todas las citas: dos
+  // citas a la misma hora con médicos distintos no se pisan —están en
+  // columnas distintas— y repartirlas en carriles las angostaría sin
+  // motivo.
+  const carriles = useMemo(() => {
+    const mapa = new Map<string, Map<string, { carril: number; de: number }>>();
+    for (const eje of ejes) {
+      mapa.set(eje.clave, carrilesPorSolape(citasDelEje.get(eje.clave) ?? []));
+    }
+    return mapa;
+  }, [ejes, citasDelEje]);
+
   /**
    * Soltar una cita en una columna y una hora.
    *
@@ -243,7 +276,9 @@ export function GrillaAgenda({
   const soltar = async (eje: EjeDeAgenda, citaId: string, minutos: number) => {
     const cita = citas.find((c) => c.id === citaId);
     if (!cita) return;
-    const hora = aHora(Math.max(HORA_INICIO_GRID * 60, minutos));
+    // NO SE SUELTA ANTES DEL ARRANQUE DE LA GRILLA: la ventana cubre lo
+    // que hay, así que el tope es el de la ventana y no una constante.
+    const hora = aHora(Math.max(ventana.desde * 60, minutos));
     if (cita.fecha === eje.fecha && cita.hora_inicio.slice(0, 5) === hora) return;
     setMoviendo(true);
     try {
@@ -296,7 +331,7 @@ export function GrillaAgenda({
             <div
               key={h}
               className="absolute right-1 -translate-y-2 text-right text-xs text-text-muted"
-              style={{ top: (h - HORA_INICIO_GRID) * PX_POR_HORA }}
+              style={{ top: (h - ventana.desde) * PX_POR_HORA }}
             >
               {pad(h)}:00
             </div>
@@ -310,7 +345,7 @@ export function GrillaAgenda({
             style={{ height: alturaGrid }}
             onClick={(e) => {
               if (e.target !== e.currentTarget) return;
-              onNuevaCita(eje.fecha, aHora(minutosDelEvento(e.currentTarget, e.clientY)), eje);
+              onNuevaCita(eje.fecha, aHora(minutosDelEvento(e.currentTarget, e.clientY, ventana.desde)), eje);
             }}
             onDragOver={(e) => {
               // SIN ESTO NO SE PUEDE SOLTAR: el navegador no acepta la
@@ -320,14 +355,14 @@ export function GrillaAgenda({
             onDrop={(e) => {
               e.preventDefault();
               const id = e.dataTransfer.getData("text/cita") || arrastrando;
-              if (id) void soltar(eje, id, minutosDelEvento(e.currentTarget, e.clientY));
+              if (id) void soltar(eje, id, minutosDelEvento(e.currentTarget, e.clientY, ventana.desde));
             }}
           >
             {horasGrid.map((h) => (
               <div
                 key={h}
                 className="pointer-events-none absolute inset-x-0 border-t border-black/5"
-                style={{ top: (h - HORA_INICIO_GRID) * PX_POR_HORA }}
+                style={{ top: (h - ventana.desde) * PX_POR_HORA }}
               />
             ))}
 
@@ -345,7 +380,7 @@ export function GrillaAgenda({
                 }}
                 className="absolute inset-x-1 rounded border border-dashed border-success/50 bg-success/10 text-[10px] text-success hover:bg-success/20"
                 style={{
-                  top: Math.max(0, (h.desde - HORA_INICIO_GRID * 60) * PX_POR_MINUTO),
+                  top: Math.max(0, (h.desde - ventana.desde * 60) * PX_POR_MINUTO),
                   height: Math.max(14, (h.hasta - h.desde) * PX_POR_MINUTO - 2),
                 }}
               >
@@ -355,8 +390,16 @@ export function GrillaAgenda({
 
             {(citasDelEje.get(eje.clave) ?? []).map((cita) => {
               const inicio = horaAMinutos(cita.hora_inicio.slice(0, 5));
-              const top = Math.max(0, (inicio - HORA_INICIO_GRID * 60) * PX_POR_MINUTO);
+              // SIN `Math.max(0, …)`: ese recorte era el defecto de la
+              // cita de las 00:36, que se dibujaba como si fuera de las
+              // 07:00. Ahora la ventana cubre la cita, así que el cálculo
+              // nunca da negativo y no hay nada que recortar.
+              const top = (inicio - ventana.desde * 60) * PX_POR_MINUTO;
               const alto = Math.max(20, cita.duracion_minutos * PX_POR_MINUTO - 2);
+              // SU CARRIL, cuando se pisa con otra. `de === 1` es el caso
+              // normal y ocupa la columna entera, igual que antes.
+              const carril = carriles.get(eje.clave)?.get(cita.id) ?? { carril: 0, de: 1 };
+              const anchoPct = 100 / carril.de;
               const { style, clase } = estiloDelBloque(cita);
               const marca = marcaDeEstado(cita);
               // UNA CITA ATENDIDA O CANCELADA NO SE ARRASTRA. Mover algo
@@ -385,13 +428,23 @@ export function GrillaAgenda({
                     sePuedeArrastrar ? " — se puede arrastrar para mover" : ""
                   }`}
                   className={[
-                    "absolute inset-x-1 overflow-hidden rounded-md px-1.5 py-0.5 text-left text-[11px] leading-tight text-white shadow-sm",
+                    "absolute overflow-hidden rounded-md px-1.5 py-0.5 text-left text-[11px] leading-tight text-white shadow-sm",
                     clase || colorMedico(cita.medico_id),
+                    // LA QUE SE PISA LLEVA BORDE: el carril ya la hace
+                    // visible, pero el borde dice que ahí hay más de una
+                    // y no que la columna se angostó sola.
+                    carril.de > 1 ? "ring-1 ring-white/70" : "",
                     cita.estado === "cancelada" || cita.estado === "no_show" ? "opacity-40" : "",
                     arrastrando === cita.id ? "ring-2 ring-accent" : "",
                     sePuedeArrastrar ? "cursor-grab" : "cursor-pointer",
                   ].join(" ")}
-                  style={{ top, height: alto, ...style }}
+                  style={{
+                    top,
+                    height: alto,
+                    left: `calc(${carril.carril * anchoPct}% + 4px)`,
+                    width: `calc(${anchoPct}% - 8px)`,
+                    ...style,
+                  }}
                 >
                   <p className="flex items-center gap-1 truncate font-semibold">
                     {marca && (

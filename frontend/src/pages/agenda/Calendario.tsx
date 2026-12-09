@@ -25,7 +25,14 @@ import { useSearchParams } from "react-router-dom";
 import { pacientesApi } from "../../lib/pacientesApi";
 import { NuevaCitaModal, PrellenadoCita } from "./NuevaCitaModal";
 import { etiqueta } from "../../lib/etiquetas";
-import { CitaConTipo, EjeDeAgenda, GrillaAgenda } from "./GrillaAgenda";
+import {
+  CitaConTipo,
+  EjeDeAgenda,
+  GrillaAgenda,
+  HORA_FIN_HABITUAL,
+  HORA_INICIO_HABITUAL,
+  carrilesPorSolape,
+} from "./GrillaAgenda";
 import { QueSignifica } from "../../components/asesor/QueSignifica";
 
 type Vista = "dia" | "semana" | "mes";
@@ -56,10 +63,14 @@ const PALETA_MEDICOS = [
   "bg-orange-500",
 ];
 
-const HORA_INICIO_GRID = 7;
-const HORA_FIN_GRID = 20;
-const PX_POR_HORA = 56;
-const PX_POR_MINUTO = PX_POR_HORA / 60;
+// LA GRILLA Y SUS MEDIDAS VIVEN EN `GrillaAgenda`.
+//
+// Acá quedaban `HORA_INICIO_GRID = 7`, `HORA_FIN_GRID = 20` y las dos
+// medidas en píxeles, y además dos variables calculadas con ellas
+// (`horasGrid`, `alturaGrid`) que **ya no se usaban**: el dibujo se
+// mudó a la grilla hace tiempo. Era una segunda definición de la ventana
+// de horas, muerta, y de las que hacen creer que el calendario sigue
+// cortado a las 20:00 cuando la grilla ya lo resuelve por su cuenta.
 
 function pad(n: number): string {
   return String(n).padStart(2, "0");
@@ -114,6 +125,71 @@ function hashColor(medicoId: string): string {
     hash = (hash * 31 + medicoId.charCodeAt(i)) >>> 0;
   }
   return PALETA_MEDICOS[hash % PALETA_MEDICOS.length];
+}
+
+/**
+ * LO QUE HAY QUE SABER DEL DÍA ANTES DE MIRAR LA GRILLA.
+ *
+ * Dos cosas, y las dos son del mismo tipo: algo que no se ve de un
+ * vistazo y que alguien tiene que resolver.
+ *
+ *   · **Las que se pisan.** Dos citas a la misma hora con el mismo
+ *     médico son un sobreturno o un error de agendado. La grilla las
+ *     reparte en carriles —antes una tapaba a la otra— pero el aviso
+ *     dice cuántas son.
+ *   · **Las que están fuera del horario habitual.** Casi siempre son
+ *     atenciones sin cita previa: alguien llegó y se registró lo que
+ *     pasaba. El aviso lo dice para que una cita a las 00:36 se lea como
+ *     lo que es y no como un error del sistema.
+ *
+ * NO BLOQUEA NADA. Las dos situaciones son legítimas: el paciente que
+ * llega a las once de la noche está adentro, y un sobreturno se acepta
+ * todos los días.
+ */
+function AvisoDeAgenda({ citas }: { citas: CitaConTipo[] }) {
+  // Las que se pisan, por médico y por día: dos citas a la misma hora
+  // con médicos distintos no se pisan.
+  const grupos = new Map<string, CitaConTipo[]>();
+  for (const c of citas) {
+    if (c.estado === "cancelada" || c.estado === "no_show") continue;
+    const clave = `${c.fecha}|${c.medico_id}`;
+    grupos.set(clave, [...(grupos.get(clave) ?? []), c]);
+  }
+  let pisadas = 0;
+  for (const lista of grupos.values()) {
+    const carriles = carrilesPorSolape(lista);
+    pisadas += [...carriles.values()].filter((x) => x.de > 1).length;
+  }
+
+  const fuera = citas.filter((c) => {
+    if (c.estado === "cancelada") return false;
+    const h = Number(c.hora_inicio.slice(0, 2));
+    return h < HORA_INICIO_HABITUAL || h >= HORA_FIN_HABITUAL;
+  });
+
+  if (pisadas === 0 && fuera.length === 0) return null;
+
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-text-primary">
+      {pisadas > 0 && (
+        <span>
+          <strong>{pisadas} cita(s) se pisan</strong> con otra del mismo médico. Se ven una al lado
+          de la otra, con borde blanco.
+        </span>
+      )}
+      {fuera.length > 0 && (
+        <span>
+          <strong>{fuera.length} fuera del horario habitual</strong> (
+          {fuera
+            .slice(0, 4)
+            .map((c) => c.hora_inicio.slice(0, 5))
+            .join(", ")}
+          {fuera.length > 4 ? "…" : ""}). Casi siempre son atenciones sin cita previa: el sistema
+          guardó la hora real a la que se abrió la atención.
+        </span>
+      )}
+    </div>
+  );
 }
 
 export function Calendario() {
@@ -441,13 +517,6 @@ export function Calendario() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Grilla desktop: columnas por día, bloques posicionados por
-  // hora_inicio/duracion_minutos dentro de una franja fija
-  // (HORA_INICIO_GRID–HORA_FIN_GRID) — no hay vista Mes completa todavía,
-  // queda como placeholder simple según lo acordado en el prompt.
-  const horasGrid = Array.from({ length: HORA_FIN_GRID - HORA_INICIO_GRID }, (_, i) => HORA_INICIO_GRID + i);
-  const alturaGrid = (HORA_FIN_GRID - HORA_INICIO_GRID) * PX_POR_HORA;
-
   return (
     <div className="flex flex-col gap-6">
       {/* «Confirmadas por WhatsApp» NO esta: el canal de WhatsApp sigue
@@ -641,6 +710,14 @@ export function Calendario() {
                   médico o por sala, con los huecos libres pintados y
                   arrastrar para mover. El motivo de sacarla de acá está
                   escrito en ese archivo. */}
+              {/* EL AVISO DE LO QUE SE PISA Y DE LO QUE ESTÁ FUERA DE
+                  HORA (cola C, punto 25).
+                  La grilla ya las dibuja —en carriles y en su hora de
+                  verdad—, pero una superposición es algo que alguien
+                  tiene que resolver, y para eso tiene que saber que
+                  está ahí sin recorrer la columna con la vista. */}
+              <AvisoDeAgenda citas={citasVisibles as CitaConTipo[]} />
+
               <GrillaAgenda
                 ejes={ejes}
                 citas={citasVisibles as CitaConTipo[]}

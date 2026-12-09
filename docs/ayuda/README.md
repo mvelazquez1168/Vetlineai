@@ -120,6 +120,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 
 | Página | De qué trata |
 |---|---|
+| [El catálogo de reportes: encontrar el que contesta su pregunta](catalogo-de-reportes.md) | Los reportes agrupados por área con un buscador por lo que contestan, los favoritos, y los tres que se escriben ahí: ventas por período, preventivos aplicados y preventivos vencidos o por vencer. |
 | [Los reportes: cómo va la clínica](reportes-dashboards.md) | Las tarjetas, el período, la comparación y cómo se abre cualquier número para ver la lista que lo compone. |
 | [El consumo de un producto y a qué pacientes se le aplicó](producto-consumo-y-trazabilidad.md) | En qué se fue un producto y la trazabilidad de un lote ante una alerta del fabricante. |
 | [Análisis: qué se vende junto con qué](analisis-y-correlaciones.md) | Afinidad entre líneas, gasto asociado, qué sube junto por estacionalidad, y por qué una línea cambió de ingreso. |

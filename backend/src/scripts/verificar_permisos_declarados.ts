@@ -49,11 +49,32 @@ const BACK = join(__dirname, "..");
 // igual que para el verificador de ortografía.
 const FRONT = "/app/frontend-src";
 
-/** `exigirPermiso("x")`, `tienePermiso(req, "x")`, `puede("x")`. */
+/**
+ * `exigirPermiso("x")`, `tienePermiso(req, "x")`, `puede("x")` y las dos
+ * formas en que un permiso viaja como DATO.
+ *
+ * Las dos últimas se agregaron el 09/12 por un defecto propio: el
+ * reporte «Ventas por período» declaraba su permiso en un mapa
+ * (`PERMISO = { "ventas-por-periodo": "ventas.reportes_ver" }`) y el
+ * catálogo de reportes en un campo `permiso:` de su tabla de entradas.
+ * Ninguna de las dos es una llamada, así que este verificador —que
+ * existe justamente para esto— no las miraba, y el permiso inventado
+ * sobrevivió hasta la pasada por el navegador.
+ *
+ * El patrón `permiso: "…"` es amplio a propósito: cualquier objeto de
+ * configuración que nombre un permiso entra solo, sin que haya que
+ * acordarse de agregarlo acá.
+ */
 const PATRONES = [
   /\bexigirPermiso\(\s*"([^"]+)"/g,
   /\btienePermiso\([^,)]*,\s*"([^"]+)"/g,
   /\bpuede\(\s*"([^"]+)"/g,
+  // Un permiso como campo de un objeto: `permiso: "caja.ver"`.
+  /\bpermisos?:\s*"([^"]+)"/g,
+  // Un permiso como VALOR de un mapa cuya clave es otra cosa, que es
+  // como lo declaran los reportes básicos. Se exige el punto para no
+  // tragarse cualquier cadena de cualquier mapa.
+  /^\s*"[^"]+":\s*"([a-z_]+\.[a-z_]+)",?\s*$/g,
 ];
 
 interface Uso {

@@ -35,6 +35,7 @@ import { BajaDeAvisos } from "./pages/publico/BajaDeAvisos";
 import { ReferidoPublico } from "./pages/publico/ReferidoPublico";
 import { VerificarCertificado } from "./pages/VerificarCertificado";
 import { ListaDeMetrica } from "./pages/reportes/ListaDeMetrica";
+import { ReporteBasicoPantalla } from "./pages/reportes/ReporteBasico";
 import { ConsumoDeProductoPagina } from "./pages/inventario/ConsumoDeProductoPagina";
 import { ConfiguracionCaja } from "./pages/ventas/ConfiguracionCaja";
 import { Presupuestos } from "./pages/ventas/Presupuestos";
@@ -565,6 +566,11 @@ export const rutasDeLaApp = (
           }
         />
         <Route path="lista/:clave" element={<ListaDeMetrica />} />
+        {/* LOS REPORTES BÁSICOS (cola C, punto 28). El permiso lo exige
+            el backend por reporte —`reportes/basicos.ts` lo declara— y no
+            la ruta: así no hay dos listas de permisos que se separen. La
+            pantalla muestra el 403 con su mensaje si no alcanza. */}
+        <Route path="basicos/:cual" element={<ReporteBasicoPantalla />} />
       </Route>
 
       <Route

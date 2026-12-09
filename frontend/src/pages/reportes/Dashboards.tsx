@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { Tabs } from "../../components/ui/Tabs";
+import { CatalogoDeReportes } from "./Catalogo";
 import { Bloque } from "../../components/metricas/Bloque";
 import { QueSignifica } from "../../components/asesor/QueSignifica";
 import { Table } from "../../components/ui/Table";
@@ -98,12 +99,23 @@ export function Dashboards() {
       />
       <Tabs
         pestanas={[
-          { clave: "clinica", etiqueta: "Clínica" },
+          // EL CATÁLOGO VA PRIMERO (cola C, punto 28).
+          //
+          // Quien entra a «Reportes» viene a buscar un reporte, no a
+          // mirar un tablero: el tablero es para seguir los números
+          // propios y tiene su lugar acá al lado. Poner el catálogo de
+          // segundo habría dejado los reportes escondidos detrás de una
+          // pestaña, que es casi lo mismo que antes.
+          { clave: "catalogo", etiqueta: "Catálogo" },
+          { clave: "clinica", etiqueta: "Tablero de la clínica" },
           { clave: "medicos", etiqueta: "Médicos" },
         ]}
+        porDefecto="catalogo"
       >
         {(pestana) =>
-          pestana === "clinica" ? (
+          pestana === "catalogo" ? (
+            <CatalogoDeReportes />
+          ) : pestana === "clinica" ? (
             <PanelClinica diccionario={diccionario} zona={zonaHoraria} />
           ) : (
             <PanelMedicos diccionario={diccionario} zona={zonaHoraria} />

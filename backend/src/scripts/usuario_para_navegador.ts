@@ -140,6 +140,53 @@ async function limpiar() {
       }
     }
 
+    // LAS QUE NI ASÍ: SI LA COLUMNA ES NOT NULL, SE BORRA LA FILA.
+    //
+    // `chat_mensajes.autor_id` es NOT NULL —un mensaje sin autor no es un
+    // mensaje— así que ponerlo en nulo no es una opción: ninguna de las
+    // dos pasadas anteriores podía funcionar, y el guion moría al borrar
+    // la persona. Un mensaje de chat escrito por el usuario desechable
+    // del navegador no es un dato que haya que conservar; se borra con
+    // su autor.
+    //
+    // Se decide por lo que dice el catálogo (`is_nullable`), no por una
+    // lista de tablas: cualquier tabla futura con una FK obligatoria a
+    // `personas` entra sola. Y se dice en voz alta cuántas filas se
+    // llevó, porque borrar filas no puede ser silencioso.
+    const borradas: string[] = [];
+    for (const nombre of [...noSeDejaron]) {
+      if (conTriggerApagado.includes(nombre)) continue;
+      const [tabla, columna] = nombre.split(".");
+      const obligatoria = await c.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = $1
+            AND column_name = $2 AND is_nullable = 'NO'`,
+        [tabla, columna]
+      );
+      if (obligatoria.rows[0].n === "0") continue;
+      await c.query("SAVEPOINT borrar_filas");
+      try {
+        await c.query(`ALTER TABLE ${tabla} DISABLE TRIGGER USER`);
+        const r = await c.query(
+          `DELETE FROM ${tabla}
+            WHERE ${columna} IN (SELECT id FROM personas WHERE email = $1)`,
+          [CORREO]
+        );
+        await c.query(`ALTER TABLE ${tabla} ENABLE TRIGGER USER`);
+        await c.query("RELEASE SAVEPOINT borrar_filas");
+        borradas.push(`${nombre} (${r.rowCount} fila(s))`);
+      } catch (err) {
+        await c.query("ROLLBACK TO SAVEPOINT borrar_filas");
+        console.log(`   NO SE PUDO borrar en ${nombre}: ${(err as Error).message}`);
+      }
+    }
+    if (borradas.length > 0) {
+      console.log(
+        `   (columna(s) obligatoria(s): se borraron las filas del usuario desechable en ` +
+          `${borradas.join(", ")})`
+      );
+    }
+
     await c.query(`ALTER TABLE ctl_libro ENABLE TRIGGER trg_ctl_libro_inmutable`);
     await c.query(`DELETE FROM personas WHERE email = $1`, [CORREO]);
     await c.query("COMMIT");

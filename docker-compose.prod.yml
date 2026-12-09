@@ -94,6 +94,20 @@ services:
       # contenedor.
       CORREOS_APAGADOS: ${CORREOS_APAGADOS}
       CORREOS_SOLO_A: ${CORREOS_SOLO_A}
+      # LA ZONA DE LOS 21 TRABAJOS PROGRAMADOS.
+      #
+      # Tiene un valor por omisión que hoy es el correcto
+      # —America/Costa_Rica— y por eso nadie la echaba de menos, igual
+      # que los cuatro proveedores de abajo. Se declara por el mismo
+      # motivo: la hora a la que corren los avisos de una clínica no
+      # puede depender de un valor por omisión en el código. Si el día
+      # que haya que moverla el cambio fuera «editar el compose» en vez
+      # de «poner la variable», es el defecto de CORREOS_APAGADOS otra
+      # vez.
+      #
+      # Lo encontró `variables-compose` en la cadena completa, que no se
+      # había corrido entera desde que la variable entró.
+      TZ_TRABAJOS: ${TZ_TRABAJOS:-America/Costa_Rica}
       # LOS CUATRO PROVEEDORES INTERCAMBIABLES.
       #
       # Cada uno tiene un valor por omisión que hoy es el correcto

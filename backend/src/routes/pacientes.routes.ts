@@ -218,7 +218,15 @@ pacientesRouter.get("/", async (req, res) => {
            AND (${condicionNombreParecido("p.nombre", 1, q, conDistancia)}
           OR p.numero_expediente::text = $1
           OR $1 = ANY(p.numero_expediente_alias)
-          OR ${condicionNombreParecido("prop.nombre", 1, q, conDistancia)})`
+          OR ${condicionNombreParecido("prop.nombre", 1, q, conDistancia)}
+          -- EL TELEFONO Y LA CEDULA DEL DUEÑO, por PREFIJO y no por
+          -- parecido. En una cadena de digitos un «parecido» no es un
+          -- error de tipeo: es otro numero. Es el mismo criterio que usa
+          -- la busqueda de clientes, y hacia falta aca porque el telefono
+          -- es lo primero que la recepcionista tiene a mano cuando el
+          -- dueño llama y no se acuerda del nombre de la mascota.
+          OR prop.telefono LIKE $1 || '%'
+          OR prop.numero_identificacion LIKE $1 || '%')`
       : `WHERE p.unificado_hacia_id IS NULL${porCompletar}`;
   const params = q ? [q] : [];
 
@@ -240,7 +248,13 @@ pacientesRouter.get("/", async (req, res) => {
     ? `ORDER BY ${soloIncompletas ? urgentesPrimero : ""}GREATEST(
          ${puntajeNombreParecido("p.nombre", 1)},
          CASE WHEN p.numero_expediente::text = $1 THEN 1.0 ELSE 0 END,
-         ${puntajeNombreParecido("prop.nombre", 1)} * 0.9
+         ${puntajeNombreParecido("prop.nombre", 1)} * 0.9,
+         -- UN TELEFONO O UNA CEDULA QUE EMPIEZA IGUAL ES CASI SEGURO
+         -- quien se busca: nadie escribe ocho digitos por casualidad.
+         -- Queda en 0.9, debajo del nombre exacto de la mascota y del
+         -- numero de expediente, que son la identificacion del paciente.
+         CASE WHEN prop.telefono LIKE $1 || '%' THEN 0.9 ELSE 0 END,
+         CASE WHEN prop.numero_identificacion LIKE $1 || '%' THEN 0.9 ELSE 0 END
        ) DESC, p.nombre ASC`
     : `ORDER BY ${soloIncompletas ? urgentesPrimero : ""}p.nombre`;
 

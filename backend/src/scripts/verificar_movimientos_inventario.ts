@@ -457,10 +457,24 @@ async function main() {
       !/const \[tProducto/.test(pantalla) && !/const \[aProducto/.test(pantalla),
       "ya no hay tres estados paralelos de producto (uno por tarjeta)"
     );
+    // UN SOLO ELEGIDOR DE PRODUCTO, CUALQUIERA SEA EL COMPONENTE.
+    //
+    // Esto contaba `name="mov-producto"` y esperaba uno. El 8 de
+    // diciembre el `<Select>` paso a ser `<ElegirProducto>` --el selector
+    // con buscador, porque Medicavet tiene 1 409 productos y una lista
+    // desplegable no sirve-- y el literal desaparecio: la asercion
+    // acusaba cero.
+    //
+    // La propiedad que importa es «hay UNO, no tres», no «se llama asi».
+    // Se cuentan las dos formas, porque el dia que otra pantalla vuelva a
+    // un `<Select>` con su `name` tiene que seguir valiendo.
+    const elegidoresDeProducto =
+      (pantalla.match(/name="mov-producto"/g) ?? []).length +
+      (pantalla.match(/<ElegirProducto/g) ?? []).length;
     assert(
-      (pantalla.match(/name="mov-producto"/g) ?? []).length === 1,
-      "hay UN selector de producto en la pantalla, no tres",
-      (pantalla.match(/name="mov-producto"/g) ?? []).length
+      elegidoresDeProducto === 1,
+      "hay UN elegidor de producto en la pantalla, no tres",
+      elegidoresDeProducto
     );
 
     // EL SELECTOR, EN SUS DOS FORMAS.

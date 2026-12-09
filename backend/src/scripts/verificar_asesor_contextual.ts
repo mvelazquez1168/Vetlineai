@@ -33,6 +33,7 @@ import { ContextoAsesor, HERRAMIENTAS, HerramientaNoPermitida } from "../asesor/
 import {
   interpretar,
   parametrosDeHerramienta,
+  PREGUNTA_GENERAL,
   preguntas,
   preguntasDeLaPantalla,
   responderExplicacion,
@@ -367,13 +368,37 @@ async function main() {
         "y había más de 4 candidatas, así que el recorte hace algo",
         todasDeEsaRuta.length
       );
-      // EL CONTEXTO EXACTO VA PRIMERO: en `/inventario/servicios`, la
-      // pregunta del costo de un servicio antes que las heredadas de
-      // `/inventario`.
+      // EL CONTEXTO EXACTO VA ANTES QUE LAS HEREDADAS: en
+      // `/inventario/servicios`, la pregunta del costo de un servicio
+      // antes que las de `/inventario`.
+      //
+      // ESTO MIRABA EL INDICE 0 Y YA NO PUEDE. La pregunta general
+      // --«¿Como esta mi clinica hoy?»-- va PRIMERA en cualquier
+      // pantalla, y es una decision escrita y argumentada en
+      // `preguntasDeLaPantalla`: no depende de donde este parado quien
+      // pregunta. Asi que el indice 0 es la general y la aserción fallaba
+      // acusando `clinica_hoy`.
+      //
+      // La propiedad que importa no era «esta en el indice 0» sino «va
+      // antes que las heredadas», y eso sigue siendo verdad. Un
+      // verificador que fija una posicion en vez de un orden se rompe
+      // cada vez que se agrega algo adelante, sin que nada este mal.
       const deServicios = await preguntasDeLaPantalla(db, ctx, PANTALLA.inventarioServicios);
+      const sinLaGeneral = deServicios.filter((p) => p.codigo !== PREGUNTA_GENERAL);
+      const posExacta = sinLaGeneral.findIndex(
+        (p) => p.contexto === PANTALLA.inventarioServicios
+      );
+      const posHeredada = sinLaGeneral.findIndex(
+        (p) => p.contexto && p.contexto !== PANTALLA.inventarioServicios
+      );
       assert(
-        deServicios[0]?.contexto === PANTALLA.inventarioServicios,
-        "en una ruta hija, la pregunta de contexto exacto va primero",
+        posExacta === 0 && (posHeredada === -1 || posHeredada > posExacta),
+        "en una ruta hija, la pregunta de contexto exacto va antes que las heredadas",
+        sinLaGeneral.map((p) => `${p.codigo} (${p.contexto})`)
+      );
+      assert(
+        deServicios[0]?.codigo === PREGUNTA_GENERAL,
+        "y la pregunta general sigue yendo primera, en cualquier pantalla",
         deServicios[0]?.codigo
       );
 

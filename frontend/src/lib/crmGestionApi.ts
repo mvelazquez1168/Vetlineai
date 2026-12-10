@@ -294,10 +294,22 @@ export interface Medicion {
 export interface IndicadoresCliente {
   propietarioId: string;
   valorDeVida: {
-    margenAcumulado: number;
+    /**
+     * `null` cuando NINGÚN cargo del cliente tiene costo cargado.
+     *
+     * Sin un solo costo, el margen es el ingreso con otro nombre.
+     * Mostrarlo le dice a la clínica que gana el 100 %, y es el caso de
+     * las ventas importadas: no hay movimiento de inventario del cual
+     * sacar un costo.
+     */
+    margenAcumulado: number | null;
     gastoAcumulado: number;
     /** Cargos costeados con el costo de lista y no con la compra real. */
     cargosConCostoEstimado: number;
+    /** Cuántos cargos quedaron afuera del margen por no tener costo. */
+    cargosSinCosto: number;
+    /** Cuántos cargos hay en total, para poder decir «todos». */
+    cargos: number;
     proyeccion: number | null;
     supuesto: string;
     lectura: string;

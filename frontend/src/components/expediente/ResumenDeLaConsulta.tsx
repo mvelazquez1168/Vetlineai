@@ -224,7 +224,13 @@ export function ResumenDeLaConsulta({
 
       <Seccion titulo="Control" hay={Boolean(r.control.fecha)}>
         <p>
-          {r.control.fecha}
+          {/* CON EL FORMATO DEL SISTEMA. Antes se imprimía el valor
+              crudo, y cuando el backend mandaba un `Date` la pantalla
+              mostraba «Thu Dec 17 2026 00:00:00 GMT+0000».
+              `formatearFechaCorta` ya sabe que una fecha sin hora no se
+              convierte de zona: lo aprendió con un lote que vencía el
+              26 y se mostraba venciendo el 25. */}
+          {r.control.fecha ? formatearFechaCorta(r.control.fecha, zonaHoraria) : ""}
           {r.control.motivo ? ` — ${r.control.motivo}` : ""}
         </p>
       </Seccion>

@@ -355,8 +355,37 @@ export async function listaDeAtenciones(
   p: Periodo
 ): Promise<Array<Record<string, unknown>>> {
   const r = await db.query(
-    `SELECT a.cerrada_en::date::text AS fecha, pac.nombre AS paciente,
-            per.nombre AS medico, a.tipo_consulta, a.id
+    `SELECT a.cerrada_en::date::text AS fecha,
+            pac.nombre AS paciente,
+            -- EL MÉDICO, Y SI NO HAY, DE DÓNDE SALIÓ LA ATENCIÓN.
+            --
+            -- Las importadas de Digital Vet pueden no tener médico
+            -- ligado —el archivo trae el nombre como texto, no una
+            -- persona de esta clínica— y la columna mostraba «—», que
+            -- no dice nada. Ahora dice el nombre del archivo si está, y
+            -- si no, que vino importada: «—» hacía pensar en un dato
+            -- perdido cuando lo que pasa es que la atención es vieja.
+            --
+            -- El título va con persona_nombre_con_titulo: la
+            -- migración 269 sacó el «Dra.» de personas.nombre, así que
+            -- per.nombre a secas mostraba el nombre pelado.
+            COALESCE(
+              persona_nombre_con_titulo(per.titulo, per.nombre),
+              NULLIF(btrim(COALESCE(a.medico_nombre_origen, '')), ''),
+              CASE WHEN a.origen_sistema = 'digital_vet'
+                   THEN 'Importada de Digital Vet' END
+            ) AS medico,
+            -- EL TIPO COMO SE LEE, no como se guarda. La columna decía
+            -- consulta_general; la función es la única que traduce.
+            COALESCE(
+              tipo_consulta_visible(a.tenant_id, a.tipo_consulta),
+              CASE WHEN a.origen_sistema = 'digital_vet'
+                   THEN 'Importada de Digital Vet' END
+            ) AS tipo_consulta,
+            a.id,
+            -- EL PACIENTE, PARA PODER ABRIR SU FICHA. Sin esto el
+            -- enlace no tenía a dónde ir y caía en la lista.
+            a.paciente_id
        FROM atenciones a
        JOIN pacientes pac ON pac.id = a.paciente_id
        LEFT JOIN personas per ON per.id = a.medico_id

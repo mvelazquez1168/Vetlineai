@@ -150,19 +150,41 @@ export function Ficha360({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           titulo="Margen acumulado"
-          valor={colones(v?.margenAcumulado ?? 0)}
+          // SIN NINGÚN COSTO CARGADO NO SE MUESTRA UN NÚMERO.
+          //
+          // El backend manda `margenAcumulado: null` cuando ninguno de
+          // los cargos del cliente tiene costo. Antes la tarjeta decía
+          // «Margen acumulado ₡3 356 283» justo al lado de «Ingresos
+          // acumulados ₡3 356 283» —el caso de Medicavet, donde las
+          // ventas se importaron y no hay movimiento de inventario del
+          // cual sacar un costo— y eso le dice a la clínica que gana el
+          // 100 %.
+          valor={
+            v && v.margenAcumulado === null
+              ? "sin costo cargado"
+              : colones(v?.margenAcumulado ?? 0)
+          }
           metrica="margen"
           // EL DETALLE DICE CON QUÉ COSTO ESTÁ CALCULADO cuando es
           // estimado. Un margen con el costo de lista no es el margen, y
           // mostrarlo sin decirlo es cómo alguien decide un precio con un
           // número que no era.
           detalle={
-            `De ${colones(v?.gastoAcumulado ?? 0)} gastados` +
-            (v && v.cargosConCostoEstimado > 0
-              ? ` · ${v.cargosConCostoEstimado} cargo(s) con costo estimado`
-              : "")
+            v && v.margenAcumulado === null
+              ? `Los ${v.cargos} cargo(s) de este cliente no tienen costo: ` +
+                `cárguelo en el catálogo y el margen aparece solo`
+              : `De ${colones(v?.gastoAcumulado ?? 0)} gastados` +
+                (v && v.cargosConCostoEstimado > 0
+                  ? ` · ${v.cargosConCostoEstimado} cargo(s) con costo estimado`
+                  : (v && v.cargosSinCosto > 0
+                      ? ` · ${v.cargosSinCosto} sin costo, afuera del margen`
+                      : ""))
           }
-          valorEstado={v && v.cargosConCostoEstimado > 0 ? "aviso" : "normal"}
+          valorEstado={
+            v && (v.margenAcumulado === null || v.cargosConCostoEstimado > 0 || v.cargosSinCosto > 0)
+              ? "aviso"
+              : "normal"
+          }
         />
         <KpiCard
           titulo="Veces que vino"

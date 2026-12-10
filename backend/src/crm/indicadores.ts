@@ -44,7 +44,20 @@ export interface ValorDeVida {
    * comisión aprobada. En la ficha de un cliente de Medicavet el margen
    * salía igual al gasto.
    */
-  margenAcumulado: number;
+  /**
+   * El margen, o `null` cuando NINGÚN cargo tiene costo cargado.
+   *
+   * Si no hay un solo costo, «margen» es el ingreso con otro nombre, y
+   * mostrarlo es decirle a la clínica que gana el 100 %. Es el caso de
+   * Medicavet: 48 977 cargos importados, ninguno con movimiento de
+   * inventario del cual sacar un costo. Con `null`, la pantalla muestra
+   * «sin costo cargado» en vez de un número que no significa eso.
+   */
+  margenAcumulado: number | null;
+  /** Cuántos cargos no tienen costo con qué calcular el margen. */
+  cargosSinCosto: number;
+  /** Cuántos cargos hay en total, para poder decir «todos». */
+  cargos: number;
   /** Lo facturado, con `INGRESO_CARGO`: incluye lo consumido de un paquete. */
   gastoAcumulado: number;
   /**
@@ -127,6 +140,7 @@ export async function valorDeVida(
     gasto: string;
     costo: string;
     sin_costo: number;
+    cargos_contados: number;
     estimados: number;
     cuentas: number;
     dias_con_compra: number;
@@ -141,6 +155,7 @@ export async function valorDeVida(
      SELECT COALESCE(sum(${INGRESO_CARGO}), 0)::numeric(14,2)::text AS gasto,
             COALESCE(sum(${COSTO_DIRECTO}), 0)::numeric(14,2)::text AS costo,
             count(*) FILTER (WHERE ${SIN_COSTO})::int AS sin_costo,
+            count(*)::int AS cargos_contados,
             count(*) FILTER (WHERE ${COSTO_ES_ESTIMADO})::int AS estimados,
             count(DISTINCT cu.id)::int AS cuentas,
             -- LOS DÍAS DISTINTOS EN QUE DEJÓ DINERO. Es lo que la clínica
@@ -182,8 +197,21 @@ export async function valorDeVida(
       `No es una promesa: es la cuenta más simple que se puede revisar a mano.`;
   }
 
+  // SI NINGÚN CARGO TIENE COSTO, NO HAY MARGEN QUE MOSTRAR.
+  //
+  // `f.sin_costo` ya se contaba en la consulta y no se devolvía nunca.
+  // Con todos los cargos sin costo, `margen === gasto` y la tarjeta
+  // decía «Margen acumulado ₡3 356 283» al lado de «Ingresos acumulados
+  // ₡3 356 283». Lo reportó Miguel mirando la ficha de un cliente de
+  // Medicavet.
+  const totalCargos = Number(f.cargos_contados ?? 0);
+  const sinCosto = Number(f.sin_costo ?? 0);
+  const todosSinCosto = totalCargos > 0 && sinCosto === totalCargos;
+
   return {
-    margenAcumulado: Math.round(margen * 100) / 100,
+    margenAcumulado: todosSinCosto ? null : Math.round(margen * 100) / 100,
+    cargosSinCosto: sinCosto,
+    cargos: totalCargos,
     gastoAcumulado: gasto,
     cargosConCostoEstimado: f.estimados,
     visitas: { cuentas: f.cuentas, diasConCompra: f.dias_con_compra },

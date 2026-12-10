@@ -89,7 +89,16 @@ export const LISTAS: DefinicionLista[] = [
     columnaSuma: null,
     filas: listaDeAtenciones,
     total: atenciones,
-    destino: (f) => `/pacientes?atencion=${f.id}`,
+    // LA FICHA DEL PACIENTE, CON ESA ATENCIÓN ABIERTA.
+    //
+    // Decía `/pacientes?atencion=<id>`, que es la LISTA de pacientes, y
+    // además `?atencion=` no lo leía ninguna pantalla: el botón «Ver →»
+    // llevaba a un fichero de mil pacientes y la persona tenía que
+    // buscar a mano la atención que acababa de señalar. La ficha es
+    // `/pacientes/:id`, y ahí la pestaña Visitas abre la consulta en
+    // modo lectura.
+    destino: (f) =>
+      f.paciente_id ? `/pacientes/${f.paciente_id}?atencion=${f.id}` : null,
   },
   {
     clave: "clientes_nuevos",

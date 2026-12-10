@@ -136,6 +136,20 @@ export async function resumenDeLaAtencion(
             -- saco el Dra. de personas.nombre, asi que pegarlo de nuevo
             -- aca a mano seria la segunda forma de armarlo.
             persona_nombre_con_titulo(m.titulo, m.nombre) AS medico_nombre,
+            -- LA FECHA DEL CONTROL, COMO TEXTO Y NO COMO date.
+            --
+            -- at.* la traía como columna date, y node-postgres
+            -- convierte un date en un objeto Date de JavaScript. El
+            -- resumen la pasaba por String(...) y en pantalla salía
+            -- «Thu Dec 17 2026 00:00:00 GMT+0000 (Coordinated Universal
+            -- Time)».
+            --
+            -- Una fecha SIN HORA no se convierte de zona: el 17 de
+            -- diciembre es el 17 en Costa Rica y en Tokio. Convertirla a
+            -- texto en la base es lo que garantiza que nadie la
+            -- reinterprete, y es el mismo patrón que ya usa
+            -- fecha_visita tres líneas arriba.
+            at.control_fecha::text AS control_fecha,
             cu.numero AS cuenta_numero
        FROM atenciones at
        JOIN pacientes p ON p.id = at.paciente_id
@@ -150,7 +164,21 @@ export async function resumenDeLaAtencion(
   const f = a.rows[0];
   const texto = (k: string): string | null => {
     const v = f[k];
-    return v === null || v === undefined || String(v).trim() === "" ? null : String(v);
+    if (v === null || v === undefined) return null;
+    // UN `Date` ACÁ ES UN DEFECTO, NO UN VALOR.
+    //
+    // `String(new Date(...))` da «Thu Dec 17 2026 00:00:00 GMT+0000
+    // (Coordinated Universal Time)», que es lo que se vio en el resumen
+    // de la consulta. Pasó porque `at.*` trae las columnas `date` como
+    // objetos `Date`.
+    //
+    // La corrección de fondo es traerlas con `::text` desde la consulta
+    // —así se hace arriba—, y esto es el cinturón: si mañana alguien
+    // agrega otra columna de fecha al `SELECT *`, sale como `2026-12-17`
+    // y no como un volcado del objeto. Nunca más un `toString()` en
+    // pantalla.
+    if (v instanceof Date) return v.toISOString().slice(0, 10);
+    return String(v).trim() === "" ? null : String(v);
   };
 
   const examen = await resumenDelExamen(db, atencionId);

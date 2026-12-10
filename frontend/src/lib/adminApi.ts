@@ -7,25 +7,43 @@ import { CasoSinActividad, CerrarCasoInput, Derivacion, Desenlace, Mensaje } fro
 // colegiado). Sin médico_nombre ni paciente_nombre en la fila.
 export interface AtencionReporte {
   id: string;
+  /**
+   * El día de la atención, **como texto** (`2026-12-08`).
+   *
+   * Lo manda la base con `::text` a propósito. Antes venía como columna
+   * `date`, node-postgres la convertía en `Date`, el JSON la serializaba
+   * «2026-12-08T00:00:00.000Z» y la pantalla le pegaba otro
+   * «T00:00:00Z» atrás: eso era el «Invalid Date» que Miguel vio el 10
+   * de diciembre. Una fecha sin hora viaja como texto.
+   */
   fecha: string;
-  hora_inicio: string;
-  hora_fin: string;
+  hora_inicio: string | null;
+  hora_fin: string | null;
   numero_expediente: number | null;
+  paciente_nombre: string;
+  estado: string;
+  /** Si tiene cita. Las que no, van además en el cuadro de abajo. */
+  con_cita: boolean;
   colegiatura: string | null;
 }
 
-// Ya no es una fila de tabla — solo el expediente de referencia para la
-// nota de "no omitidos" en la pantalla.
-export interface CasoSinCitaReporte {
+/** Una atención del rango que no tiene cita. Lleva su fecha. */
+export interface AtencionSinCitaReporte {
   id: string;
+  fecha: string;
   numero_expediente: number | null;
+  paciente_nombre: string;
+  medico_nombre: string;
 }
 
 export interface ReporteAtenciones {
   atenciones: AtencionReporte[];
-  casosSinCita: CasoSinCitaReporte[];
+  /** Las atenciones sin cita. El nombre viejo se mantiene en el JSON. */
+  casosSinCita: AtencionSinCitaReporte[];
   totalAtenciones: number;
   totalesPorMedico: { medicoNombre: string; total: number }[];
+  /** El reparto por estado: un borrador no es una consulta firmada. */
+  porEstado: { estado: string; total: number }[];
 }
 
 export interface Especialidad {

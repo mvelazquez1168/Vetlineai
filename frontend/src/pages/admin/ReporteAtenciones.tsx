@@ -5,7 +5,7 @@ import { Input } from "../../components/ui/Input";
 import { Select } from "../../components/ui/Select";
 import { Table, TableColumn } from "../../components/ui/Table";
 import { AtencionReporte, Medico, ReporteAtenciones as ReporteAtencionesData, adminApi } from "../../lib/adminApi";
-import { fechaHoyEnZona } from "../../lib/formatFecha";
+import { fechaHoyEnZona, formatearFechaCorta } from "../../lib/formatFecha";
 import { useAuth } from "../../hooks/useAuth";
 import { guardarComoArchivo } from "../../lib/descargas";
 
@@ -29,18 +29,31 @@ function ultimoDiaDelMes(offsetMeses: number, zonaHoraria: string | null): Date 
   return new Date(Date.UTC(anio, mes + offsetMeses, 0));
 }
 
-function formatearFechaCorta(iso: string): string {
-  return new Date(`${iso}T00:00:00Z`).toLocaleDateString("es-CR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+// ---------------------------------------------------------------------
+// ACÁ HABÍA UNA COPIA DE `formatearFechaCorta`, Y DABA «Invalid Date»
+// ---------------------------------------------------------------------
+//
+// Hacía `new Date(`${iso}T00:00:00Z`)` suponiendo que `iso` era
+// «2026-12-08». Lo que llegaba era «2026-12-08T00:00:00.000Z» —la
+// columna `date` de la base convertida en `Date` y serializada por el
+// JSON—, así que la cadena quedaba «…000ZT00:00:00Z» y el `Date` nacía
+// inválido. La pantalla mostraba literalmente «Invalid Date».
+//
+// Dos arreglos, y los dos hacían falta: la fecha ahora viaja como texto
+// desde la base, y acá se usa el formateador COMPARTIDO, que es el que
+// da «8 dic 2026» en todo el resto de la plataforma. Una copia local de
+// un formato es la forma de que esta pantalla muestre «08/12/2026» y la
+// de al lado «8 dic 2026» para el mismo día.
+function formatearHora(hora: string | null): string {
+  return hora ? hora.slice(0, 5) : "—";
 }
 
-function formatearHora(hora: string): string {
-  return hora.slice(0, 5);
-}
+/** Cómo se lee el estado de una atención. */
+const ESTADO_LEGIBLE: Record<string, string> = {
+  cerrada: "Cerrada",
+  borrador: "En borrador",
+  abierta: "Abierta",
+};
 
 // prompt_code_reporte_atenciones — respaldo ante el colegio de médicos
 // veterinarios. La cita completada es la fila principal (tiene horario);
@@ -100,13 +113,34 @@ export function ReporteAtenciones() {
   };
 
   const columns: TableColumn<AtencionReporte>[] = [
-    { key: "fecha", header: "Fecha de atención", render: (a) => formatearFechaCorta(a.fecha) },
+    {
+      key: "fecha",
+      header: "Fecha de atención",
+      render: (a) => formatearFechaCorta(a.fecha, zonaHoraria),
+    },
     { key: "inicio", header: "Hora de inicio", render: (a) => formatearHora(a.hora_inicio) },
     { key: "fin", header: "Hora de fin", render: (a) => formatearHora(a.hora_fin) },
     {
       key: "expediente",
       header: "N.º Expediente",
       render: (a) => (a.numero_expediente != null ? a.numero_expediente : "—"),
+    },
+    {
+      key: "paciente",
+      header: "Paciente",
+      render: (a) => a.paciente_nombre,
+    },
+    {
+      // EL ESTADO VA A LA VISTA. Sin él, un borrador se lee igual que
+      // una consulta firmada, y el reporte es un respaldo ante el
+      // colegio: no puede dar por cerrado lo que el médico dejó a medias.
+      key: "estado",
+      header: "Estado",
+      render: (a) => (
+        <span className={a.estado === "cerrada" ? "" : "text-warning"}>
+          {ESTADO_LEGIBLE[a.estado] ?? a.estado}
+        </span>
+      ),
     },
     {
       key: "colegiatura",
@@ -164,7 +198,17 @@ export function ReporteAtenciones() {
           </div>
 
           <div className="mt-4 rounded-2xl border border-black/5 bg-surface p-4">
-            <p className="font-semibold text-primary">Total de atenciones: {datos.totalAtenciones}</p>
+            <p className="font-semibold text-primary">
+              Total de atenciones: {datos.totalAtenciones}
+              {datos.porEstado.length > 1 && (
+                <span className="font-normal text-text-muted">
+                  {" — "}
+                  {datos.porEstado
+                    .map((e) => `${e.total} ${(ESTADO_LEGIBLE[e.estado] ?? e.estado).toLowerCase()}`)
+                    .join(", ")}
+                </span>
+              )}
+            </p>
             {datos.totalesPorMedico.length > 0 && (
               <ul className="mt-2 space-y-1 text-sm text-text-muted">
                 {datos.totalesPorMedico.map((t) => (
@@ -176,22 +220,35 @@ export function ReporteAtenciones() {
             )}
           </div>
 
-          <div className="mt-8 rounded-2xl border border-error/20 bg-error/5 p-4">
-            <h2 className="text-sm font-bold text-error">Casos del rango sin cita asociada</h2>
+          {/* ACÁ DECÍA «Casos del rango sin cita asociada» Y MIRABA LOS
+              CASOS DE VETLINE AI, que en Medicavet están casi vacíos: el
+              cuadro contestaba «no hay casos sin cita» mientras había
+              atenciones. Ahora son las ATENCIONES sin cita, con su
+              fecha, y salen de la misma consulta que la tabla de arriba
+              —son un subconjunto—, así que no hay forma de que las dos
+              se contradigan. */}
+          <div className="mt-8 rounded-2xl border border-black/5 bg-surface p-4">
+            <h2 className="text-sm font-bold text-text-primary">Atenciones sin cita en la agenda</h2>
             <p className="mt-1 text-sm text-text-muted">
-              No tienen ninguna cita vinculada — no cuentan con horario registrado, así que no aparecen en la tabla
-              de arriba. No se omiten del reporte.
+              Pasaron, pero nadie las agendó: no tienen hora de la agenda, así que las horas de la
+              tabla salen de cuándo se abrió y se cerró la atención. Están en el total y en la tabla
+              de arriba; acá se listan aparte para que no se pasen por alto.
             </p>
-            <p className="mt-2 text-sm">
-              {datos.casosSinCita.length === 0 ? (
-                <span className="text-text-muted">No hay casos sin cita en este rango.</span>
-              ) : (
-                <>
-                  <span className="font-semibold text-text-primary">N.º de expediente: </span>
-                  {datos.casosSinCita.map((c) => (c.numero_expediente != null ? c.numero_expediente : "—")).join(", ")}
-                </>
-              )}
-            </p>
+            {datos.casosSinCita.length === 0 ? (
+              <p className="mt-2 text-sm text-text-muted">
+                Todas las atenciones del rango tienen su cita.
+              </p>
+            ) : (
+              <ul className="mt-2 space-y-1 text-sm text-text-primary">
+                {datos.casosSinCita.map((c) => (
+                  <li key={c.id}>
+                    {formatearFechaCorta(c.fecha, zonaHoraria)} · {c.paciente_nombre}
+                    {c.numero_expediente != null ? ` (expediente ${c.numero_expediente})` : ""} ·{" "}
+                    {c.medico_nombre}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </>
       ) : null}

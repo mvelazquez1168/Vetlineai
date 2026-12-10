@@ -15,6 +15,8 @@ import {
   ejecutarReaperturaCaso,
 } from "../cierreCaso";
 import { exigirPermiso } from "../permisos";
+import { zonaDeLaClinica } from "../fecha";
+import { obtenerDatosReporteAtenciones } from "../reporteAtencionesDatos";
 import { resolverFechaCorte } from "../casosSinActividad";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { marcaYAutor } from "../marca/marcaDeLaSolicitud";
@@ -1939,68 +1941,6 @@ function parseRangoFechas(req: import("express").Request): { desde: string; hast
   return { desde, hasta };
 }
 
-async function obtenerDatosReporteAtenciones(
-  db: import("pg").PoolClient,
-  rango: { desde: string; hasta: string },
-  medicoId?: string
-) {
-  const paramsAtenciones: any[] = [rango.desde, rango.hasta];
-  let filtroMedicoAtenciones = "";
-  if (medicoId) {
-    paramsAtenciones.push(medicoId);
-    filtroMedicoAtenciones = `AND ci.medico_id = $${paramsAtenciones.length}`;
-  }
-
-  // prompt: 5 columnas exactas — fecha de atención, hora de inicio, hora de
-  // fin, número de expediente, número de colegiado. paciente_nombre se cayó
-  // del SELECT (ya no se renderiza en ningún lado); medico_id/medico_nombre
-  // se mantienen solo para el bloque de totales por médico más abajo.
-  const atencionesResult = await db.query(
-    `SELECT ci.id, ci.fecha, ci.hora_inicio, ci.hora_fin,
-            c.numero_expediente,
-            per.id AS medico_id, per.nombre AS medico_nombre, per.colegiatura
-     FROM citas ci
-     JOIN personas per ON per.id = ci.medico_id
-     LEFT JOIN casos c ON c.id = ci.caso_id
-     WHERE ci.estado = 'completada' AND ci.fecha BETWEEN $1 AND $2 ${filtroMedicoAtenciones}
-     ORDER BY ci.fecha, ci.hora_inicio`,
-    paramsAtenciones
-  );
-
-  const paramsCasosSinCita: any[] = [rango.desde, rango.hasta];
-  let filtroMedicoCasos = "";
-  if (medicoId) {
-    paramsCasosSinCita.push(medicoId);
-    filtroMedicoCasos = `AND c.medico_id = $${paramsCasosSinCita.length}`;
-  }
-
-  // Ya no es una tabla con columnas propias — solo la lista de expedientes
-  // que quedan fuera de la tabla de atenciones, para que el reporte nunca
-  // los omita en silencio sin fingir que tienen las 5 columnas de arriba.
-  const casosSinCitaResult = await db.query(
-    `SELECT c.id, c.numero_expediente
-     FROM casos c
-     WHERE NOT EXISTS (SELECT 1 FROM citas ci WHERE ci.caso_id = c.id)
-       AND c.creado_en::date BETWEEN $1 AND $2 ${filtroMedicoCasos}
-     ORDER BY c.creado_en`,
-    paramsCasosSinCita
-  );
-
-  const totalesPorMedico = new Map<string, { medicoNombre: string; total: number }>();
-  for (const fila of atencionesResult.rows) {
-    const actual = totalesPorMedico.get(fila.medico_id) ?? { medicoNombre: fila.medico_nombre, total: 0 };
-    actual.total += 1;
-    totalesPorMedico.set(fila.medico_id, actual);
-  }
-
-  return {
-    atenciones: atencionesResult.rows,
-    casosSinCita: casosSinCitaResult.rows,
-    totalAtenciones: atencionesResult.rows.length,
-    totalesPorMedico: Array.from(totalesPorMedico.values()),
-  };
-}
-
 adminRouter.get("/reporte-atenciones", async (req, res) => {
   const rango = parseRangoFechas(req);
   if (!rango) {
@@ -2009,7 +1949,12 @@ adminRouter.get("/reporte-atenciones", async (req, res) => {
   const medicoId = typeof req.query.medicoId === "string" && req.query.medicoId ? req.query.medicoId : undefined;
 
   try {
-    const datos = await obtenerDatosReporteAtenciones(req.db!, rango, medicoId);
+    const datos = await obtenerDatosReporteAtenciones(
+      req.db!,
+      rango,
+      medicoId,
+      await zonaDeLaClinica(req.db!, req.auth!.tenantId!)
+    );
     res.json(datos);
   } catch (err) {
     console.error("GET /admin/reporte-atenciones", err);
@@ -2025,7 +1970,12 @@ adminRouter.get("/reporte-atenciones/pdf", async (req, res) => {
   const medicoId = typeof req.query.medicoId === "string" && req.query.medicoId ? req.query.medicoId : undefined;
 
   try {
-    const datos = await obtenerDatosReporteAtenciones(req.db!, rango, medicoId);
+    // LA MISMA LLAMADA QUE LA PANTALLA, con la misma zona: si el PDF
+    // resolviera el día por su cuenta, el papel y la pantalla podrían
+    // discrepar en un día para toda atención cerrada después de las
+    // 18:00 de Costa Rica.
+    const zona = await zonaDeLaClinica(req.db!, req.auth!.tenantId!);
+    const datos = await obtenerDatosReporteAtenciones(req.db!, rango, medicoId, zona);
 
     const tenantResult = await req.db!.query(
       `SELECT t.nombre, t.nombre_fiscal, t.numero_identificacion, ti.etiqueta AS tipo_identificacion_etiqueta
@@ -2046,6 +1996,7 @@ adminRouter.get("/reporte-atenciones/pdf", async (req, res) => {
       rango,
       generadoPor,
       generadoEn: new Date(),
+      zonaHoraria: zona,
       ...datos,
     }, marca, usuario);
 

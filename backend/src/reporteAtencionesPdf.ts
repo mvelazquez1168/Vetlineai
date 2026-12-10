@@ -1,4 +1,5 @@
 import PDFDocument from "pdfkit";
+import { fechaCortaEnZona } from "./fecha";
 import { MarcaDeClinica, pieDeExportacion } from "./marca/marcaClinica";
 import { dibujarEncabezado } from "./pdf/marcaPdf";
 
@@ -22,16 +23,31 @@ import { dibujarEncabezado } from "./pdf/marcaPdf";
 // profesional que se muestra en la tabla.
 interface FilaAtencion {
   id: string;
-  fecha: Date;
-  hora_inicio: string;
-  hora_fin: string;
+  /**
+   * El día de la atención, COMO TEXTO (`2026-12-08`).
+   *
+   * Era `Date` y la base manda `::text` desde el 10 de diciembre: una
+   * fecha sin hora no se convierte de zona. Acá eso importaba el doble,
+   * porque `new Date("2026-12-08T00:00:00.000Z")` formateado con
+   * `timeZone: "UTC"` daba el día correcto por casualidad, y el día que
+   * alguien sacara ese `timeZone` el PDF habría mostrado el 7.
+   */
+  fecha: string;
+  hora_inicio: string | null;
+  hora_fin: string | null;
   numero_expediente: number | null;
+  paciente_nombre: string;
+  estado: string;
   colegiatura: string | null;
 }
 
-interface FilaCasoSinCita {
+/** Una atención del rango sin cita en la agenda. Lleva su fecha. */
+interface FilaSinCita {
   id: string;
+  fecha: string;
   numero_expediente: number | null;
+  paciente_nombre: string;
+  medico_nombre: string;
 }
 
 export interface DatosReporteAtencionesPdf {
@@ -39,20 +55,46 @@ export interface DatosReporteAtencionesPdf {
   rango: { desde: string; hasta: string };
   generadoPor: string;
   generadoEn: Date;
+  /** La zona de la clínica, para fechar la emisión en su hora. */
+  zonaHoraria?: string | null;
   atenciones: FilaAtencion[];
-  casosSinCita: FilaCasoSinCita[];
+  casosSinCita: FilaSinCita[];
   totalAtenciones: number;
   totalesPorMedico: { medicoNombre: string; total: number }[];
+  porEstado?: { estado: string; total: number }[];
 }
 
-function formatearFechaCorta(fecha: Date | string): string {
-  const d = new Date(fecha);
-  return d.toLocaleDateString("es-CR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
+/**
+ * `2026-12-08` → `8 dic 2026`.
+ *
+ * SIN `new Date`, y por eso: lo que llega es un día, no un instante.
+ * Construir un `Date` para formatear un día obliga a elegir una zona, y
+ * la elección equivocada corre el papel un día entero. El mismo formato
+ * que `formatearFechaCorta` del navegador, que es el de toda la
+ * plataforma.
+ */
+const MESES_CORTOS = [
+  "ene", "feb", "mar", "abr", "may", "jun",
+  "jul", "ago", "sep", "oct", "nov", "dic",
+];
+
+function formatearFechaCorta(fecha: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(fecha));
+  if (!m) return String(fecha);
+  return `${Number(m[3])} ${MESES_CORTOS[Number(m[2]) - 1]} ${m[1]}`;
 }
 
-function formatearHora(hora: string): string {
+function formatearHora(hora: string | null): string {
   // "09:00:00" -> "09:00" — pdfkit no formatea, y el segundo no aporta nada acá.
-  return hora.slice(0, 5);
+  return hora ? hora.slice(0, 5) : "—";
+}
+
+/** Cómo se lee el estado de una atención en el papel. */
+function estadoLegible(estado: string): string {
+  if (estado === "cerrada") return "Cerrada";
+  if (estado === "borrador") return "En borrador";
+  if (estado === "abierta") return "Abierta";
+  return estado;
 }
 
 function colegiaturaOFaltante(colegiatura: string | null): string {
@@ -88,25 +130,45 @@ export function generarPdfReporteAtenciones(
     doc.fontSize(10).fillColor("#000000").font("Helvetica-Bold");
     doc.text(`Rango cubierto: ${formatearFechaCorta(datos.rango.desde)} — ${formatearFechaCorta(datos.rango.hasta)}`);
     doc.font("Helvetica").fillColor(PDF_COLOR_MUTED).fontSize(9);
-    doc.text(`Emitido el ${formatearFechaCorta(datos.generadoEn)} por ${datos.generadoPor}`);
+    // «Emitido el» SÍ es un instante, no un día: va con el formateador de
+    // instantes, que pide una zona. `formatearFechaCorta` de acá arriba
+    // es para días y toma texto, y pasarle un `Date` era el error que
+    // encontró el compilador al cambiar el tipo.
+    doc.text(
+      `Emitido el ${fechaCortaEnZona(datos.generadoEn, datos.zonaHoraria)} por ${datos.generadoPor}`
+    );
     doc.moveDown(1);
 
     // --- Tabla de atenciones ---
     doc.fontSize(12).fillColor(PDF_COLOR_ACENTO).font("Helvetica-Bold").text("Atenciones");
     doc.moveDown(0.3);
 
-    const colX = { fecha: 50, inicio: 130, fin: 190, expediente: 250, colegiatura: 340 };
+    // EL MISMO JUEGO DE COLUMNAS QUE LA PANTALLA. Entraron «Paciente» y
+    // «Estado» el 10 de diciembre: sin el estado, el papel que se le
+    // lleva al colegio da por cerrada una atención que el médico dejó
+    // en borrador.
+    const colX = {
+      fecha: 50,
+      inicio: 118,
+      fin: 158,
+      expediente: 198,
+      paciente: 250,
+      estado: 370,
+      colegiatura: 440,
+    };
     const anchoTabla = 500;
 
     const encabezadoFila = () => {
       doc.rect(50, doc.y, anchoTabla, 18).fill(PDF_COLOR_PRIMARIO);
       const y = doc.y + 4;
       doc.fontSize(8).fillColor("#FFFFFF").font("Helvetica-Bold");
-      doc.text("Fecha", colX.fecha, y, { width: 75 });
-      doc.text("Inicio", colX.inicio, y, { width: 55 });
-      doc.text("Fin", colX.fin, y, { width: 55 });
-      doc.text("Expediente", colX.expediente, y, { width: 85 });
-      doc.text("Colegiado", colX.colegiatura, y, { width: 200 });
+      doc.text("Fecha", colX.fecha, y, { width: 64 });
+      doc.text("Inicio", colX.inicio, y, { width: 36 });
+      doc.text("Fin", colX.fin, y, { width: 36 });
+      doc.text("Expediente", colX.expediente, y, { width: 48 });
+      doc.text("Paciente", colX.paciente, y, { width: 116 });
+      doc.text("Estado", colX.estado, y, { width: 66 });
+      doc.text("Colegiado", colX.colegiatura, y, { width: 110 });
       doc.y += 20;
     };
 
@@ -126,15 +188,20 @@ export function generarPdfReporteAtenciones(
         }
         const y = doc.y;
         doc.fillColor("#000000");
-        doc.text(formatearFechaCorta(fila.fecha), colX.fecha, y, { width: 75 });
-        doc.text(formatearHora(fila.hora_inicio), colX.inicio, y, { width: 55 });
-        doc.text(formatearHora(fila.hora_fin), colX.fin, y, { width: 55 });
+        doc.text(formatearFechaCorta(fila.fecha), colX.fecha, y, { width: 64 });
+        doc.text(formatearHora(fila.hora_inicio), colX.inicio, y, { width: 36 });
+        doc.text(formatearHora(fila.hora_fin), colX.fin, y, { width: 36 });
         doc.text(fila.numero_expediente != null ? String(fila.numero_expediente) : "—", colX.expediente, y, {
-          width: 85,
+          width: 48,
         });
+        doc.text(fila.paciente_nombre ?? "—", colX.paciente, y, { width: 116 });
+        // El estado en ámbar cuando no está cerrada: en un papel sin
+        // color igual se lee la palabra, y con color salta a la vista.
+        doc.fillColor(fila.estado === "cerrada" ? "#000000" : "#B45309");
+        doc.text(estadoLegible(fila.estado), colX.estado, y, { width: 66 });
         const colegiatura = colegiaturaOFaltante(fila.colegiatura);
         doc.fillColor(colegiatura === "FALTA COLEGIATURA" ? "#B91C1C" : "#000000");
-        doc.text(colegiatura, colX.colegiatura, y, { width: 200 });
+        doc.text(colegiatura, colX.colegiatura, y, { width: 110 });
         doc.y = y + 14;
       }
     }
@@ -145,7 +212,14 @@ export function generarPdfReporteAtenciones(
       doc.addPage();
       doc.y = 50;
     }
-    doc.fontSize(10).fillColor(PDF_COLOR_PRIMARIO).font("Helvetica-Bold").text(`Total de atenciones: ${datos.totalAtenciones}`);
+    doc.fontSize(10).fillColor(PDF_COLOR_PRIMARIO).font("Helvetica-Bold").text(
+        `Total de atenciones: ${datos.totalAtenciones}` +
+          (datos.porEstado && datos.porEstado.length > 1
+            ? ` — ${datos.porEstado
+                .map((e) => `${e.total} ${estadoLegible(e.estado).toLowerCase()}`)
+                .join(", ")}`
+            : "")
+      );
     doc.moveDown(0.3);
     doc.fontSize(9).font("Helvetica").fillColor("#000000");
     for (const fila of datos.totalesPorMedico) {
@@ -158,18 +232,31 @@ export function generarPdfReporteAtenciones(
       doc.addPage();
       doc.y = 50;
     }
-    doc.fontSize(12).fillColor("#B91C1C").font("Helvetica-Bold").text("Casos del rango sin cita asociada");
+    // ACÁ DECÍA «Casos del rango sin cita asociada» y listaba los casos
+    // de Vetline Ai, que en una clínica que no usa la IA están vacíos:
+    // el papel afirmaba que no había nada mientras había atenciones.
+    // Ahora son las atenciones sin cita, con su fecha, y salen de la
+    // misma consulta que la tabla de arriba.
+    doc.fontSize(12).fillColor("#000000").font("Helvetica-Bold").text("Atenciones sin cita en la agenda");
     doc.fontSize(8.5).fillColor(PDF_COLOR_MUTED).font("Helvetica");
     doc.text(
-      "Estos casos no tienen ninguna cita vinculada — no cuentan con horario registrado, así que no aparecen en la tabla de atenciones de arriba. No se omiten del reporte."
+      "Pasaron, pero nadie las agendó: no tienen hora de la agenda, así que las horas de la tabla salen de cuándo se abrió y se cerró la atención. Están contadas en el total y listadas en la tabla de arriba; acá se repiten aparte para que no se pasen por alto."
     );
     doc.moveDown(0.4);
 
     if (datos.casosSinCita.length === 0) {
-      doc.fontSize(9).fillColor(PDF_COLOR_MUTED).text("No hay casos sin cita en este rango.");
+      doc
+        .fontSize(9)
+        .fillColor(PDF_COLOR_MUTED)
+        .text("Todas las atenciones del rango tienen su cita.");
     } else {
-      const listaExpedientes = datos.casosSinCita.map((c) => (c.numero_expediente ?? "—")).join(", ");
-      doc.fontSize(8.5).fillColor("#000000").text(`N.º de expediente: ${listaExpedientes}`);
+      doc.fontSize(8.5).fillColor("#000000");
+      for (const c of datos.casosSinCita) {
+        const expediente = c.numero_expediente != null ? ` (expediente ${c.numero_expediente})` : "";
+        doc.text(
+          `${formatearFechaCorta(c.fecha)} · ${c.paciente_nombre}${expediente} · ${c.medico_nombre}`
+        );
+      }
     }
 
     // --- Numeración de páginas ---

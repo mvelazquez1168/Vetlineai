@@ -352,8 +352,27 @@ inventarioRouter.get("/productos", async (req, res) => {
                 ORDER BY pr.factor DESC LIMIT 1) AS presentacion_mayor,
               (SELECT pr.factor FROM inv_presentaciones pr
                 WHERE pr.producto_id = p.id AND pr.activo AND pr.para_venta AND pr.factor > 1
-                ORDER BY pr.factor DESC LIMIT 1) AS presentacion_factor
+                ORDER BY pr.factor DESC LIMIT 1) AS presentacion_factor,
+              -- EL PRECIO DE REFERENCIA, para poder elegir en el
+              -- selector. Es el de la presentacion de MENOR factor que
+              -- se venda y tenga precio: la unidad mas chica que
+              -- alguien puede comprar. Va con su nombre porque
+              -- «1 250» sin unidad no se puede leer.
+              --
+              -- NO es el precio que se cobra: eso lo decide
+              -- precioVigente, que puede reemplazarlo por el de una
+              -- lista vigente. Aca no hay lista; esto es el fichero.
+              venta.precio_venta::text AS precio_venta,
+              venta.nombre AS precio_presentacion
          FROM inv_productos p
+         LEFT JOIN LATERAL (
+           SELECT pr.precio_venta, pr.nombre
+             FROM inv_presentaciones pr
+            WHERE pr.producto_id = p.id AND pr.activo AND pr.para_venta
+              AND pr.precio_venta IS NOT NULL
+            ORDER BY pr.factor ASC
+            LIMIT 1
+         ) venta ON true
         WHERE ${where}
         ORDER BY p.nombre
         LIMIT ${porPagina} OFFSET ${(pagina - 1) * porPagina}`,

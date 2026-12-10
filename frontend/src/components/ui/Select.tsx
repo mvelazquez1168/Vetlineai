@@ -1,5 +1,5 @@
 import React, { useId, useRef, useState } from "react";
-import { filtrarOpciones } from "./SelectorBuscable";
+import { Coincidencia, filtrarOpciones } from "./SelectorBuscable";
 import { ListaFlotante } from "./ListaFlotante";
 
 // ---------------------------------------------------------------------
@@ -386,16 +386,43 @@ function SelectConBuscador({
             ancla={campo.current}
             items={visibles}
             claveDe={(o) => o.id || "__ninguna"}
-            vacio="Ninguna opción coincide."
+            // DICE QUÉ SE BUSCÓ. «Ninguna opción coincide» no deja ver
+            // si lo que falla es la lista o lo que se escribió; con el
+            // texto adentro, quien mira sabe qué corregir.
+            vacio={
+              texto.trim() ? `Sin resultados para «${texto.trim()}»` : "No hay opciones para elegir."
+            }
+            // «+ CREAR» DONDE APLIQUE, y aplica justo acá: no encontrar
+            // nada es el momento en que hace falta dar de alta.
+            vacioPie={
+              onCrearNuevo ? (
+                <button
+                  type="button"
+                  className="font-semibold text-accent hover:underline"
+                  // `onMouseDown`: el fondo de `ListaFlotante` cierra en
+                  // `mousedown`, así que con `onClick` el botón ya no
+                  // existiría cuando el clic llega.
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    setAbierto(false);
+                    onCrearNuevo();
+                  }}
+                >
+                  {etiquetaCrearNuevo ?? "+ Crear nuevo"}
+                </button>
+              ) : undefined
+            }
             onElegir={(o) => avisar(o.id)}
             onCerrar={() => setAbierto(false)}
             render={(o) => (
               <>
                 <span className="flex items-baseline justify-between gap-2">
-                  <span className="font-medium">{o.nombre}</span>
+                  <span className="truncate font-medium">
+                    <Coincidencia texto={o.nombre} busqueda={texto} />
+                  </span>
                   {o.nota && <span className="shrink-0 text-xs text-warning">{o.nota}</span>}
                 </span>
-                {o.detalle && <span className="block text-text-muted">{o.detalle}</span>}
+                {o.detalle && <span className="block truncate text-text-muted">{o.detalle}</span>}
               </>
             )}
           />

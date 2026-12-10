@@ -101,11 +101,15 @@ export function useBuscarClientes(texto: string | null, minimo = 2): BusquedaDeC
  */
 export function detalleDelCliente(c: Propietario): string | null {
   const partes: string[] = [];
+  // EL TELÉFONO PRIMERO, que es como lo pidió Miguel y es lo que se usa
+  // para confirmar: el que atiende tiene al cliente al teléfono o
+  // adelante, y el número es el dato que los dos pueden leer. La
+  // mascota va después, y vale cuando hay ocho «MICHAEL ALVAREZ».
+  if (c.telefono) partes.push(c.telefono);
   if (c.paciente_coincide) partes.push(c.paciente_coincide);
   else if (c.cantidad_pacientes) {
     partes.push(c.cantidad_pacientes === 1 ? "1 mascota" : `${c.cantidad_pacientes} mascotas`);
   }
-  if (c.telefono) partes.push(c.telefono);
   if (c.numero_identificacion) partes.push(c.numero_identificacion);
   return partes.length > 0 ? partes.join(" · ") : null;
 }

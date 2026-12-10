@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { SelectorBuscable, olvidarBusqueda } from "../ui/SelectorBuscable";
 import { inventarioApi, type ProductoListado } from "../../lib/inventarioApi";
+import { colones } from "../../lib/colones";
 
 // ---------------------------------------------------------------------
 // ELEGIR UN PRODUCTO, CON BUSCADOR, EN CUALQUIER FORMULARIO
@@ -61,6 +62,37 @@ function clavesDe(p: ProductoListado & { codigo_cabys?: string | null }): Array<
   return [p.codigo, p.codigo_cabys, p.categoria];
 }
 
+/**
+ * LA SEGUNDA LÍNEA DE UN PRODUCTO: código · existencia · precio.
+ *
+ * Los tres hacen falta y cada uno responde una pregunta distinta:
+ *
+ *   · el **código**, para confirmar que es ese y no el parecido;
+ *   · la **existencia**, para saber si se puede sacar antes de elegirlo
+ *     —es lo que hace distinto a este buscador de un desplegable—;
+ *   · el **precio**, porque «AMOXICILINA 250» y «AMOXICILINA 500» se
+ *     escriben casi igual y cuestan distinto.
+ *
+ * Lo que no hay no se escribe: un producto sin precio cargado muestra
+ * código y existencia, no «₡0», que sería un precio que nadie puso.
+ *
+ * ESTO ESTABA DETRÁS DE UN `conExistencia` QUE SE FUE. Era un booleano
+ * para esconder la existencia en Kárdex y en Listas de precio, con el
+ * argumento de que «ahí no aporta nada». Visto en el navegador el 9 de
+ * diciembre en Kárdex: sí aporta, es lo primero que se mira para saber
+ * si el movimiento que se va a buscar existe. Un parámetro para que una
+ * pantalla muestre menos de lo que la otra muestra es la forma en que
+ * dos pantallas del mismo sistema dejan de parecerse.
+ */
+function detalleDelProducto(p: ProductoListado): string {
+  const partes = [p.codigo, `${Number(p.existencia).toLocaleString("es-CR")} ${p.unidad_base}`];
+  if (p.precio_venta !== null && p.precio_venta !== undefined) {
+    const precio = colones(Number(p.precio_venta));
+    partes.push(p.precio_presentacion ? `${precio} / ${p.precio_presentacion}` : precio);
+  }
+  return partes.join(" · ");
+}
+
 export function ElegirProducto({
   productos,
   valor,
@@ -73,7 +105,6 @@ export function ElegirProducto({
    */
   recuerdo,
   autoFoco = false,
-  conExistencia = true,
   deshabilitado = false,
 }: {
   productos: Array<ProductoListado & { codigo_cabys?: string | null }>;
@@ -83,8 +114,6 @@ export function ElegirProducto({
   etiqueta?: string;
   recuerdo?: string;
   autoFoco?: boolean;
-  /** En Kárdex o Listas de precio la existencia no aporta nada. */
-  conExistencia?: boolean;
   deshabilitado?: boolean;
 }) {
   // Lo escrito vive acá y no dentro de `SelectorBuscable`: hace falta
@@ -143,12 +172,9 @@ export function ElegirProducto({
             <span className="block truncate text-sm font-medium text-text-primary">
               {elegido.nombre}
             </span>
-            <span className="block text-xs text-text-muted">
-              {elegido.codigo}
-              {conExistencia
-                ? ` · ${Number(elegido.existencia).toLocaleString("es-CR")} ${elegido.unidad_base}`
-                : ""}
-            </span>
+            {/* La misma segunda línea que en la lista: lo elegido se
+                describe igual que mientras se elegía. */}
+            <span className="block text-xs text-text-muted">{detalleDelProducto(elegido)}</span>
           </span>
           {!deshabilitado && (
             <button
@@ -171,14 +197,12 @@ export function ElegirProducto({
   return (
     <SelectorBuscable
       etiqueta={etiqueta}
-      placeholder="nombre, código o CABYS…"
       // Acá el CABYS sí existe —es una de las claves del producto—, así
-      // que se nombra. La ayuda por omisión no lo menciona porque no es
+      // que se nombra. El rótulo por omisión no lo menciona porque no es
       // verdad en los otros selectores. Ver `SelectorBuscable.ayuda`.
-      ayuda="Escriba el nombre, el código o el CABYS. Muévase con las flechas y elija con Enter."
+      ayuda="Nombre, código o CABYS"
       autoFoco={autoFoco}
       recuerdo={recuerdo}
-      alto="max-h-60"
       texto={texto}
       onTexto={setTexto}
       vacio={
@@ -188,19 +212,17 @@ export function ElegirProducto({
             ? "Buscando en el catálogo…"
             : texto.trim().length < 2
               ? "Escriba dos letras para buscar en todo el catálogo."
-              : "Ningún producto coincide."
+              : `Sin resultados para «${texto.trim()}»`
       }
       opciones={candidatos.map((p) => ({
         id: p.id,
         nombre: p.nombre,
-        detalle: conExistencia
-          ? `${p.codigo} · ${Number(p.existencia).toLocaleString("es-CR")} ${p.unidad_base}`
-          : p.codigo,
+        detalle: detalleDelProducto(p),
         claves: clavesDe(p),
         // SIN EXISTENCIA SE AVISA, PERO NO SE DESHABILITA: una entrada de
         // compra es justamente para lo que no hay, y un ajuste puede
         // necesitar tocar algo en cero.
-        nota: conExistencia && Number(p.existencia) <= 0 ? "sin existencia" : null,
+        nota: Number(p.existencia) <= 0 ? "sin existencia" : null,
       }))}
       onElegir={(o) => {
         onElegir(o.id);

@@ -214,15 +214,17 @@ export function KardexGeneral() {
           />
           {/* EL KÁRDEX ES UN FILTRO, y «Todos» tiene que seguir
               existiendo: acá el buscador aparece cuando no hay producto
-              elegido, y «Cambiar» vuelve a «Todos». La existencia no se
-              muestra porque en un kárdex no dice nada: lo que importa es
-              el movimiento. */}
+              elegido, y «Cambiar» vuelve a «Todos».
+              Acá decía que la existencia «en un kárdex no dice nada» y la
+              escondía con un parámetro. Mirado en el navegador el 9 de
+              diciembre: es lo primero que se busca —si hay cero, no hay
+              movimiento que mirar—, y el parámetro solo lograba que este
+              selector se viera distinto de los otros cuatro. */}
           <ElegirProducto
             productos={productos}
             valor={filtros.producto ?? ""}
             onElegir={(id) => cambiar("producto", id)}
             etiqueta="Producto (todos, si no elige)"
-            conExistencia={false}
             recuerdo="kardex-producto"
           />
           <Select

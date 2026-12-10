@@ -30,6 +30,45 @@ import { createPortal } from "react-dom";
 // filtrados —cada autocompletado busca distinto— y esto solo los dibuja.
 // ---------------------------------------------------------------------
 
+// ---------------------------------------------------------------------
+// LAS MEDIDAS, ESCRITAS UNA VEZ
+// ---------------------------------------------------------------------
+//
+// El alto estaba en dos lugares: `Math.min(320, ...)` para decidir si la
+// lista se abre hacia arriba, y `maxHeight: 320` al dibujarla. Dos
+// numeros que tenian que ser el mismo y nadie obligaba a que lo fueran.
+//
+// Las filas son de DOS lineas —nombre y, debajo, el dato que ayuda a
+// elegir—, asi que una fila mide ~44 px y no ~34. Con el numero viejo la
+// lista decia «me caben 320 px» y pedia 352: cerca del borde inferior se
+// abria hacia abajo y se cortaba.
+//
+// Ocho filas es lo que pidio Miguel y es lo que se puede recorrer con la
+// vista sin desplazarse.
+
+/** Cuantas opciones se ven sin desplazar. */
+const FILAS_VISIBLES = 8;
+/** Lo que mide una fila de dos lineas, medido en pantalla. */
+const ALTO_DE_FILA = 44;
+/** El alto maximo de la lista. */
+const ALTO_MAXIMO = FILAS_VISIBLES * ALTO_DE_FILA;
+
+/**
+ * El ancho minimo de la lista, en pixeles.
+ *
+ * MAS ANCHA QUE EL CAMPO A PROPOSITO. El selector de productos vive en
+ * una fila de formulario de unos 220 px, y «AMOXICILINA 250 mg x 100
+ * TABLETAS» no entra: se cortaba con puntos suspensivos justo donde
+ * estaba la diferencia entre dos productos. La lista flota, asi que
+ * puede ser mas ancha que su campo sin deformar nada.
+ *
+ * Se recorta al ancho de la ventana menos un margen, para que en un
+ * celular no se salga por el costado.
+ */
+const ANCHO_MINIMO = 420;
+/** El aire que queda entre la lista y el borde de la ventana. */
+const MARGEN = 8;
+
 export interface ListaFlotanteProps<T> {
   /** El campo que la ancla. */
   ancla: HTMLElement | null;
@@ -41,6 +80,18 @@ export interface ListaFlotanteProps<T> {
   onCerrar: () => void;
   /** Mensaje cuando no hay resultados. Sin esto, no se dibuja nada. */
   vacio?: string;
+  /**
+   * Una linea arriba de las opciones, que no se elige: «Los mas
+   * usados». Va DENTRO de la lista porque es un titulo de la lista; si
+   * viviera en el formulario, con la lista cerrada quedaria un titulo
+   * suelto hablando de algo que no esta.
+   */
+  encabezado?: React.ReactNode;
+  /**
+   * Lo que se ofrece cuando no hay resultados: «+ Crear». Va debajo del
+   * mensaje de vacio, que es el momento en que hace falta.
+   */
+  vacioPie?: React.ReactNode;
   anchoMinimo?: number;
 }
 
@@ -52,7 +103,9 @@ export function ListaFlotante<T>({
   onElegir,
   onCerrar,
   vacio,
-  anchoMinimo = 320,
+  encabezado,
+  vacioPie,
+  anchoMinimo = ANCHO_MINIMO,
 }: ListaFlotanteProps<T>) {
   const [pos, setPos] = useState<{ top: number; left: number; width: number; haciaArriba: boolean }>(
     { top: 0, left: 0, width: anchoMinimo, haciaArriba: false }
@@ -66,13 +119,23 @@ export function ListaFlotante<T>({
     if (!ancla) return;
     const calcular = () => {
       const r = ancla.getBoundingClientRect();
-      const alto = Math.min(320, Math.max(120, items.length * 34 + 8));
+      const alto = Math.min(ALTO_MAXIMO, Math.max(120, items.length * ALTO_DE_FILA + 8));
+      // EL ANCHO: al menos el minimo, al menos el del campo, y nunca
+      // mas que la ventana. El recorte a la ventana es lo que hace que
+      // esto sirva en un celular, donde la pantalla mide menos que el
+      // minimo y antes la lista se salia por la derecha.
+      const ancho = Math.min(
+        Math.max(anchoMinimo, r.width),
+        window.innerWidth - MARGEN * 2
+      );
       const espacioAbajo = window.innerHeight - r.bottom;
       const haciaArriba = espacioAbajo < alto && r.top > espacioAbajo;
       setPos({
-        top: haciaArriba ? Math.max(8, r.top - alto - 4) : r.bottom + 4,
-        left: Math.min(Math.max(8, r.left), window.innerWidth - Math.max(anchoMinimo, r.width) - 8),
-        width: Math.max(anchoMinimo, r.width),
+        top: haciaArriba ? Math.max(MARGEN, r.top - alto - 4) : r.bottom + 4,
+        // Alineada con el campo, salvo que asi se saldria: entonces se
+        // pega al borde derecho.
+        left: Math.max(MARGEN, Math.min(r.left, window.innerWidth - ancho - MARGEN)),
+        width: ancho,
         haciaArriba,
       });
     };
@@ -95,6 +158,20 @@ export function ListaFlotante<T>({
   // mano del teclado para elegir.
   useEffect(() => {
     const alTeclear = (e: KeyboardEvent) => {
+      // ESCAPE CIERRA LA LISTA, Y NADA MAS.
+      //
+      // Va antes del corte por lista vacia y detiene la propagacion: sin
+      // eso, Escape con el selector abierto dentro de un modal llegaba
+      // tambien al modal y cerraba las dos cosas de una vez. Quien
+      // escribio mal y aprieta Escape quiere corregir lo escrito, no
+      // perder el panel. Por eso el oyente es de CAPTURA: asi llega
+      // antes que el del modal, que escucha en `document`.
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onCerrar();
+        return;
+      }
       if (items.length === 0) return;
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -105,23 +182,26 @@ export function ListaFlotante<T>({
       } else if (e.key === "Enter") {
         e.preventDefault();
         onElegir(items[resaltado]);
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        onCerrar();
       }
     };
-    window.addEventListener("keydown", alTeclear);
-    return () => window.removeEventListener("keydown", alTeclear);
+    window.addEventListener("keydown", alTeclear, true);
+    return () => window.removeEventListener("keydown", alTeclear, true);
   }, [items, resaltado, onElegir, onCerrar]);
 
   // El resaltado, siempre a la vista.
   useEffect(() => {
-    const nodo = listaRef.current?.children[resaltado] as HTMLElement | undefined;
+    // `+1` CUANDO HAY ENCABEZADO: el titulo es un `<li>` mas en la
+    // lista, asi que el indice de la opcion resaltada no coincide con el
+    // del nodo. Sin esto, mantener a la vista la opcion 0 desplazaba a
+    // la 1.
+    const nodo = listaRef.current?.children[resaltado + (encabezado ? 1 : 0)] as
+      | HTMLElement
+      | undefined;
     nodo?.scrollIntoView({ block: "nearest" });
-  }, [resaltado]);
+  }, [resaltado, encabezado]);
 
   if (!ancla) return null;
-  if (items.length === 0 && !vacio) return null;
+  if (items.length === 0 && !vacio && !vacioPie) return null;
 
   return createPortal(
     <>
@@ -132,11 +212,19 @@ export function ListaFlotante<T>({
       <ul
         ref={listaRef}
         role="listbox"
-        style={{ top: pos.top, left: pos.left, width: pos.width, maxHeight: 320 }}
+        style={{ top: pos.top, left: pos.left, width: pos.width, maxHeight: ALTO_MAXIMO }}
         className="fixed z-[95] overflow-auto rounded-lg border border-black/10 bg-surface text-xs shadow-2xl"
       >
+        {encabezado && items.length > 0 && (
+          <li className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-text-muted">
+            {encabezado}
+          </li>
+        )}
         {items.length === 0 ? (
-          <li className="px-3 py-2 text-text-muted">{vacio}</li>
+          <li className="px-3 py-2 text-text-muted">
+            <span className="block">{vacio}</span>
+            {vacioPie && <span className="mt-1 block">{vacioPie}</span>}
+          </li>
         ) : (
           items.map((item, i) => (
             <li key={claveDe(item)} role="option" aria-selected={i === resaltado}>

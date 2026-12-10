@@ -226,7 +226,6 @@ export function ModalLaboratorio({
                 etiqueta="Servicio del catálogo (para cobrarlo)"
                 placeholder="hemograma, urianálisis, perfil…"
                 autoFoco={false}
-                alto="max-h-56"
                 opciones={servicios.map((s) => ({
                   id: s.id,
                   nombre: s.nombre,

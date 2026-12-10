@@ -466,7 +466,12 @@ export function Compras() {
             }}
             options={[
               { value: "", label: "Elija un proveedor" },
-              ...proveedores.map((p) => ({ value: p.id, label: p.nombre })),
+              ...proveedores.map((p) => ({
+                value: p.id,
+                label: p.nombre,
+                detalle: p.numero_identificacion ?? null,
+                claves: [p.numero_identificacion],
+              })),
             ]}
           />
           <Select
@@ -644,7 +649,12 @@ export function Compras() {
                    tiene eran dos cosas distintas. */
                 options={[
                   { value: "", label: "Elija un proveedor" },
-                  ...proveedores.map((p) => ({ value: p.id, label: p.nombre })),
+                  ...proveedores.map((p) => ({
+                value: p.id,
+                label: p.nombre,
+                detalle: p.numero_identificacion ?? null,
+                claves: [p.numero_identificacion],
+              })),
                 ]}
               />
               <Select
@@ -850,7 +860,12 @@ export function Compras() {
                           { value: "", label: "Pasar a otro proveedor…" },
                           ...proveedores
                             .filter((p) => p.nombre !== editando.orden.proveedor)
-                            .map((p) => ({ value: p.id, label: p.nombre })),
+                            .map((p) => ({
+                              value: p.id,
+                              label: p.nombre,
+                              detalle: p.numero_identificacion ?? null,
+                              claves: [p.numero_identificacion],
+                            })),
                         ]}
                       />
                     )}

@@ -69,6 +69,19 @@ export interface ProductoListado {
   /** La existencia en presentacion natural, armada por el backend: "6 cajas y 4 tabletas (124 tabletas)". */
   existencia_presentada: string;
   presentacion_mayor: string | null;
+  /**
+   * El precio de la presentacion mas chica que se venda, de referencia
+   * para poder elegir en el selector. `null` cuando el producto no tiene
+   * ninguna presentacion de venta con precio cargado.
+   *
+   * NO es lo que se va a cobrar: eso sale de `precioVigente` en el
+   * backend, que puede reemplazarlo por el de una lista de precios
+   * vigente. Mostrarlo en el selector es para distinguir «AMOXICILINA
+   * 250» de «AMOXICILINA 500», no para cotizar.
+   */
+  precio_venta: string | null;
+  /** El nombre de esa presentacion: «tableta», «caja», «ml». */
+  precio_presentacion: string | null;
 }
 
 export interface LineaKardex {

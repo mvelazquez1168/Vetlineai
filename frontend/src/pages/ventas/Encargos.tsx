@@ -531,7 +531,12 @@ export function Encargos() {
               onChange={(e) => setDatosPaso({ ...datosPaso, proveedorId: e.target.value })}
               options={[
                 { value: "", label: "Sin orden en el sistema" },
-                ...proveedores.map((p) => ({ value: p.id, label: p.nombre ?? p.id })),
+                ...proveedores.map((p) => ({
+                  value: p.id,
+                  label: p.nombre ?? p.id,
+                  detalle: p.numero_identificacion ?? null,
+                  claves: [p.numero_identificacion],
+                })),
               ]}
             />
             {datosPaso.proveedorId && (

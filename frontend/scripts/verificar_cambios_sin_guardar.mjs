@@ -33,6 +33,13 @@ const RAIZ = new URL("../src", import.meta.url).pathname;
  * pendiente: si el motivo no se sostiene, se saca de acá y se arregla.
  */
 const EXCEPCIONES = {
+  "pages/pacientes/VacunasPorVencer.tsx":
+    "no hay trabajo sin guardar que perder. Los campos editables de esta pantalla son FILTROS " +
+    "—antigüedad, estado de revisión, especie, «vinieron este año»— y viven en la URL, así que " +
+    "salir y volver los recupera en vez de perderlos. Lo único que se escribe es la decisión " +
+    "sobre una vacuna, y se guarda en el momento de tocar el botón: aceptar, quitar con su " +
+    "motivo (en un Modal) o registrar la aplicación. Preguntar «¿seguro que quiere salir?» a " +
+    "quien solo cambió un filtro es enseñarle a decir sí sin leer",
   "pages/Login.tsx": "iniciar sesión: no hay nada guardado que perder, y el formulario se vacía solo",
   "pages/Registro.tsx":
     "el alta de una clínica: su propio asistente por pasos, con su aviso de salida",

@@ -382,16 +382,13 @@ async function main(): Promise<void> {
 
       // --- el borrado de verdad -------------------------------------
       await db.query("SAVEPOINT antes_de_borrar");
-      // LAS CLAVES PENDIENTES SE RESUELVEN ANTES.
-      //
-      // Postgres se niega a hacer `ALTER TABLE` sobre una tabla con
-      // «pending trigger events», y las inserciones de arriba —en esta
-      // misma transacción, sobre tablas con claves diferibles— dejan
-      // esos eventos pendientes. El guion de verdad no tiene este
-      // problema porque apaga los triggers antes de tocar un dato; el
-      // verificador siembra primero, así que tiene que forzar la
-      // verificación acá. Es una diferencia del verificador, no del
-      // código que se verifica, y por eso va comentada.
+      // LAS CLAVES PENDIENTES DE LA SIEMBRA se resuelven acá, porque
+      // `ALTER TABLE` no convive con eventos colgando y el verificador
+      // siembra en la misma transacción. Lo que NO se toca es lo de
+      // después: que los borrados dejen eventos pendientes y el
+      // `ENABLE TRIGGER` final los tenga que verificar es parte de lo
+      // que hay que probar — este verificador lo tapaba y el defecto
+      // apareció recién en producción, con 26 755 borrados ya hechos.
       await db.query("SET CONSTRAINTS ALL IMMEDIATE");
       const r = await borrarOrigen(db, demo, ORIGEN_VIEJO);
       assert(r.borradas === aBorrar, "borró exactamente lo que había contado", {
@@ -424,6 +421,17 @@ async function main(): Promise<void> {
         encendidos.rows[0].n === "0",
         "y NINGUNO quedó apagado al terminar",
         encendidos.rows[0].n
+      );
+      // Y LA TRANSACCIÓN SIGUE USABLE después del borrado. Si el
+      // `ENABLE TRIGGER` final hubiera fallado —porque los borrados
+      // dejaron claves diferidas sin verificar— esta consulta tiraría
+      // «current transaction is aborted». Es la aserción que le faltaba
+      // al verificador: en producción se perdieron 26 755 borrados por
+      // ese último paso.
+      const sigueViva = await db.query<{ uno: number }>(`SELECT 1 AS uno`);
+      assert(
+        sigueViva.rows[0].uno === 1,
+        "la transacción sigue viva después del borrado: el último paso no la abortó"
       );
 
       const quedan = await db.query<{ dv: string; gen: string; at: string; prev: string; inter: string }>(

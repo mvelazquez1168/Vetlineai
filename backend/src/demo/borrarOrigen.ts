@@ -52,7 +52,11 @@ interface ClaveQueBloquea {
  * Se excluyen las auto-referencias (`pacientes` → `pacientes`, que es el
  * paciente unificado): bajan con la misma tabla.
  */
-async function clavesQueBloquean(db: PoolClient, tabla: string): Promise<ClaveQueBloquea[]> {
+async function hijas(
+  db: PoolClient,
+  tabla: string,
+  reglas: string[]
+): Promise<ClaveQueBloquea[]> {
   const r = await db.query<ClaveQueBloquea>(
     `SELECT c.conrelid::regclass::text AS tabla,
             (SELECT a.attname FROM pg_attribute a
@@ -62,12 +66,40 @@ async function clavesQueBloquean(db: PoolClient, tabla: string): Promise<ClaveQu
        FROM pg_constraint c
       WHERE c.contype = 'f'
         AND c.confrelid = $1::regclass
-        AND c.confdeltype IN ('a', 'r')
+        AND c.confdeltype = ANY($2)
         AND c.conrelid <> c.confrelid
       ORDER BY 1`,
-    [tabla]
+    [tabla, reglas]
   );
   return r.rows;
+}
+
+/** Las que hacen fallar el DELETE: hay que borrarlas antes. */
+async function clavesQueBloquean(db: PoolClient, tabla: string): Promise<ClaveQueBloquea[]> {
+  return hijas(db, tabla, ["a", "r"]);
+}
+
+/**
+ * Las que se van solas… PERO QUE PUEDEN TENER SU PROPIO BLOQUEADOR.
+ *
+ * Esto lo enseñó el borrado de la demostración de producción, que falló
+ * con «update or delete on table "casos" violates foreign key constraint
+ * uso_api_caso_id_fkey». El camino es:
+ *
+ *   pacientes → casos (CASCADA) → uso_api (SIN REGLA, bloquea)
+ *
+ * `casos` se iba sola, así que mi recorrido no bajaba por ahí y nunca
+ * veía a `uso_api`. Y `uso_api` no tiene cascada A PROPÓSITO: es el
+ * rastro del consumo de IA, lo mismo que obliga a la purga de una
+ * clínica a nombrarlo (ver `tablasTenant.ts`).
+ *
+ * O sea que el recorrido tiene que bajar TAMBIÉN por las cascadas, no
+ * para borrarlas —se van solas— sino para encontrar lo que las frena.
+ * La transacción se deshizo entera y no se borró nada, que es lo único
+ * que hizo bien este episodio.
+ */
+async function clavesEnCascada(db: PoolClient, tabla: string): Promise<ClaveQueBloquea[]> {
+  return hijas(db, tabla, ["c"]);
 }
 
 /**
@@ -82,26 +114,80 @@ export async function ordenDeBorrado(
   raiz: string,
   dondeRaiz: string,
   nivel = 0,
-  vistas = new Set<string>()
+  vistas = new Set<string>(),
+  /** `false` cuando esta tabla se va por cascada: no se borra, se recorre. */
+  seBorra = true
 ): Promise<PasoDeBorrado[]> {
   if (nivel > 6) throw new Error(`Las claves foráneas de ${raiz} bajan más de 6 niveles.`);
-  const pasos: PasoDeBorrado[] = [{ tabla: raiz, donde: dondeRaiz, nivel }];
+  const pasos: PasoDeBorrado[] = seBorra
+    ? [{ tabla: raiz, donde: dondeRaiz, nivel }]
+    : [];
+
+  // Las que bloquean: se borran antes, y se sigue bajando por ellas.
   for (const k of await clavesQueBloquean(db, raiz)) {
     if (vistas.has(`${k.tabla}.${k.columna}`)) continue;
     vistas.add(`${k.tabla}.${k.columna}`);
     const donde = `${k.columna} IN (SELECT ${k.apuntaA} FROM ${raiz} WHERE ${dondeRaiz})`;
-    pasos.push(...(await ordenDeBorrado(db, k.tabla, donde, nivel + 1, vistas)));
+    pasos.push(...(await ordenDeBorrado(db, k.tabla, donde, nivel + 1, vistas, true)));
+  }
+
+  // Y las que se van por cascada: NO se borran, pero se recorren para
+  // encontrar a quien las frena. Es lo que faltaba (ver
+  // `clavesEnCascada`). El tope de profundidad es el mismo, así que
+  // esto no puede recorrer el esquema entero.
+  if (nivel < 4) {
+    for (const k of await clavesEnCascada(db, raiz)) {
+      if (vistas.has(`cascada:${k.tabla}.${k.columna}`)) continue;
+      vistas.add(`cascada:${k.tabla}.${k.columna}`);
+      const donde = `${k.columna} IN (SELECT ${k.apuntaA} FROM ${raiz} WHERE ${dondeRaiz})`;
+      pasos.push(...(await ordenDeBorrado(db, k.tabla, donde, nivel + 1, vistas, false)));
+    }
   }
   return pasos;
 }
 
-/** Los pasos para borrar un origen entero: pacientes y clientes. */
+/**
+ * Los pasos para borrar un origen entero: pacientes y clientes.
+ *
+ * UNA TABLA, UN PASO, con la UNIÓN de los caminos que llegan a ella.
+ *
+ * Varias tablas se alcanzan por más de un camino: `notificaciones`
+ * cuelga de los preventivos y también de las citas, y `atenciones` del
+ * paciente y de su cuenta. Con un paso por camino, el informe previo
+ * contaba la misma fila dos veces —decía 8 donde se iban 6— y el log
+ * mostraba «atenciones: 4» y «atenciones: 4354» como si fueran dos
+ * tablas. Para un borrado que no se deshace, el número tiene que ser el
+ * número.
+ *
+ * El nivel del paso agrupado es el MÁS PROFUNDO de sus caminos: si una
+ * tabla hace falta borrarla antes que algo, el orden lo manda ese.
+ */
 export async function pasosDelOrigen(db: PoolClient): Promise<PasoDeBorrado[]> {
   const raiz = `tenant_id = $1 AND origen_sistema = $2`;
-  return [
+  const sueltos = [
     ...(await ordenDeBorrado(db, "pacientes", raiz)),
     ...(await ordenDeBorrado(db, "propietarios", raiz)),
-  ].sort((a, b) => b.nivel - a.nivel);
+  ];
+  const porTabla = new Map<string, { condiciones: string[]; nivel: number }>();
+  for (const p of sueltos) {
+    const previo = porTabla.get(p.tabla);
+    if (previo) {
+      if (!previo.condiciones.includes(p.donde)) previo.condiciones.push(p.donde);
+      previo.nivel = Math.max(previo.nivel, p.nivel);
+    } else {
+      porTabla.set(p.tabla, { condiciones: [p.donde], nivel: p.nivel });
+    }
+  }
+  return [...porTabla.entries()]
+    .map(([tabla, v]) => ({
+      tabla,
+      donde:
+        v.condiciones.length === 1
+          ? v.condiciones[0]
+          : v.condiciones.map((c) => `(${c})`).join(" OR "),
+      nivel: v.nivel,
+    }))
+    .sort((a, b) => b.nivel - a.nivel);
 }
 
 /**
@@ -289,6 +375,20 @@ export async function borrarOrigen(
         avisar(`${paso.tabla}: ${filas} borrada(s)`);
       }
     }
+    // LAS CLAVES DIFERIDAS SE VERIFICAN ANTES DE VOLVER A ENCENDER.
+    //
+    // Sin esto, el `ALTER TABLE … ENABLE TRIGGER` falla con «cannot
+    // ALTER TABLE because it has pending trigger events»: los borrados
+    // que acaban de pasar dejaron eventos de claves diferidas sin
+    // verificar, y Postgres no deja tocar la tabla con eventos
+    // colgando. Pasó en la demostración de producción, con los 26 755
+    // borrados ya hechos: la transacción se deshizo entera por el
+    // último paso.
+    //
+    // Es el mismo mecanismo que `ALTER TABLE` y `SET CONSTRAINTS
+    // DEFERRED` no comparten, visto desde el otro lado.
+    await db.query("SET CONSTRAINTS ALL IMMEDIATE");
+
     // LOS TRIGGERS SE VUELVEN A ENCENDER. Un trigger de inmutabilidad
     // apagado es peor que el problema que vino a resolver.
     for (const tabla of conTrigger) {

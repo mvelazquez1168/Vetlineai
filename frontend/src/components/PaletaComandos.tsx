@@ -144,15 +144,14 @@ export function PaletaComandos() {
   const esClinica = Boolean(user?.tenantId);
   const comandos = useMemo(() => (user ? comandosParaRoles(misRoles(user)) : []), [user]);
 
-  // --- registrar la pantalla visitada como reciente --------------------
-  useEffect(() => {
-    if (!esClinica) return;
-    const comando = comandos.find((c) => c.a === location.pathname);
-    if (comando) registrar({ tipo: "pantalla", a: comando.a, titulo: comando.titulo });
-    // `registrar` es estable (useCallback con userId), pero incluirlo en
-    // las dependencias volvería a correr esto en cada render del padre.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.pathname, esClinica]);
+  // LAS PANTALLAS YA NO SE REGISTRAN COMO RECIENTES.
+  //
+  // Acá había un efecto que anotaba cada pantalla visitada, y el
+  // resultado era que «Recientes» —en la barra y en la paleta vacía—
+  // mostraba «Pacientes», «Propietarios» y «Agenda»: las mismas entradas
+  // que el menú tiene tres centímetros más arriba. Lo pidió quitar
+  // Miguel el 9 de diciembre y tiene razón: lo que el menú no puede dar
+  // es el REGISTRO.
 
   const cerrar = useCallback(() => {
     setAbierta(false);
@@ -335,12 +334,24 @@ export function PaletaComandos() {
           navigate(a);
           break;
         }
-        case "propietario":
-          // No hay pantalla de ficha de propietario todavía: el listado
-          // de admin con la búsqueda por su nombre es lo más cerca que
-          // se puede llevar a alguien hoy, y es mejor que no ofrecerlo.
-          navigate(`/admin/propietarios?q=${encodeURIComponent(resultado.propietario.nombre)}`);
+        case "propietario": {
+          // LA FICHA DEL CLIENTE ABRE POR URL. Acá decía que «no hay
+          // pantalla de ficha de propietario todavía» y llevaba al
+          // listado filtrado por su nombre, o sea: a buscarlo de nuevo.
+          // La ficha existe —es un modal— y desde hoy `/admin/
+          // propietarios?id=…` la abre sola, que es lo que hace falta
+          // para poder volver a ella y para que un enlace lleve al
+          // registro y no a una lista.
+          const a = `/admin/propietarios?id=${resultado.propietario.id}`;
+          registrar({
+            tipo: "propietario",
+            a,
+            titulo: resultado.propietario.nombre,
+            detalle: resultado.propietario.telefono ?? undefined,
+          });
+          navigate(a);
           break;
+        }
       }
     },
     // `location` y `toast` entran: sin `location` el manual abriria

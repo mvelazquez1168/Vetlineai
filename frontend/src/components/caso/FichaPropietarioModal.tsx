@@ -14,6 +14,7 @@ import {
 } from "../propietario/FormularioPropietario";
 import { MarcaDeOrigen } from "../migracion/MarcaDeOrigen";
 import { useAuth } from "../../hooks/useAuth";
+import { useRecientes } from "../../hooks/useRecientes";
 import { propietariosApi } from "../../lib/propietariosApi";
 import { PacienteDePropietario, Propietario, workspaceApi } from "../../lib/workspaceApi";
 import { RegistroAtencionModal } from "./RegistroAtencionModal";
@@ -64,6 +65,26 @@ export function FichaPropietarioModal({
 }: FichaPropietarioModalProps) {
   const { esMedico, user, zonaHoraria } = useAuth();
   const [propietario, setPropietario] = useState<Propietario | null>(null);
+
+  // SE RECUERDA LA FICHA ABIERTA, para poder volver a ella desde la
+  // barra lateral y desde la paleta. La dirección canónica de la ficha
+  // de un cliente es `/admin/propietarios?id=…`, que desde hoy la abre
+  // sola.
+  const { registrar } = useRecientes(user?.userId ?? null);
+  const nombreDelCliente = propietario?.nombre;
+  const telefonoDelCliente = propietario?.telefono;
+  useEffect(() => {
+    if (!nombreDelCliente) return;
+    registrar({
+      tipo: "propietario",
+      a: `/admin/propietarios?id=${propietarioId}`,
+      titulo: nombreDelCliente,
+      detalle: telefonoDelCliente ?? undefined,
+    });
+    // `registrar` es estable por `userId`; incluirlo volvería a correr
+    // esto en cada dibujo del padre.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [propietarioId, nombreDelCliente, telefonoDelCliente]);
   const [pacientes, setPacientes] = useState<PacienteDePropietario[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);

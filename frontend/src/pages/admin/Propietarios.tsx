@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
@@ -16,6 +17,7 @@ import { PanelFiltrosFichero } from "../../components/propietario/PanelFiltrosFi
 import { Regla, crmGestionApi } from "../../lib/crmGestionApi";
 import { guardarComoArchivo } from "../../lib/descargas";
 import { useAuth } from "../../hooks/useAuth";
+import { useRecientes } from "../../hooks/useRecientes";
 
 const POR_PAGINA = 20;
 
@@ -61,7 +63,31 @@ export function Propietarios() {
   const [reglaAplicada, setReglaAplicada] = useState<Regla | null>(null);
   const [descripcion, setDescripcion] = useState("");
   const [isLoading, setIsLoading] = useState(true);
-  const [propietarioAbiertoId, setPropietarioAbiertoId] = useState<string | null>(null);
+  // -------------------------------------------------------------------
+  // LA FICHA DEL CLIENTE VIVE EN LA URL
+  // -------------------------------------------------------------------
+  //
+  // Era un estado local, así que la ficha de un cliente **no tenía
+  // dirección**: no se podía enlazar, ni volver a ella, ni mandársela a
+  // nadie. Eso es lo que hacía que tres lugares distintos «llevaran al
+  // cliente» dejándote en una lista de 2 943 nombres para que lo
+  // buscaras otra vez (la paleta, los recientes, los «Ver →» de
+  // Reportes).
+  //
+  // Con `?id=…` la ficha es un destino. El estado sigue existiendo para
+  // que abrirla y cerrarla no recargue nada, pero manda la URL.
+  const [parametros, setParametros] = useSearchParams();
+  const propietarioAbiertoId = parametros.get("id");
+  const abrirFicha = (id: string) => {
+    const siguientes = new URLSearchParams(parametros);
+    siguientes.set("id", id);
+    setParametros(siguientes, { replace: false });
+  };
+  const cerrarFicha = () => {
+    const siguientes = new URLSearchParams(parametros);
+    siguientes.delete("id");
+    setParametros(siguientes, { replace: true });
+  };
   const [guardandoSegmento, setGuardandoSegmento] = useState(false);
   const [nombreSegmento, setNombreSegmento] = useState("");
 
@@ -136,7 +162,7 @@ export function Propietarios() {
       render: (p) => (
         <button
           type="button"
-          onClick={() => setPropietarioAbiertoId(p.id)}
+          onClick={() => abrirFicha(p.id)}
           className="font-semibold text-primary hover:underline"
         >
           {p.nombre}
@@ -188,7 +214,7 @@ export function Propietarios() {
         onCerrar={() => setAltaAbierta(false)}
         onCreado={(id) => {
           setAltaAbierta(false);
-          setPropietarioAbiertoId(id);
+          abrirFicha(id);
           void cargar();
         }}
       />
@@ -301,7 +327,7 @@ export function Propietarios() {
       {propietarioAbiertoId && (
         <FichaPropietarioModal
           propietarioId={propietarioAbiertoId}
-          onClose={() => setPropietarioAbiertoId(null)}
+          onClose={cerrarFicha}
           onGuardado={cargar}
         />
       )}

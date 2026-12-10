@@ -156,7 +156,11 @@ export function FichaPaciente() {
       tipo: "paciente",
       a: `/pacientes/${id}`,
       titulo: nombreDelPaciente,
-      detalle: ficha?.paciente.especie ?? undefined,
+      // EL DUEÑO, no la especie. Decía la especie, y con eso media lista
+      // dice «Canino»: no sirve para distinguir dos fichas. El dueño es
+      // lo que uno recuerda —«la gata de la señora Jiménez»— y es lo que
+      // pidió Miguel que fuera debajo del nombre.
+      detalle: ficha?.paciente.propietario_nombre ?? undefined,
     });
     // `registrar` es estable por `userId`; incluirlo volvería a correr
     // esto en cada render del padre.

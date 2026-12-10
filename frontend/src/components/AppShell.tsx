@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { BackdropMenuMovil } from "./BackdropMenuMovil";
 import { urlDeArchivo } from "../lib/api";
@@ -16,7 +16,7 @@ import { useApariencia } from "../hooks/useApariencia";
 import { useAuth } from "../hooks/useAuth";
 import { useMenuColapsable } from "../hooks/useMenuColapsable";
 import { useModulos } from "../hooks/useModulos";
-import { useRecientes } from "../hooks/useRecientes";
+import { useRecientes, type Reciente } from "../hooks/useRecientes";
 
 // ---------------------------------------------------------------------
 // EL MARCO ÚNICO — prompt 01c, sección 1.
@@ -96,6 +96,94 @@ interface Grupo {
 // en el informe —«Clínica» pasa a «Clínica y usuarios», «Facturación»
 // (la de la suscripción) pasa a «Facturación de la suscripción» para no
 // confundirla con la electrónica—.
+/**
+ * LO ÚLTIMO QUE ABRIÓ (cola C, punto 26; ubicación y contenido, 9/12)
+ *
+ * El menú lleva a las PANTALLAS; esto lleva a los REGISTROS: el paciente
+ * que estaba viendo hace cinco minutos, el cliente que atendió antes del
+ * almuerzo. Es la mitad visible de lo que la paleta (Ctrl+K) ya guardaba
+ * y solo mostraba al abrirla, que es pedirle a alguien que recuerde un
+ * atajo para encontrar algo que acaba de ver.
+ *
+ * ---------------------------------------------------------------------
+ * LO QUE CAMBIÓ EL 9 DE DICIEMBRE, Y POR QUÉ
+ * ---------------------------------------------------------------------
+ *
+ * Nació al final de la barra, debajo de «Administración», y con las
+ * PANTALLAS visitadas adentro. Visto por Miguel en Medicavet, las dos
+ * cosas estaban mal:
+ *
+ *   · **abajo no se ve.** Con treinta opciones arriba, lo último que uno
+ *     abrió quedaba después de hacer rodar el menú entero. Va entre
+ *     «Chat del equipo» y «Clínica», que es lo primero que se mira.
+ *   · **las pantallas eran ruido.** «Recientes» mostraba «Pacientes» y
+ *     «Propietarios», que están tres centímetros más arriba en el mismo
+ *     menú. Ahora solo fichas, y con el dueño debajo del nombre de la
+ *     mascota, que es lo que distingue a «Luna» de las otras cuatro
+ *     «Luna» de la clínica.
+ *
+ * No aparece hasta que hay algo: una sección vacía titulada «Recientes»
+ * es ruido en una barra que ya tiene treinta opciones.
+ */
+function FichasRecientes({
+  recientes,
+  plegado,
+  alternar,
+  onNavegar,
+}: {
+  recientes: Reciente[];
+  plegado: boolean;
+  alternar: () => void;
+  onNavegar: () => void;
+}) {
+  if (recientes.length === 0) return null;
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={alternar}
+        className="flex w-full items-center justify-between px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-sobre-primary/75 hover:text-sobre-primary"
+        aria-expanded={!plegado}
+      >
+        Recientes
+        <Icono nombre={plegado ? "chevron-abajo" : "chevron-arriba"} tamano={14} />
+      </button>
+      {!plegado && (
+        <div className="mt-1 flex flex-col gap-0.5" onClick={onNavegar}>
+          {recientes.map((r) => (
+            <NavLink
+              key={r.a}
+              to={r.a}
+              className={({ isActive }) =>
+                [
+                  "flex min-h-9 items-center gap-3 rounded-lg px-3 py-1 text-sm transition-colors",
+                  isActive
+                    ? "bg-sobre-primary/15 text-sobre-primary"
+                    : "text-sobre-primary/70 hover:bg-sobre-primary/10 hover:text-sobre-primary",
+                ].join(" ")
+              }
+            >
+              <Icono
+                nombre={r.tipo === "paciente" ? "paciente" : "propietario"}
+                tamano={16}
+                className="flex-shrink-0"
+              />
+              <span className="min-w-0">
+                <span className="block truncate leading-tight">{r.titulo}</span>
+                {r.detalle && (
+                  <span className="block truncate text-xs leading-tight text-sobre-primary/50">
+                    {r.detalle}
+                  </span>
+                )}
+              </span>
+            </NavLink>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const GRUPOS: Grupo[] = [
   {
     titulo: "",
@@ -583,7 +671,8 @@ export function AppShell() {
             {visibles.map((g) => {
               const plegado = plegados.includes(g.titulo) && !colapsado;
               return (
-                <div key={g.titulo || "inicio"}>
+                <Fragment key={g.titulo || "inicio"}>
+                <div>
                   {g.titulo && !colapsado && (
                     <button
                       type="button"
@@ -664,52 +753,29 @@ export function AppShell() {
                     </div>
                   )}
                 </div>
+                {/* RECIENTES, ENTRE «CHAT DEL EQUIPO» Y «CLÍNICA». El
+                    primer grupo es el que no tiene título (Inicio y el
+                    chat), así que acá es exactamente donde lo pidió
+                    Miguel. Colapsada la barra no se dibuja: con 56 px de
+                    ancho no hay dónde poner un nombre. */}
+                {g.titulo === "" && !colapsado && (
+                  <FichasRecientes
+                    recientes={recientes}
+                    plegado={plegados.includes("Recientes")}
+                    alternar={() =>
+                      setPlegados((p) =>
+                        p.includes("Recientes")
+                          ? p.filter((x) => x !== "Recientes")
+                          : [...p, "Recientes"]
+                      )
+                    }
+                    onNavegar={cerrar}
+                  />
+                )}
+                </Fragment>
               );
             })}
 
-            {/* ------------------------------------------------------------
-                LO ÚLTIMO QUE ABRIÓ (cola C, punto 26)
-                ------------------------------------------------------------
-                El menú lleva a las PANTALLAS; esto lleva a los
-                REGISTROS: el paciente que estaba viendo hace cinco
-                minutos, el que atendió antes del almuerzo. Es la mitad
-                visible de lo que la paleta (Ctrl+K) ya guardaba y solo
-                mostraba al abrirla, que es pedirle al usuario que
-                recuerde un atajo para encontrar algo que acaba de ver.
-
-                No aparece hasta que hay algo: una sección vacía
-                titulada «Recientes» es ruido en una barra que ya tiene
-                treinta opciones. */}
-            {!colapsado && recientes.length > 0 && (
-              <div>
-                <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-sobre-primary/50">
-                  Recientes
-                </p>
-                <div className="flex flex-col gap-0.5">
-                  {recientes.slice(0, 5).map((r) => (
-                    <NavLink
-                      key={r.a}
-                      to={r.a}
-                      className={({ isActive }) =>
-                        [
-                          "flex min-h-9 items-center gap-3 rounded-lg px-3 text-sm transition-colors",
-                          isActive
-                            ? "bg-sobre-primary/15 text-sobre-primary"
-                            : "text-sobre-primary/70 hover:bg-sobre-primary/10 hover:text-sobre-primary",
-                        ].join(" ")
-                      }
-                    >
-                      <Icono
-                        nombre={r.tipo === "paciente" ? "paciente" : "menu"}
-                        tamano={16}
-                        className="flex-shrink-0"
-                      />
-                      <span className="truncate">{r.titulo}</span>
-                    </NavLink>
-                  ))}
-                </div>
-              </div>
-            )}
           </nav>
         </div>
 

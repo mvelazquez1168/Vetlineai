@@ -47,6 +47,16 @@ import { FilaLeida, normalizarNombre } from "./lectores";
 export type Modo = "ensayo" | "aplicado";
 
 export interface ResumenEtapa2 {
+  /**
+   * Cuántos eventos del expediente se registraron —o se registrarían, en
+   * ensayo— para que lo importado se VEA en la ficha del paciente.
+   *
+   * No es decorativo: la línea de tiempo se arma desde
+   * `crm_interacciones`, así que sin estos eventos lo importado está en
+   * la base y no aparece en ninguna pantalla. Ver el final de
+   * `correrEtapa2`.
+   */
+  eventosDelExpediente?: number;
   consultas: {
     leidas: number;
     creadas: number;

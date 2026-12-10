@@ -4,6 +4,10 @@ import { OpcionesEtapa2, ResumenEtapa2 } from "./etapa2";
 import { cargarConsultas, sembrarItems } from "./etapa2Carga";
 import { cargarVentas, cruzarAplicaciones, leerLineasDeVenta, normalizarLinea } from "./etapa2Ventas";
 import { cargarEstudios, cargarPatologias, cargarRecetas } from "./etapa2Clinico";
+import {
+  contarEventosFaltantes,
+  registrarEventosDeLoImportado,
+} from "./eventosDeLoImportado";
 
 // ---------------------------------------------------------------------
 // EL GUION DE LA ETAPA 2, de punta a punta.
@@ -107,6 +111,64 @@ export async function correrEtapa2(
     if (c.pacienteId && c.patologia) patologias.set(c.pacienteId, c.patologia);
   }
   await cargarPatologias(db, opciones, patologias, resumen);
+
+  // -------------------------------------------------------------------
+  // Y LOS EVENTOS DE TODO LO QUE SE ACABA DE IMPORTAR
+  // -------------------------------------------------------------------
+  //
+  // ESTE PASO FALTABA, Y COSTÓ DOS VECES.
+  //
+  // La línea de tiempo del expediente —y las pestañas, que son la misma
+  // línea filtrada— se arma desde `crm_interacciones`, no desde las
+  // tablas clínicas. Cuando la clínica registra algo desde la interfaz,
+  // el mismo código que lo guarda registra el evento. La importación
+  // escribía las filas clínicas **sin pasar por ese punto**.
+  //
+  // Resultado, medido en Medicavet: el paciente Maylo con 50 preventivos
+  // cargados y sus pestañas diciendo «Nada registrado de este tipo»;
+  // 3 064 filas en `cuidados_preventivos` y cero interacciones. Se
+  // rellenó a mano con el guion de operación, y el 10 de diciembre el
+  // relevamiento del historial clínico encontró que lo mismo podía estar
+  // pasando con las atenciones importadas.
+  //
+  // Dos veces el mismo olvido es el momento de que deje de ser un paso
+  // que alguien tiene que acordarse de correr. Ahora **el relleno es
+  // parte de importar**, no algo que se hace después.
+  //
+  // Se puede correr acá sin miedo porque:
+  //
+  //   · es idempotente (`ON CONFLICT (tipo, origen_tabla, origen_id) DO
+  //     NOTHING`), así que no duplica nada si ya se corrió;
+  //   · usa la fecha REAL de cada registro, no la de hoy: cincuenta
+  //     vacunas de ocho años no quedan todas en el día de la migración;
+  //   · **no dispara ningún envío.** Registrar un evento no manda nada.
+  //
+  // En ENSAYO no escribe —como todo el resto de la etapa—, pero sí
+  // cuenta cuántos faltarían, que es lo que el informe en seco necesita
+  // para poder prometer algo.
+  // `ResumenEventos` informa POR TIPO, no un total: el total se suma acá.
+  const sumar = (r: { porTipo: Array<{ creados: number }> }): number =>
+    r.porTipo.reduce((a, t) => a + t.creados, 0);
+
+  if (o.modo === "aplicado") {
+    const creados = sumar(await registrarEventosDeLoImportado(db, o.tenantId));
+    resumen.eventosDelExpediente = creados;
+    if (creados > 0) {
+      resumen.senales.push(
+        `Se registraron ${creados} evento(s) del expediente para que lo importado se ` +
+          `vea en la línea de tiempo y en las pestañas del paciente.`
+      );
+    }
+  } else {
+    const faltan = sumar(await contarEventosFaltantes(db, o.tenantId));
+    resumen.eventosDelExpediente = faltan;
+    if (faltan > 0) {
+      resumen.senales.push(
+        `Al aplicar se registrarán ${faltan} evento(s) del expediente, que es lo que ` +
+          `hace que lo importado se vea en la ficha del paciente.`
+      );
+    }
+  }
 
   await db.query(`UPDATE mig_lotes SET resumen = $2::jsonb, terminado_en = now() WHERE id = $1`, [
     loteId,

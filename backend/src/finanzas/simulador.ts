@@ -6,6 +6,7 @@ import {
   COSTO_DIRECTO,
   CTE_COMISION_POR_CARGO,
   CTE_COSTO_RECETA,
+  CUENTA_NO_ANULADA,
   FROM_CARGOS_CON_COSTO,
   INGRESO_CARGO,
   SIN_COSTO,
@@ -608,7 +609,15 @@ export async function construirBase(
        LEFT JOIN inv_presentaciones pre ON pre.id = c.presentacion_id
        LEFT JOIN inv_productos pr ON pr.id = pre.producto_id
        LEFT JOIN inv_servicios s ON s.id = c.servicio_id
+       -- LA CUENTA, PARA SABER SI LA VENTA SE ANULO (D-024).
+       --
+       -- Anular una cuenta pone vta_cuentas.estado = 'anulada' y NO
+       -- toca vta_cargos.anulado_en de sus lineas, asi que sin este
+       -- criterio el simulador partia de un ingreso mas alto que el
+       -- real y todo lo que proyectaba encima arrastraba el error.
+       JOIN vta_cuentas cu ON cu.id = c.cuenta_id
       WHERE ${CARGOS_DEL_PERIODO}
+        AND ${CUENTA_NO_ANULADA}
       GROUP BY 1, 2, 3, 4`,
     [tenantId, opciones.periodo.desde, opciones.periodo.hasta]
   );

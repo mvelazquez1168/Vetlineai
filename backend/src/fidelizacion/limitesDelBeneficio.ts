@@ -3,6 +3,7 @@ import {
   CTE_COMISION_POR_CARGO,
   CTE_COSTO_RECETA,
   COSTO_DIRECTO,
+  CUENTA_NO_ANULADA,
   FROM_CARGOS_CON_COSTO,
   SIN_COSTO,
 } from "../finanzas/costos";
@@ -114,7 +115,13 @@ export async function lineaParaBeneficio(
        LEFT JOIN inv_presentaciones pre ON pre.id = c.presentacion_id
        LEFT JOIN inv_productos p ON p.id = pre.producto_id
        LEFT JOIN inv_servicios s ON s.id = c.servicio_id
-      WHERE c.tenant_id = $1 AND c.id = $2 AND c.anulado_en IS NULL`,
+       -- LA CUENTA (D-024). Mirar solo c.anulado_en no alcanza: se anula
+       -- la CUENTA y sus lineas quedan vivas, asi que un cargo de una
+       -- venta anulada todavia podia otorgar un beneficio. El cliente se
+       -- quedaba con el premio de una venta que no existio.
+       JOIN vta_cuentas cu ON cu.id = c.cuenta_id
+      WHERE c.tenant_id = $1 AND c.id = $2 AND c.anulado_en IS NULL
+        AND ${CUENTA_NO_ANULADA}`,
     [tenantId, cargoId]
   );
   if (r.rowCount === 0) return null;

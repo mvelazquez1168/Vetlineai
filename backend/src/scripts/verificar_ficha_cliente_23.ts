@@ -34,6 +34,7 @@
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
+import { construirBase } from "../finanzas/simulador";
 import { riesgoDeAbandono, valorDeVida } from "../crm/indicadores";
 import { rentabilidadPorCliente } from "../finanzas/rentabilidad";
 
@@ -320,6 +321,56 @@ async function main() {
         ve.visitas.diasConCompra === 1,
         "y la visita anulada no cuenta como visita",
         ve.visitas
+      );
+
+      // ============================================================
+      console.log("\n=== 4b. D-024: el simulador y los beneficios tampoco ===");
+      // ============================================================
+      //
+      // El 9 de diciembre se agregó `CUENTA_NO_ANULADA` y DOS consultas
+      // quedaron afuera porque no tenían la cuenta a mano: el modelo del
+      // simulador y el límite de los beneficios de fidelización. Quedó
+      // anotado como D-024 y Miguel pidió cerrarlo esa misma noche.
+      //
+      // Las dos aserciones van acá —y no en el verificador de resultados,
+      // que es el lugar «natural»— porque este SÍ entra en la cadena
+      // previa al despliegue y ese no. Un verificador fuera de la cadena
+      // no protege nada: hoy mismo descubrí que cinco llevaban tiempo en
+      // rojo sin que nadie se enterara (D-020).
+      const modelo = await construirBase(db, tenantId, {
+        periodo: { desde: "2000-01-01", hasta: "2100-01-01" },
+      });
+      // `ItemBase` no guarda el ingreso: guarda volumen y precio
+      // unitario promedio, que es lo que el simulador necesita para
+      // mover palancas. El ingreso del período es el producto.
+      const ingresoDelModelo = modelo.items.reduce((a, i) => a + i.volumen * i.precio, 0);
+      // EL MODELO ES DE TODA LA CLÍNICA, no de un cliente: esperaba
+      // ₡10 000 y dio ₡52 000, que es la suma de todo lo sembrado en
+      // este verificador. Así que la comparación correcta es contra una
+      // consulta escrita APARTE, con y sin el criterio. La diferencia
+      // entre las dos tiene que ser exactamente la cuenta anulada.
+      const aparte = await db.query<{ con: string; sin: string }>(
+        `SELECT sum(c.cantidad * c.precio_unitario - COALESCE(c.descuento, 0))
+                  ::numeric(14,2)::text AS con,
+                COALESCE(sum(c.cantidad * c.precio_unitario - COALESCE(c.descuento, 0))
+                  FILTER (WHERE COALESCE(cu.estado, 'cobrada') <> 'anulada'), 0)
+                  ::numeric(14,2)::text AS sin
+           FROM vta_cargos c
+           JOIN vta_cuentas cu ON cu.id = c.cuenta_id
+          WHERE c.tenant_id = $1 AND c.anulado_en IS NULL`,
+        [tenantId]
+      );
+      const conAnuladas = Number(aparte.rows[0].con);
+      const sinAnuladas = Number(aparte.rows[0].sin);
+      assert(
+        Math.abs(ingresoDelModelo - sinAnuladas) < 1,
+        "EL SIMULADOR coincide con la suma SIN las anuladas, no con la que las incluye",
+        { modelo: ingresoDelModelo, sinAnuladas, conAnuladas }
+      );
+      assert(
+        conAnuladas - sinAnuladas === 90000,
+        "y la diferencia entre las dos es exactamente la cuenta anulada: el criterio muerde",
+        conAnuladas - sinAnuladas
       );
     });
   } finally {

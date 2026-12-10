@@ -177,8 +177,12 @@ export function Inicio() {
                 modulo="pacientes"
                 estado={datos.vacunas_por_vencer > 0 ? "aviso" : undefined}
                 variacionPorcentaje={null}
-                detalle="Vencidas o que vencen en 30 días"
-                alClic={() => navegar("/pacientes")}
+                detalle="Vencidas o que vencen en 30 días · abra para revisarlas"
+                // ACÁ ESTABA EL DEFECTO que reportó Miguel: la tarjeta
+                // llevaba al fichero de pacientes SIN FILTRAR. Con 925
+                // en Medicavet, eso es dejar a alguien en una lista de
+                // dos mil mascotas a buscar cuáles eran.
+                alClic={() => navegar("/pacientes/vacunas-por-vencer")}
               />
             </TiraIndicadores>
           ) : null

@@ -1,5 +1,9 @@
 import { Pool, PoolClient } from "pg";
 import { politicaNumero } from "../clinica/politicas";
+import {
+  POLITICA_DIAS_REVISION,
+  RECORDATORIO_PASA_LA_REVISION,
+} from "./revisionPreventivos";
 import { hoyEnLaClinica } from "../fecha";
 // LA UNICA DEFINICION DE INGRESO (D-022). Ver el comentario en la
 // subconsulta del gasto historico.
@@ -225,6 +229,7 @@ export async function colaDeResumenes(
   const hoy = opciones?.hoy ?? (await hoyEnLaClinica(db, tenantId));
   const meses = await politicaNumero(db as PoolClient, tenantId, POLITICA_ANTIGUEDAD);
   const diasEntre = await politicaNumero(db as PoolClient, tenantId, POLITICA_DIAS_ENTRE);
+  const corteRevision = await politicaNumero(db as PoolClient, tenantId, POLITICA_DIAS_REVISION);
 
   const r = await db.query<{
     cuidado_id: string;
@@ -253,6 +258,9 @@ export async function colaDeResumenes(
        JOIN pacientes pa ON pa.id = pv.paciente_id
        JOIN propietarios pr ON pr.id = pa.propietario_id
        LEFT JOIN configuracion_notificaciones cn ON cn.tenant_id = pv.tenant_id
+       -- LO QUE LA CLÍNICA DECIDIÓ SOBRE CADA VENCIMIENTO (migración 285).
+       LEFT JOIN preventivos_revision rev
+              ON rev.cuidado_id = pv.id AND rev.tenant_id = pv.tenant_id
       WHERE pv.tenant_id = $1
         -- EL INTERRUPTOR POR TIPO, que ya existía: una clínica puede
         -- querer avisar de vacunas y no de desparasitaciones.
@@ -281,6 +289,19 @@ export async function colaDeResumenes(
         -- Esos clientes se ven en la pantalla de la clínica, no en un
         -- correo que no existe.
         AND (pr.email IS NOT NULL OR pr.telefono IS NOT NULL)
+        -- LA REVISIÓN DE LA CLÍNICA MANDA.
+        --
+        -- Es la mitad que importa de la pantalla de «Vacunas por
+        -- vencer»: lo que alguien sacó de la lista no genera correo, y
+        -- lo que lleva vencido más que el corte no genera correo hasta
+        -- que alguien lo acepte. Con 925 vacunas por vencer en
+        -- Medicavet, de las cuales 618 son de hace más de un año, esta
+        -- línea es la diferencia entre avisar y escribirle a media
+        -- clínica por mascotas que ya no están.
+        --
+        -- La expresión vive en revisionPreventivos.ts porque la
+        -- comparten la lista, los contadores y esto.
+        AND ${RECORDATORIO_PASA_LA_REVISION}
         -- EL ANTIRREPETIDO, POR DUEÑO. Ver el encabezado: por aplicación
         -- la primera ronda no terminaba.
         AND NOT EXISTS (
@@ -292,7 +313,7 @@ export async function colaDeResumenes(
              AND n.creado_en >= now() - ($4::int || ' days')::interval
         )
       ORDER BY pr.id, pv.fecha_proxima_recomendada DESC`,
-    [tenantId, hoy, meses, diasEntre]
+    [tenantId, hoy, meses, diasEntre, corteRevision]
   );
 
   // El agrupado en memoria y no en SQL: son cientos de filas, no

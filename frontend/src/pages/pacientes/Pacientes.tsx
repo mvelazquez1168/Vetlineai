@@ -165,6 +165,10 @@ export function Pacientes() {
                 variacionPorcentaje={null}
                 detalle="Sin contar los fallecidos ni los dados de baja"
               />
+              {/* ABRE LA LISTA, que es lo que faltaba: el número
+                  llevaba a este mismo fichero sin filtrar, o sea, a
+                  ningún lado. Con 925 en Medicavet, un número que no se
+                  puede abrir no es información. */}
               <KpiCard
                 titulo="Vacunas por vencer"
                 valor={String(indicadores.vacunas_por_vencer)}
@@ -172,7 +176,8 @@ export function Pacientes() {
                 modulo="pacientes"
                 estado={indicadores.vacunas_por_vencer > 0 ? "aviso" : undefined}
                 variacionPorcentaje={null}
-                detalle="Vencidas o que vencen en 30 días"
+                detalle="Vencidas o que vencen en 30 días · abra para revisarlas"
+                alClic={() => navigate("/pacientes/vacunas-por-vencer")}
               />
             </TiraIndicadores>
           )

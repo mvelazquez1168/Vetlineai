@@ -15,6 +15,7 @@ import { rutaDeEntrada } from "./lib/pantallaDeEntrada";
 import { Inicio } from "./pages/Inicio";
 import { Pacientes } from "./pages/pacientes/Pacientes";
 import { FichaPaciente } from "./pages/pacientes/FichaPaciente";
+import { VacunasPorVencer } from "./pages/pacientes/VacunasPorVencer";
 import { ClinicEstado } from "./pages/clinic/ClinicEstado";
 import { AprobacionesVentas } from "./pages/ventas/AprobacionesVentas";
 import { CajaDelDia } from "./pages/ventas/CajaDelDia";
@@ -652,6 +653,10 @@ export const rutasDeLaApp = (
         }
       >
         <Route index element={<Pacientes />} />
+        {/* LAS VACUNAS POR VENCER, antes de `:id`: si fuera después,
+            «vacunas-por-vencer» entraría como el id de un paciente y la
+            ficha diría «no encontré ese paciente». */}
+        <Route path="vacunas-por-vencer" element={<VacunasPorVencer />} />
         <Route path=":id" element={<FichaPaciente />} />
       </Route>
 

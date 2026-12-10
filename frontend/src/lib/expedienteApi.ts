@@ -88,6 +88,24 @@ export interface ResumenDeLaAtencion {
     autor_nombre: string | null;
     creado_en: string;
   }>;
+  /** Los consentimientos firmados en esa visita (vista completa). */
+  consentimientos: Array<{
+    id: string;
+    titulo: string;
+    firmante: string;
+    firmanteIdentificacion: string | null;
+    firmadoEn: string;
+    testigo: string | null;
+    archivoId: string | null;
+  }>;
+  /** Los adjuntos de la atención y de sus estudios (vista completa). */
+  adjuntos: Array<{
+    id: string;
+    nombre: string;
+    descripcion: string | null;
+    esImagen: boolean;
+    origen: "atencion" | "laboratorio";
+  }>;
   vacia: boolean;
 }
 

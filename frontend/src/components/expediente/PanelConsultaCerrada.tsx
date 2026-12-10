@@ -48,6 +48,10 @@ export function PanelConsultaCerrada({
   const [error, setError] = useState<string | null>(null);
   const [descargando, setDescargando] = useState(false);
   const [desplegarAdenda, setDesplegarAdenda] = useState(false);
+  // SI SE ESTÁ VIENDO LA ATENCIÓN COMPLETA. Arranca en el resumen:
+  // es lo que se lee todos los días, y la completa es para cuando
+  // alguien necesita el respaldo entero.
+  const [completa, setCompleta] = useState(false);
   const [motivo, setMotivo] = useState("");
   const [texto, setTexto] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -127,6 +131,14 @@ export function PanelConsultaCerrada({
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {/* VER LA ATENCIÓN COMPLETA (pedido del 10 de diciembre).
+                El mismo bloque, con el examen sistema por sistema, los
+                consentimientos firmados y los adjuntos. Es un
+                interruptor y no otra pantalla: lo que se lee es la misma
+                consulta, con más o menos detalle. */}
+            <Button variant="secondary" onClick={() => setCompleta((v) => !v)}>
+              {completa ? "Ver el resumen" : "Ver la atención completa"}
+            </Button>
             <Button variant="secondary" onClick={() => void descargar()} disabled={descargando}>
               {descargando ? "Generando…" : "Descargar o imprimir"}
             </Button>
@@ -185,7 +197,7 @@ export function PanelConsultaCerrada({
           </div>
         )}
         <div className="mt-3">
-          <ResumenDeLaConsulta resumen={resumen} />
+          <ResumenDeLaConsulta resumen={resumen} completa={completa} />
         </div>
       </Card>
 

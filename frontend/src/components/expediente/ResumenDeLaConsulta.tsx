@@ -62,8 +62,28 @@ function Parrafo({ children }: { children: React.ReactNode }) {
 export function ResumenDeLaConsulta({
   resumen,
   compacto = false,
+  completa = false,
 }: {
   resumen: ResumenDeLaAtencion;
+  /**
+   * LA ATENCIÓN COMPLETA, en solo lectura.
+   *
+   * Tres diferencias con el resumen, y las tres son el pedido de Miguel
+   * del 10 de diciembre:
+   *
+   *   · el examen va **sistema por sistema**, con normal, anormal y no
+   *     evaluado. El resumen agrupa —«Resto sin alteraciones (11)»—
+   *     porque para leer la visita alcanza; para un respaldo clínico no:
+   *     hay que poder decir qué se miró;
+   *   · aparecen los **consentimientos firmados**, con quién firmó;
+   *   · aparecen los **adjuntos**, los de la atención y los de sus
+   *     estudios.
+   *
+   * Es el mismo componente y no una pantalla aparte a propósito: una
+   * segunda forma de dibujar la misma consulta es una segunda forma de
+   * equivocarse, y ya pasó con el formato de las fechas.
+   */
+  completa?: boolean;
   /**
    * La versión corta, para «la consulta anterior»: motivo, examen,
    * diagnósticos, plan y receta. Sin lo cobrado ni los signos sueltos.
@@ -142,15 +162,38 @@ export function ResumenDeLaConsulta({
             {a.hallazgo ?? "anormal, sin detallar"}
           </p>
         ))}
-        {r.examen.normales.length > 0 && (
-          <p className="text-text-muted">
-            {r.examen.anormales.length > 0
-              ? `Resto sin alteraciones (${r.examen.normales.length}).`
-              : `Sin alteraciones en ${r.examen.normales.length === 1 ? "el sistema examinado" : `los ${r.examen.normales.length} sistemas examinados`}.`}
-          </p>
-        )}
-        {r.examen.noEvaluados.length > 0 && (
-          <p className="text-text-muted">Sin evaluar: {r.examen.noEvaluados.join(", ")}.</p>
+        {/* EN LA VISTA COMPLETA, UNO POR UNO.
+            El resumen agrupa los normales en una línea, y para leer la
+            visita alcanza. Para un respaldo clínico no: hay que poder
+            decir qué sistema se miró y qué sistema no, sin contar. */}
+        {completa ? (
+          <ul className="mt-1 space-y-0.5">
+            {r.examen.normales.map((s) => (
+              <li key={s} className="flex justify-between gap-4">
+                <span>{s}</span>
+                <span className="text-success">normal</span>
+              </li>
+            ))}
+            {r.examen.noEvaluados.map((s) => (
+              <li key={s} className="flex justify-between gap-4 text-text-muted">
+                <span>{s}</span>
+                <span>no evaluado</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <>
+            {r.examen.normales.length > 0 && (
+              <p className="text-text-muted">
+                {r.examen.anormales.length > 0
+                  ? `Resto sin alteraciones (${r.examen.normales.length}).`
+                  : `Sin alteraciones en ${r.examen.normales.length === 1 ? "el sistema examinado" : `los ${r.examen.normales.length} sistemas examinados`}.`}
+              </p>
+            )}
+            {r.examen.noEvaluados.length > 0 && (
+              <p className="text-text-muted">Sin evaluar: {r.examen.noEvaluados.join(", ")}.</p>
+            )}
+          </>
         )}
       </Seccion>
 
@@ -258,6 +301,54 @@ export function ResumenDeLaConsulta({
             <span>Total{r.cobrado.cuentaNumero ? ` · cuenta #${r.cobrado.cuentaNumero}` : ""}</span>
             <span className="tabular-nums">{formatearMonto(r.cobrado.total)}</span>
           </p>
+        </Seccion>
+      )}
+
+      {/* LOS CONSENTIMIENTOS, solo en la vista completa: es lo primero
+          que alguien busca cuando hay un problema —quién autorizó— y en
+          el resumen de lectura diaria sería ruido. */}
+      {completa && (
+        <Seccion titulo="Consentimientos firmados" hay={r.consentimientos.length > 0}>
+          <ul className="space-y-1">
+            {r.consentimientos.map((co) => (
+              <li key={co.id}>
+                <span className="font-medium">{co.titulo}</span>
+                <span className="text-text-muted">
+                  {" "}
+                  · firmado por {co.firmante}
+                  {co.firmanteIdentificacion ? ` (${co.firmanteIdentificacion})` : ""} ·{" "}
+                  {formatearFecha(co.firmadoEn, zonaHoraria, {
+                    day: "2-digit",
+                    month: "short",
+                    year: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                  {co.testigo ? ` · testigo ${co.testigo}` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Seccion>
+      )}
+
+      {/* LOS ADJUNTOS. Se listan, no se incrustan: una radiografía
+          dentro de este bloque lo volvería ilegible, y el enlace la
+          abre con la sesión puesta. */}
+      {completa && (
+        <Seccion titulo="Adjuntos" hay={r.adjuntos.length > 0}>
+          <ul className="space-y-0.5">
+            {r.adjuntos.map((ad) => (
+              <li key={ad.id} className="flex items-baseline gap-2">
+                <span className="text-text-muted">{ad.esImagen ? "imagen" : "archivo"}</span>
+                <span className="font-medium">{ad.nombre}</span>
+                {ad.descripcion && <span className="text-text-muted">· {ad.descripcion}</span>}
+                {ad.origen === "laboratorio" && (
+                  <span className="text-text-muted">· del estudio</span>
+                )}
+              </li>
+            ))}
+          </ul>
         </Seccion>
       )}
 

@@ -364,6 +364,38 @@ async function main() {
       "y está cerrada: un borrador de otro día no es la consulta anterior",
       a?.cabecera?.estado
     );
+
+    // -----------------------------------------------------------------
+    // LA ATENCIÓN COMPLETA (pedido del 10 de diciembre)
+    // -----------------------------------------------------------------
+    //
+    // El resumen tiene que traer también los consentimientos firmados y
+    // los adjuntos, que es lo que faltaba para poder leer la visita
+    // entera. Se verifica la FORMA y no el contenido: lo que importa es
+    // que los dos campos lleguen siempre —aunque estén vacíos— porque la
+    // pantalla los recorre sin preguntar.
+    const completa = await pedir(token, `/expediente/atenciones/${primera}/resumen`);
+    const rc = completa.cuerpo as Record<string, unknown>;
+    assert(
+      Array.isArray(rc.consentimientos),
+      "el resumen trae la lista de consentimientos firmados",
+      typeof rc.consentimientos
+    );
+    assert(
+      Array.isArray(rc.adjuntos),
+      "y la lista de adjuntos de la atención y de sus estudios",
+      typeof rc.adjuntos
+    );
+    // EL EXAMEN TRAE LAS TRES LISTAS, que es lo que permite dibujarlo
+    // sistema por sistema. Si `normales` o `noEvaluados` faltaran, la
+    // vista completa mostraría solo los anormales y se leería como que
+    // el resto no se miró.
+    const ex = (rc.examen ?? {}) as Record<string, unknown>;
+    assert(
+      Array.isArray(ex.anormales) && Array.isArray(ex.normales) && Array.isArray(ex.noEvaluados),
+      "el examen trae anormales, normales y no evaluados por separado",
+      Object.keys(ex)
+    );
   } finally {
     await limpiar();
   }

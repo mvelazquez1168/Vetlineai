@@ -106,6 +106,25 @@ export interface ResumenDeLaAtencion {
     autor_nombre: string | null;
     creado_en: string;
   }>;
+  /** Los consentimientos firmados en esa visita. */
+  consentimientos: Array<{
+    id: string;
+    titulo: string;
+    firmante: string;
+    firmanteIdentificacion: string | null;
+    firmadoEn: string;
+    testigo: string | null;
+    /** El PDF firmado, cuando se generó. */
+    archivoId: string | null;
+  }>;
+  /** Los adjuntos: de la atención y de sus estudios. */
+  adjuntos: Array<{
+    id: string;
+    nombre: string;
+    descripcion: string | null;
+    esImagen: boolean;
+    origen: "atencion" | "laboratorio";
+  }>;
   /**
    * Si la visita quedó sin nada escrito. Lo dice acá y no lo deduce
    * cada pantalla: «vacía» es el mismo criterio para la lectura, para
@@ -232,6 +251,59 @@ export async function resumenDeLaAtencion(
 
   const adendas = (await adendasDeAtencion(db, atencionId)) as ResumenDeLaAtencion["adendas"];
 
+  // LOS CONSENTIMIENTOS DE ESTA VISITA.
+  //
+  // Faltaban, y son lo primero que alguien busca cuando hay un
+  // problema: quién autorizó, con qué nombre y cuándo. El texto
+  // completo no se trae —puede ser una página— pero sí el enlace a su
+  // PDF, que es el documento que vale.
+  const cons = await db.query<{
+    id: string;
+    titulo: string;
+    firmante_nombre: string;
+    firmante_identificacion: string | null;
+    firmado_en: string;
+    testigo: string | null;
+    pdf_archivo_id: string | null;
+  }>(
+    `SELECT c.id, c.titulo, c.firmante_nombre, c.firmante_identificacion,
+            c.firmado_en::text AS firmado_en,
+            per.nombre AS testigo,
+            c.pdf_archivo_id::text AS pdf_archivo_id
+       FROM exp_consentimientos c
+       LEFT JOIN personas per ON per.id = c.testigo_id
+      WHERE c.tenant_id = $2 AND c.atencion_id = $1
+      ORDER BY c.firmado_en`,
+    [atencionId, tenantId]
+  );
+
+  // LOS ADJUNTOS: los de la atención Y los de sus estudios.
+  //
+  // Una radiografía se sube contra el estudio de laboratorio o imagen,
+  // no contra la atención, así que preguntar solo por atencion_id
+  // dejaba afuera justo lo que el médico quiere mirar.
+  const adj = await db.query<{
+    id: string;
+    nombre_archivo: string;
+    descripcion: string | null;
+    es_imagen: boolean;
+    origen: string;
+  }>(
+    // `archivos` NO TIENE `tenant_id`, y lo descubrió el verificador con
+    // un «column a.tenant_id does not exist». El aislamiento de esa
+    // tabla va por lo que cuelga —el paciente, el caso, la atención—, y
+    // acá alcanza: la atención de arriba ya se buscó por `tenant_id`, así
+    // que `atencion_id = $1` solo puede traer archivos de esta clínica.
+    `SELECT a.id, a.nombre_archivo, a.descripcion,
+            (a.tipo = 'imagen' OR a.tipo LIKE 'image/%') AS es_imagen,
+            CASE WHEN a.estudio_lab_id IS NOT NULL THEN 'laboratorio' ELSE 'atencion' END AS origen
+       FROM archivos a
+      WHERE a.atencion_id = $1
+         OR a.estudio_lab_id IN (SELECT e.id FROM exp_estudios_lab e WHERE e.atencion_id = $1)
+      ORDER BY a.creado_en`,
+    [atencionId]
+  );
+
   const signos = [
     signo("Peso", f.peso, " kg"),
     signo("Temperatura", f.temperatura, " °C"),
@@ -292,6 +364,22 @@ export async function resumenDeLaAtencion(
     preventivos: prev.rows,
     estudios,
     adendas,
+    consentimientos: cons.rows.map((c) => ({
+      id: c.id,
+      titulo: c.titulo,
+      firmante: c.firmante_nombre,
+      firmanteIdentificacion: c.firmante_identificacion,
+      firmadoEn: c.firmado_en,
+      testigo: c.testigo,
+      archivoId: c.pdf_archivo_id,
+    })),
+    adjuntos: adj.rows.map((a) => ({
+      id: a.id,
+      nombre: a.nombre_archivo,
+      descripcion: a.descripcion,
+      esImagen: a.es_imagen,
+      origen: a.origen as "atencion" | "laboratorio",
+    })),
     vacia: false,
   };
 

@@ -170,7 +170,7 @@ export function AplicacionesPorAsignar({ alCambiar }: { alCambiar: () => void })
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <p className="text-sm font-semibold text-text-primary">
-                <Link to={`/propietarios/${propietarioId}`} className="hover:underline">
+                <Link to={`/admin/propietarios?id=${propietarioId}`} className="hover:underline">
                   {grupo.cliente}
                 </Link>
               </p>
@@ -302,7 +302,7 @@ export function AplicacionesPorAsignar({ alCambiar }: { alCambiar: () => void })
               >
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-text-primary">
-                    <Link to={`/propietarios/${c.propietarioId}`} className="hover:underline">
+                    <Link to={`/admin/propietarios?id=${c.propietarioId}`} className="hover:underline">
                       {c.cliente}
                     </Link>
                   </p>

@@ -188,6 +188,21 @@ citasRouter.get("/", async (req, res) => {
       valores.push(paciente_id);
       condiciones.push(`c.paciente_id = $${valores.length}`);
     }
+    // UNA CITA SOLA, POR SU ID.
+    //
+    // Es un filtro de esta lista y no un `/citas/:id` aparte a
+    // propósito: la consulta, sus JOIN y la forma de la fila ya están
+    // escritos acá, y un endpoint propio sería la segunda forma de
+    // devolver una cita —con el riesgo de que un día devuelvan campos
+    // distintos—.
+    //
+    // Lo necesita «/agenda?cita=<id>», el destino del «Ver →» de la
+    // lista de inasistencias de Reportes: sin esto hay que saber el día
+    // de antemano, y quien llega desde ahí no lo sabe.
+    if (typeof req.query.id === "string" && req.query.id) {
+      valores.push(req.query.id);
+      condiciones.push(`c.id = $${valores.length}`);
+    }
 
     // FILTRO POR EQUIPO (punto 6). El filtro por sala ya existía; este
     // es el que responde «¿cómo viene la ocupación del ultrasonido?»,

@@ -176,7 +176,7 @@ export function EnviosAClientes() {
         render: (e) => (
           <span>
             {e.propietarioId ? (
-              <Link className="font-medium text-primary hover:underline" to={`/propietarios/${e.propietarioId}`}>
+              <Link className="font-medium text-primary hover:underline" to={`/admin/propietarios?id=${e.propietarioId}`}>
                 {e.propietario ?? "Cliente"}
               </Link>
             ) : (

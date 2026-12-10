@@ -152,7 +152,7 @@ export function EstudiosPorAsignar({ alCambiar }: { alCambiar: () => void }) {
         <div key={propietarioId} className="rounded-xl border border-black/5 bg-surface p-4">
           <div>
             <p className="text-sm font-semibold text-text-primary">
-              <Link to={`/propietarios/${propietarioId}`} className="hover:underline">
+              <Link to={`/admin/propietarios?id=${propietarioId}`} className="hover:underline">
                 {grupo.cliente}
               </Link>
             </p>

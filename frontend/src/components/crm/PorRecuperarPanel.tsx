@@ -804,7 +804,7 @@ function LlamadaModal({
             <strong>Consentimientos y contacto</strong>, y queda registrado quién lo hizo.
           </p>
           <Link
-            to={`/propietarios/${cliente.propietarioId}`}
+            to={`/admin/propietarios?id=${cliente.propietarioId}`}
             className="inline-block text-sm font-semibold text-accent hover:underline"
           >
             Abrir la ficha de {cliente.cliente} →

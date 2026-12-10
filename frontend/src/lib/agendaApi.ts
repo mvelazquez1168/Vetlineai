@@ -442,6 +442,19 @@ export const citasApi = {
   paqueteDeLaCita: (id: string) =>
     authedFetch<{ reserva: ReservaDeLaCita | null }>(`/citas/${id}/paquete`),
 
+  /**
+   * Una cita sola, por su id.
+   *
+   * Pasa por el mismo endpoint que el listado —con `?id=`— para que la
+   * fila tenga exactamente la misma forma que las del calendario. Lo usa
+   * `/agenda?cita=<id>`, que es donde cae el «Ver →» de las
+   * inasistencias de Reportes.
+   */
+  obtener: async (id: string): Promise<Cita | null> => {
+    const data = await authedFetch<{ citas: Cita[] }>(`/citas?id=${encodeURIComponent(id)}`);
+    return data.citas[0] ?? null;
+  },
+
   listar: async (filtros: {
     desde?: string;
     hasta?: string;

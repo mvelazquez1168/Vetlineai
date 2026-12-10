@@ -382,7 +382,15 @@ export function DocumentosDelPaciente({
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => navigate(`/workspace/casos/${d.origen_id}`)}
+                    // `/workspace/casos/<id>` NO EXISTE: las rutas del caso
+                    // son `/workspace/agentes/:agenteId/casos/:casoId` y
+                    // `/admin/casos/:casoId`. Este documento no trae el
+                    // agente, así que no se puede armar la primera —y
+                    // `rutaDelCaso` necesita ese dato—. La de
+                    // administración existe, pide su permiso y registra la
+                    // lectura, que es lo correcto para quien abre un caso
+                    // que no es suyo.
+                    onClick={() => navigate(`/admin/casos/${d.origen_id}`)}
                   >
                     Ver el caso
                   </Button>

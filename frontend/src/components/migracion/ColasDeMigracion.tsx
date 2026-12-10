@@ -474,9 +474,17 @@ function MarcarModal({
 }
 
 function EnlaceAlDato({ entidad, id }: { entidad: string; id: string }) {
+  // LA RUTA DEL CLIENTE ES `/admin/propietarios?id=`, no
+  // `/propietarios/:id`.
+  //
+  // Esa ruta NO EXISTE —el fichero de clientes vive bajo `/admin`— así
+  // que React Router caía en el comodín y mandaba al Inicio. Es lo que
+  // Miguel vio el 10 de diciembre: «Abrir la ficha» llevaba al Inicio.
+  // Y no fallaba a la vista: un enlace a una ruta inexistente no tira
+  // ningún error, solo navega a otra parte.
   const destino =
     entidad === "cliente"
-      ? `/propietarios/${id}`
+      ? `/admin/propietarios?id=${id}`
       : entidad === "paciente"
         ? `/pacientes/${id}`
         : entidad === "servicio"

@@ -485,6 +485,43 @@ export function Calendario() {
   const [parametros, setParametros] = useSearchParams();
   const [prellenadoModal, setPrellenadoModal] = useState<PrellenadoCita | undefined>(undefined);
 
+  // ---------------------------------------------------------------
+  // `?cita=<id>` ABRE ESA CITA
+  // ---------------------------------------------------------------
+  //
+  // El «Ver →» de la lista de inasistencias de Reportes apunta a
+  // `/agenda?cita=<id>` desde que se construyó, y **nadie leía el
+  // parámetro**: el botón dejaba a la persona en el calendario del día
+  // de hoy, a buscar a mano una cita de otro mes. Es la misma familia
+  // que los otros tres enlaces de la noche.
+  //
+  // Se busca la cita por su id, se mueve el calendario a SU día —si
+  // está en otro mes, mostrar el de hoy no serviría— y se abre su
+  // panel. El parámetro se limpia después, como los de abajo.
+  useEffect(() => {
+    const citaId = parametros.get("cita");
+    if (!citaId) return;
+    let vivo = true;
+    citasApi
+      .obtener(citaId)
+      .then((c) => {
+        if (!vivo || !c) return;
+        setFechaBase(c.fecha);
+        setCitaSeleccionada(c);
+        const limpio = new URLSearchParams(parametros);
+        limpio.delete("cita");
+        setParametros(limpio, { replace: true });
+      })
+      .catch(() => {
+        // Una cita borrada o de otra clínica: no se inventa nada, se
+        // deja el calendario como estaba.
+      });
+    return () => {
+      vivo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parametros]);
+
   useEffect(() => {
     const pacienteId = parametros.get("paciente");
     if (!pacienteId) return;

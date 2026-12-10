@@ -354,7 +354,7 @@ export function ProductoFicha() {
                     {c.pacientes.map((pac) => (
                       <li key={`${pac.pacienteId}-${pac.atencionId}`} className="flex justify-between text-sm">
                         <Link
-                          to={`/admin/pacientes/${pac.pacienteId}`}
+                          to={`/pacientes/${pac.pacienteId}`}
                           className="text-accent hover:underline"
                         >
                           {pac.nombre}

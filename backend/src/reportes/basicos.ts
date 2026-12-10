@@ -1,5 +1,6 @@
 import { PoolClient } from "pg";
 import { zonaDeLaClinica } from "../fecha";
+import { politicaNumero } from "../clinica/politicas";
 import {
   CARGOS_DEL_PERIODO,
   CTE_COMISION_POR_CARGO,
@@ -67,6 +68,7 @@ export const REPORTES_BASICOS = [
   "ventas-por-periodo",
   "preventivos-aplicados",
   "preventivos-pendientes",
+  "clientes-que-no-regresan",
 ] as const;
 export type ReporteBasico = (typeof REPORTES_BASICOS)[number];
 
@@ -88,12 +90,16 @@ export const PERMISO: Record<ReporteBasico, string> = {
   // llamar: `cliente.ver` es lo que ya tiene quien hace esas llamadas.
   "preventivos-aplicados": "cliente.ver",
   "preventivos-pendientes": "cliente.ver",
+  // La misma puerta que los preventivos: es una lista de clientes para
+  // llamar, y la abre quien hace esas llamadas.
+  "clientes-que-no-regresan": "cliente.ver",
 };
 
 const TITULO: Record<ReporteBasico, string> = {
   "ventas-por-periodo": "Ventas por período",
   "preventivos-aplicados": "Vacunas y desparasitaciones aplicadas",
   "preventivos-pendientes": "Preventivos vencidos y por vencer",
+  "clientes-que-no-regresan": "Clientes que no regresan",
 };
 
 /**
@@ -272,6 +278,113 @@ async function armarReporte(
       nota:
         "Son las APLICACIONES del período, todas. No es lo mismo que «qué tiene vigente cada " +
         "paciente»: para eso está el reporte de preventivos vencidos y por vencer.",
+    };
+  }
+
+  if (cual === "clientes-que-no-regresan") {
+    // -----------------------------------------------------------------
+    // LA DEFINICIÓN LA FIJÓ MIGUEL EL 9 DE DICIEMBRE, y es la única.
+    // -----------------------------------------------------------------
+    //
+    // Un cliente «no regresa» cuando se cumplen las TRES cosas:
+    //
+    //   1. tiene al menos una mascota ACTIVA —ni fallecida ni dada de
+    //      baja—. Un cliente cuyo único perro murió no es un cliente
+    //      perdido: es un cliente que no tiene a quién traer, y
+    //      llamarlo para que vuelva es la llamada que no hay que hacer;
+    //   2. tiene DOS O MÁS visitas en su historia. Con una sola no se
+    //      puede decir que dejó de venir: nunca fue un cliente
+    //      habitual, y mezclarlo con los que sí lo fueron convierte la
+    //      lista en el fichero entero;
+    //   3. y NINGUNA visita en los últimos N meses, con N en Políticas
+    //      (`retencion.meses_sin_volver`, 12 por omisión).
+    //
+    // CUENTA COMO VISITA cualquier **atención** o **compra**. No las
+    // citas: una cita es una intención —se agenda, se cancela, no se
+    // presenta— y contar citas haría «volver» a alguien que no vino.
+    // Por el mismo motivo la compra se cuenta sobre cuentas NO anuladas.
+    //
+    // Este reporte NO usa el rango de fechas del marco, igual que los
+    // preventivos pendientes: la pregunta es «quién no vuelve HOY».
+    const meses = await politicaNumero(db, tenantId, "retencion.meses_sin_volver").catch(() => 12);
+    const r = await db.query<{
+      cliente: string;
+      telefono: string | null;
+      email: string | null;
+      visitas: string;
+      ultima: string;
+      meses_sin_venir: string;
+      mascotas: string;
+    }>(
+      // Las visitas salen de una sola unión: atenciones cerradas y
+      // cuentas no anuladas, por DÍA, para que una atención y su cobro
+      // del mismo día no cuenten como dos visitas.
+      `WITH visitas AS (
+         SELECT pa.propietario_id AS propietario_id,
+                (a.cerrada_en AT TIME ZONE $2)::date AS dia
+           FROM atenciones a
+           JOIN pacientes pa ON pa.id = a.paciente_id
+          WHERE a.tenant_id = $1 AND a.estado = 'cerrada' AND a.cerrada_en IS NOT NULL
+         UNION
+         SELECT cu.propietario_id,
+                (cu.abierta_en AT TIME ZONE $2)::date AS dia
+           FROM vta_cuentas cu
+          WHERE cu.tenant_id = $1
+            AND cu.propietario_id IS NOT NULL
+            AND COALESCE(cu.estado, 'cobrada') <> 'anulada'
+       ),
+       por_cliente AS (
+         SELECT propietario_id,
+                count(DISTINCT dia)::int AS visitas,
+                max(dia) AS ultima
+           FROM visitas
+          GROUP BY 1
+       )
+       SELECT pr.nombre AS cliente,
+              pr.telefono,
+              pr.email,
+              c.visitas::text AS visitas,
+              c.ultima::text AS ultima,
+              -- MESES DE VERDAD, no días entre 30: age() cuenta meses
+              -- de calendario, así que «12 meses» es doce meses y no
+              -- 360 días. Con la división, febrero y julio no miden lo
+              -- mismo y el corte se corre unos días por año.
+              (extract(year FROM age((now() AT TIME ZONE $2)::date, c.ultima)) * 12
+                 + extract(month FROM age((now() AT TIME ZONE $2)::date, c.ultima))
+              )::int::text AS meses_sin_venir,
+              count(pa.id) FILTER (WHERE pa.estado = 'activo')::text AS mascotas
+         FROM por_cliente c
+         JOIN propietarios pr ON pr.id = c.propietario_id
+         JOIN pacientes pa ON pa.propietario_id = pr.id
+        WHERE pr.tenant_id = $1
+          AND pr.unificado_hacia_id IS NULL
+          AND c.visitas >= 2
+          AND c.ultima < (now() AT TIME ZONE $2)::date - ($3::text || ' months')::interval
+        GROUP BY pr.id, pr.nombre, pr.telefono, pr.email, c.visitas, c.ultima
+       HAVING count(pa.id) FILTER (WHERE pa.estado = 'activo') > 0
+        ORDER BY c.ultima
+        LIMIT 5000`,
+      [tenantId, zona, meses]
+    );
+    return {
+      titulo: TITULO[cual],
+      columnas: [
+        { clave: "cliente", titulo: "Cliente", tipo: "texto" },
+        { clave: "telefono", titulo: "Teléfono", tipo: "texto" },
+        { clave: "email", titulo: "Correo", tipo: "texto" },
+        { clave: "mascotas", titulo: "Mascotas activas", tipo: "numero" },
+        { clave: "visitas", titulo: "Visitas en su historia", tipo: "numero" },
+        { clave: "ultima", titulo: "Última visita", tipo: "texto" },
+        { clave: "meses_sin_venir", titulo: "Meses sin venir", tipo: "numero" },
+      ],
+      filas: r.rows,
+      totales: [{ etiqueta: "Clientes que no regresan", valor: String(r.rows.length) }],
+      nota:
+        `Un cliente entra acá cuando tiene al menos una mascota activa, DOS O MÁS visitas en su ` +
+        `historia, y ninguna en los últimos ${meses} meses. Cuenta como visita cualquier atención ` +
+        `cerrada o compra no anulada —no las citas, que son una intención y no una visita—. Los ` +
+        `${meses} meses se cambian en Administración › Políticas de la clínica. Es la foto de HOY, ` +
+        `así que no usa el rango de fechas.`,
     };
   }
 

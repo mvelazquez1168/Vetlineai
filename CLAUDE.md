@@ -17,6 +17,25 @@ cómo se trabaja.
 Cuando un prompt puntual y la guía no coincidan, **gana el prompt puntual para ese alcance**, y la
 diferencia se reporta para corregir la guía.
 
+## Regla que no tiene excepciones: la ventana de producción
+
+**Entre las 07:00 y las 19:00 de Costa Rica no hay despliegues ni cambios de datos en
+producción.** Es el horario en que Medicavet atiende, y una clínica con pacientes adentro no puede
+quedarse sin sistema porque nosotros subimos algo.
+
+Dentro de esa franja el trabajo es **en local**: construir, verificar y hacer commit. El despliegue
+espera a las 19:00.
+
+Qué queda afuera de la regla, porque no toca producción ni la interrumpe:
+
+- leer producción (`SELECT`) para medir algo, cuando no hay otra forma de contestar la pregunta;
+- trabajar en local, incluidos los cambios de datos en la base de desarrollo.
+
+Y una consecuencia que ya costó una aclaración: **no se dice «desplegado» de algo que está nada más
+que commiteado.** Si no se corrió `despliegue/desplegar.sh` y no se verificó la respuesta del sitio,
+el estado es «hecho en local, sin desplegar». La hora de Costa Rica se lee con `date` a secas en
+este shell (ver `docs/avance/` del 8 de diciembre): `TZ=` se ignora.
+
 ## Fuente de verdad del estado actual
 
 `docs/relevamientos/modelo-compartido-gestion.md` — relevamiento verificado contra el código y

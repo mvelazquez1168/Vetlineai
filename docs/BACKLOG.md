@@ -71,15 +71,21 @@ puede reordenar en cualquier momento.
 | 9 | Recientes (menú, Ctrl+K, «Atendidos hoy») | **CERRADO 2026-12-09** |
 | 10 | Caja: aviso de cambio de día, «Cerrar sin contar», «Cobrado hoy» aparte | **CERRADO 2026-12-09** |
 | 11 | Duplicados de propietarios: «No son la misma persona» + criterio estricto + un solo mecanismo | **CERRADO 2026-12-09** |
-| 12 | Kárdex del producto: filtros, saldo por línea, orden, costo, exportación, traslados | sin empezar |
+| 12 | Kárdex del producto: filtros, saldo por línea, orden, costo, exportación, traslados | **CERRADO 2026-12-09**, en local — commit `90c6b01`, sin desplegar |
 | 13 | Mínimos por bodega y sugerencia de reposición en vez de compra | **CERRADO 2026-12-09** |
-| 14 | **Listas de precio: elegir ítems y aplicar porcentaje solo a esos** | sin empezar |
+| 14 | **Listas de precio: elegir ítems y aplicar porcentaje solo a esos** | **CERRADO 2026-12-09**, en local — commit `58e528f`, sin desplegar |
 | 15 | Reportes básicos: relevamiento, marco común y solo los ★ | **CERRADO 2026-12-09** — el ★ 14 («clientes que no regresan») espera el criterio de Miguel |
 | 16 | Importador de costos y proveedores en la demo (aparte de Medicavet) | sin empezar |
 
-De la cola del 8-9 quedan **tres**: el 7 (nombre por partes en la UI), el 12 (kárdex del
-producto) y el 14 (listas de precio con porcentaje a una selección). El 16 (importador de costos y
-proveedores en la demo) tampoco está hecho.
+De la cola del 8-9 queda **uno**: el 7 (nombre por partes en la UI). El 16 (importador de costos y
+proveedores en la demostración) tampoco está hecho.
+
+Puse el 12 y el 14 como «sin empezar» el 9 de diciembre y era falso: los dos estaban hechos esa
+misma mañana. Lo corrigió Miguel al leer el informe, porque la misma lista los daba por
+desplegados arriba y por no empezados abajo.
+
+**NINGUNO DE LOS CERRADOS HOY ESTÁ DESPLEGADO**, salvo los que salieron en el despliegue de las
+06:14. Lo de después de las 07:00 está en local y espera la ventana de las 19:00.
 
 **Decisiones que esperan a Miguel:**
 

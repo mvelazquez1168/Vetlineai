@@ -164,6 +164,14 @@ const CATALOGO: GrupoDeReportes[] = [
         tambien: "no regresan perdidos reactivar",
       },
       {
+        titulo: "Clientes que no regresan",
+        que: "Tenían mascota y venían seguido, y dejaron de venir. Para llamarlos.",
+        a: "/reportes/basicos/clientes-que-no-regresan",
+        permiso: "cliente.ver",
+        modulo: null,
+        tambien: "retención perdidos inactivos se fueron recuperar",
+      },
+      {
         titulo: "Calidad de los datos",
         que: "Duplicados, fichas por completar y productos sin clasificar.",
         a: "/admin/calidad-datos",

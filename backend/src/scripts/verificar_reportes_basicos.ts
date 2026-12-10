@@ -36,6 +36,7 @@ import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import { PERMISO, REPORTES_BASICOS, reporteBasico } from "../reportes/basicos";
 import { ZONA_POR_OMISION, fechaHoyEnZona } from "../fecha";
+import { olvidarPoliticas } from "../clinica/politicas";
 import { aExcel, aPdf } from "../exportacion/tabla";
 
 const PREFIJO = "probe-reportes";
@@ -377,6 +378,134 @@ async function main() {
         sinBaja.filas.length
       );
       await db.query(`UPDATE pacientes SET estado = 'activo' WHERE id = $1`, [atrasado]);
+
+      // ============================================================
+      console.log("\n=== 4b. Clientes que no regresan (★ 14) ===");
+      // ============================================================
+      //
+      // LA DEFINICIÓN LA FIJÓ MIGUEL y tiene tres condiciones. Un
+      // reporte así no se verifica comprobando que trae a alguien: se
+      // verifica comprobando que **deja afuera** a los tres que no
+      // deben entrar. Si solo se afirma «trae al que dejó de venir», un
+      // reporte que trae a todo el fichero también pasa.
+      //
+      // Se siembran cuatro clientes:
+      //
+      //   A — dos visitas, la última hace 2 años, mascota activa  → ENTRA
+      //   B — UNA sola visita, hace 2 años, mascota activa        → no
+      //   C — dos visitas, la última hace 2 años, mascota FALLECIDA → no
+      //   D — dos visitas, una de ellas el mes pasado             → no
+      const hace = (dias: number) => `(now() - interval '${dias} days')`;
+      const clienteCon = async (
+        nombre: string,
+        estadoMascota: string,
+        visitas: number[]
+      ): Promise<string> => {
+        const prop = (
+          await db.query<{ id: string }>(
+            `INSERT INTO propietarios (tenant_id, nombre, telefono)
+             VALUES ($1,$2,'60109999') RETURNING id`,
+            [tenantId, nombre]
+          )
+        ).rows[0].id;
+        seq += 1;
+        const pac = (
+          await db.query<{ id: string }>(
+            `INSERT INTO pacientes
+               (tenant_id, propietario_id, numero_expediente, nombre, especie, estado)
+             VALUES ($1,$2,$3,$4,'canino',$5) RETURNING id`,
+            [tenantId, prop, 9300 + seq, `${nombre} mascota`, estadoMascota]
+          )
+        ).rows[0].id;
+        // Cada visita es una CUENTA no anulada: alcanza para contar como
+        // visita y no exige abrir una atención con su médico.
+        for (const dias of visitas) {
+          seq += 1;
+          await db.query(
+            `INSERT INTO vta_cuentas (tenant_id, numero, propietario_id, estado, abierta_en)
+             VALUES ($1,$2,$3,'cobrada',${hace(dias)})`,
+            [tenantId, 9300 + seq, prop]
+          );
+        }
+        return pac;
+      };
+
+      await clienteCon("Perdido Ana", "activo", [730, 800]);
+      await clienteCon("Una sola vez Beto", "activo", [730]);
+      const mascotaDeCarla = await clienteCon("Mascota muerta Carla", "activo", [730, 800]);
+      await db.query(`UPDATE pacientes SET estado = 'fallecido' WHERE id = $1`, [mascotaDeCarla]);
+      await clienteCon("Sigue viniendo Dora", "activo", [730, 30]);
+
+      const noRegresan = await reporteBasico(db, tenantId, "clientes-que-no-regresan", {
+        desde: "2026-11-01",
+        hasta: "2026-11-30",
+      });
+      const nombres = noRegresan.filas.map((f) => String(f.cliente));
+      assert(
+        nombres.includes("Perdido Ana"),
+        "ENTRA quien tenía dos visitas, mascota activa y no viene hace dos años",
+        nombres
+      );
+      assert(
+        !nombres.includes("Una sola vez Beto"),
+        "NO entra quien vino una sola vez: nunca fue un cliente habitual"
+      );
+      assert(
+        !nombres.includes("Mascota muerta Carla"),
+        "NO entra quien no tiene ninguna mascota activa: no hay a quién traer"
+      );
+      assert(
+        !nombres.includes("Sigue viniendo Dora"),
+        "NO entra quien vino el mes pasado, aunque tenga una visita vieja"
+      );
+      const ana = noRegresan.filas.find((f) => f.cliente === "Perdido Ana");
+      assert(
+        Number(ana?.visitas) === 2,
+        "y dice cuántas visitas tenía en su historia",
+        ana?.visitas
+      );
+      assert(
+        Number(ana?.meses_sin_venir) === 24,
+        "los meses sin venir son meses de calendario, no días entre 30",
+        ana?.meses_sin_venir
+      );
+      assert(
+        ana?.telefono === "60109999",
+        "con el teléfono, que es para lo que se abre esta lista",
+        ana?.telefono
+      );
+
+      // LA POLÍTICA MANDA DE VERDAD. Con el corte en 36 meses, quien no
+      // viene hace 24 deja de aparecer. Sin esta aserción, «configurable
+      // en Políticas» sería una frase: el reporte podría tener el 12
+      // escrito y nadie se enteraría.
+      await db.query(
+        `INSERT INTO tenant_politicas (tenant_id, clave, valor)
+         VALUES ($1,'retencion.meses_sin_volver','36')
+         ON CONFLICT (tenant_id, clave) WHERE rol IS NULL
+         DO UPDATE SET valor = EXCLUDED.valor`,
+        [tenantId]
+      );
+      olvidarPoliticas(tenantId);
+      const con36 = await reporteBasico(db, tenantId, "clientes-que-no-regresan", {
+        desde: "2026-11-01",
+        hasta: "2026-11-30",
+      });
+      assert(
+        !con36.filas.some((f) => f.cliente === "Perdido Ana"),
+        "CON EL CORTE EN 36 MESES, el de 24 meses ya no aparece: la política manda",
+        con36.filas.length
+      );
+      assert(
+        con36.nota?.includes("36 meses") === true,
+        "y la nota del reporte dice el número de la clínica, no uno fijo",
+        con36.nota?.slice(0, 80)
+      );
+      await db.query(
+        `DELETE FROM tenant_politicas WHERE tenant_id = $1 AND clave = 'retencion.meses_sin_volver'`,
+        [tenantId]
+      );
+      olvidarPoliticas(tenantId);
 
       // ============================================================
       console.log("\n=== 5. Cada reporte declara su permiso, y se exporta ===");

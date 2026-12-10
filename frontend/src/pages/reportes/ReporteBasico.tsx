@@ -46,10 +46,11 @@ const FILTROS: Record<string, "agrupar" | "tipoPreventivo" | "ninguno"> = {
   "ventas-por-periodo": "agrupar",
   "preventivos-aplicados": "tipoPreventivo",
   "preventivos-pendientes": "ninguno",
+  "clientes-que-no-regresan": "ninguno",
 };
 
 /** Los que NO dependen del período: la foto es de hoy. */
-const SIN_PERIODO = new Set(["preventivos-pendientes"]);
+const SIN_PERIODO = new Set(["preventivos-pendientes", "clientes-que-no-regresan"]);
 
 export function ReporteBasicoPantalla() {
   const { cual = "" } = useParams();

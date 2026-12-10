@@ -140,9 +140,32 @@ export function ListaFlotante<T>({
       });
     };
     calcular();
-    // Al desplazar o redimensionar, la posición calculada ya no vale: se
-    // cierra en vez de quedar flotando en el lugar equivocado.
-    const cerrar = () => onCerrar();
+    // Al desplazar la PÁGINA o redimensionar, la posición calculada ya
+    // no vale: se cierra en vez de quedar flotando en el lugar
+    // equivocado.
+    //
+    // ---------------------------------------------------------------
+    // DEFECTO REAL QUE ESTE `if` CIERRA (9 de diciembre)
+    // ---------------------------------------------------------------
+    //
+    // Lo reportó Miguel en Caja → Presupuestos: escribir «cir» en el
+    // servicio y hacer clic en una opción cerraba la lista **sin
+    // elegirla**.
+    //
+    // No era el foco. Reproducido en el navegador, en Kárdex con 40
+    // resultados: el oyente de `scroll` va en captura, así que atrapaba
+    // también el desplazamiento **de la lista misma**. Pasar el mouse
+    // por una opción que no está del todo a la vista mueve el resaltado,
+    // el resaltado la trae con `scrollIntoView`, eso es un `scroll`, la
+    // lista se cerraba, y el clic caía en la nada. Con pocas opciones no
+    // pasa nunca —no hay nada que desplazar—, que es por qué sobrevivió
+    // a la prueba de un catálogo corto.
+    const cerrar = (e: Event) => {
+      const dentro =
+        e.target instanceof Node && listaRef.current && listaRef.current.contains(e.target);
+      if (dentro) return;
+      onCerrar();
+    };
     window.addEventListener("scroll", cerrar, true);
     window.addEventListener("resize", cerrar);
     return () => {
@@ -208,7 +231,7 @@ export function ListaFlotante<T>({
       {/* El fondo transparente cierra al hacer clic afuera. Va en el
           portal para que cubra todo, y NO oscurece: esto es un
           autocompletado, no un modal. */}
-      <div className="fixed inset-0 z-[90]" onMouseDown={onCerrar} />
+      <div className="fixed inset-0 z-[90]" onPointerDown={onCerrar} />
       <ul
         ref={listaRef}
         role="listbox"
@@ -234,14 +257,31 @@ export function ListaFlotante<T>({
                   "block w-full px-3 py-2 text-left",
                   i === resaltado ? "bg-primary/10" : "hover:bg-black/5",
                 ].join(" ")}
-                // `onMouseDown` y no `onClick`: el fondo de arriba cierra
-                // en `mousedown`, así que con `onClick` la lista ya no
-                // existiría cuando el clic llega.
-                onMouseDown={(e) => {
+                // `onPointerDown` Y NO `onClick`.
+                //
+                // Dos razones, las dos medidas:
+                //
+                //   · el fondo de arriba cierra al apretar, así que con
+                //     `onClick` la lista ya no existiría cuando el clic
+                //     llega;
+                //   · `pointerdown` y no `mousedown` para que el **toque**
+                //     en un teléfono elija igual que el ratón, sin
+                //     depender de que el navegador emule un `mousedown`.
+                //
+                // El `preventDefault` evita que apretar saque el foco del
+                // campo de texto: quien está escribiendo sigue
+                // escribiendo.
+                onPointerDown={(e) => {
                   e.preventDefault();
                   onElegir(item);
                 }}
-                onMouseEnter={() => setResaltado(i)}
+                // EL RESALTADO NO SE MUEVE CON EL MOUSE.
+                //
+                // Lo movía, y eso disparaba el `scrollIntoView` del
+                // resaltado: la lista se desplazaba sola debajo del
+                // cursor y la opción que alguien iba a tocar se corría de
+                // lugar. El resaltado es del TECLADO; con el mouse manda
+                // el `hover`, que ya se ve.
               >
                 {render(item, i === resaltado)}
               </button>

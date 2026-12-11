@@ -36,6 +36,23 @@ que commiteado.** Si no se corrió `despliegue/desplegar.sh` y no se verificó l
 el estado es «hecho en local, sin desplegar». La hora de Costa Rica se lee con `date` a secas en
 este shell (ver `docs/avance/` del 8 de diciembre): `TZ=` se ignora.
 
+## Nada que esté en produccion puede quedar solo en local
+
+Regla permanente, puesta el 11 de diciembre despues de descubrir 68 commits sin subir, varios
+de ellos ya corriendo en produccion. Un commit que solo existe en este disco no esta
+respaldado, no lo ve nadie mas y no se puede revisar: si la maquina se pierde, se pierde
+produccion con ella.
+
+- **Despues de cada despliegue a produccion**, `git push` de la rama desplegada, **sin forzar**.
+- **Al final de cada sesion o informe**, push de todo lo commiteado, aunque no se haya
+  desplegado.
+- **Antes de cada push**, comprobar que `datos-locales/` y cualquier archivo con datos reales
+  siguen ignorados (`git check-ignore -v datos-locales/` y `git ls-files` sin nada real).
+- **Cada informe lleva una linea**: «GitHub al dia: rama X, ultimo commit Y, 0 pendientes», o
+  explica por que no.
+- Las ramas de las otras sesiones —Multisede, Manual, Mayores— siguen la misma regla **con su
+  propia rama**.
+
 ## Fuente de verdad del estado actual
 
 `docs/relevamientos/modelo-compartido-gestion.md` — relevamiento verificado contra el código y

@@ -187,13 +187,26 @@ async function main(): Promise<void> {
         // El más flojo, y el único que se lista para que alguien lo
         // mire: se exige al menos cuatro letras para que «mix» no
         // termine adentro de cualquier cosa.
+        // SOLO EN UNA DIRECCION: el TEXTO contiene al nombre del
+        // catalogo, nunca al reves.
+        //
+        // El ensayo del 11 de diciembre mostro por que. Al reves, el
+        // guion proponia «Pastor Belga» → «Pastor Belga Malinois» y
+        // «Exotico» → «Exotico de Pelo Corto»: AGREGAN informacion que
+        // el dato no tiene. Un Pastor Belga puede ser Groenendael,
+        // Tervueren, Laekenois o Malinois, y afirmar cual es inventarlo
+        // en el expediente.
+        //
+        // En esta direccion solo se GENERALIZA —«Caniche Toy» →
+        // «Caniche», «Collie de pelo largo» → «Collie»—, que es perder
+        // detalle, no inventarlo. El texto original queda en la columna
+        // `raza` de todos modos.
         const contenido =
           texto.length >= 4
-            ? candidatas.find(
-                (r) =>
-                  normalizarRaza(r.nombre).includes(texto) ||
-                  texto.includes(normalizarRaza(r.nombre))
-              )
+            ? candidatas.find((r) => {
+                const n = normalizarRaza(r.nombre);
+                return n.length >= 4 && texto.includes(n);
+              })
             : undefined;
         if (contenido) {
           razaId = contenido.id;

@@ -1,6 +1,7 @@
 import { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Icono, NombreIcono } from "./Icono";
+import { colorDeModulo } from "../../lib/coloresDeGrupo";
 
 // ---------------------------------------------------------------------
 // EL ENCABEZADO DE PANTALLA — prompt 01c, sección 3.
@@ -54,20 +55,10 @@ export interface PageHeaderProps {
   variante?: "completa" | "compacta";
 }
 
-const COLOR_ICONO: Record<string, string> = {
-  caja: "text-modulo-caja",
-  ventas: "text-modulo-caja",
-  inventario: "text-modulo-inventario",
-  agenda: "text-modulo-agenda",
-  facturacion: "text-modulo-facturacion",
-  pacientes: "text-modulo-pacientes",
-  propietarios: "text-modulo-pacientes",
-  expediente: "text-modulo-pacientes",
-  casos: "text-modulo-ia",
-  ia: "text-modulo-ia",
-  admin: "text-modulo-admin",
-  crm: "text-modulo-agenda",
-};
+// EL MAPA DE MÓDULO A COLOR SE MUDÓ A `lib/coloresDeGrupo.ts`, sin
+// cambiarle ni una entrada. Vivía acá y el 10 de diciembre apareció un
+// segundo lector —los grupos de Reportes—; dos copias del mismo mapa son
+// dos respuestas a «de qué color es Caja» que un día no coinciden.
 
 export function PageHeader({
   titulo,
@@ -82,7 +73,7 @@ export function PageHeader({
   avatar,
   variante = "completa",
 }: PageHeaderProps) {
-  const colorIcono = modulo ? (COLOR_ICONO[modulo] ?? "text-primary") : "text-primary";
+  const colorIcono = (modulo ? colorDeModulo(modulo) : null) ?? "text-primary";
 
   if (variante === "compacta") {
     return (

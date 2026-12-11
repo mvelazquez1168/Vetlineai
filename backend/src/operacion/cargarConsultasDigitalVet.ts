@@ -254,7 +254,15 @@ async function main(): Promise<void> {
                 evaluacion = COALESCE($5, evaluacion),
                 plan_tratamiento = COALESCE($6, plan_tratamiento),
                 indicaciones_cliente = COALESCE($7, indicaciones_cliente),
-                nota_medica = COALESCE($8, nota_medica),
+                -- LA NOTA SOLO SE LLENA SI ESTABA VACIA, nunca se
+                -- reemplaza. No es una precaucion teorica: 1 135 de las
+                -- 4 354 ya traian nota, y el trigger de inmutabilidad
+                -- —con razon— rechaza cambiar una nota que dice algo.
+                -- Con COALESCE normal, la carga entera rebotaba.
+                nota_medica = CASE
+                  WHEN COALESCE(btrim(nota_medica), '') = '' THEN $8
+                  ELSE nota_medica
+                END,
                 -- LA FECHA, AL MEDIODÍA DE LA CLÍNICA. Estaba en
                 -- medianoche UTC y se veía un día antes.
                 creado_en = COALESCE(($9::date + time '12:00') AT TIME ZONE $10, creado_en),

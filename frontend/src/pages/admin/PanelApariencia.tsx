@@ -70,6 +70,8 @@ export function PanelApariencia() {
   const [error, setError] = useState<string | null>(null);
   const [errorLogo, setErrorLogo] = useState<string | null>(null);
   const [subiendoLogo, setSubiendoLogo] = useState(false);
+  /** Se acaba de guardar el logo: el aviso dura unos segundos. */
+  const [guardado, setGuardado] = useState(false);
   const archivoRef = useRef<HTMLInputElement>(null);
 
   // Lo guardado, para poder volver a ello si se sale sin guardar.
@@ -178,7 +180,15 @@ export function PanelApariencia() {
     try {
       const { logoUrl } = await adminApi.subirLogo(archivo);
       setDatos((prev) => (prev ? { ...prev, logoUrl } : prev));
+      // `recargar()` vuelve a leer la apariencia de la clínica, así que
+      // el menú lateral y los PDF toman el logo nuevo sin cerrar sesión.
       await recargar();
+      // EL AVISO, PORQUE EL LOGO SE GUARDA SOLO. No hay un «Guardar»
+      // que apretar —y el que está al lado sigue deshabilitado, que es
+      // correcto: es el del color y el tema—, así que sin decirlo la
+      // pantalla parece no haber hecho nada.
+      setGuardado(true);
+      window.setTimeout(() => setGuardado(false), 4000);
     } catch (e: any) {
       setErrorLogo(e?.message ?? "No se pudo subir el logo.");
     } finally {
@@ -263,8 +273,23 @@ export function PanelApariencia() {
             />
             <div>
               <p className="text-sm text-text-muted">PNG, JPG o WebP. Máximo 2 MB.</p>
+              <p className="text-sm text-text-muted">
+                Se guarda apenas se elige: no hace falta apretar «Guardar».
+              </p>
               {subiendoLogo && <p className="text-sm text-text-muted">Subiendo…</p>}
+              {guardado && (
+                <p className="mt-1 text-sm font-semibold text-success">Logo guardado.</p>
+              )}
               {errorLogo && <p className="mt-1 text-sm text-error">{errorLogo}</p>}
+              {srcLogo && (
+                <button
+                  type="button"
+                  onClick={() => archivoRef.current?.click()}
+                  className="mt-2 text-sm font-medium text-primary hover:underline"
+                >
+                  Reemplazar el logo
+                </button>
+              )}
             </div>
           </div>
         </Card>

@@ -171,6 +171,10 @@ export interface EventoHistoria {
   /** Cuando el evento es un caso: su agente y su medico tratante. */
   caso_agente_id?: string | null;
   caso_medico_id?: string | null;
+  /** El diagnostico del evento, cuando lo hay. */
+  diagnostico?: string | null;
+  /** De que sistema vino el registro, o null si nacio en Vetline. */
+  origen_sistema?: string | null;
 }
 
 /** Lo que el informe trae y la pantalla de revisión muestra (07e, §1). */

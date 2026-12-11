@@ -2,6 +2,7 @@ import { ResumenDeLaAtencion } from "../../lib/expedienteApi";
 import { formatearFecha, formatearFechaCorta } from "../../lib/formatFecha";
 import { formatearMonto } from "../../lib/ventasApi";
 import { useAuth } from "../../hooks/useAuth";
+import { etiquetaDeOrigen } from "../../lib/origenDeLosDatos";
 import { Badge } from "../ui/Badge";
 
 // ---------------------------------------------------------------------
@@ -116,9 +117,7 @@ export function ResumenDeLaConsulta({
   // La demostración usa el genérico, igual que `MarcaDeOrigen`: ahí la
   // marca del sistema de origen no se muestra.
   const nombreDelOrigen =
-    !user?.esDemostracion && c.origenSistema === "digital_vet"
-      ? "Digital Vet"
-      : "Del sistema anterior";
+    etiquetaDeOrigen(c.origenSistema, user?.esDemostracion) ?? "Del sistema anterior";
   const sinDatoDelSistema = c.importada;
   const noSeRegistro = `No se registró en ${nombreDelOrigen === "Digital Vet" ? "Digital Vet" : "el sistema anterior"}`;
   // LO QUE FALTA SE DICE UNA VEZ AL PIE, no sección por sección. Siete

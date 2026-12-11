@@ -30,6 +30,8 @@ import {
   useToast,
 } from "../ui";
 import { getStoredToken, useAuth } from "../../hooks/useAuth";
+import type { NombreIcono } from "../ui/Icono";
+import { etiquetaDeOrigen } from "../../lib/origenDeLosDatos";
 import { AtencionActual } from "./AtencionActual";
 import { PanelConsultaCerrada } from "./PanelConsultaCerrada";
 import { ModalLaboratorio } from "./ModalLaboratorio";
@@ -257,7 +259,7 @@ export function PestanasExpediente({
             onCerrada={onCambio}
           />
         )}
-        {pestana === "linea" && <LineaDeTiempo pacienteId={pacienteId} />}
+        {pestana === "linea" && <LineaDeTiempo pacienteId={pacienteId} conDetalle />}
 
         {/* IMÁGENES Y DOCUMENTOS (revisión del 2026-11-27).
             Antes esta pestaña era la línea de tiempo filtrada por el
@@ -723,14 +725,95 @@ function Resumen({
 // =====================================================================
 // LÍNEA DE TIEMPO (y las pestañas por tipo, que son esto con el tipo fijo)
 // =====================================================================
+
+/**
+ * ÍCONO Y COLOR DE CADA TIPO DE EVENTO — pedido del 11 de diciembre.
+ *
+ * Hasta hoy los diez tipos se dibujaban con la misma insignia gris: una
+ * consulta, una vacuna y un cambio de dueño se veían igual, y encontrar
+ * «la última consulta» entre los 43 eventos de Mia era leerlos todos.
+ *
+ * LOS COLORES NO SON NUEVOS: son los siete tokens `--color-modulo-*`
+ * del 01c, los mismos que ya usan el ícono del `PageHeader` y los
+ * grupos de Reportes. Un token es un color y no un módulo: que la
+ * vacuna use el de «agenda» no dice nada de la agenda, dice cuál es su
+ * color. Son siete tokens para diez tipos, así que tres se repiten; se
+ * repiten entre tipos que nadie confunde —documento y consentimiento—,
+ * nunca entre dos que vayan a aparecer pegados.
+ *
+ * EL ÍCONO VA BLANCO SOBRE EL CÍRCULO SÓLIDO, que es la misma
+ * conclusión ya medida en `coloresDeGrupo.ts`: el color sobre su propio
+ * lavado no llega al 3:1 que pide WCAG 1.4.11.
+ *
+ * Las clases están escritas enteras porque Tailwind lee el código como
+ * texto para saber qué generar: `bg-modulo-` con el token interpolado
+ * no aparece nunca escrito y esa clase no existiría.
+ */
+const PINTA_DEL_EVENTO: Record<
+  string,
+  { icono: NombreIcono; circulo: string; borde: string }
+> = {
+  visita: { icono: "medico", circulo: "bg-modulo-pacientes", borde: "border-modulo-pacientes" },
+  vacuna: { icono: "vacuna", circulo: "bg-modulo-agenda", borde: "border-modulo-agenda" },
+  desparasitacion: {
+    icono: "producto",
+    circulo: "bg-modulo-inventario",
+    borde: "border-modulo-inventario",
+  },
+  receta: {
+    icono: "comprobante",
+    circulo: "bg-modulo-facturacion",
+    borde: "border-modulo-facturacion",
+  },
+  laboratorio: { icono: "reportes", circulo: "bg-modulo-ia", borde: "border-modulo-ia" },
+  grooming: { icono: "paciente", circulo: "bg-modulo-caja", borde: "border-modulo-caja" },
+  documento: { icono: "pdf", circulo: "bg-modulo-admin", borde: "border-modulo-admin" },
+  consentimiento: { icono: "check", circulo: "bg-modulo-admin", borde: "border-modulo-admin" },
+  caso: { icono: "agente", circulo: "bg-modulo-ia", borde: "border-modulo-ia" },
+  dueno: {
+    icono: "propietario",
+    circulo: "bg-modulo-facturacion",
+    borde: "border-modulo-facturacion",
+  },
+};
+
+const PINTA_POR_OMISION: { icono: NombreIcono; circulo: string; borde: string } = {
+  icono: "info",
+  circulo: "bg-modulo-admin",
+  borde: "border-modulo-admin",
+};
+
+/**
+ * EL AÑO DEL EVENTO, para los separadores.
+ *
+ * Se lee del mismo `Date` que `fechaCorta` y no del texto ISO: si la
+ * fecha se dibuja «02 ene 2025», el separador tiene que decir 2025 y no
+ * 2024 porque el ISO venga en UTC.
+ */
+function anioDelEvento(valor: string): string {
+  const d = new Date(valor);
+  return Number.isNaN(d.getTime()) ? valor.slice(0, 4) : String(d.getFullYear());
+}
+
 function LineaDeTiempo({
   pacienteId,
   tipoFijo,
   titulo,
+  conDetalle = false,
 }: {
   pacienteId: string;
   tipoFijo?: string;
   titulo?: string;
+  /**
+   * LISTA A LA IZQUIERDA Y DETALLE A LA DERECHA — pedido del 11 de
+   * diciembre.
+   *
+   * Solo la pestaña «Línea de tiempo» lo usa. Las pestañas por tipo
+   * siguen siendo una lista sola: en «Vacunas» no hay nada que abrir a
+   * la derecha, y partir la pantalla en dos para dejar media vacía es
+   * peor que no partirla.
+   */
+  conDetalle?: boolean;
 }) {
   const toast = useToast();
   // QUIEN MIRA decide a donde lleva el clic en un caso: el medico
@@ -745,14 +828,16 @@ function LineaDeTiempo({
     );
   const [eventos, setEventos] = useState<EventoHistoria[]>([]);
   const [cargando, setCargando] = useState(true);
-  /** La consulta que se esta leyendo, si se abrio una. */
+  /** La consulta que se esta leyendo EN MODAL (solo sin panel de detalle). */
   const [consultaAbierta, setConsultaAbierta] = useState<{ id: string; fecha: string } | null>(
     null
   );
+  /** El evento elegido, que es lo que se dibuja en el panel de la derecha. */
+  const [elegido, setElegido] = useState<EventoHistoria | null>(null);
   const [filtros, setFiltros] = useState({ tipo: "", desde: "", hasta: "" });
   const [busqueda, setBusqueda] = useState("");
   const [coincidencias, setCoincidencias] = useState<
-    Array<{ tipo: string; fecha: string; donde: string; fragmento: string }>
+    Array<{ tipo: string; fecha: string; donde: string; fragmento: string; referencia_id: string }>
   >([]);
 
   const tipoAplicado = tipoFijo ?? filtros.tipo;
@@ -770,6 +855,23 @@ function LineaDeTiempo({
       .finally(() => setCargando(false));
   }, [pacienteId, tipoAplicado, filtros.desde, filtros.hasta]);
 
+  // AL ENTRAR SE ELIGE LA CONSULTA MÁS RECIENTE, y si el paciente no
+  // tiene ninguna, el evento más reciente.
+  //
+  // La lista viene ordenada de lo más nuevo a lo más viejo, así que «la
+  // primera visita del arreglo» ES la última consulta. Se prefiere una
+  // consulta antes que el primer evento a secas porque el panel de la
+  // derecha es la consulta completa: abrir en una vacuna deja medio
+  // ancho con tres datos.
+  //
+  // Se vuelve a correr cuando cambian los eventos —o sea, al cambiar de
+  // paciente o de filtro— y eso es lo que se busca: lo elegido antes
+  // puede haber quedado fuera del filtro nuevo.
+  useEffect(() => {
+    if (!conDetalle) return;
+    setElegido(eventos.find((e) => e.tipo === "visita") ?? eventos[0] ?? null);
+  }, [eventos, conDetalle]);
+
   useEffect(() => {
     if (busqueda.trim().length < 2) {
       setCoincidencias([]);
@@ -784,15 +886,31 @@ function LineaDeTiempo({
     return () => clearTimeout(t);
   }, [pacienteId, busqueda]);
 
-  return (
-    <Card>
-      <CardTitle>{titulo ?? "Línea de tiempo"}</CardTitle>
-      <CardDescription>
-        {tipoFijo
-          ? "Es la línea de tiempo del paciente filtrada por este tipo: una sola implementación, para que todas las pestañas ordenen y fechen igual."
-          : "Todo lo que le pasó al paciente, de lo más reciente a lo más antiguo."}
-      </CardDescription>
+  /** Abrir una consulta: a la derecha si hay panel, en modal si no. */
+  const abrirConsulta = (e: EventoHistoria): void => {
+    if (conDetalle) setElegido(e);
+    else setConsultaAbierta({ id: e.referencia_id, fecha: e.fecha });
+  };
 
+  /**
+   * Una coincidencia del buscador lleva a su consulta.
+   *
+   * Antes la caja de coincidencias era un callejón: decía «vómito
+   * aparece el 3 de marzo» y no había forma de ir ahí. Los tipos que
+   * salen de una atención —`visita`, `adenda`, `diagnostico`— traen el
+   * id de la atención en `referencia_id`.
+   */
+  const consultaDeLaCoincidencia = (c: {
+    tipo: string;
+    referencia_id: string;
+  }): EventoHistoria | undefined =>
+    ["visita", "adenda", "diagnostico"].includes(c.tipo)
+      ? eventos.find((x) => x.tipo === "visita" && x.referencia_id === c.referencia_id)
+      : undefined;
+
+  // --- los filtros, que son los mismos de siempre --------------------
+  const barraDeFiltros = (
+    <>
       <div className="mt-3 grid gap-3 sm:grid-cols-4">
         {!tipoFijo && (
           <Select
@@ -836,107 +954,281 @@ function LineaDeTiempo({
       {coincidencias.length > 0 && (
         <div className="mt-3 rounded-lg border border-accent/30 bg-accent/5 p-3">
           <p className="text-sm font-semibold text-text-primary">
-            {plural(coincidencias.length, "coincidencia", "coincidencias")} de «{busqueda}» en toda la historia
+            {plural(coincidencias.length, "coincidencia", "coincidencias")} de «{busqueda}» en toda
+            la historia
           </p>
           <ul className="mt-2 space-y-1 text-sm">
-            {coincidencias.map((c, i) => (
-              <li key={i}>
-                <span className="text-xs uppercase text-text-muted">
-                  {fechaCorta(c.fecha)} · {c.donde}
-                </span>
-                <span className="block">{c.fragmento}</span>
-              </li>
-            ))}
+            {coincidencias.map((c, i) => {
+              const consulta = consultaDeLaCoincidencia(c);
+              return (
+                <li key={i}>
+                  <span className="text-xs uppercase text-text-muted">
+                    {fechaCorta(c.fecha)} · {c.donde}
+                  </span>
+                  {consulta ? (
+                    <button
+                      type="button"
+                      onClick={() => abrirConsulta(consulta)}
+                      className="block w-full text-left text-primary hover:underline"
+                    >
+                      {c.fragmento}
+                    </button>
+                  ) : (
+                    <span className="block">{c.fragmento}</span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
+    </>
+  );
 
-      {cargando ? (
-        <LoadingState forma="lineas" cantidad={5} />
-      ) : eventos.length === 0 ? (
-        <p className="mt-4 text-sm text-text-muted">
-          Nada registrado{tipoFijo ? " de este tipo" : ""} en ese período.
-        </p>
-      ) : (
-        <ol className="mt-4 space-y-3">
-          {eventos.map((e) => (
-            <li key={`${e.tipo}-${e.referencia_id}`} className="border-l-2 border-black/10 pl-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="neutral">{ETIQUETA_EVENTO[e.tipo] ?? e.tipo}</Badge>
-                {/* EL CLIC EN UN CASO LLEVA A DONDE LA PERSONA TRABAJA
-                    (fix del 2026-12-02).
+  // --- la lista ------------------------------------------------------
+  const lista = cargando ? (
+    <LoadingState forma="lineas" cantidad={5} />
+  ) : eventos.length === 0 ? (
+    <p className="mt-4 text-sm text-text-muted">
+      Nada registrado{tipoFijo ? " de este tipo" : ""} en ese período.
+    </p>
+  ) : (
+    <ol className="mt-4 space-y-2">
+      {eventos.map((e, i) => {
+        const pinta = PINTA_DEL_EVENTO[e.tipo] ?? PINTA_POR_OMISION;
+        const anio = anioDelEvento(e.fecha);
+        const abreAnio = i === 0 || anioDelEvento(eventos[i - 1].fecha) !== anio;
+        const seleccionado =
+          conDetalle && elegido?.tipo === e.tipo && elegido?.referencia_id === e.referencia_id;
+        const marcaDeOrigen = etiquetaDeOrigen(e.origen_sistema, user?.esDemostracion);
+        const ruta = e.tipo === "caso" ? enlaceDelCaso(e) : null;
 
-                    Antes iba siempre a /admin/casos/:id —la vista de
-                    auditoría— y solo si era administrador; al médico le
-                    mostraba el caso como texto. Con una sesión de doble
-                    rol, la dueña que atiende terminaba en la pantalla
-                    de auditoría de su propio caso.
-
-                    Quién decide: `rutaDelCaso`, en un solo lugar. */}
-                {e.tipo === "caso" && enlaceDelCaso(e) ? (
-                  <Link
-                    to={enlaceDelCaso(e) as string}
-                    title={tituloDelEnlaceAlCaso(
-                      { id: e.referencia_id, agente_id: e.caso_agente_id, medico_id: e.caso_medico_id },
-                      quienMira
-                    )}
-                    className="text-sm font-medium text-primary hover:underline"
-                  >
-                    {e.titulo}
-                  </Link>
-                ) : e.tipo === "visita" ? (
-                  /* UNA CONSULTA DE LA HISTORIA SE PUEDE ABRIR Y LEER
-                     (cola C, punto 15).
-
-                     El tipo es «visita» y no «atencion»: la linea de
-                     tiempo traduce los tipos del CRM a los del
-                     expediente (`atencion_cerrada` -> `visita`), y es el
-                     mismo nombre con el que filtra la pestana
-                     «Visitas». Lo escribi mal la primera vez y el boton
-                     no aparecia en ninguna fila.
-
-                     Hasta hoy el evento era texto suelto: la visita del
-                     3 de marzo estaba en la lista y no habia ninguna
-                     forma de ver que se le hizo ese dia. La pestana
-                     «Atencion actual» solo muestra la que esta en curso,
-                     asi que una consulta cerrada no tenia puerta.
-
-                     Abre un modal con el resumen, su PDF y su adenda.
-                     No se inventa una ruta por atencion: el expediente
-                     son pestanas de un paciente, y la lectura de una
-                     visita no es una pantalla aparte. */
-                  <button
-                    type="button"
-                    onClick={() => setConsultaAbierta({ id: e.referencia_id, fecha: e.fecha })}
-                    className="text-sm font-medium text-primary hover:underline"
-                  >
-                    {e.titulo}
-                  </button>
-                ) : (
-                  <span className="text-sm font-medium text-text-primary">{e.titulo}</span>
-                )}
-                <span className="text-xs text-text-muted">{fechaCorta(e.fecha)}</span>
-                {e.medico && <span className="text-xs text-text-muted">· {e.medico}</span>}
+        const cuerpo = (
+          <div className="flex gap-3">
+            <span
+              className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white ${pinta.circulo}`}
+            >
+              <Icono nombre={pinta.icono} tamano={14} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="text-sm font-semibold text-text-primary">{e.titulo}</span>
+                {marcaDeOrigen && <Badge variant="info">{marcaDeOrigen}</Badge>}
                 {/* HISTÓRICO: lo cargó alguien de la cartilla del
                     cliente, no se aplicó acá. Una vacuna que la clínica
                     puso y una que el cliente dice que le pusieron en
                     otro lado no valen lo mismo para quien lee el
                     expediente. */}
                 {e.historico && (
-                  <Badge variant="info" title="Cargado de la cartilla; no se aplicó en esta clínica.">
+                  <Badge
+                    variant="info"
+                    title="Cargado de la cartilla; no se aplicó en esta clínica."
+                  >
                     histórico
                   </Badge>
                 )}
               </div>
-              {e.detalle && <p className="mt-0.5 text-sm text-text-muted">{e.detalle}</p>}
-            </li>
-          ))}
-        </ol>
-      )}
+              <p className="mt-0.5 text-xs text-text-muted">
+                {ETIQUETA_EVENTO[e.tipo] ?? e.tipo} · {fechaCorta(e.fecha)}
+                {e.medico ? ` · ${e.medico}` : ""}
+              </p>
+              {/* UNA O DOS LÍNEAS DEL DETALLE, no la nota entera: en una
+                  columna del 40 % una nota de Digital Vet de 2 000
+                  caracteres se come la lista. El recorte es visual
+                  —`line-clamp`— y no corta el dato: el texto completo
+                  está a la derecha. */}
+              {e.detalle && (
+                <p className="mt-1 line-clamp-2 text-sm text-text-muted">{e.detalle}</p>
+              )}
+              {e.diagnostico && (
+                <p className="mt-1 line-clamp-2 text-sm text-text-primary">
+                  <span className="font-semibold text-text-muted">Dx:</span> {e.diagnostico}
+                </p>
+              )}
+            </div>
+          </div>
+        );
+
+        const claseDeFila = `w-full rounded-lg border-l-4 py-2 pl-3 pr-2 text-left hover:bg-black/5 ${pinta.borde}`;
+
+        return (
+          // `data-tipo` existe para la verificacion: sin el, leer de
+          // que tipo es cada fila obliga a parsear el texto, y el
+          // verificador termino contando 18 tipos donde hay 7.
+          <li key={`${e.tipo}-${e.referencia_id}`} data-tipo={e.tipo}>
+            {abreAnio && (
+              <p
+                className={`${
+                  i === 0 ? "" : "mt-4"
+                } mb-2 border-b border-black/10 pb-1 text-xs font-bold uppercase tracking-wide text-text-muted`}
+              >
+                {anio}
+              </p>
+            )}
+            {/* TRES CLASES DE EVENTO, TRES COMPORTAMIENTOS.
+                · la consulta se abre —a la derecha, o en modal cuando
+                  esta lista va sola—;
+                · el caso lleva a donde esa persona lo trabaja, y
+                  `rutaDelCaso` es quien lo decide;
+                · el resto solo se puede elegir cuando hay panel al lado;
+                  sin panel no es un botón, porque un control que no
+                  hace nada es peor que un texto. */}
+            {e.tipo === "visita" ? (
+              <button
+                type="button"
+                onClick={() => abrirConsulta(e)}
+                aria-current={seleccionado ? "true" : undefined}
+                className={`${claseDeFila} ${
+                  seleccionado ? "bg-black/5 ring-2 ring-accent/40" : ""
+                }`}
+              >
+                {cuerpo}
+              </button>
+            ) : ruta ? (
+              <Link
+                to={ruta}
+                title={tituloDelEnlaceAlCaso(
+                  {
+                    id: e.referencia_id,
+                    agente_id: e.caso_agente_id,
+                    medico_id: e.caso_medico_id,
+                  },
+                  quienMira
+                )}
+                className={`block rounded-lg border-l-4 py-2 pl-3 pr-2 hover:bg-black/5 ${pinta.borde}`}
+              >
+                {cuerpo}
+              </Link>
+            ) : conDetalle ? (
+              <button
+                type="button"
+                onClick={() => setElegido(e)}
+                aria-current={seleccionado ? "true" : undefined}
+                className={`${claseDeFila} ${
+                  seleccionado ? "bg-black/5 ring-2 ring-accent/40" : ""
+                }`}
+              >
+                {cuerpo}
+              </button>
+            ) : (
+              <div className={`rounded-lg border-l-4 py-2 pl-3 pr-2 ${pinta.borde}`}>{cuerpo}</div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+
+  // --- el panel de la derecha ----------------------------------------
+  const detalle = ((): JSX.Element => {
+    if (cargando) return <LoadingState forma="lineas" cantidad={6} />;
+    if (!elegido) {
+      return (
+        <Card>
+          <CardTitle>Nada que leer todavía</CardTitle>
+          <CardDescription>Este paciente no tiene eventos en el período elegido.</CardDescription>
+        </Card>
+      );
+    }
+    if (elegido.tipo === "visita") {
+      // LA CLAVE ES LA ATENCIÓN: al cambiar de consulta el panel se
+      // vuelve a montar entero. Sin esto, una adenda a medio escribir
+      // pasaría de una consulta a otra.
+      return (
+        <PanelConsultaCerrada
+          key={elegido.referencia_id}
+          atencionId={elegido.referencia_id}
+          esMedico={esMedico}
+          completaPorDefecto
+        />
+      );
+    }
+    // LOS DEMÁS TIPOS NO TIENEN PANTALLA DE LECTURA, y decirlo es mejor
+    // que dejar el lado derecho en blanco: se muestra lo que el evento
+    // sí tiene y dónde está el registro completo.
+    const pinta = PINTA_DEL_EVENTO[elegido.tipo] ?? PINTA_POR_OMISION;
+    const marcaDeOrigen = etiquetaDeOrigen(elegido.origen_sistema, user?.esDemostracion);
+    return (
+      <Card>
+        <div className="flex items-center gap-3">
+          <span
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white ${pinta.circulo}`}
+          >
+            <Icono nombre={pinta.icono} tamano={20} />
+          </span>
+          <div>
+            <CardTitle>{elegido.titulo}</CardTitle>
+            <CardDescription>
+              {ETIQUETA_EVENTO[elegido.tipo] ?? elegido.tipo} · {fechaCorta(elegido.fecha)}
+              {elegido.medico ? ` · ${elegido.medico}` : ""}
+            </CardDescription>
+          </div>
+        </div>
+        {marcaDeOrigen && (
+          <p className="mt-2 text-xs text-text-muted">
+            Importado de <span className="font-semibold">{marcaDeOrigen}</span>
+          </p>
+        )}
+        {elegido.detalle && <p className="mt-3 text-sm text-text-primary">{elegido.detalle}</p>}
+        {elegido.diagnostico && (
+          <p className="mt-2 text-sm text-text-primary">
+            <span className="font-semibold text-text-muted">Dx:</span> {elegido.diagnostico}
+          </p>
+        )}
+        <p className="mt-3 text-xs text-text-muted">
+          El registro completo está en la pestaña «{ETIQUETA_EVENTO[elegido.tipo] ?? elegido.tipo}».
+        </p>
+      </Card>
+    );
+  })();
+
+  // --- la pantalla ---------------------------------------------------
+  if (conDetalle) {
+    return (
+      <div className="space-y-4">
+        <Card>
+          <CardTitle>{titulo ?? "Línea de tiempo"}</CardTitle>
+          <CardDescription>
+            Todo lo que le pasó al paciente, de lo más reciente a lo más antiguo. Elegí un evento
+            para leerlo completo al lado.
+          </CardDescription>
+          {barraDeFiltros}
+        </Card>
+
+        {/* 40 / 60, Y EL DETALLE DEBAJO EN PANTALLA ANGOSTA.
+            `2fr / 3fr` es el 40 % pedido. Abajo de `lg` la grilla es de
+            una sola columna, y el orden del DOM —primero la lista,
+            después el detalle— ya deja el detalle debajo sin `order` ni
+            nada. */}
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
+          <Card className="lg:max-h-[75vh] lg:overflow-y-auto">
+            <p className="text-xs font-bold uppercase tracking-wide text-text-muted">
+              {cargando ? "Cargando…" : plural(eventos.length, "evento", "eventos")}
+            </p>
+            {lista}
+          </Card>
+          <div>{detalle}</div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <Card>
+      <CardTitle>{titulo ?? "Línea de tiempo"}</CardTitle>
+      <CardDescription>
+        {tipoFijo
+          ? "Es la línea de tiempo del paciente filtrada por este tipo: una sola implementación, para que todas las pestañas ordenen y fechen igual."
+          : "Todo lo que le pasó al paciente, de lo más reciente a lo más antiguo."}
+      </CardDescription>
+
+      {barraDeFiltros}
+      {lista}
 
       {/* LA CONSULTA, PARA LEERLA. El panel es el mismo que se dibuja en
           la pestana de la atencion cuando esta cerrada: el resumen, el
-          PDF y la adenda. */}
+          PDF y la adenda. Acá sigue siendo un modal porque esta lista
+          va sola, sin lado derecho donde ponerlo. */}
       <Modal
         open={consultaAbierta !== null}
         onClose={() => setConsultaAbierta(null)}

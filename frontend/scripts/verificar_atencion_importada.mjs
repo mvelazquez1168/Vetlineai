@@ -53,13 +53,30 @@ afirmar(
 );
 
 // 3. La etiqueta nombra el sistema, y en la demostración no.
+//
+// SE MIDE LA PROPIEDAD, NO EL LITERAL. Esto decía
+// `c.origenSistema === "digital_vet"` y fijaba la forma exacta de una
+// comparación: el día que esa decisión se mudó a `etiquetaDeOrigen`
+// —para que la línea de tiempo y la ficha no tuvieran tres copias de
+// la misma regla— el verificador falló sin que nada se hubiera roto.
+// Lo que importa es que la pantalla pregunte por el nombre a la fuente
+// única y que esa fuente conozca Digital Vet y calle en la demo.
+const fuenteDelOrigen = readFileSync("src/lib/origenDeLosDatos.ts", "utf8");
 afirmar(
-  /c\.origenSistema === "digital_vet"/.test(fuente),
-  "la etiqueta dice «Digital Vet» cuando el origen es Digital Vet"
+  /etiquetaDeOrigen\(/.test(fuente),
+  "la pantalla pide el nombre del sistema a la fuente única"
+);
+afirmar(
+  /digital_vet:\s*"Digital Vet"/.test(fuenteDelOrigen),
+  "y esa fuente dice «Digital Vet» cuando el origen es digital_vet"
+);
+afirmar(
+  /esDemostracion\)\s*return null/.test(fuenteDelOrigen),
+  "y en la clínica de demostración no nombra ningún sistema"
 );
 afirmar(
   /user\?\.esDemostracion/.test(fuente),
-  "y en la clínica de demostración vuelve al genérico"
+  "la pantalla le pasa si está en la demostración"
 );
 
 // 4. Ninguna sección vacía ocupa lugar: la nota va UNA vez al pie.

@@ -369,6 +369,26 @@ export interface EventoHistoria {
    */
   caso_agente_id?: string | null;
   caso_medico_id?: string | null;
+  /**
+   * EL DIAGNÓSTICO DEL EVENTO, cuando lo hay.
+   *
+   * La lista de la línea de tiempo lo muestra debajo del motivo
+   * (pedido del 11 de diciembre): «motivo, una o dos líneas del
+   * detalle, diagnóstico si hay». Sale de `exp_diagnosticos` —la lista
+   * real, con el definitivo primero— y cae en `atenciones.evaluacion`
+   * cuando nadie codificó un diagnóstico pero el médico sí escribió la
+   * A del SOAP. En un caso de Vetline Ai es el diagnóstico final.
+   */
+  diagnostico?: string | null;
+  /**
+   * DE QUÉ SISTEMA VINO el registro, o `null` si nació en Vetline.
+   *
+   * Es lo que dibuja la etiqueta «Digital Vet» en la lista. No se
+   * deriva de la fecha ni de que falten campos: lo dice la columna
+   * `origen_sistema` del registro de origen, que es el único dato que
+   * no se puede equivocar.
+   */
+  origen_sistema?: string | null;
 }
 
 /**
@@ -465,7 +485,19 @@ export async function lineaDeTiempo(
             -- cuando no.
             COALESCE(
               CASE i.tipo
-                WHEN 'atencion_cerrada' THEN COALESCE(ci.motivo_consulta, 'Consulta')
+                -- EL MOTIVO DE LA ATENCIÓN MANDA, y recién hoy.
+                --
+                -- Decía ci.motivo_consulta, que es el de la CITA. Una
+                -- atención importada no tiene cita, así que las 4 354
+                -- de Digital Vet caían en i.resumen —«Consulta
+                -- cerrada»— aunque la atención sí tuviera su motivo
+                -- escrito. atenciones.motivo_consulta existe desde el
+                -- 07c y esta consulta no lo miraba.
+                WHEN 'atencion_cerrada' THEN COALESCE(
+                  NULLIF(btrim(at.motivo_consulta), ''),
+                  NULLIF(btrim(ci.motivo_consulta), ''),
+                  'Consulta'
+                )
                 WHEN 'vacuna_aplicada' THEN COALESCE(cp.vacuna, 'Vacuna')
                 WHEN 'desparasitacion' THEN COALESCE(cp.producto_desparasitacion, 'Desparasitación')
                 WHEN 'receta_emitida' THEN 'Prescripción'
@@ -516,7 +548,25 @@ export async function lineaDeTiempo(
             -- necesita el agente; sin estos dos datos la pantalla solo
             -- podia mandar a todos a la vista de administracion.
             ca.agente_id AS caso_agente_id,
-            ca.medico_id AS caso_medico_id
+            ca.medico_id AS caso_medico_id,
+            -- EL DIAGNÓSTICO, para que la lista diga de qué se trató
+            -- sin abrir la consulta. El definitivo va primero: si hay
+            -- uno presuntivo y uno definitivo, el que resume el día es
+            -- el segundo.
+            CASE i.tipo
+              WHEN 'atencion_cerrada' THEN COALESCE(
+                (SELECT string_agg(dx.descripcion, '; '
+                          ORDER BY (dx.tipo = 'definitivo') DESC, dx.creado_en)
+                   FROM exp_diagnosticos dx WHERE dx.atencion_id = at.id),
+                NULLIF(btrim(at.evaluacion), '')
+              )
+              WHEN 'caso_abierto' THEN NULLIF(btrim(ca.diagnostico_final), '')
+            END AS diagnostico,
+            -- DE DÓNDE SALIÓ EL REGISTRO. Las cuatro tablas que tienen
+            -- la columna; el resto de los eventos no se importaron
+            -- nunca y dan NULL, que es lo correcto.
+            COALESCE(at.origen_sistema, cp.origen_sistema, el.origen_sistema, rec.origen_sistema)
+              AS origen_sistema
        FROM crm_interacciones i
        JOIN crm_tipos_evento te ON te.codigo = i.tipo
        LEFT JOIN personas per ON per.id = i.persona_id
@@ -530,12 +580,30 @@ export async function lineaDeTiempo(
        LEFT JOIN exp_consentimientos cons
               ON i.tipo = 'consentimiento_firmado' AND cons.id = i.origen_id
        LEFT JOIN casos ca ON i.tipo = 'caso_abierto' AND ca.id = i.origen_id
+       LEFT JOIN recetas rec
+              ON i.tipo IN ('receta_emitida', 'receta_validada') AND rec.id = i.origen_id
       WHERE i.paciente_id = $1
         AND i.tipo = ANY($2::varchar[])
-        AND ($3::date IS NULL OR i.ocurrido_en >= $3::date)
-        AND ($4::date IS NULL OR i.ocurrido_en < $4::date + interval '1 day')
+        -- SE FILTRA Y SE ORDENA POR LA FECHA QUE SE VE.
+        --
+        -- Arriba la fecha pasó a salir de la atención, porque
+        -- i.ocurrido_en es una foto vieja; acá seguía filtrando y
+        -- ordenando por la foto. Con el historial de Digital Vet
+        -- cargado eso deja la lista desordenada —una consulta de 2019
+        -- entre las de 2024— y hace que «Desde el 1 de enero» esconda
+        -- consultas que la pantalla fecha dentro del rango.
+        AND ($3::date IS NULL OR COALESCE(at.creado_en, i.ocurrido_en) >= $3::date)
+        AND ($4::date IS NULL OR COALESCE(at.creado_en, i.ocurrido_en) < $4::date + interval '1 day')
         AND ($5::uuid IS NULL OR i.persona_id = $5::uuid)
-      ORDER BY i.ocurrido_en DESC, i.creado_en DESC
+      -- SE REPITE LA EXPRESION, no se usa el alias.
+      --
+      -- Decia ORDER BY fecha DESC y Postgres lo resolvio contra la
+      -- columna fecha de exp_grooming, que entra por un LEFT JOIN de
+      -- esta misma consulta: la lista salia casi ordenada y con una
+      -- visita del 27 de noviembre metida entre las del 29. Un alias
+      -- que choca con una columna de entrada no da error, da otro
+      -- orden.
+      ORDER BY COALESCE(at.creado_en, i.ocurrido_en) DESC, i.creado_en DESC
       LIMIT ${limite}`,
     [
       pacienteId,
@@ -561,16 +629,20 @@ export async function lineaDeTiempo(
     historico: Boolean(e.historico),
     caso_agente_id: e.caso_agente_id ?? null,
     caso_medico_id: e.caso_medico_id ?? null,
+    diagnostico: e.diagnostico ?? null,
+    origen_sistema: e.origen_sistema ?? null,
   }));
 }
 
 /**
  * BÚSQUEDA POR PALABRA dentro de toda la historia del paciente.
  *
- * Busca en las notas de las atenciones, en las adendas, en los nombres
- * de los medicamentos recetados, en los analitos de laboratorio, en las
- * observaciones y hallazgos de grooming y en las descripciones de los
- * documentos. Es `ILIKE` con `unaccent` y no trigramas: acá se busca una
+ * Busca en la consulta entera —motivo, anamnesis, examen, nota,
+ * evaluación, plan e indicaciones—, en los diagnósticos, en las
+ * adendas, en los nombres de los medicamentos recetados, en los
+ * analitos de laboratorio, en las observaciones y hallazgos de grooming
+ * y en las descripciones de los documentos. Lo importado entra por el
+ * mismo camino: Digital Vet escribe en esos mismos campos. Es `ILIKE` con `unaccent` y no trigramas: acá se busca una
  * palabra que el médico sabe que escribió ("vómito", "carprofeno"), no
  * un nombre mal tipeado.
  */
@@ -590,10 +662,45 @@ export async function buscarEnHistoria(
     referencia_id: string;
   }>(
     `WITH patron AS (SELECT '%' || inmutable_unaccent(lower($2)) || '%' AS p)
-     SELECT 'visita' AS tipo, a.creado_en AS fecha, 'nota de la visita' AS donde,
-            a.nota_medica AS fragmento, a.id AS referencia_id
-       FROM atenciones a, patron
-      WHERE a.paciente_id = $1 AND inmutable_unaccent(lower(a.nota_medica)) LIKE patron.p
+     -- LA CONSULTA ENTERA, NO SOLO LA NOTA (11 de diciembre).
+     --
+     -- Buscaba únicamente en nota_medica. Para lo importado alcanzaba
+     -- —Digital Vet trae todo junto en la nota— pero una consulta
+     -- escrita en Vetline reparte el texto en siete campos, y buscar
+     -- «carprofeno» no encontraba la consulta donde el carprofeno
+     -- estaba en el PLAN. El buscador decía «0 coincidencias» sobre un
+     -- expediente que sí lo decía.
+     --
+     -- El fragmento se recorta alrededor de lo encontrado en vez de
+     -- devolver el chorizo entero: con el texto unido de siete campos,
+     -- mostrar todo es no mostrar nada.
+     SELECT 'visita' AS tipo, a.creado_en AS fecha, 'la consulta' AS donde,
+            substring(
+              txt.t
+              FROM greatest(1, strpos(inmutable_unaccent(lower(txt.t)),
+                                      inmutable_unaccent(lower($2))) - 60)
+              FOR 180
+            ) AS fragmento,
+            a.id AS referencia_id
+       FROM atenciones a
+       CROSS JOIN LATERAL (
+         SELECT concat_ws(' · ',
+                  NULLIF(btrim(a.motivo_consulta), ''),
+                  NULLIF(btrim(a.anamnesis), ''),
+                  NULLIF(btrim(a.examen_general), ''),
+                  NULLIF(btrim(a.nota_medica), ''),
+                  NULLIF(btrim(a.evaluacion), ''),
+                  NULLIF(btrim(a.plan_tratamiento), ''),
+                  NULLIF(btrim(a.indicaciones_cliente), '')) AS t
+       ) txt, patron
+      WHERE a.paciente_id = $1 AND inmutable_unaccent(lower(txt.t)) LIKE patron.p
+     UNION ALL
+     -- EL DIAGNÓSTICO TAMBIÉN SE BUSCA. Es lo primero que alguien
+     -- escribe cuando quiere saber «¿cuándo tuvo esto?».
+     SELECT 'diagnostico', a.creado_en, 'diagnóstico ' || dx.tipo, dx.descripcion, a.id
+       FROM exp_diagnosticos dx
+       JOIN atenciones a ON a.id = dx.atencion_id, patron
+      WHERE a.paciente_id = $1 AND inmutable_unaccent(lower(dx.descripcion)) LIKE patron.p
      UNION ALL
      SELECT 'adenda', ad.creado_en, 'adenda: ' || ad.motivo, ad.texto, ad.atencion_id
        FROM exp_adendas ad

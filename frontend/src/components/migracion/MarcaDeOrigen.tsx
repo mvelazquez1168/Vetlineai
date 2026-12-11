@@ -1,4 +1,5 @@
 import { useAuth } from "../../hooks/useAuth";
+import { etiquetaDeOrigen } from "../../lib/origenDeLosDatos";
 // ---------------------------------------------------------------------
 // «IMPORTADO DE DIGITAL VET» — prompt 21 §8.
 //
@@ -14,10 +15,6 @@ import { useAuth } from "../../hooks/useAuth";
 // coinciden.
 // ---------------------------------------------------------------------
 
-const NOMBRE_DEL_SISTEMA: Record<string, string> = {
-  digital_vet: "Digital Vet",
-};
-
 export function MarcaDeOrigen({
   origenSistema,
   origenId,
@@ -32,8 +29,11 @@ export function MarcaDeOrigen({
 }) {
   const { user } = useAuth();
 
-  if (!origenSistema) return null;
-
+  // EL NOMBRE —y la regla de la demostración— VIVEN EN UN SOLO LUGAR:
+  // `etiquetaDeOrigen`. Devuelve `null` cuando no hay origen y cuando
+  // estamos en la demostración, que para esta línea es lo mismo: no se
+  // dibuja.
+  //
   // EN LA DEMOSTRACIÓN NO SE MUESTRA.
   //
   // La marca existe para que el médico sepa si una raza escrita raro la
@@ -46,9 +46,8 @@ export function MarcaDeOrigen({
   // El dato NO se borra de la base: el `origen_sistema` sigue ahí y las
   // colas de migración lo siguen usando. Lo único que cambia es qué se
   // dice en la ficha.
-  if (user?.esDemostracion) return null;
-
-  const sistema = NOMBRE_DEL_SISTEMA[origenSistema] ?? origenSistema;
+  const sistema = etiquetaDeOrigen(origenSistema, user?.esDemostracion);
+  if (!sistema) return null;
 
   return (
     <p className="mt-2 text-xs text-text-muted">

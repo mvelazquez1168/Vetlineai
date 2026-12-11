@@ -38,10 +38,20 @@ import { ResumenDeLaConsulta } from "./ResumenDeLaConsulta";
 export function PanelConsultaCerrada({
   atencionId,
   esMedico,
+  completaPorDefecto = false,
 }: {
   atencionId: string;
   /** Solo un médico firma contenido clínico; el endpoint es `soloMedico`. */
   esMedico: boolean;
+  /**
+   * Si arranca en la atención completa en vez del resumen.
+   *
+   * En la pestaña de la atención arranca en el resumen: es lo que se lee
+   * todos los días. En el panel de detalle de la línea de tiempo
+   * arranca completa, porque ahí la pantalla ya es ancha y lo que se
+   * pidió es «el mismo contenido que *Ver la atención completa*».
+   */
+  completaPorDefecto?: boolean;
 }) {
   const toast = useToast();
   const [resumen, setResumen] = useState<ResumenDeLaAtencion | null>(null);
@@ -51,7 +61,7 @@ export function PanelConsultaCerrada({
   // SI SE ESTÁ VIENDO LA ATENCIÓN COMPLETA. Arranca en el resumen:
   // es lo que se lee todos los días, y la completa es para cuando
   // alguien necesita el respaldo entero.
-  const [completa, setCompleta] = useState(false);
+  const [completa, setCompleta] = useState(completaPorDefecto);
   const [motivo, setMotivo] = useState("");
   const [texto, setTexto] = useState("");
   const [guardando, setGuardando] = useState(false);

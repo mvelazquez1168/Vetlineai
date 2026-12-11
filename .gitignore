@@ -93,3 +93,4 @@ frontend/vite.config.ts.timestamp-*.mjs
 # 20 000 filas que entra en un commit no se saca después: queda en la
 # historia del repositorio para siempre.
 datos-locales/
+datos-locales/

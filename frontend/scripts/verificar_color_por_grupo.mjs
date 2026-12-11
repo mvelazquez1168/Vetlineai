@@ -203,3 +203,30 @@ if (fallas > 0) {
   process.exit(1);
 }
 console.log("\n✓ color-por-grupo: TODO OK");
+
+// ---------------------------------------------------------------------
+// APÉNDICE: la lista con revisión vuelve a preguntar al cambiar de tipo
+// ---------------------------------------------------------------------
+//
+// No es del color, y está acá porque es el mismo archivo que corre en
+// cada construcción y el defecto es de la misma familia: la pantalla
+// mostraba «Desparasitaciones por vencer» con la lista de vacunas
+// debajo, porque `tipo` faltaba en las dependencias del `useCallback`
+// que pide los datos.
+//
+// Lo encontró el navegador en producción. Un `useCallback` al que le
+// falta una dependencia no rompe, no avisa, y deja la pantalla
+// diciendo una cosa y mostrando otra.
+const REVISION = readFileSync("src/pages/pacientes/VacunasPorVencer.tsx", "utf8");
+console.log("\n8. La lista con revisión vuelve a preguntar al cambiar de tipo");
+const deps = /\}, \[([^\]]*)\]\);/.exec(REVISION.slice(REVISION.indexOf("const cargar = useCallback")));
+ok(
+  deps !== null && /\btipo\b/.test(deps[1]),
+  "«tipo» está en las dependencias del useCallback que pide los datos",
+  deps ? deps[1].replace(/\s+/g, " ").trim() : "no se encontró"
+);
+
+if (fallas > 0) {
+  console.log(`\n✗ color-por-grupo: ${fallas} fallas`);
+  process.exit(1);
+}

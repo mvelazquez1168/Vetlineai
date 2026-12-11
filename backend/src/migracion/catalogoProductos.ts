@@ -167,6 +167,69 @@ export function normalizar(s: string): string {
 }
 
 /**
+ * EL ÍNDICE DE LO QUE YA SE PUEDE ELEGIR: de código a presentación.
+ *
+ * Estaba adentro de `armarCatalogo`, y el 10 de diciembre apareció un
+ * segundo lector: la importación diaria de ventas, que tiene que ligar
+ * cada línea a su presentación para que el cargo tenga costo.
+ *
+ * Se indexa por el código del producto, por el código interno y por el
+ * de barras de la presentación, y por el nombre normalizado. El orden
+ * importa: el primero que anota una clave gana, así que un código
+ * nunca lo pisa un nombre parecido.
+ */
+export async function indiceDePresentaciones(
+  db: PoolClient
+): Promise<Map<string, string>> {
+  const indice = new Map<string, string>();
+  const anotar = (clave: string, presentacionId: string): void => {
+    const k = clave.trim();
+    if (k && !indice.has(k)) indice.set(k, presentacionId);
+  };
+  for (const p of (
+    await db.query<{
+      codigo: string;
+      nombre: string;
+      presentacion_id: string;
+      codigo_interno: string | null;
+      codigo_barras: string | null;
+    }>(
+      `SELECT p.codigo, p.nombre, pres.id AS presentacion_id,
+              pres.codigo_interno, pres.codigo_barras
+         FROM inv_productos p
+         JOIN inv_presentaciones pres ON pres.producto_id = p.id AND pres.para_venta
+        ORDER BY pres.factor`
+    )
+  ).rows) {
+    anotar(p.codigo, p.presentacion_id);
+    if (p.codigo_interno) anotar(p.codigo_interno, p.presentacion_id);
+    if (p.codigo_barras) anotar(p.codigo_barras, p.presentacion_id);
+    anotar(normalizar(p.nombre), p.presentacion_id);
+  }
+  return indice;
+}
+
+/**
+ * La presentación de una línea de venta importada, o `null`.
+ *
+ * Primero por el código que la descripción trae adelante —«1854 Shampoo
+ * Neutraderm 350 ml» → «1854»—, que es el dato duro; y si no, por el
+ * nombre normalizado sin ese código. No se adivina más que eso: una
+ * línea que no casa queda sin ligar y se ve en la cola
+ * `item_sin_catalogo`, que para eso existe.
+ */
+export function presentacionDeLaLinea(
+  indice: Map<string, string>,
+  descripcion: string
+): string | null {
+  const codigo = codigoDeLaDescripcion(descripcion);
+  const porCodigo = indice.get(codigo);
+  if (porCodigo) return porCodigo;
+  const sinCodigo = descripcion.trim().slice(codigo.length).trim();
+  return indice.get(normalizar(sinCodigo || descripcion)) ?? null;
+}
+
+/**
  * Arma el catálogo de la clínica. **No abre ni cierra la transacción**:
  * eso es de quien llama, porque el ensayo en vacío necesita deshacerla.
  */
@@ -213,31 +276,13 @@ export async function armarCatalogo(
   const yaEstan = new Set(
     (await db.query<{ codigo: string }>(`SELECT codigo FROM inv_productos`)).rows.map((x) => x.codigo)
   );
-  const indice = new Map<string, string>();
+  // El mismo índice que usa la importación diaria. Era una copia acá
+  // adentro hasta el 10 de diciembre.
+  const indice = await indiceDePresentaciones(db);
   const anotar = (clave: string, presentacionId: string): void => {
     const k = clave.trim();
     if (k && !indice.has(k)) indice.set(k, presentacionId);
   };
-  for (const p of (
-    await db.query<{
-      codigo: string;
-      nombre: string;
-      presentacion_id: string;
-      codigo_interno: string | null;
-      codigo_barras: string | null;
-    }>(
-      `SELECT p.codigo, p.nombre, pres.id AS presentacion_id,
-              pres.codigo_interno, pres.codigo_barras
-         FROM inv_productos p
-         JOIN inv_presentaciones pres ON pres.producto_id = p.id AND pres.para_venta
-        ORDER BY pres.factor`
-    )
-  ).rows) {
-    anotar(p.codigo, p.presentacion_id);
-    if (p.codigo_interno) anotar(p.codigo_interno, p.presentacion_id);
-    if (p.codigo_barras) anotar(p.codigo_barras, p.presentacion_id);
-    anotar(normalizar(p.nombre), p.presentacion_id);
-  }
 
   // --- 3. El catálogo del reporte, sin existencias ------------------
   for (const f of reporte) {

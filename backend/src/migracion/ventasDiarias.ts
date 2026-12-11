@@ -4,6 +4,7 @@ import { FilaLeida, decodificarEntidades, normalizarFecha, normalizarNombre, nor
 // importación diaria agrupara distinto, una venta de diciembre podría
 // caer en una cuenta de 2025.
 import { MOTIVO_DEL_DESCUENTO_IMPORTADO, claveDelDocumento } from "./etapa2Ventas";
+import { indiceDePresentaciones, presentacionDeLaLinea } from "./catalogoProductos";
 
 /**
  * Con qué buscar el documento que una nota de crédito anula.
@@ -357,6 +358,9 @@ export async function aplicar(
   const servicioPorNombre = new Map(
     servicios.rows.map((s) => [normalizarNombre(s.nombre), s.id])
   );
+  // EL INDICE DE PRESENTACIONES, una vez por importacion y no por linea:
+  // son 1 409 productos y cientos de lineas por dia.
+  const indicePresentaciones = await indiceDePresentaciones(db);
 
   let creados = 0;
   let anulados = 0;
@@ -411,14 +415,29 @@ export async function aplicar(
     for (const l of suyas) {
       await db.query(
         // Con su código de Hacienda: ver `MOTIVO_DEL_DESCUENTO_IMPORTADO`.
+        //
+        // Y CON SU PRESENTACIÓN, desde el 10 de diciembre. Sin ella el
+        // cargo no tenía forma de llegar a `inv_productos.costo_referencia`
+        // —`COSTO_DIRECTO` une por `presentacion_id`— y Finanzas mostraba
+        // costo directo ₡0 y margen 100 % sobre ventas reales.
+        //
+        // Medido antes de escribirlo: de los 126 cargos del 1 al 10 de
+        // diciembre, 50 eran servicios y **0** tenían presentación,
+        // mientras 883 de los 1 409 productos del catálogo SÍ tenían su
+        // costo cargado. El costo estaba; faltaba el camino.
         `INSERT INTO vta_cargos
-           (tenant_id, cuenta_id, origen, servicio_id, descripcion, cantidad,
+           (tenant_id, cuenta_id, origen, servicio_id, presentacion_id, descripcion, cantidad,
             precio_unitario, descuento, descuento_codigo, descuento_naturaleza, creado_en)
-         VALUES ($1,$2,'manual',$3,$4,$5,$6,$7,$8,$9,$10::date::timestamptz)`,
+         VALUES ($1,$2,'manual',$3,$4,$5,$6,$7,$8,$9,$10,$11::date::timestamptz)`,
         [
           tenantId,
           cuenta.rows[0].id,
           servicioPorNombre.get(normalizarNombre(l.item)) ?? null,
+          // SOLO SI NO ES UN SERVICIO: un servicio con presentación
+          // sumaría su costo dos veces, por la receta y por el producto.
+          servicioPorNombre.get(normalizarNombre(l.item))
+            ? null
+            : presentacionDeLaLinea(indicePresentaciones, l.item),
           l.item,
           l.cantidad,
           l.precio,

@@ -153,7 +153,19 @@ export function VacunasPorVencer() {
         setDatos(null);
       })
       .finally(() => setCargando(false));
-  }, [filtros.antiguedad, filtros.estado, filtros.especie, filtros.vino, filtros.pagina]);
+    // `tipo` VA EN LAS DEPENDENCIAS, y faltaba.
+    //
+    // Sin él, al apretar «Desparasitaciones» el título cambiaba, el
+    // tramo cambiaba, la columna cambiaba… y la tabla seguía mostrando
+    // las vacunas: `cargar` no se recreaba, así que el efecto que lo
+    // llama no se volvía a disparar. Una pantalla que dice
+    // «Desparasitaciones por vencer» sobre una lista de vacunas es peor
+    // que una que no cambia nada.
+    //
+    // Lo encontró la pasada en el navegador de producción, no los
+    // verificadores: el backend devolvía bien las dos listas y las 42
+    // aserciones pasaban. Era la pantalla la que no volvía a preguntar.
+  }, [tipo, filtros.antiguedad, filtros.estado, filtros.especie, filtros.vino, filtros.pagina]);
 
   useEffect(() => cargar(), [cargar]);
 

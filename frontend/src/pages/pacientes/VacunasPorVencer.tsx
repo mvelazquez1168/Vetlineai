@@ -402,6 +402,17 @@ export function VacunasPorVencer() {
     },
   ];
 
+  /**
+   * QUÉ CUENTAN LAS TARJETAS, dicho en la tarjeta.
+   *
+   * Miguel comparó «18 aplicaciones, 14 pacientes» del informe con el
+   * «8 + 8 + 0» de la pantalla y no cuadraban. La pantalla cuenta
+   * VENCIMIENTOS, uno por fila; el informe contaba otra cosa. Una
+   * tarjeta que dice «8» sin decir ocho de qué invita exactamente a esa
+   * comparación.
+   */
+  const queSon = tipo === "desparasitacion" ? "desparasitaciones" : "vacunas";
+
   /** El título y el texto del tramo del tipo que se está mirando. */
   const definicion =
     TIPOS_DE_PREVENTIVO.find((t) => t.valor === tipo) ?? TIPOS_DE_PREVENTIVO[0];
@@ -417,7 +428,7 @@ export function VacunasPorVencer() {
         modulo="pacientes"
         subtitulo={
           datos
-            ? `${definicion.tramo} Lo vencido hace más de ${datos.contadores.diasCorte} días necesita que alguien lo revise antes de que se le avise al dueño.`
+            ? `${datos.contadores.aceptadas + datos.contadores.porRevisar + datos.contadores.eliminadas} ${queSon} de ${datos.contadores.pacientes} paciente(s). ${definicion.tramo} Lo vencido hace más de ${datos.contadores.diasCorte} días necesita que alguien lo revise antes de que se le avise al dueño.`
             : definicion.tramo
         }
         padre={{ a: "/pacientes", etiqueta: "Pacientes" }}
@@ -460,7 +471,7 @@ export function VacunasPorVencer() {
             icono="vacuna"
             modulo="pacientes"
             variacionPorcentaje={null}
-            detalle="Aceptadas a mano o por omisión"
+            detalle={`${datos.contadores.aceptadas} ${queSon} · aceptadas a mano o por omisión`}
             alClic={() => cambiar("estado", "")}
           />
           <KpiCard
@@ -469,7 +480,7 @@ export function VacunasPorVencer() {
             icono="aviso"
             estado={datos.contadores.porRevisar > 0 ? "aviso" : undefined}
             variacionPorcentaje={null}
-            detalle={`Vencidas hace más de ${datos.contadores.diasCorte} días`}
+            detalle={`${datos.contadores.porRevisar} ${queSon} · vencidas hace más de ${datos.contadores.diasCorte} días`}
             alClic={() => cambiar("estado", "por_revisar")}
           />
           <KpiCard
@@ -478,7 +489,7 @@ export function VacunasPorVencer() {
             icono="info"
             modulo="pacientes"
             variacionPorcentaje={null}
-            detalle="No generan ningún aviso"
+            detalle={`${datos.contadores.eliminadas} ${queSon} · no generan ningún aviso`}
             alClic={() => cambiar("estado", "eliminada")}
           />
         </TiraIndicadores>
@@ -487,7 +498,7 @@ export function VacunasPorVencer() {
       <div className="mt-6 flex flex-wrap items-end gap-3">
         <div className="w-64">
           <Select
-            label="Estado de la vacuna"
+            label={tipo === "desparasitacion" ? "Estado de la desparasitación" : "Estado de la vacuna"}
             value={filtros.antiguedad}
             onChange={(e) => cambiar("antiguedad", e.target.value)}
             options={[

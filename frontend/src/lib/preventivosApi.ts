@@ -108,6 +108,8 @@ export interface PaginaDeVacunas {
     aceptadas: number;
     porRevisar: number;
     eliminadas: number;
+    /** Cuántos pacientes hay detrás de esas filas. */
+    pacientes: number;
     /** El corte vigente, para poder explicarlo en pantalla. */
     diasCorte: number;
   };

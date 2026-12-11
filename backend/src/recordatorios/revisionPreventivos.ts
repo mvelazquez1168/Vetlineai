@@ -179,6 +179,18 @@ export interface Contadores {
   aceptadas: number;
   porRevisar: number;
   eliminadas: number;
+  /**
+   * Cuantos PACIENTES hay detras de esas filas.
+   *
+   * Miguel comparo «18 aplicaciones, 14 pacientes» del informe con el
+   * «8 + 8 + 0 = 16» de la pantalla y no cuadraban. No cuadraban porque
+   * son dos preguntas distintas: la pantalla cuenta FILAS —cada
+   * vencimiento— y el informe contaba lo mismo con otro criterio de
+   * «ultima aplicacion». La pantalla es la que manda, y ahora dice
+   * ademas cuantos pacientes son, que es lo que la hacia parecer
+   * incompleta.
+   */
+  pacientes: number;
   /** El corte vigente, para poder explicarlo en la pantalla. */
   diasCorte: number;
 }
@@ -266,13 +278,15 @@ export async function listaDeVacunasPorVencer(
     aceptadas: number;
     por_revisar: number;
     eliminadas: number;
+    pacientes: number;
   }>(
     `SELECT
        count(*) FILTER (WHERE preventivo_estado_revision(rev.estado, pv.fecha_proxima_recomendada, $2::date, $3::int)
                               IN ('aceptada', 'aceptada_por_omision'))::int AS aceptadas,
        count(*) FILTER (WHERE preventivo_estado_revision(rev.estado, pv.fecha_proxima_recomendada, $2::date, $3::int)
                               = 'por_revisar')::int AS por_revisar,
-       count(*) FILTER (WHERE rev.estado = 'eliminada')::int AS eliminadas
+       count(*) FILTER (WHERE rev.estado = 'eliminada')::int AS eliminadas,
+       count(DISTINCT pv.paciente_id)::int AS pacientes
      ${DESDE}${QUIENES}`,
     [tenantId, hoy, corte]
   );
@@ -365,6 +379,7 @@ export async function listaDeVacunasPorVencer(
       aceptadas: contados.rows[0].aceptadas,
       porRevisar: contados.rows[0].por_revisar,
       eliminadas: contados.rows[0].eliminadas,
+      pacientes: contados.rows[0].pacientes,
       diasCorte: corte,
     },
   };

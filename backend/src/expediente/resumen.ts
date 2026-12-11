@@ -439,7 +439,22 @@ export async function lineaDeTiempo(
 
   const r = await db.query<EventoHistoria & { tipo_crm: string }>(
     `SELECT i.tipo AS tipo_crm,
-            i.ocurrido_en AS fecha,
+            -- LA FECHA SALE DEL ORIGEN, igual que el titulo de abajo.
+            --
+            -- i.ocurrido_en es una foto del momento en que se creo el
+            -- evento, y una foto se queda vieja: al cargar el historial
+            -- completo de Digital Vet se corrigio la fecha de las 4 354
+            -- atenciones —estaban en medianoche UTC y se veian un dia
+            -- antes— y la linea de tiempo siguio mostrando la vieja.
+            -- Miguel lo vio en Rio: «06 sept» en la linea y «07 sept»
+            -- adentro.
+            --
+            -- crm_interacciones no se puede actualizar —hay un trigger
+            -- que lo prohibe, y esta bien que lo haya: es la bitacora—,
+            -- asi que la correccion va donde corresponde: en la LECTURA.
+            -- Una sola fuente para la fecha de una atencion, que es la
+            -- atencion.
+            COALESCE(ci.creado_en, i.ocurrido_en) AS fecha,
             -- EL TÍTULO: el del origen cuando el origen lo tiene mejor
             -- que el resumen del evento, y la etiqueta del catálogo
             -- cuando no.

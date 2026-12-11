@@ -47,6 +47,8 @@ export interface ResumenDeLaAtencion {
     origenSistema: string | null;
   };
   motivo: { consulta: string | null; anamnesis: string | null };
+  /** El examen físico en texto libre. */
+  examenGeneral: string | null;
   signos: Array<{ etiqueta: string; valor: string }>;
   examen: {
     anormales: Array<{ sistema: string; hallazgo: string | null }>;

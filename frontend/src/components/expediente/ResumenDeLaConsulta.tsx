@@ -188,6 +188,14 @@ export function ResumenDeLaConsulta({
         </Seccion>
       )}
 
+      {/* EL EXAMEN FÍSICO EN TEXTO LIBRE, antes del sistema por sistema.
+          Es lo que el médico escribió de corrido, y va primero porque
+          es su lectura del paciente entero; lo de abajo es el detalle.
+          Faltaba: el formulario lo guardaba y la vista no lo mostraba. */}
+      <Seccion titulo="Examen físico" hay={Boolean(r.examenGeneral)}>
+        <Parrafo>{r.examenGeneral}</Parrafo>
+      </Seccion>
+
       {/* EL EXAMEN, EN EL ORDEN DE LECTURA: primero lo anormal. Lo
           decide `resumenDelExamen` en el backend, no esta lista. */}
       <Seccion titulo="Revisión por sistemas" hay={!r.examen.sinExaminar}>

@@ -390,6 +390,15 @@ async function main() {
     // sistema por sistema. Si `normales` o `noEvaluados` faltaran, la
     // vista completa mostraría solo los anormales y se leería como que
     // el resto no se miró.
+    // EL EXAMEN FISICO EN TEXTO LIBRE. `guardarSoap` lo persiste y el
+    // resumen no lo devolvia: un medico que escribia ahi su examen no
+    // lo encontraba despues en «Ver la atencion completa».
+    assert(
+      "examenGeneral" in rc,
+      "el resumen trae el examen fisico en texto libre",
+      Object.keys(rc).join(", ")
+    );
+
     const ex = (rc.examen ?? {}) as Record<string, unknown>;
     assert(
       Array.isArray(ex.anormales) && Array.isArray(ex.normales) && Array.isArray(ex.noEvaluados),

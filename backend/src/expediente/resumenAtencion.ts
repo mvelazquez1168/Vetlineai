@@ -78,6 +78,16 @@ export interface ResumenDeLaAtencion {
    * unidad lleva: los que faltan simplemente no están en la lista.
    */
   signos: Array<{ etiqueta: string; valor: string }>;
+  /**
+   * EL EXAMEN FISICO EN TEXTO LIBRE, que el formulario guarda y la vista
+   * no mostraba.
+   *
+   * Comparado campo por campo el 11 de diciembre: `examen_general` esta
+   * en la lista de columnas que persiste `guardarSoap` y no aparecia en
+   * ninguna parte del resumen. Un medico que escribe ahi su examen
+   * fisico y despues abre «Ver la atencion completa» no lo encontraba.
+   */
+  examenGeneral: string | null;
   examen: ResumenDelExamen;
   diagnosticos: Array<{ tipo: string; descripcion: string }>;
   /** Evaluación, plan e indicaciones al cliente. */
@@ -336,7 +346,12 @@ export async function resumenDeLaAtencion(
     signo("Condición corporal", f.condicion_corporal, "/9"),
     signo("Mucosas", f.mucosas),
     signo("Hidratación", f.hidratacion),
-    signo("Llenado capilar", f.llenado_capilar_seg, " s"),
+    // DOS COLUMNAS PARA LO MISMO. El formulario guarda en
+    // `tiempo_llenado_capilar` y aca se leia `llenado_capilar_seg`: el
+    // signo salia vacio en toda atencion escrita en Vetline. Se leen
+    // las dos hasta que quede una sola; cual sobra es trabajo aparte y
+    // queda anotado.
+    signo("Llenado capilar", f.llenado_capilar_seg ?? f.tiempo_llenado_capilar, " s"),
     signo("Actitud", f.actitud),
     signo("Dolor", f.dolor_escala, "/10"),
   ].filter((s): s is { etiqueta: string; valor: string } => s !== null);
@@ -366,6 +381,7 @@ export async function resumenDeLaAtencion(
       origenSistema: texto("origen_sistema"),
     },
     motivo: { consulta: texto("motivo_consulta"), anamnesis: texto("anamnesis") },
+    examenGeneral: texto("examen_general"),
     signos,
     examen,
     diagnosticos: diag.rows,

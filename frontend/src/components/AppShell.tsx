@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { BackdropMenuMovil } from "./BackdropMenuMovil";
+import { MenuDeUsuario } from "./MenuDeUsuario";
+import { ORDEN_DE_GRUPOS, grupoDeLaRuta } from "./menuLateral";
 import { urlDeArchivo } from "../lib/api";
 import { pantallasDisponibles } from "../lib/pantallaDeEntrada";
 import { BarraVentanaPurga } from "./BarraVentanaPurga";
@@ -607,19 +609,39 @@ export function AppShell() {
     }
   }, [plegados, colapsado]);
 
-  const visibles = useMemo(
-    () =>
-      GRUPOS.map((g) => ({
-        ...g,
-        opciones: g.opciones.filter((o) => {
-          if (o.modulo && !tieneModulo(o.modulo)) return false;
-          if (o.permiso && !puede(o.permiso)) return false;
-          if (o.permisoAlguno && !o.permisoAlguno.some((p) => puede(p))) return false;
-          return true;
-        }),
-      })).filter((g) => g.opciones.length > 0),
-    [tieneModulo, puede]
-  );
+  // LOS GRUPOS NUEVOS, armados de la tabla de `menuLateral.ts`.
+  //
+  // Las opciones no se movieron de lugar en este archivo: cada una
+  // conserva su permiso, su módulo y su contador donde siempre
+  // estuvieron, y lo único que cambia es en qué grupo cae. Mover
+  // veintiocho bloques para no cambiar ninguno de sus datos es mucha
+  // superficie para equivocarse justo en un permiso, que es el error
+  // que deja una opción visible para quien no puede usarla.
+  //
+  // El filtro de visibilidad es el mismo de antes y corre ANTES de
+  // agrupar, así que un grupo que se queda sin opciones no se dibuja.
+  const visibles = useMemo(() => {
+    const puedeVerla = (o: Opcion): boolean => {
+      if (o.modulo && !tieneModulo(o.modulo)) return false;
+      if (o.permiso && !puede(o.permiso)) return false;
+      if (o.permisoAlguno && !o.permisoAlguno.some((x: string) => puede(x))) return false;
+      return true;
+    };
+    const porGrupo = new Map<string, Opcion[]>();
+    for (const g of GRUPOS) {
+      for (const o of g.opciones) {
+        if (!puedeVerla(o)) continue;
+        const destino = grupoDeLaRuta(o.to, g.titulo);
+        const lista = porGrupo.get(destino);
+        if (lista) lista.push(o);
+        else porGrupo.set(destino, [o]);
+      }
+    }
+    return ORDEN_DE_GRUPOS.map((titulo) => ({
+      titulo: titulo as string,
+      opciones: porGrupo.get(titulo) ?? [],
+    })).filter((g) => g.opciones.length > 0);
+  }, [tieneModulo, puede]);
 
   // El botón del asesor en la barra superior solo para quien lo puede
   // usar: un botón que da 403 es peor que no tenerlo.
@@ -633,16 +655,27 @@ export function AppShell() {
       {abierto && <BackdropMenuMovil onClick={cerrar} />}
 
       {/* ------------------------------------------------- Menú lateral */}
+      {/* EL MENÚ NO SE ESTIRA CON EL CONTENIDO.
+          Antes era `md:static` dentro de un `flex min-h-screen`: en una
+          pantalla larga como Reportes, el `aside` crecía hasta el alto
+          de la página y «Cerrar sesión» quedaba al final de todo, a
+          varios scrolls de distancia.
+          Ahora mide exactamente la pantalla (`h-screen`) y se queda
+          pegado arriba (`md:sticky md:top-0`). Lo que no cabe se
+          desplaza ADENTRO del menú, no arrastrando la página. */}
       <aside
         className={[
-          "fixed inset-y-0 left-0 z-40 flex flex-shrink-0 flex-col justify-between",
-          "overflow-y-auto bg-primary text-sobre-primary transition-all duration-200",
+          "fixed inset-y-0 left-0 z-40 flex h-screen flex-shrink-0 flex-col",
+          "bg-primary text-sobre-primary transition-all duration-200",
           anchoMenu,
           abierto ? "translate-x-0" : "-translate-x-full",
-          "md:static md:translate-x-0",
+          "md:sticky md:top-0 md:translate-x-0",
         ].join(" ")}
       >
-        <div className={colapsado ? "p-3" : "p-5"}>
+        {/* EL ENCABEZADO, FUERA DEL BLOQUE QUE SE DESPLAZA: con
+            Recientes lleno y los siete grupos abiertos, el logo y el
+            nombre de la clínica siguen arriba. */}
+        <div className={colapsado ? "px-3 pt-3" : "px-5 pt-5"}>
           {/* El logo y el nombre de la clínica. Sin logo cargado, un
               ícono con el color primario: nunca un hueco. */}
           <Link to="/inicio" className="flex items-center gap-3" onClick={cerrar}>
@@ -667,7 +700,18 @@ export function AppShell() {
             )}
           </Link>
 
-          <nav className="mt-6 flex flex-col gap-4" aria-label="Menú principal">
+        </div>
+
+        {/* LO QUE NO CABE SE DESPLAZA ACÁ ADENTRO, no arrastrando la
+            página. Es la diferencia entre «el menú es largo» y «el menú
+            empuja Cerrar sesión fuera de la vista». */}
+        <nav
+          className={[
+            "flex flex-1 flex-col gap-4 overflow-y-auto",
+            colapsado ? "px-3 pb-3 pt-4" : "px-5 pb-5 pt-6",
+          ].join(" ")}
+          aria-label="Menú principal"
+        >
             {visibles.map((g) => {
               const plegado = plegados.includes(g.titulo) && !colapsado;
               return (
@@ -776,139 +820,15 @@ export function AppShell() {
               );
             })}
 
-          </nav>
-        </div>
+        </nav>
 
+        {/* EL PIE DEL MENÚ: SOLO EL COLAPSAR.
+            Tenía el rol, dos selectores de preferencias, dos enlaces y
+            «Cerrar sesión». Todo eso se mudó al menú de usuario de
+            arriba a la derecha: salir del sistema no puede pedir bajar
+            hasta el final de siete grupos y de Recientes. */}
         <div className={["border-t border-sobre-primary/10", colapsado ? "p-3" : "p-5"].join(" ")}>
-          {!colapsado && (
-            <>
-              {/* `AuthUser` no trae el nombre: el token lleva el id, el
-                  rol y la zona horaria. Se muestra el rol, que es lo que
-                  esta disponible sin una llamada mas; el nombre completo
-                  vive en la pantalla de la clinica. */}
-              <p className="truncate text-sm font-semibold">
-                {esAdminClinica && esMedico
-                  ? "Administracion y medicina"
-                  : esAdminClinica
-                    ? "Administracion de la clínica"
-                    : "Medicina"}
-              </p>
-              <p className="text-xs text-sobre-primary/75">Sesión activa</p>
-
-              {/* LA PANTALLA DE ENTRADA, elegida por el usuario (prompt
-                  01c). Va acá, en su bloque, y no en una pantalla de
-                  preferencias: es una sola decisión y abrir una pantalla
-                  entera para una decisión es como no tenerla.
-
-                  «La que corresponda» no es un valor más de la lista: es
-                  volver a que la decida el sistema, que es lo correcto
-                  el día que la clínica habilita caja y aparece Inicio. */}
-              <label className="mt-3 block text-xs text-sobre-primary/75" htmlFor="pantalla-entrada">
-                Al entrar, ir a
-              </label>
-              {/* SELECTOR-CRUDO-JUSTIFICADO: ocho pantallas como maximo
-                  —las que la persona tiene habilitadas—, y va sobre el
-                  panel del color de la clinica, con `text-sobre-primary`
-                  en el campo y en cada opcion. `<Select>` dibuja sobre
-                  `bg-background`: aca el texto quedaria blanco sobre
-                  blanco. */}
-              <select
-                id="pantalla-entrada"
-                value={pantallaInicio ?? ""}
-                onChange={(e) => void elegirPantallaInicio(e.target.value || null)}
-                className="mt-1 min-h-11 w-full rounded-lg border border-sobre-primary/20 bg-sobre-primary/10 px-2 text-sm text-sobre-primary"
-              >
-                <option value="" className="text-text-primary">
-                  La que corresponda
-                </option>
-                {pantallasDisponibles({ esMedico, esAdminClinica, modulos }).map((p) => (
-                  <option key={p.ruta} value={p.ruta} className="text-text-primary">
-                    {p.etiqueta}
-                  </option>
-                ))}
-              </select>
-
-              {/* EL AVISO SONORO DEL CHAT (prompt 18, pedido del
-                  2026-11-30). Va acá por lo mismo que la pantalla de
-                  entrada: es la preferencia de ESTA persona, y este es
-                  el único lugar del sistema donde viven sus
-                  preferencias. No hay pantalla de perfil, y crear una
-                  para dos selectores sería más pantalla que preferencia.
-
-                  TRES OPCIONES Y NO UNA CASILLA: en una clínica con el
-                  chat activo, un bip por mensaje se vuelve ruido y la
-                  persona termina apagándolo todo —y ahí deja de llegar
-                  lo urgente—. «Solo cuando me nombran» es la opción que
-                  hace que el aviso sobreviva al primer día. */}
-              <label className="mt-3 block text-xs text-sobre-primary/75" htmlFor="aviso-sonoro">
-                Avisarme con un sonido
-              </label>
-              {/* SELECTOR-CRUDO-JUSTIFICADO: tres opciones fijas, y el
-                  mismo panel de color que el selector de arriba. */}
-              <select
-                id="aviso-sonoro"
-                value={avisoSonoro}
-                onChange={(e) => void elegirAvisoSonoro(e.target.value as typeof avisoSonoro)}
-                className="mt-1 min-h-11 w-full rounded-lg border border-sobre-primary/20 bg-sobre-primary/10 px-2 text-sm text-sobre-primary"
-              >
-                <option value="menciones" className="text-text-primary">
-                  Solo cuando me nombran
-                </option>
-                <option value="todos" className="text-text-primary">
-                  En cada mensaje nuevo
-                </option>
-                <option value="ninguno" className="text-text-primary">
-                  Nunca
-                </option>
-              </select>
-              <p className="mt-1 text-xs text-sobre-primary/60">
-                No suena la conversación que tenga abierta, ni una que haya silenciado.
-              </p>
-
-              {/* MI CALENDARIO (prompt 05, §3). Acá y no en el menú de
-                  módulos porque no es una pantalla de la clínica: es de
-                  esta persona, como las dos preferencias de arriba. Lo
-                  que no cabía en un `select` es el flujo de autorizar
-                  una cuenta de otro sistema, así que es un enlace. */}
-              <Link
-                to="/mi-perfil/calendario"
-                className="mt-3 flex min-h-11 items-center gap-2 rounded-lg bg-sobre-primary/10 px-3 text-sm font-medium hover:bg-sobre-primary/20"
-              >
-                <Icono nombre="cita" tamano={16} />
-                Mi calendario
-              </Link>
-
-              {/* CAMBIAR CONTRASEÑA (D-013). Mismo criterio que «Mi
-                  calendario»: es de esta persona, no de la clínica. Y va
-                  acá —no en Administración— porque Administración es
-                  donde un administrador cambia las de OTROS, y esto lo
-                  usa cualquiera: recepción, caja, farmacia, el contador.
-                  Sin este enlace la pantalla no existiría (§12 de la
-                  guía: a una pantalla a la que no se llega es igual que
-                  no tenerla). */}
-              <Link
-                to="/mi-perfil/contrasena"
-                className="mt-2 flex min-h-11 items-center gap-2 rounded-lg bg-sobre-primary/10 px-3 text-sm font-medium hover:bg-sobre-primary/20"
-              >
-                <Icono nombre="ajustes" tamano={16} />
-                Cambiar contraseña
-              </Link>
-            </>
-          )}
-          <div className={["mt-3 flex items-center gap-2", colapsado ? "flex-col" : ""].join(" ")}>
-            <button
-              type="button"
-              onClick={logout}
-              // Con el menu colapsado este boton queda solo con el
-              // icono, asi que el nombre accesible va siempre: ponerlo
-              // solo cuando esta colapsado seria un nombre que aparece
-              // y desaparece.
-              aria-label="Cerrar sesión"
-              className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-sobre-primary/10 px-3 text-sm font-medium hover:bg-sobre-primary/20"
-            >
-              <Icono nombre="salir" tamano={16} />
-              {!colapsado && "Cerrar sesión"}
-            </button>
+          <div className="flex items-center justify-end gap-2">
             {/* El modo de solo íconos. En pantalla angosta no tiene
                 sentido: ahí el menú es un cajón. */}
             <button
@@ -998,6 +918,9 @@ export function AppShell() {
           {/* UNA SOLA CAMPANA. Antes Casos mostraba dos: una del layout y
               otra de la pantalla. */}
           <NotificacionesPersonalesBell />
+
+          {/* EL MENÚ DE USUARIO, al lado de la campana. */}
+          <MenuDeUsuario />
         </header>
 
         {/* LAS BARRAS TAMBIEN SE CORREN: con el panel abierto, el

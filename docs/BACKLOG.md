@@ -137,3 +137,46 @@ arriba se cumplan.
   los domingos —y tiene que ser así, porque el 6 de diciembre es domingo y la recepcionista lo tiene
   que subir—. La regla buena es «un día que la clínica no abre no puede faltar», leída de
   `clinica_horario`.
+
+---
+
+## La línea de negocio de un cargo: una sola regla, y que valga para lo importado
+
+**Pedido de Miguel, 10 de diciembre a la noche. No empezado.**
+
+Miguel reclasificó a mano los 16 servicios de grooming de Medicavet a la línea «grooming». El
+reporte de Grooming **sigue mostrando el aviso de que los reconoce por el nombre**, y Rentabilidad
+y Ventas por línea siguen sin separar el grooming de las consultas.
+
+**Lo que hay que entregar:**
+
+1. El reporte de Grooming y los análisis por línea usan **la línea actual del catálogo**, también
+   para las ventas importadas de antes del cambio.
+2. El aviso «N de M se reconocieron por el nombre» **desaparece cuando ya no hace falta**.
+3. **Rentabilidad** y **Ventas por línea** muestran el grooming separado de las consultas.
+   Verificarlo en Medicavet, en pantalla.
+
+**Lo medido hasta ahora (10 de diciembre, producción):**
+
+- de los **48 977 cargos** de Medicavet, **0 tienen `vta_cargos.linea_negocio`** — la importación
+  no la trae. Rentabilidad y Ventas por línea leen esa columna, así que hoy todo cae en una sola
+  barra. Esto está confirmado;
+- **0 tienen `paciente_id`** y **0 tienen `realizado_por`** (dato aparte, no es de este pedido).
+
+**Hipótesis de por qué el aviso no se apagó — hay que confirmarla antes de tocar nada:** los cargos
+importados probablemente **no tienen `servicio_id`**, así que no alcanzan la fila del catálogo que
+Miguel reclasificó y `reporteGroomingDatos.ts` cae a la rama del nombre. Si es eso, reclasificar el
+catálogo no puede arreglarlo solo: hay que ligar el cargo importado a su servicio, por nombre, con
+la cola `item_sin_catalogo` que ya existe (918 filas).
+
+**La forma, no el parche:** hoy la línea de negocio de un cargo se resuelve en tres lugares
+distintos —`metricas/analisis.ts` usa `COALESCE(c.linea_negocio,'sin_linea')`, `finanzas/` lee la
+suya y `reporteGroomingDatos.ts` tiene la cadena de tres criterios—. **Una sola función**, en la
+base o en un módulo compartido, con el orden: la línea del cargo si la tiene (es el snapshot de la
+venta), si no la del servicio hoy, y si no hay servicio, nada. Que la usen el reporte, Rentabilidad,
+Ventas por línea y el job de análisis. Tres copias de esta regla son tres respuestas distintas a la
+misma pregunta, y la divergencia no rompe nada visible: solo da números que no cuadran.
+
+**Cuidado con el snapshot:** si mañana la clínica mueve un servicio de línea, los reportes
+históricos cambian de forma retroactiva. Para lo importado eso es lo que se quiere —nunca tuvo
+línea—; para lo vendido en Vetline hay que decidirlo con Miguel antes, no después.

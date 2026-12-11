@@ -107,7 +107,17 @@ async function main(): Promise<void> {
     // lista es la misma: dos listas de sinónimos son dos respuestas
     // distintas a «¿qué raza es esto?».
     const alias = new Map<string, string>();
-    try {
+    // SE PREGUNTA SI LA TABLA EXISTE, no se intenta y se captura el
+    // error: en Postgres un error adentro de una transaccion la ABORTA
+    // y todo lo que sigue falla con «current transaction is aborted».
+    // La primera version lo hacia con try/catch y el guion moria ahi.
+    const hayAlias = (
+      await db.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM information_schema.tables
+          WHERE table_schema = 'public' AND table_name = 'razas_alias_documento'`
+      )
+    ).rows[0].n !== "0";
+    if (hayAlias) {
       for (const a of (
         await db.query<{ alias: string; raza_id: string }>(
           `SELECT alias, raza_id FROM razas_alias_documento WHERE raza_id IS NOT NULL`
@@ -115,9 +125,9 @@ async function main(): Promise<void> {
       ).rows) {
         alias.set(normalizarRaza(a.alias), a.raza_id);
       }
-      console.log(`Sinónimos reusados de los documentos: ${alias.size}.`);
-    } catch {
-      console.log("Sin tabla de sinónimos: se sigue con los otros tres criterios.");
+      console.log(`Sinonimos reusados de los documentos: ${alias.size}.`);
+    } else {
+      console.log("Sin tabla de sinonimos: se sigue con los otros tres criterios.");
     }
 
     // --- los pacientes con raza escrita y sin ligar ----------------

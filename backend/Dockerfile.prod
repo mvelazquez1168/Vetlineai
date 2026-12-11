@@ -47,6 +47,11 @@ COPY --from=builder /app/dist ./dist
 # lee directo de src/migrations en tiempo de ejecución (ver el script
 # "migrate"), así que viajan como archivos planos, no como parte de dist/.
 COPY src/migrations ./src/migrations
+# LAS FUENTES DE LOS PDF. `tsc` no copia .ttf, y sin este COPY la imagen
+# de produccion sale sin ellas: los PDF volverian a escribir «¡» donde
+# tiene que decir «₡» —y en silencio, porque el codigo cae a Helvetica a
+# proposito para no dejar de emitir el documento—.
+COPY recursos ./recursos
 # El sembrado de plataforma (países/planes/parámetros/tarifas/agentes/
 # documentos — ver src/seed/seedPlataforma.ts) lee estos .json/.txt en
 # tiempo de ejecución con path.join(__dirname, "plataforma"); tsc no copia

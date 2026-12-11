@@ -282,6 +282,28 @@ export default defineConfig(({ mode }) => {
   // nombre de archivo y hay que entrar por `/app-cliente.html`.
   // ---------------------------------------------------------------------
   build: {
+    // ------------------------------------------------------------------
+    // HASTA DONDE TIENE QUE FUNCIONAR — incidente del 11 de diciembre
+    // ------------------------------------------------------------------
+    //
+    // Un usuario de Medicavet en un Mac con Safari viejo no podia
+    // trabajar. El objetivo por omision de Vite es «modules», que en la
+    // practica es «cualquier navegador con modulos ES»: no dice nada de
+    // versiones y deja pasar sintaxis que Safari 14 no entiende.
+    //
+    // Ahora el objetivo esta escrito. Safari 14 es de septiembre de
+    // 2020, que es el piso razonable para un Mac que la clinica usa
+    // todos los dias; los otros tres son los equivalentes de la misma
+    // epoca. Si alguien escribe algo mas nuevo que eso, **falla la
+    // construccion**, que es cuando hay que enterarse.
+    //
+    // LO QUE ESTO NO HACE, y conviene no creerselo: el objetivo baja la
+    // SINTAXIS, no las funciones de biblioteca ni las expresiones
+    // regulares. Una expresion regular con lookbehind pasa el build sin
+    // una queja y explota en el navegador —que es exactamente lo que
+    // paso—. Para eso esta `scripts/verificar_regex_safari.mjs`, que
+    // mira el paquete ya construido.
+    target: ["safari14", "chrome87", "firefox78", "edge88"],
     rollupOptions: {
       input: {
         index: "index.html",

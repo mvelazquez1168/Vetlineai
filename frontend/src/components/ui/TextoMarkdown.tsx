@@ -1,5 +1,7 @@
 import ReactMarkdown, { Components } from "react-markdown";
-import remarkGfm from "remark-gfm";
+// GFM SIN LA PIEZA DE AUTOENLACES, que lanza en Safari anterior a la
+// 16.4 (lookbehind). El porque entero, en `lib/markdownGfm.ts`.
+import { remarkGfmSinAutoenlaces } from "../../lib/markdownGfm";
 
 // ---------------------------------------------------------------------
 // TEXTO CON FORMATO — el único renderizador de Markdown del sistema.
@@ -83,7 +85,7 @@ export function TextoMarkdown({
 }) {
   return (
     <div className={`text-sm text-text-primary ${className}`.trim()}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTES_MARKDOWN}>
+      <ReactMarkdown remarkPlugins={[remarkGfmSinAutoenlaces]} components={COMPONENTES_MARKDOWN}>
         {children}
       </ReactMarkdown>
     </div>

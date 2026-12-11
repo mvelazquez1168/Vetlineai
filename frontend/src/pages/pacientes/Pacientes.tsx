@@ -177,7 +177,7 @@ export function Pacientes() {
                 estado={indicadores.vacunas_por_vencer > 0 ? "aviso" : undefined}
                 variacionPorcentaje={null}
                 detalle="Vencidas o que vencen en 30 días · abra para revisarlas"
-                alClic={() => navigate("/pacientes/vacunas-por-vencer")}
+                alClic={() => navigate("/pacientes/vacunas-por-vencer?tipo=vacunacion")}
               />
             </TiraIndicadores>
           )

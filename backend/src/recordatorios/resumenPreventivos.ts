@@ -2,6 +2,7 @@ import { Pool, PoolClient } from "pg";
 import { politicaNumero } from "../clinica/politicas";
 import {
   POLITICA_DIAS_REVISION,
+  POLITICA_DIAS_REVISION_DESPARASITACION,
   RECORDATORIO_PASA_LA_REVISION,
 } from "./revisionPreventivos";
 import { hoyEnLaClinica } from "../fecha";
@@ -230,6 +231,15 @@ export async function colaDeResumenes(
   const meses = await politicaNumero(db as PoolClient, tenantId, POLITICA_ANTIGUEDAD);
   const diasEntre = await politicaNumero(db as PoolClient, tenantId, POLITICA_DIAS_ENTRE);
   const corteRevision = await politicaNumero(db as PoolClient, tenantId, POLITICA_DIAS_REVISION);
+  // EL SEGUNDO CORTE, el de desparasitaciones. La compuerta elige cual
+  // usar segun el tipo de la fila; aca solo se leen los dos. Sin esto,
+  // una desparasitacion vencida hace 45 dias se daria por aceptada con
+  // los 90 dias de las vacunas y saldria sin que nadie la mirara.
+  const corteDesparasitacion = await politicaNumero(
+    db as PoolClient,
+    tenantId,
+    POLITICA_DIAS_REVISION_DESPARASITACION
+  );
 
   const r = await db.query<{
     cuidado_id: string;
@@ -313,7 +323,7 @@ export async function colaDeResumenes(
              AND n.creado_en >= now() - ($4::int || ' days')::interval
         )
       ORDER BY pr.id, pv.fecha_proxima_recomendada DESC`,
-    [tenantId, hoy, meses, diasEntre, corteRevision]
+    [tenantId, hoy, meses, diasEntre, corteRevision, corteDesparasitacion]
   );
 
   // El agrupado en memoria y no en SQL: son cientos de filas, no

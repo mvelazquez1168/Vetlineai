@@ -141,6 +141,26 @@ async function main() {
           )
         ).rows[0].id;
 
+      /**
+       * Una desparasitación, con su producto.
+       *
+       * No reusa `vacuna()` con otro tipo a propósito: una
+       * desparasitación no tiene columna `vacuna`, tiene
+       * `producto_desparasitacion`, y sembrarla con el nombre en la
+       * columna equivocada probaría que la pantalla lee la columna
+       * equivocada.
+       */
+      const desparasitacion = async (pacienteId: string, producto: string, proxima: string) =>
+        (
+          await db.query<{ id: string }>(
+            `INSERT INTO cuidados_preventivos
+               (tenant_id, paciente_id, tipo, producto_desparasitacion, fecha_aplicacion,
+                fecha_proxima_recomendada, historico, registrado_por)
+             VALUES ($1,$2,'desparasitacion',$3,$4::date,$5::date,true,$6) RETURNING id`,
+            [tenantId, pacienteId, producto, haceDias(400), proxima, personaId]
+          )
+        ).rows[0].id;
+
       const duA = await cliente("Dueño de A", `${PREFIJO}-a@probe.test`);
       const duB = await cliente("Dueño de B", `${PREFIJO}-b@probe.test`);
       const duC = await cliente("Dueño de C", `${PREFIJO}-c@probe.test`);
@@ -383,6 +403,104 @@ async function main() {
         l6.contadores.porRevisar === 0,
         "y no queda nada por revisar",
         l6.contadores
+      );
+
+      // ---------------------------------------------------------------
+      // 7. LAS DESPARASITACIONES — pedido del 10 de diciembre
+      // ---------------------------------------------------------------
+      //
+      // Es la misma lista con un selector arriba, así que lo que hay que
+      // probar no es que funcione el filtro: es que CADA TIPO TRAIGA LO
+      // SUYO Y SOLO LO SUYO, con su propio tramo y su propio corte. Un
+      // selector que no cambia nada de eso sería una pestaña decorativa.
+      const pacE = await mascota(duA, "Mascota E");
+      const pacF = await mascota(duB, "Mascota F");
+      const pacG = await mascota(duC, "Mascota G");
+
+      // Dentro del tramo: vence en 10 días, y vencida hace 45.
+      const desE = await desparasitacion(pacE, "ENDOGARD 10 kg", haceDias(-10));
+      const desF = await desparasitacion(pacF, "SIMPARICA 5.1 -10kg", haceDias(45));
+      // FUERA del tramo: vencida hace 120 días. Una desparasitación de
+      // hace cuatro meses no se le avisa a nadie —el producto se repite
+      // cada mes o cada tres— y por eso el tramo se corta en 60.
+      await desparasitacion(pacG, "DRONTAL PLUS 10KG", haceDias(120));
+
+      const ld = await listaDeVacunasPorVencer(db, tenantId, { tipo: "desparasitacion" });
+      assert(ld.total === 2, "la lista de desparasitaciones trae solo las del tramo", ld.total);
+      assert(
+        !ld.filas.some((f) => f.vacuna?.includes("DRONTAL")),
+        "la vencida hace 120 días queda fuera del tramo de 60"
+      );
+      assert(
+        ld.filas.every((f) => f.tipo === "desparasitacion"),
+        "y ninguna vacuna se coló en la lista de desparasitaciones",
+        ld.filas.map((f) => f.tipo)
+      );
+      // EL NOMBRE SALE DEL PRODUCTO, no de la columna `vacuna`, que en
+      // una desparasitación está vacía.
+      assert(
+        ld.filas.some((f) => f.vacuna === "ENDOGARD 10 kg"),
+        "el nombre que se muestra es el del producto",
+        ld.filas.map((f) => f.vacuna)
+      );
+      assert(
+        ld.contadores.diasCorte === 30,
+        "el corte de desparasitaciones es 30 días, no los 90 de las vacunas",
+        ld.contadores.diasCorte
+      );
+      // Con corte 30: la de 45 días vencida está por revisar; la que
+      // vence en 10 días se da por aceptada sola.
+      assert(
+        ld.contadores.porRevisar === 1 && ld.contadores.aceptadas === 1,
+        "con el corte propio, una queda por revisar y la otra se avisa sola",
+        ld.contadores
+      );
+
+      // LAS DOS LISTAS NO SE MEZCLAN, que es lo que rompería el selector.
+      const lv = await listaDeVacunasPorVencer(db, tenantId, { tipo: "vacunacion" });
+      assert(
+        lv.filas.every((f) => f.tipo === "vacunacion"),
+        "y la de vacunas sigue trayendo solo vacunas",
+        lv.filas.map((f) => f.tipo)
+      );
+      assert(
+        lv.contadores.diasCorte === 365,
+        "cada tipo lee su propia política de corte",
+        lv.contadores.diasCorte
+      );
+
+      // QUITAR UNA DESPARASITACIÓN LA SACA DEL ENVÍO, igual que a una
+      // vacuna. Es el efecto que pidió Miguel y el que no existía: la
+      // compuerta decía `pv.tipo <> 'vacunacion'`, así que una
+      // desparasitación pasaba sin pasar por la revisión.
+      await revisar(
+        db,
+        tenantId,
+        { cuidadoIds: [desF], accion: "eliminar", motivo: "fallecido" },
+        personaId
+      );
+      const ld2 = await listaDeVacunasPorVencer(db, tenantId, { tipo: "desparasitacion" });
+      assert(
+        ld2.contadores.eliminadas === 1,
+        "quitar una desparasitación queda registrado",
+        ld2.contadores
+      );
+      assert(
+        ld2.filas.find((f) => f.cuidadoId === desF)?.estadoRevision === "eliminada",
+        "y la fila lo dice en pantalla"
+      );
+
+      // ACEPTAR UNA DESPARASITACIÓN VENCIDA SE PEGA.
+      //
+      // Con un solo corte —el de vacunas— aceptar la de 45 días borraba
+      // la fila (45 ≤ 90) y volvía a quedar «por revisar», porque su
+      // corte son 30. La aceptación no duraba y nadie entendía por qué.
+      await revisar(db, tenantId, { cuidadoIds: [desE, desF], accion: "aceptar" }, personaId);
+      const ld3 = await listaDeVacunasPorVencer(db, tenantId, { tipo: "desparasitacion" });
+      assert(
+        ld3.contadores.porRevisar === 0,
+        "aceptar una desparasitación vencida se queda aceptada",
+        ld3.contadores
       );
     });
   } finally {

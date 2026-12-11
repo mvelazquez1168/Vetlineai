@@ -47,6 +47,36 @@ export const ANTIGUEDADES = [
   { valor: "mas_1_ano", etiqueta: "Vencidas hace más de un año" },
 ];
 
+/** Los dos preventivos que la clínica revisa antes de avisar. */
+export type TipoDePreventivo = "vacunacion" | "desparasitacion";
+
+/**
+ * EL TRAMO DE CADA TIPO, PARA PODER EXPLICARLO EN PANTALLA.
+ *
+ * Los números de verdad están en el backend (`TRAMO_POR_TIPO`), que es
+ * quien filtra. Acá viven solo los textos: si la pantalla recalculara
+ * el tramo, podría decir «60 días» mientras la lista muestra otra cosa.
+ */
+export const TIPOS_DE_PREVENTIVO: Array<{
+  valor: TipoDePreventivo;
+  etiqueta: string;
+  titulo: string;
+  tramo: string;
+}> = [
+  {
+    valor: "vacunacion",
+    etiqueta: "Vacunas",
+    titulo: "Vacunas por vencer",
+    tramo: "Lo que vence en los próximos 30 días y lo que ya venció.",
+  },
+  {
+    valor: "desparasitacion",
+    etiqueta: "Desparasitaciones",
+    titulo: "Desparasitaciones por vencer",
+    tramo: "Lo que vence en los próximos 15 días y lo que venció hace 60 días o menos.",
+  },
+];
+
 export interface VacunaPorVencer {
   cuidadoId: string;
   pacienteId: string;
@@ -56,6 +86,9 @@ export interface VacunaPorVencer {
   cliente: string;
   telefono: string | null;
   email: string | null;
+  /** `vacunacion` o `desparasitacion`. */
+  tipo: TipoDePreventivo;
+  /** El nombre de la vacuna o del producto, según el tipo. */
   vacuna: string | null;
   fecha: string;
   /** Positivo si ya pasó; negativo si todavía no vence. */
@@ -81,6 +114,7 @@ export interface PaginaDeVacunas {
 }
 
 export interface FiltrosDeVacunas {
+  tipo?: TipoDePreventivo;
   antiguedad?: string;
   estado?: EstadoDeRevision | "";
   especie?: string;
@@ -91,6 +125,9 @@ export interface FiltrosDeVacunas {
 export const preventivosApi = {
   vacunasPorVencer: (f: FiltrosDeVacunas = {}) => {
     const cola = new URLSearchParams();
+    // El tipo viaja siempre, también cuando es vacunas: así el enlace
+    // que alguien pega en el chat dice qué estaba mirando.
+    if (f.tipo) cola.set("tipo", f.tipo);
     if (f.antiguedad) cola.set("antiguedad", f.antiguedad);
     if (f.estado) cola.set("estado", f.estado);
     if (f.especie) cola.set("especie", f.especie);

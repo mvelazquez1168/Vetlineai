@@ -45,6 +45,49 @@ import { registrarHistorico } from "../expediente/preventivos";
 // ---------------------------------------------------------------------
 
 export const POLITICA_DIAS_REVISION = "recordatorios.dias_para_revision";
+export const POLITICA_DIAS_REVISION_DESPARASITACION =
+  "recordatorios.dias_para_revision_desparasitacion";
+
+/** Los dos preventivos que la clínica revisa antes de avisar. */
+export type TipoRevisable = "vacunacion" | "desparasitacion";
+
+/**
+ * EL TRAMO DE CADA TIPO, ESCRITO UNA VEZ.
+ *
+ * `haciaAdelante` es cuántos días antes del vencimiento entra en la
+ * lista; `haciaAtras` es hasta cuándo se sigue mirando lo vencido, y
+ * `null` quiere decir «sin límite».
+ *
+ * Las vacunas miran hacia atrás sin límite a propósito: una vacuna
+ * vencida en 2021 sigue siendo una vacuna que falta, y por eso existe
+ * el corte de revisión. Una desparasitación de 2021 no le sirve a
+ * nadie —el producto se repite cada mes o cada tres—, así que el tramo
+ * se corta a 60 días, que es lo que pidió Miguel el 10 de diciembre.
+ *
+ * Los dos números viven acá y no en la consulta porque los usan las
+ * filas, los contadores y la tarjeta de Inicio. Escritos tres veces, el
+ * día que cambie uno la pantalla diría «18» mostrando otra cosa.
+ */
+export const TRAMO_POR_TIPO: Record<
+  TipoRevisable,
+  { haciaAdelante: number; haciaAtras: number | null; politicaDeCorte: string }
+> = {
+  vacunacion: {
+    haciaAdelante: 30,
+    haciaAtras: null,
+    politicaDeCorte: POLITICA_DIAS_REVISION,
+  },
+  desparasitacion: {
+    haciaAdelante: 15,
+    haciaAtras: 60,
+    politicaDeCorte: POLITICA_DIAS_REVISION_DESPARASITACION,
+  },
+};
+
+/** El tipo pedido, o vacunas si llega cualquier otra cosa. */
+export function tipoRevisable(valor: unknown): TipoRevisable {
+  return valor === "desparasitacion" ? "desparasitacion" : "vacunacion";
+}
 
 /** Lo que se puede decidir sobre un vencimiento. */
 export type EstadoDeRevision =
@@ -80,12 +123,29 @@ export type MotivoDeEliminacion = (typeof MOTIVOS_DE_ELIMINACION)[number];
  * eliminado a mano sí frena siempre: si alguien dijo «esta mascota
  * falleció», eso vale para todo.
  */
+/**
+ * LA COMPUERTA DEL ENVÍO.
+ *
+ * `$5` es el corte de vacunas y `$6` el de desparasitaciones: cada tipo
+ * se juzga con el suyo. Con un solo corte, una desparasitación vencida
+ * hace 45 días se daría por aceptada usando los 90 días de las vacunas
+ * y saldría sin que nadie la mirara — lo contrario de para qué existe
+ * la revisión.
+ */
 export const RECORDATORIO_PASA_LA_REVISION = `(
   COALESCE(rev.estado, '') <> 'eliminada'
   AND (
-    pv.tipo <> 'vacunacion'
-    OR preventivo_estado_revision(rev.estado, pv.fecha_proxima_recomendada, $2::date, $5::int)
-       IN ('aceptada', 'aceptada_por_omision')
+    -- LOS DOS TIPOS QUE SE REVISAN. Decia solo vacunacion, asi que
+      -- una desparasitación pasaba sin pasar por la revisión; desde que
+      -- Fiorela también las mira, «quitar» tiene que quitarla del envío
+      -- igual que a una vacuna.
+      pv.tipo NOT IN ('vacunacion', 'desparasitacion')
+    OR preventivo_estado_revision(
+         rev.estado,
+         pv.fecha_proxima_recomendada,
+         $2::date,
+         CASE WHEN pv.tipo = 'desparasitacion' THEN $6::int ELSE $5::int END
+       ) IN ('aceptada', 'aceptada_por_omision')
   )
 )`;
 
@@ -98,6 +158,9 @@ export interface FilaDeVacunaPorVencer {
   cliente: string;
   telefono: string | null;
   email: string | null;
+  /** `vacunacion` o `desparasitacion`: la pantalla lo dice en la fila. */
+  tipo: string;
+  /** El nombre de la vacuna o del producto, según el tipo. */
   vacuna: string | null;
   /** La fecha en que correspondía. */
   fecha: string;
@@ -121,6 +184,8 @@ export interface Contadores {
 }
 
 export interface FiltrosDeLaLista {
+  /** Qué se está revisando. Por omisión, vacunas: es lo que había. */
+  tipo?: TipoRevisable;
   /** `proximas` | `1_90` | `91_365` | `mas_1_ano` */
   antiguedad?: string;
   estado?: EstadoDeRevision;
@@ -152,13 +217,22 @@ const ULTIMA_VISITA = `(
   ) v(d)
 )`;
 
+/**
+ * La lista con revisión, de un tipo de preventivo.
+ *
+ * Se sigue llamando así porque es el nombre con el que entró y lo
+ * importan tres archivos; lo que cambió es que ahora recibe el tipo.
+ * Renombrarla sería tocar cuatro archivos para no cambiar nada.
+ */
 export async function listaDeVacunasPorVencer(
   db: PoolClient,
   tenantId: string,
   filtros: FiltrosDeLaLista = {}
 ): Promise<{ filas: FilaDeVacunaPorVencer[]; total: number; contadores: Contadores }> {
   const hoy = await hoyEnLaClinica(db, tenantId);
-  const corte = await politicaNumero(db, tenantId, POLITICA_DIAS_REVISION);
+  const tipo = filtros.tipo ?? "vacunacion";
+  const tramo = TRAMO_POR_TIPO[tipo];
+  const corte = await politicaNumero(db, tenantId, tramo.politicaDeCorte);
   const pagina = Math.max(1, filtros.pagina ?? 1);
   const porPagina = Math.min(200, Math.max(1, filtros.porPagina ?? 50));
 
@@ -177,13 +251,16 @@ export async function listaDeVacunasPorVencer(
   // en la lista.
   const QUIENES = `
    WHERE pv.tenant_id = $1
-     AND pv.tipo = 'vacunacion'
+     AND pv.tipo = '${tipo}'
      AND pv.fecha_proxima_recomendada IS NOT NULL
-     -- LA MISMA VENTANA QUE LA TARJETA de Inicio y de Pacientes: lo que
-     -- vence en 30 días o ya venció. Si acá fuera otra, el número de la
-     -- tarjeta y el de la lista no coincidirían, que es exactamente lo
-     -- que esta pantalla viene a explicar.
-     AND pv.fecha_proxima_recomendada <= $2::date + 30`;
+     -- EL TRAMO DEL TIPO, de TRAMO_POR_TIPO. Para vacunas son los
+     -- mismos 30 días de la tarjeta de Inicio y de Pacientes, sin
+     -- límite hacia atrás; para desparasitaciones, 15 adelante y 60
+     -- atrás. Si acá fuera otra ventana, el número de la tarjeta y el
+     -- de la lista no coincidirían, que es exactamente lo que esta
+     -- pantalla viene a explicar.
+     AND pv.fecha_proxima_recomendada <= $2::date + ${tramo.haciaAdelante}
+     ${tramo.haciaAtras === null ? "" : `AND pv.fecha_proxima_recomendada >= $2::date - ${tramo.haciaAtras}`}`;
 
   const contados = await db.query<{
     aceptadas: number;
@@ -238,7 +315,15 @@ export async function listaDeVacunasPorVencer(
   const r = await db.query(
     `SELECT pv.id AS cuidado_id, pv.paciente_id, pa.nombre AS paciente, pa.especie,
             pr.id AS propietario_id, pr.nombre AS cliente, pr.telefono, pr.email,
-            pv.vacuna,
+            pv.tipo,
+            -- EL NOMBRE SEGÚN EL TIPO, resuelto en la base: una
+            -- desparasitacion no tiene columna vacuna, tiene producto. Sin
+            -- esto la lista de desparasitaciones mostraría la columna
+            -- vacía en las 18 filas.
+            COALESCE(
+              NULLIF(btrim(COALESCE(pv.vacuna, '')), ''),
+              NULLIF(btrim(COALESCE(pv.producto_desparasitacion, '')), '')
+            ) AS vacuna,
             pv.fecha_proxima_recomendada::text AS fecha,
             ($2::date - pv.fecha_proxima_recomendada)::int AS dias_vencida,
             ${ULTIMA_VISITA}::text AS ultima_visita,
@@ -264,6 +349,7 @@ export async function listaDeVacunasPorVencer(
       cliente: String(f.cliente),
       telefono: (f.telefono as string) ?? null,
       email: (f.email as string) ?? null,
+      tipo: String(f.tipo),
       vacuna: (f.vacuna as string) ?? null,
       fecha: String(f.fecha),
       diasVencida: Number(f.dias_vencida),
@@ -308,7 +394,7 @@ export async function revisar(
 ): Promise<{ revisadas: number }> {
   if (datos.cuidadoIds.length === 0) return { revisadas: 0 };
   if (datos.accion === "eliminar" && !datos.motivo) {
-    throw new Error("Sacar una vacuna de la lista pide decir por qué.");
+    throw new Error("Sacar un preventivo de la lista pide decir por qué.");
   }
   if (datos.accion === "eliminar" && !MOTIVOS_DE_ELIMINACION.includes(datos.motivo!)) {
     throw new Error(`Motivo desconocido: ${datos.motivo}`);
@@ -338,26 +424,39 @@ export async function revisar(
   }
 
   const hoy = await hoyEnLaClinica(db, tenantId);
+  // LOS DOS CORTES, Y LA FILA ELIGE EL SUYO.
+  //
+  // Esto era un solo número, el de vacunas. Con los dos tipos en la
+  // misma lista, aceptar una desparasitación vencida hace 45 días
+  // borraba la fila —45 ≤ 90— y la dejaba «por revisar» otra vez, porque
+  // su corte son 30. La aceptación no se pegaba y Fiorela la vería
+  // volver a la lista sin entender por qué.
   const corte = await politicaNumero(db, tenantId, POLITICA_DIAS_REVISION);
+  const corteDesparasitacion = await politicaNumero(
+    db,
+    tenantId,
+    POLITICA_DIAS_REVISION_DESPARASITACION
+  );
+  const CORTE_DE_LA_FILA = `CASE WHEN pv.tipo = 'desparasitacion' THEN $5::int ELSE $4::int END`;
   // Las que la regla ya aceptaba: alcanza con borrar lo que hubiera.
   await db.query(
     `DELETE FROM preventivos_revision rev
       USING preventivos_vigentes pv
       WHERE rev.tenant_id = $1 AND rev.cuidado_id = pv.id
         AND pv.id = ANY($2::uuid[])
-        AND ($3::date - pv.fecha_proxima_recomendada) <= $4::int`,
-    [tenantId, datos.cuidadoIds, hoy, corte]
+        AND ($3::date - pv.fecha_proxima_recomendada) <= ${CORTE_DE_LA_FILA}`,
+    [tenantId, datos.cuidadoIds, hoy, corte, corteDesparasitacion]
   );
   const r = await db.query(
     `INSERT INTO preventivos_revision (tenant_id, cuidado_id, estado, revisado_por)
-     SELECT $1, pv.id, 'aceptada', $5
+     SELECT $1, pv.id, 'aceptada', $6
        FROM preventivos_vigentes pv
       WHERE pv.tenant_id = $1 AND pv.id = ANY($2::uuid[])
-        AND ($3::date - pv.fecha_proxima_recomendada) > $4::int
+        AND ($3::date - pv.fecha_proxima_recomendada) > ${CORTE_DE_LA_FILA}
      ON CONFLICT (tenant_id, cuidado_id) DO UPDATE
        SET estado = 'aceptada', motivo = NULL, motivo_fecha = NULL,
            revisado_por = EXCLUDED.revisado_por, revisado_en = now()`,
-    [tenantId, datos.cuidadoIds, hoy, corte, personaId]
+    [tenantId, datos.cuidadoIds, hoy, corte, corteDesparasitacion, personaId]
   );
   return { revisadas: (r.rowCount ?? 0) + datos.cuidadoIds.length };
 }
@@ -379,15 +478,18 @@ export async function registrarAplicada(
 ): Promise<{ id: string; proxima: string }> {
   const previo = await db.query<{
     paciente_id: string;
+    tipo: string;
     vacuna: string | null;
+    producto_desparasitacion: string | null;
     producto_id: string | null;
   }>(
-    `SELECT paciente_id, vacuna, producto_id FROM cuidados_preventivos
+    `SELECT paciente_id, tipo, vacuna, producto_desparasitacion, producto_id
+       FROM cuidados_preventivos
       WHERE tenant_id = $1 AND id = $2`,
     [tenantId, datos.cuidadoId]
   );
   if (previo.rows.length === 0) {
-    throw new Error("No encontré esa vacuna en el expediente.");
+    throw new Error("No encontré ese preventivo en el expediente.");
   }
   const p = previo.rows[0];
   const hoy = await hoyEnLaClinica(db, tenantId);
@@ -395,13 +497,24 @@ export async function registrarAplicada(
   // próxima fecha con el protocolo del producto o de la especie. Escribir
   // acá un `INSERT` propio sería la segunda forma de registrar una
   // vacuna, con otra próxima fecha.
+  // EL TIPO SALE DE LA FILA, NO ES SIEMPRE «vacunacion».
+  //
+  // Estaba fijo, y mientras la lista era solo de vacunas daba igual.
+  // Desde que Fiorela también revisa desparasitaciones, dejarlo fijo
+  // significaría que apretar «Ya se la pusimos» en una desparasitación
+  // escribe una VACUNA en el expediente del paciente, con el nombre
+  // vacío. Un dato clínico inventado, y de los que no se notan hasta
+  // que alguien lee la cartilla.
+  const esDesparasitacion = p.tipo === "desparasitacion";
   return registrarHistorico(
     db,
     tenantId,
     {
       pacienteId: p.paciente_id,
-      tipo: "vacunacion",
-      nombre: p.vacuna ?? "Vacuna",
+      tipo: esDesparasitacion ? "desparasitacion" : "vacunacion",
+      nombre: esDesparasitacion
+        ? (p.producto_desparasitacion ?? "Desparasitación")
+        : (p.vacuna ?? "Vacuna"),
       productoId: p.producto_id,
       fechaAplicacion: datos.fechaAplicacion ?? hoy,
       lote: datos.lote ?? null,

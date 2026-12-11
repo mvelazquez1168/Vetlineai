@@ -21,6 +21,8 @@ import {
   MOTIVOS,
   MotivoDeEliminacion,
   PaginaDeVacunas,
+  TIPOS_DE_PREVENTIVO,
+  TipoDePreventivo,
   VacunaPorVencer,
   preventivosApi,
 } from "../../lib/preventivosApi";
@@ -76,6 +78,19 @@ export function VacunasPorVencer() {
   const navigate = useNavigate();
   const { esMedico, zonaHoraria } = useAuth();
 
+  // QUÉ SE ESTÁ REVISANDO, Y DÓNDE SE RECUERDA.
+  //
+  // En la URL manda la URL, para que el enlace lleve a lo que el otro
+  // quiso mostrar. Sin tipo en la URL se usa lo último que esta persona
+  // eligió, guardado en el dispositivo. Y sin nada de eso, vacunas: es
+  // con lo que abre la tarjeta de Inicio y es lo que había antes.
+  const tipo: TipoDePreventivo =
+    parametros.get("tipo") === "desparasitacion"
+      ? "desparasitacion"
+      : parametros.get("tipo") === "vacunacion"
+        ? "vacunacion"
+        : ultimoTipoElegido();
+
   const filtros = useMemo(
     () => ({
       antiguedad: parametros.get("antiguedad") ?? "",
@@ -86,6 +101,22 @@ export function VacunasPorVencer() {
     }),
     [parametros]
   );
+
+  /**
+   * Cambiar de tipo limpia los filtros del anterior.
+   *
+   * «Vencidas hace más de un año» tiene sentido en vacunas y ninguno en
+   * desparasitaciones, donde el tramo llega hasta 60 días: dejarlo
+   * puesto mostraría una lista vacía y la persona creería que no hay
+   * desparasitaciones por vencer.
+   */
+  const cambiarTipo = (nuevo: TipoDePreventivo) => {
+    recordarTipo(nuevo);
+    const siguientes = new URLSearchParams();
+    siguientes.set("tipo", nuevo);
+    setParametros(siguientes, { replace: true });
+    setElegidas(new Set());
+  };
 
   const cambiar = (clave: string, valor: string) => {
     const siguientes = new URLSearchParams(parametros);
@@ -102,6 +133,7 @@ export function VacunasPorVencer() {
     setCargando(true);
     preventivosApi
       .vacunasPorVencer({
+        tipo,
         antiguedad: filtros.antiguedad || undefined,
         estado: filtros.estado || undefined,
         especie: filtros.especie || undefined,
@@ -267,7 +299,13 @@ export function VacunasPorVencer() {
         </span>
       ),
     },
-    { key: "vacuna", header: "Vacuna", render: (f) => f.vacuna ?? "—" },
+    {
+      key: "vacuna",
+      // LA COLUMNA SE LLAMA COMO LO QUE MUESTRA. Decía «Vacuna» siempre,
+      // y en desparasitaciones lo que hay es el producto.
+      header: tipo === "desparasitacion" ? "Producto" : "Vacuna",
+      render: (f) => f.vacuna ?? "—",
+    },
     {
       key: "correspondia",
       header: "Correspondía",
@@ -352,22 +390,55 @@ export function VacunasPorVencer() {
     },
   ];
 
+  /** El título y el texto del tramo del tipo que se está mirando. */
+  const definicion =
+    TIPOS_DE_PREVENTIVO.find((t) => t.valor === tipo) ?? TIPOS_DE_PREVENTIVO[0];
+
   const porPagina = 50;
   const paginas = datos ? Math.max(1, Math.ceil(datos.total / porPagina)) : 1;
 
   return (
     <div className="p-6">
       <PageHeader
-        titulo="Vacunas por vencer"
+        titulo={definicion.titulo}
         icono="vacuna"
         modulo="pacientes"
         subtitulo={
           datos
-            ? `Lo que vence en los próximos 30 días y lo que ya venció. Lo vencido hace más de ${datos.contadores.diasCorte} días necesita que alguien lo revise antes de que se le avise al dueño.`
-            : "Lo que vence en los próximos 30 días y lo que ya venció."
+            ? `${definicion.tramo} Lo vencido hace más de ${datos.contadores.diasCorte} días necesita que alguien lo revise antes de que se le avise al dueño.`
+            : definicion.tramo
         }
         padre={{ a: "/pacientes", etiqueta: "Pacientes" }}
       />
+
+      {/* EL SELECTOR, ARRIBA DE TODO Y NO EN UNA PANTALLA APARTE.
+          Es el mismo trabajo —mirar lo que vence y decidir— sobre otro
+          tipo de preventivo: los mismos contadores, los mismos botones y
+          el mismo efecto. Una segunda pantalla serían dos formas de
+          hacer lo mismo, y la segunda se quedaría atrás. */}
+      <div
+        className="mb-4 inline-flex rounded-xl border border-black/10 bg-surface p-1"
+        role="tablist"
+        aria-label="Qué se está revisando"
+      >
+        {TIPOS_DE_PREVENTIVO.map((t) => (
+          <button
+            key={t.valor}
+            type="button"
+            role="tab"
+            aria-selected={t.valor === tipo}
+            onClick={() => cambiarTipo(t.valor)}
+            className={[
+              "rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors",
+              t.valor === tipo
+                ? "bg-primary text-white"
+                : "text-text-muted hover:text-text-primary",
+            ].join(" ")}
+          >
+            {t.etiqueta}
+          </button>
+        ))}
+      </div>
 
       {datos && (
         <TiraIndicadores>
@@ -575,4 +646,37 @@ export function VacunasPorVencer() {
       )}
     </div>
   );
+}
+
+// ---------------------------------------------------------------------
+// LO ÚLTIMO QUE ESTA PERSONA ELIGIÓ
+// ---------------------------------------------------------------------
+//
+// Es una comodidad del dispositivo, no una preferencia de la cuenta: si
+// Fiorela pasa la mañana revisando desparasitaciones, al volver a la
+// pantalla quiere ver desparasitaciones. Por eso `localStorage` y no una
+// columna en `personas`.
+//
+// La URL siempre gana: un enlace que alguien pegó en el chat tiene que
+// mostrar lo que esa persona quiso mostrar, no lo último que miró quien
+// lo abre.
+const CLAVE_TIPO = "vetplatform_preventivos_tipo";
+
+function ultimoTipoElegido(): TipoDePreventivo {
+  try {
+    return localStorage.getItem(CLAVE_TIPO) === "desparasitacion"
+      ? "desparasitacion"
+      : "vacunacion";
+  } catch {
+    return "vacunacion";
+  }
+}
+
+function recordarTipo(t: TipoDePreventivo): void {
+  try {
+    localStorage.setItem(CLAVE_TIPO, t);
+  } catch {
+    // Recordar la última opción es una comodidad: si la cuota está
+    // llena, la pantalla sigue funcionando y abre en vacunas.
+  }
 }

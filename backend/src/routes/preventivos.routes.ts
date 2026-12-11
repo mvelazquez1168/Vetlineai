@@ -5,6 +5,7 @@ import {
   MOTIVOS_DE_ELIMINACION,
   MotivoDeEliminacion,
   listaDeVacunasPorVencer,
+  tipoRevisable,
   registrarAplicada,
   revisar,
 } from "../recordatorios/revisionPreventivos";
@@ -36,6 +37,9 @@ preventivosRouter.get("/vacunas-por-vencer", exigirPermiso("cliente.ver"), async
   const q = req.query as Record<string, string | undefined>;
   try {
     const r = await listaDeVacunasPorVencer(req.db!, req.auth!.tenantId!, {
+      // QUE SE ESTA REVISANDO. Sin tipo, vacunas: es lo que habia y es
+      // con lo que abre la tarjeta de Inicio.
+      tipo: tipoRevisable(q.tipo),
       antiguedad: q.antiguedad,
       estado: q.estado as never,
       especie: q.especie,
@@ -48,7 +52,7 @@ preventivosRouter.get("/vacunas-por-vencer", exigirPermiso("cliente.ver"), async
     res.json(r);
   } catch (e) {
     console.error("[preventivos] vacunas por vencer", e);
-    res.status(500).json({ error: "No se pudo armar la lista de vacunas por vencer." });
+    res.status(500).json({ error: "No se pudo armar la lista de preventivos por vencer." });
   }
 });
 

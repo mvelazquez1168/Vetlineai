@@ -182,7 +182,7 @@ export function Inicio() {
                 // llevaba al fichero de pacientes SIN FILTRAR. Con 925
                 // en Medicavet, eso es dejar a alguien en una lista de
                 // dos mil mascotas a buscar cuáles eran.
-                alClic={() => navegar("/pacientes/vacunas-por-vencer")}
+                alClic={() => navegar("/pacientes/vacunas-por-vencer?tipo=vacunacion")}
               />
             </TiraIndicadores>
           ) : null

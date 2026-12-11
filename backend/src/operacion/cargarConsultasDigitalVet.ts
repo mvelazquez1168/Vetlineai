@@ -172,6 +172,8 @@ async function main(): Promise<void> {
     // --- los pacientes, por cliente + mascota ---------------------
     const porClienteMascota = new Map<string, string>();
     const porMascotaSola = new Map<string, string[]>();
+    /** El dueño de cada paciente, normalizado, para desempatar homónimas. */
+    const duenioDelPaciente = new Map<string, string>();
     for (const p of (
       await db.query<{ id: string; mascota: string; cliente: string | null }>(
         `SELECT pa.id, pa.nombre AS mascota, pr.nombre AS cliente
@@ -186,6 +188,7 @@ async function main(): Promise<void> {
       const lista = porMascotaSola.get(m);
       if (lista) lista.push(p.id);
       else porMascotaSola.set(m, [p.id]);
+      duenioDelPaciente.set(p.id, nrm(p.cliente ?? ""));
     }
 
     const aCompletar: Consulta[] = [];
@@ -213,6 +216,31 @@ async function main(): Promise<void> {
         aCrear.push({ c, pacienteId: soloUna[0] });
         continue;
       }
+
+      // HOMÓNIMAS: se desempata por las PALABRAS del nombre del dueño.
+      //
+      // El nombre completo casi nunca coincide carácter por carácter
+      // —«MARIA JOSE SOLIS» contra «Maria Jose Solis Vargas»—, pero los
+      // apellidos sí. Se cuenta cuántas palabras comparten, y solo se
+      // liga si **una sola** candidata es la que más comparte y comparte
+      // al menos dos. Un empate no se resuelve: se deja en la lista.
+      if (soloUna && soloUna.length > 1) {
+        const palabrasDelArchivo = new Set(nrm(c.cliente).split(" ").filter((x) => x.length > 2));
+        const puntajes = soloUna.map((id) => {
+          const duenio = duenioDelPaciente.get(id) ?? "";
+          const suyas = new Set(duenio.split(" ").filter((x) => x.length > 2));
+          let comunes = 0;
+          for (const w of palabrasDelArchivo) if (suyas.has(w)) comunes += 1;
+          return { id, comunes };
+        });
+        const mejor = Math.max(...puntajes.map((x) => x.comunes));
+        const empatados = puntajes.filter((x) => x.comunes === mejor);
+        if (mejor >= 2 && empatados.length === 1) {
+          aCrear.push({ c, pacienteId: empatados[0].id });
+          continue;
+        }
+      }
+
       sinVincular.push({
         c,
         motivo: soloUna ? `${soloUna.length} pacientes se llaman así` : "no encontré la mascota",

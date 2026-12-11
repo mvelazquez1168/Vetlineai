@@ -454,7 +454,12 @@ export async function lineaDeTiempo(
             -- asi que la correccion va donde corresponde: en la LECTURA.
             -- Una sola fuente para la fecha de una atencion, que es la
             -- atencion.
-            COALESCE(ci.creado_en, i.ocurrido_en) AS fecha,
+            -- OJO CON EL ALIAS: la atencion es at; ci son las CITAS.
+            -- CITAS. La primera version decia ci.creado_en, que no
+            -- existe, y la consulta entera fallaba: la linea de tiempo
+            -- quedaba VACIA en los cuatro pacientes que probe. Un alias
+            -- equivocado no se ve leyendo, se ve corriendo.
+            COALESCE(at.creado_en, i.ocurrido_en) AS fecha,
             -- EL TÍTULO: el del origen cuando el origen lo tiene mejor
             -- que el resumen del evento, y la etiqueta del catálogo
             -- cuando no.

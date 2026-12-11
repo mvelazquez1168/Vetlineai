@@ -136,6 +136,14 @@ const CATALOGO: GrupoDeReportes[] = [
         modulo: "expediente",
       },
       {
+        titulo: "Reporte de grooming",
+        que: "Los servicios de estética del período, con su monto y su cobro.",
+        a: "/admin/reporte-grooming",
+        permiso: "reportes.ver",
+        modulo: "ventas",
+        tambien: "bano estetica peluqueria aseo corte de unas",
+      },
+      {
         titulo: "Casos clínicos",
         que: "Los casos abiertos y cerrados, con su estado.",
         a: "/admin/casos",

@@ -36,6 +36,38 @@ export interface AtencionSinCitaReporte {
   medico_nombre: string;
 }
 
+/** Una linea de grooming del rango: la venta, con su paciente y su cliente. */
+export interface FilaGrooming {
+  cargoId: string;
+  fecha: string;
+  pacienteId: string | null;
+  pacienteNombre: string | null;
+  numeroExpediente: number | null;
+  especie: string | null;
+  raza: string | null;
+  propietarioId: string | null;
+  propietarioNombre: string | null;
+  servicio: string;
+  realizadoPorId: string | null;
+  realizadoPorNombre: string | null;
+  monto: string;
+  estadoPago: string;
+  cuentaNumero: number | null;
+  reconocidoPor: string;
+}
+
+export interface ReporteGrooming {
+  filas: FilaGrooming[];
+  total: number;
+  montoTotal: string;
+  ticketPromedio: string;
+  porServicio: Array<{ servicio: string; cantidad: number; monto: string }>;
+  porQuienLoHizo: Array<{ nombre: string; cantidad: number; monto: string }>;
+  porEstadoPago: Array<{ estado: string; cantidad: number; monto: string }>;
+  reconocidasPorNombre: number;
+  quienes: Array<{ id: string; nombre: string }>;
+}
+
 export interface ReporteAtenciones {
   atenciones: AtencionReporte[];
   /** Las atenciones sin cita. El nombre viejo se mantiene en el JSON. */
@@ -663,6 +695,18 @@ export const adminApi = {
 
   marcarTodasLeidas: () =>
     authedFetch<{ ok: true }>("/admin/notificaciones/marcar-todas-leidas", { method: "PATCH" }),
+
+  obtenerReporteGrooming: (desde: string, hasta: string, realizadoPor?: string) => {
+    const params = new URLSearchParams({ desde, hasta });
+    if (realizadoPor) params.set("realizadoPor", realizadoPor);
+    return authedFetch<ReporteGrooming>(`/admin/reporte-grooming?${params.toString()}`);
+  },
+
+  descargarReporteGroomingPdf: (desde: string, hasta: string, realizadoPor?: string) => {
+    const params = new URLSearchParams({ desde, hasta });
+    if (realizadoPor) params.set("realizadoPor", realizadoPor);
+    return apiFetchFile(`/admin/reporte-grooming/pdf?${params.toString()}`, { token: getStoredToken() });
+  },
 
   obtenerReporteAtenciones: (desde: string, hasta: string, medicoId?: string) => {
     const params = new URLSearchParams({ desde, hasta });

@@ -106,6 +106,23 @@ const REGLAS: Regla[] = [
   },
 ];
 
+/**
+ * LAS PALABRAS DEL GROOMING, EXPORTADAS, porque hay un segundo lector.
+ *
+ * El reporte de grooming (`reporteGroomingDatos.ts`) tiene que reconocer
+ * lo mismo que este clasificador: en Medicavet los 197 servicios siguen
+ * en «consulta» —este guion no se le corre a una clínica real sin que
+ * alguien revise servicio por servicio— y el nombre es el único dato que
+ * dejó la importación.
+ *
+ * Se exporta la lista en vez de copiarla allá: dos listas de palabras
+ * que hoy coinciden son dos listas que un día no, y la divergencia no
+ * rompe nada visible —el reporte simplemente deja de contar un servicio
+ * nuevo—.
+ */
+export const PALABRAS_GROOMING: readonly string[] =
+  REGLAS.find((r) => r.linea === "grooming")!.palabras;
+
 /** Minúsculas y sin tildes: el catálogo importado mezcla las dos formas. */
 function normalizar(texto: string): string {
   return texto

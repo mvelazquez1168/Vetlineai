@@ -17,6 +17,7 @@ import {
 import { exigirPermiso } from "../permisos";
 import { zonaDeLaClinica } from "../fecha";
 import { obtenerDatosReporteAtenciones } from "../reporteAtencionesDatos";
+import { obtenerDatosReporteGrooming } from "../reporteGroomingDatos";
 import { resolverFechaCorte } from "../casosSinActividad";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { marcaYAutor } from "../marca/marcaDeLaSolicitud";
@@ -2009,6 +2010,88 @@ adminRouter.get("/reporte-atenciones/pdf", async (req, res) => {
   } catch (err) {
     console.error("GET /admin/reporte-atenciones/pdf", err);
     res.status(500).json({ error: "Error al generar el PDF del reporte." });
+  }
+});
+
+// ---------------------------------------------------------------------
+// REPORTE DE GROOMING — pedido del 10 de diciembre
+// ---------------------------------------------------------------------
+//
+// Las dos rutas comparten `obtenerDatosReporteGrooming` y la zona de la
+// clinica, por la misma razon que el reporte de atenciones: si el PDF
+// resolviera el dia por su cuenta, el papel y la pantalla podrian
+// discrepar en un dia para todo lo cobrado despues de las 18:00 de
+// Costa Rica.
+function quienDelQuery(req: import("express").Request): string | undefined {
+  return typeof req.query.realizadoPor === "string" && req.query.realizadoPor
+    ? req.query.realizadoPor
+    : undefined;
+}
+
+adminRouter.get("/reporte-grooming", async (req, res) => {
+  const rango = parseRangoFechas(req);
+  if (!rango) {
+    return res.status(400).json({ error: "Faltan desde/hasta (formato YYYY-MM-DD)." });
+  }
+  try {
+    const datos = await obtenerDatosReporteGrooming(req.db!, rango, {
+      realizadoPor: quienDelQuery(req),
+      zona: await zonaDeLaClinica(req.db!, req.auth!.tenantId!),
+    });
+    res.json(datos);
+  } catch (err) {
+    console.error("GET /admin/reporte-grooming", err);
+    res.status(500).json({ error: "Error al generar el reporte de grooming." });
+  }
+});
+
+adminRouter.get("/reporte-grooming/pdf", async (req, res) => {
+  const rango = parseRangoFechas(req);
+  if (!rango) {
+    return res.status(400).json({ error: "Faltan desde/hasta (formato YYYY-MM-DD)." });
+  }
+  try {
+    const zona = await zonaDeLaClinica(req.db!, req.auth!.tenantId!);
+    const datos = await obtenerDatosReporteGrooming(req.db!, rango, {
+      realizadoPor: quienDelQuery(req),
+      zona,
+    });
+
+    const tenantResult = await req.db!.query(
+      `SELECT t.nombre, t.nombre_fiscal, t.numero_identificacion, ti.etiqueta AS tipo_identificacion_etiqueta
+       FROM tenants t
+       LEFT JOIN tipos_identificacion ti ON ti.id = t.tipo_identificacion_id
+       WHERE t.id = $1`,
+      [req.auth!.tenantId]
+    );
+    const generadorResult = await req.db!.query(`SELECT nombre FROM personas WHERE id = $1`, [
+      req.auth!.userId,
+    ]);
+
+    const { generarPdfReporteGrooming } = await import("../reporteGroomingPdf");
+    const { marca, usuario } = await marcaYAutor(req);
+    const buffer = await generarPdfReporteGrooming(
+      {
+        ...datos,
+        clinica: tenantResult.rows[0],
+        rango,
+        generadoPor: generadorResult.rows[0]?.nombre ?? "—",
+        generadoEn: new Date(),
+        zonaHoraria: zona,
+      },
+      marca,
+      usuario
+    );
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="reporte-grooming_${rango.desde}_${rango.hasta}.pdf"`
+    );
+    res.send(buffer);
+  } catch (err) {
+    console.error("GET /admin/reporte-grooming/pdf", err);
+    res.status(500).json({ error: "Error al generar el PDF del reporte de grooming." });
   }
 });
 

@@ -78,6 +78,7 @@ import { Casos } from "./pages/admin/Casos";
 import { CasosSinActividad } from "./pages/admin/CasosSinActividad";
 import { Propietarios } from "./pages/admin/Propietarios";
 import { ReporteAtenciones } from "./pages/admin/ReporteAtenciones";
+import { ReporteGrooming } from "./pages/admin/ReporteGrooming";
 import { CasoDetalleAdmin } from "./pages/admin/CasoDetalleAdmin";
 import { Clinica } from "./pages/admin/Clinica";
 import { Finanzas } from "./pages/finanzas/Finanzas";
@@ -466,6 +467,12 @@ export const rutasDeLaApp = (
           path="reporte-atenciones"
           element={
             <ConPermiso permiso="reportes.ver"><ReporteAtenciones /></ConPermiso>
+          }
+        />
+        <Route
+          path="reporte-grooming"
+          element={
+            <ConPermiso permiso="reportes.ver"><ReporteGrooming /></ConPermiso>
           }
         />
         <Route

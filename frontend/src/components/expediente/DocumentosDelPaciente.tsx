@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
 import { useNavigate } from "react-router-dom";
+import { rutaDelCaso } from "../../lib/rutaDelCaso";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -94,7 +95,19 @@ export function DocumentosDelPaciente({
 
   const toast = useToast();
   const navigate = useNavigate();
-  const { esMedico, zonaHoraria } = useAuth();
+  const { esMedico, esAdminClinica, user, zonaHoraria } = useAuth();
+
+  // EL DOCUMENTO NO TRAE EL AGENTE NI EL MÉDICO DEL CASO: trae su id.
+  // Con eso, `rutaDelCaso` resuelve la ruta de administración para quien
+  // puede entrar, y `null` para quien no. Es el mismo ayudante que usan
+  // las otras cuatro pantallas que enlazan un caso.
+  //
+  // `user.userId` y no `userId`: es como lo expone el contexto.
+  const rutaDelCasoDelDocumento = (casoId: string): string | null =>
+    rutaDelCaso(
+      { id: casoId, medico_id: null, agente_id: null },
+      { esMedico, esAdminClinica, userId: user?.userId }
+    );
 
   const [documentos, setDocumentos] = useState<Documento[]>([]);
   const [tipos, setTipos] = useState<TipoDocumento[]>([]);
@@ -378,19 +391,26 @@ export function DocumentosDelPaciente({
                     Ver el estudio
                   </Button>
                 )}
-                {d.origen === "caso" && d.origen_id && (
+                {/* LA RUTA DEL CASO LA ARMA `rutaDelCaso`, SIEMPRE.
+                    Acá estaba escrita a mano —`/admin/casos/<id>`— con
+                    el argumento de que el documento no trae el agente y
+                    por eso no se podía usar el ayudante. El argumento
+                    era falso: `rutaDelCaso` sin agente devuelve
+                    exactamente esa ruta cuando quien mira es
+                    administrador de la clínica, y **null** cuando no lo
+                    es. Escrita a mano, el botón aparecía igual para un
+                    médico que no es admin y lo mandaba a una pantalla
+                    que no puede abrir.
+                    Lo encontró `verificar_ruta_del_caso.mjs` al romper
+                    la construcción del despliegue. */}
+                {d.origen === "caso" && d.origen_id && rutaDelCasoDelDocumento(d.origen_id) && (
                   <Button
                     variant="ghost"
                     size="sm"
-                    // `/workspace/casos/<id>` NO EXISTE: las rutas del caso
-                    // son `/workspace/agentes/:agenteId/casos/:casoId` y
-                    // `/admin/casos/:casoId`. Este documento no trae el
-                    // agente, así que no se puede armar la primera —y
-                    // `rutaDelCaso` necesita ese dato—. La de
-                    // administración existe, pide su permiso y registra la
-                    // lectura, que es lo correcto para quien abre un caso
-                    // que no es suyo.
-                    onClick={() => navigate(`/admin/casos/${d.origen_id}`)}
+                    onClick={() => {
+                      const ruta = rutaDelCasoDelDocumento(d.origen_id!);
+                      if (ruta) navigate(ruta);
+                    }}
                   >
                     Ver el caso
                   </Button>

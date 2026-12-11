@@ -396,6 +396,52 @@ async function main() {
       "el examen trae anormales, normales y no evaluados por separado",
       Object.keys(ex)
     );
+
+    // -----------------------------------------------------------------
+    // LO IMPORTADO: QUIÉN LO ESCRIBIÓ Y QUÉ NO TRAJO
+    // -----------------------------------------------------------------
+    //
+    // Las 4 354 atenciones de Digital Vet de Medicavet no tienen
+    // `medico_id` —el archivo trae el nombre como texto— y no traen
+    // examen por sistemas. Dos cosas tienen que salir del resumen para
+    // que la pantalla no mienta:
+    //
+    //   · el médico TAL COMO VINO, o la consulta de siete años atrás
+    //     aparece sin autor;
+    //   · `origenSistema` con el nombre del sistema, porque la pantalla
+    //     tiene que poder decir «no se registró en Digital Vet» en lugar
+    //     de «no evaluado». Lo segundo afirma que alguien miró al
+    //     paciente ese día y no encontró nada, y eso nadie lo sabe.
+    //
+    // SE INSERTA UNA, NO SE MARCA LA DE ARRIBA: una atención cerrada es
+    // inmutable por trigger (`exp_atencion_cerrada_inmutable`), y está
+    // bien que lo sea. La importación tampoco edita: inserta. Esto hace
+    // lo mismo que la migración.
+    const importada = (
+      await pool.query<{ id: string }>(
+        `INSERT INTO atenciones (tenant_id, paciente_id, estado, origen_sistema, origen_id,
+                                 medico_nombre_origen, motivo_consulta, anamnesis,
+                                 creado_en, cerrada_en)
+         VALUES ($1, $2, 'cerrada', 'digital_vet', 'RPT-1',
+                 'Dra. Grettel Camacho', 'Control de rutina', 'El dueño refiere que come bien',
+                 '2021-04-09 15:00:00+00', '2021-04-09 15:30:00+00')
+         RETURNING id`,
+        [tenantId, pacienteId]
+      )
+    ).rows[0].id;
+    const imp = await pedir(token, `/expediente/atenciones/${importada}/resumen`);
+    const ci = ((imp.cuerpo as Record<string, unknown>).cabecera ?? {}) as Record<string, unknown>;
+    assert(ci.importada === true, "una atención importada se declara importada", ci.importada);
+    assert(
+      ci.origenSistema === "digital_vet",
+      "y dice de qué sistema vino, para poder nombrarlo en pantalla",
+      ci.origenSistema
+    );
+    assert(
+      ci.medico === "Dra. Grettel Camacho",
+      "el médico sale tal como vino en el archivo, sin persona ligada",
+      ci.medico
+    );
   } finally {
     await limpiar();
   }

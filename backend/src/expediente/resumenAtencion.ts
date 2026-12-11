@@ -59,6 +59,15 @@ export interface ResumenDeLaAtencion {
     esEstancia: boolean;
     /** Una consulta traída de Digital Vet no la escribió nadie acá. */
     importada: boolean;
+    /**
+     * CUÁL sistema anterior, no sólo que hubo uno.
+     *
+     * Hace falta para dos cosas que la pantalla no puede adivinar: poner
+     * la etiqueta con el nombre real («Digital Vet») y decir de las
+     * secciones vacías que **no se registraron allá**, en vez de
+     * «no evaluado», que afirmaría que alguien miró y no encontró nada.
+     */
+    origenSistema: string | null;
   };
   /** Motivo y anamnesis: por qué vino. */
   motivo: { consulta: string | null; anamnesis: string | null };
@@ -354,6 +363,7 @@ export async function resumenDeLaAtencion(
       salidaEn: (f.salida_en as string) ?? null,
       esEstancia: Boolean(f.es_estancia),
       importada: Boolean(f.origen_sistema),
+      origenSistema: texto("origen_sistema"),
     },
     motivo: { consulta: texto("motivo_consulta"), anamnesis: texto("anamnesis") },
     signos,

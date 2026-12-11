@@ -99,9 +99,39 @@ export function ResumenDeLaConsulta({
   // unico punto de formateo del frontend y pide la zona explicita; una
   // fecha de calendario como «2026-11-12» la formatea sin convertirla,
   // que es lo que evita mostrar el 11 en Costa Rica.
-  const { zonaHoraria } = useAuth();
+  const { zonaHoraria, user } = useAuth();
   const r = resumen;
   const c = r.cabecera;
+
+  // CÓMO SE NOMBRA EL SISTEMA DE ORIGEN, Y QUÉ SE DICE DE LO QUE NO
+  // TRAJO.
+  //
+  // Una consulta importada no tiene examen por sistemas, consentimientos
+  // ni adjuntos porque **el sistema anterior no los exporta**, no porque
+  // el médico de ese día no haya mirado al paciente. Escribir
+  // «no evaluado» ahí es afirmar algo sobre una visita de 2021 que nadie
+  // puede saber, y queda en el expediente como si se hubiera omitido el
+  // examen.
+  //
+  // La demostración usa el genérico, igual que `MarcaDeOrigen`: ahí la
+  // marca del sistema de origen no se muestra.
+  const nombreDelOrigen =
+    !user?.esDemostracion && c.origenSistema === "digital_vet"
+      ? "Digital Vet"
+      : "Del sistema anterior";
+  const sinDatoDelSistema = c.importada;
+  const noSeRegistro = `No se registró en ${nombreDelOrigen === "Digital Vet" ? "Digital Vet" : "el sistema anterior"}`;
+  // LO QUE FALTA SE DICE UNA VEZ AL PIE, no sección por sección. Siete
+  // títulos con «no se registró» debajo esconden las tres que sí tienen
+  // algo; una línea al final contesta la pregunta sin ocupar la pantalla.
+  const noTrajoElSistema = completa && sinDatoDelSistema
+    ? [
+        r.examen.sinExaminar ? "el examen por sistemas" : null,
+        r.signos.length === 0 ? "los signos" : null,
+        r.consentimientos.length === 0 ? "los consentimientos" : null,
+        r.adjuntos.length === 0 ? "los adjuntos" : null,
+      ].filter((x): x is string => x !== null)
+    : [];
 
   if (r.vacia) {
     return (
@@ -127,8 +157,13 @@ export function ResumenDeLaConsulta({
         {!c.cerrada && <Badge variant="warning">Sin firmar</Badge>}
         {/* IMPORTADA NO ES UN DEFECTO, ES UN DATO: esa consulta la
             escribió otra persona en otro sistema, y quien la lee tiene
-            derecho a saber por qué no tiene examen por sistemas. */}
-        {c.importada && <Badge variant="neutral">Del sistema anterior</Badge>}
+            derecho a saber por qué no tiene examen por sistemas.
+            CON EL NOMBRE DEL SISTEMA, no «el sistema anterior»: el
+            médico de Medicavet sabe qué es Digital Vet y lo reconoce al
+            instante. En la demostración vuelve al genérico, que es la
+            misma regla de `MarcaDeOrigen`: ahí la marca del sistema de
+            origen no se muestra. */}
+        {c.importada && <Badge variant="neutral">{nombreDelOrigen}</Badge>}
       </div>
 
       <Seccion titulo="Motivo" hay={Boolean(r.motivo.consulta || r.motivo.anamnesis)}>
@@ -177,7 +212,7 @@ export function ResumenDeLaConsulta({
             {r.examen.noEvaluados.map((s) => (
               <li key={s} className="flex justify-between gap-4 text-text-muted">
                 <span>{s}</span>
-                <span>no evaluado</span>
+                <span>{sinDatoDelSistema ? noSeRegistro : "no evaluado"}</span>
               </li>
             ))}
           </ul>
@@ -191,7 +226,10 @@ export function ResumenDeLaConsulta({
               </p>
             )}
             {r.examen.noEvaluados.length > 0 && (
-              <p className="text-text-muted">Sin evaluar: {r.examen.noEvaluados.join(", ")}.</p>
+              <p className="text-text-muted">
+                {sinDatoDelSistema ? `${noSeRegistro}: ` : "Sin evaluar: "}
+                {r.examen.noEvaluados.join(", ")}.
+              </p>
             )}
           </>
         )}
@@ -350,6 +388,18 @@ export function ResumenDeLaConsulta({
             ))}
           </ul>
         </Seccion>
+      )}
+
+      {/* LO QUE EL SISTEMA ANTERIOR NO TRAJO, dicho una sola vez.
+          Sin esto, quien abre una consulta de 2021 en la vista completa
+          no sabe si el examen falta porque no se hizo o porque no vino
+          en la importación, y son dos cosas muy distintas en un
+          expediente. */}
+      {noTrajoElSistema.length > 0 && (
+        <p className="mt-4 border-t border-black/10 pt-2 text-xs text-text-muted">
+          {noSeRegistro} {noTrajoElSistema.join(", ").replace(/, ([^,]*)$/, " ni $1")}: el sistema
+          anterior no los exporta. No quiere decir que no se hayan hecho.
+        </p>
       )}
 
       {/* LAS ADENDAS VAN AL FINAL Y CON SU MOTIVO. Una adenda es lo que

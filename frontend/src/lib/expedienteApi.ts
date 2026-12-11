@@ -44,6 +44,7 @@ export interface ResumenDeLaAtencion {
     salidaEn: string | null;
     esEstancia: boolean;
     importada: boolean;
+    origenSistema: string | null;
   };
   motivo: { consulta: string | null; anamnesis: string | null };
   signos: Array<{ etiqueta: string; valor: string }>;

@@ -271,6 +271,46 @@ async function main(): Promise<void> {
       }
     }
 
+    // --- QUÉ SON LAS QUE NO SE PUEDEN VINCULAR --------------------
+    //
+    // Miguel pidió caracterizarlas antes de decidir. La pregunta es si
+    // son mascotas que no se migraron o un problema de nombres, y la
+    // respuesta sale de mirar si el DUEÑO existe en Vetline: si no está
+    // ni el dueño, la mascota tampoco se migró.
+    if (sinVincular.length > 0) {
+      const duenosDeVetline = new Set([...duenioDelPaciente.values()]);
+      const pares = new Map<string, { anios: Set<string>; n: number; duenoExiste: boolean }>();
+      for (const sv of sinVincular) {
+        const clave = `${nrm(sv.c.cliente)}|${nrm(sv.c.mascota)}`;
+        const anio = (sv.c.fecha ?? "").slice(0, 4);
+        const ya = pares.get(clave);
+        if (ya) {
+          ya.n += 1;
+          if (anio) ya.anios.add(anio);
+        } else {
+          pares.set(clave, {
+            n: 1,
+            anios: new Set(anio ? [anio] : []),
+            duenoExiste: duenosDeVetline.has(nrm(sv.c.cliente)),
+          });
+        }
+      }
+      const conDueno = [...pares.values()].filter((x) => x.duenoExiste).length;
+      console.log("\n  QUE SON LAS QUE NO SE VINCULAN:");
+      console.log(`    mascotas distintas (cliente + mascota) .... ${pares.size}`);
+      console.log(`    de esas, el DUENO si esta en Vetline ...... ${conDueno}`);
+      console.log(`    el dueno tampoco esta ..................... ${pares.size - conDueno}`);
+      const porAnio = new Map<string, number>();
+      for (const sv of sinVincular) {
+        const a = (sv.c.fecha ?? "").slice(0, 4);
+        porAnio.set(a, (porAnio.get(a) ?? 0) + 1);
+      }
+      console.log("    consultas por ano:");
+      for (const [a, n] of [...porAnio.entries()].sort()) {
+        console.log(`      ${a}: ${n}`);
+      }
+    }
+
     if (!aplicar) {
       console.log("\nEnsayo: no se escribió nada.");
       return;

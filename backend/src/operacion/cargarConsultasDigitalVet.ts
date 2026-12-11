@@ -194,6 +194,7 @@ async function main(): Promise<void> {
     const aCompletar: Consulta[] = [];
     const aCrear: Array<{ c: Consulta; pacienteId: string }> = [];
     const sinVincular: Array<{ c: Consulta; motivo: string }> = [];
+    let ejemplosAmbiguos = 0;
 
     for (const c of consultas) {
       if (existentes.has(c.id)) {
@@ -233,6 +234,14 @@ async function main(): Promise<void> {
           for (const w of palabrasDelArchivo) if (suyas.has(w)) comunes += 1;
           return { id, comunes };
         });
+        if (process.argv.includes("--mostrar-ambiguas") && ejemplosAmbiguos < 8) {
+          ejemplosAmbiguos += 1;
+          console.log(`
+  AMBIGUA Id ${c.id}: archivo dice «${c.cliente}» / «${c.mascota}»`);
+          for (const q of puntajes) {
+            console.log(`     candidata: «${duenioDelPaciente.get(q.id) ?? ""}»  comunes=${q.comunes}`);
+          }
+        }
         const mejor = Math.max(...puntajes.map((x) => x.comunes));
         const empatados = puntajes.filter((x) => x.comunes === mejor);
         if (mejor >= 2 && empatados.length === 1) {

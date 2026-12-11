@@ -154,7 +154,22 @@ export async function resumenDeLaAtencion(
             -- EL NOMBRE COMO SE ESCRIBE, con su titulo. La migracion 269
             -- saco el Dra. de personas.nombre, asi que pegarlo de nuevo
             -- aca a mano seria la segunda forma de armarlo.
-            persona_nombre_con_titulo(m.titulo, m.nombre) AS medico_nombre,
+            -- Y SI NO HAY PERSONA, EL NOMBRE TAL COMO VINO.
+            --
+            -- Medido en Medicavet el 10 de diciembre: de las **4 354**
+            -- atenciones importadas de Digital Vet, **cero** tienen
+            -- medico_id —el archivo trae el nombre como texto, no una
+            -- persona de esta clínica— y **4 354** tienen
+            -- medico_nombre_origen. Sin este COALESCE, la consulta
+            -- completa de siete años de historia mostraría el médico
+            -- vacío en todas.
+            --
+            -- Es el mismo arreglo que la lista de atenciones de
+            -- Reportes necesitó ayer, dos capas más arriba.
+            COALESCE(
+              persona_nombre_con_titulo(m.titulo, m.nombre),
+              NULLIF(btrim(COALESCE(at.medico_nombre_origen, '')), '')
+            ) AS medico_nombre,
             -- LA FECHA DEL CONTROL, COMO TEXTO Y NO COMO date.
             --
             -- at.* la traía como columna date, y node-postgres

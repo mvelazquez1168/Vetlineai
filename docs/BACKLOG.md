@@ -180,3 +180,76 @@ misma pregunta, y la divergencia no rompe nada visible: solo da números que no 
 **Cuidado con el snapshot:** si mañana la clínica mueve un servicio de línea, los reportes
 históricos cambian de forma retroactiva. Para lo importado eso es lo que se quiere —nunca tuvo
 línea—; para lo vendido en Vetline hay que decidirlo con Miguel antes, no después.
+
+---
+
+## Cola del 10 al 11 de diciembre, en orden. Nada de esto está empezado.
+
+Anotado tal como lo pidió Miguel. **Ninguno está relevado ni construido.**
+
+1. **Menú lateral nuevo** (propuesta aprobada): 7 grupos y 28 opciones, menú de usuario arriba a
+   la derecha, permisos por rol y módulos por clínica, grupos contraíbles que recuerdan su estado,
+   aviso de Novedades la primera vez, y del manual solo las rutas que cambiaron. El menú ocupa el
+   alto de la pantalla y queda fijo, con scroll interno propio; el encabezado siempre visible;
+   «Cerrar sesión» accesible sin scroll. Probar con Recientes lleno, todos los grupos abiertos y
+   una pantalla larga.
+2. **Catálogo único de razas**: la fuente es la de Vetline Ai, la de las predisposiciones.
+   Relevamiento de cuántas razas distintas hay en Medicavet y cuántas no coinciden; mapeo con
+   mayúsculas, tildes y sinónimos; lo que no tenga equivalente queda como está y se marca. Corrida
+   en seco con conteos antes de aplicar. El selector busca por texto y filtra por especie.
+3. **Envío asistido por WhatsApp** (enlace `wa.me`), para el lunes 14 junto con los correos.
+   Reusar lo que exista —el botón «Enviar mensaje sobre esto» de la ficha— antes de construir. Un
+   mensaje por cliente con todas sus mascotas, plantilla editable, registro de «enviado por
+   WhatsApp» con fecha y usuario, sin repetir, y un cliente no recibe correo y WhatsApp a la vez.
+   Sin API de Meta. Desplegar a más tardar en la ventana del domingo al lunes; probar en la demo
+   con Ana Prueba; NO activar en Medicavet hasta aprobación.
+4. **Recordatorios de vacunas y desparasitaciones, lo que falta**: simulación final del tramo
+   validado, correo de prueba con la plantilla real solo a vamzz2026@gmail.com, y el registro de
+   envíos (los frenados no pueden quedar como «fallido»). Protecciones: un recordatorio por cliente
+   y mascota agrupando varias vacunas, sin reenvío en días seguidos, envío en día hábil a media
+   mañana hora de Costa Rica, nada a fallecidos o dados de baja.
+5. **Comisión de tarjetas en el margen**: la configuración YA existe en el módulo de Caja — confirmar
+   dónde está, qué guarda y si hoy calcula la comisión de cada cobro, sin crear otra. Esa comisión
+   entra en Resultados como «Comisiones de medios de pago», costo variable antes del margen de
+   contribución, con desglose, y también en el simulador. Para lo importado: si trae medio de pago,
+   usarlo; si no, un porcentaje estimado del período, marcado.
+6. **Estado de resultados con los costos variables detallados**: productos vendidos, insumos de
+   servicios, comisiones del personal y comisiones de medios de pago, cada uno en su línea antes
+   del margen de contribución, con lo estimado marcado, cada línea abrible, la misma estructura por
+   línea de negocio, y el simulador y el asesor usando el mismo desglose.
+7. **Costo de los servicios en el formulario** (Inventario → Catálogo → Servicios → Editar): sección
+   «Costo» con cinco modos —receta de insumos, monto fijo, porcentaje del precio, sin costo directo
+   confirmado, y sin definir—, precio/costo/margen en la misma sección, los avisos distinguiendo
+   «sin definir» de «cero confirmado», lo estimado marcado en los reportes, precio con formato de
+   moneda, y una pantalla o filtro por estado de costo empezando por los más vendidos.
+8. **Modal «Receta de insumos»**: usar `ListaFlotante`, modal más ancho con Producto, Presentación,
+   Cantidad y «Agregar» en una fila, tabla con costo unitario y total por línea, y abajo el costo
+   total, el precio y el margen, con aviso si algún insumo no tiene costo.
+9. **Pantalla «Editar producto»**: aprovechar la columna derecha, fija al hacer scroll, con el
+   resumen (costo, precio, margen, IVA), existencias por bodega con mínimo y lotes, movimiento
+   (30/90 días, última venta y compra) y accesos (kardex, compra, ajuste, servicios donde se usa).
+   Mismo patrón en «Editar servicio». Y los textos de ayuda de los campos vacíos tienen que verse
+   como ejemplo, no como dato.
+10. **Gastos de Finanzas**: primero responder de dónde salen hoy los recurrentes y si hay pantalla
+    para configurarlos. Si no la hay: casilla «Se repite cada mes» en el formulario, lista de
+    recurrentes editables/pausables, generación del mes con resumen previo y sin duplicar, y los
+    recurrentes alimentando las salidas comprometidas del flujo de caja. Más filtros (rango con
+    «Mes en curso»/«Mes anterior», categoría, tipo, con o sin comprobante, buscador), tabla
+    ordenable con origen, totales por categoría, editar o anular con registro de quién, y
+    exportación a Excel y PDF con logo.
+11. **Reporte «Preventivos vencidos y por vencer» que permita actuar**: filtros (tipo, antigüedad,
+    especie, con o sin teléfono o correo, cliente que vino en 12 meses), por defecto sin lo vencido
+    hace más de un año; casillas por fila y «seleccionar todo lo filtrado»; con los seleccionados,
+    crear o ampliar un segmento del CRM deduplicando por cliente, mandarlos a la lista con revisión,
+    o exportar solo los seleccionados. Y en CRM → Segmentos, «Crear desde archivo» con Excel o CSV,
+    mostrando coincidencias, no encontrados y dudosos antes de crear, con plantilla descargable.
+    Fechas en formato de la plataforma, «Días» como texto claro, paciente y cliente abren su ficha.
+    **No relevar ni construir hasta aviso.**
+12. **Línea de tiempo del paciente con más información** (caso Río): relevamiento primero. Cada
+    atención muestra motivo, diagnóstico, resumen del tratamiento, peso y temperatura, médico y la
+    etiqueta «Digital Vet», sin abrirla; íconos y colores por tipo de evento; separadores por año;
+    lo que no tiene datos no ocupa espacio; el buscador también mira lo importado; carga por partes
+    con 40 o más atenciones.
+13. **Presupuesto aceptado visible en Caja**: confirmar primero si ya funciona así y, si funciona,
+    solo decir dónde está.
+14. **La línea de negocio de un cargo, una sola regla** (ya anotado arriba, sigue pendiente).

@@ -161,3 +161,20 @@ body {
   top: 0;
   z-index: 30;
 }
+
+/*
+ * UNA TIRA QUE SE DESPLAZA SIN BARRA DE SCROLL.
+ *
+ * Para la barra de pestañas del expediente: la barra del navegador en
+ * una tira de 44 px de alto se come casi un tercio y, en Windows, la
+ * dibuja gris sobre el tinte de la clínica. Lo que dice que la tira
+ * sigue hacia un lado son las flechas, que además se pueden tocar en
+ * una tablet; una barra de scroll horizontal no se toca.
+ */
+.sin-barra-de-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.sin-barra-de-scroll::-webkit-scrollbar {
+  display: none;
+}

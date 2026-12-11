@@ -34,6 +34,7 @@ import type { NombreIcono } from "../ui/Icono";
 import { etiquetaDeOrigen } from "../../lib/origenDeLosDatos";
 import { AtencionActual } from "./AtencionActual";
 import { PanelConsultaCerrada } from "./PanelConsultaCerrada";
+import { BarraDePestanas } from "./BarraDePestanas";
 import { ModalLaboratorio } from "./ModalLaboratorio";
 import { ModalEditarEstudio } from "./ModalEditarEstudio";
 import { AnaliticaDeAnalitos } from "./AnaliticaDeAnalitos";
@@ -105,21 +106,46 @@ const DONDE_SE_REGISTRA: Partial<
   prescripciones: { que: "una receta", atajo: "Receta (Alt+R)" },
 };
 
-const PESTANAS: Array<{ clave: Pestana; etiqueta: string; tipoEvento?: string }> = [
-  { clave: "resumen", etiqueta: "Resumen" },
+// CADA PESTAÑA CON SU ÍCONO (pedido del 11 de diciembre).
+//
+// Y es el MISMO ícono que ese tipo de evento tiene en la línea de
+// tiempo: la vacuna es la jeringa en los dos lados. Dos íconos para la
+// misma cosa en la misma pantalla es peor que ninguno.
+const PESTANAS: Array<{
+  clave: Pestana;
+  etiqueta: string;
+  tipoEvento?: string;
+  icono: NombreIcono;
+}> = [
+  { clave: "resumen", etiqueta: "Resumen", icono: "panel" },
   // La atención va segunda y no última: cuando el médico abre esta
   // pantalla, el paciente está delante.
-  { clave: "atencion", etiqueta: "Atención actual" },
-  { clave: "linea", etiqueta: "Línea de tiempo" },
-  { clave: "visitas", etiqueta: "Visitas", tipoEvento: "visita" },
-  { clave: "vacunas", etiqueta: "Vacunas", tipoEvento: "vacuna" },
-  { clave: "desparasitaciones", etiqueta: "Desparasitaciones", tipoEvento: "desparasitacion" },
-  { clave: "laboratorio", etiqueta: "Laboratorio" },
-  { clave: "documentos", etiqueta: "Imágenes y documentos", tipoEvento: "documento" },
-  { clave: "prescripciones", etiqueta: "Prescripciones", tipoEvento: "receta" },
-  { clave: "grooming", etiqueta: "Grooming" },
-  { clave: "casos", etiqueta: "Casos de Vetline Ai", tipoEvento: "caso" },
-  { clave: "consentimientos", etiqueta: "Consentimientos" },
+  { clave: "atencion", etiqueta: "Atención actual", icono: "medico" },
+  { clave: "linea", etiqueta: "Línea de tiempo", icono: "hora" },
+  { clave: "visitas", etiqueta: "Visitas", tipoEvento: "visita", icono: "reciente" },
+  { clave: "vacunas", etiqueta: "Vacunas", tipoEvento: "vacuna", icono: "vacuna" },
+  {
+    clave: "desparasitaciones",
+    etiqueta: "Desparasitaciones",
+    tipoEvento: "desparasitacion",
+    icono: "producto",
+  },
+  { clave: "laboratorio", etiqueta: "Laboratorio", icono: "reportes" },
+  {
+    clave: "documentos",
+    etiqueta: "Imágenes y documentos",
+    tipoEvento: "documento",
+    icono: "pdf",
+  },
+  {
+    clave: "prescripciones",
+    etiqueta: "Prescripciones",
+    tipoEvento: "receta",
+    icono: "comprobante",
+  },
+  { clave: "grooming", etiqueta: "Grooming", icono: "paciente" },
+  { clave: "casos", etiqueta: "Casos de Vetline Ai", tipoEvento: "caso", icono: "agente" },
+  { clave: "consentimientos", etiqueta: "Consentimientos", icono: "check" },
 ];
 
 const ETIQUETA_EVENTO: Record<string, string> = {
@@ -203,27 +229,16 @@ export function PestanasExpediente({
   return (
     <div ref={refSucio as React.RefObject<HTMLDivElement>} className="mt-6">
       {dialogoSalida}
-      {/* Las pestañas scrollean en horizontal en pantallas angostas: el
-          médico usa esto en una tablet y once pestañas no entran. */}
-      <div className="overflow-x-auto border-b border-black/5">
-        <div className="flex gap-1">
-          {PESTANAS.map((p) => (
-            <button
-              key={p.clave}
-              type="button"
-              onClick={() => setPestana(p.clave)}
-              className={[
-                "whitespace-nowrap px-3 py-2 text-sm",
-                pestana === p.clave
-                  ? "border-b-2 border-primary font-semibold text-primary"
-                  : "text-text-muted hover:text-primary",
-              ].join(" ")}
-            >
-              {p.etiqueta}
-            </button>
-          ))}
-        </div>
-      </div>
+      {/* LA BARRA SE PEGA DEBAJO DE LA FRANJA DEL PACIENTE y tiene
+          fondo propio. Antes era una fila de texto gris sobre el mismo
+          blanco de todo lo demás, que se pasaba de largo al bajar: en
+          el expediente de un paciente con historia había que volver
+          arriba del todo para cambiar de sección. */}
+      <BarraDePestanas
+        pestanas={PESTANAS}
+        activa={pestana}
+        alElegir={(clave) => setPestana(clave)}
+      />
 
       <div className="mt-4">
         {/* UNA PESTAÑA QUE EXPLOTA NO SE LLEVA LAS OTRAS

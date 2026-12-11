@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { Icono, NombreIcono } from "./Icono";
 import { colorDeModulo } from "../../lib/coloresDeGrupo";
@@ -74,10 +74,44 @@ export function PageHeader({
   variante = "completa",
 }: PageHeaderProps) {
   const colorIcono = (modulo ? colorDeModulo(modulo) : null) ?? "text-primary";
+  const franja = useRef<HTMLDivElement>(null);
+
+  // LA FRANJA PUBLICA SU ALTURA REAL, en `--alto-franja-pegada`.
+  //
+  // Hace falta porque algo más tiene que pegarse DEBAJO de ella —hoy la
+  // barra de pestañas del expediente— y la altura no es una constante:
+  // la franja tiene dos líneas de contexto, los botones envuelven en
+  // una tablet y el nombre de un paciente largo puede sumar una línea.
+  // Fijar «top: 64px» a mano funciona en la pantalla donde se probó y
+  // deja un hueco o una superposición en todas las demás.
+  //
+  // Se mide con `ResizeObserver` para que seguir el cambio no cueste un
+  // `resize` en cada scroll, y se devuelve a 0 al desmontar: si la
+  // variable quedara puesta, la próxima pantalla sin franja dejaría un
+  // hueco del alto de la franja anterior.
+  useEffect(() => {
+    if (variante !== "compacta") return;
+    const caja = franja.current;
+    if (!caja) return;
+    const raiz = document.documentElement;
+    const medir = (): void => {
+      raiz.style.setProperty("--alto-franja-pegada", `${Math.round(caja.offsetHeight)}px`);
+    };
+    medir();
+    const observador = new ResizeObserver(medir);
+    observador.observe(caja);
+    return () => {
+      observador.disconnect();
+      raiz.style.setProperty("--alto-franja-pegada", "0px");
+    };
+  }, [variante]);
 
   if (variante === "compacta") {
     return (
-      <div className="franja-pegada -mx-4 mb-4 border-b border-black/5 bg-surface px-4 py-3 shadow-suave sm:-mx-6 sm:px-6">
+      <div
+        ref={franja}
+        className="franja-pegada -mx-4 mb-4 border-b border-black/5 bg-surface px-4 py-3 shadow-suave sm:-mx-6 sm:px-6"
+      >
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           {avatar ??
             (icono && (

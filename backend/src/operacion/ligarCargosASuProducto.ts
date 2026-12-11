@@ -1,8 +1,8 @@
 // ---------------------------------------------------------------------
 // LIGAR LOS CARGOS IMPORTADOS A SU PRODUCTO DEL CATÁLOGO
 //
-//   node dist/scripts/ligar_cargos_a_su_producto.js --tenant <id|nombre>
-//   node dist/scripts/ligar_cargos_a_su_producto.js --tenant <id|nombre> --aplicar
+//   node dist/operacion/ligarCargosASuProducto.js --tenant <id|nombre>
+//   node dist/operacion/ligarCargosASuProducto.js --tenant <id|nombre> --aplicar
 //
 // Sin `--aplicar` no escribe nada: cuenta cuántos cargos ligaría, cuánto
 // costo aparecería, y muestra veinte ejemplos de los que NO casan.

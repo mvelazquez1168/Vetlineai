@@ -20,6 +20,29 @@ import { verPresupuesto } from "./presupuestos";
 // `pdf/marcaPdf.ts`.
 // ---------------------------------------------------------------------
 
+const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "set", "oct", "nov", "dic"];
+
+/**
+ * `2026-12-24` o un `Date` → `24 dic 2026`.
+ *
+ * Reportado por Miguel: el PDF decía «Vigente hasta el Thu Dec 24 2026
+ * 00:00:00 GMT+0000 (Coordinated Universal Time)». `vence_el` es una
+ * columna `date`, node-postgres la convierte en `Date`, y meterla en un
+ * template literal llama a `toString()`, que escribe eso.
+ *
+ * SIN `new Date` cuando ya viene como texto: una fecha de calendario no
+ * se convierte de zona —el 24 es el 24 en Costa Rica y en Tokio— y
+ * pasarla por `Date` es exactamente como se pierde un día. Es la
+ * familia D-018.
+ */
+function fechaCorta(valor: unknown): string {
+  if (valor === null || valor === undefined) return "";
+  const texto = valor instanceof Date ? valor.toISOString() : String(valor);
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(texto);
+  if (!m) return texto;
+  return `${Number(m[3])} ${MESES_CORTOS[Number(m[2]) - 1]} ${m[1]}`;
+}
+
 function colones(valor: number | string): string {
   return `₡${Number(valor).toLocaleString("es-CR", {
     minimumFractionDigits: 2,
@@ -53,7 +76,7 @@ export async function presupuestoEnPdf(
     [
       p.cliente_nombre ? `Para ${p.cliente_nombre}` : null,
       p.paciente_nombre ? `Paciente: ${p.paciente_nombre}` : null,
-      p.vence_el ? `Vigente hasta el ${p.vence_el}` : null,
+      p.vence_el ? `Vigente hasta el ${fechaCorta(p.vence_el)}` : null,
     ]
       .filter(Boolean)
       .join(" · ")
@@ -135,7 +158,7 @@ export async function presupuestoEnPdf(
       `Este documento es una cotización y no un comprobante electrónico: no sirve como factura ` +
         `para la declaración de impuestos. ` +
         (p.vence_el
-          ? `Los precios valen hasta el ${p.vence_el}; después de esa fecha pueden cambiar.`
+          ? `Los precios valen hasta el ${fechaCorta(p.vence_el)}; después de esa fecha pueden cambiar.`
           : "") +
         ` La factura se emite al momento de pagar.`,
       izq,

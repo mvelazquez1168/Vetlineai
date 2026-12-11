@@ -1,4 +1,5 @@
 import PDFDocument from "pdfkit";
+import { registrarFuentes } from "./fuentes";
 import { MarcaDeClinica, pieDeExportacion } from "../marca/marcaClinica";
 
 // La marca —el logo en bytes, el nombre y el color— se lee en
@@ -42,6 +43,11 @@ export function dibujarEncabezado(
   titulo: string,
   subtitulo?: string
 ): number {
+  // LA FUENTE CON EL SIGNO DEL COLON, antes de escribir nada. Va aca
+  // porque los catorce PDF del sistema llaman a este encabezado: es el
+  // unico punto por el que pasan todos.
+  registrarFuentes(doc);
+
   const izquierda = doc.page.margins.left;
   const anchoUtil = doc.page.width - doc.page.margins.left - doc.page.margins.right;
   const arriba = doc.y;

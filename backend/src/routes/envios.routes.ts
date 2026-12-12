@@ -13,6 +13,13 @@ import {
 } from "../envios/registro";
 import { ETIQUETA_DE_GRUPO, ETIQUETA_DE_ORIGEN } from "../envios/etiquetas";
 import {
+  ENLACE_DE_BAJA_DE_MUESTRA,
+  SuerteDelMensaje,
+  enviarPruebaDelResumen,
+  mensajeDeEjemplo,
+  vistaPreviaDelEnvio,
+} from "../recordatorios/vistaPrevia";
+import {
   anotarSimulacion,
   corridasDePurga,
   purgarEnvios,
@@ -31,6 +38,19 @@ import {
 // `clinica.configurar`: borra contenido y eso no lo decide quien atiende
 // el teléfono.
 // ---------------------------------------------------------------------
+
+/**
+ * Cómo se le dice a una persona lo que le va a pasar a cada mensaje.
+ *
+ * ESTÁ ACÁ Y NO EN EL MÓDULO porque es texto de pantalla, y el módulo
+ * decide, no redacta. Lo comparten la planilla y el verificador.
+ */
+export const ETIQUETA_DE_SUERTE: Record<SuerteDelMensaje, string> = {
+  sale: "Sale",
+  sale_mas_tarde: "Sale más tarde (fuera de la franja horaria)",
+  pospuesto: "Se pospone a la semana que viene",
+  no_sale: "No sale",
+};
 
 export const enviosRouter = Router();
 
@@ -138,6 +158,172 @@ enviosRouter.get("/exportar.xlsx", exigirPermiso("cliente.ver"), async (req, res
     fallo(res, err, "GET /exportar.xlsx");
   }
 });
+
+// ---------------------------------------------------------------------
+// LA VISTA PREVIA DEL ENVÍO DE RECORDATORIOS — pedido para el lunes 14
+// ---------------------------------------------------------------------
+//
+// «La lista exacta de lo que se enviaría», con su exportación, antes de
+// encender nada.
+//
+// POR QUÉ VIVE EN ESTE ROUTER Y NO EN UNO PROPIO: es la otra mitad del
+// registro de envíos. Acá se ve lo que VA A SALIR y en `GET /` lo que
+// YA SALIÓ, con la misma pantalla, el mismo permiso y la misma
+// exportación. Dos rutas en dos routers distintos para la misma
+// pregunta —«¿qué le estamos mandando a mis clientes?»— serían dos
+// lugares donde buscar.
+//
+// EL PERMISO ES `cliente.ver`, igual que el registro: es una lista de
+// clientes y de lo que se les va a decir. Encender el envío, en cambio,
+// pide `clinica.configurar`, y eso está en la pantalla de
+// notificaciones, no acá.
+// ---------------------------------------------------------------------
+
+enviosRouter.get("/vista-previa", exigirPermiso("cliente.ver"), async (req, res) => {
+  try {
+    const hoy = typeof req.query.hoy === "string" && req.query.hoy.trim() !== ""
+      ? req.query.hoy.trim()
+      : undefined;
+    res.json(await vistaPreviaDelEnvio(req.db!, req.auth!.tenantId!, { hoy }));
+  } catch (err) {
+    fallo(res, err, "GET /vista-previa");
+  }
+});
+
+// UNA FILA POR DOSIS, no por cliente: la planilla se abre para
+// revisarla con la clínica —«¿a Mía de verdad le toca la triple?»— y
+// eso se revisa dosis por dosis. El agrupado por cliente se ve en la
+// pantalla, donde se puede desplegar; en una planilla, «3 dosis» sin
+// decir cuáles no se puede revisar.
+enviosRouter.get("/vista-previa.xlsx", exigirPermiso("cliente.ver"), async (req, res) => {
+  try {
+    const hoy = typeof req.query.hoy === "string" && req.query.hoy.trim() !== ""
+      ? req.query.hoy.trim()
+      : undefined;
+    const vp = await vistaPreviaDelEnvio(req.db!, req.auth!.tenantId!, { hoy });
+    const { marca, usuario, zonaHoraria } = await marcaYAutor(req);
+
+    const filas: Array<Record<string, unknown>> = [];
+    for (const f of vp.filas) {
+      for (const m of f.mascotas) {
+        for (const p of m.pendientes) {
+          filas.push({
+            suerte: ETIQUETA_DE_SUERTE[f.suerte],
+            tanda: f.tanda === 0 ? "" : f.tanda,
+            cliente: f.cliente,
+            mascota: m.nombre,
+            que: p.frase,
+            fecha: p.fecha,
+            estadoDosis: p.vencido ? "vencida" : "por vencer",
+            canal: f.canal,
+            destino: f.destino ?? "",
+            porQue: f.porQue,
+          });
+        }
+      }
+    }
+
+    const buffer = aExcel(
+      {
+        titulo: "Lo que se enviaría — recordatorios de vacunas y desparasitaciones",
+        subtitulo:
+          `Al ${vp.hoy} · ${vp.resumen.mensajes} mensaje(s) a enviar, ` +
+          `${vp.resumen.dosis} dosis, ${vp.resumen.pospuestos} pospuesto(s) por el tope` +
+          (vp.tope.activo
+            ? ` de un mensaje cada ${vp.tope.diasEntreMensajes} día(s)`
+            : " (el tope está apagado)") +
+          ` · hasta ${vp.duenosPorDia} cliente(s) por día`,
+        columnas: [
+          { clave: "suerte", titulo: "Qué le pasa" },
+          { clave: "tanda", titulo: "Tanda" },
+          { clave: "cliente", titulo: "Cliente" },
+          { clave: "mascota", titulo: "Mascota" },
+          { clave: "que", titulo: "Qué le toca" },
+          { clave: "fecha", titulo: "Fecha", tipo: "fecha" },
+          { clave: "estadoDosis", titulo: "Estado" },
+          { clave: "canal", titulo: "Canal" },
+          { clave: "destino", titulo: "A dónde" },
+          { clave: "porQue", titulo: "Detalle" },
+        ],
+        filas,
+      },
+      { marca, usuario, zonaHoraria }
+    );
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${nombreDeArchivo("lo-que-se-enviaria", "xlsx")}"`
+    );
+    res.send(buffer);
+  } catch (err) {
+    fallo(res, err, "GET /vista-previa.xlsx");
+  }
+});
+
+// EL MENSAJE DE UN CLIENTE, con sus variables puestas. Es la segunda
+// mitad de la vista previa: la tabla dice a quién y la pantalla de al
+// lado muestra QUÉ le va a llegar.
+enviosRouter.get(
+  "/vista-previa/:propietarioId/mensaje",
+  exigirPermiso("cliente.ver"),
+  async (req, res) => {
+    try {
+      const hoy = typeof req.query.hoy === "string" && req.query.hoy.trim() !== ""
+        ? req.query.hoy.trim()
+        : undefined;
+      const m = await mensajeDeEjemplo(
+        req.db!,
+        req.auth!.tenantId!,
+        req.params.propietarioId,
+        { hoy }
+      );
+      if (!m) {
+        res.status(404).json({
+          error: "Ese cliente no está en la cola de hoy, así que no hay mensaje que mostrar.",
+        });
+        return;
+      }
+      res.json({ ...m, enlaceDeBajaDeMuestra: ENLACE_DE_BAJA_DE_MUESTRA });
+    } catch (err) {
+      fallo(res, err, "GET /vista-previa/:propietarioId/mensaje");
+    }
+  }
+);
+
+// EL ENVÍO DE PRUEBA. Pide `clinica.configurar` y no `cliente.ver`: los
+// dos anteriores MUESTRAN, éste MANDA un correo de verdad. Ver el
+// comentario de `enviarPruebaDelResumen` para los únicos dos destinos
+// que acepta.
+enviosRouter.post(
+  "/vista-previa/:propietarioId/prueba",
+  exigirPermiso("clinica.configurar"),
+  async (req, res) => {
+    try {
+      const a = typeof req.body?.a === "string" ? req.body.a : "";
+      if (a.trim() === "") {
+        res.status(400).json({ error: "Falta a qué dirección mandar la prueba." });
+        return;
+      }
+      const hoy = typeof req.body?.hoy === "string" && req.body.hoy.trim() !== ""
+        ? req.body.hoy.trim()
+        : undefined;
+      const r = await enviarPruebaDelResumen(req.db!, req.auth!.tenantId!, {
+        propietarioId: req.params.propietarioId,
+        a,
+        hoy,
+      });
+      // UN RECHAZO NO ES UN ERROR DEL SERVIDOR: la dirección no
+      // permitida, o el cliente que ya no está en la cola, son
+      // respuestas con motivo, y la pantalla las muestra tal cual.
+      res.status(r.enviado ? 200 : 400).json(r);
+    } catch (err) {
+      fallo(res, err, "POST /vista-previa/:propietarioId/prueba");
+    }
+  }
+);
 
 enviosRouter.get("/:fuente/:id/contenido", exigirPermiso("cliente.ver"), async (req, res) => {
   try {

@@ -194,6 +194,19 @@ export interface EmitirNotificacionParams<T extends TipoCorreo> {
    */
   reintentoDe?: string;
   reintentos?: number;
+  /**
+   * ESTE AVISO LO DECIDIÓ EL SISTEMA, NO UNA PERSONA.
+   *
+   * Lo único que cambia es el TOPE DE FRECUENCIA de `puedeEnviar` —un
+   * mensaje por semana por cliente—, que solo se aplica a lo automático.
+   * Ver `SolicitudEnvio.automatico` en `crm/consentimientos.ts` para por
+   * qué el valor por omisión es «no».
+   *
+   * Lo ponen los jobs y la cola de encolados. No lo pone la receta que
+   * el médico manda por correo ni el certificado que pide el dueño: eso
+   * tiene que salir aunque el cliente ya haya recibido algo el martes.
+   */
+  automatico?: boolean;
 }
 
 // Inserta la notificación (registro interno — campanita, historial) y
@@ -350,6 +363,7 @@ export async function emitirNotificacion<T extends TipoCorreo>(
       pacienteId: params.pacienteId ?? null,
       finalidad: "salud",
       tipo: params.tipo,
+      automatico: params.automatico === true,
     });
     if (!veredicto.puede) {
       bloqueo = veredicto.explicacion ?? veredicto.motivo ?? "sin motivo";

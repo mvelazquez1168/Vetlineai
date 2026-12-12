@@ -141,6 +141,7 @@ export async function avisosDePaquetes(
     }
     const texto = cuerpo(tipo, d);
     await emitirNotificacion(db, {
+      automatico: true,
       tenantId,
       tipo: tipo as "paquete_saldo_bajo",
       destinatarioTipo: "propietario",

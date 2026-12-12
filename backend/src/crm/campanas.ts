@@ -129,6 +129,8 @@ const EXPLICACION_MOTIVO: Record<string, string> = {
   sin_contacto: "No tiene teléfono ni correo cargado.",
   fuera_de_horario: "Está fuera de la franja horaria; se reprograma, no se pierde.",
   tope_promociones: "Ya recibió el máximo de mensajes promocionales del mes.",
+  tope_de_frecuencia:
+    "Ya recibió un mensaje esta semana: se pospone para la semana que viene, no se pierde.",
   duplicado: "Ya recibió un mensaje de este tipo hace muy poco.",
   paciente_delicado: "Tiene una mascota en tratamiento delicado.",
 };

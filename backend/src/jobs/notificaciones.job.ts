@@ -295,6 +295,7 @@ async function procesarSeguimientosPosteriores() {
   let creadas = 0;
   for (const c of candidatos.rows) {
     await emitirNotificacion(pool, {
+      automatico: true,
       tenantId: c.tenant_id,
       tipo: "seguimiento_posterior_consulta",
       destinatarioTipo: "propietario",
@@ -407,6 +408,7 @@ async function procesarAvisoCumpleanos() {
     if (yaAvisado.rows.length > 0) continue;
 
     await emitirNotificacion(pool, {
+      automatico: true,
       tenantId: c.tenant_id,
       tipo: "cumpleanos",
       destinatarioTipo: "propietario",

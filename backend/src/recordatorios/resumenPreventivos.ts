@@ -399,6 +399,72 @@ export interface ResultadoDeLaTanda {
  * Por eso esto se puede correr con los correos apagados y los números
  * salen iguales: lo que no sale es el correo.
  */
+/**
+ * EL ASUNTO, EL RESUMEN Y LOS DATOS DE LA PLANTILLA — en un solo lugar.
+ *
+ * Lo llaman el envío de verdad y la vista previa del lunes. Si cada uno
+ * armara el suyo, la vista previa mostraría un mensaje y saldría otro —y
+ * entonces no serviría para aprobar nada, que es para lo único que se
+ * pidió.
+ *
+ * `esPrimerContacto` sale de `primerAvisoEn`: NULL quiere decir que a
+ * este cliente nunca se le escribió, y el correo entonces se presenta
+ * antes de pedirle nada.
+ */
+export function textoDelResumen(
+  d: DuenoConPendientes,
+  clinica: { nombreClinica: string; telefonoClinica: string | null }
+): {
+  asunto: string;
+  contenido: string;
+  datosCorreo: {
+    nombreCliente: string;
+    nombreClinica: string;
+    telefonoClinica: string | null;
+    esPrimerContacto: boolean;
+    mascotas: Array<{ nombre: string; pendientes: string[] }>;
+  };
+} {
+  return {
+    asunto:
+      d.mascotas.length > 1
+        ? "Cuidados pendientes de sus mascotas"
+        : `Cuidados pendientes de ${d.mascotas[0]?.nombre ?? ""}`.trim(),
+    contenido: d.mascotas
+      .map((m) => `${m.nombre}: ${m.pendientes.map((x) => x.frase).join("; ")}.`)
+      .join(" "),
+    datosCorreo: {
+      nombreCliente: primerNombre(d.cliente),
+      nombreClinica: clinica.nombreClinica,
+      telefonoClinica: clinica.telefonoClinica,
+      esPrimerContacto: d.primerAvisoEn === null,
+      mascotas: d.mascotas.map((m) => ({
+        nombre: m.nombre,
+        pendientes: m.pendientes.map((x) => x.frase),
+      })),
+    },
+  };
+}
+
+/**
+ * El nombre y el teléfono con los que firma la clínica.
+ *
+ * Lo necesitan el envío y la vista previa, y es la misma consulta.
+ */
+export async function firmaDeLaClinica(
+  db: EjecutorSql,
+  tenantId: string
+): Promise<{ nombreClinica: string; telefonoClinica: string | null }> {
+  const r = await db.query<{ nombre: string; telefono: string | null }>(
+    `SELECT nombre, telefono FROM tenants WHERE id = $1`,
+    [tenantId]
+  );
+  return {
+    nombreClinica: r.rows[0]?.nombre ?? "Su veterinaria",
+    telefonoClinica: r.rows[0]?.telefono ?? null,
+  };
+}
+
 export async function enviarTandaDeResumenes(
   db: EjecutorSql,
   tenantId: string,
@@ -410,12 +476,7 @@ export async function enviarTandaDeResumenes(
     (await politicaNumero(db as PoolClient, tenantId, POLITICA_DUENOS_POR_DIA));
   const tanda = cola.slice(0, porDia);
 
-  const clinica = await db.query<{ nombre: string; telefono: string | null }>(
-    `SELECT nombre, telefono FROM tenants WHERE id = $1`,
-    [tenantId]
-  );
-  const nombreClinica = clinica.rows[0]?.nombre ?? "Su veterinaria";
-  const telefonoClinica = clinica.rows[0]?.telefono ?? null;
+  const { nombreClinica, telefonoClinica } = await firmaDeLaClinica(db, tenantId);
 
   let primerContacto = 0;
   for (const d of tanda) {
@@ -423,6 +484,7 @@ export async function enviarTandaDeResumenes(
     if (esPrimerContacto) primerContacto++;
 
     const notificacionId = await emitirNotificacion(db, {
+      automatico: true,
       tenantId,
       tipo: "resumen_preventivos",
       destinatarioTipo: "propietario",
@@ -432,23 +494,7 @@ export async function enviarTandaDeResumenes(
       // aviso sin paciente no se puede atribuir, así que lo frena. Con
       // varias mascotas, la del primer pendiente es la que manda.
       pacienteId: d.mascotas[0]?.pacienteId ?? null,
-      asunto:
-        d.mascotas.length > 1
-          ? "Cuidados pendientes de sus mascotas"
-          : `Cuidados pendientes de ${d.mascotas[0]?.nombre ?? ""}`.trim(),
-      contenido: d.mascotas
-        .map((m) => `${m.nombre}: ${m.pendientes.map((x) => x.frase).join("; ")}.`)
-        .join(" "),
-      datosCorreo: {
-        nombreCliente: primerNombre(d.cliente),
-        nombreClinica,
-        telefonoClinica,
-        esPrimerContacto,
-        mascotas: d.mascotas.map((m) => ({
-          nombre: m.nombre,
-          pendientes: m.pendientes.map((x) => x.frase),
-        })),
-      },
+      ...textoDelResumen(d, { nombreClinica, telefonoClinica }),
     });
 
     // QUÉ ENTRÓ EN ESTE RESUMEN. Se escribe SIEMPRE, también cuando el

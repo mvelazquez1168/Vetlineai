@@ -113,6 +113,7 @@ export async function correrCrmDe(
     // función que `emitirNotificacion` usa adentro, así que las dos
     // respuestas coinciden.
     const veredicto = await puedeEnviar(db, {
+      automatico: true,
       tenantId,
       propietarioId: o.propietarioId,
       pacienteId: o.pacienteId,
@@ -121,6 +122,7 @@ export async function correrCrmDe(
     });
 
     await emitirNotificacion(db, {
+      automatico: true,
       tenantId,
       tipo: cfg.tipo,
       destinatarioTipo: "propietario",

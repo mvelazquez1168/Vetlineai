@@ -2,6 +2,7 @@ import { Pool, PoolClient } from "pg";
 import { registrarInteraccion } from "./interacciones";
 import { guardarPolitica, politicaNumero } from "../clinica/politicas";
 import { horaEnZona, proximaVezQueSeanLasHoras, zonaDeLaClinica } from "../fecha";
+import { puedeMandarHoy } from "../recordatorios/topeDeFrecuencia";
 
 // ---------------------------------------------------------------------
 // CONSENTIMIENTOS, PREFERENCIAS Y EL PUNTO ÚNICO ANTES DE ENVIAR
@@ -392,6 +393,11 @@ export type MotivoBloqueo =
   | "sin_contacto"
   | "fuera_de_horario"
   | "tope_promociones"
+  /* El tope de UN MENSAJE POR SEMANA POR CLIENTE, que cuenta todos los
+     envíos automáticos y no solo los promocionales. Es distinto de
+     `tope_promociones`, que es mensual y solo cuenta promociones.
+     Pedido para el lunes 14; ver `recordatorios/topeDeFrecuencia.ts`. */
+  | "tope_de_frecuencia"
   | "duplicado"
   | "paciente_delicado";
 
@@ -445,6 +451,24 @@ export interface SolicitudEnvio {
    * No se usa para nada que la clínica decida mandar por su cuenta.
    */
   urgente?: boolean;
+  /**
+   * ESTE MENSAJE LO DECIDIÓ EL SISTEMA, NO UNA PERSONA.
+   *
+   * Lo único que cambia es el TOPE DE FRECUENCIA —un mensaje por semana
+   * por cliente—, que solo se le aplica a lo automático.
+   *
+   * POR QUÉ NO ES AL REVÉS (todo frenado salvo aviso en contrario):
+   * porque los dos errores no cuestan lo mismo. Si un envío automático
+   * nuevo se olvida de poner esto, el cliente recibe dos mensajes en una
+   * semana: molesto y reversible. Si el que se olvida es un envío que
+   * una persona pidió —el médico que manda la receta por correo, el
+   * cliente que pide restablecer su contraseña—, aprieta el botón y no
+   * llega nada, sin ningún error a la vista. Eso es un sistema roto.
+   *
+   * Lo ponen los jobs, los programas de fidelización, las campañas y la
+   * cola de recordatorios. No lo pone nada que arranque con un clic.
+   */
+  automatico?: boolean;
 }
 
 /**
@@ -483,6 +507,27 @@ export async function puedeEnviar(db: EjecutorSql, s: SolicitudEnvio): Promise<V
   // primero que sirve; el preferido nunca habilita un envío que el
   // cliente no autorizó.
   const candidatos = ordenDeCanales(s.canal, pref.canalPreferido);
+
+  // EL TOPE DE UN MENSAJE POR SEMANA POR CLIENTE, antes de mirar canales.
+  //
+  // VA ACÁ Y NO EN `evaluarCanal` PORQUE NO ES DEL CANAL: el cliente que
+  // recibió un WhatsApp el martes no está disponible para un correo el
+  // jueves; lo que se le está contando son los mensajes, no los medios.
+  // Probar el otro canal no lo mejora, así que se contesta de una.
+  //
+  // SOLO PARA LO AUTOMÁTICO: ver `SolicitudEnvio.automatico`.
+  if (s.automatico) {
+    const tope = await puedeMandarHoy(db, s.tenantId, s.propietarioId);
+    if (!tope.puede) {
+      return {
+        puede: false,
+        motivo: "tope_de_frecuencia",
+        explicacion: tope.motivo ?? "El tope de mensajes por cliente lo pospone.",
+        canal: candidatos[0],
+      };
+    }
+  }
+
   let mejorRechazo: Veredicto | null = null;
 
   for (const canal of candidatos) {

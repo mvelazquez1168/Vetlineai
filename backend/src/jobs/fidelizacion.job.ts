@@ -303,6 +303,7 @@ export async function correrFidelizacionDe(
     });
 
     const notificacionId = await emitirNotificacion(db, {
+      automatico: true,
       tenantId,
       tipo: CORREO_POR_PROGRAMA[ctx.tipo] ?? "bienvenida_cliente",
       destinatarioTipo: "propietario",
@@ -393,6 +394,7 @@ export async function correrFidelizacionDe(
       const cuerpo = aplicar(pasoNps?.plantilla ?? "", d, { enlace: pedido.enlace });
 
       await emitirNotificacion(db, {
+        automatico: true,
         tenantId,
         tipo: "encuesta_satisfaccion",
         destinatarioTipo: "propietario",

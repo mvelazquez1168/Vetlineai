@@ -112,6 +112,7 @@ export async function recordarDosisDeHoy(soloTenantId?: string | null): Promise<
 
         await conAlcanceTenant(clinica.id, (db) =>
           emitirNotificacion(db, {
+            automatico: true,
             tenantId: clinica.id,
             tipo: "recordatorio_dosis",
             destinatarioTipo: "propietario",
@@ -156,6 +157,7 @@ export async function preguntarSeguimientos(soloTenantId?: string | null): Promi
             [s.id]
           );
           await emitirNotificacion(db, {
+            automatico: true,
             tenantId: clinica.id,
             tipo: "seguimiento_app",
             destinatarioTipo: "propietario",

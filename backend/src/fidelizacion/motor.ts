@@ -45,6 +45,14 @@ export type MotivoExclusion =
   | "cubierto_por_campana"
   | "sin_contacto"
   | "tope_promociones"
+  /* EL TOPE DE UN MENSAJE POR SEMANA POR CLIENTE, que cuenta TODOS los
+     envíos automáticos y no solo los promocionales. Es el que cierra el
+     defecto de este módulo: la bienvenida y la recuperación están
+     marcadas `salud`, así que el corte por campaña de más abajo —que
+     solo mira `promociones`— las dejaba pasar por encima del
+     recordatorio de la vacuna. Ahora las dos preguntas van al mismo
+     punto único, `puedeEnviar`, que lo aplica. */
+  | "tope_de_frecuencia"
   | "fuera_de_horario"
   | "duplicado";
 
@@ -180,6 +188,13 @@ export async function motivoDeExclusion(
     pacienteId: datos.pacienteId,
     finalidad: datos.finalidad,
     tipo: `fid_${datos.tipo}`,
+    // UN PROGRAMA DE FIDELIZACION ES AUTOMATICO POR DEFINICION: nadie
+    // aprieta un boton para mandar la bienvenida del paso 3. Esto es lo
+    // que hace que el tope de un mensaje por semana lo alcance, que es
+    // el pedido del lunes 14: «si un cliente tiene recordatorio de
+    // vacuna y bienvenida la misma semana, sale el de vacuna y la
+    // bienvenida se pospone».
+    automatico: true,
   });
   if (!v.puede) {
     return {

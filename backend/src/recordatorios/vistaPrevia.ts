@@ -1,0 +1,424 @@
+import { PoolClient } from "pg";
+import { hoyEnLaClinica } from "../fecha";
+import { politicaNumero } from "../clinica/politicas";
+import { puedeEnviar } from "../crm/consentimientos";
+import {
+  POLITICA_DUENOS_POR_DIA,
+  colaDeResumenes,
+  firmaDeLaClinica,
+  textoDelResumen,
+} from "./resumenPreventivos";
+import { construirCorreo } from "../correos";
+import { resolverMarca } from "../marcaCorreo";
+import { enviarEmail } from "../email";
+import { topeSemanal } from "./topeDeFrecuencia";
+
+// ---------------------------------------------------------------------
+// LA VISTA PREVIA DEL ENVÍO — pedido para el lunes 14
+// ---------------------------------------------------------------------
+//
+// «La lista exacta de lo que se enviaría, de vacunas y de
+// desparasitaciones», antes de encender nada.
+//
+// DOS FUNCIONES PRESTADAS, CERO CRITERIOS PROPIOS:
+//
+//   · `colaDeResumenes` arma QUIÉNES entran. Es la misma cola que usa el
+//     envío real: los interruptores por tipo, la ventana de aviso, el
+//     tope de antigüedad con su excepción y el agrupado por dueño salen
+//     de ahí, no de acá.
+//   · `puedeEnviar` decide SI SALE Y POR DÓNDE. Es el punto único por el
+//     que pasa todo envío, y es quien aplica el consentimiento, el dato
+//     de contacto, la franja horaria y —lo nuevo— el tope de un mensaje
+//     por semana por cliente.
+//
+// Una vista previa que calcula por su cuenta es una vista previa que
+// puede decir una cosa y mandar otra, y entonces no sirve para aprobar
+// nada — que es justamente para lo que se pidió. Por eso acá no hay ni
+// una regla: hay dos llamadas y el armado de la tabla.
+//
+// LO QUE SÍ AGREGA ES EL ORDEN DEL DÍA: en qué tanda caería cada
+// cliente con el tope de dueños por día, y —lo que hasta hoy era un
+// silencio— **qué mensajes se posponen por el tope de frecuencia**. El
+// cliente simplemente no recibía nada y nadie sabía por qué.
+// ---------------------------------------------------------------------
+
+export type CanalDeEnvio = "correo" | "whatsapp" | "push";
+
+/** Qué le pasa a este cliente mañana a la mañana. */
+export type SuerteDelMensaje =
+  /** Sale. */
+  | "sale"
+  /** Sale, pero más tarde: cayó fuera de la franja horaria. */
+  | "sale_mas_tarde"
+  /** Se pospone para la semana que viene por el tope de frecuencia. */
+  | "pospuesto"
+  /** No sale: sin consentimiento, sin contacto, duplicado. */
+  | "no_sale";
+
+export interface FilaDeVistaPrevia {
+  propietarioId: string;
+  cliente: string;
+  email: string | null;
+  telefono: string | null;
+  suerte: SuerteDelMensaje;
+  /** El canal que resolvió `puedeEnviar`. */
+  canal: CanalDeEnvio;
+  /** El dato de contacto al que iría, tal como lo devolvió el punto único. */
+  destino: string | null;
+  /**
+   * Por qué le pasa lo que le pasa, en la frase que escribe el punto
+   * único de envío. No se reescribe acá: la clínica tiene que leer el
+   * mismo motivo que va a quedar en el registro.
+   */
+  porQue: string;
+  /** El motivo técnico, para agrupar y para el verificador. */
+  motivo: string | null;
+  /** Cuántas dosis le entran a este cliente en UN solo mensaje. */
+  dosis: number;
+  mascotas: Array<{
+    nombre: string;
+    pendientes: Array<{ tipo: string; frase: string; fecha: string; vencido: boolean }>;
+  }>;
+  /** La fecha más cercana: la que ordena la cola. */
+  fechaMasCercana: string;
+  tramo: "vencido" | "vence_pronto";
+  /** En qué tanda caería, con el tope de dueños por día. 0 = no sale. */
+  tanda: number;
+}
+
+export interface VistaPreviaDelEnvio {
+  hoy: string;
+  filas: FilaDeVistaPrevia[];
+  resumen: {
+    /** Los que salen mañana, contando los reprogramados por la franja. */
+    mensajes: number;
+    mascotas: number;
+    dosis: number;
+    porCanal: Array<{ canal: CanalDeEnvio; n: number }>;
+    pospuestos: number;
+    /** Los que no salen, con el porqué y cuántos. */
+    fuera: Array<{ motivo: string; n: number }>;
+  };
+  /** El tope por día que está configurado, para que la pantalla lo diga. */
+  duenosPorDia: number;
+  /** El tope de frecuencia vigente, para que la pantalla lo diga. */
+  tope: { activo: boolean; diasEntreMensajes: number };
+}
+
+export async function vistaPreviaDelEnvio(
+  db: PoolClient,
+  tenantId: string,
+  opciones?: { hoy?: string }
+): Promise<VistaPreviaDelEnvio> {
+  const hoy = opciones?.hoy ?? (await hoyEnLaClinica(db, tenantId));
+  const cola = await colaDeResumenes(db, tenantId, { hoy });
+  const duenosPorDia = await politicaNumero(db, tenantId, POLITICA_DUENOS_POR_DIA);
+  const tope = await topeSemanal(db, tenantId);
+
+  const fuera = new Map<string, number>();
+  const filas: FilaDeVistaPrevia[] = [];
+  let enTanda = 0;
+  let tanda = 1;
+
+  for (const d of cola) {
+    // EL MISMO PUNTO ÚNICO QUE EL ENVÍO, con `automatico: true` porque
+    // esto es exactamente lo que va a correr el job de mañana. Sin esa
+    // marca, la vista previa no vería el tope de frecuencia y diría que
+    // sale un mensaje que no va a salir.
+    const v = await puedeEnviar(db, {
+      tenantId,
+      propietarioId: d.propietarioId,
+      pacienteId: d.mascotas[0]?.pacienteId ?? null,
+      finalidad: "salud",
+      tipo: "resumen_preventivos",
+      automatico: true,
+    });
+
+    // LA FRANJA HORARIA NO ES UNA EXCLUSIÓN, y acá importa más que en
+    // ningún lado: la pantalla se abre a cualquier hora, también a las
+    // once de la noche. Si se contara como «no sale», la vista previa de
+    // la madrugada diría que mañana no sale nada.
+    const suerte: SuerteDelMensaje = v.puede
+      ? "sale"
+      : v.motivo === "fuera_de_horario"
+        ? "sale_mas_tarde"
+        : v.motivo === "tope_de_frecuencia"
+          ? "pospuesto"
+          : "no_sale";
+
+    const saleMañana = suerte === "sale" || suerte === "sale_mas_tarde";
+    if (!saleMañana) {
+      const clave = v.motivo ?? "sin motivo";
+      fuera.set(clave, (fuera.get(clave) ?? 0) + 1);
+    }
+
+    // LA TANDA SE CUENTA SOLO CON LO QUE DE VERDAD SALE. Un pospuesto no
+    // ocupa un lugar del día: si lo contara, la tanda se llenaría con
+    // mensajes que no se mandan y la clínica creería que el tope diario
+    // está al límite cuando no lo está.
+    if (saleMañana) {
+      if (enTanda >= duenosPorDia) {
+        tanda += 1;
+        enTanda = 0;
+      }
+      enTanda += 1;
+    }
+
+    filas.push({
+      propietarioId: d.propietarioId,
+      cliente: d.cliente,
+      email: d.email,
+      telefono: d.telefono,
+      suerte,
+      canal: v.canal,
+      destino: v.destino ?? null,
+      porQue: v.puede
+        ? `Sale por ${v.canal}${v.canalAlternativo ? " (no es su canal preferido)" : ""}.`
+        : (v.explicacion ?? v.motivo ?? "No se puede enviar."),
+      motivo: v.puede ? null : (v.motivo ?? null),
+      dosis: d.mascotas.reduce((a, m) => a + m.pendientes.length, 0),
+      mascotas: d.mascotas.map((m) => ({
+        nombre: m.nombre,
+        pendientes: m.pendientes.map((p) => ({
+          tipo: p.tipo,
+          frase: p.frase,
+          fecha: p.fecha,
+          vencido: p.vencido,
+        })),
+      })),
+      fechaMasCercana: d.fechaMasCercana,
+      tramo: d.mascotas.some((m) => m.pendientes.some((p) => p.vencido))
+        ? "vencido"
+        : "vence_pronto",
+      tanda: saleMañana ? tanda : 0,
+    });
+  }
+
+  const salen = filas.filter((f) => f.suerte === "sale" || f.suerte === "sale_mas_tarde");
+  const porCanal = new Map<CanalDeEnvio, number>();
+  for (const f of salen) porCanal.set(f.canal, (porCanal.get(f.canal) ?? 0) + 1);
+
+  return {
+    hoy,
+    filas,
+    duenosPorDia,
+    tope,
+    resumen: {
+      mensajes: salen.length,
+      mascotas: salen.reduce((a, f) => a + f.mascotas.length, 0),
+      dosis: salen.reduce((a, f) => a + f.dosis, 0),
+      porCanal: [...porCanal.entries()].map(([canal, n]) => ({ canal, n })),
+      pospuestos: filas.filter((f) => f.suerte === "pospuesto").length,
+      fuera: [...fuera.entries()].map(([motivo, n]) => ({ motivo, n })),
+    },
+  };
+}
+
+// ---------------------------------------------------------------------
+// EL MENSAJE, CON LAS VARIABLES PUESTAS — pedido para el lunes 14
+// ---------------------------------------------------------------------
+//
+// «Vista previa de los mensajes con variables.» No una plantilla con
+// `{{nombre}}` adentro: el correo tal como lo va a abrir el cliente, con
+// su nombre, sus mascotas y sus dosis.
+//
+// SE ARMA CON LAS MISMAS DOS FUNCIONES QUE EL ENVÍO —`textoDelResumen`
+// para los datos y `construirCorreo` para la plantilla— y con la marca
+// que resuelve `resolverMarca`, que es la que decide si el encabezado
+// lleva el logo de la clínica o el nombre en texto. Nada de esto se
+// reescribe acá; si se reescribiera, la clínica aprobaría un correo y
+// saldría otro.
+//
+// EL ENLACE DE BAJA VA DE MENTIRA, Y ES LO ÚNICO QUE NO ES REAL. El de
+// verdad es un token de un solo uso de ESE cliente: ponerlo en una
+// pantalla de la clínica es dejar que alguien de la clínica, probando,
+// dé de baja a un cliente que no pidió nada. `construirCorreo` se niega
+// a armar un recordatorio sin enlace, así que se le pasa uno que no
+// lleva a ningún lado y la pantalla lo dice.
+// ---------------------------------------------------------------------
+
+/** Lo que se le pasa a `construirCorreo` en lugar del token real. */
+export const ENLACE_DE_BAJA_DE_MUESTRA = "#enlace-de-baja-de-cada-cliente";
+
+export interface MensajeDeEjemplo {
+  propietarioId: string;
+  cliente: string;
+  destino: string | null;
+  canal: CanalDeEnvio;
+  asunto: string;
+  /** El correo entero, listo para mirar. */
+  html: string;
+  /** La versión en texto plano, que es la que recibe quien no ve HTML. */
+  texto: string;
+  /** El resumen de una línea que queda en el registro de envíos. */
+  contenido: string;
+  suerte: SuerteDelMensaje;
+  porQue: string;
+}
+
+export async function mensajeDeEjemplo(
+  db: PoolClient,
+  tenantId: string,
+  propietarioId: string,
+  opciones?: { hoy?: string }
+): Promise<MensajeDeEjemplo | null> {
+  const hoy = opciones?.hoy ?? (await hoyEnLaClinica(db, tenantId));
+  const cola = await colaDeResumenes(db, tenantId, { hoy });
+  const d = cola.find((x) => x.propietarioId === propietarioId);
+  if (!d) return null;
+
+  const firma = await firmaDeLaClinica(db, tenantId);
+  const { asunto, contenido, datosCorreo } = textoDelResumen(d, firma);
+  const marca = await resolverMarca(db, "resumen_preventivos", tenantId);
+  const armado = construirCorreo("resumen_preventivos", datosCorreo, marca, {
+    enlaceBaja: ENLACE_DE_BAJA_DE_MUESTRA,
+  });
+
+  const v = await puedeEnviar(db, {
+    tenantId,
+    propietarioId,
+    pacienteId: d.mascotas[0]?.pacienteId ?? null,
+    finalidad: "salud",
+    tipo: "resumen_preventivos",
+    automatico: true,
+  });
+
+  return {
+    propietarioId,
+    cliente: d.cliente,
+    destino: v.destino ?? null,
+    canal: v.canal,
+    asunto: armado.asunto,
+    html: armado.html,
+    texto: armado.texto,
+    contenido,
+    suerte: v.puede
+      ? "sale"
+      : v.motivo === "fuera_de_horario"
+        ? "sale_mas_tarde"
+        : v.motivo === "tope_de_frecuencia"
+          ? "pospuesto"
+          : "no_sale",
+    porQue: v.puede
+      ? `Sale por ${v.canal}.`
+      : (v.explicacion ?? v.motivo ?? "No se puede enviar."),
+  };
+}
+
+// ---------------------------------------------------------------------
+// EL CORREO DE PRUEBA — pedido para el lunes 14
+// ---------------------------------------------------------------------
+//
+// «Envío de prueba a vamzz2026@gmail.com»: el mismo correo que va a
+// recibir el cliente, pero a una casilla nuestra, para mirarlo en un
+// cliente de correo de verdad antes de encender nada.
+//
+// LA PUERTA LA PONE ESTA FUNCIÓN, y hay que decir por qué: el camino
+// normal —`enviarNotificacionPorCorreo`— pasa por
+// `veredictoDeDemostracion`, que en la clínica de demostración bloquea
+// todo lo que no sea el código de acceso de la app. Acá se manda directo
+// con `enviarEmail`, así que ese control NO corre, y dejar la decisión
+// «sin control» sería la forma más fácil de mandarle un recordatorio de
+// prueba a un cliente real de Medicavet.
+//
+// POR ESO SOLO SE ACEPTAN DOS DESTINOS:
+//
+//   · una dirección de `app_cli_correos_prueba` —la lista de casillas
+//     nuestras, donde está vamzz2026@gmail.com—;
+//   · el correo de la propia clínica (`tenants.email`), que es de quien
+//     trabaja adentro, no de un cliente.
+//
+// Cualquier otra cosa se rechaza con el motivo escrito. No es una
+// validación defensiva de más: es la única que hay en este camino.
+//
+// QUEDA REGISTRADO EN `correos_enviados` COMO LO QUE ES, con el tipo
+// real del aviso y el motivo diciendo que fue una prueba. Un envío que
+// no deja rastro es un envío que mañana nadie puede explicar.
+// ---------------------------------------------------------------------
+
+export interface ResultadoDePrueba {
+  enviado: boolean;
+  simulado: boolean;
+  destino: string;
+  asunto: string;
+  /** Por qué no se mandó, cuando no se mandó. */
+  motivo: string | null;
+}
+
+export async function enviarPruebaDelResumen(
+  db: PoolClient,
+  tenantId: string,
+  datos: { propietarioId: string; a: string; hoy?: string }
+): Promise<ResultadoDePrueba> {
+  const destino = datos.a.trim().toLowerCase();
+
+  const permitido = await db.query<{ de_la_lista: boolean; de_la_clinica: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM app_cli_correos_prueba WHERE email = $2) AS de_la_lista,
+            EXISTS (SELECT 1 FROM tenants WHERE id = $1 AND lower(btrim(email)) = $2)
+              AS de_la_clinica`,
+    [tenantId, destino]
+  );
+  const { de_la_lista: deLaLista, de_la_clinica: deLaClinica } = permitido.rows[0];
+  if (!deLaLista && !deLaClinica) {
+    return {
+      enviado: false,
+      simulado: false,
+      destino,
+      asunto: "",
+      motivo:
+        "La prueba solo puede salir a una casilla nuestra (la lista de correos de prueba) o al " +
+        "correo de la clínica. A cualquier otra dirección no se manda: sería mandarle un " +
+        "recordatorio de prueba a una persona que no lo pidió.",
+    };
+  }
+
+  const m = await mensajeDeEjemplo(db, tenantId, datos.propietarioId, { hoy: datos.hoy });
+  if (!m) {
+    return {
+      enviado: false,
+      simulado: false,
+      destino,
+      asunto: "",
+      motivo: "Ese cliente no está en la cola de hoy, así que no hay mensaje que mandar.",
+    };
+  }
+
+  const marca = await resolverMarca(db, "resumen_preventivos", tenantId);
+  let simulado = false;
+  let error: string | null = null;
+  try {
+    const r = await enviarEmail(destino, `[PRUEBA] ${m.asunto}`, m.texto, m.html, {
+      nombreRemitente: marca.esComercio ? marca.nombre : null,
+      replyTo: marca.replyTo,
+      // LA BANDERA QUE CORRESPONDE A CADA DESTINO, y son dos campos
+      // distintos a propósito: la casilla de prueba es nuestra, el correo
+      // de la clínica es del personal. Reusar una para la otra haría que
+      // un nombre dijera algo que el código no hace.
+      aLaListaDePrueba: deLaLista,
+      alPersonal: !deLaLista && deLaClinica,
+    });
+    simulado = r.simulado;
+  } catch (err) {
+    error = err instanceof Error ? err.message : "Error inesperado al mandar la prueba.";
+  }
+
+  await db.query(
+    `INSERT INTO correos_enviados (tenant_id, destinatario, tipo, resultado, error)
+     VALUES ($1, $2, 'resumen_preventivos', $3, $4)`,
+    [
+      tenantId,
+      destino,
+      error ? "fallido" : simulado ? "simulado" : "enviado",
+      error ??
+        `Prueba del recordatorio con los datos de ${m.cliente}, pedida desde la vista previa.`,
+    ]
+  );
+
+  return {
+    enviado: error === null,
+    simulado,
+    destino,
+    asunto: `[PRUEBA] ${m.asunto}`,
+    motivo: error,
+  };
+}

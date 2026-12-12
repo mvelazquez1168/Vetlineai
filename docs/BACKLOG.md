@@ -454,3 +454,27 @@ Antes de construir, listar **que pantallas editan textos con variables hoy** —
 `admin/Notificaciones.tsx`, `fidelizacion/Fidelizacion.tsx`, `crm/campanas.ts`,
 `appCliente/retoAvisos.ts`— y **que variables acepta cada una**, porque hoy no hay un catalogo
 unico: sin eso, la validacion en rojo marcaria como error una variable que ese mensaje si admite.
+
+## Encender los tres programas de fidelizacion en Medicavet
+
+Medicion previa completa en `docs/reportes/fidelizacion-medicavet-2026-12-11.md`. **Nada
+encendido.** Lo que entraria hoy: bienvenida **0** (12 en 30 dias), aniversario **0** (80 en el
+mes), recuperacion **269**.
+
+Lo que hay que construir antes de encender:
+
+1. **El aniversario se dispara en UTC.** `jobs/fidelizacion.job.ts:216` usa `CURRENT_DATE`: pasadas
+   las 18:00 de Costa Rica inscribe los del dia siguiente. Se arregla con `hoyEnLaClinica`, que el
+   mismo archivo ya usa en la linea 109.
+2. **Recuperacion en tandas**, con tope diario configurable, para arrancar con 20 o 30 de los 269.
+   Hoy el job toma hasta 200 de una vez y no hay tope.
+3. **Tope de un mensaje por semana por cliente**, configurable, sobre TODOS los envios
+   automaticos, con prioridad **salud > fidelizacion**. Hoy el corte de `motor.ts:159` solo mira
+   campanas del CRM y solo cuando la finalidad es `promociones`: bienvenida y recuperacion pasan
+   igual, asi que un cliente puede recibir el recordatorio de vacuna y la recuperacion el mismo
+   dia.
+4. **Simulacion por programa** en la misma vista previa de los recordatorios: a quien le llega, que
+   mensaje y por que canal.
+5. **Correo de prueba** de cada programa a `vamzz2026@gmail.com`.
+6. Revisar los textos y el reemplazo de variables, con `rellenarPlantilla` —la que ya existe— y no
+   con una copia.

@@ -624,3 +624,45 @@ contador.
 (`crm/indicadores.ts:554`) es el mismo que usan la bandeja del dia y el programa de recuperacion
 —tres visitas minimo y 3x el intervalo propio del cliente—. Un segundo criterio de riesgo en esta
 tabla seria un cliente «en riesgo» aca y «al dia» en el CRM.
+
+## Etiquetas de color para clientes y pacientes
+
+Referencia de diseno: las etiquetas de Converza.
+
+**Que existe hoy, confirmado el 11 de diciembre:**
+
+- **No hay etiquetas.** Ninguna tabla de etiquetas ni nada equivalente; lo unico parecido es
+  `pacientes.alerta_manejo`, **un texto libre y uno solo por paciente**. «Agresivo / requiere
+  bozal» hoy se escribe ahi, y por eso no se puede filtrar, ni contar, ni poner dos.
+- **`crm_segmentos` si existe**, asi que el punto de usarlas como criterio de segmento se enchufa
+  a lo que hay.
+- **El riesgo ya existe** y es `clientesEnRiesgo` (`crm/indicadores.ts:554`), el mismo de la
+  bandeja del dia, el programa de recuperacion y la pestana Clientes del Pareto. La etiqueta
+  automatica «En riesgo» **lee de ahi**, no calcula lo suyo.
+- **El 80 % del Pareto de ingresos** sale de la misma cuenta que la pestana Clientes: las dos
+  tienen que dar la misma lista de VIP o el sistema se contradice solo.
+
+**Lo que hay que construir:**
+
+- **Catalogo de etiquetas**, que mantiene el administrador: nombre, color, si es de cliente o de
+  paciente, y si es **interna** —nunca sale de la clinica: ni app, ni correos, ni PDF—. El resto
+  del equipo solo asigna.
+- **Manuales**: cliente («Criador», «Fundacion», «Requiere paciencia», «Pago pendiente
+  frecuente») y paciente («Agresivo / requiere bozal», «Muy nervioso», «Donante de sangre»,
+  «Paciente cronico»).
+- **Automaticas**, recalculadas solas y **distinguibles de las manuales** a simple vista: **VIP**
+  (el 80 % del Pareto de ingresos de 12 meses), **Frecuente** (visitas configurables) y **En
+  riesgo**. Los criterios se ajustan.
+- **Varias a la vez**, manuales y automaticas mezcladas, **todas juntas**; si no caben, las
+  primeras y un **«+2»** que despliega el resto.
+- **Donde se ven**: ficha del cliente y del paciente, listas de propietarios y pacientes, **agenda
+  (un punto de color en la cita)**, al abrir la atencion —las del paciente, bien visibles—, caja
+  (las de cobro) y CRM.
+- **Filtros y segmentos**: por una o varias etiquetas con «y» / «o», en propietarios, pacientes y
+  CRM, y como criterio de segmento («VIP y sin visita en 90 dias»).
+- **Permisos**: las internas sensibles solo las ve quien tenga permiso, y **queda registro de
+  quien puso o quito cada etiqueta**.
+
+**Lo que hay que decidir antes, y no decide el codigo**: que pasa con `alerta_manejo`. O se
+convierte en etiquetas y la columna se retira, o quedan los dos y la clinica tiene dos lugares
+para decir que un perro muerde. Lo segundo es como se pierde un dato que existia.

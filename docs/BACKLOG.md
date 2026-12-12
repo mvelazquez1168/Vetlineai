@@ -253,3 +253,20 @@ Anotado tal como lo pidió Miguel. **Ninguno está relevado ni construido.**
 13. **Presupuesto aceptado visible en Caja**: confirmar primero si ya funciona así y, si funciona,
     solo decir dónde está.
 14. **La línea de negocio de un cargo, una sola regla** (ya anotado arriba, sigue pendiente).
+
+## Validar que el estudio corresponda al paciente
+
+Pedido del 11 de diciembre. Al subir un estudio —PDF o imagen—, leerlo y extraer el nombre del
+paciente, la especie, la raza y, si aparece, el nombre del dueño; **primero con el texto del PDF**,
+y con IA o lectura de imagen solo si hace falta.
+
+- Comparar con el paciente en el que se está cargando, tolerando tildes, mayúsculas, abreviaturas
+  y razas equivalentes («Golden» = «Golden Retriever»).
+- Si no coincide el nombre o la raza, **antes de guardar**: «Este estudio parece ser de Lulú
+  (Chihuahua), pero lo estás cargando en Río (Golden Retriever). ¿Confirmas?», con «Cargar igual»
+  o «Cancelar». Si confirma, **queda registrado quién lo hizo**.
+- Si el documento no trae nombre o no se puede leer, carga normal con un aviso suave: «No pude
+  verificar el paciente en el documento».
+- Aplica también a los laboratorios que se suban **desde la atención** y a los que lleguen por la
+  **app del cliente**.
+

@@ -160,20 +160,37 @@ try {
   // que depende de eso mide el dato y no el buscador. Se toma una
   // palabra larga del motivo de la consulta elegida, que por
   // construcción está en el texto de esa consulta.
-  const palabra = (await grilla.locator("> *").nth(1).innerText())
+  // SE PRUEBAN VARIAS PALABRAS, NO UNA.
+  //
+  // La primera version tomaba la primera palabra larga del panel
+  // derecho, y desde que ahi aparecen titulos de seccion —«Prescripción»
+  // cuando la consulta tiene receta— la palabra elegida podia ser una
+  // etiqueta de la pantalla y no texto clinico. El buscador mira el
+  // texto de la consulta, asi que una etiqueta da cero y el verificador
+  // acusaba al buscador de algo que no hizo.
+  const candidatas = (await grilla.locator("> *").nth(1).innerText())
     .split(/\s+/)
     .map((x) => x.replace(/[^\p{L}]/gu, ""))
-    .filter((x) => x.length >= 6)[0];
+    .filter((x) => x.length >= 6)
+    .slice(0, 6);
   const buscador = p.locator('main input[name="linea-busqueda"]').first();
-  await buscador.fill("a");
-  await p.waitForTimeout(500);
-  await buscador.fill(palabra ?? "consulta");
-  await p.waitForTimeout(3500);
-  const hayCoincidencias = await p.locator("main >> text=/coincidencias? de/").count();
+  let encontrada = null;
+  for (const palabra of candidatas) {
+    await buscador.fill("");
+    await p.waitForTimeout(400);
+    await buscador.fill(palabra);
+    await p.waitForTimeout(3000);
+    if ((await p.locator("main >> text=/coincidencias? de/").count()) > 0) {
+      encontrada = palabra;
+      break;
+    }
+  }
   afirmar(
-    hayCoincidencias > 0,
+    encontrada !== null,
     "el buscador contesta con coincidencias",
-    `palabra: ${palabra ?? "consulta"}`
+    encontrada
+      ? `palabra: ${encontrada}`
+      : `ninguna de ${candidatas.length} palabras dio resultado: ${candidatas.join(", ")}`
   );
   await p.screenshot({ path: `${SALIDA}/linea-${ETIQUETA}-busqueda.png` });
   await buscador.fill("");

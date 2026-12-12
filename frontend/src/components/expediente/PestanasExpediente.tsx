@@ -1028,6 +1028,19 @@ function LineaDeTiempo({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="text-sm font-semibold text-text-primary">{e.titulo}</span>
+                {/* EN ATENCIÓN EN CURSO (11 de diciembre). Lo que se
+                    registra dentro de una atención abierta ya se ve
+                    acá, y se ve que todavía no es definitivo: la
+                    próxima dosis y los avisos se fijan al cerrar, y si
+                    la atención se descarta esto desaparece solo. */}
+                {e.en_atencion_en_curso && (
+                  <Badge
+                    variant="warning"
+                    title="Registrado en una atención que sigue abierta. Queda definitivo al cerrarla."
+                  >
+                    en atención en curso
+                  </Badge>
+                )}
                 {marcaDeOrigen && <Badge variant="info">{marcaDeOrigen}</Badge>}
                 {/* HISTÓRICO: lo cargó alguien de la cartilla del
                     cliente, no se aplicó acá. Una vacuna que la clínica

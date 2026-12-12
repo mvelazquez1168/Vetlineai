@@ -379,6 +379,26 @@ export interface EventoHistoria {
    * cuando nadie codificó un diagnóstico pero el médico sí escribió la
    * A del SOAP. En un caso de Vetline Ai es el diagnóstico final.
    */
+  /**
+   * EL EVENTO TODAVIA NO ES DEFINITIVO: esta registrado dentro de una
+   * atencion que sigue abierta.
+   *
+   * Pedido del 11 de diciembre, despues de que Miguel registrara una
+   * vacuna en una atencion y no la viera en la pestana Vacunas. No era
+   * perdida de dato —estaba guardada en `exp_atencion_items`— pero el
+   * expediente decia que no existia, que para quien lo lee es lo
+   * mismo.
+   *
+   * Lo que cuelga de una atencion abierta no esta en la bitacora del
+   * CRM: esa fila se escribe al CERRAR. Asi que se arma aca, en la
+   * lectura, y se marca. Dos consecuencias que son justamente lo
+   * pedido: la proxima dosis y los avisos se siguen fijando al cerrar
+   * —no se toca nada de eso—, y si la atencion se descarta, el evento
+   * desaparece solo, porque desaparece el item.
+   */
+  en_atencion_en_curso?: boolean;
+  /** La atencion abierta de la que cuelga, para poder ir hacia ella. */
+  atencion_id?: string | null;
   diagnostico?: string | null;
   /**
    * DE QUÉ SISTEMA VINO el registro, o `null` si nació en Vetline.
@@ -619,7 +639,7 @@ export async function lineaDeTiempo(
   // diagnóstico con el fix del enlace al caso —la columna estaba en la
   // consulta y llegaba `undefined` al navegador—, y queda dicho para el
   // que agregue la próxima.
-  return r.rows.map((e) => ({
+  const definitivos: EventoHistoria[] = r.rows.map((e) => ({
     tipo: TIPO_CRM_A_EXPEDIENTE[e.tipo_crm] ?? e.tipo_crm,
     fecha: e.fecha,
     titulo: e.titulo,
@@ -632,6 +652,124 @@ export async function lineaDeTiempo(
     diagnostico: e.diagnostico ?? null,
     origen_sistema: e.origen_sistema ?? null,
   }));
+
+  // LO QUE CUELGA DE UNA ATENCION ABIERTA, que todavia no esta en la
+  // bitacora. Se suma aca y se ordena con el resto.
+  const enCurso = await eventosDeAtencionesAbiertas(db, pacienteId, tiposCrm);
+  if (enCurso.length === 0) return definitivos;
+
+  return [...enCurso, ...definitivos].sort(
+    (a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime()
+  );
+}
+
+/**
+ * LOS EVENTOS DE UNA ATENCION QUE SIGUE ABIERTA.
+ *
+ * No salen de `crm_interacciones` porque ahi todavia no estan: esa
+ * bitacora se escribe al cerrar. Salen de donde el dato YA esta
+ * guardado —`exp_atencion_items` para los preventivos, `recetas` en
+ * borrador para la prescripcion— y se marcan `en_atencion_en_curso`.
+ *
+ * Los estudios de laboratorio NO entran aca: esos si escriben su
+ * evento al registrarse, asi que ya aparecian. Agregarlos los
+ * duplicaria.
+ */
+async function eventosDeAtencionesAbiertas(
+  db: PoolClient,
+  pacienteId: string,
+  tiposCrm: string[] | null
+): Promise<EventoHistoria[]> {
+  // El filtro de tipo de la pantalla se respeta: si alguien esta
+  // mirando «Vacunas», no le aparece la receta en borrador.
+  const quiere = (tipoCrm: string): boolean => tiposCrm === null || tiposCrm.includes(tipoCrm);
+
+  const eventos: EventoHistoria[] = [];
+
+  if (quiere("vacuna_aplicada") || quiere("desparasitacion")) {
+    const r = await db.query<{
+      id: string;
+      atencion_id: string;
+      preventivo_tipo: string;
+      nombre: string | null;
+      subtipo: string | null;
+      proxima: string | null;
+      fecha: string;
+      medico: string | null;
+    }>(
+      `SELECT i.id, i.atencion_id, i.preventivo_tipo,
+              i.preventivo_nombre AS nombre, i.preventivo_subtipo AS subtipo,
+              i.preventivo_proxima::text AS proxima,
+              a.creado_en AS fecha, per.nombre AS medico
+         FROM exp_atencion_items i
+         JOIN atenciones a ON a.id = i.atencion_id
+         LEFT JOIN personas per ON per.id = a.medico_id
+        WHERE a.paciente_id = $1
+          AND a.estado <> 'cerrada'
+          AND i.preventivo_tipo IS NOT NULL
+        ORDER BY i.creado_en`,
+      [pacienteId]
+    );
+    for (const f of r.rows) {
+      const tipoCrm = f.preventivo_tipo === "vacunacion" ? "vacuna_aplicada" : "desparasitacion";
+      if (!quiere(tipoCrm)) continue;
+      eventos.push({
+        tipo: TIPO_CRM_A_EXPEDIENTE[tipoCrm],
+        fecha: f.fecha,
+        titulo: f.nombre ?? (f.preventivo_tipo === "vacunacion" ? "Vacuna" : "Desparasitación"),
+        detalle: f.subtipo,
+        medico: f.medico,
+        referencia_id: f.id,
+        historico: false,
+        en_atencion_en_curso: true,
+        atencion_id: f.atencion_id,
+        diagnostico: null,
+        origen_sistema: null,
+      });
+    }
+  }
+
+  if (quiere("receta_emitida")) {
+    const r = await db.query<{
+      id: string;
+      atencion_id: string;
+      fecha: string;
+      medico: string | null;
+      medicamentos: string | null;
+    }>(
+      `SELECT rec.id, rec.atencion_id, a.creado_en AS fecha, per.nombre AS medico,
+              (SELECT string_agg(COALESCE(ri.nombre_impreso, 'ítem'), ', ' ORDER BY ri.orden)
+                 FROM receta_items ri WHERE ri.receta_id = rec.id) AS medicamentos
+         FROM recetas rec
+         JOIN atenciones a ON a.id = rec.atencion_id
+         LEFT JOIN personas per ON per.id = a.medico_id
+        WHERE a.paciente_id = $1
+          AND a.estado <> 'cerrada'
+          AND rec.estado = 'borrador'
+          -- Una receta sin una sola linea no es una receta: es un
+          -- cascaron que se crea al abrir el panel. Mostrarla seria
+          -- anunciar una prescripcion que no existe.
+          AND EXISTS (SELECT 1 FROM receta_items ri WHERE ri.receta_id = rec.id)`,
+      [pacienteId]
+    );
+    for (const f of r.rows) {
+      eventos.push({
+        tipo: "receta",
+        fecha: f.fecha,
+        titulo: "Prescripción",
+        detalle: f.medicamentos,
+        medico: f.medico,
+        referencia_id: f.id,
+        historico: false,
+        en_atencion_en_curso: true,
+        atencion_id: f.atencion_id,
+        diagnostico: null,
+        origen_sistema: null,
+      });
+    }
+  }
+
+  return eventos;
 }
 
 /**
@@ -708,12 +846,19 @@ export async function buscarEnHistoria(
       WHERE a.paciente_id = $1 AND inmutable_unaccent(lower(ad.texto)) LIKE patron.p
      UNION ALL
      SELECT 'receta', COALESCE(rec.emitido_en, rec.creado_en), 'prescripción',
-            COALESCE(m.nombre, '') || ' ' || COALESCE(i.dosis, ''), rec.id
+            COALESCE(m.nombre, i.nombre_impreso, '') || ' ' || COALESCE(i.dosis, ''), rec.id
        FROM recetas rec
        JOIN receta_items i ON i.receta_id = rec.id
        LEFT JOIN medicamentos m ON m.id = i.medicamento_id, patron
       WHERE rec.paciente_id = $1
+        -- EL NOMBRE IMPRESO TAMBIEN. Una linea que sale del inventario
+        -- no tiene medicamento_id —tiene presentacion_id— asi que
+        -- mirar solo el catalogo de medicamentos la dejaba invisible:
+        -- buscar «carprofeno» no encontraba la receta donde estaba el
+        -- carprofeno. nombre_impreso es lo que se guarda y lo que se
+        -- imprime, venga de donde venga la linea.
         AND (inmutable_unaccent(lower(COALESCE(m.nombre, ''))) LIKE patron.p
+             OR inmutable_unaccent(lower(COALESCE(i.nombre_impreso, ''))) LIKE patron.p
              OR inmutable_unaccent(lower(COALESCE(i.observaciones, ''))) LIKE patron.p)
      UNION ALL
      SELECT 'laboratorio', COALESCE(e.fecha_resultado, e.fecha_solicitud),

@@ -400,6 +400,32 @@ export function PanelReceta({
       ? `${cantidadNum} ${dosisUnidad}/kg × ${pesoKg} kg = ${Math.round(cantidadNum * pesoKg * 100) / 100} ${dosisUnidad}`
       : null;
 
+  // ---------------------------------------------------------------
+  // UN MEDICAMENTO A MEDIO CARGAR NO SE PUEDE PERDER
+  // ---------------------------------------------------------------
+  //
+  // Incidente del 11 de diciembre. Miguel registro un medicamento en
+  // una atencion y no quedo en ningun lado: ni receta, ni linea, ni
+  // error. Reproducido en el navegador mirando la red: elegir el
+  // medicamento y apretar **«Listo»** manda **cero** peticiones.
+  //
+  // Por que pasa: «Agregar a la receta» esta al final del panel, abajo
+  // de dosis, unidad, via, frecuencia y duracion —fuera de la vista en
+  // una pantalla normal—, y el boton grande de la esquina dice
+  // «Listo». Cualquiera aprieta «Listo». Y «Listo» solo cerraba.
+  //
+  // El arreglo NO es un aviso mas: es que el boton haga lo que la
+  // persona cree que hace. Si hay un medicamento elegido sin agregar,
+  // el boton del pie dice **«Agregar y cerrar»** y agrega antes de
+  // cerrar; si el agregado falla, el panel NO se cierra y el error se
+  // ve. Cerrar por la cruz o con Escape pasa por el mismo camino, asi
+  // que no queda ninguna puerta por donde el dato se escape.
+  //
+  // La condicion es la MISMA que habilita «Agregar a la receta»: si el
+  // boton se puede apretar, hay algo que guardar.
+  const hayMedicamentoSinAgregar =
+    origen === "catalogo" ? Boolean(presentacionId) : textoLibre.trim().length > 0;
+
   const agregar = async () => {
     setOcupado(true);
     try {
@@ -422,11 +448,25 @@ export function PanelReceta({
       setDosisCantidad("");
       recargar();
       onCambio();
+      return true;
     } catch (err) {
       toast.error((err as Error).message);
+      return false;
     } finally {
       setOcupado(false);
     }
+  };
+
+  /** Cierra, pero no sin antes guardar lo que haya cargado. */
+  const cerrarSinPerderNada = async (): Promise<void> => {
+    if (hayMedicamentoSinAgregar) {
+      const bien = await agregar();
+      // Si no se pudo guardar, el panel se queda abierto con el error a
+      // la vista: cerrarlo igual seria perder el dato en silencio otra
+      // vez, que es justo lo que esto viene a cerrar.
+      if (!bien) return;
+    }
+    onCerrar();
   };
 
   const quitar = async (lineaId: string) => {
@@ -503,7 +543,7 @@ export function PanelReceta({
   return (
     <Modal
       open={abierto}
-      onClose={onCerrar}
+      onClose={() => void cerrarSinPerderNada()}
       title="Receta"
       description={
         pesoKg
@@ -532,8 +572,12 @@ export function PanelReceta({
               </Button>
             </>
           )}
-          <Button variant="secondary" onClick={onCerrar}>
-            Listo
+          <Button
+            variant={hayMedicamentoSinAgregar ? "primary" : "secondary"}
+            onClick={() => void cerrarSinPerderNada()}
+            disabled={ocupado}
+          >
+            {hayMedicamentoSinAgregar ? "Agregar y cerrar" : "Listo"}
           </Button>
         </div>
       }

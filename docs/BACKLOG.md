@@ -314,3 +314,12 @@ hace la pantalla**, para no perder nada. Después, en esa columna, **fija al hac
 - El texto de ayuda de los campos vacíos se ve **como ejemplo** («p. ej. Amoxicilina», gris claro)
   o se quita.
 - Lo mismo para **«Editar servicio»**: precio, costo, margen, veces vendido e insumos.
+
+## «Enviar mensaje sobre esto» dice lo que no hace
+
+En la ficha del paciente ese boton abre el **chat interno del equipo**, pero el nombre hace creer
+que le escribe al dueno. Es el mismo defecto de siempre: el nombre no describe lo real.
+
+- Renombrarlo **«Avisar al equipo»**, con el icono del chat.
+- Cuando exista el WhatsApp asistido, un boton **distinto**: «Escribir al dueno», con el icono de
+  WhatsApp.

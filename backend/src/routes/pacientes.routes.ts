@@ -489,7 +489,20 @@ pacientesRouter.patch("/:id", async (req, res) => {
 
     const result = await req.db!.query(
       `UPDATE pacientes SET
-         nombre = $1, especie = $2, raza_id = $3, sexo = $4, estado_reproductivo = $5,
+         -- EL TIPO DEL PARAMETRO SE ESCRIBE. No es decoracion: sin el
+         -- $2 cae en dos usos que Postgres tipa distinto —aca es
+         -- varchar por la columna, y mas abajo, dentro del CASE, queda
+         -- text—, y la respuesta es «inconsistent types deduced for
+         -- parameter $2 (text versus character varying)» AL PREPARAR.
+         --
+         -- Al preparar, no al ejecutar: fallaba para TODOS los
+         -- pacientes y con cualquier especie, asi que la ficha no se
+         -- podia guardar en ninguna clinica. La pantalla solo mostraba
+         -- «Error al actualizar la ficha del paciente», que es el 500
+         -- generico, y por eso parecia un problema de la especie en
+         -- minuscula. Es la misma familia que el ::text pegado al
+         -- ultimo operando del reporte de grooming.
+         nombre = $1, especie = $2::varchar, raza_id = $3, sexo = $4, estado_reproductivo = $5,
          fecha_nacimiento = $6, fecha_nacimiento_estimada = $7,
          microchip = $8, color = $9, alergias = $10, alerta_manejo = $11,
          pelaje = $13, caracter = $14, habitat = $15, tipo_dieta = $16,
@@ -499,14 +512,14 @@ pacientesRouter.patch("/:id", async (req, res) => {
          -- «deducida» después de eso haría que la cola de revisión nunca
          -- se vacíe.
          especie_origen = CASE
-           WHEN especie_origen = 'deducida' AND $2 IS DISTINCT FROM especie THEN NULL
+           WHEN especie_origen = 'deducida' AND $2::varchar IS DISTINCT FROM especie THEN NULL
            WHEN especie_origen = 'deducida' THEN 'confirmada'
            ELSE especie_origen END,
          -- Si la corrigieron, el motivo de la deducción ya no describe
          -- nada: se borra en vez de quedar explicando una especie que
          -- la ficha no tiene.
          especie_motivo = CASE
-           WHEN especie_origen = 'deducida' AND $2 IS DISTINCT FROM especie THEN NULL
+           WHEN especie_origen = 'deducida' AND $2::varchar IS DISTINCT FROM especie THEN NULL
            ELSE especie_motivo END,
          especie_confirmada_por = CASE WHEN especie_origen = 'deducida' THEN $21::uuid ELSE especie_confirmada_por END,
          especie_confirmada_en = CASE WHEN especie_origen = 'deducida' THEN now() ELSE especie_confirmada_en END

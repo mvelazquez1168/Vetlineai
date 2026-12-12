@@ -53,15 +53,48 @@ const ESTADOS_REPRODUCTIVOS = [
 // razas habla el vocabulario de `razas.especie` y el formulario el de
 // `pacientes.especie`.
 //
-// ACÁ NO SE COPIAN LOS SINÓNIMOS del backend —«perro», «canina»,
-// «gato»—, y es a propósito: la base ya está normalizada (migración 165)
-// y la escritura normaliza, así que el valor de este selector es siempre
-// del vocabulario único. Copiar la lista de sinónimos sería la segunda
+// ACÁ NO SE COPIAN LOS SINÓNIMOS del backend —«perro», «gato»—, y es a
+// propósito: esa lista es del servidor y copiarla sería la segunda
 // lista que un día no coincide con la primera.
+//
+// PERO SÍ SE TOLERAN MAYÚSCULAS, TILDES Y ESPACIOS, que es otra cosa.
+// Este archivo decía que la base «ya está normalizada (migración 165)».
+// Medido el 11 de diciembre: **no lo está**. La demo tiene 616
+// pacientes con «canino» en minúscula y 308 con «felino»; Medicavet
+// tiene 553 sin especie. Con la comparación exacta, el formulario no
+// encontraba la especie, dejaba el selector de raza sin especie y la
+// raza quedaba bloqueada: la ficha de Amber no se podía completar.
+//
+// Un comentario que afirma algo que la base contradice es peor que no
+// tener comentario, así que queda dicho lo que se midió.
 const ESPECIE_A_RAZA: Record<string, "canina" | "felina"> = {
   Canino: "canina",
   Felino: "felina",
 };
+
+/** Minúsculas, sin tildes y sin espacios de sobra. */
+function plano(texto: string): string {
+  return texto
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
+
+/**
+ * La especie del catálogo que corresponde a lo guardado, o `null`.
+ *
+ * «canino», «CANINO» y « Canino » son la misma especie que «Canino»; lo
+ * que no se reconoce devuelve `null` y se muestra tal cual, porque
+ * suponerle la especie a un animal es el defecto que esto NO va a
+ * cometer.
+ */
+export function especieDelCatalogo(guardada: string | null | undefined): string | null {
+  if (!guardada) return null;
+  const p = plano(guardada);
+  return ESPECIES.find((e) => plano(e.value) === p)?.value ?? null;
+}
 
 /**
  * Las opciones del selector, MÁS la especie guardada cuando no está
@@ -74,7 +107,11 @@ const ESPECIE_A_RAZA: Record<string, "canina" | "felina"> = {
  * Ahora se ve lo que dice el registro.
  */
 function opcionesDeEspecie(guardada: string): Array<{ value: string; label: string }> {
-  if (!guardada || ESPECIES.some((e) => e.value === guardada)) return ESPECIES;
+  // La comparación es tolerante: «canino» ES «Canino», así que no se
+  // agrega una opción «canino (como está registrado)» al lado de la del
+  // catálogo. Lo que de verdad no se reconoce —«Equino», «hurón»— sí se
+  // agrega, que para eso existe.
+  if (!guardada || especieDelCatalogo(guardada)) return ESPECIES;
   return [...ESPECIES, { value: guardada, label: `${guardada} (como está registrado)` }];
 }
 
@@ -263,7 +300,7 @@ export function FormularioPaciente({
           name="especie"
           options={opcionesDeEspecie(v.especie)}
         placeholder="Elija la especie"
-          value={v.especie}
+          value={especieDelCatalogo(v.especie) ?? v.especie}
           disabled={deshabilitado}
           onChange={(e) => set("especie", e.target.value)}
         />
@@ -292,7 +329,7 @@ export function FormularioPaciente({
         name="especie"
         options={opcionesDeEspecie(v.especie)}
         placeholder="Elija la especie"
-        value={v.especie}
+        value={especieDelCatalogo(v.especie) ?? v.especie}
         disabled={deshabilitado}
         onChange={(e) => set("especie", e.target.value)}
       />
@@ -303,7 +340,7 @@ export function FormularioPaciente({
       {ESPECIE_A_RAZA[v.especie] ? (
         <BreedCombobox
           label="Raza"
-          especie={ESPECIE_A_RAZA[v.especie]}
+          especie={ESPECIE_A_RAZA[especieDelCatalogo(v.especie) ?? v.especie]}
           value={v.razaId}
           onChange={(id) => set("razaId", id)}
         />

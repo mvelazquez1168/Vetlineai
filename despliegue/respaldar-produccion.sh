@@ -71,7 +71,17 @@ echo "== 2. Levantando un Postgres efímero para restaurar =="
 docker run -d --name "$EFIMERO" --network "$RED" \
   -e POSTGRES_PASSWORD=prueba -e POSTGRES_DB=restaurada postgres:17 >/dev/null
 
-limpiar() { docker rm -f "$EFIMERO" >/dev/null 2>&1 || true; }
+# LA `-v` NO ES OPCIONAL, Y COSTO 14,6 GB.
+#
+# `docker rm -f` sin `-v` borra el contenedor y DEJA el volumen anonimo
+# que la imagen de Postgres crea para su datadir (la imagen declara
+# VOLUME /var/lib/postgresql/data). Cada respaldo dejaba ~230 MB de
+# basura con cero enlaces.
+#
+# Medido el 12 de diciembre en produccion: **63 volumenes huerfanos,
+# 14,6 GB**, con el disco al 79 %. Todos eran datadirs de estos
+# Postgres efimeros, uno por cada vez que se verifico un respaldo.
+limpiar() { docker rm -f -v "$EFIMERO" >/dev/null 2>&1 || true; }
 trap limpiar EXIT
 
 # ESPERAR A QUE RESPONDA UNA CONSULTA, no a que `pg_isready` diga que

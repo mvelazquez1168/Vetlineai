@@ -78,6 +78,7 @@ async function main(): Promise<void> {
     process.exit(2);
   }
 
+  const comoSiEstuvieranEncendidos = process.argv.includes("--como-si-estuvieran-encendidos");
   const tenantId = argumento("tenant");
   if (!tenantId) {
     console.error("Falta --tenant <uuid>.");
@@ -103,6 +104,33 @@ async function main(): Promise<void> {
     // inyección en el punto exacto donde se decide qué clínica se ve.
     await db.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
 
+    // ---------------------------------------------------------------
+    // «COMO SI ESTUVIERAN ENCENDIDOS»
+    // ---------------------------------------------------------------
+    //
+    // Medido en producción el 12 de diciembre: en Medicavet los siete
+    // programas están APAGADOS menos «fallecimiento». Así que la
+    // simulación a secas contesta cero en todo, y ese cero es cierto
+    // pero no es la pregunta: lo que hay que saber antes del lunes es
+    // **a cuántos les llegaría si se encienden**.
+    //
+    // Con esta bandera se encienden los tres del pedido DENTRO de la
+    // transacción que se va a revertir. En la base no queda encendido
+    // nada: es la misma transacción que después hace ROLLBACK, y la
+    // comprobación del final lo verifica.
+    if (comoSiEstuvieranEncendidos) {
+      const encendidos = await db.query(
+        `UPDATE fid_programas SET activo = true
+          WHERE tenant_id = $1 AND tipo IN ('recuperacion', 'bienvenida', 'aniversario')
+            AND activo = false`,
+        [tenantId]
+      );
+      console.log(
+        `(se encendieron ${encendidos.rowCount} programa(s) SOLO dentro de esta transacción)
+`
+      );
+    }
+
     const porDia = await politicaNumero(db, tenantId, POLITICA_DUENOS_POR_DIA);
     const tope = await topeSemanal(db, tenantId);
 
@@ -121,6 +149,15 @@ async function main(): Promise<void> {
     console.log("");
     const r = await correrFidelizacionDe(db, tenantId, clinica);
 
+    const programas = await db.query<{ tipo: string; activo: boolean }>(
+      `SELECT tipo, activo FROM fid_programas WHERE tenant_id = $1 ORDER BY tipo`,
+      [tenantId]
+    );
+    console.log(
+      "Programas: " +
+        programas.rows.map((x) => `${x.tipo}=${x.activo ? "ON" : "off"}`).join(" ")
+    );
+    console.log("");
     console.log("Si el job corriera ahora:");
     console.log(`  programas sembrados ......................... ${r.programasSembrados}`);
     console.log(

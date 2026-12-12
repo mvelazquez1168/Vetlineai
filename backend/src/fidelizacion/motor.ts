@@ -196,7 +196,29 @@ export async function motivoDeExclusion(
     // bienvenida se pospone».
     automatico: true,
   });
-  if (!v.puede) {
+  // LA FRANJA HORARIA NO EXCLUYE A NADIE DE UN PROGRAMA.
+  //
+  // DEFECTO REAL, MEDIDO EN PRODUCCIÓN EL 12 DE DICIEMBRE. El job de
+  // fidelización corre a las 04:30 de Costa Rica (`iniciarJobFidelizacion`)
+  // y la franja de mensajes de la clínica es de 08:00 a 20:00. Resultado:
+  // `puedeEnviar` contestaba «fuera_de_horario» para TODOS, y eso acá se
+  // trataba como una exclusión. Medido sobre los 40 primeros clientes en
+  // riesgo de Medicavet: **40 de 40** quedaban afuera por la hora.
+  //
+  // O sea que ningún cliente entró nunca en recuperación, bienvenida ni
+  // aniversario, estuvieran los programas encendidos o no, y el número
+  // que lo delataba era un cero que parecía «no hay candidatos».
+  //
+  // POR QUÉ NO EXCLUYE: inscribir a alguien en un programa no es
+  // mandarle un mensaje. El mensaje sale después, por
+  // `emitirNotificacion`, que vuelve a preguntar `puedeEnviar` y —cuando
+  // el problema es la hora— lo REPROGRAMA para las 08:00 en vez de
+  // descartarlo. La franja ya está respetada ahí, una vez, en el único
+  // lugar que manda mensajes.
+  //
+  // Lo que sí sigue excluyendo es todo lo demás: sin consentimiento, sin
+  // contacto, mascota de baja, duplicado y el tope de frecuencia.
+  if (!v.puede && v.motivo !== "fuera_de_horario") {
     return {
       motivo: (v.motivo ?? "sin_consentimiento") as MotivoExclusion,
       explicacion: v.explicacion ?? "No se le puede escribir.",

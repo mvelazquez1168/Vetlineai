@@ -369,13 +369,13 @@ $SSH "
   docker builder prune -af > /dev/null 2>&1 || true
   # LOS VOLUMENES ANONIMOS HUERFANOS, y SOLO esos.
   #
-  # `docker volume prune` a secas se lleva tambien los que tienen
+  # docker volume prune a secas se lleva tambien los que tienen
   # nombre —caddy_data y caddy_config, que son los certificados—, asi
   # que el filtro es explicito: sin enlaces Y con nombre de 64 hex, que
   # es como Docker nombra los anonimos. Un volumen con nombre NUNCA se
   # toca desde aca.
   #
-  # `length()` SIN ARGUMENTO, a proposito: este bloque viaja dentro de
+  # length() SIN ARGUMENTO, a proposito: este bloque viaja dentro de
   # un heredoc sin comillas y un $0 lo expande el shell de ACA antes de
   # llegar al servidor. Ya paso: la limpieza contesto «syntax error»
   # con el nombre de este archivo adentro del awk.

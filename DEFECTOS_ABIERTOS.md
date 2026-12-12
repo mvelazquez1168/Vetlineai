@@ -1673,3 +1673,83 @@ incluida la del borrado de la demostración.
 
 Una constante exportada —`ORIGEN_DIGITAL_VET`— usada por los quince lugares, y el verificador de la
 cadena previa al despliegue falla si vuelve a aparecer el literal fuera de esa constante.
+
+---
+
+## D-027 · El job de fidelización corre a una hora en que no puede escribirle a nadie
+
+**Encontrado**: 2026-12-12, preparando el lunes 14, corriendo la simulación contra producción.
+**Dónde**: `backend/src/jobs/fidelizacion.job.ts:561` y `backend/src/fidelizacion/motor.ts`.
+
+### Qué pasa
+
+El job de fidelización está programado a las **04:30 de Costa Rica** —`programar("30 4 * * *")`, y
+desde la corrección de la zona los trabajos corren en hora de Costa Rica, no en UTC—. La franja de
+mensajes de la clínica es de **08:00 a 20:00**.
+
+`motivoDeExclusion()` preguntaba `puedeEnviar()` y trataba cualquier «no» como una exclusión,
+incluido `fuera_de_horario`. A las 04:30 ese «no» es el de todos.
+
+### La medición
+
+Sobre los clientes en riesgo de Medicavet, llamando a las dos funciones de verdad en el servidor:
+
+    clientes en riesgo (clientesEnRiesgo) ........... 200  (el tope de la consulta)
+    de los primeros 40, excluidos por la hora ....... 40 de 40
+    inscritos en recuperación con los programas ON ... 0
+    inscritos en bienvenida y aniversario ............ 0
+
+O sea: **ningún cliente entró nunca en recuperación, bienvenida ni aniversario**, estuvieran los
+programas encendidos o apagados. El número que lo delataba era un cero que parecía «no hay
+candidatos».
+
+### Qué se corrigió esta noche
+
+`motivoDeExclusion` ya no excluye por `fuera_de_horario`. Inscribir a alguien en un programa no es
+mandarle un mensaje: el mensaje sale después por `emitirNotificacion`, que vuelve a preguntar
+`puedeEnviar` y —cuando el problema es la hora— lo **reprograma para las 08:00** en vez de
+descartarlo. La franja queda respetada una vez, en el único lugar que manda mensajes.
+
+Todo lo demás sigue excluyendo igual: consentimiento, contacto, mascota de baja, duplicado y el
+tope de frecuencia.
+
+### Lo que queda abierto, y es de Miguel
+
+**¿A qué hora tiene que correr el job?** Las 04:30 se eligieron para no competir con el resto de la
+noche, y con la corrección de arriba ya funciona a esa hora. Pero hay dos cosas que decidir:
+
+1. si conviene moverlo a una hora **dentro** de la franja, para que el mensaje salga el mismo día
+   en que el job lo decidió y no quede esperando en la cola hasta las 08:00;
+2. si los **tres programas se encienden** para Medicavet. Hoy están apagados —solo
+   «fallecimiento» está encendido, y ése se dispara al marcar la mascota, no desde el job—. Con
+   ellos encendidos, la primera corrida inscribiría hasta 200 clientes en recuperación: son
+   clientes reales y es una decisión de negocio, no técnica.
+
+No se encendió ninguno.
+
+---
+
+## D-028 · Un detractor del NPS recibe el enlace para dejar reseña
+
+**Encontrado**: 2026-12-12, corriendo `verificar_fidelizacion_15a.ts` como regresión. **Es anterior
+a esa noche**: no lo tocó nada de lo de esta madrugada.
+
+### Qué pasa
+
+La aserción «un DETRACTOR no recibe la invitación a dejar reseña» falla: la respuesta trae
+`enlaceResenas: 'https://g.page/ejemplo'` junto al texto de disculpa.
+
+    {
+      gracias: 'Gracias por decírnoslo. Alguien de la clínica lo va a contactar.',
+      enlaceResenas: 'https://g.page/ejemplo'
+    }
+
+Pedirle una reseña pública a quien acaba de poner dos estrellas es la forma más rápida de
+convertir una queja privada en una queja pública. El resto del protocolo del detractor sí funciona:
+genera su tarea con plazo de 24 horas y el comentario entra a la voz del cliente.
+
+### Criterio de cierre
+
+Que la respuesta a un detractor no traiga el enlace, con la aserción que hoy falla en verde, y una
+segunda que compruebe que un **promotor** sí lo recibe — si no, el arreglo puede ser quitárselo a
+todos.

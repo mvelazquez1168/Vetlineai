@@ -505,3 +505,26 @@ por eso el objetivo de compilacion quedo en `safari14`. Una grilla con container
 rota justo en la maquina del incidente. Lo que resuelve el mismo problema **sin dejar a nadie
 afuera** es `grid-template-columns: repeat(auto-fit, minmax(...))`, que mide el contenedor y no la
 ventana, y funciona desde Safari 10.3.
+
+## PRIORIDAD SEMANA DEL 14 — facturacion electronica de Medicavet
+
+Plan y relevamiento completos en `docs/reportes/facturacion-cr-medicavet-plan-2026-12-11.md`.
+Objetivo: emitir desde Vetline el **1 de enero** y cerrar Digital Vet.
+
+**El motor esta construido** —34 tablas `fact_`, 31 modulos, 6 pantallas, firma, envio, notas de
+credito, mensajes de receptor, correo y validacion XSD—. Lo que falta es ponerlo en marcha con los
+datos de Medicavet:
+
+- **CABYS por servicio: 3 de 197.** Es el camino critico y sube a prioridad; la propuesta se
+  entrega para aprobar, no se aplica sola. Productos: 809 de 1 409.
+- **Emisores, credenciales y comprobantes: 0.** La pantalla de configuracion del emisor **ya
+  existe y ya carga la llave .p12 con su PIN por ambiente**; falta que Miguel cargue las reales.
+- **Contingencia a medias**: hay `bloqueoEmision.ts` y su tabla, falta emitir en contingencia y
+  regularizar. **Decision de producto**: si la clinica puede vivir sin eso las primeras semanas,
+  no bloquea el corte.
+- **El proveedor real esta apagado a proposito**: `FE_CR_PROVEEDOR=real` lo enciende; es una
+  variable, no codigo. `FE_CR_CLAVE_CIFRADO` no se toca.
+- Plan de pruebas de **12 casos** en el ambiente de Hacienda, con los dos que importan de verdad:
+  el rechazo legible y Hacienda caida.
+- Plan de corte dia por dia, con **el consecutivo como el riesgo principal**: el numero tiene que
+  continuar exactamente donde quedo Digital Vet, y ese dato lo da la clinica el 31 por escrito.

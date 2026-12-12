@@ -270,3 +270,47 @@ y con IA o lectura de imagen solo si hace falta.
 - Aplica también a los laboratorios que se suban **desde la atención** y a los que lleguen por la
   **app del cliente**.
 
+## Línea de tiempo del propietario, en lista y detalle
+
+Pedido del 11 de diciembre. **Reusar el mismo componente** de la línea de tiempo del paciente:
+lista a la izquierda (~40 %) con separadores por año, detalle del evento a la derecha (la atención
+completa, la vacuna, el estudio, la cita, la nota).
+
+- Cada evento muestra **la mascota** a la que corresponde, con un color por mascota cuando el
+  cliente tiene varias.
+- Se conservan los filtros (módulo, tipo, fechas) y «Agregar una nota». **Se suma el filtro por
+  mascota.**
+- Fechas: «Fri Dec 11 11:22 - Atención sin cita previa» tiene que decir «11 dic 2026, 11:22 ·
+  Atención sin cita previa». Revisar el resto de los textos de evento que armen la fecha a mano.
+- **Antes de construir, confirmar qué hace hoy la pantalla** para no perder nada.
+
+## «Lo realizado»: el atajo se sale del botón
+
+En Atención actual, el botón «Desparasitación» muestra «Alt+D» fuera del borde. Que la etiqueta
+quede siempre adentro: menos espacio, texto más chico o que el botón crezca. **Revisar los ocho
+botones**, en escritorio y en pantalla angosta.
+
+## «Registrar una compra ya hecha»: orden y foco de las líneas
+
+- El último producto agregado **queda primero**, resaltado un momento, y el cursor va directo a
+  **Cantidad**. Tab avanza a costo, lote y vencimiento; Enter vuelve al buscador.
+- **«Vence» viene vacío**, nunca con la fecha de hoy. Si el producto maneja vencimiento y queda
+  vacío o en una fecha pasada, aviso antes de registrar.
+- El total (unidades y monto) **visible arriba o junto al botón**, sin bajar.
+- Lo mismo en órdenes de compra, toma física, presupuestos y traslados.
+
+## «Editar producto» y «Editar servicio»: la columna derecha
+
+Pedido del 11 de diciembre. Hoy esa columna solo tiene «Guardar cambios». **Primero relevar qué
+hace la pantalla**, para no perder nada. Después, en esa columna, **fija al hacer scroll**:
+
+- **«Guardar cambios» arriba**, con aviso si hay cambios sin guardar.
+- **Resumen**: costo de referencia, precio, margen en colones y en porcentaje (en rojo si es bajo
+  o negativo) y la tarifa de IVA.
+- **Existencias**: total y por bodega, el mínimo y si está por debajo, lotes y vencimientos.
+- **Movimiento**: ventas de los últimos 30 y 90 días, la última venta, y la última compra con su
+  proveedor y su costo.
+- **Accesos**: kardex, registrar compra o ajuste, y en qué servicios se usa como insumo.
+- El texto de ayuda de los campos vacíos se ve **como ejemplo** («p. ej. Amoxicilina», gris claro)
+  o se quita.
+- Lo mismo para **«Editar servicio»**: precio, costo, margen, veces vendido e insumos.

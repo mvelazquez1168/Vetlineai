@@ -484,6 +484,16 @@ const GRUPOS: Grupo[] = [
         permiso: "cliente.ver",
       },
       {
+        // Lo que VA A SALIR, al lado de lo que ya salió. Va con su
+        // propia entrada y no escondido dentro de la otra pantalla
+        // porque es la tarea del arranque: la clínica la abre para
+        // aprobar la lista antes de encender los recordatorios.
+        to: "/admin/lo-que-se-enviaria",
+        etiqueta: "Lo que se enviaría",
+        icono: "campana",
+        permiso: "cliente.ver",
+      },
+      {
         // Posibles duplicados · Productos sin clasificar · Fichas por
         // completar. Tres listas que son la misma tarea y vivían en tres
         // módulos que no se hablaban.

@@ -151,3 +151,89 @@ export const enviosApi = {
   correrPurga: () =>
     enviarJson<{ hecho: PlanDePurga }>("/envios/purga/correr", { confirmado: true }),
 };
+
+// ---------------------------------------------------------------------
+// LO QUE SE ENVIARÍA — la vista previa del lunes 14
+// ---------------------------------------------------------------------
+//
+// La otra mitad del registro: acá está lo que VA A SALIR y arriba lo que
+// YA SALIÓ. Los dos con el mismo permiso y la misma exportación.
+//
+// NINGÚN CRITERIO SE REPITE ACÁ. El servidor devuelve, por cliente, qué
+// le pasa a su mensaje y por qué, en la frase que va a quedar en el
+// registro; la pantalla la muestra tal cual.
+// ---------------------------------------------------------------------
+
+export type SuerteDelMensaje = "sale" | "sale_mas_tarde" | "pospuesto" | "no_sale";
+
+export interface FilaDeVistaPrevia {
+  propietarioId: string;
+  cliente: string;
+  email: string | null;
+  telefono: string | null;
+  suerte: SuerteDelMensaje;
+  canal: "correo" | "whatsapp" | "push";
+  destino: string | null;
+  porQue: string;
+  motivo: string | null;
+  dosis: number;
+  mascotas: Array<{
+    nombre: string;
+    pendientes: Array<{ tipo: string; frase: string; fecha: string; vencido: boolean }>;
+  }>;
+  fechaMasCercana: string;
+  tramo: "vencido" | "vence_pronto";
+  tanda: number;
+}
+
+export interface VistaPreviaDelEnvio {
+  hoy: string;
+  filas: FilaDeVistaPrevia[];
+  resumen: {
+    mensajes: number;
+    mascotas: number;
+    dosis: number;
+    porCanal: Array<{ canal: string; n: number }>;
+    pospuestos: number;
+    fuera: Array<{ motivo: string; n: number }>;
+  };
+  duenosPorDia: number;
+  tope: { activo: boolean; diasEntreMensajes: number };
+  interruptores: {
+    vacunacionActivo: boolean;
+    diasAvisoVacunacion: number;
+    desparasitacionActivo: boolean;
+    diasAvisoDesparasitacion: number;
+  };
+}
+
+export interface MensajeDeEjemplo {
+  propietarioId: string;
+  cliente: string;
+  destino: string | null;
+  canal: string;
+  asunto: string;
+  html: string;
+  texto: string;
+  contenido: string;
+  suerte: SuerteDelMensaje;
+  porQue: string;
+  enlaceDeBajaDeMuestra: string;
+}
+
+export interface ResultadoDePrueba {
+  enviado: boolean;
+  simulado: boolean;
+  destino: string;
+  asunto: string;
+  motivo: string | null;
+}
+
+export const vistaPreviaApi = {
+  cargar: () => pedir<VistaPreviaDelEnvio>("/envios/vista-previa"),
+  mensaje: (propietarioId: string) =>
+    pedir<MensajeDeEjemplo>(`/envios/vista-previa/${propietarioId}/mensaje`),
+  prueba: (propietarioId: string, a: string) =>
+    enviarJson<ResultadoDePrueba>(`/envios/vista-previa/${propietarioId}/prueba`, { a }),
+  rutaDeLaPlanilla: () => "/api/envios/vista-previa.xlsx",
+};

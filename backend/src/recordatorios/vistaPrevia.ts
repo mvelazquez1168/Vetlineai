@@ -103,6 +103,25 @@ export interface VistaPreviaDelEnvio {
   duenosPorDia: number;
   /** El tope de frecuencia vigente, para que la pantalla lo diga. */
   tope: { activo: boolean; diasEntreMensajes: number };
+  /**
+   * LOS INTERRUPTORES DE CLÍNICA › NOTIFICACIONES que esta cola obedece.
+   *
+   * POR QUÉ VAN EN LA VISTA PREVIA. Si «vacunación» está apagado, la
+   * lista sale sin una sola vacuna y la pantalla no tiene cómo
+   * explicarlo: parece que no hay nada pendiente. La ausencia por
+   * configuración y la ausencia por falta de datos se ven iguales, y son
+   * cosas distintas —una se arregla con un clic—.
+   *
+   * SALEN DE LA MISMA TABLA QUE CONSULTA `colaDeResumenes`
+   * (`configuracion_notificaciones`), no de una segunda lectura en el
+   * navegador: lo que la pantalla muestra es lo que la cola obedeció.
+   */
+  interruptores: {
+    vacunacionActivo: boolean;
+    diasAvisoVacunacion: number;
+    desparasitacionActivo: boolean;
+    diasAvisoDesparasitacion: number;
+  };
 }
 
 export async function vistaPreviaDelEnvio(
@@ -114,6 +133,29 @@ export async function vistaPreviaDelEnvio(
   const cola = await colaDeResumenes(db, tenantId, { hoy });
   const duenosPorDia = await politicaNumero(db, tenantId, POLITICA_DUENOS_POR_DIA);
   const tope = await topeSemanal(db, tenantId);
+
+  const cn = await db.query<{
+    vacunacion_activo: boolean;
+    dias_aviso_vacunacion: number;
+    desparasitacion_activo: boolean;
+    dias_aviso_desparasitacion: number;
+  }>(
+    `SELECT COALESCE(vacunacion_activo, true) AS vacunacion_activo,
+            COALESCE(dias_aviso_vacunacion, 7) AS dias_aviso_vacunacion,
+            COALESCE(desparasitacion_activo, true) AS desparasitacion_activo,
+            COALESCE(dias_aviso_desparasitacion, 7) AS dias_aviso_desparasitacion
+       FROM configuracion_notificaciones WHERE tenant_id = $1`,
+    [tenantId]
+  );
+  // SIN FILA, TODO ENCENDIDO: es el mismo COALESCE que hace la cola. Una
+  // clínica que nunca abrió la pantalla de notificaciones recibe los
+  // avisos, no se queda sin ellos.
+  const interruptores = {
+    vacunacionActivo: cn.rows[0]?.vacunacion_activo ?? true,
+    diasAvisoVacunacion: Number(cn.rows[0]?.dias_aviso_vacunacion ?? 7),
+    desparasitacionActivo: cn.rows[0]?.desparasitacion_activo ?? true,
+    diasAvisoDesparasitacion: Number(cn.rows[0]?.dias_aviso_desparasitacion ?? 7),
+  };
 
   const fuera = new Map<string, number>();
   const filas: FilaDeVistaPrevia[] = [];
@@ -203,6 +245,7 @@ export async function vistaPreviaDelEnvio(
     filas,
     duenosPorDia,
     tope,
+    interruptores,
     resumen: {
       mensajes: salen.length,
       mascotas: salen.reduce((a, f) => a + f.mascotas.length, 0),

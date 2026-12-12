@@ -88,6 +88,7 @@ import { Iniciativas } from "./pages/admin/Iniciativas";
 import { PersonasContainer } from "./pages/admin/Personas.container";
 import { CalidadDeDatos } from "./pages/admin/CalidadDeDatos";
 import { EnviosAClientes } from "./pages/admin/EnviosAClientes";
+import { LoQueSeEnviaria } from "./pages/admin/LoQueSeEnviaria";
 import { EstadoMigracion } from "./pages/admin/EstadoMigracion";
 import { ImportarVentasDigitalVet } from "./pages/ventas/ImportarVentasDigitalVet";
 import { SalasYEquipos } from "./pages/admin/SalasYEquipos";
@@ -360,6 +361,16 @@ export const rutasDeLaApp = (
           path="envios"
           element={
             <ConPermiso permiso="cliente.ver"><EnviosAClientes /></ConPermiso>
+          }
+        />
+        {/* La otra mitad del registro: lo que VA A SALIR. Mismo permiso
+            que el de arriba, porque es la misma pregunta —que le estamos
+            mandando a mis clientes— mirada hacia adelante. El envio de
+            prueba, adentro, pide clinica.configurar. */}
+        <Route
+          path="lo-que-se-enviaria"
+          element={
+            <ConPermiso permiso="cliente.ver"><LoQueSeEnviaria /></ConPermiso>
           }
         />
         {/* Prompt 21 §8: de dónde vinieron los datos y el interruptor

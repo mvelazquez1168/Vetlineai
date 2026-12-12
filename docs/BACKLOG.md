@@ -595,3 +595,32 @@ por item —«no tiene receta de insumos cargada», «algun insumo de la receta 
 costo por minuto del personal»— y `rentabilidad.ts:176` la expone como `faltantesDelCosto`. El
 icono «incompleto» y el aviso de arriba se arman **de esa lista**, no de una nueva: hoy esos textos
 se muestran enteros dentro de la tabla, y ese es justamente el texto largo que hay que sacar.
+
+## Pestana «Clientes» con tabla Pareto
+
+Finanzas -> Rentabilidad, junto a productos y servicios y **con el mismo componente**: tres
+pestanas que contestan la misma clase de pregunta tienen que verse y funcionar igual.
+
+- Todos los clientes del periodo, de mayor a menor por **ingresos**, con **selector para ordenar
+  por margen**.
+- Columnas: posicion, cliente, mascotas, visitas, ticket promedio, ingresos, margen; % de
+  contribucion y % acumulado; **lineas que consume** (consulta, grooming, farmacia…); **ultima
+  visita y riesgo**.
+- Resaltado el **80 % de los ingresos**, con el resumen arriba: «58 de 640 clientes generan el
+  80 %».
+- **La alerta que vale la pantalla**: clientes del 80 % **con riesgo alto o sin visita reciente**.
+  Son los que mas cuesta perder.
+- Acciones con seleccion: **crear o agregar a un segmento** y **asignar una oportunidad del CRM**
+  —«llamar a los mejores clientes que no vienen hace 4 meses»—.
+- Clic en el cliente abre su ficha. Filtros por periodo y linea, buscador y exportacion con logo.
+
+**El permiso ya existe y no hay que inventarlo**: la pantalla de Rentabilidad ya esta detras de
+`finanzas.rentabilidad.ver` **mas** `catalogo.ver_costos` (`routes/resultados.routes.ts:80`). La
+pestana de clientes va detras de los mismos: muestra cuanto gasta cada cliente, que es igual de
+sensible que el costo de un servicio. **No usar `reportes.ver`**, que lo tienen el medico y el
+contador.
+
+**Y el riesgo se toma del que ya hay**, no de uno nuevo: `clientesEnRiesgo`
+(`crm/indicadores.ts:554`) es el mismo que usan la bandeja del dia y el programa de recuperacion
+—tres visitas minimo y 3x el intervalo propio del cliente—. Un segundo criterio de riesgo en esta
+tabla seria un cliente «en riesgo» aca y «al dia» en el CRM.

@@ -396,3 +396,35 @@ Lo que tiene que pasar:
 **Antes de construir hay que decidir una cosa que no decide el codigo**: con `inv_marcas` vacia y
 51 proveedores cargados, o alguien carga las marcas, o se deducen de los nombres de producto. No
 inventar la segunda sin preguntar.
+
+## Publicacion para la app del cliente: quien puede, y que se publica
+
+**Quien puede publicar, verificado el 11 de diciembre.** No es «el medico tratante»: es el
+**permiso `expediente.escribir`**. `PanelAppDelCliente.tsx:96` esconde los botones con
+`puede("expediente.escribir")` y `appClienteAdmin.routes.ts` lo exige del lado del servidor. La
+migracion 139 se lo da al rol **`medico`**; el administrador de clinica no lo tiene, y el
+asistente tecnico tampoco —tiene `expediente.signos` a proposito—.
+
+Por eso el AD ve «SIN PUBLICAR» y ningun boton: **es por permiso**, y la pantalla no lo dice.
+
+**OJO CON LA REDACCION**: «Solo el medico tratante puede publicar» seria falso. Hoy puede
+**cualquier medico de la clinica**, no solo el tratante —mismo criterio que para descargar
+informes—. El texto tiene que decir lo real: «Para publicar hace falta poder escribir en el
+expediente. Pedile a un medico de la clinica que lo publique.»
+
+Lo que falta construir:
+
+1. **Decir por que no se puede**, en vez de no mostrar nada. Es chico.
+2. **Informe de la visita con contenido elegible**: al publicar, el medico ve una **vista previa de
+   lo que va a recibir el cliente** y marca que incluir —diagnostico, recomendaciones, plan o
+   indicaciones, receta con horarios, proximo control—. Por omision: recomendaciones, receta y
+   control, en lenguaje simple. **El texto clinico interno —anamnesis, examen, notas— no sale
+   nunca.**
+3. **Laboratorio publicable**: en la pestana Laboratorio y en el detalle de cada estudio, «Publicar
+   al cliente» con un campo para el comentario del medico («Los valores estan dentro de lo
+   normal…»). El cliente ve el resultado con ese comentario.
+4. Todo eso **tambien en el panel de detalle de la linea de tiempo**, para cada visita y cada
+   estudio.
+
+Probar en la demo **con el usuario medico y con el administrador**: son dos resultados distintos y
+los dos tienen que ser legibles.

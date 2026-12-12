@@ -528,3 +528,46 @@ datos de Medicavet:
   el rechazo legible y Hacienda caida.
 - Plan de corte dia por dia, con **el consecutivo como el riesgo principal**: el numero tiene que
   continuar exactamente donde quedo Digital Vet, y ese dato lo da la clinica el 31 por escrito.
+
+## Pareto como tabla, no como grafico
+
+**Donde esta hoy, confirmado el 11 de diciembre**: Finanzas -> Gestion, tarjeta «Pareto del
+margen» (`Gestion.tsx:816`), alimentada por `finanzas/rentabilidad.ts:268`.
+
+**Y hoy ya pierde cosas**, que es mas de lo que el pedido supone:
+
+- calcula **solo por margen**, nunca por ingresos (`:269`);
+- **descarta los de margen cero o negativo** antes de ordenar —o sea, los que mas urge mirar no
+  aparecen—;
+- **corta la lista apenas llega al 80 %** (`:277`): nunca se ve el resto del catalogo;
+- y el grafico dibuja **solo los 15 primeros** (`Gestion.tsx:819`).
+
+O sea: de 412 items se ven 15, elegidos por un criterio que no se puede cambiar. La tabla no es un
+complemento del grafico; es lo que falta.
+
+- Tabla con **todos** los productos y servicios del periodo, de mayor a menor: posicion, nombre,
+  linea de negocio, cantidad, ingresos, % de contribucion, % acumulado, margen y % de margen.
+- **Resaltado el 80 % del acumulado**, con el resumen arriba: «38 de 412 items (9 %) generan el
+  80 % de los ingresos».
+- Opcional: clasificacion **A / B / C** (80 / 15 / 5) con su color.
+- **Selector por ingresos o por margen** —hoy no existe—.
+- Filtros por periodo, linea de negocio y tipo, con buscador.
+- Clic en un item abre su ficha o su detalle de ventas. Exportacion a Excel y PDF con logo.
+- El grafico se queda **como complemento chico**, no como la vista principal.
+
+## Matriz de volumen y margen: un color por cuadrante
+
+Finanzas -> Rentabilidad. Los cuatro cuadrantes ya existen con su nombre en
+`finanzas/rentabilidad.ts:342-356` —Estrella, Caballo de batalla, Enigma, Perro— pero **no tienen
+color**.
+
+- **Estrella verde, Caballo de batalla ambar, Enigma azul, Perro rojo suave o gris**: fondo tenue
+  y borde o icono del mismo color, legibles en modo claro y oscuro, **con contraste AA medido**,
+  no a ojo.
+- **El mismo color en los cuatro lugares**: la matriz, la etiqueta del cuadrante en la tabla de
+  Pareto, la ficha del producto o servicio y las respuestas del asesor. **Un solo mapa de cuadrante
+  a color**, como se hizo con `coloresDeGrupo.ts`: dos mapas que hoy coinciden son dos respuestas
+  el dia que alguien cambie uno.
+- **El eje del grafico de barras se salta un nombre de cada dos.** Que se vean todos: inclinados,
+  abreviados con el nombre completo al pasar el mouse, o barras horizontales —que para nombres
+  largos suele ser la unica que se lee de verdad—.

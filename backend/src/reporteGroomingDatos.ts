@@ -211,7 +211,26 @@ export async function obtenerDatosReporteGrooming(
   // orden. Escrito tres veces, el día que cambie uno el reporte
   // ordenaría por una fecha y mostraría otra (ya pasó en el reporte de
   // atenciones).
-  const DIA = `(COALESCE(cu.cerrada_en, cu.abierta_en) AT TIME ZONE $3)::date`;
+  // EL DÍA DE LA VENTA, CON EL NÚMERO DE PARÁMETRO QUE LE TOQUE.
+  //
+  // DEFECTO REAL QUE ESTO CIERRA (12 de diciembre): esta expresión tenía
+  // `$3` escrito a mano, así que TODA consulta que la usara estaba
+  // obligada a pasar tres parámetros en ese orden exacto. La consulta
+  // del último día con ventas usa solo `hasta` y la zona, pero tenía que
+  // pasar `desde` igual para no mover las posiciones… y como `$1` no
+  // aparecía en el texto, Postgres no podía deducir su tipo:
+  //
+  //     42P18  could not determine data type of parameter $1
+  //
+  // El reporte de grooming entero devolvía «Error al generar el reporte»
+  // CON CUALQUIER RANGO desde que se agregó esa consulta. Dos días
+  // caído, y en pantalla se veía como un problema del rango.
+  //
+  // Con el índice como argumento, cada consulta declara los parámetros
+  // que de verdad usa y ninguna arrastra uno de más.
+  const diaDeLaVenta = (indiceZona: number): string =>
+    `(COALESCE(cu.cerrada_en, cu.abierta_en) AT TIME ZONE $${indiceZona})::date`;
+  const DIA = diaDeLaVenta(3);
 
   const grooming = condicionDeGrooming(params.length + 1);
   params.push(...grooming.params);
@@ -340,11 +359,16 @@ export async function obtenerDatosReporteGrooming(
     if (clave > rango.hasta) break;
     if (!conVentas.has(clave)) diasSinVentas.push(clave);
   }
+  // DOS PARÁMETROS, Y LOS DOS SE USAN: `hasta` y la zona. El último día
+  // con ventas no necesita el inicio del rango —es «lo último que se
+  // vendió hasta esta fecha»—, y pasarlo de todas formas fue lo que
+  // tumbó el reporte.
+  const DIA_HASTA = diaDeLaVenta(2);
   const ultimo = await db.query<{ dia: string | null }>(
-    `SELECT max(${DIA})::text AS dia
+    `SELECT max(${DIA_HASTA})::text AS dia
        FROM vta_cuentas cu
-      WHERE ${DIA} <= $2::date AND cu.estado <> 'anulada'`,
-    [rango.desde, rango.hasta, zonaClinica]
+      WHERE ${DIA_HASTA} <= $1::date AND cu.estado <> 'anulada'`,
+    [rango.hasta, zonaClinica]
   );
   const quienes = new Map<string, string>();
   for (const f of filas) {

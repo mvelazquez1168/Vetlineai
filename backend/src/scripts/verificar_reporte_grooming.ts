@@ -324,6 +324,78 @@ async function main() {
       assert(!texto.includes("Invalid Date"), "y no dice «Invalid Date» en ninguna parte");
       assert(!texto.includes("NaN"), "ni «NaN»");
     });
+    // =================================================================
+    console.log("\n7. EL MES EN CURSO, Y UN RANGO QUE LLEGA AL FUTURO");
+    // =================================================================
+    //
+    // DEFECTO REAL QUE ESTO CIERRA (12 de diciembre): el reporte entero
+    // devolvía «Error al generar el reporte» con CUALQUIER rango —42P18,
+    // «could not determine data type of parameter $1»— desde que se
+    // agregó la consulta del último día con ventas. Dos días caído, y en
+    // pantalla parecía un problema del rango elegido.
+    //
+    // LAS SECCIONES DE ARRIBA YA LO ATRAPABAN: este verificador falla
+    // entero contra el código roto. Lo que faltó no fue una aserción,
+    // fue correrlo. Así que esta sección agrega lo que el prompt pide
+    // —el mes en curso y un rango que llega al futuro— y lo prueba
+    // explícitamente, para que el día que alguien lea el verificador vea
+    // que el caso de Miguel está nombrado.
+    await conAlcanceTenant(tenantId, async (db) => {
+      const primeroDelMes = `${HOY.slice(0, 7)}-01`;
+      const finDelMes = `${HOY.slice(0, 7)}-31`;
+      const rangos: Array<{ desde: string; hasta: string; que: string }> = [
+        { desde: primeroDelMes, hasta: finDelMes, que: "el mes en curso, hasta el 31" },
+        { desde: primeroDelMes, hasta: HOY, que: "del 1 a hoy" },
+        { desde: HOY, hasta: HOY, que: "un solo día: hoy" },
+        { desde: "2030-01-01", hasta: "2030-12-31", que: "un año entero en el futuro" },
+        { desde: HOY, hasta: primeroDelMes, que: "al revés: hasta antes que desde" },
+      ];
+      for (const r of rangos) {
+        let fallo: string | null = null;
+        let lineas = -1;
+        try {
+          const d = await obtenerDatosReporteGrooming(db, r, { zona: ZONA_POR_OMISION });
+          lineas = d.lineas;
+        } catch (err) {
+          fallo = (err as Error).message;
+        }
+        assert(fallo === null, `el reporte carga con ${r.que}`, fallo ?? `${lineas} línea(s)`);
+      }
+
+      // Y QUE EL ÚLTIMO DÍA CON VENTAS SEA EL QUE ES, no solo que no
+      // falle: la consulta que tumbó el reporte es justo la que lo
+      // calcula, y un arreglo que la dejara devolviendo null pasaría la
+      // aserción de arriba sin servir para nada.
+      const delMes = await obtenerDatosReporteGrooming(
+        db,
+        { desde: primeroDelMes, hasta: finDelMes },
+        { zona: ZONA_POR_OMISION }
+      );
+      assert(
+        delMes.ultimoDiaConVentas !== null,
+        "y dice cuál fue el último día con ventas",
+        delMes.ultimoDiaConVentas
+      );
+      assert(
+        typeof delMes.ultimoDiaConVentas === "string" &&
+          /^\d{4}-\d{2}-\d{2}$/.test(delMes.ultimoDiaConVentas),
+        "como texto «aaaa-mm-dd», no como Date (familia D-018)",
+        delMes.ultimoDiaConVentas
+      );
+      // EL FUTURO NO INVENTA VENTAS. Un rango de 2030 no puede traer un
+      // último día con ventas de 2030.
+      const futuro = await obtenerDatosReporteGrooming(
+        db,
+        { desde: "2030-01-01", hasta: "2030-12-31" },
+        { zona: ZONA_POR_OMISION }
+      );
+      assert(
+        futuro.lineas === 0,
+        "un rango en el futuro no trae ninguna línea",
+        futuro.lineas
+      );
+    });
+
   } finally {
     await limpiar();
     await pool.end();

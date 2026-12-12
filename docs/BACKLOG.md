@@ -478,3 +478,30 @@ Lo que hay que construir antes de encender:
 5. **Correo de prueba** de cada programa a `vamzz2026@gmail.com`.
 6. Revisar los textos y el reemplazo de variables, con `rellenarPlantilla` —la que ya existe— y no
    con una copia.
+
+## Las tarjetas de indicadores se descuadran con el asesor abierto
+
+Pedido del 11 de diciembre. En Finanzas -> Simulador, con el panel del asesor abierto, las cuatro
+tarjetas quedan en una fila angosta: los titulos se parten **letra por letra** y los montos se
+salen de la tarjeta.
+
+La causa esta a la vista: las filas se arman con `sm:grid-cols-4`, que mira el ancho de la
+**ventana**. Abrir el asesor no cambia el ancho de la ventana, le quita ancho al contenido; la
+grilla sigue creyendo que tiene lugar para cuatro. Son al menos **25 pantallas** las que usan
+`KpiCard`, asi que esto se arregla **en el componente comun y en la fila**, no pantalla por
+pantalla.
+
+- Las filas se acomodan al **ancho real disponible**: cuatro, dos o una por fila.
+- Los titulos **nunca se cortan a mitad de palabra**: si no caben, se achican o pasan a dos lineas
+  enteras.
+- Los montos se achican lo necesario para quedar adentro.
+- Numeros con **separador de miles** («25 500», no «25500»).
+- Revisar Inicio, Finanzas, Inventario, CRM y Reportes, **con el asesor abierto y cerrado**, en
+  escritorio y en pantalla angosta.
+
+**OJO CON LAS CONTAINER QUERIES**: `@container` es de **Safari 16**, y hoy mismo tuvimos un
+usuario de Medicavet en un Mac con Safari **anterior a la 16.4** que no podia abrir el sistema;
+por eso el objetivo de compilacion quedo en `safari14`. Una grilla con container queries se veria
+rota justo en la maquina del incidente. Lo que resuelve el mismo problema **sin dejar a nadie
+afuera** es `grid-template-columns: repeat(auto-fit, minmax(...))`, que mide el contenedor y no la
+ventana, y funciona desde Safari 10.3.

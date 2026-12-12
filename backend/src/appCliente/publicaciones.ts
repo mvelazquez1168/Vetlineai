@@ -41,6 +41,8 @@ export interface Publicacion {
   retiradoEn: string | null;
   notaInterna: string | null;
   vistoEn: string | null;
+  /** De que atencion es, cuando la pieza es un informe de visita. */
+  atencionId: string | null;
 }
 
 /**
@@ -195,12 +197,21 @@ function aPublicacion(f: Record<string, unknown>): Publicacion {
     retiradoEn: (f.retirado_en as string) ?? null,
     notaInterna: (f.nota_interna as string) ?? null,
     vistoEn: (f.visto_en as string) ?? null,
+    atencionId: (f.atencion_id as string) ?? null,
   };
 }
 
 const COLUMNAS = `p.id, p.tipo, p.referencia_id, p.paciente_id, p.propietario_id, p.estado,
                   p.publicado_en::text, p.publicado_por, per.nombre AS publicado_nombre,
-                  p.retirado_en::text, p.nota_interna, p.visto_en::text`;
+                  p.retirado_en::text, p.nota_interna, p.visto_en::text,
+                  -- DE QUE ATENCION ES, cuando la pieza es un informe.
+                  --
+                  -- Sin esto, la linea de tiempo no puede decir en cada
+                  -- visita si su informe esta publicado: referencia_id
+                  -- apunta al informe, no a la atencion, y preguntarlo
+                  -- visita por visita serian 43 llamadas en el
+                  -- expediente de un paciente con historia.
+                  inf.atencion_id AS atencion_id`;
 
 export async function verPublicacion(
   db: PoolClient,
@@ -212,6 +223,8 @@ export async function verPublicacion(
     `SELECT ${COLUMNAS}
        FROM app_cli_publicaciones p
        LEFT JOIN personas per ON per.id = p.publicado_por
+       LEFT JOIN app_cli_informes inf
+              ON p.tipo = 'informe' AND inf.id = p.referencia_id
       WHERE p.tenant_id = $1 AND p.tipo = $2 AND p.referencia_id = $3`,
     [tenantId, tipo, referenciaId]
   );
@@ -247,6 +260,8 @@ export async function publicadas(
     `SELECT ${COLUMNAS}
        FROM app_cli_publicaciones p
        LEFT JOIN personas per ON per.id = p.publicado_por
+       LEFT JOIN app_cli_informes inf
+              ON p.tipo = 'informe' AND inf.id = p.referencia_id
       WHERE ${condiciones.join(" AND ")}
       ORDER BY p.publicado_en DESC`,
     params
@@ -271,6 +286,8 @@ export async function clientePuedeVer(
     `SELECT ${COLUMNAS}
        FROM app_cli_publicaciones p
        LEFT JOIN personas per ON per.id = p.publicado_por
+       LEFT JOIN app_cli_informes inf
+              ON p.tipo = 'informe' AND inf.id = p.referencia_id
       WHERE p.propietario_id = $1 AND p.tipo = $2 AND p.referencia_id = $3
         AND p.estado = 'publicado'`,
     [propietarioId, tipo, referenciaId]
@@ -315,6 +332,8 @@ export async function panelDeLaClinica(
     `SELECT ${COLUMNAS}
        FROM app_cli_publicaciones p
        LEFT JOIN personas per ON per.id = p.publicado_por
+       LEFT JOIN app_cli_informes inf
+              ON p.tipo = 'informe' AND inf.id = p.referencia_id
       WHERE p.tenant_id = $1 AND p.paciente_id = $2
       ORDER BY p.creado_en DESC`,
     [tenantId, pacienteId]

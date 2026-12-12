@@ -14,6 +14,7 @@
 //   5. a 390 px las flechas se ven y desplazan de verdad la tira;
 //   6. al elegir la última pestaña, la barra la trae a la vista.
 // ---------------------------------------------------------------------
+import { readFileSync } from "node:fs";
 import playwright from "file:///C:/Users/Miguel/AppData/Local/npm-cache/_npx/ad9a3fdbcad992c6/node_modules/playwright-core/index.js";
 const { chromium } = playwright;
 const EJE =
@@ -89,7 +90,22 @@ try {
     },
     CONTRASTE
   );
-  afirmar(barra.hay && barra.pestanas === 12, "la barra dibuja las doce pestañas", `${barra.pestanas}`);
+  // CUANTAS PESTANAS DEFINE EL CODIGO, no un numero escrito aca.
+  //
+  // Decia 12 y el 11 de diciembre se quito «Visitas»: el verificador
+  // fallo sin que nada se hubiera roto. Lo que hay que comprobar es
+  // que la barra dibuje TODAS las que la aplicacion define, sea cual
+  // sea el numero.
+  const fuente = readFileSync("src/components/expediente/PestanasExpediente.tsx", "utf8");
+  const bloque = fuente.slice(fuente.indexOf("const PESTANAS"), fuente.indexOf("const ETIQUETA_EVENTO"));
+  // Se cuentan las claves, no las llaves: varias entradas estan
+  // escritas en varias lineas y `{ clave:` no las encontraba.
+  const definidas = (bloque.match(/clave: "/g) ?? []).length;
+  afirmar(
+    barra.hay && barra.pestanas === definidas,
+    "la barra dibuja todas las pestañas que define el codigo",
+    `${barra.pestanas} dibujadas, ${definidas} definidas`
+  );
   afirmar(
     barra.conIcono === barra.pestanas,
     "todas las pestañas tienen ícono",

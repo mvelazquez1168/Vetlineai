@@ -39,6 +39,8 @@ export interface PiezaPublicable {
   retiradoEn: string | null;
   notaInterna: string | null;
   vistoEn: string | null;
+  /** De que atencion es, cuando la pieza es un informe de visita. */
+  atencionId?: string | null;
 }
 
 export interface InformeParaElCliente {

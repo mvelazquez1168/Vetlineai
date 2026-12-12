@@ -3,7 +3,7 @@ import { fechaHoyEnZona, formatearFechaCorta } from "../../lib/formatFecha";
 import { TextoMarkdown } from "../ui/TextoMarkdown";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   rutaDelCaso,
@@ -35,6 +35,8 @@ import { etiquetaDeOrigen } from "../../lib/origenDeLosDatos";
 import { AtencionActual } from "./AtencionActual";
 import { PanelConsultaCerrada } from "./PanelConsultaCerrada";
 import { BarraDePestanas } from "./BarraDePestanas";
+import { InformeDeLaVisita } from "./InformeDeLaVisita";
+import { appClienteExpedienteApi } from "../../lib/appClienteApi";
 import { ModalLaboratorio } from "./ModalLaboratorio";
 import { ModalEditarEstudio } from "./ModalEditarEstudio";
 import { AnaliticaDeAnalitos } from "./AnaliticaDeAnalitos";
@@ -122,7 +124,6 @@ const PESTANAS: Array<{
   // pantalla, el paciente está delante.
   { clave: "atencion", etiqueta: "Atención actual", icono: "medico" },
   { clave: "linea", etiqueta: "Línea de tiempo", icono: "hora" },
-  { clave: "visitas", etiqueta: "Visitas", tipoEvento: "visita", icono: "reciente" },
   { clave: "vacunas", etiqueta: "Vacunas", tipoEvento: "vacuna", icono: "vacuna" },
   {
     clave: "desparasitaciones",
@@ -148,6 +149,15 @@ const PESTANAS: Array<{
   { clave: "consentimientos", etiqueta: "Consentimientos", icono: "check" },
 ];
 
+// LA PESTANA «VISITAS» SE QUITO (11 de diciembre).
+//
+// Era la linea de tiempo filtrada por `visita`, y lo unico propio que
+// tenia era el bloque para publicar el informe. Ese bloque ahora vive
+// pegado a cada visita, en el panel de detalle de la linea de tiempo,
+// que es donde alguien lo busca.
+//
+// La clave «visitas» sigue aceptandose en la URL: un enlace viejo abre
+// la linea de tiempo con el filtro puesto en vez de romperse.
 const ETIQUETA_EVENTO: Record<string, string> = {
   visita: "Visita",
   vacuna: "Vacuna",
@@ -291,7 +301,16 @@ export function PestanasExpediente({
             onCerrada={onCambio}
           />
         )}
-        {pestana === "linea" && <LineaDeTiempo pacienteId={pacienteId} conDetalle />}
+        {/* UN ENLACE VIEJO A «VISITAS» NO SE ROMPE: abre la linea de
+            tiempo con el filtro puesto en visitas. La pestana ya no
+            existe, pero los enlaces que quedaron por ahi si. */}
+        {(pestana === "linea" || pestana === "visitas") && (
+          <LineaDeTiempo
+            pacienteId={pacienteId}
+            conDetalle
+            tipoInicial={pestana === "visitas" ? "visita" : ""}
+          />
+        )}
 
         {/* IMÁGENES Y DOCUMENTOS (revisión del 2026-11-27).
             Antes esta pestaña era la línea de tiempo filtrada por el
@@ -833,10 +852,13 @@ function LineaDeTiempo({
   tipoFijo,
   titulo,
   conDetalle = false,
+  tipoInicial = "",
 }: {
   pacienteId: string;
   tipoFijo?: string;
   titulo?: string;
+  /** El filtro de tipo con el que abre. Lo usa el enlace viejo a «Visitas». */
+  tipoInicial?: string;
   /**
    * LISTA A LA IZQUIERDA Y DETALLE A LA DERECHA — pedido del 11 de
    * diciembre.
@@ -867,13 +889,38 @@ function LineaDeTiempo({
   );
   /** El evento elegido, que es lo que se dibuja en el panel de la derecha. */
   const [elegido, setElegido] = useState<EventoHistoria | null>(null);
-  const [filtros, setFiltros] = useState({ tipo: "", desde: "", hasta: "" });
+  const [filtros, setFiltros] = useState({ tipo: tipoInicial, desde: "", hasta: "" });
   const [busqueda, setBusqueda] = useState("");
   const [coincidencias, setCoincidencias] = useState<
     Array<{ tipo: string; fecha: string; donde: string; fragmento: string; referencia_id: string }>
   >([]);
 
   const tipoAplicado = tipoFijo ?? filtros.tipo;
+
+  // EL ESTADO DEL INFORME DE CADA VISITA, en UNA sola llamada.
+  //
+  // El panel de publicaciones del paciente trae todas sus piezas; de
+  // las de tipo `informe` sale un mapa atencion -> estado. Preguntarlo
+  // visita por visita serian 43 llamadas en un expediente con
+  // historia, y la lista se dibujaria a saltos.
+  const [informes, setInformes] = useState<Map<string, string>>(new Map());
+  const recargarPublicaciones = useCallback(() => {
+    if (!conDetalle) return;
+    appClienteExpedienteApi
+      .panel(pacienteId)
+      .then((r) => {
+        const m = new Map<string, string>();
+        for (const pieza of r.piezas) {
+          if (pieza.tipo === "informe" && pieza.atencionId) m.set(pieza.atencionId, pieza.estado);
+        }
+        setInformes(m);
+      })
+      // Sin el modulo de la app del cliente esto responde 403, y es lo
+      // esperado: no hay informes que publicar. No es un error que
+      // merezca molestar a nadie.
+      .catch(() => setInformes(new Map()));
+  }, [pacienteId, conDetalle]);
+  useEffect(() => recargarPublicaciones(), [recargarPublicaciones]);
 
   useEffect(() => {
     setCargando(true);
@@ -1059,6 +1106,18 @@ function LineaDeTiempo({
                     en atención en curso
                   </Badge>
                 )}
+                {/* EL INFORME DE ESTA VISITA, en chico. Un punto no
+                    alcanza: «publicado» y «retenido» son decisiones
+                    distintas y la de retener alguien la tomo a
+                    proposito. */}
+                {e.tipo === "visita" && informes.has(e.referencia_id) && (
+                  <Badge
+                    variant={informes.get(e.referencia_id) === "publicado" ? "success" : "warning"}
+                    title="Estado del informe que ve el dueno en la app."
+                  >
+                    {informes.get(e.referencia_id) === "publicado" ? "informe publicado" : "informe retenido"}
+                  </Badge>
+                )}
                 {marcaDeOrigen && <Badge variant="info">{marcaDeOrigen}</Badge>}
                 {/* HISTÓRICO: lo cargó alguien de la cartilla del
                     cliente, no se aplicó acá. Una vacuna que la clínica
@@ -1181,12 +1240,23 @@ function LineaDeTiempo({
       // vuelve a montar entero. Sin esto, una adenda a medio escribir
       // pasaría de una consulta a otra.
       return (
-        <PanelConsultaCerrada
-          key={elegido.referencia_id}
-          atencionId={elegido.referencia_id}
-          esMedico={esMedico}
-          completaPorDefecto
-        />
+        <>
+          <PanelConsultaCerrada
+            key={elegido.referencia_id}
+            atencionId={elegido.referencia_id}
+            esMedico={esMedico}
+            completaPorDefecto
+          />
+          {/* LO QUE EL DUENO VE DE ESTA VISITA, pegado a la visita.
+              Antes vivia en la pestana «Visitas», que era esta misma
+              lista filtrada: el bloque estaba a dos clics de la
+              consulta a la que pertenece. */}
+          <InformeDeLaVisita
+            key={`informe-${elegido.referencia_id}`}
+            atencionId={elegido.referencia_id}
+            onCambio={() => recargarPublicaciones()}
+          />
+        </>
       );
     }
     // LOS DEMÁS TIPOS NO TIENEN PANTALLA DE LECTURA, y decirlo es mejor

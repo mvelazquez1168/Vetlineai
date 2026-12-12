@@ -666,3 +666,44 @@ Referencia de diseno: las etiquetas de Converza.
 **Lo que hay que decidir antes, y no decide el codigo**: que pasa con `alerta_manejo`. O se
 convierte en etiquetas y la columna se retira, o quedan los dos y la clinica tiene dos lugares
 para decir que un perro muerde. Lo segundo es como se pierde un dato que existia.
+
+## Las pantallas heredadas de Vetline Ai no toman el color de la clinica
+
+Clinica -> Notificaciones y servicios de IA. Los interruptores y las etiquetas «A TUS CLIENTES»
+se ven del azul de Vetline Ai y no del color de la clinica.
+
+**La causa NO es un color escrito a mano, y esto cambia el arreglo.** Medido el 11 de diciembre:
+
+- en todo `frontend/src` hay **8** colores fijos de Tailwind (`bg-blue-500`, `bg-indigo-500`,
+  `text-blue-500` y cinco mas). No estan en esta pantalla;
+- los interruptores usan `peer-checked:bg-accent` (`admin/Notificaciones.tsx:37`), que **sí es un
+  token del tema**;
+- el problema es que **`--color-accent` no se recalcula por clinica**. `index.css:49` lo fija en
+  `74 144 217` y `calcularTema` —que sí deriva `primary`, `primary-suave`, `sobre-primary` y
+  compania— **ni lo menciona**. Es un acento de plataforma, no de la clinica.
+
+Asi que hay dos decisiones antes de tocar nada:
+
+1. **o los interruptores y las etiquetas pasan a `primary`** —el color de la clinica— y `accent`
+   queda para lo que de verdad es de la plataforma;
+2. **o `calcularTema` empieza a derivar `accent` de la clinica**, con su contraste medido como ya
+   hace con `sobre-primary`.
+
+La segunda cambia el aspecto de **todo** el sistema, no solo de estas pantallas. No la tomo yo.
+
+**Y el componente comun no existe**: el interruptor esta copiado al menos en
+`admin/Notificaciones.tsx:37` y `admin/ConfigurarAutorecarga.tsx:126`, con el mismo markup
+pegado. Antes de «arreglarlo en el componente comun» hay que **crear el componente comun**.
+
+Lo demas del pedido:
+
+- revisar las pantallas que vienen de Vetline Ai —agentes, casos clinicos, area de trabajo, plan y
+  suscripcion, consumo de IA— con el mismo criterio;
+- **un cliente con solo Vetline Ai conserva el aspecto actual** con el tema por omision;
+- en esta pantalla, aprovechar el ancho: tarjetas en dos columnas o un resumen a la derecha
+  —«5 de 8 avisos activos», ultimo envio, envios del mes—.
+
+**Sobre el verificador pedido**: uno que falle ante un color fijo fuera del tema es util y sale
+barato —hoy pasaria con 8 hallazgos—, **pero no habria encontrado este defecto**, porque acá no
+hay ningun color fijo. El que haria falta de verdad es uno que compruebe que **todo token de color
+usado en pantalla lo deriva `calcularTema`**; si no, seguimos teniendo acentos que no son de nadie.

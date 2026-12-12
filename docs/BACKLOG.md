@@ -323,3 +323,18 @@ que le escribe al dueno. Es el mismo defecto de siempre: el nombre no describe l
 - Renombrarlo **«Avisar al equipo»**, con el icono del chat.
 - Cuando exista el WhatsApp asistido, un boton **distinto**: «Escribir al dueno», con el icono de
   WhatsApp.
+
+## Oportunidades asignadas visibles para quien las recibe
+
+Sale de «en espera» el 11 de diciembre. Hoy una oportunidad se puede asignar y **el asignado no se
+entera**: el dato queda en la pantalla de quien asigna.
+
+- Al asignar una o varias, la persona **recibe un aviso en la campana**, con el enlace.
+- En CRM → Oportunidades, la vista por omision es **«Mis oportunidades»** —asignadas a mi,
+  abiertas—, con la opcion de ver todas **segun el permiso**.
+- Una **tarjeta en el Inicio** de cada persona con sus oportunidades pendientes.
+- Desde la oportunidad se **registra el resultado** —contactado, agendo, ya lo hizo en otro lado,
+  no le interesa— y se cierra.
+
+**Antes de construir, confirmar que existe hoy** —campo responsable, filtros, avisos— para
+reusarlo en vez de agregar un segundo mecanismo al lado del que ya hay.

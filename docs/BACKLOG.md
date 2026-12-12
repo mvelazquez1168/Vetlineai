@@ -707,3 +707,36 @@ Lo demas del pedido:
 barato —hoy pasaria con 8 hallazgos—, **pero no habria encontrado este defecto**, porque acá no
 hay ningun color fijo. El que haria falta de verdad es uno que compruebe que **todo token de color
 usado en pantalla lo deriva `calcularTema`**; si no, seguimos teniendo acentos que no son de nadie.
+
+## Un solo centro de mensajes automaticos (despues del lunes 14)
+
+Hoy lo que recibe el cliente se configura en **cuatro lugares**, y ninguno sabe de los otros.
+
+**Lo ya localizado, para que el relevamiento arranque con esto y no desde cero:**
+
+| pantalla | que configura | donde vive |
+|---|---|---|
+| Clinica -> Notificaciones y servicios de IA | encender y apagar cada aviso, y sus dias de anticipacion | `configuracion_notificaciones`, una fila por clinica con `*_activo` y `dias_aviso_*` |
+| Fidelizacion -> Programas | textos y pasos de cada programa | `fid_programas` (`activo` + un `configuracion` jsonb), `fid_programa_reglas`, `fid_programa_versiones` |
+| Configuracion por tipo de aviso | canal, prioridad, vencimiento, tope | repartida entre `notificaciones` y el codigo de `emitirNotificacion` |
+| Envios a clientes | el registro de lo enviado y su purga | `correos_enviados`, `envios_purga_corridas`, `wa_envios` |
+
+**Donde ya se pisan, sin haber relevado todavia:**
+
+- un aviso puede estar **encendido en `configuracion_notificaciones` y apagado por
+  `CORREOS_APAGADOS`**, y la pantalla no lo dice;
+- el **tope de frecuencia** vive en `fidelizacion/motor.ts` y solo corta las promociones, asi que
+  no alcanza a los avisos de salud (ver la entrada de fidelizacion de Medicavet);
+- **`fid_programas.activo`** y los interruptores de notificaciones son dos encendidos distintos
+  para cosas que el cliente recibe igual.
+
+**Resultado esperado**: un centro unico en «Envios a clientes», con todos los mensajes agrupados
+—agenda, salud, fidelizacion— y **cada uno en una sola ficha**: encendido, texto con variables y
+vista previa, canal y respaldo, momento de envio, prioridad, tope y estadisticas. Arriba, las
+reglas generales: tope por cliente por semana, horario de envio y el freno general de correos.
+
+Las pantallas actuales **remiten a esa misma ficha**. Una sola fuente de verdad.
+
+**La condicion que hace que esto no termine en una quinta pantalla**: el centro no puede ser una
+vista nueva encima de las cuatro. O se mueve la configuracion ahi y las otras quedan como
+accesos, o vamos a tener cinco lugares en vez de cuatro.

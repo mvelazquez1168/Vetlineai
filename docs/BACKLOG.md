@@ -338,3 +338,28 @@ entera**: el dato queda en la pantalla de quien asigna.
 
 **Antes de construir, confirmar que existe hoy** —campo responsable, filtros, avisos— para
 reusarlo en vez de agregar un segundo mecanismo al lado del que ya hay.
+
+## Reservas: el plazo de guardado tiene que correr en horario de atencion
+
+**Verificado el 11 de diciembre, y el defecto es real.** `appCliente/reservas.ts:439` guarda
+
+    retener_hasta = now() + ($10 || ' minutes')::interval
+
+o sea **horas de reloj**. Con los 240 minutos de hoy, una solicitud de las 22:00 **vence a las
+02:00**, de madrugada, sin que nadie la haya visto; a las 06:00 `reservas.ts:354` ya la paso a
+`vencida` y `agenda/disponibilidad.ts:312` libero la hora. El cliente se entera de que le
+cancelaron sola.
+
+Lo que tiene que pasar:
+
+- el plazo corre **solo dentro del horario de atencion** de la clinica —y de la sede, cuando haya
+  varias—, saltando noches, domingos y feriados configurados;
+- si la solicitud llega fuera de horario, el cliente recibe **al instante**: «Recibimos su
+  solicitud; se la confirmamos a partir de [hora de apertura]»;
+- al abrir, **las pendientes aparecen primero**, con aviso a recepcion;
+- el texto de ayuda del campo explica que el tiempo se cuenta en horario de atencion.
+
+**Lo que ya existe y hay que reusar, no rehacer**: `clinica/horarios.ts` tiene `sePuedeAgendar`,
+`horarioDeLaClinica` y `excepcionesDeLaClinica` —los bloques por dia y los feriados—. Lo que falta
+no es el horario: es una funcion que sume N minutos **habiles** sobre el, y que la use tanto el
+calculo de `retener_hasta` como el aviso al cliente.

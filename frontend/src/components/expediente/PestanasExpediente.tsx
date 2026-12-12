@@ -1,5 +1,5 @@
 import { plural } from "../../lib/plural";
-import { fechaHoyEnZona } from "../../lib/formatFecha";
+import { fechaHoyEnZona, formatearFechaCorta } from "../../lib/formatFecha";
 import { TextoMarkdown } from "../ui/TextoMarkdown";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
@@ -161,11 +161,28 @@ const ETIQUETA_EVENTO: Record<string, string> = {
   dueno: "Cambio de dueño",
 };
 
-function fechaCorta(valor: string): string {
-  const d = new Date(valor);
-  return Number.isNaN(d.getTime())
-    ? valor
-    : d.toLocaleDateString("es-CR", { day: "2-digit", month: "short", year: "numeric" });
+/**
+ * LA FECHA CORTA, CON LA ZONA DE LA CLÍNICA Y NO LA DEL NAVEGADOR.
+ *
+ * Esto era una copia: `new Date(valor).toLocaleDateString("es-CR", …)`.
+ * Dos defectos en una línea.
+ *
+ *   1. **Una fecha de calendario no tiene zona.** `fecha_muestra`,
+ *      `fecha_inicio` y `fecha_resolucion` son columnas `date` y
+ *      llegan como «2022-02-08»; `new Date("2022-02-08")` las lee como
+ *      medianoche UTC y en Costa Rica eso es el 7. La muestra tomada
+ *      el 8 decía 7.
+ *   2. **La zona estaba escrita a mano**: «es-CR» es el idioma, no la
+ *      zona —la zona salía del navegador—, así que una clínica en otro
+ *      huso veía las horas de quien mirara.
+ *
+ * Las dos ya estaban resueltas en `lib/formatFecha.ts`, que existe
+ * justamente para eso. Esto ahora delega ahí y recibe la zona de la
+ * clínica, en vez de ser una tercera manera de fechar.
+ */
+function fechaCorta(valor: string, zonaHoraria: string | null | undefined): string {
+  if (!valor) return "";
+  return formatearFechaCorta(valor, zonaHoraria);
 }
 
 export interface PestanasExpedienteProps {
@@ -422,6 +439,7 @@ function Resumen({
   esMedico: boolean;
   onCambio: () => void;
 }) {
+  const { zonaHoraria } = useAuth();
   const toast = useToast();
   const [ficha, setFicha] = useState<FichaRacial | null>(null);
   // El recuadro de la raza arranca recortado: ver el comentario de su
@@ -510,8 +528,8 @@ function Resumen({
                 </Badge>
               </div>
               <span className="block text-xs text-text-muted">
-                desde {fechaCorta(p.fecha_inicio)}
-                {p.fecha_resolucion ? ` · resuelto el ${fechaCorta(p.fecha_resolucion)}` : ""}
+                desde {fechaCorta(p.fecha_inicio, zonaHoraria)}
+                {p.fecha_resolucion ? ` · resuelto el ${fechaCorta(p.fecha_resolucion, zonaHoraria)}` : ""}
                 {p.atenciones > 0 ? ` · ${plural(p.atenciones, "visita", "visitas")}` : ""}
               </span>
               {esMedico && p.estado !== "resuelto" && (
@@ -572,7 +590,7 @@ function Resumen({
               <span className="block text-xs text-text-muted">
                 {[m.dosis, m.frecuencia, m.duracion].filter(Boolean).join(" · ")}
                 {m.fecha_fin
-                  ? ` · hasta el ${fechaCorta(m.fecha_fin)}`
+                  ? ` · hasta el ${fechaCorta(m.fecha_fin, zonaHoraria)}`
                   : m.duracionEstructurada
                     ? ""
                     : " · duración sin fecha calculable"}
@@ -716,7 +734,7 @@ function Resumen({
             <tbody>
               {puntos.map((p, i) => (
                 <tr key={i} className="border-b border-black/5">
-                  <td className="py-1">{fechaCorta(p.fecha)}</td>
+                  <td className="py-1">{fechaCorta(p.fecha, zonaHoraria)}</td>
                   <td className="py-1 text-right">{p.peso ? `${Number(p.peso)} kg` : "—"}</td>
                   <td className="py-1 text-right">
                     {p.temperatura ? `${Number(p.temperatura)} °C` : "—"}
@@ -834,7 +852,7 @@ function LineaDeTiempo({
   // QUIEN MIRA decide a donde lleva el clic en un caso: el medico
   // tratante a su area de trabajo, el administrador a la vista de
   // auditoria. La regla vive en `rutaDelCaso`, no aca.
-  const { esAdminClinica, esMedico, user } = useAuth();
+  const { esAdminClinica, esMedico, user, zonaHoraria } = useAuth();
   const quienMira = { userId: user?.userId, esMedico, esAdminClinica };
   const enlaceDelCaso = (e: EventoHistoria) =>
     rutaDelCaso(
@@ -978,7 +996,7 @@ function LineaDeTiempo({
               return (
                 <li key={i}>
                   <span className="text-xs uppercase text-text-muted">
-                    {fechaCorta(c.fecha)} · {c.donde}
+                    {fechaCorta(c.fecha, zonaHoraria)} · {c.donde}
                   </span>
                   {consulta ? (
                     <button
@@ -1057,7 +1075,7 @@ function LineaDeTiempo({
                 )}
               </div>
               <p className="mt-0.5 text-xs text-text-muted">
-                {ETIQUETA_EVENTO[e.tipo] ?? e.tipo} · {fechaCorta(e.fecha)}
+                {ETIQUETA_EVENTO[e.tipo] ?? e.tipo} · {fechaCorta(e.fecha, zonaHoraria)}
                 {e.medico ? ` · ${e.medico}` : ""}
               </p>
               {/* UNA O DOS LÍNEAS DEL DETALLE, no la nota entera: en una
@@ -1187,7 +1205,7 @@ function LineaDeTiempo({
           <div>
             <CardTitle>{elegido.titulo}</CardTitle>
             <CardDescription>
-              {ETIQUETA_EVENTO[elegido.tipo] ?? elegido.tipo} · {fechaCorta(elegido.fecha)}
+              {ETIQUETA_EVENTO[elegido.tipo] ?? elegido.tipo} · {fechaCorta(elegido.fecha, zonaHoraria)}
               {elegido.medico ? ` · ${elegido.medico}` : ""}
             </CardDescription>
           </div>
@@ -1260,7 +1278,7 @@ function LineaDeTiempo({
       <Modal
         open={consultaAbierta !== null}
         onClose={() => setConsultaAbierta(null)}
-        title={`La consulta del ${consultaAbierta ? fechaCorta(consultaAbierta.fecha) : ""}`}
+        title={`La consulta del ${consultaAbierta ? fechaCorta(consultaAbierta.fecha, zonaHoraria) : ""}`}
         ancho="xl"
       >
         {consultaAbierta && (
@@ -1294,6 +1312,7 @@ function EstudiosDeImagenes({
   pacienteId: string;
   onCambio: () => void;
 }) {
+  const { zonaHoraria } = useAuth();
   const toast = useToast();
   const [estudios, setEstudios] = useState<EstudioLab[]>([]);
   const [corrigiendo, setCorrigiendo] = useState<EstudioLab | null>(null);
@@ -1337,8 +1356,8 @@ function EstudiosDeImagenes({
               <CardTitle>{e.tipo_estudio}</CardTitle>
               <p className="text-xs text-text-muted">
                 {e.fecha_muestra
-                  ? `del ${fechaCorta(e.fecha_muestra)}`
-                  : fechaCorta(e.fecha_resultado ?? e.fecha_solicitud)}
+                  ? `del ${fechaCorta(e.fecha_muestra, zonaHoraria)}`
+                  : fechaCorta(e.fecha_resultado ?? e.fecha_solicitud, zonaHoraria)}
                 {e.es_externo ? ` · externo${e.laboratorio ? `: ${e.laboratorio}` : ""}` : " · interno"}
                 {e.solicitado_por_nombre ? ` · pedido por ${e.solicitado_por_nombre}` : ""}
               </p>
@@ -1352,7 +1371,7 @@ function EstudiosDeImagenes({
           {e.anulado_en && (
             <p className="mt-2 rounded-lg bg-error/10 p-2 text-xs text-text-muted">
               Anulado{e.anulado_por_nombre ? ` por ${e.anulado_por_nombre}` : ""} el{" "}
-              {fechaCorta(e.anulado_en)}
+              {fechaCorta(e.anulado_en, zonaHoraria)}
               {e.anulacion_motivo ? `: ${e.anulacion_motivo}` : ""}.
             </p>
           )}
@@ -1382,6 +1401,7 @@ function Laboratorio({
   esMedico: boolean;
   onCambio: () => void;
 }) {
+  const { zonaHoraria } = useAuth();
   const toast = useToast();
   const [estudios, setEstudios] = useState<EstudioLab[]>([]);
   const [analitos, setAnalitos] = useState<
@@ -1518,8 +1538,8 @@ function Laboratorio({
                 <CardTitle>{e.tipo_estudio}</CardTitle>
                 <p className="text-xs text-text-muted">
                   {e.fecha_muestra
-                    ? `muestra del ${fechaCorta(e.fecha_muestra)}`
-                    : fechaCorta(e.fecha_resultado ?? e.fecha_solicitud)}
+                    ? `muestra del ${fechaCorta(e.fecha_muestra, zonaHoraria)}`
+                    : fechaCorta(e.fecha_resultado ?? e.fecha_solicitud, zonaHoraria)}
                   {e.es_externo ? ` · externo${e.laboratorio ? `: ${e.laboratorio}` : ""}` : " · interno"}
                   {e.solicitado_por_nombre ? ` · pedido por ${e.solicitado_por_nombre}` : ""}
                 </p>
@@ -1636,7 +1656,7 @@ function Laboratorio({
             {e.anulado_en && (
               <p className="mt-2 rounded-lg bg-error/10 p-2 text-xs text-text-muted">
                 Anulado{e.anulado_por_nombre ? ` por ${e.anulado_por_nombre}` : ""} el{" "}
-                {fechaCorta(e.anulado_en)}
+                {fechaCorta(e.anulado_en, zonaHoraria)}
                 {e.anulacion_motivo ? `: ${e.anulacion_motivo}` : ""}. No cuenta como pendiente de
                 revisar.
               </p>
@@ -1801,6 +1821,7 @@ function Grooming({
   esMedico: boolean;
   onCambio: () => void;
 }) {
+  const { zonaHoraria } = useAuth();
   const toast = useToast();
   const [registros, setRegistros] = useState<GroomingRegistro[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -1897,7 +1918,7 @@ function Grooming({
           <Card key={g.id}>
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <CardTitle>{fechaCorta(g.fecha)}</CardTitle>
+                <CardTitle>{fechaCorta(g.fecha, zonaHoraria)}</CardTitle>
                 <p className="text-xs text-text-muted">
                   {[g.groomer_nombre, g.tipo_corte, g.comportamiento].filter(Boolean).join(" · ")}
                 </p>
@@ -2048,6 +2069,7 @@ function Consentimientos({
   pacienteId: string;
   onCambio: () => void;
 }) {
+  const { zonaHoraria } = useAuth();
   const toast = useToast();
   const [firmados, setFirmados] = useState<
     Array<{
@@ -2224,7 +2246,7 @@ function Consentimientos({
                 <p className="text-xs text-text-muted">
                   firmado por {c.firmante_nombre}
                   {c.firmante_relacion === "autorizado" ? " (autorizado)" : ""} el{" "}
-                  {fechaCorta(c.firmado_en)}
+                  {fechaCorta(c.firmado_en, zonaHoraria)}
                   {c.testigo ? ` · testigo: ${c.testigo}` : ""}
                   {c.firmado_a_distancia ? " · firmado a distancia" : ""}
                 </p>

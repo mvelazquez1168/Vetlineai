@@ -469,6 +469,57 @@ const TIPO_EXPEDIENTE_A_CRM: Record<string, string[]> = {
   dueno: ["dueno_cambiado"],
 };
 
+/**
+ * LA FECHA DE UN EVENTO SALE DE SU ORIGEN, NO DE LA BITÁCORA.
+ *
+ * `crm_interacciones.ocurrido_en` es una foto del momento en que se
+ * creó el evento, y una foto se queda vieja. Peor: para todo lo que se
+ * importó, la foto quedó a MEDIANOCHE UTC, que en Costa Rica es el día
+ * anterior a las 18:00. Medido en producción el 11 de diciembre:
+ * **3 184 de 3 198** eventos de preventivo de Medicavet están a
+ * medianoche UTC, y los 3 184 se dibujan un día antes del día que
+ * tienen guardado.
+ *
+ * Es lo que Miguel vio en Molly (expediente 1157): la vacuna Canigen
+ * Puppy decía «07 feb 2022» y la consulta «08 feb 2022». Las dos son
+ * del 8: `cuidados_preventivos.fecha_aplicacion` dice `2022-02-08`. Lo
+ * que fallaba era el dibujo, no el dato.
+ *
+ * Y fallaba SOLO en los preventivos porque el 10 de diciembre esto se
+ * arregló **para una rama y no para las demás**: la atención ya leía
+ * `at.creado_en` y el resto seguía con la foto. De ahí que en la misma
+ * pantalla una cosa dijera 8 y la otra 7.
+ *
+ * Ahora la fecha sale del origen para TODOS los tipos, en un solo
+ * lugar, usado por el SELECT, por los filtros y por el orden —tres
+ * copias de esta expresión serían tres respuestas a «de cuándo es este
+ * evento»—.
+ *
+ * LAS FECHAS DE CALENDARIO SE PLANTAN AL MEDIODÍA DE LA CLÍNICA.
+ * `fecha_aplicacion` y `fecha_documento` son `date`: no tienen hora y
+ * no tienen zona. Convertirlas con `::timestamptz` las pone a
+ * medianoche de la zona de la sesión, que es volver a crear el mismo
+ * defecto. Al mediodía no hay corrimiento posible: ni doce horas para
+ * atrás ni doce para adelante cambian el día.
+ *
+ * `exp_estudios_lab.fecha_solicitud` SÍ es `timestamptz`, y sus 1 440
+ * filas importadas están a medianoche UTC: ese dato hay que
+ * normalizarlo en la base, y hasta entonces esta lectura muestra lo
+ * que hay. Leerlo del origen igual sirve: el día que se corrija, se ve
+ * corregido acá sin tocar nada.
+ */
+const FECHA_DEL_EVENTO = `COALESCE(
+              at.creado_en,
+              (cp.fecha_aplicacion + time '12:00') AT TIME ZONE te_z.zona_horaria,
+              (ar.fecha_documento + time '12:00') AT TIME ZONE te_z.zona_horaria,
+              gr.fecha,
+              rec.emitido_en,
+              el.fecha_solicitud,
+              cons.firmado_en,
+              ca.creado_en,
+              i.ocurrido_en
+            )`;
+
 export async function lineaDeTiempo(
   db: PoolClient,
   pacienteId: string,
@@ -499,7 +550,7 @@ export async function lineaDeTiempo(
             -- existe, y la consulta entera fallaba: la linea de tiempo
             -- quedaba VACIA en los cuatro pacientes que probe. Un alias
             -- equivocado no se ve leyendo, se ve corriendo.
-            COALESCE(at.creado_en, i.ocurrido_en) AS fecha,
+            ${FECHA_DEL_EVENTO} AS fecha,
             -- EL TÍTULO: el del origen cuando el origen lo tiene mejor
             -- que el resumen del evento, y la etiqueta del catálogo
             -- cuando no.
@@ -589,6 +640,9 @@ export async function lineaDeTiempo(
               AS origen_sistema
        FROM crm_interacciones i
        JOIN crm_tipos_evento te ON te.codigo = i.tipo
+       -- La zona de la clinica, para plantar al mediodia las fechas
+       -- que son de calendario. El alias NO es t: ya hay un te.
+       JOIN tenants te_z ON te_z.id = i.tenant_id
        LEFT JOIN personas per ON per.id = i.persona_id
        LEFT JOIN atenciones at ON i.tipo = 'atencion_cerrada' AND at.id = i.origen_id
        LEFT JOIN citas ci ON ci.id = at.cita_id
@@ -612,8 +666,8 @@ export async function lineaDeTiempo(
         -- cargado eso deja la lista desordenada —una consulta de 2019
         -- entre las de 2024— y hace que «Desde el 1 de enero» esconda
         -- consultas que la pantalla fecha dentro del rango.
-        AND ($3::date IS NULL OR COALESCE(at.creado_en, i.ocurrido_en) >= $3::date)
-        AND ($4::date IS NULL OR COALESCE(at.creado_en, i.ocurrido_en) < $4::date + interval '1 day')
+        AND ($3::date IS NULL OR ${FECHA_DEL_EVENTO} >= $3::date)
+        AND ($4::date IS NULL OR ${FECHA_DEL_EVENTO} < $4::date + interval '1 day')
         AND ($5::uuid IS NULL OR i.persona_id = $5::uuid)
       -- SE REPITE LA EXPRESION, no se usa el alias.
       --
@@ -623,7 +677,7 @@ export async function lineaDeTiempo(
       -- visita del 27 de noviembre metida entre las del 29. Un alias
       -- que choca con una columna de entrada no da error, da otro
       -- orden.
-      ORDER BY COALESCE(at.creado_en, i.ocurrido_en) DESC, i.creado_en DESC
+      ORDER BY ${FECHA_DEL_EVENTO} DESC, i.creado_en DESC
       LIMIT ${limite}`,
     [
       pacienteId,

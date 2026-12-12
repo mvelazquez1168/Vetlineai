@@ -87,6 +87,7 @@ export const GRUPO_POR_RUTA: Record<string, GrupoDelMenu> = {
   "/admin/fidelizacion": "Clientes",
   "/crm/app-cliente": "Clientes",
   "/admin/envios": "Clientes",
+  "/admin/lo-que-se-enviaria": "Clientes",
 
   // ANÁLISIS
   "/reportes": "Análisis",

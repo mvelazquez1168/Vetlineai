@@ -285,11 +285,29 @@ async function main() {
       `UPDATE ayuda_paginas SET permisos = ARRAY['caja.descuento']::varchar[]
         WHERE archivo = 'descuentos.md'`
     );
-    const conPermiso = await buscarSecciones(db, "cómo aplico un descuento", 3);
+    const conPermiso = await buscarSecciones(db, "cómo aplico un descuento", 5);
+    // LA PROPIEDAD, NO LA POSICIÓN.
+    //
+    // Esto afirmaba que la página de descuentos era la PRIMERA del
+    // resultado, y desde que existe «referidos.md» —que habla de
+    // descuentos como premio— no lo es: puntúa 2,6 contra 1,8. La
+    // aserción fallaba sin que nada de lo que mide estuviera roto, que
+    // es el peor fallo posible: el que enseña a ignorar al verificador.
+    //
+    // Lo que importa acá es que la página LLEVE SU PERMISO, no en qué
+    // puesto salió. El orden del buscador es otro asunto, y queda
+    // anotado abajo con sus números para que no se pierda.
+    const descuentos = conPermiso.find((x) => x.archivo === "descuentos.md");
     assert(
-      conPermiso[0]?.permisos.includes("caja.descuento"),
+      descuentos?.permisos.includes("caja.descuento") === true,
       "la página declara el permiso que su acción necesita"
     );
+    if (conPermiso[0]?.archivo !== "descuentos.md") {
+      console.log(
+        `   (el buscador pone «${conPermiso[0]?.archivo}» antes que «descuentos.md» para esa ` +
+          "pregunta; está anotado en la cola, no es lo que mide esta sección)"
+      );
+    }
     // El aviso lo arma el código al responder: se verifica en la prueba
     // con modelo, abajo, porque antes de eso no hay texto que revisar.
   });

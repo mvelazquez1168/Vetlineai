@@ -740,3 +740,25 @@ Las pantallas actuales **remiten a esa misma ficha**. Una sola fuente de verdad.
 **La condicion que hace que esto no termine en una quinta pantalla**: el centro no puede ser una
 vista nueva encima de las cuatro. O se mueve la configuracion ahi y las otras quedan como
 accesos, o vamos a tener cinco lugares en vez de cuatro.
+
+## El buscador del manual pone primero la página equivocada
+
+Encontrado el 12 de diciembre corriendo `verificar_ayuda_16a.ts`, y es **anterior a esa noche**:
+el banco de preguntas pasa **54 de 59**, y las que fallan son todas de orden, no de cobertura —la
+página correcta existe y aparece, pero detrás de otra—:
+
+- «¿Cómo aplico un descuento?» trae **referidos.md** (2,6) antes que **descuentos.md** (1,8),
+  porque los referidos premian con descuentos y la palabra pesa más ahí.
+- «¿Cómo creo una familia de productos?» trae catalogo-de-productos.md antes que
+  catalogos-y-clasificacion.md.
+- «¿Por qué las cuentas por cobrar no cambian cuando cambio el período?» no trae
+  reportes-dashboards.md en los primeros ocho.
+- «¿Cómo cargo el historial que trajo el cliente de otra clínica?» no trae
+  imagenes-y-documentos.md.
+
+El puntaje es por palabras sueltas y no mira de qué habla la página. Lo que hay que decidir antes
+de tocarlo: si se pesa el título por encima del cuerpo, si cada página declara las preguntas que
+contesta, o las dos cosas.
+
+Mientras tanto el agente contesta igual —busca ocho secciones y el modelo elige—, así que esto no
+rompe nada visible. Es por eso que lleva meses sin notarse.

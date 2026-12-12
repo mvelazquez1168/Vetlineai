@@ -134,6 +134,7 @@ export const CAPITULO_POR_AYUDA: Array<[string, string]> = [
   ["descuentos", "descuentos"],
   ["dictado-", "expediente"],
   ["envios-a-clientes", "envios"],
+  ["lo-que-se-enviaria", "envios"],
   ["facturas-de-proveedores", "compras"],
   ["fidelizacion-", "fidelizacion"],
   ["finanzas-", "finanzas"],

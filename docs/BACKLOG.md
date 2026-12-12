@@ -363,3 +363,36 @@ Lo que tiene que pasar:
 `horarioDeLaClinica` y `excepcionesDeLaClinica` —los bloques por dia y los feriados—. Lo que falta
 no es el horario: es una funcion que sume N minutos **habiles** sobre el, y que la use tanto el
 calculo de `retener_hasta` como el aviso al cliente.
+
+## Patrocinios: «Marca que aporta» lista proveedores, no marcas
+
+**Confirmado el 11 de diciembre.** `AppClientePatrocinios.tsx:231` dibuja el campo «Marca que
+aporta» y lo llena con `datos.proveedores`, o sea **`inv_proveedores`**: AgroVet del Valle y
+BioLab son PROVEEDORES. El catalogo Marcas se ve vacio porque es otra tabla —`inv_marcas`— y
+nadie escribe ahi.
+
+Es otra vez el mismo defecto: **el nombre no describe lo real**. El campo dice «Marca» y guarda
+un proveedor.
+
+Medido en produccion:
+
+| clinica | proveedores | marcas | productos con marca | productos |
+|---|---|---|---|---|
+| Medicavet | 51 | **0** | **0** | 1 409 |
+| Clinica Demo Vetline | 6 | **0** | **0** | 136 |
+
+O sea: `inv_marcas` esta vacia en las dos, y ningun producto tiene `marca_id`, **aunque la columna
+existe**. El catalogo esta construido y sin usar.
+
+Lo que tiene que pasar:
+
+- el patrocinador se elige de una lista que **combina marcas y proveedores, diciendo cual es
+  cual**, y el campo se llama **«Quien aporta»**;
+- si no esta, se agrega **desde ahi mismo** («+ Agregar marca») y queda en el catalogo que
+  corresponde;
+- el catalogo Marcas es **el mismo que usan los productos** (`inv_productos.marca_id` →
+  `inv_marcas`), para que el patrocinio se pueda ligar a los productos de esa marca.
+
+**Antes de construir hay que decidir una cosa que no decide el codigo**: con `inv_marcas` vacia y
+51 proveedores cargados, o alguien carga las marcas, o se deducen de los nombres de producto. No
+inventar la segunda sin preguntar.

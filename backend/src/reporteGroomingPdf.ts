@@ -86,20 +86,64 @@ export function generarPdfReporteGrooming(
     // --- Los totales, arriba: es lo que se mira primero ---
     doc.fillColor(PRIMARIO).fontSize(11).text("Totales del período");
     doc.fillColor("#000000").fontSize(10);
-    doc.text(`Servicios de grooming: ${datos.total}`);
-    doc.text(`Monto total: ${colones(datos.montoTotal)}`);
+    // SERVICIOS VENDIDOS, NO LINEAS: una linea de cantidad 2 son dos
+    // servicios. Las lineas se informan al lado para que la diferencia
+    // se vea en vez de sorprender a quien compare.
+    doc.text(
+      `Servicios de grooming: ${datos.total}` +
+        (datos.lineas !== datos.total ? `   (en ${datos.lineas} lineas de venta)` : "")
+    );
+    doc.text(`Subtotal (sin IVA): ${colones(datos.montoTotal)}`);
+    doc.text(`IVA: ${colones(datos.ivaTotal)}`);
+    doc.text(`Total: ${colones(datos.totalConIva)}`);
+    doc.text(`Promedio por servicio: ${colones(datos.promedioPorServicio)}`);
     doc.text(`Ticket promedio (por cuenta): ${colones(datos.ticketPromedio)}`);
     for (const e of datos.porEstadoPago) {
       doc.fillColor(TENUE).text(`   ${PAGO_LEGIBLE[e.estado] ?? e.estado}: ${e.cantidad} · ${colones(e.monto)}`);
     }
     doc.moveDown(0.6);
 
+    // EL CORTE DE UNAS, INCLUIDO PERO APARTE. Va en el reporte porque
+    // se cobra y es grooming; se muestra separado porque mezclar un
+    // grooming completo con un corte de unas da un promedio que no es
+    // el de ninguno de los dos.
+    if (datos.porTipo.length > 0) {
+      doc.fillColor(PRIMARIO).fontSize(11).text("Grooming completo y corte de unas");
+      doc.fillColor("#000000").fontSize(10);
+      for (const t of datos.porTipo) {
+        const etiqueta = t.tipo === "unas" ? "Corte de unas" : "Grooming completo";
+        doc.text(`${etiqueta}: ${t.cantidad} · ${colones(t.monto)} + IVA ${colones(t.iva)}`);
+      }
+      doc
+        .fillColor(TENUE)
+        .fontSize(9)
+        .text("El corte de unas esta incluido en los totales de arriba.");
+      doc.fillColor("#000000").fontSize(10);
+      doc.moveDown(0.6);
+    }
+
+    // LOS DIAS SIN VENTAS, que es lo unico que puede explicar una
+    // diferencia con el sistema anterior sin que sea un defecto.
+    if (datos.diasSinVentas.length > 0) {
+      doc.fillColor(PRIMARIO).fontSize(11).text("Dias del periodo sin ventas registradas");
+      doc.fillColor("#000000").fontSize(9);
+      doc.text(datos.diasSinVentas.join("  "));
+      doc
+        .fillColor(TENUE)
+        .text(
+          "Pueden ser dias cerrados o dias que todavia no se importaron. Lo ultimo registrado es " +
+            `${datos.ultimoDiaConVentas ?? "nada"}.`
+        );
+      doc.fillColor("#000000").fontSize(10);
+      doc.moveDown(0.6);
+    }
+
     if (datos.porServicio.length > 0) {
       doc.fillColor(PRIMARIO).fontSize(11).text("Desglose por servicio");
       doc.fontSize(9);
       for (const s of datos.porServicio) {
         doc.fillColor("#000000").text(`${s.servicio}`, { continued: true });
-        doc.fillColor(TENUE).text(`   ${s.cantidad} × · ${colones(s.monto)}`);
+        doc.fillColor(TENUE).text(`   ${s.cantidad} × · ${colones(s.monto)} + IVA ${colones(s.iva)}`);
       }
       doc.moveDown(0.6);
     }
@@ -174,7 +218,7 @@ export function generarPdfReporteGrooming(
       doc.moveDown(0.8);
       doc.font("Helvetica").fontSize(8).fillColor(TENUE);
       doc.text(
-        `${datos.reconocidasPorNombre} de ${datos.total} líneas se reconocieron por el nombre del ` +
+        `${datos.reconocidasPorNombre} de ${datos.lineas} líneas se reconocieron por el nombre del ` +
           `servicio, porque su línea de negocio no está marcada como grooming en el catálogo.`
       );
     }

@@ -58,12 +58,23 @@ export interface FilaGrooming {
 
 export interface ReporteGrooming {
   filas: FilaGrooming[];
+  /** Servicios vendidos: la suma de las CANTIDADES, no de las filas. */
   total: number;
+  /** Las filas de la tabla, que pueden ser menos. */
+  lineas: number;
+  /** El neto, sin IVA: es lo que se compara contra Digital Vet. */
   montoTotal: string;
+  ivaTotal: string;
+  totalConIva: string;
+  promedioPorServicio: string;
   ticketPromedio: string;
-  porServicio: Array<{ servicio: string; cantidad: number; monto: string }>;
-  porQuienLoHizo: Array<{ nombre: string; cantidad: number; monto: string }>;
-  porEstadoPago: Array<{ estado: string; cantidad: number; monto: string }>;
+  porTipo: Array<{ tipo: "completo" | "unas"; cantidad: number; monto: string; iva: string }>;
+  /** Dias del rango sin una sola venta: la explicacion de una diferencia. */
+  diasSinVentas: string[];
+  ultimoDiaConVentas: string | null;
+  porServicio: Array<{ servicio: string; cantidad: number; monto: string; iva: string }>;
+  porQuienLoHizo: Array<{ nombre: string; cantidad: number; monto: string; iva: string }>;
+  porEstadoPago: Array<{ estado: string; cantidad: number; monto: string; iva: string }>;
   reconocidasPorNombre: number;
   quienes: Array<{ id: string; nombre: string }>;
 }

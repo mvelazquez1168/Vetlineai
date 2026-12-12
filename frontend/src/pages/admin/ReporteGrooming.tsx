@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { PageHeader } from "../../components/ui";
 import { Button } from "../../components/ui/Button";
-import { Card, CardTitle } from "../../components/ui/Card";
+import { Card, CardDescription, CardTitle } from "../../components/ui/Card";
 import { Input } from "../../components/ui/Input";
 import { KpiCard } from "../../components/ui/KpiCard";
 import { Select } from "../../components/ui/Select";
@@ -245,25 +245,34 @@ export function ReporteGrooming() {
               compartido, así que son del mismo color que en los
               gráficos de dinero. */}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {/* SERVICIOS VENDIDOS, NO LÍNEAS. Una línea de cantidad 2
+                son dos servicios; contarla como una era la mitad de la
+                diferencia con Digital Vet (22 contra 24 en diciembre).
+                Las líneas se dicen abajo, para que la diferencia se vea
+                en vez de sorprender a quien compare. */}
             <KpiCard
               titulo="Servicios de grooming"
               valor={String(datos.total)}
               modulo="ventas"
               icono="caja"
               variacionPorcentaje={null}
+              detalle={
+                datos.lineas !== datos.total ? `En ${datos.lineas} líneas de venta` : undefined
+              }
             />
             <KpiCard
-              titulo="Monto total"
+              titulo="Subtotal (sin IVA)"
               valor={colones(datos.montoTotal)}
               metrica="ingresos"
               variacionPorcentaje={null}
+              detalle={`IVA ${colones(datos.ivaTotal)} · Total ${colones(datos.totalConIva)}`}
             />
             <KpiCard
-              titulo="Ticket promedio"
-              valor={colones(datos.ticketPromedio)}
+              titulo="Promedio por servicio"
+              valor={colones(datos.promedioPorServicio)}
               metrica="ticket_promedio"
               variacionPorcentaje={null}
-              detalle="Por cuenta, no por línea"
+              detalle={`Por cuenta: ${colones(datos.ticketPromedio)}`}
             />
             <KpiCard
               titulo="Cobrado"
@@ -278,6 +287,58 @@ export function ReporteGrooming() {
             />
           </div>
 
+          {/* EL CORTE DE UÑAS, INCLUIDO PERO APARTE (11 de diciembre).
+              Va en los totales porque se cobra y es grooming; se
+              muestra separado porque mezclar un grooming completo con
+              un corte de uñas da un promedio que no es el de ninguno de
+              los dos. Y el reporte lo dice, que era el pedido: que se
+              sepa si está incluido. */}
+          {datos.porTipo.length > 0 && (
+            <Card>
+              <CardTitle>Grooming completo y corte de uñas</CardTitle>
+              <CardDescription>
+                El corte de uñas está <strong>incluido</strong> en los totales de arriba. Acá va
+                separado para poder leer cada uno por su lado.
+              </CardDescription>
+              <ul className="mt-3 space-y-1 text-sm">
+                {datos.porTipo.map((t) => (
+                  <li key={t.tipo} className="flex flex-wrap justify-between gap-2">
+                    <span className="text-text-primary">
+                      {t.tipo === "unas" ? "Corte de uñas" : "Grooming completo"}{" "}
+                      <span className="text-text-muted">({t.cantidad})</span>
+                    </span>
+                    <span className="text-text-muted">
+                      {colones(t.monto)} <span className="text-xs">+ IVA {colones(t.iva)}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          {/* LOS DÍAS SIN VENTAS. Es lo único que puede explicar una
+              diferencia con el sistema anterior sin que sea un defecto
+              nuestro, y hasta hoy el reporte lo callaba: cada vez que
+              alguien comparaba, volvía a abrirse la misma pregunta.
+              Se dice como hecho —no hay ventas ese día— y no como
+              interpretación: puede ser un día cerrado. */}
+          {datos.diasSinVentas.length > 0 && (
+            <Card>
+              <CardTitle>Días del período sin ventas registradas</CardTitle>
+              <CardDescription>
+                Pueden ser días cerrados o días que todavía no se importaron. Lo último registrado
+                es {datos.ultimoDiaConVentas ?? "nada"}.
+              </CardDescription>
+              <p className="mt-2 flex flex-wrap gap-2">
+                {datos.diasSinVentas.map((d) => (
+                  <span key={d} className="rounded-lg bg-warning/15 px-2 py-1 text-sm">
+                    {d}
+                  </span>
+                ))}
+              </p>
+            </Card>
+          )}
+
           {/* LO QUE SE RECONOCIÓ POR EL NOMBRE SE DICE, CON EL CAMINO
               PARA ARREGLARLO. Un reporte que acierta por el nombre del
               servicio y no lo dice es un reporte que el día que entre un
@@ -286,7 +347,7 @@ export function ReporteGrooming() {
             <Card>
               <p className="text-sm text-text-muted">
                 <strong className="text-text-primary">
-                  {datos.reconocidasPorNombre} de {datos.total}
+                  {datos.reconocidasPorNombre} de {datos.lineas}
                 </strong>{" "}
                 líneas se reconocieron por el nombre del servicio, porque su línea de negocio no
                 está marcada como grooming en el catálogo. Marcala en{" "}

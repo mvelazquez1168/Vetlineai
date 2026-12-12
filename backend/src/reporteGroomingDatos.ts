@@ -1,6 +1,7 @@
 import { PoolClient } from "pg";
 import { ZONA_POR_OMISION } from "./fecha";
 import { PALABRAS_GROOMING } from "./operacion/clasificarServiciosDemo";
+import { TARIFA_IVA_POR_OMISION } from "./ventas/cuentas";
 
 // ---------------------------------------------------------------------
 // EL REPORTE DE GROOMING — pedido de Miguel del 10 de diciembre
@@ -65,7 +66,26 @@ export interface FilaGrooming {
   /** Quién lo hizo, si el cargo lo registra. Lo importado no lo trae. */
   realizadoPorId: string | null;
   realizadoPorNombre: string | null;
+  /**
+   * CUANTOS servicios, no cuantas lineas.
+   *
+   * Pedido del 11 de diciembre: Digital Vet cuenta unidades y el
+   * reporte contaba filas, asi que una linea de cantidad 2 valia 1.
+   * Medido en Medicavet en diciembre: 22 lineas, **24 unidades**.
+   */
+  cantidad: number;
+  /** El neto, sin IVA: cantidad x precio menos descuento. */
   monto: string;
+  /** El IVA de esa linea, con la misma tarifa que usa la caja. */
+  iva: string;
+  /**
+   * Si es corte de unas y no un grooming completo.
+   *
+   * Va incluido en el reporte —se cobra y es grooming— pero mostrado
+   * aparte: mezclar 24 grooming completos con 9 cortes de unas da un
+   * promedio que no es el de ninguno de los dos.
+   */
+  esCorteDeUnas: boolean;
   /** `cobrada` o `abierta`: el estado de la cuenta donde está el cargo. */
   estadoPago: string;
   cuentaNumero: number | null;
@@ -75,12 +95,34 @@ export interface FilaGrooming {
 
 export interface DatosReporteGrooming {
   filas: FilaGrooming[];
+  /** Servicios vendidos: la suma de las CANTIDADES, no de las filas. */
   total: number;
+  /** Las filas de la tabla. Se informa aparte para que la diferencia se vea. */
+  lineas: number;
+  /** El neto, sin IVA. Es lo que se compara contra Digital Vet. */
   montoTotal: string;
+  ivaTotal: string;
+  totalConIva: string;
+  /** Neto dividido por servicios vendidos. */
+  promedioPorServicio: string;
+  /** Neto dividido por cuentas: un grooming + un corte de unas es UN ticket. */
   ticketPromedio: string;
-  porServicio: Array<{ servicio: string; cantidad: number; monto: string }>;
-  porQuienLoHizo: Array<{ nombre: string; cantidad: number; monto: string }>;
-  porEstadoPago: Array<{ estado: string; cantidad: number; monto: string }>;
+  /** Lo mismo, partido entre grooming completo y corte de unas. */
+  porTipo: Array<{ tipo: "completo" | "unas"; cantidad: number; monto: string; iva: string }>;
+  /**
+   * LOS DIAS DEL RANGO SIN UNA SOLA VENTA REGISTRADA.
+   *
+   * Sin esto el reporte calla la unica explicacion posible de una
+   * diferencia con Digital Vet: que ese dia todavia no se importo. Es
+   * un hecho —no hay ventas ese dia—, no una interpretacion: puede ser
+   * un dia cerrado o un dia sin importar, y el reporte lo dice asi.
+   */
+  diasSinVentas: string[];
+  /** El ultimo dia con ventas registradas, dentro o antes del rango. */
+  ultimoDiaConVentas: string | null;
+  porServicio: Array<{ servicio: string; cantidad: number; monto: string; iva: string }>;
+  porQuienLoHizo: Array<{ nombre: string; cantidad: number; monto: string; iva: string }>;
+  porEstadoPago: Array<{ estado: string; cantidad: number; monto: string; iva: string }>;
   /**
    * Cuántas filas entraron SOLO por el nombre del servicio. Si es más de
    * cero, la clínica tiene servicios de grooming sin su línea de negocio
@@ -101,6 +143,28 @@ export interface DatosReporteGrooming {
 // numeric - text». Lo encontró el verificador antes de que esto saliera
 // de local.
 const MONTO = `((cg.cantidad * cg.precio_unitario) - COALESCE(cg.descuento, 0))`;
+
+// EL IVA SE CALCULA COMO EN LA CAJA, no de otra forma.
+//
+// Mismo join y misma tarifa por omision que `resumenDeCuenta`
+// (ventas/cuentas.ts): una linea sin tarifa propia declara el 13 %,
+// igual que en el comprobante. Dos maneras de calcular el IVA del
+// mismo cargo son dos respuestas, y la que no cuadre va a ser siempre
+// la del reporte.
+const IVA = `(${MONTO} * COALESCE(ti.tarifa, 0) / 100)`;
+
+/**
+ * Si el servicio es un corte de unas y no un grooming completo.
+ *
+ * Se mira el nombre, que es lo unico que distingue a los dos en los
+ * datos importados. «CORTE DE UNAS PERRO GRANDE» es uno; «GROOMING
+ * COMPLETO PELO MEDIO» es el otro, aunque el completo incluya el corte
+ * de unas adentro.
+ */
+const ES_CORTE_DE_UNAS = `(
+  lower(inmutable_unaccent(${"COALESCE(NULLIF(btrim(s.nombre), ''), cg.descripcion)"})) LIKE '%unas%'
+  AND lower(inmutable_unaccent(${"COALESCE(NULLIF(btrim(s.nombre), ''), cg.descripcion)"})) NOT LIKE '%grooming%'
+)`;
 
 /** El nombre que identifica el servicio: el del catálogo, o el del cargo. */
 const NOMBRE_DEL_SERVICIO = `COALESCE(NULLIF(btrim(s.nombre), ''), cg.descripcion)`;
@@ -179,7 +243,10 @@ export async function obtenerDatosReporteGrooming(
             -- encontró el verificador.
             NULLIF(btrim(persona_nombre_con_titulo(q.titulo, q.nombre)), '')
               AS realizado_por_nombre,
+            cg.cantidad::text AS cantidad,
             ${MONTO}::text AS monto,
+            ${IVA}::text AS iva,
+            ${ES_CORTE_DE_UNAS} AS es_corte_de_unas,
             cu.estado AS estado_pago,
             cu.numero AS cuenta_numero,
             ${RECONOCIDO_POR} AS reconocido_por
@@ -190,6 +257,8 @@ export async function obtenerDatosReporteGrooming(
        LEFT JOIN propietarios pr_pac ON pr_pac.id = pa.propietario_id
        LEFT JOIN propietarios pr_cu ON pr_cu.id = cu.propietario_id
        LEFT JOIN personas q ON q.id = cg.realizado_por
+       LEFT JOIN fact_cat_tarifa_iva ti
+              ON ti.codigo = COALESCE(cg.codigo_tarifa_iva, '${TARIFA_IVA_POR_OMISION}')
       WHERE cg.anulado_en IS NULL
         -- UNA CUENTA ANULADA NO ES UN INGRESO, y tampoco es un grooming
         -- hecho: es una venta que se deshizo.
@@ -214,7 +283,10 @@ export async function obtenerDatosReporteGrooming(
     servicio: String(f.servicio ?? "—"),
     realizadoPorId: (f.realizado_por_id as string) ?? null,
     realizadoPorNombre: (f.realizado_por_nombre as string) ?? null,
+    cantidad: Number(f.cantidad ?? 1),
     monto: String(f.monto ?? "0"),
+    iva: String(f.iva ?? "0"),
+    esCorteDeUnas: Boolean(f.es_corte_de_unas),
     estadoPago: String(f.estado_pago),
     cuentaNumero: (f.cuenta_numero as number) ?? null,
     reconocidoPor: String(f.reconocido_por),
@@ -225,6 +297,11 @@ export async function obtenerDatosReporteGrooming(
   // la misma pregunta, y el día que una excluya algo que la otra no, la
   // suma no cuadra con la lista y nadie sabe cuál está mal.
   const sumar = (de: FilaGrooming[]): number => de.reduce((a, f) => a + Number(f.monto), 0);
+  const sumarIva = (de: FilaGrooming[]): number => de.reduce((a, f) => a + Number(f.iva), 0);
+  // CUANTOS SERVICIOS, NO CUANTAS FILAS. Es el defecto que Miguel
+  // encontro comparando con Digital Vet: una linea de cantidad 2
+  // contaba como 1.
+  const contar = (de: FilaGrooming[]): number => de.reduce((a, f) => a + f.cantidad, 0);
   const agrupar = <T>(
     clave: (f: FilaGrooming) => string | null,
     arma: (k: string, de: FilaGrooming[]) => T
@@ -243,6 +320,32 @@ export async function obtenerDatosReporteGrooming(
   };
 
   const montoTotal = sumar(filas);
+  const ivaTotal = sumarIva(filas);
+  const servicios = contar(filas);
+
+  // LOS DIAS DEL RANGO SIN UNA SOLA VENTA. Es la unica explicacion
+  // posible de una diferencia con Digital Vet que no sea un defecto
+  // nuestro, y hasta hoy el reporte la callaba.
+  const dias = await db.query<{ dia: string }>(
+    `SELECT DISTINCT ${DIA}::text AS dia
+       FROM vta_cuentas cu
+      WHERE ${DIA} BETWEEN $1::date AND $2::date
+        AND cu.estado <> 'anulada'`,
+    [rango.desde, rango.hasta, zonaClinica]
+  );
+  const conVentas = new Set(dias.rows.map((d) => d.dia));
+  const diasSinVentas: string[] = [];
+  for (let d = new Date(`${rango.desde}T12:00:00Z`); ; d.setUTCDate(d.getUTCDate() + 1)) {
+    const clave = d.toISOString().slice(0, 10);
+    if (clave > rango.hasta) break;
+    if (!conVentas.has(clave)) diasSinVentas.push(clave);
+  }
+  const ultimo = await db.query<{ dia: string | null }>(
+    `SELECT max(${DIA})::text AS dia
+       FROM vta_cuentas cu
+      WHERE ${DIA} <= $2::date AND cu.estado <> 'anulada'`,
+    [rango.desde, rango.hasta, zonaClinica]
+  );
   const quienes = new Map<string, string>();
   for (const f of filas) {
     if (f.realizadoPorId) quienes.set(f.realizadoPorId, f.realizadoPorNombre ?? "sin nombre");
@@ -250,8 +353,25 @@ export async function obtenerDatosReporteGrooming(
 
   return {
     filas,
-    total: filas.length,
+    total: servicios,
+    lineas: filas.length,
     montoTotal: String(montoTotal),
+    ivaTotal: String(Math.round(ivaTotal * 100) / 100),
+    totalConIva: String(Math.round((montoTotal + ivaTotal) * 100) / 100),
+    promedioPorServicio: servicios === 0 ? "0" : String(Math.round(montoTotal / servicios)),
+    porTipo: (["completo", "unas"] as const)
+      .map((tipo) => {
+        const de = filas.filter((f) => (tipo === "unas") === f.esCorteDeUnas);
+        return {
+          tipo,
+          cantidad: contar(de),
+          monto: String(sumar(de)),
+          iva: String(Math.round(sumarIva(de) * 100) / 100),
+        };
+      })
+      .filter((x) => x.cantidad > 0),
+    diasSinVentas,
+    ultimoDiaConVentas: ultimo.rows[0]?.dia ?? null,
     // EL TICKET PROMEDIO ES POR CUENTA, NO POR LÍNEA. Un grooming
     // completo más el corte de uñas es UN ticket de dos líneas; dividir
     // por líneas lo haría ver la mitad de lo que la clínica cobra.
@@ -261,15 +381,30 @@ export async function obtenerDatosReporteGrooming(
     })(),
     porServicio: agrupar(
       (f) => f.servicio,
-      (servicio, de) => ({ servicio, cantidad: de.length, monto: String(sumar(de)) })
+      (servicio, de) => ({
+        servicio,
+        cantidad: contar(de),
+        monto: String(sumar(de)),
+        iva: String(Math.round(sumarIva(de) * 100) / 100),
+      })
     ),
     porQuienLoHizo: agrupar(
       (f) => f.realizadoPorNombre ?? (f.realizadoPorId ? "sin nombre" : null),
-      (nombre, de) => ({ nombre, cantidad: de.length, monto: String(sumar(de)) })
+      (nombre, de) => ({
+        nombre,
+        cantidad: contar(de),
+        monto: String(sumar(de)),
+        iva: String(Math.round(sumarIva(de) * 100) / 100),
+      })
     ),
     porEstadoPago: agrupar(
       (f) => f.estadoPago,
-      (estado, de) => ({ estado, cantidad: de.length, monto: String(sumar(de)) })
+      (estado, de) => ({
+        estado,
+        cantidad: contar(de),
+        monto: String(sumar(de)),
+        iva: String(Math.round(sumarIva(de) * 100) / 100),
+      })
     ),
     reconocidasPorNombre: filas.filter((f) => f.reconocidoPor === "nombre").length,
     quienes: [...quienes.entries()].map(([id, nombre]) => ({ id, nombre })),

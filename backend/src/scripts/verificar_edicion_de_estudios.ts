@@ -297,6 +297,158 @@ async function main(): Promise<void> {
       conAnotacion.some((h) => h.campo === "adjunto" && h.valor_antes === "Méndez prueba.pdf")
     );
 
+    // =================================================================
+    console.log("\n11b. La categoría que elige el médico (migración 290)");
+    // =================================================================
+    //
+    // El nombre manda mientras nadie elija. Lo que esto prueba es que la
+    // elección PISA al nombre y que se puede soltar para volver a
+    // dejárselo —si no se pudiera soltar, corregir «Hemograma» a
+    // «Ultrasonido» no movería el estudio de pestaña, que es el defecto
+    // que cerró la migración 268—.
+    const { id: porCategoria } = await solicitarEstudio(db, tenantId, {
+      pacienteId,
+      tipoEstudio: "Hemograma Completo",
+      esExterno: false,
+      personaId: autor.id,
+      fechaMuestra: "2026-12-01",
+      conResultado: true,
+    });
+
+    const deducido = (await estudiosDePaciente(db, pacienteId)).find((e) => e.id === porCategoria)!;
+    afirmar(
+      "un «Hemograma Completo» nace como laboratorio, por su nombre",
+      !deducido.es_imagen && deducido.categoria_elegida === null
+    );
+
+    const aImagen = await editarEstudio(
+      db,
+      porCategoria,
+      { categoria: "imagen" },
+      { personaId: autor.id, esAdminClinica: false }
+    );
+    afirmar("elegir «imagen» lo manda a la otra pestaña", aImagen.esImagenAhora);
+    afirmar("y la pantalla se entera de que se mudó", aImagen.cambioDePestana);
+    const elegido = (await estudiosDePaciente(db, pacienteId)).find((e) => e.id === porCategoria)!;
+    afirmar("queda marcado como elegido a mano", elegido.categoria_elegida === "imagen");
+
+    // Y ESTO ES LO QUE MÁS IMPORTA: un estudio marcado como imagen deja
+    // de pedir revisión de laboratorio. Si el predicado se hubiera
+    // quedado con la deducción por nombre, la elección no serviría de
+    // nada y el estudio seguiría en la bandeja.
+    const yaNoPide = await db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM exp_estudios_lab e
+        WHERE e.id = $1 AND exp_estudio_pendiente_de_revisar(e)`,
+      [porCategoria]
+    );
+    afirmar("un estudio marcado como imagen ya no pide revisión", yaNoPide.rows[0].n === 0);
+
+    const soltado = await editarEstudio(
+      db,
+      porCategoria,
+      { categoria: null },
+      { personaId: autor.id, esAdminClinica: false }
+    );
+    afirmar("soltar la elección lo devuelve a lo que diga el nombre", !soltado.esImagenAhora);
+
+    let categoriaInventada = "";
+    try {
+      await editarEstudio(
+        db,
+        porCategoria,
+        { categoria: "pizza" as never },
+        { personaId: autor.id, esAdminClinica: false }
+      );
+    } catch (err) {
+      categoriaInventada = (err as Error).message;
+    }
+    afirmar(
+      "una categoría inventada se rechaza diciendo cuáles valen",
+      categoriaInventada.includes("laboratorio") && categoriaInventada.includes("imagen"),
+      categoriaInventada
+    );
+
+    // =================================================================
+    console.log("\n11c. El estudio tiene que ser del paciente de su atención");
+    // =================================================================
+    //
+    // Medido en producción el 12 de diciembre: 660 estudios con atención
+    // y CERO con la atención de otro paciente. Así que esto no repara
+    // nada: cierra la puerta antes de que entre nadie.
+    // EL ESCENARIO SE CREA, NO SE BUSCA. La primera versión de esto
+    // buscaba «otro paciente que ya tuviera una atención» y, como en
+    // esta clínica no había ninguno, se saltaba sola y decía 56 de 56:
+    // un verificador que se saltea es un verificador que miente.
+    const otroPaciente = await db.query<{ id: string }>(
+      `INSERT INTO pacientes (tenant_id, propietario_id, nombre, especie, numero_expediente)
+       SELECT $1, p.propietario_id, 'Paciente del verificador', 'canino',
+              (SELECT COALESCE(max(numero_expediente), 0) + 1 FROM pacientes WHERE tenant_id = $1)
+         FROM pacientes p WHERE p.id = $2
+       RETURNING id`,
+      [tenantId, pacienteId]
+    );
+    const atencionAjena = await db.query<{ id: string }>(
+      // `medico_id` y `origen_sistema` NO son decorado: hay DOS CHECK que
+      // los piden —«atencion_con_medico_o_importada» y
+      // «atencion_tiene_cita_o_origen»—, y con origen puesto los dos se
+      // cumplen sin inventar una cita.
+      `INSERT INTO atenciones (tenant_id, paciente_id, estado, medico_id, origen_sistema)
+       VALUES ($1,$2,'borrador',$3,'probe') RETURNING id`,
+      [tenantId, otroPaciente.rows[0].id, autor.id]
+    );
+    {
+      // UN PUNTO DE GUARDADO, porque el fallo es a propósito. Todo este
+      // arnés corre dentro de UNA transacción (`conAlcanceTenant`), así
+      // que un error esperado la aborta entera y las veinte consultas
+      // siguientes contestan «current transaction is aborted». Costó una
+      // corrida averiguarlo.
+      let bloqueado = "";
+      await db.query("SAVEPOINT antes_del_estudio_ajeno");
+      try {
+        await db.query(`UPDATE exp_estudios_lab SET atencion_id = $2 WHERE id = $1`, [
+          porCategoria,
+          atencionAjena.rows[0].id,
+        ]);
+        await db.query("RELEASE SAVEPOINT antes_del_estudio_ajeno");
+      } catch (err) {
+        bloqueado = (err as Error).message;
+        await db.query("ROLLBACK TO SAVEPOINT antes_del_estudio_ajeno");
+      }
+      afirmar(
+        "la base se niega a colgar el estudio de la atención de otro paciente",
+        bloqueado.includes("otro paciente"),
+        bloqueado || "no falló"
+      );
+      // Y QUE LA GUARDA NO SE PASE DE LARGA: la atención del paciente
+      // correcto tiene que entrar sin problema.
+      const atencionPropia = await db.query<{ id: string }>(
+        `SELECT id FROM atenciones WHERE tenant_id = $1 AND paciente_id = $2 LIMIT 1`,
+        [tenantId, pacienteId]
+      );
+      if ((atencionPropia.rowCount ?? 0) > 0) {
+        await db.query(`UPDATE exp_estudios_lab SET atencion_id = $2 WHERE id = $1`, [
+          porCategoria,
+          atencionPropia.rows[0].id,
+        ]);
+        const quedo = await db.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM exp_estudios_lab
+            WHERE id = $1 AND atencion_id = $2`,
+          [porCategoria, atencionPropia.rows[0].id]
+        );
+        afirmar("y la atención del paciente correcto entra sin problema", quedo.rows[0].n === 1);
+      }
+    }
+
+    await anularEstudio(db, porCategoria, "Lo creó el verificador", {
+      personaId: autor.id,
+      esAdminClinica: true,
+    });
+    // Lo que creó esta sección se va con ella: el estudio queda apuntando
+    // a la atención del paciente bueno, así que primero se lo suelta.
+    await db.query(`UPDATE exp_estudios_lab SET atencion_id = NULL WHERE id = $1`, [porCategoria]);
+    await db.query(`DELETE FROM atenciones WHERE id = $1`, [atencionAjena.rows[0].id]);
+    await db.query(`DELETE FROM pacientes WHERE id = $1`, [otroPaciente.rows[0].id]);
+
     console.log("\n12. La limpieza: lo que creó el verificador queda anulado");
     await db.query(`DELETE FROM archivos WHERE id = $1`, [archivoId]);
     await anularEstudio(db, estudioId, "Lo creó el verificador", {

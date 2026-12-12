@@ -49,6 +49,7 @@ export function ModalEditarEstudio({
 }) {
   const toast = useToast();
   const [tipoEstudio, setTipoEstudio] = useState("");
+  const [categoria, setCategoria] = useState<"" | "laboratorio" | "imagen">("");
   const [fechaMuestra, setFechaMuestra] = useState("");
   const [esExterno, setEsExterno] = useState(false);
   const [laboratorio, setLaboratorio] = useState("");
@@ -78,6 +79,7 @@ export function ModalEditarEstudio({
   useEffect(() => {
     if (!estudio) return;
     setTipoEstudio(estudio.tipo_estudio);
+    setCategoria(estudio.categoria_elegida ?? "");
     setFechaMuestra(estudio.fecha_muestra ?? "");
     setEsExterno(estudio.es_externo);
     setLaboratorio(estudio.laboratorio ?? "");
@@ -113,6 +115,9 @@ export function ModalEditarEstudio({
     try {
       const r = await expedienteApi.editarEstudio(estudio.id, {
         tipoEstudio,
+        // La cadena vacía de la pantalla es el `null` de la base: «que lo
+        // decida el nombre».
+        categoria: categoria === "" ? null : categoria,
         fechaMuestra: fechaMuestra || null,
         esExterno,
         laboratorio: esExterno ? laboratorio : null,
@@ -226,17 +231,33 @@ export function ModalEditarEstudio({
               <option key={e} value={e} />
             ))}
           </datalist>
-          {/* El aviso aparece ANTES de guardar, no después: quien
-              corrige un «Hemograma» a «Ultrasonido» tiene que saber que
-              el registro se va a otra pestaña. */}
-          {/(ultrasonid|ecograf|ecocardio|radiograf|rayos ?x|tomograf|resonanc|endoscop|tac|rx|doppler)/i.test(
-            tipoEstudio
-          ) && (
-            <p className="rounded-lg bg-info/10 p-2 text-xs text-text-muted">
-              Es un estudio de imágenes: al guardar pasa a «Imágenes y documentos», con sus
-              archivos, y deja de contar como laboratorio por revisar.
-            </p>
-          )}
+          {/* DÓNDE VA EL ESTUDIO — migración 290.
+              Hasta hoy la pestaña la decidía SIEMPRE el nombre, con un
+              listado de palabras («ultrasonid», «radiograf», «rx»…) que
+              además estaba ESCRITO DOS VECES: en la función de la base y
+              acá, en un regex de esta misma pantalla. Dos copias de la
+              misma regla que un día iban a decir cosas distintas.
+              Ahora la pantalla no deduce nada: muestra lo que decidió el
+              servidor y deja elegir cuando el nombre no alcanza. */}
+          <Select
+            label="Dónde va el estudio"
+            value={categoria}
+            onChange={(e) => setCategoria(e.target.value as "" | "laboratorio" | "imagen")}
+            options={[
+              { value: "", label: "Lo decide el nombre del estudio" },
+              { value: "laboratorio", label: "Laboratorio" },
+              { value: "imagen", label: "Imágenes y documentos" },
+            ]}
+          />
+          <p className="rounded-lg bg-info/10 p-2 text-xs text-text-muted">
+            {categoria === "imagen"
+              ? "Va a «Imágenes y documentos», con sus archivos, y deja de contar como laboratorio por revisar."
+              : categoria === "laboratorio"
+                ? "Se queda en Laboratorio aunque el nombre hable de una imagen."
+                : tipoEstudio.trim() === estudio.tipo_estudio.trim()
+                  ? `Hoy está en ${estudio.es_imagen ? "«Imágenes y documentos»" : "Laboratorio"}, por su nombre.`
+                  : "La pestaña la decide el nombre nuevo: al guardar te decimos dónde quedó."}
+          </p>
 
           <Input
             label="Fecha de la muestra"

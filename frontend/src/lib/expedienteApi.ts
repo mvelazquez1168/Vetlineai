@@ -291,6 +291,12 @@ export interface EstudioLab {
    * para que corregir el tipo mueva el estudio de pestaña solo.
    */
   es_imagen: boolean;
+  /**
+   * La categoría que alguien eligió a mano, o `null` cuando la decide el
+   * nombre (migración 290). Es lo que permite que la pantalla diga
+   * «elegida» en vez de hacer creer que el nombre ya no manda.
+   */
+  categoria_elegida: "laboratorio" | "imagen" | null;
   anulado_en: string | null;
   anulacion_motivo: string | null;
   anulado_por_nombre: string | null;
@@ -579,6 +585,8 @@ export const expedienteApi = {
     estudioId: string,
     cambios: {
       tipoEstudio?: string;
+      /** `null` = que la decida el nombre del estudio. */
+      categoria?: "laboratorio" | "imagen" | null;
       fechaMuestra?: string | null;
       esExterno?: boolean;
       laboratorio?: string | null;

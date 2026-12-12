@@ -27,6 +27,7 @@ import { PoolClient } from "pg";
 /** Los campos que se pueden corregir, con el nombre que ve el usuario. */
 export const CAMPOS_EDITABLES = {
   tipo_estudio: "Tipo de estudio",
+  categoria: "Dónde va el estudio",
   fecha_muestra: "Fecha de la muestra",
   es_externo: "Laboratorio externo",
   laboratorio: "Nombre del laboratorio",
@@ -38,6 +39,16 @@ export type CampoEditable = keyof typeof CAMPOS_EDITABLES;
 
 export interface CambiosDelEstudio {
   tipoEstudio?: string;
+  /**
+   * `"laboratorio"` o `"imagen"` para elegirla a mano; `null` para
+   * volver a dejársela al nombre.
+   *
+   * QUE SE PUEDA VOLVER A NULL IMPORTA: si eligiendo una vez la
+   * elección quedara pegada para siempre, corregir el nombre de
+   * «Hemograma» a «Ultrasonido» no movería el estudio de pestaña —que
+   * es el defecto que la migración 268 vino a cerrar—.
+   */
+  categoria?: "laboratorio" | "imagen" | null;
   fechaMuestra?: string | null;
   esExterno?: boolean;
   laboratorio?: string | null;
@@ -50,6 +61,7 @@ interface FilaEstudio {
   tenant_id: string;
   paciente_id: string;
   tipo_estudio: string;
+  categoria: string | null;
   fecha_muestra: string | null;
   es_externo: boolean;
   laboratorio: string | null;
@@ -64,7 +76,8 @@ export class NoEsSuyo extends Error {}
 
 async function leer(db: PoolClient, estudioId: string): Promise<FilaEstudio> {
   const r = await db.query<FilaEstudio>(
-    `SELECT id, tenant_id, paciente_id, tipo_estudio, fecha_muestra::text AS fecha_muestra,
+    `SELECT id, tenant_id, paciente_id, tipo_estudio, categoria,
+            fecha_muestra::text AS fecha_muestra,
             es_externo, laboratorio, solicitado_por, observaciones, anulado_en
        FROM exp_estudios_lab WHERE id = $1`,
     [estudioId]
@@ -87,6 +100,12 @@ function puedeTocar(estudio: FilaEstudio, personaId: string, esAdminClinica: boo
 function comoTexto(campo: CampoEditable, valor: unknown): string | null {
   if (valor === null || valor === undefined) return null;
   if (campo === "es_externo") return valor ? "externo" : "interno";
+  // LA CATEGORIA SE ESCRIBE EN LA HISTORIA COMO SE LEE EN PANTALLA:
+  // «laboratorio» y «imagen» son valores de la base, y la historia la
+  // lee una persona.
+  if (campo === "categoria") {
+    return valor === "imagen" ? "Imágenes y documentos" : "Laboratorio";
+  }
   return String(valor);
 }
 
@@ -119,10 +138,28 @@ export async function editarEstudio(
     throw new Error("Un estudio necesita su tipo (hemograma, ultrasonido, radiografía…).");
   }
 
+  // LA CATEGORIA SE VALIDA ACA Y NO SE DEJA AL CHECK DE LA BASE. Un
+  // valor inventado que llegue por la API tiene que contestar «eso no
+  // existe» y no un 500 con el nombre de una restriccion: el que lo lee
+  // es quien esta integrando, y «violates check constraint» no le dice
+  // cuales son los valores buenos.
+  if (
+    cambios.categoria !== undefined &&
+    cambios.categoria !== null &&
+    cambios.categoria !== "laboratorio" &&
+    cambios.categoria !== "imagen"
+  ) {
+    throw new Error(
+      'La categoría de un estudio es «laboratorio» o «imagen». Mandá null para que la decida ' +
+        "el nombre del estudio."
+    );
+  }
+
   const nuevos: Partial<Record<CampoEditable, unknown>> = {};
   if (cambios.tipoEstudio !== undefined) {
     nuevos.tipo_estudio = cambios.tipoEstudio.trim().slice(0, 40);
   }
+  if (cambios.categoria !== undefined) nuevos.categoria = cambios.categoria ?? null;
   if (cambios.fechaMuestra !== undefined) nuevos.fecha_muestra = cambios.fechaMuestra || null;
   if (cambios.esExterno !== undefined) nuevos.es_externo = cambios.esExterno;
   if (cambios.laboratorio !== undefined) {
@@ -152,7 +189,14 @@ export async function editarEstudio(
     // `fecha_muestra` es date y `solicitado_por` uuid: sin el molde
     // explícito, Postgres no deduce el tipo de un parámetro que llega
     // como NULL.
-    const molde = campo === "fecha_muestra" ? "::date" : campo === "solicitado_por" ? "::uuid" : "";
+    const molde =
+      campo === "fecha_muestra"
+        ? "::date"
+        : campo === "solicitado_por"
+          ? "::uuid"
+          : campo === "categoria"
+            ? "::varchar"
+            : "";
     sets.push(`${campo} = $${valores.length}${molde}`);
     aplicados.push({
       campo,
@@ -164,19 +208,25 @@ export async function editarEstudio(
 
   if (aplicados.length === 0) {
     const r = await db.query<{ imagen: boolean }>(
-      `SELECT exp_es_estudio_de_imagen(tipo_estudio) AS imagen
+      `SELECT exp_categoria_de_estudio(categoria, tipo_estudio) = 'imagen' AS imagen
          FROM exp_estudios_lab WHERE id = $1`,
       [estudioId]
     );
     return { cambios: [], cambioDePestana: false, esImagenAhora: r.rows[0].imagen };
   }
 
+  // EL ANTES SE CALCULA CON LA CATEGORIA Y EL NOMBRE VIEJOS, los dos.
+  // Con el nombre solo, elegir «imagen» sobre un «Hemograma» no contaba
+  // como cambio de pestaña y la pantalla no avisaba que el estudio se
+  // había mudado.
   const r = await db.query<{ imagen: boolean; antes_imagen: boolean }>(
     `UPDATE exp_estudios_lab SET ${sets.join(", ")}
       WHERE id = $1
-      RETURNING exp_es_estudio_de_imagen(tipo_estudio) AS imagen,
-                exp_es_estudio_de_imagen($${valores.length + 1}::text) AS antes_imagen`,
-    [...valores, antes.tipo_estudio]
+      RETURNING exp_categoria_de_estudio(categoria, tipo_estudio) = 'imagen' AS imagen,
+                exp_categoria_de_estudio($${valores.length + 1}::varchar,
+                                         $${valores.length + 2}::text) = 'imagen'
+                  AS antes_imagen`,
+    [...valores, antes.categoria, antes.tipo_estudio]
   );
 
   for (const c of aplicados) {

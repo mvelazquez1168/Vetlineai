@@ -61,6 +61,12 @@ export interface EstudioLab {
   visto_en: string | null;
   /** Un ultrasonido no es un laboratorio: va en «Imagenes y documentos». */
   es_imagen: boolean;
+  /**
+   * La categoría que alguien eligió a mano, o `null` cuando la decide el
+   * nombre. La pantalla la necesita para poder mostrar «elegida» y no
+   * hacerle creer a nadie que puede cambiar la deducción sin tocar nada.
+   */
+  categoria_elegida: "laboratorio" | "imagen" | null;
   anulado_en: string | null;
   anulacion_motivo: string | null;
   anulado_por_nombre: string | null;
@@ -444,7 +450,8 @@ export async function estudiosDePaciente(
             e.fecha_muestra::text AS fecha_muestra,
             e.fecha_resultado, e.observaciones, e.visto_en, e.solicitado_por,
             per.nombre AS solicitado_por_nombre,
-            exp_es_estudio_de_imagen(e.tipo_estudio) AS es_imagen,
+            exp_categoria_de_estudio(e.categoria, e.tipo_estudio) = 'imagen' AS es_imagen,
+            e.categoria AS categoria_elegida,
             e.anulado_en, e.anulacion_motivo,
             anu.nombre AS anulado_por_nombre,
             (SELECT count(*) FROM exp_estudios_cambios c WHERE c.estudio_id = e.id)::int AS cambios,

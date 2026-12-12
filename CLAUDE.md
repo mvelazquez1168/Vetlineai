@@ -17,6 +17,25 @@ cómo se trabaja.
 Cuando un prompt puntual y la guía no coincidan, **gana el prompt puntual para ese alcance**, y la
 diferencia se reporta para corregir la guía.
 
+## Ningun despliegue sale sin correr los verificadores de lo que toca
+
+Regla puesta el 12 de diciembre, despues de que el Reporte de Grooming estuviera **dos dias caido
+con cualquier rango** —42P18, un parametro que la consulta no usaba— y de descubrir que
+`verificar_reporte_grooming.ts` **ya lo atrapaba**: falla entero contra el codigo roto. No falto una
+asercion. Falto correrlo.
+
+- **Antes de desplegar**, correr los verificadores de **cada modulo que el cambio toca**. Para
+  saber cuales son, `git diff --stat` contra lo que corre en produccion y de ahi a los
+  `verificar_*` de esos modulos.
+- **Sin `--transpile-only`**: esa bandera apaga el chequeo de tipos y ya tapo cuatro defectos
+  reales.
+- **El informe de despliegue dice cuales se corrieron y con que resultado**, con el numero de
+  aserciones. «Corri los verificadores» no es un resultado; «30/30 en
+  verificar_reporte_grooming.ts» si lo es.
+- Si un verificador falla por algo **anterior** al cambio, se dice en el informe con la prueba de
+  que es anterior —correrlo contra el commit de produccion— y se despliega igual. Lo que no se hace
+  es desplegar sin saberlo.
+
 ## Regla que no tiene excepciones: la ventana de producción
 
 **Entre las 07:00 y las 19:00 de Costa Rica no hay despliegues ni cambios de datos en

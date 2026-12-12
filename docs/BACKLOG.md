@@ -428,3 +428,29 @@ Lo que falta construir:
 
 Probar en la demo **con el usuario medico y con el administrador**: son dos resultados distintos y
 los dos tienen que ser legibles.
+
+## Vista previa de los mensajes con variables, en todo el sistema
+
+Pedido del 11 de diciembre. Hoy, quien escribe «Hola {{cliente}}, {{mascota}}…» **no ve nunca como
+queda** hasta que el mensaje ya salio.
+
+- Junto a cada texto con variables, **«Ver ejemplo»**: el mensaje con las variables reemplazadas
+  —«Hola Ana, gracias por traer a Toby a Medicavet…»—.
+- El ejemplo usa **un cliente y una mascota reales de la clinica**, al azar o desde un selector,
+  para que se vea con nombres largos, sin correo, sin mascota. Y, opcionalmente, datos de ejemplo.
+- Se ve **tal como llegaria por cada canal**: correo (con asunto y diseno) y WhatsApp.
+- **Validacion**: una variable mal escrita o inexistente se marca en rojo y **no se puede
+  guardar**.
+- **Chips para insertar** las variables disponibles de ese mensaje, en vez de escribirlas a mano.
+- **Un solo componente**, usado por todas las pantallas que editan mensajes: fidelizacion,
+  recordatorios, campanas, envios, WhatsApp asistido y plantillas.
+
+**Lo que ya existe y hay que reusar, no rehacer**: `crm/whatsappAsistido.ts:983` tiene
+`rellenarPlantilla`, que es exactamente el reemplazo —y lo usan la ruta de WhatsApp y su
+verificador—. La vista previa tiene que llamar **a esa funcion**, no a una copia: si la copia
+rellena distinto de lo que despues se manda, la vista previa miente, que es peor que no tenerla.
+
+Antes de construir, listar **que pantallas editan textos con variables hoy** —se ven al menos
+`admin/Notificaciones.tsx`, `fidelizacion/Fidelizacion.tsx`, `crm/campanas.ts`,
+`appCliente/retoAvisos.ts`— y **que variables acepta cada una**, porque hoy no hay un catalogo
+unico: sin eso, la validacion en rojo marcaria como error una variable que ese mensaje si admite.

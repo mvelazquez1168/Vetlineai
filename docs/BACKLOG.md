@@ -571,3 +571,27 @@ color**.
 - **El eje del grafico de barras se salta un nombre de cada dos.** Que se vean todos: inclinados,
   abreviados con el nombre completo al pasar el mouse, o barras horizontales —que para nombres
   largos suele ser la unica que se lee de verdad—.
+
+## Tabla de rentabilidad por item, con el mismo formato Pareto
+
+Finanzas -> Rentabilidad. **Va despues de la tabla Pareto de productos y usa su mismo
+componente**: dos tablas que se ven y funcionan distinto para el mismo tipo de pregunta son dos
+pantallas que hay que aprender por separado.
+
+- **Todos** los items —servicios y productos—, ordenados por margen total de mayor a menor, con
+  opcion de ordenar por ingresos o por cualquier columna.
+- Columnas: posicion, item, tipo, linea, volumen, precio promedio, costo unitario, margen
+  unitario, margen total, % de contribucion, % acumulado y **costo real con tiempo**.
+- **Resaltado el 80 % del margen**, con el resumen arriba —«12 de 140 items generan el 80 % del
+  margen»— y la **etiqueta de color del cuadrante** (Estrella, Caballo de batalla, Enigma, Perro),
+  del mismo mapa unico que la matriz.
+- **Sin textos largos dentro de la tabla.** Cuando un dato esta incompleto se muestra el valor con
+  un icono o enlace **«incompleto»** que abre el detalle: que falta y donde configurarlo. Arriba,
+  **un solo aviso** resume que falta en general.
+- Filtros por periodo, linea y tipo, buscador, y exportacion a Excel y PDF con logo.
+
+**Lo que ya existe y hay que reusar**: `finanzas/costos.ts:404-410` ya arma la lista de faltantes
+por item —«no tiene receta de insumos cargada», «algun insumo de la receta no tiene costo», «no hay
+costo por minuto del personal»— y `rentabilidad.ts:176` la expone como `faltantesDelCosto`. El
+icono «incompleto» y el aviso de arriba se arman **de esa lista**, no de una nueva: hoy esos textos
+se muestran enteros dentro de la tabla, y ese es justamente el texto largo que hay que sacar.

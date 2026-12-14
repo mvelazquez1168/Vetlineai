@@ -73,7 +73,7 @@ puede reordenar en cualquier momento.
 | 11 | Duplicados de propietarios: «No son la misma persona» + criterio estricto + un solo mecanismo | **CERRADO 2026-12-09** |
 | 12 | Kárdex del producto: filtros, saldo por línea, orden, costo, exportación, traslados | **CERRADO 2026-12-09**, en local — commit `90c6b01`, sin desplegar |
 | 13 | Mínimos por bodega y sugerencia de reposición en vez de compra | **CERRADO 2026-12-09** |
-| 14 | **Listas de precio: elegir ítems y aplicar porcentaje solo a esos** | **CERRADO 2026-12-09**, en local — commit `58e528f`, sin desplegar |
+| 15 | **Listas de precio: elegir ítems y aplicar porcentaje solo a esos** | **CERRADO 2026-12-09**, en local — commit `58e528f`, sin desplegar |
 | 15 | Reportes básicos: relevamiento, marco común y solo los ★ | **CERRADO 2026-12-09** — el ★ 14 («clientes que no regresan») espera el criterio de Miguel |
 | 16 | Importador de costos y proveedores en la demo (aparte de Medicavet) | sin empezar |
 
@@ -883,30 +883,31 @@ Antes que la cola numerada, lo ya decidido para esta noche:
 | # | Punto | Nota |
 |---|---|---|
 | 1 | **Presupuesto aceptado en la caja**: confirmar primero; si ya funciona, solo decir dónde está | **movido del 6 al 1** — ver abajo |
-| 2 | El atajo **Alt+D** se sale del botón | |
-| 3 | Renombrar **«Enviar mensaje sobre esto»** para que diga lo que hace | |
-| 4 | **Un color por cuadrante** en la matriz de volumen y margen | |
-| 5 | **Patrocinios**: «Marca que aporta» lista marcas, no proveedores | |
-| 6 | **Registrar una compra**: la última línea arriba y el foco del cursor | |
-| 7 | El **buscador del manual** pone primero la página equivocada | |
-| 8 | **Reservas**: el plazo de guardado corre en horario de atención | |
-| 9 | **Oportunidades asignadas** visibles para quien las recibe | |
-| 10 | **Pareto como tabla** | |
-| 11 | **Rentabilidad por ítem** con el mismo componente Pareto | |
-| 12 | **Pestaña de clientes** con Pareto, mismo componente | |
-| 13 | **Línea de tiempo del propietario**, reusando la del paciente | |
-| 14 | **Pantallas heredadas sin el color de la clínica** | **bloqueado** hasta la captura de Miguel |
-| 15 | **La línea de negocio de un cargo** con una sola regla | |
-| 16 | **Editar producto y editar servicio**: la columna derecha, relevando primero | |
-| 17 | **Costo de los servicios** en el formulario | |
-| 18 | **Comisión de tarjetas** en el margen | |
-| 19 | **Gastos de Finanzas** | |
-| 20 | **Vista previa de mensajes con variables** en todo el sistema | |
-| 21 | **Etiquetas de color** | |
-| 22 | **Publicación en la app del cliente** | |
-| 23 | **Estado de resultados** con costos variables detallados | |
-| 24 | **El comprobante electrónico ligado a su venta** | tenía fecha límite del 1 de enero — ver abajo |
-| 25 | **Centro único de mensajes** | |
+| 2 | El atajo **Alt+D** se sale del botón |  |
+| 3 | Renombrar **«Enviar mensaje sobre esto»** para que diga lo que hace |  |
+| 4 | **Un color por cuadrante** en la matriz de volumen y margen |  |
+| 5 | **Patrocinios**: «Marca que aporta» lista marcas, no proveedores |  |
+| 6 | **Registrar una compra**: la última línea arriba y el foco del cursor |  |
+| 7 | El **buscador del manual** pone primero la página equivocada |  |
+| 8 | **Reservas**: el plazo de guardado corre en horario de atención |  |
+| 9 | **Cuentas abiertas** con su aviso de duplicada, y los avisos que se quedan pegados | **ubicado acá por Miguel el 14/12** |
+| 10 | **Oportunidades asignadas** visibles para quien las recibe |  |
+| 11 | **Pareto como tabla** |  |
+| 12 | **Rentabilidad por ítem** con el mismo componente Pareto |  |
+| 13 | **Pestaña de clientes** con Pareto, mismo componente |  |
+| 14 | **Línea de tiempo del propietario**, reusando la del paciente |  |
+| 15 | **Pantallas heredadas sin el color de la clínica** | **bloqueado** hasta la captura de Miguel |
+| 16 | **La línea de negocio de un cargo** con una sola regla |  |
+| 17 | **Editar producto y editar servicio**: la columna derecha, relevando primero |  |
+| 18 | **Costo de los servicios** en el formulario |  |
+| 19 | **Comisión de tarjetas** en el margen |  |
+| 20 | **Gastos de Finanzas** |  |
+| 21 | **Vista previa de mensajes con variables** en todo el sistema | hoy solo existe para los preventivos — ver el informe del 14/12 |
+| 22 | **Etiquetas de color** |  |
+| 23 | **Publicación en la app del cliente** |  |
+| 24 | **Estado de resultados** con costos variables detallados |  |
+| 25 | **El comprobante electrónico ligado a su venta** | tenía fecha límite del 1 de enero; Miguel lo decide con la facturación |
+| 26 | **Centro único de mensajes** |  |
 
 ### Fuera de la cola numerada
 

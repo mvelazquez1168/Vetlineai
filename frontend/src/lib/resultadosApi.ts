@@ -396,6 +396,17 @@ export interface ResumenIva {
     sinAceptar: number;
   };
   diferenciaEstimada: number;
+  /**
+   * Por que el IVA da cero teniendo ventas: nulo cuando el resumen sale
+   * de comprobantes de verdad; con los numeros cuando el periodo tiene
+   * ventas cobradas y ninguna factura electronica.
+   */
+  sinComprobantes: {
+    cuentas: number;
+    cargos: number;
+    montoVendido: number;
+    cargosConTarifa: number;
+  } | null;
   advertencias: string[];
   fuenteOficial: string;
 }

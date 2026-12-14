@@ -791,10 +791,26 @@ async function main() {
 
     const desc = await conAlcanceTenant(tenantId, (db) => impactoDeDescuentos(db, tenantId, MES));
     assert(casi(desc.total, 600), "el descuento del mes son ₡600", desc.total);
+    // SE COMPARA CONTRA EL NOMBRE QUE LA BASE TIENE, no contra «Dra.».
+    //
+    // La aserción pedía que el nombre agrupado contuviera «Dra.», y desde
+    // la migración 269 el título NO vive adentro de `personas.nombre`:
+    // vive en `personas.titulo`, a propósito, para que ninguna pantalla
+    // tenga que quitárselo con una expresión regular. El fixture inserta
+    // «Dra. de los Resultados» y la base guarda, bien, «de los
+    // Resultados».
+    //
+    // Lo que importa es la propiedad --que el descuento quede agrupado
+    // bajo LA PERSONA QUE LO APLICÓ-- y eso se comprueba contra el id,
+    // no contra una cadena que el modelo ya no promete.
+    const quienDescontó = await conAlcanceTenant(tenantId, (db) =>
+      db.query<{ nombre: string }>(`SELECT nombre FROM personas WHERE id = $1`, [f.medicoId])
+    );
     assert(
-      desc.porPersona.length === 1 && desc.porPersona[0].persona.includes("Dra."),
+      desc.porPersona.length === 1 &&
+        desc.porPersona[0].persona === quienDescontó.rows[0].nombre,
       "y se agrupa por la persona que lo aplicó",
-      desc.porPersona
+      { agrupado: desc.porPersona, enLaBase: quienDescontó.rows[0].nombre }
     );
     assert(
       desc.lectura.includes("margen"),
@@ -925,6 +941,46 @@ async function main() {
       iva.fuenteOficial.includes("150") && /no se pudo/i.test(iva.fuenteOficial),
       "la fuente oficial dice qué se confirmó y qué no",
       iva.fuenteOficial
+    );
+    assert(
+      iva.sinComprobantes === null,
+      "y con comprobantes de verdad NO aparece la explicación del cero: no hay nada que explicar",
+      iva.sinComprobantes
+    );
+
+    // EL CERO QUE NO ES CERO (reporte de Medicavet: «el IVA del período
+    // sale en cero»). Mayo tiene ventas cobradas y NINGÚN comprobante
+    // electrónico, que es exactamente la situación de Medicavet: 21 381
+    // cuentas cargadas desde Digital Vet y cero facturas emitidas.
+    //
+    // Lo que se comprueba NO es que el IVA deje de ser cero --no puede
+    // dejar de serlo sin inventar una tarifa que nadie declaró-- sino que
+    // el resumen DIGA POR QUÉ, con los números de las ventas que quedaron
+    // sin comprobante.
+    const ivaSinFacturas = await conAlcanceTenant(tenantId, (db) =>
+      resumenIva(db, tenantId, MES_ANTERIOR)
+    );
+    assert(
+      casi(ivaSinFacturas.ventas.impuestoNeto, 0),
+      "en un mes sin comprobantes el IVA sigue dando cero: eso es correcto",
+      ivaSinFacturas.ventas.impuestoNeto
+    );
+    assert(
+      ivaSinFacturas.sinComprobantes !== null &&
+        ivaSinFacturas.sinComprobantes.cuentas > 0 &&
+        ivaSinFacturas.sinComprobantes.montoVendido > 0,
+      "PERO EL RESUMEN DICE QUE HAY VENTAS: cuántas y por cuánto, en vez de un ₡0 mudo",
+      ivaSinFacturas.sinComprobantes
+    );
+    assert(
+      ivaSinFacturas.advertencias[0]?.includes("NO PORQUE NO HAYA VENTAS"),
+      "y la explicación va PRIMERA, no enterrada entre las salvedades",
+      ivaSinFacturas.advertencias[0]?.slice(0, 90)
+    );
+    assert(
+      /no se puede reconstruir|renglones traen tarifa/.test(ivaSinFacturas.advertencias[0] ?? ""),
+      "y dice si el impuesto se puede reconstruir desde la venta o no, en vez de calcular uno inventado",
+      ivaSinFacturas.advertencias[0]?.slice(-160)
     );
 
     // =================================================================

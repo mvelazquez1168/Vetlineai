@@ -1700,6 +1700,29 @@ function PanelIva({ periodo }: { periodo: { desde: string; hasta: string } }) {
         el sistema de Hacienda, y es él quien decide qué es acreditable.
       </div>
 
+      {/*
+        EL CERO QUE NO ES CERO. Medicavet reporto «el IVA del periodo sale
+        en cero» teniendo ventas cargadas a diario. Es cierto, y es
+        correcto: sus ventas vinieron de Digital Vet y la facturacion
+        electronica no esta encendida, asi que no hay comprobantes de
+        donde sacar el impuesto. Lo que faltaba era decirlo arriba y no
+        enterrado entre las salvedades, porque un ₡0 sin explicacion se
+        lee como «no se vendio nada».
+      */}
+      {iva.sinComprobantes && (
+        <div className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+          <strong>El IVA da cero porque no hay comprobantes, no porque no haya ventas.</strong>{" "}
+          En el período hay{" "}
+          <strong>{iva.sinComprobantes.cuentas.toLocaleString("es-CR")} venta(s)</strong> cobrada(s)
+          por <strong>{colones(iva.sinComprobantes.montoVendido)}</strong>, y ninguna factura
+          electrónica emitida.{" "}
+          {iva.sinComprobantes.cargosConTarifa === 0
+            ? `Ninguno de los ${iva.sinComprobantes.cargos.toLocaleString("es-CR")} renglones cobrados trae tarifa de IVA, así que el impuesto no se puede reconstruir desde la venta sin suponer una tarifa que nadie declaró.`
+            : `${iva.sinComprobantes.cargosConTarifa.toLocaleString("es-CR")} de ${iva.sinComprobantes.cargos.toLocaleString("es-CR")} renglones traen tarifa; el resto no.`}{" "}
+          Este resumen vuelve a tener sentido cuando la facturación electrónica esté encendida.
+        </div>
+      )}
+
       <div className="flex items-center gap-1">
         <p className="text-sm font-semibold text-text-primary">IVA del período</p>
         <QueSignifica clave="iva.periodo" que="el IVA del período" />

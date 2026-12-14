@@ -1,5 +1,6 @@
 import { PoolClient } from "pg";
 import { Periodo } from "../metricas/diccionario";
+import { zonaDeLaClinica } from "../fecha";
 
 // ---------------------------------------------------------------------
 // IVA DEL PERÍODO — prompt 10b, §5.
@@ -57,6 +58,20 @@ export interface ResumenIva {
     sinAceptar: number;
   };
   diferenciaEstimada: number;
+  /**
+   * POR QUÉ EL IVA PUEDE DAR CERO TENIENDO VENTAS.
+   *
+   * Es nulo cuando el resumen sale de comprobantes de verdad. Cuando el
+   * período no tiene ni un comprobante electrónico pero sí tiene ventas
+   * cobradas, acá viene la explicación con los números: sin esto, la
+   * pantalla muestra un ₡0 que se lee como «no se vendió nada».
+   */
+  sinComprobantes: {
+    cuentas: number;
+    cargos: number;
+    montoVendido: number;
+    cargosConTarifa: number;
+  } | null;
   advertencias: string[];
   /** La fuente oficial: qué se confirmó y qué no. */
   fuenteOficial: string;
@@ -141,6 +156,37 @@ export async function resumenIva(
     [tenantId, p.desde, p.hasta]
   );
 
+  // ¿HAY VENTAS AUNQUE NO HAYA COMPROBANTES?
+  //
+  // Medicavet contesta que sí: 21 381 cuentas cobradas, 49 050 cargos, y
+  // CERO comprobantes electrónicos, porque sus ventas se cargaron desde
+  // Digital Vet y la facturación electrónica todavía no está encendida.
+  // El resumen daba ₡0 y no decía por qué, que es lo que se reportó como
+  // «el IVA del período sale en cero».
+  //
+  // No se calcula un IVA a partir de las ventas: los cargos importados no
+  // traen tarifa (0 de 49 050 la tienen), así que cualquier número saldría
+  // de suponer una tarifa que nadie declaró. Lo que corresponde es decir
+  // que el dato no existe, y con cuántas ventas quedaron afuera.
+  const ventasSinComprobante = await db.query<{
+    cuentas: number;
+    cargos: number;
+    monto: string;
+    con_tarifa: number;
+  }>(
+    `SELECT count(DISTINCT c.id)::int AS cuentas,
+            count(g.id)::int AS cargos,
+            COALESCE(sum(g.precio_unitario * g.cantidad), 0)::numeric(14,2)::text AS monto,
+            count(g.id) FILTER (WHERE g.codigo_tarifa_iva IS NOT NULL)::int AS con_tarifa
+       FROM vta_cuentas c
+       JOIN vta_cargos g ON g.cuenta_id = c.id
+      WHERE c.tenant_id = $1
+        AND c.estado <> 'anulada'
+        AND (COALESCE(c.cerrada_en, c.abierta_en) AT TIME ZONE $4)::date
+            BETWEEN $2::date AND $3::date`,
+    [tenantId, p.desde, p.hasta, await zonaDeLaClinica(db, tenantId)]
+  );
+
   const facturado = Number(totales.rows[0].facturado);
   const notas = Number(totales.rows[0].notas);
   const neto = Math.round((facturado - notas) * 100) / 100;
@@ -163,6 +209,34 @@ export async function resumenIva(
         `entra en el acreditable hasta que se acepten, y el plazo para responderlos se vence.`
     );
   }
+  const v = ventasSinComprobante.rows[0];
+  const hayComprobantes = totales.rows[0].facturado !== "0.00" || (porTarifa.rowCount ?? 0) > 0;
+  const sinComprobantes =
+    !hayComprobantes && v.cargos > 0
+      ? {
+          cuentas: v.cuentas,
+          cargos: v.cargos,
+          montoVendido: Number(v.monto),
+          cargosConTarifa: v.con_tarifa,
+        }
+      : null;
+  if (sinComprobantes) {
+    advertencias.unshift(
+      `EL IVA DA CERO PORQUE NO HAY COMPROBANTES, NO PORQUE NO HAYA VENTAS. En el período hay ` +
+        `${sinComprobantes.cuentas.toLocaleString("es-CR")} venta(s) cobrada(s) por ` +
+        `₡${Math.round(sinComprobantes.montoVendido).toLocaleString("es-CR")}, y ninguna factura ` +
+        `electrónica emitida. ` +
+        (sinComprobantes.cargosConTarifa === 0
+          ? `Además, ninguno de los ${sinComprobantes.cargos.toLocaleString("es-CR")} renglones ` +
+            `cobrados trae tarifa de IVA, así que el impuesto no se puede reconstruir desde la ` +
+            `venta: habría que suponer una tarifa que nadie declaró. `
+          : `${sinComprobantes.cargosConTarifa.toLocaleString("es-CR")} de ` +
+            `${sinComprobantes.cargos.toLocaleString("es-CR")} renglones traen tarifa; el resto no. `) +
+        `Este resumen vuelve a tener sentido cuando la facturación electrónica esté encendida y ` +
+        `las ventas salgan con su comprobante.`
+    );
+  }
+
   const sumaPorTarifa = porTarifa.rows.reduce((s, f) => s + Number(f.impuesto), 0);
   if (Math.abs(sumaPorTarifa - neto) > 1) {
     advertencias.push(
@@ -197,6 +271,7 @@ export async function resumenIva(
       sinAceptar,
     },
     diferenciaEstimada: Math.round((neto - acreditable) * 100) / 100,
+    sinComprobantes,
     advertencias,
     fuenteOficial: FUENTE_OFICIAL,
   };

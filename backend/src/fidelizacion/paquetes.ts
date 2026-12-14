@@ -539,6 +539,79 @@ export function faltaParaVender(pl: {
   return falta;
 }
 
+/** Lo que impide borrar una plantilla, dicho para una persona. */
+export class NoSePuedeBorrar extends Error {}
+
+/**
+ * BORRAR UNA PLANTILLA QUE NUNCA SE USÓ.
+ *
+ * Pedido de Medicavet: «que se pueda eliminar un paquete que nunca se usó
+ * ni se vendió; uno que ya tiene ventas se desactiva, no se borra».
+ *
+ * ---------------------------------------------------------------------
+ * LA REGLA, Y DÓNDE SE PARTE
+ * ---------------------------------------------------------------------
+ *
+ * Se borra solo si NINGUNA versión de ese código tiene un paquete
+ * vendido. No alcanza con mirar la versión que se está borrando: el
+ * catálogo versiona, así que la v3 puede no tener ventas mientras la v1
+ * tiene doce. Borrar la v3 dejaría la v1 sin su sucesora y el historial
+ * contando una historia falsa.
+ *
+ * SE BORRA EL CÓDIGO ENTERO, con todas sus versiones. Dejar la v1 y
+ * borrar la v2 es exactamente la clase de medio borrado que después nadie
+ * puede explicar.
+ *
+ * CON VENTAS NO SE BORRA NI SE PREGUNTA DE NUEVO: se devuelve el motivo y
+ * cuántas ventas hay, para que la pantalla ofrezca desactivarlo. Un
+ * paquete vendido es dinero que el cliente pagó y sesiones que la clínica
+ * debe; borrar su plantilla deja esas sesiones sin saber a qué
+ * correspondían.
+ */
+export async function borrarPlantilla(
+  db: PoolClient,
+  tenantId: string,
+  plantillaId: string
+): Promise<{ borradas: number; codigo: string }> {
+  const pl = await db.query<{ codigo: string; nombre: string }>(
+    `SELECT codigo, nombre FROM fid_paquete_plantillas WHERE id = $1 AND tenant_id = $2`,
+    [plantillaId, tenantId]
+  );
+  if (pl.rowCount === 0) throw new PaqueteInvalido("Esa plantilla no existe.");
+  const { codigo, nombre } = pl.rows[0];
+
+  const vendidos = await db.query<{ n: string }>(
+    `SELECT count(*)::text AS n
+       FROM fid_paquetes q
+       JOIN fid_paquete_plantillas p ON p.id = q.plantilla_id
+      WHERE p.tenant_id = $1 AND p.codigo = $2`,
+    [tenantId, codigo]
+  );
+  const cuantos = Number(vendidos.rows[0].n);
+  if (cuantos > 0) {
+    throw new NoSePuedeBorrar(
+      `«${nombre}» ya se vendió ${cuantos} vez(ces): no se borra. ` +
+        `Desactivalo para sacarlo de la venta; los paquetes vendidos siguen valiendo.`
+    );
+  }
+
+  // LOS COMPONENTES PRIMERO, aunque la clave foránea esté diferida: así
+  // el borrado dice qué borró en vez de depender del orden del COMMIT.
+  await db.query(
+    `DELETE FROM fid_paquete_componentes
+      WHERE tenant_id = $1
+        AND plantilla_id IN (
+          SELECT id FROM fid_paquete_plantillas WHERE tenant_id = $1 AND codigo = $2
+        )`,
+    [tenantId, codigo]
+  );
+  const r = await db.query(
+    `DELETE FROM fid_paquete_plantillas WHERE tenant_id = $1 AND codigo = $2`,
+    [tenantId, codigo]
+  );
+  return { borradas: r.rowCount ?? 0, codigo };
+}
+
 export async function activarPlantilla(
   db: PoolClient,
   tenantId: string,

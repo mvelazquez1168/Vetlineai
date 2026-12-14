@@ -45,6 +45,8 @@ import {
   activarPlantilla,
   economia,
   guardarPlantilla,
+  NoSePuedeBorrar,
+  borrarPlantilla,
   plantillas,
   restriccionesIncumplidas,
   venderPaquete,
@@ -547,6 +549,30 @@ fidelizacionRouter.post(
       );
     } catch (err) {
       fallo(res, err, "paquetes/plantillas POST");
+    }
+  }
+);
+
+// BORRAR UNA PLANTILLA QUE NUNCA SE VENDIO.
+//
+// Pide `paquetes.configurar`, el mismo permiso que crearla: quien arma el
+// catalogo es quien puede sacar del catalogo lo que armo mal.
+//
+// EL 409 NO ES UN ERROR DEL SERVIDOR, es la respuesta: «esto ya se
+// vendio, desactivalo». La pantalla lo usa para ofrecer la alternativa en
+// vez de mostrar un rojo sin salida.
+fidelizacionRouter.delete(
+  "/paquetes/plantillas/:id",
+  exigirPermiso("paquetes.configurar"),
+  async (req, res) => {
+    try {
+      res.json(await borrarPlantilla(req.db!, req.auth!.tenantId!, req.params.id));
+    } catch (err) {
+      if (err instanceof NoSePuedeBorrar) {
+        res.status(409).json({ error: err.message, sePuedeDesactivar: true });
+        return;
+      }
+      fallo(res, err, "paquetes/plantillas DELETE");
     }
   }
 );

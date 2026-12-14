@@ -136,18 +136,37 @@ function Catalogo() {
   const [categorias, setCategorias] = useState<CategoriaPaquete[]>([]);
   const [cargando, setCargando] = useState(true);
   const [editando, setEditando] = useState<Plantilla | "nueva" | null>(null);
+  // ---------------------------------------------------------------
+  // POR OMISION, SOLO LA VERSION VIGENTE
+  // ---------------------------------------------------------------
+  //
+  // DEFECTO REAL, reportado por Medicavet: «al editar un paquete y
+  // grabar, se crea un paquete duplicado». No se duplica — el guardado
+  // VERSIONA: deja la anterior como no vigente y crea la siguiente,
+  // porque los paquetes ya vendidos siguen apuntando a la version con la
+  // que se vendieron, y eso esta bien.
+  //
+  // Lo que estaba mal es lo que la pantalla mostraba: pedia el catalogo
+  // SIN filtrar, asi que despues de editar aparecian dos filas. Decia
+  // «version 1 (version anterior)» y «version 2» en letra chica, pero lo
+  // que la clinica ve son dos paquetes donde antes habia uno.
+  //
+  // El historial no se esconde: se pide.
+  const [verHistorial, setVerHistorial] = useState(false);
+  const [borrando, setBorrando] = useState<Plantilla | null>(null);
+  const [borrandoAhora, setBorrandoAhora] = useState(false);
 
   const cargar = useCallback(() => {
     setCargando(true);
     paquetesApi
-      .plantillas()
+      .plantillas(!verHistorial)
       .then((r) => {
         setPlantillas(r.plantillas);
         setCategorias(r.categorias);
       })
       .catch((e) => toast.error(e instanceof Error ? e.message : "No se pudo cargar el catálogo."))
       .finally(() => setCargando(false));
-  }, [toast]);
+  }, [toast, verHistorial]);
 
   useEffect(cargar, [cargar]);
 
@@ -161,7 +180,17 @@ function Catalogo() {
           clínica se lo debe: por eso el precio, el valor de referencia de cada sesión y el margen se
           deciden acá y no en el mostrador.
         </p>
-        <Button onClick={() => setEditando("nueva")}>Nuevo paquete</Button>
+        <div className="flex shrink-0 flex-col items-end gap-2">
+          <Button onClick={() => setEditando("nueva")}>Nuevo paquete</Button>
+          <label className="flex items-center gap-2 text-xs text-text-muted">
+            <input
+              type="checkbox"
+              checked={verHistorial}
+              onChange={(e) => setVerHistorial(e.target.checked)}
+            />
+            Ver versiones anteriores
+          </label>
+        </div>
       </div>
 
       {plantillas.length === 0 ? (
@@ -256,11 +285,71 @@ function Catalogo() {
                   >
                     {p.activa ? "Sacar de venta" : "Poner a la venta"}
                   </Button>
+                  {/* BORRAR, SOLO SI NUNCA SE VENDIO.
+                      El boton aparece igual cuando hay ventas, y el
+                      servidor contesta 409 con el motivo: esconderlo
+                      dejaria a la clinica sin saber por que no puede.
+                      Lo que NO se hace es borrar un paquete vendido —es
+                      dinero que el cliente pago y sesiones que la clinica
+                      debe—. */}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setBorrando(p)}
+                  >
+                    Eliminar
+                  </Button>
                 </div>
               ),
             },
           ]}
         />
+      )}
+
+      {borrando && (
+        <Modal
+          open
+          onClose={() => setBorrando(null)}
+          title={`Eliminar «${borrando.nombre}»`}
+          tipo="consulta"
+          footer={
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setBorrando(null)}>
+                Cancelar
+              </Button>
+              <Button
+                variant="danger"
+                disabled={borrandoAhora}
+                onClick={() => {
+                  setBorrandoAhora(true);
+                  paquetesApi
+                    .borrarPlantilla(borrando.id)
+                    .then((r) => {
+                      toast.exito(
+                        r.borradas === 1
+                          ? "Eliminado."
+                          : `Eliminado, con sus ${r.borradas} versiones.`
+                      );
+                      setBorrando(null);
+                      cargar();
+                    })
+                    .catch((e) =>
+                      toast.error(e instanceof Error ? e.message : "No se pudo eliminar.")
+                    )
+                    .finally(() => setBorrandoAhora(false));
+                }}
+              >
+                Eliminar
+              </Button>
+            </div>
+          }
+        >
+          <p className="text-sm text-text-muted">
+            {borrando.vendidos > 0
+              ? `Este paquete ya se vendió ${borrando.vendidos} vez(ces): no se puede eliminar. Sacalo de la venta; los paquetes que los clientes ya compraron siguen valiendo.`
+              : "Nunca se vendió, así que se elimina del catálogo con todas sus versiones. No afecta a ningún cliente."}
+          </p>
+        </Modal>
       )}
 
       {editando && (

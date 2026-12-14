@@ -23,8 +23,10 @@ import { fechaHoyEnZona } from "../fecha";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import {
+  borrarPlantilla,
   economia,
   guardarPlantilla,
+  NoSePuedeBorrar,
   plantillas,
   restriccionesIncumplidas,
   venderPaquete,
@@ -1425,6 +1427,154 @@ async function main() {
       !sinDueno.includes("uuid"),
       "y no se le muestra el error de la base a nadie",
       sinDueno
+    );
+
+
+    // =================================================================
+    console.log("\n=== 24. Editar no duplica, y lo que nunca se vendio se borra ===");
+
+    // EDITAR NO DUPLICA: el catalogo versiona a proposito --la v1 tiene
+    // que seguir existiendo porque hay paquetes vendidos que apuntan a
+    // ella-- pero la pantalla mostraba TODAS las versiones, y por eso en
+    // Medicavet «editar un paquete lo duplicaba al grabar». Lo que se
+    // arregla es la lista, no el versionado.
+    const antesDeEditar = await conAlcanceTenant(tenantId, (db) =>
+      plantillas(db, tenantId, { soloVigentes: true })
+    );
+    await conAlcanceTenant(tenantId, (db) =>
+      guardarPlantilla(db, tenantId, f.personaId, {
+        codigo: "GROOM5",
+        nombre: "Grooming 5 banos (editado)",
+        categoria: "grooming",
+        precio: 42000,
+        alcance: "compartido",
+        restricciones: {},
+        vigenciaDias: 180,
+        vigenciaDesde: "compra",
+        alVencer: "se_pierde",
+        cancelacion: "con_cargo",
+        cancelacionCargoPct: 10,
+        facturaAl: "vender",
+        codigoCabys: "8312300000000",
+        lineaNegocio: "grooming",
+        componentes: [{ etiqueta: "Bano mediano", servicioId: f.bano, cantidad: 5 }],
+      })
+    );
+    const vigentesTrasEditar = await conAlcanceTenant(tenantId, (db) =>
+      plantillas(db, tenantId, { soloVigentes: true })
+    );
+    assert(
+      vigentesTrasEditar.filter((x) => x.codigo === "GROOM5").length === 1,
+      "editar deja UNA sola fila vigente de GROOM5, no dos",
+      vigentesTrasEditar.filter((x) => x.codigo === "GROOM5").map((x) => x.version)
+    );
+    assert(
+      vigentesTrasEditar.length === antesDeEditar.length,
+      "y la lista no crecio: es la misma cantidad de paquetes que antes de editar",
+      { antes: antesDeEditar.length, despues: vigentesTrasEditar.length }
+    );
+    const todasLasVersiones = await conAlcanceTenant(tenantId, (db) =>
+      plantillas(db, tenantId)
+    );
+    assert(
+      todasLasVersiones.filter((x) => x.codigo === "GROOM5").length >= 2,
+      "pero las versiones anteriores SIGUEN ahi: se ocultan, no se borran",
+      todasLasVersiones.filter((x) => x.codigo === "GROOM5").map((x) => x.version)
+    );
+
+    // CON VENTAS NO SE BORRA. GROOM5 ya se vendio varias veces arriba.
+    let noSeBorro = "";
+    try {
+      await conAlcanceTenant(tenantId, (db) =>
+        borrarPlantilla(db, tenantId, vigentesTrasEditar.find((x) => x.codigo === "GROOM5")!.id)
+      );
+    } catch (e) {
+      noSeBorro = e instanceof NoSePuedeBorrar ? (e as Error).message : `otro error: ${String(e)}`;
+    }
+    assert(
+      noSeBorro.includes("no se borra") && /Desactivalo/i.test(noSeBorro),
+      "un paquete YA VENDIDO no se borra, y el mensaje ofrece desactivarlo",
+      noSeBorro
+    );
+    assert(
+      !noSeBorro.includes("uuid") && !/constraint|violates/i.test(noSeBorro),
+      "y lo dice en castellano, no con el error de la clave foranea",
+      noSeBorro
+    );
+    const sigueAhi = await conAlcanceTenant(tenantId, (db) =>
+      plantillas(db, tenantId, { soloVigentes: true })
+    );
+    assert(
+      sigueAhi.some((x) => x.codigo === "GROOM5"),
+      "y el paquete sigue en el catalogo: el intento no borro nada a medias"
+    );
+
+    // SIN VENTAS SI SE BORRA, Y SE BORRAN TODAS SUS VERSIONES.
+    await conAlcanceTenant(tenantId, (db) =>
+      guardarPlantilla(db, tenantId, f.personaId, {
+        codigo: "NUNCAUSADO",
+        nombre: "Paquete que nadie compro",
+        categoria: "grooming",
+        precio: 15000,
+        alcance: "compartido",
+        restricciones: {},
+        vigenciaDias: 90,
+        vigenciaDesde: "compra",
+        alVencer: "se_pierde",
+        cancelacion: "completo",
+        cancelacionCargoPct: 0,
+        facturaAl: "vender",
+        codigoCabys: "8312300000000",
+        lineaNegocio: "grooming",
+        componentes: [{ etiqueta: "Bano mediano", servicioId: f.bano, cantidad: 2 }],
+      })
+    );
+    // y se edita una vez, para que tenga dos versiones que borrar
+    const segunda = await conAlcanceTenant(tenantId, (db) =>
+      guardarPlantilla(db, tenantId, f.personaId, {
+        codigo: "NUNCAUSADO",
+        nombre: "Paquete que nadie compro (v2)",
+        categoria: "grooming",
+        precio: 16000,
+        alcance: "compartido",
+        restricciones: {},
+        vigenciaDias: 90,
+        vigenciaDesde: "compra",
+        alVencer: "se_pierde",
+        cancelacion: "completo",
+        cancelacionCargoPct: 0,
+        facturaAl: "vender",
+        codigoCabys: "8312300000000",
+        lineaNegocio: "grooming",
+        componentes: [{ etiqueta: "Bano mediano", servicioId: f.bano, cantidad: 2 }],
+      })
+    );
+    assert(segunda.version === 2, "el paquete sin ventas llego a la version 2", segunda.version);
+    const borrado = await conAlcanceTenant(tenantId, (db) =>
+      borrarPlantilla(db, tenantId, segunda.id)
+    );
+    assert(
+      borrado.borradas === 2,
+      "borrar SE LLEVA LAS DOS VERSIONES: dejar la v1 seria un medio borrado que nadie puede explicar",
+      borrado.borradas
+    );
+    const trasBorrar = await conAlcanceTenant(tenantId, (db) => plantillas(db, tenantId));
+    assert(
+      !trasBorrar.some((x) => x.codigo === "NUNCAUSADO"),
+      "y no queda ninguna version en el catalogo"
+    );
+    const compsHuerfanos = await conAlcanceTenant(tenantId, (db) =>
+      db.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM fid_paquete_componentes c
+          WHERE c.tenant_id = $1
+            AND NOT EXISTS (SELECT 1 FROM fid_paquete_plantillas p WHERE p.id = c.plantilla_id)`,
+        [tenantId]
+      )
+    );
+    assert(
+      compsHuerfanos.rows[0].n === "0",
+      "ni componentes huerfanos apuntando a una plantilla que ya no esta",
+      compsHuerfanos.rows[0].n
     );
 
   } finally {

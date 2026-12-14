@@ -741,6 +741,19 @@ export interface DatosPublicosDelCodigo {
 
 export const paquetesApi = {
   // --- El catálogo ---------------------------------------------------
+  /**
+   * Borra una plantilla que nunca se vendió.
+   *
+   * Un 409 NO es una falla: es «esto ya se vendió, desactivalo». La
+   * pantalla lo distingue por `sePuedeDesactivar`.
+   */
+  borrarPlantilla: (id: string) =>
+    enviarJson<{ borradas: number; codigo: string }>(
+      `/fidelizacion/paquetes/plantillas/${id}`,
+      {},
+      "DELETE"
+    ),
+
   plantillas: (soloVigentes = false) =>
     pedir<{ plantillas: Plantilla[]; categorias: CategoriaPaquete[] }>(
       `/fidelizacion/paquetes/plantillas${soloVigentes ? "?vigentes=true" : ""}`

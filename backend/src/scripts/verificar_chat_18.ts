@@ -22,6 +22,7 @@
  *   · EL ENLACE CON LOS PERMISOS DE QUIEN LEE: sin `expediente.ver`, el
  *     contexto llega sin etiqueta y sin enlace.
  */
+import { readFileSync } from "fs";
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
@@ -678,6 +679,34 @@ async function main() {
     await limpiar();
     await pool.end();
   }
+
+  // -------------------------------------------------------------------
+  // EL BOTON DICE LO QUE HACE (cola del 14/12, punto 3)
+  // -------------------------------------------------------------------
+  //
+  // Se llamaba «Enviar mensaje sobre esto» y abre el CHAT INTERNO DEL
+  // EQUIPO: el nombre hacia creer que le escribe al dueno, que es justo
+  // lo que no hace. Ahora dice «Avisar al equipo», con el icono del chat.
+  //
+  // El boton para escribirle al dueno sera OTRO --«Escribir al dueno», con
+  // el icono de WhatsApp-- y no es este cambio.
+  const fichaPaciente = readFileSync(
+    "/app/frontend-src/pages/pacientes/FichaPaciente.tsx",
+    "utf8"
+  );
+  assert(
+    fichaPaciente.includes("Avisar al equipo"),
+    "la ficha del paciente dice «Avisar al equipo»"
+  );
+  assert(
+    !/>\s*Enviar mensaje sobre esto\s*</.test(fichaPaciente),
+    "y ya no dice «Enviar mensaje sobre esto», que prometia escribirle al dueno"
+  );
+  assert(
+    /Avisar al equipo/.test(fichaPaciente) &&
+      /nombre="chat"/.test(fichaPaciente.slice(0, fichaPaciente.indexOf("Avisar al equipo"))),
+    "y lleva el icono del chat, para que se vea de que se trata antes de apretarlo"
+  );
 
   console.log(`\n${ok ? "TODO OK" : "HAY FALLOS"} — ${total} aserciones.`);
   process.exit(ok ? 0 : 1);

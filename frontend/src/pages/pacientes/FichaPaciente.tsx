@@ -310,14 +310,26 @@ export function FichaPaciente() {
             <QueSignifica clave="paciente.expediente" que="el expediente por pestañas" />
             {/* PROMPT 18, §2: hablar de ESTE paciente sin tener que
                 explicar de cuál. El mensaje viaja con el enlace, y quien
-                lo recibe lo ve solo si puede ver el expediente. */}
+                lo recibe lo ve solo si puede ver el expediente.
+
+                SE LLAMABA «Enviar mensaje sobre esto», Y ABRE EL CHAT
+                INTERNO DEL EQUIPO. El nombre hacía creer que le escribe
+                al dueño, que es justo lo que no hace: es el defecto de
+                siempre, el nombre que no describe lo real. Con el ícono
+                del chat al lado, además, se ve de qué se trata antes de
+                apretarlo.
+
+                El botón para escribirle al dueño va a ser OTRO —«Escribir
+                al dueño», con el ícono de WhatsApp—, y no es este
+                cambio. */}
             <Button
               variant="secondary"
               onClick={() =>
                 abrirChat({ contextoTipo: "paciente", contextoId: p.id, texto: `Sobre ${p.nombre}: ` })
               }
             >
-              Enviar mensaje sobre esto
+              <Icono nombre="chat" className="mr-1.5 h-4 w-4" />
+              Avisar al equipo
             </Button>
             <Button variant="secondary" onClick={() => setEditando(true)}>
               Editar ficha

@@ -77,7 +77,8 @@ export function PanelChat({
   // LA FICHA DEL CONTEXTO Y LOS DESTINATARIOS SUGERIDOS (revisión del
   // 2026-11-30, defecto 2).
   //
-  // «Enviar mensaje sobre esto» abría el panel con «Sobre Cleo: » en el
+  // «Avisar al equipo» --que hasta el 14/12 se llamaba «Enviar mensaje
+  // sobre esto»-- abría el panel con «Sobre Cleo: » en el
   // cuadro y nada más: el panel no decía sobre qué paciente estaba
   // hablando —si quien escribía abría la conversación equivocada, el
   // mensaje salía igual— y había que buscar a mano a quién mandarlo.

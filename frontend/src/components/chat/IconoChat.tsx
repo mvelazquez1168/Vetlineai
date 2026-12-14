@@ -58,7 +58,9 @@ export function IconoChat() {
     );
   }, [n.avisos, n.avisoEsperandoMinutos, toast]);
 
-  // «Enviar mensaje sobre esto» desde cualquier pantalla.
+  // «Avisar al equipo» desde cualquier pantalla. (Se llamaba «Enviar
+  // mensaje sobre esto»; se renombro el 14/12 porque hacia creer que le
+  // escribia al dueno.)
   useEffect(() => {
     const alAbrir = (e: Event) => {
       setInicial((e as CustomEvent<AbrirChatDetalle>).detail ?? null);

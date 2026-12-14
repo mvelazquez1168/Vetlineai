@@ -1843,3 +1843,27 @@ está en verde deja de ser un verificador.
 Que el comprobante recibido del fixture se arme con **la cédula del emisor que el propio fixture
 configura** —leída, no escrita a mano—, y que las cuatro aserciones queden en verde. Si alguna
 sigue fallando después de eso, entonces sí hay algo que mirar en `recibidos`.
+
+## D-032 · El contexto del paciente no llega al mensaje del chat
+
+**Encontrado**: 2026-12-14, corriendo `verificar_chat_18` antes de cerrar el punto 3 de la cola.
+**Es anterior al renombrado del botón**: con el cambio guardado aparte, el verificador da el mismo
+único fallo.
+
+### Qué pasa
+
+Falla «quien puede ver el expediente ve el nombre del paciente y su enlace». El botón de la ficha
+—hoy **«Avisar al equipo»**— manda el contexto (`contextoTipo: "paciente"`, `contextoId`), y la
+aserción comprueba que quien recibe el mensaje vea de qué paciente se habla. No lo ve.
+
+### Por qué importa
+
+Es justo lo que el botón promete: hablar de **este** paciente sin tener que explicar de cuál. Si el
+contexto no viaja, el receptor lee «Sobre Cleo: …» sin saber cuál de las Cleo, y el enlace al
+expediente no está.
+
+### Criterio de cierre
+
+Que la aserción quede en verde: el mensaje con contexto de paciente llega con el nombre y el enlace
+para quien tiene permiso de ver ese expediente, y sin ellos para quien no. **49 aserciones del
+verificador, 1 en rojo.**

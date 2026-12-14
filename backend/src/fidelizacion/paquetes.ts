@@ -539,6 +539,125 @@ export function faltaParaVender(pl: {
   return falta;
 }
 
+/**
+ * LO QUE LE FALTA A CADA ÍTEM DEL PAQUETE PARA PODER FACTURARSE.
+ *
+ * Reporte de Medicavet: «la caja le pide un CABYS AL PAQUETE; lo correcto
+ * es validar que cada producto o servicio incluido tenga el suyo».
+ *
+ * ---------------------------------------------------------------------
+ * POR QUÉ HACEN FALTA LAS DOS VALIDACIONES, NO UNA EN VEZ DE LA OTRA
+ * ---------------------------------------------------------------------
+ *
+ * Depende de cuándo factura el paquete, y son dos cosas distintas:
+ *
+ *   · `facturaAl = 'vender'` — el paquete ES una línea del comprobante,
+ *     con su precio completo. Esa línea necesita SU código y SU tarifa,
+ *     así que `faltaParaVender` no está de más. Pero una línea declara
+ *     UNA sola tarifa: si adentro hay un servicio al 4 % y un producto
+ *     al 13 %, el comprobante va a declarar todo a la del paquete y una
+ *     de las dos queda mal. Eso hay que decirlo ANTES de activar, no
+ *     después de facturar.
+ *
+ *   · `facturaAl = 'consumir'` — la venta entra como anticipo, sin IVA, y
+ *     CADA SESIÓN es su propia línea con la tarifa del servicio que se
+ *     consumió. Ahí el paquete no necesita código ninguno, y lo que sí
+ *     necesita --y hasta hoy nadie comprobaba-- es que cada ítem tenga
+ *     el suyo. Un paquete «consumir» con un servicio sin CABYS se
+ *     activaba sin una palabra, y el problema aparecía recién el día que
+ *     alguien usaba la sesión.
+ *
+ * ---------------------------------------------------------------------
+ * LOS GRUPOS NO SE REVISAN ACÁ, Y SE DICE
+ * ---------------------------------------------------------------------
+ *
+ * Un componente de tipo grupo («cualquiera de estos cinco servicios»)
+ * resuelve qué se consume recién en el momento de usarlo. Comprobar los
+ * cinco acá sería trabarle la activación a la clínica por un servicio
+ * que tal vez nadie elija nunca. Se informan aparte, como aviso, para
+ * que no pase por comprobado algo que no se comprobó.
+ */
+export interface FaltanteDeItem {
+  etiqueta: string;
+  /** `producto`, `servicio` o `grupo`. */
+  clase: string;
+  /** Qué le falta, en castellano. */
+  falta: string;
+}
+
+export async function faltaEnLosItems(
+  db: PoolClient,
+  tenantId: string,
+  plantillaId: string
+): Promise<{ faltantes: FaltanteDeItem[]; avisos: string[] }> {
+  const comps = await db.query<{
+    etiqueta: string;
+    clase: string;
+    cabys: string | null;
+    tarifa: string | null;
+  }>(
+    `SELECT c.etiqueta,
+            CASE WHEN c.presentacion_id IS NOT NULL THEN 'producto'
+                 WHEN c.servicio_id IS NOT NULL THEN 'servicio'
+                 ELSE 'grupo' END AS clase,
+            -- EL DEL COMPONENTE MANDA. La tabla de componentes tiene
+            -- sus propias dos columnas desde la 191, para el caso en que
+            -- dentro del paquete el ítem se declare distinto que suelto.
+            -- Si están vacías, vale el del producto o el del servicio,
+            -- que es lo normal: el código es del ítem, no del paquete.
+            COALESCE(c.codigo_cabys, pro.codigo_cabys, s.codigo_cabys) AS cabys,
+            COALESCE(c.codigo_tarifa_iva, pro.codigo_tarifa_iva, s.codigo_tarifa_iva) AS tarifa
+       FROM fid_paquete_componentes c
+       LEFT JOIN inv_presentaciones pre ON pre.id = c.presentacion_id
+       LEFT JOIN inv_productos pro ON pro.id = pre.producto_id
+       LEFT JOIN inv_servicios s ON s.id = c.servicio_id
+      WHERE c.tenant_id = $1 AND c.plantilla_id = $2
+      ORDER BY c.orden`,
+    [tenantId, plantillaId]
+  );
+
+  const faltantes: FaltanteDeItem[] = [];
+  const avisos: string[] = [];
+  const tarifas = new Set<string>();
+
+  for (const c of comps.rows) {
+    if (c.clase === "grupo") {
+      avisos.push(
+        `«${c.etiqueta}» es un grupo: qué se consume se decide al usar la sesión, así que su ` +
+          `CABYS no se puede comprobar desde acá. Revise que los del grupo lo tengan.`
+      );
+      continue;
+    }
+    if (!c.cabys || c.cabys.trim() === "") {
+      faltantes.push({
+        etiqueta: c.etiqueta,
+        clase: c.clase,
+        falta: "el código CABYS",
+      });
+    }
+    if (!c.tarifa || c.tarifa.trim() === "") {
+      faltantes.push({
+        etiqueta: c.etiqueta,
+        clase: c.clase,
+        falta: "la tarifa de IVA",
+      });
+    } else {
+      tarifas.add(c.tarifa);
+    }
+  }
+
+  if (tarifas.size > 1) {
+    avisos.push(
+      `Los ítems de este paquete tienen ${tarifas.size} tarifas de IVA distintas ` +
+        `(${[...tarifas].sort().join(", ")}). Si el paquete factura AL VENDER, el comprobante lleva ` +
+        `una sola línea con una sola tarifa y una de ellas va a quedar mal declarada: para eso está ` +
+        `facturar AL CONSUMIR, que cobra el impuesto de cada sesión con la tarifa de lo que se usó.`
+    );
+  }
+
+  return { faltantes, avisos };
+}
+
 /** Lo que impide borrar una plantilla, dicho para una persona. */
 export class NoSePuedeBorrar extends Error {}
 
@@ -642,6 +761,22 @@ export async function activarPlantilla(
     if (falta.length > 0) {
       throw new PaqueteInvalido(
         `«${pl.rows[0].nombre}» factura al vender y le falta ${falta.join("; y ")}.`
+      );
+    }
+
+    // Y CADA ÍTEM, EL SUYO. Vale para los dos modos: con «consumir» cada
+    // sesión es su propia línea del comprobante, y con «vender» hay que
+    // saber si los ítems traen tarifas distintas antes de meterlos todos
+    // en una sola línea.
+    const porItem = await faltaEnLosItems(db, tenantId, plantillaId);
+    if (porItem.faltantes.length > 0) {
+      const lista = porItem.faltantes
+        .map((f) => `${f.etiqueta} (${f.clase}): ${f.falta}`)
+        .join("; ");
+      throw new PaqueteInvalido(
+        `«${pl.rows[0].nombre}» no se puede activar porque sus ítems no están listos para ` +
+          `facturarse. ${lista}. El comprobante desglosa por línea, así que el código va en cada ` +
+          `producto o servicio y no en el paquete.`
       );
     }
   }

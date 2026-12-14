@@ -37,6 +37,7 @@ import {
 } from "../ventas/cuentas";
 import {
   activarPlantilla,
+  faltaEnLosItems,
   faltaParaVender,
   guardarPlantilla,
   venderPaquete,
@@ -476,6 +477,152 @@ async function main() {
       apagarFallo = true;
     }
     assert(!apagarFallo, "pero APAGARLA siempre se puede: lo que se valida es encender");
+
+    // =================================================================
+    console.log("\n=== 5. El CABYS se valida ITEM POR ITEM, no en el paquete ===");
+    // =================================================================
+    //
+    // Reporte de Medicavet: «la caja le pide un CABYS AL PAQUETE; lo
+    // correcto es validar que cada producto o servicio incluido tenga el
+    // suyo». El comprobante desglosa por linea, y el codigo es del item.
+    //
+    // Un paquete «consumir» NO necesita codigo propio --la venta entra
+    // como anticipo, sin IVA-- pero cada sesion si es una linea, con la
+    // tarifa del servicio consumido. Hasta esta tanda, un paquete
+    // «consumir» con un servicio sin CABYS se activaba sin una palabra, y
+    // el problema aparecia recien el dia que alguien usaba la sesion.
+    const servicioSinCabys = await conAlcanceTenant(tenantId, async (db) => {
+      const r = await db.query<{ id: string }>(
+        `INSERT INTO inv_servicios
+           (tenant_id, codigo, nombre, linea_negocio, precio, codigo_cabys, codigo_tarifa_iva)
+         VALUES ($1, 'SINCAB', 'Servicio sin clasificar', 'grooming', 9000, NULL, NULL)
+         RETURNING id`,
+        [tenantId]
+      );
+      return r.rows[0].id;
+    });
+
+    const conItemFlojo = await conAlcanceTenant(tenantId, (db) =>
+      guardarPlantilla(db, tenantId, base.personaId, {
+        codigo: "ITEMFLOJO",
+        nombre: "Paquete con un item sin clasificar",
+        categoria: "grooming",
+        precio: 18000,
+        alcance: "compartido",
+        vigenciaDias: 90,
+        vigenciaDesde: "compra",
+        alVencer: "se_pierde",
+        cancelacion: "completo",
+        // CONSUMIR: el paquete en si no necesita codigo. Lo que se prueba
+        // es que igual se revisen sus items.
+        facturaAl: "consumir",
+        lineaNegocio: "grooming",
+        activa: false,
+        componentes: [
+          { etiqueta: "Sin clasificar", servicioId: servicioSinCabys, cantidad: 2 },
+        ],
+      })
+    );
+
+    const delPaquete = faltaParaVender({
+      facturaAl: "consumir",
+      codigoCabys: null,
+      codigoTarifaIva: null,
+    });
+    assert(
+      delPaquete.length === 0,
+      "al paquete «consumir» no le falta nada: el codigo no le corresponde a el",
+      delPaquete
+    );
+
+    const porItem = await conAlcanceTenant(tenantId, (db) =>
+      faltaEnLosItems(db, tenantId, conItemFlojo.id)
+    );
+    assert(
+      porItem.faltantes.length === 2 &&
+        porItem.faltantes.every((f) => f.etiqueta === "Sin clasificar"),
+      "PERO SUS ITEMS SI: al servicio le faltan el CABYS y la tarifa, y se dice cual item es",
+      porItem.faltantes
+    );
+    assert(
+      porItem.faltantes.some((f) => f.falta.includes("CABYS")) &&
+        porItem.faltantes.some((f) => f.falta.includes("tarifa")),
+      "las dos cosas por separado, no «faltan datos»",
+      porItem.faltantes.map((f) => f.falta)
+    );
+
+    let motivoItem = "";
+    try {
+      await conAlcanceTenant(tenantId, (db) =>
+        activarPlantilla(db, tenantId, conItemFlojo.id, true)
+      );
+    } catch (e) {
+      motivoItem = e instanceof Error ? e.message : String(e);
+    }
+    assert(
+      /Sin clasificar/.test(motivoItem) && /no se puede activar/.test(motivoItem),
+      "NO SE ACTIVA, y el mensaje NOMBRA el item: sin eso hay que adivinar cual de cinco es",
+      motivoItem
+    );
+    assert(
+      /en cada producto o servicio y no en el paquete/.test(motivoItem),
+      "y dice donde va el codigo, que es justo lo que estaba al reves"
+    );
+
+    // CON EL CODIGO PUESTO, SE ACTIVA. Si no, la validacion seria un muro
+    // en vez de una revision.
+    await conAlcanceTenant(tenantId, (db) =>
+      db.query(
+        `UPDATE inv_servicios SET codigo_cabys = '8612900000300', codigo_tarifa_iva = '04'
+          WHERE id = $1 AND tenant_id = $2`,
+        [servicioSinCabys, tenantId]
+      )
+    );
+    let seActivo = true;
+    try {
+      await conAlcanceTenant(tenantId, (db) =>
+        activarPlantilla(db, tenantId, conItemFlojo.id, true)
+      );
+    } catch {
+      seActivo = false;
+    }
+    assert(seActivo, "y con el codigo puesto en el servicio, el paquete se activa");
+
+    // LOS GRUPOS SE AVISAN, NO SE TRABAN. Que se consume se decide al usar
+    // la sesion, asi que revisar los cinco del grupo trabaria la
+    // activacion por un servicio que tal vez nadie elija.
+    const conGrupo = await conAlcanceTenant(tenantId, (db) =>
+      guardarPlantilla(db, tenantId, base.personaId, {
+        codigo: "CONGRUPO",
+        nombre: "Paquete con grupo",
+        categoria: "grooming",
+        precio: 15000,
+        alcance: "compartido",
+        vigenciaDias: 90,
+        vigenciaDesde: "compra",
+        alVencer: "se_pierde",
+        cancelacion: "completo",
+        facturaAl: "consumir",
+        lineaNegocio: "grooming",
+        activa: false,
+        componentes: [
+          {
+            etiqueta: "Cualquier bano",
+            grupo: { servicios: [base.bano, servicioSinCabys] },
+            cantidad: 1,
+          },
+        ],
+      })
+    );
+    const delGrupo = await conAlcanceTenant(tenantId, (db) =>
+      faltaEnLosItems(db, tenantId, conGrupo.id)
+    );
+    assert(
+      delGrupo.faltantes.length === 0 &&
+        delGrupo.avisos.some((a) => /es un grupo/.test(a)),
+      "un grupo no traba la activacion, pero SE AVISA: no pasa por comprobado lo que no se comprobo",
+      { faltantes: delGrupo.faltantes.length, avisos: delGrupo.avisos }
+    );
   } finally {
     await limpiar();
     await pool.end();

@@ -171,6 +171,93 @@ export async function abrirCuenta(
   return { id: r.rows[0].id, numero };
 }
 
+/** Lo que impide descartar una cuenta, dicho para una persona. */
+export class NoSePuedeDescartar extends Error {}
+
+/**
+ * DESCARTAR UNA CUENTA QUE NO LLEGÓ A TENER NADA.
+ *
+ * Pedido de Medicavet: «no crear cuentas vacías». Medido en producción el
+ * 14 de diciembre: hay **2 cuentas abiertas sin un solo cargo** --y
+ * ninguna cobrada vacía--, así que no es una plaga, pero cada una se lleva
+ * un número del consecutivo y queda en la lista de cuentas abiertas
+ * molestando a quien cobra.
+ *
+ * ---------------------------------------------------------------------
+ * DESCARTAR, NO CERRAR
+ * ---------------------------------------------------------------------
+ *
+ * Una cuenta vacía no se «cierra»: cerrar es lo que hace el cobro, y una
+ * cuenta cerrada en ₡0 es una venta de cero que después aparece en los
+ * reportes. Se BORRA, y su número vuelve a estar disponible. No hay nada
+ * fiscal en juego: el consecutivo de `vta_cuentas` es interno --el de
+ * Hacienda es el del comprobante, que es otro-- y una cuenta sin cargos
+ * nunca tuvo comprobante.
+ *
+ * ---------------------------------------------------------------------
+ * QUÉ CUENTA COMO «VACÍA», Y POR QUÉ SE MIRAN SEIS COSAS Y NO UNA
+ * ---------------------------------------------------------------------
+ *
+ * No alcanza con que no tenga cargos. De una cuenta cuelgan seis tablas,
+ * y cinco de ellas con `ON DELETE SET NULL`: borrarla con cualquiera de
+ * esas filas apuntando no da error --la FK se pone en nulo en silencio--
+ * y el cobro, el anticipo o la oportunidad quedan huérfanos sin que nadie
+ * se entere. Por eso se comprueban las seis antes de borrar:
+ *
+ *   vta_cargos         cuenta_id             CASCADE: se iría con ella
+ *   vta_cobros         cuenta_id             SET NULL
+ *   vta_presupuestos   cuenta_id             SET NULL
+ *   vta_provisionales  cuenta_id             SET NULL
+ *   crm_oportunidades  cuenta_id             SET NULL
+ *   fid_inscripciones  convertida_cuenta_id  SET NULL
+ *
+ * Las seis salen de `information_schema`, leídas de la base y no de la
+ * memoria: la primera versión de esta función listaba `vta_anticipos`
+ * --que no tiene columna de cuenta-- y le ponía `convertida_cuenta_id` a
+ * `vta_presupuestos`, que la tiene en `fid_inscripciones`. Dos de seis
+ * mal por suponer en vez de mirar.
+ */
+export async function descartarCuentaVacia(
+  db: PoolClient,
+  tenantId: string,
+  cuentaId: string
+): Promise<{ numero: number }> {
+  const c = await db.query<{ numero: number; estado: string }>(
+    `SELECT numero, estado FROM vta_cuentas WHERE id = $1 AND tenant_id = $2`,
+    [cuentaId, tenantId]
+  );
+  if (c.rowCount === 0) throw new NoSePuedeDescartar("Esa cuenta no existe.");
+  if (c.rows[0].estado !== "abierta") {
+    throw new NoSePuedeDescartar(
+      `La cuenta #${c.rows[0].numero} está ${c.rows[0].estado}: solo se descarta una cuenta abierta ` +
+        "que nunca tuvo nada."
+    );
+  }
+
+  const atada = await db.query<{ que: string; n: string }>(
+    `SELECT 'cargos' AS que, count(*)::text AS n FROM vta_cargos WHERE cuenta_id = $1
+     UNION ALL SELECT 'cobros', count(*)::text FROM vta_cobros WHERE cuenta_id = $1
+     UNION ALL SELECT 'presupuestos', count(*)::text FROM vta_presupuestos WHERE cuenta_id = $1
+     UNION ALL SELECT 'ventas provisionales', count(*)::text FROM vta_provisionales
+        WHERE cuenta_id = $1
+     UNION ALL SELECT 'oportunidades', count(*)::text FROM crm_oportunidades WHERE cuenta_id = $1
+     UNION ALL SELECT 'inscripciones', count(*)::text FROM fid_inscripciones
+        WHERE convertida_cuenta_id = $1`,
+    [cuentaId]
+  );
+  const conAlgo = atada.rows.filter((f) => Number(f.n) > 0);
+  if (conAlgo.length > 0) {
+    throw new NoSePuedeDescartar(
+      `La cuenta #${c.rows[0].numero} no está vacía: tiene ` +
+        conAlgo.map((f) => `${f.n} ${f.que}`).join(", ") +
+        ". Lo que se cobra se cobra, y lo que se anula se anula; descartar no es ninguna de las dos."
+    );
+  }
+
+  await db.query(`DELETE FROM vta_cuentas WHERE id = $1 AND tenant_id = $2`, [cuentaId, tenantId]);
+  return { numero: c.rows[0].numero };
+}
+
 /**
  * El cliente de una cuenta YA ABIERTA.
  *

@@ -169,6 +169,8 @@ export function Cobro() {
   const [cargos, setCargos] = useState<Cargo[]>([]);
   const [totales, setTotales] = useState<TotalesCuenta | null>(null);
   const [numero, setNumero] = useState<number | null>(null);
+  /** Descartando la cuenta vacia: evita el doble clic. */
+  const [descartando, setDescartando] = useState(false);
   const [cargando, setCargando] = useState(true);
   const [ocupado, setOcupado] = useState(false);
 
@@ -314,6 +316,28 @@ export function Cobro() {
       })
       .catch(() => setProductos([]));
   }, []);
+
+  /**
+   * DESCARTAR LA CUENTA VACIA.
+   *
+   * Solo se ofrece cuando no hay ni un cargo; igual el backend vuelve a
+   * comprobar las seis tablas que cuelgan de una cuenta, porque entre que
+   * la pantalla dibuja el boton y alguien lo aprieta puede haber entrado
+   * un cargo desde la atencion.
+   */
+  const descartarLaCuenta = async () => {
+    if (!cuentaId) return;
+    setDescartando(true);
+    try {
+      const r = await ventasApi.descartarCuenta(cuentaId);
+      toast.exito(`La cuenta #${r.numero} se descarto: nunca tuvo nada.`);
+      navegar("/caja");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo descartar la cuenta.");
+    } finally {
+      setDescartando(false);
+    }
+  };
 
   const recargarCuenta = useCallback(async (id: string) => {
     const d = await ventasApi.cuenta(id);
@@ -869,6 +893,32 @@ export function Cobro() {
                   <tr>
                     <td colSpan={6} className="py-8 text-center text-text-muted">
                       Todavía no hay nada en la cuenta.
+                      {/* DESCARTARLA, PARA NO DEJAR UNA CUENTA VACIA
+                          (pedido de Medicavet: «no crear cuentas vacias»).
+                          Medido en produccion: hay 2 cuentas abiertas sin
+                          un solo cargo. Cada una se lleva un numero del
+                          consecutivo y queda en la lista de cuentas
+                          abiertas molestando a quien cobra.
+
+                          NO LA CIERRA: cerrar es lo que hace el cobro, y
+                          una cuenta cerrada en cero es una venta de cero
+                          en los reportes. La borra, y su numero vuelve a
+                          estar disponible. */}
+                      {cuentaId && (
+                        <span className="mt-3 block">
+                          <button
+                            type="button"
+                            className="text-sm font-semibold text-primary-texto underline"
+                            disabled={descartando}
+                            onClick={() => void descartarLaCuenta()}
+                          >
+                            Descartar la cuenta #{numero}
+                          </button>
+                          <span className="mt-1 block text-xs">
+                            No queda registro ni sale en los reportes: nunca tuvo nada.
+                          </span>
+                        </span>
+                      )}
                     </td>
                   </tr>
                 )}

@@ -447,6 +447,17 @@ export const ventasApi = {
 
   cuentas: (estado = "abierta") =>
     pedir<{ cuentas: CuentaListada[] }>(`/ventas/cuentas?estado=${estado}`),
+  /**
+   * DESCARTAR LA CUENTA QUE NO LLEGO A TENER NADA.
+   *
+   * No la cierra --cerrar es lo que hace el cobro, y una cuenta cerrada en
+   * cero es una venta de cero en los reportes--: la borra, y su numero
+   * vuelve a estar disponible. El backend comprueba las seis tablas que
+   * cuelgan de una cuenta antes de borrar, y devuelve 409 si tiene algo.
+   */
+  descartarCuenta: (id: string) =>
+    pedir<{ descartada: true; numero: number }>(`/ventas/cuentas/${id}`, { method: "DELETE" }),
+
   cuenta: (id: string) =>
     pedir<{ cuenta: CuentaListada; cargos: Cargo[]; totales: TotalesCuenta }>(
       `/ventas/cuentas/${id}`

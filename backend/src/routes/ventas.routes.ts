@@ -24,6 +24,8 @@ import {
 } from "../ventas/caja";
 import {
   abrirCuenta,
+  descartarCuentaVacia,
+  NoSePuedeDescartar,
   agregarCargo,
   asignarClienteDeCuenta,
   totalDeCuenta,
@@ -517,6 +519,26 @@ ventasRouter.post("/cuentas", async (req, res) => {
     res.status(201).json(await abrirCuenta(req.db!, req.auth!.tenantId!, req.body ?? {}));
   } catch (err) {
     fallo(res, err, "POST /ventas/cuentas");
+  }
+});
+
+// DESCARTAR LA CUENTA QUE NO LLEGO A TENER NADA (pedido de Medicavet: «no
+// crear cuentas vacias»). No la cierra --cerrar es lo que hace el cobro, y
+// una cuenta cerrada en cero es una venta de cero en los reportes--: la
+// borra, y su numero vuelve a estar disponible.
+//
+// Comprueba las SEIS tablas que cuelgan de una cuenta antes de borrar.
+// Cinco son `ON DELETE SET NULL`, asi que borrar con una fila apuntando no
+// da error: deja el cobro o el anticipo huerfano en silencio.
+ventasRouter.delete("/cuentas/:id", async (req, res) => {
+  try {
+    const r = await descartarCuentaVacia(req.db!, req.auth!.tenantId!, req.params.id);
+    res.json({ descartada: true, numero: r.numero });
+  } catch (err) {
+    if (err instanceof NoSePuedeDescartar) {
+      return res.status(409).json({ error: err.message });
+    }
+    fallo(res, err, "DELETE /ventas/cuentas/:id");
   }
 });
 

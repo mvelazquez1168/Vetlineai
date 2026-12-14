@@ -30,6 +30,12 @@
 
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
+import {
+  abrirCuenta,
+  agregarCargo,
+  descartarCuentaVacia,
+  NoSePuedeDescartar,
+} from "../ventas/cuentas";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import { crearInvitacion } from "../invitaciones";
 import { calificarYOtorgar } from "../fidelizacion/referidos";
@@ -624,6 +630,78 @@ async function main() {
         aplicado.cuerpo
       );
     }
+
+    // =================================================================
+    console.log("\n=== La cuenta que no llego a tener nada se descarta ===");
+    // =================================================================
+    //
+    // Pedido de Medicavet: «no crear cuentas vacias». Medido en produccion
+    // el 14 de diciembre: 2 cuentas abiertas sin un solo cargo, y ninguna
+    // cobrada vacia. Cada una se lleva un numero del consecutivo y queda
+    // en la lista de cuentas abiertas molestando a quien cobra.
+    //
+    // DESCARTAR NO ES CERRAR: cerrar es lo que hace el cobro, y una cuenta
+    // cerrada en cero es una venta de cero que despues sale en los
+    // reportes. Se borra, y su numero vuelve a estar disponible.
+    await conAlcanceTenant(tenantId, async (db) => {
+      const vacia = await abrirCuenta(db, tenantId, {});
+      const r = await descartarCuentaVacia(db, tenantId, vacia.id);
+      assert(r.numero === vacia.numero, "la cuenta vacia se descarta", r);
+      const quedan = await db.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM vta_cuentas WHERE id = $1`,
+        [vacia.id]
+      );
+      assert(quedan.rows[0].n === "0", "y no queda la fila: se borra, no se cierra en cero");
+
+      // EL NUMERO VUELVE. No hay nada fiscal en juego: el consecutivo de
+      // vta_cuentas es interno y el de Hacienda es el del comprobante.
+      const siguiente = await abrirCuenta(db, tenantId, {});
+      assert(
+        siguiente.numero === vacia.numero,
+        "el numero vuelve a estar disponible: no se gasta uno por abrir y arrepentirse",
+        { descartado: vacia.numero, siguiente: siguiente.numero }
+      );
+
+      // CON UN CARGO, NO. Y el mensaje dice cuantos y de que.
+      const srv = await db.query<{ id: string }>(
+        `SELECT id FROM inv_servicios WHERE tenant_id = $1 AND activo LIMIT 1`,
+        [tenantId]
+      );
+      await agregarCargo(db, tenantId, {
+        cuentaId: siguiente.id,
+        servicioId: srv.rows[0].id,
+        cantidad: 1,
+        precioUnitario: 1000,
+        origen: "mostrador",
+      } as never);
+      let motivo = "";
+      try {
+        await descartarCuentaVacia(db, tenantId, siguiente.id);
+      } catch (e) {
+        motivo = e instanceof NoSePuedeDescartar ? (e as Error).message : `otro error: ${String(e)}`;
+      }
+      assert(
+        /no esta vacia|no está vacía/.test(motivo) && /1 cargos/.test(motivo),
+        "con un cargo NO se descarta, y el mensaje dice cuantos y de que",
+        motivo
+      );
+
+      // Y UNA COBRADA TAMPOCO, aunque no tenga cargos.
+      await db.query(`UPDATE vta_cuentas SET estado = 'cobrada' WHERE id = $1`, [siguiente.id]);
+      await db.query(`DELETE FROM vta_cargos WHERE cuenta_id = $1`, [siguiente.id]);
+      let motivoCobrada = "";
+      try {
+        await descartarCuentaVacia(db, tenantId, siguiente.id);
+      } catch (e) {
+        motivoCobrada = e instanceof NoSePuedeDescartar ? (e as Error).message : String(e);
+      }
+      assert(
+        /cobrada/.test(motivoCobrada),
+        "una cuenta COBRADA no se descarta ni estando sin cargos: ya es parte de la historia",
+        motivoCobrada
+      );
+      await db.query(`DELETE FROM vta_cuentas WHERE id = $1`, [siguiente.id]);
+    });
 
   } finally {
     await limpiar();

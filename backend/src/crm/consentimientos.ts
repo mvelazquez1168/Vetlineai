@@ -506,7 +506,33 @@ export async function puedeEnviar(db: EjecutorSql, s: SolicitudEnvio): Promise<V
   // otro. Ahora se recorren los consentidos en orden y se usa el
   // primero que sirve; el preferido nunca habilita un envío que el
   // cliente no autorizó.
-  const candidatos = ordenDeCanales(s.canal, pref.canalPreferido);
+  // EL CANAL QUE LA CLINICA TIENE APAGADO NO SE OFRECE.
+  //
+  // DEFECTO REAL, MEDIDO EN PRODUCCION LA NOCHE DEL 14 DE DICIEMBRE. La
+  // simulacion del arranque de Medicavet dio **27 mensajes, los 27 por
+  // WhatsApp y cero por correo**. Y el WhatsApp asistido esta APAGADO en
+  // esa clinica: nadie iba a despachar ni uno.
+  //
+  // `ordenDeCanales` prueba WhatsApp primero cuando nadie pidio canal, y
+  // `evaluarCanal` lo aceptaba con solo tener telefono y consentimiento:
+  // no miraba el interruptor. Asi que el punto unico de envio contestaba
+  // «sale por WhatsApp» para un canal que la clinica no usa, y la vista
+  // previa del lunes lo mostraba como si fuera a salir.
+  //
+  // Un canal apagado no es un canal: se saca de los candidatos antes de
+  // evaluarlo. Si el que llama lo pidio EXPLICITAMENTE se respeta igual
+  // —quien pide WhatsApp sabe por que, y el WhatsApp asistido se
+  // despacha a mano desde su propia bandeja—.
+  let candidatos = ordenDeCanales(s.canal, pref.canalPreferido);
+  if (!s.canal && candidatos.includes("whatsapp")) {
+    const { canalAsistidoActivo } = await import("./whatsappAsistido");
+    const activo = await canalAsistidoActivo(db as PoolClient, s.tenantId);
+    if (!activo) candidatos = candidatos.filter((c) => c !== "whatsapp");
+    // SI NO QUEDA NINGUNO, se deja el correo: un cliente sin correo va a
+    // caer en «sin_contacto», que es la verdad, en vez de en un canal
+    // que no existe.
+    if (candidatos.length === 0) candidatos = ["correo"];
+  }
 
   // EL TOPE DE UN MENSAJE POR SEMANA POR CLIENTE, antes de mirar canales.
   //

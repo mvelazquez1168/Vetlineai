@@ -861,6 +861,6 @@ Este bloque manda sobre el orden en que aparece todo lo de abajo.
 ## Después
 
 ~~La **validación del CABYS por ítem en los paquetes**~~ (hecha, `19f24c7`) ~~y asignarlo sin salir
-del cobro~~ (hecho, `73f3a5e`). Queda **el resto de la caja**: cuentas abiertas con su aviso de
-duplicada, no crear cuentas vacías y la numeración de `vta_cuentas`, y las denominaciones del
-arqueo. Después, el orden que ya tenían los demás bloques de este documento.
+del cobro~~ (hecho, `73f3a5e`). ~~y no crear cuentas vacías~~ (hecho, `e34e33d`; la numeración se midió
+y **está bien**: 21 381 cuentas del 1 al 21 381, sin huecos ni repetidos). Queda **el resto de la
+caja**: la lista de cuentas abiertas con su aviso de duplicada, y las denominaciones del arqueo. Después, el orden que ya tenían los demás bloques de este documento.

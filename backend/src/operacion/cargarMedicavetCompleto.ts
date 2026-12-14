@@ -209,6 +209,21 @@ interface ClienteCargado {
   nombreNormalizado: string;
 }
 
+/**
+ * Del código de Hacienda al id del catálogo, una sola vez.
+ *
+ * `propietarios_identificacion_ambos_o_ninguno` exige que el tipo y el
+ * número estén los dos o ninguno, y la columna no guarda el código «01»
+ * sino el id de la fila de `tipos_identificacion`. Lo descubrí al
+ * aplicar: el ensayo en vacío no lo veía porque no escribe.
+ */
+async function tiposDeIdentificacion(db: PoolClient): Promise<Map<string, string>> {
+  const r = await db.query<{ codigo: string; id: string }>(
+    `SELECT codigo, id FROM tipos_identificacion WHERE pais_codigo = 'CR'`
+  );
+  return new Map(r.rows.map((f) => [f.codigo, f.id]));
+}
+
 async function cargarClientes(
   db: PoolClient,
   tenantId: string,
@@ -216,7 +231,8 @@ async function cargarClientes(
   compania: Compania,
   aplicar: boolean,
   conteos: Conteos,
-  aRevisar: ParaRevisar[]
+  aRevisar: ParaRevisar[],
+  tipos: Map<string, string>
 ): Promise<Map<string, ClienteCargado[]>> {
   const archivo = path.join(carpeta, `clientes-${compania}-2026-12-13.xls`);
   if (!fs.existsSync(archivo)) {
@@ -240,6 +256,29 @@ async function cargarClientes(
     }
 
     const ident = normalizarIdentificacion(col(fila, "Identificación"));
+    // EL TIPO Y EL NÚMERO VIAJAN JUNTOS O NO VIAJAN.
+    const tipoId = ident.tipo ? (tipos.get(ident.tipo) ?? null) : null;
+    // Y LA IDENTIFICACIÓN ES ÚNICA POR CLÍNICA: si ya la tiene otro
+    // cliente, este entra SIN ella y va a la lista de Fiorela con el
+    // número en el detalle. Las alternativas eran abortar la carga por
+    // un duplicado o descartar al cliente con su historial.
+    let numeroFinal: string | null = tipoId ? ident.numero : null;
+    if (tipoId && numeroFinal) {
+      const tomada = await db.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM propietarios
+          WHERE tenant_id = $1 AND tipo_identificacion_id = $2 AND numero_identificacion = $3
+            AND NOT (origen_sistema = 'digital_vet' AND origen_id = $4)`,
+        [tenantId, tipoId, numeroFinal, origenId]
+      );
+      if (Number(tomada.rows[0].n) > 0) {
+        aRevisar.push({
+          que: "cliente",
+          clave: origenId,
+          detalle: `«${nombre}»: la identificación ${numeroFinal} ya es de otro cliente; entra sin ella`,
+        });
+        numeroFinal = null;
+      }
+    }
     const ingreso = normalizarFecha(col(fila, "Fecha Ingreso"));
     const telefono = telefonoUtil(fila);
     const email = correoUtil(fila);
@@ -278,22 +317,26 @@ async function cargarClientes(
               SET telefono = COALESCE(telefono, $2),
                   email = COALESCE(email, $3),
                   direccion = COALESCE(direccion, $4),
-                  numero_identificacion = COALESCE(numero_identificacion, NULLIF($5,'')),
+                  numero_identificacion = COALESCE(numero_identificacion, $5),
+                  tipo_identificacion_id = COALESCE(tipo_identificacion_id, $9::uuid),
                   origen_sistema = COALESCE(origen_sistema, 'digital_vet'),
                   origen_id = COALESCE(origen_id, $6),
                   creado_en = LEAST(creado_en, COALESCE($7::timestamptz, creado_en))
             WHERE id = $1
               AND (telefono IS NULL OR email IS NULL OR direccion IS NULL
-                   OR numero_identificacion IS NULL OR origen_id IS NULL
+                   OR (numero_identificacion IS NULL AND $5::varchar IS NOT NULL)
+                   OR origen_id IS NULL
                    OR ($7::timestamptz IS NOT NULL AND creado_en > $7::timestamptz))`,
           [
             clienteId,
             telefono,
             email,
             direccion,
-            ident.numero ?? "",
+            numeroFinal,
             origenId,
             ingreso ? `${ingreso}T12:00:00Z` : null,
+            null,
+            numeroFinal ? tipoId : null,
           ]
         );
         if ((r.rowCount ?? 0) > 0) conteos.completados += 1;
@@ -307,9 +350,9 @@ async function cargarClientes(
         const creado = await db.query<{ id: string }>(
           `INSERT INTO propietarios
              (tenant_id, nombre, telefono, email, direccion, numero_identificacion,
-              origen_sistema, origen_id, importado_en, creado_en)
-           VALUES ($1,$2,$3,$4,$5,NULLIF($6,''),'digital_vet',$7, now(),
-                   COALESCE($8::timestamptz, now()))
+              tipo_identificacion_id, origen_sistema, origen_id, importado_en, creado_en)
+           VALUES ($1,$2,$3,$4,$5,$6,$7::uuid,'digital_vet',$8, now(),
+                   COALESCE($9::timestamptz, now()))
            RETURNING id`,
           [
             tenantId,
@@ -317,7 +360,8 @@ async function cargarClientes(
             telefono,
             email,
             direccion,
-            ident.numero ?? "",
+            numeroFinal,
+            numeroFinal ? tipoId : null,
             origenId,
             ingreso ? `${ingreso}T12:00:00Z` : null,
           ]
@@ -605,6 +649,7 @@ async function main(): Promise<void> {
   const conDato: Record<string, number> = {};
 
   await conAlcanceTenant(tenantId, async (db) => {
+    const tipos = await tiposDeIdentificacion(db);
     for (const compania of ["velalfa", "historico"] as const) {
       const porNombre = await cargarClientes(
         db,
@@ -613,7 +658,8 @@ async function main(): Promise<void> {
         compania,
         aplicar,
         clientes[compania],
-        aRevisar
+        aRevisar,
+        tipos
       );
       await cargarMascotas(
         db,

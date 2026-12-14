@@ -406,6 +406,27 @@ interface CamposDeLaFicha {
   alerta_manejo: string | null;
 }
 
+/**
+ * EL LARGO REAL DE CADA COLUMNA, medido en la base.
+ *
+ * Son estrechas a propósito —`habitat` son 20 caracteres, `caracter`
+ * 40— y Digital Vet escribe frases enteras en esos campos. El primer
+ * intento de aplicar murió con «value too long for type character
+ * varying(200)».
+ */
+const LARGO: Record<string, number> = {
+  raza: 100,
+  color: 100,
+  microchip: 50,
+  pelaje: 60,
+  caracter: 40,
+  habitat: 20,
+  tipo_dieta: 40,
+  alimentacion_detalle: 120,
+  baja_motivo: 200,
+  alerta_manejo: 200,
+};
+
 function camposDe(fila: FilaLeida): CamposDeLaFicha {
   const castrado = siNo(col(fila, "Castrado"));
   const sexo = sexoDeDigitalVet(col(fila, "Sexo"));
@@ -452,6 +473,43 @@ function camposDe(fila: FilaLeida): CamposDeLaFicha {
   };
 }
 
+/**
+ * Lo que no entra en su columna va ENTERO a las notas, y la columna
+ * queda vacía.
+ *
+ * POR QUÉ NO SE RECORTA: «Carácter: muy nervioso con otros perros pero
+ * t» es una frase mutilada que parece un dato. Completa en las notas y
+ * vacía en el campo es honesto; cortada por la mitad, no.
+ *
+ * La única que sí se recorta es `alerta_manejo`, porque es el destino de
+ * los sobrantes y tiene que caber en sí misma. Cuando se pasa, se dice
+ * en el propio texto.
+ */
+function acomodarALaFicha(c: CamposDeLaFicha): CamposDeLaFicha {
+  const sobrantes: string[] = [];
+  const ajustado = { ...c } as Record<string, unknown>;
+  for (const [campo, limite] of Object.entries(LARGO)) {
+    if (campo === "alerta_manejo") continue;
+    const v = ajustado[campo];
+    if (typeof v === "string" && v.length > limite) {
+      sobrantes.push(`${campo}: ${v}`);
+      ajustado[campo] = null;
+    }
+  }
+  const base = (ajustado.alerta_manejo as string | null) ?? "";
+  if (sobrantes.length > 0) {
+    const juntas = (base ? `${base} · ` : "[Digital Vet] ") + sobrantes.join(" · ");
+    ajustado.alerta_manejo = juntas;
+  }
+  const notas = ajustado.alerta_manejo as string | null;
+  if (notas !== null && notas.length > LARGO.alerta_manejo) {
+    // Se recorta dejando dicho que se recortó: una nota cortada en seco
+    // hace pensar que el dato termina ahí.
+    ajustado.alerta_manejo = `${notas.slice(0, LARGO.alerta_manejo - 3)}...`;
+  }
+  return ajustado as unknown as CamposDeLaFicha;
+}
+
 async function cargarMascotas(
   db: PoolClient,
   tenantId: string,
@@ -483,7 +541,7 @@ async function cargarMascotas(
       continue;
     }
 
-    const campos = camposDe(fila);
+    const campos = acomodarALaFicha(camposDe(fila));
     for (const [k, v] of Object.entries(campos)) {
       if (v !== null) conDato[k] = (conDato[k] ?? 0) + 1;
     }

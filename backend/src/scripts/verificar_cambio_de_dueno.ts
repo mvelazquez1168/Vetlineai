@@ -614,6 +614,40 @@ async function main() {
         historial.rows[0].n
       );
     });
+
+    // =============================================================
+    console.log("\n10. La cola se puede filtrar por nombre");
+    // =============================================================
+    //
+    // Pedido de Medicavet: «en la lista de pacientes sin dueño, que se
+    // pueda filtrar por nombre del paciente; hoy hay que recorrerla
+    // entera». En Medicavet esa cola tiene 964 filas.
+    //
+    // El filtro es del navegador --la lista ya viene entera del backend,
+    // que la necesita asi para contar pendientes y resueltos-- asi que
+    // lo que se puede comprobar desde aca es que la pantalla lo tenga y
+    // que use la MISMA normalizacion que el resto del sistema. Un filtro
+    // propio que ignore las tildes de otra manera es la cuarta copia.
+    const pantalla = readFileSync(
+      "/app/frontend-src/components/migracion/ColasDeMigracion.tsx",
+      "utf8"
+    );
+    assert(
+      /placeholder="Buscar por nombre/.test(pantalla),
+      "la cola tiene su campo de busqueda"
+    );
+    assert(
+      /import \{ normalizar \} from "\.\.\/\.\.\/lib\/comandos"/.test(pantalla),
+      "y REUSA `normalizar()`, la misma del buscador de pantallas y de inmutable_unaccent"
+    );
+    assert(
+      /destinoNombre[^]{0,80}detalle[^]{0,80}origenId/.test(pantalla),
+      "busca por nombre, por dueño (el detalle) y por id de Digital Vet: las tres por las que se busca"
+    );
+    assert(
+      /filas\.length > 8 &&/.test(pantalla),
+      "y no aparece en una cola corta: con ocho filas un buscador es ruido"
+    );
   } finally {
     await limpiar();
   }

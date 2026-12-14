@@ -7,6 +7,9 @@ import { EstudiosPorAsignar } from "./EstudiosPorAsignar";
 import { ServiciosSinCabys } from "./ServiciosSinCabys";
 import { duenoApi } from "../../lib/pacientesApi";
 import { FilaPendiente, ResumenDeCola, migracionApi } from "../../lib/migracionApi";
+// La MISMA normalizacion que usa el buscador de pantallas y la de la
+// base (`inmutable_unaccent`): escribir otra seria la tercera copia.
+import { normalizar } from "../../lib/comandos";
 
 /**
  * Las colas que se resuelven ACÁ MISMO, y por eso no muestran «Marcar
@@ -176,6 +179,19 @@ function ListaDeCola({ clave, alCambiar }: { clave: string; alCambiar: () => voi
   // puede devolverla a pendiente.
   const [asignando, setAsignando] = useState<FilaPendiente | null>(null);
   const [marcando, setMarcando] = useState<{ fila: FilaPendiente; estado: Marca } | null>(null);
+  /**
+   * EL FILTRO POR NOMBRE.
+   *
+   * Pedido de Medicavet: «en la lista de pacientes sin dueño, que se
+   * pueda filtrar por nombre del paciente; hoy hay que recorrerla
+   * entera». En Medicavet esa cola tiene 964 filas.
+   *
+   * Filtra EN EL CLIENTE a proposito: la lista ya viene entera del
+   * backend --la necesita entera para contar pendientes y resueltos-- y
+   * pedirla otra vez por cada letra seria tres viajes por palabra sin
+   * ganar nada.
+   */
+  const [filtro, setFiltro] = useState("");
   const toast = useToast();
 
   const recargar = () => {
@@ -208,6 +224,21 @@ function ListaDeCola({ clave, alCambiar }: { clave: string; alCambiar: () => voi
   };
 
   const pendientes = filas.filter((f) => f.estado === "pendiente").length;
+
+  // MIRA EL NOMBRE, EL DETALLE Y EL ID DE ORIGEN. El detalle es donde
+  // viene el nombre del dueño que escribio Digital Vet, y el id de
+  // origen es con lo que Fiorela cruza contra el sistema viejo: buscar
+  // solo por el nombre del paciente dejaria afuera las dos cosas por las
+  // que de verdad se busca.
+  const q = normalizar(filtro);
+  const visibles =
+    q === ""
+      ? filas
+      : filas.filter((f) =>
+          normalizar(
+            [f.destinoNombre ?? "", f.detalle ?? "", f.origenId ?? ""].join(" ")
+          ).includes(q)
+        );
 
   return (
     <>
@@ -252,8 +283,37 @@ function ListaDeCola({ clave, alCambiar }: { clave: string; alCambiar: () => voi
         ? "No queda nada pendiente en esta cola. Abajo está lo que ya se resolvió."
         : `${pendientes} pendiente(s). Abajo de ellos, lo que ya se resolvió.`}
     </p>
+    {/* El buscador aparece cuando la lista es lo bastante larga como
+        para que recorrerla a ojo sea el problema. Con ocho filas, un
+        campo de busqueda es ruido. */}
+    {filas.length > 8 && (
+      <div className="mb-2">
+        <Input
+          placeholder="Buscar por nombre, dueño o id de Digital Vet…"
+          value={filtro}
+          onChange={(e) => setFiltro(e.target.value)}
+        />
+        {q !== "" && (
+          <p className="mt-1 text-xs text-text-muted">
+            {visibles.length} de {filas.length} fila(s){" "}
+            <button
+              type="button"
+              className="font-semibold text-primary-texto underline"
+              onClick={() => setFiltro("")}
+            >
+              Quitar el filtro
+            </button>
+          </p>
+        )}
+      </div>
+    )}
+    {visibles.length === 0 && (
+      <p className="text-sm text-text-muted">
+        Ninguna fila de esta cola dice «{filtro}».
+      </p>
+    )}
     <ul className="space-y-2">
-      {filas.map((f) => (
+      {visibles.map((f) => (
         <li key={f.id} className="rounded-lg border border-black/5 bg-background p-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 flex-1">

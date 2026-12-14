@@ -1867,3 +1867,25 @@ expediente no está.
 Que la aserción quede en verde: el mensaje con contexto de paciente llega con el nombre y el enlace
 para quien tiene permiso de ver ese expediente, y sin ellos para quien no. **49 aserciones del
 verificador, 1 en rojo.**
+
+## D-033 — No existe validación de que el PDF del informe sea del paciente
+
+**Encontrado el 14 de diciembre**, contestando la pregunta de Miguel sobre si «la validación de
+que el estudio corresponde al paciente (54bf92c)» se había ejecutado al cargar el informe de Koral.
+
+**No se ejecutó, porque esa validación es otra cosa.** El disparador
+`trg_exp_estudio_de_su_paciente` (migración 290) exige que `atencion_id` sea una atención DEL MISMO
+paciente, y se dispara en `INSERT` o en `UPDATE OF paciente_id, atencion_id`. Cargar resultados no
+toca ninguna de esas dos columnas, así que el disparador no corrió —y no tenía nada que comparar:
+la fila ya era correcta—.
+
+**Lo que NO existe es un control del nombre que el PDF trae.** La lectura del informe extrae los
+valores; no lee ni guarda el nombre del paciente del documento, así que tampoco puede compararlo
+con el de la ficha. Un PDF de otro animal se carga sin que nada lo frene.
+
+**Por eso no se puede contestar «qué nombre leyó del PDF»**: no se leyó ninguno, y no quedó
+registrado.
+
+**Criterio de cierre**: la lectura del informe extrae el nombre del paciente del documento, lo
+guarda junto al estudio, y cuando no coincide con el de la ficha la pantalla lo advierte ANTES de
+confirmar —sin bloquear: un informe puede decir «Koral Vargas» y la ficha «Koral»—.

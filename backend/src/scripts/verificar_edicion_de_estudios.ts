@@ -1,4 +1,5 @@
 import { pool } from "../db";
+import { seriesDelPaciente } from "../expediente/labCatalogo";
 import { conAlcanceTenant } from "../alcanceTenant";
 import {
   anularEstudio,
@@ -465,6 +466,103 @@ async function main(): Promise<void> {
 
   console.log(`\n${ok} de ${ok + mal}`);
   await pool.end();
+  // ===================================================================
+  // LA SERIE DE UN ESTUDIO IMPORTADO SIN FECHA COMPLETA (14/12)
+  // ===================================================================
+  //
+  // Defecto de produccion, Medicavet, Safari en Mac: al cargar resultados
+  // sobre un estudio importado de Digital Vet --sin `fecha_muestra`-- la
+  // pestaña de Laboratorio quedaba en «Esta parte no se pudo mostrar» con
+  // «date value is not finite in DateTimeFormat format()».
+  //
+  // La causa estaba del lado del navegador --Safari no parsea el
+  // timestamp con espacio y con desfase sin minutos que la serie
+  // devolvia-- pero el ORIGEN es esta consulta, y es lo que esto mide: la
+  // fecha que sale de la serie tiene que ser una que cualquier navegador
+  // pueda leer, con el estudio sin fecha_muestra y recien cargado.
+  //
+  // Medido en produccion el 14/12: 1 442 de 1 483 estudios no tienen
+  // fecha_muestra --los 1 440 importados y 2 de prueba--, y 4 ya tienen
+  // valores cargados. O sea: el caso no es raro, es el normal.
+  {
+    console.log("\n=== 10. La serie de un estudio importado sin fecha ===");
+    const paciente = await conAlcanceTenant(tenantId, (db) =>
+      db.query<{ id: string }>(
+        `SELECT id FROM pacientes WHERE tenant_id = $1 AND estado = 'activo' LIMIT 1`,
+        [tenantId]
+      )
+    );
+    const analito = await conAlcanceTenant(tenantId, (db) =>
+      db.query<{ id: string }>(`SELECT id FROM exp_analitos LIMIT 1`)
+    );
+    if (paciente.rows.length > 0 && analito.rows.length > 0) {
+      const creado: string[] = [];
+      try {
+        // UN ESTUDIO COMO LOS IMPORTADOS: sin fecha_muestra, con
+        // fecha_resultado puesta al cargar y fecha_solicitud vieja.
+        const est = await conAlcanceTenant(tenantId, (db) =>
+          db.query<{ id: string }>(
+            `INSERT INTO exp_estudios_lab
+               (tenant_id, paciente_id, tipo_estudio, estado, es_externo,
+                fecha_solicitud, fecha_muestra, fecha_resultado, origen_sistema)
+             VALUES ($1, $2, 'Hemograma Completo (prueba 14/12)', 'resultado_recibido', true,
+                     '2024-01-24 18:00:00+00', NULL, now(), 'digital_vet')
+             RETURNING id`,
+            [tenantId, paciente.rows[0].id]
+          )
+        );
+        creado.push(est.rows[0].id);
+
+        await conAlcanceTenant(tenantId, (db) =>
+          db.query(
+            // `analito_texto` es NOT NULL: se leyo del esquema, no de
+            // memoria. Es el nombre tal como lo trajo el informe, que
+            // puede no coincidir con el del catalogo.
+            `INSERT INTO exp_lab_resultados
+               (tenant_id, estudio_id, analito_id, analito_texto, valor, unidad, bandera, orden)
+             VALUES ($1, $2, $3, 'Hematocrito', 41.69, '%', 'normal', 1)`,
+            [tenantId, est.rows[0].id, analito.rows[0].id]
+          )
+        );
+
+        const series = await conAlcanceTenant(tenantId, (db) =>
+          seriesDelPaciente(db, tenantId, paciente.rows[0].id)
+        );
+        // `seriesDelPaciente` devuelve { series, grupos, alterados }.
+        const puntos = series.series.flatMap((x) => x.puntos ?? []);
+        afirmar(
+          "la serie devuelve el punto del estudio sin fecha_muestra",
+          puntos.length > 0
+        );
+
+        // LA FECHA ES LEGIBLE PARA CUALQUIER NAVEGADOR. No alcanza con que
+        // exista: tiene que ser una que Safari pueda parsear. «AAAA-MM-DD»
+        // lo es siempre; el timestamp con espacio y desfase corto que
+        // habia antes, no.
+        const todasLegibles = puntos.every((x) => /^\d{4}-\d{2}-\d{2}$/.test(x.fecha));
+        afirmar(
+          "y su fecha es AAAA-MM-DD, que todo navegador parsea",
+          todasLegibles,
+          puntos.map((x) => x.fecha).slice(0, 3).join(", ")
+        );
+
+        // Y NINGUNA ES INVALIDA. Lo que tumbaba la pestaña era que el
+        // formateador recibiera un Date no finito.
+        const todasValidas = puntos.every((x) => !Number.isNaN(new Date(x.fecha).getTime()));
+        afirmar("y ninguna fecha de la serie es invalida", todasValidas);
+      } finally {
+        await conAlcanceTenant(tenantId, async (db) => {
+          for (const id of creado) {
+            await db.query(`DELETE FROM exp_lab_resultados WHERE estudio_id = $1`, [id]);
+            await db.query(`DELETE FROM exp_estudios_lab WHERE id = $1`, [id]);
+          }
+        });
+      }
+    } else {
+      console.log("(sin paciente o sin analitos en la clinica de prueba: seccion saltada)");
+    }
+  }
+
   process.exit(mal === 0 ? 0 : 1);
 }
 

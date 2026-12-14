@@ -283,6 +283,21 @@ export interface FilaDePareto {
   cuadrante: Cuadrante | null;
   /** `true` cuando el ítem no tiene costo cargado y el margen miente. */
   sinCosto: boolean;
+  // ---------------------------------------------------------------
+  // LO QUE PIDE LA TABLA DE RENTABILIDAD POR ÍTEM (punto 12)
+  // ---------------------------------------------------------------
+  //
+  // Viajan en la misma fila y no en una segunda consulta porque es el
+  // mismo ítem: pedirlos aparte obligaría a cruzar dos listas por nombre
+  // --que es justo lo que hacía falta evitar-- y a mantener dos órdenes
+  // que tienen que coincidir.
+  precioPromedio: number;
+  costoUnitario: number | null;
+  margenUnitario: number | null;
+  /** El costo con el tiempo de personal y sala. Es un supuesto, no un gasto. */
+  costoRealDelServicio: number | null;
+  /** Qué le falta a ese costo para estar completo. Vacío = está completo. */
+  faltantesDelCosto: string[];
 }
 
 export interface Pareto {
@@ -387,6 +402,11 @@ export function pareto(
       clase,
       cuadrante: cuadrantePorItem.get(llaveDeItem(i)) ?? null,
       sinCosto: i.sinCosto,
+      precioPromedio: i.precioPromedio,
+      costoUnitario: i.costoUnitario,
+      margenUnitario: i.margenUnitario,
+      costoRealDelServicio: i.costoRealDelServicio,
+      faltantesDelCosto: i.faltantesDelCosto,
     });
   }
   for (const i of resto) {
@@ -404,6 +424,11 @@ export function pareto(
       clase: "C",
       cuadrante: cuadrantePorItem.get(llaveDeItem(i)) ?? null,
       sinCosto: i.sinCosto,
+      precioPromedio: i.precioPromedio,
+      costoUnitario: i.costoUnitario,
+      margenUnitario: i.margenUnitario,
+      costoRealDelServicio: i.costoRealDelServicio,
+      faltantesDelCosto: i.faltantesDelCosto,
     });
   }
 

@@ -4,6 +4,7 @@ import { Badge } from "../ui/Badge";
 import { PastillaCuadrante } from "../ui/PastillaCuadrante";
 import { colones } from "../../lib/colones";
 import { plural } from "../../lib/plural";
+import { RespuestaItems } from "../../lib/resultadosApi";
 
 // ---------------------------------------------------------------------
 // LA TABLA PARETO — puntos 11, 12 y 13 de la cola del 14 de diciembre
@@ -43,22 +44,18 @@ import { plural } from "../../lib/plural";
 //    (`coloresDeCuadrante`), no de un segundo mapa que hoy coincide.
 // ---------------------------------------------------------------------
 
-/** La fila, tal como la arma `finanzas/rentabilidad.ts`. */
-export interface FilaDePareto {
-  posicion: number;
-  nombre: string;
-  tipo: "producto" | "servicio";
-  id: string | null;
-  linea: string | null;
-  volumen: number;
-  ingresos: number;
-  margen: number;
-  contribucionPct: number;
-  acumuladoPct: number;
-  clase: "A" | "B" | "C";
-  cuadrante: string | null;
-  sinCosto: boolean;
-}
+/**
+ * La fila, tal como la arma `finanzas/rentabilidad.ts`.
+ *
+ * SE DERIVA DEL TIPO DE LA API, no se vuelve a escribir. La primera
+ * versión de este archivo la declaraba a mano con las nueve columnas que
+ * la tabla usaba, y el día que el backend agregó cinco más --precio,
+ * costo, margen unitario, costo real-- el componente no las conocía. Una
+ * copia de un tipo es un tipo que un día no coincide, y acá la
+ * divergencia aparece como un error de compilación en la pantalla y no en
+ * el componente, que es el lugar equivocado para enterarse.
+ */
+export type FilaDePareto = RespuestaItems["pareto"]["items"][number];
 
 /**
  * El tinte de cada clase.

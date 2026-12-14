@@ -960,51 +960,87 @@ function PanelRentabilidad({ periodo }: { periodo: { desde: string; hasta: strin
           </Card>
 
           <Salvedades items={[items.avisoDelTiempo]} />
-          <Table
-            columns={[
-              { key: "nombre", header: "Ítem", render: (f) => String(f.nombre ?? "") },
-              { key: "tipo", header: "Tipo", render: (f) => String(f.tipo ?? "") },
-              { key: "linea", header: "Línea", render: (f) => etiquetaLinea(f.linea) },
-              { key: "volumen", header: "Volumen", render: (f) => String(f.volumen ?? "") },
-              { key: "precioPromedio", header: "Precio promedio", render: (f) => colones(f.precioPromedio) },
-              {
-                key: "costoUnitario",
-                header: "Costo unitario",
-                render: (f) =>
-                  f.sinCosto ? <Badge variant="warning">sin costo</Badge> : oGuion(f.costoUnitario),
-              },
-              {
-                key: "margenUnitario",
-                header: "Margen unitario",
-                render: (f) => (f.sinCosto ? <span className="text-text-muted">—</span> : oGuion(f.margenUnitario)),
-              },
-              {
-                key: "margen",
-                header: "Margen total",
-                render: (f) => (f.sinCosto ? <span className="text-text-muted">—</span> : colones(f.margen)),
-              },
-              {
-                key: "costoRealDelServicio",
-                header: "Costo real con tiempo",
-                render: (f) =>
-                  f.costoRealDelServicio === null ? (
-                    <span className="text-text-muted">—</span>
-                  ) : (
-                    <span>
-                      {colones(f.costoRealDelServicio)}
-                      {f.faltantesDelCosto.length > 0 && (
-                        <span className="block text-xs text-warning">
-                          incompleto: {f.faltantesDelCosto.join("; ")}
-                        </span>
-                      )}
-                    </span>
-                  ),
-              },
-            ]}
-            data={items.items}
-            rowKey={(f) => `${f.tipo}-${f.id ?? f.nombre}`}
-            emptyMessage="No hubo ventas en el período."
-          />
+
+          {/* LA RENTABILIDAD POR ÍTEM, CON EL MISMO COMPONENTE (punto 12
+              de la cola del 14/12). Antes era una tabla distinta, con sus
+              propias columnas y su propio orden, para el mismo tipo de
+              pregunta: «dos tablas que se ven y funcionan distinto para
+              el mismo tipo de pregunta son dos pantallas que hay que
+              aprender por separado».
+              
+              Lo que la diferencia de la de arriba es lo que agrega: el
+              precio promedio, el costo unitario, el margen unitario y el
+              costo real con tiempo. El orden, las clases y el cuadrante
+              son los mismos, que es el punto. */}
+          <Card>
+            <CardTitle>Rentabilidad por ítem</CardTitle>
+            <CardDescription>
+              Las mismas filas que el Pareto, con el detalle de precio y costo. El «costo real con
+              tiempo» suma personal y sala, que son un supuesto de la clínica y no un gasto
+              asentado.
+            </CardDescription>
+            <TablaPareto
+              filas={items.pareto.items}
+              lectura={items.pareto.lectura}
+              criterio={items.pareto.criterio}
+              alCambiarCriterio={setCriterioPareto}
+              nombresDeCuadrante={Object.fromEntries(
+                items.matriz.cuadrantes.map((c) => [c.clave, c.nombre])
+              )}
+              columnasExtra={[
+                {
+                  key: "linea",
+                  header: "Línea",
+                  render: (f) => etiquetaLinea(f.linea),
+                },
+                {
+                  key: "precioPromedio",
+                  header: "Precio promedio",
+                  render: (f) => colones(f.precioPromedio),
+                },
+                {
+                  key: "costoUnitario",
+                  header: "Costo unitario",
+                  render: (f) =>
+                    f.sinCosto ? (
+                      <span className="text-text-muted">—</span>
+                    ) : (
+                      oGuion(f.costoUnitario)
+                    ),
+                },
+                {
+                  key: "margenUnitario",
+                  header: "Margen unitario",
+                  render: (f) =>
+                    f.sinCosto ? (
+                      <span className="text-text-muted">—</span>
+                    ) : (
+                      oGuion(f.margenUnitario)
+                    ),
+                },
+                {
+                  key: "costoRealDelServicio",
+                  header: "Costo real con tiempo",
+                  // SIN TEXTOS LARGOS ADENTRO: «incompleto» es una
+                  // pastilla, no un párrafo que explique qué falta. El
+                  // aviso general está arriba de la tabla.
+                  render: (f) =>
+                    f.costoRealDelServicio === null ? (
+                      <span className="text-text-muted">—</span>
+                    ) : (
+                      <span>
+                        {colones(f.costoRealDelServicio)}
+                        {f.faltantesDelCosto.length > 0 && (
+                          <Badge variant="warning" className="ml-1.5">
+                            incompleto
+                          </Badge>
+                        )}
+                      </span>
+                    ),
+                },
+              ]}
+            />
+          </Card>
           {servicios && servicios.costosPorMinuto.length === 0 && (
             <Salvedades
               items={[

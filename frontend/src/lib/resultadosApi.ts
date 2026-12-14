@@ -164,6 +164,12 @@ export interface RespuestaItems {
       clase: "A" | "B" | "C";
       cuadrante: Cuadrante | null;
       sinCosto: boolean;
+      /** Lo que pide la tabla de rentabilidad por ítem (punto 12). */
+      precioPromedio: number;
+      costoUnitario: number | null;
+      margenUnitario: number | null;
+      costoRealDelServicio: number | null;
+      faltantesDelCosto: string[];
     }>;
     criterio: "margen" | "ingresos";
     cuantos: number;

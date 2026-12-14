@@ -1438,10 +1438,14 @@ export function AtencionActual({
                   <Button
                     key={ac.etiqueta}
                     variant="secondary"
-                    className="w-full justify-between"
+                    className="w-full min-w-0 justify-between"
                     onClick={ac.abrir}
                   >
-                    {ac.etiqueta}
+                    {/* `truncate` + `min-w-0` en el boton: con dos
+                        columnas, «Desparasitación» con su «Alt+D» al lado
+                        no entra, y sin esto el contenido se salia del
+                        borde. Se recorta la palabra, no el atajo. */}
+                    <span className="truncate">{ac.etiqueta}</span>
                     {ac.atajo && <Atajo>{ac.atajo}</Atajo>}
                   </Button>
                 ))}
@@ -1654,13 +1658,13 @@ export function AtencionActual({
             <Button
               key={ac.etiqueta}
               variant="secondary"
-              className="w-full justify-between"
+              className="w-full min-w-0 justify-between"
               onClick={() => {
                 setMenuAcciones(false);
                 ac.abrir();
               }}
             >
-              {ac.etiqueta}
+              <span className="truncate">{ac.etiqueta}</span>
               {ac.atajo && <Atajo>{ac.atajo}</Atajo>}
             </Button>
           ))}
@@ -2151,9 +2155,18 @@ function CampoHallazgo({
 }
 
 /** El atajo, al lado de su acción. Visible, que es como se aprende. */
+/**
+ * La tecla del atajo, al lado de la etiqueta del boton.
+ *
+ * `shrink-0` NO SOBRA. Los botones de acciones viven en un
+ * `grid-cols-2` con `justify-between`, y «Desparatisación» + «Alt+D» no
+ * entran en media columna: sin esto, lo que se desbordaba era el atajo y
+ * se salia del borde del boton. Lo que tiene que ceder es la etiqueta
+ * --que se recorta-- y nunca la tecla, que es el dato que no se adivina.
+ */
 function Atajo({ children }: { children: React.ReactNode }) {
   return (
-    <kbd className="ml-1.5 rounded border border-current/30 px-1 text-[10px] font-normal opacity-70">
+    <kbd className="ml-1.5 shrink-0 rounded border border-current/30 px-1 text-[10px] font-normal opacity-70">
       {children}
     </kbd>
   );

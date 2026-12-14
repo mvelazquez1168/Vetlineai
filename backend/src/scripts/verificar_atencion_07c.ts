@@ -25,6 +25,7 @@
 //   * el estudio desde la atención cobra su servicio;
 //   * el resumen del cierre dice lo que va a pasar antes de confirmar.
 import { pool } from "../db";
+import { readFileSync } from "fs";
 import { conAlcanceTenant } from "../alcanceTenant";
 import {
   abrirAtencion,
@@ -625,6 +626,51 @@ async function main() {
     codigosDelCatalogo.has("consulta_general"),
     "«consulta_general», que es el tipo por omision, esta en el catalogo",
     [...codigosDelCatalogo]
+  );
+
+  // -------------------------------------------------------------------
+  console.log("\n=== 12c. El atajo no se sale del boton ===");
+
+  // Reporte de Miguel: «el atajo Alt+D se sale del boton». Los botones de
+  // acciones viven en un `grid-cols-2` con `justify-between`, y
+  // «Desparasitación» --la etiqueta mas larga, 15 caracteres-- con su
+  // «Alt+D» al lado no entra en media columna: a text-sm son ~105 px de
+  // palabra + ~38 del kbd + 32 de relleno = ~175 px, y la columna mide
+  // menos.
+  //
+  // Lo que cede es la ETIQUETA, que se recorta; nunca la tecla, que es el
+  // dato que nadie adivina. Por eso el `kbd` lleva `shrink-0` y la
+  // etiqueta va envuelta en un `truncate`.
+  const pantallaAtencion = readFileSync(
+    "/app/frontend-src/components/expediente/AtencionActual.tsx",
+    "utf8"
+  );
+  assert(
+    /className="ml-1\.5 shrink-0 rounded/.test(pantallaAtencion),
+    "la tecla del atajo NO se encoge: lleva shrink-0"
+  );
+  assert(
+    (pantallaAtencion.match(/<span className="truncate">\{ac\.etiqueta\}<\/span>/g) ?? []).length === 2,
+    "y la etiqueta se recorta en LOS DOS puntos de uso: la barra y el menu de acciones",
+    (pantallaAtencion.match(/<span className="truncate">\{ac\.etiqueta\}<\/span>/g) ?? []).length
+  );
+  assert(
+    (pantallaAtencion.match(/className="w-full min-w-0 justify-between"/g) ?? []).length === 2,
+    "con min-w-0 en el boton: sin eso `truncate` no recorta nada dentro de un flex",
+    (pantallaAtencion.match(/className="w-full min-w-0 justify-between"/g) ?? []).length
+  );
+  // SIN FALSOS POSITIVOS: `key={ac.etiqueta}` no es una etiqueta
+  // dibujada, es la clave de React. La primera version de esta asercion
+  // la contaba y daba rojo con el arreglo ya puesto.
+  const dibujadaSuelta = pantallaAtencion
+    .split("\n")
+    .filter((l) => l.includes("{ac.etiqueta}"))
+    .filter((l) => !l.includes("key={ac.etiqueta}"))
+    .filter((l) => !l.includes('<span className="truncate">'));
+  assert(
+    dibujadaSuelta.length === 0,
+    "y no quedo ningun boton dibujando la etiqueta sin recortar",
+    dibujadaSuelta
   );
 
   // -------------------------------------------------------------------

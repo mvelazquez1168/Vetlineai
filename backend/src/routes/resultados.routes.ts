@@ -23,6 +23,7 @@ import {
   pareto,
   puntoDeEquilibrio,
   rentabilidadPor,
+  paretoDeClientes,
   rentabilidadPorCliente,
   itemsSinCosto,
   variacion,
@@ -310,6 +311,30 @@ resultadosRouter.get("/rentabilidad/equilibrio", ...verRentabilidad, async (req,
     res.json(await puntoDeEquilibrio(req.db!, req.auth!.tenantId!, p));
   } catch (err) {
     fallo(res, err, "GET /resultados/rentabilidad/equilibrio");
+  }
+});
+
+// LA PESTAÑA DE CLIENTES (punto 13 de la cola del 14/12).
+//
+// Detras de `verRentabilidad` --o sea finanzas.rentabilidad.ver MAS
+// catalogo.ver_costos--, los mismos que el resto de la pantalla y no
+// `reportes.ver`: muestra cuanto gasta cada cliente, que es igual de
+// sensible que el costo de un servicio. Lo pide asi el propio punto, y el
+// permiso ya existia.
+resultadosRouter.get("/rentabilidad/pareto-clientes", ...verRentabilidad, async (req, res) => {
+  try {
+    const p = periodoDe(req);
+    res.json({
+      periodo: p,
+      ...(await paretoDeClientes(
+        req.db!,
+        req.auth!.tenantId!,
+        p,
+        req.query.criterio === "margen" ? "margen" : "ingresos"
+      )),
+    });
+  } catch (err) {
+    fallo(res, err, "GET /resultados/rentabilidad/pareto-clientes");
   }
 });
 

@@ -14,6 +14,10 @@ import {
   costoDeServicios,
 } from "./costos";
 import { tipoCambioDelDia } from "./cuentasPagar";
+// EL RIESGO SE TOMA DEL MISMO LUGAR QUE EL CRM, no de un criterio propio:
+// tres visitas minimo y 3x el intervalo del cliente. Un segundo criterio
+// seria un cliente «en riesgo» aca y «al dia» en el CRM.
+import { clientesEnRiesgo } from "../crm/indicadores";
 
 // ---------------------------------------------------------------------
 // RENTABILIDAD Y MÁRGENES — prompt 10b, §2 (guía §8.3).
@@ -255,6 +259,85 @@ export async function margenDeItems(
 // PARETO Y MATRIZ VOLUMEN × MARGEN (§2)
 // =====================================================================
 
+/**
+ * EL ALGORITMO DEL PARETO, UNA SOLA VEZ.
+ *
+ * Lo usan la tabla de ítems y la de clientes, y el día que haya una
+ * tercera lo va a usar también. Escribirlo de nuevo en cada una es
+ * garantizar que un día la clase A de una tabla se calcule distinto que
+ * la de la otra --y la diferencia no rompe nada visible: dos tablas que
+ * dicen «80 %» sobre dos conjuntos distintos--.
+ *
+ * ---------------------------------------------------------------------
+ * LAS TRES DECISIONES QUE ESTÁN ACÁ Y NO EN CADA LLAMADA
+ * ---------------------------------------------------------------------
+ *
+ *  1. **Los que no aportan no se descartan: van al final.** Un ítem con
+ *     margen negativo no tiene «porcentaje de contribución» --no
+ *     contribuye, resta-- pero es el primero que hay que mirar. La
+ *     versión vieja los filtraba antes de ordenar y desaparecían.
+ *
+ *  2. **La clase se decide con el acumulado ANTES de esa fila.** El que
+ *     cruza el 80 % es parte del 80 %. Mirándolo después, el que
+ *     completa el ochenta queda clasificado como primero del quince por
+ *     ciento, que es justo lo contrario de lo que significa.
+ *
+ *  3. **80 / 95**, no 80 / 15 / 5 sumando: los cortes son del acumulado,
+ *     así que B termina en 95 y no en «80 + 15».
+ */
+export function clasificarPareto<T>(
+  filas: T[],
+  valorDe: (f: T) => number
+): Array<{
+  fila: T;
+  posicion: number;
+  contribucionPct: number;
+  acumuladoPct: number;
+  clase: ClasePareto;
+}> {
+  const aportan = filas.filter((f) => valorDe(f) > 0).sort((a, b) => valorDe(b) - valorDe(a));
+  const resto = filas.filter((f) => valorDe(f) <= 0).sort((a, b) => valorDe(a) - valorDe(b));
+  const total = aportan.reduce((s, f) => s + valorDe(f), 0);
+
+  const salida: Array<{
+    fila: T;
+    posicion: number;
+    contribucionPct: number;
+    acumuladoPct: number;
+    clase: ClasePareto;
+  }> = [];
+  let acumulado = 0;
+  for (const f of aportan) {
+    const v = valorDe(f);
+    const previo = total > 0 ? (acumulado / total) * 100 : 0;
+    acumulado += v;
+    salida.push({
+      fila: f,
+      posicion: salida.length + 1,
+      contribucionPct: total > 0 ? Math.round((v / total) * 1000) / 10 : 0,
+      acumuladoPct: total > 0 ? Math.round((acumulado / total) * 1000) / 10 : 0,
+      clase: previo < 80 ? "A" : previo < 95 ? "B" : "C",
+    });
+  }
+  for (const f of resto) {
+    salida.push({
+      fila: f,
+      posicion: salida.length + 1,
+      contribucionPct: 0,
+      acumuladoPct: 100,
+      clase: "C",
+    });
+  }
+  return salida;
+}
+
+/** Cuántos forman la clase A, para la lectura. */
+export function cuantosEnA(
+  clasificadas: Array<{ clase: ClasePareto }>
+): number {
+  return clasificadas.filter((c) => c.clase === "A").length;
+}
+
 export type CriterioPareto = "margen" | "ingresos";
 
 /** La clase A/B/C del 80/15/5. */
@@ -368,69 +451,32 @@ export function pareto(
 
   const valorDe = (i: ItemRentable) => (criterio === "ingresos" ? i.ingresos : i.margen);
 
-  // LOS QUE APORTAN, ORDENADOS; LOS DEMÁS, AL FINAL. Un ítem con margen
-  // negativo no tiene «porcentaje de contribución» --no contribuye, resta--
-  // pero tiene que estar en la lista: es el que hay que mirar primero.
-  const aportan = items.filter((i) => valorDe(i) > 0).sort((a, b) => valorDe(b) - valorDe(a));
-  const resto = items.filter((i) => valorDe(i) <= 0).sort((a, b) => valorDe(a) - valorDe(b));
-  const total = aportan.reduce((s, i) => s + valorDe(i), 0);
-
-  const salida: FilaDePareto[] = [];
-  let acumulado = 0;
-  let cuantos = 0;
-  for (const i of aportan) {
-    acumulado += valorDe(i);
-    const pct = total > 0 ? Math.round((acumulado / total) * 1000) / 10 : 0;
-    // LA CLASE SE DECIDE CON EL ACUMULADO *ANTES* DE ESTA FILA, no
-    // después: el ítem que cruza el 80 % es parte del 80 %, no el primero
-    // del 15 %. Clasificarlo al revés deja fuera de la clase A justo al
-    // que completa el ochenta.
-    const previo = total > 0 ? ((acumulado - valorDe(i)) / total) * 100 : 0;
-    const clase: ClasePareto = previo < 80 ? "A" : previo < 95 ? "B" : "C";
-    if (clase === "A") cuantos += 1;
-    salida.push({
-      posicion: salida.length + 1,
-      nombre: i.nombre,
-      tipo: i.tipo,
-      id: i.id,
-      linea: i.linea,
-      volumen: i.volumen,
-      ingresos: i.ingresos,
-      margen: i.margen,
-      contribucionPct: total > 0 ? Math.round((valorDe(i) / total) * 1000) / 10 : 0,
-      acumuladoPct: pct,
-      clase,
-      cuadrante: cuadrantePorItem.get(llaveDeItem(i)) ?? null,
-      sinCosto: i.sinCosto,
-      precioPromedio: i.precioPromedio,
-      costoUnitario: i.costoUnitario,
-      margenUnitario: i.margenUnitario,
-      costoRealDelServicio: i.costoRealDelServicio,
-      faltantesDelCosto: i.faltantesDelCosto,
-    });
-  }
-  for (const i of resto) {
-    salida.push({
-      posicion: salida.length + 1,
-      nombre: i.nombre,
-      tipo: i.tipo,
-      id: i.id,
-      linea: i.linea,
-      volumen: i.volumen,
-      ingresos: i.ingresos,
-      margen: i.margen,
-      contribucionPct: 0,
-      acumuladoPct: 100,
-      clase: "C",
-      cuadrante: cuadrantePorItem.get(llaveDeItem(i)) ?? null,
-      sinCosto: i.sinCosto,
-      precioPromedio: i.precioPromedio,
-      costoUnitario: i.costoUnitario,
-      margenUnitario: i.margenUnitario,
-      costoRealDelServicio: i.costoRealDelServicio,
-      faltantesDelCosto: i.faltantesDelCosto,
-    });
-  }
+  // EL ALGORITMO ES EL COMPARTIDO, no una copia: ver `clasificarPareto`.
+  // La tabla de clientes usa el mismo, y el día que haya una tercera va a
+  // usar el mismo también.
+  const clasificadas = clasificarPareto(items, valorDe);
+  const salida: FilaDePareto[] = clasificadas.map((c) => ({
+    posicion: c.posicion,
+    nombre: c.fila.nombre,
+    tipo: c.fila.tipo,
+    id: c.fila.id,
+    linea: c.fila.linea,
+    volumen: c.fila.volumen,
+    ingresos: c.fila.ingresos,
+    margen: c.fila.margen,
+    contribucionPct: c.contribucionPct,
+    acumuladoPct: c.acumuladoPct,
+    clase: c.clase,
+    cuadrante: cuadrantePorItem.get(llaveDeItem(c.fila)) ?? null,
+    sinCosto: c.fila.sinCosto,
+    precioPromedio: c.fila.precioPromedio,
+    costoUnitario: c.fila.costoUnitario,
+    margenUnitario: c.fila.margenUnitario,
+    costoRealDelServicio: c.fila.costoRealDelServicio,
+    faltantesDelCosto: c.fila.faltantesDelCosto,
+  }));
+  const cuantos = cuantosEnA(clasificadas);
+  const resto = items.filter((i) => valorDe(i) <= 0);
 
   const delCatalogo = items.length > 0 ? Math.round((cuantos / items.length) * 1000) / 10 : 0;
   const queEs = criterio === "ingresos" ? "los ingresos" : "el margen";
@@ -1322,4 +1368,188 @@ export async function itemsSinCosto(
           ? "algún insumo de la receta no tiene costo"
           : "el servicio no tiene receta de insumos cargada",
   }));
+}
+
+// =====================================================================
+// EL PARETO DE CLIENTES — punto 13 de la cola del 14 de diciembre
+// =====================================================================
+//
+// «Finanzas → Rentabilidad, junto a productos y servicios y con el mismo
+// componente: tres pestañas que contestan la misma clase de pregunta
+// tienen que verse y funcionar igual.»
+//
+// ---------------------------------------------------------------------
+// QUÉ CAMBIA RESPECTO DE `rentabilidadPorCliente`
+// ---------------------------------------------------------------------
+//
+// Aquella devuelve los primeros cincuenta por margen y nada más: ni
+// mascotas, ni ticket promedio, ni última visita, ni las líneas que el
+// cliente consume. Sirve para la tarjeta «mejores clientes» del
+// dashboard, y se queda como está.
+//
+// Esta devuelve TODOS los del período, con lo que hace falta para
+// decidir: a quién llamar, a quién no perder. Es la misma diferencia que
+// hay entre el Pareto de ítems viejo y el nuevo.
+//
+// ---------------------------------------------------------------------
+// EL RIESGO NO SE CALCULA ACÁ
+// ---------------------------------------------------------------------
+//
+// Se toma de `clientesEnRiesgo` (`crm/indicadores.ts`), que es el mismo
+// que usan la bandeja del día y el programa de recuperación: tres visitas
+// mínimo y 3× el intervalo propio del cliente. Un segundo criterio de
+// riesgo en esta tabla sería un cliente «en riesgo» acá y «al día» en el
+// CRM, y nadie sabría cuál creer. Lo pide el propio punto.
+// =====================================================================
+
+export interface FilaDeClientePareto {
+  posicion: number;
+  propietarioId: string;
+  nombre: string;
+  /** Cuántas mascotas suyas tuvieron cargos en el período. */
+  mascotas: number;
+  /** Días distintos con compra, no cantidad de cuentas. */
+  visitas: number;
+  ingresos: number;
+  margen: number;
+  margenPct: number | null;
+  /** Ingresos ÷ visitas. Lo que deja cada vez que viene. */
+  ticketPromedio: number;
+  /** Las líneas de negocio que consume, para saber qué le falta ofrecerle. */
+  lineas: string[];
+  ultimaVisita: string | null;
+  /** Días desde la última compra. `null` si nunca compró en el período. */
+  diasSinVenir: number | null;
+  contribucionPct: number;
+  acumuladoPct: number;
+  clase: ClasePareto;
+  /** Del mismo `clientesEnRiesgo` que el CRM, no de un criterio propio. */
+  enRiesgo: boolean;
+}
+
+export interface ParetoDeClientes {
+  clientes: FilaDeClientePareto[];
+  criterio: CriterioPareto;
+  cuantos: number;
+  delTotalPct: number;
+  lectura: string;
+  /**
+   * LA ALERTA QUE VALE LA PANTALLA: los del 80 % que además están en
+   * riesgo o hace mucho que no vienen. Son los que más cuesta perder.
+   */
+  enRiesgoDelOchenta: number;
+}
+
+export async function paretoDeClientes(
+  db: PoolClient,
+  tenantId: string,
+  p: Periodo,
+  criterio: CriterioPareto = "ingresos"
+): Promise<ParetoDeClientes> {
+  const r = await db.query<{
+    propietario_id: string;
+    nombre: string;
+    mascotas: number;
+    visitas: number;
+    ingresos: string;
+    margen: string;
+    lineas: string[] | null;
+    ultima: string | null;
+    dias_sin_venir: number | null;
+  }>(
+    `WITH ${CTE_COSTO_RECETA}, ${CTE_COMISION_POR_CARGO},
+     cargos AS (
+       SELECT cu.propietario_id,
+              c.cuenta_id,
+              c.paciente_id,
+              c.linea_negocio,
+              c.creado_en,
+              ${INGRESO_CARGO} AS ingreso,
+              ${COSTO_DIRECTO} AS costo
+         ${FROM_CARGOS_CON_COSTO}
+         JOIN vta_cuentas cu ON cu.id = c.cuenta_id
+        WHERE c.tenant_id = $1 AND c.anulado_en IS NULL
+          AND ${CUENTA_NO_ANULADA}
+          AND cu.propietario_id IS NOT NULL
+          AND c.creado_en::date BETWEEN $2::date AND $3::date
+     )
+     SELECT g.propietario_id,
+            pr.nombre,
+            count(DISTINCT g.paciente_id)::int AS mascotas,
+            -- VISITAS = DÍAS DISTINTOS CON COMPRA, no cantidad de cuentas.
+            -- Es el mismo criterio que la ficha del cliente usa desde la
+            -- cola C: dos cuentas el mismo día son una visita.
+            count(DISTINCT g.creado_en::date)::int AS visitas,
+            COALESCE(sum(g.ingreso), 0)::numeric(14,2)::text AS ingresos,
+            COALESCE(sum(g.ingreso - g.costo), 0)::numeric(14,2)::text AS margen,
+            array_remove(array_agg(DISTINCT g.linea_negocio), NULL) AS lineas,
+            max(g.creado_en)::date::text AS ultima,
+            (CURRENT_DATE - max(g.creado_en)::date)::int AS dias_sin_venir
+       FROM cargos g
+       JOIN propietarios pr ON pr.id = g.propietario_id
+      WHERE pr.tenant_id = $1 AND pr.unificado_hacia_id IS NULL
+      GROUP BY 1, 2
+     HAVING COALESCE(sum(g.ingreso), 0) <> 0
+      ORDER BY 5 DESC`,
+    [tenantId, p.desde, p.hasta]
+  );
+
+  // EL RIESGO, DEL MISMO LUGAR QUE EL CRM. Se pide una sola vez y se
+  // cruza por id: pedirlo cliente por cliente serían cientos de
+  // consultas dentro de una transacción corta.
+  const riesgo = await clientesEnRiesgo(db, tenantId, 1000);
+  const enRiesgo = new Set(riesgo.map((x) => x.propietarioId));
+
+  const base = r.rows.map((f) => {
+    const ingresos = Number(f.ingresos);
+    const margen = Number(f.margen);
+    const visitas = f.visitas;
+    return {
+      propietarioId: f.propietario_id,
+      nombre: f.nombre,
+      mascotas: f.mascotas,
+      visitas,
+      ingresos,
+      margen,
+      margenPct: ingresos > 0 ? Math.round((margen / ingresos) * 1000) / 10 : null,
+      // EL TICKET PROMEDIO SE DIVIDE POR VISITAS, no por cuentas: es «lo
+      // que deja cada vez que viene», que es la pregunta real.
+      ticketPromedio: visitas > 0 ? Math.round((ingresos / visitas) * 100) / 100 : 0,
+      lineas: f.lineas ?? [],
+      ultimaVisita: f.ultima,
+      diasSinVenir: f.dias_sin_venir,
+      enRiesgo: enRiesgo.has(f.propietario_id),
+    };
+  });
+
+  const clasificadas = clasificarPareto(base, (c) =>
+    criterio === "margen" ? c.margen : c.ingresos
+  );
+  const clientes: FilaDeClientePareto[] = clasificadas.map((c) => ({
+    posicion: c.posicion,
+    ...c.fila,
+    contribucionPct: c.contribucionPct,
+    acumuladoPct: c.acumuladoPct,
+    clase: c.clase,
+  }));
+
+  const cuantos = cuantosEnA(clasificadas);
+  const delTotal = base.length > 0 ? Math.round((cuantos / base.length) * 1000) / 10 : 0;
+  const enRiesgoDelOchenta = clientes.filter((c) => c.clase === "A" && c.enRiesgo).length;
+  const queEs = criterio === "margen" ? "el margen" : "los ingresos";
+
+  return {
+    clientes,
+    criterio,
+    cuantos,
+    delTotalPct: delTotal,
+    enRiesgoDelOchenta,
+    lectura:
+      base.length === 0
+        ? "Ningún cliente compró en el período."
+        : `${cuantos} de ${base.length} clientes generan el 80 % de ${queEs}.` +
+          (enRiesgoDelOchenta > 0
+            ? ` ${enRiesgoDelOchenta} de ellos está en riesgo: son los que más cuesta perder.`
+            : ""),
+  };
 }

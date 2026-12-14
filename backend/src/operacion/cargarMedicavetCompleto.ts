@@ -567,16 +567,25 @@ async function cargarMascotas(
     conteos.creados += 1;
     if (!aplicar) continue;
 
+    // LA COMPARACIÓN VA EN NÚMERO, NO EN TEXTO.
+    //
+    // Digital Vet escribe expedientes con ceros a la izquierda
+    // —«000633»— y el INSERT los guarda como 633. Comparando el texto,
+    // «000633» no coincide con «633», el guion creía que el número
+    // estaba libre y chocaba contra
+    // `pacientes_numero_expediente_unico`. Lo encontró el primer intento
+    // de aplicar.
+    const comoNumero = /^\d+$/.test(expediente) ? Number(expediente) : null;
     const libre = await db.query<{ n: string }>(
       `SELECT count(*)::text AS n FROM pacientes
-        WHERE tenant_id = $1 AND numero_expediente::text = $2`,
-      [tenantId, expediente]
+        WHERE tenant_id = $1 AND numero_expediente = $2::int`,
+      [tenantId, comoNumero]
     );
     const siguiente = await db.query<{ n: number }>(
       `SELECT COALESCE(max(numero_expediente), 0) + 1 AS n FROM pacientes WHERE tenant_id = $1`,
       [tenantId]
     );
-    const puedeUsarlo = Number(libre.rows[0].n) === 0 && /^\d+$/.test(expediente);
+    const puedeUsarlo = comoNumero !== null && Number(libre.rows[0].n) === 0;
 
     await db.query(
       `INSERT INTO pacientes
@@ -611,7 +620,7 @@ async function cargarMascotas(
         campos.alerta_manejo,
         campos.estado,
         campos.baja_motivo,
-        puedeUsarlo ? Number(expediente) : siguiente.rows[0].n,
+        puedeUsarlo ? comoNumero : siguiente.rows[0].n,
         puedeUsarlo ? null : expediente,
         expediente,
       ]

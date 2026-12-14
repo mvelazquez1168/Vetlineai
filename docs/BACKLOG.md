@@ -781,13 +781,13 @@ Que se pueda **eliminar** un paquete que nunca se usó ni se vendió. Uno que ya
 desactiva, no se borra** —borrarlo dejaría ventas apuntando a un paquete que no existe—. La regla
 es la misma que ya se aplicó al catálogo de servicios.
 
-## 3. Caja: asignar CABYS sin salir del cobro
+## 3. Caja: asignar CABYS sin salir del cobro — HECHO el 14/12 (`73f3a5e`)
 
 Si un producto, servicio o paquete no tiene CABYS, la pantalla de cobro debe permitir asignárselo
 **ahí mismo**, y el código queda guardado en el catálogo —no solo en esa factura—. Hoy hay que
 abandonar el cobro, ir al catálogo y volver, con el cliente esperando.
 
-## 4. Caja: la validación de CABYS en paquetes está en el lugar equivocado
+## 4. Caja: la validación de CABYS en paquetes está en el lugar equivocado — HECHO el 14/12 (`19f24c7`)
 
 Hoy la caja le pide un CABYS **al paquete**. Lo correcto es validar que **cada producto o servicio
 incluido** tenga el suyo: un paquete puede traer ítems con CABYS e IVA distintos, y la factura los
@@ -860,5 +860,7 @@ Este bloque manda sobre el orden en que aparece todo lo de abajo.
 
 ## Después
 
-La **validación del CABYS por ítem en los paquetes** y el resto de la caja. Después, el orden que ya
-tenían los demás bloques de este documento.
+~~La **validación del CABYS por ítem en los paquetes**~~ (hecha, `19f24c7`) ~~y asignarlo sin salir
+del cobro~~ (hecho, `73f3a5e`). Queda **el resto de la caja**: cuentas abiertas con su aviso de
+duplicada, no crear cuentas vacías y la numeración de `vta_cuentas`, y las denominaciones del
+arqueo. Después, el orden que ya tenían los demás bloques de este documento.

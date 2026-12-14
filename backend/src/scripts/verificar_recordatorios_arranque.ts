@@ -68,6 +68,28 @@ const PREFIJO = "probe-recordatorios";
 const BACK = join(__dirname, "..");
 const HOY = "2026-12-16"; // el día del arranque, fijo: la prueba no puede depender de hoy
 
+// ---------------------------------------------------------------------
+// LAS FECHAS DEL FIXTURE, RELATIVAS A «HOY» Y NO ESCRITAS A MANO
+// ---------------------------------------------------------------------
+//
+// DEFECTO REAL DEL ARNÉS, encontrado el 13 de diciembre: las fechas
+// estaban puestas a mano —«2026-06-01»— y se eligieron cuando el corte de
+// revisión no existía. La migración 285, del 10 de diciembre, agregó ese
+// corte: 90 días para vacunas y 30 para desparasitaciones. Desde
+// entonces, Bruno, Diego y Carla quedaban fuera de la cola **por el corte
+// de revisión**, no por lo que su aserción decía medir, y el verificador
+// daba seis fallos con el código sano.
+//
+// Con las fechas relativas, cada cliente cae donde su aserción dice que
+// cae, y el día que el corte cambie el fixture lo acompaña.
+const diaRelativo = (dias: number): string => {
+  const d = new Date(`${HOY}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+};
+const haceDias = (n: number): string => diaRelativo(-n);
+const enDias = (n: number): string => diaRelativo(n);
+
 let ok = true;
 let total = 0;
 function assert(cond: boolean, msg: string, detalle?: unknown) {
@@ -294,27 +316,27 @@ async function main() {
 
       const ana = await crearDueno("Ana");
       const anaPerro = await crearMascota(ana, "Toby");
-      await preventivo(anaPerro, "vacunacion", "2025-12-17", "2026-12-17", "RABIA");
+      await preventivo(anaPerro, "vacunacion", haceDias(364), enDias(1), "RABIA");
       ids.ana = { dueno: ana, mascotas: [anaPerro] };
 
       const bruno = await crearDueno("Bruno");
       const b1 = await crearMascota(bruno, "Luna");
       const b2 = await crearMascota(bruno, "Rocky");
-      await preventivo(b1, "vacunacion", "2025-06-01", "2026-06-01", "MULTIPLE");
-      await preventivo(b1, "desparasitacion", "2026-07-01", "2026-10-01", "DRONTAL");
-      await preventivo(b2, "vacunacion", "2025-08-01", "2026-08-01", "RABIA");
+      await preventivo(b1, "vacunacion", haceDias(425), haceDias(60), "MULTIPLE");
+      await preventivo(b1, "desparasitacion", haceDias(111), haceDias(20), "DRONTAL");
+      await preventivo(b2, "vacunacion", haceDias(410), haceDias(45), "RABIA");
       ids.bruno = { dueno: bruno, mascotas: [b1, b2] };
 
       const carla = await crearDueno("Carla");
       const c1 = await crearMascota(carla, "Mishi");
-      await preventivo(c1, "vacunacion", "2023-11-01", "2024-11-01", "RABIA");
+      await preventivo(c1, "vacunacion", haceDias(1095), haceDias(730), "RABIA");
       ids.carla = { dueno: carla, mascotas: [c1] };
 
       const diego = await crearDueno("Diego");
       const d1 = await crearMascota(diego, "Kira");
       const d2 = await crearMascota(diego, "Nube");
-      await preventivo(d1, "vacunacion", "2023-10-01", "2024-10-01", "RABIA");
-      await preventivo(d2, "vacunacion", "2025-09-01", "2026-09-01", "MULTIPLE");
+      await preventivo(d1, "vacunacion", haceDias(1160), haceDias(795), "RABIA");
+      await preventivo(d2, "vacunacion", haceDias(395), haceDias(30), "MULTIPLE");
       ids.diego = { dueno: diego, mascotas: [d1, d2] };
 
       const elena = await crearDueno("Elena", false);
@@ -782,6 +804,92 @@ async function main() {
       "y su lista de por recuperar también, filas y total",
       recuperarVecina.total
     );
+    // =================================================================
+    console.log("\n15. UN AVISO QUE NO SALIO NO BLOQUEA AL SIGUIENTE");
+    // =================================================================
+    //
+    // DEFECTO REAL, MEDIDO EN PRODUCCION EL 13 DE DICIEMBRE. La pantalla
+    // «Lo que se enviaria» mostraba 0 mensajes y 0 mascotas en Medicavet
+    // con los dos avisos encendidos a 7 dias. Las 15 dosis de la ventana
+    // pasaban contacto, revision y estado, y caian a cero en el
+    // antirrepetido: el job habia corrido nueve noches con los correos
+    // apagados y habia dejado 252 notificaciones en estado «fallida»,
+    // sin ningun correo asociado. Nadie recibio nada y el antirrepetido
+    // las contaba como «ya recibio».
+    //
+    // El arranque del lunes habria salido con la lista vacia.
+    await conAlcanceTenant(tenantId, async (db) => {
+      // EL CLIENTE SE MIDE, NO SE ELIGE A DEDO.
+      //
+      // La primera version nombraba a Diego y fallaba: sus dos vacunas
+      // vencieron hace mas de 90 dias, asi que el corte de revision ya lo
+      // sacaba de la cola por un motivo que no tiene nada que ver con lo
+      // que esta seccion mide. Un verificador que elige el sujeto a mano
+      // prueba el sujeto, no la regla.
+      //
+      // Y SE LIMPIA SU HISTORIAL ANTES, porque las secciones de arriba
+      // corren tandas de verdad y dejan resumenes reales: sin esto la
+      // seccion arranca de un estado que no controla.
+      // SE LIMPIA EL HISTORIAL DEL TENANT DE PRUEBA, no el de un cliente.
+      //
+      // Para cuando se llega aca la cola esta VACIA: las secciones de
+      // arriba corrieron tandas de verdad y todos los clientes ya
+      // recibieron su resumen. Esas filas son del propio verificador
+      // —el tenant se crea y se borra en esta corrida—, asi que
+      // borrarlas es volver al punto de partida, no tocar un dato ajeno.
+      //
+      // Dos intentos costo llegar aca: primero nombre a Diego, a quien
+      // el corte de revision ya sacaba por otra razon; despues medi
+      // quien estaba en la cola, y no habia nadie.
+      await db.query(
+        `DELETE FROM notificaciones
+          WHERE tenant_id = $1 AND tipo = 'resumen_preventivos'`,
+        [tenantId]
+      );
+      const enLaCola = await colaDeResumenes(db, tenantId, { hoy: HOY });
+      assert(enLaCola.length > 0, "hay alguien en la cola para probar esto", enLaCola.length);
+      const quien = { dueno: enLaCola[0].propietarioId };
+      const antes = (await colaDeResumenes(db, tenantId, { hoy: HOY })).some(
+        (d) => d.propietarioId === quien.dueno
+      );
+      assert(antes, "el cliente esta en la cola antes de nada", enLaCola[0].cliente);
+
+      // Las tres que NO llegaron a nadie.
+      const nota = async (estado: string): Promise<string> => {
+        const r = await db.query<{ id: string }>(
+          `INSERT INTO notificaciones
+             (tenant_id, tipo, destinatario_tipo, destinatario_id, asunto, contenido, estado)
+           VALUES ($1,'resumen_preventivos','propietario',$2,'x','x',$3) RETURNING id`,
+          [tenantId, quien.dueno, estado]
+        );
+        return r.rows[0].id;
+      };
+      for (const estado of ["fallida", "simulada", "vencida"]) {
+        const id = await nota(estado);
+        const sigue = (await colaDeResumenes(db, tenantId, { hoy: HOY })).some(
+          (d) => d.propietarioId === quien.dueno
+        );
+        assert(sigue, `un resumen «${estado}» NO lo saca de la cola: no le llego a nadie`);
+        await db.query(`DELETE FROM notificaciones WHERE id = $1`, [id]);
+      }
+
+      // Y las tres que SI cuentan.
+      for (const estado of ["enviada", "asistida", "encolada"]) {
+        const id = await nota(estado);
+        const salio = (await colaDeResumenes(db, tenantId, { hoy: HOY })).some(
+          (d) => d.propietarioId === quien.dueno
+        );
+        assert(
+          !salio,
+          `un resumen «${estado}» SI lo saca: ` +
+            (estado === "encolada"
+              ? "esta esperando la franja y va a salir, asi que no se le manda otro"
+              : "le llego")
+        );
+        await db.query(`DELETE FROM notificaciones WHERE id = $1`, [id]);
+      }
+    });
+
   } finally {
     await limpiar();
   }

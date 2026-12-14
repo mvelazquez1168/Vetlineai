@@ -314,12 +314,49 @@ export async function colaDeResumenes(
         AND ${RECORDATORIO_PASA_LA_REVISION}
         -- EL ANTIRREPETIDO, POR DUEÑO. Ver el encabezado: por aplicación
         -- la primera ronda no terminaba.
+        --
+        -- Y SOLO CUENTA LO QUE DE VERDAD LE LLEGÓ AL CLIENTE.
+        --
+        -- DEFECTO REAL, MEDIDO EN PRODUCCIÓN EL 13 DE DICIEMBRE. La
+        -- pantalla «Lo que se enviaría» mostraba **0 mensajes y 0
+        -- mascotas** en Medicavet con los dos avisos encendidos a 7
+        -- días. Las 15 dosis de la ventana pasaban el contacto, la
+        -- revisión y el estado de la mascota, y caían a cero justo acá.
+        --
+        -- El porqué: el job corrió nueve noches, del 4 al 12, con
+        -- CORREOS_APAGADOS=1. emitirNotificacion escribe la fila
+        -- IGUAL cuando el envío queda bloqueado —a propósito, para que
+        -- la clínica pueda ver que había algo para avisar y por qué no
+        -- salió—, así que quedaron **252 notificaciones en estado
+        -- fallida, las 252 sin ningún correo asociado**. Nadie recibió
+        -- nada, y el antirrepetido las contaba como «ya recibió».
+        --
+        -- El arranque del lunes habría salido con la lista vacía y la
+        -- clínica habría creído que no había nada que avisar.
+        --
+        -- QUÉ CUENTA Y QUÉ NO, y la distinción no es cosmética:
+        --
+        --   · enviada y asistida cuentan: llegaron. La segunda es el
+        --     WhatsApp que alguien de la clínica mandó a mano;
+        --   · encolada TAMBIÉN cuenta: está esperando la franja
+        --     horaria y va a salir. Si no contara, el job de mañana
+        --     crearía un segundo resumen para el mismo dueño y recibiría
+        --     dos;
+        --   · fallida, simulada y vencida NO cuentan: ninguna
+        --     llegó a nadie. Bloquear el aviso de la semana que viene
+        --     por un mensaje que nunca existió deja al cliente sin
+        --     avisos dos semanas.
+        --
+        -- Es la misma regla que el tope de frecuencia de
+        -- topeDeFrecuencia.ts, escrita allá el 11 de diciembre y no
+        -- traída acá: dos lugares que contaban lo mismo de dos maneras.
         AND NOT EXISTS (
           SELECT 1 FROM notificaciones n
            WHERE n.tenant_id = pv.tenant_id
              AND n.tipo = 'resumen_preventivos'
              AND n.destinatario_tipo = 'propietario'
              AND n.destinatario_id = pr.id
+             AND n.estado IN ('enviada', 'asistida', 'encolada')
              AND n.creado_en >= now() - ($4::int || ' days')::interval
         )
       ORDER BY pr.id, pv.fecha_proxima_recomendada DESC`,

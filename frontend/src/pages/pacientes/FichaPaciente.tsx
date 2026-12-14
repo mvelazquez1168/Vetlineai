@@ -304,10 +304,25 @@ export function FichaPaciente() {
         }
         secundarias={
           <>
-            {/* LAS DOS SECCIONES EXPLICADAS DE LA FICHA (16b §3): el
-                encabezado y el expediente por pestañas. */}
-            <QueSignifica clave="paciente.encabezado" que="el encabezado del paciente" />
-            <QueSignifica clave="paciente.expediente" que="el expediente por pestañas" />
+            {/* LOS DOS «?» ESTABAN ACÁ, PRIMEROS, Y SIN ETIQUETA (defecto
+                del 14/12, ficha de Ares con la ventana angosta).
+
+                Tres cosas estaban mal a la vez:
+
+                 1. Iban **antes** que los botones de verdad. La fila es
+                    `flex-wrap`, así que al angostar la ventana lo que
+                    queda pegado al nombre es lo primero de la lista: dos
+                    signos de pregunta, y «Avisar al equipo», «Editar
+                    ficha» y «Dar de baja» envueltos abajo.
+                 2. Su único rótulo era el `title`. Hay que descubrirlo
+                    pasando el mouse por encima, y en pantalla táctil no
+                    existe.
+                 3. Eran **dos íconos idénticos**. Aunque se leyera el
+                    `title`, nada distinguía uno del otro a la vista.
+
+                El de las pestañas se fue al lado de las pestañas, que es
+                lo que explica. El del encabezado quedó último y con
+                texto, abajo de todo este bloque. */}
             {/* PROMPT 18, §2: hablar de ESTE paciente sin tener que
                 explicar de cuál. El mensaje viaja con el enlace, y quien
                 lo recibe lo ve solo si puede ver el expediente.
@@ -346,6 +361,14 @@ export function FichaPaciente() {
             {p.estado === "activo" && (
               <AbrirCasoConIA pacienteId={p.id} forma="cabecera" onAbierto={cargar} />
             )}
+            {/* ÚLTIMO de la fila y CON TEXTO: así, con la ventana
+                angosta, lo que queda pegado al nombre son las acciones
+                y no un signo de pregunta. */}
+            <QueSignifica
+              clave="paciente.encabezado"
+              que="el encabezado del paciente"
+              etiqueta="¿Qué veo acá?"
+            />
           </>
         }
         accion={
@@ -563,6 +586,17 @@ export function FichaPaciente() {
               más abajo, fuera de la pantalla, y parecía que el botón no
               hacía nada. */}
           <div ref={refPestanas}>
+            {/* EL «¿QUÉ SIGNIFICA?» DE LAS PESTAÑAS, al lado de las
+                pestañas. Estaba en la fila de acciones del encabezado,
+                a 600 píxeles de lo que explica y junto a otro «?»
+                idéntico. */}
+            <div className="mt-4 flex justify-end">
+              <QueSignifica
+                clave="paciente.expediente"
+                que="el expediente por pestañas"
+                etiqueta="¿Qué muestra cada pestaña?"
+              />
+            </div>
             {!expediente && (
               <div className="mt-4 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm text-text-secondary">
                 No se pudieron cargar las alertas del expediente (alergias, problemas y

@@ -26,6 +26,7 @@ export function QueSignifica({
   que,
   tamano = 16,
   comoSpan = false,
+  etiqueta,
 }: {
   /** La clave de la explicación, del catálogo del backend. */
   clave: string;
@@ -42,6 +43,21 @@ export function QueSignifica({
    * lado. Es la misma solución que ya usa `KpiCard` para su acción.
    */
   comoSpan?: boolean;
+  /**
+   * Texto visible al lado del icono.
+   *
+   * EL ICONO SOLO ALCANZA CUANDO ESTA PEGADO A LO QUE EXPLICA: adentro de
+   * una tarjeta con titulo, el «?» se entiende sin leer nada. Pero cuando
+   * queda suelto en una fila de botones --el encabezado del paciente, que
+   * es donde aparecio el defecto del 14/12-- no dice nada: el unico rotulo
+   * es el `title`, que hay que descubrir pasando el mouse por encima y que
+   * en pantalla tactil no existe. Y dos «?» seguidos no se distinguen
+   * entre si de ninguna manera.
+   *
+   * Con etiqueta se dibuja como un boton chico con texto. Sin etiqueta,
+   * como el icono discreto de siempre.
+   */
+  etiqueta?: string;
 }) {
   const { puede } = useAuth();
   if (!puede("asesor.usar")) return null;
@@ -51,6 +67,20 @@ export function QueSignifica({
     "rounded-full p-0.5 text-text-muted transition-colors hover:bg-primary/10 hover:text-primary";
   const rotulo = `¿Qué significa ${que}?`;
   const abrir = () => abrirAsesor({ explicacion: clave });
+  if (etiqueta) {
+    return (
+      <button
+        type="button"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-black/10 bg-surface px-2.5 py-1.5 text-sm font-medium text-text-secondary transition-colors hover:border-primary/40 hover:text-primary"
+        title={rotulo}
+        aria-label={rotulo}
+        onClick={abrir}
+      >
+        <Icono nombre="que-significa" tamano={tamano} />
+        {etiqueta}
+      </button>
+    );
+  }
   if (comoSpan) {
     return (
       <span

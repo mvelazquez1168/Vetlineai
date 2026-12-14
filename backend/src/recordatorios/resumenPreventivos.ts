@@ -395,18 +395,54 @@ export async function colaDeResumenes(
       m = { pacienteId: f.paciente_id, nombre: f.paciente, pendientes: [] };
       d.mascotas.push(m);
     }
+    const frase = frasePendiente({
+      tipo: f.tipo,
+      vacuna: f.vacuna,
+      subtipo: f.subtipo,
+      fecha: f.fecha,
+      vencido: f.vencido,
+    });
+
+    // LA MISMA DOSIS NO SE DICE DOS VECES.
+    //
+    // Reporte de Fiorela del 14 de diciembre sobre el mensaje de Vitto:
+    // «la vacuna anual (múltiple+tos+rabia), pendiente desde el 20 de
+    // septiembre de 2026» aparecía **dos veces seguidas** en el mismo
+    // correo.
+    //
+    // No era un caso suelto. Medido en producción ese día, en Medicavet:
+    //
+    //     grupos de preventivos vigentes repetidos .... 265
+    //     filas de más .............................. 270
+    //     mascotas afectadas ........................ 233
+    //
+    // La importación de Digital Vet dejó la misma aplicación cargada dos
+    // y hasta cuatro veces: misma mascota, misma serie de vacuna, misma
+    // fecha de próxima dosis. `preventivos_vigentes` las devuelve todas
+    // --son filas distintas, ninguna cubre a la otra porque la
+    // contención pide `fecha_aplicacion >`-- y el mensaje las listaba una
+    // por una.
+    //
+    // SE DEDUPLICA POR LA FRASE, no por el id ni por la serie. La frase
+    // es exactamente lo que el dueño lee: si dos pendientes producen el
+    // mismo texto, decirlo dos veces no le agrega ni un dato. Y al revés,
+    // dos pendientes que se leen distinto son dos cosas distintas aunque
+    // compartan serie --«pendiente desde el 20 de septiembre» y
+    // «recomendada para el 18 de diciembre» son dos avisos--.
+    //
+    // ESTO NO ARREGLA LOS DATOS, y a propósito: las 270 filas de más
+    // siguen ahí, visibles en la ficha, y limpiarlas es borrar registros
+    // clínicos reales de Medicavet. Lo que se arregla es que el cliente
+    // no reciba un correo que se repite. La limpieza va aparte, contada y
+    // aprobada.
+    if (m.pendientes.some((p) => p.frase === frase)) continue;
+
     m.pendientes.push({
       cuidadoId: f.cuidado_id,
       pacienteId: f.paciente_id,
       paciente: f.paciente,
       tipo: f.tipo === "vacunacion" ? "vacunacion" : "desparasitacion",
-      frase: frasePendiente({
-        tipo: f.tipo,
-        vacuna: f.vacuna,
-        subtipo: f.subtipo,
-        fecha: f.fecha,
-        vencido: f.vencido,
-      }),
+      frase,
       fecha: f.fecha,
       vencido: f.vencido,
     });

@@ -62,6 +62,8 @@ import {
   clientesPorRecuperar,
   colaDeResumenes,
   enviarTandaDeResumenes,
+  firmaDeLaClinica,
+  textoDelResumen,
 } from "../recordatorios/resumenPreventivos";
 
 const PREFIJO = "probe-recordatorios";
@@ -1001,6 +1003,91 @@ async function main() {
         );
         await db.query(`DELETE FROM notificaciones WHERE id = $1`, [id]);
       }
+    });
+
+    // =================================================================
+    console.log("\n17. La misma dosis no se dice dos veces en el mensaje");
+    // =================================================================
+    //
+    // Reporte de Fiorela del 14 de diciembre, sobre el correo de Vitto:
+    // «la vacuna anual (multiple+tos+rabia), pendiente desde el 20 de
+    // septiembre de 2026» salia DOS VECES en el mismo mensaje.
+    //
+    // No era de Vitto. Medido ese dia en produccion, Medicavet tenia
+    // 265 grupos de preventivos vigentes repetidos --270 filas de mas,
+    // 233 mascotas--: la importacion de Digital Vet cargo la misma
+    // aplicacion dos y hasta cuatro veces. `preventivos_vigentes` las
+    // devuelve todas, porque la contencion pide `fecha_aplicacion >` y
+    // dos copias con la misma fecha no se cubren entre si.
+    //
+    // SE PRUEBA DUPLICANDO DE VERDAD una fila y mirando el texto, no la
+    // consulta: lo que estaba mal era lo que el cliente leia.
+    await conAlcanceTenant(tenantId, async (db) => {
+      await db.query(
+        `DELETE FROM notificaciones WHERE tenant_id = $1 AND tipo = 'resumen_preventivos'`,
+        [tenantId]
+      );
+      const cola = await colaDeResumenes(db, tenantId, { hoy: HOY });
+      assert(cola.length > 0, "hay alguien en la cola para duplicarle una dosis", cola.length);
+      const victima = cola[0];
+      const mascota = victima.mascotas[0];
+      const antes = mascota.pendientes.length;
+      const laFrase = mascota.pendientes[0].frase;
+
+      // LA COPIA EXACTA, con las mismas columnas que la original: es lo
+      // que hizo la importacion.
+      const copia = await db.query<{ id: string }>(
+        `INSERT INTO cuidados_preventivos
+           (tenant_id, paciente_id, tipo, fecha_aplicacion, fecha_proxima_recomendada,
+            vacuna, subtipo_desparasitacion, producto_desparasitacion, lote, producto_id,
+            historico, origen_sistema, origen_dato, confianza, registrado_por)
+         SELECT tenant_id, paciente_id, tipo, fecha_aplicacion, fecha_proxima_recomendada,
+                vacuna, subtipo_desparasitacion, producto_desparasitacion, lote, producto_id,
+                historico, origen_sistema, origen_dato, confianza, $2
+           FROM cuidados_preventivos WHERE id = $1
+         RETURNING id`,
+        [mascota.pendientes[0].cuidadoId, persona]
+      );
+      assert(copia.rowCount === 1, "la copia de la aplicacion se creo");
+
+      // La vista SI devuelve las dos: el defecto de datos sigue ahi, y
+      // esa asercion es la que prueba que el arreglo no lo tapa.
+      const vigentes = await db.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM preventivos_vigentes
+          WHERE tenant_id = $1 AND paciente_id = $2 AND id IN ($3, $4)`,
+        [tenantId, mascota.pacienteId, mascota.pendientes[0].cuidadoId, copia.rows[0].id]
+      );
+      assert(
+        vigentes.rows[0].n === "2",
+        "la vista sigue devolviendo las dos filas: esto NO arregla los datos",
+        vigentes.rows[0].n
+      );
+
+      const despues = await colaDeResumenes(db, tenantId, { hoy: HOY });
+      const m2 = despues
+        .find((d) => d.propietarioId === victima.propietarioId)!
+        .mascotas.find((x) => x.pacienteId === mascota.pacienteId)!;
+      assert(
+        m2.pendientes.length === antes,
+        `la cola sigue teniendo ${antes} pendientes y no ${antes + 1}`,
+        String(m2.pendientes.length)
+      );
+      assert(
+        m2.pendientes.filter((x) => x.frase === laFrase).length === 1,
+        "la frase repetida aparece una sola vez",
+        String(m2.pendientes.filter((x) => x.frase === laFrase).length)
+      );
+
+      // Y EL TEXTO DEL CORREO, que es lo que Fiorela leyo.
+      const firma = await firmaDeLaClinica(db, tenantId);
+      const { contenido } = textoDelResumen(
+        despues.find((d) => d.propietarioId === victima.propietarioId)!,
+        firma
+      );
+      const veces = contenido.split(laFrase).length - 1;
+      assert(veces === 1, "el texto del correo nombra la dosis una sola vez", String(veces));
+
+      await db.query(`DELETE FROM cuidados_preventivos WHERE id = $1`, [copia.rows[0].id]);
     });
 
   } finally {

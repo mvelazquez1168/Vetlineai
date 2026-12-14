@@ -1259,15 +1259,20 @@ appClienteAdminRouter.get("/retos", exigirPermiso("app_cliente.retos"), async (r
       [tenantId]
     );
     const patrocinios = await req.db!.query(
-      `SELECT pa.id, pr.nombre AS proveedor, p.nombre AS producto,
+      // El aportante puede ser una marca (migracion 292): LEFT en los dos
+      // y coalesce. Con el JOIN interno de antes, un reto no podia elegir
+      // como premio un patrocinio de marca porque no aparecia en la
+      // lista, sin ningun error que lo explicara.
+      `SELECT pa.id, coalesce(pr.nombre, ma.nombre) AS proveedor, p.nombre AS producto,
               pa.unidades_aportadas AS "unidadesAportadas",
               pa.unidades_usadas AS "unidadesUsadas"
          FROM app_patrocinios pa
-         JOIN inv_proveedores pr ON pr.id = pa.proveedor_id
+         LEFT JOIN inv_proveedores pr ON pr.id = pa.proveedor_id
+         LEFT JOIN inv_marcas ma ON ma.id = pa.marca_id
          JOIN inv_productos p ON p.id = pa.producto_id
         WHERE pa.tenant_id = $1
           AND pa.desde <= current_date AND (pa.hasta IS NULL OR pa.hasta >= current_date)
-        ORDER BY pr.nombre`,
+        ORDER BY coalesce(pr.nombre, ma.nombre)`,
       [tenantId]
     );
     const segmentos = await req.db!.query(
@@ -1492,21 +1497,45 @@ appClienteAdminRouter.get(
   exigirPermiso("app_cliente.retos"),
   async (req, res) => {
     try {
+      // EL JOIN DEL APORTANTE ES LEFT, Y SON DOS. Quien aporta puede ser
+      // una marca (`inv_marcas`) o el proveedor que factura
+      // (`inv_proveedores`), nunca los dos: lo impone el CHECK
+      // `app_patrocinios_un_aportante` de la migración 292. Con un JOIN
+      // interno, los patrocinios de marca desaparecerían de la lista sin
+      // error ninguno.
       const r = await req.db!.query(
-        `SELECT pa.id, pa.proveedor_id, pr.nombre AS proveedor, pa.producto_id,
+        `SELECT pa.id, pa.proveedor_id, pa.marca_id,
+                coalesce(pr.nombre, ma.nombre) AS aportante,
+                CASE WHEN pa.marca_id IS NOT NULL THEN 'marca' ELSE 'proveedor' END
+                  AS aportante_tipo,
+                -- La columna proveedor se conserva por compatibilidad: el
+                -- reporte al patrocinador y el editor de retos ya la leen.
+                coalesce(pr.nombre, ma.nombre) AS proveedor,
+                pa.producto_id,
                 p.nombre AS producto, pa.unidades_aportadas, pa.unidades_usadas,
                 pa.desde::text, pa.hasta::text, pa.nota
            FROM app_patrocinios pa
-           JOIN inv_proveedores pr ON pr.id = pa.proveedor_id
+           LEFT JOIN inv_proveedores pr ON pr.id = pa.proveedor_id
+           LEFT JOIN inv_marcas ma ON ma.id = pa.marca_id
            JOIN inv_productos p ON p.id = pa.producto_id
           WHERE pa.tenant_id = $1
           ORDER BY pa.desde DESC`,
         [req.auth!.tenantId!]
       );
-      // LOS PROVEEDORES Y LOS PRODUCTOS VIAJAN CON LA LISTA. La
+      // LOS APORTANTES Y LOS PRODUCTOS VIAJAN CON LA LISTA. La
       // pantalla de patrocinios (fase 4, punto 4b) necesita los dos
       // para el formulario de alta, y pedirlos por separado la
       // obligaría a tres llamadas para dibujar una tabla.
+      //
+      // LAS MARCAS SON LAS MISMAS QUE USAN LOS PRODUCTOS
+      // (`inv_productos.marca_id` → `inv_marcas`), para que un patrocinio
+      // se pueda ligar después a los productos de esa marca. No se crea
+      // un catálogo nuevo: el que había estaba construido y sin usar.
+      const marcas = await req.db!.query(
+        `SELECT id, nombre FROM inv_marcas WHERE tenant_id = $1 AND activo
+          ORDER BY orden, nombre`,
+        [req.auth!.tenantId!]
+      );
       const proveedores = await req.db!.query(
         `SELECT id, nombre FROM inv_proveedores WHERE tenant_id = $1 AND activo
           ORDER BY nombre`,
@@ -1519,6 +1548,7 @@ appClienteAdminRouter.get(
       );
       res.json({
         patrocinios: r.rows,
+        marcas: marcas.rows,
         proveedores: proveedores.rows,
         productos: productos.rows,
       });
@@ -1529,24 +1559,79 @@ appClienteAdminRouter.get(
   }
 );
 
+// AGREGAR UNA MARCA SIN SALIR DE LA PANTALLA.
+//
+// Pedido explícito: «si no está, se agrega desde ahí mismo y queda en el
+// catálogo que corresponde». La alternativa --mandar al usuario a
+// Inventario › Catálogos, cargar la marca y volver-- hace que el
+// formulario a medio llenar se pierda, y entonces nadie carga la marca:
+// elige cualquier proveedor y el dato queda mal para siempre.
+//
+// Queda en `inv_marcas`, que es el MISMO catálogo que usan los
+// productos. No se crea una tabla de marcas del patrocinio.
+appClienteAdminRouter.post(
+  "/marcas",
+  exigirPermiso("app_cliente.retos"),
+  async (req, res) => {
+    try {
+      const nombre = String(req.body?.nombre ?? "").trim();
+      if (nombre.length < 2) {
+        return res.status(400).json({ error: "Escriba el nombre de la marca." });
+      }
+      if (nombre.length > 80) {
+        return res.status(400).json({ error: "El nombre de la marca es muy largo (80 máximo)." });
+      }
+      // YA EXISTE => SE DEVUELVE LA QUE HAY, no un error. El índice único
+      // es (tenant_id, nombre); quien escribe una marca que ya está
+      // quiere usarla, y hacerle resolver un conflicto no le aporta nada.
+      // `activo = true` porque si estaba desactivada y alguien la vuelve
+      // a cargar, lo que quiere es volver a usarla.
+      const r = await req.db!.query<{ id: string; nombre: string }>(
+        `INSERT INTO inv_marcas (tenant_id, nombre)
+         VALUES ($1, $2)
+         ON CONFLICT (tenant_id, nombre) DO UPDATE SET activo = true
+         RETURNING id, nombre`,
+        [req.auth!.tenantId!, nombre]
+      );
+      res.status(201).json(r.rows[0]);
+    } catch (err) {
+      console.error("[retos] POST /admin/marcas", err);
+      res.status(500).json({ error: "No se pudo guardar la marca." });
+    }
+  }
+);
+
 appClienteAdminRouter.post(
   "/patrocinios",
   exigirPermiso("app_cliente.retos"),
   async (req, res) => {
     try {
       const b = req.body ?? {};
-      if (!b.proveedorId || !b.productoId || !b.unidades || !b.desde) {
+      // QUIEN APORTA ES UNO DE LOS DOS, y el cuerpo lo dice con un tipo
+      // explícito en vez de adivinarse por cuál id vino: un cliente que
+      // mande los dos tiene que recibir un 400 acá, no una violación de
+      // CHECK con un mensaje de Postgres.
+      const tipo = b.aportanteTipo ?? (b.marcaId ? "marca" : "proveedor");
+      const aportanteId = tipo === "marca" ? b.marcaId : b.proveedorId;
+      if (b.marcaId && b.proveedorId) {
         return res.status(400).json({
-          error: "Falta el proveedor, el producto, cuántas unidades aportó o desde cuándo.",
+          error: "Un patrocinio lo aporta una marca o un proveedor, no los dos.",
+        });
+      }
+      if (!aportanteId || !b.productoId || !b.unidades || !b.desde) {
+        return res.status(400).json({
+          error: "Falta quién aporta, el producto, cuántas unidades aportó o desde cuándo.",
         });
       }
       const r = await req.db!.query<{ id: string }>(
         `INSERT INTO app_patrocinios
-           (tenant_id, proveedor_id, producto_id, unidades_aportadas, desde, hasta, nota)
-         VALUES ($1,$2,$3,$4,$5::date,$6::date,$7) RETURNING id`,
+           (tenant_id, proveedor_id, marca_id, producto_id, unidades_aportadas,
+            desde, hasta, nota)
+         VALUES ($1,$2,$3,$4,$5,$6::date,$7::date,$8) RETURNING id`,
         [
           req.auth!.tenantId!,
-          b.proveedorId,
+          tipo === "marca" ? null : aportanteId,
+          tipo === "marca" ? aportanteId : null,
           b.productoId,
           b.unidades,
           b.desde,

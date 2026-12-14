@@ -61,7 +61,17 @@ export function AppClientePatrocinios() {
   const [abierto, setAbierto] = useState(false);
   const [editando, setEditando] = useState<PatrocinioDeLaClinica | null>(null);
 
-  const [proveedorId, setProveedorId] = useState("");
+  /**
+   * QUIÉN APORTA, en un solo estado.
+   *
+   * El valor lleva el tipo adelante --«marca:<id>» o «proveedor:<id>»--
+   * porque una marca y un proveedor pueden tener el mismo nombre, y con
+   * dos selectores separados la pantalla tendría que decidir cuál gana.
+   * Un solo campo, un solo valor, y el tipo viaja con él.
+   */
+  const [aportante, setAportante] = useState("");
+  const [nuevaMarca, setNuevaMarca] = useState("");
+  const [agregandoMarca, setAgregandoMarca] = useState(false);
   const [productoId, setProductoId] = useState("");
   const [unidades, setUnidades] = useState("");
   const [desde, setDesde] = useState(hoyIso());
@@ -80,7 +90,8 @@ export function AppClientePatrocinios() {
 
   const abrirAlta = () => {
     setEditando(null);
-    setProveedorId("");
+    setAportante("");
+    setNuevaMarca("");
     setProductoId("");
     setUnidades("");
     setDesde(hoyIso());
@@ -91,13 +102,39 @@ export function AppClientePatrocinios() {
 
   const abrirEdicion = (p: PatrocinioDeLaClinica) => {
     setEditando(p);
-    setProveedorId(p.proveedor_id);
+    setAportante(
+      p.aportante_tipo === "marca" ? `marca:${p.marca_id}` : `proveedor:${p.proveedor_id}`
+    );
     setProductoId(p.producto_id);
     setUnidades(String(p.unidades_aportadas));
     setDesde(p.desde);
     setHasta(p.hasta ?? "");
     setNota(p.nota ?? "");
     setAbierto(true);
+  };
+
+  /**
+   * Agrega la marca y LA DEJA ELEGIDA.
+   *
+   * Agregarla sin seleccionarla obliga a buscarla en la lista que uno
+   * mismo acaba de llenar. La pantalla sabe cuál es: la pone.
+   */
+  const agregarMarca = async () => {
+    const nombre = nuevaMarca.trim();
+    if (nombre.length < 2) return;
+    setAgregandoMarca(true);
+    try {
+      const creada = await appClientePatrociniosApi.crearMarca(nombre);
+      const lista = await appClientePatrociniosApi.lista();
+      setDatos(lista);
+      setAportante(`marca:${creada.id}`);
+      setNuevaMarca("");
+      toast.exito(`Marca «${creada.nombre}» agregada al catálogo.`);
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setAgregandoMarca(false);
+    }
   };
 
   const guardar = async () => {
@@ -111,12 +148,15 @@ export function AppClientePatrocinios() {
         });
         toast.exito("Patrocinio actualizado.");
       } else {
-        if (!proveedorId || !productoId || !unidades) {
-          toast.error("Falta el proveedor, el producto o las unidades.");
+        if (!aportante || !productoId || !unidades) {
+          toast.error("Falta quién aporta, el producto o las unidades.");
           return;
         }
+        const [tipo, id] = aportante.split(":");
         await appClientePatrociniosApi.crear({
-          proveedorId,
+          aportanteTipo: tipo === "marca" ? "marca" : "proveedor",
+          marcaId: tipo === "marca" ? id : null,
+          proveedorId: tipo === "marca" ? null : id,
           productoId,
           unidades: Number(unidades),
           desde,
@@ -185,7 +225,16 @@ export function AppClientePatrocinios() {
                 const quedan = p.unidades_aportadas - p.unidades_usadas;
                 return (
                   <tr key={p.id} className="border-b border-black/5 last:border-b-0">
-                    <td className="py-2.5 pr-3 font-semibold">{p.proveedor}</td>
+                    <td className="py-2.5 pr-3">
+                      <span className="font-semibold">{p.aportante}</span>
+                      {/* QUÉ ES, no solo cómo se llama. Sin esto, una
+                          marca y un proveedor homónimos se ven igual en
+                          la tabla y nadie sabe a cuál le llegó el
+                          reporte. */}
+                      <span className="ml-1.5 text-xs text-text-muted">
+                        {p.aportante_tipo === "marca" ? "marca" : "proveedor"}
+                      </span>
+                    </td>
                     <td className="py-2.5 pr-3">{p.producto}</td>
                     <td className="py-2.5 pr-3">
                       {p.unidades_usadas} de {p.unidades_aportadas}
@@ -227,16 +276,73 @@ export function AppClientePatrocinios() {
           {/* EL PROVEEDOR Y EL PRODUCTO NO SE CAMBIAN AL EDITAR: si ya se
               entregaron unidades, cambiar el producto convertiría premios
               ya canjeados en premios de otra cosa. */}
-          <Select
-            label="Marca que aporta"
-            value={proveedorId}
-            onChange={(e) => setProveedorId(e.target.value)}
-            disabled={editando !== null}
-            options={[
-              { value: "", label: "Elija una marca" },
-              ...datos.proveedores.map((p) => ({ value: p.id, label: p.nombre })),
-            ]}
-          />
+          {/* QUIÉN APORTA: marcas Y proveedores, diciendo cuál es cuál.
+              El campo decía «Marca que aporta» y se llenaba con
+              `inv_proveedores`: AgroVet del Valle es un proveedor, no una
+              marca, y el catálogo Marcas se veía vacío porque es otra
+              tabla. Las dos cosas pueden aportar de verdad --la marca
+              que pone el producto no suele ser el proveedor que
+              factura--, así que la lista lleva las dos, separadas. */}
+          <div>
+            <Select
+              label="Quién aporta"
+              value={aportante}
+              onChange={(e) => setAportante(e.target.value)}
+              disabled={editando !== null}
+              options={[
+                { value: "", label: "Elija una marca o un proveedor" },
+                // EL TIPO VA EN LA ETIQUETA, no en un encabezado del
+                // grupo: `SelectOption` no admite opciones
+                // deshabilitadas, y un «— Marcas —» elegible es peor que
+                // no tenerlo. Así además queda escrito en la opción
+                // misma, que es donde se lee al elegir.
+                ...datos.marcas.map((m) => ({
+                  value: `marca:${m.id}`,
+                  label: `${m.nombre} (marca)`,
+                })),
+                ...datos.proveedores.map((p) => ({
+                  value: `proveedor:${p.id}`,
+                  label: `${p.nombre} (proveedor)`,
+                })),
+              ]}
+            />
+            {editando === null && (
+              <div className="mt-2">
+                {datos.marcas.length === 0 && (
+                  <p className="mb-1.5 text-xs text-text-muted">
+                    El catálogo de marcas está vacío. Agregue la marca acá y queda disponible
+                    también para los productos del inventario.
+                  </p>
+                )}
+                {/* SE AGREGA DESDE ACÁ. Mandar a Inventario › Catálogos y
+                    volver pierde el formulario a medio llenar, y entonces
+                    nadie carga la marca: elige cualquier proveedor y el
+                    dato queda mal para siempre. */}
+                <div className="flex gap-2">
+                  <Input
+                    label="+ Agregar marca"
+                    value={nuevaMarca}
+                    placeholder="Nombre de la marca"
+                    onChange={(e) => setNuevaMarca(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void agregarMarca();
+                      }
+                    }}
+                  />
+                  <Button
+                    variant="secondary"
+                    className="self-end"
+                    disabled={nuevaMarca.trim().length < 2 || agregandoMarca}
+                    onClick={() => void agregarMarca()}
+                  >
+                    {agregandoMarca ? "Agregando…" : "Agregar"}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
           <Select
             label="Producto que aporta"
             value={productoId}

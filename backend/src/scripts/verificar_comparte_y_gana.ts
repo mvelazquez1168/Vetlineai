@@ -67,9 +67,11 @@ import {
   verReto,
   verificarPorVisita,
 } from "../appCliente/retos";
+import { readFileSync } from "fs";
 import { prepararEnvio, sugerencias } from "../appCliente/retoAvisos";
 import { salidaDePremio } from "../appCliente/premioEnInventario";
 import {
+  datosDelPatrocinio,
   datosDelReporte,
   reporteDelPatrocinador,
 } from "../appCliente/reportePatrocinador";
@@ -1057,6 +1059,130 @@ async function main() {
     mov.rows[0]?.motivo_detalle
   );
   // ===================================================================
+  // ===================================================================
+  console.log("\n=== 15b. Quien aporta: una marca o un proveedor ===");
+  // ===================================================================
+  //
+  // Punto 5 de la cola del 14/12. El campo de la pantalla decia «Marca
+  // que aporta» y se llenaba con `inv_proveedores`. Medido en produccion
+  // el 11/12: `inv_marcas` vacia en las dos clinicas y cero productos con
+  // `marca_id`, aunque la columna existia. El catalogo estaba construido
+  // y sin usar.
+
+  const marca = (
+    await conAlcanceTenant(tenantId, (db) =>
+      db.query<{ id: string }>(
+        `INSERT INTO inv_marcas (tenant_id, nombre) VALUES ($1, $2)
+         ON CONFLICT (tenant_id, nombre) DO UPDATE SET activo = true
+         RETURNING id`,
+        [tenantId, "Marca de prueba 17b"]
+      )
+    )
+  ).rows[0].id;
+
+  // El «hoy» se resuelve ANTES de entrar al callback: dentro de una
+  // arrow no-async, un await es error de compilacion.
+  const hoyDeLaMarca = await hoyDeLaClinica(tenantId);
+  const patrocinioDeMarca = (
+    await conAlcanceTenant(tenantId, (db) =>
+      db.query<{ id: string }>(
+        `INSERT INTO app_patrocinios
+           (tenant_id, marca_id, producto_id, unidades_aportadas, desde)
+         VALUES ($1,$2,$3,6,$4::date) RETURNING id`,
+        [tenantId, marca, producto, hoyDeLaMarca]
+      )
+    )
+  ).rows[0].id;
+  assert(
+    patrocinioDeMarca.length === 36,
+    "un patrocinio puede nacer de una MARCA, sin proveedor",
+    patrocinioDeMarca
+  );
+
+  // LOS DOS A LA VEZ NO. Un patrocinio con marca y proveedor dejaria al
+  // reporte sin saber a quien va dirigido.
+  let losDos = "no fallo";
+  try {
+    await conAlcanceTenant(tenantId, (db) =>
+      db.query(
+        `INSERT INTO app_patrocinios
+           (tenant_id, marca_id, proveedor_id, producto_id, unidades_aportadas, desde)
+         VALUES ($1,$2,$3,$4,1,current_date)`,
+        [tenantId, marca, proveedor, producto]
+      )
+    );
+  } catch (e) {
+    losDos = String((e as { constraint?: string }).constraint ?? e);
+  }
+  assert(
+    losDos === "app_patrocinios_un_aportante",
+    "LA BASE impide que aporten los dos a la vez, no solo la pantalla",
+    losDos
+  );
+
+  let ninguno = "no fallo";
+  try {
+    await conAlcanceTenant(tenantId, (db) =>
+      db.query(
+        `INSERT INTO app_patrocinios
+           (tenant_id, producto_id, unidades_aportadas, desde)
+         VALUES ($1,$2,1,current_date)`,
+        [tenantId, producto]
+      )
+    );
+  } catch (e) {
+    ninguno = String((e as { constraint?: string }).constraint ?? e);
+  }
+  assert(
+    ninguno === "app_patrocinios_un_aportante",
+    "y tampoco deja un patrocinio sin patrocinador, que no es nada",
+    ninguno
+  );
+
+  // EL REPORTE SABE LEER UN PATROCINIO DE MARCA. Antes del 14/12, el
+  // JOIN interno con `inv_proveedores` devolvia cero filas y la pantalla
+  // decia «no existe ese patrocinio»: existia, y el reporte era el que no
+  // sabia leerlo.
+  const dePatrocinioMarca = await conAlcanceTenant(tenantId, (db) =>
+    datosDelPatrocinio(db, tenantId, patrocinioDeMarca)
+  );
+  assert(
+    dePatrocinioMarca?.proveedor === "Marca de prueba 17b",
+    "el reporte al patrocinador lee el nombre de la MARCA, no cero filas",
+    dePatrocinioMarca?.proveedor ?? "null"
+  );
+
+  // Y LA PANTALLA LO MUESTRA DICIENDO CUAL ES CUAL. El campo se llama
+  // «Quien aporta» --no «Marca que aporta», que era falso-- y la lista
+  // combina las dos cosas con su tipo escrito en la opcion.
+  const pantallaPatrocinios = readFileSync(
+    "/app/frontend-src/pages/crm/AppClientePatrocinios.tsx",
+    "utf8"
+  );
+  // SIN LOS COMENTARIOS. La pantalla explica, en un comentario, por que
+  // el campo se llamaba «Marca que aporta» --y para explicarlo escribe el
+  // nombre viejo--. Buscarlo en el archivo entero da un falso positivo:
+  // es la tercera vez que esta misma trampa aparece en un verificador que
+  // lee codigo como texto.
+  const pantallaSinComentarios = pantallaPatrocinios
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, "")
+    .replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+  assert(
+    /label="Quién aporta"/.test(pantallaSinComentarios) &&
+      !/Marca que aporta/.test(pantallaSinComentarios),
+    "el campo se llama «Quien aporta»: el nombre viejo prometia marcas y daba proveedores",
+    /Marca que aporta/.test(pantallaSinComentarios) ? "sigue el nombre viejo" : "renombrado"
+  );
+  assert(
+    /\(marca\)/.test(pantallaPatrocinios) && /\(proveedor\)/.test(pantallaPatrocinios),
+    "y cada opcion dice si es marca o proveedor: dos homonimos se verian igual",
+    "ambas etiquetas presentes"
+  );
+  assert(
+    /crearMarca/.test(pantallaPatrocinios),
+    "la marca se agrega DESDE AHI MISMO: mandar a Inventario pierde el formulario a medio llenar"
+  );
+
   console.log("\n=== 16. El reporte para el patrocinador (§6) ===");
   // ===================================================================
 

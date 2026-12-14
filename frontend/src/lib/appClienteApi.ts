@@ -494,7 +494,23 @@ export const appClienteExpedienteApi = {
 
 export interface PatrocinioDeLaClinica {
   id: string;
-  proveedor_id: string;
+  /**
+   * QUIÉN APORTA: una marca o el proveedor que factura, nunca los dos.
+   * Lo impone el CHECK `app_patrocinios_un_aportante` en la base, así que
+   * exactamente uno de estos dos ids es `null`.
+   */
+  proveedor_id: string | null;
+  marca_id: string | null;
+  /** El nombre del que aporta, sea marca o proveedor. */
+  aportante: string;
+  aportante_tipo: "marca" | "proveedor";
+  /**
+   * El mismo nombre que `aportante`.
+   *
+   * Se conserva porque el reporte al patrocinador y el editor de retos ya
+   * lo leen. No es un dato distinto: es la misma columna con el nombre
+   * viejo, y el día que esos dos dejen de usarlo, se va.
+   */
   proveedor: string;
   producto_id: string;
   producto: string;
@@ -509,12 +525,20 @@ export const appClientePatrociniosApi = {
   lista: () =>
     pedir<{
       patrocinios: PatrocinioDeLaClinica[];
+      /** El catálogo de marcas: el MISMO que usan los productos. */
+      marcas: Array<{ id: string; nombre: string }>;
       proveedores: Array<{ id: string; nombre: string }>;
       productos: Array<{ id: string; nombre: string }>;
     }>(`/app-cliente/admin/patrocinios`),
 
+  /** Agrega una marca al catálogo sin salir de la pantalla. */
+  crearMarca: (nombre: string) =>
+    enviar<{ id: string; nombre: string }>(`/app-cliente/admin/marcas`, "POST", { nombre }),
+
   crear: (datos: {
-    proveedorId: string;
+    aportanteTipo: "marca" | "proveedor";
+    marcaId?: string | null;
+    proveedorId?: string | null;
     productoId: string;
     unidades: number;
     desde: string;

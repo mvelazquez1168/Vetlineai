@@ -52,10 +52,16 @@ export async function datosDelPatrocinio(
     desde: string;
     hasta: string | null;
   }>(
-    `SELECT pr.nombre AS proveedor, p.nombre AS producto,
+    // QUIEN APORTA PUEDE SER UNA MARCA, no solo el proveedor que
+    // factura (migracion 292). Con el JOIN interno que habia acá, pedir
+    // el reporte de un patrocinio de marca devolvia CERO FILAS y la
+    // pantalla decia «no existe ese patrocinio»: el patrocinio existia
+    // perfectamente y el reporte era el que no sabia leerlo.
+    `SELECT coalesce(pr.nombre, ma.nombre) AS proveedor, p.nombre AS producto,
             pa.unidades_aportadas, pa.unidades_usadas, pa.desde::text, pa.hasta::text
        FROM app_patrocinios pa
-       JOIN inv_proveedores pr ON pr.id = pa.proveedor_id
+       LEFT JOIN inv_proveedores pr ON pr.id = pa.proveedor_id
+       LEFT JOIN inv_marcas ma ON ma.id = pa.marca_id
        JOIN inv_productos p ON p.id = pa.producto_id
       WHERE pa.id = $1 AND pa.tenant_id = $2`,
     [patrocinioId, tenantId]

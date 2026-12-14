@@ -886,7 +886,7 @@ Antes que la cola numerada, lo ya decidido para esta noche:
 | 2 | ~~El atajo **Alt+D** se sale del botón~~ | **HECHO 14/12** (`24b59f7`) — la etiqueta se recorta, la tecla no |
 | 3 | ~~Renombrar **«Enviar mensaje sobre esto»**~~ | **HECHO 14/12** — ahora dice «Avisar al equipo», con el ícono del chat. De paso, **D-032**: el contexto del paciente no llega al mensaje |
 | 4 | **Un color por cuadrante** en la matriz de volumen y margen | **HECHO 14/12**, sin desplegar. 11 aserciones de contraste medidas + 6 cruzadas en el 10b. De paso: el ambar del sistema estaba bajo AA con texto blanco en 5 pantallas y se oscurecio; el eje del grafico dejo de saltar nombres. Ni el catalogo ni el asesor muestran cuadrante hoy, asi que «los cuatro lugares» son dos. |
-| 5 | **Patrocinios**: «Marca que aporta» lista marcas, no proveedores |  |
+| 5 | **Patrocinios**: «Marca que aporta» lista marcas, no proveedores | **HECHO 14/12**, sin desplegar. Migracion 292: el aportante es una marca **o** un proveedor, nunca los dos (lo impone la base). Campo «Quien aporta» con las dos listas y su tipo en la etiqueta, «+ Agregar marca» desde la misma pantalla sobre `inv_marcas` --el catalogo que usan los productos--. 7 aserciones nuevas en `verificar_comparte_y_gana` (90/90). De paso, 2 lugares mas donde un patrocinio de marca habria desaparecido sin error: el reporte al patrocinador y el editor de retos. **PENDIENTE DE MIGUEL**: con `inv_marcas` vacia, quien carga las marcas. No se dedujeron de los nombres de producto, como pedia el punto. |
 | 6 | **Registrar una compra**: la última línea arriba y el foco del cursor |  |
 | 7 | El **buscador del manual** pone primero la página equivocada |  |
 | 8 | **Reservas**: el plazo de guardado corre en horario de atención |  |

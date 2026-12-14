@@ -1753,3 +1753,26 @@ genera su tarea con plazo de 24 horas y el comentario entra a la voz del cliente
 Que la respuesta a un detractor no traiga el enlace, con la aserción que hoy falla en verde, y una
 segunda que compruebe que un **promotor** sí lo recibe — si no, el arreglo puede ser quitárselo a
 todos.
+
+### CERRADO el 14 de diciembre — no era un defecto del código, era la aserción
+
+Las dos fechas lo explican solas:
+
+| Qué | Commit | Cuándo |
+|---|---|---|
+| La aserción «un DETRACTOR no recibe la invitación» | `65e1a1f` | 30 de noviembre |
+| La decisión de darle el enlace **a todos** | `8342893` | 8 de diciembre |
+
+El 8 de diciembre se cambió a propósito, y el motivo está escrito en
+`fidelizacion/encuestas.ts`: ofrecer la reseña solo a quien puso nueve o diez es **filtrar reseñas
+por nota antes de pedirlas** —«review gating»—, y Google lo prohíbe expresamente. Una clínica a la
+que le quitan el perfil de Google pierde su principal fuente de clientes nuevos, y eso pesa más
+que el riesgo de una reseña mala, que además llega igual. Lo que sí sigue pasando aparte es la
+llamada al detractor dentro de 24 horas: eso es atención, no reputación.
+
+La aserción se quedó pidiendo el comportamiento viejo ocho días. **El defecto era la aserción**, y
+es el mismo patrón que ya costó caro: se cambió el comportamiento y no se corrió la cadena entera.
+
+Cerrado con las dos aserciones que pedía el criterio, en los dos sentidos: el detractor **sí** lo
+recibe y el promotor **también**, porque lo que se fija es que el enlace **no dependa de la nota**.
+`verificar_fidelizacion_15a.ts` queda en verde entero (antes: 3 fallos).

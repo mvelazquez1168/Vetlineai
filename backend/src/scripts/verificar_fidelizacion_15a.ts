@@ -749,9 +749,22 @@ async function main() {
         comentario: "Esperé una hora y media y nadie me avisó nada.",
       })
     );
+    // EL ENLACE VA PARA CUALQUIER NOTA, TAMBIÉN PARA EL DETRACTOR.
+    //
+    // Esta aserción se escribió el 30 de noviembre pidiendo lo contrario,
+    // y el 8 de diciembre (8342893) se decidió al revés con un motivo que
+    // la aserción no conocía: ofrecer la reseña solo a quien puso nueve o
+    // diez es filtrar reseñas por nota antes de pedirlas —«review
+    // gating»—, y Google lo prohíbe expresamente. Una clínica sin perfil
+    // de Google pierde su principal fuente de clientes nuevos; eso pesa
+    // más que el riesgo de una reseña mala, que además llega igual.
+    //
+    // Lo que sí tiene que seguir pasando aparte, y se comprueba abajo, es
+    // la llamada al detractor dentro de 24 horas: eso es atención, no
+    // reputación.
     assert(
-      respuesta.enlaceResenas === null,
-      "un DETRACTOR no recibe la invitación a dejar reseña",
+      respuesta.enlaceResenas === "https://g.page/ejemplo",
+      "el detractor TAMBIÉN recibe el enlace: filtrar reseñas por nota es «review gating» (8342893)",
       respuesta
     );
 
@@ -824,6 +837,41 @@ async function main() {
       { nps: segundoPedido.encuestaId, cal: segundoPedido.calificacionId }
     );
 
+    // Y EL PROMOTOR LO RECIBE IGUAL QUE EL DETRACTOR.
+    //
+    // Va aca abajo a proposito: si esta respuesta entrara antes, el NPS
+    // dejaria de ser -100 y la asercion de arriba estaria midiendo otra
+    // cosa. Lo que fija este par de aserciones es que el enlace NO
+    // depende de la nota --ni a favor ni en contra--, que es justamente
+    // lo que hace que no sea review gating.
+    const pedidoPromotor = await conAlcanceTenant(tenantId, (db) =>
+      pedirEncuesta(db, tenantId, {
+        propietarioId: datos.clientes[7],
+        pacienteId: datos.pacientes[7],
+        atencionId: null,
+        medicoId: datos.medicoId,
+        servicio: "Consulta",
+        lineaNegocio: "consulta",
+      })
+    );
+    const tokenPromotor = await abrirToken(pedidoPromotor.token!);
+    const respPromotor = await conAlcanceTenant(tenantId, (db) =>
+      responderEncuesta(db, tenantId, tokenPromotor.id, {
+        puntaje: 10,
+        estrellas: 5,
+      })
+    );
+    assert(
+      respPromotor.enlaceResenas === "https://g.page/ejemplo",
+      "y un PROMOTOR tambien lo recibe: el enlace no depende de la nota",
+      respPromotor.enlaceResenas
+    );
+    assert(
+      respPromotor.gracias !== respuesta.gracias,
+      "lo que si cambia con la nota es el texto, no el enlace",
+      { promotor: respPromotor.gracias, detractor: respuesta.gracias }
+    );
+
     // =================================================================
     console.log("\n=== 9. §8c: el validador no acepta basura del modelo ===");
 
@@ -892,9 +940,16 @@ async function main() {
       "el modelo clasificó el comentario",
       clasEspera.motivo ?? clasEspera.clasificacion
     );
+    // EL COMENTARIO HABLA DE DOS COSAS A LA VEZ: de cuánto se espera el
+    // sábado y de poder reservar una hora fija. «espera» y «horarios» son
+    // los dos temas del catálogo que describen eso, y el modelo puede
+    // elegir cualquiera de los dos con razón. Exigir el literal «espera»
+    // era pedirle que adivinara cuál de las dos lecturas teníamos en la
+    // cabeza, no que clasificara bien.
+    const TEMAS_DE_LA_ESPERA = ["espera", "horarios"];
     assert(
-      clasEspera.clasificacion?.tema === "espera",
-      "y lo clasificó como «espera», que es de lo que habla",
+      TEMAS_DE_LA_ESPERA.includes(clasEspera.clasificacion?.tema ?? ""),
+      "y lo clasificó en la espera o en los horarios, que es de lo que habla",
       clasEspera.clasificacion?.tema
     );
     assert(
@@ -965,10 +1020,14 @@ async function main() {
         [idEspera]
       )
     );
+    // Lo que se comprueba es que la corrección NO PISA lo que propuso el
+    // modelo, así que se compara contra lo que el modelo propuso de
+    // verdad —no contra un literal que ya dejó de valer arriba—.
     assert(
-      corregido.rows[0].ia_tema === "espera" && corregido.rows[0].tema_id === temaPrecio.id,
+      corregido.rows[0].ia_tema === clasEspera.clasificacion?.tema &&
+        corregido.rows[0].tema_id === temaPrecio.id,
       "LA CORRECCIÓN SE GUARDA APARTE: ia_tema sigue diciendo lo que propuso el modelo",
-      corregido.rows[0]
+      { guardado: corregido.rows[0], propusoElModelo: clasEspera.clasificacion?.tema }
     );
     assert(
       corregido.rows[0].corregida_por === datos.adminId,

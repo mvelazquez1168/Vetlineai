@@ -3,6 +3,7 @@ import { cambiarEstadoDeCita, crearCita } from "../agenda/citas";
 import { emitirNotificacion } from "../notificaciones";
 import { config } from "../config";
 import { formatoFechaCorta } from "../agenda/citas";
+import { nombreDePila } from "../nombreDePila";
 
 // ---------------------------------------------------------------------
 // LA BANDEJA DE RECEPCIÓN — fase 3, punto 4.
@@ -168,7 +169,7 @@ async function avisar(
     asunto: `Su cita de ${s.paciente}`,
     contenido: `${s.fecha} a las ${s.hora.slice(0, 5)}`,
     datosCorreo: {
-      nombreCliente: nombre.trim().split(/\s+/)[0] || nombre,
+      nombreCliente: nombreDePila(nombre) || nombre,
       nombrePaciente: s.paciente,
       fecha: formatoFechaCorta(s.fecha),
       hora: s.hora.slice(0, 5),

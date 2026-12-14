@@ -8,6 +8,7 @@ import { avisoActivo } from "../notificaciones";
 import { Regla, guardarSegmento } from "./segmentos";
 import { descartar, marcarContactada } from "./oportunidades";
 import { ETIQUETA_MODULO, Modulo, moduloHabilitado } from "../tenantModulos";
+import { nombreDePila } from "../nombreDePila";
 
 // ---------------------------------------------------------------------
 // LAS ACCIONES SOBRE UNA OPORTUNIDAD — revisión de la tarde del
@@ -633,7 +634,7 @@ export async function contactarPorCorreo(
     asunto,
     contenido: cuerpo,
     datosCorreo: {
-      nombreCliente: nombres.rows[0]?.cliente ?? "",
+      nombreCliente: nombreDePila(nombres.rows[0]?.cliente),
       nombrePaciente: nombres.rows[0]?.mascota ?? "su mascota",
       asunto,
       cuerpo,

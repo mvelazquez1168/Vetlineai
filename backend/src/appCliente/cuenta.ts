@@ -8,6 +8,7 @@ import {
 } from "../crm/consentimientos";
 import { registrarInteraccion } from "../crm/interacciones";
 import { enviarCorreoTransaccional } from "../correos";
+import { nombreDePila } from "../nombreDePila";
 
 // ---------------------------------------------------------------------
 // MI CUENTA — pantalla 14.
@@ -168,7 +169,7 @@ export async function pedirCodigoDeCorreo(
     ]
   );
   await enviarCorreoTransaccional(db, tenantId, email, "correo_nuevo_codigo", {
-    nombreCliente: actual.nombre.trim().split(/\s+/)[0] || actual.nombre,
+    nombreCliente: nombreDePila(actual.nombre) || actual.nombre,
     codigo,
     minutos: MINUTOS_DE_VIGENCIA,
   });

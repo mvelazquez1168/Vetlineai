@@ -58,6 +58,7 @@ import {
   enlaceDeBaja,
   estadoDeAvisos,
 } from "../recordatorios/bajaDeAvisos";
+import { nombreDePila } from "../nombreDePila";
 import {
   clientesPorRecuperar,
   colaDeResumenes,
@@ -1088,6 +1089,65 @@ async function main() {
       assert(veces === 1, "el texto del correo nombra la dosis una sola vez", String(veces));
 
       await db.query(`DELETE FROM cuidados_preventivos WHERE id = $1`, [copia.rows[0].id]);
+    });
+
+    // =================================================================
+    console.log("\n18. El saludo dice «Hola Tatiana», no «Hola TATIANA»");
+    // =================================================================
+    //
+    // Reporte de Fiorela del 14 de diciembre sobre el correo de Kobe:
+    // «Hola TATIANA». Los nombres vienen de la migracion de Digital Vet
+    // en mayusculas, y el saludo los pegaba tal cual.
+    //
+    // SE PRUEBA LA FUNCION Y EL TEXTO. La funcion sola no alcanza: lo
+    // que estaba mal era el correo, y entre las dos cosas hay siete
+    // lugares que antes cortaban el nombre por su cuenta.
+    for (const [crudo, esperado] of [
+      ["TATIANA BRENES BONILLA", "Tatiana"],
+      ["MARIA JOSE CAPITAN VILLALOBOS", "Maria"],
+      ["MARÍA JOSÉ CAPITAN", "María"],
+      ["josé ramirez", "José"],
+      ["PEÑA", "Peña"],
+      ["ANA-MARIA SOLANO", "Ana-Maria"],
+      ["  tatiana  ", "Tatiana"],
+      ["", ""],
+    ] as Array<[string, string]>) {
+      assert(
+        nombreDePila(crudo) === esperado,
+        `«${crudo}» se saluda como «${esperado}»`,
+        nombreDePila(crudo)
+      );
+    }
+    assert(nombreDePila(null) === "", "un nombre que falta no inventa uno", nombreDePila(null));
+
+    await conAlcanceTenant(tenantId, async (db) => {
+      await db.query(
+        `DELETE FROM notificaciones WHERE tenant_id = $1 AND tipo = 'resumen_preventivos'`,
+        [tenantId]
+      );
+      const cola = await colaDeResumenes(db, tenantId, { hoy: HOY });
+      assert(cola.length > 0, "hay alguien en la cola para mirarle el saludo", cola.length);
+      const quien = cola[0];
+      // SE PONE EL NOMBRE EN MAYUSCULAS, que es como esta en Medicavet.
+      const antes = quien.cliente;
+      await db.query(`UPDATE propietarios SET nombre = $2 WHERE id = $1`, [
+        quien.propietarioId,
+        "TATIANA BRENES BONILLA",
+      ]);
+      const deNuevo = await colaDeResumenes(db, tenantId, { hoy: HOY });
+      const d = deNuevo.find((x) => x.propietarioId === quien.propietarioId)!;
+      const firma = await firmaDeLaClinica(db, tenantId);
+      const { contenido, datosCorreo } = textoDelResumen(d, firma);
+      assert(
+        datosCorreo.nombreCliente === "Tatiana",
+        "el correo saluda «Tatiana»",
+        datosCorreo.nombreCliente
+      );
+      assert(
+        !contenido.includes("TATIANA"),
+        "y en ninguna parte del texto queda el nombre en mayusculas"
+      );
+      await db.query(`UPDATE propietarios SET nombre = $2 WHERE id = $1`, [quien.propietarioId, antes]);
     });
 
   } finally {

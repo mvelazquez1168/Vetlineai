@@ -25,6 +25,7 @@ import {
 } from "../fidelizacion/costoDeBeneficios";
 import type { TipoCorreo } from "../correos";
 import { programar } from "./reloj";
+import { nombreDePila } from "../nombreDePila";
 
 // ---------------------------------------------------------------------
 // EL TRABAJO NOCTURNO DE FIDELIZACIÓN — prompt 15a.
@@ -312,7 +313,7 @@ export async function correrFidelizacionDe(
       asunto,
       contenido: cuerpo,
       datosCorreo: {
-        nombreCliente: d.cliente,
+        nombreCliente: nombreDePila(d.cliente),
         nombrePaciente: d.mascota ?? "su mascota",
         cuerpo,
         enlace: enlace || null,
@@ -403,7 +404,7 @@ export async function correrFidelizacionDe(
         asunto: aplicar(pasoNps?.asunto ?? "¿Cómo le fue?", d),
         contenido: cuerpo,
         datosCorreo: {
-          nombreCliente: d.cliente,
+          nombreCliente: nombreDePila(d.cliente),
           nombrePaciente: d.mascota,
           cuerpo,
           enlace: pedido.enlace,

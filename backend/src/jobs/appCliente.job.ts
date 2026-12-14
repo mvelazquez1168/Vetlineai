@@ -8,6 +8,7 @@ import { dosisDeHoy } from "../appCliente/dosis";
 import { marcarAvisado, porAvisar } from "../appCliente/seguimiento";
 import { marcarVencida, vencidas } from "../appCliente/solicitudes";
 import { programar } from "./reloj";
+import { nombreDePila } from "../nombreDePila";
 
 // ---------------------------------------------------------------------
 // EL TRABAJO DIARIO DE LA APP DEL CLIENTE — fase 2.
@@ -120,7 +121,7 @@ export async function recordarDosisDeHoy(soloTenantId?: string | null): Promise<
             asunto: pendientes.length === 1 ? "Una dosis para hoy" : "Las dosis de hoy",
             contenido: frases.join("; "),
             datosCorreo: {
-              nombreCliente: cliente.nombre.trim().split(/\s+/)[0] || cliente.nombre,
+              nombreCliente: nombreDePila(cliente.nombre) || cliente.nombre,
               dosis: frases,
               enlace: `${config.frontendUrl}/c/${slug}/inicio`,
             },

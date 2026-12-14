@@ -13,6 +13,7 @@ import { comoSeDiceLaDesparasitacion, comoSeDiceLaVacuna } from "./nombreDelPrev
 // subconsulta del gasto historico.
 import { INGRESO_CARGO } from "../finanzas/costos";
 import { emitirNotificacion } from "../notificaciones";
+import { nombreDePila } from "../nombreDePila";
 
 // ---------------------------------------------------------------------
 // LOS RECORDATORIOS DE PREVENTIVOS: UN CORREO POR DUEÑO, EN TANDAS
@@ -609,8 +610,13 @@ export async function enviarTandaDeResumenes(
  *
  * «Hola María Fernanda Rodríguez Alpízar,» suena a carta del banco.
  */
+// EL NOMBRE DEL SALUDO VIVE EN `nombreDePila.ts`, no aca.
+//
+// Esta funcion cortaba por espacios y devolvia el nombre tal como esta
+// en la base: «Hola TATIANA», porque la migracion de Digital Vet trae
+// los nombres en mayusculas. Era una de siete copias de la misma linea.
 function primerNombre(nombre: string): string {
-  return nombre.trim().split(/\s+/)[0] ?? nombre;
+  return nombreDePila(nombre) || nombre;
 }
 
 export interface ClientePorRecuperar {

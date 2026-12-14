@@ -1,6 +1,7 @@
 import { PoolClient } from "pg";
 import { puedeEnviar } from "./consentimientos";
 import { registrarInteraccion } from "./interacciones";
+import { nombreDePila } from "../nombreDePila";
 
 // ---------------------------------------------------------------------
 // WHATSAPP ASISTIDO — prompt 20 (punto 12 de la cola)
@@ -1036,9 +1037,10 @@ export async function textoDeWhatsApp(
   const f = r.rows[0];
 
   return rellenarPlantilla(plantilla, {
-    // SOLO EL NOMBRE DE PILA: «Hola María Fernanda Rodríguez Zamora» no
-    // lo escribe nadie en WhatsApp.
-    cliente: (f?.cliente ?? "").split(" ")[0],
+    // SOLO EL NOMBRE DE PILA, Y BIEN ESCRITO: «Hola María Fernanda
+    // Rodríguez Zamora» no lo escribe nadie en WhatsApp, y «Hola
+    // TATIANA» tampoco. Las dos decisiones viven en `nombreDePila.ts`.
+    cliente: nombreDePila(f?.cliente),
     mascota: f?.mascota ?? "",
     especie: f?.especie ?? "",
     clinica: f?.clinica ?? "",

@@ -8,6 +8,7 @@ import {
   VINO_EN_LOS_ULTIMOS_TRES_ANIOS,
 } from "./revisionPreventivos";
 import { hoyEnLaClinica } from "../fecha";
+import { comoSeDiceLaDesparasitacion, comoSeDiceLaVacuna } from "./nombreDelPreventivo";
 // LA UNICA DEFINICION DE INGRESO (D-022). Ver el comentario en la
 // subconsulta del gasto historico.
 import { INGRESO_CARGO } from "../finanzas/costos";
@@ -190,16 +191,15 @@ function frasePendiente(f: {
   fecha: string;
   vencido: boolean;
 }): string {
+  // EL NOMBRE SALE LIMPIO, Y DE UN SOLO LADO. Acá decía
+  // `la vacuna ${f.vacuna.toLowerCase()}` y el nombre guardado es el del
+  // PRODUCTO DEL INVENTARIO de Digital Vet, con su código adelante y la
+  // palabra «VACUNA» adentro: el correo del lunes iba a decir «la vacuna
+  // vacuna rabia» y «la vacuna 1040 vacuna tos bordetella».
   const que =
     f.tipo === "vacunacion"
-      ? f.vacuna
-        ? `la vacuna ${f.vacuna.toLowerCase()}`
-        : "la vacuna"
-      : f.subtipo === "externa"
-        ? "la desparasitación externa"
-        : f.subtipo === "interna"
-          ? "la desparasitación interna"
-          : "la desparasitación";
+      ? comoSeDiceLaVacuna(f.vacuna)
+      : comoSeDiceLaDesparasitacion(f.subtipo);
   const cuando = formatoFecha(f.fecha);
   // NO SE DICE «hace N meses». Decirle a alguien que su mascota debe algo
   // desde hace catorce meses es un reproche, y el dueño que recibió el

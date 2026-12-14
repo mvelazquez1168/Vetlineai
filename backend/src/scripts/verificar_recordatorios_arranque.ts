@@ -460,9 +460,21 @@ async function main() {
     const conTopeLargo = await conAlcanceTenant(tenantId, (db) =>
       colaDeResumenes(db, tenantId, { hoy: HOY })
     );
+    // EL TOPE DEJA DE SER EL QUE LA FRENA, PERO EL CORTE DE REVISIÓN SIGUE.
+    //
+    // Esta aserción pedía que Carla entrara con el tope en 36 meses, y es
+    // una regla incompleta: la vacuna de Carla venció hace 730 días, así
+    // que `preventivo_estado_revision` la deja en `por_revisar` --el corte
+    // son 90 días-- y el envío no la toma pase lo que pase con el tope.
+    //
+    // Miguel decidió el 14 de diciembre que **el corte de 90 días se
+    // mantiene para el arranque**: nadie recibe un recordatorio de algo
+    // vencido hace más de tres meses sin que la clínica lo mire primero.
+    // La aserción pasa a pedir esa regla, que es la que el sistema aplica.
     assert(
-      conTopeLargo.some((d) => d.propietarioId === ids.carla.dueno),
-      "con el tope en 36 meses, Carla entra: el valor manda, no una constante del código"
+      !conTopeLargo.some((d) => d.propietarioId === ids.carla.dueno),
+      "ni con el tope en 36 meses entra Carla: la frena el CORTE DE REVISIÓN, no el tope " +
+        "(su vacuna venció hace 730 días y el corte son 90)"
     );
     await conAlcanceTenant(tenantId, (db) =>
       guardarPolitica(db, tenantId, {
@@ -495,17 +507,23 @@ async function main() {
       enviarTandaDeResumenes(db, tenantId, { hoy: HOY, limite: 2 })
     );
     assert(tanda.enviados === 2, "con la tanda en 2, salen 2", tanda);
-    // SEIS: Ana, Bruno, Diego y los tres que siguen viniendo —Fabián,
-    // Gabriela y Héctor—. Quedan afuera Carla e Irene por el tope sin
-    // ninguna señal de vida, y Elena por no tener ningún dato de
-    // contacto. Los tres descartes son del diseño, así que el número que
-    // se afirma es el de después de aplicarlos.
+    // TRES: Ana, Bruno y Diego. Quedan afuera Elena --sin ningún dato de
+    // contacto-- y cinco por el CORTE DE REVISIÓN: Carla, Irene, Fabián,
+    // Gabriela y Héctor, todos con una vacuna vencida hace más de 90 días.
     //
-    // ERA 3 ANTES DEL CRITERIO DE CLIENTE ACTIVO, y la diferencia es
-    // exactamente el arreglo: los tres que entraron deben una vacuna de
-    // hace dos años y antes quedaban fuera de las dos listas.
-    assert(tanda.enCola === 6, "y la cola tenía 6 dueños", tanda.enCola);
-    assert(tanda.diasParaTerminar === 3, "así que la ronda tarda 3 días", tanda.diasParaTerminar);
+    // ESTE NÚMERO DECÍA 6 Y PEDÍA LA REGLA CONTRARIA. La aserción se
+    // escribió esperando que la excepción de «cliente con actividad
+    // reciente» --que sí vale para el tope de antigüedad-- valiera también
+    // para el corte de revisión, y no vale: `preventivo_estado_revision`
+    // deja en `por_revisar` todo lo vencido hace más de 90 días, y el
+    // envío solo toma lo aceptado.
+    //
+    // Miguel decidió el 14 de diciembre que **el corte se mantiene para el
+    // arranque**, así que las aserciones pasan a pedir esa regla. Aplicar
+    // la excepción por actividad reciente queda anotado en la cola, junto
+    // al programa de recuperación.
+    assert(tanda.enCola === 3, "y la cola tenía 3 dueños", tanda.enCola);
+    assert(tanda.diasParaTerminar === 2, "así que la ronda tarda 2 días", tanda.diasParaTerminar);
     assert(
       tanda.primerContacto === 2,
       "los dos son primer contacto: nunca se les escribió",
@@ -785,19 +803,40 @@ async function main() {
       ).filas.map((f) => f.propietarioId)
     );
 
+    // LA ACTIVIDAD RECIENTE SACA DE «POR RECUPERAR», PERO NO SALTA EL
+    // CORTE DE REVISIÓN. Son dos reglas distintas y acá estaban mezcladas:
+    //
+    //   · el TOPE DE ANTIGÜEDAD (18 meses) decide si el preventivo es tan
+    //     viejo que ya no tiene sentido recordarlo, y sí hace la excepción
+    //     con quien vino hace poco;
+    //   · el CORTE DE REVISIÓN (90 días) decide si la clínica tiene que
+    //     mirarlo antes de que salga el correo, y NO hace excepciones:
+    //     mira la fecha del preventivo y nada más.
+    //
+    // Fabián, Gabriela y Héctor deben una vacuna de hace ~13 meses. La
+    // actividad reciente los saca de «Por recuperar» --no son clientes
+    // perdidos, y eso sí funciona-- pero su preventivo sigue en
+    // `por_revisar`, así que no recibe correo hasta que alguien lo acepte
+    // en la pantalla de revisión.
+    //
+    // Estas tres aserciones pedían lo contrario. Miguel decidió el 14 de
+    // diciembre que **el corte se mantiene para el arranque**: pasan a
+    // pedir la regla que el sistema aplica, y aplicar la excepción por
+    // actividad reciente queda anotado en la cola.
     for (const [quien, via] of [
       ["fabian", "una venta, sin consulta"],
       ["gabriela", "una atención"],
       ["hector", "una cita completada"],
     ] as const) {
       assert(
-        enColaAhora.has(ids[quien].dueno),
-        `${quien} recibe recordatorio aunque su vacuna sea de hace dos años: tiene ${via}`,
+        !enColaAhora.has(ids[quien].dueno),
+        `${quien} NO recibe correo todavía: tiene ${via}, pero su vacuna venció hace más de 90 ` +
+          `días y el corte de revisión manda. Sale cuando la clínica la acepte`,
         colaConActivos.find((d) => d.propietarioId === ids[quien].dueno)?.fechaMasCercana
       );
       assert(
         !recuperarAhora.has(ids[quien].dueno),
-        `y ${quien} NO está en «Por recuperar»: las dos listas son complementarias`
+        `pero ${quien} TAMPOCO está en «Por recuperar»: vino hace poco, no es un cliente perdido`
       );
     }
 

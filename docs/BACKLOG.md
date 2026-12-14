@@ -862,5 +862,7 @@ Este bloque manda sobre el orden en que aparece todo lo de abajo.
 
 ~~La **validación del CABYS por ítem en los paquetes**~~ (hecha, `19f24c7`) ~~y asignarlo sin salir
 del cobro~~ (hecho, `73f3a5e`). ~~y no crear cuentas vacías~~ (hecho, `e34e33d`; la numeración se midió
-y **está bien**: 21 381 cuentas del 1 al 21 381, sin huecos ni repetidos). Queda **el resto de la
-caja**: la lista de cuentas abiertas con su aviso de duplicada, y las denominaciones del arqueo. Después, el orden que ya tenían los demás bloques de este documento.
+y **está bien**: 21 381 cuentas del 1 al 21 381, sin huecos ni repetidos). ~~y las denominaciones del arqueo~~ (hecho,
+`6d6d875`: la pantalla prometía agregar y quitar, y además «quitar» no quitaba nada porque el GET
+no respetaba la desactivación de la clínica). Queda **el resto de la caja**: la lista de cuentas
+abiertas con su aviso de duplicada y los avisos que se quedan pegados. Después, el orden que ya tenían los demás bloques de este documento.

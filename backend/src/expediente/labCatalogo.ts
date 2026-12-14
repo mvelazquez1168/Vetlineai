@@ -337,12 +337,34 @@ export async function seriesDelPaciente(
             COALESCE(a.unidad, res.unidad) AS unidad,
             COALESCE(a.ref_min, res.ref_min)::text AS ref_min,
             COALESCE(a.ref_max, res.ref_max)::text AS ref_max,
-            COALESCE(e.fecha_resultado, e.fecha_solicitud)::text AS fecha,
+            -- EL DÍA, EN LA ZONA DE LA CLÍNICA, Y NO EL TIMESTAMP CRUDO.
+            --
+            -- Defecto del 14 de diciembre, Medicavet, Safari en Mac: la
+            -- pestaña de Laboratorio quedaba en «Esta parte no se pudo
+            -- mostrar» con «date value is not finite in DateTimeFormat
+            -- format()» al cargar resultados sobre un estudio importado.
+            --
+            -- La conversion a texto de un timestamptz produce «2026-12-14
+            -- 18:51:50.615836+00»: con ESPACIO en vez de T y con el
+            -- desfase SIN minutos. Safari no lo parsea --ninguna de las
+            -- dos cosas es ISO-- y el formateador del navegador lanzaba
+            -- adentro del render, llevandose la pestaña entera.
+            --
+            -- La serie dibuja el DIA, no la hora, asi que lo que hacia
+            -- falta devolver siempre fue una fecha de calendario. Con la
+            -- zona de la clinica y no la de la sesion: un resultado de
+            -- las 18:51 de Costa Rica es del 14, no del 15 en UTC
+            -- (misma regla que D-010 y el resto del sistema). Es ademas
+            -- lo que labInterpretacion.ts ya hacia.
+            (COALESCE(e.fecha_resultado, e.fecha_solicitud)
+               AT TIME ZONE COALESCE(tz.zona_horaria, 'America/Costa_Rica')
+            )::date::text AS fecha,
             res.valor::text, res.valor_texto, res.bandera,
             e.id AS estudio_id, e.tipo_estudio
        FROM exp_lab_resultados res
        JOIN exp_estudios_lab e ON e.id = res.estudio_id
        JOIN exp_analitos a ON a.id = res.analito_id
+       JOIN tenants tz ON tz.id = e.tenant_id
       WHERE e.paciente_id = $1
         AND e.tenant_id = $2
         AND (a.especie = $3 OR a.especie IS NULL)

@@ -10,6 +10,88 @@ export const ZONA_HORARIA_PLATAFORMA = "America/Costa_Rica";
  */
 const SOLO_FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
+/**
+ * «AAAA-MM-DD HH:MM[:SS][zona]» — con ESPACIO en vez de «T».
+ *
+ * Es lo que devuelve Postgres al convertir un `timestamp` a texto, y lo
+ * que llega en varias respuestas de la API.
+ */
+const CON_ESPACIO = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(.*)$/;
+
+/**
+ * El desfase «+00» o «-06» SIN MINUTOS, al final.
+ *
+ * Postgres lo escribe así al pasar un `timestamptz` a texto, y NO ES ISO
+ * VÁLIDO: el estándar pide «+00:00». Safari lo rechaza, y V8 también
+ * --probado-- en cuanto el separador es «T». O sea que normalizar el
+ * espacio a «T» sin tocar el desfase ROMPE lo que antes funcionaba en
+ * Chrome. Son los dos arreglos o ninguno.
+ *
+ * EXIGE QUE HAYA HORA ANTES. Sin el `\d{2}:\d{2}` adelante, este patrón
+ * se come el día de una fecha de calendario: «2022-02-08» terminaba como
+ * «2022-02:00». Lo encontré probando la normalización con casos reales,
+ * no leyéndola --y habría roto TODA fecha sin hora del sistema--.
+ */
+const DESFASE_CORTO = /(\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)([+-]\d{2})$/;
+
+/** Lo que se muestra cuando la fecha no se puede leer. */
+const SIN_FECHA = "sin fecha";
+
+/**
+ * El `Date` de un texto, o `null` si no se puede.
+ *
+ * ---------------------------------------------------------------------
+ * EL DEFECTO DEL 14 DE DICIEMBRE: SAFARI TUMBABA LA PESTAÑA
+ * ---------------------------------------------------------------------
+ *
+ * Reporte de producción, Medicavet, Safari en Mac: al cargar resultados
+ * sobre un estudio de laboratorio importado, la pestaña quedaba en «Esta
+ * parte no se pudo mostrar» con
+ *
+ *     date value is not finite in DateTimeFormat format()
+ *
+ * Son dos defectos encadenados, y los dos se arreglan acá:
+ *
+ *  1. **SAFARI NO PARSEA «AAAA-MM-DD HH:MM».** Con espacio en vez de
+ *     «T», `new Date()` devuelve `Invalid Date` en Safari y en iOS, y
+ *     funciona en Chrome y Firefox. Por eso nadie lo había visto: el
+ *     formato con espacio es el que Postgres produce al pasar un
+ *     `timestamp` a texto. Se normaliza antes de parsear.
+ *
+ *  2. **`Intl.DateTimeFormat.format()` LANZA con un Date inválido.** No
+ *     devuelve «Invalid Date» como `toString()`: tira un `RangeError`. Y
+ *     como esto corre dentro del render, React desmonta el subárbol
+ *     entero: una fecha mala no se veía mal, se llevaba puesta la
+ *     pestaña. Ahora se valida antes.
+ *
+ * NINGUNA FECHA PUEDE VOLVER A TUMBAR UNA PANTALLA. Si no se puede leer,
+ * se muestra «sin fecha» y se registra en la consola con el valor
+ * original, para que quede rastro de qué llegó mal en vez de un hueco
+ * silencioso.
+ */
+export function aFechaValida(fecha: string | null | undefined): Date | null {
+  if (!fecha) return null;
+  const texto = String(fecha).trim();
+  if (texto === "") return null;
+  // LAS DOS NORMALIZACIONES, en este orden y las dos obligatorias:
+  // el espacio a «T» --que es lo que Safari necesita-- y el desfase corto
+  // a «+HH:00» --que es lo que el ISO pide y lo que Safari exige en
+  // cuanto hay una «T»--. Con una sola, el valor real de producción
+  // («2026-12-14 18:51:50.615836+00») pasa de funcionar en Chrome a
+  // fallar en los dos.
+  const normalizado = texto
+    .replace(CON_ESPACIO, "$1T$2$3")
+    .replace(DESFASE_CORTO, "$1$2:00");
+  const d = new Date(normalizado);
+  if (Number.isNaN(d.getTime())) {
+    // CON EL VALOR ORIGINAL, no con el normalizado: lo que hace falta
+    // saber es qué llegó, no qué intentamos hacer con eso.
+    console.warn("[formatFecha] fecha ilegible, se muestra «sin fecha»:", fecha);
+    return null;
+  }
+  return d;
+}
+
 export function formatearFecha(
   fecha: string,
   zonaHoraria: string | null | undefined,
@@ -29,15 +111,29 @@ export function formatearFecha(
   // este módulo.
   if (SOLO_FECHA.test(fecha)) {
     const [anio, mes, dia] = fecha.split("-").map(Number);
+    // «0000-00-00» PASA EL PATRÓN Y NO ES UNA FECHA. `Date.UTC(0, -1, 0)`
+    // devuelve un Date perfectamente válido --el 30 de noviembre de
+    // 1899-- así que no lanza: muestra una fecha absurda, que es peor,
+    // porque nadie la cuestiona. Los ceros vienen de migraciones viejas.
+    // Lo encontró la prueba, no la lectura del código.
+    if (anio < 1900 || mes < 1 || mes > 12 || dia < 1 || dia > 31) {
+      console.warn("[formatFecha] fecha de calendario imposible:", fecha);
+      return SIN_FECHA;
+    }
     return new Intl.DateTimeFormat("es", {
       timeZone: "UTC",
       ...opciones,
     }).format(new Date(Date.UTC(anio, mes - 1, dia)));
   }
+  const d = aFechaValida(fecha);
+  // NO SE LLAMA A `format()` CON UN DATE INVÁLIDO: lanza un RangeError y,
+  // dentro del render, se lleva puesta la pantalla entera. Ver
+  // `aFechaValida`.
+  if (d === null) return SIN_FECHA;
   return new Intl.DateTimeFormat("es", {
     timeZone: zonaHoraria ?? ZONA_HORARIA_PLATAFORMA,
     ...opciones,
-  }).format(new Date(fecha));
+  }).format(d);
 }
 
 export function formatearFechaCorta(fecha: string, zonaHoraria: string | null | undefined): string {
@@ -82,7 +178,13 @@ export function formatearFechaRelativa(fecha: string, zonaHoraria: string | null
 
   const hoy = claveDia(new Date());
   const ayer = claveDia(new Date(Date.now() - 24 * 60 * 60 * 1000));
-  const fechaObj = new Date(fecha);
+  // EL MISMO DEFECTO QUE EN `formatearFecha`, y hay que arreglarlo acá
+  // también: esta función llama a `format()` dos veces por su cuenta --el
+  // día y la hora-- y las dos lanzaban con un Date inválido. Un arreglo
+  // solo en `formatearFecha` habría dejado esta mitad rota, que es
+  // exactamente la clase de arreglo a medias que después nadie encuentra.
+  const fechaObj = aFechaValida(fecha);
+  if (fechaObj === null) return SIN_FECHA;
   const dia = claveDia(fechaObj);
   const hora = new Intl.DateTimeFormat("es", { timeZone: zona, hour: "2-digit", minute: "2-digit" }).format(fechaObj);
 

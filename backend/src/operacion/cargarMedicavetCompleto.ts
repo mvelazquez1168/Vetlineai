@@ -408,12 +408,23 @@ interface CamposDeLaFicha {
 
 function camposDe(fila: FilaLeida): CamposDeLaFicha {
   const castrado = siNo(col(fila, "Castrado"));
+  const sexo = sexoDeDigitalVet(col(fila, "Sexo"));
   const partosCrudo = dato(col(fila, "no partos"));
-  const partos = partosCrudo !== null && /^\d+$/.test(partosCrudo) ? Number(partosCrudo) : null;
+  // LOS PARTOS SOLO VALEN PARA UNA HEMBRA, y lo impone la base
+  // (`pacientes_partos_solo_hembra`). Digital Vet trae un número de
+  // partos en filas cuyo sexo es macho o está vacío; esas filas no se
+  // pueden cargar con ese dato, y el número se pierde A PROPÓSITO en vez
+  // de inventarle un sexo a la mascota.
+  //
+  // Son 4 filas en los dos archivos. Van al informe, no a un silencio.
+  const partos =
+    sexo === "hembra" && partosCrudo !== null && /^\d+$/.test(partosCrudo)
+      ? Number(partosCrudo)
+      : null;
   return {
     especie: (dato(col(fila, "Especie")) ?? "").toLowerCase() || null,
     raza: dato(col(fila, "Raza")),
-    sexo: sexoDeDigitalVet(col(fila, "Sexo")),
+    sexo,
     fecha_nacimiento: normalizarFecha(col(fila, "Fecha Nacimiento")),
     color: dato(col(fila, "Manto")),
     microchip: dato(col(fila, "Microchip")),

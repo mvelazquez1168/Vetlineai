@@ -1,4 +1,4 @@
-<!-- ayuda ruta=/reportes permisos=reportes.ver -->
+<!-- ayuda ruta=/reportes permisos=reportes.ver preguntas="por qué las cuentas por cobrar no cambian cuando cambio el período|por qué un reporte no responde al filtro de fechas|qué período toma cada reporte" -->
 # Los reportes: cómo va la clínica
 
 ## Para qué sirve

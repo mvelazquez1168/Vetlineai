@@ -1,4 +1,4 @@
-<!-- ayuda ruta=/inventario permisos=inventario.ver -->
+<!-- ayuda ruta=/inventario permisos=inventario.ver preguntas="en qué se me fue este producto|dónde se consumió este producto|en qué pacientes se usó este producto" -->
 # El consumo de un producto, y a qué pacientes se le aplicó
 
 ## Para qué sirve

@@ -1,3 +1,4 @@
+<!-- ayuda preguntas="qué pasa cuando firmo la consulta|qué pasa al cerrar la atención|puedo corregir una consulta ya firmada" -->
 # Cerrar la atención
 
 ## Para qué sirve

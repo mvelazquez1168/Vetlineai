@@ -1,3 +1,4 @@
+<!-- ayuda preguntas="cómo le recuerdo a un cliente que me debe|cómo cobro una cuenta vencida|cómo hago la gestión de cobro" -->
 # Lo que le deben a la clínica, y el cierre del día
 
 ## Para qué sirve

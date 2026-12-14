@@ -220,7 +220,19 @@ async function main() {
   console.log("\n=== El banco de 40 preguntas ===");
   // -------------------------------------------------------------------
   let aciertos = 0;
+  /**
+   * CUÁNTAS SALEN PRIMERAS, no solo cuántas aparecen.
+   *
+   * El defecto del punto 7 de la cola del 14/12 era de ORDEN: la página
+   * correcta existía y aparecía, pero detrás de otra. Con `some()` eso
+   * pasa igual --«¿cómo aplico un descuento?» traía referidos.md con 2,6
+   * y descuentos.md con 1,8, y el banco lo daba por bueno--. El agente
+   * manda siete secciones y el modelo elige, así que no rompe nada
+   * visible, pero la primera es la que se cita.
+   */
+  let primeras = 0;
   const fallidas: string[] = [];
+  const detras: string[] = [];
   await conAlcanceTenant(tenantId, async (db) => {
     for (const caso of BANCO) {
       // SIN LÍMITE EXPLÍCITO: el banco tiene que probar lo que el
@@ -230,6 +242,14 @@ async function main() {
       const secciones = await buscarSecciones(db, caso.pregunta);
       const acerto = secciones.some((s) => s.archivo === caso.archivo);
       if (acerto) aciertos += 1;
+      if (secciones[0]?.archivo === caso.archivo) primeras += 1;
+      else if (acerto) {
+        detras.push(
+          `${caso.pregunta} → ${caso.archivo} sale ${
+            secciones.findIndex((s) => s.archivo === caso.archivo) + 1
+          }.º, detrás de ${secciones[0].archivo}`
+        );
+      }
       else fallidas.push(`${caso.pregunta} → esperaba ${caso.archivo}, trajo ${secciones.map((s) => s.archivo).join(", ") || "nada"}`);
     }
   });
@@ -243,6 +263,49 @@ async function main() {
     aciertos === BANCO.length,
     `el banco de ${BANCO.length} preguntas pasa entero`,
     `${aciertos}/${BANCO.length}`
+  );
+
+  // LA PÁGINA CORRECTA SALE PRIMERA, que es lo que el punto 7 de la cola
+  // del 14/12 vino a arreglar.
+  //
+  // EL UMBRAL ES LA MEDICIÓN DE HOY, no un número aspiracional. Son 39 de
+  // 59, medido el 14/12 --la primera versión de esta aserción puso 48 a
+  // ojo y falló, que es exactamente para lo que sirve medir--. El umbral
+  // existe para que no BAJE; subirlo es trabajo de otro día.
+  //
+  // No son 59 de 59 y no tiene por qué serlo: hay preguntas que
+  // legítimamente tocan dos páginas --«¿cómo le recuerdo a un cliente que
+  // me debe?» es cobranza Y recordatorios-- y forzar un orden único ahí
+  // sería afinar pesos hasta que el banco pase, que es justo lo que no se
+  // quiso hacer. Las 20 que salen segundas o terceras están impresas
+  // arriba: son la lista de qué página declarar después.
+  const MINIMO_PRIMERAS = 39;
+  console.log(`    ${primeras} de ${BANCO.length} salen PRIMERAS.`);
+  for (const d of detras) console.log(`    · ${d}`);
+  assert(
+    primeras >= MINIMO_PRIMERAS,
+    `al menos ${MINIMO_PRIMERAS} de ${BANCO.length} traen su página en PRIMER lugar`,
+    `${primeras}/${BANCO.length}`
+  );
+
+  // EL BANCO SIGUE MIDIENDO EL BUSCADOR, no solo las declaraciones.
+  //
+  // Ocho páginas declaran las preguntas que contestan (migración 293), y
+  // esas ocho encuentran su página porque lo dice el manual, no porque el
+  // ranking acertó. Si mañana se declaran las 59, el banco deja de medir
+  // el buscador y pasa a medir que la declaración funciona --que es otra
+  // cosa, y mucho menos útil--. Por eso se cuenta cuántas páginas
+  // declaran, y el tope es bajo a propósito.
+  const conDeclaracion = await conAlcanceTenant(tenantId, (db) =>
+    db.query<{ n: string }>(
+      "SELECT count(DISTINCT archivo)::text AS n FROM ayuda_paginas WHERE preguntas <> ''"
+    )
+  );
+  const declaradas = Number(conDeclaracion.rows[0].n);
+  assert(
+    declaradas <= 15,
+    "pocas páginas declaran sus preguntas: el banco mide el buscador, no las declaraciones",
+    `${declaradas} de 86 páginas declaran`
   );
 
   // -------------------------------------------------------------------

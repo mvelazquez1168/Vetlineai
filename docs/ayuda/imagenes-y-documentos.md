@@ -1,4 +1,4 @@
-<!-- ayuda permisos=expediente.ver -->
+<!-- ayuda permisos=expediente.ver preguntas="cómo cargo el historial que trajo el cliente de otra clínica|cómo subo un documento al expediente|dónde guardo los estudios en papel" -->
 # Imágenes y documentos del paciente
 
 ## Para qué sirve

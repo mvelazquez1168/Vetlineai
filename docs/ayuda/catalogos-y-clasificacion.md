@@ -1,3 +1,4 @@
+<!-- ayuda preguntas="cómo creo una familia de productos|cómo agrego una marca|dónde están los catálogos de la clínica|cómo clasifico un producto" -->
 # Los catálogos de la clínica
 
 ## Para qué sirve

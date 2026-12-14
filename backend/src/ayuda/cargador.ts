@@ -32,6 +32,21 @@ type EjecutorSql = Pool | PoolClient;
 export interface SeccionDeAyuda {
   archivo: string;
   titulo: string;
+  /**
+   * Las preguntas que la página declara contestar.
+   *
+   * LAS LLEVA UNA SOLA SECCIÓN: la primera. Declarar las mismas preguntas
+   * en todas haría que una página de nueve secciones le gane por nueve a
+   * una de una sola, que es justo el desorden que esto viene a arreglar.
+   *
+   * «La primera» y no «el encabezado», que fue el primer intento y no
+   * funcionó: casi ninguna página del manual TIENE encabezado --el
+   * formato de siete partes arranca derecho en `## Para qué sirve`--, así
+   * que la fila que iba a llevarlas no existía y la columna quedaba vacía
+   * en las 86 páginas. Lo encontró el banco de preguntas, que no mejoró
+   * ni un caso.
+   */
+  preguntas: string;
   seccion: string | null;
   contenido: string;
   ruta: string | null;
@@ -44,16 +59,42 @@ export function directorioDeAyuda(): string {
   return process.env.AYUDA_DIR ?? "/app/docs-ayuda";
 }
 
-function leerMetadatos(texto: string): { ruta: string | null; permisos: string[] } {
+function leerMetadatos(texto: string): {
+  ruta: string | null;
+  permisos: string[];
+  preguntas: string;
+} {
   const m = texto.match(/<!--\s*ayuda\s+([^>]*?)-->/i);
-  if (!m) return { ruta: null, permisos: [] };
+  if (!m) return { ruta: null, permisos: [], preguntas: "" };
   const crudo = m[1];
   const ruta = crudo.match(/ruta=([^\s]+)/)?.[1] ?? null;
   const permisos = (crudo.match(/permisos=([^\s]+)/)?.[1] ?? "")
     .split(",")
     .map((p) => p.trim())
     .filter(Boolean);
-  return { ruta, permisos };
+  /**
+   * LAS PREGUNTAS QUE LA PÁGINA DECLARA CONTESTAR.
+   *
+   * Van entre comillas porque son frases, no palabras:
+   *
+   *   <!-- ayuda ruta=/caja preguntas="cómo aplico un descuento|cómo
+   *        pongo un descuento a una venta" -->
+   *
+   * Separadas por `|` y no por coma: las preguntas llevan comas adentro
+   * («¿cómo cargo el historial que trajo el cliente, de otra clínica?»).
+   * Es el mismo motivo por el que los permisos SÍ usan coma: ahí son
+   * identificadores de una palabra.
+   *
+   * Se guardan como un solo texto porque lo único que hacen es entrar al
+   * índice de búsqueda con peso de título. Partirlas en un arreglo
+   * obligaría a reconstruirlas para indexarlas.
+   */
+  const preguntas = (crudo.match(/preguntas="([^"]*)"/)?.[1] ?? "")
+    .split("|")
+    .map((q) => q.trim())
+    .filter(Boolean)
+    .join(". ");
+  return { ruta, permisos, preguntas };
 }
 
 /**
@@ -64,7 +105,7 @@ function leerMetadatos(texto: string): { ruta: string | null; permisos: string[]
  * preguntas se contestan con eso.
  */
 export function partirEnSecciones(archivo: string, texto: string): SeccionDeAyuda[] {
-  const { ruta, permisos } = leerMetadatos(texto);
+  const { ruta, permisos, preguntas } = leerMetadatos(texto);
   const sinMetadatos = texto.replace(/<!--\s*ayuda[^>]*-->\s*/i, "");
 
   const titulo = sinMetadatos.match(/^#\s+(.+)$/m)?.[1]?.trim() ?? archivo;
@@ -75,7 +116,16 @@ export function partirEnSecciones(archivo: string, texto: string): SeccionDeAyud
 
   const encabezado = partes[0]?.trim();
   if (encabezado) {
-    secciones.push({ archivo, titulo, seccion: null, contenido: encabezado, ruta, permisos, orden: 0 });
+    secciones.push({
+      archivo,
+      titulo,
+      seccion: null,
+      contenido: encabezado,
+      ruta,
+      permisos,
+      preguntas,
+      orden: 0,
+    });
   }
 
   partes.slice(1).forEach((p, i) => {
@@ -90,6 +140,11 @@ export function partirEnSecciones(archivo: string, texto: string): SeccionDeAyud
       contenido,
       ruta,
       permisos,
+      // Solo la PRIMERA seccion de la pagina las lleva: ver `preguntas`
+      // en SeccionDeAyuda. Si hay encabezado, es el encabezado; si no
+      // --que es el caso de casi todo el manual--, es esta, la primera
+      // `##`.
+      preguntas: secciones.length === 0 ? preguntas : "",
       orden: i + 1,
     });
   });
@@ -121,13 +176,24 @@ export async function cargarAyuda(
     for (const s of partirEnSecciones(archivo, texto)) {
       await db.query(
         `INSERT INTO ayuda_paginas
-           (archivo, titulo, seccion, contenido, ruta, permisos, orden, actualizado_en)
-         VALUES ($1,$2,$3,$4,$5,$6::varchar[],$7, now())
+           (archivo, titulo, seccion, contenido, ruta, permisos, preguntas, orden,
+            actualizado_en)
+         VALUES ($1,$2,$3,$4,$5,$6::varchar[],$7,$8, now())
          ON CONFLICT (archivo, COALESCE(seccion, '')) DO UPDATE
            SET titulo = EXCLUDED.titulo, contenido = EXCLUDED.contenido,
                ruta = EXCLUDED.ruta, permisos = EXCLUDED.permisos,
+               preguntas = EXCLUDED.preguntas,
                orden = EXCLUDED.orden, actualizado_en = now()`,
-        [archivo, s.titulo, s.seccion, s.contenido, s.ruta, s.permisos, s.orden]
+        [
+          archivo,
+          s.titulo,
+          s.seccion,
+          s.contenido,
+          s.ruta,
+          s.permisos,
+          s.preguntas,
+          s.orden,
+        ]
       );
       secciones += 1;
     }

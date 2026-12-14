@@ -1,3 +1,4 @@
+<!-- ayuda preguntas="cómo aplico un descuento|cómo pongo un descuento en una venta|quién puede autorizar un descuento|cuál es el tope de descuento" -->
 # Descuentos: topes y motivos
 
 ## Para qué sirve

@@ -140,28 +140,47 @@ export async function buscarSecciones(
        SELECT websearch_to_tsquery('spanish', inmutable_unaccent($1)) AS q
      ),
      puntuadas AS (
+       -- EL VECTOR, UNA SOLA VEZ. Estaba escrito tres veces --en el
+       -- puntaje, en el row_number y en el WHERE--, que es tres lugares
+       -- donde olvidarse de agregar un campo nuevo. El 14/12 se agregó
+       -- la columna preguntas y el tercero se habría quedado afuera sin
+       -- fallar:
+       -- la página declararía preguntas que la condición no mira.
        SELECT a.archivo, a.titulo, a.seccion, a.contenido, a.ruta, a.permisos,
               ts_rank_cd(
-                setweight(to_tsvector('spanish', inmutable_unaccent(a.titulo)), 'A') ||
-                setweight(to_tsvector('spanish', inmutable_unaccent(COALESCE(a.seccion, ''))), 'B') ||
-                setweight(to_tsvector('spanish', inmutable_unaccent(a.contenido)), 'C'),
+                -- LOS PESOS, EXPLÍCITOS Y NO LOS DE FÁBRICA.
+                --
+                -- Por omisión son {D 0.1, C 0.2, B 0.4, A 1.0}, y con esa
+                -- escala un cuerpo largo que menciona «descuento» quince
+                -- veces de pasada le ganaba a la página que TRATA de
+                -- descuentos. Acá el cuerpo baja a 0.1 y el título sube:
+                -- lo que decide es de qué habla la página, no cuántas
+                -- veces nombra la palabra.
+                '{0.1, 0.3, 0.6, 1.0}'::float4[],
+                v.vector,
                 c.q
               ) AS puntaje,
               row_number() OVER (
                 PARTITION BY a.archivo
-                ORDER BY ts_rank_cd(
-                  setweight(to_tsvector('spanish', inmutable_unaccent(a.titulo)), 'A') ||
-                  setweight(to_tsvector('spanish', inmutable_unaccent(COALESCE(a.seccion, ''))), 'B') ||
-                  setweight(to_tsvector('spanish', inmutable_unaccent(a.contenido)), 'C'),
-                  c.q
-                ) DESC, a.orden
+                ORDER BY ts_rank_cd('{0.1, 0.3, 0.6, 1.0}'::float4[], v.vector, c.q) DESC,
+                         a.orden
               ) AS puesto
-         FROM ayuda_paginas a, consulta c
-        WHERE (
-          setweight(to_tsvector('spanish', inmutable_unaccent(a.titulo)), 'A') ||
-          setweight(to_tsvector('spanish', inmutable_unaccent(COALESCE(a.seccion, ''))), 'B') ||
-          setweight(to_tsvector('spanish', inmutable_unaccent(a.contenido)), 'C')
-        ) @@ c.q
+         FROM ayuda_paginas a
+         CROSS JOIN consulta c
+         CROSS JOIN LATERAL (
+           SELECT
+             -- LAS PREGUNTAS DECLARADAS PESAN COMO EL TÍTULO. Una página
+             -- que dice «yo contesto cómo aplicar un descuento» no se
+             -- desacomoda cuando mañana entre otra que también hable de
+             -- descuentos. Afinar pesos solo arregla los casos que uno ya
+             -- vio; declararlo arregla el que todavía no pasó.
+             setweight(to_tsvector('spanish', inmutable_unaccent(a.titulo)), 'A') ||
+             setweight(to_tsvector('spanish', inmutable_unaccent(a.preguntas)), 'A') ||
+             setweight(to_tsvector('spanish', inmutable_unaccent(COALESCE(a.seccion, ''))), 'B') ||
+             setweight(to_tsvector('spanish', inmutable_unaccent(a.contenido)), 'C')
+             AS vector
+         ) v
+        WHERE v.vector @@ c.q
      )
      SELECT archivo, titulo, seccion, contenido, ruta, permisos, puntaje
        FROM puntuadas

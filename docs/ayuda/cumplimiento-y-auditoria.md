@@ -1,3 +1,4 @@
+<!-- ayuda preguntas="dónde veo quién anuló un cobro|quién hizo este cambio|dónde está el registro de auditoría" -->
 # Permisos, controlados, desechos y auditoría
 
 ## Para qué sirve

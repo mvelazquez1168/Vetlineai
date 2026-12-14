@@ -832,7 +832,16 @@ Este bloque manda sobre el orden en que aparece todo lo de abajo.
 4. **Motivo y tipo de consulta, del mismo catálogo.**
 5. **Filtro por nombre** en la lista de pacientes sin dueño (Calidad de datos).
 6. **Receta de insumos con una lista más ancha.**
-7. **Confirmar las 124 razas pendientes.**
+7. ~~**Confirmar las 124 razas pendientes.**~~ **CONFIRMADAS el 14 de diciembre**, medidas contra
+   el documento real de predisposiciones (byte-idéntico en producción y en local, mismo md5).
+   De las 124 sin alias: **92 coinciden solas** —el documento tiene su sección con ese nombre y no
+   hace falta nada—, **0 necesitan alias nuevo**, y **32 no están en la fuente**. Las dos únicas
+   coincidencias que el cruce propuso se **rechazaron leyendo el documento**: «Pointer» solo
+   aparece dentro de «Braco Alemán de Pelo Corto (German Shorthaired Pointer)», que es otra raza, y
+   del «Skye Terrier» no hay sección —«Silky Terrier» tampoco es la misma—. Colgarles esa sección
+   le daría al agente las predisposiciones de otra raza y se las presentaría como las del paciente.
+   Las 32 quedan **sin contenido a propósito**: lo que la fuente no dice no se inventa. Se mide de
+   nuevo cuando haya con qué, con `backend/src/scripts/confirmar_razas_del_documento.ts`.
 8. **Tarjetas descuadradas** —el simulador con el asesor abierto—.
 9. **Notificaciones y Fidelización con la apariencia de Vetline Clinic.**
 

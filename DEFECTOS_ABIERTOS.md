@@ -1776,3 +1776,40 @@ es el mismo patrón que ya costó caro: se cambió el comportamiento y no se cor
 Cerrado con las dos aserciones que pedía el criterio, en los dos sentidos: el detractor **sí** lo
 recibe y el promotor **también**, porque lo que se fija es que el enlace **no dependa de la nota**.
 `verificar_fidelizacion_15a.ts` queda en verde entero (antes: 3 fallos).
+
+## D-029 · La especie se escribe de dos maneras en la misma base
+
+**Encontrado**: 2026-12-14, midiendo las 124 razas pendientes (punto 7 de la cola). No lo
+introdujo nada de esta noche.
+
+### Qué pasa
+
+| Dónde | Qué guarda |
+|---|---|
+| `razas.especie` | `canina`, `felina` |
+| `pacientes.especie` | `Canino`, `Felino` |
+| `TITULO_SECCION_POR_ESPECIE` (`razaDocumento.ts:27`) | está indexado por `Canino` / `Felino` |
+
+**El flujo real no se rompe**, y por eso lleva meses así: el parser de predisposiciones recibe la
+especie **del paciente**, que viene en la escritura que el mapa espera. Lo que se rompe es
+cualquier cosa que parta del catálogo de razas.
+
+Pasó de verdad: la primera corrida de `confirmar_razas_del_documento.ts` reportó **124 de 124
+razas «ausentes» del documento** —con `## Boxer` y `## Beagle` escritos ahí— porque pasaba
+`razas.especie` al parser. El guion se corrigió traduciendo, pero la traducción es un parche: es
+la cuarta vez que alguien va a tener que acordarse de hacerla.
+
+### Por qué importa más de lo que parece
+
+Es el mismo patrón que la etiqueta que no describe lo real y que las tres tablas MIME: **un dato
+en dos escrituras no rompe nada visible hasta que alguien cruza las dos tablas.** El día que se
+unifique el catálogo de razas (ya está en la cola) esto se toca igual; mientras tanto, cada
+medición que mezcle ambas queda muda o miente.
+
+### Criterio de cierre
+
+Una sola escritura de la especie en toda la base, con su migración de datos y un verificador que
+compruebe que `razas.especie` y `pacientes.especie` solo contienen valores del mismo catálogo.
+Va junto con «Razas: un solo catálogo (el de Vetline Ai)», que es el mismo trabajo. Mientras no se
+cierre, `ESPECIE_DEL_PACIENTE` en `confirmar_razas_del_documento.ts` documenta la traducción y
+dice por qué existe.

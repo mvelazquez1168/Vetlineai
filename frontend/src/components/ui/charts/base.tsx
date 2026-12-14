@@ -32,7 +32,41 @@ export const COLOR_TEXTO = "#121E36";
 
 export const ESTILO_EJE = { fontSize: 12, fill: COLOR_EJE } as const;
 
-export function EjeX({ dataKey = "etiqueta" }: { dataKey?: string }) {
+/**
+ * Cuantos caracteres de la etiqueta entran girada, antes de recortarla.
+ *
+ * No es un gusto: a 12 px, girada 35 grados, una etiqueta de mas de 18
+ * caracteres se mete debajo de la vecina. El nombre completo sigue
+ * estando en el tooltip, que es donde se lee de verdad.
+ */
+const LARGO_MAXIMO_GIRADA = 18;
+
+/**
+ * EL EJE NO SALTA NOMBRES.
+ *
+ * Reporte de Miguel sobre la matriz de volumen y margen: «el eje del
+ * grafico de barras se salta un nombre si y otro no». No era un error de
+ * datos. Recharts, por omision, usa `interval="preserveEnd"`: cuando las
+ * etiquetas no entran lado a lado, **descarta una de cada dos en
+ * silencio**. El grafico queda prolijo y miente: hay quince barras y
+ * ocho nombres, asi que la mitad de las barras no se sabe de quien es.
+ *
+ * Con pocas categorias se muestran TODAS (`interval={0}`), giradas 35
+ * grados y recortadas; con muchas se deja que recharts decida, porque
+ * cuarenta etiquetas giradas tampoco se leen y ahi el eje es una
+ * referencia, no la lista.
+ *
+ * `girar` lo decide `ChartBarras` por la cantidad de barras, no cada
+ * pantalla: nadie se acuerda de pasar una bandera en treinta llamadas, y
+ * el que se olvida no ve ningun error --ve un eje incompleto--.
+ */
+export function EjeX({
+  dataKey = "etiqueta",
+  girar = false,
+}: {
+  dataKey?: string;
+  girar?: boolean;
+}) {
   return (
     <XAxis
       dataKey={dataKey}
@@ -40,6 +74,20 @@ export function EjeX({ dataKey = "etiqueta" }: { dataKey?: string }) {
       stroke={COLOR_GRILLA}
       tickLine={false}
       axisLine={{ stroke: COLOR_GRILLA }}
+      {...(girar
+        ? {
+            interval: 0,
+            angle: -35,
+            textAnchor: "end" as const,
+            height: 78,
+            tickFormatter: (v: unknown) => {
+              const t = String(v ?? "");
+              return t.length > LARGO_MAXIMO_GIRADA
+                ? `${t.slice(0, LARGO_MAXIMO_GIRADA - 1)}…`
+                : t;
+            },
+          }
+        : {})}
     />
   );
 }

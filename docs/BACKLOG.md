@@ -885,7 +885,7 @@ Antes que la cola numerada, lo ya decidido para esta noche:
 | 1 | ~~**Presupuesto aceptado en la caja**~~ | **YA FUNCIONA, confirmado el 14/12.** Caja › Presupuestos › abrir uno › botón **«Convertir en cargos»**. Cubierto por `verificar_complemento_08b_09b` con 7 aserciones en verde: el anticipo viaja con el presupuesto y se avisa para que nadie lo cobre dos veces, la cuenta queda con el neto, el presupuesto pasa a «convertido», la cuenta dice que nació de un presupuesto, y no se convierte dos veces. **Nada que construir.** |
 | 2 | ~~El atajo **Alt+D** se sale del botón~~ | **HECHO 14/12** (`24b59f7`) — la etiqueta se recorta, la tecla no |
 | 3 | ~~Renombrar **«Enviar mensaje sobre esto»**~~ | **HECHO 14/12** — ahora dice «Avisar al equipo», con el ícono del chat. De paso, **D-032**: el contexto del paciente no llega al mensaje |
-| 4 | **Un color por cuadrante** en la matriz de volumen y margen |  |
+| 4 | **Un color por cuadrante** en la matriz de volumen y margen | **HECHO 14/12**, sin desplegar. 11 aserciones de contraste medidas + 6 cruzadas en el 10b. De paso: el ambar del sistema estaba bajo AA con texto blanco en 5 pantallas y se oscurecio; el eje del grafico dejo de saltar nombres. Ni el catalogo ni el asesor muestran cuadrante hoy, asi que «los cuatro lugares» son dos. |
 | 5 | **Patrocinios**: «Marca que aporta» lista marcas, no proveedores |  |
 | 6 | **Registrar una compra**: la última línea arriba y el foco del cursor |  |
 | 7 | El **buscador del manual** pone primero la página equivocada |  |

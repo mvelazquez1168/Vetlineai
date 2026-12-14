@@ -145,7 +145,18 @@ export interface RespuestaItems {
   sinCosto: number;
   avisoDelTiempo: string;
   pareto: {
-    items: Array<{ nombre: string; margen: number; acumuladoPct: number }>;
+    /**
+     * `cuadrante` sale de la MISMA clasificación que la matriz —la ruta
+     * la calcula una vez y se la pasa a las dos—, así que la fila del
+     * Pareto y la tarjeta de la matriz nunca pueden discrepar. Es `null`
+     * cuando el ítem no se clasifica por no tener costo cargado.
+     */
+    items: Array<{
+      nombre: string;
+      margen: number;
+      acumuladoPct: number;
+      cuadrante: Cuadrante | null;
+    }>;
     cuantos: number;
     delCatalogoPct: number;
     lectura: string;

@@ -64,14 +64,31 @@ export function ChartBarras({
   const vacio = filas.length === 0;
   const horizontal = orientacion === "horizontal";
 
+  /**
+   * Hasta aca se muestran TODAS las etiquetas del eje.
+   *
+   * Arriba de este numero, recharts vuelve a decidir cuales entran: con
+   * mas de dieciseis etiquetas giradas el eje es una maraña y deja de
+   * ayudar. El limite esta en el componente --y no en cada pantalla--
+   * porque lo que decide es la cantidad de barras, que el chart ya
+   * conoce. Ver `EjeX` para por que saltarlas en silencio es lo peor de
+   * los tres comportamientos posibles.
+   */
+  const MAXIMO_ETIQUETAS_GIRADAS = 16;
+  const girarEje = !horizontal && filas.length > 0 && filas.length <= MAXIMO_ETIQUETAS_GIRADAS;
+
   return (
     <MarcoChart alto={alto} vacio={vacio} mensajeVacio={mensajeVacio} className={className}>
-      <BarChart data={filas} layout={horizontal ? "vertical" : "horizontal"} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+      <BarChart data={filas} layout={horizontal ? "vertical" : "horizontal"} margin={{ top: 8, right: 8, bottom: girarEje ? 24 : 0, left: 0 }}>
         <Grilla />
         {/* En horizontal los ejes se invierten: el de categorías pasa a
             ser el vertical. Es el detalle que más se olvida al hacer un
             chart horizontal a mano. */}
-        {horizontal ? <EjeY formatear={formatearValor} enteros={todosEnteros} /> : <EjeX />}
+        {horizontal ? (
+          <EjeY formatear={formatearValor} enteros={todosEnteros} />
+        ) : (
+          <EjeX girar={girarEje} />
+        )}
         {horizontal ? <EjeX /> : <EjeY formatear={formatearValor} enteros={todosEnteros} />}
         <TooltipChart formatear={formatearValor} />
         {esMultiserie && <LeyendaChart />}

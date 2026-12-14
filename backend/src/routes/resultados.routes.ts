@@ -222,11 +222,15 @@ resultadosRouter.get("/rentabilidad/items", ...verRentabilidad, async (req, res)
   try {
     const p = periodoDe(req);
     const m = await margenDeItems(req.db!, req.auth!.tenantId!, p);
+    const clasificacion = matriz(m.items);
     res.json({
       periodo: p,
       ...m,
-      pareto: pareto(m.items),
-      matriz: matriz(m.items),
+      // La matriz se calcula UNA vez y el Pareto recibe esa misma
+      // clasificacion: asi la fila «Consulta general» no puede salir
+      // Estrella arriba y Enigma abajo en la misma pantalla.
+      pareto: pareto(m.items, clasificacion),
+      matriz: clasificacion,
     });
   } catch (err) {
     fallo(res, err, "GET /resultados/rentabilidad/items");

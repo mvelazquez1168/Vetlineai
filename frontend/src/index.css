@@ -69,7 +69,33 @@
 
   /* --- Estados. NO configurables. ---------------------------------- */
   --color-success: 22 128 97;
-  --color-warning: 180 120 20;
+  /*
+   * El ambar se oscurecio el 14/12, de `180 120 20` a `153 102 17`.
+   *
+   * No fue un gusto: lo midio `scripts/verificar_color_por_cuadrante.mjs`.
+   * Con el valor viejo, el texto BLANCO sobre `bg-warning` daba 3.73 : 1
+   * --por debajo de los 4.5 : 1 que pide AA-- y eso ya estaba pasando en
+   * cinco lugares del sistema, no solo en el cuadrante nuevo: la barra de
+   * la ventana de purga, la vista previa del banner, la variante «aviso»
+   * de `KpiCard` y los dos botones de Consumo de clinica.
+   *
+   * Las tres alternativas, todas medidas:
+   *
+   *   texto blanco sobre el ambar viejo ........ 3.73 : 1   no llega
+   *   `text-primary` encima (varia por tema) ... 4.46 / 4.57 / 4.69
+   *                                              el tema azul no llega
+   *   ambar al 85 % con texto blanco ........... 4.93 : 1   AA
+   *
+   * La del medio se descarto porque `--color-text-primary` cambia con el
+   * tema de la clinica: la misma pastilla pasaria AA en dos temas y no en
+   * el tercero, que es la peor de las tres --falla y no se nota--.
+   *
+   * Oscurecerlo no empeora ningun uso existente: los 132 usos de
+   * `warning` estan todos sobre fondos claros (tintes al 8 % y texto
+   * ambar sobre blanco), y ahi bajar la luminancia solo sube el
+   * contraste. Sigue siendo ambar a la vista.
+   */
+  --color-warning: 153 102 17;
   --color-error: 190 60 55;
   --color-info: 42 110 190;
 

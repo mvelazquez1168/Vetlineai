@@ -33,6 +33,7 @@
 // La clínica se borra al final.
 // ---------------------------------------------------------------------
 
+import { readFileSync } from "fs";
 import { PoolClient } from "pg";
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
@@ -783,6 +784,69 @@ async function main() {
       "y cada uno con su explicación y su ACCIÓN: un cuadrante sin qué hacer es una etiqueta",
       mat.cuadrantes.map((c) => `${c.nombre}: ${c.accion.slice(0, 30)}…`)
     );
+    // -----------------------------------------------------------------
+    // UN COLOR POR CUADRANTE — punto 4 de la cola del 14 de diciembre
+    // -----------------------------------------------------------------
+    //
+    // El color vive en el frontend (`lib/coloresDeCuadrante.ts`) porque
+    // son clases de Tailwind, pero LAS CLAVES son del backend. Si alguien
+    // agrega un quinto cuadrante acá y no pasa por el mapa, ese cuadrante
+    // sale sin color: no falla, no avisa, no se ve.
+    //
+    // La comprobación cruzada vive en ESTE verificador y no en el del
+    // frontend por una razón de ambiente, no de diseño: el contenedor del
+    // frontend no monta `backend/`, y el del backend sí ve los dos
+    // árboles (`/app/frontend-src`). Intentarlo del otro lado revienta
+    // con ENOENT.
+    //
+    // La primera versión del mapa escribió la cuarta clave como
+    // `ni_volumen_ni_margen`, que no existe --es `a_revisar`--, y el
+    // cuadrante entero se habría dibujado sin color. Lo atrapó esto.
+    const mapaDeColores = readFileSync(
+      "/app/frontend-src/lib/coloresDeCuadrante.ts",
+      "utf8"
+    );
+    for (const c of mat.cuadrantes) {
+      assert(
+        new RegExp(`^  ${c.clave}: ` + "{$", "m").test(mapaDeColores),
+        `el cuadrante «${c.nombre}» (${c.clave}) tiene color en el mapa del frontend`,
+        c.clave
+      );
+    }
+    const clavesDelMapa = [...mapaDeColores.matchAll(/^  ([a-z_]+): \{$/gm)].map(
+      (m) => m[1]
+    );
+    assert(
+      clavesDelMapa.length === mat.cuadrantes.length,
+      "y el mapa NO tiene colores de más: tantos como cuadrantes hay",
+      { mapa: clavesDelMapa, backend: mat.cuadrantes.map((c) => c.clave) }
+    );
+
+    // -----------------------------------------------------------------
+    // EL PARETO Y LA MATRIZ CLASIFICAN IGUAL
+    // -----------------------------------------------------------------
+    //
+    // La tabla del Pareto muestra el cuadrante de cada fila. Si lo
+    // calculara aparte, «Consulta general» podría salir Estrella en la
+    // matriz y Enigma tres centímetros más abajo, en la misma pantalla y
+    // sin que nada falle. Por eso `pareto()` RECIBE la clasificación.
+    const parConCuadrante = pareto(items.items, mat);
+    const porNombre = new Map(mat.items.map((i) => [i.nombre, i]));
+    assert(
+      parConCuadrante.items.every((f) => {
+        const enMatriz = porNombre.get(f.nombre);
+        if (!enMatriz) return false;
+        return f.cuadrante === (enMatriz.sinCosto ? null : enMatriz.cuadrante);
+      }),
+      "cada fila del Pareto trae EL MISMO cuadrante que la matriz, ítem por ítem",
+      parConCuadrante.items.map((f) => `${f.nombre}:${f.cuadrante}`)
+    );
+    assert(
+      par.items.every((f) => f.cuadrante === null),
+      "y sin clasificación el cuadrante es null, no un cuadrante inventado",
+      par.items.map((f) => f.cuadrante)
+    );
+
     const caballo = mat.cuadrantes.find((c) => c.clave === "volumen_sin_margen");
     assert(
       caballo?.nombre === "Caballo de batalla" && /precio o costo/i.test(caballo?.accion ?? ""),

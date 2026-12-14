@@ -29,6 +29,8 @@ import { guardarComoArchivo } from "../../lib/descargas";
 import { QueSignifica } from "../../components/asesor/QueSignifica";
 import { useContextoDeTabs } from "../../lib/contextoPantalla";
 import { ETIQUETA_LINEA_NEGOCIO, LineaNegocio, colorDeMetrica } from "../../lib/paletaDatos";
+import { colorDeCuadrante } from "../../lib/coloresDeCuadrante";
+import { PastillaCuadrante } from "../../components/ui/PastillaCuadrante";
 import {
   AlertaErosion,
   ClienteRentable,
@@ -815,15 +817,49 @@ function PanelRentabilidad({ periodo }: { periodo: { desde: string; hasta: strin
         <div className="space-y-4">
           <Card>
             <CardTitle>Pareto del margen</CardTitle>
-            <CardDescription>{items.pareto.lectura}</CardDescription>
+            <CardDescription>
+              {items.pareto.lectura} Cada barra lleva el color de su cuadrante en la matriz de
+              abajo, así que se ve de una vez si el 80 % del margen lo sostienen estrellas o
+              caballos de batalla —que es una clínica con un problema de precio, no de volumen—.
+            </CardDescription>
+            {/* EL COLOR DE LA BARRA ES EL DEL CUADRANTE, no un color de
+                métrica. Antes las quince barras eran del mismo verde de
+                «margen»: el gráfico decía cuánto deja cada ítem y no
+                decía nada de por qué, que es la pregunta que sigue. */}
             <ChartBarras
               datos={items.pareto.items.slice(0, 15).map((i) => ({
                 etiqueta: i.nombre,
                 valor: i.margen,
-                color: colorDeMetrica("margen"),
+                color: colorDeCuadrante(i.cuadrante ?? "")?.hex ?? colorDeMetrica("margen"),
               }))}
               formatearValor={colones}
               mensajeVacio="No hay margen positivo en el período."
+            />
+            <Table
+              columns={[
+                { key: "nombre", header: "Ítem", render: (f) => String(f.nombre ?? "") },
+                {
+                  key: "cuadrante",
+                  header: "Cuadrante",
+                  render: (f) => (
+                    <PastillaCuadrante
+                      clave={f.cuadrante}
+                      nombre={
+                        items.matriz.cuadrantes.find((c) => c.clave === f.cuadrante)?.nombre
+                      }
+                    />
+                  ),
+                },
+                { key: "margen", header: "Margen", render: (f) => colones(f.margen) },
+                {
+                  key: "acumuladoPct",
+                  header: "Acumulado",
+                  render: (f) => `${f.acumuladoPct} %`,
+                },
+              ]}
+              data={items.pareto.items}
+              rowKey={(f) => f.nombre}
+              emptyMessage="No hay margen positivo en el período."
             />
           </Card>
 
@@ -844,30 +880,55 @@ function PanelRentabilidad({ periodo }: { periodo: { desde: string; hasta: strin
                 la técnica, y la clasificación sin acción es una
                 etiqueta: lo que el cuadro tiene que contestar es qué
                 hacer con lo que cayó ahí. */}
+            {/* EL COLOR SALE DE `coloresDeCuadrante`, NO DE ACA.
+                El mismo cuadrante se pinta igual en los cuatro lugares
+                donde aparece --esta matriz, la tabla de abajo, la ficha
+                del item y las respuestas del asesor-- y para eso el mapa
+                tiene que ser uno solo. El borde izquierdo acompaña al
+                tinte a proposito: el color por si solo deja afuera a
+                quien no distingue verde de rojo. */}
             <div className={REJILLA_DE_TARJETAS}>
-              {items.matriz.cuadrantes.map((c) => (
-                <button
-                  key={c.clave}
-                  type="button"
-                  onClick={() => setCuadrante(cuadrante === c.clave ? null : c.clave)}
-                  className={`rounded-lg border p-3 text-left ${
-                    cuadrante === c.clave
-                      ? "border-primary bg-primary/5"
-                      : "border-black/5 bg-surface"
-                  }`}
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className="text-sm font-semibold text-text">{c.nombre}</p>
-                    <p className="text-2xl font-semibold text-text">
-                      {items.matriz.conteo[c.clave]}
-                    </p>
-                  </div>
-                  <p className="text-xs text-text-muted">{c.explicacion}</p>
-                  <p className="mt-1 text-xs text-text-secondary">{c.accion}</p>
-                </button>
-              ))}
+              {items.matriz.cuadrantes.map((c) => {
+                const color = colorDeCuadrante(c.clave);
+                const elegido = cuadrante === c.clave;
+                return (
+                  <button
+                    key={c.clave}
+                    type="button"
+                    onClick={() => setCuadrante(elegido ? null : c.clave)}
+                    aria-pressed={elegido}
+                    className={`rounded-lg border border-l-4 p-3 text-left ${
+                      color ? color.borde : "border-l-black/10"
+                    } ${
+                      elegido
+                        ? `border-primary ring-1 ring-primary ${color ? color.tinte : "bg-primary/5"}`
+                        : `border-black/5 ${color ? color.tinte : "bg-surface"}`
+                    }`}
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="text-sm font-semibold text-text">{c.nombre}</p>
+                      <p className="text-2xl font-semibold text-text">
+                        {items.matriz.conteo[c.clave]}
+                      </p>
+                    </div>
+                    <p className="text-xs text-text-muted">{c.explicacion}</p>
+                    <p className="mt-1 text-xs text-text-secondary">{c.accion}</p>
+                  </button>
+                );
+              })}
             </div>
             {cuadrante && (
+              <>
+                {/* Qué cuadrante se está mirando, con su color. Sin
+                    esto, al bajar a la tabla se pierde cuál de las
+                    cuatro tarjetas quedó apretada. */}
+                <p className="mt-3 flex items-center gap-2 text-sm text-text-secondary">
+                  Ítems de
+                  <PastillaCuadrante
+                    clave={cuadrante}
+                    nombre={items.matriz.cuadrantes.find((c) => c.clave === cuadrante)?.nombre}
+                  />
+                </p>
               <Table
                 columns={[
                   { key: "nombre", header: "Ítem", render: (f) => String(f.nombre ?? "") },
@@ -884,6 +945,7 @@ function PanelRentabilidad({ periodo }: { periodo: { desde: string; hasta: strin
                 rowKey={(f) => `${f.tipo}-${f.id ?? f.nombre}`}
                 emptyMessage="Ningún ítem en este cuadrante."
               />
+              </>
             )}
           </Card>
 

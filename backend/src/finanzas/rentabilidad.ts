@@ -256,8 +256,22 @@ export async function margenDeItems(
 // =====================================================================
 
 export interface Pareto {
-  /** Los ítems que explican el 80 % del margen, en orden. */
-  items: Array<{ nombre: string; margen: number; acumuladoPct: number }>;
+  /**
+   * Los ítems que explican el 80 % del margen, en orden.
+   *
+   * `cuadrante` viene de la MISMA clasificación que la matriz —se la
+   * pasa la ruta— y no de una segunda cuenta hecha acá. Dos cálculos del
+   * mismo cuadrante es la forma de que un ítem salga «Estrella» en la
+   * matriz y «Enigma» tres centímetros más abajo, en la tabla del
+   * Pareto, sin que nada falle. Es `null` cuando la clasificación no se
+   * pasó o el ítem no se clasifica por no tener costo.
+   */
+  items: Array<{
+    nombre: string;
+    margen: number;
+    acumuladoPct: number;
+    cuadrante: Cuadrante | null;
+  }>;
   /** Cuántos ítems son, y qué porcentaje del catálogo representan. */
   cuantos: number;
   delCatalogoPct: number;
@@ -265,15 +279,39 @@ export interface Pareto {
   lectura: string;
 }
 
-export function pareto(items: ItemRentable[]): Pareto {
+/** La llave con la que un ítem se encuentra en las dos listas. */
+function llaveDeItem(i: { tipo: string; id: string | null; nombre: string }): string {
+  return `${i.tipo}-${i.id ?? i.nombre}`;
+}
+
+export function pareto(
+  items: ItemRentable[],
+  /**
+   * La clasificación de la matriz, para que cada fila del Pareto pueda
+   * mostrar su cuadrante con el mismo color y el mismo nombre. Opcional
+   * a propósito: quien solo quiera el 80/20 —el diagnóstico, por
+   * ejemplo— no tiene que calcular la matriz para pedirlo.
+   */
+  clasificacion?: { items: ItemDeMatriz[] }
+): Pareto {
+  const cuadrantePorItem = new Map<string, Cuadrante | null>();
+  for (const m of clasificacion?.items ?? []) {
+    cuadrantePorItem.set(llaveDeItem(m), m.sinCosto ? null : m.cuadrante);
+  }
+
   const conMargen = items.filter((i) => i.margen > 0).sort((a, b) => b.margen - a.margen);
   const total = conMargen.reduce((s, i) => s + i.margen, 0);
-  const salida: Array<{ nombre: string; margen: number; acumuladoPct: number }> = [];
+  const salida: Pareto["items"] = [];
   let acumulado = 0;
   for (const i of conMargen) {
     acumulado += i.margen;
     const pct = total > 0 ? Math.round((acumulado / total) * 1000) / 10 : 0;
-    salida.push({ nombre: i.nombre, margen: i.margen, acumuladoPct: pct });
+    salida.push({
+      nombre: i.nombre,
+      margen: i.margen,
+      acumuladoPct: pct,
+      cuadrante: cuadrantePorItem.get(llaveDeItem(i)) ?? null,
+    });
     if (pct >= 80) break;
   }
   const delCatalogo = items.length > 0 ? Math.round((salida.length / items.length) * 1000) / 10 : 0;

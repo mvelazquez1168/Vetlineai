@@ -1,9 +1,11 @@
 import { Pool, PoolClient } from "pg";
 import { politicaNumero } from "../clinica/politicas";
 import {
+  EL_EXPEDIENTE_NO_MENCIONA_FALLECIMIENTO,
   POLITICA_DIAS_REVISION,
   POLITICA_DIAS_REVISION_DESPARASITACION,
   RECORDATORIO_PASA_LA_REVISION,
+  VINO_EN_LOS_ULTIMOS_TRES_ANIOS,
 } from "./revisionPreventivos";
 import { hoyEnLaClinica } from "../fecha";
 // LA UNICA DEFINICION DE INGRESO (D-022). Ver el comentario en la
@@ -312,6 +314,11 @@ export async function colaDeResumenes(
         -- La expresión vive en revisionPreventivos.ts porque la
         -- comparten la lista, los contadores y esto.
         AND ${RECORDATORIO_PASA_LA_REVISION}
+        -- LAS DOS GUARDAS DEL ARRANQUE. Ver revisionPreventivos.ts: el
+        -- estado de la mascota no alcanza porque Digital Vet marca
+        -- fallecidas solo 10 de 1 480.
+        AND ${EL_EXPEDIENTE_NO_MENCIONA_FALLECIMIENTO}
+        AND ${VINO_EN_LOS_ULTIMOS_TRES_ANIOS}
         -- EL ANTIRREPETIDO, POR DUEÑO. Ver el encabezado: por aplicación
         -- la primera ronda no terminaba.
         --

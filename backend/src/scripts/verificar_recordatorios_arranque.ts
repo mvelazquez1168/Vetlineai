@@ -277,14 +277,35 @@ async function main() {
         ).rows[0].id;
 
       let expediente = 950000;
-      const crearMascota = async (duenoId: string, nombre: string) =>
-        (
+      // LA MASCOTA NACE CON UNA ATENCION RECIENTE, y hace falta decir por
+      // que: desde el 14 de diciembre la cola exige que la mascota haya
+      // venido en los ultimos tres anios —es una de las dos guardas del
+      // arranque, y saca 748 de las 1 520 de Medicavet—. Los fixtures
+      // creaban mascotas sin ninguna atencion, asi que la guarda las
+      // sacaba a todas y este arnes paso de 7 fallos a 17 sin que nada
+      // estuviera roto.
+      // `conAtencion` ES OPCIONAL A PROPOSITO. Carla e Irene tienen que
+      // parecer clientes que NO vienen —es lo que sus aserciones miden—,
+      // y darles una atencion reciente las sacaba de «Por recuperar». La
+      // primera version se la daba a todas y rompio tres aserciones que
+      // nada tenian que ver con las guardas.
+      const crearMascota = async (duenoId: string, nombre: string, conAtencion = true) => {
+        const id = (
           await db.query<{ id: string }>(
             `INSERT INTO pacientes (tenant_id, propietario_id, nombre, especie, numero_expediente)
              VALUES ($1,$2,$3,'canino',$4) RETURNING id`,
             [tenantId, duenoId, nombre, String(++expediente)]
           )
         ).rows[0].id;
+        if (conAtencion) {
+          await db.query(
+            `INSERT INTO atenciones (tenant_id, paciente_id, estado, origen_sistema, creado_en)
+             VALUES ($1,$2,'cerrada','probe', now() - interval '30 days')`,
+            [tenantId, id]
+          );
+        }
+        return id;
+      };
 
       const preventivo = async (
         pacienteId: string,
@@ -328,7 +349,7 @@ async function main() {
       ids.bruno = { dueno: bruno, mascotas: [b1, b2] };
 
       const carla = await crearDueno("Carla");
-      const c1 = await crearMascota(carla, "Mishi");
+      const c1 = await crearMascota(carla, "Mishi", false);
       await preventivo(c1, "vacunacion", haceDias(1095), haceDias(730), "RABIA");
       ids.carla = { dueno: carla, mascotas: [c1] };
 
@@ -395,7 +416,7 @@ async function main() {
       // Y UNO QUE TUVO UNA CITA CANCELADA, que no cuenta: una cita que
       // no se atendió no dice que el cliente vino.
       const irene = await crearDueno("Irene");
-      const i1 = await crearMascota(irene, "Toto");
+      const i1 = await crearMascota(irene, "Toto", false);
       await preventivo(i1, "vacunacion", "2023-11-01", "2024-11-01", "RABIA");
       ids.irene = { dueno: irene, mascotas: [i1] };
       await db.query(

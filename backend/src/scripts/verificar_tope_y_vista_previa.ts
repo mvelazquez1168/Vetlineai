@@ -155,6 +155,15 @@ async function main() {
             [tenantId, dueno, `Mascota de ${nombre}`, String(++expediente)]
           )
         ).rows[0].id;
+        // UNA ATENCION RECIENTE, porque la cola exige que la mascota haya
+        // venido en los ultimos tres anios (guarda del arranque, 14 de
+        // diciembre). Sin esto la guarda saca a las cuatro y la seccion 7
+        // mide una cola vacia.
+        await db.query(
+          `INSERT INTO atenciones (tenant_id, paciente_id, estado, origen_sistema, creado_en)
+           VALUES ($1,$2,'cerrada','probe', now() - interval '30 days')`,
+          [tenantId, mascota]
+        );
         // Una vacuna que vence pasado mañana: entra en la cola del
         // resumen, que es lo que la vista previa tiene que listar.
         await db.query(

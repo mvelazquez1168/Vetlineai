@@ -132,6 +132,88 @@ export type MotivoDeEliminacion = (typeof MOTIVOS_DE_ELIMINACION)[number];
  * y saldría sin que nadie la mirara — lo contrario de para qué existe
  * la revisión.
  */
+// ---------------------------------------------------------------------
+// LAS DOS GUARDAS DEL ARRANQUE — pedidas por Miguel el 13 de diciembre
+// ---------------------------------------------------------------------
+//
+// POR QUE EXISTEN. Digital Vet marca como fallecidas solo **10** de sus
+// 1 480 mascotas: las otras 530 vienen con el estado en «NA». Medido en
+// produccion despues de la carga del 14 de diciembre, Vetline tiene 74
+// mascotas que no estan activas — y eso tampoco alcanza.
+//
+// Un recordatorio de vacuna al dueno de una mascota muerta es el peor
+// error posible de este arranque, y no se puede evitar con el estado
+// solo. Asi que se miran dos senales mas:
+//
+//   1. **LO QUE DICE EL EXPEDIENTE.** Si alguna atencion menciona un
+//      fallecimiento o una eutanasia, no sale aviso. Son 24 mascotas en
+//      Medicavet, y ninguna de ellas tiene hoy el estado «fallecido»:
+//      exactamente las que el estado no cubre.
+//
+//      Se buscan las dos palabras y sus variantes en los siete campos de
+//      texto de la atencion. Es una heuristica y por eso NO cambia el
+//      estado de la mascota: solo frena el aviso. Marcar la ficha a
+//      partir de una palabra suelta seria decidir que un animal murio
+//      porque alguien escribio «riesgo de fallecimiento».
+//
+//   2. **TRES ANOS SIN VENIR.** Una mascota que no pasa por la clinica
+//      desde hace tres anos puede haber muerto, mudado o cambiado de
+//      veterinario, y en los tres casos el recordatorio sobra. Son 748
+//      de 1 520 en Medicavet: casi la mitad, y es el precio de arrancar
+//      con seis anos de historia importada.
+//
+// LAS DOS ESPERAN EL ALIAS `pa` para `pacientes`.
+// ---------------------------------------------------------------------
+
+/** Las palabras que delatan un fallecimiento en el texto del expediente. */
+export const PALABRAS_DE_FALLECIMIENTO = "(fallec|eutanas|euthanas|muri[oó]|defunci)";
+
+export const EL_EXPEDIENTE_NO_MENCIONA_FALLECIMIENTO = `NOT EXISTS (
+  SELECT 1 FROM atenciones a_fall
+   WHERE a_fall.paciente_id = pa.id
+     AND concat_ws(' ', a_fall.motivo_consulta, a_fall.anamnesis, a_fall.examen_general,
+                   a_fall.evaluacion, a_fall.plan_tratamiento, a_fall.indicaciones_cliente,
+                   a_fall.nota_medica)
+         ~* '${PALABRAS_DE_FALLECIMIENTO}'
+)`;
+
+/**
+ * «Vino a la clinica» ES LO MISMO ACA QUE EN «POR RECUPERAR».
+ *
+ * La primera version de esto miraba SOLO las atenciones, y eso creaba una
+ * segunda definicion de «vino»: el sistema ya tenia
+ * `CLIENTE_CON_ACTIVIDAD_RECIENTE` —atencion, venta o cita completada— y
+ * mirar nada mas las atenciones dejaba afuera al cliente que pasa por el
+ * mostrador a comprar alimento. Lo encontro el arnes: fabian tiene una
+ * venta, hector una cita, y los dos quedaban bloqueados.
+ *
+ * Es el patron de «una sola fuente, no copias que divergen», y acá la
+ * copia vivio diez minutos.
+ *
+ * LA VENTA ES DEL DUENO, no de la mascota: Digital Vet no liga la venta a
+ * un animal. Asi que una compra del dueno cuenta para todas sus mascotas
+ * —que es lo correcto: el dueno vino, y lo que se decide es si se le
+ * escribe a el—.
+ */
+export const VINO_EN_LOS_ULTIMOS_TRES_ANIOS = `(
+  EXISTS (
+    SELECT 1 FROM atenciones a_vino
+     WHERE a_vino.paciente_id = pa.id
+       AND a_vino.creado_en >= now() - interval '3 years'
+  )
+  OR EXISTS (
+    SELECT 1 FROM citas ci_vino
+     WHERE ci_vino.paciente_id = pa.id AND ci_vino.estado = 'completada'
+       AND ci_vino.fecha >= (now() - interval '3 years')::date
+  )
+  OR EXISTS (
+    SELECT 1 FROM vta_cuentas cu_vino
+     WHERE cu_vino.propietario_id = pa.propietario_id
+       AND cu_vino.estado <> 'anulada'
+       AND COALESCE(cu_vino.cerrada_en, cu_vino.abierta_en) >= now() - interval '3 years'
+  )
+)`;
+
 export const RECORDATORIO_PASA_LA_REVISION = `(
   COALESCE(rev.estado, '') <> 'eliminada'
   AND (

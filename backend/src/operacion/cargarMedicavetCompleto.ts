@@ -318,7 +318,7 @@ async function cargarClientes(
                   email = COALESCE(email, $3),
                   direccion = COALESCE(direccion, $4),
                   numero_identificacion = COALESCE(numero_identificacion, $5),
-                  tipo_identificacion_id = COALESCE(tipo_identificacion_id, $9::uuid),
+                  tipo_identificacion_id = COALESCE(tipo_identificacion_id, $8::uuid),
                   origen_sistema = COALESCE(origen_sistema, 'digital_vet'),
                   origen_id = COALESCE(origen_id, $6),
                   creado_en = LEAST(creado_en, COALESCE($7::timestamptz, creado_en))
@@ -335,7 +335,6 @@ async function cargarClientes(
             numeroFinal,
             origenId,
             ingreso ? `${ingreso}T12:00:00Z` : null,
-            null,
             numeroFinal ? tipoId : null,
           ]
         );

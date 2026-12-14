@@ -811,3 +811,32 @@ Las ventas se cargan a diario, así que el IVA no debería dar cero. **Revisar d
 tocar nada**: si las ventas importadas de Digital Vet traen el impuesto desglosado, y de dónde toma
 el dato el reporte. Puede que el defecto sea del reporte, de la importación, o que el dato no
 exista —y en ese último caso lo que corresponde es decirlo, no calcular un IVA inventado—.
+
+---
+
+# EL ORDEN DE LA COLA — fijado por Miguel el 13 de diciembre
+
+Este bloque manda sobre el orden en que aparece todo lo de abajo.
+
+**Salió de la cola:** el cuadre del Reporte de Grooming. Fiorela lo probó contra la importación del
+11 y da exacto.
+
+## Los nueve, en este orden, por delante de todo lo de caja y facturación
+
+1. **Paquetes: editar duplica.** Al grabar se crea un paquete nuevo en vez de actualizar el que se
+   estaba editando.
+2. **Paquetes: eliminar.** El que nunca se usó ni se vendió se puede borrar; el que ya tiene ventas
+   se desactiva.
+3. **IVA del período en cero** en Resultados y rentabilidad. Arranca por medir si el dato existe en
+   lo importado, no por calcular un IVA inventado.
+4. **Motivo y tipo de consulta, del mismo catálogo.**
+5. **Filtro por nombre** en la lista de pacientes sin dueño (Calidad de datos).
+6. **Receta de insumos con una lista más ancha.**
+7. **Confirmar las 124 razas pendientes.**
+8. **Tarjetas descuadradas** —el simulador con el asesor abierto—.
+9. **Notificaciones y Fidelización con la apariencia de Vetline Clinic.**
+
+## Después
+
+La **validación del CABYS por ítem en los paquetes** y el resto de la caja. Después, el orden que ya
+tenían los demás bloques de este documento.

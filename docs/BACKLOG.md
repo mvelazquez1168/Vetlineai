@@ -858,11 +858,87 @@ Este bloque manda sobre el orden en que aparece todo lo de abajo.
    —se revisó archivo por archivo—, así que «la apariencia de Vetline Clinic» no se puede convertir
    en un cambio sin saber qué se ve distinto. **PENDIENTE P-6, con la pregunta en el informe.**
 
-## Después
+## EL ORDEN DE LA COLA — fijado por Miguel el 14 de diciembre
 
-~~La **validación del CABYS por ítem en los paquetes**~~ (hecha, `19f24c7`) ~~y asignarlo sin salir
-del cobro~~ (hecho, `73f3a5e`). ~~y no crear cuentas vacías~~ (hecho, `e34e33d`; la numeración se midió
-y **está bien**: 21 381 cuentas del 1 al 21 381, sin huecos ni repetidos). ~~y las denominaciones del arqueo~~ (hecho,
-`6d6d875`: la pantalla prometía agregar y quitar, y además «quitar» no quitaba nada porque el GET
-no respetaba la desactivación de la clínica). Queda **el resto de la caja**: la lista de cuentas
-abiertas con su aviso de duplicada y los avisos que se quedan pegados. Después, el orden que ya tenían los demás bloques de este documento.
+**De menor a mayor esfuerzo, para tener resultados rápidos.** Reemplaza el bloque «Después»
+anterior y manda sobre el orden en que aparece todo lo demás en este documento.
+
+**Cómo se trabaja desde el 14/12:** se construye en local siguiendo este orden, cada punto
+commiteado y con sus verificadores en verde, y con push a GitHub. **Nada sale a producción hasta
+que Miguel lo indique.** Cada informe dice qué quedó listo para desplegar y qué verificadores se
+corrieron.
+
+### Autorizado y pendiente de la ventana nocturna
+
+Antes que la cola numerada, lo ya decidido para esta noche:
+
+1. **Las 866 atenciones** de Digital Vet (idempotente por Id, ligadas por nombre de mascota dentro
+   del cliente; lo que no se pueda ligar va a la lista de Fiorela).
+2. **La lista para Fiorela**, con lo que no se pudo resolver solo.
+3. ~~**Las aserciones del corte de 90 días**~~ — hechas el 14/12 (`8272259`): el corte se mantiene
+   y las cuatro aserciones que pedían lo contrario pasaron a pedir esa regla.
+
+### La cola, en orden
+
+| # | Punto | Nota |
+|---|---|---|
+| 1 | **Presupuesto aceptado en la caja**: confirmar primero; si ya funciona, solo decir dónde está | **movido del 6 al 1** — ver abajo |
+| 2 | El atajo **Alt+D** se sale del botón | |
+| 3 | Renombrar **«Enviar mensaje sobre esto»** para que diga lo que hace | |
+| 4 | **Un color por cuadrante** en la matriz de volumen y margen | |
+| 5 | **Patrocinios**: «Marca que aporta» lista marcas, no proveedores | |
+| 6 | **Registrar una compra**: la última línea arriba y el foco del cursor | |
+| 7 | El **buscador del manual** pone primero la página equivocada | |
+| 8 | **Reservas**: el plazo de guardado corre en horario de atención | |
+| 9 | **Oportunidades asignadas** visibles para quien las recibe | |
+| 10 | **Pareto como tabla** | |
+| 11 | **Rentabilidad por ítem** con el mismo componente Pareto | |
+| 12 | **Pestaña de clientes** con Pareto, mismo componente | |
+| 13 | **Línea de tiempo del propietario**, reusando la del paciente | |
+| 14 | **Pantallas heredadas sin el color de la clínica** | **bloqueado** hasta la captura de Miguel |
+| 15 | **La línea de negocio de un cargo** con una sola regla | |
+| 16 | **Editar producto y editar servicio**: la columna derecha, relevando primero | |
+| 17 | **Costo de los servicios** en el formulario | |
+| 18 | **Comisión de tarjetas** en el margen | |
+| 19 | **Gastos de Finanzas** | |
+| 20 | **Vista previa de mensajes con variables** en todo el sistema | |
+| 21 | **Etiquetas de color** | |
+| 22 | **Publicación en la app del cliente** | |
+| 23 | **Estado de resultados** con costos variables detallados | |
+| 24 | **El comprobante electrónico ligado a su venta** | tenía fecha límite del 1 de enero — ver abajo |
+| 25 | **Centro único de mensajes** | |
+
+### Fuera de la cola numerada
+
+- **Facturación electrónica con Hacienda**: va al final y se trabaja **solo cuando Miguel lo
+  indique**. No se toca hasta su aviso.
+- **Encender la fidelización**: decisión de Miguel.
+- **Reporte de preventivos accionable**: en espera.
+
+### Lo que NO aparece en la lista nueva, y sigue pendiente
+
+El bloque «Después» que esto reemplaza terminaba con un punto que la lista del 14/12 no menciona, y
+que no está hecho: **la lista de cuentas abiertas con su aviso de duplicada, y los avisos de caja
+que se quedan pegados**. Lo dejo acá anotado en vez de dejarlo desaparecer con el bloque viejo.
+**No sé dónde lo querés en el orden nuevo.**
+
+### Lo que moví, y por qué
+
+**«Presupuesto aceptado en la caja» del 6 al 1.** Es el único punto de la lista que puede costar
+cero: el encargo es *confirmar* si ya funciona y, si funciona, solo decir dónde está. Si ya está
+hecho, es el resultado más rápido de toda la cola y no tiene sentido que espere detrás de cinco
+puntos que sí requieren tocar código. Si no está hecho, se sabe enseguida y vuelve a su lugar por
+esfuerzo real.
+
+### Dos cosas que hay que mirar de este orden
+
+1. **El punto 24 tenía fecha.** «El comprobante electrónico ligado a su venta» figura en este mismo
+   documento como **ALTA · antes del 1 de enero de 2027**, y en el orden nuevo queda anteúltimo.
+   Puede ser deliberado —la facturación con Hacienda quedó fuera de la cola y a la espera de tu
+   aviso, y este punto es parte de eso— pero si la fecha sigue en pie, entre el 24 y el 1 de enero
+   quedan pocos días hábiles. **Lo dejo donde lo pusiste y lo señalo.**
+2. **El punto 14 está bloqueado**, así que en la práctica la cola salta del 13 al 15 hasta que
+   llegue la captura.
+
+---
+

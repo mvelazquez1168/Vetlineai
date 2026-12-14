@@ -2,6 +2,7 @@ import { PoolClient } from "pg";
 import { huecosLibres, aMinutos } from "../agenda/disponibilidad";
 import { crearCita } from "../agenda/citas";
 import { fechaHoyEnZona, zonaDeLaClinica } from "../fecha";
+import { sumarMinutosHabiles } from "../clinica/horarios";
 
 // ---------------------------------------------------------------------
 // RESERVAS EN LÍNEA — fase 3, puntos 2 y 4.
@@ -311,7 +312,19 @@ function instanteDe(fecha: string, hora: string, zona: string): Date {
 
 export type ResultadoReserva =
   | { ok: true; modo: "automatica"; citaId: string }
-  | { ok: true; modo: "solicitud"; solicitudId: string; retenerHasta: string }
+  | {
+      ok: true;
+      modo: "solicitud";
+      solicitudId: string;
+      retenerHasta: string;
+      /**
+       * Desde cuando la clinica puede confirmar, cuando la solicitud
+       * llego con la clinica cerrada. `null` cuando estaba abierta.
+       */
+      confirmamosDesde: string | null;
+      /** El aviso ya redactado, o `null` si no hace falta ninguno. */
+      avisoFueraDeHorario: string | null;
+    }
   | { ok: false; error: string };
 
 /**
@@ -430,13 +443,36 @@ export async function pedirCita(
   // índice único. Perder esa carrera no es un error del sistema: es que
   // alguien tomó la hora un segundo antes, y al cliente se le dice
   // exactamente eso.
+  // -------------------------------------------------------------------
+  // EL PLAZO CORRE EN HORARIO DE ATENCION, no en horas de reloj
+  // -------------------------------------------------------------------
+  //
+  // Esto decia `now() + ($10 || ' minutes')::interval`, y con los 240
+  // minutos de hoy una solicitud de las 22:00 vencia a las 02:00 --de
+  // madrugada, sin que nadie la hubiera visto--. A las 06:00 el job la
+  // pasaba a «vencida» y la agenda liberaba la hora: al cliente le
+  // cancelaban sola la reserva mientras dormia.
+  //
+  // `sumarMinutosHabiles` salta noches, los dias que la clinica no abre y
+  // los feriados configurados, usando el MISMO horario que la agenda. Si
+  // la clinica no tiene horario cargado se cae a horas de reloj, igual
+  // que antes, y lo avisa con `enHorario: false`.
+  const zona = await zonaDeLaClinica(db, tenantId);
+  const plazo = await sumarMinutosHabiles(
+    db,
+    tenantId,
+    new Date(),
+    cfg.retencionMinutos,
+    zona
+  );
+
   let s;
   try {
     s = await db.query<{ id: string; retener_hasta: string }>(
       `INSERT INTO app_cli_solicitudes_cita
          (tenant_id, propietario_id, paciente_id, servicio_id, medico_id,
           fecha, hora_inicio, duracion_minutos, nota_cliente, retener_hasta)
-       VALUES ($1,$2,$3,$4,$5,$6::date,$7::time,$8,$9, now() + ($10 || ' minutes')::interval)
+       VALUES ($1,$2,$3,$4,$5,$6::date,$7::time,$8,$9,$10::timestamptz)
        RETURNING id, retener_hasta::text`,
       [
         tenantId,
@@ -448,7 +484,7 @@ export async function pedirCita(
         datos.hora,
         servicio.duracionMinutos,
         datos.nota?.trim() || null,
-        String(cfg.retencionMinutos),
+        plazo.vence.toISOString(),
       ]
     );
   } catch (err) {
@@ -465,5 +501,27 @@ export async function pedirCita(
     modo: "solicitud",
     solicitudId: s.rows[0].id,
     retenerHasta: s.rows[0].retener_hasta,
+    // FUERA DE HORARIO SE LO DECIMOS AL INSTANTE. Sin esto, el cliente
+    // que pide a las 22:00 se queda esperando una confirmacion que no va
+    // a llegar hasta la mañana, sin saberlo. `abreEn` viene en null
+    // cuando la clinica ya esta abierta, asi que el aviso sale solo
+    // cuando corresponde.
+    confirmamosDesde: plazo.abreEn ? plazo.abreEn.toISOString() : null,
+    avisoFueraDeHorario: plazo.abreEn
+      ? `Recibimos su solicitud. Se la confirmamos a partir de las ${horaEnZona(
+          plazo.abreEn,
+          zona
+        )}.`
+      : null,
   };
+}
+
+/** La hora de un instante en la zona de la clinica, «08:00». */
+function horaEnZona(d: Date, zona: string): string {
+  return new Intl.DateTimeFormat("es-CR", {
+    timeZone: zona,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(d);
 }

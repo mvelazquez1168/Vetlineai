@@ -75,7 +75,15 @@ export async function bandeja(
        LEFT JOIN personas per ON per.id = s.medico_id
       WHERE s.tenant_id = $1
         AND ($2::boolean OR s.estado IN ('retenida', 'otra_hora'))
-      ORDER BY s.estado = 'retenida' DESC, s.fecha, s.hora_inicio`,
+      -- LAS PENDIENTES PRIMERO, Y ENTRE ELLAS LA QUE SE VENCE ANTES.
+      --
+      -- Ordenaba por la fecha de la CITA, que es otra cosa: una solicitud
+      -- para dentro de tres semanas con el plazo por vencerse salia
+      -- despues de una para mañana recien llegada. Lo que recepcion tiene
+      -- que atender primero es lo que se le va a vencer, no lo que esta
+      -- mas cerca en el calendario. Pedido del 14/12: «al abrir, las
+      -- pendientes aparecen primero».
+      ORDER BY s.estado = 'retenida' DESC, s.retener_hasta, s.fecha, s.hora_inicio`,
     [tenantId, opciones.incluirCerradas === true]
   );
   return r.rows.map((f) => ({

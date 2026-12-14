@@ -295,13 +295,25 @@ export function AppClienteReservas() {
             disabled={ocupado}
             onBlur={(e) => void guardarConfig({ ventanaCancelacionHoras: Number(e.target.value) })}
           />
-          <Input
-            label="Se les guarda la hora (minutos)"
-            type="number"
-            defaultValue={cfg.retencionMinutos}
-            disabled={ocupado || cfg.modo === "automatica"}
-            onBlur={(e) => void guardarConfig({ retencionMinutos: Number(e.target.value) })}
-          />
+          <div>
+            <Input
+              label="Se les guarda la hora (minutos)"
+              type="number"
+              defaultValue={cfg.retencionMinutos}
+              disabled={ocupado || cfg.modo === "automatica"}
+              onBlur={(e) => void guardarConfig({ retencionMinutos: Number(e.target.value) })}
+            />
+            {/* EL TEXTO DICE CÓMO SE CUENTA. Sin esto, 240 minutos se lee
+                como «cuatro horas de reloj», y una solicitud de las 22:00
+                parecería vencer a las 02:00 — que es justamente lo que
+                hacía antes del 14 de diciembre y por lo que a los clientes
+                se les cancelaba sola la reserva de madrugada. */}
+            <p className="mt-1 text-xs text-text-muted">
+              El tiempo se cuenta <strong>en horario de atención</strong>: salta las noches, los
+              días que la clínica no abre y los feriados. Una solicitud de las 10 de la noche
+              empieza a contar cuando la clínica abre.
+            </p>
+          </div>
           <Input
             label="Citas pendientes por cliente"
             type="number"

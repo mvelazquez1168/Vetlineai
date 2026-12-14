@@ -1,3 +1,4 @@
+import { plural } from "../../lib/plural";
 import { useBuscarClientes } from "../../hooks/useBuscarClientes";
 import { useEffect, useState } from "react";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
@@ -273,6 +274,22 @@ export function PresupuestoNuevo() {
           onChange={(e) => setVigencia(e.target.value)}
         />
       </div>
+
+      {/* EL TOTAL TAMBIEN ARRIBA. Estaba solo al pie, y con diez lineas
+          cotizadas hay que bajar hasta el final para saber en cuanto va
+          el presupuesto -- justo mientras se lo esta armando con el
+          cliente adelante. El del pie se queda: es el cierre. Punto 6 de
+          la cola del 14/12, «lo mismo en presupuestos». */}
+      {lineas.some((l) => Number(l.cantidad.replace(",", ".")) > 0) && (
+        <div className="flex items-baseline justify-between rounded-lg border border-black/5 bg-black/[0.02] px-3 py-2">
+          <span className="text-sm text-text-secondary">
+            {plural(lineas.length, "línea", "líneas")}
+          </span>
+          <span className="text-sm font-semibold text-text-primary">
+            {formatearMonto(total)}
+          </span>
+        </div>
+      )}
 
       <div className="space-y-3">
         {lineas.map((l, i) => (

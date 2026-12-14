@@ -1,7 +1,7 @@
 import { plural } from "../../lib/plural";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Badge,
@@ -26,6 +26,7 @@ import {
   formatearMonto,
   inventarioApi,
 } from "../../lib/inventarioApi";
+import { ResumenDeLineas } from "../../components/inventario/ResumenDeLineas";
 import { BuscadorDeCompra } from "../../components/inventario/BuscadorDeCompra";
 
 // ---------------------------------------------------------------------
@@ -81,6 +82,16 @@ export function Compras() {
     documento: string;
     fecha: string;
     lineas: Array<{
+      /**
+       * UNA CLAVE PROPIA, que no es el indice.
+       *
+       * La linea nueva entra ARRIBA (pedido del 14/12: «el ultimo
+       * producto agregado queda primero»), asi que todos los indices se
+       * corren. Con `key` por indice, React tira y rehace cada fila: se
+       * pierde el foco que acabamos de poner y, si alguien estaba
+       * escribiendo, lo que habia escrito.
+       */
+      clave: number;
       productoId: string;
       presentacionId: string;
       nombre: string;
@@ -91,6 +102,17 @@ export function Compras() {
     }>;
   } | null>(null);
 
+  /**
+   * El contador de claves de linea.
+   *
+   * `useRef` y no `useState`: cambiarlo no tiene que redibujar nada, y
+   * dos productos agregados en el mismo tick no pueden recibir la misma
+   * clave --que es lo que pasaria leyendo `lineas.length`--.
+   */
+  const proximaClave = useRef(1);
+  /** La linea recien agregada, para resaltarla un momento. */
+  const [lineaNueva, setLineaNueva] = useState<number | null>(null);
+
   // LA EDICIÓN DE LA ORDEN. `lineas` es la orden entera: lo que no
   // quede acá, se borró.
   const [editando, setEditando] = useState<{
@@ -98,6 +120,8 @@ export function Compras() {
     motivo: string;
     lineas: Array<{
       id?: string;
+      /** Ver `clave` en la compra directa: la linea nueva entra arriba. */
+      clave: number;
       productoId: string;
       presentacionId: string;
       nombre: string;
@@ -251,6 +275,37 @@ export function Compras() {
       toast.error("Agregue al menos un producto con cantidad.");
       return;
     }
+
+    // -----------------------------------------------------------------
+    // AVISO DE VENCIMIENTO, ANTES DE REGISTRAR
+    // -----------------------------------------------------------------
+    //
+    // Una fecha de vencimiento ya pasada casi siempre es un año mal
+    // tecleado --2025 por 2026--, y entra al inventario como un lote
+    // vencido que despues aparece en las alertas sin que nadie entienda
+    // por que. Se avisa y se deja seguir: puede ser real, un saldo que el
+    // proveedor liquido barato.
+    //
+    // LO QUE NO SE PUEDE HACER HOY, y por eso no se hizo: el pedido decia
+    // «si el PRODUCTO MANEJA VENCIMIENTO y queda vacio». `inv_productos`
+    // no tiene ninguna columna que diga si lo maneja --se verifico con el
+    // esquema, no de memoria--, asi que no hay forma de distinguir el
+    // alimento del antibiotico. Avisar «falta el vencimiento» en todas
+    // las lineas seria ruido en la mayoria. Queda como pregunta para
+    // Miguel en el BACKLOG, sin inventarle un campo al producto.
+    const vencidas = lineas.filter(
+      (l) => l.vencimiento !== "" && l.vencimiento < compraDirecta.fecha
+    );
+    if (vencidas.length > 0) {
+      const sigue = window.confirm(
+        `${plural(vencidas.length, "producto entra", "productos entran")} con fecha de ` +
+          `vencimiento ANTERIOR a la del documento:\n\n` +
+          vencidas.map((l) => `· ${l.nombre} — vence ${l.vencimiento}`).join("\n") +
+          `\n\n¿Registrar la compra igual?`
+      );
+      if (!sigue) return;
+    }
+
     setOcupado(true);
     try {
       const r = await inventarioApi.compraDirecta({
@@ -288,6 +343,10 @@ export function Compras() {
         motivo: "",
         lineas: d.lineas.map((l) => ({
           id: l.id,
+          // Las lineas que ya existen tambien reciben su clave: el `key`
+          // tiene que ser uno solo para todas, o React mezcla las dos
+          // familias al agregar una nueva arriba.
+          clave: proximaClave.current++,
           productoId: l.producto_id,
           presentacionId: l.presentacion_id,
           nombre: l.producto,
@@ -680,29 +739,57 @@ export function Compras() {
               />
             </div>
 
+            {/* EL TOTAL, ARRIBA. Pedido del 14/12: «sin bajar». Con
+                quince lineas, el total al pie queda fuera de la vista y
+                hay que hacer scroll para saber cuanto se esta
+                registrando -- justo cuando se va a apretar el boton. */}
+            <ResumenDeLineas lineas={compraDirecta.lineas} />
+
             <BuscadorDeCompra
               etiqueta="Agregar un producto"
-              onElegir={(prod) =>
+              onElegir={(prod) => {
+                const clave = proximaClave.current++;
                 setCompraDirecta((c) =>
                   c === null
                     ? c
                     : {
                         ...c,
+                        // ARRIBA, NO ABAJO. Con el tiquete en la mano se
+                        // cargan diez o quince productos: el que acaba de
+                        // entrar es el unico que importa, y al final de la
+                        // lista queda fuera de la pantalla.
                         lineas: [
-                          ...c.lineas,
                           {
+                            clave,
                             productoId: prod.productoId,
                             presentacionId: prod.presentacionId,
                             nombre: `${prod.nombre} · ${prod.presentacion}`,
                             cantidad: "1",
                             costo: String(prod.ultimoCosto ?? ""),
                             lote: "",
+                            // VACIO, NUNCA LA FECHA DE HOY. Una fecha de
+                            // vencimiento puesta de oficio es un dato
+                            // inventado que despues nadie distingue de uno
+                            // real.
                             vencimiento: "",
                           },
+                          ...c.lineas,
                         ],
                       }
-                )
-              }
+                );
+                setLineaNueva(clave);
+                // EL CURSOR VA A CANTIDAD. Es el unico campo que hay que
+                // escribir si o si: el costo viene del ultimo conocido.
+                // El `setTimeout` espera a que React dibuje la fila nueva:
+                // sin eso, el input todavia no existe cuando lo buscamos.
+                window.setTimeout(() => {
+                  const campo = document.querySelector<HTMLInputElement>(
+                    `[name="linea-${clave}-cantidad"]`
+                  );
+                  campo?.focus();
+                  campo?.select();
+                }, 0);
+              }}
             />
 
             {compraDirecta.lineas.length === 0 ? (
@@ -710,15 +797,27 @@ export function Compras() {
                 Busque arriba el producto que compró. Si no está en el catálogo, créelo primero.
               </p>
             ) : (
-              compraDirecta.lineas.map((l, i) => (
-                <div key={`${l.presentacionId}-${i}`} className="rounded-xl border border-black/5 p-3">
+              compraDirecta.lineas.map((l) => (
+                <div
+                  key={l.clave}
+                  className={`rounded-xl border p-3 transition-colors duration-700 ${
+                    // RESALTADA UN MOMENTO. El resaltado se apaga solo al
+                    // agregar la siguiente: sin eso, con quince lineas
+                    // todas iguales, no se ve cual acaba de entrar.
+                    lineaNueva === l.clave
+                      ? "border-primary bg-primary/5"
+                      : "border-black/5"
+                  }`}
+                >
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-sm font-medium text-text-primary">{l.nombre}</p>
                     <Button
                       variant="ghost"
                       onClick={() =>
                         setCompraDirecta((c) =>
-                          c === null ? c : { ...c, lineas: c.lineas.filter((_, k) => k !== i) }
+                          c === null
+                            ? c
+                            : { ...c, lineas: c.lineas.filter((x) => x.clave !== l.clave) }
                         )
                       }
                     >
@@ -734,18 +833,34 @@ export function Compras() {
                     ] as const).map(([campo, etiqueta, tipo]) => (
                       <Input
                         key={campo}
-                        name={`linea-${i}-${campo}`}
+                        // EL NOMBRE LLEVA LA CLAVE DE LA LINEA, no su
+                        // posicion: con el indice, el foco despues de
+                        // agregar caia en la fila equivocada en cuanto
+                        // hubiera mas de una.
+                        name={`linea-${l.clave}-${campo}`}
                         label={etiqueta}
                         type={tipo}
                         value={l[campo]}
+                        // ENTER VUELVE AL BUSCADOR, para seguir cargando
+                        // el tiquete sin tocar el mouse. Tab ya recorre
+                        // cantidad → costo → lote → vence por el orden del
+                        // DOM, que es el mismo de la grilla.
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            document
+                              .querySelector<HTMLInputElement>('[name="buscar-producto-compra"]')
+                              ?.focus();
+                          }
+                        }}
                         onChange={(e) =>
                           setCompraDirecta((c) =>
                             c === null
                               ? c
                               : {
                                   ...c,
-                                  lineas: c.lineas.map((x, k) =>
-                                    k === i ? { ...x, [campo]: e.target.value } : x
+                                  lineas: c.lineas.map((x) =>
+                                    x.clave === l.clave ? { ...x, [campo]: e.target.value } : x
                                   ),
                                 }
                           )
@@ -798,17 +913,26 @@ export function Compras() {
               />
             )}
 
+            {/* MISMO CRITERIO QUE LA COMPRA DIRECTA: el total arriba, la
+                linea nueva primero y el cursor en la cantidad. El pedido
+                del 14/12 dice «lo mismo en ordenes de compra, toma
+                fisica, presupuestos y traslados», y la cuenta la hace
+                `ResumenDeLineas` para las cinco: cinco copias del mismo
+                total son cinco oportunidades de que una sume distinto. */}
+            <ResumenDeLineas lineas={editando.lineas} />
+
             <BuscadorDeCompra
               etiqueta="Agregar un producto a la orden"
-              onElegir={(prod) =>
+              onElegir={(prod) => {
+                const clave = proximaClave.current++;
                 setEditando((o) =>
                   o === null
                     ? o
                     : {
                         ...o,
                         lineas: [
-                          ...o.lineas,
                           {
+                            clave,
                             productoId: prod.productoId,
                             presentacionId: prod.presentacionId,
                             nombre: `${prod.nombre} · ${prod.presentacion}`,
@@ -816,14 +940,28 @@ export function Compras() {
                             sugeria: null,
                             costo: String(prod.ultimoCosto ?? ""),
                           },
+                          ...o.lineas,
                         ],
                       }
-                )
-              }
+                );
+                setLineaNueva(clave);
+                window.setTimeout(() => {
+                  const campo = document.querySelector<HTMLInputElement>(
+                    `[name="orden-${clave}-cantidad"]`
+                  );
+                  campo?.focus();
+                  campo?.select();
+                }, 0);
+              }}
             />
 
             {editando.lineas.map((l, i) => (
-              <div key={l.id ?? `nueva-${i}`} className="rounded-xl border border-black/5 p-3">
+              <div
+                key={l.clave}
+                className={`rounded-xl border p-3 transition-colors duration-700 ${
+                  lineaNueva === l.clave ? "border-primary bg-primary/5" : "border-black/5"
+                }`}
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-medium text-text-primary">{l.nombre}</p>
                   <div className="flex items-center gap-2">
@@ -873,7 +1011,9 @@ export function Compras() {
                       variant="ghost"
                       onClick={() =>
                         setEditando((o) =>
-                          o === null ? o : { ...o, lineas: o.lineas.filter((_, k) => k !== i) }
+                          o === null
+                            ? o
+                            : { ...o, lineas: o.lineas.filter((x) => x.clave !== l.clave) }
                         )
                       }
                     >
@@ -883,36 +1023,54 @@ export function Compras() {
                 </div>
                 <div className="mt-2 grid gap-2 sm:grid-cols-2">
                   <Input
-                    name={`cantidad-${i}`}
+                    // El nombre lleva la CLAVE y no la posicion: con la
+                    // linea nueva arriba, el indice ya no identifica nada.
+                    name={`orden-${l.clave}-cantidad`}
                     label="Cantidad a pedir"
                     type="number"
                     value={l.cantidad}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        document
+                          .querySelector<HTMLInputElement>('[name="buscar-producto-compra"]')
+                          ?.focus();
+                      }
+                    }}
                     onChange={(e) =>
                       setEditando((o) =>
                         o === null
                           ? o
                           : {
                               ...o,
-                              lineas: o.lineas.map((x, k) =>
-                                k === i ? { ...x, cantidad: e.target.value } : x
+                              lineas: o.lineas.map((x) =>
+                                x.clave === l.clave ? { ...x, cantidad: e.target.value } : x
                               ),
                             }
                       )
                     }
                   />
                   <Input
-                    name={`costo-${i}`}
+                    name={`orden-${l.clave}-costo`}
                     label="Costo esperado"
                     type="number"
                     value={l.costo}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        document
+                          .querySelector<HTMLInputElement>('[name="buscar-producto-compra"]')
+                          ?.focus();
+                      }
+                    }}
                     onChange={(e) =>
                       setEditando((o) =>
                         o === null
                           ? o
                           : {
                               ...o,
-                              lineas: o.lineas.map((x, k) =>
-                                k === i ? { ...x, costo: e.target.value } : x
+                              lineas: o.lineas.map((x) =>
+                                x.clave === l.clave ? { ...x, costo: e.target.value } : x
                               ),
                             }
                       )

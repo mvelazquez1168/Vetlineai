@@ -1,6 +1,7 @@
 import { useBuscarClientes } from "../../hooks/useBuscarClientes";
 import { useEffect, useState } from "react";
 import { paquetesApi } from "../../lib/fidelizacionApi";
+import { atencionApi } from "../../lib/expedienteApi";
 import { CapaModal } from "../../components/ui/CapaModal";
 import { Button } from "../../components/ui/Button";
 import { Input } from "../../components/ui/Input";
@@ -126,6 +127,17 @@ export function NuevaCitaModal({
   const [prioridad, setPrioridad] = useState<PrioridadCita>("normal");
   const [salaId, setSalaId] = useState("");
   const [motivo, setMotivo] = useState("");
+  /**
+   * EL MISMO CATALOGO QUE EL TIPO Y EL MOTIVO DE LA ATENCION.
+   *
+   * La cita pedia el motivo a mano y la atencion tenia su propia lista:
+   * dos lugares donde se escribe lo mismo con palabras distintas, y
+   * despues los reportes no cuadran. Ahora las dos pantallas leen
+   * `exp_catalogos_clinicos.motivo_consulta`.
+   */
+  const [motivosDelCatalogo, setMotivosDelCatalogo] = useState<
+    Array<{ tipo_consulta: string; nombre: string }>
+  >([]);
   /** Los equipos elegidos, sean del tipo de cita o agregados a mano. */
   const [equipoIds, setEquipoIds] = useState<string[]>([]);
   /**
@@ -152,6 +164,20 @@ export function NuevaCitaModal({
   const [motivoYaOcurrida, setMotivoYaOcurrida] = useState("");
 
   const [tipoCitaId, setTipoCitaId] = useState("");
+
+  useEffect(() => {
+    let vivo = true;
+    void atencionApi
+      .tiposDeConsulta()
+      .then((r) => {
+        if (vivo) setMotivosDelCatalogo(r.tipos);
+      })
+      // Un catalogo que no carga no impide agendar: el motivo se escribe.
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, []);
   const [tipos, setTipos] = useState<TipoDeCita[]>([]);
   // EL AVISO DE FUERA DE HORARIO y su motivo. Llega del 409 del backend:
   // la pantalla no reimplementa el horario de la clínica —sería una
@@ -1041,6 +1067,24 @@ export function NuevaCitaModal({
 
             <div className="flex flex-col gap-1.5">
               <label className="text-sm font-semibold text-text-primary">Motivo de consulta</label>
+              {motivosDelCatalogo.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {motivosDelCatalogo.map((m) => (
+                    <button
+                      key={m.tipo_consulta}
+                      type="button"
+                      className="rounded-full border border-black/10 px-2.5 py-1 text-xs text-text-primary hover:border-accent hover:text-primary-texto"
+                      onClick={() =>
+                        setMotivo((previo) =>
+                          previo.trim() === "" ? m.nombre : `${previo.trim()}. ${m.nombre}`
+                        )
+                      }
+                    >
+                      {m.nombre}
+                    </button>
+                  ))}
+                </div>
+              )}
               <textarea
                 className="rounded-lg border border-black/10 bg-background px-4 py-2.5 text-sm focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/30"
                 rows={2}

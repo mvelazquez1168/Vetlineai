@@ -562,6 +562,72 @@ async function main() {
   );
 
   // -------------------------------------------------------------------
+  console.log("\n=== 12b. El tipo y el motivo de consulta, de UN SOLO catalogo ===");
+
+  // Reporte de Medicavet: «la lista de tipos de consulta y la de motivos
+  // de consulta no usan el mismo catalogo». Era cierto: el tipo salia de
+  // los codigos de `exp_plantillas_atencion` y el catalogo
+  // `motivo_consulta` --editable por la clinica-- no lo leia nadie.
+  const delCatalogo = await conAlcanceTenant(tenantId, (db) =>
+    db.query<{ codigo: string; etiqueta: string }>(
+      `SELECT codigo, etiqueta FROM exp_catalogos_clinicos
+        WHERE tipo = 'motivo_consulta' AND activo
+          AND (tenant_id = $1 OR tenant_id IS NULL)
+        ORDER BY orden, etiqueta`,
+      [tenantId]
+    )
+  );
+  const codigosDelCatalogo = new Set(delCatalogo.rows.map((f) => f.codigo));
+  assert(
+    codigosDelCatalogo.size > 0,
+    "la clinica nace con su catalogo de motivos de consulta",
+    codigosDelCatalogo.size
+  );
+
+  // LA PROPIEDAD: ningun codigo de plantilla puede faltar del catalogo.
+  // Si falta uno, la pantalla vuelve a tener dos listas.
+  const plantillasHuerfanas = await pool.query<{ tipo_consulta: string }>(
+    `SELECT DISTINCT p.tipo_consulta
+       FROM exp_plantillas_atencion p
+      WHERE p.activo
+        AND NOT EXISTS (
+          SELECT 1 FROM exp_catalogos_clinicos c
+           WHERE c.tipo = 'motivo_consulta' AND c.codigo = p.tipo_consulta
+        )`
+  );
+  assert(
+    plantillasHuerfanas.rowCount === 0,
+    "TODA plantilla tiene su entrada en el catalogo: una sin entrada es la segunda lista otra vez",
+    plantillasHuerfanas.rows.map((f) => f.tipo_consulta)
+  );
+
+  // Y LA DIVERGENCIA QUE YA HABIA: urgencia / emergencia eran la misma
+  // cosa con dos codigos. Queda uno solo, y activo.
+  const urgencias = await conAlcanceTenant(tenantId, (db) =>
+    db.query<{ codigo: string; activo: boolean }>(
+      `SELECT codigo, activo FROM exp_catalogos_clinicos
+        WHERE tipo = 'motivo_consulta' AND codigo IN ('urgencia', 'emergencia')
+          AND (tenant_id = $1 OR tenant_id IS NULL)`,
+      [tenantId]
+    )
+  );
+  assert(
+    urgencias.rows.some((f) => f.codigo === "urgencia" && f.activo) &&
+      !urgencias.rows.some((f) => f.codigo === "emergencia" && f.activo),
+    "urgencia y emergencia dejaron de ser dos: queda «urgencia», y «emergencia» apagada si existia",
+    urgencias.rows
+  );
+
+  // El tipo por omision --el que usa toda atencion abierta sin elegir
+  // nada-- tiene que estar en la lista. Si no, el selector arranca
+  // mostrando un valor que no ofrece.
+  assert(
+    codigosDelCatalogo.has("consulta_general"),
+    "«consulta_general», que es el tipo por omision, esta en el catalogo",
+    [...codigosDelCatalogo]
+  );
+
+  // -------------------------------------------------------------------
   console.log("\n=== 13. Limpieza ===");
   await pool.query(`DELETE FROM tenants WHERE nombre LIKE $1`, [`${PREFIJO}%`]);
   assert(true, "la clínica de prueba se borró");

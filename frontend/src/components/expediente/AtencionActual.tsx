@@ -196,8 +196,17 @@ export function AtencionActual({
   /** El menú de acciones de la barra fija, por debajo de `lg`. */
   const [menuAcciones, setMenuAcciones] = useState(false);
 
-  const [plantillas, setPlantillas] = useState<
-    Array<{ id: string; tipo_consulta: string; nombre: string }>
+  /**
+   * LOS TIPOS DE CONSULTA, que son los MISMOS motivos de consulta.
+   *
+   * Antes esta lista eran las plantillas de examen, y al lado el
+   * catalogo `motivo_consulta` --editable por la clinica-- no lo leia
+   * nadie. Medicavet lo reporto asi: «el tipo y el motivo salen de
+   * catalogos distintos». Ahora es un solo catalogo y la plantilla es un
+   * atributo de cada entrada.
+   */
+  const [tiposDeConsulta, setTiposDeConsulta] = useState<
+    Array<{ tipo_consulta: string; nombre: string; tiene_plantilla: boolean }>
   >([]);
   const [tipoConsulta, setTipoConsulta] = useState("consulta_general");
 
@@ -392,9 +401,12 @@ export function AtencionActual({
     let vivo = true;
     (async () => {
       try {
-        const [p, s] = await Promise.all([atencionApi.plantillas(), inventarioApi.servicios()]);
+        const [p, s] = await Promise.all([
+          atencionApi.tiposDeConsulta(),
+          inventarioApi.servicios(),
+        ]);
         if (!vivo) return;
-        setPlantillas(p.plantillas);
+        setTiposDeConsulta(p.tipos);
         setServicios(s.servicios as typeof servicios);
       } catch {
         /* el catálogo vacío no impide escribir la nota */
@@ -844,7 +856,10 @@ export function AtencionActual({
                 label="Tipo de consulta"
                 value={tipoConsulta}
                 onChange={(e) => setTipoConsulta(e.target.value)}
-                options={plantillas.map((p) => ({ value: p.tipo_consulta, label: p.nombre }))}
+                options={tiposDeConsulta.map((t) => ({
+                  value: t.tipo_consulta,
+                  label: t.nombre,
+                }))}
               />
             </div>
             <Button onClick={abrir} disabled={ocupado}>
@@ -1057,6 +1072,37 @@ export function AtencionActual({
           <CardTitle>Subjetivo</CardTitle>
           <CardDescription>Lo que cuenta quien trae al paciente.</CardDescription>
           <div className="mt-3 space-y-3">
+            {/*
+              EL MISMO CATALOGO QUE EL TIPO DE CONSULTA. Era el reporte de
+              Medicavet: el tipo salia de una lista y el motivo se escribia
+              a mano, sin relacion con el catalogo `motivo_consulta` que la
+              clinica edita en Administracion. Ahora los dos salen de ahi.
+
+              SIGUE SIENDO TEXTO LIBRE. El motivo de una consulta casi
+              nunca cabe en una palabra --«vomita desde el viernes y no
+              come»-- y cerrarlo a una lista seria perder el dato clinico.
+              El catalogo precarga; el medico sigue escribiendo.
+            */}
+            {!cerrada && esMedico && tiposDeConsulta.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {tiposDeConsulta.map((t) => (
+                  <button
+                    key={t.tipo_consulta}
+                    type="button"
+                    className="rounded-full border border-black/10 px-2.5 py-1 text-xs text-text-primary hover:border-accent hover:text-primary-texto"
+                    onClick={() => {
+                      const actual = String(a?.motivo_consulta ?? "").trim();
+                      guardarCampo(
+                        "motivo_consulta",
+                        actual === "" ? t.nombre : `${actual}. ${t.nombre}`
+                      );
+                    }}
+                  >
+                    {t.nombre}
+                  </button>
+                ))}
+              </div>
+            )}
             <Campo
               etiqueta="Motivo de consulta"
               valor={a?.motivo_consulta}

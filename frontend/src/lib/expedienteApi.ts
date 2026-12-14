@@ -838,16 +838,25 @@ export interface PacienteEnLaClinica {
 }
 
 export const atencionApi = {
-  plantillas: () =>
+  /**
+   * LOS TIPOS DE CONSULTA, del mismo catalogo que los motivos.
+   *
+   * Sale de `exp_catalogos_clinicos.motivo_consulta` --el que la clinica
+   * edita en Administracion-- y no de los codigos de las plantillas. La
+   * plantilla pasa a ser un atributo: `tiene_plantilla` dice si ese tipo
+   * precarga sistemas y textos o si abre la atencion en blanco.
+   */
+  tiposDeConsulta: () =>
     pedir<{
-      plantillas: Array<{
-        id: string;
+      tipos: Array<{
         tipo_consulta: string;
         nombre: string;
+        orden: number;
+        plantilla_id: string | null;
         sistemas: string[];
-        de_la_plataforma: boolean;
+        tiene_plantilla: boolean;
       }>;
-    }>("/expediente/atenciones/plantillas"),
+    }>("/expediente/atenciones/tipos-de-consulta"),
 
   abrir: (d: Record<string, unknown>) =>
     json<{ atencion: { id: string; citaId: string; estado: string; creada: boolean } }>(

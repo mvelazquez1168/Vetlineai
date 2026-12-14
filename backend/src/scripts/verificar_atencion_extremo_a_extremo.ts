@@ -141,7 +141,7 @@ async function main() {
     // =================================================================
     console.log("\n=== Las llamadas que hace la pestaña al abrirse ===");
     const alMontar = [
-      "/expediente/atenciones/plantillas",
+      "/expediente/atenciones/tipos-de-consulta",
       "/inventario/servicios",
       "/inventario/productos?porPagina=100",
       `/expediente/pacientes/${pacienteId}/atencion-en-curso`,

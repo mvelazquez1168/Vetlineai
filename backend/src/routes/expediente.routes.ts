@@ -1382,17 +1382,52 @@ expedienteRouter.get("/pacientes/:id/atencion-en-curso", async (req, res) => {
   }
 });
 
-expedienteRouter.get("/atenciones/plantillas", async (req, res) => {
+// ---------------------------------------------------------------------
+// LOS TIPOS DE CONSULTA SALEN DEL MISMO CATÁLOGO QUE LOS MOTIVOS
+// ---------------------------------------------------------------------
+//
+// Antes esta ruta devolvía las PLANTILLAS, y la pantalla usaba sus
+// códigos como si fueran la lista de tipos de consulta. Al lado vivía el
+// catálogo `motivo_consulta`, editable por la clínica y sin un solo
+// lector. Dos listas para lo mismo, y ya divergidas: `urgencia` en una,
+// `emergencia` en la otra (lo unifica la migración 291).
+//
+// Ahora la lista es el catálogo, y la plantilla es un atributo de cada
+// entrada: `plantilla_id` dice si ese tipo precarga sistemas y textos, o
+// si abre la atención en blanco. Un motivo sin plantilla es válido.
+//
+// Se devuelve también como `plantillas` --el nombre viejo-- para no
+// romper ninguna pantalla que todavía lo pida; las dos claves son el
+// MISMO arreglo, no dos consultas.
+expedienteRouter.get("/atenciones/tipos-de-consulta", async (req, res) => {
   try {
     const r = await req.db!.query(
-      `SELECT id, tipo_consulta, nombre, sistemas, tenant_id IS NULL AS de_la_plataforma
-         FROM exp_plantillas_atencion
-        WHERE activo
-        ORDER BY (tenant_id IS NOT NULL) DESC, nombre`
+      `SELECT c.codigo AS tipo_consulta,
+              c.etiqueta AS nombre,
+              c.orden,
+              p.id AS plantilla_id,
+              COALESCE(p.sistemas, '{}') AS sistemas,
+              p.id IS NOT NULL AS tiene_plantilla
+         FROM exp_catalogos_clinicos c
+         LEFT JOIN LATERAL (
+           SELECT pa.id, pa.sistemas
+             FROM exp_plantillas_atencion pa
+            WHERE pa.tipo_consulta = c.codigo AND pa.activo
+            ORDER BY (pa.tenant_id IS NOT NULL) DESC
+            LIMIT 1
+         ) p ON true
+        WHERE c.tipo = 'motivo_consulta'
+          AND c.activo
+          AND (c.tenant_id IS NOT NULL
+               OR NOT EXISTS (SELECT 1 FROM exp_catalogos_clinicos propio
+                               WHERE propio.tipo = 'motivo_consulta'
+                                 AND propio.tenant_id IS NOT NULL
+                                 AND propio.activo))
+        ORDER BY c.orden, c.etiqueta`
     );
-    res.json({ plantillas: r.rows });
+    res.json({ tipos: r.rows, plantillas: r.rows });
   } catch (err) {
-    fallo(res, err, "GET /expediente/atenciones/plantillas");
+    fallo(res, err, "GET /expediente/atenciones/tipos-de-consulta");
   }
 });
 

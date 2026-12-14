@@ -219,7 +219,13 @@ export function Notificaciones({
       .catch(() => setIsLoading(false));
   }, []);
 
-  const actualizarCampo = (campo: keyof ConfiguracionNotificaciones, valor: boolean | number) => {
+  // `string` se sumó con la copia oculta: es el primer campo de texto de
+  // esta pantalla. Sin eso, el tipo decía que acá solo entran números y
+  // booleanos, que era verdad hasta hoy.
+  const actualizarCampo = (
+    campo: keyof ConfiguracionNotificaciones,
+    valor: boolean | number | string
+  ) => {
     setConfig((prev) => (prev ? { ...prev, [campo]: valor } : prev));
   };
 
@@ -574,6 +580,56 @@ export function Notificaciones({
                 recomendado: el texto queda en el expediente igual.
               </span>
             </div>
+          </Card>
+
+          {/* LA COPIA OCULTA DE CADA AVISO (pedido del 14/12).
+
+              VA DESPUÉS DE LOS AVISOS Y ANTES DEL CANAL: es sobre los
+              mismos correos que se encienden arriba, no sobre una vía de
+              envío distinta. */}
+          <Card>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-text-primary">Copia oculta de los avisos</h2>
+                <p className="mt-1 text-sm text-text-muted">
+                  Cada aviso automático que sale a un cliente llega también a esta casilla, en copia
+                  oculta. <strong>El cliente no la ve</strong> y es el mismo correo, no un resumen.
+                </p>
+              </div>
+              <ToggleDestinatario
+                activo={config.ccoActivo}
+                onChange={(v) => actualizarCampo("ccoActivo", v)}
+              />
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-black/5 pt-4">
+              <label className="text-sm font-semibold text-text-primary" htmlFor="cco-email">
+                Enviar la copia a
+              </label>
+              <input
+                id="cco-email"
+                type="email"
+                inputMode="email"
+                placeholder="recepcion@suclinica.com"
+                value={config.ccoEmail ?? ""}
+                disabled={!config.ccoActivo}
+                onChange={(e) => actualizarCampo("ccoEmail", e.target.value)}
+                className="w-72 max-w-full rounded-lg border border-black/10 bg-background px-3 py-1.5 text-sm disabled:opacity-50"
+              />
+            </div>
+            {/* EL AVISO DE LO QUE NO LLEVA COPIA. Sin esto, el día que la
+                doctora no vea su restablecimiento de contraseña en la
+                casilla va a creer que la copia no funciona. */}
+            <p className="mt-3 text-sm text-text-muted">
+              No llevan copia los correos al <strong>personal</strong> —restablecer la contraseña,
+              verificar el correo, invitar a un médico—: son de quien los recibe, y algunos llevan un
+              enlace de un solo uso.
+            </p>
+            {config.ccoActivo && !(config.ccoEmail ?? "").includes("@") && (
+              <p className="mt-2 rounded-lg border border-warning/30 bg-warning/[0.08] px-3 py-2 text-sm">
+                Escriba la dirección a la que debe llegar la copia: encendida sin dirección no manda
+                nada.
+              </p>
+            )}
           </Card>
 
           {/* EL CANAL DE WHATSAPP (prompt 20). Acá y no en una pantalla

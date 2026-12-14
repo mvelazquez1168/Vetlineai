@@ -472,13 +472,51 @@ export async function ejecutarJobNotificaciones() {
   }
 }
 
-// Horario fijo razonable — 6:00 AM, una vez al día. No corre al arrancar
+/**
+ * CUÁNDO SALEN LOS AVISOS AL CLIENTE.
+ *
+ * ERA LAS 06:00, Y NINGÚN AVISO HABRÍA SALIDO NUNCA.
+ *
+ * Encontrado el 14 de diciembre, dos días antes del arranque de
+ * Medicavet, contestando una pregunta de Miguel. La cadena era esta:
+ *
+ *  1. el trabajo disparaba a las 06:00 de Costa Rica;
+ *  2. la franja de silencio de la clínica es de 08:00 a 20:00, así que
+ *     `puedeEnviar` encolaba TODO con «sale más tarde»;
+ *  3. lo encolado lo despacha `procesarEncolados`, que vive **en este
+ *     mismo trabajo** --a propósito: dos relojes para lo mismo son dos
+ *     horarios que un día no coinciden--;
+ *  4. o sea que el reintento también caía a las 06:00, otra vez fuera de
+ *     la franja;
+ *  5. a los dos reintentos (`REINTENTOS_MAXIMOS`) la fila pasaba a
+ *     `vencida` con «se reintentó N veces y la franja horaria siguió
+ *     cerrada».
+ *
+ * Nada fallaba, nada avisaba: los 24 recordatorios del arranque se
+ * habrían vencido en tres días y la pantalla habría mostrado la cola
+ * llena. El informe de la noche anterior decía «se reprograman, no se
+ * descartan», y era cierto a medias --nadie comprobó que la
+ * reprogramación cayera dentro de la franja--.
+ *
+ * **09:05, de lunes a viernes**, decisión de Miguel del 14 de diciembre.
+ * Dentro de la franja, cinco minutos después de la hora en punto para no
+ * competir con lo que arranca a las 09:00, y sin fines de semana: un
+ * recordatorio que llega un domingo no lo puede atender nadie.
+ *
+ * SIGUE SIENDO CÓDIGO Y NO CONFIGURACIÓN, y eso está anotado en la cola:
+ * la hora por clínica es el paso siguiente. Hoy una sola hora para todas
+ * es correcto porque el trabajo recorre todas las clínicas en una
+ * corrida.
+ */
+const CUANDO_SALEN_LOS_AVISOS = "5 9 * * 1-5";
+
+// No corre al arrancar
 // (a diferencia de los jobs de suscripciones.job.ts) porque estos
 // disparadores son idempotentes por diseño (dedupe en base), así que no
 // hay urgencia de "no esperar el primer intervalo"; correrlo manualmente
 // para verificar está disponible vía ejecutarJobNotificaciones().
 export function iniciarJobNotificaciones() {
-  programar("0 6 * * *", () => {
+  programar(CUANDO_SALEN_LOS_AVISOS, () => {
     ejecutarJobNotificaciones();
   });
 }

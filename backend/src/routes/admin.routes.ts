@@ -852,6 +852,12 @@ const DIAS_SEGUIMIENTO_MAX = 30;
 const RETENCION_AUDIO_MIN = 0;
 const RETENCION_AUDIO_MAX = 720;
 
+// LA DIRECCION DE LA COPIA OCULTA. Deliberadamente floja --algo, arroba,
+// algo, punto, algo--: validar correos con una expresion estricta rechaza
+// direcciones legitimas, y quien decide de verdad es el proveedor. Es el
+// mismo patron que el CHECK de la migracion 297, a proposito.
+const DIRECCION_DE_COPIA = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 const COLUMNAS_CONFIG_NOTIFICACIONES = `
   recordatorio_cita_activo, horas_aviso_recordatorio_cita,
   desparasitacion_activo, dias_aviso_desparasitacion,
@@ -860,7 +866,8 @@ const COLUMNAS_CONFIG_NOTIFICACIONES = `
   seguimiento_posterior_activo, dias_seguimiento_posterior,
   agenda_dia_siguiente_activo, confirmacion_cita_activo,
   cancelacion_cita_activo, informe_disponible_activo, cumpleanos_activo,
-  dictado_ia_activo, dictado_retencion_audio_horas`;
+  dictado_ia_activo, dictado_retencion_audio_horas,
+  cco_activo, cco_email`;
 
 function filaAJson(fila: any) {
   return {
@@ -881,6 +888,10 @@ function filaAJson(fila: any) {
     cumpleanosActivo: fila.cumpleanos_activo,
     dictadoIaActivo: fila.dictado_ia_activo,
     dictadoRetencionAudioHoras: fila.dictado_retencion_audio_horas,
+    // LA COPIA OCULTA (pedido del 14/12). Dos campos y no uno: apagarla
+    // no tiene que borrar la direccion.
+    ccoActivo: fila.cco_activo,
+    ccoEmail: fila.cco_email,
   };
 }
 
@@ -902,7 +913,7 @@ adminRouter.get("/clinica/configuracion-notificaciones", async (req, res) => {
     const creado = await req.db!.query(
       `INSERT INTO configuracion_notificaciones
          (tenant_id, ${COLUMNAS_CONFIG_NOTIFICACIONES})
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
        ON CONFLICT (tenant_id) DO UPDATE SET tenant_id = EXCLUDED.tenant_id
        RETURNING ${COLUMNAS_CONFIG_NOTIFICACIONES}`,
       [
@@ -924,6 +935,11 @@ adminRouter.get("/clinica/configuracion-notificaciones", async (req, res) => {
         d.cumpleanosActivo,
         d.dictadoIaActivo,
         d.dictadoRetencionAudioHoras,
+        // APAGADA POR OMISION: una copia oculta que nadie pidio manda los
+        // avisos de los clientes de una clinica a una casilla que esa
+        // clinica no eligio.
+        false,
+        null,
       ]
     );
     res.json(filaAJson(creado.rows[0]));
@@ -952,6 +968,8 @@ adminRouter.patch("/clinica/configuracion-notificaciones", async (req, res) => {
     cumpleanosActivo,
     dictadoIaActivo,
     dictadoRetencionAudioHoras,
+    ccoActivo,
+    ccoEmail,
   } = req.body as {
     recordatorioCitaActivo?: boolean;
     horasAvisoRecordatorioCita?: number;
@@ -970,6 +988,8 @@ adminRouter.patch("/clinica/configuracion-notificaciones", async (req, res) => {
     cumpleanosActivo?: boolean;
     dictadoIaActivo?: boolean;
     dictadoRetencionAudioHoras?: number;
+    ccoActivo?: boolean;
+    ccoEmail?: string | null;
   };
 
   const enteroValido = (n: unknown, min: number, max: number) =>
@@ -992,7 +1012,9 @@ adminRouter.patch("/clinica/configuracion-notificaciones", async (req, res) => {
     typeof informeDisponibleActivo !== "boolean" ||
     typeof cumpleanosActivo !== "boolean" ||
     typeof dictadoIaActivo !== "boolean" ||
-    !enteroValido(dictadoRetencionAudioHoras, RETENCION_AUDIO_MIN, RETENCION_AUDIO_MAX)
+    !enteroValido(dictadoRetencionAudioHoras, RETENCION_AUDIO_MIN, RETENCION_AUDIO_MAX) ||
+    typeof ccoActivo !== "boolean" ||
+    (ccoActivo && !DIRECCION_DE_COPIA.test(String(ccoEmail ?? "").trim()))
   ) {
     return res.status(400).json({
       error: `Datos inválidos. horasAvisoRecordatorioCita: ${HORAS_AVISO_MIN}-${HORAS_AVISO_MAX}. ` +
@@ -1006,7 +1028,7 @@ adminRouter.patch("/clinica/configuracion-notificaciones", async (req, res) => {
     const result = await req.db!.query(
       `INSERT INTO configuracion_notificaciones
          (tenant_id, ${COLUMNAS_CONFIG_NOTIFICACIONES})
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
        ON CONFLICT (tenant_id) DO UPDATE SET
          recordatorio_cita_activo = EXCLUDED.recordatorio_cita_activo,
          horas_aviso_recordatorio_cita = EXCLUDED.horas_aviso_recordatorio_cita,
@@ -1024,7 +1046,9 @@ adminRouter.patch("/clinica/configuracion-notificaciones", async (req, res) => {
          informe_disponible_activo = EXCLUDED.informe_disponible_activo,
          cumpleanos_activo = EXCLUDED.cumpleanos_activo,
          dictado_ia_activo = EXCLUDED.dictado_ia_activo,
-         dictado_retencion_audio_horas = EXCLUDED.dictado_retencion_audio_horas
+         dictado_retencion_audio_horas = EXCLUDED.dictado_retencion_audio_horas,
+         cco_activo = EXCLUDED.cco_activo,
+         cco_email = EXCLUDED.cco_email
        RETURNING ${COLUMNAS_CONFIG_NOTIFICACIONES}`,
       [
         req.auth!.tenantId,
@@ -1045,6 +1069,11 @@ adminRouter.patch("/clinica/configuracion-notificaciones", async (req, res) => {
         cumpleanosActivo,
         dictadoIaActivo,
         dictadoRetencionAudioHoras,
+        ccoActivo,
+        // SE GUARDA NULL CUANDO ESTA APAGADA Y NO HAY DIRECCION: la base
+        // exige que encendida implique direccion, y guardar "" ahi seria
+        // una cadena vacia que el CHECK rechaza.
+        String(ccoEmail ?? "").trim() || null,
       ]
     );
     res.json(filaAJson(result.rows[0]));

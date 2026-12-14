@@ -50,15 +50,53 @@ let simulados = 0;
  * de desarrollo. El dominio era `.invalid` y no llegó a ninguna persona,
  * pero la salida existió.
  */
+/**
+ * LO ÚLTIMO QUE SE «MANDÓ» EN SIMULACIÓN, para que se pueda verificar.
+ *
+ * Existe porque un envío simulado que no deja rastro no se puede probar:
+ * el verificador de la copia oculta necesita saber **a quién fue el
+ * `bcc`**, y eso no está en la base --es una cabecera del mensaje-- ni en
+ * el log de forma utilizable.
+ *
+ * SOLO SE LLENA EN SIMULACIÓN. Con envíos reales queda en `null`: no es
+ * un registro de auditoría --para eso está `correos_enviados`-- sino el
+ * banco de pruebas del ambiente local.
+ */
+export interface EnvioSimulado {
+  destino: string;
+  asunto: string;
+  texto: string;
+  html: string | null;
+  cco: string | null;
+  adjuntos: number;
+}
+let ultimo: EnvioSimulado | null = null;
+
+/** El último envío simulado, o `null`. Lo lee el verificador. */
+export function ultimoEnvioSimulado(): EnvioSimulado | null {
+  return ultimo;
+}
+
+/** Olvida el último envío simulado, para que cada caso arranque limpio. */
+export function olvidarEnvioSimulado(): void {
+  ultimo = null;
+}
+
 function enviarSimulado(
   destino: string,
   asunto: string,
-  adjuntos: number
+  adjuntos: number,
+  texto: string,
+  html: string | null,
+  cco: string | null
 ): { id: string; simulado: true } {
   simulados += 1;
   const id = `sim-mail-${simulados}`;
+  ultimo = { destino, asunto, texto, html, cco, adjuntos };
   console.log(
-    `[correo:SIMULADO] ${id} -> ${destino} | "${asunto.slice(0, 60)}"` +
+    `[correo:SIMULADO] ${id} -> ${destino}` +
+      (cco ? ` | cco oculta -> ${cco}` : "") +
+      ` | "${asunto.slice(0, 60)}"` +
       (adjuntos > 0 ? ` | ${adjuntos} adjunto(s)` : "") +
       ` | ${explicacionDeSimulacion()}`
   );
@@ -245,6 +283,29 @@ export async function enviarEmail(
      * es de prueba, así que redirigirla a otra de prueba no rompe nada.
      */
     aLaListaDePrueba?: boolean;
+    /**
+     * COPIA OCULTA a una casilla de la clínica (pedido del 14/12).
+     *
+     * Va como `bcc` del MISMO mensaje, no como un segundo envío. Las tres
+     * cosas que el pedido exige salen de ahí solas:
+     *
+     *  · **el cliente no la ve** — `bcc` no viaja en las cabeceras que
+     *    recibe el destinatario, a diferencia de `cc`;
+     *  · **es idéntica** — es el mismo cuerpo, el mismo asunto y los
+     *    mismos adjuntos, porque es el mismo correo;
+     *  · **no cuenta ni aparece dos veces** — un envío, un id de
+     *    proveedor, una fila en `correos_enviados`.
+     *
+     * Mandarla como un correo aparte habría sido más fácil y habría roto
+     * las tres.
+     *
+     * SE DESCARTA SI NO ES UNA DIRECCIÓN VÁLIDA, y no se lanza: una
+     * dirección de copia mal escrita haría que Resend rechace el mensaje
+     * entero y **el cliente se quedaría sin su aviso**. La copia es para
+     * la clínica; el aviso es para el dueño de la mascota. Si hay que
+     * perder una de las dos, se pierde la copia, y queda dicho en el log.
+     */
+    cco?: string | null;
   }
 ): Promise<{ id: string | null; simulado: boolean }> {
   // LA PUERTA, antes de cualquier otra cosa: en un ambiente local sin
@@ -285,9 +346,6 @@ export async function enviarEmail(
       throw new Error(`El nombre del adjunto no es utilizable: "${a.nombreArchivo.slice(0, 40)}".`);
     }
   }
-  if (simular) {
-    return enviarSimulado(destino, asunto, adjuntos.length);
-  }
 
   // LA CASILLA ÚNICA DE PRUEBA. Con `CORREOS_SOLO_A` puesto, el correo
   // se manda de verdad —se arma, se firma, pasa por Resend y llega—
@@ -302,6 +360,40 @@ export async function enviarEmail(
   const destinoFinal = soloA ?? destino;
   const asuntoFinal = soloA ? `[para ${destino}] ${asunto}` : asunto;
 
+  // LA COPIA OCULTA NO SE MANDA CUANDO TODO VA A LA CASILLA DE PRUEBA.
+  //
+  // Con `CORREOS_SOLO_A` puesto, el correo del cliente ya está llegando a
+  // una casilla nuestra. Agregarle una copia oculta sería mandar el mismo
+  // mensaje dos veces al mismo lugar, y quien esté probando vería el
+  // doble de correos sin que eso signifique nada.
+  let cco: string | null = null;
+  if (!soloA && opciones?.cco) {
+    cco = direccionValida(opciones.cco);
+    if (!cco) {
+      console.warn(
+        `[email] La copia oculta «${String(opciones.cco).slice(0, 60)}» no es una dirección ` +
+          "utilizable: el aviso sale sin copia."
+      );
+    } else if (cco.toLowerCase() === destinoFinal.toLowerCase()) {
+      // EL MISMO DESTINATARIO DOS VECES es un correo duplicado para quien
+      // lo recibe. Pasa cuando la clínica se pone a sí misma como cliente
+      // para probar.
+      console.warn("[email] La copia oculta es la misma dirección del destinatario: no se manda.");
+      cco = null;
+    }
+  }
+
+  // LA SIMULACIÓN VA ACÁ Y NO ANTES, y el lugar importa.
+  //
+  // Estaba arriba, antes de resolver la casilla única de prueba y la
+  // copia oculta. O sea: en un ambiente local --donde TODO se simula-- esa
+  // parte del código **no se ejecutaba nunca**, y un verificador de la
+  // copia oculta no podía probar nada. Un camino de prueba que se saltea
+  // las decisiones no prueba las decisiones.
+  if (simular) {
+    return enviarSimulado(destinoFinal, asuntoFinal, adjuntos.length, contenido, html ?? null, cco);
+  }
+
   const { data, error } = await resendClient!.emails.send({
     from: componerRemitente(opciones?.nombreRemitente),
     to: destinoFinal,
@@ -312,6 +404,9 @@ export async function enviarEmail(
     // puede no hacerlo. Un Reply-To inválido se descarta en silencio (a
     // diferencia del destinatario, no impide que el correo se entregue).
     ...(direccionValida(opciones?.replyTo) ? { replyTo: direccionValida(opciones?.replyTo)! } : {}),
+    // `bcc` Y NO `cc`: el pedido dice copia OCULTA. Con `cc` el cliente
+    // vería la dirección de la clínica en su correo.
+    ...(cco ? { bcc: cco } : {}),
     ...(html ? { html } : {}),
     ...(adjuntos.length > 0
       ? {

@@ -182,6 +182,45 @@ export function esCorreoAlPersonal(tipo: TipoCorreo): boolean {
 }
 
 /**
+ * LA COPIA OCULTA DE LA CLÍNICA (pedido del 14/12).
+ *
+ * Devuelve la dirección a la que va la copia oculta de este correo, o
+ * `null` cuando no corresponde. Las tres razones para que no corresponda,
+ * todas acá y no repartidas:
+ *
+ *  1. **No hay clínica.** Los correos de plataforma --el saldo del
+ *     proveedor de IA, la invitación a una clínica nueva-- no son de
+ *     nadie, y no hay casilla a la que copiarlos.
+ *  2. **Es un correo al PERSONAL.** El restablecimiento de contraseña de
+ *     la doctora no es asunto de la recepción, y una copia oculta de un
+ *     correo con un enlace de un solo uso es un enlace de un solo uso en
+ *     dos buzones. Se excluye por la misma lista que ya decide qué correos
+ *     esquivan `CORREOS_APAGADOS`.
+ *  3. **La clínica no la pidió.** Apagada por omisión.
+ *
+ * ES UNA FUNCIÓN Y NO UN `SELECT` ADENTRO DEL ENVÍO para que el
+ * verificador pueda preguntarle lo mismo que le pregunta el envío. Un
+ * criterio que solo existe adentro de una función de 200 líneas es un
+ * criterio que no se puede probar sin mandar un correo.
+ */
+export async function copiaOcultaDeLaClinica(
+  db: EjecutorSql,
+  tenantId: string | null,
+  tipo: TipoCorreo
+): Promise<string | null> {
+  if (!tenantId) return null;
+  if (esCorreoAlPersonal(tipo)) return null;
+  const r = await db.query<{ cco_activo: boolean; cco_email: string | null }>(
+    `SELECT COALESCE(cco_activo, false) AS cco_activo, cco_email
+       FROM configuracion_notificaciones WHERE tenant_id = $1`,
+    [tenantId]
+  );
+  const f = r.rows[0];
+  if (!f || !f.cco_activo || !f.cco_email) return null;
+  return f.cco_email;
+}
+
+/**
  * LOS CORREOS CUYO ASUNTO LLEVA UN SECRETO, Y POR ESO NO SE GUARDA.
  *
  * ---------------------------------------------------------------------
@@ -1945,6 +1984,10 @@ export async function enviarCorreoTransaccional<T extends TipoCorreo>(
         adjuntos,
         // LA MARCA QUE ABRE LA PUERTA: ver `CORREOS_AL_PERSONAL` arriba.
         alPersonal: esCorreoAlPersonal(tipo),
+        // LA COPIA OCULTA DE LA CLÍNICA. Va acá, en el punto único por el
+        // que pasan los 29 tipos, y no en cada job: de eso depende que
+        // «todos los correos automáticos al cliente» signifique todos.
+        cco: await copiaOcultaDeLaClinica(db, tenantId, tipo),
         // LA SEGUNDA PUERTA: el código de acceso de la app, a una
         // dirección de la lista de prueba, sale aunque los avisos al
         // cliente estén apagados. Es la misma excepción que ya aplica la

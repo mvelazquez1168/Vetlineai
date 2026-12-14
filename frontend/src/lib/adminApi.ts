@@ -194,6 +194,9 @@ export interface ConfiguracionNotificaciones {
   dictadoIaActivo: boolean;
   /** Horas que se guarda el audio tras transcribirlo. 0 = no se guarda. */
   dictadoRetencionAudioHoras: number;
+  /** Copia oculta de cada aviso al cliente a una casilla de la clínica. */
+  ccoActivo: boolean;
+  ccoEmail: string | null;
 }
 
 export type EstadoSuscripcion = "trial" | "activa" | "trial_expirado" | "suspendida" | "cancelada";

@@ -229,7 +229,14 @@ resultadosRouter.get("/rentabilidad/items", ...verRentabilidad, async (req, res)
       // La matriz se calcula UNA vez y el Pareto recibe esa misma
       // clasificacion: asi la fila «Consulta general» no puede salir
       // Estrella arriba y Enigma abajo en la misma pantalla.
-      pareto: pareto(m.items, clasificacion),
+      // EL CRITERIO LO ELIGE QUIEN MIRA, no la funcion. «¿Quien me deja
+      // mas margen?» y «¿quien me trae mas plata?» son dos preguntas, y
+      // hasta el 14/12 solo se podia hacer la primera.
+      pareto: pareto(
+        m.items,
+        clasificacion,
+        req.query.criterio === "ingresos" ? "ingresos" : "margen"
+      ),
       matriz: clasificacion,
     });
   } catch (err) {

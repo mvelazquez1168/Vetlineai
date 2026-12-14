@@ -255,28 +255,61 @@ export async function margenDeItems(
 // PARETO Y MATRIZ VOLUMEN × MARGEN (§2)
 // =====================================================================
 
+export type CriterioPareto = "margen" | "ingresos";
+
+/** La clase A/B/C del 80/15/5. */
+export type ClasePareto = "A" | "B" | "C";
+
+export interface FilaDePareto {
+  /** 1, 2, 3… en el orden del criterio elegido. */
+  posicion: number;
+  nombre: string;
+  tipo: "producto" | "servicio";
+  id: string | null;
+  linea: string | null;
+  volumen: number;
+  ingresos: number;
+  margen: number;
+  /** Qué parte del total aporta esta fila. */
+  contribucionPct: number;
+  /** Lo que aportan esta y todas las anteriores. */
+  acumuladoPct: number;
+  /** A = hasta el 80 % acumulado, B = hasta el 95 %, C = el resto. */
+  clase: ClasePareto;
+  /**
+   * El cuadrante de la matriz, cuando se pasó la clasificación. Viene de
+   * la MISMA cuenta que la matriz, nunca de una segunda.
+   */
+  cuadrante: Cuadrante | null;
+  /** `true` cuando el ítem no tiene costo cargado y el margen miente. */
+  sinCosto: boolean;
+}
+
 export interface Pareto {
   /**
-   * Los ítems que explican el 80 % del margen, en orden.
+   * TODAS las filas, no las del 80 %.
    *
-   * `cuadrante` viene de la MISMA clasificación que la matriz —se la
-   * pasa la ruta— y no de una segunda cuenta hecha acá. Dos cálculos del
-   * mismo cuadrante es la forma de que un ítem salga «Estrella» en la
-   * matriz y «Enigma» tres centímetros más abajo, en la tabla del
-   * Pareto, sin que nada falle. Es `null` cuando la clasificación no se
-   * pasó o el ítem no se clasifica por no tener costo.
+   * Antes la lista se cortaba apenas el acumulado llegaba al 80 %, así
+   * que el resto del catálogo no se veía nunca. Y el gráfico dibujaba
+   * los primeros quince: de 412 ítems se veían 15, elegidos por un
+   * criterio que no se podía cambiar. Quien corta ahora es la pantalla,
+   * que puede mostrar el resto.
    */
-  items: Array<{
-    nombre: string;
-    margen: number;
-    acumuladoPct: number;
-    cuadrante: Cuadrante | null;
-  }>;
-  /** Cuántos ítems son, y qué porcentaje del catálogo representan. */
+  items: FilaDePareto[];
+  /** Por qué criterio está ordenado: cambia el orden y las clases. */
+  criterio: CriterioPareto;
+  /** Cuántos ítems forman el 80 % (la clase A). */
   cuantos: number;
+  /** Qué porcentaje del catálogo son esos. */
   delCatalogoPct: number;
   /** La lectura en una línea, para que nadie tenga que interpretarla. */
   lectura: string;
+  /**
+   * Los que quedan afuera del orden por tener el criterio en cero o
+   * negativo. NO se descartan --antes sí, y eran justo los que más urge
+   * mirar--: van al final, contados aparte.
+   */
+  enCero: number;
 }
 
 /** La llave con la que un ítem se encuentra en las dos listas. */
@@ -284,45 +317,111 @@ function llaveDeItem(i: { tipo: string; id: string | null; nombre: string }): st
   return `${i.tipo}-${i.id ?? i.nombre}`;
 }
 
+/**
+ * El Pareto del catálogo, por margen o por ingresos.
+ *
+ * ---------------------------------------------------------------------
+ * LO QUE ESTA FUNCIÓN PERDÍA, Y YA NO
+ * ---------------------------------------------------------------------
+ *
+ * Relevamiento del 11 de diciembre, confirmado leyendo el código:
+ *
+ *   1. Calculaba SOLO por margen. No había forma de preguntar «¿quiénes
+ *      me traen la plata?», que es la otra mitad de la pregunta.
+ *   2. DESCARTABA los de margen cero o negativo antes de ordenar. Los
+ *      que más urge mirar no aparecían en ninguna parte.
+ *   3. CORTABA la lista en el 80 %. El resto del catálogo no se veía.
+ *
+ * Los tres eran el mismo error de fondo: decidir acá lo que decide quien
+ * mira. Ahora devuelve todo, ordenado y clasificado, y la pantalla elige
+ * cuánto muestra.
+ */
 export function pareto(
   items: ItemRentable[],
   /**
-   * La clasificación de la matriz, para que cada fila del Pareto pueda
-   * mostrar su cuadrante con el mismo color y el mismo nombre. Opcional
-   * a propósito: quien solo quiera el 80/20 —el diagnóstico, por
-   * ejemplo— no tiene que calcular la matriz para pedirlo.
+   * La clasificación de la matriz, para que cada fila pueda mostrar su
+   * cuadrante con el mismo color y el mismo nombre. Opcional: quien solo
+   * quiere el 80/20 no tiene que calcular la matriz.
    */
-  clasificacion?: { items: ItemDeMatriz[] }
+  clasificacion?: { items: ItemDeMatriz[] },
+  criterio: CriterioPareto = "margen"
 ): Pareto {
   const cuadrantePorItem = new Map<string, Cuadrante | null>();
   for (const m of clasificacion?.items ?? []) {
     cuadrantePorItem.set(llaveDeItem(m), m.sinCosto ? null : m.cuadrante);
   }
 
-  const conMargen = items.filter((i) => i.margen > 0).sort((a, b) => b.margen - a.margen);
-  const total = conMargen.reduce((s, i) => s + i.margen, 0);
-  const salida: Pareto["items"] = [];
+  const valorDe = (i: ItemRentable) => (criterio === "ingresos" ? i.ingresos : i.margen);
+
+  // LOS QUE APORTAN, ORDENADOS; LOS DEMÁS, AL FINAL. Un ítem con margen
+  // negativo no tiene «porcentaje de contribución» --no contribuye, resta--
+  // pero tiene que estar en la lista: es el que hay que mirar primero.
+  const aportan = items.filter((i) => valorDe(i) > 0).sort((a, b) => valorDe(b) - valorDe(a));
+  const resto = items.filter((i) => valorDe(i) <= 0).sort((a, b) => valorDe(a) - valorDe(b));
+  const total = aportan.reduce((s, i) => s + valorDe(i), 0);
+
+  const salida: FilaDePareto[] = [];
   let acumulado = 0;
-  for (const i of conMargen) {
-    acumulado += i.margen;
+  let cuantos = 0;
+  for (const i of aportan) {
+    acumulado += valorDe(i);
     const pct = total > 0 ? Math.round((acumulado / total) * 1000) / 10 : 0;
+    // LA CLASE SE DECIDE CON EL ACUMULADO *ANTES* DE ESTA FILA, no
+    // después: el ítem que cruza el 80 % es parte del 80 %, no el primero
+    // del 15 %. Clasificarlo al revés deja fuera de la clase A justo al
+    // que completa el ochenta.
+    const previo = total > 0 ? ((acumulado - valorDe(i)) / total) * 100 : 0;
+    const clase: ClasePareto = previo < 80 ? "A" : previo < 95 ? "B" : "C";
+    if (clase === "A") cuantos += 1;
     salida.push({
+      posicion: salida.length + 1,
       nombre: i.nombre,
+      tipo: i.tipo,
+      id: i.id,
+      linea: i.linea,
+      volumen: i.volumen,
+      ingresos: i.ingresos,
       margen: i.margen,
+      contribucionPct: total > 0 ? Math.round((valorDe(i) / total) * 1000) / 10 : 0,
       acumuladoPct: pct,
+      clase,
       cuadrante: cuadrantePorItem.get(llaveDeItem(i)) ?? null,
+      sinCosto: i.sinCosto,
     });
-    if (pct >= 80) break;
   }
-  const delCatalogo = items.length > 0 ? Math.round((salida.length / items.length) * 1000) / 10 : 0;
+  for (const i of resto) {
+    salida.push({
+      posicion: salida.length + 1,
+      nombre: i.nombre,
+      tipo: i.tipo,
+      id: i.id,
+      linea: i.linea,
+      volumen: i.volumen,
+      ingresos: i.ingresos,
+      margen: i.margen,
+      contribucionPct: 0,
+      acumuladoPct: 100,
+      clase: "C",
+      cuadrante: cuadrantePorItem.get(llaveDeItem(i)) ?? null,
+      sinCosto: i.sinCosto,
+    });
+  }
+
+  const delCatalogo = items.length > 0 ? Math.round((cuantos / items.length) * 1000) / 10 : 0;
+  const queEs = criterio === "ingresos" ? "los ingresos" : "el margen";
   return {
     items: salida,
-    cuantos: salida.length,
+    criterio,
+    cuantos,
     delCatalogoPct: delCatalogo,
+    enCero: resto.length,
     lectura:
       items.length === 0
         ? "No hay ventas en el período."
-        : `${salida.length} de ${items.length} ítems —el ${delCatalogo} % del catálogo— explican el 80 % del margen.`,
+        : `${cuantos} de ${items.length} ítems —el ${delCatalogo} % del catálogo— generan el 80 % de ${queEs}.` +
+          (resto.length > 0
+            ? ` Otros ${resto.length} están en cero o en negativo y van al final.`
+            : ""),
   };
 }
 

@@ -41,6 +41,24 @@ export interface TableProps<T> {
   /** Por qué columna está ordenada hoy, y en qué sentido. */
   orden?: { key: string; asc: boolean };
   alOrdenar?: (key: string) => void;
+  /**
+   * Clases extra para una fila, según sus datos.
+   *
+   * ESTÁ ACÁ Y NO EN CADA PANTALLA, por el mismo motivo que `ordenables`:
+   * la tabla Pareto necesita resaltar el 80 % del acumulado, y la
+   * alternativa era que esa pantalla se escribiera su propia tabla a
+   * mano. La siguiente que necesitara resaltar filas haría la suya, y
+   * serían tres tablas distintas para la misma pregunta.
+   */
+  rowClassName?: (row: T) => string;
+  /**
+   * Qué hacer al tocar una fila.
+   *
+   * Cuando se pasa, la fila ES un botón: cursor, foco con el teclado y
+   * Enter. Una fila clicable que no se puede alcanzar con el teclado deja
+   * afuera a quien no usa el mouse, y la pantalla no avisa.
+   */
+  onRowClick?: (row: T) => void;
 }
 
 export function Table<T>({
@@ -51,6 +69,8 @@ export function Table<T>({
   ordenables,
   orden,
   alOrdenar,
+  rowClassName,
+  onRowClick,
 }: TableProps<T>) {
   if (data.length === 0) {
     return <p className="py-8 text-center text-sm text-text-muted">{emptyMessage}</p>;
@@ -94,7 +114,29 @@ export function Table<T>({
         </thead>
         <tbody>
           {data.map((row) => (
-            <tr key={rowKey(row)} className="border-b border-black/5 last:border-0 hover:bg-background/40">
+            <tr
+              key={rowKey(row)}
+              className={[
+                "border-b border-black/5 last:border-0 hover:bg-background/40",
+                rowClassName?.(row) ?? "",
+                onRowClick ? "cursor-pointer" : "",
+              ].join(" ")}
+              onClick={onRowClick ? () => onRowClick(row) : undefined}
+              // CON EL TECLADO TAMBIÉN. Una fila clicable sin `tabIndex`
+              // ni `Enter` deja afuera a quien no usa el mouse, y nada en
+              // la pantalla lo avisa.
+              tabIndex={onRowClick ? 0 : undefined}
+              onKeyDown={
+                onRowClick
+                  ? (e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onRowClick(row);
+                      }
+                    }
+                  : undefined
+              }
+            >
               {columns.map((col) => (
                 <td key={col.key} className={["px-6 py-4", col.className ?? ""].join(" ")}>
                   {col.render(row)}

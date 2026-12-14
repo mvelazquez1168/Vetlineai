@@ -146,20 +146,31 @@ export interface RespuestaItems {
   avisoDelTiempo: string;
   pareto: {
     /**
-     * `cuadrante` sale de la MISMA clasificación que la matriz —la ruta
-     * la calcula una vez y se la pasa a las dos—, así que la fila del
-     * Pareto y la tarjeta de la matriz nunca pueden discrepar. Es `null`
-     * cuando el ítem no se clasifica por no tener costo cargado.
+     * TODAS las filas, ordenadas y clasificadas A/B/C. Antes el backend
+     * cortaba en el 80 % y la pantalla dibujaba quince barras: de 412
+     * ítems se veían 15, por un criterio que no se podía cambiar.
      */
     items: Array<{
+      posicion: number;
       nombre: string;
+      tipo: "producto" | "servicio";
+      id: string | null;
+      linea: string | null;
+      volumen: number;
+      ingresos: number;
       margen: number;
+      contribucionPct: number;
       acumuladoPct: number;
+      clase: "A" | "B" | "C";
       cuadrante: Cuadrante | null;
+      sinCosto: boolean;
     }>;
+    criterio: "margen" | "ingresos";
     cuantos: number;
     delCatalogoPct: number;
     lectura: string;
+    /** Cuántos quedaron en cero o en negativo: van al final, no se descartan. */
+    enCero: number;
   };
   matriz: {
     cortes: { volumen: number; margenUnitario: number };
@@ -561,8 +572,10 @@ export const resultadosApi = {
     pedir<{ periodo: { desde: string; hasta: string }; agrupador: string; filas: FilaRentabilidad[] }>(
       `/resultados/rentabilidad?${rango(desde, hasta)}&por=${por}`
     ),
-  items: (desde: string, hasta: string) =>
-    pedir<RespuestaItems>(`/resultados/rentabilidad/items?${rango(desde, hasta)}`),
+  items: (desde: string, hasta: string, criterio: "margen" | "ingresos" = "margen") =>
+    pedir<RespuestaItems>(
+      `/resultados/rentabilidad/items?${rango(desde, hasta)}&criterio=${criterio}`
+    ),
   sinCosto: (desde: string, hasta: string) =>
     pedir<{ items: ItemSinCosto[] }>(`/resultados/rentabilidad/sin-costo?${rango(desde, hasta)}`),
   erosion: () =>

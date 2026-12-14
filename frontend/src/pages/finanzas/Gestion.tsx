@@ -30,6 +30,7 @@ import { QueSignifica } from "../../components/asesor/QueSignifica";
 import { useContextoDeTabs } from "../../lib/contextoPantalla";
 import { ETIQUETA_LINEA_NEGOCIO, LineaNegocio, colorDeMetrica } from "../../lib/paletaDatos";
 import { colorDeCuadrante } from "../../lib/coloresDeCuadrante";
+import { TablaPareto } from "../../components/finanzas/TablaPareto";
 import { PastillaCuadrante } from "../../components/ui/PastillaCuadrante";
 import {
   AlertaErosion,
@@ -668,6 +669,16 @@ function PanelRentabilidad({ periodo }: { periodo: { desde: string; hasta: strin
   const [por, setPor] = useState<"linea" | "especialidad" | "medico">("linea");
   const [filas, setFilas] = useState<FilaRentabilidad[] | null>(null);
   const [items, setItems] = useState<RespuestaItems | null>(null);
+  /**
+   * POR MARGEN O POR INGRESOS, y lo elige quien mira.
+   *
+   * Hasta el 14/12 el Pareto contestaba solo «¿quién me deja más
+   * margen?». «¿Quién me trae más plata?» es la otra mitad de la
+   * pregunta, y no se podía hacer. El criterio viaja al backend porque es
+   * el que ordena, clasifica en A/B/C y arma la lectura: resolverlo acá
+   * sería recalcular lo mismo con otro código.
+   */
+  const [criterioPareto, setCriterioPareto] = useState<"margen" | "ingresos">("margen");
   const [erosion, setErosion] = useState<{ alertas: AlertaErosion[]; margenMinimo: number } | null>(null);
   const [descuentos, setDescuentos] = useState<{
     descuentos: ImpactoDescuentos;
@@ -690,7 +701,7 @@ function PanelRentabilidad({ periodo }: { periodo: { desde: string; hasta: strin
   }, [periodo.desde, periodo.hasta, por]);
 
   useEffect(() => {
-    resultadosApi.items(periodo.desde, periodo.hasta).then(setItems).catch(fallo);
+    resultadosApi.items(periodo.desde, periodo.hasta, criterioPareto).then(setItems).catch(fallo);
     resultadosApi.sinCosto(periodo.desde, periodo.hasta).then((r) => setSinCosto(r.items)).catch(fallo);
     resultadosApi.erosion().then(setErosion).catch(fallo);
     resultadosApi.descuentos(periodo.desde, periodo.hasta).then(setDescuentos).catch(fallo);
@@ -698,7 +709,7 @@ function PanelRentabilidad({ periodo }: { periodo: { desde: string; hasta: strin
     resultadosApi.equilibrio(periodo.desde, periodo.hasta).then(setEquilibrio).catch(fallo);
     resultadosApi.clientes(periodo.desde, periodo.hasta).then((r) => setClientes(r.clientes)).catch(fallo);
     resultadosApi.servicios(periodo.desde, periodo.hasta).then(setServicios).catch(fallo);
-  }, [periodo.desde, periodo.hasta]);
+  }, [periodo.desde, periodo.hasta, criterioPareto]);
 
   const exportar = async (formato: "xlsx" | "pdf") => {
     const { blob, filename } = await resultadosApi.exportarRentabilidad(
@@ -816,51 +827,50 @@ function PanelRentabilidad({ periodo }: { periodo: { desde: string; hasta: strin
       {seccion === "items" && items && (
         <div className="space-y-4">
           <Card>
-            <CardTitle>Pareto del margen</CardTitle>
+            <CardTitle>
+              Pareto del {items.pareto.criterio === "ingresos" ? "ingreso" : "margen"}
+            </CardTitle>
             <CardDescription>
-              {items.pareto.lectura} Cada barra lleva el color de su cuadrante en la matriz de
-              abajo, así que se ve de una vez si el 80 % del margen lo sostienen estrellas o
-              caballos de batalla —que es una clínica con un problema de precio, no de volumen—.
+              La tabla trae <strong>todos</strong> los ítems del período, no los primeros quince:
+              el 80 % se resalta en vez de recortarse, y los que están en cero o en negativo van al
+              final en vez de desaparecer. El gráfico queda como complemento.
             </CardDescription>
-            {/* EL COLOR DE LA BARRA ES EL DEL CUADRANTE, no un color de
-                métrica. Antes las quince barras eran del mismo verde de
-                «margen»: el gráfico decía cuánto deja cada ítem y no
-                decía nada de por qué, que es la pregunta que sigue. */}
-            <ChartBarras
-              datos={items.pareto.items.slice(0, 15).map((i) => ({
-                etiqueta: i.nombre,
-                valor: i.margen,
-                color: colorDeCuadrante(i.cuadrante ?? "")?.hex ?? colorDeMetrica("margen"),
-              }))}
-              formatearValor={colones}
-              mensajeVacio="No hay margen positivo en el período."
+
+            {/* LA TABLA ES LA VISTA PRINCIPAL, el gráfico el complemento.
+                Hasta el 14/12 era al revés: quince barras sobre una lista
+                que el backend ya había cortado en el 80 %, calculada solo
+                por margen y sin los ítems de margen cero o negativo. De
+                412 ítems se veían 15, por un criterio que no se podía
+                cambiar. La tabla no es un complemento del gráfico: es lo
+                que faltaba. */}
+            <TablaPareto
+              filas={items.pareto.items}
+              lectura={items.pareto.lectura}
+              criterio={items.pareto.criterio}
+              alCambiarCriterio={setCriterioPareto}
+              nombresDeCuadrante={Object.fromEntries(
+                items.matriz.cuadrantes.map((c) => [c.clave, c.nombre])
+              )}
             />
-            <Table
-              columns={[
-                { key: "nombre", header: "Ítem", render: (f) => String(f.nombre ?? "") },
-                {
-                  key: "cuadrante",
-                  header: "Cuadrante",
-                  render: (f) => (
-                    <PastillaCuadrante
-                      clave={f.cuadrante}
-                      nombre={
-                        items.matriz.cuadrantes.find((c) => c.clave === f.cuadrante)?.nombre
-                      }
-                    />
-                  ),
-                },
-                { key: "margen", header: "Margen", render: (f) => colones(f.margen) },
-                {
-                  key: "acumuladoPct",
-                  header: "Acumulado",
-                  render: (f) => `${f.acumuladoPct} %`,
-                },
-              ]}
-              data={items.pareto.items}
-              rowKey={(f) => f.nombre}
-              emptyMessage="No hay margen positivo en el período."
-            />
+            {/* EL GRÁFICO, COMO COMPLEMENTO CHICO. Cada barra lleva el
+                color de su cuadrante, así que se ve de una vez si el 80 %
+                lo sostienen estrellas o caballos de batalla --que es una
+                clínica con un problema de precio, no de volumen--. */}
+            <div className="mt-4">
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-text-muted">
+                Los primeros 15, en gráfico
+              </p>
+              <ChartBarras
+                alto={200}
+                datos={items.pareto.items.slice(0, 15).map((i) => ({
+                  etiqueta: i.nombre,
+                  valor: items.pareto.criterio === "ingresos" ? i.ingresos : i.margen,
+                  color: colorDeCuadrante(i.cuadrante ?? "")?.hex ?? colorDeMetrica("margen"),
+                }))}
+                formatearValor={colones}
+                mensajeVacio="No hay nada positivo en el período."
+              />
+            </div>
           </Card>
 
           <Card>

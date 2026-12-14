@@ -753,10 +753,70 @@ async function main() {
     console.log("\n=== 7. Pareto, matriz, descuentos y variación ===");
 
     const par = pareto(items.items);
+    // EL PARETO YA NO CORTA EN EL 80 %: devuelve TODO, clasificado.
+    //
+    // La asercion vieja pedia que cortara --«el Pareto corta cuando el
+    // acumulado llega al 80 %»-- y eso era el defecto, no la garantia: de
+    // 412 items se veian los del 80 % y el resto del catalogo no se veia
+    // nunca. Quien corta ahora es la pantalla, que puede mostrar el resto.
     assert(
-      par.cuantos >= 1 && par.items[par.items.length - 1].acumuladoPct >= 80,
-      "el Pareto corta cuando el acumulado llega al 80 %",
+      par.items.length === items.items.length,
+      "el Pareto devuelve TODOS los items, no solo los del 80 %",
+      `${par.items.length} de ${items.items.length}`
+    );
+    assert(
+      par.cuantos >= 1 && par.cuantos <= items.items.length,
+      "y dice cuantos forman ese 80 %, que es el dato que la lectura usa",
       par.lectura
+    );
+    // LOS DE MARGEN CERO O NEGATIVO VAN AL FINAL, NO SE DESCARTAN. Antes
+    // se filtraban antes de ordenar: los que mas urge mirar no aparecian.
+    const enCero = items.items.filter((i) => i.margen <= 0).length;
+    assert(
+      par.enCero === enCero,
+      "los de margen cero o negativo estan en la lista, contados aparte",
+      `${par.enCero} en cero o negativo`
+    );
+    assert(
+      par.items.slice(-par.enCero || par.items.length).every((f) => f.margen <= 0) ||
+        par.enCero === 0,
+      "y van al FINAL, despues de los que aportan"
+    );
+    // LA CLASE A INCLUYE AL QUE CRUZA EL 80 %, no empieza en B. El item
+    // que completa el ochenta es parte del ochenta; clasificarlo al reves
+    // deja fuera de la clase A justo al que lo completa.
+    const claseA = par.items.filter((f) => f.clase === "A");
+    assert(
+      claseA.length === par.cuantos &&
+        (claseA.length === 0 || claseA[claseA.length - 1].acumuladoPct >= 80),
+      "la clase A llega hasta cruzar el 80 %, incluyendo al item que lo cruza",
+      claseA.map((f) => `${f.nombre}:${f.acumuladoPct}%`)
+    );
+
+    // POR INGRESOS TAMBIEN, que es la otra mitad de la pregunta y hasta
+    // el 14/12 no se podia hacer.
+    const porIngresos = pareto(items.items, undefined, "ingresos");
+    assert(
+      porIngresos.criterio === "ingresos" &&
+        porIngresos.items.length === items.items.length,
+      "el Pareto tambien se calcula por INGRESOS, no solo por margen",
+      porIngresos.lectura
+    );
+    assert(
+      porIngresos.items.every(
+        (f, i) => i === 0 || f.ingresos <= porIngresos.items[i - 1].ingresos || f.ingresos <= 0
+      ),
+      "y ordenado por ingresos de mayor a menor, no por margen"
+    );
+    // EL ORDEN CAMBIA DE VERDAD con el criterio: si los dos devolvieran lo
+    // mismo, el selector seria decorativo.
+    const mismoOrden =
+      par.items.length > 1 &&
+      par.items.every((f, i) => f.nombre === porIngresos.items[i].nombre);
+    assert(
+      !mismoOrden || par.items.length <= 1,
+      "y los dos criterios NO dan el mismo orden: el selector hace algo",
+      mismoOrden ? "ambos dan el mismo orden" : "ordenes distintos"
     );
     const mat = matriz(items.items);
     assert(

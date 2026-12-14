@@ -17,6 +17,7 @@ import { useApariencia } from "../hooks/useApariencia";
 import { apiFetch } from "../lib/api";
 import { plural } from "../lib/plural";
 import { QueSignifica } from "../components/asesor/QueSignifica";
+import { MisOportunidades } from "../components/crm/MisOportunidades";
 
 // ---------------------------------------------------------------------
 // INICIO — prompt 01c, secciones 1 y 5.
@@ -194,6 +195,11 @@ export function Inicio() {
           {/* QUIÉN ESTÁ ADENTRO (anexo 07-03, A2). Va primero porque es
               lo único de esta pantalla que cambia minuto a minuto. */}
           <EnLaClinicaAhora />
+
+          {/* LO QUE ME TOCA A MÍ (punto 10 de la cola del 14/12). Va
+              arriba porque es trabajo asignado a esta persona, no
+              información de la clínica. No se dibuja si no hay ninguna. */}
+          <MisOportunidades />
 
           {/* EL RESUMEN DE LA MAÑANA (prompt 16b, §5). Solo para quien
               puede usar el asesor: es la lectura de la dirección, no del

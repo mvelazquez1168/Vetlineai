@@ -519,11 +519,20 @@ export const crmGestionApi = {
       token: getStoredToken(),
     }),
 
-  oportunidades: (filtros: { cliente?: string; principales?: boolean; estados?: string } = {}) => {
+  oportunidades: (
+    filtros: {
+      cliente?: string;
+      principales?: boolean;
+      estados?: string;
+      /** El id de la persona responsable. La ruta ya lo aceptaba. */
+      responsable?: string;
+    } = {}
+  ) => {
     const q = new URLSearchParams();
     if (filtros.cliente) q.set("cliente", filtros.cliente);
     if (filtros.principales) q.set("principales", "1");
     if (filtros.estados) q.set("estados", filtros.estados);
+    if (filtros.responsable) q.set("responsable", filtros.responsable);
     return pedir<{ oportunidades: Oportunidad[] }>(`/crm/oportunidades?${q.toString()}`);
   },
   detectar: () =>

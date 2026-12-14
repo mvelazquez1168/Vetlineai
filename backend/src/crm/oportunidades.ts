@@ -918,13 +918,64 @@ export async function asignar(
   id: string,
   responsableId: string | null
 ): Promise<void> {
-  const r = await db.query(
+  const r = await db.query<{ titulo: string; propietario: string | null }>(
     `UPDATE crm_oportunidades SET responsable_id = $3
-      WHERE id = $2 AND tenant_id = $1 AND estado IN ('detectada', 'contactada')`,
+      WHERE id = $2 AND tenant_id = $1 AND estado IN ('detectada', 'contactada')
+      RETURNING titulo,
+                (SELECT nombre FROM propietarios p WHERE p.id = propietario_id) AS propietario`,
     [tenantId, id, responsableId]
   );
   if (r.rowCount === 0) {
     throw new Error("Esa oportunidad no existe o ya está cerrada.");
+  }
+
+  // -------------------------------------------------------------------
+  // EL ASIGNADO SE ENTERA (punto 10 de la cola del 14/12)
+  // -------------------------------------------------------------------
+  //
+  // Hasta hoy el dato quedaba en la pantalla de quien asigna: la persona
+  // tenía que entrar a CRM, acordarse de filtrar por su nombre y recién
+  // ahí ver que tenía algo que hacer.
+  //
+  // NO SE CONSTRUYE UN MECANISMO NUEVO: se escribe en `notificaciones`
+  // con destinatario_tipo = 'medico', que es lo que la campana del
+  // encabezado ya lee. Era la condición del propio punto, «reusarlo en
+  // vez de agregar un segundo mecanismo al lado del que ya hay».
+  //
+  // CANAL `sistema`: no salió hacia afuera. Es un aviso de trabajo
+  // interno que vive en la campana --no pasa por Resend, no consume cupo
+  // de envíos y no lo frena CORREOS_APAGADOS--.
+  //
+  // El primer intento fue dejarlo en NULL, porque el CHECK decía
+  // literalmente `canal IS NULL OR ...`. Falla: la columna es NOT NULL.
+  // El CHECK contemplaba un caso que el NOT NULL impedía, y nadie lo
+  // había notado porque hasta hoy todos los avisos salían por un canal
+  // real. La migración 296 lo arregla agregando el canal que corresponde.
+  //
+  // El estado es `enviada` y no `simulada`: está puesto y la persona lo
+  // ve. «Simulada» es lo que se habría mandado y no se mandó, que es
+  // otra cosa --y es justo la distinción que hizo falta entender para el
+  // defecto del antirrepetido--.
+  //
+  // Y NO FALLA LA ASIGNACIÓN SI EL AVISO FALLA. La asignación es el
+  // hecho; el aviso es la cortesía. Que una campana rota impida asignar
+  // una oportunidad sería poner el aviso por encima del trabajo.
+  if (responsableId) {
+    await db
+      .query(
+        `INSERT INTO notificaciones
+           (tenant_id, tipo, destinatario_tipo, destinatario_id, asunto, contenido, canal, estado)
+         VALUES ($1, 'oportunidad_asignada', 'medico', $2, $3, $4, 'sistema', 'enviada')`,
+        [
+          tenantId,
+          responsableId,
+          "Te asignaron una oportunidad",
+          `${r.rows[0].titulo}${r.rows[0].propietario ? ` · ${r.rows[0].propietario}` : ""}`,
+        ]
+      )
+      .catch((e) => {
+        console.error("[crm] no se pudo avisar de la oportunidad asignada", e);
+      });
   }
 }
 

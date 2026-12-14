@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useContextoDeTabs } from "../../lib/contextoPantalla";
+import { useAuth } from "../../hooks/useAuth";
 import { alCambiarIniciativas } from "../../lib/asesorApi";
 import { fechaHoyEnZona, formatearFechaCorta } from "../../lib/formatFecha";
 import { NombreDeCliente } from "../../components/crm/NombreDeCliente";
@@ -499,8 +500,23 @@ function Oportunidades() {
       // esconderlo por falta de un dato sería peor.
       .catch(() => setOrigenesConMensaje(undefined));
   }, []);
+  const { user } = useAuth();
   const [detectando, setDetectando] = useState(false);
   const [soloPrincipales, setSoloPrincipales] = useState(false);
+  /**
+   * «MIS OPORTUNIDADES» ES LA VISTA POR OMISIÓN (punto 10 del 14/12).
+   *
+   * Hasta hoy la pantalla abría con todas las de la clínica, y quien
+   * recibía una asignada tenía que acordarse de filtrar por su nombre
+   * para verla. La pregunta que uno trae al entrar es «¿qué me toca a
+   * mí?»; «todo lo que hay» es la segunda.
+   *
+   * VER TODAS SIGUE ESTANDO, y sin permiso extra: `crm.ver` ya es el
+   * permiso de esta pantalla, y quien puede abrirla puede ver sus
+   * oportunidades. Esconder las de los demás detrás de un permiso nuevo
+   * sería inventar una restricción que nadie pidió.
+   */
+  const [soloMias, setSoloMias] = useState(true);
   // LA SELECCION MULTIPLE (revision de la tarde del 2026-11-30, §3).
   // Un Set y no un array: marcar y desmarcar cincuenta filas con
   // `includes` es cuadratico, y esta es la pantalla que se usa con
@@ -511,7 +527,13 @@ function Oportunidades() {
   const cargar = () => {
     setCargando(true);
     Promise.all([
-      crmGestionApi.oportunidades({ principales: soloPrincipales }),
+      crmGestionApi.oportunidades({
+        principales: soloPrincipales,
+        // `user.userId` es quien está mirando. Si no se sabe --no debería
+        // pasar-- se piden todas: una lista vacía por un dato que falta
+        // es peor que una lista de más.
+        responsable: soloMias && user?.userId ? user.userId : undefined,
+      }),
       crmGestionApi.resumen(),
     ])
       .then(([o, r]) => {
@@ -523,7 +545,7 @@ function Oportunidades() {
   };
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(cargar, [soloPrincipales]);
+  useEffect(cargar, [soloPrincipales, soloMias, user?.userId]);
 
   useEffect(() => {
     clinicaApi
@@ -578,14 +600,40 @@ function Oportunidades() {
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={soloPrincipales}
-            onChange={(e) => setSoloPrincipales(e.target.checked)}
-          />
-          Solo la de mayor valor por cliente
-        </label>
+        <div className="flex flex-wrap items-center gap-4">
+          {/* «MIS OPORTUNIDADES» / «TODAS», con la mía primero. Son dos
+              botones y no un selector porque son dos, y porque la
+              pregunta que uno trae al entrar --«¿qué me toca a mí?»-- se
+              contesta con un clic y no desplegando una lista. */}
+          <div className="flex overflow-hidden rounded-lg border border-black/10 text-sm">
+            <button
+              type="button"
+              onClick={() => setSoloMias(true)}
+              className={`px-3 py-1.5 font-medium ${
+                soloMias ? "bg-primary text-sobre-primary" : "bg-surface text-text-secondary"
+              }`}
+            >
+              Mis oportunidades
+            </button>
+            <button
+              type="button"
+              onClick={() => setSoloMias(false)}
+              className={`px-3 py-1.5 font-medium ${
+                soloMias ? "bg-surface text-text-secondary" : "bg-primary text-sobre-primary"
+              }`}
+            >
+              Todas
+            </button>
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={soloPrincipales}
+              onChange={(e) => setSoloPrincipales(e.target.checked)}
+            />
+            Solo la de mayor valor por cliente
+          </label>
+        </div>
         <Button
           variant="secondary"
           disabled={detectando}

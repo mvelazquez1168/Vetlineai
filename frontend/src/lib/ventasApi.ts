@@ -88,6 +88,13 @@ export interface CuentaListada {
   total: string;
   /** Las descripciones de los cargos, para no tener que abrir la cuenta. */
   resumen: string | null;
+  /**
+   * De dónde vienen los cargos: `atencion`, `mostrador`, `encargo`,
+   * `presupuesto`, `manual`, o `mixta` cuando hay de más de uno. Es
+   * `null` en una cuenta vacía. Se deriva de los cargos porque la cuenta
+   * no guarda su origen.
+   */
+  origen_cargos: string | null;
   /** Cuántas mascotas distintas tienen cargos en la cuenta. */
   pacientes: number;
   primer_paciente: string | null;

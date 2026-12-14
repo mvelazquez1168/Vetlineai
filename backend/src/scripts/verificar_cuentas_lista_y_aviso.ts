@@ -411,6 +411,47 @@ async function main() {
   );
 
   // -------------------------------------------------------------------
+  console.log("\n=== 3c. Filtros y color de las dos listas (§2 y §8) ===");
+  // -------------------------------------------------------------------
+  assert(
+    /filtroApertura/.test(sinComentarios) &&
+      /filtroOrigen/.test(sinComentarios) &&
+      /filtroCliente/.test(sinComentarios) &&
+      /filtroMonto/.test(sinComentarios),
+    "la lista tiene los cuatro filtros combinables que los datos permiten",
+    "apertura, origen, cliente y monto"
+  );
+  assert(
+    /Limpiar filtros/.test(sinComentarios) && /limpiarFiltros/.test(sinComentarios),
+    "y un boton que los limpia todos"
+  );
+  assert(
+    /plural\(cuentasFiltradas\.length, "cuenta", "cuentas"\)/.test(sinComentarios),
+    "una linea dice cuantas cumplen: un filtro que deja la lista en cero se confunde con una lista vacia"
+  );
+
+  // EL ORIGEN SE DERIVA DE LOS CARGOS, no de la cuenta: `vta_cuentas` no
+  // lo guarda. Y una cuenta con cargos de dos origenes es «mixta», que es
+  // un dato y no un problema a resolver eligiendo uno.
+  const ruta = readFileSync("/app/src/routes/ventas.routes.ts", "utf8");
+  assert(
+    /count\(DISTINCT g\.origen\) > 1 THEN 'mixta'/.test(ruta),
+    "el origen sale de los CARGOS, y una cuenta con cargos de dos origenes dice «mixta»"
+  );
+
+  // §8: LAS DOS LISTAS SE DISTINGUEN A SIMPLE VISTA, y el estado se
+  // repite en palabras: el color solo deja afuera a quien no lo ve.
+  assert(
+    /border-l-warning/.test(sinComentarios) && /border-l-success/.test(sinComentarios),
+    "las dos listas llevan su color: ambar lo que falta cobrar, verde lo cobrado"
+  );
+  assert(
+    /Cuentas por cobrar \(\{cuentasFiltradas\.length\}\)/.test(sinComentarios) &&
+      /Cobrado en esta sesión/.test(sinComentarios),
+    "y lo dicen tambien con palabras, con su conteo y su total en el titulo"
+  );
+
+  // -------------------------------------------------------------------
   console.log("\n=== 4. Limpieza ===");
   // -------------------------------------------------------------------
   await conAlcanceTenant(tenantId, async (db) => {

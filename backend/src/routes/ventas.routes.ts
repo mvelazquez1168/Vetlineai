@@ -263,7 +263,17 @@ ventasRouter.get("/sesiones/:id", async (req, res) => {
                     sum(g.cantidad * g.precio_unitario - g.descuento) AS total,
                     string_agg(DISTINCT g.descripcion, ', ')   AS resumen,
                     count(DISTINCT g.paciente_id)              AS pacientes,
-                    min(pa.nombre)                             AS primer_paciente
+                    min(pa.nombre)                             AS primer_paciente,
+                    -- DE DONDE VIENE LA CUENTA, para poder filtrar por eso
+                    -- (§2 del prompt de caja). La tabla de cuentas no
+                    -- guarda el origen: lo guarda cada CARGO. Una con cargos
+                    -- de una atencion y de mostrador es «mixta», y eso es
+                    -- un dato, no un problema que haya que resolver
+                    -- eligiendo uno.
+                    CASE
+                      WHEN count(DISTINCT g.origen) > 1 THEN 'mixta'
+                      ELSE min(g.origen)
+                    END                                        AS origen_cargos
                FROM vta_cargos g
                LEFT JOIN pacientes pa ON pa.id = g.paciente_id
               WHERE g.cuenta_id = c.id AND g.anulado_en IS NULL

@@ -172,6 +172,39 @@ export function CajaDelDia() {
     leerOrdenGuardado()
   );
   const [paginaCuentas, setPaginaCuentas] = useState(0);
+  /**
+   * LOS FILTROS DE LA LISTA (§2 del prompt de caja del 1 de diciembre).
+   *
+   * Combinables y en el navegador, igual que el orden: la consulta ya
+   * trae todas las cuentas abiertas de la clínica --decenas, no miles--
+   * y filtrar en el servidor sería una consulta por cada clic para
+   * ahorrar un trabajo que no existe. El comentario de arriba dice dónde
+   * cambiarlo si alguna clínica llega a cientos.
+   *
+   * LOS CUATRO QUE SE PUDIERON HACER. El prompt pedía siete; «abierta
+   * por» y «médico de la atención» no están en los datos --`vta_cuentas`
+   * no guarda quién la abrió, y el médico vive en la atención, no en la
+   * cuenta--, así que no se inventaron. Quedan anotados en el BACKLOG
+   * como pregunta, no como filtros vacíos.
+   */
+  const [filtroApertura, setFiltroApertura] = useState<"todas" | "hoy" | "ayer" | "semana" | "atrasadas">("todas");
+  const [filtroOrigen, setFiltroOrigen] = useState("todos");
+  const [filtroCliente, setFiltroCliente] = useState<"todos" | "con" | "sin">("todos");
+  const [filtroMonto, setFiltroMonto] = useState<"todos" | "con_cargos" | "vacias">("todos");
+  const hayFiltros =
+    filtroApertura !== "todas" ||
+    filtroOrigen !== "todos" ||
+    filtroCliente !== "todos" ||
+    filtroMonto !== "todos" ||
+    buscarCuenta.trim() !== "";
+  const limpiarFiltros = () => {
+    setFiltroApertura("todas");
+    setFiltroOrigen("todos");
+    setFiltroCliente("todos");
+    setFiltroMonto("todos");
+    setBuscarCuenta("");
+    setPaginaCuentas(0);
+  };
 
   useEffect(() => {
     try {
@@ -610,15 +643,34 @@ export function CajaDelDia() {
   const cuentasFiltradas = useMemo(() => {
     const todas = datos?.cuentasAbiertas ?? [];
     const texto = buscarCuenta.trim().toLowerCase();
-    const filtradas =
-      texto === ""
-        ? todas
-        : todas.filter(
-            (c) =>
-              (c.cliente_nombre ?? "").toLowerCase().includes(texto) ||
-              (c.primer_paciente ?? "").toLowerCase().includes(texto) ||
-              String(c.numero).includes(texto)
-          );
+    const dias = (c: CuentaListada) => Math.floor(c.antiguedad_segundos / 86400);
+    const filtradas = todas.filter((c) => {
+      // EL BUSCADOR, primero: es el que más se usa.
+      if (
+        texto !== "" &&
+        !(c.cliente_nombre ?? "").toLowerCase().includes(texto) &&
+        !(c.primer_paciente ?? "").toLowerCase().includes(texto) &&
+        !String(c.numero).includes(texto)
+      ) {
+        return false;
+      }
+      // La apertura se mide en días cumplidos, no en fechas: «hoy» es
+      // menos de un día abierta, que es lo mismo mientras la caja no
+      // cruce la medianoche --y si la cruza, «hoy» con el día de la
+      // clínica mentiría igual sobre una cuenta de las 23:50--.
+      if (filtroApertura === "hoy" && dias(c) >= 1) return false;
+      if (filtroApertura === "ayer" && dias(c) !== 1) return false;
+      if (filtroApertura === "semana" && dias(c) > 7) return false;
+      if (filtroApertura === "atrasadas" && dias(c) < diasParaAlerta) return false;
+      if (filtroOrigen !== "todos" && (c.origen_cargos ?? "sin_cargos") !== filtroOrigen) {
+        return false;
+      }
+      if (filtroCliente === "con" && c.propietario_id === null) return false;
+      if (filtroCliente === "sin" && c.propietario_id !== null) return false;
+      if (filtroMonto === "con_cargos" && c.cargos === 0) return false;
+      if (filtroMonto === "vacias" && c.cargos > 0) return false;
+      return true;
+    });
     // Los cuatro criterios en un solo lugar. `antiguedad_segundos` crece
     // hacia el pasado, así que «la más reciente» es el que MENOS tiene:
     // es la inversión que hacía que la lista saliera al revés de lo útil.
@@ -635,7 +687,16 @@ export function CajaDelDia() {
       }
     });
     return ordenadas;
-  }, [datos?.cuentasAbiertas, buscarCuenta, ordenCuentas]);
+  }, [
+    datos?.cuentasAbiertas,
+    buscarCuenta,
+    ordenCuentas,
+    filtroApertura,
+    filtroOrigen,
+    filtroCliente,
+    filtroMonto,
+    diasParaAlerta,
+  ]);
   const paginasDeCuentas = Math.max(1, Math.ceil(cuentasFiltradas.length / POR_PAGINA));
   const cuentasEnPagina = cuentasFiltradas.slice(
     paginaCuentas * POR_PAGINA,
@@ -986,10 +1047,21 @@ export function CajaDelDia() {
       {/* ABAJO, A TODO EL ANCHO: la lista de cuentas abiertas, en tabla.
           Cada fila con su botón de cobrar, que es lo que se hace con una
           cuenta abierta. */}
-      <Card className="mt-4">
+      {/* LAS DOS LISTAS SE DISTINGUEN A SIMPLE VISTA (§8 del prompt).
+          Una es «lo que falta cobrar» y la otra «lo que ya se cobró», y
+          hasta ahora eran dos tarjetas blancas iguales, una encima de la
+          otra. El color sale de los tokens de estado --los mismos cuatro
+          de `coloresDeCuadrante`-- y EL ESTADO SE REPITE EN PALABRAS: el
+          color solo deja afuera a quien no distingue ámbar de verde. */}
+      <Card className="mt-4 border-l-4 border-l-warning bg-warning/[0.04]">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <CardTitle>Cuentas abiertas</CardTitle>
+            <CardTitle>
+              <span className="mr-1.5 inline-block align-middle text-warning">
+                <Icono nombre="hora" tamano={16} />
+              </span>
+              Cuentas por cobrar ({cuentasFiltradas.length})
+            </CardTitle>
             <CardDescription>
               Una cuenta puede quedar abierta varios días acumulando cargos.
               {cuentasAtrasadas > 0 && (
@@ -1011,9 +1083,92 @@ export function CajaDelDia() {
                 setBuscarCuenta(e.target.value);
                 setPaginaCuentas(0);
               }}
-              placeholder="Cliente o paciente"
+              placeholder="Número, cliente o paciente"
             />
           </div>
+        </div>
+
+        {/* LOS FILTROS, VISIBLES ARRIBA DE LA LISTA (§2). No en un panel
+            plegado: un filtro que hay que ir a buscar es un filtro que
+            nadie usa, y la pantalla que motivó esto es la de alguien
+            buscando una cuenta que no encontraba. */}
+        <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-black/5 pt-3">
+          <Select
+            label="Apertura"
+            value={filtroApertura}
+            onChange={(e) => {
+              setFiltroApertura(e.target.value as typeof filtroApertura);
+              setPaginaCuentas(0);
+            }}
+            className="w-40"
+            options={[
+              { value: "todas", label: "Todas" },
+              { value: "hoy", label: "Hoy" },
+              { value: "ayer", label: "Ayer" },
+              { value: "semana", label: "Últimos 7 días" },
+              { value: "atrasadas", label: `Más de ${diasParaAlerta} día(s)` },
+            ]}
+          />
+          <Select
+            label="Origen"
+            value={filtroOrigen}
+            onChange={(e) => {
+              setFiltroOrigen(e.target.value);
+              setPaginaCuentas(0);
+            }}
+            className="w-44"
+            options={[
+              { value: "todos", label: "Todos" },
+              { value: "atencion", label: "Atención" },
+              { value: "mostrador", label: "Mostrador" },
+              { value: "encargo", label: "Encargo" },
+              { value: "presupuesto", label: "Presupuesto" },
+              { value: "manual", label: "Cargado a mano" },
+              // «Mixta» es un valor real, no un cajón de sastre: una
+              // cuenta puede tener cargos de una atención y del mostrador.
+              { value: "mixta", label: "De varios orígenes" },
+              { value: "sin_cargos", label: "Sin cargos todavía" },
+            ]}
+          />
+          <Select
+            label="Cliente"
+            value={filtroCliente}
+            onChange={(e) => {
+              setFiltroCliente(e.target.value as typeof filtroCliente);
+              setPaginaCuentas(0);
+            }}
+            className="w-44"
+            options={[
+              { value: "todos", label: "Todos" },
+              { value: "con", label: "Con cliente" },
+              { value: "sin", label: "Sin cliente (contado)" },
+            ]}
+          />
+          <Select
+            label="Monto"
+            value={filtroMonto}
+            onChange={(e) => {
+              setFiltroMonto(e.target.value as typeof filtroMonto);
+              setPaginaCuentas(0);
+            }}
+            className="w-40"
+            options={[
+              { value: "todos", label: "Todos" },
+              { value: "con_cargos", label: "Con cargos" },
+              { value: "vacias", label: "Vacías" },
+            ]}
+          />
+          {/* CUÁNTAS CUMPLEN, siempre a la vista: sin eso, un filtro que
+              deja la lista en cero se confunde con una lista vacía. */}
+          <p className="pb-2 text-sm text-text-muted">
+            {plural(cuentasFiltradas.length, "cuenta", "cuentas")}
+            {hayFiltros && ` de ${(datos.cuentasAbiertas ?? []).length}`}
+          </p>
+          {hayFiltros && (
+            <Button variant="ghost" size="sm" className="mb-1" onClick={limpiarFiltros}>
+              Limpiar filtros
+            </Button>
+          )}
         </div>
         <div className="mt-3">
           <Table<CuentaListada>
@@ -1200,8 +1355,24 @@ export function CajaDelDia() {
         )}
       </Card>
 
-      <Card className="mt-4">
-        <CardTitle>Cobros de la sesión</CardTitle>
+      <Card className="mt-4 border-l-4 border-l-success bg-success/[0.04]">
+        <CardTitle>
+          <span className="mr-1.5 inline-block align-middle text-success">
+            <Icono nombre="check" tamano={16} />
+          </span>
+          {/* EL TOTAL EN EL TITULO, no al pie: es lo que uno viene a
+              mirar. Se descuenta el vuelto, igual que el reporte de
+              ventas: lo que entro de verdad es el total menos lo que
+              salio de la gaveta. */}
+          Cobrado en esta sesión ({formatearMonto(
+            String(
+              datos.cobros.reduce(
+                (t, c) => t + Number(c.total ?? 0) - Number(c.vuelto_crc ?? 0),
+                0
+              )
+            )
+          )})
+        </CardTitle>
         <div className="mt-3">
           <Table
             columns={columnasCobros}

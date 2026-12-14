@@ -27,6 +27,7 @@ import {
 import { requiereModulo } from "../tenantModulos";
 import { esMovimientoManual, impactoDeMovimiento } from "../inventario/impactoMovimiento";
 import { registrarMovimiento, registrarTraslado } from "../inventario/movimientos";
+import { ultimoCostoConocido } from "../finanzas/costos";
 import {
   fijarMinimoDeBodega,
   minimosPorBodega,
@@ -895,12 +896,22 @@ inventarioRouter.get("/servicios", async (req, res) => {
 inventarioRouter.get("/servicios/:id", async (req, res) => {
   const s = await req.db!.query(`SELECT * FROM inv_servicios WHERE id = $1`, [req.params.id]);
   if (s.rows.length === 0) return res.status(404).json({ error: "No existe ese servicio." });
+  // CADA INSUMO VIAJA CON SU COSTO. La pantalla mostraba cantidad y
+  // presentacion, y el costo total del servicio salia en otro lado: para
+  // saber cual de los insumos era el caro --o cual no tiene costo-- habia
+  // que salir a buscarlo. El costo sale de `ultimoCostoConocido`, la
+  // MISMA definicion que usa `CTE_COSTO_RECETA` para el total; si fueran
+  // dos consultas distintas, la suma de las lineas no cuadraria con el
+  // total y nadie entenderia por que.
   const insumos = await req.db!.query(
     `SELECT si.id, si.cantidad, si.presentacion_id, pr.nombre AS presentacion,
-            pr.factor, p.id AS producto_id, p.nombre AS producto, p.unidad_base
+            pr.factor, p.id AS producto_id, p.nombre AS producto, p.unidad_base,
+            cu.costo::text AS costo_unidad_base,
+            (si.cantidad * pr.factor * cu.costo)::numeric(14,4)::text AS costo_linea
        FROM inv_servicio_insumos si
        JOIN inv_presentaciones pr ON pr.id = si.presentacion_id
        JOIN inv_productos p ON p.id = pr.producto_id
+       ${ultimoCostoConocido("pr.producto_id", "si.tenant_id")}
       WHERE si.servicio_id = $1 ORDER BY p.nombre`,
     [req.params.id]
   );

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { colones } from "../../lib/colones";
 import { BuscadorCabys } from "../../components/catalogo/BuscadorCabys";
 import { BuscadorProducto } from "../../components/expediente/BuscadorProducto";
 import {
@@ -800,7 +801,10 @@ export function Servicios() {
         onClose={() => setAbierto(null)}
         title={abierto ? `Receta de insumos — ${abierto.servicio.nombre}` : ""}
         description="Lo que el servicio consume cada vez que se realiza. La atención lo va a descargar sola."
-        ancho="lg"
+        /* LA LISTA ES UNA TABLA, y una tabla de seis columnas no entra en
+           672 px: con `lg` el nombre del producto y su costo se apilaban
+           uno sobre otro. */
+        ancho="xl"
         footer={
           <div className="flex justify-end">
             <Button variant="secondary" onClick={() => setAbierto(null)}>
@@ -811,38 +815,87 @@ export function Servicios() {
       >
         {abierto && (
           <>
-            <ul className="space-y-2">
-              {abierto.insumos.map((i) => (
-                <li
-                  key={i.id}
-                  className="flex items-center justify-between rounded-lg bg-background px-3 py-2 text-sm"
-                >
-                  <span>
-                    <span className="font-medium">{i.producto}</span>
-                    <span className="block text-xs text-text-muted">
-                      {formatearCantidad(i.cantidad)} × {i.presentacion} ={" "}
-                      {formatearCantidad(Number(i.cantidad) * Number(i.factor))} {i.unidad_base}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    className="text-xs text-text-muted underline hover:text-error"
-                    onClick={async () => {
-                      await inventarioApi.quitarInsumo(abierto.servicio.id, i.id);
-                      await abrir(abierto.servicio.id);
-                      await recargar();
-                    }}
-                  >
-                    quitar
-                  </button>
-                </li>
-              ))}
-              {abierto.insumos.length === 0 && (
-                <li className="text-sm text-text-muted">
-                  Sin insumos. Un servicio sin receta no descarga nada al realizarse.
-                </li>
-              )}
-            </ul>
+            {/*
+              UNA TABLA, Y CON EL COSTO DE CADA LINEA. Antes decia cantidad
+              y presentacion, y el costo total del servicio salia en otra
+              pantalla: para saber cual de los insumos era el caro --o cual
+              no tiene costo cargado-- habia que ir a buscarlo. El costo de
+              cada linea sale de `ultimoCostoConocido`, la MISMA definicion
+              con la que Finanzas calcula el total del servicio.
+            */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-black/10 text-left text-xs text-text-muted">
+                    <th className="pb-2 font-semibold">Producto</th>
+                    <th className="pb-2 font-semibold">Presentación</th>
+                    <th className="pb-2 text-right font-semibold">Cantidad</th>
+                    <th className="pb-2 text-right font-semibold">Costo unitario</th>
+                    <th className="pb-2 text-right font-semibold">Costo de la línea</th>
+                    <th className="pb-2" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {abierto.insumos.map((i) => (
+                    <tr key={i.id} className="border-b border-black/5">
+                      <td className="py-2 font-medium text-text-primary">{i.producto}</td>
+                      <td className="py-2 text-text-secondary">{i.presentacion}</td>
+                      <td className="py-2 text-right text-text-secondary">
+                        {formatearCantidad(i.cantidad)}
+                        <span className="block text-xs text-text-muted">
+                          = {formatearCantidad(Number(i.cantidad) * Number(i.factor))}{" "}
+                          {i.unidad_base}
+                        </span>
+                      </td>
+                      <td className="py-2 text-right text-text-secondary">
+                        {/* SIN COSTO NO ES CERO. Un producto que nunca se
+                            compro con costo no cuesta nada: no se sabe lo
+                            que cuesta, y poner ₡0 afirma algo falso. */}
+                        {i.costo_unidad_base == null ? (
+                          <span className="text-warning">sin costo</span>
+                        ) : (
+                          <>
+                            {colones(Number(i.costo_unidad_base))}
+                            <span className="block text-xs text-text-muted">
+                              por {i.unidad_base}
+                            </span>
+                          </>
+                        )}
+                      </td>
+                      <td className="py-2 text-right font-semibold text-text-primary">
+                        {i.costo_linea == null ? "—" : colones(Number(i.costo_linea))}
+                      </td>
+                      <td className="py-2 text-right">
+                        <button
+                          type="button"
+                          className="text-xs text-text-muted underline hover:text-error"
+                          onClick={async () => {
+                            await inventarioApi.quitarInsumo(abierto.servicio.id, i.id);
+                            await abrir(abierto.servicio.id);
+                            await recargar();
+                          }}
+                        >
+                          quitar
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {abierto.insumos.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-3 text-sm text-text-muted">
+                        Sin insumos. Un servicio sin receta no descarga nada al realizarse.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* EL COSTO, EL PRECIO Y EL MARGEN, ABAJO Y JUNTOS. Es la
+                pregunta que se contesta en esta pantalla --«¿me da el
+                margen con estos insumos?»-- y antes habia que sumar a mano
+                o salir a Finanzas a buscarla. */}
+            {abierto.insumos.length > 0 && <TotalDeLaReceta abierto={abierto} />}
 
             <div className="mt-4 grid gap-2 border-t border-black/5 pt-4 sm:grid-cols-4">
               {/* UN BUSCADOR, NO UNA LISTA. La lista traía los primeros
@@ -891,18 +944,82 @@ export function Servicios() {
                   />
                 </div>
               </div>
-              <div className="sm:col-span-4">
                 <Button
+                  className="shrink-0"
                   disabled={ocupado || !insumoPresentacion || !Number(insumoCantidad.replace(",", "."))}
                   onClick={agregarInsumo}
                 >
-                  Agregar a la receta
+                  Agregar
                 </Button>
-              </div>
             </div>
           </>
         )}
       </Modal>
+    </div>
+  );
+}
+
+/**
+ * EL COSTO DE LA RECETA, EL PRECIO Y EL MARGEN.
+ *
+ * Suma las lineas que el backend ya calculo --no las vuelve a calcular--
+ * para que la suma de la tabla y el total digan el mismo numero. El costo
+ * de cada linea sale de `ultimoCostoConocido`, la misma definicion con la
+ * que Finanzas calcula el costo del servicio.
+ *
+ * UN INSUMO SIN COSTO NO VALE CERO. Cuando falta alguno, el costo de
+ * abajo esta por debajo del real y el margen por encima, y eso se dice:
+ * presentarlo como el costo completo seria mentir sobre el margen, que es
+ * justamente el numero por el que alguien abre esta pantalla.
+ */
+function TotalDeLaReceta({
+  abierto,
+}: {
+  abierto: { servicio: Servicio; insumos: Array<Record<string, string>> };
+}) {
+  const faltanCostos = abierto.insumos.filter((i) => i.costo_unidad_base == null).length;
+  const costo = abierto.insumos.reduce((a, i) => a + Number(i.costo_linea ?? 0), 0);
+  const precio = Number(abierto.servicio.precio ?? 0);
+  const margen = precio - costo;
+  const margenPct = precio > 0 ? (margen / precio) * 100 : null;
+  return (
+    <div className="mt-3 rounded-lg bg-background p-3">
+      <div className="grid gap-2 sm:grid-cols-3">
+        <div>
+          <p className="text-xs text-text-muted">Costo de la receta</p>
+          <p className="text-sm font-semibold text-text-primary">{colones(costo)}</p>
+        </div>
+        <div>
+          <p className="text-xs text-text-muted">Precio del servicio</p>
+          <p className="text-sm font-semibold text-text-primary">{colones(precio)}</p>
+        </div>
+        <div>
+          <p className="text-xs text-text-muted">Margen</p>
+          <p
+            className={
+              margen < 0
+                ? "text-sm font-semibold text-error"
+                : "text-sm font-semibold text-text-primary"
+            }
+          >
+            {colones(margen)}
+            {margenPct !== null && (
+              <span className="ml-1 text-xs font-normal text-text-muted">
+                ({margenPct.toFixed(1)} %)
+              </span>
+            )}
+          </p>
+        </div>
+      </div>
+      {faltanCostos > 0 && (
+        <p className="mt-2 text-xs text-warning">
+          {faltanCostos === 1
+            ? "Un insumo no tiene costo cargado"
+            : faltanCostos + " insumos no tienen costo cargado"}
+          : el costo de arriba esta por debajo del real y el margen, por encima. Se completa
+          comprando el producto o cargandole un costo en un ajuste.
+        </p>
+      )}
     </div>
   );
 }

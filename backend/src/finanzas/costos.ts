@@ -58,6 +58,31 @@ import { PoolClient } from "pg";
  * total está subvaluado y la pantalla lo tiene que decir, nunca
  * presentarlo como el costo completo.
  */
+/**
+ * EL ÚLTIMO COSTO CONOCIDO DE UN PRODUCTO, en una sola definición.
+ *
+ * Es el `costo_unitario` del movimiento más reciente que lo traiga: una
+ * compra, un ajuste con costo, un inventario inicial. Se devuelve como
+ * texto de un `LATERAL` porque lo usan dos consultas --el costo de la
+ * receta de un servicio y el detalle insumo por insumo de la pantalla--
+ * y las dos tienen que decir el mismo número.
+ *
+ * Escribirlo dos veces es lo que hace que la pantalla muestre ₡1 200 de
+ * costo y el reporte ₡1 350 sin que nadie entienda por qué.
+ */
+export function ultimoCostoConocido(producto: string, tenant: string): string {
+  return `LEFT JOIN LATERAL (
+        SELECT m.costo_unitario AS costo
+          FROM inv_movimientos m
+         WHERE m.tenant_id = ${tenant}
+           AND m.producto_id = ${producto}
+           AND m.costo_unitario IS NOT NULL
+           AND m.costo_unitario > 0
+         ORDER BY m.creado_en DESC
+         LIMIT 1
+      ) cu ON true`;
+}
+
 export const CTE_COSTO_RECETA = `
   costo_receta AS (
     SELECT si.servicio_id,
@@ -66,16 +91,7 @@ export const CTE_COSTO_RECETA = `
            count(*)::int AS insumos
       FROM inv_servicio_insumos si
       JOIN inv_presentaciones pre ON pre.id = si.presentacion_id
-      LEFT JOIN LATERAL (
-        SELECT m.costo_unitario AS costo
-          FROM inv_movimientos m
-         WHERE m.tenant_id = si.tenant_id
-           AND m.producto_id = pre.producto_id
-           AND m.costo_unitario IS NOT NULL
-           AND m.costo_unitario > 0
-         ORDER BY m.creado_en DESC
-         LIMIT 1
-      ) cu ON true
+      ${ultimoCostoConocido("pre.producto_id", "si.tenant_id")}
      WHERE si.tenant_id = $1
      GROUP BY si.servicio_id
   )

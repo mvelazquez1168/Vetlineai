@@ -60,6 +60,7 @@ import {
   variacion,
 } from "../finanzas/rentabilidad";
 import { resumenIva } from "../finanzas/iva";
+import { CTE_COSTO_RECETA, ultimoCostoConocido } from "../finanzas/costos";
 import { proyeccionDeFlujo } from "../finanzas/flujoCaja";
 import {
   crearPresupuesto,
@@ -984,6 +985,88 @@ async function main() {
     );
 
     // =================================================================
+    // =================================================================
+    console.log("\n=== 9b. La receta de insumos y su costo, en la pantalla ===");
+    // =================================================================
+    //
+    // Pedido de Medicavet: la receta de insumos tiene que mostrar el costo
+    // de cada linea y, abajo, el costo total, el precio y el margen.
+    //
+    // LA PROPIEDAD QUE SE FIJA ACA no es el numero sino que sea EL MISMO:
+    // el detalle del servicio y el costo que calcula Finanzas tienen que
+    // dar lo mismo, porque desde esta tanda los dos salen de
+    // `ultimoCostoConocido`. Si cada uno tuviera su formula, la suma de
+    // la tabla no cuadraria con el total de abajo y nadie podria explicar
+    // la diferencia.
+    const lineas = await conAlcanceTenant(tenantId, (db) =>
+      db.query<{ costo_linea: string | null; costo_unidad_base: string | null }>(
+        `SELECT (si.cantidad * pr.factor * cu.costo)::numeric(14,4)::text AS costo_linea,
+                cu.costo::text AS costo_unidad_base
+           FROM inv_servicio_insumos si
+           JOIN inv_presentaciones pr ON pr.id = si.presentacion_id
+           ${ultimoCostoConocido("pr.producto_id", "si.tenant_id")}
+          WHERE si.servicio_id = $1`,
+        [f.castracionId]
+      )
+    );
+    const sumaDeLasLineas = lineas.rows.reduce((a, l) => a + Number(l.costo_linea ?? 0), 0);
+    assert(
+      casi(sumaDeLasLineas, 4000),
+      "la receta de la castracion cuesta ₡4 000: dos vacunas a ₡2 000",
+      { lineas: lineas.rows, suma: sumaDeLasLineas }
+    );
+
+    const costoSegunFinanzas = await conAlcanceTenant(tenantId, (db) =>
+      db.query<{ costo: string; incompleto: boolean }>(
+        `WITH ${CTE_COSTO_RECETA}
+         SELECT costo::text, incompleto FROM costo_receta WHERE servicio_id = $2`,
+        [tenantId, f.castracionId]
+      )
+    );
+    assert(
+      casi(Number(costoSegunFinanzas.rows[0].costo), sumaDeLasLineas),
+      "LA SUMA DE LA TABLA Y EL TOTAL DE FINANZAS SON EL MISMO NUMERO: una sola definicion de costo",
+      { pantalla: sumaDeLasLineas, finanzas: costoSegunFinanzas.rows[0].costo }
+    );
+    assert(
+      costoSegunFinanzas.rows[0].incompleto === false,
+      "y la receta NO esta incompleta: sus insumos tienen costo conocido",
+      costoSegunFinanzas.rows[0].incompleto
+    );
+
+    // UN INSUMO SIN COSTO NO VALE CERO: se marca como faltante.
+    const recetaIncompleta = await conAlcanceTenant(tenantId, async (db) => {
+      await db.query(
+        `INSERT INTO inv_servicio_insumos (tenant_id, servicio_id, presentacion_id, cantidad)
+         VALUES ($1,$2,$3,1)`,
+        [tenantId, f.castracionId, f.importado.presentacionId]
+      );
+      const r = await db.query<{ costo: string; incompleto: boolean }>(
+        `WITH ${CTE_COSTO_RECETA}
+         SELECT costo::text, incompleto FROM costo_receta WHERE servicio_id = $2`,
+        [tenantId, f.castracionId]
+      );
+      return r.rows[0];
+    });
+    assert(
+      recetaIncompleta.incompleto === true,
+      "con un insumo sin costo, la receta queda marcada INCOMPLETA: el total esta por debajo del real",
+      recetaIncompleta
+    );
+    assert(
+      casi(Number(recetaIncompleta.costo), 4000),
+      "y el total no sube: lo que no se sabe no se inventa en cero ni en otra cosa",
+      recetaIncompleta.costo
+    );
+    // Se saca, para no ensuciar lo que midan las secciones de abajo.
+    await conAlcanceTenant(tenantId, (db) =>
+      db.query(
+        `DELETE FROM inv_servicio_insumos
+          WHERE tenant_id = $1 AND servicio_id = $2 AND presentacion_id = $3`,
+        [tenantId, f.castracionId, f.importado.presentacionId]
+      )
+    );
+
     console.log("\n=== 10. Flujo de caja proyectado ===");
 
     await conAlcanceTenant(tenantId, async (db) => {

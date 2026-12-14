@@ -282,6 +282,28 @@ export async function descartarCuentaVacia(
  * `null` es «venta sin cliente (contado)», que es un caso legítimo del
  * mostrador y no un dato faltante.
  */
+/**
+ * El cliente ya tiene OTRA cuenta abierta.
+ *
+ * Es un error con datos, no un texto. Con el mensaje suelto, la pantalla
+ * solo podía repetirlo; con el id y el número puede ofrecer «Ir a la
+ * cuenta #N», y con `vacia` puede ofrecer cerrarla. Es exactamente lo que
+ * faltaba cuando Miguel recibió el aviso y se quedó buscando la cuenta en
+ * una lista paginada de diez en diez.
+ *
+ * SE SIGUE AVISANDO EN VEZ DE FUSIONAR: fusionar dos cuentas es mover
+ * plata de una a otra, y eso lo decide una persona, no un clic de un
+ * buscador.
+ */
+export class CuentaDuplicada extends Error {
+  readonly otra: { cuentaId: string; numero: number; vacia: boolean };
+  constructor(mensaje: string, otra: { cuentaId: string; numero: number; vacia: boolean }) {
+    super(mensaje);
+    this.name = "CuentaDuplicada";
+    this.otra = otra;
+  }
+}
+
 export async function asignarClienteDeCuenta(
   db: PoolClient,
   tenantId: string,
@@ -318,17 +340,31 @@ export async function asignarClienteDeCuenta(
     //
     // Se avisa en vez de fusionar: fusionar dos cuentas es mover cargos
     // de plata y eso lo decide una persona, no un clic de un buscador.
-    const otra = await db.query<{ numero: number }>(
-      `SELECT numero FROM vta_cuentas
-        WHERE tenant_id = $1 AND propietario_id = $2 AND estado = 'abierta' AND id <> $3
-        ORDER BY abierta_en LIMIT 1`,
+    //
+    // EL AVISO TRAE EL ID Y SI LA OTRA ESTÁ VACÍA, no solo el número.
+    //
+    // Reclamo de Miguel del 1 de diciembre: recibió «Hugo Espinoza ya
+    // tiene la cuenta #2712 abierta» y NO PUDO ENCONTRARLA. Con el
+    // número a secas, la pantalla no puede ofrecer «Ir a la cuenta #N»;
+    // con el id, sí. Y saber si está vacía permite la tercera salida
+    // —«Cerrar la #N y usar esta»—, que es la que de verdad resuelve el
+    // caso frecuente: una cuenta que se abrió sin querer.
+    const otra = await db.query<{ id: string; numero: number; cargos: string }>(
+      `SELECT c.id, c.numero,
+              (SELECT count(*)::text FROM vta_cargos g WHERE g.cuenta_id = c.id)
+                AS cargos
+         FROM vta_cuentas c
+        WHERE c.tenant_id = $1 AND c.propietario_id = $2 AND c.estado = 'abierta'
+          AND c.id <> $3
+        ORDER BY c.abierta_en LIMIT 1`,
       [tenantId, propietarioId, cuentaId]
     );
     if (otra.rows.length > 0) {
-      throw new Error(
-        `${nombre} ya tiene la cuenta #${otra.rows[0].numero} abierta. ` +
-          "Cóbrela o ciérrela antes de usar esta, o siga cargando en esa: " +
-          "dos cuentas abiertas del mismo cliente reparten los cargos de la misma visita."
+      const o = otra.rows[0];
+      throw new CuentaDuplicada(
+        `${nombre} ya tiene la cuenta #${o.numero} abierta. ` +
+          "Dos cuentas abiertas del mismo cliente reparten los cargos de la misma visita.",
+        { cuentaId: o.id, numero: Number(o.numero), vacia: o.cargos === "0" }
       );
     }
   }

@@ -118,3 +118,43 @@ export function fechaHoraParaInput(zonaHoraria: string | null | undefined): stri
   const v = (t: string) => partes.find((p) => p.type === t)?.value ?? "00";
   return `${v("year")}-${v("month")}-${v("day")}T${v("hour")}:${v("minute")}`;
 }
+
+/**
+ * Cuándo se abrió una cuenta de caja, dicho como se habla.
+ *
+ * «hoy 10:42», «ayer 18:10», «28 nov 09:15». Pedido del 1 de diciembre,
+ * §1: en caja la referencia con la que la gente se ubica es la hora, no
+ * «hace 3 horas».
+ *
+ * EL «HOY» ES EL DE LA CLÍNICA, no el del navegador ni el del servidor.
+ * Es el mismo criterio de `fechaHoyEnZona` y por el mismo motivo: una
+ * caja abierta a las 23:30 de Costa Rica ya es «ayer» en UTC, y la
+ * pantalla diría ayer sobre algo que pasó hace veinte minutos.
+ */
+export function formatearAperturaDeCuenta(
+  instante: string,
+  zonaHoraria: string | null | undefined
+): string {
+  const d = new Date(instante);
+  const hora = new Intl.DateTimeFormat("es-CR", {
+    timeZone: zonaHoraria ?? undefined,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(d);
+  const enZona = (x: Date) =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: zonaHoraria ?? undefined,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(x);
+  const dia = enZona(d);
+  const hoy = fechaHoyEnZona(zonaHoraria);
+  if (dia === hoy) return `hoy ${hora}`;
+  // El mediodía UTC como ancla para restar un día: evita que el cálculo
+  // caiga en el borde de la medianoche en zonas con desfase de media hora.
+  const ayer = enZona(new Date(Date.parse(`${hoy}T12:00:00Z`) - 86400000));
+  if (dia === ayer) return `ayer ${hora}`;
+  return `${formatearFechaCorta(dia, zonaHoraria)} ${hora}`;
+}

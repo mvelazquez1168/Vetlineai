@@ -28,6 +28,7 @@ import {
   NoSePuedeDescartar,
   agregarCargo,
   asignarClienteDeCuenta,
+  CuentaDuplicada,
   totalDeCuenta,
 } from "../ventas/cuentas";
 import { editarLinea, quitarLinea } from "../ventas/lineas";
@@ -560,6 +561,19 @@ ventasRouter.patch("/cuentas/:id/cliente", async (req, res) => {
       )
     );
   } catch (err) {
+    // EL AVISO DE CUENTA DUPLICADA VIAJA CON SUS DATOS, no como un texto.
+    //
+    // Con el mensaje suelto, la pantalla solo podía repetirlo y la
+    // persona se quedaba buscando la cuenta #2712 en una lista paginada
+    // de diez en diez --que es literalmente lo que le pasó a Miguel el 1
+    // de diciembre--. Con `otra` puede ofrecer «Ir a la cuenta #N» y, si
+    // está vacía, «Cerrar la #N y usar esta».
+    //
+    // 409 y no 400: no es que el pedido esté mal escrito, es que choca
+    // con algo que ya existe.
+    if (err instanceof CuentaDuplicada) {
+      return res.status(409).json({ error: err.message, otra: err.otra });
+    }
     fallo(res, err, "PATCH /ventas/cuentas/:id/cliente");
   }
 });

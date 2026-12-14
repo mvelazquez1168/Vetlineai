@@ -16,6 +16,7 @@ import {
   useToast,
 } from "../../components/ui";
 import { Cargo, TotalesCuenta, formatearMonto, ventasApi } from "../../lib/ventasApi";
+import { ApiError } from "../../lib/api";
 import {
   ListaPrecio,
   ProductoListado,
@@ -430,12 +431,73 @@ export function Cobro() {
       setEleccionReceptor(null);
       setResumenReceptor(null);
     } catch (err) {
-      // SE DICE EN PANTALLA. El caso más común es «ya tiene otra cuenta
-      // abierta», que el cajero tiene que poder leer: es el aviso que
-      // evita repartir los cargos de una visita en dos cuentas.
-      toast.error((err as Error).message);
+      // EL AVISO DE CUENTA DUPLICADA LLEVA A LA CUENTA.
+      //
+      // Reclamo de Miguel del 1 de diciembre: recibió «Hugo Espinoza ya
+      // tiene la cuenta #2712 abierta» y se quedó buscándola en una lista
+      // paginada de diez en diez, ordenada de la más vieja a la más
+      // nueva. El mensaje era correcto y no servía para nada.
+      //
+      // Ahora el backend devuelve 409 con el id de la otra cuenta, así
+      // que el aviso puede llevar a ella. Y cuando esa cuenta está
+      // VACÍA, que es el caso frecuente --se abrió sin querer--, se
+      // ofrece cerrarla y seguir en esta: es la única de las tres
+      // salidas que de verdad resuelve el problema en vez de mudarlo.
+      const otra = (err as ApiError | undefined)?.data as
+        | { otra?: { cuentaId: string; numero: number; vacia: boolean } }
+        | undefined;
+      const o = otra?.otra;
+      if (o) {
+        if (o.vacia) {
+          toast.aviso(`${(err as Error).message} Esa cuenta está vacía.`, {
+            etiqueta: `Cerrar la #${o.numero} y usar esta`,
+            alUsar: () => void cerrarLaOtraYSeguir(o.numero, o.cuentaId, elegido),
+          });
+        } else {
+          toast.aviso((err as Error).message, {
+            etiqueta: `Ir a la cuenta #${o.numero}`,
+            alUsar: () => navegar(`/caja/cobro?cuenta=${o.cuentaId}`),
+          });
+        }
+      } else {
+        toast.error((err as Error).message);
+      }
     } finally {
       setGuardandoCliente(false);
+    }
+  };
+
+  /**
+   * Cierra la otra cuenta --vacía-- y asocia el cliente a esta.
+   *
+   * CON CONFIRMACIÓN, aunque esté vacía: «cerrar» suena a algo que no se
+   * deshace, y la persona acaba de descubrir que había otra cuenta que no
+   * sabía que existía. Que el sistema diga qué va a hacer antes de
+   * hacerlo cuesta un clic.
+   *
+   * Si el descarte falla --porque entre el aviso y el clic alguien le
+   * cargó algo-- NO se asocia nada y se dice por qué. Media operación es
+   * peor que ninguna.
+   */
+  const cerrarLaOtraYSeguir = async (
+    numero: number,
+    otraCuentaId: string,
+    elegido: ReceptorEncontrado | null
+  ) => {
+    if (
+      !window.confirm(
+        `Se va a cerrar la cuenta #${numero}, que no tiene ningún cargo, y el cliente queda en ` +
+          `esta cuenta.\n\n¿Seguir?`
+      )
+    ) {
+      return;
+    }
+    try {
+      await ventasApi.descartarCuenta(otraCuentaId);
+      toast.exito(`La cuenta #${numero} se cerró. Ahora el cliente está en esta.`);
+      await elegirCliente(elegido);
+    } catch (e) {
+      toast.error(`No se pudo cerrar la #${numero}: ${(e as Error).message}`);
     }
   };
 

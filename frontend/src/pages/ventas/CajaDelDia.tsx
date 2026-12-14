@@ -19,6 +19,7 @@ import {
   useToast,
 } from "../../components/ui";
 import { plural } from "../../lib/plural";
+import { formatearAperturaDeCuenta } from "../../lib/formatFecha";
 import { useAuth } from "../../hooks/useAuth";
 import { QueSignifica } from "../../components/asesor/QueSignifica";
 import { guardarComoArchivo } from "../../lib/descargas";
@@ -64,11 +65,35 @@ import {
 // mismo dato en dos lugares, que es el defecto que esto corrige.
 const SIN_DENOMINACIONES: Record<string, number[]> = {};
 
+/**
+ * Los cuatro órdenes de la lista de cuentas abiertas.
+ *
+ * Cada uno tiene un NOMBRE, y eso no es cosmético: antes había un
+ * criterio («antiguedad» o «monto») y un sentido (`asc`) por separado,
+ * cuatro combinaciones, y solo algunas querían decir algo. «Antigüedad
+ * descendente» es «la más vieja primero», que es justamente la que
+ * escondía la cuenta recién abierta.
+ */
+type OrdenDeCuentas = "recientes" | "atrasadas" | "monto" | "numero";
+
+const CLAVE_ORDEN = "vetline:caja:orden-cuentas";
+
+/** El orden guardado, o «las recientes primero» si no hay ninguno. */
+function leerOrdenGuardado(): OrdenDeCuentas {
+  try {
+    const v = window.localStorage.getItem(CLAVE_ORDEN);
+    if (v === "recientes" || v === "atrasadas" || v === "monto" || v === "numero") return v;
+  } catch {
+    // Sin localStorage se usa el valor por omisión, que es el bueno.
+  }
+  return "recientes";
+}
+
 export function CajaDelDia() {
   const { id: sesionIdParam } = useParams();
   const navegar = useNavigate();
   const toast = useToast();
-  const { puede } = useAuth();
+  const { puede, zonaHoraria } = useAuth();
 
   const [cajas, setCajas] = useState<Caja[]>([]);
   // Las denominaciones vigentes de la clínica y el modo predeterminado
@@ -130,9 +155,32 @@ export function CajaDelDia() {
   // alguna clínica llega a cientos, acá hay un comentario que dice dónde
   // cambiarlo.
   const [buscarCuenta, setBuscarCuenta] = useState("");
-  const [ordenCuentas, setOrdenCuentas] = useState<"antiguedad" | "monto">("antiguedad");
-  const [ordenAsc, setOrdenAsc] = useState(false);
+  /**
+   * LA MÁS RECIENTE PRIMERO, por omisión.
+   *
+   * Reclamo de Miguel del 1 de diciembre: recibió el aviso «Hugo Espinoza
+   * ya tiene la cuenta #2712 abierta» y no la encontró, porque la lista
+   * salía de la más VIEJA a la más nueva y paginada de diez en diez. La
+   * cuenta que a uno le interesa en caja es casi siempre la que se acaba
+   * de abrir.
+   *
+   * El criterio elegido SE RECUERDA en el navegador: quien prefiere ver
+   * primero las atrasadas no tiene que volver a elegirlo cada vez que
+   * entra a la caja.
+   */
+  const [ordenCuentas, setOrdenCuentas] = useState<OrdenDeCuentas>(() =>
+    leerOrdenGuardado()
+  );
   const [paginaCuentas, setPaginaCuentas] = useState(0);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CLAVE_ORDEN, ordenCuentas);
+    } catch {
+      // Sin localStorage --modo privado, cuota llena-- la pantalla sigue
+      // funcionando: solo no recuerda la preferencia.
+    }
+  }, [ordenCuentas]);
 
   const [abriendo, setAbriendo] = useState(false);
   const [cajaId, setCajaId] = useState("");
@@ -492,13 +540,23 @@ export function CajaDelDia() {
               (c.primer_paciente ?? "").toLowerCase().includes(texto) ||
               String(c.numero).includes(texto)
           );
+    // Los cuatro criterios en un solo lugar. `antiguedad_segundos` crece
+    // hacia el pasado, así que «la más reciente» es el que MENOS tiene:
+    // es la inversión que hacía que la lista saliera al revés de lo útil.
     const ordenadas = [...filtradas].sort((a, b) => {
-      const va = ordenCuentas === "monto" ? Number(a.total) : a.antiguedad_segundos;
-      const vb = ordenCuentas === "monto" ? Number(b.total) : b.antiguedad_segundos;
-      return ordenAsc ? va - vb : vb - va;
+      switch (ordenCuentas) {
+        case "recientes":
+          return a.antiguedad_segundos - b.antiguedad_segundos;
+        case "atrasadas":
+          return b.antiguedad_segundos - a.antiguedad_segundos;
+        case "monto":
+          return Number(b.total) - Number(a.total);
+        case "numero":
+          return b.numero - a.numero;
+      }
     });
     return ordenadas;
-  }, [datos?.cuentasAbiertas, buscarCuenta, ordenCuentas, ordenAsc]);
+  }, [datos?.cuentasAbiertas, buscarCuenta, ordenCuentas]);
   const paginasDeCuentas = Math.max(1, Math.ceil(cuentasFiltradas.length / POR_PAGINA));
   const cuentasEnPagina = cuentasFiltradas.slice(
     paginaCuentas * POR_PAGINA,
@@ -932,7 +990,18 @@ export function CajaDelDia() {
                       : horas < 1
                         ? "Menos de una hora"
                         : plural(horas, "hora", "horas");
-                  return atrasada ? <Badge variant="warning">{texto}</Badge> : <span>{texto}</span>;
+                  // LA HORA DE APERTURA, al lado de la antigüedad.
+                  //
+                  // «3 horas» no dice a qué hora se abrió, y en caja esa
+                  // es la referencia con la que la gente se ubica: «la de
+                  // las 10:42». Pedido del 1 de diciembre, §1.
+                  const cuando = formatearAperturaDeCuenta(c.abierta_en, zonaHoraria);
+                  return (
+                    <span>
+                      {atrasada ? <Badge variant="warning">{texto}</Badge> : <span>{texto}</span>}
+                      <span className="block text-xs text-text-muted">{cuando}</span>
+                    </span>
+                  );
                 },
               },
               {
@@ -962,18 +1031,28 @@ export function CajaDelDia() {
                 ? "Ninguna cuenta coincide con la búsqueda."
                 : "Ninguna cuenta abierta."
             }
-            ordenables={["antiguedad_segundos", "total"]}
+            ordenables={["antiguedad_segundos", "total", "numero"]}
             orden={{
-              key: ordenCuentas === "monto" ? "total" : "antiguedad_segundos",
-              asc: ordenAsc,
+              key:
+                ordenCuentas === "monto"
+                  ? "total"
+                  : ordenCuentas === "numero"
+                    ? "numero"
+                    : "antiguedad_segundos",
+              // La flecha sigue al criterio, no a un `asc` aparte: con
+              // dos estados --criterio y sentido-- había cuatro
+              // combinaciones y solo cuatro tenían nombre.
+              asc: ordenCuentas === "recientes",
             }}
             alOrdenar={(key) => {
-              const nueva = key === "total" ? "monto" : "antiguedad";
-              if (nueva === ordenCuentas) setOrdenAsc((v) => !v);
-              else {
-                setOrdenCuentas(nueva);
-                setOrdenAsc(false);
-              }
+              // Al apretar la misma columna se alterna entre sus dos
+              // sentidos, que SÍ tienen nombre: «las recientes» y «las
+              // atrasadas». El monto y el número van siempre de mayor a
+              // menor, que es como se buscan.
+              if (key === "total") setOrdenCuentas("monto");
+              else if (key === "numero") setOrdenCuentas("numero");
+              else
+                setOrdenCuentas((v) => (v === "recientes" ? "atrasadas" : "recientes"));
               setPaginaCuentas(0);
             }}
           />

@@ -203,6 +203,8 @@ export interface Denominacion {
   moneda: string;
   valor: string;
   especie: string;
+  /** Apagada = la clinica la quito de su planilla de conteo. */
+  activo: boolean;
   de_la_clinica: boolean;
 }
 
@@ -343,7 +345,15 @@ export const ventasApi = {
     pedir<{
       personas: Array<{ id: string; nombre: string; es_medico: boolean; es_admin_clinica: boolean }>;
     }>("/ventas/personal"),
-  denominaciones: () => pedir<{ denominaciones: Denominacion[] }>("/ventas/denominaciones"),
+  /**
+   * Las denominaciones del arqueo. Con `todas`, tambien las apagadas, que
+   * es lo unico que permite volver a encender una: sin eso, quitarla la
+   * saca de la lista y ya no hay donde apretar.
+   */
+  denominaciones: (todas = false) =>
+    pedir<{ denominaciones: Denominacion[] }>(
+      `/ventas/denominaciones${todas ? "?todas=1" : ""}`
+    ),
   crearDenominacion: (d: Record<string, unknown>) =>
     json<{ id: string }>("/ventas/denominaciones", "POST", d),
   motivosDescuento: () => pedir<{ motivos: MotivoDescuento[] }>("/ventas/motivos-descuento"),

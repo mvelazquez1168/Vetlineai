@@ -50,6 +50,10 @@ export function ConfiguracionCaja() {
   const [topes, setTopes] = useState<TopeDescuento[]>([]);
   const [motivos, setMotivos] = useState<MotivoDescuento[]>([]);
   const [denominaciones, setDenominaciones] = useState<Denominacion[]>([]);
+  /** El valor que se esta por agregar, y si es billete o moneda. */
+  const [nuevaDenom, setNuevaDenom] = useState("");
+  const [nuevaEspecie, setNuevaEspecie] = useState<"billete" | "moneda">("billete");
+  const [guardandoDenom, setGuardandoDenom] = useState(false);
   const [comisiones, setComisiones] = useState<ComisionTarjeta[]>([]);
   const [recargar, setRecargar] = useState(0);
   const [porDenominacion, setPorDenominacion] = useState(false);
@@ -71,7 +75,7 @@ const [cobraFuera, setCobraFuera] = useState(false);
     Promise.all([
       ventasApi.topesDescuento().catch(() => ({ topes: [] })),
       ventasApi.motivosDescuento(),
-      ventasApi.denominaciones(),
+      ventasApi.denominaciones(true),
       ventasApi.comisionesTarjeta(),
       ventasApi.parametros(),
     ])
@@ -244,20 +248,104 @@ const [cobraFuera, setCobraFuera] = useState(false);
             </span>
           </label>
         </div>
+        {/* QUITAR Y DEVOLVER, QUE ES LO QUE EL TEXTO DE ARRIBA PROMETIA.
+            La pantalla decia «la clinica puede agregar o quitar las que no
+            usa» y solo las LISTABA: no habia ni un boton. Y el backend
+            tenia el defecto del otro lado --el GET filtraba `WHERE activo`
+            sin mirar si la clinica habia apagado una de la plataforma, asi
+            que «quitar» guardaba y el billete seguia en la planilla--.
+
+            APAGAR NO BORRA: guarda la misma (moneda, valor) como fila de
+            la clinica en `activo = false`, asi que devolverla es un clic y
+            la de la plataforma nunca se pierde. */}
         <div className="mt-3 flex flex-wrap gap-2">
           {denominaciones.map((d) => (
             <span
               key={d.id}
-              className="rounded-lg border border-black/10 bg-surface px-3 py-1 text-sm text-text-primary"
+              className={[
+                "rounded-lg border px-3 py-1 text-sm",
+                d.activo
+                  ? "border-black/10 bg-surface text-text-primary"
+                  : "border-dashed border-black/20 bg-transparent text-text-muted line-through",
+              ].join(" ")}
             >
               {d.moneda} {Number(d.valor).toLocaleString("es-CR")}
-              <span className="ml-1 text-xs text-text-muted">
+              <span className="ml-1 text-xs text-text-muted no-underline">
                 {d.especie}
                 {d.de_la_clinica ? " · propia" : ""}
               </span>
+              {esAdminClinica && (
+                <button
+                  type="button"
+                  className="ml-2 text-xs font-semibold text-primary-texto underline"
+                  onClick={async () => {
+                    try {
+                      await ventasApi.crearDenominacion({
+                        moneda: d.moneda,
+                        valor: Number(d.valor),
+                        especie: d.especie,
+                        activo: !d.activo,
+                      });
+                      const r = await ventasApi.denominaciones(true);
+                      setDenominaciones(r.denominaciones);
+                      mostrar("exito", d.activo ? "Quitada del conteo." : "Devuelta al conteo.");
+                    } catch (err) {
+                      mostrar("error", err instanceof Error ? err.message : "No pudimos guardarlo.");
+                    }
+                  }}
+                >
+                  {d.activo ? "quitar" : "devolver"}
+                </button>
+              )}
             </span>
           ))}
         </div>
+
+        {esAdminClinica && (
+          <div className="mt-3 flex flex-wrap items-end gap-2">
+            <div className="w-40">
+              <Input
+                label="Agregar un valor"
+                placeholder="2000"
+                value={nuevaDenom}
+                onChange={(e) => setNuevaDenom(e.target.value)}
+              />
+            </div>
+            <Select
+              label="Especie"
+              value={nuevaEspecie}
+              onChange={(e) => setNuevaEspecie(e.target.value === "moneda" ? "moneda" : "billete")}
+              options={[
+                { value: "billete", label: "Billete" },
+                { value: "moneda", label: "Moneda" },
+              ]}
+            />
+            <Button
+              disabled={guardandoDenom || !(Number(nuevaDenom.replace(/[^0-9.]/g, "")) > 0)}
+              onClick={async () => {
+                setGuardandoDenom(true);
+                try {
+                  await ventasApi.crearDenominacion({
+                    moneda: "CRC",
+                    valor: Number(nuevaDenom.replace(/[^0-9.]/g, "")),
+                    especie: nuevaEspecie,
+                    activo: true,
+                  });
+                  const r = await ventasApi.denominaciones(true);
+                  setDenominaciones(r.denominaciones);
+                  setNuevaDenom("");
+                  mostrar("exito", "Agregada al conteo.");
+                } catch (err) {
+                  mostrar("error", err instanceof Error ? err.message : "No pudimos agregarla.");
+                } finally {
+                  setGuardandoDenom(false);
+                }
+              }}
+            >
+              Agregar
+            </Button>
+          </div>
+        )}
       </section>
 
       {/* -------------------------------------------- A4: las comisiones */}

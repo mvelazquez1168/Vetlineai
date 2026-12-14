@@ -1022,15 +1022,39 @@ ventasRouter.get("/personal", async (req, res) => {
   }
 });
 
+// ---------------------------------------------------------------------
+// LAS DENOMINACIONES DEL ARQUEO
+// ---------------------------------------------------------------------
+//
+// DEFECTO ENCONTRADO EL 14 DE DICIEMBRE: «quitar» no quitaba nada.
+//
+// El POST desactiva una denominacion de la plataforma insertando la misma
+// (moneda, valor) como fila de la clinica con `activo = false` --y eso
+// esta bien pensado: el dia que se quiera volver atras, la de la
+// plataforma sigue ahi--. Pero este GET filtraba `WHERE activo` a secas,
+// asi que la fila de la plataforma --que sigue en `true`-- aparecia
+// igual. La clinica apretaba «quitar», el backend guardaba, y el billete
+// de ₡20 000 seguia en la planilla de conteo.
+//
+// Ahora la fila de la clinica TAPA a la de la plataforma, que es lo que
+// el POST ya daba por hecho: para cada (moneda, valor) manda la propia si
+// existe, y si no, la de la plataforma.
+//
+// `?todas=1` trae tambien las apagadas, para que la pantalla pueda
+// volverlas a encender. Sin eso, quitar una seria irreversible desde la
+// interfaz: desaparece de la lista y ya no hay donde apretar.
 ventasRouter.get("/denominaciones", async (req, res) => {
   try {
+    const todas = req.query.todas === "1";
     const r = await req.db!.query(
-      `SELECT id, moneda, valor::text, especie, (tenant_id IS NOT NULL) AS de_la_clinica
-         FROM vta_denominaciones
-        WHERE activo
-        ORDER BY moneda, valor DESC`
+      `SELECT DISTINCT ON (d.moneda, d.valor)
+              d.id, d.moneda, d.valor::text, d.especie, d.activo,
+              (d.tenant_id IS NOT NULL) AS de_la_clinica
+         FROM vta_denominaciones d
+        ORDER BY d.moneda, d.valor DESC, (d.tenant_id IS NOT NULL) DESC`
     );
-    res.json({ denominaciones: r.rows });
+    const vigentes = todas ? r.rows : r.rows.filter((f) => f.activo);
+    res.json({ denominaciones: vigentes });
   } catch (err) {
     fallo(res, err, "GET /ventas/denominaciones");
   }

@@ -31,8 +31,11 @@ import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import {
   CuentaDuplicada,
   abrirCuenta,
+  anularCuenta,
   asignarClienteDeCuenta,
+  cuentasVaciasViejas,
   descartarCuentaVacia,
+  resumenParaAnular,
 } from "../ventas/cuentas";
 
 let fallas = 0;
@@ -255,6 +258,156 @@ async function main() {
   assert(
     /window\.confirm\(/.test(cobro.slice(cobro.indexOf("cerrarLaOtraYSeguir"))),
     "cerrar la otra pide confirmacion: «cerrar» suena a algo que no se deshace"
+  );
+
+  // -------------------------------------------------------------------
+  console.log("\n=== 3b. Anular una cuenta (§5) ===");
+  // -------------------------------------------------------------------
+  //
+  // El estado `anulada` estaba en el CHECK de vta_cuentas desde que la
+  // tabla nacio y no habia ninguna funcion que lo escribiera: un estado
+  // declarado y muerto. Miguel anulo 17 cuentas de prueba por SQL.
+
+  // SIN MOTIVO NO SE ANULA. La base tambien lo impide (migracion 294),
+  // pero el mensaje tiene que ser en castellano y no un CHECK violado.
+  const paraAnular = await abrir();
+  let sinMotivo = "no fallo";
+  try {
+    await conAlcanceTenant(tenantId, (db) =>
+      anularCuenta(db, tenantId, paraAnular.id, { motivo: "ups", personaId: null })
+    );
+  } catch (e) {
+    sinMotivo = (e as Error).name;
+  }
+  assert(
+    sinMotivo === "NoSePuedeAnular",
+    "sin un motivo escrito no se anula, y el mensaje es en castellano",
+    sinMotivo
+  );
+
+  // LA BASE TAMBIEN LO IMPIDE, y esto lo comprueba: si la regla viviera
+  // solo en la funcion, el primer script que anule por lote se la salta.
+  let porLaBase = "no fallo";
+  try {
+    await conAlcanceTenant(tenantId, (db) =>
+      db.query(`UPDATE vta_cuentas SET estado = 'anulada' WHERE id = $1`, [paraAnular.id])
+    );
+  } catch (e) {
+    porLaBase = String((e as { constraint?: string }).constraint ?? e);
+  }
+  assert(
+    porLaBase === "vta_cuentas_anulada_con_motivo",
+    "y LA BASE lo impide tambien: un UPDATE directo sin motivo no pasa",
+    porLaBase
+  );
+
+  // LOS CARGOS DE ATENCION SE MUDAN, NO SE PIERDEN. Es la parte que
+  // importa: la vacuna se aplico, el examen se corrio. Anular la cuenta
+  // no deshace el trabajo clinico.
+  const atencion = await conAlcanceTenant(tenantId, (db) =>
+    db.query<{ id: string }>(
+      `SELECT id FROM inv_servicios WHERE tenant_id = $1 AND activo ORDER BY nombre LIMIT 1`,
+      [tenantId]
+    )
+  );
+  if (atencion.rows.length > 0) {
+    await conAlcanceTenant(tenantId, (db) =>
+      db.query(
+        `INSERT INTO vta_cargos
+           (tenant_id, cuenta_id, origen, servicio_id, descripcion, cantidad,
+            precio_unitario, descuento)
+         VALUES
+           ($1,$2,'atencion',$3,'Vacuna aplicada (prueba)',1,15000,0),
+           ($1,$2,'mostrador',$3,'Shampoo (prueba)',1,5000,0)`,
+        [tenantId, paraAnular.id, atencion.rows[0].id]
+      )
+    );
+    const resumen = await conAlcanceTenant(tenantId, (db) =>
+      resumenParaAnular(db, tenantId, paraAnular.id)
+    );
+    assert(
+      resumen.cargos === 2 && resumen.total === 20000 && resumen.cargosDeAtencion === 1,
+      "antes de confirmar se dice cuantos cargos, por cuanto, y cuantos vienen de una atencion",
+      resumen
+    );
+
+    const r = await conAlcanceTenant(tenantId, (db) =>
+      anularCuenta(db, tenantId, paraAnular.id, {
+        motivo: "Prueba del punto 9: se abrio por error.",
+        personaId: null,
+      })
+    );
+    assert(
+      r.mudados === 1 && r.numeroDestino !== null,
+      "el cargo de la atencion PASA a una cuenta nueva, pendiente de cobro",
+      r
+    );
+    assert(r.anulados === 1, "y el de mostrador se anula con la cuenta: nacio ahi", r.anulados);
+
+    const destino = await conAlcanceTenant(tenantId, (db) =>
+      db.query<{ id: string; estado: string; cargos: string; total: string }>(
+        `SELECT c.id, c.estado,
+                (SELECT count(*)::text FROM vta_cargos g
+                  WHERE g.cuenta_id = c.id AND g.anulado_en IS NULL) AS cargos,
+                (SELECT COALESCE(sum(g.cantidad * g.precio_unitario - g.descuento), 0)::text
+                   FROM vta_cargos g WHERE g.cuenta_id = c.id AND g.anulado_en IS NULL) AS total
+           FROM vta_cuentas c WHERE c.numero = $1 AND c.tenant_id = $2`,
+        [r.numeroDestino, tenantId]
+      )
+    );
+    creadas.push(destino.rows[0].id);
+    assert(
+      destino.rows[0].estado === "abierta" &&
+        destino.rows[0].cargos === "1" &&
+        Number(destino.rows[0].total) === 15000,
+      "la cuenta nueva queda ABIERTA con los ₡15 000 del trabajo que se hizo",
+      destino.rows[0]
+    );
+
+    const anulada = await conAlcanceTenant(tenantId, (db) =>
+      db.query<{ estado: string; motivo: string | null; cuando: string | null }>(
+        `SELECT estado, anulacion_motivo AS motivo, anulada_en::text AS cuando
+           FROM vta_cuentas WHERE id = $1`,
+        [paraAnular.id]
+      )
+    );
+    assert(
+      anulada.rows[0].estado === "anulada" &&
+        anulada.rows[0].motivo !== null &&
+        anulada.rows[0].cuando !== null,
+      "la cuenta queda anulada CON su motivo y su fecha: nada se borra",
+      anulada.rows[0]
+    );
+  }
+
+  // UNA CUENTA CON COBROS NO SE ANULA: eso es devolver plata y tiene su
+  // propio camino, la nota de credito.
+  const cobrada = await conAlcanceTenant(tenantId, (db) =>
+    db.query<{ id: string; numero: number }>(
+      `SELECT id, numero FROM vta_cuentas
+        WHERE tenant_id = $1 AND estado = 'cobrada' LIMIT 1`,
+      [tenantId]
+    )
+  );
+  if (cobrada.rows.length > 0) {
+    const r = await conAlcanceTenant(tenantId, (db) =>
+      resumenParaAnular(db, tenantId, cobrada.rows[0].id)
+    );
+    assert(
+      !r.sePuede && /nota de crédito|está cobrada/.test(r.motivoNo ?? ""),
+      "una cuenta cobrada no se anula, y se dice que el camino es la nota de credito",
+      r.motivoNo
+    );
+  }
+
+  // LA VISTA PREVIA DE LA LIMPIEZA ES LA MISMA CONSULTA que la anulacion.
+  const previa = await conAlcanceTenant(tenantId, (db) =>
+    cuentasVaciasViejas(db, tenantId, 3650)
+  );
+  assert(
+    Array.isArray(previa) && previa.every((c) => c.dias >= 3650),
+    "la vista previa de la limpieza solo trae cuentas mas viejas que el corte",
+    `${previa.length} con mas de 3650 dias`
   );
 
   // -------------------------------------------------------------------

@@ -465,6 +465,40 @@ export const ventasApi = {
    * vuelve a estar disponible. El backend comprueba las seis tablas que
    * cuelgan de una cuenta antes de borrar, y devuelve 409 si tiene algo.
    */
+  /** Qué se va a llevar puesto la anulación, antes de confirmar. */
+  resumenParaAnular: (id: string) =>
+    pedir<{
+      numero: number;
+      estado: string;
+      cargos: number;
+      total: number;
+      cargosDeAtencion: number;
+      cobros: number;
+      sePuede: boolean;
+      motivoNo?: string;
+    }>(`/ventas/cuentas/${id}/anular`),
+
+  anularCuenta: (id: string, motivo: string) =>
+    json<{ numero: number; mudados: number; numeroDestino: number | null; anulados: number }>(
+      `/ventas/cuentas/${id}/anular`,
+      "POST",
+      { motivo }
+    ),
+
+  /** La vista previa de la acción masiva: las mismas que se van a anular. */
+  cuentasVaciasViejas: (dias: number) =>
+    pedir<{
+      dias: number;
+      cuentas: Array<{ id: string; numero: number; dias: number; cliente: string | null }>;
+    }>(`/ventas/cuentas-vacias-viejas?dias=${dias}`),
+
+  anularCuentasVaciasViejas: (dias: number, motivo: string) =>
+    json<{ anuladas: number[]; motivo: string }>(
+      `/ventas/cuentas-vacias-viejas/anular`,
+      "POST",
+      { dias, motivo }
+    ),
+
   descartarCuenta: (id: string) =>
     pedir<{ descartada: true; numero: number }>(`/ventas/cuentas/${id}`, { method: "DELETE" }),
 

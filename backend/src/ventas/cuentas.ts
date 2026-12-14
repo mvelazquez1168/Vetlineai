@@ -901,3 +901,276 @@ export async function cuentasAbiertasAtrasadas(
     })),
   };
 }
+
+// =====================================================================
+// ANULAR UNA CUENTA — §5 del prompt de caja del 1 de diciembre
+// =====================================================================
+//
+// El estado `anulada` estaba en el CHECK de `vta_cuentas` desde que la
+// tabla nació, y no había ninguna función que lo escribiera ni ningún
+// botón que lo usara: un estado declarado y muerto. Miguel terminó
+// anulando diecisiete cuentas de prueba de All Pets por SQL a mano.
+//
+// ---------------------------------------------------------------------
+// LOS CARGOS DE UNA ATENCIÓN NO SE PIERDEN: SE MUDAN
+// ---------------------------------------------------------------------
+//
+// Es la parte que importa. Un cargo que nació de una atención es trabajo
+// clínico que SE HIZO: la vacuna se aplicó, el examen se corrió. Anular
+// la cuenta no deshace nada de eso, y marcar esos cargos como anulados
+// sería cobrarle a la clínica el error administrativo de haber abierto
+// dos cuentas.
+//
+// Por eso se mueven a una cuenta nueva, abierta, del mismo cliente. La
+// cuenta anulada queda con su número y sin cargos; la nueva queda
+// pendiente de cobro, que es donde tiene que estar el trabajo hecho.
+//
+// Los cargos de mostrador, en cambio, SÍ se anulan: nacieron en esa
+// cuenta y con ella se van.
+//
+// ---------------------------------------------------------------------
+// LO QUE NO SE PUEDE ANULAR
+// ---------------------------------------------------------------------
+//
+// Una cuenta con cobros. Anular una cuenta ya cobrada es devolver plata,
+// y eso tiene su propio camino --la nota de crédito-- con sus reglas y su
+// comprobante. Acá se para y se dice por qué.
+// =====================================================================
+
+/** No se pudo anular, con el motivo en castellano. */
+export class NoSePuedeAnular extends Error {
+  constructor(mensaje: string) {
+    super(mensaje);
+    this.name = "NoSePuedeAnular";
+  }
+}
+
+export interface ResumenParaAnular {
+  numero: number;
+  estado: string;
+  cargos: number;
+  total: number;
+  /** Cuántos vienen de una atención: esos se mudan, no se anulan. */
+  cargosDeAtencion: number;
+  cobros: number;
+  /** `false` cuando ya tiene cobros: ahí no se anula, se hace nota de crédito. */
+  sePuede: boolean;
+  /** Por qué no, cuando no se puede. */
+  motivoNo?: string;
+}
+
+/**
+ * Qué va a pasar si se anula, ANTES de anular.
+ *
+ * El prompt lo pide explícito: «si tiene cargos, la pantalla dice cuántos
+ * y su total antes de confirmar». Una confirmación que no dice qué se
+ * lleva puesto no es una confirmación, es un trámite.
+ */
+export async function resumenParaAnular(
+  db: PoolClient,
+  tenantId: string,
+  cuentaId: string
+): Promise<ResumenParaAnular> {
+  const c = await db.query<{
+    numero: number;
+    estado: string;
+    cargos: string;
+    total: string;
+    de_atencion: string;
+    cobros: string;
+  }>(
+    `SELECT c.numero, c.estado,
+            COALESCE(x.cargos, 0)::text       AS cargos,
+            COALESCE(x.total, 0)::text        AS total,
+            COALESCE(x.de_atencion, 0)::text  AS de_atencion,
+            (SELECT count(*) FROM vta_cobros b WHERE b.cuenta_id = c.id)::text AS cobros
+       FROM vta_cuentas c
+       LEFT JOIN LATERAL (
+         SELECT count(*) AS cargos,
+                sum(g.cantidad * g.precio_unitario - g.descuento) AS total,
+                count(*) FILTER (WHERE g.origen = 'atencion') AS de_atencion
+           FROM vta_cargos g
+          WHERE g.cuenta_id = c.id AND g.anulado_en IS NULL
+       ) x ON true
+      WHERE c.id = $1 AND c.tenant_id = $2`,
+    [cuentaId, tenantId]
+  );
+  if (c.rowCount === 0) throw new NoSePuedeAnular("Esa cuenta no existe.");
+  const f = c.rows[0];
+  const cobros = Number(f.cobros);
+  const sePuede = f.estado === "abierta" && cobros === 0;
+  return {
+    numero: Number(f.numero),
+    estado: f.estado,
+    cargos: Number(f.cargos),
+    total: Number(f.total),
+    cargosDeAtencion: Number(f.de_atencion),
+    cobros,
+    sePuede,
+    motivoNo: sePuede
+      ? undefined
+      : cobros > 0
+        ? `La cuenta #${f.numero} ya tiene ${cobros} cobro(s): no se anula, se hace una nota de crédito.`
+        : `La cuenta #${f.numero} está ${f.estado}: solo se anula una cuenta abierta.`,
+  };
+}
+
+export interface CuentaAnulada {
+  numero: number;
+  /** Cuántos cargos se mudaron a una cuenta nueva. */
+  mudados: number;
+  /** El número de la cuenta nueva, si hizo falta crearla. */
+  numeroDestino: number | null;
+  /** Cuántos cargos se anularon con la cuenta. */
+  anulados: number;
+}
+
+/**
+ * Anula una cuenta abierta.
+ *
+ * EL MOTIVO ES OBLIGATORIO y lo valida también la base
+ * (`vta_cuentas_anulada_con_motivo`, migración 294). Acá se valida antes
+ * para poder dar un mensaje en castellano en vez de una violación de
+ * CHECK.
+ */
+export async function anularCuenta(
+  db: PoolClient,
+  tenantId: string,
+  cuentaId: string,
+  datos: { motivo: string; personaId: string | null }
+): Promise<CuentaAnulada> {
+  const motivo = (datos.motivo ?? "").trim();
+  if (motivo.length < 5) {
+    throw new NoSePuedeAnular(
+      "Escriba por qué se anula la cuenta: es lo que va a leer quien revise la caja."
+    );
+  }
+
+  const resumen = await resumenParaAnular(db, tenantId, cuentaId);
+  if (!resumen.sePuede) throw new NoSePuedeAnular(resumen.motivoNo!);
+
+  // 1. LOS CARGOS DE ATENCIÓN SE MUDAN. Ver el comentario de arriba: el
+  //    trabajo clínico se hizo y hay que poder cobrarlo.
+  let mudados = 0;
+  let numeroDestino: number | null = null;
+  if (resumen.cargosDeAtencion > 0) {
+    const vieja = await db.query<{ propietario_id: string | null; cliente_nombre: string | null }>(
+      `SELECT propietario_id, cliente_nombre FROM vta_cuentas WHERE id = $1`,
+      [cuentaId]
+    );
+    // LA CUENTA NUEVA SE ABRE CON `abrirCuenta`, no con un INSERT propio.
+    //
+    // `vta_cuentas.numero` es NOT NULL sin default: lo asigna `abrirCuenta`
+    // y es el UNICO camino que lo hace --que es justamente lo que pedía la
+    // §7 del mismo prompt, «si hay dos caminos que asignan número, que
+    // quede uno solo»--. Mi primer intento fue un INSERT a mano y reventó
+    // con un NOT NULL, que es exactamente el aviso de que estaba
+    // construyendo el segundo camino.
+    const destino = await abrirCuenta(db, tenantId, {
+      propietarioId: vieja.rows[0]?.propietario_id ?? undefined,
+    });
+    numeroDestino = destino.numero;
+    const movidos = await db.query(
+      `UPDATE vta_cargos SET cuenta_id = $1
+        WHERE cuenta_id = $2 AND origen = 'atencion' AND anulado_en IS NULL`,
+      [destino.id, cuentaId]
+    );
+    mudados = movidos.rowCount ?? 0;
+  }
+
+  // 2. LO QUE QUEDA SE ANULA CON LA CUENTA. Son los cargos de mostrador:
+  //    nacieron acá y acá se van.
+  const anulados = await db.query(
+    `UPDATE vta_cargos SET anulado_en = now()
+      WHERE cuenta_id = $1 AND anulado_en IS NULL`,
+    [cuentaId]
+  );
+
+  // 3. LA CUENTA. No se borra: el número es un consecutivo, y un hueco en
+  //    un consecutivo es una pregunta sin respuesta para quien revisa.
+  await db.query(
+    `UPDATE vta_cuentas
+        SET estado = 'anulada', anulada_en = now(), anulada_por = $2,
+            anulacion_motivo = $3, cerrada_en = COALESCE(cerrada_en, now())
+      WHERE id = $1 AND tenant_id = $4`,
+    [cuentaId, datos.personaId, motivo, tenantId]
+  );
+
+  return {
+    numero: resumen.numero,
+    mudados,
+    numeroDestino,
+    anulados: anulados.rowCount ?? 0,
+  };
+}
+
+export interface CuentaVaciaVieja {
+  id: string;
+  numero: number;
+  dias: number;
+  cliente: string | null;
+}
+
+/**
+ * Las cuentas vacías de más de N días, para la acción masiva.
+ *
+ * SOLO VACÍAS Y SOLO ABIERTAS. La acción masiva existe para limpiar lo
+ * que quedó de pruebas y de cobros a medio empezar, no para cerrar
+ * cuentas con trabajo adentro: una por una es el camino para esas, con su
+ * motivo escrito.
+ *
+ * Es la MISMA consulta que usa la anulación masiva, y por eso es una
+ * función y no una consulta repetida en la ruta: la vista previa tiene que
+ * mostrar exactamente lo que se va a anular. Dos consultas parecidas es la
+ * forma de que la vista previa diga doce y se anulen trece.
+ */
+export async function cuentasVaciasViejas(
+  db: PoolClient,
+  tenantId: string,
+  dias: number
+): Promise<CuentaVaciaVieja[]> {
+  const r = await db.query<{ id: string; numero: number; dias: string; cliente: string | null }>(
+    `SELECT c.id, c.numero,
+            floor(EXTRACT(EPOCH FROM (now() - c.abierta_en)) / 86400)::text AS dias,
+            c.cliente_nombre AS cliente
+       FROM vta_cuentas c
+      WHERE c.tenant_id = $1
+        AND c.estado = 'abierta'
+        AND c.abierta_en < now() - ($2::int || ' days')::interval
+        AND NOT EXISTS (SELECT 1 FROM vta_cargos g WHERE g.cuenta_id = c.id)
+        AND NOT EXISTS (SELECT 1 FROM vta_cobros b WHERE b.cuenta_id = c.id)
+      ORDER BY c.abierta_en`,
+    [tenantId, dias]
+  );
+  return r.rows.map((f) => ({
+    id: f.id,
+    numero: Number(f.numero),
+    dias: Number(f.dias),
+    cliente: f.cliente,
+  }));
+}
+
+/**
+ * Anula de una vez las cuentas vacías de más de N días.
+ *
+ * Reusa `anularCuenta` en vez de un UPDATE masivo: así el motivo, la
+ * auditoría y las validaciones son exactamente las mismas que cuando se
+ * anula una sola. Un camino rápido que se salta las reglas del camino
+ * normal es la forma de que las dos se separen con el tiempo.
+ */
+export async function anularCuentasVaciasViejas(
+  db: PoolClient,
+  tenantId: string,
+  datos: { dias: number; motivo: string; personaId: string | null }
+): Promise<{ anuladas: number[]; motivo: string }> {
+  const candidatas = await cuentasVaciasViejas(db, tenantId, datos.dias);
+  const motivo =
+    (datos.motivo ?? "").trim() ||
+    `Cuenta vacía de más de ${datos.dias} día(s), anulada en limpieza.`;
+  const anuladas: number[] = [];
+  for (const c of candidatas) {
+    const r = await anularCuenta(db, tenantId, c.id, { motivo, personaId: datos.personaId });
+    anuladas.push(r.numero);
+  }
+  return { anuladas, motivo };
+}

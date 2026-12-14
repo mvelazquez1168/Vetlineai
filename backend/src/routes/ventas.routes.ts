@@ -29,6 +29,11 @@ import {
   agregarCargo,
   asignarClienteDeCuenta,
   CuentaDuplicada,
+  NoSePuedeAnular,
+  anularCuenta,
+  anularCuentasVaciasViejas,
+  cuentasVaciasViejas,
+  resumenParaAnular,
   totalDeCuenta,
 } from "../ventas/cuentas";
 import { editarLinea, quitarLinea } from "../ventas/lineas";
@@ -577,6 +582,95 @@ ventasRouter.patch("/cuentas/:id/cliente", async (req, res) => {
     fallo(res, err, "PATCH /ventas/cuentas/:id/cliente");
   }
 });
+
+// ---------------------------------------------------------------------
+// ANULAR UNA CUENTA (§5 del prompt de caja del 1 de diciembre)
+// ---------------------------------------------------------------------
+//
+// `caja.anular` ya existia como permiso y no lo usaba nadie para esto:
+// el estado `anulada` estaba en el CHECK de la tabla desde el principio y
+// no habia funcion que lo escribiera. Miguel anulo 17 cuentas por SQL.
+//
+// EL GET VA ANTES QUE EL POST a proposito: la pantalla pregunta primero
+// que se va a llevar puesto --cuantos cargos y por cuanto-- y recien
+// despues confirma. Una confirmacion que no dice que arrastra no es una
+// confirmacion.
+ventasRouter.get(
+  "/cuentas/:id/anular",
+  exigirPermiso("caja.anular"),
+  async (req, res) => {
+    try {
+      res.json(await resumenParaAnular(req.db!, req.auth!.tenantId!, req.params.id));
+    } catch (err) {
+      if (err instanceof NoSePuedeAnular) {
+        return res.status(409).json({ error: err.message });
+      }
+      fallo(res, err, "GET /ventas/cuentas/:id/anular");
+    }
+  }
+);
+
+ventasRouter.post(
+  "/cuentas/:id/anular",
+  exigirPermiso("caja.anular"),
+  async (req, res) => {
+    try {
+      res.json(
+        await anularCuenta(req.db!, req.auth!.tenantId!, req.params.id, {
+          motivo: String(req.body?.motivo ?? ""),
+          personaId: req.auth!.userId ?? null,
+        })
+      );
+    } catch (err) {
+      if (err instanceof NoSePuedeAnular) {
+        return res.status(409).json({ error: err.message });
+      }
+      fallo(res, err, "POST /ventas/cuentas/:id/anular");
+    }
+  }
+);
+
+// LA VISTA PREVIA Y LA ACCION MASIVA COMPARTEN LA CONSULTA, no una
+// parecida: la lista que se muestra tiene que ser exactamente la que se
+// va a anular. Dos consultas parecidas es la forma de que la vista previa
+// diga doce y se anulen trece.
+ventasRouter.get(
+  "/cuentas-vacias-viejas",
+  exigirPermiso("caja.anular"),
+  async (req, res) => {
+    try {
+      const dias = Math.max(1, Math.min(365, Number(req.query.dias ?? 7)));
+      res.json({
+        dias,
+        cuentas: await cuentasVaciasViejas(req.db!, req.auth!.tenantId!, dias),
+      });
+    } catch (err) {
+      fallo(res, err, "GET /ventas/cuentas-vacias-viejas");
+    }
+  }
+);
+
+ventasRouter.post(
+  "/cuentas-vacias-viejas/anular",
+  exigirPermiso("caja.anular"),
+  async (req, res) => {
+    try {
+      const dias = Math.max(1, Math.min(365, Number(req.body?.dias ?? 7)));
+      res.json(
+        await anularCuentasVaciasViejas(req.db!, req.auth!.tenantId!, {
+          dias,
+          motivo: String(req.body?.motivo ?? ""),
+          personaId: req.auth!.userId ?? null,
+        })
+      );
+    } catch (err) {
+      if (err instanceof NoSePuedeAnular) {
+        return res.status(409).json({ error: err.message });
+      }
+      fallo(res, err, "POST /ventas/cuentas-vacias-viejas/anular");
+    }
+  }
+);
 
 ventasRouter.post("/cuentas/:id/cargos", async (req, res) => {
   try {

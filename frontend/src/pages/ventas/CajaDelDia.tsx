@@ -187,6 +187,85 @@ export function CajaDelDia() {
   const [fondoCrc, setFondoCrc] = useState("0");
   const [fondoUsd, setFondoUsd] = useState("0");
 
+  // --- ANULAR UNA CUENTA (§5 del prompt de caja del 1 de diciembre) ---
+  //
+  // Dos pasos a proposito: primero se PREGUNTA que se va a llevar puesto
+  // --cuantos cargos, por cuanto, y cuantos vienen de una atencion-- y
+  // recien despues se confirma con el motivo escrito. Una confirmacion
+  // que no dice que arrastra no es una confirmacion.
+  const [anulando, setAnulando] = useState<{
+    cuentaId: string;
+    resumen: Awaited<ReturnType<typeof ventasApi.resumenParaAnular>>;
+  } | null>(null);
+  const [motivoAnular, setMotivoAnular] = useState("");
+  /** La limpieza masiva de cuentas vacias, con su vista previa. */
+  const [limpieza, setLimpieza] = useState<{
+    dias: number;
+    cuentas: Array<{ id: string; numero: number; dias: number; cliente: string | null }>;
+  } | null>(null);
+  const [diasLimpieza, setDiasLimpieza] = useState("7");
+
+  const prepararAnulacion = async (cuentaId: string) => {
+    try {
+      const resumen = await ventasApi.resumenParaAnular(cuentaId);
+      if (!resumen.sePuede) {
+        // SE DICE POR QUE NO, no «no se puede». Una cuenta con cobros no
+        // se anula: se hace una nota de credito, que es otro camino con
+        // sus reglas y su comprobante.
+        toast.aviso(resumen.motivoNo ?? "Esa cuenta no se puede anular.");
+        return;
+      }
+      setMotivoAnular("");
+      setAnulando({ cuentaId, resumen });
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
+  const confirmarAnulacion = async () => {
+    if (!anulando) return;
+    try {
+      const r = await ventasApi.anularCuenta(anulando.cuentaId, motivoAnular);
+      // LO QUE PASO CON LOS CARGOS SE DICE. Si se mudaron a una cuenta
+      // nueva, el cajero tiene que saber su numero: ahi esta el trabajo
+      // que todavia hay que cobrar.
+      toast.exito(
+        r.numeroDestino !== null
+          ? `Cuenta #${r.numero} anulada. ${plural(r.mudados, "cargo de atencion pasó", "cargos de atención pasaron")} a la cuenta #${r.numeroDestino}, pendiente de cobro.`
+          : `Cuenta #${r.numero} anulada.`
+      );
+      setAnulando(null);
+      if (sesionId) await recargar(sesionId);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
+  const verLimpieza = async () => {
+    try {
+      const dias = Math.max(1, Number(diasLimpieza) || 7);
+      setLimpieza(await ventasApi.cuentasVaciasViejas(dias));
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
+  const confirmarLimpieza = async () => {
+    if (!limpieza) return;
+    try {
+      const r = await ventasApi.anularCuentasVaciasViejas(limpieza.dias, "");
+      toast.exito(
+        r.anuladas.length === 0
+          ? "No había ninguna cuenta vacía para anular."
+          : `${plural(r.anuladas.length, "cuenta vacía anulada", "cuentas vacías anuladas")}.`
+      );
+      setLimpieza(null);
+      if (sesionId) await recargar(sesionId);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
   const [cerrando, setCerrando] = useState(false);
   /**
    * La comparación que devuelve el conteo confirmado.
@@ -1015,12 +1094,28 @@ export function CajaDelDia() {
                 key: "cobrar",
                 header: "",
                 render: (c) => (
-                  <Link
-                    to={`/ventas/cobro/${c.id}?sesion=${sesionId}`}
-                    className="whitespace-nowrap rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-sobre-primary hover:opacity-90"
-                  >
-                    Cobrar
-                  </Link>
+                  <div className="flex items-center justify-end gap-2">
+                    <Link
+                      to={`/ventas/cobro/${c.id}?sesion=${sesionId}`}
+                      className="whitespace-nowrap rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-sobre-primary hover:opacity-90"
+                    >
+                      Cobrar
+                    </Link>
+                    {/* ANULAR, CON SU PERMISO PROPIO. `caja.anular` ya
+                        existía y no lo usaba nadie para esto: el estado
+                        `anulada` estaba en el CHECK de la tabla desde el
+                        principio y no había función que lo escribiera.
+                        Miguel terminó anulando 17 cuentas por SQL. */}
+                    {puede("caja.anular") && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => void prepararAnulacion(c.id)}
+                      >
+                        Anular
+                      </Button>
+                    )}
+                  </div>
                 ),
               },
             ]}
@@ -1057,6 +1152,26 @@ export function CajaDelDia() {
             }}
           />
         </div>
+        {/* LA LIMPIEZA MASIVA, al pie de la lista y solo con permiso.
+            Anula de una vez las cuentas VACIAS de mas de N dias: lo que
+            quedo de pruebas y de cobros a medio empezar. Las que tienen
+            algo adentro van una por una, con su motivo escrito. */}
+        {puede("caja.anular") && (
+          <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-black/5 pt-3">
+            <Input
+              label="Anular cuentas vacías de más de (días)"
+              type="number"
+              min={1}
+              value={diasLimpieza}
+              onChange={(e) => setDiasLimpieza(e.target.value)}
+              className="w-56"
+            />
+            <Button variant="secondary" size="sm" onClick={() => void verLimpieza()}>
+              Ver cuáles
+            </Button>
+          </div>
+        )}
+
         {paginasDeCuentas > 1 && (
           <div className="mt-3 flex items-center justify-between text-sm">
             <span className="text-text-muted">
@@ -1548,6 +1663,113 @@ export function CajaDelDia() {
             </>
           )}
         </div>
+      </Modal>
+
+      {/* ------------------------------------------------ Anular una cuenta */}
+      <Modal
+        open={anulando !== null}
+        onClose={() => setAnulando(null)}
+        title={anulando ? `Anular la cuenta #${anulando.resumen.numero}` : ""}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setAnulando(null)}>
+              No anular
+            </Button>
+            <Button
+              // EL MOTIVO ES OBLIGATORIO. Tambien lo impone la base
+              // (vta_cuentas_anulada_con_motivo): si la regla viviera solo
+              // aca, el primer script que anule por lote se la saltaria.
+              disabled={motivoAnular.trim().length < 5}
+              onClick={() => void confirmarAnulacion()}
+            >
+              Anular la cuenta
+            </Button>
+          </div>
+        }
+      >
+        {anulando && (
+          <div className="space-y-3">
+            {anulando.resumen.cargos > 0 ? (
+              <p className="text-sm text-text-primary">
+                Esta cuenta tiene{" "}
+                <strong>{plural(anulando.resumen.cargos, "cargo", "cargos")}</strong> por{" "}
+                <strong>{formatearMonto(String(anulando.resumen.total))}</strong>.
+              </p>
+            ) : (
+              <p className="text-sm text-text-muted">Esta cuenta no tiene ningún cargo.</p>
+            )}
+            {anulando.resumen.cargosDeAtencion > 0 && (
+              /* LO QUE SE HIZO NO SE PIERDE. Un cargo que nacio de una
+                 atencion es trabajo clinico que ya se hizo: la vacuna se
+                 aplico. Se muda a una cuenta nueva en vez de anularse. */
+              <p className="rounded-lg border border-info/30 bg-info/[0.08] px-3 py-2 text-sm">
+                {plural(
+                  anulando.resumen.cargosDeAtencion,
+                  "cargo viene de una atención y va a pasar",
+                  "cargos vienen de atenciones y van a pasar"
+                )}{" "}
+                a una cuenta nueva, pendiente de cobro. El trabajo que ya se hizo no se pierde.
+              </p>
+            )}
+            <Input
+              label="¿Por qué se anula?"
+              value={motivoAnular}
+              placeholder="Se abrió por error, el cliente ya tenía otra cuenta."
+              onChange={(e) => setMotivoAnular(e.target.value)}
+            />
+            <p className="text-xs text-text-muted">
+              La cuenta no se borra: queda anulada, con su número, su motivo y quién la anuló.
+            </p>
+          </div>
+        )}
+      </Modal>
+
+      {/* ------------------------------- Limpieza de cuentas vacías viejas */}
+      <Modal
+        open={limpieza !== null}
+        onClose={() => setLimpieza(null)}
+        title="Anular cuentas vacías"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setLimpieza(null)}>
+              Cancelar
+            </Button>
+            <Button
+              disabled={(limpieza?.cuentas.length ?? 0) === 0}
+              onClick={() => void confirmarLimpieza()}
+            >
+              Anular {limpieza?.cuentas.length ?? 0}
+            </Button>
+          </div>
+        }
+      >
+        {limpieza && (
+          <div className="space-y-3">
+            <p className="text-sm text-text-primary">
+              {limpieza.cuentas.length === 0
+                ? `No hay ninguna cuenta vacía de más de ${limpieza.dias} día(s).`
+                : `${plural(limpieza.cuentas.length, "cuenta vacía", "cuentas vacías")} de más de ${limpieza.dias} día(s). Ninguna tiene cargos ni cobros.`}
+            </p>
+            {/* LA VISTA PREVIA ES LA MISMA CONSULTA que la anulacion, no
+                una parecida: si fueran dos, la previa podria decir doce y
+                anularse trece. */}
+            {limpieza.cuentas.length > 0 && (
+              <ul className="max-h-60 overflow-y-auto rounded-lg border border-black/5 text-sm">
+                {limpieza.cuentas.map((c) => (
+                  <li
+                    key={c.id}
+                    className="flex justify-between border-b border-black/5 px-3 py-1.5 last:border-0"
+                  >
+                    <span>#{c.numero}</span>
+                    <span className="text-text-muted">
+                      {c.cliente ?? "sin cliente"} · {plural(c.dias, "día", "días")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </Modal>
     </div>
   );

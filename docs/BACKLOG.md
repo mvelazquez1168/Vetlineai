@@ -762,3 +762,52 @@ contesta, o las dos cosas.
 
 Mientras tanto el agente contesta igual —busca ocho secciones y el modelo elige—, así que esto no
 rompe nada visible. Es por eso que lleva meses sin notarse.
+
+---
+
+# Siete requerimientos de Medicavet — anotados el 2026-12-13, sin construir
+
+Pedidos por Miguel la noche del 13 de diciembre. **Solo anotados**: ninguno se tocó.
+
+## 1. Paquetes: editar duplica
+
+Al editar un paquete y grabar, se crea un paquete **duplicado** en vez de actualizar el existente.
+Es un defecto, no una mejora: cada edición deja basura en el catálogo y la clínica no tiene cómo
+saber cuál es el bueno.
+
+## 2. Paquetes: no se pueden eliminar
+
+Que se pueda **eliminar** un paquete que nunca se usó ni se vendió. Uno que ya tiene ventas **se
+desactiva, no se borra** —borrarlo dejaría ventas apuntando a un paquete que no existe—. La regla
+es la misma que ya se aplicó al catálogo de servicios.
+
+## 3. Caja: asignar CABYS sin salir del cobro
+
+Si un producto, servicio o paquete no tiene CABYS, la pantalla de cobro debe permitir asignárselo
+**ahí mismo**, y el código queda guardado en el catálogo —no solo en esa factura—. Hoy hay que
+abandonar el cobro, ir al catálogo y volver, con el cliente esperando.
+
+## 4. Caja: la validación de CABYS en paquetes está en el lugar equivocado
+
+Hoy la caja le pide un CABYS **al paquete**. Lo correcto es validar que **cada producto o servicio
+incluido** tenga el suyo: un paquete puede traer ítems con CABYS e IVA distintos, y la factura los
+desglosa por línea. Pedirle un código al paquete es pedirle un dato que no le corresponde tener.
+
+Va junto con el 3: son la misma pantalla y el mismo momento.
+
+## 5. Atención: el tipo y el motivo de consulta salen de catálogos distintos
+
+Al abrir una atención, la lista de **tipos de consulta** y la de **motivos de consulta** no usan el
+mismo catálogo. Deben salir de uno solo. Es el patrón de «una sola fuente, no copias que divergen».
+
+## 6. Calidad de datos: filtrar por nombre del paciente
+
+En la lista de pacientes sin dueño, que se pueda filtrar por **nombre del paciente**. Hoy hay que
+recorrerla entera.
+
+## 7. Resultados y rentabilidad: el IVA del período sale en cero
+
+Las ventas se cargan a diario, así que el IVA no debería dar cero. **Revisar dos cosas antes de
+tocar nada**: si las ventas importadas de Digital Vet traen el impuesto desglosado, y de dónde toma
+el dato el reporte. Puede que el defecto sea del reporte, de la importación, o que el dato no
+exista —y en ese último caso lo que corresponde es decirlo, no calcular un IVA inventado—.

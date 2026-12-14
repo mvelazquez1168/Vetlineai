@@ -26,6 +26,7 @@ import {
   formatearMonto,
 } from "../../lib/facturacionCrApi";
 import { ventasApi } from "../../lib/ventasApi";
+import { AsignarCabysDelCatalogo } from "../../components/facturacion/AsignarCabysDelCatalogo";
 import { BuscadorCabys } from "../../components/catalogo/BuscadorCabys";
 
 // ---------------------------------------------------------------------
@@ -482,6 +483,15 @@ export function EmitirComprobante() {
           <p className="text-text-muted">{cabysVacio.aviso}</p>
         </div>
       )}
+
+      {/* EL CABYS QUE FALTA, ASIGNABLE ACA MISMO (punto 3 de caja).
+          Viene plegado y solo aparece si hay algo que falta: quien tiene
+          todo clasificado no necesita verlo. Lo importante es que escribe
+          en el CATALOGO y no en esta factura --ponerlo solo en la linea
+          arregla este comprobante y deja el proximo igual de roto--. */}
+      <div className="mt-4">
+        <AsignarCabysDelCatalogo />
+      </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
         {/* ---------------------------------------------- Comprobante */}

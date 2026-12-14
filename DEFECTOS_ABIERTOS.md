@@ -1813,3 +1813,33 @@ compruebe que `razas.especie` y `pacientes.especie` solo contienen valores del m
 Va junto con «Razas: un solo catálogo (el de Vetline Ai)», que es el mismo trabajo. Mientras no se
 cierre, `ESPECIE_DEL_PACIENTE` en `confirmar_razas_del_documento.ts` documenta la traducción y
 dice por qué existe.
+
+## D-030 · Cuatro aserciones de `verificar_api_facturacion` con la cédula cruzada
+
+**Encontrado**: 2026-12-14, corriendo el verificador antes de desplegar el CABYS por ítem.
+**No lo causó ese cambio**: toca `inv_servicios`, `inv_productos` y `mig_pendientes`, y estas cuatro
+son de `POST /recibidos/:id/mensaje`, que no se modificó.
+
+### Qué pasa
+
+`verificar_api_facturacion` da **87 OK y 4 FAIL**, y las cuatro salen del mismo sitio:
+
+    El receptor de ese comprobante es 203450678 y el emisor de esta clínica
+    es 3101778899. No se puede aceptar ni rechazar un comprobante que no es
+    de la clínica.
+
+La validación del backend es **correcta y deseable**: aceptar un comprobante ajeno sería aceptar
+una factura que no es de uno. Lo que está mal es el **fixture**, que arma el comprobante recibido
+con una cédula de receptor que no es la del emisor que el mismo fixture configura.
+
+### Por qué importa aunque no rompa nada en producción
+
+Es el patrón de siempre: con cuatro luces rojas permanentes, la próxima vez que algo se rompa de
+verdad en esa familia nadie va a notar la diferencia entre 4 y 5 fallos. Un verificador que nunca
+está en verde deja de ser un verificador.
+
+### Criterio de cierre
+
+Que el comprobante recibido del fixture se arme con **la cédula del emisor que el propio fixture
+configura** —leída, no escrita a mano—, y que las cuatro aserciones queden en verde. Si alguna
+sigue fallando después de eso, entonces sí hay algo que mirar en `recibidos`.

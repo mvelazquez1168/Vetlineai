@@ -1,6 +1,11 @@
 import { NextFunction, Request, Response, Router } from "express";
 import { subidaEnMemoria } from "../almacenamiento/nombreSubido";
 import { listaParaEmitir } from "../facturacion/listaParaEmitir";
+import {
+  AsignacionInvalida,
+  asignarCabysAlCatalogo,
+  itemsSinCabys,
+} from "../facturacion/sinCabys";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { exigirPermiso, soloPersonalDeLaClinica } from "../permisos";
 import { requiereModulo } from "../tenantModulos";
@@ -1285,6 +1290,46 @@ function mensajeDeError(err: unknown): string {
   }
   return e.message ?? "No se pudo completar la operación.";
 }
+
+// --- EL CABYS QUE FALTA, ASIGNABLE SIN SALIR DEL COBRO ---------------
+//
+// Punto 3 de caja. Devuelve lo que la clínica VENDE HOY y no se puede
+// facturar, ordenado por uso de los últimos 90 días: con 197 servicios
+// sin clasificar, lo alfabético hace empezar por el que nadie cobra.
+facturacionCrRouter.get("/items-sin-cabys", async (req, res) => {
+  try {
+    const q = typeof req.query.q === "string" ? req.query.q : null;
+    res.json(await itemsSinCabys(req.db!, req.auth!.tenantId!, { busqueda: q }));
+  } catch (err) {
+    console.error("GET /facturación/items-sin-cabys", err);
+    res.status(500).json({ error: err instanceof Error ? err.message : "Error inesperado." });
+  }
+});
+
+// ESCRIBE EN EL CATÁLOGO, no en la factura: es justo la diferencia que
+// pedía Medicavet. Pide el permiso del catálogo --no el de facturación--
+// porque lo que cambia es el catálogo de inventario.
+facturacionCrRouter.post(
+  "/items-sin-cabys/asignar",
+  exigirPermiso("inventario.configurar"),
+  async (req, res) => {
+    try {
+      const r = await asignarCabysAlCatalogo(req.db!, req.auth!.tenantId!, {
+        items: (req.body?.items ?? []) as Array<{ clase: "servicio" | "producto"; id: string }>,
+        codigoCabys: String(req.body?.codigoCabys ?? ""),
+        codigoTarifaIva: (req.body?.codigoTarifaIva as string | null) ?? null,
+        personaId: req.auth!.userId ?? null,
+      });
+      res.json(r);
+    } catch (err) {
+      if (err instanceof AsignacionInvalida) {
+        return res.status(400).json({ error: err.message });
+      }
+      console.error("POST /facturación/items-sin-cabys/asignar", err);
+      res.status(500).json({ error: err instanceof Error ? err.message : "Error inesperado." });
+    }
+  }
+);
 
 // --- LA LISTA DE VERIFICACIÓN PARA EMITIR (punto 24, §3) -------------
 //

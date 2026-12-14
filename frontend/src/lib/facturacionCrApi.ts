@@ -376,11 +376,47 @@ export interface ListaParaEmitir {
   resumen: { listos: number; faltan: number; dependenDeLaClinica: number };
 }
 
+export interface ItemSinCabys {
+  id: string;
+  clase: "servicio" | "producto";
+  nombre: string;
+  codigo: string | null;
+  /** Que le falta: el codigo, la tarifa, o las dos. */
+  falta: "cabys" | "tarifa" | "ambos";
+  codigoCabys: string | null;
+  codigoTarifaIva: string | null;
+  /** Veces que se cobro en los ultimos 90 dias: lo urgente primero. */
+  usos: number;
+}
+
 export const facturacionCrApi = {
   /** Qué falta para poder facturar. Solo lee: no toca Hacienda. */
   listaParaEmitir: () => authedFetch<ListaParaEmitir>("/facturacion/lista-para-emitir"),
 
   catalogos: () => authedFetch<Catalogos>("/facturacion/catalogos"),
+
+  /**
+   * Lo que la clinica vende y hoy no se puede facturar.
+   *
+   * Sale del CATALOGO ACTIVO, no de la cola de migracion: un producto
+   * cargado a mano la semana pasada no tiene fila en la cola y rompe la
+   * factura igual.
+   */
+  itemsSinCabys: (q?: string) =>
+    authedFetch<{ items: ItemSinCabys[]; total: number }>(
+      `/facturacion/items-sin-cabys${q ? `?q=${encodeURIComponent(q)}` : ""}`
+    ),
+
+  /** Escribe el codigo EN EL CATALOGO, no en la factura. */
+  asignarCabys: (d: {
+    items: Array<{ clase: "servicio" | "producto"; id: string }>;
+    codigoCabys: string;
+    codigoTarifaIva?: string | null;
+  }) =>
+    authedFetch<{ asignados: number; descripcion: string | null; tarifa: string | null }>(
+      "/facturacion/items-sin-cabys/asignar",
+      { method: "POST", body: JSON.stringify(d) }
+    ),
 
   buscarCabys: (q: string) =>
     authedFetch<ResultadoCabys>(`/facturacion/cabys?q=${encodeURIComponent(q)}`),

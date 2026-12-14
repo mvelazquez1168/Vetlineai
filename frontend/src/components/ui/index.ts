@@ -75,6 +75,7 @@ export { Icono, NOMBRES_ICONO } from "./Icono";
 export type { IconoProps, NombreIcono } from "./Icono";
 
 export { KpiCard } from "./KpiCard";
+export { REJILLA_DE_TARJETAS } from "./KpiCard";
 export type { KpiCardProps } from "./KpiCard";
 
 export { LoadingState } from "./LoadingState";

@@ -16,7 +16,7 @@ import {
   Tabs,
   useToast,
 } from "../../components/ui";
-import { KpiCard } from "../../components/ui/KpiCard";
+import { KpiCard, REJILLA_DE_TARJETAS } from "../../components/ui/KpiCard";
 import { QueSignifica } from "../../components/asesor/QueSignifica";
 import { Modal } from "../../components/ui/Modal";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
@@ -747,7 +747,7 @@ function Voz() {
 
       {analitica ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className={REJILLA_DE_TARJETAS}>
             <KpiCard titulo="Comentarios" valor={String(analitica.total)} metrica="citas" />
             <KpiCard
               titulo="Atendidos en plazo"
@@ -1188,7 +1188,7 @@ function Encuesta() {
 
       {reporte ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className={REJILLA_DE_TARJETAS}>
             <KpiCard
               titulo="NPS"
               valor={reporte.nps === null ? "sin respuestas" : String(reporte.nps)}

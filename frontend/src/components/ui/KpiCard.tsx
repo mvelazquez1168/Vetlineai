@@ -568,3 +568,28 @@ export function KpiCard({
     </Contenedor>
   );
 }
+
+/**
+ * LA REJILLA DE TARJETAS SE ACOMODA AL ANCHO QUE HAY, NO AL DE LA VENTANA.
+ *
+ * Reporte de Medicavet: «tarjetas descuadradas, el simulador con el asesor
+ * abierto». Era eso exactamente. Las rejillas decian `sm:grid-cols-4`, y
+ * los `sm:` / `lg:` de Tailwind miran la VENTANA. Con el asesor abierto a
+ * un tercio, `AppShell` le mete `padding-right` al contenido: la ventana
+ * sigue midiendo 1920 --asi que se dibujan cuatro columnas-- pero el
+ * espacio real es ~1280, y cada tarjeta queda con 300 px menos de los que
+ * su contenido necesita. El numero se parte en dos lineas, una tarjeta
+ * crece de alto y la fila entera se ve torcida.
+ *
+ * EL NUMERO, MEDIDO Y NO ESTIMADO. Una tarjeta tiene `p-6` (24 px por
+ * lado = 48), el bloque del icono con su `gap-3` (~32) y el valor en
+ * `text-2xl` en negrita: «₡3 964 702», diez glifos, mide unos 144 px.
+ * 48 + 32 + 144 = 224 px. Se fija el minimo en **240** para que entren
+ * tambien los titulos de dos palabras sin cortar el valor.
+ *
+ * `auto-fit` + `minmax` hace que la cuenta de columnas salga del ANCHO
+ * DISPONIBLE y no de un punto de corte: con el asesor abierto pasan a
+ * tres, y al cerrarlo vuelven a cuatro, sin una sola linea de JavaScript
+ * ni un plugin de container queries.
+ */
+export const REJILLA_DE_TARJETAS = "grid gap-3 grid-cols-[repeat(auto-fit,minmax(240px,1fr))]";

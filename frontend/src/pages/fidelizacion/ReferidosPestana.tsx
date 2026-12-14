@@ -13,7 +13,7 @@ import {
   Table,
   useToast,
 } from "../../components/ui";
-import { KpiCard } from "../../components/ui/KpiCard";
+import { KpiCard, REJILLA_DE_TARJETAS } from "../../components/ui/KpiCard";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import {
   ConfigReferidos,
@@ -315,7 +315,7 @@ function Reportes() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className={REJILLA_DE_TARJETAS}>
         <KpiCard
           titulo="Códigos registrados"
           valor={String(reporte.registrados)}

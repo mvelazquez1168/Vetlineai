@@ -32,7 +32,7 @@ import {
   Tabs,
   useToast,
 } from "../../components/ui";
-import { KpiCard } from "../../components/ui/KpiCard";
+import { KpiCard, REJILLA_DE_TARJETAS } from "../../components/ui/KpiCard";
 import { Modal } from "../../components/ui/Modal";
 import {
   Bandeja,
@@ -170,7 +170,7 @@ function Hoy() {
     <div className="space-y-4">
       <AvisoSimulado simulado={b.simulado} />
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className={REJILLA_DE_TARJETAS}>
         <KpiCard titulo="Para hoy" valor={String(b.hoy.pendientesParaManana)} metrica="citas" />
         <KpiCard titulo="Tareas cerradas hoy" valor={String(b.hoy.tareasCerradas)} metrica="atenciones" />
         <KpiCard
@@ -546,7 +546,7 @@ function Oportunidades() {
     <div className="space-y-4">
       {resumen ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className={REJILLA_DE_TARJETAS}>
             <KpiCard titulo="Abiertas" valor={String(resumen.abiertas)} metrica="citas" />
             <KpiCard
               titulo="Valor abierto"
@@ -1127,7 +1127,7 @@ function PanelMedicion({ m }: { m: Medicion }) {
       <CardTitle>{m.nombre}: cuánto vendió</CardTitle>
       <CardDescription>{m.lectura}</CardDescription>
 
-      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className={`mt-3 ${REJILLA_DE_TARJETAS}`}>
         <KpiCard titulo="Enviados" valor={String(m.enviados)} metrica="citas" />
         <KpiCard
           titulo="Entregados"
@@ -1174,7 +1174,7 @@ function PanelMedicion({ m }: { m: Medicion }) {
       </div>
 
       {m.ventaIncremental !== null ? (
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div className={`mt-3 ${REJILLA_DE_TARJETAS}`}>
           <KpiCard
             titulo="Venta que agregó"
             valor={colones(m.ventaIncremental)}

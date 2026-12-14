@@ -11,6 +11,7 @@ import {
   EmptyState,
   Input,
   KpiCard,
+  REJILLA_DE_TARJETAS,
   LoadingState,
   MenuExportar,
   Modal,
@@ -279,7 +280,7 @@ function PanelResultados({ periodo }: { periodo: { desde: string; hasta: string 
         <p className="text-sm font-semibold text-text-primary">Estado de resultados del período</p>
         <QueSignifica clave="resultados.estado" que="el estado de resultados" />
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className={REJILLA_DE_TARJETAS}>
         <KpiCard titulo="Ingresos" valor={colones(t.ingresos)} metrica="ingresos" />
         <KpiCard titulo="Costo directo" valor={colones(t.costoDirecto)} metrica="gastos" />
         <KpiCard
@@ -413,7 +414,7 @@ function PanelResultados({ periodo }: { periodo: { desde: string; hasta: string 
         emptyMessage="No hubo ventas en el período."
       />
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className={REJILLA_DE_TARJETAS}>
         <Card>
           <CardTitle>Contra el período anterior</CardTitle>
           <Comparacion actual={t} contra={estado.comparacion.anterior} />
@@ -843,7 +844,7 @@ function PanelRentabilidad({ periodo }: { periodo: { desde: string; hasta: strin
                 la técnica, y la clasificación sin acción es una
                 etiqueta: lo que el cuadro tiene que contestar es qué
                 hacer con lo que cayó ahí. */}
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className={REJILLA_DE_TARJETAS}>
               {items.matriz.cuadrantes.map((c) => (
                 <button
                   key={c.clave}
@@ -1044,7 +1045,7 @@ function PanelRentabilidad({ periodo }: { periodo: { desde: string; hasta: strin
                 Punto de equilibrio{" "}
                 <QueSignifica clave="rentabilidad.equilibrio" que="el punto de equilibrio" />
               </CardTitle>
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className={REJILLA_DE_TARJETAS}>
                 <KpiCard titulo="Costos fijos del período" valor={colones(equilibrio.costosFijos)} metrica="gastos" />
                 <KpiCard
                   titulo="Hay que facturar"
@@ -1727,7 +1728,7 @@ function PanelIva({ periodo }: { periodo: { desde: string; hasta: string } }) {
         <p className="text-sm font-semibold text-text-primary">IVA del período</p>
         <QueSignifica clave="iva.periodo" que="el IVA del período" />
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className={REJILLA_DE_TARJETAS}>
         <KpiCard titulo="IVA de ventas" valor={colones(iva.ventas.impuestoNeto)} metrica="ingresos" />
         <KpiCard
           titulo="Notas de crédito"
@@ -1858,7 +1859,7 @@ function PanelSimulador({ periodo }: { periodo: { desde: string; hasta: string }
         ]}
       />
 
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className={REJILLA_DE_TARJETAS}>
         <KpiCard titulo="Ingresos de la base" valor={colones(base.items.reduce((s, i) => s + i.volumen * i.precio, 0))} metrica="ingresos" />
         <KpiCard titulo="Costos fijos" valor={colones(base.costosFijos)} metrica="gastos" />
         <KpiCard titulo="Ítems en la base" valor={String(base.items.length)} metrica="consumo" />
@@ -1916,7 +1917,7 @@ function PanelSimulador({ periodo }: { periodo: { desde: string; hasta: string }
 
       {corrida && (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className={REJILLA_DE_TARJETAS}>
             <KpiCard
               titulo="Resultado de la base"
               valor={colones(corrida.escenario.base.resultadoOperativo)}

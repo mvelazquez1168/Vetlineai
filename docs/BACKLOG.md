@@ -842,8 +842,21 @@ Este bloque manda sobre el orden en que aparece todo lo de abajo.
    le daría al agente las predisposiciones de otra raza y se las presentaría como las del paciente.
    Las 32 quedan **sin contenido a propósito**: lo que la fuente no dice no se inventa. Se mide de
    nuevo cuando haya con qué, con `backend/src/scripts/confirmar_razas_del_documento.ts`.
-8. **Tarjetas descuadradas** —el simulador con el asesor abierto—.
-9. **Notificaciones y Fidelización con la apariencia de Vetline Clinic.**
+8. ~~**Tarjetas descuadradas** —el simulador con el asesor abierto—.~~ **HECHO el 14 de
+   diciembre.** La causa: las rejillas decían `sm:grid-cols-4`, y los `sm:`/`lg:` de Tailwind miran
+   la **ventana**. Con el asesor abierto a un tercio, `AppShell` le mete `padding-right` al
+   contenido: la ventana sigue midiendo 1920 —así que se dibujan cuatro columnas— pero el espacio
+   real es ~1280 y cada tarjeta se queda 300 px corta. Ahora la cuenta de columnas sale del **ancho
+   disponible** (`REJILLA_DE_TARJETAS`, con `auto-fit` y un mínimo **medido** de 240 px: 48 de
+   relleno + 32 del ícono + 144 del valor en `text-2xl`). Aplicado a las 17 rejillas de tarjetas de
+   Resultados, Fidelización, Paquetes, Referidos y CRM. Comprobado en el CSS construido, no
+   supuesto: la regla `repeat(auto-fit,minmax(240px,1fr))` está en el bundle.
+9. **Notificaciones y Fidelización con la apariencia de Vetline Clinic.** **PARCIAL.** Lo medible ya
+   está: las rejillas de tarjetas de Fidelización, Paquetes, Referidos y CRM se acomodan igual que
+   las del resto de Clinic (punto 8). Lo demás **está bloqueado por falta de criterio**: las dos
+   pantallas ya usan `PageHeader`, `Card`, `Table` y `KpiCard`, y no tienen colores fuera del tema
+   —se revisó archivo por archivo—, así que «la apariencia de Vetline Clinic» no se puede convertir
+   en un cambio sin saber qué se ve distinto. **PENDIENTE P-6, con la pregunta en el informe.**
 
 ## Después
 

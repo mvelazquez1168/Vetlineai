@@ -15,7 +15,7 @@ import {
   Table,
   useToast,
 } from "../../components/ui";
-import { KpiCard } from "../../components/ui/KpiCard";
+import { KpiCard, REJILLA_DE_TARJETAS } from "../../components/ui/KpiCard";
 import { QueSignifica } from "../../components/asesor/QueSignifica";
 import { Modal } from "../../components/ui/Modal";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
@@ -768,7 +768,7 @@ function ConstructorDePlantilla({
               Lo que el cliente ahorra y lo que le queda a la clínica, con la misma definición de
               costo que la pantalla de rentabilidad.
             </CardDescription>
-            <div className="mt-3 grid gap-3 sm:grid-cols-4">
+            <div className={`mt-3 ${REJILLA_DE_TARJETAS}`}>
               <KpiCard
                 titulo="Precio de lista"
                 valor={colones(economia.precioDeLista)}
@@ -1287,7 +1287,7 @@ function DetalleDePaquete({
         <LoadingState />
       ) : (
         <div className="flex flex-col gap-5">
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className={REJILLA_DE_TARJETAS}>
             <KpiCard
               titulo="Cobrado"
               valor={colones(Number(paquete.precioCobrado))}
@@ -1617,7 +1617,7 @@ function Finanzas() {
   return (
     <div className="flex flex-col gap-4">
       {pasivo && ingreso && (
-        <div className="grid gap-3 sm:grid-cols-4">
+        <div className={REJILLA_DE_TARJETAS}>
           <KpiCard
             titulo="Cobrado en paquetes vivos"
             valor={colones(pasivo.cobrado)}

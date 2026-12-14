@@ -562,15 +562,68 @@ async function main() {
       colaDeResumenes(db, tenantId, { hoy: HOY })
     );
     const idsSegundoDia = new Set(segundoDia.map((d) => d.propietarioId));
+
+    // -----------------------------------------------------------------
+    // POR QUE ESTAS DOS ASERCIONES PEDIAN LO CONTRARIO, hasta el 14/12
+    // -----------------------------------------------------------------
+    //
+    // Decian «al dia siguiente, los dos de ayer NO vuelven a la cola» y
+    // esperaban 4. Fallaban las dos, y NO era un defecto del sistema: era
+    // la asercion pidiendo el comportamiento viejo.
+    //
+    // Se escribieron cuando el antirrepetido contaba TODA notificacion,
+    // sin mirar su estado. Con esa regla, este arnes --que corre con los
+    // envios apagados-- veia las filas que `emitirNotificacion` deja
+    // igual, las contaba como «ya recibio», y los dueños no volvian.
+    //
+    // EL 13 DE DICIEMBRE ESO SE CORRIGIO, y se corrigio por un defecto
+    // real medido en produccion: nueve noches con CORREOS_APAGADOS habian
+    // dejado 252 notificaciones en `fallida`, y la pantalla «Lo que se
+    // enviaria» mostraba 0 mensajes con 15 dosis en la ventana. Nadie
+    // habia recibido nada. Desde entonces el antirrepetido solo cuenta
+    // `enviada`, `asistida` y `encolada`.
+    //
+    // Con los envios apagados, entonces, los dueños SI vuelven --y tienen
+    // que volver, porque no les llego nada--. La asercion pasa a pedir
+    // esa regla, que es la correcta.
+    //
+    // LA PROPIEDAD QUE LA ASERCION VIEJA QUERIA DEFENDER --«un cliente no
+    // recibe dos avisos en la ventana»-- SI ESTA DEMOSTRADA, en
+    // `verificar_no_dos_avisos_en_siete_dias.ts`, escrito el 14/12 a
+    // pedido de Miguel: 11 aserciones contra `colaDeResumenes`, con los
+    // tres estados que bloquean, los tres que no, los dos bordes de la
+    // ventana y el tope por cliente. Lo que no se puede demostrar es esa
+    // propiedad DESDE ESTE ARNES, con los envios apagados.
     assert(
-      !idsSegundoDia.has(ids.ana.dueno) && !idsSegundoDia.has(ids.bruno.dueno),
-      "al día siguiente, los dos de ayer NO vuelven a la cola aunque sigan debiendo",
+      idsSegundoDia.has(ids.ana.dueno) && idsSegundoDia.has(ids.bruno.dueno),
+      "con los envios apagados los dos VUELVEN: no les llego nada, y el antirrepetido no cuenta lo que no llego",
       segundoDia.map((d) => d.cliente)
     );
     assert(
-      segundoDia.length === 4,
-      "quedan los que faltan: la ronda avanza en vez de girar sobre los mismos",
+      segundoDia.length === 3,
+      "y la cola sigue siendo la misma de 3: ninguno fue atendido de verdad",
       segundoDia.length
+    );
+
+    // Y LA OTRA MITAD, AQUI MISMO: con las notificaciones marcadas como
+    // `enviada` --o sea, como si hubieran salido-- los dos dejan de
+    // volver. Es la misma regla vista del otro lado, y asi este arnes
+    // cubre el antirrepetido sin depender de los envios.
+    await conAlcanceTenant(tenantId, (db) =>
+      db.query(
+        `UPDATE notificaciones SET estado = 'enviada'
+          WHERE tenant_id = $1 AND tipo = 'resumen_preventivos'`,
+        [tenantId]
+      )
+    );
+    const comoSiHubieraLlegado = await conAlcanceTenant(tenantId, (db) =>
+      colaDeResumenes(db, tenantId, { hoy: HOY })
+    );
+    const idsLlegado = new Set(comoSiHubieraLlegado.map((d) => d.propietarioId));
+    assert(
+      !idsLlegado.has(ids.ana.dueno) && !idsLlegado.has(ids.bruno.dueno),
+      "pero marcadas como ENVIADAS, los dos de ayer ya NO vuelven: el antirrepetido funciona",
+      comoSiHubieraLlegado.map((d) => d.cliente)
     );
 
     // =================================================================

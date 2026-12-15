@@ -31,6 +31,7 @@ import { useContextoDeTabs } from "../../lib/contextoPantalla";
 import { ETIQUETA_LINEA_NEGOCIO, LineaNegocio, colorDeMetrica } from "../../lib/paletaDatos";
 import { colorDeCuadrante } from "../../lib/coloresDeCuadrante";
 import { TablaPareto } from "../../components/finanzas/TablaPareto";
+import { MatrizVolumenMargen } from "../../components/finanzas/MatrizVolumenMargen";
 import { PastillaCuadrante } from "../../components/ui/PastillaCuadrante";
 import {
   AlertaErosion,
@@ -897,36 +898,12 @@ function PanelRentabilidad({ periodo }: { periodo: { desde: string; hasta: strin
                 tiene que ser uno solo. El borde izquierdo acompaña al
                 tinte a proposito: el color por si solo deja afuera a
                 quien no distingue verde de rojo. */}
-            <div className={REJILLA_DE_TARJETAS}>
-              {items.matriz.cuadrantes.map((c) => {
-                const color = colorDeCuadrante(c.clave);
-                const elegido = cuadrante === c.clave;
-                return (
-                  <button
-                    key={c.clave}
-                    type="button"
-                    onClick={() => setCuadrante(elegido ? null : c.clave)}
-                    aria-pressed={elegido}
-                    className={`rounded-lg border border-l-4 p-3 text-left ${
-                      color ? color.borde : "border-l-black/10"
-                    } ${
-                      elegido
-                        ? `border-primary ring-1 ring-primary ${color ? color.tinte : "bg-primary/5"}`
-                        : `border-black/5 ${color ? color.tinte : "bg-surface"}`
-                    }`}
-                  >
-                    <div className="flex items-baseline justify-between gap-2">
-                      <p className="text-sm font-semibold text-text">{c.nombre}</p>
-                      <p className="text-2xl font-semibold text-text">
-                        {items.matriz.conteo[c.clave]}
-                      </p>
-                    </div>
-                    <p className="text-xs text-text-muted">{c.explicacion}</p>
-                    <p className="mt-1 text-xs text-text-secondary">{c.accion}</p>
-                  </button>
-                );
-              })}
-            </div>
+            <MatrizVolumenMargen
+              cuadrantes={items.matriz.cuadrantes}
+              conteo={items.matriz.conteo}
+              elegido={cuadrante}
+              alElegir={setCuadrante}
+            />
             {cuadrante && (
               <>
                 {/* Qué cuadrante se está mirando, con su color. Sin

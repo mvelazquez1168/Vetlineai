@@ -883,6 +883,81 @@ async function main() {
     );
 
     // -----------------------------------------------------------------
+    // LA MATRIZ SE DIBUJA EN 2 x 2, Y CADA CUADRANTE EN SU CELDA
+    // -----------------------------------------------------------------
+    //
+    // Pedido de Miguel del 15/12. Hasta hoy los cuatro cuadrantes se
+    // dibujaban con `REJILLA_DE_TARJETAS` --`auto-fit` de 240px--, o sea
+    // cuatro tarjetas en fila, o en dos, o en una, SEGUN EL ANCHO DE LA
+    // VENTANA. Eso es una lista: en una matriz la POSICION es el dato, y
+    // «se vende mucho y deja poco» tiene que leerse de que esta arriba a
+    // la izquierda sin leer la etiqueta.
+    //
+    // Se afirma la DISPOSICION y no el aspecto, porque es lo que importa
+    // y lo unico que un verificador puede sostener sin un navegador: que
+    // las dos filas existan, que sean dos y dos, y que cada cuadrante
+    // caiga donde la tecnica lo pone.
+    const matrizTsx = readFileSync(
+      "/app/frontend-src/components/finanzas/MatrizVolumenMargen.tsx",
+      "utf8"
+    );
+    const filas = [...matrizTsx.matchAll(/^  \["([a-z_]+)", "([a-z_]+)"\],$/gm)].map((m) => [
+      m[1],
+      m[2],
+    ]);
+    assert(filas.length === 2, "la matriz declara DOS filas, no una lista", filas);
+    assert(
+      filas.every((f) => f.length === 2),
+      "y dos columnas en cada fila",
+      filas
+    );
+    // ARRIBA A LA DERECHA, LO MEJOR. Es la convencion de la ingenieria de
+    // menu: el margen crece hacia la derecha y el volumen hacia arriba.
+    assert(filas[0]?.[1] === "estrella", "Estrella va arriba a la derecha", filas[0]);
+    assert(
+      filas[0]?.[0] === "volumen_sin_margen",
+      "Caballo de batalla --mucho volumen, poco margen-- arriba a la izquierda",
+      filas[0]
+    );
+    assert(
+      filas[1]?.[1] === "margen_sin_volumen",
+      "Enigma --buen margen, poco volumen-- abajo a la derecha",
+      filas[1]
+    );
+    assert(filas[1]?.[0] === "a_revisar", "Perro abajo a la izquierda", filas[1]);
+
+    // Los cuatro, una sola vez cada uno: un cuadrante repetido dejaria
+    // otro sin dibujar y el 2 x 2 mentiria.
+    const enLaMatriz = filas.flat().sort();
+    assert(
+      JSON.stringify(enLaMatriz) === JSON.stringify([...mat.cuadrantes.map((c) => c.clave)].sort()),
+      "y estan los cuatro del backend, una sola vez cada uno",
+      enLaMatriz
+    );
+
+    // LOS DOS EJES ESTAN ROTULADOS. Sin rotulos, el 2 x 2 es un adorno:
+    // quien no conoce la tecnica no sabe que el eje de abajo es margen.
+    assert(
+      /Menos margen/.test(matrizTsx) && /M\u00e1s margen/.test(matrizTsx),
+      "el eje horizontal dice que mide (margen)"
+    );
+    assert(
+      /volumen/i.test(matrizTsx) && /writingMode/.test(matrizTsx),
+      "y el vertical tambien, escrito en vertical para no robarle ancho a las celdas"
+    );
+
+    // Y LA PANTALLA YA NO LA DIBUJA COMO LISTA.
+    const gestionTsx = readFileSync("/app/frontend-src/pages/finanzas/Gestion.tsx", "utf8");
+    assert(
+      /<MatrizVolumenMargen/.test(gestionTsx),
+      "Finanzas usa el componente de la matriz"
+    );
+    assert(
+      !/REJILLA_DE_TARJETAS[^]{0,400}items\.matriz\.cuadrantes\.map/.test(gestionTsx),
+      "y ya no dibuja los cuadrantes con la rejilla de tarjetas"
+    );
+
+    // -----------------------------------------------------------------
     // EL PARETO Y LA MATRIZ CLASIFICAN IGUAL
     // -----------------------------------------------------------------
     //

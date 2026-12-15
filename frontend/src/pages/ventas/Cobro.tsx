@@ -456,7 +456,23 @@ export function Cobro() {
         } else {
           toast.aviso((err as Error).message, {
             etiqueta: `Ir a la cuenta #${o.numero}`,
-            alUsar: () => navegar(`/caja/cobro?cuenta=${o.cuentaId}`),
+            // LA MISMA RUTA QUE USA LA LISTA DE CUENTAS ABIERTAS.
+            //
+            // Decía `/caja/cobro?cuenta=…`, que NO EXISTE: la ruta real
+            // es `/ventas/cobro/:id`, y el router caía al Inicio. Era la
+            // única referencia a `/caja/` en todo el frontend --un enlace
+            // suelto, escrito de memoria, que nunca llevó a ningún lado--.
+            //
+            // Y lleva el `?sesion=`, como la lista (`CajaDelDia`, la
+            // columna de cuentas abiertas): sin él la pantalla de cobro
+            // abre sin turno y no deja cobrar, que es llegar a la cuenta
+            // correcta pero inservible.
+            alUsar: () =>
+              navegar(
+                sesionId
+                  ? `/ventas/cobro/${o.cuentaId}?sesion=${sesionId}`
+                  : `/ventas/cobro/${o.cuentaId}`
+              ),
           });
         }
       } else {

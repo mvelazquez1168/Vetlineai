@@ -1,0 +1,280 @@
+d1c93fc «Alerta de manejo: Tamaño MEDIANO» en 1 257 fichas, y era culpa mia
+ae66d9c WhatsApp se abre directo: se fueron los dos clics de cada mensaje
+115f27a Ares mostraba «0.5 años»: la edad se dice en una sola voz
+a3a5e88 Copia oculta de los avisos, y la hora a la que ningun aviso habria salido
+978ed12 «Hola TATIANA» en vez de «Hola Tatiana», en siete lugares a la vez
+4255985 La misma dosis se le decia dos veces al dueño en el mismo correo
+229de32 Los dos signos de pregunta tapaban los botones de la ficha
+98e29ac Demostrado: un cliente no recibe dos recordatorios en la ventana
+99e2891 Una fecha mala ya no tumba la pestaña: el defecto de Safari en Laboratorio
+e6452cc Punto 13, backend: el Pareto de clientes y el algoritmo que ya no se copia
+f866ba4 Rentabilidad por item: la misma tabla, con el detalle de precio y costo
+485275b El Pareto deja de mostrar 15 de 412, y pasa a ser una tabla
+0dc192e Las oportunidades asignadas le llegan a quien las recibe
+994b56d Caja: los filtros de la lista y las dos listas que ahora se distinguen
+24e2dce Anular una cuenta: el estado existia desde el principio y nadie podia usarlo
+5638257 Caja: la lista empieza por la cuenta recien abierta, y el aviso lleva a ella
+cfbdc88 El plazo de la reserva corre en horario de atencion, no en horas de reloj
+09449b4 El buscador del manual: pesos explicitos y paginas que declaran sus preguntas
+4e62788 Registrar una compra: la linea nueva arriba, el cursor adentro y el total a la vista
+eafe263 Quien aporta el patrocinio: una marca o un proveedor, diciendo cual es
+3e097a0 Un color por cuadrante, y el ambar del sistema que no llegaba a AA
+639a9e4 Cola 3: el boton dice lo que hace, «Avisar al equipo»
+24b59f7 Cola 1 y 2: el presupuesto ya llegaba a la caja; el atajo ya no se sale del boton
+777e6c8 Respuestas: encuestas, la vista previa que NO existe, y la causa del antirrepetido
+87992c2 La cola, reordenada de menor a mayor esfuerzo (Miguel, 14/12)
+8272259 Recordatorios: el mensaje dice el nombre del preventivo, no el del producto
+b3a5c9b Informe y BACKLOG: las denominaciones del arqueo
+6d6d875 Caja: las denominaciones del arqueo se agregan, se quitan y se devuelven
+d231a89 Informe: los 7 fallos del arnes de recordatorios son UNA causa, no dos familias
+4d8177b Informe y BACKLOG: las cuentas vacias y la numeracion medida
+e34e33d Caja: la cuenta que no llego a tener nada se descarta, y la numeracion esta bien
+be106dc Informe y BACKLOG: los dos puntos de caja que iban juntos salieron la misma noche
+73f3a5e Caja 3: el CABYS se asigna sin salir del cobro, y queda en el catalogo
+0d943b4 Informe de la noche: los nueve de la cola y el CABYS por item
+19f24c7 Caja: el CABYS se valida item por item, no en el paquete
+ea417e7 Cola 8 y 9: las tarjetas se acomodan al ancho que hay, no al de la ventana
+2c34766 Cola 7: las 124 razas confirmadas, y ningun alias nuevo hace falta
+206e446 Cola 6: la receta de insumos dice lo que cuesta cada linea
+b59652e Cola 5: la cola de pacientes sin dueno se puede filtrar
+5662316 Cola 4: el tipo y el motivo de consulta salen de un solo catalogo
+6cd3c47 Cola 3: el IVA del periodo da cero, y ahora la pantalla dice por que
+9de89e6 Cola: editar un paquete ya no parece duplicarlo, y el que nadie compro se borra
+539398f D-028 cerrado: el defecto era la asercion, no el codigo
+91b0fe7 Informe de la noche del 13 al 14, y el orden de la cola
+407d2dc Un canal que la clínica tiene apagado no se ofrece como canal
+034e328 Las dos guardas del arranque: lo que el estado de la mascota no alcanza a cuidar
+c11c091 Lo que no entra en su columna va entero a las notas, no recortado
+fdcae5c Los partos solo valen para una hembra, y lo impone la base
+c0a0488 El expediente con ceros a la izquierda chocaba contra el unico
+0e962a6 El mismo 42P18 del reporte de grooming, cometido de nuevo cinco horas despues
+3aaceb1 El tipo de identificacion viaja junto con el numero
+b124cdb El cargador que completa Medicavet desde Digital Vet (sin aplicar todavía)
+6120f69 La lista de «Lo que se enviaría» salía vacía: el antirrepetido contaba correos que nunca salieron
+b9e4db6 Medicavet: el diagnóstico de lo que no migró, y qué exportación hace falta
+c364251 Cola: siete requerimientos de Medicavet del 13 de diciembre
+ce379ae Regla: ningún despliegue sale sin correr los verificadores de lo que toca
+dee9ad3 El reporte de Grooming fallaba con cualquier rango desde d0aab67
+54e0bca Propuesta de CABYS para los 197 servicios de Medicavet (sin aplicar)
+46211c5 Informe de la noche del 11 al 12 de diciembre
+138d068 D-027: la fidelización no inscribía a nadie porque el job corre a las 04:30
+22e612c La opción nueva del menú declara su grupo
+62bc09b La simulación de fidelización, el manual del arranque y el orden del buscador
+54bf92c El médico elige dónde va el estudio, y un estudio no puede ser de otro paciente
+cd9ea71 La pantalla «Lo que se enviaría», con su planilla y el correo de prueba
+4efa694 El tope de mensajes por cliente ahora alcanza también a los avisos de salud
+942bb38 Cada respaldo dejaba 230 MB de basura: faltaba una letra
+9f23b0a Fuera la pestana «Visitas»: el informe vive pegado a su visita
+00a0091 La fecha de un evento sale de su origen, y la pantalla la fecha en la zona de la clinica
+93da5bc Cola: un solo centro de mensajes automaticos, despues del 14
+b80b676 Cola: las pantallas de Vetline Ai no toman el color de la clinica, y no es por colores fijos
+ac53583 Cola: etiquetas de color para clientes y pacientes
+9ef86ef Cola: pestana Clientes con tabla Pareto en Rentabilidad
+f610e32 Cola: tabla de rentabilidad por item con el formato Pareto
+5220a71 Cola: Pareto como tabla, y un color por cuadrante en la matriz
+7176f5c Facturacion CR de Medicavet: relevamiento y plan para la semana del 14
+615e635 Cola: las tarjetas se descuadran con el asesor abierto, y las container queries no sirven aca
+ad364e0 Fidelizacion en Medicavet: la medicion previa, antes de encender nada
+9ba18cc Cola: vista previa de los mensajes con variables, con un solo componente
+fe3d339 Cola: publicar en la app del cliente es un permiso, y la pantalla no lo dice
+24223a5 Cola: «Marca que aporta» lista proveedores, y el catalogo de marcas esta vacio
+229211c Cola: el plazo de guardado de una reserva corre en reloj, no en horario
+20794f6 Cola: las oportunidades asignadas tienen que llegarle al asignado
+3cb4624 Cola: «Enviar mensaje sobre esto» abre el chat del equipo, no le escribe al dueno
+85542c6 Cola: linea de tiempo del propietario, el atajo que se sale del boton, las lineas de compra y la columna derecha de Editar producto
+a27a7eb URGENTE: no se podia guardar la ficha de NINGUN paciente
+d0aab67 Grooming: cantidades, IVA, corte de unas aparte y los dias sin ventas
+cf220ae Lo registrado en una atencion se ve ya, y el medicamento no se pierde
+49efc6c URGENTE: Vetline no abria en Safari anterior a la 16.4
+0de5998 Regla: nada que este en produccion puede quedar solo en local
+632032e La barra de pestanas del expediente, visible y pegada
+b66a16d La linea de tiempo del paciente, en lista y detalle
+ed70c4d Bitacora de la noche del 10 al 11: el historial, las razas y los PDF
+ca843a8 El criterio de contenido solo generaliza, nunca inventa
+c3f9503 razas_alias_documento no es una tabla de sinonimos
+1def1ab El try/catch sobre una consulta fallida abortaba la transaccion
+5e13f78 La vista completa no mostraba el examen fisico, y el llenado capilar iba a otra columna
+5780a18 El logo se guarda al subirlo, y ahora lo dice
+f927416 Las tarjetas dicen QUE cuentan, y el filtro nombra el tipo
+f4ace09 Las fuentes tienen que viajar a la imagen de produccion
+afe00bb El «¡» de los PDF era la fuente, y las fechas salian crudas
+133b1c6 URGENTE: la linea de tiempo quedaba vacia por un alias equivocado
+9de86bb Caracterizar las consultas que no se pueden vincular
+177da02 Mostrar las ambiguas con sus candidatas, para calibrar el desempate
+22c526d La fecha de la linea de tiempo sale de la atencion, no de la foto
+5171cf0 Las homonimas se desempatan por los apellidos del dueño
+15e5c57 La nota solo se llena si estaba vacia, nunca se reemplaza
+a57ba74 «Vacia» es NULL Y cadena vacia: la 287 no alcanzaba a ninguna fila
+38d1072 Completar una atencion importada no es editar lo firmado (migracion 287)
+aa11ee1 Cargar el historial completo de Digital Vet, por Id y sin duplicar
+1f076df Un solo catalogo de razas: el guion, con ensayo y conteos
+e1dca30 Menu lateral: siete grupos, alto fijo, y salir desde arriba
+71eedc9 Backlog: la cola del 10 al 11 de diciembre, catorce puntos sin empezar
+25c3146 El guion de ligado va en operacion/: tsconfig.build excluye src/scripts
+a2e8592 Costo directo en cero: el cargo nunca llegaba a su producto
+f8d953a Desparasitaciones en la lista con revision, con su propio tramo
+67ce7a7 Un color por grupo en Reportes, medido antes de pintar
+c48be00 Backlog: la linea de negocio de un cargo, una sola regla, tambien para lo importado
+20ba01e Bitacora de la noche del 10: despliegue 56f8ff6 y reporte de Grooming
+56f8ff6 Reporte de Grooming, y la ruta de caso a mano que rompio el despliegue
+244f6f1 Lo importado decia «no evaluado» de un examen que nadie hizo
+d6613f2 Las 4 354 atenciones importadas mostraban el medico vacio
+c271456 Ver la atencion completa: el examen uno por uno, consentimientos y adjuntos
+2669732 El relleno de eventos es parte de importar, no un paso que recordar
+a75614b Siete enlaces llevaban al Inicio, y el verificador encontro seis
+2264b39 El reporte de atenciones contaba citas completadas, no atenciones
+0051534 Bitacora del 10: el despliegue autorizado y su verificacion
+077f6e9 La pantalla de vacunas no tiene nada sin guardar que perder
+cbf271e «Vacunas por vencer» decia 925 y llevaba a una lista de dos mil mascotas
+e6f6331 El menu lateral: relevamiento y propuesta (solo documento)
+57be7ff Pasar el mouse por una opcion cerraba la lista, y el clic caia en la nada
+1f27602 Recientes mostraba las pantallas que ya estan en el menu
+6aa5dab La lista del selector empujaba el formulario: ahora flota
+b89d79f Tres defectos que Miguel vio en Medicavet
+4875729 La noche: respaldo, despliegue, correos frenados y la demo limpia
+a9b455b Dos huecos del borrado por origen, que solo aparecieron en produccion
+516e344 D-024: el simulador y los beneficios dejan de contar las cuentas anuladas
+1f79878 Resumen del cierre: no hubo despliegues en horario de Medicavet
+ccb77ae Clientes que no regresan, con la definicion que fijo Miguel
+3fa9275 Las tres mediciones de esta noche, probadas contra datos de verdad
+01d7860 La cadena entera encontro lo que el cambio de ayer rompio
+362f49f Un correo frenado a proposito no es un correo fallido
+c3f27c7 Demo: los pacientes se generan, no se anonimizan
+e52529e Reportes: un catálogo para encontrarlos, y tres que no existían
+4044a02 "Cobrado hoy" eran dos dias sumados, y cerrar sin contar obligaba a fingir el conteo
+a1c1d69 Los recientes recordaban por donde entro uno, no que estuvo mirando
+8edfac3 La cita de las 00:36 no estaba mal creada: la agenda la dibujaba a las 07:00
+8c7d1d1 La ficha del cliente y Finanzas dejan de dar numeros distintos, y el chat deja administrar sus grupos
+b983b61 La lista de "Por recuperar" ya se puede usar: filtrar, elegir y repartir
+58e528f Las listas de precio dejan de poder bajar un precio debajo del costo
+8f8acee Si falta en una bodega y sobra en otra, no se compra: se traslada
+3d2c8cc Corrijo la hora: ese corte era de las 10:00, no de las 18:30
+4e3e310 Resumen de las 18:30 en la bitacora del dia
+90c6b01 El kardex pasa a tener saldo, y el saldo cuadra con la base
+28e4399 "No son la misma persona", y el criterio deja de proponer a dos senoras
+077a680 La atencion cerrada se puede leer, imprimir y continuar
+c2733b9 Ningun selector largo sin buscador, y la regla vive en el componente
+8b5ad55 Bitacora del dia: las reglas de hoy y como resolvi el navegador
+626869f Los frenos de envio, comprobados, y un nombre que no describe lo real
+bb8c7f9 DECIDIDO: los recordatorios de Medicavet no se encienden todavia
+e8dd0cf La cadena completa terminó verde: salida 0, cero fallos en los 67
+20ea134 Bitacora: ventana cerrada a las 06:30, ultimo despliegue 6d36b50 verificado
+6d36b50 Bitacora: el cierre, el patron del verificador y el recuento de las diez vueltas
+efb4992 Dos paginas de ayuda que escribi y me olvide de ubicar en un capitulo
+2bff936 El cuarto verificador que fijaba un literal en vez de la propiedad
+42f9b48 D-022 cerrado en el registro, y el backlog al dia
+860af79 Bitacora: la verificacion final y los siete respaldos de la noche
+4280993 Bitacora: la cadena completa de verificadores, y el resumen al dia
+faf2c10 La tercera asercion que la pregunta general rompia
+5ca4ed7 Los domingos SI se piden: Medicavet abre los siete dias
+186627e La importacion dejo de ligar la consulta con su medico, y es un defecto real
+d417ef1 TZ_TRABAJOS no llegaba a produccion, y la cadena completa lo dijo
+6eed4b4 El verificador del asesor fijaba una posicion en vez de un orden
+257401f Dos verificadores que la cadena completa destapo, y un defecto real
+788bccb Bitacora: el segmento sin vacunas desde
+dcf6312 Segmento «Sin vacunas desde hace N meses»
+fe7c6d7 Bitacora: C16 y el resumen arriba
+d546946 El telefono se busca por digitos: «60164417» no encontraba nada
+8990bee El fichero de pacientes busca por telefono y cedula del dueno
+d2e932d Una palabra entera vale mas que un parecido, y la mascota menos que el cliente
+a0824d7 Bitacora: A1 bis, A2, A7 y la cola B
+509ffce D-022, el septimo lugar: el analisis de clientes del asesor
+cad75e9 La 273 no encendio nada: ninguna clinica tiene fila de parametros
+6f40f49 «Esta clinica cobra fuera de Vetline»: mientras este encendido no hay fuga
+667959a El tipo de identificacion de los proveedores, deducido del formato
+d58a347 El primer campo que se escribia en Finanzas se borraba solo
+ea739d4 Los dos arreglos de la rama de sucursales que son del tronco
+84c3f3b El chequeo de despues daba un cero vacio
+3517e97 Los dos que se quedaban con su nombre, tambien cambian
+7981685 Los nombres de mascota de la demo: 300 nombres, y el candado correcto
+bfceff7 La demo deja de mostrar los nombres de las mascotas de Medicavet
+ad51ac0 El examen por sistemas: «No evaluado» que se ve, y una regla que no existia
+3887ee9 Bitacora: A1, A3 y A4 de la noche, desplegados y medidos
+a435244 Quitar tres guiones temporales que el bind mount dejo en backend/
+c7f27e5 Los preventivos no se cerraban porque la serie era el texto tecleado
+9e28a9e El buscador de cliente de los encargos no encontraba a nadie
+6181919 D-022: lo facturado electronicamente es su propia tarjeta
+d4d58c8 D-022: el ingreso es la venta, y sale de una sola funcion
+7d6bb9b La cola del 8-9 de diciembre, explicita y ordenada
+672ac65 Bitacora: las tres descargas y lo que falta verificar
+411e077 Ninguna descarga abre la API sin sesion, y un verificador lo impone
+472b039 Bitacora: la especie vacia, verificada en el navegador
+55dba70 Un dato vacio ya no se muestra como la primera opcion del selector
+920c902 Calidad de datos: dos pares de proveedores iguales, y el alcance de los selectores
+fcd79b3 La pantalla de importacion no avisaba ningun dia faltante
+858259a Bitacora: el cierre de caja exige arqueo, y la sesion que no se cierra no avisa nada
+3b79a91 Diagnostico de los 4 cargos de Reportes de Medicavet
+00080c3 Bitacora de la noche: los importadores aplicados y el origen de la demo
+131e7a1 Proveedores: el tipo de identificacion es varchar(2) y no se escribe
+949b3b1 Prompt nuevo: modulo de especies mayores (sin ejecutar)
+cad80d1 Importador de proveedores de Digital Vet, y el ligado producto-proveedor
+63a981a Importador de costos de Digital Vet, y el costo de referencia que lo hace servir
+02c4a15 Buscador de producto en los tres formularios que elegian sin el
+f8e3fc1 D-023 cerrado con trigger de transicion, y dos defectos mios de la 269
+3efd6e8 Nombre por partes: migracion 269, backlog y D-023
+bb28ddd D-022: Ingresos 0 en Reportes, diagnosticado con numeros
+d57e469 Bitacora: la foto del paciente, las dos mitades
+82f523a La foto del paciente se sube, se cambia y se quita desde la clinica
+474acfe Bitacora: 1174 marcaria y 14 quedarian, medido en seco
+8d8f4c6 Guion listo (sin aplicar) para los 1188 laboratorios de Medicavet
+d0028ab Resumen al amanecer: la pasada final y los 1188 laboratorios de Medicavet
+d63c473 Manual y bitacora de existencias por producto
+80c2c34 Existencias por producto: el ORDER BY tambien pedia l.codigo
+0cd181a Existencias por producto: el lote se identifica por numero
+4372e93 Existencias por producto: cuanto queda, en que lote y donde
+70c9889 Las tildes del catalogo de demostracion
+2dcb0c3 Manual y bitacora de la correccion de estudios
+9331708 Un medico no podia listar los medicos de su propia clinica
+d583853 Un estudio cargado se puede corregir, y la correccion se ve
+5201cb8 Los nombres de archivo con tilde se guardaban rotos
+16d4897 Bitacora: los numeros finales de la demo, verificados en pantalla
+72b4b53 La caja abierta es la de hoy, y no hay ninguna de manana
+49d3b5a Una cita con atencion no es del seed y no se borra
+5e6f9ca La marca del seed deja de verse en pantalla
+de3fcfc Bitacora: el CRM de la demo y el estado real del buscador
+16dc6fb Campanas e iniciativas para la demo: el CRM que hace algo
+ce6552b Lo que el recuerdo del buscador no arreglo, dicho como es
+6f04e8a El buscador no pierde la primera letra: lo escrito vive fuera de React
+99b0cf0 Bitacora: el resumen del amanecer, con que mostrar y que evitar
+6921656 «1 caso activo»: el contador llega como cadena, no como numero
+bb8cb33 El build de produccion fallaba por una regla de eslint que no existe
+e0c6549 Bitacora: puntos 13, 20, 21 y 22
+bc5f168 La invitacion abre sin roles marcados, y la colegiatura es del medico
+8342893 La resena se le ofrece a todos, no solo a los que ponen diez
+337cc1c La especie de cada paciente, escrita de una sola manera
+70436ff La foto del paciente se ve en la web: un <img> no manda el token
+e0c8adb Bitacora: puntos 10, 12 y 18, y el 15 sin reproducir
+d93de92 Duplicados: se parecen por el nombre, y se pueden descartar
+f6e2200 Las tarjetas del area de trabajo se reconocen de un vistazo
+58d3e38 Los clientes de la demo: completos, o fuera de la lista
+055703d Bitacora: puntos 4 y 14, con el remonte que queda sin explicar
+bf43817 El buscador no pierde la primera letra: el texto se guarda afuera
+e89ae5f El nombre del dueno abre su ficha, no el fichero completo
+e4d7665 El buscador perdia la primera letra: el foco llegaba tarde
+88fc035 Un buscador en los selectores de la atencion, y uno solo para todos
+071cdd3 Bitacora: punto 2, la hora de Costa Rica en los trabajos programados
+dc8234c Los 21 trabajos programados corren en hora de Costa Rica, no del servidor
+349c059 Bitacora de la noche: los puntos 1, 3, 5, 7, 8 y 9 cerrados
+5154668 El asesor contesta cuando no duda, y se ve que esta pensando
+113d403 Los gastos fijos y el costo de lo que se vende, en la clinica demo
+c6f56c4 Sin limite de IA: una decision que se marca, no que se deduce
+6a3e211 Los servicios se clasifican antes del dia, no despues
+392d114 Un CABYS que lo tiene todo el catalogo no sirve para detectar duplicados
+8ea555d Una clinica interna no se frena por saldo de IA, y los servicios tienen CABYS
+7072d84 La hora del informe, en hora de Costa Rica
+4c91ed4 Informe: los datos de demostracion y el ingreso que lee cero
+a3b1555 El catalogo de la clinica demo: 136 productos con CABYS de verdad
+05f7959 La caja de la demo marcaba la 1:45 de la madrugada y todo el dinero en «Otros»
+ec93b9c La agenda mostraba Consultorio 1 dos veces: el seed duplicaba las salas
+f5afa97 La bandeja de laboratorio de la demo queda en cuatro, se corra una vez o diez
+3c7c4c7 El dia de la clinica demo: agenda, caja con cierres y laboratorios al dia
+9061ab7 El plan interno tambien va en tenants.plan_id, y los agentes de la clinica demo
+5c53b48 Prompts: datos de demostracion completos para la clinica demo
+b033651 El reporte de Digital Vet tiene nombre y ruta de verdad
+977203f Guardar un producto volvio a funcionar: el parametro $12 no lo nombraba nadie
+04c09e0 Prompt: reportes basicos (relevamiento y construccion)
+aa034c9 D-021: el mensaje «Ya existe una cuenta con ese correo» manda a buscar lo que no existe
+cf8fca8 El guion de despliegue ejecutaba dos rutas en la maquina de quien despliega
+ce7ed34 El manual de usuario se lee adentro del sistema, y solo con sesion
+d1b6bad D-018 cerrado: los verificadores preguntan por el dia de la clinica, y el detector dejo de tener lista
+74becfe La app del cliente se parece a su clinica, avisa cuando hay version nueva y dice su nombre en el iPhone

@@ -218,6 +218,41 @@ significa que ese ítem se cobra al precio base**.
 
 **Actualizar por porcentaje** sube o baja en bloque.
 
+## La receta de insumos de un servicio
+
+{{captura inventario-receta-insumos | La receta de insumos de una castración, con su costo y su margen.}}
+
+Cada servicio puede declarar **qué consume cada vez que se realiza**: «Lo que el servicio consume
+cada vez que se realiza. **La atención lo va a descargar sola**».
+
+Cada línea trae el producto, su [[presentación]], la cantidad, el **costo unitario** y el **costo
+de la línea**. Abajo, los tres números juntos:
+
+| Número | Qué es |
+|---|---|
+| **Costo de la receta** | La suma de los insumos |
+| **Precio del servicio** | Lo que se cobra |
+| **Margen** | La diferencia, con su porcentaje |
+
+:::importante
+**Un insumo sin costo no vale cero.** Cuando falta alguno, la línea lo dice —«sin costo»— y hay
+que saber que entonces **el costo de abajo está por debajo del real y el margen por encima**.
+Presentarlo como el costo completo sería mentir sobre el margen, que es justo el número por el
+que se mira esta pantalla.
+:::
+
+:::consejo
+La lista de servicios tiene una columna **Costo de insumos**: un servicio en ₡0,00 es un servicio
+**sin receta cargada**, no uno que no consume nada.
+:::
+
+## Existencias por producto
+
+{{captura inventario-existencias-por-producto | **Inventario › Existencias**: cuánto queda, en qué lote y dónde.}}
+
+Contesta la pregunta de mostrador: **«¿cuánto me queda de esto y dónde está?»**, con el detalle
+por [[lote]] y por [[bodega]].
+
 ## Errores y mensajes frecuentes
 
 | El mensaje | Por qué aparece | Cómo se resuelve |

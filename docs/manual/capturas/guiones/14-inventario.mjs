@@ -80,4 +80,35 @@ export default [
       return recorteDesde(pagina, "/El precio base vive en el producto/", 520);
     },
   },
+  {
+    // LA RECETA DE INSUMOS DE UN SERVICIO, con su costo y su margen.
+    nombre: "inventario-receta-insumos",
+    rol: "farmacia",
+    ruta: "/inventario/servicios",
+    alto: 1200,
+    espera: 3000,
+    async antes(pagina) {
+      // «Castracion de gata» es el unico servicio de la clinica demo con
+      // receta cargada --su costo de insumos no es cero-- y por eso es el
+      // que sirve para mostrar el costo y el margen.
+      const fila = pagina.locator("tr", { hasText: /Castración de gata/ }).first();
+      await fila.locator("button", { hasText: /^Receta$/ }).first().click();
+      await pagina.waitForTimeout(2500);
+      const nodo = pagina.locator("text=/Costo de la receta/i").first();
+      await nodo.waitFor({ timeout: 30000 });
+      await nodo.evaluate((n) => n.scrollIntoView({ block: "center" }));
+      await pagina.waitForTimeout(800);
+      const caja = await nodo.boundingBox();
+      const y = Math.max(0, caja.y - 320);
+      return { x: 0, y, width: 1280, height: Math.min(560, 1200 - y) };
+    },
+  },
+  {
+    // EXISTENCIAS POR PRODUCTO: cuanto queda, en que lote y donde.
+    nombre: "inventario-existencias-por-producto",
+    rol: "farmacia",
+    ruta: "/inventario/existencias",
+    alto: 1050,
+    espera: 3000,
+  },
 ];

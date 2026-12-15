@@ -122,6 +122,9 @@ sin comprobante electrónico**. Entra al inventario y queda en **Por pagar**, en
 3. Cargue el **número del tiquete o la factura** y la **fecha del documento**.
 4. **Agregue los productos**: se buscan arriba, por nombre. Cada línea va con su cantidad, su
    costo, su **lote** y su **vencimiento**.
+   > **La línea nueva aparece arriba, con el cursor adentro**, y el **total se ve mientras se
+   > carga**: se puede cargar un tiquete de quince líneas sin soltar el teclado ni bajar a buscar
+   > dónde quedó la última.
 5. **Registrar la compra**.
 :::
 

@@ -57,6 +57,27 @@ cambie el paquete en junio. **Las dos versiones conviven**: la vieja, solo para 
 tienen; la nueva, para los que compren de ahora en adelante.
 :::
 
+:::consejo
+**En el catálogo se ve una sola línea por paquete**: la versión vigente. Las anteriores siguen
+ahí —los clientes que las compraron las conservan— pero **se ocultan**, porque un catálogo que
+mostraba todas las versiones hacía parecer que editar duplicaba el paquete.
+:::
+
+### Eliminar o desactivar un paquete
+
+| Si el paquete… | Qué se puede hacer |
+|---|---|
+| **No lo compró nadie** | **Se elimina**, y se van **todas sus versiones** |
+| **Ya se vendió** | **No se elimina: se desactiva**, y el sistema lo ofrece |
+
+:::importante
+**Borrar se lleva el paquete entero, con todas sus versiones.** Dejar la v1 y borrar la v2 sería
+un medio borrado que nadie podría explicar después.
+
+Y **un paquete vendido no se borra nunca**: hay clientes con sesiones a favor. Desactivarlo lo
+saca del catálogo —no se vende más— y deja intacto lo de quienes ya lo tienen.
+:::
+
 ### Las dos formas de contar la vigencia
 
 | Vigencia | Cuándo empieza a correr | Para qué sirve |

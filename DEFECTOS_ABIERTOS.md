@@ -1938,3 +1938,35 @@ fixture del verificador o si hay algo del cierre de cuenta que no cierra.
 Que `verificar_ventas_caja.ts` **llegue hasta el final** —sin `--transpile-only`— e informe su
 número de aserciones, y que el informe diga cuántas son. Mientras corte en la 13, la cobertura
 real de caja es desconocida, no «52 en verde».
+
+## D-035 — Los motivos de consulta se siembran en dos lugares
+
+**Encontrado el 15 de diciembre**, construyendo el permiso del médico para los catálogos clínicos.
+
+Una clínica recién creada muestra **10 motivos de consulta**, y en `exp_catalogos_clinicos` con
+`tenant_id IS NULL` —lo que Vetline trae como plataforma— hay **6**:
+
+```
+cirugia, consulta_general, control, dermatologia, urgencia, vacunacion
+```
+
+Los otros cuatro y pico («Desparasitación», «Enfermedad o malestar», «Herida o traumatismo»,
+«Cirugía programada», «Urgencia o emergencia», «Certificado o trámite», «Estética») **no están en
+el código ni en las filas de plataforma**: algo los escribe como filas PROPIAS de la clínica al
+crearla.
+
+**Por qué importa.** Son dos listas para el mismo hecho, y no coinciden: «Cirugía» (plataforma)
+convive con «Cirugía programada» (la otra siembra), y «Urgencia» con «Urgencia o emergencia». Se
+notó porque la adopción de heredadas que se agregó hoy, al traerse las 6 de plataforma a una
+clínica que ya tenía las suyas, subía la lista de 10 a 12 con casi-duplicados. **Eso ya está
+acotado**: la adopción solo corre cuando la clínica no tiene ninguna propia, que es la misma
+condición bajo la que se muestran las heredadas. Pero las dos siembras siguen existiendo.
+
+**Lo que no se hizo**: encontrar quién escribe esas filas. Se buscó por el texto de las etiquetas
+en `backend/src` y no aparece, así que el origen es una migración o el seed, y hace falta mirarlo
+con tiempo en vez de adivinar.
+
+**Criterio de cierre**: una sola fuente para los motivos de consulta de una clínica nueva, con su
+verificador; y que `verificar_catalogos_del_medico.ts` pueda afirmar que **todos** los de una
+clínica recién creada vienen marcados como heredados (hoy esa aserción está rebajada a «al menos
+las 6 de Vetline», y el comentario lo dice).

@@ -1311,7 +1311,15 @@ facturacionCrRouter.get("/items-sin-cabys", async (req, res) => {
 // porque lo que cambia es el catálogo de inventario.
 facturacionCrRouter.post(
   "/items-sin-cabys/asignar",
-  exigirPermiso("inventario.configurar"),
+  // `inventario.configurar` NO EXISTE en el catálogo de permisos, y un
+  // permiso inexistente no se lo puede dar nadie: esta ruta respondía
+  // 403 a todo el mundo desde que se escribió (73f3a5e, 14/12), así que
+  // asignar el CABYS sin salir del cobro no funcionaba para nadie.
+  // Lo encontró `verificar_permisos_declarados.ts` el 15/12.
+  //
+  // El permiso correcto es el que el comentario de arriba ya decía: el
+  // del CATÁLOGO, porque lo que se cambia es el catálogo de inventario.
+  exigirPermiso("catalogos.editar"),
   async (req, res) => {
     try {
       const r = await asignarCabysAlCatalogo(req.db!, req.auth!.tenantId!, {

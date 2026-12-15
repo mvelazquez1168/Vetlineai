@@ -27,6 +27,12 @@ export interface CatalogoDeclarado {
   grupo: "inventario" | "veterinaria" | "recetas" | "clientes" | "agenda" | "documentos";
   descripcion: string;
   donde: "aqui" | string;
+  /**
+   * Si es uno de los catalogos CLINICOS: el medico puede editarlo con
+   * `catalogos.clinicos.editar`, sin tener `catalogos.editar` completo.
+   * Lo decide el backend (`esCatalogoClinico`), no esta pantalla.
+   */
+  clinico?: boolean;
 }
 
 export interface ItemCatalogo {

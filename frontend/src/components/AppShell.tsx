@@ -486,6 +486,8 @@ const GRUPOS: Grupo[] = [
         // matriz.
         permisoAlguno: [
           "catalogos.editar",
+          // El medico entra por los catalogos CLINICOS (migracion 301).
+          "catalogos.clinicos.editar",
           "cumplimiento.gestionar",
           "auditoria.ver",
           "personal.gestionar",

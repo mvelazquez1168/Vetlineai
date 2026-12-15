@@ -113,7 +113,15 @@ export function AdministracionCompleta() {
 function PanelCatalogos() {
   const { puede } = useAuth();
   const toast = useToast();
-  const puedeEditar = puede("catalogos.editar");
+  // DOS PERMISOS, NO UNO. `catalogos.editar` abre todos; el medico tiene
+  // `catalogos.clinicos.editar` y abre solo los clinicos --motivos de
+  // consulta, vias, frecuencias-- desde la migracion 301. Por eso ya no
+  // es un booleano del panel sino una pregunta POR CATALOGO: con un solo
+  // booleano, o el medico no veia ningun boton o los veia todos.
+  const puedeTodos = puede("catalogos.editar");
+  const puedeClinicos = puede("catalogos.clinicos.editar");
+  const puedeEditarCatalogo = (c: CatalogoDeclarado | undefined) =>
+    puedeTodos || (Boolean(c?.clinico) && puedeClinicos);
   const [catalogos, setCatalogos] = useState<CatalogoDeclarado[]>([]);
   const [abierto, setAbierto] = useState<string | null>(null);
   const [items, setItems] = useState<ItemCatalogo[]>([]);
@@ -122,6 +130,11 @@ function PanelCatalogos() {
   const [trabajando, setTrabajando] = useState(false);
   const [errorCatalogo, setErrorCatalogo] = useState<string | null>(null);
   const [cargandoItems, setCargandoItems] = useState(false);
+
+  // El catalogo abierto decide si hay botones: el medico ve los de los
+  // clinicos y ninguno en los demas.
+  const catalogoAbierto = catalogos.find((c) => c.clave === abierto);
+  const puedeEditar = puedeEditarCatalogo(catalogoAbierto);
 
   useEffect(() => {
     administracionApi

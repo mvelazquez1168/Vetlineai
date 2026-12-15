@@ -62,7 +62,25 @@ function main() {
   for (const ruta of todos) {
     const relativo = ruta.slice(RAIZ.length + 1).replace(/\\/g, "/");
     if (EXCEPCIONES.has(relativo)) continue;
-    const lineas = readFileSync(ruta, "utf8").split("\n");
+
+    // SE PARTE CON LA EXPRESIÓN, NO CON EL SALTO DE LÍNEA A SECAS, y no
+    // es un detalle de estilo.
+    //
+    // En un checkout de Windows los archivos vienen con CRLF, así que
+    // partir solo por el salto deja un RETORNO DE CARRO al final de cada
+    // línea. Y en JavaScript el punto NO coincide con el retorno de
+    // carro: la clase que abrevia «cualquier carácter» excluye los
+    // cuatro terminadores de línea. De modo que el recorte del
+    // comentario no llega al final, el ancla de fin no calza, y NO
+    // RECORTA NADA.
+    //
+    // Lo descubrió este mismo verificador delatándose: dio 11/11 recién
+    // escrito el archivo con LF, y 10/11 después de que un `git stash` lo
+    // devolviera con CRLF, señalando como defecto un comentario de otro
+    // archivo que menciona la función. Un falso positivo se ve; al revés
+    // habría sido un falso NEGATIVO, y eso no se ve nunca.
+    const lineas = readFileSync(ruta, "utf8").split(/\r?\n/);
+
     lineas.forEach((l, i) => {
       // Los COMENTARIOS no cuentan: este archivo y los dos del diálogo
       // explican qué se reemplazó, y nombrar el defecto no es cometerlo.

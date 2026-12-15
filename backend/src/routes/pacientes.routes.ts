@@ -414,9 +414,9 @@ pacientesRouter.post("/", async (req, res) => {
       `INSERT INTO pacientes
          (tenant_id, propietario_id, numero_expediente, nombre, especie, raza_id, sexo,
           estado_reproductivo, fecha_nacimiento, fecha_nacimiento_estimada,
-          microchip, color, alergias, alerta_manejo,
+          microchip, color, alergias, alerta_manejo, creado_por,
           ${COLUMNAS_OPCIONALES_A5.join(", ")})
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $23,
                $15, $16, $17, $18, $19, $20, $21, $22)
        RETURNING ${DEVUELTO_DEL_PACIENTE}`,
       [
@@ -439,6 +439,10 @@ pacientesRouter.post("/", async (req, res) => {
         textoOpcional(body.alergias),
         textoOpcional(body.alertaManejo),
         ...valoresOpcionalesA5(body),
+        // $23 — QUIEN DIO EL ALTA (15/12). Va al final del array, despues
+        // de los opcionales del A5, para no renumerar veintidos
+        // parametros; por eso la consulta nombra $23 en el medio.
+        req.auth!.userId ?? null,
       ]
     );
 

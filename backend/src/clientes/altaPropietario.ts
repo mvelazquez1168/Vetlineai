@@ -57,8 +57,9 @@ export async function crearPropietario(
     `INSERT INTO propietarios
        (tenant_id, nombre, telefono, email, direccion, tipo_identificacion_id,
         numero_identificacion, fuente_referencia_id, referido_por_propietario_id,
+        creado_por,
         datos_fuente, datos_fuente_en)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::varchar,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $11, $10::varchar,
              -- EL CAST NO ES DECORATIVO: sin él, Postgres no puede
              -- deducir el tipo de $10 dentro del CASE y falla con
              -- «could not determine data type». Es el mismo defecto que
@@ -79,6 +80,13 @@ export async function crearPropietario(
       datos.fuenteReferenciaId || null,
       datos.referidoPorPropietarioId || null,
       datos.datosFuente || null,
+      // QUIEN DIO EL ALTA (15/12). Es el mismo `personaId` que ya viajaba
+      // hasta acá para la línea de tiempo del CRM: estaba a mano y la
+      // ficha no lo guardaba. Va al final para no renumerar los diez
+      // parámetros de arriba --y por eso el INSERT dice $11 antes que
+      // $10--, que es feo de leer y es mejor que mover nueve números a
+      // mano en una consulta que ya funciona.
+      personaId ?? null,
     ]
   );
   const nuevo = result.rows[0];

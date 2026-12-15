@@ -7,9 +7,25 @@
 -- X", **con el estado propio de los frenados, no como Fallida**.»
 --
 -- La migración 299 ya agregó `frenada` a `notificaciones.estado`. Falta
--- la otra punta: `crm_mensajes`, que es la tabla que alimenta la pantalla
--- «Envíos a clientes». Sus estados eran `enviado`, `fallido`,
+-- la otra punta: `crm_mensajes`, que es el registro del CRM de lo que se
+-- le mandó a cada cliente. Sus estados eran `enviado`, `fallido`,
 -- `bloqueado` y `reprogramado`.
+--
+-- QUÉ HACE ESTA FILA Y QUÉ NO. Mi primera versión de este comentario
+-- decía que `crm_mensajes` «alimenta la pantalla Envíos a clientes», y
+-- es falso: esa pantalla arma sus filas de `correos_enviados`, de
+-- `notificaciones` y de `wa_envios`, y toma `crm_mensajes` solo PEGADO a
+-- un correo (`envios/registro.ts:159`, `LEFT JOIN … ON
+-- cm.correo_enviado_id = e.id`). Un mensaje frenado no tiene correo, así
+-- que esta fila **no se ve ahí**: lo que se ve es la fila de
+-- `notificaciones` con estado `frenada`, y el verificador lo comprueba
+-- leyendo `listarEnvios`, no la tabla.
+--
+-- Entonces esta fila existe por lo que `crm_mensajes` es: el registro
+-- por cliente del CRM —una fila por mensaje intentado, la lee la línea
+-- de tiempo del cliente y la borra la purga—. No suma a ningún tope: los
+-- dos contadores de `consentimientos.ts` (duplicados y promociones del
+-- mes) filtran `estado = 'enviado'`.
 --
 -- ---------------------------------------------------------------------
 -- POR QUÉ NO SE REUSA «bloqueado»

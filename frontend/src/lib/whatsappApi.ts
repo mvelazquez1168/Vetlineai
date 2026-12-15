@@ -116,11 +116,18 @@ export const whatsappApi = {
     }),
 
   vistaPrevia: (plantilla: string) =>
-    enviar<{ texto: string; caracteres: number; enlaceDeEjemplo: string }>(
-      "/whatsapp/vista-previa",
-      "POST",
-      { plantilla }
-    ),
+    enviar<{
+      texto: string;
+      caracteres: number;
+      enlaceDeEjemplo: string;
+      /** `false` cuando la plantilla no se resuelve NI con datos de ejemplo. */
+      seEnviaria: boolean;
+      motivo: string | null;
+      /** Las variables sin dato: se nombran para poder sacarlas o llenarlas. */
+      variablesQueFaltan: string[];
+      /** Las que ni existen en el catálogo: la plantilla está mal escrita. */
+      variablesDesconocidas: string[];
+    }>("/whatsapp/vista-previa", "POST", { plantilla }),
 
   metricas: (desde: string, hasta: string) =>
     pedir<{

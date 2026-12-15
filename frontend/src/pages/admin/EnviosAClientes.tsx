@@ -69,6 +69,19 @@ const ESTADO_VARIANTE: Record<string, "success" | "warning" | "error" | "neutral
   // en rojo — iba como «fallido» y pintaba de rojo decenas de correos
   // que nunca fallaron.
   frenado: "neutral",
+  // FRENADA, en femenino, ES OTRA COSA, y por poco queda igual de gris.
+  //
+  // `frenado` (de `correos_enviados.resultado`, migración 282) es «el
+  // sistema decidió no mandarlo»: la clínica no puede ni tiene que hacer
+  // nada. `frenada` (de `notificaciones.estado`, migración 299) es «la
+  // plantilla de la clínica tiene una variable sin resolver»: no sale
+  // para NINGÚN cliente de ese tipo hasta que alguien la edite.
+  //
+  // Dos palabras casi iguales para dos cosas distintas es una trampa, y
+  // caer en ella acá significaría pintar de gris lo único de esta lista
+  // que hay que ir a arreglar. Va en ámbar: no es un fallo del
+  // proveedor, es trabajo pendiente de la clínica.
+  frenada: "warning",
   fallido: "error",
   fallida: "error",
   encolada: "warning",
@@ -79,6 +92,18 @@ const ESTADO_VARIANTE: Record<string, "success" | "warning" | "error" | "neutral
   vencida: "error",
   bloqueado: "error",
   reprogramado: "warning",
+};
+
+// LOS DOS ESTADOS QUE NO SE EXPLICAN SOLOS.
+//
+// El resto del badge muestra el valor crudo y se entiende —«enviado»,
+// «fallido», «pendiente»—. Estos dos no: «frenada» y «frenado» son la
+// misma palabra en la pantalla y dos cosas distintas en los datos, y
+// ninguna de las dos le dice a nadie qué pasó. Lo que falta se escribe
+// debajo, en `e.error`, que ya trae la variable.
+const ETIQUETA_ESTADO: Record<string, string> = {
+  frenada: "No enviado: falta un dato de la plantilla",
+  frenado: "No enviado a propósito",
 };
 
 const ETIQUETA_CANAL: Record<string, string> = {
@@ -229,7 +254,7 @@ export function EnviosAClientes() {
         render: (e) => (
           <span>
             <Badge variant={ESTADO_VARIANTE[e.estado] ?? "neutral"} dot>
-              {e.estado}
+              {ETIQUETA_ESTADO[e.estado] ?? e.estado}
             </Badge>
             {e.rebotadoEn && (
               <span className="mt-1 block">
@@ -375,7 +400,13 @@ export function EnviosAClientes() {
             onChange={(e) => cambiar({ estado: e.target.value })}
             options={[
               { value: "", label: "Todos" },
-              ...(opciones?.estados ?? []).map((s) => ({ value: s, label: s })),
+              // La misma etiqueta que el badge: un filtro que dice
+              // «frenada» y una fila que dice otra cosa serían dos
+              // nombres para lo mismo.
+              ...(opciones?.estados ?? []).map((s) => ({
+                value: s,
+                label: ETIQUETA_ESTADO[s] ?? s,
+              })),
             ]}
           />
           <Input

@@ -49,6 +49,7 @@ import {
 } from "../crm/whatsappAsistido";
 import { registrarConsentimiento } from "../crm/consentimientos";
 import { emitirNotificacion } from "../notificaciones";
+import { listarEnvios } from "../envios/registro";
 
 const PREFIJO = "probe-wa";
 
@@ -896,14 +897,23 @@ async function main() {
         sinBandeja.filas.length
       );
 
-      const enEnvios = await db.query<{ estado: string; motivo: string | null }>(
-        `SELECT estado, motivo FROM crm_mensajes WHERE tenant_id = $1 ORDER BY creado_en DESC`,
-        [c.tenantId]
+      // POR `listarEnvios`, QUE ES LO QUE LA PANTALLA LEE, no por la
+      // tabla. Mi primera versión preguntaba directo a `crm_mensajes` y
+      // eso probaba que la fila existe, no que «Envíos a clientes» la
+      // muestra — y son cosas distintas: el registro arma sus filas de
+      // `correos_enviados`, de `notificaciones` y de `wa_envios`, y toma
+      // `crm_mensajes` solo PEGADO a un correo.
+      const enPantalla = await listarEnvios(db, c.tenantId, {});
+      const frenadas = enPantalla.envios.filter((f) => f.estado === "frenada");
+      assert(
+        frenadas.length === 1,
+        "figura UNA sola vez en «Envíos a clientes», no dos",
+        enPantalla.envios.map((f) => `${f.tipo}:${f.estado}`)
       );
       assert(
-        enEnvios.rows[0]?.estado === "frenado",
-        "figura en «Envíos a clientes» con el estado propio de los frenados",
-        enEnvios.rows[0]
+        (frenadas[0]?.error ?? "").includes("servicio"),
+        "y con su motivo a la vista, que nombra la variable",
+        frenadas[0]?.error
       );
 
       // LA PRIMERA NO AVISA, porque puede ser del dato y no de la

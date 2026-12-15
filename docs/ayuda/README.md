@@ -34,6 +34,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [Leer el informe, interpretarlo y seguir cada analito](laboratorio-lectura-y-analisis.md) | Subir el informe del laboratorio, revisar los valores leídos, interpretarlo con IA, ver cómo va cada analito en el tiempo y publicarle la explicación al dueño. |
 | [Cerrar la atención](atencion-cierre.md) | Lo que pasa al firmar: los cargos, el inventario, los avisos y la receta. |
 | [Firmar un consentimiento](consentimientos-firma.md) | La firma con el dedo o el mouse, la evidencia, el PDF al cliente y la firma a distancia. |
+| [Estancia y cirugía](estancia-y-cirugia.md) | El paciente que se queda: el presupuesto y el consentimiento antes, lo que se le carga mientras está adentro, el alta y el cobro contra el anticipo. |
 | [Imágenes y documentos del paciente](imagenes-y-documentos.md) | Cargar radiografías, ecografías, fotos y papeles del cliente, con su tipo y su fecha. |
 | [Registrar algo histórico](registro-historico.md) | Una vacuna puesta antes de usar el sistema, o en otra clínica. |
 | [Certificado de vacunas](certificado-de-vacunas.md) | El papel para la guardería, el hotel o el viaje, con su código de verificación. |
@@ -46,6 +47,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [Dar de alta un paciente, completar su ficha y darlo de baja](paciente-datos-y-baja.md) | El alta completa y la rápida, la ficha por completar, y la baja con su motivo. |
 | [Abrir un caso con Vetline Ai](abrir-caso-con-ia.md) | Abrir un caso de IA desde el expediente, con los datos clínicos cargados y sin nada del dueño: dónde está el botón, qué le llega al agente y qué consume crédito. |
 | [Buscar un paciente o un cliente](buscar-pacientes-y-clientes.md) | Encontrar una mascota o a su dueño aunque el nombre esté mal escrito: una letra de más, de menos o cambiada, sin tildes, por un solo apellido o por el nombre de la mascota. |
+| [La línea de tiempo del paciente](linea-de-tiempo-del-paciente.md) | Todo lo que le pasó a una mascota en una sola lista: visitas, vacunas, estudios, recetas, documentos y casos de IA, con sus filtros y la búsqueda dentro de la historia. |
 | [Cambiar de dueño una mascota](paciente-cambiar-de-dueno.md) | Corregir un dueño mal asignado o registrar que la mascota pasó a otra persona, con su motivo, qué se mueve y qué no, y el «Deshacer» de 7 días. |
 | [El cliente: sus datos, cómo nos conoció y por dónde se le escribe](clientes-datos-y-contacto.md) | Identificación con autocompletar, fuente de referencia, canal preferido y consentimientos. |
 | [Clientes y mascotas repetidos](clientes-duplicados.md) | Unificar fichas duplicadas sin perder la historia de ninguna de las dos. |
@@ -67,6 +69,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | Página | De qué trata |
 |---|---|
 | [Presupuestos](presupuestos.md) | Cotizar antes de hacer, cobrar el anticipo y convertir lo aceptado en cargos. |
+| [La cuenta corriente del cliente](cuenta-corriente-del-cliente.md) | Venderle a quien no paga en el momento: el límite y el plazo, los anticipos, los abonos con su Recibo Electrónico de Pago y lo que queda por cobrar. |
 | [Cerrar la caja: conteo, vales y datáfono](caja-arqueo-vales-y-datafono.md) | Contar billete por billete, los vales con quién recibió, y las tarjetas contra el lote. |
 | [Emitir un comprobante electrónico](comprobantes-electronicos.md) | La factura, el tiquete y la nota de crédito: moneda y tipo de cambio, la búsqueda de CABYS, el detalle que Hacienda admite y qué significa cada estado. |
 | [Las facturas de los proveedores y las compras](facturas-de-proveedores.md) | Los tres caminos por los que entra la mercadería —orden, factura electrónica y compra de urgencia—, cómo se liga una factura a su orden para que nada entre dos veces, y las órdenes que arma la clínica. |
@@ -103,6 +106,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | [Lo que se enviaría](lo-que-se-enviaria.md) | La lista exacta de los recordatorios que saldrían, cliente por cliente, con el correo tal como lo va a abrir el dueño, el envío de prueba y el procedimiento para encender y apagar los avisos. |
 | [Los recordatorios a los clientes](recordatorios-a-los-clientes.md) | Un correo por dueño con todo lo pendiente, el tope de antigüedad, las tandas por día y el enlace para dejar de recibirlos. |
 | [Las políticas de la clínica](politicas-de-la-clinica.md) | Los topes y las decisiones que cada clínica toma distinto, con su historial. |
+| [Plan y suscripción](plan-y-suscripcion.md) | Qué le paga la clínica a Vetline: los cupos de agentes y de médicos, el crédito de IA del período, qué lo consume, cómo se recarga y cómo se cambia de plan. |
 | [Los catálogos de la clínica](catalogos-y-clasificacion.md) | Familias, marcas, ubicaciones y las listas de cada módulo, en un solo lugar. |
 | [La toma inicial del inventario y su planilla](inventario-toma-inicial-y-planilla.md) | Fijar la existencia de partida de una bodega, y contar con una planilla de Excel que se baja y se vuelve a cargar. |
 | [Registrar un movimiento de inventario](inventario-movimientos.md) | Los siete movimientos que mueven existencias sin ser una venta ni una compra, el panel que dice qué va a pasar antes de registrarlo, y los ajustes que esperan aprobación. |
@@ -123,6 +127,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 |---|---|
 | [El catálogo de reportes: encontrar el que contesta su pregunta](catalogo-de-reportes.md) | Los reportes agrupados por área con un buscador por lo que contestan, los favoritos, y los tres que se escriben ahí: ventas por período, preventivos aplicados y preventivos vencidos o por vencer. |
 | [Los reportes: cómo va la clínica](reportes-dashboards.md) | Las tarjetas, el período, la comparación y cómo se abre cualquier número para ver la lista que lo compone. |
+| [El reporte de grooming](reporte-de-grooming.md) | Cuánto facturó estética en el período, cuántos servicios se hicieron, qué se vendió más y quién los atendió. |
 | [El consumo de un producto y a qué pacientes se le aplicó](producto-consumo-y-trazabilidad.md) | En qué se fue un producto y la trazabilidad de un lote ante una alerta del fabricante. |
 | [Análisis: qué se vende junto con qué](analisis-y-correlaciones.md) | Afinidad entre líneas, gasto asociado, qué sube junto por estacionalidad, y por qué una línea cambió de ingreso. |
 | [Ventas, estacionalidad y proyección](ventas-estacionalidad-proyeccion.md) | Cuándo se vende, qué crece de verdad, cuánto se espera vender con su rango, y qué comprar antes del pico. |
@@ -144,6 +149,7 @@ La definición exacta de cada número —qué cuenta, qué deja afuera y a qué 
 |---|---|
 | [Si te va con algo a medio escribir, el sistema avisa](cambios-sin-guardar.md) | El aviso al salir con cambios sin guardar, por dónde aparece y por qué el del navegador es distinto. |
 | [Cambiar mi contraseña](cambiar-mi-contrasena.md) | Cambiar la propia contraseña estando dentro del sistema: por qué pide la actual, qué pasa con las otras sesiones y en qué se diferencia de «¿Olvidó su contraseña?». |
+| [Entrar al sistema](entrar-al-sistema.md) | Iniciar sesión, la contraseña olvidada, cerrar sesión, con qué pantalla arranca cada quien y qué significa «esta sección no está habilitada para su rol». |
 | [Los avisos que aparecen abajo a la derecha](avisos-del-sistema.md) | Cuánto dura cada aviso, por qué se detiene con el cursor encima y qué significa que traiga un botón. |
 
 ## La ayuda del sistema
@@ -174,6 +180,10 @@ día) las del **11** (catálogos, turnos y comisiones, cumplimiento y auditoría
 ayuda que responde con estas mismas páginas) y las del **12** (los reportes y la trazabilidad de un
 producto). Faltan las del resto de caja, inventario y agenda, que
 se irán sumando.
+
+El **15 de diciembre** se escribieron las seis que el manual grande ya cubría y la ayuda no, así
+que el agente no las podía citar: entrar al sistema, la línea de tiempo del paciente, la estancia y
+la cirugía, la cuenta corriente del cliente, el plan y la suscripción, y el reporte de grooming.
 
 **Desde el 16a, estas páginas no son solo un manual:** son la fuente con la que el sistema contesta
 «¿cómo hago…?». Cada entrega que agregue o cambie una pantalla actualiza su página acá, y el

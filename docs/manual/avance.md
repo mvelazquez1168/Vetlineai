@@ -358,4 +358,8 @@ Relevamiento en `relevamiento-2026-12-14.md`; el crudo del log, en `relevamiento
 - [x] **M9.6** Paquetes, receta de insumos con margen, existencias por producto.
 - [x] **M9.7** Pareto como tabla, catálogo de reportes, reporte de Grooming, IVA en cero.
 - [x] **M9.8** CRM, app del cliente y calidad de datos.
-- [x] **M9.9** Verificadores y banco de preguntas.
+- [x] **M9.9** Verificadores y banco de preguntas.- [x] **M9.10** Las tres respuestas de Miguel: WhatsApp encendido y sembrado en la clínica demo
+  (capturas de la bandeja, los botones y «Ya lo envié»), sucursales marcada **en desarrollo**, y
+  las **seis páginas que le faltaban a `docs/ayuda/`** escritas —entrar al sistema, línea de
+  tiempo, estancia y cirugía, cuenta corriente, plan y suscripción, reporte de grooming—, con sus
+  preguntas en el banco (75/75), su capítulo en `CAPITULO_POR_AYUDA` y su fila en el índice.

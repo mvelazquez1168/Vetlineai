@@ -151,6 +151,20 @@ const BANCO: Array<{ pregunta: string; archivo: string }> = [
   { pregunta: "¿Cómo encuentro un reporte?", archivo: "catalogo-de-reportes.md" },
   { pregunta: "¿Cómo mando los mensajes por WhatsApp?", archivo: "whatsapp-asistido.md" },
   { pregunta: "¿Cómo despacho la bandeja de WhatsApp?", archivo: "whatsapp-asistido.md" },
+
+  // --- LAS SEIS PAGINAS QUE SE ESCRIBIERON EL 15 DE DICIEMBRE -----
+  //
+  // El manual las cubria y la ayuda no, asi que el agente no las
+  // podia citar: una pregunta sobre el credito de un cliente no tenia
+  // ninguna pagina que traer.
+  { pregunta: "¿Cómo le doy crédito a un cliente?", archivo: "cuenta-corriente-del-cliente.md" },
+  { pregunta: "¿Cómo registro un abono de un cliente?", archivo: "cuenta-corriente-del-cliente.md" },
+  { pregunta: "¿Cuánto facturó grooming este mes?", archivo: "reporte-de-grooming.md" },
+  { pregunta: "¿Cuánto crédito de IA me queda?", archivo: "plan-y-suscripcion.md" },
+  { pregunta: "¿Qué consume crédito de IA?", archivo: "plan-y-suscripcion.md" },
+  { pregunta: "¿Dónde veo todo lo que le pasó a un paciente?", archivo: "linea-de-tiempo-del-paciente.md" },
+  { pregunta: "¿Cómo registro una hospitalización?", archivo: "estancia-y-cirugia.md" },
+  { pregunta: "¿Cómo entro al sistema?", archivo: "entrar-al-sistema.md" },
 ];
 
 async function main() {

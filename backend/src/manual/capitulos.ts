@@ -101,6 +101,17 @@ export const CAPITULO_POR_RUTA: Record<string, string> = {
  * cubierta sola.
  */
 export const CAPITULO_POR_AYUDA: Array<[string, string]> = [
+  // LAS SEIS PAGINAS NUEVAS DEL 15 DE DICIEMBRE. Cada pagina de la
+  // ayuda tiene que llevar a un capitulo del manual: es lo que el
+  // verificador comprueba, y lo que hace que el boton «leer mas» no
+  // caiga en el vacio.
+  ["cuenta-corriente-del-cliente", "cuenta-corriente"],
+  ["entrar-al-sistema", "entrar"],
+  ["estancia-y-cirugia", "estancia"],
+  ["linea-de-tiempo-del-paciente", "expediente"],
+  ["plan-y-suscripcion", "plan"],
+  ["reporte-de-grooming", "reportes"],
+
   ["abrir-caso-con-ia", "caso-ia"],
   ["actividad-economica", "facturacion"],
   ["agenda-", "agenda"],

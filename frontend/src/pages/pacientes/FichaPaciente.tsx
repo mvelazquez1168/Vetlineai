@@ -188,10 +188,20 @@ export function FichaPaciente() {
   // distingue es su nombre. Queda dicho acá porque si alguna vez se
   // agrega una columna, este es el lugar que hay que cambiar.
   const esFichaDePaso = p.propietario_nombre === "Dueño por identificar (importado)";
+  // LA EDAD VIENE ARMADA DEL BACKEND (`edad_legible`), no se formatea acá.
+  //
+  // Decía `${p.edad_anios} años` y mostraba **«0.5 años»** para un
+  // cachorro de seis meses (Ares, N.º 2098). La cuenta estaba escrita a
+  // mano en siete pantallas, el PDF de la receta, los documentos
+  // clínicos, la interpretación de laboratorio y la app del cliente —cada
+  // una con su versión—. Ahora la decide `edadPaciente.ts` y viaja
+  // resuelta: menos de 1 mes en semanas, de 1 a 11 meses en meses, de 1 a
+  // 2 años con sus meses, y de ahí en adelante solo años. Nunca
+  // decimales.
   const edad =
-    p.edad_anios === null
+    p.edad_legible === null
       ? "No registrada"
-      : `${p.edad_anios} años${p.fecha_nacimiento_estimada ? " (estimada)" : ""}`;
+      : `${p.edad_legible}${p.fecha_nacimiento_estimada ? " (estimada)" : ""}`;
 
   return (
     <div>

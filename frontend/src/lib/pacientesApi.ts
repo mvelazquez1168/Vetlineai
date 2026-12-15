@@ -43,6 +43,14 @@ export interface PacienteListado {
   datos_basicos_faltantes: string[];
   /** Edad ya resuelta por el backend (nunca se calcula en el cliente). */
   edad_anios: number | null;
+  /**
+   * La edad COMO SE LEE, armada por el backend.
+   *
+   * No se formatea en el navegador: `edadPaciente.ts` es el único punto
+   * que decide si son semanas, meses o años. Con `edad_anios` a mano, la
+   * ficha mostraba «0.5 años» para un cachorro de seis meses.
+   */
+  edad_legible: string | null;
   fecha_nacimiento: string | null;
   fecha_nacimiento_estimada: boolean;
   propietario_id: string;
@@ -63,6 +71,7 @@ export interface PacienteFicha {
   fecha_nacimiento: string | null;
   fecha_nacimiento_estimada: boolean;
   edad_anios: number | null;
+  edad_legible: string | null;
   microchip: string | null;
   color: string | null;
   alergias: string | null;

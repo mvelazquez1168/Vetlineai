@@ -3,7 +3,7 @@ import { PoolClient } from "pg";
 import { subidaEnMemoria } from "../almacenamiento/nombreSubido";
 import { protocoloDeFallecimiento } from "../fidelizacion/motor";
 import { registrarInteraccion } from "../crm/interacciones";
-import { calcularEdadEfectiva, fechaNacimientoDesdeEdad } from "../edadPaciente";
+import { calcularEdadEfectiva, edadLegibleDe, fechaNacimientoDesdeEdad } from "../edadPaciente";
 import { especieCanonica, validarRazaParaEspecie } from "../especiePaciente";
 import { asignarNumeroExpedientePaciente } from "../expediente";
 import { authenticate, withTenantClient } from "../middleware/auth";
@@ -317,6 +317,14 @@ pacientesRouter.get("/", async (req, res) => {
         // La edad se deriva siempre por el único punto de cálculo; nunca
         // se manda `edad_anios` crudo al cliente (ver edadPaciente.ts).
         edad_anios: calcularEdadEfectiva(fila.fecha_nacimiento, fila.edad_anios),
+        // LA FRASE LA ARMA EL BACKEND, no el navegador.
+        //
+        // La ficha hacia `${p.edad_anios} años` y mostraba «0.5 años»
+        // para un cachorro de seis meses. Arreglarlo en el navegador
+        // habria dejado la misma cuenta escrita en siete pantallas, el
+        // PDF y los correos, cada una con su version. `edadLegibleDe` es
+        // la unica, y viaja ya resuelta.
+        edad_legible: edadLegibleDe(fila.fecha_nacimiento, fila.edad_anios),
       })),
       total,
       pagina,
@@ -556,6 +564,7 @@ pacientesRouter.patch("/:id", async (req, res) => {
         ...paciente,
         raza: raza.razaNombre,
         edad_anios: calcularEdadEfectiva(paciente.fecha_nacimiento, null),
+        edad_legible: edadLegibleDe(paciente.fecha_nacimiento, null),
       },
     });
   } catch (err) {
@@ -1318,6 +1327,14 @@ pacientesRouter.get("/:id", async (req, res) => {
         // de acá: el cliente recibe la edad efectiva ya resuelta y la
         // bandera que dice si la fecha de la que sale es estimada.
         edad_anios: calcularEdadEfectiva(fila.fecha_nacimiento, fila.edad_anios),
+        // LA FRASE LA ARMA EL BACKEND, no el navegador.
+        //
+        // La ficha hacia `${p.edad_anios} años` y mostraba «0.5 años»
+        // para un cachorro de seis meses. Arreglarlo en el navegador
+        // habria dejado la misma cuenta escrita en siete pantallas, el
+        // PDF y los correos, cada una con su version. `edadLegibleDe` es
+        // la unica, y viaja ya resuelta.
+        edad_legible: edadLegibleDe(fila.fecha_nacimiento, fila.edad_anios),
         // `foto_url` VIENE DE LA CONSULTA, no se arma acá: ver el
         // comentario del SELECT.
       },

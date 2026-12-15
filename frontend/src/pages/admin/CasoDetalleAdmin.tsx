@@ -83,7 +83,7 @@ export function CasoDetalleAdmin() {
             </Link>
             <h2 className="mt-1 flex items-center gap-2 text-lg font-bold text-primary">
               {caso.paciente_nombre} — {etiqueta(caso.especie)} ({etiqueta(caso.sexo)}
-              {caso.edad_anios ? `, ${caso.edad_anios}a` : ""})
+              {caso.edad_legible ? `, ${caso.edad_legible}` : ""})
               <Badge variant={ESTADO_BADGE[caso.estado] ?? "neutral"}>{caso.estado.replace("_", " ")}</Badge>
             </h2>
             <p className="text-xs text-text-muted">Caso N.º {caso.numero_expediente}</p>

@@ -110,9 +110,10 @@ export function Pacientes() {
       key: "edad",
       header: "Edad",
       render: (p) =>
-        p.edad_anios === null
+        // La frase la arma el backend; ver el comentario de FichaPaciente.
+        p.edad_legible === null || p.edad_legible === undefined
           ? "—"
-          : `${p.edad_anios} años${p.fecha_nacimiento_estimada ? " (est.)" : ""}`,
+          : `${p.edad_legible}${p.fecha_nacimiento_estimada ? " (est.)" : ""}`,
     },
     { key: "propietario", header: "Propietario", render: (p) => p.propietario_nombre },
     {

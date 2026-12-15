@@ -108,6 +108,14 @@ export interface CasoDetalle {
   raza: string;
   sexo: string;
   edad_anios: number | null;
+  /**
+   * La edad COMO SE LEE, armada por el backend.
+   *
+   * No se formatea en el navegador: `edadPaciente.ts` es el único punto
+   * que decide si son semanas, meses o años. Con `edad_anios` a mano, la
+   * ficha mostraba «0.5 años» para un cachorro de seis meses.
+   */
+  paciente_edad_legible: string | null;
   fecha_nacimiento: string | null;
   paciente_estado: "activo" | "fallecido";
   propietario_id: string;

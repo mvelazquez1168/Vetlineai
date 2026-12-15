@@ -76,6 +76,8 @@ export interface MascotaCandidata {
   nombre: string;
   especie: string | null;
   edadAnios: number | null;
+  /** La edad como se lee, armada por el backend. */
+  edadLegible: string | null;
 }
 
 export interface AplicacionPorAsignar {

@@ -2,6 +2,7 @@ import { PoolClient } from "pg";
 import { registrarInteraccion } from "../crm/interacciones";
 import { escribirEstudioImportado } from "./escribirEstudio";
 import { tipoDeEstudio } from "./etapa2Clinico";
+import { edadLegible } from "../edadPaciente";
 
 // ---------------------------------------------------------------------
 // ESTUDIOS DE LABORATORIO POR ASIGNAR — punto 16 de la cola
@@ -59,6 +60,8 @@ export interface MascotaCandidata {
   nombre: string;
   especie: string | null;
   edadAnios: number | null;
+  /** La edad como se lee. El navegador no la vuelve a formatear. */
+  edadLegible: string | null;
 }
 
 export interface EstudioPorAsignar {
@@ -222,6 +225,7 @@ export async function estudiosPorAsignar(
         nombre: m.nombre,
         especie: m.especie,
         edadAnios: m.edad === null ? null : Number(m.edad),
+        edadLegible: edadLegible(m.edad === null ? null : Number(m.edad)),
       },
     ]);
   }

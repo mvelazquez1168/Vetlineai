@@ -192,7 +192,7 @@ export function EstudiosPorAsignar({ alCambiar }: { alCambiar: () => void }) {
                     >
                       Asignar a {c.nombre}
                       {c.especie ? ` · ${c.especie}` : ""}
-                      {c.edadAnios !== null ? ` · ${Math.round(c.edadAnios)} años` : ""}
+                      {c.edadLegible ? ` · ${c.edadLegible}` : ""}
                     </Button>
                   ))}
                   <Button

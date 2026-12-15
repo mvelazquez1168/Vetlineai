@@ -38,7 +38,7 @@ import { construirBloqueContextoCaso } from "../contextoCaso";
 import { dimensionesImagen, escalarDentroDeCaja } from "../lib/imagenLogo";
 import { CACHE_PREFIJO_COMPARTIDO, HERRAMIENTAS_AGENTE } from "../herramientasAgente";
 import { construirMensajesParaModelo } from "../archivosDelCaso";
-import { calcularEdadEfectiva } from "../edadPaciente";
+import { calcularEdadEfectiva, edadLegibleDe } from "../edadPaciente";
 import { avisoActivo, emitirNotificacion } from "../notificaciones";
 import { construirBloqueRazaDocumento, NOMBRE_DOCUMENTO_PREDISPOSICIONES } from "../razaDocumento";
 import { asignarNumeroExpediente } from "../expediente";
@@ -1508,6 +1508,11 @@ casosRouter.post("/:id/informe/generar", async (req, res) => {
     }
     const caso = casoResult.rows[0];
     caso.paciente_edad_anios = calcularEdadEfectiva(caso.paciente_fecha_nacimiento, caso.paciente_edad_anios);
+    // La frase, para que el navegador no la vuelva a armar («, 0.5a»).
+    caso.paciente_edad_legible = edadLegibleDe(
+      caso.paciente_fecha_nacimiento,
+      caso.paciente_edad_anios
+    );
 
     if (!caso.system_prompt) {
       return res.status(400).json({

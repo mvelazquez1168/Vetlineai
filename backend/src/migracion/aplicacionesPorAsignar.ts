@@ -1,5 +1,5 @@
 import { PoolClient } from "pg";
-import { calcularEdadEfectiva } from "../edadPaciente";
+import { calcularEdadEfectiva, edadLegible } from "../edadPaciente";
 import { registrarInteraccion } from "../crm/interacciones";
 import { vencimientoDe } from "./etapa2";
 import { resolverPendiente } from "./estado";
@@ -69,6 +69,8 @@ export interface MascotaCandidata {
   especie: string | null;
   /** Años, o `null` si la ficha no tiene edad ni fecha de nacimiento. */
   edadAnios: number | null;
+  /** La edad como se lee. El navegador no la vuelve a formatear. */
+  edadLegible: string | null;
 }
 
 export interface AplicacionPorAsignar {
@@ -230,6 +232,7 @@ export async function aplicacionesPorAsignar(
         nombre: c.nombre,
         especie: c.especie || null,
         edadAnios: edades.get(c.pacienteId) ?? null,
+        edadLegible: edadLegible(edades.get(c.pacienteId) ?? null),
       }));
       return {
         pendienteId: f.pendiente_id,

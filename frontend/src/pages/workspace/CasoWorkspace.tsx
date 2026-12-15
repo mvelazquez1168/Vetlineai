@@ -1081,7 +1081,7 @@ export function CasoWorkspace() {
                     {detalle.paciente_nombre}
                   </Link>{" "}
                   — {detalle.especie} ({detalle.sexo}
-                  {detalle.edad_anios ? `, ${detalle.edad_anios}a` : ""})
+                  {detalle.paciente_edad_legible ? `, ${detalle.paciente_edad_legible}` : ""})
                   {detalle.paciente_estado === "fallecido" && <Badge variant="neutral">Fallecido</Badge>}
                   <Badge variant={ESTADO_BADGE[detalle.estado] ?? "neutral"}>
                     {detalle.estado.replace("_", " ")}

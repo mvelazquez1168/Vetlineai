@@ -1,5 +1,6 @@
 import { PoolClient } from "pg";
 import { encabezadoDeExpediente } from "./resumen";
+import { edadLegibleDe } from "../edadPaciente";
 
 // ---------------------------------------------------------------------
 // INTERPRETACIÓN CON IA DE UN ESTUDIO DE LABORATORIO — prompt 07e, §2.
@@ -422,13 +423,10 @@ export async function datosParaInterpretar(
   }
 
   const edad =
-    e.fecha_nacimiento !== null
-      ? `${Math.floor(
-          (Date.now() - new Date(e.fecha_nacimiento).getTime()) / (365.25 * 24 * 3600 * 1000)
-        )} años`
-      : e.edad_anios !== null
-        ? `${e.edad_anios} años`
-        : null;
+    // LA EDAD, POR LA FUNCION UNICA. Estas dos ramas calculaban los
+    // años a mano --una con `Math.floor` sobre milisegundos y la otra
+    // pegando «años» a un decimal-- y daban «0.5 años» para un cachorro.
+    edadLegibleDe(e.fecha_nacimiento, e.edad_anios);
 
   return {
     paciente: {

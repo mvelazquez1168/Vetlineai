@@ -38,7 +38,7 @@ import {
   mensajeRechazoCambio,
 } from "../cambios";
 import { generarPaqueteExportacion } from "../purga";
-import { calcularEdadEfectiva } from "../edadPaciente";
+import { calcularEdadEfectiva, edadLegibleDe } from "../edadPaciente";
 import {
   crearInvitacion,
   listarInvitacionesPendientes,
@@ -2189,6 +2189,8 @@ adminRouter.get("/casos/:id", async (req, res) => {
     }
     const caso = casoResult.rows[0];
     caso.edad_anios = calcularEdadEfectiva(caso.fecha_nacimiento, caso.edad_anios);
+    // La frase, para que el navegador no la vuelva a armar («, 0.5a»).
+    caso.edad_legible = edadLegibleDe(caso.fecha_nacimiento, caso.edad_anios);
 
     // tipo incluido sin filtrar — la vista de admin muestra el expediente
     // completo, información registrada incluida (con su propio tratamiento

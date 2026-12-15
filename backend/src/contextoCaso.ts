@@ -1,6 +1,6 @@
 import { Pool, PoolClient } from "pg";
 import { alergiasDePaciente } from "./expediente/clinico";
-import { calcularEdadEfectiva } from "./edadPaciente";
+import { calcularEdadEfectiva, edadLegible } from "./edadPaciente";
 
 // ---------------------------------------------------------------------
 // Ajustes del área de trabajo, Prioridad 1 — el signalment del paciente
@@ -78,7 +78,11 @@ export async function construirBloqueContextoCaso(db: EjecutorSql, casoId: strin
     // una fecha de nacimiento real que sobre una edad que el tutor
     // calculó de memoria.
     const estimada = fila.fecha_nacimiento && fila.fecha_nacimiento_estimada ? " (estimada)" : "";
-    lineas.push(`- Edad: ${edadEfectiva} años${estimada}`);
+    // LA FRASE, NO EL DECIMAL. Al modelo le llegaba «- Edad: 0.5 años»,
+    // que es el mismo defecto que la ficha mostraba en pantalla. Y acá
+    // importa el doble: lo que el agente lee es lo que después repite en
+    // el informe que firma el médico.
+    lineas.push(`- Edad: ${edadLegible(edadEfectiva)}${estimada}`);
   }
   // LAS ALERGIAS DEL EXPEDIENTE, no solo el texto libre de la ficha.
   //

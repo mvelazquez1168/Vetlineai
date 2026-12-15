@@ -20,6 +20,7 @@ import { CACHE_PREFIJO_COMPARTIDO, HERRAMIENTAS_AGENTE } from "../herramientasAg
 import { construirMensajesParaModelo } from "../archivosDelCaso";
 import { registrarResultadoAnthropic, registrarExitoAnthropic } from "../proveedorIaEstado";
 import { calcularEdadEfectiva } from "../edadPaciente";
+import { edadLegible } from "../edadPaciente";
 
 // =====================================================================
 // Módulo de Prescripción Médica — transversal a cualquier agente clínico
@@ -627,7 +628,8 @@ export function generarPdfReceta(datos: DatosPdfReceta): Promise<Buffer> {
     doc.fontSize(13).fillColor(PDF_COLOR_ACENTO).text("Datos del Paciente", 50, doc.y);
     doc.moveDown(0.3);
     doc.fontSize(10).fillColor("#000000");
-    const edadTexto = datos.edadAnios != null ? `${datos.edadAnios} años` : "No registrada";
+    // «0.5 años» en una receta impresa. La misma funcion que la ficha.
+    const edadTexto = edadLegible(datos.edadAnios) ?? "No registrada";
     const filasPaciente: [string, string][] = [
       ["Nombre", datos.pacienteNombre],
       ["Especie", datos.especie],

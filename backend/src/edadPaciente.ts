@@ -19,33 +19,98 @@ export function calcularEdadEfectiva(
 /**
  * La edad COMO SE LEE, no como se calcula.
  *
- * `calcularEdadEfectiva` devuelve 5.3, y el diseño de la app muestra
- * «5 años». Convertir un decimal en una frase es una decisión —¿5,3 años
- * o 5 años y 4 meses?— y vive acá, al lado del cálculo, porque la app
- * del cliente, la ficha y el carné tienen que decir lo mismo.
+ * `calcularEdadEfectiva` devuelve 5.3 y la ficha mostraba «0.5 años»
+ * para un cachorro de seis meses. Convertir un decimal en una frase es
+ * una decisión --¿5,3 años o 5 años y 4 meses?-- y vive acá, al lado del
+ * cálculo, porque la ficha, el encabezado, las listas, el PDF, la receta,
+ * los mensajes y la app del cliente tienen que decir lo mismo.
  *
- * MENOS DE UN AÑO SE DICE EN MESES. «0,6 años» no es una edad que nadie
- * use para un cachorro; «7 meses», sí. Y por debajo del mes, en días:
- * es la diferencia entre un recién nacido y un animal de tres semanas, y
- * para una mascota de esa edad esa diferencia importa.
+ * ---------------------------------------------------------------------
+ * LA REGLA, TAL CUAL LA FIJÓ MIGUEL EL 14 DE DICIEMBRE
+ * ---------------------------------------------------------------------
+ *
+ *   menos de 1 mes ...... en semanas      «3 semanas»
+ *   de 1 a 11 meses ..... en meses        «6 meses»
+ *   de 1 a 2 años ....... años y meses    «1 año y 4 meses»
+ *   2 años o más ........ en años         «5 años»
+ *
+ * **NUNCA DECIMALES.** Era el defecto: Ares (N.º 2098) mostraba «0.5
+ * años», que no es una edad que nadie use para un cachorro.
+ *
+ * ---------------------------------------------------------------------
+ * POR QUÉ SEMANAS Y NO DÍAS
+ * ---------------------------------------------------------------------
+ *
+ * Antes decía días («23 días»). Lo cambió Miguel a semanas, y tiene
+ * sentido: la clínica habla en semanas de un cachorro --el calendario de
+ * vacunas se cuenta así-- y «3 semanas» se entiende de un vistazo mejor
+ * que «21 días». Por debajo de una semana se dice **«menos de 1 semana»**
+ * en vez de «0 semanas», que es lo que daría el redondeo y no significa
+ * nada.
+ *
+ * ---------------------------------------------------------------------
+ * LOS CRUCES, QUE SON DONDE SE ROMPEN ESTAS FUNCIONES
+ * ---------------------------------------------------------------------
+ *
+ * · **Justo 1 mes** cae en meses, no en semanas: «1 mes».
+ * · **11 meses y 29 días** sigue en meses --11-- y no salta a «1 año»:
+ *   el tramo de meses se calcula con `Math.floor`, no redondeando.
+ * · **Justo 1 año** es «1 año», sin meses colgando.
+ * · **1 año y 12 meses** no existe: cuando el redondeo de los meses da
+ *   12, se suma un año y los meses quedan en cero. Sin esto, un animal de
+ *   1,99 años habría mostrado «1 año y 12 meses».
+ * · **Justo 2 años** es «2 años», y de ahí en adelante los meses no se
+ *   dicen más.
  */
 export function edadLegible(edadAnios: number | null): string | null {
   if (edadAnios === null || !Number.isFinite(edadAnios) || edadAnios < 0) return null;
 
   const dias = Math.round(edadAnios * 365.25);
-  if (dias < 31) return `${dias} ${dias === 1 ? "día" : "días"}`;
 
-  const meses = Math.floor(edadAnios * 12);
-  if (meses < 12) return `${meses} ${meses === 1 ? "mes" : "meses"}`;
-
-  const anios = Math.floor(edadAnios);
-  const mesesRestantes = Math.round((edadAnios - anios) * 12);
-  // Hasta los dos años se agregan los meses: entre «1 año» y «1 año y
-  // 11 meses» hay un animal distinto. De ahí en adelante sobran.
-  if (anios < 2 && mesesRestantes > 0) {
-    return `${anios} año y ${mesesRestantes} ${mesesRestantes === 1 ? "mes" : "meses"}`;
+  // MENOS DE UN MES: en semanas.
+  const MESES_EN_ANIOS = 1 / 12;
+  if (edadAnios < MESES_EN_ANIOS) {
+    const semanas = Math.floor(dias / 7);
+    if (semanas < 1) return "menos de 1 semana";
+    return `${semanas} ${semanas === 1 ? "semana" : "semanas"}`;
   }
+
+  // DE 1 A 11 MESES: en meses. `floor` y no `round`, para que 11 meses y
+  // 29 días sigan siendo 11 meses y no se conviertan en un año.
+  const mesesTotales = Math.floor(edadAnios * 12);
+  if (mesesTotales < 12) {
+    return `${mesesTotales} ${mesesTotales === 1 ? "mes" : "meses"}`;
+  }
+
+  // DE 1 A 2 AÑOS: años y meses. Entre «1 año» y «1 año y 11 meses» hay
+  // un animal distinto.
+  let anios = Math.floor(edadAnios);
+  let meses = Math.round((edadAnios - anios) * 12);
+  // El redondeo puede dar 12: eso es un año más, no «1 año y 12 meses».
+  if (meses >= 12) {
+    anios += 1;
+    meses = 0;
+  }
+  if (anios < 2 && meses > 0) {
+    return `${anios} ${anios === 1 ? "año" : "años"} y ${meses} ${meses === 1 ? "mes" : "meses"}`;
+  }
+
+  // 2 AÑOS O MÁS: en años, sin meses.
   return `${anios} ${anios === 1 ? "año" : "años"}`;
+}
+
+/**
+ * La edad legible a partir de lo que guarda `pacientes`.
+ *
+ * Es el atajo que usan los veinte lugares que tienen la fila del paciente
+ * y quieren la frase: encadenar `edadLegible(calcularEdadEfectiva(...))`
+ * a mano en cada uno es la copia que un día se escribe distinta.
+ */
+export function edadLegibleDe(
+  fechaNacimiento: Date | string | null,
+  edadAnios: number | string | null
+): string | null {
+  return edadLegible(calcularEdadEfectiva(fechaNacimiento, edadAnios));
 }
 
 // vetline-clinic-01, punto 3.1 — la operación inversa, y vive acá por lo

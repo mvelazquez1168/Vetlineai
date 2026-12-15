@@ -1,6 +1,7 @@
 import PDFDocument from "pdfkit";
 import { PoolClient } from "pg";
 import { dibujarEncabezado, dibujarPie, marcaDeLaClinica } from "../pdf/marcaPdf";
+import { edadLegibleDe } from "../edadPaciente";
 
 // ---------------------------------------------------------------------
 // PLANTILLAS DE DOCUMENTOS CLÍNICOS — prompt 11, §1 (Documentos).
@@ -120,20 +121,24 @@ export async function valoresDe(
     especie: string | null;
     raza: string | null;
     sexo: string | null;
-    edad: string | null;
     microchip: string | null;
     expediente: string | null;
     cliente: string | null;
     identificacion: string | null;
     telefono: string | null;
     direccion: string | null;
+    fecha_nacimiento: string | null;
+    edad_anios: string | null;
     peso: string | null;
   }>(
     `SELECT pa.nombre AS paciente, pa.especie, raza_visible(pa.raza_id, pa.raza) AS raza, pa.sexo,
-            CASE WHEN pa.fecha_nacimiento IS NOT NULL
-                 THEN (date_part('year', age(pa.fecha_nacimiento))::int || ' años')
-                 WHEN pa.edad_anios IS NOT NULL THEN (pa.edad_anios || ' años')
-                 ELSE NULL END AS edad,
+            -- LA EDAD NO SE ARMA EN SQL. Lo hacia, con dos ramas que
+            -- pegaban «años» --una al año entero y otra a un decimal--, y
+            -- daba «0.5 años» en un documento impreso. Ahora salen los
+            -- datos crudos y la frase la arma edadLegibleDe(), que es la
+            -- misma que usan la ficha, la receta y la app del cliente.
+            pa.fecha_nacimiento::text AS fecha_nacimiento,
+            pa.edad_anios::text AS edad_anios,
             pa.microchip, pa.numero_expediente::text AS expediente,
             pr.nombre AS cliente, pr.numero_identificacion AS identificacion,
             pr.telefono, pr.direccion,
@@ -166,7 +171,7 @@ export async function valoresDe(
     especie: f.especie ?? "",
     raza: f.raza ?? "",
     sexo: f.sexo ?? "",
-    edad: f.edad ?? "",
+    edad: edadLegibleDe(f.fecha_nacimiento, f.edad_anios) ?? "",
     peso: f.peso ? `${f.peso} kg` : "",
     microchip: f.microchip ?? "",
     expediente: f.expediente ?? "",

@@ -28,6 +28,7 @@ import {
 } from "../../lib/inventarioApi";
 import { ResumenDeLineas } from "../../components/inventario/ResumenDeLineas";
 import { BuscadorDeCompra } from "../../components/inventario/BuscadorDeCompra";
+import { useDialogos } from "../../hooks/useDialogos";
 
 // ---------------------------------------------------------------------
 // Compras: la orden sugerida, las órdenes con sus estados y la
@@ -61,6 +62,7 @@ export function Compras() {
   });
 
   const toast = useToast();
+  const { confirmar, dialogos } = useDialogos();
   const [proveedores, setProveedores] = useState<Array<Record<string, string>>>([]);
   const [bodegas, setBodegas] = useState<Bodega[]>([]);
   const [ordenes, setOrdenes] = useState<OrdenListada[]>([]);
@@ -297,12 +299,20 @@ export function Compras() {
       (l) => l.vencimiento !== "" && l.vencimiento < compraDirecta.fecha
     );
     if (vencidas.length > 0) {
-      const sigue = window.confirm(
-        `${plural(vencidas.length, "producto entra", "productos entran")} con fecha de ` +
-          `vencimiento ANTERIOR a la del documento:\n\n` +
-          vencidas.map((l) => `· ${l.nombre} — vence ${l.vencimiento}`).join("\n") +
-          `\n\n¿Registrar la compra igual?`
-      );
+      const sigue = await confirmar({
+        titulo: `${plural(
+          vencidas.length,
+          "Un producto entra",
+          "Varios productos entran"
+        )} ya vencido`,
+        detalle:
+          `${plural(vencidas.length, "Entra", "Entran")} con fecha de vencimiento ANTERIOR a la ` +
+          `del documento: ` +
+          vencidas.map((l) => `${l.nombre} (vence ${l.vencimiento})`).join("; ") +
+          `. Puede ser correcto —mercadería de liquidación— pero conviene mirarlo antes.`,
+        etiquetaConfirmar: "Registrar la compra igual",
+        peligro: true,
+      });
       if (!sigue) return;
     }
 
@@ -1168,6 +1178,7 @@ export function Compras() {
           </ul>
         )}
       </Modal>
+      {dialogos}
     </div>
   );
 }

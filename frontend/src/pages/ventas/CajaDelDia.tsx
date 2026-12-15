@@ -1292,6 +1292,9 @@ export function CajaDelDia() {
               {
                 key: "cobrar",
                 header: "",
+                // PEGADA A LA DERECHA: era el defecto de «los botones
+                // Cobrar salen cortados». Ver `fija` en `Table.tsx`.
+                fija: "derecha",
                 render: (c) => (
                   <div className="flex items-center justify-end gap-2">
                     <Link

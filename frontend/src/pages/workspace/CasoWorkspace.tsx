@@ -63,6 +63,7 @@ import {
   workspaceApi,
 } from "../../lib/workspaceApi";
 import { guardarComoArchivo } from "../../lib/descargas";
+import { useDialogos } from "../../hooks/useDialogos";
 
 
 const LIMITE_ARCHIVOS_POR_MENSAJE = 8;
@@ -88,6 +89,7 @@ const ESTADO_BADGE: Record<string, BadgeVariant> = {
 };
 
 export function CasoWorkspace() {
+  const { confirmar, dialogos } = useDialogos();
   // NUNCA SE PIERDEN DATOS AL SALIR (guia §4.7). El `ref` va en el
   // contenedor del formulario; lo marcado con `data-sin-guardar="no"`
   // —filtros y buscadores— no cuenta como cambio.
@@ -926,10 +928,13 @@ export function CasoWorkspace() {
   // vez de adivinarlo de este lado.
   const eliminarArchivoDelCaso = async (archivo: ArchivoDeMensaje) => {
     if (!casoId) return;
-    const confirmado = window.confirm(
-      `¿Eliminar "${archivo.nombre_archivo}" del caso?\n\n` +
-        "Se borra del expediente y deja de estar disponible para el agente. No se puede deshacer."
-    );
+    const confirmado = await confirmar({
+      titulo: `Eliminar «${archivo.nombre_archivo}» del caso`,
+      detalle:
+        "Se borra del expediente y deja de estar disponible para el agente. No se puede deshacer.",
+      etiquetaConfirmar: "Eliminar el archivo",
+      peligro: true,
+    });
     if (!confirmado) return;
 
     setErrorAnalisis(null);
@@ -2283,6 +2288,7 @@ export function CasoWorkspace() {
             </div>
         </CapaModal>
       )}
+      {dialogos}
     </div>
   );
 }

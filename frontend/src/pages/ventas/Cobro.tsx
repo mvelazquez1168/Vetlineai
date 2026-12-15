@@ -32,6 +32,7 @@ import {
 import { ReceptorEncontrado, facturacionCrApi } from "../../lib/facturacionCrApi";
 import { useAuth } from "../../hooks/useAuth";
 import { useBuscarClientes, detalleDelCliente } from "../../hooks/useBuscarClientes";
+import { useDialogos } from "../../hooks/useDialogos";
 
 // ---------------------------------------------------------------------
 // LA PANTALLA DE COBRO. Es la más usada de la clínica, así que está
@@ -188,6 +189,7 @@ export function Cobro() {
   }, [parametros]);
   const navegar = useNavigate();
   const toast = useToast();
+  const { confirmar, dialogos } = useDialogos();
   const { puede } = useAuth();
 
   const puedeEditarPrecio = puede("caja.precio_editar");
@@ -453,7 +455,6 @@ export function Cobro() {
       soltar();
     };
     // Sin dependencias A PROPOSITO: se registra una vez y lee del ref.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const recargarCuenta = useCallback(async (id: string) => {
@@ -668,14 +669,14 @@ export function Cobro() {
     otraCuentaId: string,
     elegido: ReceptorEncontrado | null
   ) => {
-    if (
-      !window.confirm(
-        `Se va a cerrar la cuenta #${numero}, que no tiene ningún cargo, y el cliente queda en ` +
-          `esta cuenta.\n\n¿Seguir?`
-      )
-    ) {
-      return;
-    }
+    const sigue = await confirmar({
+      titulo: `Cerrar la cuenta #${numero} y usar esta`,
+      detalle:
+        `La cuenta #${numero} no tiene ningún cargo, así que se cierra y el cliente queda en ` +
+        `esta. No se pierde nada: una cuenta vacía no tiene qué perder.`,
+      etiquetaConfirmar: `Cerrar la #${numero}`,
+    });
+    if (!sigue) return;
     try {
       await ventasApi.descartarCuenta(otraCuentaId);
       toast.exito(`La cuenta #${numero} se cerró. Ahora el cliente está en esta.`);
@@ -1524,6 +1525,7 @@ export function Cobro() {
           </div>
         </Modal>
       )}
+      {dialogos}
     </div>
   );
 }

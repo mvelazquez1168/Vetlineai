@@ -33,6 +33,7 @@ import {
 } from "../../lib/finanzasApi";
 import { fechaHoyEnZona, formatearFechaCorta} from "../../lib/formatFecha";
 import { getStoredToken } from "../../hooks/useAuth";
+import { useDialogos } from "../../hooks/useDialogos";
 
 // ---------------------------------------------------------------------
 // FINANZAS — prompt 10a.
@@ -461,6 +462,7 @@ function PanelPorPagar({ puedeRegistrar }: { puedeRegistrar: boolean }) {
 // GASTOS
 // =====================================================================
 function PanelGastos({ puedeRegistrar }: { puedeRegistrar: boolean }) {
+  const { pedirTexto, dialogos } = useDialogos();
   const toast = useToast();
   const { zonaHoraria } = useAuth();
   const [cargando, setCargando] = useState(true);
@@ -648,10 +650,15 @@ function PanelGastos({ puedeRegistrar }: { puedeRegistrar: boolean }) {
                   size="sm"
                   disabled={trabajando}
                   onClick={async () => {
-                    const monto = window.prompt(
-                      "Monto real del comprobante (vacío = el estimado):",
-                      g.monto
-                    );
+                    const monto = await pedirTexto({
+                      titulo: "Conciliar el gasto con su comprobante",
+                      detalle:
+                        "El monto real que dice el comprobante. Dejarlo como está confirma el " +
+                        "estimado.",
+                      etiquetaCampo: "Monto del comprobante",
+                      valorInicial: String(g.monto),
+                      etiquetaConfirmar: "Conciliar",
+                    });
                     if (monto === null) return;
                     setTrabajando(true);
                     try {
@@ -739,6 +746,7 @@ function PanelGastos({ puedeRegistrar }: { puedeRegistrar: boolean }) {
           </div>
         )}
       </Modal>
+      {dialogos}
     </div>
   );
 }

@@ -4,7 +4,7 @@ titulo: Una campaña a clientes, de punta a punta
 icono: crm
 resumen: De la lista al resultado medido, pasando por el consentimiento y el tope diario.
 bajada: Quiénes entran, quién aprueba el texto, por qué sale en tandas y cómo se sabe después si sirvió.
-origen: mixto
+origen: sistema
 modulo: crm
 ---
 

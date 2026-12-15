@@ -112,3 +112,21 @@ MSYS_NO_PATHCONV=1 docker exec -w /app vetplatform-manual-backend-1 \
 `preparar-demo.ts` es **re-corrible**: correrlo dos veces deja la base igual que correrlo una. Se
 copia a `/tmp` del contenedor y no a `/app` porque `/app` es el repositorio montado, y un `.ts` ahí
 adentro sería un archivo nuevo en `backend/`.
+
+
+## El canal de WhatsApp de la clínica demo
+
+Encendido el 15 de diciembre, por decisión de Miguel, **solo en esta base local**, para poder
+capturar la bandeja con mensajes. Se dejó así:
+
+- `configuracion_notificaciones.whatsapp_asistido_activo = true`, número `8812-3456`,
+  puesto desde la pantalla (**Clínica › Notificaciones › WhatsApp asistido**);
+- la bandeja se siembra con
+  `docker compose exec backend npx ts-node --transpile-only src/scripts/sembrar_whatsapp_demostracion.ts`,
+  que es re-corrible;
+- **la franja horaria quedó en 00:00–23:59** (`crm_politicas` de la clínica demo). Con la
+  franja normal de 08:00–20:00, pulsar «Enviar por WhatsApp» de madrugada **omite** el envío
+  en vez de abrirlo, así que las capturas solo se podían tomar en horario de oficina.
+
+**Nada sale a ningún teléfono**: la clínica de demostración tiene el envío frenado, los
+nombres son generados y los números son de la serie +506 6100 00xx, que no existe.

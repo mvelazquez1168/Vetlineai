@@ -4,7 +4,7 @@ titulo: WhatsApp asistido
 icono: chat
 resumen: El sistema arma el mensaje y recepción lo manda con un clic, desde el WhatsApp de la clínica.
 bajada: El canal donde están los clientes, sin integración: el sistema escribe, una persona revisa y envía, y el resultado vuelve al sistema.
-origen: mixto
+origen: sistema
 modulo: crm
 ---
 
@@ -37,14 +37,30 @@ automático inoportuno, no cuesta nada por mensaje, y **se mide igual que un env
 
 ## La bandeja
 
-{{captura whatsapp-bandeja | **CRM › WhatsApp**, con el canal todavía apagado.}}
+{{captura whatsapp-bandeja | **CRM › WhatsApp**: los mensajes del día, por urgencia.}}
+
+{{partes
+1. **Cuántos hay hoy**, y de qué tipo: «1 seguimiento posterior a la consulta · 2 confirmación de
+   cita · 2 vacunación próxima…».
+2. **Ver también los despachados de hoy**, para revisar lo que ya salió.
+3. **Enviar por WhatsApp**.
+4. **Editar el texto**.
+5. **No enviar**, con su motivo.
+}}
 
 Arriba, la frase que resume el módulo: «**El sistema arma los mensajes; usted los envía.** Cada
 botón abre WhatsApp con el chat del cliente y el texto ya escrito — solo hay que revisar y pulsar
 enviar allá».
 
-Con el canal apagado, la bandeja lo dice y explica quién lo enciende: «Los avisos de la clínica
-están saliendo por correo. Mientras el canal esté apagado esta bandeja no recibe mensajes».
+Cada mensaje trae **el cliente y su mascota**, el tipo de aviso, el teléfono, **el texto completo
+sin recortar** y su urgencia: **URGENTE**, **DEL DÍA** o **PUEDE ESPERAR**.
+
+:::importante
+**Con el canal apagado la bandeja está vacía**, y la pantalla lo explica en vez de parecer rota:
+«Los avisos de la clínica están saliendo por correo. Mientras el canal esté apagado esta bandeja
+no recibe mensajes. **Lo enciende la administración en Administración › Notificaciones ›
+WhatsApp asistido**».
+:::
 
 ### Cómo se trabaja
 
@@ -67,9 +83,8 @@ El orden de prioridad por omisión:
 2. Revise la **vista previa** del texto, que se ve entero y sin recortar. Si hace falta,
    **Editar el texto**: queda registrado el final, y el envío se marca «texto editado».
 3. Presione **Enviar por WhatsApp**.
-   > **La primera vez en esa computadora** el sistema pregunta **dónde abrirlo**: la
-   > **aplicación** de WhatsApp o **WhatsApp Web**. Se pregunta una sola vez y después se puede
-   > cambiar.
+   > **La primera vez en esa computadora** el sistema pregunta **dónde abrirlo**. Se pregunta una
+   > sola vez y después se puede cambiar.
    > WhatsApp se abre **directo en el chat del cliente, con el texto puesto**. Revise y envíe
    > **allá**.
 4. Vuelva y pulse **Ya lo envié**.
@@ -95,7 +110,16 @@ Si eligió **aplicación** y no la tiene instalada, al pulsar no pasa nada visib
 opción.
 :::
 
+{{captura whatsapp-donde-abrir | La pregunta de la primera vez: la aplicación o WhatsApp Web.}}
+
+| Dónde | Cuándo conviene |
+|---|---|
+| **La aplicación de WhatsApp** | «Abre WhatsApp directo. Es lo normal en un teléfono o con WhatsApp de escritorio instalado» |
+| **WhatsApp Web** | «Abre web.whatsapp.com, **siempre en la misma pestaña**. Es lo normal en la computadora del mostrador» |
+
 ### «Ya lo envié»
+
+{{captura whatsapp-ya-lo-envie | Un envío **en curso**, con quién lo está despachando y el botón de confirmar.}}
 
 Es el segundo botón, y aparece **solo cuando el envío ya está en curso**: primero se abre
 WhatsApp, después se confirma.
@@ -110,6 +134,10 @@ persona la que dice que salió.
 **Antes de abrir WhatsApp, el sistema vuelve a comprobar si se puede enviar.** Si desde que se
 creó el envío el cliente retiró el [[consentimiento]], la mascota falleció o el cliente ya
 agendó, el envío pasa a **omitido con su motivo y no se abre**.
+
+**Eso incluye la franja horaria de la clínica.** Si pulsa fuera de ella, el envío **no se abre y
+queda omitido**: «Bloqueado al abrir: Fuera de la franja 08:00–20:00. Se manda a las 08:00». No
+es un error: es la misma regla que evita que un recordatorio salga a las dos de la mañana.
 :::
 
 ## El resultado de la conversación

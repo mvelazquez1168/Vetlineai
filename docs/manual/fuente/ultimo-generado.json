@@ -1,6 +1,6 @@
 {
- "bytes": 14351556,
- "mb": 13.69,
+ "bytes": 14536790,
+ "mb": 13.86,
  "capitulos": [
   {
    "id": "portada",
@@ -180,7 +180,7 @@
    "id": "whatsapp",
    "titulo": "WhatsApp asistido",
    "parte": "Clientes y crecimiento",
-   "origen": "mixto"
+   "origen": "sistema"
   },
   {
    "id": "chat",
@@ -294,7 +294,7 @@
    "id": "proceso-campana",
    "titulo": "Una campaña a clientes, de punta a punta",
    "parte": "De punta a punta",
-   "origen": "mixto"
+   "origen": "sistema"
   },
   {
    "id": "proceso-alta-persona",
@@ -339,7 +339,7 @@
    "origen": "sistema"
   }
  ],
- "capturas": 176,
+ "capturas": 178,
  "esquemas": 14,
  "glosario": 115,
  "enlacesInternos": 999,

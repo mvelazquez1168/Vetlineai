@@ -1,0 +1,17 @@
+import { abrirSesion, ir, reposo } from "./navegador.mjs";
+const t = (s) => (s || "").replace(/\s+/g, " ").trim();
+const A = await abrirSesion("admin", { alto: 1100 });
+await ir(A.pagina, "/crm?tab=whatsapp");
+await reposo(A.pagina, { ms: 3000 });
+await A.pagina.locator("button", { hasText: /^Enviar por WhatsApp$/ }).first().click();
+await A.pagina.locator("text=/Dónde abrimos WhatsApp/i").first().waitFor({ timeout: 30000 });
+const ops = await A.pagina.locator('[role="dialog"] button').allInnerTexts().catch(()=>[]);
+console.log("botones del dialogo:", ops.map(t));
+await A.pagina.locator('[role="dialog"] button', { hasText: /WhatsApp Web/i }).first().click();
+await A.pagina.waitForTimeout(6000);
+await A.pagina.reload(); await A.pagina.waitForTimeout(4000);
+const botones = await A.pagina.locator("main button").allInnerTexts().catch(()=>[]);
+console.log("botones:", [...new Set(botones.map(t))].slice(0,12));
+console.log("en curso?", await A.pagina.locator("text=/en curso/i").count());
+console.log("errores:", A.errores.slice(0,4));
+await A.navegador.close();

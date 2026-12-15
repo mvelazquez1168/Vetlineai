@@ -2,11 +2,20 @@
 id: sucursales
 titulo: Varias sucursales
 icono: clinica
-resumen: Cómo trabaja una clínica con más de un local: qué es de cada sede y qué es de la clínica entera.
-bajada: El cliente y su expediente son de la clínica; la caja, la bodega y la agenda son de cada local. Esa sola frase explica casi todo el capítulo.
+resumen: EN DESARROLLO · Cómo va a trabajar una clínica con más de un local: qué es de cada sede y qué es de la clínica entera.
+bajada: EN DESARROLLO. El cliente y su expediente van a ser de la clínica; la caja, la bodega y la agenda, de cada local. Esa sola frase explica casi todo el capítulo.
 origen: especificacion
 modulo: expediente
 ---
+
+:::importante
+**Esto todavía no está disponible.** El soporte para varias sucursales **está en desarrollo**: se
+construyó en una rama aparte y **no está en el sistema que usted usa hoy**.
+
+Este capítulo describe **cómo va a funcionar**, y está escrito desde la especificación: sus
+ilustraciones son **esquemas**, no capturas de pantallas que existan. Hasta que se una, una clínica
+con dos locales se maneja como hasta ahora.
+:::
 
 ## Para qué sirve
 

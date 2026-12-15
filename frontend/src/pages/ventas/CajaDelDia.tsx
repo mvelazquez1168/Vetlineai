@@ -640,6 +640,16 @@ export function CajaDelDia() {
   // ------------------------------------------------------------------
   const POR_PAGINA = 10;
   const diasParaAlerta = datos?.diasParaAlerta ?? 3;
+  /**
+   * SI LA CUENTA TIENE CLIENTE. El único criterio, para el filtro y para
+   * la columna: ver el comentario de abajo y la migración 300.
+   *
+   * `cliente_nombre` NO cuenta: es el texto que vino del otro sistema
+   * cuando no hubo a quién enlazar, no un cliente de la clínica.
+   */
+  const tieneCliente = (c: CuentaListada) =>
+    c.propietario_id !== null && c.propietario_id !== undefined;
+
   const cuentasFiltradas = useMemo(() => {
     const todas = datos?.cuentasAbiertas ?? [];
     const texto = buscarCuenta.trim().toLowerCase();
@@ -665,8 +675,20 @@ export function CajaDelDia() {
       if (filtroOrigen !== "todos" && (c.origen_cargos ?? "sin_cargos") !== filtroOrigen) {
         return false;
       }
-      if (filtroCliente === "con" && c.propietario_id === null) return false;
-      if (filtroCliente === "sin" && c.propietario_id !== null) return false;
+      // EL FILTRO Y LA LISTA LEEN EL MISMO CAMPO (migración 300).
+      //
+      // El filtro preguntaba por `propietario_id` y la lista MOSTRABA
+      // `cliente_nombre`. Medido en producción: 24 336 cuentas tienen
+      // nombre y NO tienen `propietario_id`, así que «Con cliente»
+      // escondía cuentas que mostraban nombre y la lista dibujaba
+      // «Cliente sin registrar» en cuentas con dueño. El filtro estaba
+      // bien escrito; lo que estaba mal era tener dos fuentes para un
+      // hecho.
+      //
+      // `tieneCliente` es ahora el único criterio, y la columna de la
+      // tabla usa esta misma función.
+      if (filtroCliente === "con" && !tieneCliente(c)) return false;
+      if (filtroCliente === "sin" && tieneCliente(c)) return false;
       if (filtroMonto === "con_cargos" && c.cargos === 0) return false;
       if (filtroMonto === "vacias" && c.cargos > 0) return false;
       return true;
@@ -1060,7 +1082,16 @@ export function CajaDelDia() {
               <span className="mr-1.5 inline-block align-middle text-warning">
                 <Icono nombre="hora" tamano={16} />
               </span>
-              Cuentas por cobrar ({cuentasFiltradas.length})
+              {/* «CUENTAS ABIERTAS», NO «CUENTAS POR COBRAR».
+                  Reportado por Miguel el 15/12, y no es solo la etiqueta:
+                  «Cuentas por cobrar» es OTRA COSA --lo que los clientes
+                  deben a crédito, que vive en Finanzas → Cuentas por
+                  cobrar--. Que la caja use el mismo nombre para sus
+                  cuentas abiertas del día obliga a saber en cuál de las
+                  dos pantallas está uno para entender el número. Es el
+                  mismo defecto de nombre que ya costó tres correcciones:
+                  la etiqueta decía algo que el contenido no era. */}
+              Cuentas abiertas ({cuentasFiltradas.length})
             </CardTitle>
             <CardDescription>
               Una cuenta puede quedar abierta varios días acumulando cargos.
@@ -1187,8 +1218,21 @@ export function CajaDelDia() {
                         </span>
                       )}
                     </p>
+                    {/* EL MISMO CRITERIO QUE EL FILTRO. Antes mostraba
+                        `cliente_nombre` a secas: una cuenta con nombre y
+                        sin `propietario_id` salía como si tuviera cliente
+                        y el filtro la escondía.
+
+                        Cuando no hay enlace se dice «Cliente sin
+                        registrar» Y ADEMÁS el texto que vino del otro
+                        sistema, si lo hay: perderlo sería borrar el único
+                        rastro de a quién se le vendió. */}
                     <p className="truncate text-xs text-text-muted">
-                      {c.cliente_nombre ?? "Cliente sin registrar"}
+                      {tieneCliente(c)
+                        ? (c.cliente_nombre ?? "Cliente registrado")
+                        : c.cliente_nombre
+                          ? `Cliente sin registrar · del otro sistema: ${c.cliente_nombre}`
+                          : "Cliente sin registrar"}
                     </p>
                   </div>
                 ),

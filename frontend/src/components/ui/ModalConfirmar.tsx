@@ -51,7 +51,14 @@ export interface ModalConfirmarProps {
   /** El texto del botón que confirma. Dice la acción, nunca «Aceptar». */
   etiquetaConfirmar: string;
   etiquetaCancelar?: string;
-  /** Rojo para lo que no se deshace: anular, borrar, cerrar en firme. */
+  /**
+   * Rojo para lo que no se deshace: anular, borrar, cerrar en firme.
+   *
+   * Se llama `peligro` y el botón usa `danger`: la variante del `Button`
+   * está en inglés desde antes. Traducirla acá sería renombrar un
+   * componente que usan cuarenta pantallas, y en este archivo el nombre
+   * que importa es el que lee quien escribe la confirmación.
+   */
   peligro?: boolean;
   /**
    * Qué hacer al confirmar. Si devuelve una promesa, el diálogo espera y
@@ -99,7 +106,7 @@ export function ModalConfirmar({
             {etiquetaCancelar}
           </Button>
           <Button
-            variant={peligro ? "peligro" : "primary"}
+            variant={peligro ? "danger" : "primary"}
             onClick={() => void confirmar()}
             disabled={trabajando}
           >

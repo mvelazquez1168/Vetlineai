@@ -218,6 +218,28 @@ const GRUPOS: Grupo[] = [
         permiso: "caja.ver",
       },
       {
+        // LAS CUENTAS DE CLIENTES, EN EL MENÚ (pedido de Miguel del
+        // 15/12).
+        //
+        // Estaba solo en la barra de secciones de Caja, así que para
+        // mirar lo que un cliente debe había que entrar a Caja primero.
+        // No es trabajo «de caja»: es una consulta sobre un cliente, y se
+        // hace sin abrir ningún turno.
+        //
+        // MISMO PERMISO Y MISMO MÓDULO QUE CAJA, que es lo que la protege
+        // hoy: `caja.ver` --«ver la caja y sus movimientos»-- lo tienen el
+        // médico y el administrador de clínica, y son exactamente los dos
+        // roles que hoy llegan a la pantalla desde la barra. Inventarle un
+        // permiso propio acá habría dejado la entrada del menú y la
+        // pestaña de la barra con criterios distintos: dos puertas a la
+        // misma pantalla que un día no coinciden.
+        to: "/ventas/cuenta-corriente",
+        etiqueta: "Cuentas de clientes",
+        icono: "propietario",
+        modulo: "ventas",
+        permiso: "caja.ver",
+      },
+      {
         // EL CRM VIVE EN COMERCIAL (revisión de la tarde del
         // 2026-11-30, §2).
         //

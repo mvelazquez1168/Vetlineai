@@ -104,6 +104,41 @@ inflar el resultado. Es la diferencia entre un tablero que ayuda y uno que mient
 prolijo.
 :::
 
+## El catálogo de reportes
+
+{{captura reportes-catalogo | **Reportes › Catálogo**: todos los reportes, agrupados y buscables.}}
+
+La pestaña **Catálogo** es la lista de todos los reportes de la clínica, agrupados en **Ventas**,
+**Clínica** y **Clientes**. Cada uno dice **qué contesta**, no solo cómo se llama.
+
+:::consejo
+El buscador de arriba «busca también por **lo que el reporte contesta**, no solo por su nombre».
+Escriba «a quién hay que llamar» y aparece **Preventivos vencidos y por vencer**.
+
+La **estrella** de cada reporte lo deja a mano.
+:::
+
+### El reporte de Grooming
+
+{{captura reporte-grooming | **Reporte de grooming**: los servicios de estética del período, con su cobro.}}
+
+Los servicios de estética y aseo del período, **con su monto y su cobro**: cuántos fueron, el
+subtotal sin IVA, el promedio por servicio y cuánto está cobrado y cuánto pendiente. Se filtra por
+fechas y por **quién lo hizo**, y se descarga en PDF.
+
+Tres cosas que este reporte hace y conviene conocer:
+
+| Qué | Por qué está |
+|---|---|
+| **El corte de uñas va aparte** | Está incluido arriba, pero se muestra separado «para poder leer cada uno por su lado» |
+| **Los días del período sin ventas registradas** | «Pueden ser días cerrados o días que todavía no se importaron», y dice cuál fue el último día registrado |
+| **Las líneas reconocidas por el nombre** | Avisa cuántas entraron por su nombre porque **su línea de negocio no está marcada como grooming** en el catálogo, y dónde marcarla |
+
+:::importante
+Ese último aviso es el que evita la pregunta de todos los meses: **por qué el reporte de grooming
+y el reporte por línea de negocio no dan lo mismo**. Marcando la línea en el catálogo, coinciden.
+:::
+
 ## La bandeja del día
 
 {{captura reportes-bandeja | **Bandeja del día**: lo que está abierto, con dónde resolverlo.}}

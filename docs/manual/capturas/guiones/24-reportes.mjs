@@ -73,4 +73,27 @@ export default [
       await pagina.waitForTimeout(3000);
     },
   },
+  {
+    // EL CATALOGO DE REPORTES, pestana nueva: busca por lo que el
+    // reporte contesta, no solo por su nombre.
+    nombre: "reportes-catalogo",
+    rol: "admin",
+    ruta: "/reportes?tab=catalogo",
+    alto: 1050,
+    espera: 3000,
+    async antes(pagina) {
+      const b = pagina.locator("button", { hasText: /^Catálogo$/ }).first();
+      if (await b.count()) {
+        await b.click();
+        await pagina.waitForTimeout(2500);
+      }
+    },
+  },
+  {
+    nombre: "reporte-grooming",
+    rol: "admin",
+    ruta: "/admin/reporte-grooming",
+    alto: 1050,
+    espera: 3000,
+  },
 ];

@@ -96,6 +96,30 @@ equilibrio**, **Sin costo**— y, dentro del resumen, el corte **por línea**, *
 La tabla trae ingresos, costo directo, margen, margen %, **participación en el margen** y la
 variación contra el período anterior.
 
+### El Pareto: qué parte del catálogo hace el margen
+
+{{captura gestion-pareto | **Rentabilidad › Productos y servicios**: el Pareto, como tabla.}}
+
+La vista **Productos y servicios** ordena el catálogo por lo que aporta y dice la frase que
+contesta la pregunta: «**5 de 11 ítems —el 45,5 % del catálogo— generan el 80 % del margen**».
+
+Cada fila trae su **clase** —A, B o C, según cuánto aporta— y su **cuadrante** —estrella, caballo
+de batalla, enigma o perro—, y la tabla se puede ordenar **por margen** o **por ingresos**.
+
+:::importante
+**Es una tabla, no un gráfico.** El gráfico mostraba quince ítems de cuatrocientos doce: lo que
+queda afuera de un Pareto es exactamente lo que alguien quiere revisar. Ahora están todos, y el
+gráfico queda como complemento.
+:::
+
+:::importante
+Las filas marcadas **INCOMPLETO** son las que **no tienen costo cargado**: su margen «aparece más
+alto de lo que es». La pantalla lo dice arriba con el número exacto, y esas filas se quedan **sin
+clasificar** en vez de caer en un cuadrante equivocado.
+:::
+
+**Clientes y equilibrio** hace lo mismo con los clientes: quiénes hacen el grueso de la venta.
+
 ### Por qué cambió el margen
 
 Tres factores, y la pantalla explica en qué orden se calculan:

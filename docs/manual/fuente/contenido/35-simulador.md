@@ -105,6 +105,10 @@ catálogo** —y la pantalla dice cuáles son—:
 | **Enigma** | Deja buen margen, se vende poco | **Promover**: si se vendiera más, sería una estrella. Averiguar por qué no se vende |
 | **Perro** | Se vende poco y deja poco | **Evaluar si se mantiene**: a veces hay que tenerlo igual —un medicamento que salva una vida al año— y entonces la decisión es **tenerlo a sabiendas** |
 
+**Cada cuadrante tiene su color**, y el mismo color se usa en la tabla del
+[Pareto](cap:resultados#el-pareto-que-parte-del-catalogo-hace-el-margen): una estrella se
+reconoce igual en las dos pantallas.
+
 Arriba del cuadro, la concentración: «**5 de 11 ítems —el 45,5 % del catálogo— explican el 80 %
 del margen**».
 

@@ -93,4 +93,22 @@ export default [
       return recorteDesde(pagina, "/Cuadrantes de volumen y margen/", 660);
     },
   },
+  {
+    // EL PARETO COMO TABLA. Antes era un grafico que mostraba quince de
+    // cuatrocientos doce.
+    nombre: "gestion-pareto",
+    rol: "admin",
+    ruta: base + "?tab=rentabilidad",
+    alto: 1200,
+    espera: 3500,
+    async antes(pagina) {
+      await pagina.locator("button", { hasText: /^Productos y servicios$/ }).first().click();
+      await pagina.waitForTimeout(3000);
+      const nodo = pagina.locator("table").first();
+      await nodo.waitFor({ timeout: 30000 });
+      const caja = await nodo.boundingBox();
+      const y = Math.max(0, caja.y - 120);
+      return { x: 0, y, width: 1280, height: Math.min(620, 1200 - y) };
+    },
+  },
 ];

@@ -10,7 +10,7 @@ ambiente de esta sesión (ver `docs/manual/ambiente/README.md`).
 
 ---
 
-## Los 21, de un vistazo
+## Los 22, de un vistazo
 
 | # | Qué | Dónde | Qué clase de vacío |
 |---|---|---|---|
@@ -35,6 +35,7 @@ ambiente de esta sesión (ver `docs/manual/ambiente/README.md`).
 | **V-019** | Mensajes rápidos, solo por la API | Chat | Función sin pantalla · **la mitad de los participantes se corrigió** |
 | **V-020** | El botón de mencionar muestra la primera palabra | Chat | Etiqueta ambigua |
 | **V-021** | La auditoría muestra direcciones de la API | Auditoría | **Etiqueta técnica a la vista** |
+| **V-022** | Tres pantallas tutean o vosean | Línea de tiempo, Grooming, Laboratorio | Lenguaje |
 
 Los cuatro en negrita son los que más cambian lo que el manual puede prometer: tres son funciones
 que existen en el servidor y no tienen pantalla, y uno es una pantalla que no cumple lo que dice
@@ -573,3 +574,32 @@ Por simetría, los que aparecieron en el manual mismo y **sí se corrigieron**, 
 
 Están contados acá porque el criterio es el mismo: **lo que se encuentra se escribe, aunque sea
 propio**.
+
+
+---
+
+## V-022 · Tres pantallas tutean o vosean, y el resto trata de usted
+
+**Pantallas:** la **línea de tiempo** del paciente, el **reporte de Grooming** y el panel de
+**laboratorio**.
+
+**Qué se esperaba:** el trato de usted, que es el del resto del sistema y el que el manual usa.
+
+**Qué pasa:** tres textos en segunda persona del voseo, y uno sin tildes:
+
+| Dónde | Lo que dice |
+|---|---|
+| Línea de tiempo | «**Elegí** un evento para leerlo completo al lado» |
+| Reporte de Grooming | «**Marcala** en Catálogo de servicios» |
+| Laboratorio | «Registre un estudio ya realizado con su archivo, o **dejelo** pendiente si el resultado **todavia** no **llego**. **Tambien** entra lo que el cliente trae de otra **clinica**» |
+
+El tercero además **mezcla el usted con la falta de tildes**: «Registre» está bien y las cuatro
+palabras siguientes no.
+
+**Cómo se comprobó:** en el navegador, y en el código —
+`frontend/src/components/expediente/PestanasExpediente.tsx` líneas 1308 y 1554, y
+`frontend/src/pages/admin/ReporteGrooming.tsx` línea 353—.
+
+**Efecto en el manual:** las tres frases se **citan tal cual** cuando el capítulo las cita, porque
+es lo que la persona va a leer en pantalla; el texto propio del manual sigue tratando de usted.
+Es la misma familia del **V-002**, que ya anotaba la mezcla de tratos en la pantalla de ingreso.

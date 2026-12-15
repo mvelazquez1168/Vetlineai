@@ -40,7 +40,7 @@ import {
   metricasDeEnvios,
   omitirEnvio,
   registrarResultado,
-  rellenarPlantilla,
+  resolverTextoDePlantilla,
   telefonoE164,
   textoDeWhatsApp,
   vencerLosQueYaNoSirven,
@@ -124,6 +124,18 @@ async function clinicaDePrueba(sufijo: string) {
         [tenantId, `${PREFIJO}-${sufijo}-otra@probe.test`]
       )
     ).rows[0].id;
+    // UNA ADMINISTRADORA, que no estaba y hace falta: los avisos
+    // internos de la campana van a quien administra la clínica, y sin
+    // nadie con `es_admin_clinica` no hay a quién avisarle. Una clínica
+    // sin administrador tampoco existe en la realidad.
+    const admin = (
+      await db.query<{ id: string }>(
+        `INSERT INTO personas (tenant_id, nombre, email, es_medico, es_admin_clinica,
+                               colegiatura, password_hash)
+         VALUES ($1,'Administradora de prueba',$2,false,true,NULL,'x') RETURNING id`,
+        [tenantId, `${PREFIJO}-${sufijo}-admin@probe.test`]
+      )
+    ).rows[0].id;
     const dueno = (
       await db.query<{ id: string }>(
         `INSERT INTO propietarios (tenant_id, nombre, telefono, email)
@@ -148,7 +160,7 @@ async function clinicaDePrueba(sufijo: string) {
       otorgado: true,
       fuente: "recepcion",
     });
-    return { persona, otra, dueno, paciente };
+    return { persona, otra, admin, dueno, paciente };
   });
 
   return { tenantId, ...ids };
@@ -201,18 +213,45 @@ async function main() {
     // ===============================================================
     console.log("\n3. LAS PLANTILLAS");
     // ===============================================================
+    const llena = resolverTextoDePlantilla("Hola {{cliente}}, {{mascota}} el {{fecha}}", {
+      cliente: "María",
+      mascota: "Nube",
+      fecha: "12 de diciembre",
+    });
     assert(
-      rellenarPlantilla("Hola {{cliente}}, {{mascota}} el {{fecha}}", {
-        cliente: "María",
-        mascota: "Nube",
-        fecha: "12 de diciembre",
-      }) === "Hola María, Nube el 12 de diciembre",
+      llena.ok && llena.texto === "Hola María, Nube el 12 de diciembre",
       "la plantilla se rellena con los datos"
     );
+
+    // EL CAMBIO DEL 15/12. Esto antes devolvía el texto con el hueco a la
+    // vista —«falta {{servicio}}»— con el argumento de que recepción lo
+    // arregla antes de mandarlo. Vale para la bandeja asistida, donde hay
+    // alguien mirando, y NO vale para un envío automático, que es el otro
+    // llamador de la misma función: ahí sale roto y nadie se entera.
+    // Decisión de Miguel: no se manda, y queda el motivo.
+    const falta = resolverTextoDePlantilla("Hola {{cliente}}, falta {{servicio}}", {
+      cliente: "María",
+    });
+    assert(!falta.ok, "una plantilla con una variable sin dato NO devuelve texto");
     assert(
-      rellenarPlantilla("Hola {{cliente}}, falta {{servicio}}", { cliente: "María" }) ===
-        "Hola María, falta {{servicio}}",
-      "y lo que falta QUEDA VISIBLE, para que recepción lo vea antes de mandarlo"
+      !falta.ok && falta.faltan.includes("servicio"),
+      "y dice cuál faltó, que es lo que se guarda y lo que ve la clínica",
+      falta
+    );
+    assert(
+      !falta.ok && falta.motivo.includes("servicio"),
+      "el motivo nombra la variable: «No enviado: falta la variable X»",
+      !falta.ok ? falta.motivo : ""
+    );
+    // UNA VARIABLE QUE NO EXISTE es otra cosa: no es un dato que faltó,
+    // es una plantilla mal escrita, y se arregla editándola.
+    const inventada = resolverTextoDePlantilla("Hola {{cliente}}, {{inventada}}", {
+      cliente: "María",
+    });
+    assert(
+      !inventada.ok && inventada.desconocidas.includes("inventada"),
+      "y una variable que no existe se distingue de un dato que faltó",
+      inventada
     );
 
     const a = await clinicaDePrueba("uno");
@@ -234,14 +273,15 @@ async function main() {
           // EL NOMBRE DE PILA SÍ, EL APELLIDO NO: «Hola Wenceslao» es
           // como se escribe en WhatsApp; «Hola Wenceslao Zubizarreta»
           // no lo escribe nadie.
-          armado.includes("Wenceslao") &&
-            !armado.includes("Zubizarreta") &&
-            armado.includes("Nube"),
+          armado.ok &&
+            armado.texto.includes("Wenceslao") &&
+            !armado.texto.includes("Zubizarreta") &&
+            armado.texto.includes("Nube"),
           "el mensaje usa el NOMBRE DE PILA del cliente y el de la mascota",
           armado
         );
         assert(
-          armado.includes(`${PREFIJO}-uno`),
+          armado.ok && armado.texto.includes(`${PREFIJO}-uno`),
           "y firma con el nombre de la clínica",
           armado
         );
@@ -286,7 +326,16 @@ async function main() {
           pacienteId: a.paciente,
           asunto: "A Nube le toca la vacuna",
           contenido: "Triple felina, el 12 de diciembre.",
-          datosCorreo: { nombre: "Wenceslao", mascota: "Nube", vacuna: "triple felina", fecha: "12/12" },
+          // LA FORMA REAL DE `DatosPlantilla["vacunacion_proxima"]`, que es
+          // `{ nombrePaciente, vacuna, fechaProxima }`. Antes acá decía
+          // `fecha` y `mascota`, nombres que ningún emisor usa: el `as
+          // never` del final los dejaba pasar y la prueba corría con datos
+          // que la realidad no produce.
+          datosCorreo: {
+            nombrePaciente: "Nube",
+            vacuna: "triple felina",
+            fechaProxima: "12 de diciembre",
+          },
         } as never);
         const notificacion = await db.query<{ estado: string; canal: string }>(
           `SELECT estado, canal FROM notificaciones WHERE id = $1`,
@@ -317,6 +366,22 @@ async function main() {
           bandeja.filas[0].telefonoE164 === "50688123456",
           "con el teléfono normalizado",
           bandeja.filas[0].telefonoE164
+        );
+        // LA REGRESIÓN DEL 15/12, con el caso tal cual lo encontró este
+        // verificador: `emitirNotificacion` no le pasaba a la plantilla
+        // ni la fecha ni el servicio, y con la regla nueva —una plantilla
+        // sin resolver no se envía— TODO aviso de vacuna quedaba
+        // `frenada`. El canal entero se apagaba en silencio.
+        assert(
+          bandeja.filas[0].texto.includes("triple felina") &&
+            bandeja.filas[0].texto.includes("12 de diciembre"),
+          "y el texto trae la vacuna y la fecha que venían en los datos del aviso",
+          bandeja.filas[0].texto
+        );
+        assert(
+          !bandeja.filas[0].texto.includes("{{"),
+          "sin ninguna variable sin resolver",
+          bandeja.filas[0].texto
         );
         assert(
           bandeja.porTipo.length === 1 && bandeja.porTipo[0].cuantos === 1,
@@ -758,6 +823,150 @@ async function main() {
       "ninguna clínica de esta base tiene el canal encendido",
       encendidas.rows.map((f) => f.nombre)
     );
+
+    // ===============================================================
+    console.log("\n16. UNA PLANTILLA QUE NO SE RESUELVE NO SALE (punto 20, 15/12)");
+    // ===============================================================
+    //
+    // El camino entero: el aviso queda `frenada`, figura en «Envíos a
+    // clientes» con su propio estado —no como «fallido»—, y a la SEGUNDA
+    // seguida del mismo tipo por la misma variable suena la campana.
+    const c = await clinicaDePrueba("frenado");
+    await conAlcanceTenant(c.tenantId, async (db) => {
+      await db.query(
+        `INSERT INTO crm_preferencias_contacto
+           (tenant_id, propietario_id, canal_preferido, hora_desde, hora_hasta)
+         VALUES ($1,$2,'whatsapp','00:00','23:59')
+         ON CONFLICT (propietario_id) DO UPDATE
+           SET canal_preferido = 'whatsapp', hora_desde = '00:00', hora_hasta = '23:59'`,
+        [c.tenantId, c.dueno]
+      );
+      // UNA PLANTILLA PROPIA QUE PIDE ALGO QUE ESTE AVISO NO TRAE. No es
+      // un invento: es lo que pasa si la clínica edita la plantilla de
+      // cumpleaños y le agrega «{{servicio}}», que el cumpleaños no tiene.
+      await guardarConfiguracionDeTipo(db, c.tenantId, {
+        tipo: "cumpleanos",
+        canal: "whatsapp_asistido",
+        prioridad: 50,
+        venceEnHoras: 24,
+        plantilla: "Hola {{cliente}}, ¡feliz cumpleaños a {{mascota}}! Le regalamos un {{servicio}}.",
+      });
+
+      const emitirCumple = () =>
+        emitirNotificacion(db, {
+          tenantId: c.tenantId,
+          tipo: "cumpleanos",
+          destinatarioTipo: "propietario",
+          destinatarioId: c.dueno,
+          pacienteId: c.paciente,
+          asunto: "¡Feliz cumpleaños!",
+          contenido: "Nube cumple años hoy.",
+          datosCorreo: { nombrePaciente: "Nube" },
+        } as never);
+
+      const primera = await emitirCumple();
+      const estado1 = await db.query<{
+        estado: string;
+        error: string | null;
+        plantilla_variable_faltante: string | null;
+      }>(
+        `SELECT estado, error, plantilla_variable_faltante FROM notificaciones WHERE id = $1`,
+        [primera]
+      );
+      assert(
+        estado1.rows[0].estado === "frenada",
+        "el aviso queda «frenada», ni «enviada» ni «fallida»",
+        estado1.rows[0].estado
+      );
+      assert(
+        estado1.rows[0].plantilla_variable_faltante === "servicio",
+        "y guarda CUÁL variable faltó, para poder agrupar sin leer el texto del motivo",
+        estado1.rows[0].plantilla_variable_faltante
+      );
+      assert(
+        (estado1.rows[0].error ?? "").includes("servicio"),
+        "el motivo nombra la variable",
+        estado1.rows[0].error
+      );
+
+      const sinBandeja = await bandejaDelDia(db, c.tenantId);
+      assert(
+        sinBandeja.filas.length === 0,
+        "no se creó envío en la bandeja: un mensaje frenado no se intentó, no falló",
+        sinBandeja.filas.length
+      );
+
+      const enEnvios = await db.query<{ estado: string; motivo: string | null }>(
+        `SELECT estado, motivo FROM crm_mensajes WHERE tenant_id = $1 ORDER BY creado_en DESC`,
+        [c.tenantId]
+      );
+      assert(
+        enEnvios.rows[0]?.estado === "frenado",
+        "figura en «Envíos a clientes» con el estado propio de los frenados",
+        enEnvios.rows[0]
+      );
+
+      // LA PRIMERA NO AVISA, porque puede ser del dato y no de la
+      // plantilla. La segunda sí.
+      const avisosTrasUna = await db.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM notificaciones
+          WHERE tenant_id = $1 AND tipo = 'plantilla_sin_resolver'`,
+        [c.tenantId]
+      );
+      assert(
+        avisosTrasUna.rows[0].n === "0",
+        "con UNA sola frenada no suena la campana: puede ser el dato de ese cliente"
+      );
+
+      await emitirCumple();
+      const avisos = await db.query<{ asunto: string; contenido: string; leida: boolean }>(
+        `SELECT asunto, contenido, leida FROM notificaciones
+          WHERE tenant_id = $1 AND tipo = 'plantilla_sin_resolver'`,
+        [c.tenantId]
+      );
+      assert(
+        avisos.rowCount === 1,
+        "a la SEGUNDA seguida del mismo tipo y la misma variable, suena una vez",
+        avisos.rowCount
+      );
+      assert(
+        (avisos.rows[0]?.contenido ?? "").includes("[cumpleanos/servicio]"),
+        "y el aviso dice qué plantilla y qué variable, para no repetirse",
+        avisos.rows[0]?.contenido
+      );
+
+      // LA TERCERA NO VUELVE A SONAR mientras el aviso siga sin leer.
+      await emitirCumple();
+      const avisos3 = await db.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM notificaciones
+          WHERE tenant_id = $1 AND tipo = 'plantilla_sin_resolver'`,
+        [c.tenantId]
+      );
+      assert(
+        avisos3.rows[0].n === "1",
+        "y la tercera NO suena otra vez: un aviso repetido veinte veces es ruido",
+        avisos3.rows[0].n
+      );
+
+      // Y AL ARREGLAR LA PLANTILLA, el aviso vuelve a salir.
+      await guardarConfiguracionDeTipo(db, c.tenantId, {
+        tipo: "cumpleanos",
+        canal: "whatsapp_asistido",
+        prioridad: 50,
+        venceEnHoras: 24,
+        plantilla: "Hola {{cliente}}, ¡feliz cumpleaños a {{mascota}}! — {{clinica}}",
+      });
+      const arreglada = await emitirCumple();
+      const estadoOk = await db.query<{ estado: string }>(
+        `SELECT estado FROM notificaciones WHERE id = $1`,
+        [arreglada]
+      );
+      assert(
+        estadoOk.rows[0].estado === "asistida",
+        "corregida la plantilla, el aviso vuelve a salir sin tocar nada más",
+        estadoOk.rows[0].estado
+      );
+    });
   } finally {
     await limpiar();
     await pool.end();

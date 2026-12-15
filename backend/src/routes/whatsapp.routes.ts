@@ -19,7 +19,7 @@ import {
   marcarEnviado,
   metricasDeEnvios,
   omitirEnvio,
-  rellenarPlantilla,
+  resolverTextoDePlantilla,
   registrarResultado,
 } from "../crm/whatsappAsistido";
 
@@ -285,7 +285,7 @@ whatsappRouter.post(
         `SELECT nombre FROM tenants WHERE id = $1`,
         [req.auth!.tenantId!]
       );
-      const texto = rellenarPlantilla(plantilla, {
+      const resuelta = resolverTextoDePlantilla(plantilla, {
         cliente: "María",
         mascota: "Nube",
         especie: "felino",
@@ -294,8 +294,17 @@ whatsappRouter.post(
         hora: "10:30",
         servicio: "triple felina",
       });
+      // LA VISTA PREVIA MUESTRA EL VEREDICTO, no un texto con huecos: si
+      // la plantilla no se puede resolver NI CON DATOS DE EJEMPLO, el
+      // problema es de la plantilla y hay que verlo al escribirla, no al
+      // enviarla.
+      const texto = resuelta.ok ? resuelta.texto : "";
       res.json({
         texto,
+        seEnviaria: resuelta.ok,
+        motivo: resuelta.ok ? null : resuelta.motivo,
+        variablesQueFaltan: resuelta.ok ? [] : resuelta.faltan,
+        variablesDesconocidas: resuelta.ok ? [] : resuelta.desconocidas,
         caracteres: texto.length,
         // EL ENLACE TAMBIÉN, con un número de ejemplo: así se puede ver
         // en desarrollo cómo queda el texto en WhatsApp sin mandarle

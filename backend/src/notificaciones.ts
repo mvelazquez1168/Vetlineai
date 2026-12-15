@@ -535,13 +535,77 @@ export async function despacharNotificacion(
     // EL RESPALDO: si el cliente no tiene un teléfono que sirva, el
     // aviso **cae al correo** en vez de perderse. Eso es lo que hace que
     // encender este canal no deje a nadie sin avisar.
-    const { configuracionDeTipo, crearEnvioAsistido, EnvioNoCreado, textoDeWhatsApp } =
-      await import("./crm/whatsappAsistido");
+    const {
+      configuracionDeTipo,
+      crearEnvioAsistido,
+      datosDePlantillaDelAviso,
+      EnvioNoCreado,
+      textoDeWhatsApp,
+    } = await import("./crm/whatsappAsistido");
     const cfg = await configuracionDeTipo(db as PoolClient, datos.tenantId, datos.tipo);
     // `canalEfectivo` Y NO `canal`: mientras el interruptor de la
     // clínica está apagado, el efectivo es «correo» para todos los
     // tipos y este bloque no se toca (punto 22 de la cola del 03/12).
     if (cfg.canalEfectivo === "whatsapp_asistido" || cfg.canalEfectivo === "ambos") {
+      // ---------------------------------------------------------------
+      // UNA PLANTILLA QUE NO SE RESUELVE NO SALE — punto 20, 15/12
+      // ---------------------------------------------------------------
+      //
+      // La regla la decide `resolverPlantilla` y es una sola para los
+      // avisos, las oportunidades y la fidelizacion. Antes el hueco
+      // quedaba a la vista: «la vacuna de {{servicio}} el {{fecha}}».
+      //
+      // SE RESUELVE ANTES DE CREAR EL ENVIO, no adentro del try del
+      // envio: un mensaje frenado no es un envio que fallo, es un envio
+      // que no se intento, y mezclarlos haria que el reintento del tope
+      // diario lo tratara como suyo.
+      // LA FECHA, LA HORA Y EL SERVICIO SALEN DE `datosCorreo`, que ya
+      // viene tipado por tipo. Sin esto, diez de las doce plantillas se
+      // frenarían siempre: ver el comentario de `datosDePlantillaDelAviso`.
+      const delAviso = datosDePlantillaDelAviso(
+        datos.tipo,
+        datos.datosCorreo as unknown as Record<string, unknown>
+      );
+      const resuelto = await textoDeWhatsApp(db as PoolClient, datos.tenantId, {
+        plantilla: cfg.plantilla,
+        tipo: datos.tipo,
+        propietarioId: datos.destinatarioId,
+        pacienteId: datos.pacienteId,
+        asunto: datos.asunto,
+        contenido: datos.contenido,
+        fecha: delAviso.fecha,
+        hora: delAviso.hora,
+        servicio: delAviso.servicio,
+      });
+      if (!resuelto.ok) {
+        await db.query(
+          `UPDATE notificaciones
+              SET estado = 'frenada', error = $2, plantilla_variable_faltante = $3
+            WHERE id = $1`,
+          [notificacionId, resuelto.motivo, resuelto.faltan[0] ?? null]
+        );
+        // QUEDA EN «Envios a clientes» con su motivo, no en silencio.
+        await anotarCorreoDeNotificacion(db as PoolClient, datos.tenantId, {
+          propietarioId: datos.destinatarioId,
+          pacienteId: datos.pacienteId ?? null,
+          tipo: datos.tipo,
+          estado: "frenado",
+          motivo: resuelto.motivo,
+        });
+        // Y SI ES LA SEGUNDA SEGUIDA DEL MISMO TIPO POR LA MISMA
+        // VARIABLE, al administrador por la campana: una plantilla rota
+        // deja de avisar a TODOS los clientes de ese tipo, y nadie entra
+        // a mirar la lista de envios todos los dias.
+        const { avisarSiLaPlantillaFallaDosVeces } = await import("./mensajes/avisoDePlantilla");
+        await avisarSiLaPlantillaFallaDosVeces(db as PoolClient, datos.tenantId, {
+          tipo: datos.tipo,
+          variable: resuelto.faltan[0] ?? null,
+          motivo: resuelto.motivo,
+        });
+        console.log(`[notificaciones] ${datos.tipo} FRENADO: ${resuelto.motivo}`);
+        return;
+      }
+
       let creado = false;
       try {
         await crearEnvioAsistido(db as PoolClient, datos.tenantId, {
@@ -549,14 +613,7 @@ export async function despacharNotificacion(
           propietarioId: datos.destinatarioId,
           pacienteId: datos.pacienteId,
           tipo: datos.tipo,
-          texto: await textoDeWhatsApp(db as PoolClient, datos.tenantId, {
-            plantilla: cfg.plantilla,
-            tipo: datos.tipo,
-            propietarioId: datos.destinatarioId,
-            pacienteId: datos.pacienteId,
-            asunto: datos.asunto,
-            contenido: datos.contenido,
-          }),
+          texto: resuelto.texto,
           configuracion: cfg,
         });
         creado = true;

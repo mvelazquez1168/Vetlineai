@@ -327,7 +327,13 @@ export async function anotarCorreoDeNotificacion(
     propietarioId: string;
     pacienteId?: string | null;
     tipo: string;
-    estado: "enviado" | "fallido" | "bloqueado";
+    /**
+     * `frenado` NO es `bloqueado` ni `fallido` (migracion 302, punto 20):
+     * es un freno DE LA CLINICA --su plantilla tiene una variable sin
+     * resolver-- y se arregla editandola. `bloqueado` mira al cliente y
+     * `fallido` al proveedor.
+     */
+    estado: "enviado" | "fallido" | "bloqueado" | "frenado";
     motivo?: string | null;
     correoEnviadoId?: string | null;
   }

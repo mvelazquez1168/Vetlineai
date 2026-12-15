@@ -338,6 +338,21 @@ export function cuantosEnA(
   return clasificadas.filter((c) => c.clase === "A").length;
 }
 
+/**
+ * Cómo se nombra el criterio DENTRO de la frase, con su preposición.
+ *
+ * Decía «el 80 % de el margen». El bug es viejo y chiquito, y aparecía en
+ * los dos Pareto --el de ítems y el de clientes-- porque cada uno armaba
+ * `de ${queEs}` con un `queEs` que ya traía el artículo. La contracción
+ * «del» no se puede armar pegando «de» y «el»: hay que elegirla.
+ *
+ * Se devuelve la preposición incluida, no el sustantivo suelto, para que
+ * quien escriba la frase no tenga que acordarse de contraer.
+ */
+export function delCriterio(criterio: CriterioPareto): string {
+  return criterio === "ingresos" ? "de los ingresos" : "del margen";
+}
+
 export type CriterioPareto = "margen" | "ingresos";
 
 /** La clase A/B/C del 80/15/5. */
@@ -479,7 +494,7 @@ export function pareto(
   const resto = items.filter((i) => valorDe(i) <= 0);
 
   const delCatalogo = items.length > 0 ? Math.round((cuantos / items.length) * 1000) / 10 : 0;
-  const queEs = criterio === "ingresos" ? "los ingresos" : "el margen";
+  const queEs = delCriterio(criterio);
   return {
     items: salida,
     criterio,
@@ -489,7 +504,7 @@ export function pareto(
     lectura:
       items.length === 0
         ? "No hay ventas en el período."
-        : `${cuantos} de ${items.length} ítems —el ${delCatalogo} % del catálogo— generan el 80 % de ${queEs}.` +
+        : `${cuantos} de ${items.length} ítems —el ${delCatalogo} % del catálogo— generan el 80 % ${queEs}.` +
           (resto.length > 0
             ? ` Otros ${resto.length} están en cero o en negativo y van al final.`
             : ""),
@@ -1536,7 +1551,7 @@ export async function paretoDeClientes(
   const cuantos = cuantosEnA(clasificadas);
   const delTotal = base.length > 0 ? Math.round((cuantos / base.length) * 1000) / 10 : 0;
   const enRiesgoDelOchenta = clientes.filter((c) => c.clase === "A" && c.enRiesgo).length;
-  const queEs = criterio === "margen" ? "el margen" : "los ingresos";
+  const queEs = delCriterio(criterio);
 
   return {
     clientes,
@@ -1547,7 +1562,7 @@ export async function paretoDeClientes(
     lectura:
       base.length === 0
         ? "Ningún cliente compró en el período."
-        : `${cuantos} de ${base.length} clientes generan el 80 % de ${queEs}.` +
+        : `${cuantos} de ${base.length} clientes generan el 80 % ${queEs}.` +
           (enRiesgoDelOchenta > 0
             ? ` ${enRiesgoDelOchenta} de ellos está en riesgo: son los que más cuesta perder.`
             : ""),

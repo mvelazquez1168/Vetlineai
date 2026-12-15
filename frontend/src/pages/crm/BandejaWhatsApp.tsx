@@ -14,6 +14,12 @@ import {
 } from "../../components/ui";
 import { Bandeja, EnvioDeWhatsApp, whatsappApi } from "../../lib/whatsappApi";
 import { etiquetaDeTipoDeAviso } from "../../lib/etiquetas";
+import {
+  ComoAbrirWhatsApp,
+  abrirWhatsApp,
+  comoAbrirWhatsApp,
+  guardarComoAbrirWhatsApp,
+} from "../../lib/abrirWhatsApp";
 
 // ---------------------------------------------------------------------
 // LA BANDEJA DE WHATSAPP — prompt 20, §3
@@ -74,6 +80,10 @@ export function BandejaWhatsApp() {
   const [texto, setTexto] = useState("");
   const [omitiendo, setOmitiendo] = useState<EnvioDeWhatsApp | null>(null);
   const [motivo, setMotivo] = useState("numero_equivocado");
+  // CÓMO ABRE WHATSAPP ESTE NAVEGADOR. `null` = todavía no se preguntó.
+  const [comoAbrir, setComoAbrir] = useState<ComoAbrirWhatsApp | null>(comoAbrirWhatsApp());
+  // El envío que está esperando la respuesta de «¿dónde lo abro?».
+  const [preguntando, setPreguntando] = useState<EnvioDeWhatsApp | null>(null);
   const [nota, setNota] = useState("");
 
   const recargar = () => {
@@ -98,15 +108,29 @@ export function BandejaWhatsApp() {
     (f) => f.estado === "pendiente" || f.estado === "abierto"
   );
 
-  const abrir = async (envio: EnvioDeWhatsApp) => {
+  const abrir = async (envio: EnvioDeWhatsApp, como?: ComoAbrirWhatsApp) => {
+    // LA PRIMERA VEZ SE PREGUNTA, y recién después se toma el envío: si
+    // se tomara antes, quien cierre el diálogo dejaría el envío «abierto»
+    // sin haber mandado nada, y recepción lo vería bloqueado diez
+    // minutos (MINUTOS_PARA_SOLTAR_ABIERTO).
+    const eleccion = como ?? comoAbrir;
+    if (!eleccion) {
+      setPreguntando(envio);
+      return;
+    }
     setOcupado(true);
     try {
       const r = await whatsappApi.abrir(envio.id);
-      // LA PESTAÑA NUEVA SE ABRE DESPUÉS DE QUE EL SERVIDOR DIJO QUE SÍ.
-      // Abrirla antes sería abrir WhatsApp para un envío que el servidor
+      // WHATSAPP SE ABRE DESPUÉS DE QUE EL SERVIDOR DIJO QUE SÍ.
+      // Abrirlo antes sería abrir WhatsApp para un envío que el servidor
       // va a rechazar — y el mensaje ya estaría escrito en la pantalla
       // del cliente.
-      window.open(r.enlace, "_blank", "noopener");
+      //
+      // EL ENLACE LO ARMA EL NAVEGADOR y no el servidor: depende de cómo
+      // abre ESTE dispositivo, que el servidor no sabe ni tiene por qué
+      // saber. `r.enlace` sigue llegando y queda sin usar a propósito —es
+      // el `wa.me` de antes, que pasaba por la página intermedia—.
+      abrirWhatsApp(eleccion, r.telefonoE164, r.texto);
       recargar();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "No se pudo abrir ese envío.");
@@ -146,10 +170,36 @@ export function BandejaWhatsApp() {
       {/* SIN `PageHeader`: esto vive dentro de una pestaña del CRM, que
           ya tiene el suyo. Dos encabezados uno debajo del otro es la
           forma más rápida de que una pantalla se vea rota. */}
-      <p className="text-sm text-text-muted">
-        El sistema arma los mensajes; usted los envía. Cada botón abre WhatsApp con el chat del
-        cliente y el texto ya escrito — solo hay que revisar y pulsar enviar allá.
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="text-sm text-text-muted">
+          El sistema arma los mensajes; usted los envía. Cada botón abre WhatsApp con el chat del
+          cliente y el texto ya escrito — solo hay que revisar y pulsar enviar allá.
+        </p>
+        {/* DÓNDE SE ABRE, Y CÓMO CAMBIARLO.
+
+            Va a la vista y no escondido en una configuración: si alguien
+            eligió «la aplicación» en una computadora que no la tiene
+            instalada, el botón parece no hacer nada, y lo único que hace
+            falta para arreglarlo es esto. */}
+        {comoAbrir && (
+          <button
+            type="button"
+            className="shrink-0 text-sm text-text-muted underline decoration-dotted underline-offset-4 hover:text-primary"
+            onClick={() => {
+              const otro = comoAbrir === "aplicacion" ? "web" : "aplicacion";
+              guardarComoAbrirWhatsApp(otro);
+              setComoAbrir(otro);
+              toast.exito(
+                otro === "aplicacion"
+                  ? "Ahora se abre en la aplicación de WhatsApp."
+                  : "Ahora se abre en WhatsApp Web, en la misma pestaña."
+              );
+            }}
+          >
+            Se abre en: {comoAbrir === "aplicacion" ? "la aplicación" : "WhatsApp Web"} · cambiar
+          </button>
+        )}
+      </div>
 
       {/* EL CANAL APAGADO SE DICE ACÁ (punto 22). Una bandeja vacía
           porque hoy no hay avisos y una bandeja vacía porque el canal
@@ -387,6 +437,61 @@ export function BandejaWhatsApp() {
           </Button>
         </div>
       </Modal>
+
+      {/* ¿DÓNDE SE ABRE WHATSAPP? Se pregunta UNA VEZ por navegador.
+
+          La misma persona usa la computadora del mostrador --con WhatsApp
+          Web abierto-- y a veces su teléfono --con la aplicación--. No es
+          una preferencia de la clínica ni del usuario: es de este
+          dispositivo, y por eso vive en el navegador.
+
+          Y se pregunta en vez de adivinar por el `userAgent`: adivinar
+          acierta casi siempre y falla justo en los casos raros --una
+          tableta en el mostrador-- sin que nadie pueda corregirlo. */}
+      <Modal
+        open={preguntando !== null}
+        onClose={() => setPreguntando(null)}
+        title="¿Dónde abrimos WhatsApp?"
+      >
+        <p className="text-sm text-text-secondary">
+          Lo preguntamos una sola vez en esta computadora. Después se puede cambiar desde el enlace
+          de abajo.
+        </p>
+        <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          {([
+            {
+              valor: "aplicacion" as const,
+              titulo: "La aplicación de WhatsApp",
+              detalle: "Abre WhatsApp directo. Es lo normal en un teléfono o con WhatsApp de escritorio instalado.",
+            },
+            {
+              valor: "web" as const,
+              titulo: "WhatsApp Web",
+              detalle: "Abre web.whatsapp.com, siempre en la misma pestaña. Es lo normal en la computadora del mostrador.",
+            },
+          ]).map((o) => (
+            <button
+              key={o.valor}
+              type="button"
+              className="rounded-xl border border-black/10 bg-surface p-3 text-left transition-colors hover:border-primary/50"
+              onClick={() => {
+                guardarComoAbrirWhatsApp(o.valor);
+                setComoAbrir(o.valor);
+                const envio = preguntando;
+                setPreguntando(null);
+                // SE SIGUE CON EL ENVÍO QUE SE ESTABA MANDANDO: quien
+                // apretó «Enviar» quiere mandar ese mensaje, no elegir una
+                // preferencia y volver a apretar.
+                if (envio) void abrir(envio, o.valor);
+              }}
+            >
+              <p className="font-semibold text-text-primary">{o.titulo}</p>
+              <p className="mt-1 text-sm text-text-muted">{o.detalle}</p>
+            </button>
+          ))}
+        </div>
+      </Modal>
+
 
       {/* --- No enviar, con motivo --- */}
       <Modal open={omitiendo !== null} onClose={() => setOmitiendo(null)} title="No enviar este mensaje">

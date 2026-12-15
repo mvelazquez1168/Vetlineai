@@ -106,10 +106,50 @@ lista, quite las líneas y vuelva a cargarlas.
 {{captura caja-cuentas-abiertas | **Cuentas abiertas**, ordenadas por antigüedad.}}
 
 Una [[cuenta]] puede quedar abierta varios días acumulando [[cargo|cargos]] —es lo normal en un
-internado—. La lista las muestra con su antigüedad y avisa cuántas pasaron el plazo:
-«5 lleva(n) más de 3 día(s) sin cobrarse».
+internado—. La lista avisa cuántas pasaron el plazo: «33 lleva(n) más de 3 día(s) sin cobrarse».
 
 El plazo lo fija la [política **Alerta de cuentas abiertas**](cap:puesta-en-marcha#11-las-politicas).
+
+**La lista empieza por la cuenta más reciente**, que es la que casi siempre se busca en caja, y
+el orden que elija **queda recordado en esa computadora**. Se filtra por:
+
+| Filtro | Para qué |
+|---|---|
+| **Apertura** | Hoy · ayer · últimos 7 días · más del plazo |
+| **Origen** | Atención · mostrador · encargo · presupuesto · cargado a mano · de varios orígenes · sin cargos todavía |
+| **Cliente** | Con cliente · sin cliente (contado) |
+| **Monto** | Con cargos · vacías |
+
+#### Cuando el cliente ya tenía una cuenta abierta
+
+Al asociar un cliente a una cuenta nueva, si ya tiene otra abierta el sistema **avisa y lleva a
+ella**:
+
+| Si la otra cuenta… | El aviso ofrece |
+|---|---|
+| **Tiene cargos** | **Ir a la cuenta #N** |
+| **Está vacía** —se abrió sin querer— | **Cerrar la #N y usar esta** |
+
+:::importante
+**El aviso que no lleva a ninguna parte no sirve.** Antes decía «Fulano ya tiene la cuenta #2712
+abierta» y había que buscarla en una lista paginada, ordenada de la más vieja a la más nueva. El
+mensaje era correcto y no resolvía nada.
+:::
+
+#### Anular una cuenta
+
+Una cuenta que se abrió por error se **anula**, y queda anulada: no se borra.
+
+:::irreversible
+**El motivo es obligatorio** —«Se abrió por error, el cliente ya tenía otra cuenta»— y lo exige
+también la base, no solo la pantalla. Antes del botón, el sistema dice **cuántos cargos tiene y
+por cuánto**, para que nadie anule a ciegas.
+:::
+
+:::consejo
+Una cuenta que **nunca llegó a tener nada** se descarta sola: no ensucia la lista ni se lleva un
+número.
+:::
 
 ### Mover efectivo que no es una venta
 
@@ -139,6 +179,19 @@ que se compara el conteo.
 :::importante
 Una diferencia **no impide cerrar**: queda anotada con su motivo y con quién cerró. Lo que sí puede
 pedir autorización es una diferencia mayor que el **umbral** que la clínica haya puesto.
+:::
+
+#### Los billetes y las monedas que cuenta la planilla
+
+{{captura caja-denominaciones | **Caja › Configuración**: las denominaciones del arqueo.}}
+
+Las que trae el sistema son **la emisión vigente del Banco Central**. La clínica **agrega las que
+le falten y quita las que no usa**: «una que no recibe billetes de ₡20 000 no quiere esa línea en
+su planilla de conteo».
+
+:::consejo
+**Quitar una denominación no es irreversible**: se apaga, y se puede volver a encender. Es lo que
+permite probar una planilla más corta sin perder nada.
 :::
 
 ### Lo que hay que pedirle a alguien

@@ -112,6 +112,11 @@ Los que están en **Recibido** son la lista de a quién hay que llamar. El aviso
 con el [CRM](cap:crm?); mientras tanto, esa lista es el recordatorio.
 :::
 
+:::consejo
+**Un presupuesto aceptado llega solo a la caja.** No hay que volver a buscarlo: aparece entre las
+cuentas con origen **presupuesto**, lista para cobrar.
+:::
+
 ## Errores y mensajes frecuentes
 
 | El mensaje | Por qué aparece | Cómo se resuelve |

@@ -147,6 +147,24 @@ Desde un comprobante recibido se puede registrar la compra en inventario sin vol
 líneas. Ver [Compras y proveedores](cap:compras?).
 :::
 
+## Cuando a un ítem le falta el CABYS
+
+Un servicio o un producto **sin [[CABYS]] o sin [[tarifa de IVA]] no se puede facturar**. Hasta el
+14 de diciembre eso obligaba a salir del cobro, ir al catálogo, arreglarlo y volver a empezar.
+
+Ahora **se asigna sin salir del cobro**: el sistema dice **qué ítems están incompletos y qué les
+falta** —el CABYS, la tarifa o las dos cosas—, se completan ahí mismo y la venta sigue.
+
+:::importante
+**Lo que se asigna queda en el catálogo**, no solo en esa factura. Si no, el mismo servicio
+volvería a frenar el cobro mañana.
+:::
+
+:::importante
+**En un [[paquete prepagado]] el CABYS se valida ítem por ítem, no en el paquete.** Un paquete de
+cinco baños más una consulta son dos cosas distintas para Hacienda, y cada una lleva el suyo.
+:::
+
 ## Errores y mensajes frecuentes
 
 | El mensaje | Por qué aparece | Cómo se resuelve |

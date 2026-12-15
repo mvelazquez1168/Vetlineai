@@ -101,4 +101,21 @@ export default [
       return { x: 0, y, width: 1280, height: Math.min(600, 1200 - y) };
     },
   },
+  {
+    // LAS DENOMINACIONES DEL ARQUEO, en la configuracion de la caja.
+    nombre: "caja-denominaciones",
+    rol: "caja",
+    ruta: "/ventas/configuracion",
+    alto: 1200,
+    espera: 2500,
+    async antes(pagina) {
+      const nodo = pagina.locator("text=/Billetes y monedas del arqueo/").first();
+      await nodo.waitFor({ timeout: 30000 });
+      await nodo.evaluate((n) => n.scrollIntoView({ block: "start" }));
+      await pagina.waitForTimeout(900);
+      const caja = await nodo.boundingBox();
+      const y = Math.max(0, caja.y - 40);
+      return { x: 0, y, width: 1280, height: Math.min(560, 1200 - y) };
+    },
+  },
 ];

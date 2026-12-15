@@ -1889,3 +1889,52 @@ registrado.
 **Criterio de cierre**: la lectura del informe extrae el nombre del paciente del documento, lo
 guarda junto al estudio, y cuando no coincide con el de la ficha la pantalla lo advierte ANTES de
 confirmar —sin bloquear: un informe puede decir «Koral Vargas» y la ficha «Koral»—.
+
+## D-034 — `verificar_ventas_caja` muere en la sección 13 y deja sin correr todo lo que sigue
+
+**Encontrado el 15 de diciembre**, agregando las cinco validaciones del crédito al verificador.
+**Es anterior al cambio** y está probado: con mis cambios guardados en un `git stash`, el
+verificador falla con el **mismo error, en el mismo lugar y con la misma pila**:
+
+```
+=== 13. Abono con su REP, repartido entre dos facturas ===
+Error: No existe el comprobante undefined.
+    at registrarAbono (/app/src/ventas/credito.ts:243:36)
+    at async main (/app/src/scripts/verificar_ventas_caja.ts:607:17)
+```
+
+**Lo grave no es la sección 13: es que el guion corta ahí.** Las 52 aserciones anteriores pasan, y
+**de la 13 al final no se ejecuta ninguna**. Todo lo que ese verificador cubre después de los
+abonos —REP, anticipos, contingencia, lo que haya— está sin verificar desde que esto empezó, y
+nadie lo sabía porque el guion «falla» y no «falla en N aserciones».
+
+### Hasta dónde llegué
+
+`cobroCredito2.comprobanteId` viene en `undefined`. El estado que deja la corrida lo acota:
+
+| cuenta | estado | cargos | cobros | con comprobante |
+|---|---|---:|---:|---:|
+| 1 | cobrada | 2 | 1 | 1 |
+| 2 | cobrada | 1 | 1 | 1 |
+| **3** | **abierta** | **5** | **2** | **1** |
+
+La cuenta 3 con **dos cobros y un solo comprobante** es la firma exacta de
+`hayQueFacturar` (`cobros.ts`): *«Solo se factura la PRIMERA vez. Un pago parcial posterior no
+emite otra factura por lo mismo»*. Y el camino que lleva ahí es `abrirCuenta`, que por diseño
+devuelve la cuenta que el cliente ya tiene abierta en vez de crear una segunda
+(`cuentas.ts:146`: «SI EL CLIENTE YA TIENE UNA ABIERTA, ES ESA»).
+
+O sea: la sección 13 cree que `cuentaCredito2` es una cuenta nueva, y recibe la de la sección 12
+todavía abierta. El segundo cobro no factura —que es lo correcto— y el abono se queda sin
+comprobante al que aplicarse.
+
+**No lo terminé de confirmar**, y por eso esto es un defecto abierto y no un arreglo: falta
+comprobar por qué la cuenta de la sección 12 queda `abierta` después de un cobro que parecía
+saldarla, que es la pieza que cierra el razonamiento. Hasta tenerla, no sé si el arreglo va en el
+fixture del verificador o si hay algo del cierre de cuenta que no cierra.
+
+### Criterio de cierre
+
+Que `verificar_ventas_caja.ts` **llegue hasta el final** —sin `--transpile-only`— e informe su
+número de aserciones, y que el informe diga cuántas son. Mientras corte en la 13, la cobertura
+real de caja es desconocida, no «52 en verde».

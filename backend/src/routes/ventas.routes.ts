@@ -71,6 +71,7 @@ import {
   puedeComprarACredito,
   registrarAbono,
   registrarAnticipo,
+  revisarVentaACredito,
   saldoAFavor,
 } from "../ventas/credito";
 import {
@@ -805,6 +806,54 @@ ventasRouter.get("/clientes/:id/credito-disponible", async (req, res) => {
     res.json(await puedeComprarACredito(req.db!, deudorDeLaRuta(req), monto));
   } catch (err) {
     fallo(res, err, "GET /ventas/clientes/:id/crédito-disponible");
+  }
+});
+
+/**
+ * LA VISTA PREVIA DE LAS CINCO VALIDACIONES DEL CRÉDITO.
+ *
+ * Existe para que la pantalla de cobro muestre el problema **antes** de
+ * apretar, con el MISMO texto con el que el cobro lo va a rechazar. No
+ * es una validación aparte: llama a `revisarVentaACredito`, que es la
+ * que usa `cobrar()`.
+ *
+ * Es de solo lectura a propósito: recibe el deudor ya elegido en vez de
+ * resolverlo con `resolverReceptor`, que puede **crear** un perfil. Una
+ * vista previa que crea datos cada vez que el cajero teclea un monto no
+ * es una vista previa.
+ */
+ventasRouter.post("/credito/revisar", async (req, res) => {
+  try {
+    const b = req.body ?? {};
+    const deudor: Deudor | null = b.deudorId
+      ? { tipo: b.deudorTipo === "perfil" ? "perfil" : "cliente", id: String(b.deudorId) }
+      : null;
+
+    // La conversión a colones usa el MISMO tipo de cambio del día que el
+    // cobro, y no uno que calcule el navegador: con dos conversiones, el
+    // aviso y el rechazo podrían discrepar justo en el borde del límite.
+    const medios: Array<{ medio: string; montoCrc: number }> = [];
+    for (const m of (b.medios ?? []) as Array<{ medio?: string; monto?: number; moneda?: string }>) {
+      const moneda = (m.moneda ?? "CRC").toUpperCase();
+      const monto = Number(m.monto ?? 0);
+      if (!(monto > 0)) continue;
+      const tc =
+        moneda === "CRC" ? 1 : await tipoDeCambioDelDia(req.db!, req.auth!.tenantId!, moneda);
+      medios.push({
+        medio: String(m.medio ?? ""),
+        montoCrc: Math.round(monto * tc * 100) / 100,
+      });
+    }
+
+    res.json(
+      await revisarVentaACredito(req.db!, {
+        deudor,
+        medios,
+        condicionVenta: String(b.condicionVenta ?? "01"),
+      })
+    );
+  } catch (err) {
+    fallo(res, err, "POST /ventas/crédito/revisar");
   }
 });
 

@@ -7,7 +7,13 @@ import { DocumentoVenta } from "../facturacion/tipos";
 import { tipoDeCambioDelDia } from "./caja";
 import { lineasParaFacturar, totalDeCuenta } from "./cuentas";
 import { comisionVigente, costoDelCobro, MEDIO_TARJETA } from "./comisionesTarjeta";
-import { Deudor, aplicarAnticipos, deudorCliente, saldoAFavor } from "./credito";
+import {
+  Deudor,
+  aplicarAnticipos,
+  deudorCliente,
+  revisarVentaACredito,
+  saldoAFavor,
+} from "./credito";
 import { EleccionReceptor, resolverReceptor } from "../facturacion/perfilesFacturacion";
 
 // ---------------------------------------------------------------------
@@ -179,6 +185,24 @@ export async function cobrar(
       esFiscal: !MEDIOS_INTERNOS.has(m.medio),
     });
   }
+
+  // --- EL CRÉDITO SE VALIDA ACÁ, ANTES QUE NADA FISCAL --------------
+  //
+  // Las cinco validaciones viven en `revisarVentaACredito` y las
+  // comparte con la vista previa de la pantalla, así que el aviso que
+  // el cajero ve antes de apretar y el error que recibe si aprieta
+  // igual son el mismo texto. Ver el bloque largo de `credito.ts`.
+  //
+  // VA ANTES DEL COMPROBANTE a propósito: mientras no se llamaba,
+  // pasarse del límite moría más adelante con «La facturación
+  // electrónica está bloqueada» —el mensaje correcto del paso
+  // equivocado—, y quien cobraba no se enteraba nunca del problema real.
+  const credito = await revisarVentaACredito(db, {
+    deudor,
+    medios: convertidos,
+    condicionVenta: s.condicionVenta ?? "01",
+  });
+  if (!credito.ok) throw new Error(credito.motivo);
 
   // EL ANTICIPO SE VERIFICA Y SE CONSUME ACÁ.
   //

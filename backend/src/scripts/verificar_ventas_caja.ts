@@ -27,7 +27,9 @@ import { cobrar, datosDeTiquete } from "../ventas/cobros";
 import {
   deudorCliente,
   cuentaCorriente,
+  montoACredito,
   puedeComprarACredito,
+  revisarVentaACredito,
   registrarAbono,
   registrarAnticipo,
   aplicarAnticipos,
@@ -578,6 +580,165 @@ async function main() {
     ["10", 30],
     "con la condición 10 del Anexo 4.4 y su plazo"
   );
+
+  // -------------------------------------------------------------------
+  console.log("\n=== 12 bis. Las cinco validaciones del credito en el cobro ===");
+  //
+  // Las cinco las probo Miguel en la demo el 15/12 y fallaban las cinco.
+  // La causa era una sola: `puedeComprarACredito` existia, decia lo
+  // correcto, y NINGUN cobro la llamaba.
+  //
+  // Por eso estas aserciones van contra `cobrar()` y no contra la
+  // funcion de credito: lo que estaba roto no era el calculo, era que
+  // nadie lo consultaba. Un verificador que llamara a la funcion directo
+  // habria pasado en verde todo diciembre.
+
+  // Un cliente SIN credito, para las situaciones 1 y 5.
+  const clienteSinCredito = (
+    await pool.query<{ id: string }>(
+      `INSERT INTO propietarios (tenant_id, nombre, telefono) VALUES ($1,$2,'88880000')
+       RETURNING id`,
+      [tenantId, "Bernardo Sin Credito Mora"]
+    )
+  ).rows[0].id;
+
+  async function cuentaConUnCargo(propietarioId: string | null) {
+    const c = await conAlcanceTenant(tenantId, (db) =>
+      abrirCuenta(db, tenantId, {
+        propietarioId: propietarioId ?? undefined,
+        sesionId: sesion2.id,
+      })
+    );
+    await conAlcanceTenant(tenantId, (db) =>
+      agregarCargo(db, tenantId, {
+        cuentaId: c.id, origen: "mostrador", presentacionId: presCaja, cantidad: 2,
+        personaId: cajero,
+      })
+    );
+    const t = await conAlcanceTenant(tenantId, (db) => totalDeCuenta(db, c.id));
+    return { id: c.id, saldo: t.saldo };
+  }
+
+  // --- 1. Sin credito habilitado -------------------------------------
+  const cSin = await cuentaConUnCargo(clienteSinCredito);
+  await debeFallar("1. un cliente sin credito no puede llevarse la venta a credito", () =>
+    conAlcanceTenant(tenantId, (db) =>
+      cobrar(db, tenantId, {
+        cuentaId: cSin.id, sesionId: sesion2.id, condicionVenta: "10", plazoCreditoDias: 30,
+        medios: [{ medio: "credito", monto: cSin.saldo }], personaId: cajero,
+      })
+    )
+  );
+
+  // --- 2. Pasarse del limite, con el motivo REAL ----------------------
+  //
+  // LA ASERCION QUE IMPORTA: no es que falle --fallaba antes tambien--
+  // sino QUE DIGA POR QUE. Hasta hoy contestaba "La facturacion
+  // electronica esta bloqueada", que es el mensaje correcto del paso
+  // equivocado: como nadie miraba el credito, el cobro seguia de largo
+  // hasta la emision y moria ahi.
+  //
+  // El limite es 50 000 y la venta a credito de mas arriba ya consumio
+  // 20 340, asi que se baja el limite a 100 para que el exceso sea un
+  // hecho y no dependa del precio de la presentacion.
+  const cExceso = await cuentaConUnCargo(clienteId);
+  await pool.query(`UPDATE vta_credito_cliente SET limite = 100 WHERE propietario_id = $1`, [
+    clienteId,
+  ]);
+  let motivoExceso = "";
+  try {
+    await conAlcanceTenant(tenantId, (db) =>
+      cobrar(db, tenantId, {
+        cuentaId: cExceso.id, sesionId: sesion2.id, condicionVenta: "10", plazoCreditoDias: 30,
+        medios: [{ medio: "credito", monto: cExceso.saldo }], personaId: cajero,
+      })
+    );
+  } catch (err) {
+    motivoExceso = (err as Error).message;
+  }
+  assert(motivoExceso !== "", "2. pasarse del limite rechaza el cobro");
+  assert(
+    /l\u00edmite/i.test(motivoExceso) && /quedan/i.test(motivoExceso),
+    "2. y el motivo habla del LIMITE y de lo que le queda",
+    motivoExceso
+  );
+  assert(
+    !/facturaci\u00f3n electr\u00f3nica/i.test(motivoExceso),
+    '2. y NO contesta "La facturacion electronica esta bloqueada" (el defecto del 15/12)',
+    motivoExceso
+  );
+  await pool.query(`UPDATE vta_credito_cliente SET limite = 50000 WHERE propietario_id = $1`, [
+    clienteId,
+  ]);
+
+  // --- 3. "A credito" con la condicion en contado ---------------------
+  const cIncoherente = await cuentaConUnCargo(clienteId);
+  await debeFallar('3. medio "a credito" con la condicion en CONTADO no pasa', () =>
+    conAlcanceTenant(tenantId, (db) =>
+      cobrar(db, tenantId, {
+        cuentaId: cIncoherente.id, sesionId: sesion2.id, condicionVenta: "01",
+        medios: [{ medio: "credito", monto: cIncoherente.saldo }], personaId: cajero,
+      })
+    )
+  );
+
+  // --- 4. La condicion en credito cobrando todo en efectivo -----------
+  //
+  // LA OTRA DIRECCION, que es la que nadie mira: declara un plazo que no
+  // existe, y la factura sale diciendole a Hacienda que esa venta quedo
+  // a credito cuando el dinero ya entro.
+  await debeFallar("4. condicion CREDITO cobrando todo en efectivo tampoco pasa", () =>
+    conAlcanceTenant(tenantId, (db) =>
+      cobrar(db, tenantId, {
+        cuentaId: cIncoherente.id, sesionId: sesion2.id, condicionVenta: "10",
+        plazoCreditoDias: 30,
+        medios: [{ medio: "01", monto: cIncoherente.saldo }], personaId: cajero,
+      })
+    )
+  );
+
+  // --- 5. Sin deudor ---------------------------------------------------
+  const cSinDuenio = await cuentaConUnCargo(null);
+  await debeFallar("5. una venta a credito sin cliente no tiene a quien cobrarle", () =>
+    conAlcanceTenant(tenantId, (db) =>
+      cobrar(db, tenantId, {
+        cuentaId: cSinDuenio.id, sesionId: sesion2.id, condicionVenta: "10", plazoCreditoDias: 30,
+        medios: [{ medio: "credito", monto: cSinDuenio.saldo }], personaId: cajero,
+      })
+    )
+  );
+
+  // --- Y el pago mixto: solo la parte a credito consume limite --------
+  //
+  // Es la situacion que Miguel reporto al reves: rechazaba ventas que el
+  // cliente SI podia llevarse, porque comparaba el total de la cuenta
+  // contra el disponible en vez de la parte a credito.
+  igual(
+    montoACredito([
+      { medio: "01", montoCrc: 40000 },
+      { medio: "credito", montoCrc: 10000 },
+    ]),
+    10000,
+    "pago mixto: solo los 10 000 a credito consumen limite, no los 50 000"
+  );
+  igual(
+    montoACredito([{ medio: "01", montoCrc: 40000 }]),
+    0,
+    "y una venta de contado no consume nada"
+  );
+
+  // La revision contesta lo mismo que el cobro, que es para lo que la
+  // pantalla la usa: si divergieran, el aviso diria que si y el cobro
+  // que no.
+  const revisada = await conAlcanceTenant(tenantId, (db) =>
+    revisarVentaACredito(db, {
+      deudor: deudorCliente(clienteSinCredito),
+      medios: [{ medio: "credito", montoCrc: 1000 }],
+      condicionVenta: "10",
+    })
+  );
+  igual(revisada.ok, false, "la vista previa rechaza lo mismo que el cobro");
+  igual(revisada.problema, "sin_credito", "y dice cual de las cinco situaciones es");
 
   // -------------------------------------------------------------------
   console.log("\n=== 13. Abono con su REP, repartido entre dos facturas ===");

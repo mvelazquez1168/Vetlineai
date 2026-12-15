@@ -509,6 +509,29 @@ export const ventasApi = {
   descartarCuenta: (id: string) =>
     pedir<{ descartada: true; numero: number }>(`/ventas/cuentas/${id}`, { method: "DELETE" }),
 
+  /**
+   * Descarta la cuenta vacía AL SALIR de la pantalla.
+   *
+   * ES OTRA FUNCIÓN Y NO LA DE ARRIBA por dos cosas que solo valen al
+   * salir:
+   *
+   *  · `keepalive` — un `fetch` normal se cancela cuando el documento se
+   *    descarga, así que al cerrar la pestaña la cuenta quedaba igual.
+   *  · **el error se traga** — nadie va a ver un aviso en una pantalla que
+   *    se está yendo, y si el descarte falla porque entró un cargo, eso es
+   *    justamente lo correcto: la cuenta ya no está vacía.
+   */
+  descartarCuentaAlSalir: async (id: string) => {
+    try {
+      // `keepalive` VIAJA POR `apiFetch`, que pasa las opciones a `fetch`:
+      // reimplementar el fetch acá habría dejado una segunda forma de
+      // llamar a la API, sin el token ni el manejo de errores comunes.
+      await pedir(`/ventas/cuentas/${id}`, { method: "DELETE", keepalive: true });
+    } catch {
+      // ver arriba
+    }
+  },
+
   cuenta: (id: string) =>
     pedir<{ cuenta: CuentaListada; cargos: Cargo[]; totales: TotalesCuenta }>(
       `/ventas/cuentas/${id}`
@@ -594,6 +617,26 @@ export const ventasApi = {
       credito: { habilitado: boolean; limite: number; plazoDias: number; usado: number; disponible: number };
       saldoAFavor: number;
     }>(`/ventas/clientes/${propietarioId}/cuenta-corriente`),
+  /**
+   * LAS CINCO VALIDACIONES DEL CRÉDITO, antes de cobrar.
+   *
+   * Contesta el MISMO veredicto —y el mismo texto— con el que
+   * `cobrar()` va a rechazar la venta: adentro llama a la función que
+   * usa el cobro. No hay una validación de pantalla y otra de backend.
+   */
+  revisarCredito: (d: {
+    deudorId: string | null;
+    deudorTipo?: "cliente" | "perfil";
+    condicionVenta: string;
+    medios: Array<{ medio: string; monto: number; moneda?: string }>;
+  }) =>
+    json<{
+      ok: boolean;
+      problema?: string;
+      motivo?: string;
+      montoACredito: number;
+      estado: { habilitado: boolean; limite: number; usado: number; disponible: number } | null;
+    }>("/ventas/credito/revisar", "POST", d),
   guardarCredito: (propietarioId: string, d: Record<string, unknown>) =>
     json<{ ok: true }>(`/ventas/clientes/${propietarioId}/credito`, "PUT", d),
   abonar: (d: Record<string, unknown>) =>

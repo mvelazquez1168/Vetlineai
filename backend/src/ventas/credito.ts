@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { colones } from "../colones";
 import { registrarInteraccion } from "../crm/interacciones";
 import { emitir } from "../facturacion/emision";
 
@@ -169,12 +170,181 @@ export async function puedeComprarACredito(
     return {
       puede: false,
       motivo:
-        `La venta es de ${monto} y le quedan ${estado.disponible} de un límite de ` +
-        `${estado.limite}. Hace falta que lo autorice un administrador.`,
+        `La parte a crédito es de ${colones(monto)} y le quedan ${colones(estado.disponible)} ` +
+        `de un límite de ${colones(estado.limite)}` +
+        (estado.usado > 0 ? ` (ya debe ${colones(estado.usado)})` : "") +
+        `. Hace falta que lo autorice un administrador.`,
       estado,
     };
   }
   return { puede: true, estado };
+}
+
+// =====================================================================
+// LAS CINCO VALIDACIONES DEL CRÉDITO EN EL COBRO
+// =====================================================================
+//
+// Las probó Miguel en la demo el 15/12 y las cinco fallaban. La causa
+// era una sola y no estaba en ninguna de ellas:
+//
+//   **`puedeComprarACredito()` existía, decía lo correcto, y NINGÚN
+//   cobro la llamaba.**
+//
+// Estaba colgada de un endpoint de consulta (`GET
+// /ventas/credito/puede-comprar`) que la pantalla podía preguntar y que
+// `cobrar()` nunca tocaba. Así que el crédito no se validaba: se
+// consultaba, si alguien se acordaba de consultarlo.
+//
+// Por eso el síntoma más raro de los cinco —«pasarse del límite
+// contesta *La facturación electrónica está bloqueada*»— no era un
+// mensaje equivocado. Era el mensaje correcto del paso equivocado: como
+// nadie miraba el crédito, el cobro seguía de largo hasta la emisión
+// del comprobante y ahí se moría por otra cosa. El cajero recibía la
+// verdad sobre el segundo problema y ninguna noticia del primero.
+//
+// ---------------------------------------------------------------------
+// POR QUÉ ESTO VA ANTES QUE LO FISCAL
+// ---------------------------------------------------------------------
+//
+// El orden de las validaciones **es** el mensaje de error. Quien cobra
+// necesita saber el primer motivo por el que la venta no sale, no el
+// último; y «este cliente no tiene crédito» se arregla en un lugar
+// distinto que «falta la identificación del receptor», con otra persona
+// y en otro momento. Por eso `cobrar()` revisa el crédito antes de
+// tocar receptor, actividad económica y tipo de cambio.
+//
+// ---------------------------------------------------------------------
+// SOLO LA PARTE A CRÉDITO
+// ---------------------------------------------------------------------
+//
+// En un pago mixto —₡40 000 en efectivo y ₡10 000 a crédito— lo que
+// consume límite son los ₡10 000. Validar contra el total de la cuenta
+// rechazaría ventas que el cliente sí puede llevarse, y es exactamente
+// lo que Miguel reportó. El monto que se compara sale de
+// `montoACredito()`, que suma únicamente el medio `credito`.
+// ---------------------------------------------------------------------
+
+/** Qué estuvo mal, para que la pantalla sepa a qué campo llevar. */
+export type ProblemaDeCredito =
+  | "sin_credito"
+  | "limite_excedido"
+  | "sin_deudor"
+  | "credito_sin_condicion"
+  | "condicion_sin_credito";
+
+export interface VentaACreditoRevisada {
+  ok: boolean;
+  problema?: ProblemaDeCredito;
+  /** El motivo, listo para mostrar. Dice el problema REAL, no el siguiente. */
+  motivo?: string;
+  /** Lo que de verdad se lleva a crédito; en un pago mixto, solo esa parte. */
+  montoACredito: number;
+  /** El estado del crédito del deudor, cuando hay deudor. */
+  estado: EstadoCredito | null;
+}
+
+/**
+ * Cuánto de este cobro se va a crédito.
+ *
+ * Es el único lugar donde se decide, y lo comparten la pantalla y el
+ * cobro: si la pantalla sumara por su cuenta, el día que aparezca otro
+ * medio interno las dos cuentas dirían cosas distintas.
+ */
+export function montoACredito(medios: Array<{ medio: string; montoCrc: number }>): number {
+  return (
+    Math.round(
+      medios.filter((m) => m.medio === "credito").reduce((a, m) => a + m.montoCrc, 0) * 100
+    ) / 100
+  );
+}
+
+/**
+ * Las cinco validaciones, en el orden en que importan.
+ *
+ * La usan el cobro —como puerta— y la pantalla —como vista previa—, así
+ * que el aviso que el cajero lee antes de apretar y el error que recibe
+ * si aprieta igual son **el mismo texto**. Dos redacciones del mismo
+ * rechazo es cómo se llega a «la pantalla me deja y el sistema no».
+ */
+export async function revisarVentaACredito(
+  db: PoolClient,
+  datos: {
+    deudor: Deudor | null;
+    medios: Array<{ medio: string; montoCrc: number }>;
+    /** `01` contado; `10` crédito hasta 90 días. */
+    condicionVenta: string;
+  }
+): Promise<VentaACreditoRevisada> {
+  const monto = montoACredito(datos.medios);
+  const hayMedioCredito = monto > 0;
+  const esCondicionCredito = (datos.condicionVenta ?? "01") !== "01";
+
+  // 1 y 2. LA CONDICIÓN DE VENTA Y LOS MEDIOS TIENEN QUE DECIR LO MISMO,
+  // y se revisa en las DOS direcciones porque las dos pasan: elegir «A
+  // crédito» y dejar la condición en contado emite una factura de
+  // contado por algo que no se cobró; y poner la condición en crédito
+  // cobrando todo en efectivo le declara a Hacienda un plazo que no
+  // existe. Ninguna de las dos la atrapaba nadie.
+  if (hayMedioCredito && !esCondicionCredito) {
+    return {
+      ok: false,
+      problema: "credito_sin_condicion",
+      motivo:
+        `Se está llevando ${colones(monto)} a crédito pero la condición de venta dice ` +
+        `«Contado». Cambiá la condición a crédito, o cobrá esa parte con otro medio.`,
+      montoACredito: monto,
+      estado: null,
+    };
+  }
+  if (esCondicionCredito && !hayMedioCredito) {
+    return {
+      ok: false,
+      problema: "condicion_sin_credito",
+      motivo:
+        "La condición de venta dice «Crédito» pero ningún medio de pago es a crédito: la venta " +
+        "se está cobrando entera. Poné la condición en «Contado», o llevá a crédito la parte " +
+        "que quede pendiente.",
+      montoACredito: monto,
+      estado: null,
+    };
+  }
+
+  // Sin nada a crédito no hay crédito que validar. Una venta de contado
+  // no tiene por qué pasar por acá, y hacerla pasar sería pedirle un
+  // deudor a quien paga y se va.
+  if (!hayMedioCredito) return { ok: true, montoACredito: 0, estado: null };
+
+  // 3. UNA DEUDA ES DE ALGUIEN. Sin deudor, el cobro dejaba la cuenta
+  // saldada «a crédito» y no había a quién cobrarle después: la venta
+  // desaparecía de la cuenta corriente de todos.
+  if (!datos.deudor) {
+    return {
+      ok: false,
+      problema: "sin_deudor",
+      motivo:
+        "Una venta a crédito tiene que estar a nombre de alguien: elegí el cliente de la cuenta " +
+        "o el perfil de facturación al que se le va a cobrar. Sin eso no hay a quién cobrarle " +
+        "después.",
+      montoACredito: monto,
+      estado: null,
+    };
+  }
+
+  // 4 y 5. ¿TIENE CRÉDITO, Y LE ALCANZA? El motivo viene de
+  // `puedeComprarACredito`, que ya lo redactaba bien; lo que faltaba era
+  // llamarla.
+  const veredicto = await puedeComprarACredito(db, datos.deudor, monto);
+  if (!veredicto.puede) {
+    return {
+      ok: false,
+      problema: veredicto.estado.habilitado ? "limite_excedido" : "sin_credito",
+      motivo: veredicto.motivo,
+      montoACredito: monto,
+      estado: veredicto.estado,
+    };
+  }
+
+  return { ok: true, montoACredito: monto, estado: veredicto.estado };
 }
 
 export interface AplicacionAbono {

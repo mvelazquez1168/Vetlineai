@@ -10,6 +10,7 @@ import {
   useAutoguardadoAtencion,
 } from "../../hooks/useAutoguardadoAtencion";
 import { useAuth } from "../../hooks/useAuth";
+import { administracionApi } from "../../lib/administracionApi";
 import { paquetesApi } from "../../lib/fidelizacionApi";
 import { ContextoDelPaciente } from "./ContextoDelPaciente";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
@@ -209,6 +210,39 @@ export function AtencionActual({
     Array<{ tipo_consulta: string; nombre: string; tiene_plantilla: boolean }>
   >([]);
   const [tipoConsulta, setTipoConsulta] = useState("consulta_general");
+
+  // AGREGAR UN MOTIVO SIN SALIR DE LA ATENCION --pedido de Miguel del
+  // 15/12--. El medico tiene `catalogos.clinicos.editar` desde la
+  // migracion 301, y hasta hoy el unico camino era ir a Administracion,
+  // encontrar el catalogo y volver: con un paciente en la mesa, eso
+  // significa escribirlo a mano y que la lista nunca crezca.
+  //
+  // Es un campo en linea y NO un prompt() del navegador: las ventanas
+  // nativas se estan sacando de todo el sistema (pedido del mismo dia).
+  const puedeAgregarMotivo =
+    puede("catalogos.clinicos.editar") || puede("catalogos.editar");
+  const [motivoNuevo, setMotivoNuevo] = useState<string | null>(null);
+  const [guardandoMotivo, setGuardandoMotivo] = useState(false);
+
+  async function agregarMotivoAlCatalogo() {
+    const nombre = (motivoNuevo ?? "").trim();
+    if (!nombre) return;
+    setGuardandoMotivo(true);
+    try {
+      await administracionApi.guardarItem("motivo_consulta", { nombre });
+      // Se recarga la lista en vez de empujar el nombre a mano: el
+      // backend decide el codigo y el orden, y adopta los heredados si
+      // es el primero propio de la clinica.
+      const r = await atencionApi.tiposDeConsulta();
+      setTiposDeConsulta(r.tipos);
+      setMotivoNuevo(null);
+      toast.exito(`«${nombre}» quedo en la lista de motivos de la clinica.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo agregar el motivo.");
+    } finally {
+      setGuardandoMotivo(false);
+    }
+  }
 
   // VENDER UN PAQUETE DESDE LA ATENCIÓN (15b, A2).
   //
@@ -1101,6 +1135,43 @@ export function AtencionActual({
                     {t.nombre}
                   </button>
                 ))}
+                {puedeAgregarMotivo && motivoNuevo === null && (
+                  <button
+                    type="button"
+                    className="rounded-full border border-dashed border-black/20 px-2.5 py-1 text-xs text-text-muted hover:border-accent hover:text-primary-texto"
+                    onClick={() => setMotivoNuevo("")}
+                  >
+                    + Agregar un motivo
+                  </button>
+                )}
+              </div>
+            )}
+            {puedeAgregarMotivo && motivoNuevo !== null && (
+              <div className="flex flex-wrap items-end gap-2">
+                <Input
+                  label="Motivo nuevo para la lista de la clínica"
+                  value={motivoNuevo}
+                  autoFocus
+                  onChange={(e) => setMotivoNuevo(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void agregarMotivoAlCatalogo();
+                    }
+                    if (e.key === "Escape") setMotivoNuevo(null);
+                  }}
+                  placeholder="Gastroenterología"
+                />
+                <Button
+                  size="sm"
+                  disabled={guardandoMotivo || !motivoNuevo.trim()}
+                  onClick={() => void agregarMotivoAlCatalogo()}
+                >
+                  {guardandoMotivo ? "Agregando…" : "Agregar a la lista"}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setMotivoNuevo(null)}>
+                  Cancelar
+                </Button>
               </div>
             )}
             <Campo

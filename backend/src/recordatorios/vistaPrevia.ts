@@ -5,6 +5,7 @@ import { puedeEnviar } from "../crm/consentimientos";
 import {
   POLITICA_DUENOS_POR_DIA,
   colaDeResumenes,
+  excluidosDelResumen,
   firmaDeLaClinica,
   textoDelResumen,
 } from "./resumenPreventivos";
@@ -96,7 +97,18 @@ export interface VistaPreviaDelEnvio {
     dosis: number;
     porCanal: Array<{ canal: CanalDeEnvio; n: number }>;
     pospuestos: number;
-    /** Los que no salen, con el porqué y cuántos. */
+    /**
+     * Los que no salen, con el porqué y cuántos.
+     *
+     * DESDE EL 15/12 TRAE LAS DOS CLASES DE EXCLUIDO, y antes solo una:
+     *
+     *   · los que `puedeEnviar` rechaza —sin consentimiento, duplicado—,
+     *     que ya estaban porque llegan hasta acá;
+     *   · los que la cola descarta antes —antirrepetido, quitados por la
+     *     clínica, esperando revisión, sin contacto—, que NO estaban:
+     *     salían del `WHERE` y por lo tanto no existían. El día del
+     *     arranque la pantalla mostró 0 sin poder decir por qué.
+     */
     fuera: Array<{ motivo: string; n: number }>;
   };
   /** El tope por día que está configurado, para que la pantalla lo diga. */
@@ -131,6 +143,9 @@ export async function vistaPreviaDelEnvio(
 ): Promise<VistaPreviaDelEnvio> {
   const hoy = opciones?.hoy ?? (await hoyEnLaClinica(db, tenantId));
   const cola = await colaDeResumenes(db, tenantId, { hoy });
+  // LOS QUE LA COLA DESCARTA, con su motivo. Misma consulta que la cola:
+  // lo que una descarta es exactamente lo que la otra cuenta.
+  const descartadosPorLaCola = await excluidosDelResumen(db, tenantId, { hoy });
   const duenosPorDia = await politicaNumero(db, tenantId, POLITICA_DUENOS_POR_DIA);
   const tope = await topeSemanal(db, tenantId);
 
@@ -252,7 +267,15 @@ export async function vistaPreviaDelEnvio(
       dosis: salen.reduce((a, f) => a + f.dosis, 0),
       porCanal: [...porCanal.entries()].map(([canal, n]) => ({ canal, n })),
       pospuestos: filas.filter((f) => f.suerte === "pospuesto").length,
-      fuera: [...fuera.entries()].map(([motivo, n]) => ({ motivo, n })),
+      // LOS DOS ORIGENES, EN UNA SOLA LISTA. La pantalla pregunta «¿y
+      // los demás?», no «¿los demás de cuál de los dos filtros?».
+      //
+      // Los de la cola van PRIMERO porque son los numerosos: el día del
+      // arranque eran 47 + 20 + 12 + 1 contra 0 de `puedeEnviar`.
+      fuera: [
+        ...descartadosPorLaCola.map((x) => ({ motivo: x.etiqueta, n: x.dosis })),
+        ...[...fuera.entries()].map(([motivo, n]) => ({ motivo, n })),
+      ],
     },
   };
 }

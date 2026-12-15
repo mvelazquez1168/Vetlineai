@@ -22,6 +22,7 @@ import {
   useToast,
 } from "../../components/ui";
 import { ChartBarras } from "../../components/ui/charts";
+import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
@@ -166,6 +167,9 @@ function Salvedades({ titulo, items }: { titulo?: string; items: string[] }) {
   );
 }
 
+/** El parametro de la URL que guarda la seccion de Rentabilidad. */
+const SECCION_RENTABILIDAD = "ver";
+
 export function Gestion() {
   const { puede } = useAuth();
   const [desde, setDesde] = useState(primeroDelMes);
@@ -248,6 +252,23 @@ function PanelResultados({ periodo }: { periodo: { desde: string; hasta: string 
   const [config, setConfig] = useState<ConfigReparto | null>(null);
   const [abrirConfig, setAbrirConfig] = useState(false);
   const [detalle, setDetalle] = useState<{ linea: string; que: "ingresos" | "gastos" } | null>(null);
+  // EL MONTO DE DESCUENTOS DEL PERIODO, para la tarjeta de «Ingresos»
+  // (decision de Miguel, 15/12). Es el mismo endpoint que usa la pestana
+  // de Rentabilidad: el dato se pide dos veces porque las dos pestanas se
+  // montan por separado, y copiar el calculo seria peor.
+  const [descuentosDelPeriodo, setDescuentosDelPeriodo] = useState<number | null>(null);
+  const [parametros, setParametros] = useSearchParams();
+
+  useEffect(() => {
+    // SIN TOAST SI FALLA: es un dato secundario de una tarjeta. Si no
+    // llega, la tarjeta se queda con el rotulo y sin el monto, que es
+    // exactamente lo que hay que mostrar cuando no se sabe.
+    setDescuentosDelPeriodo(null);
+    resultadosApi
+      .descuentos(periodo.desde, periodo.hasta)
+      .then((r) => setDescuentosDelPeriodo(r.descuentos.total))
+      .catch(() => setDescuentosDelPeriodo(null));
+  }, [periodo.desde, periodo.hasta]);
 
   useEffect(() => {
     setCargando(true);
@@ -286,7 +307,54 @@ function PanelResultados({ periodo }: { periodo: { desde: string; hasta: string 
         <QueSignifica clave="resultados.estado" que="el estado de resultados" />
       </div>
       <div className={REJILLA_DE_TARJETAS}>
-        <KpiCard titulo="Ingresos" valor={colones(t.ingresos)} metrica="ingresos" />
+        {/*
+          QUÉ MIDE «INGRESOS», ESCRITO EN LA TARJETA (decisión de Miguel,
+          15/12). Vino de una pregunta real: los ingresos del 1 al 15 de
+          diciembre daban ₡4 947 535 y no había forma de saber desde la
+          pantalla si eso era antes o después de descuentos, con o sin IVA,
+          cobrado o facturado.
+
+          Es lo que `INGRESO_CARGO` calcula (`finanzas/costos.ts:209`):
+          cantidad × precio − descuento + lo reconocido del paquete. O sea
+          facturado, sin IVA y neto de descuentos, las tres cosas.
+
+          SE DESCARTARON LAS TRES LÍNEAS —«brutos − descuentos = netos»—
+          porque el bruto no es un número que la clínica use para nada:
+          agregaría una fila para explicar una resta que ya está hecha. En
+          su lugar, el rótulo dice qué es y el monto de descuentos del
+          período va como dato secundario, con la tarjeta llevando a
+          «Erosión y descuentos», que es donde se abre por motivo y por
+          persona.
+        */}
+        <KpiCard
+          titulo="Ingresos"
+          valor={colones(t.ingresos)}
+          metrica="ingresos"
+          detalle={
+            "Facturado, sin IVA, neto de descuentos" +
+            // EL MONTO SOLO CUANDO YA LLEGO. Esta tarjeta y los descuentos
+            // se piden por separado; poner «0 en descuentos» mientras la
+            // segunda consulta viaja seria afirmar que no hubo ninguno.
+            (descuentosDelPeriodo === null
+              ? ""
+              : ` · ${colones(descuentosDelPeriodo)} en descuentos`)
+          }
+          // EL ENLACE A «IMPACTO DE LOS DESCUENTOS», que vive en la otra
+          // pestana. Se navega por la URL porque asi es como `Tabs` y la
+          // seccion de Rentabilidad guardan donde esta parado quien mira:
+          // el periodo elegido viaja en los mismos parametros y no se
+          // pierde.
+          alClic={
+            descuentosDelPeriodo === null
+              ? undefined
+              : () => {
+                  const siguientes = new URLSearchParams(parametros);
+                  siguientes.set("tab", "rentabilidad");
+                  siguientes.set(SECCION_RENTABILIDAD, "erosion");
+                  setParametros(siguientes, { replace: true });
+                }
+          }
+        />
         <KpiCard titulo="Costo directo" valor={colones(t.costoDirecto)} metrica="gastos" />
         <KpiCard
           titulo="Margen de contribución"
@@ -667,7 +735,21 @@ function ModalReparto({
 
 function PanelRentabilidad({ periodo }: { periodo: { desde: string; hasta: string } }) {
   const toast = useToast();
-  const [seccion, setSeccion] = useState("resumen");
+  // LA SECCION VIVE EN LA URL, igual que la pestana (`Tabs` usa
+  // `?tab=`). Era `useState` y eso dejaba la seccion fuera del alcance de
+  // cualquier enlace: la tarjeta de «Ingresos» tenia que poder mandar a
+  // «Erosion y descuentos», y con estado local lo unico que se podia
+  // hacer era abrir la pestana y que la persona buscara la seccion.
+  // De paso queda compartible y sobrevive a recargar.
+  const [parametros, setParametros] = useSearchParams();
+  const seccion = parametros.get(SECCION_RENTABILIDAD) ?? "resumen";
+  const setSeccion = (valor: string) => {
+    const siguientes = new URLSearchParams(parametros);
+    siguientes.set(SECCION_RENTABILIDAD, valor);
+    // `replace` por lo mismo que en `Tabs`: el boton de atras tiene que
+    // salir del modulo, no recorrer las secciones una por una.
+    setParametros(siguientes, { replace: true });
+  };
   const [por, setPor] = useState<"linea" | "especialidad" | "medico">("linea");
   const [filas, setFilas] = useState<FilaRentabilidad[] | null>(null);
   const [items, setItems] = useState<RespuestaItems | null>(null);

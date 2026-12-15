@@ -233,8 +233,22 @@ export function LoQueSeEnviaria() {
 
           {vp.resumen.fuera.length > 0 && (
             <Card>
+              {/*
+                EL TÍTULO CAMBIÓ CON EL CONTENIDO (15/12). Decía «clientes
+                de la cola», y desde hoy la lista trae las dos clases de
+                excluido: los que estaban en la cola y `puedeEnviar`
+                frenó, y los que la cola ni siquiera armó —quitados por la
+                clínica, esperando revisión, ya avisados, sin contacto—.
+                Esos cuatro antes no existían: salían del `WHERE` de la
+                consulta, y por eso la pantalla mostraba 0 sin poder
+                decir por qué.
+              */}
               <p className="text-sm font-semibold text-text-primary">
-                Clientes de la cola a los que hoy no les sale el mensaje
+                Lo que está pendiente y hoy no sale, y por qué
+              </p>
+              <p className="mt-1 text-xs text-text-muted">
+                Son dosis pendientes de la ventana de aviso. Si la lista de arriba está vacía y acá
+                hay números, hay avisos pendientes: lo que falta es resolver estos motivos.
               </p>
               <ul className="mt-2 flex flex-col gap-1 text-sm text-text-muted">
                 {vp.resumen.fuera.map((f) => (

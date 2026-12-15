@@ -1,6 +1,6 @@
 {
- "bytes": 14171929,
- "mb": 13.52,
+ "bytes": 14248638,
+ "mb": 13.59,
  "capitulos": [
   {
    "id": "portada",
@@ -339,10 +339,10 @@
    "origen": "sistema"
   }
  ],
- "capturas": 174,
+ "capturas": 175,
  "esquemas": 14,
  "glosario": 114,
- "enlacesInternos": 987,
+ "enlacesInternos": 988,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",
@@ -433,5 +433,7 @@
  "capitulosQueFaltan": [],
  "terminosSinUsar": [],
  "capturasSinUsar": [],
- "avisos": []
+ "avisos": [
+  "el termino «oportunidad» no esta en el glosario (lo usa crm)"
+ ]
 }

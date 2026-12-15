@@ -143,6 +143,25 @@ dos: unificar por nombre sin mirar es como se pierde el historial de alguien. Po
 por nombre tienen puntaje más bajo que los que coinciden por teléfono.
 :::
 
+### Los pacientes que quedaron sin dueño
+
+El reporte de pacientes del sistema anterior **no trae el id del cliente, solo su nombre**. Los
+que no se pudieron unir con certeza —porque el nombre coincide con más de un cliente, o con
+ninguno— quedan en **De la migración › Pacientes por asignar dueño**.
+
+:::importante
+«**Nada se descartó al importar.** Lo que el guion no pudo resolver con certeza se cargó igual y
+quedó acá: **descartar en silencio es perder al cliente**.»
+:::
+
+La cola **se busca y se filtra** —por nombre de la mascota, por dueño o por su id del sistema
+anterior—, que es lo que permite trabajarla de a tandas en vez de recorrerla entera.
+
+:::consejo
+Un paciente también puede quedar sin dueño **a propósito**: en su ficha, **Dejar sin dueño** lo
+devuelve a esta cola. Sirve cuando se descubre que estaba colgado del cliente equivocado.
+:::
+
 ### Las otras pestañas
 
 | Pestaña | Qué junta |

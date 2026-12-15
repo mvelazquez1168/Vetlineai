@@ -83,6 +83,36 @@ cuenta.
 
 **Cómo lo ve el cliente** muestra la tarjeta tal como aparece en el teléfono antes de publicarla.
 
+:::importante
+**Publicar en la app es un permiso aparte.** No alcanza con entrar a la pantalla: quien no lo
+tenga ve la configuración y no puede publicar, y la pantalla se lo dice en vez de dejar el botón
+sin efecto.
+:::
+
+:::importante
+**El tiempo que se le guarda la hora se cuenta en horario de atención, no en horas de reloj.**
+«Salta las noches, los días que la clínica no abre y los feriados. Una solicitud de las 10 de la
+noche empieza a contar cuando la clínica abre.»
+
+Con minutos de reloj, una solicitud de las 22:00 con cuatro horas de plazo vencía a las 02:00,
+cuando no había nadie para contestarla.
+:::
+
+## Los patrocinios
+
+{{captura app-cliente-patrocinios | **Patrocinios**: quién aporta, una marca o un proveedor.}}
+
+Un patrocinio es lo que **alguien de afuera** aporta para que aparezca en la app: una marca de
+alimento, un laboratorio.
+
+En **Quién aporta** se elige de una sola lista que trae **las marcas y los proveedores juntos**,
+y **cada opción dice cuál es**: «Royal Canin (marca)», «Droguería del Valle (proveedor)».
+
+:::consejo
+Las dos cosas pueden aportar de verdad, y **no son la misma**: «la marca que pone el producto no
+suele ser el proveedor que factura». Por eso la lista lleva las dos, separadas y rotuladas.
+:::
+
 ## Las promociones
 
 {{captura app-cliente-promociones | **Promociones en la app**.}}

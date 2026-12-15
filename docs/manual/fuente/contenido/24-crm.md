@@ -187,6 +187,28 @@ La pestaña **WhatsApp** lleva los mensajes por ese canal. Hoy el aviso de la pa
 
 Ver [WhatsApp asistido](cap:whatsapp?).
 
+## Las oportunidades asignadas
+
+Una [[oportunidad]] se le puede **asignar a alguien**: la llamada la hace una persona, no «el
+CRM».
+
+:::importante
+**La oportunidad asignada le llega a quien la recibe.** Aparece en su **Inicio**, en una tarjeta
+**Mis oportunidades** con cuántas son, su valor estimado y las primeras de la lista, y un enlace a
+las demás.
+
+Sin eso, asignar era escribir un nombre en una pantalla que esa persona no abre.
+:::
+
+:::consejo
+La tarjeta **muestra el valor solo si hay alguno estimado**: «₡0» sobre cinco oportunidades sin
+precio en el catálogo parece que no valen nada, y lo que pasa es que nadie les puso precio. Las
+que no se pueden valorar quedan listadas en [Calidad de datos](cap:migracion).
+:::
+
+En la pestaña **Oportunidades** del CRM, **Mis oportunidades** filtra las propias, y **Solo la de
+mayor valor por cliente** evita llamar tres veces a la misma persona.
+
 ## Errores y mensajes frecuentes
 
 | El mensaje | Por qué aparece | Cómo se resuelve |

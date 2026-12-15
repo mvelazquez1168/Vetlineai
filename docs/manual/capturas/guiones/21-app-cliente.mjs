@@ -36,4 +36,15 @@ export default [
       return recorteDesde(pagina, "/Lo que sus clientes ven en el carrusel/", 560);
     },
   },
+  {
+    // LOS PATROCINIOS: quien aporta, una marca o un proveedor.
+    nombre: "app-cliente-patrocinios",
+    rol: "admin",
+    ruta: "/crm/app-cliente",
+    alto: 1200,
+    espera: 3000,
+    async antes(pagina) {
+      return recorteDesde(pagina, "/Patrocinios/i", 560);
+    },
+  },
 ];

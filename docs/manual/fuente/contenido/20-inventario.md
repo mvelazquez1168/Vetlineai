@@ -253,6 +253,19 @@ La lista de servicios tiene una columna **Costo de insumos**: un servicio en ₡
 Contesta la pregunta de mostrador: **«¿cuánto me queda de esto y dónde está?»**, con el detalle
 por [[lote]] y por [[bodega]].
 
+## Tres cosas del inventario que conviene saber
+
+| Qué | Por qué importa |
+|---|---|
+| **El [[kárdex]] lleva [[saldo]]** | Cada movimiento dice con cuánto quedó el producto, así que se puede seguir de dónde salió una diferencia sin sumar a mano |
+| **Una lista de precios no puede bajar del costo** | El sistema lo rechaza: una lista con convenio no es una forma de vender por debajo de lo que costó |
+| **Si falta en una bodega y sobra en otra, no se compra: se traslada** | La orden sugerida lo dice, y ofrece el traslado en vez de pedirle al proveedor algo que la clínica ya tiene |
+
+:::consejo
+El kárdex muestra **hasta 500 movimientos** y lo avisa cuando se corta: «acote el período o
+exporte». La exportación llega hasta 20 000 filas, y también avisa si se corta.
+:::
+
 ## Errores y mensajes frecuentes
 
 | El mensaje | Por qué aparece | Cómo se resuelve |

@@ -187,6 +187,17 @@ La pestaña **WhatsApp** lleva los mensajes por ese canal. Hoy el aviso de la pa
 
 Ver [WhatsApp asistido](cap:whatsapp?).
 
+## Dos listas para llamar por teléfono
+
+| Lista | Quiénes son |
+|---|---|
+| **Clientes que no regresan** | «Tenían mascota y venían seguido, y dejaron de venir» |
+| **Sin vacunas desde hace N meses** | Un [[segmento]] propio, para la campaña de preventivos |
+
+**Por recuperar** —la lista de los que deben todo y no vuelven— **se filtra, se eligen los que se
+van a trabajar y se reparte entre varias personas**. Una lista que no se puede repartir la termina
+trabajando nadie.
+
 ## Las oportunidades asignadas
 
 Una [[oportunidad]] se le puede **asignar a alguien**: la llamada la hace una persona, no «el

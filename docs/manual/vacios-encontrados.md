@@ -32,7 +32,7 @@ ambiente de esta sesión (ver `docs/manual/ambiente/README.md`).
 | **V-016** | El «Visto» de las directas no se dibuja | Chat | Dato que viaja y no se pinta |
 | **V-017** | «Avisar al médico» no llama a su ruta | Inicio y caja | **Mecanismo entero sin usar** |
 | **V-018** | El pedido «cárgale esto» no tiene pantalla | Chat y atención | **Función solo en el servidor** |
-| **V-019** | Mensajes rápidos y participantes, solo por la API | Chat | Función sin pantalla |
+| **V-019** | Mensajes rápidos, solo por la API | Chat | Función sin pantalla · **la mitad de los participantes se corrigió** |
 | **V-020** | El botón de mencionar muestra la primera palabra | Chat | Etiqueta ambigua |
 | **V-021** | La auditoría muestra direcciones de la API | Auditoría | **Etiqueta técnica a la vista** |
 
@@ -483,6 +483,9 @@ botones— y `participantes` solo para contar y para listar a quién mencionar.
 
 **Efecto en el manual:** el capítulo nombra los cinco mensajes rápidos tal como vienen y dice que
 un grupo se arma al crearlo. No manda a nadie a buscar una pantalla de configuración que no está.
+
+
+**Corregido a medias el 2026-12-14**: los participantes de un grupo **ya se administran desde la pantalla** —agregar, sacar y salir—, y entrar y salir queda escrito en el hilo. Lo que sigue sin pantalla es **el catálogo de mensajes rápidos**: los cinco que se ven siguen siendo los que siembra la migración 195, iguales para todas las clínicas.
 
 ---
 

@@ -146,6 +146,19 @@ El grupo queda con esa gente.
 
 {{captura chat-grupo | Un grupo abierto: aparece la fila de **Mencionar**, que en una conversación directa no existe.}}
 
+### Cambiar quién está en un grupo
+
+Desde la conversación se puede **agregar** gente, **sacar** a alguien y **salir del grupo** uno
+mismo —las dos últimas se llaman distinto a propósito, porque son dos cosas distintas—.
+
+:::importante
+«**Entrar y salir queda escrito en el hilo, con quién lo hizo.** Quien entra ve los mensajes
+anteriores: **el grupo no tiene historia privada por persona**.»
+
+Es la contrapartida de poder agregar a alguien a mitad de una conversación: lo que se dijo antes
+también lo va a leer.
+:::
+
 ### Nombrar a alguien en un grupo
 
 En un grupo y en **General** aparece la fila **Mencionar:** con las personas de la conversación.

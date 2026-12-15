@@ -125,6 +125,34 @@ Un «sin registro» suele ser un paciente migrado de otro sistema: lo que corres
 cartilla y cargarla como histórico.
 :::
 
+## Vacunas por vencer
+
+{{captura preventivos-vacunas-por-vencer | **Pacientes › Vacunas por vencer**, con sus tres estados de revisión.}}
+
+{{partes
+1. **Se van a avisar**: las que generan recordatorio.
+2. **Por revisar**: «vencidas hace más de 90 días».
+3. **Fuera de la lista**: las que no generan ningún aviso.
+4. **Los filtros**: por estado de la vacuna, por estado de revisión, por especie y «solo clientes
+   que vinieron este año».
+}}
+
+«Lo que vence en los próximos 30 días y lo que ya venció.»
+
+:::importante
+**Lo vencido hace más de 90 días necesita que alguien lo revise antes de que se le avise al
+dueño.** Una vacuna vencida hace dos años puede ser un paciente que se mudó, que falleció o que
+se vacuna en otro lado: escribirle al dueño sin mirar es la forma más rápida de quedar mal.
+
+Por eso cada fila dice si está **aceptada a mano**, **aceptada por omisión** o **por revisar**, y
+**Quitar** la saca de la lista.
+:::
+
+:::consejo
+El contador de Inicio lleva **a esta lista y no al fichero entero**: el número de arriba y lo que
+se abre son lo mismo.
+:::
+
 ## Errores y mensajes frecuentes
 
 | El mensaje | Por qué aparece | Cómo se resuelve |

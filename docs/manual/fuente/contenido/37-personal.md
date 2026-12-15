@@ -76,6 +76,11 @@ Arriba están los **cupos de médicos**: cuántos activos de cuántos contratado
 tres cupos libres y el problema aparecería recién cuando los tres últimos no pudieran entrar.
 :::
 
+:::importante
+**La invitación abre sin ningún rol marcado**, a propósito: marcar uno por omisión es como alguien
+entra con permisos que nadie le dio. Y **la colegiatura solo se pide cuando el rol es médico**.
+:::
+
 ## Roles y permisos
 
 {{captura personas-roles | La matriz de permisos: ocho roles en columnas, los permisos en filas.}}

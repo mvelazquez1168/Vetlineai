@@ -74,4 +74,20 @@ export default [
       await pagina.waitForTimeout(2200);
     },
   },
+  {
+    // «VACUNAS POR VENCER», pantalla propia desde el 10 de diciembre.
+    // Antes el contador del Inicio decia 925 y llevaba a una lista de
+    // dos mil mascotas.
+    nombre: "preventivos-vacunas-por-vencer",
+    rol: "admin",
+    ruta: "/pacientes/vacunas-por-vencer",
+    alto: 1050,
+    espera: 3000,
+    marcas: [
+      { numero: 1, selector: ':text("SE VAN A AVISAR")' },
+      { numero: 2, selector: ':text("POR REVISAR")' },
+      { numero: 3, selector: ':text("FUERA DE LA LISTA")' },
+      { numero: 4, selector: ':text("Estado de la vacuna")' },
+    ],
+  },
 ];

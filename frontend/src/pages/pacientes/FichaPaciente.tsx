@@ -472,6 +472,24 @@ export function FichaPaciente() {
             {p.alergias && (
               <div className="sm:col-span-3">
                 <Dato etiqueta="Nota de alergias en la ficha" valor={p.alergias} />
+                {/* LAS NOTAS DE LA FICHA, COMO NOTA Y NO COMO ALERTA
+                    (migración 298).
+
+                    La carga de Digital Vet escribía esto en
+                    `alerta_manejo`, y la franja de alertas lo dibujaba en
+                    rojo con la palabra «Alerta»: 1 257 mascotas migradas
+                    quedaron con una alerta de manejo que decía «Tamaño:
+                    MEDIANO». Una alerta que está en todas las fichas no la
+                    lee nadie.
+
+                    Acá va sin color y sin franja, que es lo que es: un
+                    texto que la clínica anotó. `whitespace-pre-line`
+                    porque una nota larga puede traer renglones. */}
+                {p.notas && (
+                  <div className="sm:col-span-2">
+                    <Dato etiqueta="Notas" valor={p.notas} />
+                  </div>
+                )}
               </div>
             )}
           </dl>

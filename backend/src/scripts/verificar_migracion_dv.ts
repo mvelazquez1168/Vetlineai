@@ -84,12 +84,18 @@ ${encabezado}
 /** Pacientes: uno con dueno claro, uno ambiguo, uno fallecido. */
 function pacientesDePrueba(): string {
   const enc =
-    "<tr><th>expediente</th><th>nombre mascota</th><th>Especie</th><th>Raza</th><th>Sexo</th><th>nombre due&#241;o</th><th>estado mascota</th></tr>";
+    // «Altura» y «caracteristicas especiales» SON LAS DOS QUE VAN A NOTAS.
+    // Faltaban en la tabla de prueba, y por eso la asercion de que las
+    // notas llegan a su campo no se podia comprobar: sin esas columnas
+    // `notasDeDigitalVet` devuelve null y no hay nada que mover.
+    "<tr><th>expediente</th><th>nombre mascota</th><th>Especie</th><th>Raza</th><th>Sexo</th>" +
+    "<th>nombre due&#241;o</th><th>estado mascota</th><th>Altura</th>" +
+    "<th>caracteristicas especiales</th></tr>";
   return `<html><body><table>
 ${enc}
-<tr><td>801</td><td>Toby</td><td>Perro</td><td>Golden Retriever</td><td>M</td><td>Mar&#237;a Jos&#233; Rodr&#237;guez</td><td></td></tr>
-<tr><td>802</td><td>Luna</td><td>Gato</td><td>SRD</td><td>H</td><td>Nombre Que No Existe</td><td></td></tr>
-<tr><td>803</td><td>Rocky</td><td>Perro</td><td>Pastor Aleman</td><td>M</td><td>Juan P&#233;rez</td><td>FALLECIDO</td></tr>
+<tr><td>801</td><td>Toby</td><td>Perro</td><td>Golden Retriever</td><td>M</td><td>Mar&#237;a Jos&#233; Rodr&#237;guez</td><td></td><td>MEDIANO</td><td>Come h&#237;gado</td></tr>
+<tr><td>802</td><td>Luna</td><td>Gato</td><td>SRD</td><td>H</td><td>Nombre Que No Existe</td><td></td><td>PEQUE&#209;O</td><td></td></tr>
+<tr><td>803</td><td>Rocky</td><td>Perro</td><td>Pastor Aleman</td><td>M</td><td>Juan P&#233;rez</td><td>FALLECIDO</td><td></td><td></td></tr>
 </table></body></html>`;
 }
 

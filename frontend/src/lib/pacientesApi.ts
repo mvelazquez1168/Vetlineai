@@ -76,6 +76,11 @@ export interface PacienteFicha {
   color: string | null;
   alergias: string | null;
   alerta_manejo: string | null;
+  /**
+   * Texto libre de la ficha. NO es una alerta: la ficha lo muestra como
+   * nota, sin color ni franja (migración 298).
+   */
+  notas: string | null;
   /* Los cinco estados reales desde la migración 111; hasta el anexo
      07-03 el tipo solo conocía dos. */
   estado: EstadoPaciente;

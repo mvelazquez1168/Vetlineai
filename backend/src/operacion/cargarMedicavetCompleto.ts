@@ -178,9 +178,18 @@ function direccionUtil(fila: FilaLeida): string | null {
 // =====================================================================
 //
 // Lo que Digital Vet tiene y Vetline no, con la etiqueta pedida. Va a
-// `alerta_manejo` —el campo de texto libre que la ficha ya muestra— y no
-// a un campo nuevo por cada cosa: crear seis columnas que nada lee es
-// exactamente lo que no hay que hacer.
+// `pacientes.notas`, que es texto libre y la ficha muestra COMO NOTA.
+//
+// ESTO ESTABA EN `alerta_manejo` Y ERA UN DEFECTO MÍO (corregido el 14 de
+// diciembre, migración 298). El razonamiento original decía: «va al campo
+// de texto libre que la ficha ya muestra, y no a un campo nuevo por cada
+// cosa: crear seis columnas que nada lee es exactamente lo que no hay que
+// hacer». La primera mitad era correcta --no hacen falta seis columnas-- y
+// la segunda estaba mal: hacía falta UNA. Reusar un campo porque «ya se
+// muestra» ignora CÓMO se muestra, y `alerta_manejo` se muestra en rojo
+// con la palabra «Alerta»: 1 257 mascotas migradas quedaron con una alerta
+// de manejo que decía «Tamaño: MEDIANO». Y una alerta que está en todas
+// las fichas no la lee nadie, que es lo contrario de para qué sirve.
 //
 // EL TAMAÑO VA ACÁ POR DECISIÓN DE MIGUEL (13 de diciembre): «por ahora
 // a notas, y anotá en la cola un campo de tamaño para cuando Grooming
@@ -403,7 +412,7 @@ interface CamposDeLaFicha {
   estado: string | null;
   baja_motivo: string | null;
   alergias: string | null;
-  alerta_manejo: string | null;
+  notas: string | null;
 }
 
 /**
@@ -424,8 +433,22 @@ const LARGO: Record<string, number> = {
   tipo_dieta: 40,
   alimentacion_detalle: 120,
   baja_motivo: 200,
-  alerta_manejo: 200,
+  // `notas` es TEXT: el límite es para que la nota siga siendo legible,
+  // no para que entre en la columna.
+  notas: 2000,
 };
+
+/**
+ * `camposDe` + `acomodarALaFicha`, para que el verificador pruebe LA
+ * DECISIÓN sin levantar una carga de 1 500 mascotas.
+ *
+ * Se exporta solo para eso y el nombre lo dice. La alternativa era
+ * exportar `camposDe` a secas, y entonces la prueba no cubriría
+ * `acomodarALaFicha` --que es justo donde los sobrantes van a parar--.
+ */
+export function camposDeLaFichaParaPrueba(fila: FilaLeida): CamposDeLaFicha {
+  return acomodarALaFicha(camposDe(fila));
+}
 
 function camposDe(fila: FilaLeida): CamposDeLaFicha {
   const castrado = siNo(col(fila, "Castrado"));
@@ -469,7 +492,7 @@ function camposDe(fila: FilaLeida): CamposDeLaFicha {
       [dato(col(fila, "patologia permanente")), dato(col(fila, "tratamientospermanentes"))]
         .filter((x): x is string => x !== null)
         .join(" · ") || null,
-    alerta_manejo: notasDeDigitalVet(fila),
+    notas: notasDeDigitalVet(fila),
   };
 }
 
@@ -481,31 +504,31 @@ function camposDe(fila: FilaLeida): CamposDeLaFicha {
  * t» es una frase mutilada que parece un dato. Completa en las notas y
  * vacía en el campo es honesto; cortada por la mitad, no.
  *
- * La única que sí se recorta es `alerta_manejo`, porque es el destino de
- * los sobrantes y tiene que caber en sí misma. Cuando se pasa, se dice
- * en el propio texto.
+ * La única que sí se recorta es `notas`, porque es el destino de los
+ * sobrantes y tiene que caber en sí misma. Cuando se pasa, se dice en el
+ * propio texto.
  */
 function acomodarALaFicha(c: CamposDeLaFicha): CamposDeLaFicha {
   const sobrantes: string[] = [];
   const ajustado = { ...c } as Record<string, unknown>;
   for (const [campo, limite] of Object.entries(LARGO)) {
-    if (campo === "alerta_manejo") continue;
+    if (campo === "notas") continue;
     const v = ajustado[campo];
     if (typeof v === "string" && v.length > limite) {
       sobrantes.push(`${campo}: ${v}`);
       ajustado[campo] = null;
     }
   }
-  const base = (ajustado.alerta_manejo as string | null) ?? "";
+  const base = (ajustado.notas as string | null) ?? "";
   if (sobrantes.length > 0) {
     const juntas = (base ? `${base} · ` : "[Digital Vet] ") + sobrantes.join(" · ");
-    ajustado.alerta_manejo = juntas;
+    ajustado.notas = juntas;
   }
-  const notas = ajustado.alerta_manejo as string | null;
-  if (notas !== null && notas.length > LARGO.alerta_manejo) {
+  const notas = ajustado.notas as string | null;
+  if (notas !== null && notas.length > LARGO.notas) {
     // Se recorta dejando dicho que se recortó: una nota cortada en seco
     // hace pensar que el dato termina ahí.
-    ajustado.alerta_manejo = `${notas.slice(0, LARGO.alerta_manejo - 3)}...`;
+    ajustado.notas = `${notas.slice(0, LARGO.notas - 3)}...`;
   }
   return ajustado as unknown as CamposDeLaFicha;
 }
@@ -579,7 +602,9 @@ async function cargarMascotas(
                                  ELSE pedigri END,
                   partos = COALESCE(partos, $14),
                   alergias = COALESCE(alergias, $15),
-                  alerta_manejo = COALESCE(alerta_manejo, $16),
+                  -- A notas, NUNCA a alerta_manejo: ver el comentario de
+                  -- notasDeDigitalVet() y la migracion 298.
+                  notas = COALESCE(notas, $16),
                   baja_motivo = COALESCE(baja_motivo, $17),
                   -- EL ESTADO SÍ MANDA CUANDO DICE QUE LA MASCOTA NO ESTÁ.
                   -- Es la única excepción a «no se pisa», y es deliberada:
@@ -606,7 +631,7 @@ async function cargarMascotas(
             campos.pedigri,
             campos.partos,
             campos.alergias,
-            campos.alerta_manejo,
+            campos.notas,
             campos.baja_motivo,
             campos.estado,
           ]
@@ -660,7 +685,7 @@ async function cargarMascotas(
       `INSERT INTO pacientes
          (tenant_id, propietario_id, nombre, especie, raza, sexo, fecha_nacimiento, color,
           microchip, estado_reproductivo, pelaje, caracter, habitat, tipo_dieta,
-          alimentacion_detalle, pedigri, partos, alergias, alerta_manejo,
+          alimentacion_detalle, pedigri, partos, alergias, notas,
           estado, baja_motivo, numero_expediente, expediente_anterior,
           origen_sistema, origen_id, importado_en)
        VALUES ($1,$2,$3,COALESCE($4,'otro'),$5,$6,$7::date,$8,$9,
@@ -686,7 +711,7 @@ async function cargarMascotas(
         campos.pedigri,
         campos.partos,
         campos.alergias,
-        campos.alerta_manejo,
+        campos.notas,
         campos.estado,
         campos.baja_motivo,
         puedeUsarlo ? comoNumero : siguiente.rows[0].n,
@@ -790,7 +815,15 @@ async function main(): Promise<void> {
   await pool.end();
 }
 
-void main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+// SOLO CORRE SI ES EL PROGRAMA, no si alguien lo importa.
+//
+// Sin esto, `import { camposDeLaFichaParaPrueba }` arrancaba la carga
+// entera: el verificador moria con «Falta --tenant <uuid>» antes de su
+// primera asercion. Un modulo que hace cosas al importarse no se puede
+// probar por partes.
+if (require.main === module) {
+  void main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

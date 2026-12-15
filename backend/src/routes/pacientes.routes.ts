@@ -117,7 +117,7 @@ function valoresOpcionalesA5(body: CamposFichaPaciente): unknown[] {
    completar». */
 const DEVUELTO_DEL_PACIENTE = `id, numero_expediente, nombre, especie, raza_id, sexo,
                  estado_reproductivo, fecha_nacimiento, fecha_nacimiento_estimada,
-                 microchip, color, alergias, alerta_manejo, estado,
+                 microchip, color, alergias, alerta_manejo, notas, estado,
                  ${COLUMNAS_OPCIONALES_A5.join(", ")},
                  baja_motivo, baja_en,
                  especie_origen, especie_motivo, especie_deducida_en,
@@ -1225,7 +1225,7 @@ pacientesRouter.get("/:id", async (req, res) => {
               raza_visible(p.raza_id, p.raza) AS raza,
               foto_url_paciente(p.id, p.foto_clave, p.foto_actualizada_en) AS foto_url,
               p.sexo, p.estado_reproductivo, p.fecha_nacimiento, p.fecha_nacimiento_estimada,
-              p.edad_anios, p.microchip, p.color, p.alergias, p.alerta_manejo,
+              p.edad_anios, p.microchip, p.color, p.alergias, p.alerta_manejo, p.notas,
               p.estado, p.fecha_fallecimiento, p.creado_en,
               p.pelaje, p.caracter, p.habitat, p.tipo_dieta, p.alimentacion_detalle,
               p.pedigri, p.pedigri_registro, p.partos, p.baja_motivo, p.baja_en,

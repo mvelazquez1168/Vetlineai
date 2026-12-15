@@ -20,13 +20,50 @@ export default [
   {
     nombre: "inicio-menu",
     rol: "admin",
+    // VISOR ALTO A PROPOSITO. Desde el menu nuevo del 10 de diciembre
+    // son siete grupos con titulo y treinta y una opciones: con un
+    // visor de 980 px la captura cortaba en «Lo que se enviaria» y el
+    // capitulo explicaba cuatro grupos que no se veian.
     ruta: "/inicio",
-    alto: 980,
+    alto: 1500,
     // Solo el menú lateral: en el capítulo se explica grupo por grupo y
     // una captura de la pantalla entera lo deja ilegible.
     async antes(pagina) {
       const caja = await pagina.locator("aside").first().boundingBox();
-      return { x: caja.x, y: caja.y, width: caja.width, height: Math.min(caja.height, 980) };
+      return { x: caja.x, y: caja.y, width: caja.width, height: Math.min(caja.height, 1500) };
+    },
+  },
+  {
+    // LA SEGUNDA MITAD DEL MENU. El panel tiene alto fijo y se desplaza
+    // adentro, asi que una sola captura no puede mostrar los siete
+    // grupos: esta arranca donde termina la anterior.
+    nombre: "inicio-menu-abajo",
+    rol: "admin",
+    ruta: "/inicio",
+    alto: 1500,
+    async antes(pagina) {
+      const aside = pagina.locator("aside").first();
+      await aside.evaluate((n) => {
+        const lista = n.querySelector("nav") ?? n;
+        lista.scrollTop = lista.scrollHeight;
+      });
+      await pagina.waitForTimeout(700);
+      const caja = await aside.boundingBox();
+      return { x: caja.x, y: caja.y, width: caja.width, height: Math.min(caja.height, 1500) };
+    },
+  },
+  {
+    // EL MENU DE USUARIO, arriba a la derecha desde el 10 de diciembre.
+    // Antes «Cerrar sesion» vivia abajo del todo del menu lateral,
+    // debajo de siete grupos y dos selectores.
+    nombre: "menu-de-usuario",
+    rol: "admin",
+    ruta: "/inicio",
+    alto: 900,
+    async antes(pagina) {
+      await pagina.locator("header button").last().click();
+      await pagina.waitForTimeout(1200);
+      return { x: 640, y: 0, width: 640, height: 760 };
     },
   },
   {
@@ -76,17 +113,9 @@ export default [
       await pagina.waitForTimeout(1500);
     },
   },
-  {
-    nombre: "inicio-al-entrar",
-    rol: "admin",
-    ruta: "/inicio",
-    completa: true,
-    async antes(pagina) {
-      const caja = await pagina.locator(':text("Al entrar, ir a")').first().boundingBox();
-      if (!caja) return undefined;
-      return { x: Math.max(0, caja.x - 24), y: Math.max(0, caja.y - 60), width: 640, height: 340 };
-    },
-  },
+  // «Al entrar, ir a» y el aviso sonoro SE MUDARON al menu de usuario
+  // el 10 de diciembre, asi que esta captura se fue con ellos: la
+  // reemplaza «menu-de-usuario», mas arriba en este mismo guion.
   {
     nombre: "inicio-medico",
     rol: "medico",

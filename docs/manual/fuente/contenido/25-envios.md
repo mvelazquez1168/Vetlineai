@@ -79,6 +79,39 @@ Encender un aviso **hace que el sistema empiece a escribirles a los clientes de 
 Revise el texto antes: son editables.
 :::
 
+## Lo que se enviaría
+
+{{captura envios-lo-que-se-enviaria | **Clientes › Lo que se enviaría**, con los avisos todavía apagados.}}
+
+Es la pantalla que se abre **antes de encender nada**: «la lista exacta de los recordatorios de
+vacunas y desparasitaciones que saldrían».
+
+{{partes
+1. **Mensajes a enviar**: «uno por cliente, con todas sus dosis adentro», y cuántas dosis son en
+   total.
+2. **Se posponen**: «ya recibieron algo en los últimos 7 días. **Entran la semana que viene**».
+3. **Clientes por día**: el tamaño de la tanda. «El resto espera su turno: la cola avanza por
+   tandas».
+4. **Qué está encendido**: los avisos activos, su anticipación y cada cuánto se le escribe al
+   mismo cliente, con el enlace a **Notificaciones** para cambiarlo.
+5. **Exportar a Excel**, para revisarla con alguien más antes de encender.
+}}
+
+:::importante
+**Un cliente recibe un mensaje, no uno por dosis.** Si tiene tres mascotas con vacunas por vencer,
+sale **un correo con las tres adentro**. Por eso «mensajes a enviar» y «dosis en total» son dos
+números distintos, y conviene mirar los dos.
+:::
+
+:::consejo
+Es la forma de contestar «¿a cuánta gente le vamos a escribir el lunes?» **sin escribirle a
+nadie**. Con la lista aprobada, se encienden los avisos en
+[Notificaciones](cap:configuracion#notificaciones-y-servicios-de-ia); hasta entonces, acá se ve
+lo que saldría.
+:::
+
+**Ver lo que ya se envió** lleva al registro de abajo.
+
 ## El registro de envíos
 
 {{captura envios-registro | **Administración › Envíos a clientes**.}}
@@ -125,7 +158,9 @@ Antes de mandar, el sistema comprueba cuatro cosas. Si alguna falla, **no manda 
 
 1. **El [[consentimiento]]** del cliente para ese canal y esa finalidad.
 2. **La franja horaria** permitida. Fuera de ella, lo encola para la primera hora.
-3. **El tope de mensajes** promocionales por cliente y por mes.
+3. **El tope de mensajes** por cliente y por mes. Desde el 14 de diciembre **alcanza también a
+   los avisos de salud**, no solo a los promocionales: un cliente no recibe dos recordatorios
+   dentro de la misma ventana.
 4. **El estado del paciente y del cliente**: nunca a un paciente fallecido, ni a un cliente con
    una mascota hospitalizada o en tratamiento delicado.
 

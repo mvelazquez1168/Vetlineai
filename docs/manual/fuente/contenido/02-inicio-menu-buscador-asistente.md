@@ -106,41 +106,65 @@ todos los demás les dice «Vetline». No es una configuración: es un defecto c
 `vacios-encontrados.md` como V-010.
 :::
 
-### Elegir con qué pantalla entrar
+## El menú de usuario
 
-Más abajo en Inicio hay dos recuadros de preferencias personales. **Son suyos, no de la clínica**:
-cambiarlos no afecta a nadie más.
+{{captura menu-de-usuario | El menú de usuario, abierto desde el círculo con las iniciales.}}
 
-{{captura inicio-al-entrar | **Al entrar, ir a** y **Avisarme con un sonido**, en Inicio.}}
+Arriba a la derecha, al lado de la campana, hay un **círculo con dos letras**: son las iniciales
+de su rol —`AD` administración, `MV` medicina, `AM` las dos—. Al tocarlo se abre **el menú de
+usted**: lo suyo, no lo de la clínica.
 
-:::pasos
-1. Baje en **Inicio** hasta **Al entrar, ir a**.
-2. Elija la pantalla con la que quiere que arranque su sesión. **La que corresponda** deja que
-   decida el sistema según su rol.
-   > Queda guardada al instante. La próxima vez que entre, abre ahí.
+| Qué hay | Para qué |
+|---|---|
+| **Su rol** y «Sesión activa» | Con qué permisos está trabajando |
+| **Al entrar, ir a** | Con qué pantalla arranca su sesión. **La que corresponda** deja que decida el sistema según su rol |
+| **Avisarme con un sonido** | Cuándo suena el [chat del equipo](#los-avisos-y-el-chat): **Solo cuando me nombran**, **En cada mensaje nuevo** o **Nunca** |
+| **Mi calendario** | Conectar su calendario externo |
+| **Cambiar contraseña** | La suya |
+| **Cerrar sesión** | Separado abajo, lejos de lo que se toca todos los días |
+
+:::importante
+**Las dos preferencias son personales**, no de la clínica: cambiarlas no afecta a nadie más, y
+quedan guardadas al instante.
+
+Debajo del aviso sonoro está la regla que evita el ruido inútil: «**No suena la conversación que
+tenga abierta, ni una que haya silenciado**».
 :::
 
-En **Avisarme con un sonido** se elige cuándo suena el [chat del equipo](#los-avisos-y-el-chat):
-**Solo cuando me nombran**, **En cada mensaje nuevo** o **Nunca**. No suena la conversación que
-tenga abierta ni una que haya silenciado.
+:::consejo
+**Esto vivía abajo del todo del menú lateral.** Salir del sistema pedía bajar siete grupos, los
+recientes y dos selectores. Desde el 10 de diciembre está donde está en todo lo demás: arriba a
+la derecha, y **se llega sin desplazarse desde cualquier pantalla**.
+:::
 
 ## El menú
 
-{{captura inicio-menu | El menú de la administradora, con sus cinco grupos.}}
+{{captura inicio-menu | El menú de la administradora: arriba, lo de todos los días, y los dos primeros grupos.}}
 
-Las opciones están repartidas en cinco grupos. **Cada grupo se pliega** haciendo clic en su título,
-y el sistema recuerda cómo lo dejó.
+{{captura inicio-menu-abajo | La segunda mitad del mismo menú: de Clientes hasta Datos.}}
+
+Las opciones están repartidas en **siete grupos con título**, más dos que van arriba sin ninguno.
+**Cada grupo se pliega** haciendo clic en su título, y el sistema recuerda cómo lo dejó.
 
 | Grupo | Qué hay adentro |
 |---|---|
-| *(sin título, arriba)* | Inicio y Chat del equipo |
-| **Clínica** | Agenda, Pacientes, Propietarios |
-| **Comercial** | Caja, CRM, App del cliente, Facturación electrónica, Inventario, Medicamentos controlados, Finanzas, Resultados y rentabilidad |
-| **Inteligencia** | Asesor de gestión, Casos clínicos, Casos sin actividad, Agentes IA, Área de trabajo |
-| **Administración** | Reportes, Iniciativas, Fidelización, Ventas y estacionalidad, Análisis, Personas, Clínica, Catálogos y cumplimiento, Envíos a clientes, Calidad de datos, Importar ventas de Digital Vet, Migración y envíos, Plan y suscripción, Estado de Vetline Clinic |
+| *(sin título, arriba)* | Inicio · Chat del equipo |
+| **Clínica** | Agenda · Pacientes · Propietarios |
+| **Ventas** | Caja · Facturación electrónica · Facturas de proveedores · Inventario · Medicamentos controlados |
+| **Clientes** | CRM · App del cliente · Fidelización · Envíos a clientes · Lo que se enviaría |
+| **Análisis** | Finanzas · Resultados y rentabilidad · Asesor de gestión · Reportes · Iniciativas · Ventas y estacionalidad · Análisis |
+| **Vetline Ai** | Casos clínicos · Casos sin actividad · Agentes IA · Área de trabajo |
+| **Configuración** | Personas · Clínica · Catálogos y cumplimiento · Plan y suscripción · Estado de Vetline Clinic |
+| **Datos** | Calidad de datos · Importar ventas de Digital Vet · Migración y envíos |
 
-**Un grupo sin ninguna opción visible no aparece.** Por eso el menú de recepción tiene cuatro
-grupos y el de estética, tres.
+:::consejo
+Los grupos están ordenados **por cuánto se usan**: arriba lo del día —la agenda, los pacientes, la
+caja—, y abajo lo que se toca una vez y no se vuelve a mirar. **El menú tiene alto fijo y se
+desplaza adentro**, así que lo de arriba queda siempre a la vista.
+:::
+
+**Un grupo sin ninguna opción visible no aparece.** Por eso el menú de recepción tiene menos
+grupos que el de la administración.
 
 Lo que usted ve depende de dos cosas a la vez:
 
@@ -161,6 +185,7 @@ Esta es la lista completa de quién ve qué:
 | CRM | sí | — | sí | — | — | — | — | — |
 | App del cliente | sí | — | — | — | — | — | — | — |
 | Facturación electrónica | sí | sí | — | sí | sí | — | — | sí |
+| Facturas de proveedores | sí | sí | — | sí | sí | — | — | sí |
 | Inventario | sí | sí | — | sí | sí | sí | — | sí |
 | Medicamentos controlados | sí | sí | — | — | sí | — | — | — |
 | Finanzas | sí | — | — | — | — | — | — | sí |
@@ -179,6 +204,7 @@ Esta es la lista completa de quién ve qué:
 | Clínica | sí | — | — | — | — | — | — | — |
 | Catálogos y cumplimiento | sí | sí | — | — | sí | — | — | sí |
 | Envíos a clientes | sí | sí | sí | sí | sí | sí | sí | — |
+| Lo que se enviaría | sí | sí | sí | sí | sí | sí | sí | — |
 | Calidad de datos | sí | sí | sí | sí | sí | sí | sí | — |
 | Importar ventas de Digital Vet | sí | sí | sí | sí | sí | — | — | sí |
 | Migración y envíos | sí | — | — | — | — | — | — | — |

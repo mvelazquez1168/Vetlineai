@@ -147,6 +147,23 @@ Tres grupos, cada uno con su contador de activos:
 aclara: uno es de cortesía y va al dueño; el otro es **una alerta interna al médico**.
 :::
 
+### La copia oculta
+
+{{captura avisos-copia-oculta | **Copia oculta de los avisos**, al pie de Notificaciones.}}
+
+«Cada aviso automático que sale a un cliente llega también a esta casilla, en copia oculta. **El
+cliente no la ve** y es el mismo correo, no un resumen.»
+
+Se enciende, se escribe la dirección —la de recepción, por ejemplo— y listo.
+
+:::importante
+**No llevan copia los correos al personal** —restablecer la contraseña, verificar el correo,
+invitar a un médico—: «son de quien los recibe, y algunos llevan un enlace de un solo uso».
+
+Y si se enciende sin dirección, la pantalla lo dice: «Escriba la dirección a la que debe llegar la
+copia: **encendida sin dirección no manda nada**».
+:::
+
 ### Servicios de IA
 
 - **Dictado de la consulta** — `CONSUME CRÉDITO DE IA`. «Nada se registra, se firma ni se cobra

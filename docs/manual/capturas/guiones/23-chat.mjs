@@ -96,14 +96,14 @@ export default [
     },
   },
   {
-    // EL CONTEXTO LIGADO: «Enviar mensaje sobre esto» desde la ficha de
+    // EL CONTEXTO LIGADO: «Avisar al equipo» desde la ficha de
     // Toby. Va con la médica porque es quien tiene el expediente.
     nombre: "chat-contexto",
     rol: "medico",
     ruta: TOBY,
     alto: 1000,
     async antes(pagina) {
-      await pagina.locator("button", { hasText: /Enviar mensaje sobre esto/i }).first().click();
+      await pagina.locator("button", { hasText: /Avisar al equipo/i }).first().click();
       await pagina.waitForTimeout(3000);
     },
   },

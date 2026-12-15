@@ -111,10 +111,10 @@ de laboratorio llegó**. Un clic los manda tal cual.
 
 Esto es lo que distingue al chat del equipo de cualquier otro mensajero.
 
-{{captura chat-contexto | **Enviar mensaje sobre esto**, desde la ficha de Toby: el panel se abre sabiendo de qué se habla y sugiriendo a quién mandarlo.}}
+{{captura chat-contexto | **Avisar al equipo**, desde la ficha de Toby: el panel se abre sabiendo de qué se habla y sugiriendo a quién mandarlo.}}
 
 :::pasos
-1. En la ficha del paciente, pulse **Enviar mensaje sobre esto**.
+1. En la ficha del paciente, pulse **Avisar al equipo**.
    > El panel se abre con la ficha arriba —«**SOBRE** Toby · Golden Retriever · N.º 2»— y el
    > cuadro ya escrito con «Sobre Toby: ».
 2. Elija a quién: **¿A quién se lo manda?** sugiere a dos o tres **con el motivo a la vista** —«es

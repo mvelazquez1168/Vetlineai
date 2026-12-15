@@ -105,4 +105,44 @@ export default [
       await pagina.waitForTimeout(1800);
     },
   },
+  {
+    // LA LINEA DE TIEMPO, pestana nueva del 11 de diciembre: la lista a
+    // la izquierda y el evento elegido a la derecha.
+    nombre: "paciente-linea-tiempo",
+    rol: "medico",
+    ruta: TOBY,
+    alto: 1200,
+    espera: 2500,
+    async antes(pagina) {
+      await pagina.locator("button", { hasText: /^Línea de tiempo$/ }).first().click();
+      await pagina.waitForTimeout(3000);
+      const nodo = pagina.locator("text=/EVENTOS/i").first();
+      await nodo.evaluate((n) => n.scrollIntoView({ block: "start" }));
+      await pagina.waitForTimeout(800);
+      const caja = await nodo.boundingBox();
+      const y = Math.max(0, caja.y - 110);
+      return { x: 0, y, width: 1280, height: Math.min(760, 1200 - y) };
+    },
+  },
+  {
+    // UN CACHORRO, para la edad en meses. La regla la fijo Miguel el 14
+    // de diciembre y el capitulo la cuenta entera.
+    nombre: "paciente-edad-en-meses",
+    rol: "recepcion",
+    ruta: "/pacientes",
+    alto: 900,
+    espera: 2500,
+    async antes(pagina) {
+      // LA BUSQUEDA SE ESCRIBE, no viaja en la direccion: /pacientes?q=
+      // no filtra nada y la captura salia con la lista entera.
+      const campo = pagina.locator('input[type="search"], input[placeholder*="Busc"]').first();
+      await campo.fill("Mila");
+      await pagina.waitForTimeout(2500);
+      const nodo = pagina.locator("table").first();
+      await nodo.waitFor({ timeout: 30000 });
+      const caja = await nodo.boundingBox();
+      const y = Math.max(0, caja.y - 20);
+      return { x: 0, y, width: 1280, height: Math.min(300, 900 - y) };
+    },
+  },
 ];

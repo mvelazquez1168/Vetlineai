@@ -177,6 +177,58 @@ posterior es una [[adenda]]: se agrega al lado, con su fecha y su autor, sin bor
 | El peso y la temperatura entran en las tendencias | **Resumen** de la ficha |
 | Si el producto es [[medicamento controlado]], se escribe su asiento | [[libro de controlados\|Libro de control]] |
 
+## La línea de tiempo
+
+{{captura paciente-linea-tiempo | La línea de tiempo de Toby: la lista a la izquierda, el evento elegido a la derecha.}}
+
+Es la pestaña que contesta «¿qué le pasó a este paciente?» sin tener que abrir siete pestañas:
+**todo junto, de lo más reciente a lo más antiguo**, agrupado por año y con el número total de
+eventos arriba.
+
+Entra todo lo que le pasó: **visitas, vacunas, desparasitaciones, prescripciones, laboratorios,
+grooming, documentos, consentimientos, casos de Vetline Ai y hasta los cambios de dueño**. Cada
+evento trae su fecha y quién lo hizo.
+
+:::pasos
+1. Abra la pestaña **Línea de tiempo** del paciente.
+2. Filtre si hace falta: por **tipo**, por **fechas** o escribiendo en **Buscar en la historia**.
+3. **Toque un evento** y se abre completo al lado, sin perder la lista.
+:::
+
+:::consejo
+La lista y el detalle conviven: se puede recorrer la historia de arriba abajo leyendo cada cosa
+**sin volver atrás cada vez**. Es la diferencia con ir pestaña por pestaña.
+:::
+
+:::importante
+**La fecha de un evento es la del hecho, no la de cuando se cargó.** Una atención importada de
+otro sistema aparece el día en que se atendió al paciente, que es lo que alguien busca cuando
+revisa una historia.
+:::
+
+### El historial que viene de otro sistema
+
+Las atenciones **importadas de Digital Vet** entran en la misma línea de tiempo, con su fecha
+original y su médico. Se abren enteras: el motivo, el examen **sistema por sistema**, los
+consentimientos y los adjuntos.
+
+:::importante
+**Una atención importada se puede completar, pero no se reescribe.** Lo que llegó firmado se
+conserva; lo que llegó vacío se puede llenar. La nota de una visita importada **solo se llena si
+estaba vacía**: nunca se reemplaza lo que el otro sistema traía escrito.
+:::
+
+## Volver a una atención cerrada
+
+Una atención firmada **se puede leer, imprimir y continuar**. No se abre para reescribirla: se
+abre para verla entera —el examen uno por uno, los consentimientos y los adjuntos— y, si hace
+falta seguir trabajando sobre ese caso, se continúa desde ahí.
+
+:::importante
+Lo que se registra en una atención **se ve de inmediato**, sin recargar: un medicamento cargado no
+se pierde mientras el médico sigue escribiendo.
+:::
+
 ## Errores y mensajes frecuentes
 
 | El mensaje | Por qué aparece | Cómo se resuelve |

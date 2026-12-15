@@ -184,7 +184,7 @@ Búsquelo en **Envíos a clientes** por su nombre o su correo: la fila dice si s
 por qué no se mandó.
 
 **¿Puedo mandar un recordatorio a mano?**
-Sí, desde la [[cita]] o desde la ficha del cliente, con **Enviar mensaje sobre esto**.
+Sí, desde la [[cita]] o desde la ficha del cliente, con **Avisar al equipo**.
 
 **Apagué un aviso y el cliente lo recibió igual.**
 Si ya estaba encolado antes de apagarlo, sale. Lo encolado se ve en el registro.

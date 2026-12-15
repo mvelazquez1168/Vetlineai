@@ -167,8 +167,8 @@ Es la pantalla más importante del expediente: lo que el médico mira antes de t
 2. **El nombre, el N.º de expediente y la ficha corta**: especie, raza, sexo, si está entero y la
    edad. Al lado, si el cliente tiene un [[paquete prepagado]] que cubre a este animal, cuántas
    sesiones le quedan y cuándo vence.
-3. **Las acciones**: **Registrar atención**, **Caso de IA abierto…**, **Enviar mensaje sobre
-   esto**, **Editar ficha** y **Dar de baja**.
+3. **Las acciones**: **Registrar atención**, **Caso de IA abierto…**, **Avisar al equipo**,
+   **Editar ficha** y **Dar de baja**.
 4. **Datos del paciente**: nacimiento, microchip, color y alergias.
 5. **Propietario**, con **Cambiar de dueño** y **Dejar sin dueño**.
 }}
@@ -177,16 +177,39 @@ Más abajo, fuera de lo que entra en la captura, está **Tendencias**: peso, tem
 corporal a lo largo del tiempo. Salen **solo de las visitas firmadas** —una [[atención]] en
 borrador todavía no cuenta, porque el peso puede estar a medio escribir—.
 
+### Cómo se dice la edad
+
+{{captura paciente-edad-en-meses | Dos mascotas que se llaman igual, y la de abajo tiene un año y dos meses.}}
+
+La edad **no se escribe: se deriva de la fecha de nacimiento**, y el sistema la dice como la diría
+una persona, nunca con decimales:
+
+| Qué edad tiene | Cómo se lee |
+|---|---|
+| Menos de 1 semana | «menos de 1 semana» |
+| Menos de 1 mes | En **semanas** — «3 semanas» |
+| De 1 a 11 meses | En **meses** — «6 meses» |
+| De 1 a 2 años | **Años y meses** — «1 año y 2 meses» |
+| 2 años o más | En **años** — «5 años» |
+
+:::importante
+**Se dice en semanas y no en días** porque así habla la clínica: el calendario de vacunas de un
+cachorro se cuenta en semanas, y «3 semanas» se entiende de un vistazo mejor que «21 días».
+
+Y **la edad se dice igual en todas partes** —la ficha, el encabezado, las listas, la receta, el
+informe, los mensajes y la app del cliente—, porque la arma un solo lugar. Antes, un cachorro de
+seis meses aparecía como «0,5 años», que no es una edad que nadie use.
+:::
+
 ### Las pestañas del expediente
 
-{{captura paciente-ficha-pestanas | Las doce pestañas del expediente de un paciente.}}
+{{captura paciente-ficha-pestanas | Las once pestañas del expediente de un paciente.}}
 
 | Pestaña | Qué hay |
 |---|---|
 | **Resumen** | Lista de problemas, medicación activa, alergias, predisposiciones raciales, evolución de peso y preventivos por tipo |
 | **Atención actual** | La consulta abierta en este momento, si la hay |
-| **Línea de tiempo** | Todo lo que le pasó al paciente, en orden |
-| **Visitas** | Las atenciones cerradas, una por una |
+| **[Línea de tiempo](cap:expediente#la-linea-de-tiempo)** | Todo lo que le pasó al paciente, en orden, con su detalle al lado |
 | **Vacunas** · **Desparasitaciones** | Lo aplicado y cuándo toca lo siguiente |
 | **Laboratorio** | [[estudio\|Estudios]] pedidos y sus resultados |
 | **Imágenes y documentos** | Radiografías, fotos y archivos adjuntos |

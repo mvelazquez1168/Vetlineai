@@ -1,5 +1,6 @@
 import { PoolClient } from "pg";
 import { Periodo } from "./diccionario";
+import { JOIN_LINEA_DEL_CARGO, LINEA_DEL_CARGO } from "../finanzas/lineaDelCargo";
 
 // ---------------------------------------------------------------------
 // ANÁLISIS Y CORRELACIONES — prompt 13.
@@ -132,12 +133,13 @@ export async function recalcularBase(
          -- El cliente del cargo: el dueño del paciente, y si no hay
          -- paciente —mostrador—, el de la cuenta.
          COALESCE(pac.propietario_id, cu.propietario_id) AS cliente_bruto,
-         COALESCE(c.linea_negocio, 'sin_linea') AS linea,
+         ${LINEA_DEL_CARGO} AS linea,
          c.creado_en::date AS dia,
          (c.cantidad * c.precio_unitario) - COALESCE(c.descuento, 0) AS monto
          FROM vta_cargos c
          LEFT JOIN pacientes pac ON pac.id = c.paciente_id
          LEFT JOIN vta_cuentas cu ON cu.id = c.cuenta_id
+         ${JOIN_LINEA_DEL_CARGO}
         WHERE c.tenant_id = $1
           -- LAS MISMAS EXCLUSIONES DEL DICCIONARIO: lo anulado no es un
           -- ingreso, y acá tampoco es un uso de la línea.

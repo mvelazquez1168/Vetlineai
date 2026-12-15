@@ -49,6 +49,7 @@ import {
 } from "../../lib/crmGestionApi";
 import { ETIQUETA_LINEA_NEGOCIO, LineaNegocio } from "../../lib/paletaDatos";
 import { BandejaWhatsApp } from "./BandejaWhatsApp";
+import { etiquetaDeLinea } from "../../lib/paletaDatos";
 
 // ---------------------------------------------------------------------
 // CRM — prompt 14.
@@ -72,8 +73,7 @@ import { BandejaWhatsApp } from "./BandejaWhatsApp";
 //      Un 0 se lee como «nadie lo abrió»; «no se sabe» es la verdad.
 // ---------------------------------------------------------------------
 
-const etiquetaLinea = (l: string) =>
-  ETIQUETA_LINEA_NEGOCIO[l as LineaNegocio] ?? (l === "sin_linea" ? "Sin línea" : l);
+const etiquetaLinea = (l: string) => etiquetaDeLinea(l);
 
 function AvisoSimulado({ simulado }: { simulado: boolean }) {
   if (!simulado) return null;

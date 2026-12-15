@@ -94,6 +94,32 @@ export type LineaNegocio = (typeof LINEAS_NEGOCIO)[number];
  * motivo: una leyenda necesita las dos cosas, y tener la etiqueta en
  * cada pantalla es la forma de que una diga "Pet shop" y otra "Petshop".
  */
+/**
+ * EL CODIGO Y LA ETIQUETA DE UN CARGO SIN LINEA.
+ *
+ * Decision de Miguel del 15/12. Habia NUEVE copias de este texto y no
+ * coincidian: «Sin linea asignada» en cuatro lugares, «Sin linea» en
+ * otros cuatro y «sin linea asignada» en uno. Nadie lo iba a notar,
+ * porque cada pantalla se ve por separado.
+ *
+ * El CODIGO sigue siendo `sin_linea` --esta en las consultas del
+ * backend-- y la ETIQUETA es la palabra que se pidio.
+ */
+export const SIN_LINEA = "sin_linea";
+export const ETIQUETA_SIN_LINEA = "Sin clasificar";
+
+/**
+ * El nombre de una linea de negocio para mostrar.
+ *
+ * UNA SOLA FUNCION para las siete pantallas que agrupan por linea. Un
+ * codigo que no este en el catalogo se muestra tal cual: inventarle un
+ * nombre esconderia que llego algo que no conocemos.
+ */
+export function etiquetaDeLinea(linea: string | null | undefined): string {
+  if (!linea || linea === SIN_LINEA) return ETIQUETA_SIN_LINEA;
+  return ETIQUETA_LINEA_NEGOCIO[linea as LineaNegocio] ?? linea;
+}
+
 export const ETIQUETA_LINEA_NEGOCIO: Record<LineaNegocio, string> = {
   consulta: "Consulta",
   cirugia: "Cirugía",

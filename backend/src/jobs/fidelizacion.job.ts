@@ -26,6 +26,7 @@ import {
 import type { TipoCorreo } from "../correos";
 import { programar } from "./reloj";
 import { nombreDePila } from "../nombreDePila";
+import { JOIN_LINEA_DEL_CARGO, LINEA_DEL_CARGO } from "../finanzas/lineaDelCargo";
 
 // ---------------------------------------------------------------------
 // EL TRABAJO NOCTURNO DE FIDELIZACIÓN — prompt 15a.
@@ -349,7 +350,11 @@ export async function correrFidelizacionDe(
       `SELECT DISTINCT ON (a.id)
               pa.propietario_id, pa.id AS paciente_id, a.id AS atencion_id,
               a.medico_id, a.tipo_consulta AS servicio,
-              (SELECT c.linea_negocio FROM vta_cargos c
+              -- LA REGLA UNICA. Leia la columna del cargo, que lo importado
+              -- no tiene: la encuesta de una atencion vieja salia sin
+              -- linea y el programa que depende de la linea no disparaba.
+              (SELECT ${LINEA_DEL_CARGO} FROM vta_cargos c
+                 ${JOIN_LINEA_DEL_CARGO}
                 WHERE c.origen_id = a.id AND c.anulado_en IS NULL LIMIT 1) AS linea
          FROM atenciones a
          JOIN pacientes pa ON pa.id = a.paciente_id

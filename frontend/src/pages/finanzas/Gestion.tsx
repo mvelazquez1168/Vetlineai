@@ -62,6 +62,7 @@ import {
   Variacion,
   resultadosApi,
 } from "../../lib/resultadosApi";
+import { etiquetaDeLinea } from "../../lib/paletaDatos";
 
 // ---------------------------------------------------------------------
 // FINANZAS › RESULTADOS, RENTABILIDAD Y SIMULADOR — prompt 10b.
@@ -126,7 +127,7 @@ const pct = (n: number | null | undefined) =>
 const etiquetaLinea = (l: string | null) =>
   l === null
     ? "Toda la clínica"
-    : (ETIQUETA_LINEA_NEGOCIO[l as LineaNegocio] ?? (l === "sin_linea" ? "Sin línea" : l));
+    : etiquetaDeLinea(l);
 
 const hoyISO = () => fechaHoyEnZona(undefined);
 const primeroDelMes = () => `${hoyISO().slice(0, 7)}-01`;

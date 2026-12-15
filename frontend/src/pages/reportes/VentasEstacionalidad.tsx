@@ -38,6 +38,7 @@ import {
 import { ETIQUETA_LINEA_NEGOCIO, LineaNegocio, colorDeLinea } from "../../lib/paletaDatos";
 import { useAuth } from "../../hooks/useAuth";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
+import { etiquetaDeLinea } from "../../lib/paletaDatos";
 
 // ---------------------------------------------------------------------
 // REPORTES › VENTAS Y ESTACIONALIDAD — prompt 13b, §8.
@@ -75,8 +76,7 @@ const MESES_LARGOS = [
 
 const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 
-const etiquetaLinea = (l: string) =>
-  ETIQUETA_LINEA_NEGOCIO[l as LineaNegocio] ?? (l === "sin_linea" ? "Sin línea" : l);
+const etiquetaLinea = (l: string) => etiquetaDeLinea(l);
 
 const colones = (n: number) =>
   new Intl.NumberFormat("es-CR", {

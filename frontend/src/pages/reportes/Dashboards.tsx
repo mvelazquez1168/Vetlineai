@@ -33,6 +33,7 @@ import {
   TarjetasDeMetricas,
   formatearValorDeMetrica,
 } from "../../components/metricas/TarjetasDeMetricas";
+import { etiquetaDeLinea } from "../../lib/paletaDatos";
 
 // ---------------------------------------------------------------------
 // LOS DASHBOARDS — prompt 12, §2 y §3.
@@ -64,8 +65,7 @@ const ETIQUETA_MEDIO: Record<string, string> = {
 
 function etiquetaLinea(linea: string): string {
   return (
-    ETIQUETA_LINEA_NEGOCIO[linea as LineaNegocio] ??
-    (linea === "sin_linea" ? "Sin línea asignada" : linea)
+    etiquetaDeLinea(linea)
   );
 }
 

@@ -1,5 +1,6 @@
 import { PoolClient } from "pg";
 import { deudores } from "../finanzas/cobranza";
+import { JOIN_LINEA_DEL_CARGO, LINEA_DEL_CARGO } from "../finanzas/lineaDelCargo";
 
 // ---------------------------------------------------------------------
 // §4 Y §5 — EL RESUMEN DEL CLIENTE Y EL DEL PACIENTE.
@@ -64,10 +65,11 @@ export async function resumenDeCliente(
   // paga por el perro de su empleado), y lo que gastó este cliente es
   // lo que se le cargó a él.
   const gasto = await db.query<{ linea: string; monto: string }>(
-    `SELECT COALESCE(c.linea_negocio, 'sin_linea') AS linea,
+    `SELECT ${LINEA_DEL_CARGO} AS linea,
             sum((c.cantidad * c.precio_unitario) - COALESCE(c.descuento, 0))
               ::numeric(14,2)::text AS monto
        FROM vta_cargos c JOIN vta_cuentas cu ON cu.id = c.cuenta_id
+       ${JOIN_LINEA_DEL_CARGO}
       WHERE c.tenant_id = $1 AND cu.propietario_id = $2
         AND c.anulado_en IS NULL AND cu.estado <> 'anulada'
       GROUP BY 1 ORDER BY 2 DESC`,
@@ -323,10 +325,11 @@ export async function resumenDePaciente(
   const preventivos = await preventivosPorTipo(db, tenantId, pacienteId);
 
   const gasto = await db.query<{ linea: string; monto: string }>(
-    `SELECT COALESCE(c.linea_negocio, 'sin_linea') AS linea,
+    `SELECT ${LINEA_DEL_CARGO} AS linea,
             sum((c.cantidad * c.precio_unitario) - COALESCE(c.descuento, 0))
               ::numeric(14,2)::text AS monto
        FROM vta_cargos c
+       ${JOIN_LINEA_DEL_CARGO}
       WHERE c.tenant_id = $1 AND c.paciente_id = $2 AND c.anulado_en IS NULL
       GROUP BY 1 ORDER BY 2 DESC`,
     [tenantId, pacienteId]

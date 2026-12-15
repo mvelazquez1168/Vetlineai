@@ -12,6 +12,7 @@ import {
   SIN_COSTO,
 } from "./costos";
 import { tipoCambioDelDia } from "./cuentasPagar";
+import { JOIN_LINEA_DEL_CARGO, LINEA_DEL_CARGO, lineaDelCargo, ETIQUETA_SIN_LINEA } from "./lineaDelCargo";
 
 // ---------------------------------------------------------------------
 // SIMULADOR DE ESCENARIOS — prompt 10b, §7 (y §3 del prompt 16).
@@ -598,7 +599,7 @@ export async function construirBase(
                  THEN 'servicio:' || c.servicio_id::text
                  ELSE 'producto:' || COALESCE(pre.producto_id::text, c.descripcion) END AS clave,
             COALESCE(s.nombre, pr.nombre, c.descripcion) AS nombre,
-            COALESCE(c.linea_negocio, 'sin_linea') AS linea,
+            ${lineaDelCargo("s", "pr")} AS linea,
             CASE WHEN c.servicio_id IS NOT NULL THEN 'servicio' ELSE 'producto' END AS tipo,
             sum(c.cantidad)::text AS volumen,
             sum(${INGRESO_CARGO})::numeric(14,2)::text AS ingresos,

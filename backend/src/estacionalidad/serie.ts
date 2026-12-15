@@ -1,5 +1,6 @@
 import { PoolClient } from "pg";
 import { ingresos } from "../metricas/diccionario";
+import { JOIN_LINEA_DEL_CARGO, LINEA_DEL_CARGO } from "../finanzas/lineaDelCargo";
 
 // ---------------------------------------------------------------------
 // LA SERIE DE VENTAS — prompt 13b, §1 y §2.
@@ -94,7 +95,7 @@ export async function recalcularSerie(
         unidades, monto, costo, cargos, sin_costo)
      SELECT $1,
             c.creado_en::date,
-            COALESCE(c.linea_negocio, 'sin_linea'),
+            ${LINEA_DEL_CARGO},
             pres.producto_id,
             c.servicio_id,
             COALESCE(c.realizado_por, c.creado_por),
@@ -109,6 +110,7 @@ export async function recalcularSerie(
        FROM vta_cargos c
        LEFT JOIN inv_presentaciones pres ON pres.id = c.presentacion_id
        LEFT JOIN inv_movimientos m ON m.id = c.movimiento_id
+       ${JOIN_LINEA_DEL_CARGO}
       WHERE ${CARGOS_DE_VENTA}
       GROUP BY 2, 3, 4, 5, 6`,
     [tenantId]
@@ -132,11 +134,12 @@ export async function recalcularSerie(
      SELECT $1,
             (c.creado_en AT TIME ZONE COALESCE(t.zona_horaria, 'America/Costa_Rica'))::date,
             EXTRACT(hour FROM (c.creado_en AT TIME ZONE COALESCE(t.zona_horaria, 'America/Costa_Rica')))::smallint,
-            COALESCE(c.linea_negocio, 'sin_linea'),
+            ${LINEA_DEL_CARGO},
             sum(${MONTO})::numeric(14,2),
             count(*)::int
        FROM vta_cargos c
        JOIN tenants t ON t.id = c.tenant_id
+       ${JOIN_LINEA_DEL_CARGO}
       WHERE ${CARGOS_DE_VENTA}
       GROUP BY 2, 3, 4`,
     [tenantId]

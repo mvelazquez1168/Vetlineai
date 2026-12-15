@@ -9,6 +9,7 @@ import {
   INGRESO_CARGO,
   SIN_COSTO,
 } from "../finanzas/costos";
+import { JOIN_LINEA_DEL_CARGO, LINEA_DEL_CARGO } from "../finanzas/lineaDelCargo";
 
 // ---------------------------------------------------------------------
 // EL DICCIONARIO DE MÉTRICAS — prompt 12, §1.
@@ -678,11 +679,12 @@ export async function porLineaDeNegocio(
     sin_costo: number;
   }>(
     `WITH ${CTE_COSTO_RECETA}, ${CTE_COMISION_POR_CARGO}
-     SELECT COALESCE(c.linea_negocio, 'sin_linea') AS linea,
+     SELECT ${LINEA_DEL_CARGO} AS linea,
             sum(${INGRESO_CARGO})::numeric(14,2)::text AS ingresos,
             COALESCE(sum(${COSTO_DIRECTO}), 0)::numeric(14,2)::text AS costo,
             count(*) FILTER (WHERE ${SIN_COSTO})::int AS sin_costo
        ${FROM_CARGOS_CON_COSTO}
+       ${JOIN_LINEA_DEL_CARGO}
       WHERE ${CARGOS_DEL_PERIODO}
       GROUP BY 1
       ORDER BY 2 DESC`,
@@ -730,7 +732,7 @@ export async function listaDeMargen(
   const r = await db.query(
     `WITH ${CTE_COSTO_RECETA}, ${CTE_COMISION_POR_CARGO}
      SELECT c.creado_en::date::text AS fecha,
-            COALESCE(c.linea_negocio, 'sin_linea') AS linea,
+            ${LINEA_DEL_CARGO} AS linea,
             COALESCE(pr.nombre, s.nombre, c.descripcion) AS item,
             c.cantidad,
             ${INGRESO_CARGO}::numeric(14,2) AS ingreso,
@@ -742,6 +744,7 @@ export async function listaDeMargen(
        LEFT JOIN inv_presentaciones pre ON pre.id = c.presentacion_id
        LEFT JOIN inv_productos pr ON pr.id = pre.producto_id
        LEFT JOIN inv_servicios s ON s.id = c.servicio_id
+       ${JOIN_LINEA_DEL_CARGO}
       WHERE ${CARGOS_DEL_PERIODO}
       ORDER BY c.creado_en DESC`,
     [tenantId, p.desde, p.hasta]

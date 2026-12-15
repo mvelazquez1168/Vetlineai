@@ -296,7 +296,41 @@ async function main() {
         );
         pacientes.push(pa.rows[0].id);
       }
-      return { medicoId: medico.rows[0].id, clientes, pacientes };
+      // UN SERVICIO POR LINEA, y el cargo lo referencia.
+      //
+      // Antes el fixture escribia `vta_cargos.linea_negocio` a mano y no
+      // creaba servicios. Eso dejo de funcionar el 15/12, cuando la linea
+      // paso a DERIVARSE del servicio o del producto del cargo
+      // (`finanzas/lineaDelCargo.ts`): los cargos sembrados caian todos en
+      // «Sin clasificar».
+      //
+      // No se arreglo volviendo a leer la columna --eso seria devolver el
+      // defecto que la regla corrige-- sino sembrando lo que los datos
+      // REALES tienen: un servicio del catalogo, con su linea. El fixture
+      // estaba mintiendo sobre la forma del dato.
+      const servicioPorLinea = new Map<string, string>();
+      // Las seis lineas que el fixture siembra. Escritas aca y no
+      // deducidas: si manana se siembra una septima, este arreglo tiene
+      // que crecer con ella y la asercion de «las seis lineas» avisa.
+      const LINEAS_SEMBRADAS = [
+        "grooming",
+        "consulta",
+        "vacunacion",
+        "farmacia",
+        "imagen",
+        "pet_shop",
+      ];
+      for (const l of LINEAS_SEMBRADAS) {
+        const sv = await db.query<{ id: string }>(
+          `INSERT INTO inv_servicios
+             (tenant_id, codigo, nombre, precio, linea_negocio, activo, codigo_cabys)
+           VALUES ($1,$2,$3,1,$4,true,'8512100000000') RETURNING id`,
+          [tenantId, `PRB-${l}`, `${l} de prueba`, l]
+        );
+        servicioPorLinea.set(l, sv.rows[0].id);
+      }
+
+      return { medicoId: medico.rows[0].id, clientes, pacientes, servicioPorLinea };
     });
 
     const rnd = azar(20261130);
@@ -318,15 +352,19 @@ async function main() {
       await db.query(
         `INSERT INTO vta_cargos
            (tenant_id, cuenta_id, origen, descripcion, paciente_id, cantidad,
-            precio_unitario, linea_negocio, creado_por, creado_en)
-         VALUES ($1,$2,'manual',$3,$4,1,$5,$6,$7,
-                 ($8::date + ($9 || ' hours')::interval) AT TIME ZONE 'America/Costa_Rica')`,
+            precio_unitario, servicio_id, linea_negocio, creado_por, creado_en)
+         VALUES ($1,$2,'manual',$3,$4,1,$5,$6,$7,$8,
+                 ($9::date + ($10 || ' hours')::interval) AT TIME ZONE 'America/Costa_Rica')`,
         [
           tenantId,
           cuenta.rows[0].id,
           `${linea} de prueba`,
           datos.pacientes[idx % datos.pacientes.length],
           monto,
+          datos.servicioPorLinea.get(linea) ?? null,
+          // La columna se sigue escribiendo porque el comprobante la usa
+          // (ver la excepcion declarada en verificar_linea_del_cargo.ts);
+          // lo que ya NO depende de ella es el analisis.
           linea,
           datos.medicoId,
           dia,

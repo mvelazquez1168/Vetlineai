@@ -363,3 +363,7 @@ Relevamiento en `relevamiento-2026-12-14.md`; el crudo del log, en `relevamiento
   las **seis páginas que le faltaban a `docs/ayuda/`** escritas —entrar al sistema, línea de
   tiempo, estancia y cirugía, cuenta corriente, plan y suscripción, reporte de grooming—, con sus
   preguntas en el banco (75/75), su capítulo en `CAPITULO_POR_AYUDA` y su fila en el índice.
+- [x] **M9.11** Pasada en el navegador por los seis capítulos que llevaban más tiempo sin
+  revisarse —agenda, consentimientos, certificados, estancia, finanzas y fidelización—, con sus
+  **23 capturas rehechas**. Consentimientos quedó exacto; los otros cinco no. Tres hallazgos
+  nuevos (**V-023** a **V-025**), ninguna línea de código de la aplicación tocada.

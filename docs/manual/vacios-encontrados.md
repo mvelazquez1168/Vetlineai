@@ -603,3 +603,67 @@ palabras siguientes no.
 **Efecto en el manual:** las tres frases se **citan tal cual** cuando el capítulo las cita, porque
 es lo que la persona va a leer en pantalla; el texto propio del manual sigue tratando de usted.
 Es la misma familia del **V-002**, que ya anotaba la mezcla de tratos en la pantalla de ingreso.
+---
+
+## V-023 · Un certificado de vacunas emitido con un error no se puede dar de baja
+
+**Dónde:** pestaña **Vacunas** del paciente, y la página pública de verificación.
+
+**Qué se esperaba:** que un certificado emitido por error pudiera revocarse, como se puede con el
+carné de la app. Un certificado es un documento que sale de la clínica con su firma: si lleva un
+dato mal, hace falta poder decir «ese ya no vale».
+
+**Qué pasa:** el único botón que corta enlaces es **Dar de baja el carné de la app**, y en el
+código corta exclusivamente las filas cuyo `contenido->>'documento'` es `'carne'`
+(`backend/src/appCliente/carne.ts`, `revocarCarnesDeMascota`). El certificado que emite el médico
+—el del botón **Certificado de vacunas**— **no tiene ninguna pantalla que lo revoque**, aunque la
+columna `revocado_en` de `exp_certificados_vacunas` exista desde la migración 249 y la página
+pública ya sepa tratar un enlace cortado.
+
+**Cómo se comprobó:** leyendo `revocarCarnesDeMascota` y `carnesVivos`, que filtran por
+`documento = 'carne'`, y recorriendo la pestaña **Vacunas** en el navegador: los tres botones son
+**Certificado de vacunas**, **Enviárselo al cliente** y **Dar de baja el carné de la app**.
+
+**Efecto en el manual:** el capítulo de certificados **decía que un certificado se podía revocar**,
+y no es así. Se corrigió el 15 de diciembre: la sección pasó a llamarse «Dar de baja el carné de la
+app» y dice con todas las letras que el certificado del médico no se da de baja desde ninguna
+pantalla, y qué hacer en su lugar.
+
+---
+
+## V-024 · El cierre del día no deja ver si ya se cerró
+
+**Dónde:** **Finanzas › Cierre del día**.
+
+**Qué se esperaba:** que la pantalla dijera si el día **ya está cerrado**, quién lo cerró y
+cuándo. Es la misma necesidad que resuelve el arqueo de caja, que sí lo muestra.
+
+**Qué pasa:** el botón **Cerrar el día** está siempre disponible y la pantalla no muestra ningún
+estado de cierre: abriendo el mismo día dos veces se ve lo mismo antes y después.
+
+**Cómo se comprobó:** en el navegador, con el usuario **contador**, sobre el 30 de noviembre —el
+día con más cobros de la clínica de demostración— y sobre el día de hoy sin ventas.
+
+**Efecto en el manual:** el capítulo describe el botón y qué hace, y **no promete** un estado de
+cierre que la pantalla no tiene.
+
+---
+
+## V-025 · Las capturas del expediente dejaron de encontrarse por rol
+
+**Dónde:** las pestañas del expediente (`PestanasExpediente.tsx`).
+
+**Qué se esperaba:** que `getByRole("button", { name: "Vacunas", exact: true })` encontrara la
+pestaña, como hacía hasta la entrega del 6 de diciembre.
+
+**Qué pasa:** el localizador por rol **ya no las encuentra** —el mismo síntoma que tuvieron las
+capturas de laboratorio cuando la barra se volvió pegajosa—, aunque el texto del botón sigue siendo
+exactamente «Vacunas». Con un localizador por texto se encuentran sin problema.
+
+**Cómo se comprobó:** tres capturas del guion 10 fallaron por tiempo agotado esperando el
+localizador, y un volcado de `document.querySelectorAll("button")` en la misma página mostró el
+botón con su texto exacto. Con `locator("button").filter({ hasText: /^Vacunas$/ })` anda.
+
+**Efecto en el manual:** ninguno sobre el contenido. Es un aviso para quien toque los guiones: en
+el expediente hay que localizar **por texto**, no por rol. Puede ser síntoma de algo del árbol de
+accesibilidad de esa barra, y por eso queda anotado y no sólo arreglado.

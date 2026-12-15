@@ -81,6 +81,9 @@ La agenda recuerda cómo la dejó: si la cierra en la vista por sala, la próxim
 6. Elija el **Veterinario**, revise **Fecha**, **Hora** y **Duración**, y la **Prioridad**.
 7. Si hace falta, elija la **Sala** y los **Equipos**.
 8. Escriba el **Motivo de consulta**.
+   > Arriba del cuadro de texto están los motivos del catálogo de la clínica —consulta general,
+   > control, vacunación, herida o traumatismo, urgencia…—. **Tocar uno lo agrega al texto**, no lo
+   > reemplaza: se pueden encadenar varios y seguir escribiendo a mano.
 9. **Guardar**.
    > La cita aparece en la grilla, en estado **Programada**.
 :::
@@ -110,14 +113,28 @@ clic en la cita.
 
 :::pasos
 1. Haga clic en la cita en la grilla.
-   > Se abre **Detalle de la Cita** a la derecha, con el paciente, su dueño, el estado, el médico,
-   > la sala, la fecha, el horario, la prioridad y el motivo.
-2. En **CAMBIAR ESTADO**, presione el botón que corresponda.
+   > Se abre **Detalle de la Cita** a la derecha, con la foto de la mascota, el paciente, su dueño
+   > —los dos enlazados a su ficha—, el estado, el médico, la sala, los **equipos** reservados, el
+   > **paquete** que cubre la cita si lo hay, la fecha, el horario, la prioridad y el motivo.
+2. En **Cambiar estado**, presione el botón que corresponda.
    > El panel solo muestra los cambios **válidos desde el estado actual**: no ofrece nada que el
    > sistema vaya a rechazar después.
 3. **Editar** abre el formulario para cambiar hora, médico, sala o motivo. **Cerrar** cierra el
-   panel sin tocar nada.
+   panel sin tocar nada. Si quien mira es **médico**, hay además **Registrar atención**, que abre
+   la atención de esa cita sin dar la vuelta por el expediente.
 :::
+
+:::importante
+**Por dónde se le avisa al dueño, dicho antes de prometerlo.** El panel pregunta por el mismo
+camino que usa el envío de verdad y escribe **«Se le avisa por …»** —y **«(no es el canal que
+prefiere)»** cuando el consentimiento obliga a usar el otro—, o **«No se le puede avisar: …»** con
+el motivo. Es el dato que hace falta antes de decirle al cliente «le mando un WhatsApp».
+:::
+
+**Cancelar pide el motivo.** El botón es **Cancelar cita**; abre un cuadro con **Motivo de la
+cancelación** y se confirma con **Confirmar cancelación** —o **Volver**, si fue un clic de más—. El
+motivo queda guardado y es lo que después se lee en **Agenda › Analíticas**, en
+**Motivos de Cancelación**.
 
 ### Mover una cita de hora
 
@@ -175,7 +192,7 @@ no-shows, duración real contra la agendada.
 | Prioridad | Baja, Normal, Alta o Emergencia | Sí | Normal | Viene en Normal |
 | Sala | Dónde se atiende | No | Consultorio 1 | Queda **Sin sala asignada** y no se comprueba si el espacio está libre |
 | Equipos | El equipo que la cita reserva | No | Ultrasonido | No se reserva nada |
-| Motivo de consulta | Por qué viene | No | Vómitos desde ayer | La cita queda sin contexto para quien la atienda |
+| Motivo de consulta | Por qué viene. Los motivos del catálogo se agregan al texto con un toque | No | Vómitos desde ayer | La cita queda sin contexto para quien la atienda |
 
 ## Estados de una cita
 

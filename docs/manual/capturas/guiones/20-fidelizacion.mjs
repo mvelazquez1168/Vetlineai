@@ -33,6 +33,18 @@ export default [
     },
   },
   {
+    // LA ENCUESTA (pasada del 15 de diciembre): la pestaña existia y el
+    // capitulo no la contaba. El recorte arranca en el aviso de las dos
+    // preguntas distintas, que es lo que hay que leer antes del numero.
+    nombre: "fidelizacion-encuesta",
+    rol: "admin",
+    ruta: "/admin/fidelizacion?tab=encuesta",
+    alto: 1050,
+    async antes(pagina) {
+      return recorteDesde(pagina, "/Dos preguntas distintas/", 620);
+    },
+  },
+  {
     nombre: "fidelizacion-referidos",
     rol: "admin",
     ruta: "/admin/fidelizacion?tab=referidos",

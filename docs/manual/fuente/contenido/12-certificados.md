@@ -37,7 +37,16 @@ entrar al sistema.
    > Se genera el PDF y se descarga en el mismo momento. **Emitir y descargar son un solo paso**:
    > no queda un certificado emitido que nadie bajó.
 3. Para mandárselo al dueño, use **Enviárselo al cliente**.
-   > Le llega por correo. Queda registrado cuándo se mandó y por qué canal.
+   > Le llega por correo. Queda registrado cuándo se mandó y por qué canal. Si no se le puede
+   > escribir, el sistema lo dice con todas las letras —«No se le pudo enviar: … Descárguelo y
+   > entrégueselo»— en vez de dejarlo creyendo que salió.
+:::
+
+:::importante
+**El certificado del médico y el carné de la app no son lo mismo.** El certificado lo emite la
+clínica desde acá, lo firma un médico y sirve para un viaje o un trámite. El **carné** lo genera
+**el cliente desde su teléfono**, lleva su propio código y se explica en
+[La app del cliente](cap:app-cliente). Los dos se verifican en la misma página pública.
 :::
 
 :::consejo
@@ -54,8 +63,31 @@ auténtico:
 :::pasos
 1. Abra la dirección del certificado, la que viene en el PDF.
    > No hace falta cuenta ni contraseña.
-2. La página muestra los datos tal como los emitió la clínica: el paciente, su especie, su fecha
-   de nacimiento, su [[microchip|número de microchip]], su número de expediente y su propietario.
+2. La página contesta **«Certificado auténtico»** y dice quién lo emitió y cuándo: «Lo emitió
+   Clínica … el 15 de diciembre de 2026. **Lo que ve a continuación es exactamente lo que el
+   documento decía el día que se emitió**».
+3. Debajo, los datos tal como los emitió la clínica: el paciente, su especie, su fecha de
+   nacimiento, su [[microchip|número de microchip]], su número de expediente y su propietario; la
+   tabla de **Vacunas y desparasitaciones** con fecha, tipo, producto, [[lote]], próxima y quién
+   aplicó; y **Emitido por**, con el médico y su **colegiatura**, la clínica, su dirección y su
+   teléfono.
+4. Al pie, el **código de verificación del documento**, que «debe coincidir con el que está impreso
+   junto al código de barras bidimensional».
+:::
+
+:::importante
+**Las dosis marcadas «histórico» están, y dicen que no son de la clínica.** La página lo aclara:
+«no las aplicó esta clínica: las registró por lo que informó el propietario, con el documento que
+trajo de otra clínica. **Figuran en el expediente, pero la clínica no las certifica como propias**».
+:::
+
+Si el código no corresponde a ningún certificado emitido, la página contesta **«Este certificado no
+se pudo verificar»** y explica las dos razones posibles: que el documento no sea auténtico, o que
+el código se haya copiado incompleto.
+
+:::consejo
+Un código que no verifica **no es automáticamente un documento falso**. Antes de desconfiar: si lo
+escaneó, pruebe otra vez; si lo escribió a mano, revise carácter por carácter.
 :::
 
 :::importante
@@ -64,14 +96,29 @@ sistema guarda su contenido y una huella de ese contenido: si alguien modificara
 muestra la página de verificación ya no coincidiría.
 :::
 
-## Revocar un certificado
+## Dar de baja el carné de la app
 
-Un certificado emitido por error se puede **revocar**. No se borra: queda registrado quién lo
-revocó y cuándo, y la página de verificación pasa a decir que ese certificado ya no vale.
+En la misma pestaña **Vacunas**, cuando la mascota tiene algún carné vivo, aparece un tercer
+botón: **Dar de baja el carné de la app** —o **Dar de baja N carnés de la app**, si hay varios—.
+No aparece si no hay ninguno: un botón que no hace nada es peor que no tenerlo.
+
+Sirve para un caso concreto: **el enlace del QR es un portador**. Quien lo tiene, ve el carné. Si
+el cliente lo compartió con la guardería equivocada, o si la clínica descubre que un dato estaba
+mal, lo único que hace que ese papel deje de valer es cortar el enlace.
 
 :::irreversible
-Revocar no se deshace. Si lo que pasó es que el certificado quedó viejo porque se aplicó otra
-vacuna, **no hay que revocarlo**: se emite uno nuevo y listo.
+Se dan de baja **todos los carnés vivos de esa mascota, no uno**. La pantalla lo dice antes:
+«quien escanee el código QR deja de ver el carné y la página dice que no es válido».
+
+**No borra ninguna vacuna ni el certificado emitido por un médico**, y **el cliente puede generar
+uno nuevo desde su app cuando quiera**: dar de baja el carné no le cierra la puerta, le invalida
+el papel que circuló.
+:::
+
+:::importante
+**El certificado que emite el médico no se puede dar de baja desde ninguna pantalla.** Si se emitió
+con un error, lo que hay es emitir uno nuevo —el certificado es una foto del momento— y, si el
+viejo ya se entregó, avisarle a quien lo recibió. Está anotado en `vacios-encontrados.md`.
 :::
 
 ## Errores y mensajes frecuentes

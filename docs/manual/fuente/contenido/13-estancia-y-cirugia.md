@@ -40,8 +40,11 @@ dos botones:
 |---|---|
 | **Marcar la salida** | El paciente se fue. Deja de figurar en la clínica |
 | **Se queda en la clínica** | El paciente queda internado. Pide una observación: por qué se queda |
+| **Ya no se queda** | Se quita la marca de estancia. Vuelve a contar como alguien que está de paso |
 
-Una vez marcada, la salida se puede **deshacer** si fue un error.
+Una vez marcada, la salida se puede **deshacer** con **Deshacer la salida**, si fue un error. El
+tiempo no se edita a mano a propósito: un campo editable invitaría a «corregirlo» para que la
+estancia dé otro número.
 
 :::pasos
 1. En la atención abierta, presione **Se queda en la clínica**.

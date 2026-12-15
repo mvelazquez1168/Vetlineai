@@ -64,8 +64,8 @@ pagos**.
 Lo que sale y no es compra de mercadería: el alquiler, el agua, la luz, el internet, los
 salarios.
 
-Arriba: **gastos del mes** con la comparación contra el mes anterior, y —el número que importa—
-**sin soporte fiscal**, con su explicación: **«lo que el contador no puede deducir»**.
+Arriba, tres números: **gastos del mes** con su variación, **mes anterior** para comparar, y —el
+que importa— **sin soporte fiscal**, con su explicación: **«lo que el contador no puede deducir»**.
 
 :::pasos
 1. En **Finanzas › Gastos**, registre el gasto.
@@ -79,6 +79,11 @@ Arriba: **gastos del mes** con la comparación contra el mes anterior, y —el n
 El gráfico **por categoría** sirve para la conversación anual con el contador: muestra en qué se
 va la plata que no es mercadería.
 :::
+
+**Los gastos de todos los meses no se cargan uno por uno.** El alquiler, el internet y el agua se
+dejan configurados como recurrentes y, una vez al mes, **Generar los recurrentes del mes** los crea
+de una vez. El botón trae la cuenta entre paréntesis —«Generar los recurrentes del mes (0)»—, así
+que se ve antes de tocarlo si queda alguno por generar.
 
 ## Cuentas por cobrar
 
@@ -103,9 +108,10 @@ cliente en la misma semana.
 
 ### La cobranza
 
-Desde la fila se le puede mandar un recordatorio de pago al deudor. El sistema comprueba antes si
-se le puede escribir —sus [[consentimiento|consentimientos]] y la franja horaria— y deja registro
-de lo que mandó.
+Desde la fila, **Recordar el saldo** le manda un recordatorio de pago al deudor. El sistema
+comprueba antes si se le puede escribir —sus [[consentimiento|consentimientos]] y la franja
+horaria— y deja registro de lo que mandó, que es lo que después se lee en la columna
+**Último aviso**.
 
 ## El cierre del día
 
@@ -115,16 +121,20 @@ Es donde se comprueba que **lo que entró a la caja llegó al banco**. No es el
 [[arqueo]] —ese cuenta la plata del cajón—: esto [[conciliar|concilia]] contra la cuenta
 bancaria.
 
-Arriba: **ventas del día**, **efectivo**, **depositado** y **falta conciliar**, con el veredicto
-en una línea: «el día cuadra».
+Se elige el **Día** arriba —se puede cerrar un día anterior— y la pantalla muestra **ventas del
+día**, **efectivo**, **depositado** y **falta conciliar**, con el veredicto en una línea: «el día
+cuadra».
 
-Debajo, tres bloques:
+Debajo, cuatro bloques:
 
-| Bloque | Qué se marca |
+| Bloque | Qué muestra o qué se marca |
 |---|---|
+| **Por medio de pago** | Cómo se repartió lo cobrado ese día por [[medio de pago]]: efectivo, tarjeta, SINPE, crédito |
 | **SINPE Móvil, uno por uno** | Cada cobro, contra lo que de verdad llegó a la cuenta |
 | **Datáfono** | Los cobros con tarjeta, contra el [[lote]] del datáfono |
-| **Depósitos de efectivo** | Lo que se llevó al banco |
+| **Depósitos de efectivo** | Lo que se llevó al banco, con **Registrar un depósito** |
+
+Cuando todo está marcado, **Cerrar el día** deja el día conciliado.
 
 :::importante
 El SINPE se marca **cobro por cobro y no por el total**, y la pantalla explica por qué: «Un cobro

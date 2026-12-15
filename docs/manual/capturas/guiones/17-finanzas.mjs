@@ -42,6 +42,16 @@ export default [
     ruta: "/finanzas?tab=cierre",
     alto: 1050,
     async antes(pagina) {
+      // UN DIA CON COBROS, no el de hoy: el cierre de un dia sin ventas
+      // dice «todavia no se vendio nada hoy» y no muestra ni un SINPE ni
+      // un lote de datafono, que es justo lo que la captura tiene que
+      // explicar. El 30 de noviembre es el dia con mas cobros de la
+      // clinica de demostracion de esta sesion.
+      const dia = pagina.locator('input[type="date"]').first();
+      if (await dia.count()) {
+        await dia.fill("2026-11-30");
+        await pagina.waitForTimeout(2500);
+      }
       return recorteDesde(pagina, "/SINPE Móvil, uno por uno/", 420);
     },
   },

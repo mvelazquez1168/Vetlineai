@@ -13,13 +13,16 @@ modulo: crm
 La **[[fidelización]]** es la parte del sistema que trabaja sobre **la relación**, no sobre la visita: que el cliente
 vuelva, que diga qué le pareció y que traiga a otro.
 
-Cuatro cosas distintas bajo el mismo techo:
+La pantalla está en **Administración › Fidelización** y tiene **seis pestañas**:
 
-- **Programas** — secuencias automáticas que se disparan con un hecho: un cliente nuevo, un
-  cumpleaños, un cliente que dejó de venir.
-- **Tablero** — si eso está funcionando.
-- **Voz del cliente** — qué dicen, agrupado por tema.
-- **Referidos** — el programa que premia a quien trae a otro.
+| Pestaña | Qué hay |
+|---|---|
+| **Programas** | Secuencias automáticas que se disparan con un hecho: un cliente nuevo, un cumpleaños, un cliente que dejó de venir |
+| **Tablero** | Si eso está funcionando |
+| **Voz del cliente** | Qué dicen, agrupado por tema |
+| **Encuesta** | El **NPS** y la calificación de cada visita, que son dos preguntas distintas |
+| **Paquetes** | Los [paquetes prepagados](cap:paquetes): catálogo, vendidos, [[pasivo]] y rentabilidad |
+| **Referidos** | El programa que premia a quien trae a otro |
 
 **Quién lo usa.** La administración configura y mide; recepción responde los comentarios.
 
@@ -76,6 +79,13 @@ Lo que distingue a este tablero está escrito en él:
 Cada métrica trae **qué cuenta** —«de los 57 clientes con una atención o una venta entre hace 24 y
 hace 12 meses, 40 volvieron»— y su **salvedad** cuando la tiene.
 
+Debajo de los números hay dos tablas más:
+
+| Tabla | Qué muestra |
+|---|---|
+| **Por programa** | Para cada programa: cuántos clientes tiene **activas**, cuántas **convertidas**, cuántas **cortadas**, el **ingreso atribuido** y el **costo de beneficios** |
+| **Tareas de detractores** | Las tareas que abrió un comentario malo, para que no queden sin dueño |
+
 :::importante
 La salvedad más importante es la de **regreso a 90 días con y sin bienvenida**: **no son
 comparables**. «Recibieron la bienvenida porque dieron consentimiento y tenían correo cargado, que
@@ -100,10 +110,34 @@ Los temas se muestran **siempre contra el período anterior**, y la pantalla exp
 comentarios de espera" no dice nada; **"14, el doble que el mes pasado" es una decisión**». Cada
 tema trae **ejemplos reales**, en las palabras del cliente.
 
+Abajo, la lista de comentarios uno por uno —**lo que dijo**, el **cliente**, el **tipo**, el
+**estado** y el **responsable**—, con un filtro de **Estado**: todos, nuevos, asignados,
+respondidos o cerrados. Un comentario se le **asigna a alguien** y es esa persona la que lo
+contesta: así es como un comentario deja de ser una queja suelta y pasa a ser una tarea.
+
 :::consejo
 «Un buzón que nadie contesta deja de recibir comentarios.» El contador de **fuera de plazo** está
 para eso.
 :::
+
+## La encuesta: dos preguntas distintas
+
+{{captura fidelizacion-encuesta | **Fidelización › Encuesta**: el NPS arriba y la calificación de cada visita abajo.}}
+
+Es la pestaña donde se lee lo que contestaron los clientes, y lo primero que dice es que **no son
+la misma pregunta**:
+
+> **El NPS mide la lealtad a la clínica** —«¿la recomendaría?»— y se pregunta **como máximo cada
+> 90 días**. **La calificación mide cada visita** y se pregunta siempre. El NPS es el porcentaje
+> de promotores menos el de detractores, **no el promedio de los puntajes**.
+
+Arriba, el **NPS** con sus **promotores**, **detractores** y la **tasa de respuesta**, y la cuenta
+escrita en palabras: «sobre 12 respuestas de 12 enviadas (100 % de respuesta): 6 promotores, 3
+neutrales, 3 detractores».
+
+Abajo, **Satisfacción por visita** —«12 calificaciones, promedio 4.08 de 5»— repartida **por
+médico** y **por servicio**, y **Las respuestas** una por una, con el cliente, el puntaje, qué dijo,
+el médico y la **tarea** que se abrió si hizo falta.
 
 ## Los referidos
 
@@ -120,7 +154,7 @@ beneficios automáticamente**: uno a quien refirió y otro al referido.
 El **crédito a favor** queda como [[saldo]] del cliente y la caja lo aplica como un
 [[medio de pago]] más.
 
-### Los dos límites que protegen el margen
+### Los límites que protegen el margen
 
 :::importante
 - **Tope en colones.** «Sin tope, el 20 % de una cuenta de ₡300 000 son ₡60 000.»
@@ -130,7 +164,18 @@ El **crédito a favor** queda como [[saldo]] del cliente y la caja lo aplica com
   que no pudo verificar el margen**.
 :::
 
+Los otros cuatro son de tiempo y de cantidad, y están en la misma pestaña:
+
+| Límite | Para qué está |
+|---|---|
+| **Monto mínimo de esa visita** | Que una visita de ₡3 000 no dispare el beneficio |
+| **Plazo para calificar (días)** | Hasta cuándo cuenta la visita del referido |
+| **El beneficio vence en (días)** | Que un crédito otorgado no quede vivo para siempre |
+| **Referidos premiados por cliente al año** | El tope de cuántas veces se le premia al mismo cliente |
+
 Además se puede acotar a qué [[línea de negocio|líneas de negocio]] aplica y a cuáles **nunca**.
+Las líneas son las diez de la clínica: consulta, cirugía, hospitalización, laboratorio, imagen,
+farmacia, pet shop, grooming, hotel y vacunación.
 
 :::importante
 **El programa de referidos no puede saltear el tope de [[descuento]] de la clínica.** Al guardar

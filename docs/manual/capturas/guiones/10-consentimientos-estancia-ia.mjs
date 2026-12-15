@@ -3,8 +3,19 @@
 
 const TOBY = "/pacientes/1acf9b72-b082-4c05-b605-1258fd44b70c";
 
+// LAS PESTANAS DEL EXPEDIENTE, POR TEXTO Y NO POR ROL.
+//
+// `getByRole("button", { name, exact: true })` dejo de encontrarlas
+// —mismo sintoma que tuvieron las capturas de laboratorio cuando la
+// barra se volvio pegajosa—. El localizador por texto si las encuentra,
+// y el `scrollIntoView` hace falta porque la barra queda tapada por las
+// franjas de alertas del paciente.
 async function pestana(pagina, nombre) {
-  await pagina.getByRole("button", { name: nombre, exact: true }).first().click();
+  const tab = pagina.locator("button").filter({ hasText: new RegExp("^" + nombre + "$") }).last();
+  await tab.waitFor({ timeout: 30000 });
+  await tab.evaluate((n) => n.scrollIntoView({ block: "center" }));
+  await pagina.waitForTimeout(400);
+  await tab.click();
   await pagina.waitForTimeout(2600);
 }
 

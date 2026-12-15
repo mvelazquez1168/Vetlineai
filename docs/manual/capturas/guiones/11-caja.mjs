@@ -77,4 +77,28 @@ export default [
   // sesion ya no muestra ningun aviso —la pantalla toma la sesion
   // abierta de la clinica—, asi que la captura mostraba un recorte de
   // 220 px de una pantalla normal.
+  {
+    // LA CUENTA CORRIENTE DE UN CLIENTE.
+    //
+    // EL RECORTE SE QUEDA ARRIBA A PROPOSITO: abajo esta la lista de
+    // facturas a credito, con sus consecutivos de Hacienda de la
+    // importacion. El capitulo no necesita verlos y el manual no lleva
+    // numeros de comprobante de nadie.
+    nombre: "caja-cuenta-corriente",
+    rol: "caja",
+    ruta: "/ventas/cuenta-corriente",
+    alto: 1200,
+    espera: 2500,
+    async antes(pagina) {
+      const campo = pagina.locator("input").first();
+      await campo.fill("Rebeca");
+      await pagina.waitForTimeout(2500);
+      await pagina.locator("li, [role=option]", { hasText: /Rebeca/ }).first().click();
+      await pagina.waitForTimeout(4000);
+      const nodo = pagina.locator("text=/Cuenta corriente del cliente/").first();
+      const caja = await nodo.boundingBox();
+      const y = Math.max(0, caja.y - 30);
+      return { x: 0, y, width: 1280, height: Math.min(600, 1200 - y) };
+    },
+  },
 ];

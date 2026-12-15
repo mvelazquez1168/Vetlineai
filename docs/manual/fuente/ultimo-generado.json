@@ -1,6 +1,6 @@
 {
- "bytes": 13569477,
- "mb": 12.94,
+ "bytes": 13633413,
+ "mb": 13,
  "capitulos": [
   {
    "id": "portada",
@@ -95,6 +95,12 @@
   {
    "id": "caja",
    "titulo": "Caja y cobros",
+   "parte": "Operación y dinero",
+   "origen": "sistema"
+  },
+  {
+   "id": "cuenta-corriente",
+   "titulo": "La cuenta corriente del cliente",
    "parte": "Operación y dinero",
    "origen": "sistema"
   },
@@ -333,10 +339,10 @@
    "origen": "sistema"
   }
  ],
- "capturas": 167,
+ "capturas": 168,
  "esquemas": 14,
  "glosario": 114,
- "enlacesInternos": 969,
+ "enlacesInternos": 985,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",

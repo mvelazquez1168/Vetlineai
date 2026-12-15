@@ -64,12 +64,46 @@ El orden de prioridad por omisión:
 
 :::pasos
 1. Entre a **CRM › WhatsApp**.
-2. Revise la **vista previa** del texto. Si hace falta, **edítelo**: queda registrado el texto
-   final.
+2. Revise la **vista previa** del texto, que se ve entero y sin recortar. Si hace falta,
+   **Editar el texto**: queda registrado el final, y el envío se marca «texto editado».
 3. Presione **Enviar por WhatsApp**.
-   > Se abre WhatsApp con el chat del cliente y el texto puesto. Revise y envíe **allá**.
-4. Vuelva y marque el **resultado**.
-5. Con el **modo seguido**, el siguiente queda listo con un toque.
+   > **La primera vez en esa computadora** el sistema pregunta **dónde abrirlo**: la
+   > **aplicación** de WhatsApp o **WhatsApp Web**. Se pregunta una sola vez y después se puede
+   > cambiar.
+   > WhatsApp se abre **directo en el chat del cliente, con el texto puesto**. Revise y envíe
+   > **allá**.
+4. Vuelva y pulse **Ya lo envié**.
+5. Marque el **resultado** de la conversación.
+:::
+
+:::importante
+**«Enviar por WhatsApp» abre WhatsApp y nada más.** Hasta el 14 de diciembre pasaba por la página
+«Continuar al chat» de WhatsApp y después por el aviso del navegador: **dos clics de más por cada
+mensaje**, y recepción despacha decenas por mañana.
+
+Ahora va derecho, y **siempre a la misma pestaña**: treinta mensajes no dejan treinta pestañas de
+WhatsApp Web abiertas.
+:::
+
+:::consejo
+**La elección es de esa computadora, no de la clínica ni de la persona.** La misma recepcionista
+usa el mostrador —donde tiene WhatsApp Web en una pestaña— y a veces su teléfono —donde tiene la
+aplicación—. Por eso se pregunta por dispositivo, y se puede cambiar desde el enlace que queda
+abajo de la lista.
+
+Si eligió **aplicación** y no la tiene instalada, al pulsar no pasa nada visible: cambie la
+opción.
+:::
+
+### «Ya lo envié»
+
+Es el segundo botón, y aparece **solo cuando el envío ya está en curso**: primero se abre
+WhatsApp, después se confirma.
+
+:::importante
+**Abrir no es enviar.** Entre las dos cosas está WhatsApp, que no le cuenta nada al sistema. Por
+eso el envío queda **en curso** —con quién lo tomó, para que nadie lo mande dos veces— y es la
+persona la que dice que salió.
 :::
 
 :::importante
@@ -96,8 +130,8 @@ cada envío marcado tiene botones de resultado:
 | Estado | Qué significa |
 |---|---|
 | **Pendiente** | Listo en la bandeja |
-| **Abierto** | Alguien pulsó **Enviar por WhatsApp**. Queda quién y cuándo, y **bloquea el envío para que otra persona no lo mande dos veces** |
-| **Enviado** | Se marcó al enviar. Durante el resto del día se puede corregir con **No se envió**, que lo devuelve a pendiente |
+| **En curso** | Alguien pulsó **Enviar por WhatsApp**. La lista dice **quién lo está despachando** y bloquea el envío para que no salga dos veces. Si esa persona no lo confirma, se suelta solo a los pocos minutos |
+| **Enviado** | Se confirmó con **Ya lo envié** |
 | **Omitido** | Recepción decidió no mandarlo, con su motivo: número equivocado, el cliente ya agendó, otro |
 | **Vencido** | Pasó su ventana de utilidad sin enviarse — la confirmación de una cita cuya hora ya pasó. Cada tipo define su vencimiento |
 

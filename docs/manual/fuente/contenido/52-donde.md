@@ -43,7 +43,7 @@ Más rápido que recorrer el menú: {{tecla Ctrl+K}} y escriba el nombre de lo q
 
 | Entrada | Qué hay | Capítulo |
 |---|---|---|
-| **Caja** | Caja del día, cobro, cuentas abiertas, cuentas de clientes, [[arqueo]] | [Caja](cap:caja) |
+| **Caja** | Caja del día, cobro, cuentas abiertas, [[cuenta corriente\|cuentas de clientes]], [[arqueo]] | [Caja](cap:caja) |
 | **Facturación electrónica** | Emitir, comprobantes, emisor, perfiles | [Facturación electrónica](cap:facturacion) |
 | **Facturas de proveedores** | Los comprobantes que manda el proveedor, y su mensaje de respuesta | [Compras y proveedores](cap:compras) |
 | **Inventario** | Cuatro secciones: Catálogo, Existencias, Toma física y Compras | [Inventario](cap:inventario) · [Compras](cap:compras) |

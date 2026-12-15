@@ -123,7 +123,7 @@ La **estrella** de cada reporte lo deja a mano.
 {{captura reporte-grooming | **Reporte de grooming**: los servicios de estética del período, con su cobro.}}
 
 Los servicios de estética y aseo del período, **con su monto y su cobro**: cuántos fueron, el
-subtotal sin IVA, el promedio por servicio y cuánto está cobrado y cuánto pendiente. Se filtra por
+subtotal sin [[IVA]], el promedio por servicio y cuánto está cobrado y cuánto pendiente. Se filtra por
 fechas y por **quién lo hizo**, y se descarga en PDF.
 
 Tres cosas que este reporte hace y conviene conocer:

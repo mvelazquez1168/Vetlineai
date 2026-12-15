@@ -137,6 +137,20 @@ const BANCO: Array<{ pregunta: string; archivo: string }> = [
   { pregunta: "como creo una campana para los clientes", archivo: "crm-segmentos-y-campanas.md" },
   { pregunta: "¿Cómo armo un segmento de clientes?", archivo: "crm-segmentos-y-campanas.md" },
   { pregunta: "¿Para qué sirve Comparte y gana?", archivo: "app-cliente-comparte-y-gana.md" },
+
+  // --- LAS PANTALLAS NUEVAS DEL 7 AL 14 DE DICIEMBRE ---------------
+  //
+  // El banco mide el buscador, no las declaraciones: una pagina que
+  // nadie pregunta nunca es una pagina que no sabemos si se encuentra.
+  // Estas cuatro nacieron con pantalla y sin pregunta.
+  { pregunta: "¿Cuánto me queda de un producto y en qué lote?", archivo: "existencias-por-producto.md" },
+  { pregunta: "¿Dónde veo las existencias por bodega?", archivo: "existencias-por-producto.md" },
+  { pregunta: "¿Qué recordatorios saldrían si los enciendo?", archivo: "lo-que-se-enviaria.md" },
+  { pregunta: "¿Cómo reviso los avisos antes de encenderlos?", archivo: "lo-que-se-enviaria.md" },
+  { pregunta: "¿Qué reportes tiene el sistema?", archivo: "catalogo-de-reportes.md" },
+  { pregunta: "¿Cómo encuentro un reporte?", archivo: "catalogo-de-reportes.md" },
+  { pregunta: "¿Cómo mando los mensajes por WhatsApp?", archivo: "whatsapp-asistido.md" },
+  { pregunta: "¿Cómo despacho la bandeja de WhatsApp?", archivo: "whatsapp-asistido.md" },
 ];
 
 async function main() {

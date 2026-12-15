@@ -280,6 +280,13 @@ corta: El pedido que la clínica le hace a un proveedor, antes de que llegue la 
 ejemplo: Se le piden 40 cajas de vacuna a la droguería. La orden queda abierta hasta que llega el camión y se recibe.
 relacionado: proveedor, cuenta por pagar, recepción
 
+## Oportunidad
+corta: Algo que el sistema detectó que se le puede ofrecer a un cliente, con su valor estimado.
+ejemplo: «A Toby le vence la antirrábica en 20 días»: es una oportunidad de ₡12 000, y alguien la tiene que llamar.
+relacionado: CRM, campaña, segmento, cliente
+
+No es una venta: es una venta **posible**. Por eso se asigna a una persona, se trabaja y se
+cierra —o no—, y eso es lo que después permite medir si el CRM sirve.
 ## Paciente
 corta: El animal. En el sistema, cada mascota es un paciente con su propio expediente.
 ejemplo: Ana Rodríguez es la propietaria; Nala y Simón son dos pacientes, con dos expedientes.

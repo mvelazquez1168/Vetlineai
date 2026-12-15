@@ -11,7 +11,7 @@ modulo: ventas
 ## Para qué sirve
 
 Hay clientes que no pagan en el momento: un criadero, un albergue, una empresa. Para ellos la
-clínica **abre una cuenta corriente**, con su límite y su plazo, y después les cobra contra esa
+clínica **abre una [[cuenta corriente]]**, con su límite y su plazo, y después les cobra contra esa
 cuenta.
 
 Esta pantalla contesta cuatro preguntas sobre un cliente:
@@ -19,7 +19,7 @@ Esta pantalla contesta cuatro preguntas sobre un cliente:
 | Bloque | La pregunta |
 |---|---|
 | **Crédito** | ¿Cuánto le presta la clínica y cuánto le queda disponible? |
-| **Saldo a favor** | ¿Adelantó plata que todavía no se aplicó? |
+| **[[saldo]] a favor** | ¿Adelantó plata que todavía no se aplicó? |
 | **Abonos** | ¿Qué pagos hizo, y con qué recibo? |
 | **Facturas a crédito pendientes** | ¿Qué le falta pagar, y desde cuándo? |
 
@@ -30,7 +30,7 @@ Esta pantalla contesta cuatro preguntas sobre un cliente:
 :::antes
 - El **cliente cargado**, con su identificación: el crédito es de una persona o una empresa
   concreta.
-- El **emisor de facturación** configurado, porque un abono **emite un comprobante**.
+- El **emisor de facturación** configurado, porque un abono **emite un [[comprobante electrónico]]**.
 - Saber **cuánto** se le va a prestar y **a cuántos días**: son los dos datos del crédito.
 :::
 
@@ -86,7 +86,7 @@ que se le cobre.
 :::
 
 El saldo a favor aparece después en el [cobro](cap:caja) como un [[medio de pago]] más:
-**contra anticipo**.
+**contra [[anticipo]]**.
 
 ## Los abonos
 
@@ -101,7 +101,7 @@ Un abono es **un pago contra lo que el cliente debe**.
 :::importante
 **Cada abono emite un Recibo Electrónico de Pago**, que es lo que Hacienda exige cuando se cobra
 una factura emitida antes. No es opcional ni es un papel interno: es un comprobante electrónico,
-con su consecutivo.
+con su [[consecutivo]].
 
 Un abono **se puede repartir entre varias facturas**, y el recibo sale **con una referencia por
 factura**: así cada una queda saldada contra el pago que le tocó.

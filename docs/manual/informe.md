@@ -5,12 +5,12 @@ abre con doble clic, sin servidor y sin conexión.
 
 | | |
 |---|---|
-| **Tamaño** | 12,51 MB (el tope del prompt era 40 MB) |
-| **Capítulos** | 55 |
-| **Capturas** | 161, todas reales, a 1280 px, en WebP |
+| **Tamaño** | 13,60 MB (el tope del prompt era 40 MB) |
+| **Capítulos** | 56 |
+| **Capturas** | 175, todas reales, a 1280 px, en WebP |
 | **Esquemas** | 14 diagramas SVG propios |
-| **Glosario** | 114 términos |
-| **Enlaces internos** | 966 en el texto fuente · **más de 2 400 en el DOM**, todos con destino |
+| **Glosario** | 115 términos |
+| **Enlaces internos** | 998 en el texto fuente · **2 557 en el DOM**, todos con destino |
 | **Contraste** | 12 pares comprobados, el peor en **5,18:1** (AA pide 4,5) |
 
 ---
@@ -21,7 +21,7 @@ abre con doble clic, sin servidor y sin conexión.
 
 | Origen | Capítulos | Qué significa |
 |---|---|---|
-| **sistema** | 52 | Se recorrió la pantalla en el navegador y se escribió lo que pasó |
+| **sistema** | 53 | Se recorrió la pantalla en el navegador y se escribió lo que pasó |
 | **mixto** | 2 | Parte construida y capturada, parte escrita desde la especificación |
 | **especificación** | 1 | No existe en esta base: se escribió desde el prompt, con esquemas SVG |
 
@@ -43,7 +43,7 @@ el 7 de diciembre: la compra directa dejó de ser un esquema dibujado y ahora es
 |---|---|
 | Arranque | 3 |
 | La clínica | 11 |
-| Operación y dinero | 9 |
+| Operación y dinero | 10 |
 | Clientes y crecimiento | 6 |
 | Gestión | 11 |
 | De punta a punta | 10 |
@@ -176,6 +176,8 @@ se desplazan solas.
 
 ---
 
-*Generado el 2026-12-07 desde la rama `manual/usuario`, con integración traída ese mismo día
-(punto 26, catálogo, V-015, inventario en cuatro secciones). El avance tarea por tarea está en
+*Última actualización el 2026-12-14, con integración traída esa noche: 281 commits desde el 6 de
+diciembre. El relevamiento de esa pasada está en `relevamiento-2026-12-14.md`.*
+
+*Generado desde la rama `manual/usuario`. El avance tarea por tarea está en
 `docs/manual/avance.md`.*

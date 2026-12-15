@@ -214,6 +214,23 @@ Cuatro cifras: **IVA de ventas**, **notas de crédito** restadas, **IVA acredita
 —con cuántos comprobantes recibidos— y la **diferencia estimada**. Debajo, el desglose por tarifa
 con su base imponible, y **Exportar**.
 
+### Cuando el IVA da cero
+
+Si en el período hay ventas cobradas y **ninguna factura electrónica emitida**, el resumen da cero
+y **la pantalla lo dice arriba, no entre las salvedades**:
+
+> «**El IVA da cero porque no hay comprobantes, no porque no haya ventas.** En el período hay N
+> venta(s) cobrada(s) por ₡X, y ninguna factura electrónica emitida… Este resumen vuelve a tener
+> sentido cuando la facturación electrónica esté encendida.»
+
+:::importante
+**El impuesto no se reconstruye desde la venta.** Si los renglones cobrados no traen
+[[tarifa de IVA]], calcularlo obligaría a **suponer una tarifa que nadie declaró**, y el aviso lo
+dice con el número exacto: cuántos renglones traen tarifa y cuántos no.
+
+Un ₡0 sin explicación se lee como «no se vendió nada», que es otra cosa.
+:::
+
 ### Lo que este resumen no hace
 
 | Límite | Por qué importa |

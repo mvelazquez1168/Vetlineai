@@ -1,6 +1,6 @@
 {
- "bytes": 14252457,
- "mb": 13.59,
+ "bytes": 14256237,
+ "mb": 13.6,
  "capitulos": [
   {
    "id": "portada",
@@ -342,7 +342,7 @@
  "capturas": 175,
  "esquemas": 14,
  "glosario": 115,
- "enlacesInternos": 996,
+ "enlacesInternos": 998,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",

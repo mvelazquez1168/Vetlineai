@@ -4,12 +4,12 @@
 
 | | |
 |---|---|
-| **Tarea en curso** | — (en pausa: la Principal une y publica) |
-| **Última terminada** | M8 — Pasada de actualización contra integración |
-| **Fecha y hora** | 2026-12-07 16:10 (Costa Rica) |
-| **Tamaño del archivo** | 12,51 MB |
-| **Capturas** | 161, más 14 esquemas |
-| **Entradas del glosario** | 114 |
+| **Tarea en curso** | — (informe entregado) |
+| **Última terminada** | M9 — Actualización del 14 de diciembre (281 commits) |
+| **Fecha y hora** | 2026-12-14 23:45 (Costa Rica) |
+| **Tamaño del archivo** | 13,60 MB |
+| **Capturas** | 175, más 14 esquemas |
+| **Entradas del glosario** | 115 |
 
 ### Bloqueos
 
@@ -340,3 +340,22 @@ Ninguna encontrada todavía. Cuando una aparezca, acá queda anotada y manda la 
 - [x] **M8.6** Los tres verificadores en verde y el informe final al día.
 
 **En pausa.** La Principal une esta rama y publica el manual.
+
+
+### M9 — Actualización del 14 de diciembre (281 commits)
+
+Relevamiento en `relevamiento-2026-12-14.md`; el crudo del log, en `relevamiento-crudo.txt`.
+
+- [x] **M9.0** Traer integración, aplicar 11 migraciones y levantar el ambiente.
+- [x] **M9.1** El marco: menú de siete grupos, menú de usuario, «Lo que se enviaría», copia
+  oculta de los avisos.
+- [x] **M9.2** Paciente: línea de tiempo, historial importado, edad en meses, atención cerrada,
+  «Avisar al equipo».
+- [x] **M9.3** Laboratorio: «Leer el informe» —con y sin archivo— y «Corregir».
+- [x] **M9.4** WhatsApp: despacho de un solo clic y «Ya lo envié».
+- [x] **M9.5** Caja: cuentas abiertas con sus filtros, aviso de duplicada, anular, denominaciones,
+  CABYS desde el cobro, cobro a crédito · **capítulo nuevo** de cuenta corriente.
+- [x] **M9.6** Paquetes, receta de insumos con margen, existencias por producto.
+- [x] **M9.7** Pareto como tabla, catálogo de reportes, reporte de Grooming, IVA en cero.
+- [x] **M9.8** CRM, app del cliente y calidad de datos.
+- [x] **M9.9** Verificadores y banco de preguntas.

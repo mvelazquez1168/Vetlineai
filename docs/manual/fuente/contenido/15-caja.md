@@ -90,6 +90,17 @@ decide de quién son los [[paquete prepagado|paquetes]], el [[saldo]] a favor, l
 [[cuenta corriente]]; el [[receptor]] del comprobante se elige después, al emitir.
 :::
 
+### Cobrar a crédito
+
+A un cliente con [[cuenta corriente]] habilitada se le puede cobrar **a crédito**: la venta se
+cierra, el comprobante sale, y lo que debe queda en su cuenta.
+
+:::importante
+**A crédito es un [[medio de pago]] más**, y aparece solo para quien tenga crédito habilitado en
+[Cuentas de clientes](cap:cuenta-corriente). Si el cliente adelantó plata, el otro medio propio es
+**contra anticipo**.
+:::
+
 ### Cambiar la lista de precios de una venta
 
 En **Lista de precio de esta venta** se elige con qué [[lista de precios]] se cobra: el precio base

@@ -74,6 +74,57 @@ explica por qué están ahí: «Un resultado que nadie miró es un resultado que
 **Marcar visto** es lo que los saca de esa lista.
 :::
 
+## Leer el informe
+
+Cada estudio tiene el botón **Leer el informe**: el sistema **lee el PDF o el CSV del laboratorio
+y propone los valores**, uno por uno, para que el médico los confirme.
+
+:::importante
+**Nada se guarda hasta que el médico confirma.** La lectura propone; la firma es de quien la
+revisa.
+:::
+
+:::pasos
+1. En el estudio, presione **Leer el informe**.
+2. Si el estudio **trae su archivo**, lo lee en el momento y muestra los analitos reconocidos.
+3. Revise fila por fila y **confirme**.
+:::
+
+### Cuando el estudio no trae archivo
+
+{{captura lab-leer-informe-sin-archivo | **Leer el informe** sobre un estudio sin archivo adjunto: ofrece subirlo.}}
+
+Es lo que pasa con los estudios que **llegaron importados de otro sistema** o que alguien capturó
+a mano: el estudio existe, el informe no. La pantalla **no da un error**: lo dice y ofrece la
+salida.
+
+> «Este estudio **no tiene un informe adjunto que leer**. Suba el archivo —PDF o CSV— y se lee en
+> el momento, o cierre y capture los valores a mano.»
+
+:::consejo
+Un estudio **que ya tiene valores también se puede volver a leer**: si el laboratorio manda un
+informe corregido, los valores se reemplazan en vez de duplicarse.
+:::
+
+## Corregir un estudio cargado
+
+Cada estudio tiene **Corregir**. Sirve para lo que se cargó mal: la fecha, el laboratorio, los
+valores.
+
+:::importante
+**La corrección se ve.** No reemplaza en silencio: queda constancia de que ese estudio se
+corrigió, igual que todo lo demás del [[expediente]].
+
+Un estudio **anulado ya no se corrige**, y quién puede corregirlo lo decide el sistema: el médico
+que lo cargó o un administrador.
+:::
+
+### El estudio es de un paciente, y de uno solo
+
+Al registrar o corregir, el médico **elige dónde va el estudio**. El sistema no deja que un
+estudio quede colgado del paciente equivocado: es el error que después hace que alguien lea el
+hemograma de otro animal.
+
 ## La analítica: cómo evoluciona cada valor
 
 {{captura lab-analitica | **Analítica**: cada analito, su último valor, su referencia y su tendencia.}}

@@ -446,10 +446,35 @@ export async function aplicar(
         // diciembre, 50 eran servicios y **0** tenían presentación,
         // mientras 883 de los 1 409 productos del catálogo SÍ tenían su
         // costo cargado. El costo estaba; faltaba el camino.
+        // EL IVA, EL CABYS Y LA LÍNEA DE NEGOCIO, DESDE EL CATÁLOGO.
+        //
+        // La importación los tiraba. Medido en producción el 16/12: de
+        // los **49 109** cargos importados, 0 tenían tarifa de IVA, 0
+        // CABYS, 0 línea de negocio y 0 paciente. Sin la tarifa, Vetline
+        // no puede reportar el IVA de lo vendido —que en enero hay que
+        // declarar—; sin la línea, el Pareto por línea de negocio y la
+        // matriz de volumen y margen no ven ni una venta importada.
+        //
+        // Se derivan en el mismo INSERT, con subconsultas, y no con tres
+        // viajes más a la base por línea: son 49 109 líneas y la
+        // importación diaria corre todos los días.
         `INSERT INTO vta_cargos
            (tenant_id, cuenta_id, origen, servicio_id, presentacion_id, descripcion, cantidad,
-            precio_unitario, descuento, descuento_codigo, descuento_naturaleza, creado_en)
-         VALUES ($1,$2,'manual',$3,$4,$5,$6,$7,$8,$9,$10,$11::date::timestamptz)`,
+            precio_unitario, descuento, descuento_codigo, descuento_naturaleza, creado_en,
+            codigo_tarifa_iva, codigo_cabys, linea_negocio)
+         VALUES ($1,$2,'manual',$3,$4,$5,$6,$7,$8,$9,$10,$11::date::timestamptz,
+                 COALESCE(
+                   (SELECT s.codigo_tarifa_iva FROM inv_servicios s WHERE s.id = $3),
+                   (SELECT pr.codigo_tarifa_iva FROM inv_presentaciones p
+                      JOIN inv_productos pr ON pr.id = p.producto_id WHERE p.id = $4)),
+                 COALESCE(
+                   (SELECT s.codigo_cabys FROM inv_servicios s WHERE s.id = $3),
+                   (SELECT pr.codigo_cabys FROM inv_presentaciones p
+                      JOIN inv_productos pr ON pr.id = p.producto_id WHERE p.id = $4)),
+                 COALESCE(
+                   (SELECT s.linea_negocio FROM inv_servicios s WHERE s.id = $3),
+                   (SELECT pr.linea_negocio FROM inv_presentaciones p
+                      JOIN inv_productos pr ON pr.id = p.producto_id WHERE p.id = $4)))`,
         [
           tenantId,
           cuenta.rows[0].id,

@@ -442,8 +442,14 @@ async function main() {
   assert(resumen.receta?.lineas === 1, "y la receta que se va a firmar", resumen.receta);
   igual(
     resumen.impedimentos,
-    ["Falta la evaluación o la nota médica: es lo que queda en el expediente."],
-    "y AVISA lo que impide cerrar, en vez de dejar que el cierre falle después"
+    [
+      {
+        texto: "Falta la evaluación: es lo que queda en el expediente.",
+        donde: "Escríbala en la tarjeta Evaluación, debajo de los diagnósticos.",
+        ancla: "campo-evaluacion",
+      },
+    ],
+    "y AVISA lo que impide cerrar, DÓNDE está el campo y con qué ancla llegar"
   );
 
   await conAlcanceTenant(tenantId, (db) =>

@@ -1227,5 +1227,30 @@ export interface ResumenCierre {
   recordatorios: Array<{ que: string; cuando: string }>;
   control: { fecha: string; motivo: string | null } | null;
   receta: { lineas: number; dispensadas: number } | null;
-  impedimentos: string[];
+  impedimentos: Impedimento[];
 }
+
+export interface Impedimento {
+  /** La frase que se lee. */
+  texto: string;
+  /** Dónde está lo que falta, en las palabras de la pantalla. */
+  donde?: string;
+  /** El id del campo al que lleva el enlace. */
+  ancla?: string;
+}
+
+/**
+ * LOS IDS DE LOS CAMPOS A LOS QUE UN IMPEDIMENTO LLEVA.
+ *
+ * ES UNA COPIA de `ANCLAS_DE_LA_ATENCION` de
+ * `backend/src/expediente/atencion.ts`, y la copia existe porque el
+ * frente no puede importar del backend. No está defendida con un
+ * comentario: `verificar_cierre_de_atencion.ts` compara las dos listas y
+ * falla si alguien toca una sola. Es lo que hace que renombrar el campo
+ * se note antes de que el enlace deje de llevar a ningún lado.
+ */
+export const ANCLAS_DE_LA_ATENCION = {
+  evaluacion: "campo-evaluacion",
+  notaMedica: "campo-nota-medica",
+  examenPorSistemas: "tarjeta-examen-sistemas",
+} as const;

@@ -2017,7 +2017,12 @@ expedienteRouter.get("/atenciones/:id/estudios", async (req, res) => {
 /** Lo que va a pasar al cerrar. Se lee ANTES de confirmar. */
 expedienteRouter.get("/atenciones/:id/resumen-cierre", async (req, res) => {
   try {
-    res.json(await resumenDelCierre(req.db!, req.params.id));
+    // QUIEN PREGUNTA VIAJA AL RESUMEN. Sin esto, una persona no medica
+    // ve los mismos impedimentos clinicos que un medico y se pone a
+    // llenar campos que igual no va a poder firmar.
+    res.json(
+      await resumenDelCierre(req.db!, req.params.id, { esMedico: !!req.auth!.esMedico })
+    );
   } catch (err) {
     fallo(res, err, "GET /expediente/atenciones/:id/resumen-cierre");
   }

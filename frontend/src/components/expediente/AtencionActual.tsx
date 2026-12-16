@@ -37,6 +37,7 @@ import {
   SistemaExaminado,
   atencionApi,
   expedienteApi,
+  ANCLAS_DE_LA_ATENCION,
 } from "../../lib/expedienteApi";
 import { inventarioApi } from "../../lib/inventarioApi";
 import { formatearMonto } from "../../lib/ventasApi";
@@ -1416,6 +1417,12 @@ export function AtencionActual({
           </div>
           <div className="mt-3">
             <Campo
+              // EL ANCLA A LA QUE LLEGA EL ENLACE DEL IMPEDIMENTO. El
+              // nombre sale de `ANCLAS_DE_LA_ATENCION`, en el backend,
+              // que es el mismo que el resumen de cierre devuelve:
+              // escribirlo a mano a los dos lados es como se rompen los
+              // enlaces sin que nadie se entere.
+              id={ANCLAS_DE_LA_ATENCION.evaluacion}
               etiqueta="Evaluación"
               valor={a?.evaluacion}
               filas={4}
@@ -2086,7 +2093,19 @@ export function AtencionActual({
             <Button variant="secondary" onClick={() => setPanel(null)}>
               Seguir editando
             </Button>
-            <Button onClick={cerrar} disabled={ocupado}>
+            {/*
+              QUIEN NO ES MEDICO NO FIRMA (15/12). El boton se deshabilita
+              acá, no se esconde: el modal es donde se lee POR QUE, y un
+              boton que desaparece deja la pregunta sin contestar. La
+              frase la pone el servidor, en los impedimentos, para que
+              sea la misma que se guarda si alguien igual lo intenta.
+
+              EL BOTON QUE ABRE ESTE MODAL en la barra compacta NO estaba
+              limitado a medicos —el de la columna derecha sí—, asi que
+              una asistente llegaba hasta acá y recien al confirmar se
+              enteraba. Ahora se entera antes de apretar.
+            */}
+            <Button onClick={cerrar} disabled={ocupado || !esMedico}>
               {ocupado ? "Cerrando…" : "Cerrar y firmar"}
             </Button>
           </div>
@@ -2249,12 +2268,23 @@ function Campo({
   filas = 1,
   deshabilitado,
   onCambio,
+  id,
 }: {
   etiqueta: string;
   valor: string | number | null | undefined;
   filas?: number;
   deshabilitado?: boolean;
   onCambio: (v: string) => void;
+  /**
+   * EL ID VA EN EL CONTROL, NO EN LA CAJA DE AFUERA.
+   *
+   * Es lo que permite que un impedimento del resumen de cierre traiga un
+   * enlace que lleve hasta acá Y DEJE EL CURSOR ADENTRO. Si el id
+   * estuviera en el `div`, `focus()` no haría nada: un div no recibe el
+   * cursor, y la persona llegaría al lugar correcto para tener que
+   * hacer un clic más.
+   */
+  id?: string;
 }) {
   const [texto, setTexto] = useState(String(valor ?? ""));
   const refCampo = useRef<HTMLTextAreaElement | HTMLInputElement>(null);
@@ -2298,6 +2328,7 @@ function Campo({
       {dictado.grabando && <IndicadorMicrofono campo={etiqueta} />}
       {filas > 1 ? (
         <textarea
+          id={id}
           ref={refCampo as React.RefObject<HTMLTextAreaElement>}
           rows={filas}
           className="mt-1.5 w-full rounded-lg border border-black/10 bg-surface px-3 py-2 text-sm disabled:opacity-60"
@@ -2307,6 +2338,7 @@ function Campo({
         />
       ) : (
         <input
+          id={id}
           ref={refCampo as React.RefObject<HTMLInputElement>}
           className="mt-1.5 w-full rounded-lg border border-black/10 bg-surface px-3 py-2 text-sm disabled:opacity-60"
           value={texto}

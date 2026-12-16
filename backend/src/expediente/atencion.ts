@@ -752,13 +752,71 @@ export interface ResumenDelCierre {
   recordatorios: Array<{ que: string; cuando: string }>;
   control: { fecha: string; motivo: string | null } | null;
   receta: { lineas: number; dispensadas: number } | null;
-  /** Lo que impide cerrar. Vacio = se puede. */
-  impedimentos: string[];
+  /**
+   * Lo que impide cerrar. Vacio = se puede.
+   *
+   * ---------------------------------------------------------------
+   * POR QUE DEJO DE SER UN `string[]` — 15/12
+   * ---------------------------------------------------------------
+   *
+   * Caso real de Medicavet: Gabriela llena el Plan entero de la vacuna
+   * de Toby, aprieta cerrar, y lee «Falta la evaluacion o la nota
+   * medica: es lo que queda en el expediente». La frase es cierta y no
+   * sirve: no dice DONDE escribirla, y en una pantalla con ocho
+   * tarjetas eso es pedirle que adivine.
+   *
+   * Un impedimento que no se puede resolver desde donde se lee es media
+   * respuesta. Ahora cada uno trae, cuando corresponde, el nombre de lo
+   * que falta y el ancla del campo, para que la pantalla ofrezca un
+   * enlace que lleve hasta ahi y deje el cursor adentro.
+   *
+   * `ancla` es el id del elemento en la pantalla. Vive en el servidor
+   * porque es el servidor el que sabe QUE falta; el nombre del id lo
+   * comparten los dos a traves de `ANCLAS_DE_LA_ATENCION`, que esta en
+   * este mismo archivo para que renombrar el campo rompa la compilacion
+   * en vez de romper el enlace en silencio.
+   */
+  impedimentos: Impedimento[];
 }
+
+export interface Impedimento {
+  /** La frase que se lee. */
+  texto: string;
+  /** Donde esta lo que falta, en las palabras de la pantalla. */
+  donde?: string;
+  /** El id del campo al que lleva el enlace. */
+  ancla?: string;
+}
+
+/**
+ * LOS IDS DE LOS CAMPOS A LOS QUE UN IMPEDIMENTO PUEDE LLEVAR.
+ *
+ * Una sola lista para los dos lados: el servidor la usa para decir a
+ * donde ir y la pantalla para ponerle el id al campo. Si manana alguien
+ * renombra uno, el otro lado deja de compilar — que es exactamente lo
+ * que no pasaba cuando el enlace era una cadena escrita a mano en cada
+ * punta.
+ */
+export const ANCLAS_DE_LA_ATENCION = {
+  evaluacion: "campo-evaluacion",
+  notaMedica: "campo-nota-medica",
+  examenPorSistemas: "tarjeta-examen-sistemas",
+} as const;
 
 export async function resumenDelCierre(
   db: PoolClient,
-  atencionId: string
+  atencionId: string,
+  /**
+   * QUIEN PREGUNTA. Sin esto el resumen no puede decir «esta atencion la
+   * cierra un medico», que es el otro medio mensaje que faltaba: hoy una
+   * persona no medica ve los mismos impedimentos clinicos que un medico
+   * y se pone a llenar campos que igual no va a poder firmar.
+   *
+   * OPCIONAL a proposito: los verificadores y los scripts que leen el
+   * resumen sin usuario detras siguen funcionando, y en ese caso no se
+   * afirma nada sobre el rol.
+   */
+  quienPregunta?: { esMedico: boolean }
 ): Promise<ResumenDelCierre> {
   const a = await db.query<{
     estado: string;
@@ -824,13 +882,33 @@ export async function resumenDelCierre(
     [atencionId]
   );
 
-  const impedimentos: string[] = [];
-  if (a.rows[0].estado !== "borrador") impedimentos.push("La atención ya está cerrada.");
+  const impedimentos: Impedimento[] = [];
+  if (a.rows[0].estado !== "borrador") {
+    impedimentos.push({ texto: "La atención ya está cerrada." });
+  }
+  // QUIEN NO ES MEDICO NO FIRMA, Y SE DICE PRIMERO. Va antes que los
+  // impedimentos clinicos porque es el que cambia qué tiene sentido
+  // hacer: llenar la Evaluación no le va a servir para cerrar.
+  if (quienPregunta && !quienPregunta.esMedico) {
+    impedimentos.push({
+      texto: "Esta atención la cierra y firma un médico.",
+      donde: "Puede dejar todo escrito y avisarle al médico tratante.",
+    });
+  }
   // La MISMA condicion que `cerrarAtencion` exige, dicha antes. Un
   // resumen que dice "nada impide cerrar" y despues falla es peor que
   // no tener resumen: enseña a no leerlo.
   if (!a.rows[0].nota_medica && !a.rows[0].evaluacion) {
-    impedimentos.push("Falta la evaluación o la nota médica: es lo que queda en el expediente.");
+    impedimentos.push({
+      texto: "Falta la evaluación: es lo que queda en el expediente.",
+      // EL NOMBRE DE LA TARJETA, TAL COMO DICE LA PANTALLA. Se llama
+      // «Evaluación» y no «Diagnóstico»: el botón de agregar
+      // diagnósticos está adentro de esa misma tarjeta, y mandar a una
+      // tarjeta que no existe con ese nombre es volver a dejar a la
+      // persona buscando.
+      donde: "Escríbala en la tarjeta Evaluación, debajo de los diagnósticos.",
+      ancla: ANCLAS_DE_LA_ATENCION.evaluacion,
+    });
   }
   // Lo que el bloque B ya exigia, dicho ANTES de intentar cerrar en vez
   // de como un error despues del clic.
@@ -841,9 +919,11 @@ export async function resumenDelCierre(
     [atencionId]
   );
   if (Number(sistemasAnormalesSinDetalle.rows[0].c) > 0) {
-    impedimentos.push(
-      `Hay ${sistemasAnormalesSinDetalle.rows[0].c} sistema(s) marcados anormales sin describir el hallazgo.`
-    );
+    impedimentos.push({
+      texto: `Hay ${sistemasAnormalesSinDetalle.rows[0].c} sistema(s) marcados anormales sin describir el hallazgo.`,
+      donde: "Están en el examen por sistemas, marcados en rojo.",
+      ancla: ANCLAS_DE_LA_ATENCION.examenPorSistemas,
+    });
   }
 
   return {

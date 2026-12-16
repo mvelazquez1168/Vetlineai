@@ -896,6 +896,35 @@ function LineaEnLista({
 // EL RESUMEN DEL CIERRE
 // =====================================================================
 
+/**
+ * LLEVA HASTA UN CAMPO Y LE DEJA EL CURSOR ADENTRO.
+ *
+ * Son dos cosas y las dos hacen falta. El scroll pone el campo a la
+ * vista; el foco es lo que permite escribir sin un clic mas —y, en una
+ * pantalla larga, es tambien lo que le dice a la persona CUAL de los
+ * campos era—.
+ *
+ * EL RESUMEN DE CIERRE VIVE EN UN MODAL, y el campo esta en la pantalla
+ * de atras. Asi que primero hay que cerrar el modal: por eso esto recibe
+ * el id y no un ref, y por eso el foco va en un `setTimeout` de un
+ * cuadro —si se pide mientras el modal todavia se esta desmontando, el
+ * navegador se lo devuelve al modal y el campo queda sin cursor—.
+ *
+ * `preventScroll` en el foco: el scroll suave ya lo hizo `scrollIntoView`,
+ * y dejar que el foco haga el suyo encima produce un salto feo.
+ */
+function irAlCampo(ancla: string) {
+  // El modal se cierra solo: su `onClose` esta atado al Escape, y es el
+  // mismo camino que ya usa el resto de la pantalla.
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  setTimeout(() => {
+    const el = document.getElementById(ancla);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    (el as HTMLElement).focus({ preventScroll: true });
+  }, 0);
+}
+
 export function ResumenDelCierre({ atencionId }: { atencionId: string }) {
   const [r, setR] = useState<ResumenCierre | null>(null);
 
@@ -915,10 +944,30 @@ export function ResumenDelCierre({ atencionId }: { atencionId: string }) {
     <div className="space-y-3 rounded-xl border border-black/10 bg-background p-3 text-sm">
       <p className="font-semibold text-text-primary">Al cerrar va a pasar esto:</p>
 
+      {/*
+        EL IMPEDIMENTO DICE QUE FALTA, DONDE ESTA Y LLEVA HASTA AHI.
+        Caso real de Medicavet (15/12): «Falta la evaluacion o la nota
+        medica» es cierto y no sirve —no dice donde escribirla, y la
+        pantalla tiene ocho tarjetas—. El enlace no hace scroll y ya:
+        deja el cursor adentro del campo, que es lo unico que convierte
+        «no puedo cerrar» en «ya lo escribi».
+      */}
       {r.impedimentos.length > 0 && (
-        <ul className="space-y-1 rounded-lg border border-error/30 bg-error/10 p-2 text-error">
+        <ul className="space-y-1.5 rounded-lg border border-error/30 bg-error/10 p-2 text-error">
           {r.impedimentos.map((i, n) => (
-            <li key={n}>{i}</li>
+            <li key={n}>
+              <span>{i.texto}</span>
+              {i.donde && <span className="block text-xs opacity-90">{i.donde}</span>}
+              {i.ancla && (
+                <button
+                  type="button"
+                  className="mt-0.5 text-xs font-semibold underline underline-offset-2"
+                  onClick={() => irAlCampo(i.ancla!)}
+                >
+                  Ir al campo
+                </button>
+              )}
+            </li>
           ))}
         </ul>
       )}

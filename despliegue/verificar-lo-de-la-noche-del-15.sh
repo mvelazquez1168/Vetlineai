@@ -35,7 +35,7 @@ echo "  sí"
 
 echo
 echo "=============================================================="
-echo " 1. Las migraciones nuevas: 306, 307, 308, 309, 310 y 311"
+echo " 1. Las migraciones nuevas: 306 a 312"
 echo "=============================================================="
 # La 306 y la 307 ya se aplicaron en dev antes de la caída; el runner las
 # saltea solas. Las otras cuatro no se aplicaron en ningún lado.
@@ -60,6 +60,8 @@ VERIFICADORES=(
   # La caja con la facturación fiscal apagada
   verificar_caja_sin_facturacion
   verificar_ventas_caja
+  # El comprobante de proveedor digitado a mano
+  verificar_comprobante_digitado
   # Y los que tocan lo que cambió de paso
   verificar_rutas_unicas
 )

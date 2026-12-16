@@ -558,3 +558,190 @@ export async function emitirMensajeReceptor(
 
 /** Para que el consecutivo del mensaje se pueda recomponer en un test. */
 export { armarConsecutivo };
+
+// =====================================================================
+// EL COMPROBANTE QUE SE DIGITA A MANO (Miguel, 15/12 21:53)
+// =====================================================================
+//
+// Hay facturas de proveedor que **no tienen XML y nunca lo van a tener**:
+// régimen simplificado, compras en el exterior, gastos sin comprobante
+// electrónico. Hasta hoy no entraban, y una factura que no entra es un
+// gasto que no existe para Vetline aunque la clínica lo haya pagado.
+//
+// NO ES UN TERCER CAMINO, y eso lo decidió el relevamiento: se guarda en
+// la MISMA tabla, con `digitado = true`, sin clave y sin XML (migración
+// 312). Así `gastoDesdeComprobante` sigue funcionando sin tocarlo, y las
+// líneas digitadas pueden entrar al inventario por el mismo camino que
+// las del XML.
+export interface ComprobanteDigitado {
+  /** Cédula del proveedor, como la escribió quien digita. */
+  emisorIdentificacion: string;
+  emisorNombre: string;
+  /** '01' factura, '04' tiquete… del catálogo de Hacienda. */
+  tipoComprobante?: string | null;
+  /** El número que trae el papel. Es una de las tres patas de la conciliación. */
+  consecutivo?: string | null;
+  fechaEmision: string;
+  moneda?: string;
+  totalComprobante: number | string;
+  totalImpuesto?: number | string;
+}
+
+/**
+ * Registra una factura de proveedor **sin XML**.
+ *
+ * Devuelve lo mismo que `recibirComprobante` para que la pantalla no
+ * tenga que distinguir dos formas de respuesta, con `clave` vacía: un
+ * digitado no tiene clave y **no se le inventa una**. Una clave de 50
+ * caracteres fabricada se parece demasiado a una real, y alguna vez
+ * alguien la mandaría a Hacienda.
+ */
+export async function registrarComprobanteDigitado(
+  db: PoolClient,
+  tenantId: string,
+  emisorId: string,
+  datos: ComprobanteDigitado
+): Promise<ResultadoRecepcion> {
+  if (!datos.emisorIdentificacion?.trim() || !datos.emisorNombre?.trim()) {
+    throw new Error(
+      "Una factura digitada necesita al menos el proveedor: su nombre y su identificación. Sin eso no se puede conciliar con el XML si llega después, ni declarar el gasto."
+    );
+  }
+  if (!datos.fechaEmision) {
+    throw new Error("Una factura digitada necesita la fecha del documento.");
+  }
+
+  // ¿YA ESTABA DIGITADA? Misma terna que usa la conciliación: proveedor,
+  // número y monto. Sin esto, digitar dos veces la misma factura crea dos
+  // gastos y la clínica paga una y declara dos.
+  const ya = await db.query<{ id: string }>(
+    `SELECT id FROM fact_recibidos
+      WHERE tenant_id = $1 AND emisor_id = $2 AND digitado
+        AND emisor_identificacion = $3
+        AND COALESCE(consecutivo, '') = COALESCE($4, '')
+        AND total_comprobante = $5::numeric
+      LIMIT 1`,
+    [
+      tenantId,
+      emisorId,
+      datos.emisorIdentificacion.trim(),
+      datos.consecutivo?.trim() ?? null,
+      String(datos.totalComprobante),
+    ]
+  );
+  if (ya.rowCount) {
+    return {
+      id: ya.rows[0].id,
+      clave: "",
+      tipoComprobante: datos.tipoComprobante ?? null,
+      emisorNombre: datos.emisorNombre,
+      total: String(datos.totalComprobante),
+      validacionOk: true,
+      yaEstaba: true,
+    };
+  }
+
+  const r = await db.query<{ id: string }>(
+    `INSERT INTO fact_recibidos
+       (tenant_id, emisor_id, clave, xml_recibido, digitado,
+        emisor_nombre, emisor_identificacion, tipo_comprobante, consecutivo,
+        fecha_emision, total_comprobante, total_impuesto, moneda,
+        validacion_ok, validacion_detalle)
+     VALUES ($1,$2,NULL,NULL,true,$3,$4,$5,$6,$7::timestamptz,$8::numeric,$9::numeric,$10,
+             true, $11)
+     RETURNING id`,
+    [
+      tenantId,
+      emisorId,
+      datos.emisorNombre.trim(),
+      datos.emisorIdentificacion.trim(),
+      datos.tipoComprobante ?? null,
+      datos.consecutivo?.trim() ?? null,
+      datos.fechaEmision,
+      String(datos.totalComprobante),
+      String(datos.totalImpuesto ?? 0),
+      (datos.moneda ?? "CRC").toUpperCase(),
+      // `validacion_ok` en true y el motivo escrito: no hay XML que validar
+      // contra el XSD, y dejarlo en false diría que el documento está mal.
+      "Digitado a mano: no hay XML que validar contra el esquema de Hacienda.",
+    ]
+  );
+
+  return {
+    id: r.rows[0].id,
+    clave: "",
+    tipoComprobante: datos.tipoComprobante ?? null,
+    emisorNombre: datos.emisorNombre,
+    total: String(datos.totalComprobante),
+    validacionOk: true,
+    yaEstaba: false,
+  };
+}
+
+/**
+ * ¿ESTE XML ES EL DE UNA FACTURA QUE YA SE DIGITÓ?
+ *
+ * La terna que definió Miguel: mismo proveedor, mismo número y mismo
+ * monto. Las tres juntas, porque dos facturas del mismo proveedor con el
+ * mismo número son la misma factura, y el monto es lo que lo confirma
+ * cuando el número se tecleó mal.
+ *
+ * Devuelve el id de la digitada, o `null`.
+ */
+export async function digitadaQueConcilia(
+  db: PoolClient,
+  tenantId: string,
+  emisorId: string,
+  datos: { emisorIdentificacion: string | null; consecutivo: string | null; total: string | null }
+): Promise<string | null> {
+  if (!datos.emisorIdentificacion || !datos.consecutivo || !datos.total) return null;
+  const r = await db.query<{ id: string }>(
+    `SELECT id FROM fact_recibidos
+      WHERE tenant_id = $1 AND emisor_id = $2 AND digitado AND conciliado_en IS NULL
+        -- La identificación se compara por dígitos: el XML la trae sin
+        -- guiones y quien digita a veces los escribe.
+        AND regexp_replace(COALESCE(emisor_identificacion,''), '\\D', '', 'g')
+            = regexp_replace($3, '\\D', '', 'g')
+        AND consecutivo = $4
+        AND total_comprobante = $5::numeric
+      LIMIT 1`,
+    [tenantId, emisorId, datos.emisorIdentificacion, datos.consecutivo, datos.total]
+  );
+  return r.rows[0]?.id ?? null;
+}
+
+/**
+ * Le pone el XML y la clave a una factura que estaba digitada.
+ *
+ * **No crea una segunda fila**, que es el punto: la clínica ya registró
+ * ese gasto, ya lo pagó y puede que ya lo haya metido al inventario. Lo
+ * que llega es el papel electrónico de algo que ya existe.
+ *
+ * LO QUE NO HACE, y hay que decirlo: **no reescribe las líneas**. Las que
+ * están las escribió una persona, y pueden no coincidir con las del XML.
+ * Reemplazarlas en silencio cambiaría un inventario ya movido. Queda
+ * `conciliado_en` escrito para que la pantalla pueda ofrecer la
+ * comparación.
+ */
+export async function conciliarDigitadaConXml(
+  db: PoolClient,
+  tenantId: string,
+  digitadaId: string,
+  xml: string,
+  personaId?: string | null
+): Promise<{ conciliada: boolean; clave: string | null }> {
+  const clave = leerCampo(xml, "Clave");
+  if (!clave || !/^[a-zA-Z0-9]{50}$/.test(clave)) {
+    throw new Error(
+      "El XML no tiene una clave de 50 caracteres: no parece un comprobante electrónico de Costa Rica."
+    );
+  }
+  const r = await db.query(
+    `UPDATE fact_recibidos
+        SET clave = $3, xml_recibido = $4, digitado = false,
+            conciliado_en = now(), conciliado_por = $5
+      WHERE tenant_id = $1 AND id = $2 AND digitado AND conciliado_en IS NULL`,
+    [tenantId, digitadaId, clave, Buffer.from(xml, "utf8"), personaId ?? null]
+  );
+  return { conciliada: (r.rowCount ?? 0) > 0, clave };
+}

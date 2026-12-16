@@ -51,7 +51,14 @@ import {
   UNIDADES_MEDIDA,
 } from "../facturacion/catalogos";
 import { DocumentoVenta } from "../facturacion/tipos";
-import { recibirComprobante, emitirMensajeReceptor, listarRecibidos } from "../facturacion/recibidos";
+import {
+  recibirComprobante,
+  emitirMensajeReceptor,
+  listarRecibidos,
+  registrarComprobanteDigitado,
+  digitadaQueConcilia,
+  conciliarDigitadaConXml,
+} from "../facturacion/recibidos";
 import {
   lineasParaVincular,
   ordenesParaFactura,
@@ -1419,6 +1426,111 @@ facturacionCrRouter.put(
     } catch (err) {
       console.error("PUT /facturación/envio-a-hacienda", err);
       res.status(500).json({ error: "Error al cambiar el interruptor de envío." });
+    }
+  }
+);
+
+// ---------------------------------------------------------------------
+// LA FACTURA DE PROVEEDOR QUE SE DIGITA A MANO (Miguel, 15/12 21:53)
+// ---------------------------------------------------------------------
+//
+// Va al lado de `POST /recibidos`, que es el que sube el XML: son dos
+// puertas a la MISMA tabla, no dos caminos distintos.
+facturacionCrRouter.post(
+  "/recibidos/digitado",
+  exigirPermiso("facturacion.configurar"),
+  async (req, res) => {
+    const b = req.body ?? {};
+    try {
+      const emisor = await leerEmisor(req.db!, req.auth!.tenantId!);
+      if (!emisor) {
+        return res.status(409).json({
+          error:
+            "Esta clínica todavía no tiene configurado su emisor, y una factura recibida se guarda contra él. Configuralo primero en Facturación › Emisor.",
+        });
+      }
+      const r = await registrarComprobanteDigitado(
+        req.db!,
+        req.auth!.tenantId!,
+        emisor.id,
+        {
+          emisorIdentificacion: b.emisorIdentificacion,
+          emisorNombre: b.emisorNombre,
+          tipoComprobante: b.tipoComprobante ?? null,
+          consecutivo: b.consecutivo ?? null,
+          fechaEmision: b.fechaEmision,
+          moneda: b.moneda,
+          totalComprobante: b.totalComprobante,
+          totalImpuesto: b.totalImpuesto,
+        }
+      );
+      res.status(r.yaEstaba ? 200 : 201).json(r);
+    } catch (err) {
+      // El mensaje de `registrarComprobanteDigitado` dice QUÉ falta y por
+      // qué hace falta, así que se muestra tal cual en vez de un 500 mudo.
+      const mensaje = err instanceof Error ? err.message : "Error inesperado.";
+      if (mensaje.startsWith("Una factura digitada")) {
+        return res.status(400).json({ error: mensaje });
+      }
+      console.error("POST /facturación/recibidos/digitado", err);
+      res.status(500).json({ error: "Error al registrar la factura digitada." });
+    }
+  }
+);
+
+/**
+ * ¿ESTE XML ES EL DE UNA FACTURA QUE YA SE DIGITÓ?
+ *
+ * Se pregunta ANTES de subirlo, para que la pantalla pueda ofrecer unir en
+ * vez de crear una segunda. Si se subiera primero y se preguntara después,
+ * ya habría dos filas y el gasto estaría duplicado en el medio.
+ */
+facturacionCrRouter.post("/recibidos/concilia", async (req, res) => {
+  const b = req.body ?? {};
+  try {
+    const emisor = await leerEmisor(req.db!, req.auth!.tenantId!);
+    if (!emisor) return res.json({ digitadaId: null });
+    const digitadaId = await digitadaQueConcilia(req.db!, req.auth!.tenantId!, emisor.id, {
+      emisorIdentificacion: b.emisorIdentificacion ?? null,
+      consecutivo: b.consecutivo ?? null,
+      total: b.total ?? null,
+    });
+    res.json({ digitadaId });
+  } catch (err) {
+    console.error("POST /facturación/recibidos/concilia", err);
+    res.status(500).json({ error: "Error al buscar la factura digitada." });
+  }
+});
+
+facturacionCrRouter.post(
+  "/recibidos/:id/conciliar",
+  exigirPermiso("facturacion.configurar"),
+  subir.single("xml"),
+  async (req, res) => {
+    const xml = req.file?.buffer?.toString("utf-8") ?? (req.body ?? {}).xml;
+    if (!xml) return res.status(400).json({ error: "Falta el XML." });
+    try {
+      const r = await conciliarDigitadaConXml(
+        req.db!,
+        req.auth!.tenantId!,
+        req.params.id,
+        xml,
+        req.auth!.userId ?? null
+      );
+      if (!r.conciliada) {
+        return res.status(409).json({
+          error:
+            "Esa factura ya no está digitada o ya se concilió: no se le puede volver a poner un XML.",
+        });
+      }
+      res.json(r);
+    } catch (err) {
+      const mensaje = err instanceof Error ? err.message : "Error inesperado.";
+      if (mensaje.startsWith("El XML no tiene")) {
+        return res.status(400).json({ error: mensaje });
+      }
+      console.error("POST /facturación/recibidos/:id/conciliar", err);
+      res.status(500).json({ error: "Error al conciliar la factura." });
     }
   }
 );

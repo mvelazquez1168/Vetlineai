@@ -67,6 +67,7 @@ import {
   textoDelResumen,
 } from "../recordatorios/resumenPreventivos";
 
+import { CUANDO_SALEN_LOS_AVISOS } from "../jobs/notificaciones.job";
 const PREFIJO = "probe-recordatorios";
 const BACK = join(__dirname, "..");
 const HOY = "2026-12-16"; // el día del arranque, fijo: la prueba no puede depender de hoy
@@ -1149,6 +1150,34 @@ async function main() {
       );
       await db.query(`UPDATE propietarios SET nombre = $2 WHERE id = $1`, [quien.propietarioId, antes]);
     });
+
+    // ===============================================================
+    console.log("\n=== LA HORA A LA QUE SALE LA TANDA ===");
+    // ===============================================================
+    //
+    // Decisión de Miguel del 15/12: **10:00, de lunes a viernes**. Antes
+    // eran las 09:05, y se cambió porque Fiorela entra a las 9:00 y no
+    // alcanzaba a revisar «Lo que se enviaría» antes de que la tanda
+    // saliera.
+    //
+    // SE FIJA ACÁ para que cambiarla sea una decisión y no un descuido:
+    // es la hora a la que les llega el correo a los clientes de una
+    // clínica real.
+    assert(
+      CUANDO_SALEN_LOS_AVISOS === "0 10 * * 1-5",
+      "la tanda sale a las 10:00, de lunes a viernes",
+      CUANDO_SALEN_LOS_AVISOS
+    );
+    // Y QUE SIGA DENTRO DE LA FRANJA PERMITIDA. Mover la hora fuera de
+    // 08:00–20:00 es el defecto del 14/12 otra vez: todo se encola, el
+    // reintento vuelve a caer fuera, y a los dos intentos las filas pasan
+    // a `vencida` sin que nadie se entere.
+    const [minuto, hora] = CUANDO_SALEN_LOS_AVISOS.split(" ");
+    assert(
+      Number(hora) >= 8 && Number(hora) < 20,
+      "y dentro de la franja de 08:00 a 20:00, que es lo que el 14/12 nos costó un día",
+      `${hora}:${minuto.padStart(2, "0")}`
+    );
 
   } finally {
     await limpiar();

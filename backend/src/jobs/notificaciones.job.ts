@@ -498,17 +498,45 @@ export async function ejecutarJobNotificaciones() {
  * descartan», y era cierto a medias --nadie comprobó que la
  * reprogramación cayera dentro de la franja--.
  *
- * **09:05, de lunes a viernes**, decisión de Miguel del 14 de diciembre.
- * Dentro de la franja, cinco minutos después de la hora en punto para no
- * competir con lo que arranca a las 09:00, y sin fines de semana: un
- * recordatorio que llega un domingo no lo puede atender nadie.
+ * **10:00, de lunes a viernes**, decisión de Miguel del 15 de diciembre.
  *
- * SIGUE SIENDO CÓDIGO Y NO CONFIGURACIÓN, y eso está anotado en la cola:
- * la hora por clínica es el paso siguiente. Hoy una sola hora para todas
- * es correcto porque el trabajo recorre todas las clínicas en una
- * corrida.
+ * Antes eran las 09:05 (decisión del 14/12, también suya). El motivo del
+ * cambio no es técnico: **Fiorela entra a las 9:00**, y a las 09:05 no
+ * alcanzaba a abrir «Lo que se enviaría» antes de que la tanda saliera.
+ * Con las 10:00 tiene una hora para revisar la lista y sacar lo que no
+ * corresponda. La hora de salida de un aviso es una decisión de la
+ * clínica, no del programa.
+ *
+ * Sigue dentro de la franja permitida (08:00–20:00) y sin fines de
+ * semana: un recordatorio que llega un domingo no lo puede atender nadie.
+ *
+ * SIGUE SIENDO CÓDIGO Y NO CONFIGURACIÓN, y eso está anotado en la cola
+ * (punto 4e): la hora por clínica es el paso siguiente, y cuando se
+ * construya **Medicavet arranca con las 10:00**. Hoy una sola hora para
+ * todas es correcto porque el trabajo recorre todas en una corrida.
+ *
+ * ---------------------------------------------------------------------
+ * NINGÚN OTRO CORTE DEL TRABAJO DEPENDE DE ESTA HORA
+ * ---------------------------------------------------------------------
+ *
+ * Revisado al cambiarla, que es lo que Miguel pidió:
+ *
+ *   · LA FRANJA PERMITIDA es 08:00–20:00 por clínica
+ *     (`crm_preferencias_contacto.hora_desde`/`hora_hasta`, con su valor
+ *     por omisión): un rango, no una hora, y las 10:00 caen adentro igual
+ *     que las 09:05;
+ *   · EL TOPE DIARIO cuenta por DÍA de la clínica
+ *     (`duenosPorDia`), no desde una hora;
+ *   · EL ANTIRREPETIDO cuenta `now() - N días` desde el momento de la
+ *     corrida, sea la que sea;
+ *   · «LO QUE SE ENVIARÍA» calcula con `hoyEnLaClinica`, la fecha, no la
+ *     hora. Antes y después del cambio muestra lo mismo: lo que saldría
+ *     en la próxima corrida.
+ *
+ * O sea que mover la hora mueve UNA cosa: cuándo sale. Es lo que tiene
+ * que pasar.
  */
-const CUANDO_SALEN_LOS_AVISOS = "5 9 * * 1-5";
+export const CUANDO_SALEN_LOS_AVISOS = "0 10 * * 1-5";
 
 // No corre al arrancar
 // (a diferencia de los jobs de suscripciones.job.ts) porque estos

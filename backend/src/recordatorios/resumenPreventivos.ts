@@ -535,7 +535,7 @@ export async function colaDeResumenes(
     // tres predicados--, y asi la lista de excluidos sale de la misma
     // consulta en vez de una copia que un dia diga otra cosa.
     //
-    // ESTA LINEA ES LA QUE NO PUEDE FALTAR. Sin ella, el job de las 09:05
+    // ESTA LINEA ES LA QUE NO PUEDE FALTAR. Sin ella, el job de las 10:00
     // le escribiria a todos los que la clinica quito, a los que esperan
     // revision y a los que ya recibieron aviso ayer.
     if (f.motivo_exclusion !== null) continue;

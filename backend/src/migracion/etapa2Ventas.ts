@@ -12,6 +12,7 @@ import { OpcionesEtapa2, ResumenEtapa2, leerArchivo, normalizarItem, vencimiento
 import { ConsultaImportada, ItemClasificado } from "./etapa2Carga";
 import { hoyEnLaClinica } from "../fecha";
 
+import { propietarioPorNombreExactoYUnico } from "../ventas/clienteDeLaCuenta";
 // ---------------------------------------------------------------------
 // LAS VENTAS HISTÓRICAS Y EL CRUCE QUE PRODUCE LAS APLICACIONES
 // — prompt 21b, §2 y §3.

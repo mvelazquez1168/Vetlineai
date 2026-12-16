@@ -17,6 +17,7 @@ function patronDeAnulacion(l: { documento: string; fecha: string }): string {
 }
 import { hoyEnLaClinica, zonaDeLaClinica } from "../fecha";
 
+import { propietarioPorNombreExactoYUnico } from "../ventas/clienteDeLaCuenta";
 // ---------------------------------------------------------------------
 // IMPORTACIÓN DIARIA DE VENTAS DESDE DIGITAL VET — prompt 22.
 //
@@ -398,7 +399,27 @@ export async function aplicar(
     if (ya.rows[0]) continue; // la idempotencia: ya estaba
 
     const primera = suyas[0];
-    const propietarioId = clientePorDocumento.get(clave) ?? null;
+    // EL ENLACE AL CLIENTE, CON SU RESPALDO POR NOMBRE (15/12).
+    //
+    // Primero el cruce por documento, que es el bueno: viene del propio
+    // archivo de Digital Vet y no adivina nada. Cuando ese no encuentra
+    // —y es lo que pasaba en las 4 644 cuentas de Medicavet sin enlace—,
+    // se intenta por nombre EXACTO Y ÚNICO. La regla vive en
+    // `ventas/clienteDeLaCuenta.ts`, la misma que usa el relleno de lo ya
+    // cargado: dos reglas para el mismo cruce darían dos respuestas
+    // distintas sobre los mismos datos.
+    //
+    // SIN ENLACE LA VENTA SE CARGA IGUAL, con su `cliente_nombre`.
+    // Perder la venta sería mucho peor que perder el enlace.
+    let propietarioId = clientePorDocumento.get(clave) ?? null;
+    if (!propietarioId) {
+      const porNombre = await propietarioPorNombreExactoYUnico(
+        db,
+        tenantId,
+        primera.clienteNombre
+      );
+      propietarioId = porNombre.propietarioId;
+    }
 
     const cuenta = await db.query<{ id: string }>(
       `INSERT INTO vta_cuentas

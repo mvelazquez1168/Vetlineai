@@ -81,19 +81,44 @@ un precio de catálogo es lo que la caja va a cobrar mañana.
 
 ---
 
-## Servicios — con el cruce corregido hay que volver a medir
+## Servicios — YA MEDIDO DE NUEVO, con el cruce corregido
 
-Lo que sí quedó claro, y no depende del cruce:
+Volví a correrla con el cruce por nombre. **Los números cambian por completo**, que es la prueba de
+que el cruce viejo estaba mal:
 
-| | |
-|---|---:|
-| Leídos del archivo | 470 |
-| Servicios en Vetline | 197 (los 197 con `precio_por_revisar`) |
-| Se crearían (están en Digital Vet y no en Vetline) | ~311 |
+| | Cruce viejo (mal) | **Cruce corregido** |
+|---|---:|---:|
+| Cruzan con Vetline | 159 | **199** de 470 |
+| Se crearían | 311 | **271** |
+| CABYS nuevo | 147 | **196** |
+| CABYS **en conflicto** | 1 | **0** |
+| CABYS que no pasan | 9 | **0** |
+| Tarifa nueva | 147 | **184** |
+| Tarifa **en conflicto** | 2 | **12** |
+| Precio distinto | 157 | **164** |
 
-**Los 311 que faltan** son reales: `INCINERACION 50-75 KG`, `TOMA DE BIOPSIA`, `CONSULTA
-ONCOLOGICA`, `ENDOSCOPIA`, `MEDICIÓN DE GLUCOSA`, `TEST FELV / FIV`… Son servicios que Medicavet
-presta y que Vetline no tiene en el catálogo porque **la importación de ventas solo creó los que
+Con el cruce bueno **no hay ni un CABYS en conflicto y ni uno que no pase la validación**: los 196
+entran limpios. Y los precios ahora se parecen, que es lo que uno espera de un promedio contra el
+precio real:
+
+| Servicio | Vetline (promedio) | Digital Vet |
+|---|---:|---:|
+| GROOMING COMPLETO | 12 036 | 12 123,89 |
+| CONSULTA GENERAL | 20 718 | 21 000 |
+| CONSULTA A DOMICILIO | 26 250 | 25 000 |
+| CONSULTA SEGUIMIENTO | 12 494 | 10 000 |
+| OXIGENO TERAPIA | 20 000 | 17 000 |
+| TERAPIA DE FLUIDOS PRIMER DIA | 18 931 | 20 000 |
+| MONITOREO NOCTURNO | 21 261 | 20 000 |
+| TRANSPORTE VETERINARIA | 5 910 | 2 212,39 |
+| ANESTESIA INHALATORIA MEDIA HORA | 30 000 | 32 000 |
+
+Con el cruce viejo, «2 RX IMAGENES DIAGNOSTICAS» aparecía a ₡50 000 contra ₡12 123,89 — el precio
+del grooming. **Esa es la diferencia entre los dos cruces, vista en una línea.**
+
+**Los 271 que faltan** son reales: `Vetlab Hemograma Completo`, `ULTRASONIDO DRA GRETTEL CAMACHO`,
+`TOMA DE BIOPSIA`, `CONSULTA ONCOLOGICA`, `ENDOSCOPIA`, los baños medicados… Son servicios que
+Medicavet presta y que Vetline no tiene porque **la importación de ventas solo creó los que
 aparecieron vendidos** en el período importado.
 
 ---
@@ -103,7 +128,7 @@ aparecieron vendidos** en el período importado.
 | | Ahora | Después de la carga |
 |---|---:|---:|
 | Productos | **600 de 1 409** | ~520 |
-| Servicios | **194 de 196** | ~47 |
+| Servicios | **194 de 196** | **~0** |
 
 **Los productos apenas mejoran, y el motivo importa:** el archivo de Digital Vet trae 892 productos y
 Vetline tiene 1 409. Los ~517 restantes **solo existen en Vetline** —los creó la importación de
@@ -114,13 +139,15 @@ resolverlo por otro camino (el punto del BACKLOG sobre los CABYS de los servicio
 
 ## Qué necesito de vos
 
-1. **Volver a correr la parte de servicios** con el cruce corregido, y recién entonces decidir. Lo
-   hago apenas tenga el entorno local de vuelta (ver la bitácora de la noche).
-2. **Los 2 CABYS en conflicto y las 30 tarifas en conflicto**: ¿se pisan con lo de Digital Vet o
-   gana lo que ya está en Vetline?
-3. **Los 6 precios distintos**: la tabla de arriba, uno por uno.
-4. **¿Se crean los 311 servicios que faltan?** Mi recomendación es que sí, porque son servicios que
-   la clínica presta, pero entran al catálogo 311 líneas nuevas y eso se ve en todas las pantallas.
+1. **Los 2 CABYS en conflicto de productos y las 30 tarifas en conflicto**: ¿se pisan con lo de
+   Digital Vet o gana lo que ya está en Vetline? (En servicios no hay conflictos de CABYS: cero.)
+2. **Los 6 precios de productos**: la tabla de arriba, uno por uno.
+3. **Las 12 tarifas de servicios en conflicto**: mismo caso, y son pocas.
+4. **¿Se crean los 271 servicios que faltan?** Mi recomendación es que sí, porque son servicios que
+   la clínica presta, pero entran al catálogo 271 líneas nuevas y eso se ve en todas las pantallas.
+5. **Los precios de los servicios SÍ se reemplazan sin preguntar**, porque vos lo pediste así: el
+   que está salió de promediar lo vendido. Son 164 de 199. Si preferís revisarlos, decímelo y los
+   paso a la lista de conflictos.
 
 Y el orden, que es lo que descubrí midiendo los cargos: **primero esto, después completar los 49 109
 cargos importados.** Al revés, 26 220 cargos quedarían sin CABYS y habría que pasar dos veces.

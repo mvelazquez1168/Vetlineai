@@ -136,9 +136,9 @@ async function main() {
         // pone en el envío»— y el código estaba bien: lo que faltaba era
         // el dato.
         //
-        // `colaDeResumenes` exige `VINO_EN_LOS_ULTIMOS_TRES_ANIOS`
+        // `colaDeResumenes` exige `VINO_EN_LOS_ULTIMOS_12_MESES`
         // (`revisionPreventivos.ts`): una atención, una cita completada o
-        // una cuenta en los últimos tres años. Es una regla correcta y
+        // una cuenta en los últimos 12 meses. Es una regla correcta y
         // querida —no escribirle a quien se fue— y se agregó DESPUÉS de
         // que esta fixture se escribiera, que nunca creó ninguna visita.
         //

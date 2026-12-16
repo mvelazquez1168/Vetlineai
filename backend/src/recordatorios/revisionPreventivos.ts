@@ -195,23 +195,68 @@ export const EL_EXPEDIENTE_NO_MENCIONA_FALLECIMIENTO = `NOT EXISTS (
  * —que es lo correcto: el dueno vino, y lo que se decide es si se le
  * escribe a el—.
  */
-export const VINO_EN_LOS_ULTIMOS_TRES_ANIOS = `(
+/**
+ * LA VENTANA DE VISITA, EN UN SOLO LUGAR — 12 MESES.
+ *
+ * Decisión de Miguel del 16 de diciembre: «solo mascotas con alguna
+ * visita en los últimos 12 meses». Antes eran tres años, y tres años es
+ * casi no filtrar: con el historial importado de Digital Vet, una
+ * mascota que no pisa la clínica desde 2024 seguía generando correo.
+ *
+ * ESTÁ ACÁ Y NO EN CADA CONSULTA porque la comparten el envío, «Lo que
+ * se enviaría» y los contadores de la pantalla: tres números que tienen
+ * que coincidir o la clínica deja de creerle a la pantalla.
+ */
+export const MESES_DE_VISITA_PARA_AVISAR = 12;
+
+export const VINO_EN_LOS_ULTIMOS_12_MESES = `(
   EXISTS (
     SELECT 1 FROM atenciones a_vino
      WHERE a_vino.paciente_id = pa.id
-       AND a_vino.creado_en >= now() - interval '3 years'
+       AND a_vino.creado_en >= now() - interval '${MESES_DE_VISITA_PARA_AVISAR} months'
   )
   OR EXISTS (
     SELECT 1 FROM citas ci_vino
      WHERE ci_vino.paciente_id = pa.id AND ci_vino.estado = 'completada'
-       AND ci_vino.fecha >= (now() - interval '3 years')::date
+       AND ci_vino.fecha >= (now() - interval '${MESES_DE_VISITA_PARA_AVISAR} months')::date
   )
   OR EXISTS (
     SELECT 1 FROM vta_cuentas cu_vino
      WHERE cu_vino.propietario_id = pa.propietario_id
        AND cu_vino.estado <> 'anulada'
-       AND COALESCE(cu_vino.cerrada_en, cu_vino.abierta_en) >= now() - interval '3 years'
+       AND COALESCE(cu_vino.cerrada_en, cu_vino.abierta_en)
+           >= now() - interval '${MESES_DE_VISITA_PARA_AVISAR} months'
   )
+)`;
+
+/**
+ * NINGÚN TEXTO DICE «PENDIENTE DESDE» UNA FECHA DE HACE MÁS DE UN AÑO.
+ *
+ * La otra mitad de la decisión del 16/12. No alcanza con que la mascota
+ * haya venido: una mascota que vino el mes pasado puede deber una vacuna
+ * desde 2024, y el correo diría «pendiente desde el 14 de marzo de
+ * 2024». Eso no es un recordatorio, es un reproche por algo que el dueño
+ * puede no haber sabido nunca —el historial lo trajo una migración—.
+ *
+ * ES UN PISO SOBRE LA FECHA DEL VENCIMIENTO, no sobre la visita, y por
+ * eso es una regla aparte: lo que silencia es **esa dosis**, no a la
+ * mascota. Si la misma mascota debe además una desparasitación de hace
+ * dos meses, esa sí sale.
+ *
+ * NO REEMPLAZA AL TOPE DE ANTIGÜEDAD (`recordatorios.antiguedad_maxima_meses`,
+ * 18 por omisión): el tope admite excepción para el cliente que sigue
+ * viniendo, y esto no la admite, porque lo que decide no es a quién se le
+ * escribe sino qué frase se imprime. Una clínica que baje el tope a 6
+ * meses sigue cortando antes que este piso.
+ *
+ * Espera el alias `pv` y `$2` para la fecha de hoy en la zona de la
+ * clínica.
+ */
+export const MESES_MAXIMOS_DE_ATRASO_EN_EL_TEXTO = 12;
+
+export const EL_ATRASO_NO_PASA_DE_UN_ANIO = `(
+  pv.fecha_proxima_recomendada
+    >= $2::date - interval '${MESES_MAXIMOS_DE_ATRASO_EN_EL_TEXTO} months'
 )`;
 
 export const RECORDATORIO_PASA_LA_REVISION = `(

@@ -5,7 +5,8 @@ import {
   POLITICA_DIAS_REVISION,
   POLITICA_DIAS_REVISION_DESPARASITACION,
   RECORDATORIO_PASA_LA_REVISION,
-  VINO_EN_LOS_ULTIMOS_TRES_ANIOS,
+  VINO_EN_LOS_ULTIMOS_12_MESES,
+  EL_ATRASO_NO_PASA_DE_UN_ANIO,
 } from "./revisionPreventivos";
 import { hoyEnLaClinica } from "../fecha";
 import { comoSeDiceLaDesparasitacion, comoSeDiceLaVacuna } from "./nombreDelPreventivo";
@@ -453,7 +454,18 @@ async function candidatosDelResumen(
         -- estado de la mascota no alcanza porque Digital Vet marca
         -- fallecidas solo 10 de 1 480.
         AND ${EL_EXPEDIENTE_NO_MENCIONA_FALLECIMIENTO}
-        AND ${VINO_EN_LOS_ULTIMOS_TRES_ANIOS}
+        -- LA VISITA, A 12 MESES (antes tres años), y EL ATRASO QUE NO
+        -- PASA DE UN AÑO. Decisión de Miguel del 16/12. Las dos
+        -- expresiones viven en revisionPreventivos.ts, al lado de la
+        -- revisión, porque las comparten el envío, «Lo que se enviaría» y
+        -- los contadores de la pantalla.
+        --
+        -- VAN EN EL «WHERE« Y NO EN «motivo_exclusion« a propósito: no
+        -- sacan a nadie que estuviera en la ventana, definen la ventana.
+        -- «No sale porque la mascota no viene hace dos años» en la lista
+        -- de excluidos sería la lista entera del historial importado.
+        AND ${VINO_EN_LOS_ULTIMOS_12_MESES}
+        AND ${EL_ATRASO_NO_PASA_DE_UN_ANIO}
       ORDER BY pr.id, pv.fecha_proxima_recomendada DESC`,
     [tenantId, hoy, meses, diasEntre, corteRevision, corteDesparasitacion]
   );

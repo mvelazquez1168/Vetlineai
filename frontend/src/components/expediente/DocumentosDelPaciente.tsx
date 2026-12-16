@@ -111,6 +111,17 @@ export function DocumentosDelPaciente({
 
   const [documentos, setDocumentos] = useState<Documento[]>([]);
   const [tipos, setTipos] = useState<TipoDocumento[]>([]);
+  /**
+   * CÓMO LE FUE AL CATÁLOGO, no solo qué trajo.
+   *
+   * DEFECTO URGENTE DEL 15/12 (Medicavet, ficha de Sammy): el selector de
+   * «Tipo de documento» salía VACÍO y el botón «Subir» deshabilitado, sin
+   * una palabra. No se podían subir documentos y la pantalla no decía por
+   * qué. La causa estaba en la base —la clínica tenía cero tipos—, pero el
+   * modal se quedó mudo igual, y eso es un defecto propio: una lista vacía
+   * y una llamada que falló se veían EXACTAMENTE iguales.
+   */
+  const [estadoTipos, setEstadoTipos] = useState<"cargando" | "listo" | "error">("cargando");
   const [cargando, setCargando] = useState(true);
   const [filtroTipo, setFiltroTipo] = useState("");
   const [filtroDesde, setFiltroDesde] = useState("");
@@ -154,12 +165,26 @@ export function DocumentosDelPaciente({
   }, [cargar]);
 
   useEffect(() => {
+    setEstadoTipos("cargando");
     fetch(`${(import.meta.env.VITE_API_URL as string) ?? "/api"}/expediente/tipos-documento`, {
       headers: { Authorization: `Bearer ${getStoredToken() ?? ""}` },
     })
-      .then((r) => r.json())
-      .then((d) => setTipos(d.tipos ?? []))
-      .catch(() => setTipos([]));
+      // UN 500 NO ES UNA LISTA VACÍA. `fetch` no lanza con un 500, así
+      // que sin este `r.ok` la pantalla trataba el error del servidor
+      // como «esta clínica no tiene tipos»: el mismo selector vacío para
+      // dos problemas que se arreglan distinto.
+      .then((r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        return r.json();
+      })
+      .then((d) => {
+        setTipos(d.tipos ?? []);
+        setEstadoTipos("listo");
+      })
+      .catch(() => {
+        setTipos([]);
+        setEstadoTipos("error");
+      });
   }, []);
 
   /** Los tipos que esta persona puede subir. La misma regla del backend. */
@@ -460,12 +485,45 @@ export function DocumentosDelPaciente({
               </li>
             ))}
           </ul>
-          <Select
-            label="Tipo de documento"
-            value={tipoElegido}
-            onChange={(e) => setTipoElegido(e.target.value)}
-            options={tiposQuePuedeSubir.map((t) => ({ value: t.codigo, label: t.nombre }))}
-          />
+          {/*
+            EL MODAL NUNCA SE QUEDA MUDO. Los tres finales posibles del
+            catálogo se ven distinto, porque se arreglan distinto: esperar,
+            reintentar, o avisarle a alguien que configure la clínica.
+          */}
+          {estadoTipos === "cargando" && (
+            <p className="text-sm text-text-muted">Cargando los tipos de documento…</p>
+          )}
+          {estadoTipos === "error" && (
+            <div className="rounded-lg border border-error/30 bg-error/10 p-2 text-sm text-error">
+              <p className="font-semibold">No se pudieron cargar los tipos de documento.</p>
+              <p className="mt-0.5 text-xs">
+                Sin ellos no se puede subir. Cierre y vuelva a abrir; si sigue igual, es un
+                problema del servidor y hay que reportarlo.
+              </p>
+            </div>
+          )}
+          {estadoTipos === "listo" && tiposQuePuedeSubir.length === 0 && (
+            <div className="rounded-lg border border-warning/40 bg-warning/10 p-2 text-sm">
+              <p className="font-semibold text-text-primary">
+                {tipos.length === 0
+                  ? "Esta clínica todavía no tiene tipos de documento."
+                  : "No hay ningún tipo que usted pueda subir."}
+              </p>
+              <p className="mt-0.5 text-xs text-text-secondary">
+                {tipos.length === 0
+                  ? "Hay que cargarlos en la configuración de la clínica antes de poder subir archivos."
+                  : "Los tipos clínicos —radiografía, ecografía, foto clínica— los sube un médico. Los administrativos están disponibles para recepción."}
+              </p>
+            </div>
+          )}
+          {estadoTipos === "listo" && tiposQuePuedeSubir.length > 0 && (
+            <Select
+              label="Tipo de documento"
+              value={tipoElegido}
+              onChange={(e) => setTipoElegido(e.target.value)}
+              options={tiposQuePuedeSubir.map((t) => ({ value: t.codigo, label: t.nombre }))}
+            />
+          )}
           {!esMedico && (
             <p className="text-xs text-text-muted">
               Desde recepción se cargan el historial previo, los informes externos y los

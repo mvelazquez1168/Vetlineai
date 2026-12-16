@@ -28,10 +28,100 @@ export interface TipoDocumento {
   orden: number;
 }
 
+/**
+ * LOS SIETE TIPOS CON LOS QUE NACE TODA CLINICA.
+ *
+ * Son los mismos que sembro la migracion 167. Viven aca ademas de alli
+ * porque una semilla de migracion solo alcanza a las clinicas que
+ * existian ESE DIA: ver `asegurarTiposDeDocumento`.
+ */
+export const TIPOS_DE_DOCUMENTO_POR_OMISION: Array<{
+  codigo: string;
+  nombre: string;
+  administrativo: boolean;
+  orden: number;
+}> = [
+  { codigo: "radiografia", nombre: "Radiografía", administrativo: false, orden: 10 },
+  { codigo: "ecografia", nombre: "Ecografía", administrativo: false, orden: 20 },
+  { codigo: "foto_clinica", nombre: "Foto clínica", administrativo: false, orden: 30 },
+  { codigo: "informe_externo", nombre: "Informe externo", administrativo: true, orden: 40 },
+  { codigo: "historial_previo", nombre: "Historial previo", administrativo: true, orden: 50 },
+  { codigo: "certificado", nombre: "Certificado", administrativo: true, orden: 60 },
+  { codigo: "otro", nombre: "Otro", administrativo: false, orden: 70 },
+];
+
+/**
+ * SI LA CLINICA NO TIENE NINGUNO, SE LE DAN LOS SIETE.
+ *
+ * ---------------------------------------------------------------------
+ * EL DEFECTO QUE ESTO CIERRA — 15/12, Medicavet, ficha de Sammy
+ * ---------------------------------------------------------------------
+ *
+ * «Agregar un documento» no ofrecia NINGUN tipo, y sin tipo no se puede
+ * subir nada: hoy, en Medicavet, no se podian subir documentos.
+ *
+ * La causa no estaba en la pantalla ni en el endpoint. La migracion 167
+ * sembro el catalogo con `CROSS JOIN tenants`, o sea **para las clinicas
+ * que existian el dia que corrio**. Medicavet y la Clinica Demo Vetline
+ * se crearon despues y nacieron con cero tipos. Medido en produccion:
+ *
+ *     VetGlobal ................ 7 tipos
+ *     GastroCare Vet ........... 7 tipos
+ *     Medicavet ................ 0
+ *     Clinica Demo Vetline ..... 0
+ *
+ * ---------------------------------------------------------------------
+ * POR QUE SE ARREGLA ACA Y NO SOLO CON OTRA MIGRACION
+ * ---------------------------------------------------------------------
+ *
+ * Otra migracion arregla las cuatro clinicas de hoy y deja el mismo
+ * agujero para la quinta: hay TRES caminos que crean clinicas
+ * (`platform.routes.ts`, `registro.routes.ts` y `arranqueMedicavet.ts`) y
+ * ninguno siembra catalogos. Acordarse en los tres es como se llego a
+ * esto.
+ *
+ * Asi que el catalogo se asegura en el UNICO punto por el que se lee. Es
+ * el mismo patron que `adoptarLosDeLaPlataforma` en `clinica/catalogos.ts`:
+ * la clinica que no tiene lo suyo recibe lo de la plataforma, una vez, y
+ * desde ahi es suyo y lo puede editar.
+ *
+ * ES IDEMPOTENTE Y BARATO: una clinica que ya tiene tipos no escribe
+ * nada, y el `ON CONFLICT DO NOTHING` hace que dos pedidos simultaneos
+ * —dos personas abriendo la ficha al mismo tiempo— no choquen.
+ *
+ * NO REVIVE LO DESACTIVADO: la condicion mira si la clinica tiene ALGUNA
+ * fila, no si tiene alguna activa. Una clinica que desactivo seis de los
+ * siete a proposito no recibe los seis de vuelta cada vez que alguien
+ * abre la pantalla.
+ */
+export async function asegurarTiposDeDocumento(
+  db: PoolClient,
+  tenantId: string
+): Promise<number> {
+  const hay = await db.query<{ n: string }>(
+    `SELECT count(*)::text AS n FROM exp_tipos_documento WHERE tenant_id = $1`,
+    [tenantId]
+  );
+  if (Number(hay.rows[0].n) > 0) return 0;
+
+  const r = await db.query(
+    `INSERT INTO exp_tipos_documento (tenant_id, codigo, nombre, administrativo, orden)
+     SELECT $1, v.codigo, v.nombre, v.administrativo, v.orden
+       FROM jsonb_to_recordset($2::jsonb)
+            AS v(codigo text, nombre text, administrativo boolean, orden int)
+     ON CONFLICT (tenant_id, codigo) DO NOTHING`,
+    [tenantId, JSON.stringify(TIPOS_DE_DOCUMENTO_POR_OMISION)]
+  );
+  return r.rowCount ?? 0;
+}
+
 export async function tiposDeDocumento(
   db: PoolClient,
   tenantId: string
 ): Promise<TipoDocumento[]> {
+  // ANTES DE LEER, ASEGURAR. Ver el comentario de arriba: el catalogo
+  // podia estar vacio y la pantalla quedaba sin nada que ofrecer.
+  await asegurarTiposDeDocumento(db, tenantId);
   const r = await db.query<TipoDocumento>(
     `SELECT id, codigo, nombre, administrativo, orden
        FROM exp_tipos_documento

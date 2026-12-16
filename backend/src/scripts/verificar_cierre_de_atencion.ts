@@ -216,6 +216,36 @@ async function main() {
       acciones.includes("i.donde") && acciones.includes("Ir al campo"),
       "y la pantalla muestra el «dónde» y ofrece el enlace"
     );
+    // ===============================================================
+    console.log("\n7. NINGÚN VERIFICADOR SALE CON CERO SIN HABER CORRIDO");
+    // ===============================================================
+    //
+    // El defecto de este mismo archivo, convertido en guardia para todos.
+    // Un `finally` con `process.exit(ok ? 0 : 1)` y sin un `catch` que
+    // marque el fallo imprime «TODO BIEN» con secciones sin ejecutar: el
+    // `finally` corre antes de que el error llegue a `main().catch`.
+    const { readdirSync } = await import("fs");
+    const dir = "src/scripts";
+    const sospechosos: string[] = [];
+    for (const archivo of readdirSync(dir)) {
+      if (!archivo.startsWith("verificar_") || !archivo.endsWith(".ts")) continue;
+      const src = readFileSync(`${dir}/${archivo}`, "utf8");
+      // `[\s\S]` y no el modificador `s`: el objetivo de compilación de
+      // este proyecto no lo admite, y un punto a secas no cruza saltos de
+      // línea — que es justo lo que hay que cruzar acá.
+      const fin = src.match(/finally\s*\{([\s\S]*?)\n\s*\}/);
+      if (!fin || !/process\.exit\(\s*ok\s*\?/.test(fin[1])) continue;
+      const antes = src.slice(0, fin.index ?? 0);
+      if (!/catch\s*\([^)]*\)\s*\{[\s\S]*?ok\s*=\s*false/.test(antes)) {
+        sospechosos.push(archivo);
+      }
+    }
+    assert(
+      sospechosos.length === 0,
+      "ninguno decide su código de salida en el `finally` sin marcar el error antes",
+      sospechosos
+    );
+
   } catch (e) {
     // UN ERROR ES UN FALLO, NO UNA SALIDA LIMPIA.
     //

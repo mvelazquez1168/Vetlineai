@@ -199,6 +199,13 @@ async function main() {
       "el relleno pone a quien dio el alta, no a quien editó después",
       relleno.rows[0].creado_por === otra ? "tomó la edición" : relleno.rows[0].creado_por
     );
+  } catch (e) {
+    // UN ERROR ES UN FALLO, NO UNA SALIDA LIMPIA. Mismo defecto que
+    // `verificar_cierre_de_atencion.ts` tuvo el 15/12: si el `try` lanza,
+    // el `finally` corre igual y `process.exit(ok ? 0 : 1)` sale CON CERO
+    // con la mitad de las secciones sin ejecutar.
+    ok = false;
+    console.log(`[FALLO] el verificador se rompió: ${(e as Error).message}`);
   } finally {
     await pool.query(`DELETE FROM tenants WHERE nombre LIKE $1`, [`${PREFIJO}%`]);
     console.log(ok ? `\nTODO BIEN (${total}/${total})` : `\nHAY FALLOS — ${total} aserciones.`);

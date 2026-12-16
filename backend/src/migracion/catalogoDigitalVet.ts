@@ -27,7 +27,7 @@
 // correcto que el de Digital Vet.
 //
 // **EL CABYS SE VALIDA CONTRA EL CATÁLOGO DE HACIENDA**, que ya está en
-// la base (`fact_cabys`). Trece dígitos no alcanzan: un código bien
+// la base (`fact_cat_cabys`). Trece dígitos no alcanzan: un código bien
 // formado que no existe hace que Hacienda rechace el comprobante igual.
 import type { PoolClient } from "pg";
 import { leerPlanilla } from "./lectores";
@@ -197,10 +197,10 @@ async function cabysConocidos(db: PoolClient, codigos: string[]): Promise<Set<st
   if (codigos.length === 0) return new Set();
   // Si el catálogo de Hacienda no está cargado, no se inventa una
   // validación: se valida solo el formato y se dice en el informe.
-  const hay = await db.query<{ n: string }>(`SELECT count(*)::text AS n FROM fact_cabys`);
+  const hay = await db.query<{ n: string }>(`SELECT count(*)::text AS n FROM fact_cat_cabys`);
   if (Number(hay.rows[0].n) === 0) return new Set(codigos);
   const r = await db.query<{ codigo: string }>(
-    `SELECT codigo FROM fact_cabys WHERE codigo = ANY($1::text[])`,
+    `SELECT codigo FROM fact_cat_cabys WHERE codigo = ANY($1::text[])`,
     [codigos]
   );
   return new Set(r.rows.map((f) => f.codigo));
@@ -244,7 +244,7 @@ export async function cargarCatalogo(
   const corrida = await db.query<{ id: string }>(`SELECT gen_random_uuid() AS id`);
   const corridaId = corrida.rows[0].id;
 
-  const hayCabys = await db.query<{ n: string }>(`SELECT count(*)::text AS n FROM fact_cabys`);
+  const hayCabys = await db.query<{ n: string }>(`SELECT count(*)::text AS n FROM fact_cat_cabys`);
   const catalogoCargado = Number(hayCabys.rows[0].n) > 0;
 
   /** Anota un cambio y, si corresponde, lo aplica. */
@@ -299,15 +299,15 @@ export async function cargarCatalogo(
       nombre: string;
       codigo_cabys: string | null;
       codigo_tarifa_iva: string | null;
-      origen_id: string | null;
+      origen_codigo: string | null;
     }>(
-      `SELECT id, codigo, nombre, codigo_cabys, codigo_tarifa_iva, origen_id
+      `SELECT id, codigo, nombre, codigo_cabys, codigo_tarifa_iva, origen_codigo
          FROM inv_productos WHERE tenant_id = $1`,
       [tenantId]
     );
     const porClave = new Map<string, (typeof vetline.rows)[number]>();
     for (const p of vetline.rows) {
-      for (const k of clavesDelProducto({ id: p.origen_id ?? "", codigo: p.codigo })) {
+      for (const k of clavesDelProducto({ id: p.origen_codigo ?? "", codigo: p.codigo })) {
         if (!porClave.has(k)) porClave.set(k, p);
       }
     }
@@ -342,18 +342,18 @@ export async function cargarCatalogo(
       cruzados += 1;
 
       // El Id de Digital Vet, para que el próximo cruce sea directo.
-      if (encontrado.origen_id !== p.id) {
+      if (encontrado.origen_codigo !== p.id) {
         await anotar(
           {
             entidad: "producto",
             entidadId: encontrado.id,
             nombre: encontrado.nombre,
-            campo: "origen_id",
-            antes: encontrado.origen_id,
+            campo: "origen_codigo",
+            antes: encontrado.origen_codigo,
             despues: p.id,
             accion: "actualizado",
           },
-          o.aplicar ? { tabla: "inv_productos", columna: "origen_id", valor: p.id } : undefined
+          o.aplicar ? { tabla: "inv_productos", columna: "origen_codigo", valor: p.id } : undefined
         );
         if (o.aplicar) {
           await db.query(
@@ -446,24 +446,62 @@ export async function cargarCatalogo(
     precio: string;
     precio_por_revisar: boolean;
     origen_id: string | null;
+    origen_codigo: string | null;
     es_servicio_medico: boolean | null;
     unidad_medida: string | null;
   }>(
     `SELECT id, codigo, nombre, codigo_cabys, codigo_tarifa_iva, precio::text,
-            precio_por_revisar, origen_id, es_servicio_medico, unidad_medida
+            precio_por_revisar, origen_id, origen_codigo, es_servicio_medico, unidad_medida
        FROM inv_servicios WHERE tenant_id = $1`,
     [tenantId]
   );
-  // El código sintético de los servicios importados es `DV-...-<id>`.
+
+  // ===================================================================
+  // EL CRUCE DE LOS SERVICIOS: POR NOMBRE, Y NO POR EL NÚMERO DEL CÓDIGO
+  // ===================================================================
+  //
+  // ACÁ ME EQUIVOQUÉ, y la corrida en seco contra producción lo atrapó.
+  // El código de un servicio importado se ve así: `DV-2RXIMAGENESD-1`.
+  // Yo crucé por ese número final creyendo que era el Id de Digital Vet.
+  // **No lo es: es un consecutivo alfabético de la propia importación.**
+  //
+  // Con ese cruce, «2 RX IMAGENES DIAGNOSTICAS» —consecutivo 1— emparejaba
+  // con el servicio Id 1 de Digital Vet, que es GROOMING COMPLETO: la
+  // carga le habría puesto a cada servicio el precio, el CABYS y la tarifa
+  // de otro. La corrida reportó «157 precios distintos de 159» y yo casi
+  // los leo como precios por corregir: eran 157 emparejamientos mal
+  // hechos.
+  //
+  // `inv_servicios.origen_id`, pese al nombre, **guarda el NOMBRE del
+  // servicio** cortado a 60 caracteres. Así que el cruce va por ahí, con
+  // el nombre normalizado y cortado igual, y el Id de Digital Vet se
+  // guarda en `origen_codigo` (migración 309) para que el próximo cruce
+  // sea por un id de verdad.
+  const normal = (t: string) =>
+    t
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
   const porId = new Map<string, (typeof vetline.rows)[number]>();
+  const porNombre = new Map<string, (typeof vetline.rows)[number]>();
   for (const s of vetline.rows) {
-    if (s.origen_id) porId.set(s.origen_id, s);
-    const m = /-(\d+)$/.exec(s.codigo);
-    if (m && !porId.has(m[1])) porId.set(m[1], s);
+    if (s.origen_codigo) porId.set(s.origen_codigo, s);
+    // Las dos formas: el nombre entero y el nombre cortado a 60, que es
+    // como la importación lo guardó en `origen_id`.
+    for (const clave of [normal(s.nombre), normal((s.origen_id ?? "").slice(0, 60))]) {
+      if (clave && !porNombre.has(clave)) porNombre.set(clave, s);
+    }
   }
 
   for (const s of origen) {
-    const encontrado = porId.get(s.id);
+    // Primero por el Id, si ya se guardó en una corrida anterior; si no,
+    // por el nombre, entero o cortado a 60 como lo dejó la importación.
+    const encontrado =
+      porId.get(s.id) ??
+      porNombre.get(normal(s.nombre)) ??
+      porNombre.get(normal(s.nombre.slice(0, 60)));
     if (!encontrado) {
       sinCruzar.push({ id: s.id, nombre: s.nombre });
       if (o.crearFaltantes && o.aplicar) {
@@ -473,7 +511,7 @@ export async function cargarCatalogo(
         const nuevo = await db.query<{ id: string }>(
           `INSERT INTO inv_servicios
              (tenant_id, codigo, nombre, linea_negocio, codigo_cabys, codigo_tarifa_iva,
-              precio, unidad_medida, es_servicio_medico, origen_sistema, origen_id,
+              precio, unidad_medida, es_servicio_medico, origen_sistema, origen_codigo,
               importado_en, precio_por_revisar)
            VALUES ($1,$2,$3,'veterinaria',$4,$5,$6,$7,$8,'digital_vet',$9,now(),false)
            ON CONFLICT (tenant_id, codigo) DO NOTHING
@@ -509,9 +547,13 @@ export async function cargarCatalogo(
     }
     cruzados += 1;
 
-    if (encontrado.origen_id !== s.id && o.aplicar) {
+    // EL Id DE DIGITAL VET VA A `origen_codigo`, NO A `origen_id`:
+    // `origen_id` es la clave de reejecución de la importación diaria y
+    // tiene el nombre adentro. Pisarla haría que la próxima corrida
+    // vuelva a crear los 197 servicios que ya existen.
+    if (encontrado.origen_codigo !== s.id && o.aplicar) {
       await db.query(
-        `UPDATE inv_servicios SET origen_sistema = 'digital_vet', origen_id = $2,
+        `UPDATE inv_servicios SET origen_sistema = 'digital_vet', origen_codigo = $2,
                 importado_en = now()
           WHERE id = $1`,
         [encontrado.id, s.id]

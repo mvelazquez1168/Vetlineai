@@ -26,17 +26,52 @@
 -- Con el Id de Digital Vet guardado, el próximo cruce es directo.
 ALTER TABLE inv_productos
   ADD COLUMN IF NOT EXISTS origen_sistema VARCHAR(40),
-  ADD COLUMN IF NOT EXISTS origen_id VARCHAR(60),
+  ADD COLUMN IF NOT EXISTS origen_codigo VARCHAR(40),
   ADD COLUMN IF NOT EXISTS importado_en TIMESTAMPTZ;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_inv_productos_origen
-  ON inv_productos (tenant_id, origen_sistema, origen_id)
-  WHERE origen_id IS NOT NULL;
+  ON inv_productos (tenant_id, origen_sistema, origen_codigo)
+  WHERE origen_codigo IS NOT NULL;
 
-COMMENT ON COLUMN inv_productos.origen_id IS
+COMMENT ON COLUMN inv_productos.origen_codigo IS
   'El Id del producto en el sistema de origen (el de Digital Vet, para Medicavet). Es lo que '
   'permite volver a cruzar el catálogo sin adivinar: el código viaja con ceros a la izquierda, '
   'como «DV-<id>» o como código de barras, y cada forma pide su propia normalización.';
+
+-- ---------------------------------------------------------------------
+-- 1b. Y EL SERVICIO TAMPOCO, AUNQUE PAREZCA QUE SÍ
+-- ---------------------------------------------------------------------
+--
+-- `inv_servicios.origen_id` existe desde la 228 y **no guarda un id**:
+-- guarda el NOMBRE del servicio, cortado a 60 caracteres. Lo descubrí el
+-- 16/12 con la corrida en seco contra producción, y por poco cuesta caro:
+-- yo había escrito el cruce por el número final del código sintético
+-- (`DV-2RXIMAGENESD-1`) creyendo que ese número era el Id de Digital Vet.
+-- **No lo es: es un consecutivo alfabético de la propia importación.**
+--
+-- Con ese cruce, «2 RX IMAGENES DIAGNOSTICAS» (consecutivo 1) emparejaba
+-- con el servicio Id 1 de Digital Vet, que es GROOMING COMPLETO: la carga
+-- le habría puesto a cada servicio el precio, el CABYS y la tarifa de
+-- otro. Los «157 precios distintos de 159» que reportó la corrida eran
+-- eso, no precios por corregir.
+--
+-- `origen_id` NO se renombra ni se reusa: la importación diaria la usa
+-- como clave de reejecución con el nombre adentro, y cambiarle el
+-- contenido haría que la próxima corrida vuelva a crear los 197
+-- servicios. Se agrega la columna que faltaba, con el nombre de lo que
+-- de verdad guarda.
+ALTER TABLE inv_servicios
+  ADD COLUMN IF NOT EXISTS origen_codigo VARCHAR(40);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_inv_servicios_origen_codigo
+  ON inv_servicios (tenant_id, origen_sistema, origen_codigo)
+  WHERE origen_codigo IS NOT NULL;
+
+COMMENT ON COLUMN inv_servicios.origen_codigo IS
+  'El Id del servicio en el sistema de origen. Es una columna aparte de origen_id porque esa, '
+  'pese al nombre, guarda el NOMBRE del servicio cortado a 60 caracteres: es la clave de '
+  'reejecución de la importación diaria y cambiarle el contenido haría que vuelva a crear los '
+  'servicios que ya existen.';
 
 -- ---------------------------------------------------------------------
 -- 2. EL SERVICIO NO TIENE UNIDAD DE MEDIDA FISCAL

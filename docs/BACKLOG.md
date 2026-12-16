@@ -955,3 +955,56 @@ esfuerzo real.
 
 ---
 
+
+## Recorte por consumo de IA — 15/12/2026, 22:25 (y corrección de las 22:31)
+
+Miguel recortó la cola hasta el domingo porque el uso de IA de la semana está alto. **Este orden
+reemplaza a los anteriores.**
+
+Del 15/12 al domingo, en este orden:
+
+1. Lo del jueves 17 a las 10:00 — **hecho y desplegado** (hora de los recordatorios, los 2 fallos de
+   `verificar_vacunas_por_vencer.ts`, Milo / Rodrigo Apuy y la lista de lo que sale).
+2. Carga del catálogo de Digital Vet: construcción y corrida en seco.
+3. Factura de referencia: actividad económica «7500.0» y el XML comparado con la factura 2377.
+4. Corrección de la importación y los 5 875 cargos.
+5. Devoluciones, anulaciones y notas de crédito desde la caja.
+6. Limpieza de los preventivos duplicados (4f) — **construido y en seco; espera la decisión del
+   alcance**, ver `docs/reportes/preventivos-duplicados-corrida-en-seco-2026-12-15.md`.
+7. Comprobante recibido digitado a mano.
+8. **27 — limpiezas dentales como preventivo.** Se mantiene esta semana porque genera demanda. Regla
+   ya fijada: la última limpieza importada se asigna **solo cuando el cliente tiene una única mascota
+   activa**.
+9. Frotis sanguíneo (4b).
+10. 4g, 4i, 15 y la pantalla del 13.
+
+**Cómo se trabaja para gastar menos:** los puntos 1 a 5, el 7 y el 8 con el modelo de mayor
+capacidad; el 6, el 9 y el 10 son mecánicos y van con uno más liviano si la sesión puede cambiarlo.
+Solo los verificadores de los módulos que toca cada cambio, salvo antes de desplegar. Informes
+cortos.
+
+### PASA A LA SEMANA QUE VIENE
+
+- La **unión de clientes duplicados** (el backend quedó hecho el 15/12 con su verificador en 29/29;
+  falta la pantalla de Calidad de datos que muestra los grupos).
+- **9b**, **4e**, **22**, **21**.
+- Los **envíos frenados viejos** mostrados como «frenada» y la **confirmación única por cita**.
+- El **aviso de días sin importar**.
+- Todo el bloque de «después».
+
+> El **27 salió de este bloque** por la corrección de las 22:31: se mantiene esta semana.
+
+### Configuración de enero para la facturación de Medicavet
+
+Medido sobre la configuración real de Digital Vet el 15/12 (`datos-locales/digitalvet/
+configuracion-emisor-digitalvet-2026-12-15.md`) y sobre la factura 2377, aceptada por Hacienda:
+
+- **Sucursal `002`** y **terminal `00001`**. La clave de la factura 2377 trae `00200001`, o sea
+  sucursal 002 y terminal 00001; el emisor en Digital Vet dice «código de sucursal DGTD: 2».
+- **Los consecutivos continúan desde el último de cada tipo emitido por Digital Vet**: factura
+  electrónica **2403** y tiquete electrónico **950**, los dos del 14/12/2026. El primero que emita
+  Vetline es el 2404 y el 951.
+- **Actividad económica `7500.0`**, tal como está inscrita (seis caracteres, con punto).
+- Advertencia **-37 de Hacienda en la factura 2377**: provincia, cantón y distrito del emisor no
+  concuerdan con lo registrado en Tributación. El comprobante se acepta igual, pero conviene que
+  Medicavet actualice sus datos o que la configuración del emisor en Vetline use los registrados.

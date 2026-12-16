@@ -94,3 +94,8 @@ frontend/vite.config.ts.timestamp-*.mjs
 # historia del repositorio para siempre.
 datos-locales/
 datos-locales/
+
+# La captura de la llave de Hacienda de Medicavet: es una pantalla con la
+# llave de produccion. No va al repositorio, igual que la .pem (ver arriba).
+docs/*Llave*
+docs/*llave*

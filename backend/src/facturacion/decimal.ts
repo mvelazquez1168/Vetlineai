@@ -151,3 +151,46 @@ export function repartirProporcional(total: bigint, pesos: bigint[]): bigint[] {
   }
   return partes;
 }
+
+/**
+ * EL PRECIO DEL MOSTRADOR, PASADO A BASE IMPONIBLE.
+ *
+ * Medicavet pone los precios CON el IVA adentro: el alimento vale
+ * ₡32 000 en la gondola y eso es lo que el cliente paga. El XML pide lo
+ * contrario --`PrecioUnitario` es sin impuesto-- asi que hay que dividir.
+ *
+ * ₡32 000 con tarifa 13 da **28318.584**. No es una cuenta de
+ * escritorio: es el numero que trae la factura 2377 de Medicavet,
+ * emitida por Digital Vet el 11/12/2026 y ACEPTADA por Hacienda.
+ *
+ * ---------------------------------------------------------------------
+ * POR QUE TRES DECIMALES Y NO CINCO
+ * ---------------------------------------------------------------------
+ *
+ * El XSD admite cinco, y con cinco daria 28318.58407, que es *mas*
+ * exacto. Se usan tres porque son los que hacen que el total declarado
+ * cuadre con el impreso: con tres la linea da 31999.99992 y el tiquete
+ * imprime ₡32 000, o sea que el cliente paga 32 000 redondos y la
+ * factura dice lo mismo que el papel. Y es lo que Hacienda ya le acepto
+ * a ESTE emisor, que es la unica referencia de la que hay prueba.
+ */
+export function baseSinIva(
+  precioConIva: string | number,
+  tarifaPorcentaje: string | number
+): bigint {
+  const conIva = aMonto(precioConIva);
+  const tarifa = aMonto(tarifaPorcentaje);
+  // base = conIva / (1 + tarifa/100), con todo en cienmilesimas:
+  //   conIva * (100 * 100000) / (100 * 100000 + tarifa)
+  const CIEN_POR_ESCALA = 100n * ESCALA;
+  const exacto = redondearDivision(conIva * CIEN_POR_ESCALA, CIEN_POR_ESCALA + tarifa);
+  return redondearAMilesimas(exacto);
+}
+
+/**
+ * Deja el monto con tres decimales, sin cambiar la escala interna --que
+ * es cienmilesimas en todo el modulo--.
+ */
+export function redondearAMilesimas(monto: bigint): bigint {
+  return redondearDivision(monto, 100n) * 100n;
+}

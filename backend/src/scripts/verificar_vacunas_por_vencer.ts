@@ -116,8 +116,8 @@ async function main() {
         ).rows[0].id;
 
       let expediente = 9500;
-      const mascota = async (propietarioId: string, nombre: string, especie = "Canino") =>
-        (
+      const mascota = async (propietarioId: string, nombre: string, especie = "Canino") => {
+        const id = (
           await db.query<{ id: string }>(
             `INSERT INTO pacientes
                (tenant_id, propietario_id, numero_expediente, nombre, especie, estado)
@@ -125,6 +125,46 @@ async function main() {
             [tenantId, propietarioId, ++expediente, nombre, especie]
           )
         ).rows[0].id;
+
+        // ---------------------------------------------------------------
+        // UNA VISITA, PORQUE LA COLA EXIGE QUE EL CLIENTE SIGA VINIENDO
+        // ---------------------------------------------------------------
+        //
+        // DEFECTO DE ESTA FIXTURE, encontrado el 15/12. Dos aserciones de
+        // la sección 2 fallaban —«la aceptada por omisión que ya venció
+        // genera recordatorio» y «aceptar una vencida hace 200 días la
+        // pone en el envío»— y el código estaba bien: lo que faltaba era
+        // el dato.
+        //
+        // `colaDeResumenes` exige `VINO_EN_LOS_ULTIMOS_TRES_ANIOS`
+        // (`revisionPreventivos.ts`): una atención, una cita completada o
+        // una cuenta en los últimos tres años. Es una regla correcta y
+        // querida —no escribirle a quien se fue— y se agregó DESPUÉS de
+        // que esta fixture se escribiera, que nunca creó ninguna visita.
+        //
+        // Resultado: la cola salía vacía siempre, y las dos aserciones
+        // que querían probar LA COMPUERTA DE LA REVISIÓN estaban probando,
+        // sin saberlo, el filtro de los tres años. Un verificador que
+        // falla por una razón distinta de la que dice es peor que uno que
+        // no existe.
+        //
+        // Se arregla donde estaba el defecto: dándole al paciente la
+        // visita que cualquier paciente real tiene.
+        //
+        // UNA CITA COMPLETADA Y NO UNA ATENCIÓN, por una razón de la base:
+        // `atenciones` tiene el CHECK `atencion_tiene_cita_o_origen` —una
+        // atención cuelga de una cita o viene importada—, así que sembrar
+        // una suelta la rechaza. La cita completada es además la forma
+        // más fiel de «este cliente vino».
+        await db.query(
+          `INSERT INTO citas (tenant_id, paciente_id, medico_id, fecha, hora_inicio,
+                              hora_fin, duracion_minutos, estado)
+           VALUES ($1, $2, $3, (now() - interval '30 days')::date, '09:00', '09:30', 30,
+                   'completada')`,
+          [tenantId, id, personaId]
+        );
+        return id;
+      };
 
       const vacuna = async (pacienteId: string, nombre: string, proxima: string) =>
         (

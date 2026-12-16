@@ -1008,3 +1008,32 @@ configuracion-emisor-digitalvet-2026-12-15.md`) y sobre la factura 2377, aceptad
 - Advertencia **-37 de Hacienda en la factura 2377**: provincia, cantón y distrito del emisor no
   concuerdan con lo registrado en Tributación. El comprobante se acepta igual, pero conviene que
   Medicavet actualice sus datos o que la configuración del emisor en Vetline use los registrados.
+
+### 4b · Frotis sanguíneo — hecho a medias, y el motivo es una contradicción
+
+**16/12, 00:20.** De las dos partes del pedido, una está hecha y la otra **choca con una decisión ya
+tomada en el código**:
+
+- **Hecho:** la lectura del PDF ahora reconoce «frotis sanguíneo» como clase de estudio, y con una
+  instrucción que distingue lo que de verdad lo separa de un hemograma: un informe que describe la
+  **morfología** de las células —anisocitosis, policromasia, neutrófilos tóxicos, hemoparásitos— es
+  un frotis aunque venga pegado a un hemograma. Son dos estudios distintos y el frotis es el que un
+  médico busca por su nombre.
+- **No hecho, a propósito: «al catálogo único de tipos de estudio» — ese catálogo no existe, y no
+  por olvido.** `exp_estudios_lab.tipo_estudio` es **texto libre**, y la migración 268 lo dice con
+  todas las letras: «es texto libre a propósito (ninguna lista cubre todo…)». No hay tabla de tipos,
+  no hay CHECK y la pantalla usa un campo abierto.
+
+**Entonces el pedido, como está escrito, pide agregar una fila a una lista que se decidió no tener.**
+Hay tres salidas y la elección es de Miguel:
+
+1. **Dejarlo así** (texto libre + el lector que ya reconoce «frotis»): cuesta cero y ya funciona.
+   Lo que se pierde es que dos clínicas lo escriban distinto («frotis», «frotis sanguíneo», «FSP»).
+2. **Sugerencias sin catálogo**: el campo sigue abierto pero ofrece los tipos ya usados en esa
+   clínica, como hace el buscador de CABYS. Chico, y resuelve el 90 % de la variación.
+3. **Crear el catálogo de verdad**, con su semilla de plataforma y su adopción por clínica, como los
+   motivos de consulta. Es lo que el pedido dice, y es lo más caro — y revierte una decisión que
+   está escrita y argumentada en la 268.
+
+**Mi recomendación: la 2.** Da el nombre único sin convertir en obligatorio un campo que
+deliberadamente se dejó abierto, que es lo que el 268 quería evitar.

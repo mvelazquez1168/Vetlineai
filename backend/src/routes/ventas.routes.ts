@@ -1018,6 +1018,11 @@ ventasRouter.post("/aprobaciones/:id/resolver", permisoAprobar, async (req, res)
       aprobar: !!req.body?.aprobar,
       resueltaPor: req.auth!.userId!,
       nota: req.body?.nota,
+      // EN UN SOLO PASO, y solo acá: esta ruta ya exige `caja.aprobar`
+      // (`permisoAprobar`), así que quien llega tiene el permiso. La
+      // excepción al control de «quien pide no aprueba» queda atada al
+      // permiso y no a un parámetro que cualquiera pueda mandar.
+      enElMismoPaso: !!req.body?.enElMismoPaso,
     });
     res.json(r);
   } catch (err) {

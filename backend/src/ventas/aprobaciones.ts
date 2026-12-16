@@ -83,7 +83,26 @@ export async function resolverAprobacion(
   db: PoolClient,
   tenantId: string,
   aprobacionId: string,
-  datos: { aprobar: boolean; resueltaPor: string; nota?: string }
+  datos: {
+    aprobar: boolean;
+    resueltaPor: string;
+    nota?: string;
+    /**
+     * QUIEN PIDE APRUEBA, EN UN SOLO PASO (Miguel, 15/12 22:06).
+     *
+     * Es una excepción al control de abajo y **la ruta solo la pasa
+     * cuando quien resuelve tiene el permiso de aprobar**: en una clínica
+     * de cinco personas, el administrador que atiende la caja un sábado
+     * no tiene a quién pedirle autorización, y obligarlo a crear una
+     * solicitud que nadie va a resolver termina en una devolución hecha
+     * por fuera del sistema.
+     *
+     * No se salta el control: lo hace visible. Queda escrito en la fila
+     * (`resuelta_por_quien_la_pidio`, migración 311) para que la
+     * auditoría las cuente sin comparar columnas.
+     */
+    enElMismoPaso?: boolean;
+  }
 ): Promise<ResultadoResolucion> {
   const a = await db.query<{
     tipo: TipoAprobacion;
@@ -115,17 +134,29 @@ export async function resolverAprobacion(
       "Esa solicitud no tiene registrado quién la pidió, así que no se puede comprobar que la apruebe otra persona. Resolvela desde una solicitud nueva."
     );
   }
-  if (a.rows[0].solicitada_por === datos.resueltaPor) {
+  const esLaMismaPersona = a.rows[0].solicitada_por === datos.resueltaPor;
+  if (esLaMismaPersona && !datos.enElMismoPaso) {
     throw new Error(
       "No se puede aprobar la propia solicitud. Tiene que resolverla otra persona con permiso de administrador."
     );
   }
+  // Y LA EXCEPCIÓN TAMBIÉN TIENE SU LÍMITE: aprobar en el mismo paso es
+  // para quien pide y aprueba a la vez. Pasarlo cuando son dos personas
+  // distintas no cambia nada, pero marcaría la fila con algo que no pasó.
+  const enUnPaso = esLaMismaPersona && datos.enElMismoPaso === true;
 
   await db.query(
     `UPDATE vta_aprobaciones
-        SET estado = $2, resuelta_por = $3, resuelta_en = now(), nota_resolucion = $4
+        SET estado = $2, resuelta_por = $3, resuelta_en = now(), nota_resolucion = $4,
+            resuelta_por_quien_la_pidio = $5
       WHERE id = $1`,
-    [aprobacionId, datos.aprobar ? "aprobada" : "rechazada", datos.resueltaPor, datos.nota ?? null]
+    [
+      aprobacionId,
+      datos.aprobar ? "aprobada" : "rechazada",
+      datos.resueltaPor,
+      datos.nota ?? null,
+      enUnPaso,
+    ]
   );
 
   if (!datos.aprobar) return { aplicada: false };

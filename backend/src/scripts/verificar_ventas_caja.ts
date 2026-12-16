@@ -398,6 +398,18 @@ async function main() {
       })
     )
   );
+  // NI SIQUIERA PIDIENDO EL PASO ÚNICO: la excepción es para quien TIENE
+  // el permiso de aprobar, y la ruta es la que la ata al permiso. El
+  // cajero no llega a pasarla, pero si llegara --un flujo interno
+  // futuro-- el control tiene que seguir en pie. «Hoy nadie lo llama
+  // así» no es un control.
+  await debeFallar("que el cajero se autoapruebe pidiendo el paso único", () =>
+    conAlcanceTenant(tenantId, (db) =>
+      resolverAprobacion(db, tenantId, intento.aprobacionId!, {
+        aprobar: true, resueltaPor: cajero, enElMismoPaso: true,
+      })
+    )
+  );
 
   console.log("\n=== 11. Con la aprobación, cierra; y después es inmutable ===");
   await conAlcanceTenant(tenantId, (db) =>

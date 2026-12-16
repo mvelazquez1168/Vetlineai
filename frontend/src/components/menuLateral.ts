@@ -77,6 +77,12 @@ export const GRUPO_POR_RUTA: Record<string, GrupoDelMenu> = {
 
   // VENTAS
   "/ventas": "Ventas",
+  // «Cuentas de clientes» entró al menú en `976c2eb` y se quedó fuera de
+  // esta tabla, así que `verificar_menu_lateral.mjs` venía fallando y con
+  // él TODO el build del frontend —es parte de `npm run build`—. No se
+  // notó porque entre ese commit y hoy no hubo ningún despliegue: el
+  // primero que lo intentó fue este.
+  "/ventas/cuenta-corriente": "Ventas",
   "/inventario": "Ventas",
   "/inventario/controlados": "Ventas",
   "/facturacion": "Ventas",

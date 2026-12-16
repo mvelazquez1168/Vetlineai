@@ -1054,6 +1054,7 @@ pacientesRouter.get("/:id/cuidados-preventivos", async (req, res) => {
     const result = await req.db!.query(
       `SELECT cp.id, cp.tipo, cp.fecha_aplicacion, cp.fecha_proxima_recomendada, cp.creado_en,
               cp.vacuna, cp.lote, cp.subtipo_desparasitacion, cp.producto_desparasitacion,
+              cp.confianza, cp.origen_sistema,
               per.nombre AS registrado_por_nombre,
               COALESCE(
                 (SELECT array_agg(ev.nombre ORDER BY ev.nombre)
@@ -1063,7 +1064,9 @@ pacientesRouter.get("/:id/cuidados-preventivos", async (req, res) => {
                 ARRAY[]::text[]
               ) AS enfermedades_cubiertas
        FROM cuidados_preventivos cp
-       JOIN personas per ON per.id = cp.registrado_por
+       -- LEFT: lo importado no tiene quién lo registró. Con el JOIN
+       -- interno esta lista devolvía 24 de 4 020 filas.
+       LEFT JOIN personas per ON per.id = cp.registrado_por
        WHERE cp.paciente_id = $1
        ORDER BY cp.fecha_aplicacion DESC`,
       [req.params.id]
@@ -1160,22 +1163,47 @@ pacientesRouter.get("/:id/cronologia", async (req, res) => {
          -- Vacunación y desparasitación salen de la misma tabla con el
          -- mismo criterio; lo que cambia es qué columnas tienen sentido
          -- en el detalle de cada tipo.
-         SELECT CASE WHEN cp.tipo = 'vacunacion' THEN 'vacunacion' ELSE 'desparasitacion' END,
+         -- EL TIPO REAL, Y TRES Y NO DOS.
+         --
+         -- Decía «lo que no es vacunación es desparasitación», que con
+         -- dos tipos era verdad y con la limpieza dental (migración 313)
+         -- dejó de serlo: una limpieza aparecía en la pestaña de
+         -- desparasitaciones, con el título «Desparasitación».
+         SELECT cp.tipo,
                 cp.fecha_aplicacion,
                 cp.fecha_aplicacion::timestamp AT TIME ZONE $2,
-                CASE WHEN cp.tipo = 'vacunacion' THEN 'Vacunación' ELSE 'Desparasitación' END,
+                CASE cp.tipo
+                  WHEN 'vacunacion' THEN 'Vacunación'
+                  WHEN 'limpieza_dental' THEN 'Limpieza dental'
+                  ELSE 'Desparasitación'
+                END,
                 per.nombre,
                 NULLIF(concat_ws(' · ',
                   cp.vacuna,
                   cp.subtipo_desparasitacion,
                   cp.producto_desparasitacion,
                   CASE WHEN cp.lote IS NOT NULL THEN 'lote ' || cp.lote END,
-                  'próxima: ' || cp.fecha_proxima_recomendada
+                  'próxima: ' || cp.fecha_proxima_recomendada,
+                  -- LA MARCA «probable», que es un dato clínico y no un
+                  -- adorno: dice que la aplicación existió pero que a qué
+                  -- mascota fue lo dedujo una regla, no una persona.
+                  CASE WHEN cp.confianza = 'probable' THEN 'probable' END
                 ), ''),
                 cp.id,
                 NULL
          FROM cuidados_preventivos cp
-         JOIN personas per ON per.id = cp.registrado_por
+         -- LEFT Y NO INNER, que es el defecto que este trabajo destapó.
+         --
+         -- Medido sobre una copia de producción: con el JOIN interno la
+         -- línea de tiempo mostraba **24 de 4 020** cuidados preventivos.
+         -- Todo lo que trajo la importación de Digital Vet tiene
+         -- «registrado_por» vacío —no lo registró nadie de esta clínica,
+         -- lo trajo una migración— y el JOIN los borraba a los 3 996 en
+         -- silencio: la pestaña «Vacunas» de un paciente importado salía
+         -- vacía y parecía que el paciente no tenía vacunas.
+         --
+         -- La rama de al lado, la del cierre de caso, ya usaba LEFT JOIN.
+         LEFT JOIN personas per ON per.id = cp.registrado_por
          WHERE cp.paciente_id = $1
 
          UNION ALL

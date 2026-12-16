@@ -204,6 +204,9 @@ export interface VistaPreviaDelEnvio {
     diasAvisoVacunacion: number;
     desparasitacionActivo: boolean;
     diasAvisoDesparasitacion: number;
+    /** El tercer tipo, desde la 313. Ver el comentario en vistaPrevia.ts. */
+    limpiezaDentalActivo: boolean;
+    diasAvisoLimpiezaDental: number;
   };
 }
 

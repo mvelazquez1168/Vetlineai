@@ -84,6 +84,7 @@ type Pestana =
   | "visitas"
   | "vacunas"
   | "desparasitaciones"
+  | "limpiezas"
   | "laboratorio"
   | "documentos"
   | "prescripciones"
@@ -97,13 +98,25 @@ type Pestana =
  * aviso porque no hay una acción equivalente que ofrecer.
  */
 const DONDE_SE_REGISTRA: Partial<
-  Record<string, { que: string; atajo: string; historico?: "vacunacion" | "desparasitacion" }>
+  Record<
+    string,
+    {
+      que: string;
+      atajo: string;
+      historico?: "vacunacion" | "desparasitacion" | "limpieza_dental";
+    }
+  >
 > = {
   vacunas: { que: "una vacuna", atajo: "Vacuna (Alt+V)", historico: "vacunacion" },
   desparasitaciones: {
     que: "una desparasitación",
     atajo: "Desparasitación (Alt+D)",
     historico: "desparasitacion",
+  },
+  limpiezas: {
+    que: "una limpieza dental",
+    atajo: "Limpieza dental (Alt+L)",
+    historico: "limpieza_dental",
   },
   prescripciones: { que: "una receta", atajo: "Receta (Alt+R)" },
 };
@@ -130,6 +143,14 @@ const PESTANAS: Array<{
     etiqueta: "Desparasitaciones",
     tipoEvento: "desparasitacion",
     icono: "producto",
+  },
+  // LA LIMPIEZA DENTAL VA AL LADO DE LAS OTRAS DOS, que es donde Miguel
+  // la pidió: es un preventivo, se repite, vence y genera demanda.
+  {
+    clave: "limpiezas",
+    etiqueta: "Limpieza dental",
+    tipoEvento: "limpieza_dental",
+    icono: "paciente",
   },
   { clave: "laboratorio", etiqueta: "Laboratorio", icono: "reportes" },
   {
@@ -161,6 +182,7 @@ const PESTANAS: Array<{
 const ETIQUETA_EVENTO: Record<string, string> = {
   visita: "Visita",
   vacuna: "Vacuna",
+  limpieza_dental: "Limpieza dental",
   desparasitacion: "Desparasitación",
   receta: "Prescripción",
   laboratorio: "Laboratorio",
@@ -244,7 +266,9 @@ export function PestanasExpediente({
   // empezada, el botón dice «Ir a la atención abierta» y no «Abrir
   // una», que seria mentir y ademas abriria una segunda.
   const [hayAtencionAbierta, setHayAtencionAbierta] = useState(false);
-  const [historico, setHistorico] = useState<null | "vacunacion" | "desparasitacion">(null);
+  const [historico, setHistorico] = useState<
+    null | "vacunacion" | "desparasitacion" | "limpieza_dental"
+  >(null);
 
   useEffect(() => {
     atencionApi
@@ -816,6 +840,13 @@ const PINTA_DEL_EVENTO: Record<
     icono: "comprobante",
     circulo: "bg-modulo-facturacion",
     borde: "border-modulo-facturacion",
+  },
+  // La limpieza comparte el token de «caja» con grooming: son los dos
+  // procedimientos de aseo y nadie los confunde entre sí.
+  limpieza_dental: {
+    icono: "paciente",
+    circulo: "bg-modulo-caja",
+    borde: "border-modulo-caja",
   },
   laboratorio: { icono: "reportes", circulo: "bg-modulo-ia", borde: "border-modulo-ia" },
   grooming: { icono: "paciente", circulo: "bg-modulo-caja", borde: "border-modulo-caja" },

@@ -1693,7 +1693,7 @@ expedienteRouter.get("/proxima-sugerida", async (req, res) => {
   try {
     res.json(
       (await proximaSugerida(req.db!, {
-        tipo: req.query.tipo as "vacunacion" | "desparasitacion",
+        tipo: req.query.tipo as "vacunacion" | "desparasitacion" | "limpieza_dental",
         especie: (req.query.especie as string) || null,
         productoId: (req.query.productoId as string) || null,
         nombre: (req.query.nombre as string) || null,

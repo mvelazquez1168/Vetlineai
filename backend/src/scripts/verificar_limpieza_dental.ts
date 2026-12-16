@@ -24,7 +24,6 @@ import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { asignarLimpiezas, deshacerAsignacion } from "../migracion/limpiezasDentales";
 import { colaDeResumenes } from "../recordatorios/resumenPreventivos";
-import { guardarPolitica } from "../clinica/politicas";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 
 const PREFIJO = "probe-limpieza";
@@ -241,12 +240,18 @@ async function main() {
       console.log("\n4. EL INTERVALO ES DE LA CLÍNICA");
       // ---------------------------------------------------------------
       await deshacerAsignacion(db, tenantId);
-      await guardarPolitica(db, tenantId, {
-        clave: "recordatorios.meses_entre_limpiezas_dentales",
-        valor: "6",
-      });
+      // EL INTERVALO VIVE EN EL PROTOCOLO, no en una política: la
+      // migración 314 borró la política porque el número ya estaba acá,
+      // editable por la clínica y con valor por especie. La clínica pone
+      // el suyo y ese le gana al de fábrica.
+      await db.query(
+        `INSERT INTO exp_protocolos_preventivos
+           (tenant_id, tipo, especie, nombre, meses_hasta_proxima)
+         VALUES ($1,'limpieza_dental',NULL,'Limpieza dental de esta clínica',6)`,
+        [tenantId]
+      );
       const conSeis = await asignarLimpiezas(db, tenantId, { aplicar: true });
-      assert(conSeis.mesesIntervalo === 6, "la política se lee de la clínica", conSeis.mesesIntervalo);
+      assert(conSeis.mesesIntervalo === 6, "el intervalo se lee del protocolo de la clínica", conSeis.mesesIntervalo);
       const lola6 = await db.query<{ fecha_proxima: string }>(
         `SELECT fecha_proxima_recomendada::text AS fecha_proxima FROM cuidados_preventivos
           WHERE tenant_id = $1 AND paciente_id = $2 AND tipo = 'limpieza_dental'`,

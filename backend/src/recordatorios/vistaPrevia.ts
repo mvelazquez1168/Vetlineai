@@ -133,6 +133,17 @@ export interface VistaPreviaDelEnvio {
     diasAvisoVacunacion: number;
     desparasitacionActivo: boolean;
     diasAvisoDesparasitacion: number;
+    /**
+     * El tercer tipo, desde la migración 313.
+     *
+     * FALTABA ACÁ Y NO EN LA COLA: el envío ya lo respetaba —está
+     * encendido en Medicavet y los 18 recordatorios de limpieza de mañana
+     * salen— pero «Qué está encendido» mostraba solo dos insignias, así
+     * que la pantalla decía MENOS de lo que el sistema hace. Lo preguntó
+     * Miguel el 16/12 justamente porque no lo veía.
+     */
+    limpiezaDentalActivo: boolean;
+    diasAvisoLimpiezaDental: number;
   };
 }
 
@@ -154,11 +165,15 @@ export async function vistaPreviaDelEnvio(
     dias_aviso_vacunacion: number;
     desparasitacion_activo: boolean;
     dias_aviso_desparasitacion: number;
+    limpieza_dental_activo: boolean;
+    dias_aviso_limpieza_dental: number;
   }>(
     `SELECT COALESCE(vacunacion_activo, true) AS vacunacion_activo,
             COALESCE(dias_aviso_vacunacion, 7) AS dias_aviso_vacunacion,
             COALESCE(desparasitacion_activo, true) AS desparasitacion_activo,
-            COALESCE(dias_aviso_desparasitacion, 7) AS dias_aviso_desparasitacion
+            COALESCE(dias_aviso_desparasitacion, 7) AS dias_aviso_desparasitacion,
+            COALESCE(limpieza_dental_activo, true) AS limpieza_dental_activo,
+            COALESCE(dias_aviso_limpieza_dental, 15) AS dias_aviso_limpieza_dental
        FROM configuracion_notificaciones WHERE tenant_id = $1`,
     [tenantId]
   );
@@ -170,6 +185,8 @@ export async function vistaPreviaDelEnvio(
     diasAvisoVacunacion: Number(cn.rows[0]?.dias_aviso_vacunacion ?? 7),
     desparasitacionActivo: cn.rows[0]?.desparasitacion_activo ?? true,
     diasAvisoDesparasitacion: Number(cn.rows[0]?.dias_aviso_desparasitacion ?? 7),
+    limpiezaDentalActivo: cn.rows[0]?.limpieza_dental_activo ?? true,
+    diasAvisoLimpiezaDental: Number(cn.rows[0]?.dias_aviso_limpieza_dental ?? 15),
   };
 
   const fuera = new Map<string, number>();

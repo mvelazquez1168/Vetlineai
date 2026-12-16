@@ -1116,12 +1116,23 @@ export function ModalHistorico({
   abierto,
   tipo,
   pacienteId,
+  hechaHoy = false,
   onCerrar,
   onRegistrado,
 }: {
   abierto: boolean;
-  tipo: "vacunacion" | "desparasitacion";
+  tipo: "vacunacion" | "desparasitacion" | "limpieza_dental";
   pacienteId: string;
+  /**
+   * `true` = se hizo ACÁ, en esta visita. Es como lo abre la atención con
+   * Alt+L para la limpieza dental.
+   *
+   * CAMBIA DOS COSAS, y las dos importan: el registro NO queda marcado
+   * como histórico —decir que la hizo otra clínica sería falso— y la
+   * fecha viene puesta en hoy, porque el médico que acaba de hacerla no
+   * tiene por qué escribirla.
+   */
+  hechaHoy?: boolean;
   onCerrar: () => void;
   onRegistrado: () => void;
 }) {
@@ -1147,15 +1158,19 @@ export function ModalHistorico({
   const [fueraDelCatalogo, setFueraDelCatalogo] = useState(false);
 
   const esVacuna = tipo === "vacunacion";
+  const esLimpieza = tipo === "limpieza_dental";
 
   const registrar = async () => {
     setOcupado(true);
     try {
       const r = await atencionApi.preventivoHistorico(pacienteId, {
         tipo,
-        nombre,
+        nombre: nombre || (esLimpieza ? "Limpieza dental" : nombre),
         productoId: producto?.productoId ?? null,
-        subtipo: esVacuna ? null : subtipo,
+        subtipo: esVacuna || esLimpieza ? null : subtipo,
+        // `historico: false` cuando se hizo acá. Por omisión el endpoint
+        // lo marca histórico, que es lo que hacen los otros dos usos.
+        historico: hechaHoy ? false : undefined,
         fechaAplicacion: fecha,
         fechaProxima: proxima || null,
         lote: lote || null,
@@ -1182,7 +1197,15 @@ export function ModalHistorico({
     <Modal
       open={abierto}
       onClose={onCerrar}
-      title={esVacuna ? "Registrar una vacuna histórica" : "Registrar una desparasitación histórica"}
+      title={
+        esLimpieza
+          ? hechaHoy
+            ? "Registrar la limpieza dental de hoy"
+            : "Registrar una limpieza dental anterior"
+          : esVacuna
+            ? "Registrar una vacuna histórica"
+            : "Registrar una desparasitación histórica"
+      }
       description="Algo aplicado antes de usar el sistema, o en otro lugar. No genera cargo ni mueve el inventario: acá no se aplicó nada."
       footer={
         <div className="flex justify-end gap-2">

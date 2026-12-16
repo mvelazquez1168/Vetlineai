@@ -115,14 +115,20 @@ export function LoQueSeEnviaria() {
     };
   }, [verMensajeDe, toast]);
 
+  // LOS TRES, no los dos. Con la limpieza dental encendida y las otras
+  // dos apagadas la lista NO está vacía, y el aviso de abajo diría una
+  // mentira que además desalienta: «no hay nada» cuando sí hay.
   const apagado =
-    vp && !vp.interruptores.vacunacionActivo && !vp.interruptores.desparasitacionActivo;
+    vp &&
+    !vp.interruptores.vacunacionActivo &&
+    !vp.interruptores.desparasitacionActivo &&
+    !vp.interruptores.limpiezaDentalActivo;
 
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
         titulo="Lo que se enviaría"
-        subtitulo="La lista exacta de los recordatorios de vacunas y desparasitaciones que saldrían, antes de encender nada."
+        subtitulo="La lista exacta de los recordatorios de vacunas, desparasitaciones y limpiezas dentales que saldrían, antes de encender nada."
         icono="campana"
         modulo="admin"
         secundarias={
@@ -210,6 +216,11 @@ export function LoQueSeEnviaria() {
                     ? `desparasitación, ${vp.interruptores.diasAvisoDesparasitacion} días antes`
                     : "desparasitación: apagado"}
                 </Badge>
+                <Badge variant={vp.interruptores.limpiezaDentalActivo ? "success" : "neutral"}>
+                  {vp.interruptores.limpiezaDentalActivo
+                    ? `limpieza dental, ${vp.interruptores.diasAvisoLimpiezaDental} días antes`
+                    : "limpieza dental: apagado"}
+                </Badge>
                 <Badge variant={vp.tope.activo ? "success" : "neutral"}>
                   {vp.tope.activo
                     ? `un mensaje cada ${vp.tope.diasEntreMensajes} días por cliente`
@@ -225,8 +236,8 @@ export function LoQueSeEnviaria() {
             </div>
             {apagado && (
               <p className="mt-2 text-sm text-text-muted">
-                Los dos avisos están apagados: por eso no hay nada en la lista. No es que no haya
-                dosis pendientes.
+                Los avisos de preventivos están apagados: por eso no hay nada en la lista. No es
+                que no haya dosis pendientes.
               </p>
             )}
           </Card>

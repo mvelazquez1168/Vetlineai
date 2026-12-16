@@ -246,13 +246,18 @@ export async function preventivosPorTipo(
   tenantId: string,
   pacienteId: string
 ): Promise<PreventivoPorTipo[]> {
-  // Los tipos que la clínica efectivamente maneja: los dos del catálogo
-  // (vacunación y desparasitación, con sus dos subtipos) son los que el
-  // modelo admite hoy.
+  // Los tipos que la clínica efectivamente maneja, con sus subtipos.
   const esperados: Array<{ tipo: string; subtipo: string | null }> = [
     { tipo: "vacunacion", subtipo: null },
     { tipo: "desparasitacion", subtipo: "interna" },
     { tipo: "desparasitacion", subtipo: "externa" },
+    // LA LIMPIEZA DENTAL, desde la migración 313. Esta lista estaba
+    // escrita a mano y decía «los dos del catálogo … son los que el
+    // modelo admite hoy»: era verdad cuando se escribió y dejó de serlo
+    // al agregar el tercer tipo. Sin esta línea, una mascota con su
+    // limpieza registrada mostraba el bloque sin ella, y una sin ninguna
+    // no mostraba el «sin registro» que invita a venderla.
+    { tipo: "limpieza_dental", subtipo: null },
   ];
 
   const r = await db.query<{

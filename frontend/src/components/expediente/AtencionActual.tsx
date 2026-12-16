@@ -45,6 +45,7 @@ import { BotonDictado, IndicadorMicrofono, useDictado } from "../ui";
 import { plural } from "../../lib/plural";
 import { DocumentosDelPaciente } from "./DocumentosDelPaciente";
 import {
+  ModalHistorico,
   ModalPreventivo,
   PanelReceta,
   ResumenDelCierre,
@@ -284,6 +285,7 @@ export function AtencionActual({
     | "servicio"
     | "producto"
     | "vacuna"
+    | "limpieza_dental"
     | "desparasitacion"
     | "receta"
     | "estudio"
@@ -544,6 +546,7 @@ export function AtencionActual({
         p: "producto",
         v: "vacuna",
         d: "desparasitacion",
+        l: "limpieza_dental",
         r: "receta",
         e: "estudio",
         c: "cerrar",
@@ -927,6 +930,14 @@ export function AtencionActual({
     },
     { etiqueta: "Vacuna", atajo: "Alt+V", abrir: () => setPanel("vacuna") },
     { etiqueta: "Desparasitación", atajo: "Alt+D", abrir: () => setPanel("desparasitacion") },
+    // LA LIMPIEZA DENTAL no usa el panel de preventivos con inventario:
+    // es un servicio, no un frasco con lote. Va por el mismo camino que
+    // el registro sin producto, marcada como hecha HOY y acá.
+    {
+      etiqueta: "Limpieza dental",
+      atajo: "Alt+L",
+      abrir: () => setPanel("limpieza_dental"),
+    },
     { etiqueta: "Receta", atajo: "Alt+R", abrir: () => setPanel("receta") },
     { etiqueta: "Laboratorio", atajo: "Alt+E", abrir: () => setPanel("estudio") },
     ...(puede("paquetes.vender") && (plantillasDePaquete.length > 0 || falloPlantillas)
@@ -982,7 +993,7 @@ export function AtencionActual({
               <CardDescription>
                 {cerrada
                   ? `Firmada por ${a?.firmada_nombre ?? "—"}. Lo que ya se firmó no se edita: la corrección es una adenda.`
-                  : "Alt+S servicio · Alt+P producto · Alt+V vacuna · Alt+D desparasitación · Alt+R receta · Alt+E laboratorio · Alt+C cerrar · se guarda solo"}
+                  : "Alt+S servicio · Alt+P producto · Alt+V vacuna · Alt+D desparasitación · Alt+L limpieza dental · Alt+R receta · Alt+E laboratorio · Alt+C cerrar · se guarda solo"}
               </CardDescription>
             </div>
             <div className="flex items-center gap-2">
@@ -2061,6 +2072,21 @@ export function AtencionActual({
             pacienteEspecie={pacienteEspecie ?? ""}
             onCerrar={() => setPanel(null)}
             onAgregado={() => atencionId && void cargar(atencionId)}
+          />
+          {/* LA LIMPIEZA DENTAL (Alt+L). Reusa el registro sin producto
+              de inventario —una limpieza es un servicio, no un frasco con
+              lote— abierto como «hecha hoy», que es lo que la marca como
+              hecha acá y no como una cartilla de otra clínica. */}
+          <ModalHistorico
+            abierto={panel === "limpieza_dental"}
+            tipo="limpieza_dental"
+            pacienteId={pacienteId}
+            hechaHoy
+            onCerrar={() => setPanel(null)}
+            onRegistrado={() => {
+              setPanel(null);
+              if (atencionId) void cargar(atencionId);
+            }}
           />
           <PanelReceta
             abierto={panel === "receta"}

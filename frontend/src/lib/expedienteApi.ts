@@ -984,7 +984,7 @@ export const atencionApi = {
     ),
 
   proximaSugerida: (p: {
-    tipo: "vacunacion" | "desparasitacion";
+    tipo: "vacunacion" | "desparasitacion" | "limpieza_dental";
     especie?: string;
     productoId?: string;
     nombre?: string;

@@ -1,5 +1,6 @@
 import { PoolClient } from "pg";
-import { politicaNumero } from "../clinica/politicas";
+import { proximaSugerida } from "../expediente/preventivos";
+import { registrarInteraccion } from "../crm/interacciones";
 
 // ---------------------------------------------------------------------
 // LA LIMPIEZA DENTAL COMO PREVENTIVO — punto 27
@@ -53,7 +54,21 @@ import { politicaNumero } from "../clinica/politicas";
 // son.
 // ---------------------------------------------------------------------
 
-export const POLITICA_MESES_LIMPIEZA = "recordatorios.meses_entre_limpiezas_dentales";
+/**
+ * CADA CUÁNTO SE REPITE SALE DEL PROTOCOLO, no de una política.
+ *
+ * La 313 lo puso en `recordatorios.meses_entre_limpiezas_dentales`, y al
+ * conectar el registro desde la atención apareció que ese número YA VIVE
+ * en `exp_protocolos_preventivos` —de donde salen las próximas fechas de
+ * toda vacuna y toda desparasitación, editable por la clínica, y con
+ * valor por especie, que es el caso de los 6 meses en razas pequeñas—.
+ * Dos lugares con el mismo número es un defecto aunque hoy coincidan, así
+ * que la política se borró (migración 314) y queda el protocolo.
+ *
+ * Doce meses es el valor de fábrica; si la clínica borró el protocolo, se
+ * usa este para no dejar la limpieza sin vencimiento.
+ */
+const MESES_SI_NO_HAY_PROTOCOLO = 12;
 
 /**
  * Los cargos que cuentan como limpieza, leídos de donde se decide.
@@ -165,7 +180,8 @@ export async function asignarLimpiezas(
   tenantId: string,
   o: { aplicar: boolean; personaId?: string | null }
 ): Promise<ResumenLimpiezas> {
-  const meses = await politicaNumero(db, tenantId, POLITICA_MESES_LIMPIEZA);
+  const protocolo = await proximaSugerida(db, { tipo: "limpieza_dental" });
+  const meses = protocolo?.meses ?? MESES_SI_NO_HAY_PROTOCOLO;
 
   const cargos = await db.query<{ n: string }>(
     `SELECT count(*)::text AS n
@@ -223,6 +239,28 @@ export async function asignarLimpiezas(
        RETURNING id, fecha_proxima_recomendada::text`,
       [tenantId, paciente.pacienteId, c.fecha, meses]
     );
+
+    // EL EVENTO DE LA LÍNEA DE TIEMPO, sin el cual la limpieza existe en
+    // la base y NO EXISTE EN LA PANTALLA: la ficha arma sus pestañas
+    // desde `crm_interacciones`, no desde `cuidados_preventivos`. La
+    // primera versión de este módulo no lo escribía, y por eso las 84
+    // asignadas el 16/12 a las 09:08 no se veían en ninguna ficha
+    // —lo preguntó Miguel y la migración 314 las rescató—.
+    //
+    // `ocurridoEn` ES LA FECHA DE LA LIMPIEZA y no la de hoy: con hoy,
+    // todas aparecerían amontonadas el mismo día.
+    await registrarInteraccion(db, {
+      tenantId,
+      tipo: "limpieza_dental",
+      pacienteId: paciente.pacienteId,
+      propietarioId: c.propietarioId,
+      ocurridoEn: `${c.fecha}T12:00:00Z`,
+      origenTabla: "cuidados_preventivos",
+      origenId: nuevo.rows[0].id,
+      personaId: o.personaId ?? null,
+      resumen: "Limpieza dental",
+      nota: `deducida del cargo «${c.descripcion}»`,
+    });
 
     await db.query(
       `INSERT INTO limpiezas_dentales_asignadas

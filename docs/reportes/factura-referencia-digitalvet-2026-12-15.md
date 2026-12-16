@@ -138,8 +138,25 @@ Medido de la clave de la factura 2377 (`…00200001010000002377…`) y de la con
 
 ## Estado de la verificación
 
-**El código está escrito y commiteado (`d214d63`) pero todavía sin correr.** Docker Desktop quedó
-colgado —lo tumbé yo, con un `--force-recreate` del contenedor del backend que se cortó a la mitad—
-y mientras el motor no vuelva no se pueden correr ni las migraciones ni los verificadores. En cuanto
-vuelva: migración 308, `verificar_factura_contra_digitalvet.ts` y los verificadores de facturación.
-**Nada de esto se despliega sin eso.**
+**`verificar_factura_contra_digitalvet.ts`: 62/62.** Corrió y pasa. No necesita base de datos
+—`armarXml` y `calcularComprobante` son funciones puras— así que se pudo correr aun con Docker
+caído, compilando con `tsc` en el host. **Los montos coinciden todos**: 28318.584, 3681.41592,
+31999.99992, los totales y el desglose.
+
+La corrida encontró **cuatro cosas, y tres eran mías**:
+
+1. `Cantidad` la comparaba como texto: Digital Vet escribe «1» y Vetline «1.00000». Es el mismo
+   número.
+2. `CodigoMoneda` la comparaba como monto: `Number("CRC")` es `NaN`, y `NaN` nunca es igual a sí
+   mismo, así que salía en rojo con «CRC» y «CRC» al lado.
+3. En el fixture puse `tarifa: 13` y `tipo` en el medio de pago, dos campos que no existen en los
+   tipos del módulo: el porcentaje sale del **código** de tarifa (`TARIFAS_IVA`, Nota 8.1) y el
+   medio de pago lleva `codigo`. Lo atrapó el chequeo de tipos antes de correr.
+4. La cuarta no es mía y es la que vale: **Vetline omite cinco elementos que Digital Vet escribe en
+   cero** (`TotalServGravados`, `TotalExento`, `TotalDescuentos`, `TotalOtrosCargos` y
+   `TotalMedioPago`). Fui al XSD: los cinco son `minOccurs="0"`, así que **omitir un cero es
+   válido** y no es motivo de rechazo. Queda como diferencia de forma, con la aserción escrita para
+   que el día que Hacienda cambie de criterio se sepa dónde mirar.
+
+**Lo que sigue sin correr:** la migración 308 y los verificadores que tocan la base. Docker Desktop
+no levanta —ver la bitácora de la noche— y hasta que no corran, esto **no se despliega**.

@@ -152,7 +152,10 @@ function main() {
         unidadMedida: "Unid",
         detalle: "1ST CHOICE DOG HYPO 11 KG",
         precioUnitario: deMonto(base32),
-        impuestos: [{ codigo: "01", codigoTarifa: "08", tarifa: 13 }],
+        // SIN `tarifa`: el 13 % sale del CODIGO. `calcularComprobante`
+        // resuelve el porcentaje con `TARIFAS_IVA` del catalogo en codigo
+        // (Nota 8.1), y pasarlo a mano seria tener el 13 en dos lugares.
+        impuestos: [{ codigo: "01", codigoTarifaIva: "08" }],
       },
       {
         codigoCabys: "2331100000200",
@@ -161,10 +164,13 @@ function main() {
         unidadMedida: "Unid",
         detalle: "Oprurix Biomont 16 mg",
         precioUnitario: deMonto(base16),
-        impuestos: [{ codigo: "01", codigoTarifa: "08", tarifa: 13 }],
+        // SIN `tarifa`: el 13 % sale del CODIGO. `calcularComprobante`
+        // resuelve el porcentaje con `TARIFAS_IVA` del catalogo en codigo
+        // (Nota 8.1), y pasarlo a mano seria tener el 13 en dos lugares.
+        impuestos: [{ codigo: "01", codigoTarifaIva: "08" }],
       },
     ],
-    mediosPago: [{ tipo: "02" }],
+    mediosPago: [{ codigo: "02" }],
   };
 
   const calculo = calcularComprobante(documento);
@@ -246,12 +252,19 @@ function main() {
   for (let i = 0; i < lineasDv.length; i += 1) {
     const a = lineasMias[i] ?? "";
     const b = lineasDv[i];
-    for (const campo of ["NumeroLinea", "CodigoCABYS", "Cantidad", "UnidadMedida", "Detalle"]) {
+    for (const campo of ["NumeroLinea", "CodigoCABYS", "UnidadMedida", "Detalle"]) {
       assert(valor(a, campo) === valor(b, campo), `línea ${i + 1}: ${campo}`, [
         valor(a, campo),
         valor(b, campo),
       ]);
     }
+    // LA CANTIDAD ES UN NÚMERO, no un texto: Digital Vet escribe «1» y
+    // Vetline «1.00000». Mi primera versión la comparaba como texto y la
+    // marcaba en rojo.
+    assert(mismoMonto(valor(a, "Cantidad"), valor(b, "Cantidad")), `línea ${i + 1}: Cantidad`, [
+      valor(a, "Cantidad"),
+      valor(b, "Cantidad"),
+    ]);
     // El código comercial tipo 04 es el Id de Digital Vet: es lo que
     // permite reconocer el producto entre los dos sistemas.
     const ccA = bloques(a, "CodigoComercial")[0] ?? "";
@@ -291,18 +304,21 @@ function main() {
   // -----------------------------------------------------------------
   const resMio = bloques(mio, "ResumenFactura")[0] ?? "";
   const resDv = bloques(dv, "ResumenFactura")[0] ?? "";
+  // LA MONEDA ES UN CÓDIGO, no un monto: `Number("CRC")` es NaN y NaN no
+  // es igual a NaN, así que compararla con `mismoMonto` la marcaba en
+  // rojo con los dos valores iguales al lado. Fue mi error y lo encontró
+  // esta misma corrida.
+  assert(valor(resMio, "CodigoMoneda") === valor(resDv, "CodigoMoneda"), "Resumen/CodigoMoneda", [
+    valor(resMio, "CodigoMoneda"),
+    valor(resDv, "CodigoMoneda"),
+  ]);
   for (const campo of [
-    "CodigoMoneda",
     "TipoCambio",
-    "TotalServGravados",
     "TotalMercanciasGravadas",
     "TotalGravado",
-    "TotalExento",
     "TotalVenta",
-    "TotalDescuentos",
     "TotalVentaNeta",
     "TotalImpuesto",
-    "TotalOtrosCargos",
     "TotalComprobante",
   ]) {
     assert(mismoMonto(valor(resMio, campo), valor(resDv, campo)), `Resumen/${campo}`, [
@@ -310,13 +326,45 @@ function main() {
       valor(resDv, campo),
     ]);
   }
+
+  // LOS TOTALES EN CERO: DIFERENCIA DE FORMA, DECLARADA.
+  //
+  // Digital Vet los escribe con «0» y Vetline los OMITE. El XSD los
+  // declara `minOccurs="0"` en los cinco casos
+  // (`FacturaElectronica_V4.4.xsd`), así que omitir un cero es válido y
+  // no es motivo de rechazo. Se deja asentado acá en vez de «corregirlo»:
+  // el día que Hacienda cambie de criterio, esta aserción dice dónde
+  // mirar.
+  for (const campo of [
+    "TotalServGravados",
+    "TotalExento",
+    "TotalDescuentos",
+    "TotalOtrosCargos",
+  ]) {
+    const mio2 = valor(resMio, campo);
+    const dv2 = valor(resDv, campo);
+    assert(
+      mio2 === null ? Number(dv2) === 0 : mismoMonto(mio2, dv2),
+      `Resumen/${campo}: o coincide, o Vetline lo omite y en Digital Vet vale 0`,
+      [mio2, dv2]
+    );
+  }
   const mpMio = bloques(resMio, "MedioPago")[0] ?? "";
   const mpDv = bloques(resDv, "MedioPago")[0] ?? "";
   assert(
-    valor(mpMio, "TipoMedioPago") === valor(mpDv, "TipoMedioPago") &&
-      mismoMonto(valor(mpMio, "TotalMedioPago"), valor(mpDv, "TotalMedioPago")),
-    "el medio de pago y su monto",
-    [valor(mpMio, "TipoMedioPago"), valor(mpMio, "TotalMedioPago")]
+    valor(mpMio, "TipoMedioPago") === valor(mpDv, "TipoMedioPago"),
+    "el medio de pago es el mismo (02, tarjeta)",
+    [valor(mpMio, "TipoMedioPago"), valor(mpDv, "TipoMedioPago")]
+  );
+  // `TotalMedioPago` TAMBIÉN es `minOccurs="0"`. Vetline lo omite cuando
+  // hay un solo medio de pago --no hay nada que repartir, el total del
+  // comprobante ya lo dice-- y Digital Vet lo escribe igual. Con dos o
+  // más medios sí hace falta, y ahí el motor lo escribe.
+  const totalMp = valor(mpMio, "TotalMedioPago");
+  assert(
+    totalMp === null || mismoMonto(totalMp, valor(mpDv, "TotalMedioPago")),
+    "y su monto: o coincide, o se omite porque hay un solo medio de pago",
+    [totalMp, valor(mpDv, "TotalMedioPago")]
   );
   // EL TOTAL CUADRA CON EL PAPEL: 47999.99988 redondeado al colón da
   // 48 000, que es lo que dice el PDF y lo que pagó el cliente.

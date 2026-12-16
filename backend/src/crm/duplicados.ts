@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { NOMBRE_NORMALIZADO } from "../ventas/clienteDeLaCuenta";
 
 // ---------------------------------------------------------------------
 // LOS CLIENTES QUE YA ESTÁN — anexo del 07-03.
@@ -596,4 +597,230 @@ export async function clientesDuplicadosDeLaClinica(
     console.log("[duplicados] pares vetados por el criterio estricto:", vetados);
   }
   return pares.sort((x, y) => y.puntaje - x.puntaje);
+}
+
+// =====================================================================
+// GRUPOS DE CLIENTES DUPLICADOS — aprobado por Miguel el 15/12 a las 20:51
+// =====================================================================
+//
+// POR QUÉ GRUPOS Y NO PARES. `clientesDuplicadosDeLaClinica` devuelve
+// pares, y eso alcanza para el aviso del alta pero no para limpiar: en
+// Medicavet hay un nombre con **17 fichas**, que en pares son 136 filas
+// de pantalla para una sola decisión. Quien revisa piensa en personas, no
+// en pares.
+//
+// EL CRITERIO, el que fijó Miguel: mismo nombre normalizado, misma
+// identificación, mismo teléfono o mismo correo. Dos fichas que compartan
+// **cualquiera** de los cuatro caen en el mismo grupo.
+//
+// NADA SE UNE SOLO. Esto propone; la persona elige grupo por grupo cuál
+// ficha queda, y la unión la hace con el botón.
+
+/**
+ * LAS FICHAS QUE NO SE PROPONEN HASTA QUE ALGUIEN CONFIRME.
+ *
+ * Miguel, 15/12: «ANDREA QUIROS MENDEZ no la unas ni la propongas hasta
+ * que confirme con Fiorela si es una persona o el cliente genérico de
+ * Digital Vet». Sus 17 fichas tienen 1 274 ventas sin enlazar y 16 de
+ * ellas están completamente vacías: si es el genérico, las ventas van a
+ * un cliente «De contado» y no se une ninguna ficha.
+ *
+ * VA ACÁ Y NO ADENTRO DE UNA CONSULTA, y la pantalla dice cuántos grupos
+ * se apartaron y por qué. Un filtro silencioso es peor que el problema:
+ * quien mire la lista creería que ya no hay nada que revisar.
+ */
+export const GRUPOS_EN_ESPERA: Array<{ nombreNormalizado: string; motivo: string }> = [
+  {
+    nombreNormalizado: "andrea quiros mendez",
+    motivo:
+      "En espera de que Fiorela confirme si es una persona o el cliente genérico de Digital Vet. " +
+      "Son 17 fichas, 16 de ellas vacías, con 1 274 ventas sin enlazar.",
+  },
+];
+
+export type ConfianzaDelGrupo = "alta" | "media" | "baja" | "contradictorio";
+
+export interface GrupoDeClientes {
+  /** El nombre normalizado, que es como se identifica el grupo. */
+  clave: string;
+  confianza: ConfianzaDelGrupo;
+  /** Por qué el sistema cree que son el mismo, en castellano. */
+  porque: string;
+  fichas: Array<{
+    id: string;
+    nombre: string;
+    numeroIdentificacion: string | null;
+    telefono: string | null;
+    email: string | null;
+    direccion: string | null;
+    pacientes: number;
+    ventas: number;
+    creadoEn: string;
+  }>;
+  /** Cuántas ventas sin ficha se destrabarían al unir el grupo. */
+  ventasPorEnlazar: number;
+  /** Cuál propone el sistema que quede: la que más historia tiene. */
+  sugeridaId: string;
+}
+
+export async function gruposDeClientesDuplicados(
+  db: PoolClient,
+  o: { limite?: number } = {}
+): Promise<{ grupos: GrupoDeClientes[]; enEspera: Array<{ nombre: string; motivo: string }> }> {
+  const fichas = await db.query<{
+    id: string;
+    nombre: string;
+    clave: string;
+    cedula: string | null;
+    telefono: string | null;
+    tel: string | null;
+    email: string | null;
+    direccion: string | null;
+    pacientes: string;
+    ventas: string;
+    creado_en: Date;
+  }>(
+    // La MISMA normalización de nombre que usa el enlace de las ventas
+    // (`ventas/clienteDeLaCuenta.ts`): los grupos de acá y el cruce de
+    // allá tienen que hablar del mismo criterio, o la pantalla diría que
+    // un grupo destraba ventas que el enlace no va a reconocer.
+    `SELECT p.id, p.nombre, ${NOMBRE_NORMALIZADO("p.nombre")} AS clave,
+            nullif(btrim(COALESCE(p.numero_identificacion,'')), '') AS cedula,
+            p.telefono,
+            nullif(regexp_replace(regexp_replace(COALESCE(p.telefono,''), '[^0-9]', '', 'g'),
+                                  '^506', ''), '') AS tel,
+            nullif(lower(btrim(COALESCE(p.email,''))), '') AS email,
+            p.direccion,
+            (SELECT count(*) FROM pacientes pa WHERE pa.propietario_id = p.id) AS pacientes,
+            (SELECT count(*) FROM vta_cuentas c WHERE c.propietario_id = p.id) AS ventas,
+            p.creado_en
+       FROM propietarios p
+      WHERE p.unificado_hacia_id IS NULL
+      ORDER BY p.creado_en`
+  );
+
+  // UNION-FIND sobre las cuatro señales. Dos fichas que compartan
+  // cualquiera caen en el mismo grupo, y eso resuelve la cadena: A y B
+  // comparten teléfono, B y C comparten correo, los tres son uno.
+  const padre = new Map<string, string>();
+  const raiz = (x: string): string => {
+    let r = x;
+    while (padre.get(r) !== r) r = padre.get(r) ?? r;
+    return r;
+  };
+  for (const f of fichas.rows) padre.set(f.id, f.id);
+
+  const descartados = await paresDescartados(db, "propietario");
+  const unir = (a: string, b: string) => {
+    // «NO SON LA MISMA PERSONA»: si alguien ya lo revisó, el sistema no
+    // vuelve a juntarlas ni de rebote por otra señal.
+    if (descartados.has(clavePar(a, b))) return;
+    const ra = raiz(a);
+    const rb = raiz(b);
+    if (ra !== rb) padre.set(rb, ra);
+  };
+
+  for (const campo of ["clave", "cedula", "tel", "email"] as const) {
+    const porValor = new Map<string, string[]>();
+    for (const f of fichas.rows) {
+      const v = f[campo];
+      if (!v) continue;
+      porValor.set(v, [...(porValor.get(v) ?? []), f.id]);
+    }
+    for (const ids of porValor.values()) {
+      for (let i = 1; i < ids.length; i += 1) unir(ids[0], ids[i]);
+    }
+  }
+
+  const porRaiz = new Map<string, typeof fichas.rows>();
+  for (const f of fichas.rows) {
+    const r = raiz(f.id);
+    porRaiz.set(r, [...(porRaiz.get(r) ?? []), f]);
+  }
+
+  const enEspera: Array<{ nombre: string; motivo: string }> = [];
+  const grupos: GrupoDeClientes[] = [];
+  for (const miembros of porRaiz.values()) {
+    if (miembros.length < 2) continue;
+
+    const apartado = GRUPOS_EN_ESPERA.find((g) =>
+      miembros.some((m) => m.clave === g.nombreNormalizado)
+    );
+    if (apartado) {
+      enEspera.push({ nombre: miembros[0].nombre, motivo: apartado.motivo });
+      continue;
+    }
+
+    const cedulas = new Set(miembros.map((m) => m.cedula).filter(Boolean));
+    const conCedula = miembros.filter((m) => m.cedula).length;
+    const tels = new Set(miembros.map((m) => m.tel).filter(Boolean));
+    const correos = new Set(miembros.map((m) => m.email).filter(Boolean));
+    const conTel = miembros.filter((m) => m.tel).length;
+    const conCorreo = miembros.filter((m) => m.email).length;
+
+    let confianza: ConfianzaDelGrupo;
+    let porque: string;
+    if (cedulas.size > 1) {
+      confianza = "contradictorio";
+      porque = `Mismo nombre pero ${cedulas.size} identificaciones distintas: son personas distintas.`;
+    } else if (conCedula >= 2) {
+      confianza = "alta";
+      porque = "Las dos fichas tienen la misma identificación.";
+    } else if ((tels.size === 1 && conTel >= 2) || (correos.size === 1 && conCorreo >= 2)) {
+      confianza = "media";
+      porque =
+        tels.size === 1 && conTel >= 2
+          ? "Mismo nombre y el mismo teléfono, sin identificaciones que se contradigan."
+          : "Mismo nombre y el mismo correo, sin identificaciones que se contradigan.";
+    } else {
+      confianza = "baja";
+      porque = "Solo coincide el nombre. Nadie cargó identificación en estas fichas.";
+    }
+
+    const porEnlazar = await db.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM vta_cuentas c
+        WHERE c.propietario_id IS NULL
+          AND ${NOMBRE_NORMALIZADO("c.cliente_nombre")} = $1`,
+      [miembros[0].clave]
+    );
+
+    // LA QUE SE SUGIERE: la que más historia tiene. No es «la primera»:
+    // en Medicavet la ficha vieja suele ser la vacía.
+    const sugerida = [...miembros].sort(
+      (a, b) =>
+        Number(b.ventas) + Number(b.pacientes) * 10 - (Number(a.ventas) + Number(a.pacientes) * 10)
+    )[0];
+
+    grupos.push({
+      clave: miembros[0].clave,
+      confianza,
+      porque,
+      fichas: miembros.map((m) => ({
+        id: m.id,
+        nombre: m.nombre,
+        numeroIdentificacion: m.cedula,
+        telefono: m.telefono,
+        email: m.email,
+        direccion: m.direccion,
+        pacientes: Number(m.pacientes),
+        ventas: Number(m.ventas),
+        creadoEn: m.creado_en.toISOString(),
+      })),
+      ventasPorEnlazar: Number(porEnlazar.rows[0].n),
+      sugeridaId: sugerida.id,
+    });
+  }
+
+  // Primero lo que más destraba, y los contradictorios al final: no son
+  // candidatos a unir, están para que alguien los mire y los descarte.
+  const orden: Record<ConfianzaDelGrupo, number> = {
+    alta: 0,
+    media: 1,
+    baja: 2,
+    contradictorio: 3,
+  };
+  grupos.sort(
+    (a, b) => orden[a.confianza] - orden[b.confianza] || b.ventasPorEnlazar - a.ventasPorEnlazar
+  );
+  return { grupos: grupos.slice(0, o.limite ?? 200), enEspera };
 }

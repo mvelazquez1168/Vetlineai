@@ -24,11 +24,13 @@
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
 import {
+  deshacerUnificacion,
   MOVER_CLIENTE,
   MOVER_SI_NO_CHOCA,
   NO_SE_MUEVEN_DEL_CLIENTE,
   unificarClientes,
 } from "../crm/unificar";
+import { descartarPar, gruposDeClientesDuplicados } from "../crm/duplicados";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 
 const PREFIJO = "probe-union-clientes";
@@ -96,6 +98,15 @@ async function main() {
     );
 
     // LAS QUE SE MUEVEN CON UN UPDATE A SECAS NO PUEDEN TENER UNA CLAVE
+    // ÚNICA **NI PRIMARIA** SOBRE EL PROPIETARIO.
+    //
+    // «NI PRIMARIA» LO APRENDI ACA: esta sección preguntaba solo por
+    // restricciones UNIQUE, y una clave primaria no lo es. Con eso
+    // adentro aparecieron dos tablas mal clasificadas que habrían
+    // reventado la unión el día que las dos fichas tuvieran fila
+    // (`crm_campana_destinatarios`, `app_cli_aviso_asistente`).
+    //
+    // LAS QUE SE MUEVEN CON UN UPDATE A SECAS NO PUEDEN TENER UNA CLAVE
     // ÚNICA SOBRE EL PROPIETARIO: si la tuvieran, la unión reventaría el
     // día que las dos fichas tengan fila. Es la comprobación que decidió
     // en qué lista va cada una.
@@ -104,14 +115,14 @@ async function main() {
          FROM information_schema.table_constraints tc
          JOIN information_schema.key_column_usage k
            ON k.constraint_name = tc.constraint_name
-        WHERE tc.constraint_type = 'UNIQUE' AND tc.table_schema = 'public'
+        WHERE tc.constraint_type IN ('UNIQUE', 'PRIMARY KEY') AND tc.table_schema = 'public'
           AND k.column_name = 'propietario_id'`
     );
     const unicas = new Set(conUnica.rows.map((f) => f.tabla));
     const malClasificadas = MOVER_CLIENTE.filter((m) => unicas.has(m.tabla)).map((m) => m.tabla);
     assert(
       malClasificadas.length === 0,
-      "ninguna de las que se mueven a secas tiene clave única sobre propietario_id",
+      "ninguna de las que se mueven a secas tiene clave única ni primaria sobre propietario_id",
       malClasificadas
     );
 
@@ -248,6 +259,236 @@ async function main() {
       "con el nombre de las dos fichas, que es desde dónde vino cada cosa",
       [aud.rows[0]?.sobreviviente_nombre, aud.rows[0]?.absorbido_nombre]
     );
+
+    // ===============================================================
+    console.log("\n6. LOS GRUPOS: TRES FICHAS SON UN GRUPO, NO TRES PARES");
+    // ===============================================================
+    // En Medicavet hay un nombre con 17 fichas: en pares son 136 filas de
+    // pantalla para una sola decisión. Y la cadena importa: A y B
+    // comparten teléfono, B y C comparten correo, los tres son uno.
+    const uno = (
+      await pool.query<{ id: string }>(
+        `INSERT INTO propietarios (tenant_id, nombre, telefono)
+         VALUES ($1,'Ramon Castro Vega','+50688881111') RETURNING id`,
+        [tenantId]
+      )
+    ).rows[0].id;
+    const dos = (
+      await pool.query<{ id: string }>(
+        `INSERT INTO propietarios (tenant_id, nombre, telefono, email)
+         VALUES ($1,'Otro Nombre Distinto','88881111',$2) RETURNING id`,
+        [tenantId, "ramon@probe.test"]
+      )
+    ).rows[0].id;
+    const tres = (
+      await pool.query<{ id: string }>(
+        `INSERT INTO propietarios (tenant_id, nombre, email)
+         VALUES ($1,'Tercero Sin Relacion',$2) RETURNING id`,
+        [tenantId, "ramon@probe.test"]
+      )
+    ).rows[0].id;
+
+    const { grupos, enEspera } = await conAlcanceTenant(tenantId, (db) =>
+      gruposDeClientesDuplicados(db, { limite: 50 })
+    );
+    const elGrupo = grupos.find((g) => g.fichas.some((f) => f.id === uno));
+    assert(
+      elGrupo?.fichas.length === 3,
+      "tres fichas encadenadas por teléfono y correo son UN grupo de tres",
+      elGrupo?.fichas.length
+    );
+    // EL +506 NO PUEDE SER LA DIFERENCIA. Es el mismo teléfono escrito de
+    // dos formas, y así están cargados en Medicavet.
+    assert(
+      !!elGrupo?.fichas.some((f) => f.id === dos),
+      "el teléfono con +506 y sin +506 es el mismo teléfono",
+      elGrupo?.fichas.map((f) => f.telefono)
+    );
+    assert(
+      elGrupo?.sugeridaId !== undefined && elGrupo.fichas.some((f) => f.id === elGrupo.sugeridaId),
+      "y el grupo propone cuál queda, sin unir nada",
+      elGrupo?.sugeridaId
+    );
+
+    // ===============================================================
+    console.log("\n7. LA QUE ESPERA CONFIRMACIÓN NO SE PROPONE, PERO SE DICE");
+    // ===============================================================
+    // Miguel sacó a ANDREA QUIROS MENDEZ de la propuesta hasta que
+    // Fiorela confirme si es una persona o el genérico de Digital Vet.
+    // Apartarla en silencio sería peor: quien mire la lista creería que
+    // no queda nada por revisar.
+    for (let i = 0; i < 2; i += 1) {
+      await pool.query(
+        `INSERT INTO propietarios (tenant_id, nombre) VALUES ($1,'ANDREA QUIROS MENDEZ')`,
+        [tenantId]
+      );
+    }
+    const conAndrea = await conAlcanceTenant(tenantId, (db) =>
+      gruposDeClientesDuplicados(db, { limite: 50 })
+    );
+    assert(
+      !conAndrea.grupos.some((g) => g.clave === "andrea quiros mendez"),
+      "no aparece entre los grupos para unir"
+    );
+    assert(
+      conAndrea.enEspera.some((e) => e.nombre.toUpperCase().includes("ANDREA")),
+      "pero sí en «en espera», con el motivo escrito",
+      conAndrea.enEspera.map((e) => e.nombre)
+    );
+
+    // ===============================================================
+    console.log("\n8. «NO SON LA MISMA PERSONA» GANA SOBRE LAS CUATRO SEÑALES");
+    // ===============================================================
+    // El papá y el hijo comparten nombre y teléfono. Si alguien ya dijo
+    // que no son el mismo, el sistema no puede volver a juntarlos de
+    // rebote por otra señal.
+    const papa = (
+      await pool.query<{ id: string }>(
+        `INSERT INTO propietarios (tenant_id, nombre, telefono)
+         VALUES ($1,'Jimenez Padre Hijo','22223333') RETURNING id`,
+        [tenantId]
+      )
+    ).rows[0].id;
+    const hijo = (
+      await pool.query<{ id: string }>(
+        `INSERT INTO propietarios (tenant_id, nombre, telefono)
+         VALUES ($1,'Jimenez Padre Hijo','22223333') RETURNING id`,
+        [tenantId]
+      )
+    ).rows[0].id;
+    const antesDeDescartar = await conAlcanceTenant(tenantId, (db) =>
+      gruposDeClientesDuplicados(db, { limite: 50 })
+    );
+    assert(
+      antesDeDescartar.grupos.some((g) => g.fichas.some((f) => f.id === papa)),
+      "antes de descartarlos, los propone"
+    );
+    await conAlcanceTenant(tenantId, (db) =>
+      descartarPar(db, tenantId, "propietario", [papa, hijo], persona, "es el papá y el hijo")
+    );
+    const despues = await conAlcanceTenant(tenantId, (db) =>
+      gruposDeClientesDuplicados(db, { limite: 50 })
+    );
+    assert(
+      !despues.grupos.some((g) => g.fichas.some((f) => f.id === papa)),
+      "y después de «no son la misma persona», no vuelve a proponerlos"
+    );
+
+    // ===============================================================
+    console.log("\n9. DESHACER DEVUELVE LAS FILAS, NO SOLO LA FICHA");
+    // ===============================================================
+    // Es lo que faltaba para que «reversa» signifique algo: la auditoría
+    // guardaba CUÁNTAS filas se movieron, y con un conteo no hay reversa
+    // posible —después de unir, las ventas que vinieron de la absorbida
+    // son indistinguibles de las que el sobreviviente ya tenía—.
+    const quedaB = (
+      await pool.query<{ id: string }>(
+        `INSERT INTO propietarios (tenant_id, nombre, telefono)
+         VALUES ($1,'Reversa Probe','70000001') RETURNING id`,
+        [tenantId]
+      )
+    ).rows[0].id;
+    const absorbidaB = (
+      await pool.query<{ id: string }>(
+        `INSERT INTO propietarios (tenant_id, nombre, telefono, email)
+         VALUES ($1,'Reversa Probe','70000001',$2) RETURNING id`,
+        [tenantId, "reversa@probe.test"]
+      )
+    ).rows[0].id;
+    const ventaB = (
+      await pool.query<{ id: string }>(
+        `INSERT INTO vta_cuentas (tenant_id, numero, propietario_id, estado)
+         VALUES ($1, 9002, $2, 'cobrada') RETURNING id`,
+        [tenantId, absorbidaB]
+      )
+    ).rows[0].id;
+
+    const hecha = await conAlcanceTenant(tenantId, (db) =>
+      unificarClientes(db, tenantId, {
+        sobrevivienteId: quedaB,
+        absorbidoId: absorbidaB,
+        personaId: persona,
+      })
+    );
+    assert(!!hecha.unificacionId, "la unión devuelve por dónde se deshace", hecha.unificacionId);
+
+    const filasGuardadas = await pool.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM crm_unificacion_filas WHERE unificacion_id = $1`,
+      [hecha.unificacionId]
+    );
+    assert(
+      Number(filasGuardadas.rows[0].n) >= 1,
+      "y queda anotada CADA fila que movió, no solo cuántas",
+      filasGuardadas.rows[0].n
+    );
+
+    const reversa = await conAlcanceTenant(tenantId, (db) =>
+      deshacerUnificacion(db, tenantId, hecha.unificacionId!, persona)
+    );
+    const volvio = await pool.query<{ propietario_id: string }>(
+      `SELECT propietario_id FROM vta_cuentas WHERE id = $1`,
+      [ventaB]
+    );
+    assert(
+      volvio.rows[0].propietario_id === absorbidaB,
+      "la venta volvió a la ficha de la que vino",
+      volvio.rows[0].propietario_id === quedaB ? "se quedó en la sobreviviente" : "ok"
+    );
+    const correoB = await pool.query<{ email: string | null }>(
+      `SELECT email FROM propietarios WHERE id = $1`,
+      [quedaB]
+    );
+    assert(
+      correoB.rows[0].email === null,
+      "y el correo que se había completado automáticamente se devolvió a vacío",
+      correoB.rows[0].email
+    );
+    assert(
+      reversa.camposRestaurados.includes("email"),
+      "y la reversa dice qué campos restauró",
+      reversa.camposRestaurados
+    );
+    const vuelveAExistir = await pool.query<{ unificado_hacia_id: string | null }>(
+      `SELECT unificado_hacia_id FROM propietarios WHERE id = $1`,
+      [absorbidaB]
+    );
+    assert(
+      vuelveAExistir.rows[0].unificado_hacia_id === null,
+      "la ficha absorbida vuelve a aparecer en las búsquedas"
+    );
+    // LA AUDITORÍA NO SE REESCRIBE NI PARA DECIR QUE SE DESHIZO: la fila
+    // de la unión es solo de inserción (disparador de la migración 126),
+    // así que deshacer escribe AL LADO. Mi primera versión le agregaba dos
+    // columnas a `crm_unificaciones` y el verificador lo rechazó con el
+    // mensaje del disparador, que tenía razón.
+    const sigueEntera = await pool.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM crm_unificaciones WHERE id = $1`,
+      [hecha.unificacionId]
+    );
+    assert(sigueEntera.rows[0].n === "1", "la fila de la unión sigue, sin tocar");
+    const marcada = await pool.query<{ deshecha_en: Date | null; devueltas: unknown }>(
+      `SELECT deshecha_en, devueltas FROM crm_unificaciones_deshechas WHERE unificacion_id = $1`,
+      [hecha.unificacionId]
+    );
+    assert(
+      marcada.rowCount === 1 && marcada.rows[0].deshecha_en !== null,
+      "y la reversa queda anotada en su propia fila, con qué devolvió",
+      marcada.rows[0]?.devueltas
+    );
+    let dosVeces = "";
+    try {
+      await conAlcanceTenant(tenantId, (db) =>
+        deshacerUnificacion(db, tenantId, hecha.unificacionId!, persona)
+      );
+    } catch (e) {
+      dosVeces = (e as Error).message;
+    }
+    assert(
+      dosVeces.includes("ya se había deshecho"),
+      "deshacer dos veces lo dice en castellano, no revienta",
+      dosVeces
+    );
+
   } catch (e) {
     ok = false;
     console.log(`[FALLO] el verificador se rompió: ${(e as Error).message}`);

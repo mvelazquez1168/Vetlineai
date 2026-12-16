@@ -1970,3 +1970,54 @@ con tiempo en vez de adivinar.
 verificador; y que `verificar_catalogos_del_medico.ts` pueda afirmar que **todos** los de una
 clínica recién creada vienen marcados como heredados (hoy esa aserción está rebajada a «al menos
 las 6 de Vetline», y el comentario lo dice).
+
+---
+
+## D-023 · «Estudios por asignar» dice 2 456 arriba y muestra 0 en la lista
+
+**Encontrado:** 16/12/2026, midiendo producción con lecturas de solo consulta.
+**Estado:** diagnosticado, **sin corregir**. Toca datos de producción y no hay entorno local donde
+probar el arreglo (ver `docs/reportes/noche-2026-12-15.md`).
+
+### La causa, medida
+
+La lista se cae en el primer `JOIN`, no en el último:
+
+| | Filas |
+|---|---:|
+| Pendientes en la cola (**lo que dice el contador**) | **2 456** |
+| …que cruzan con una cuenta importada | **0** |
+| …cuya cuenta tiene cliente | 0 |
+| …y además tiene un cargo vivo (**lo que muestra la lista**) | **0** |
+
+Porque las dos puntas del `JOIN` ya no hablan el mismo idioma:
+
+```
+mig_pendientes.origen_id:  7451 | 7455 | 4829 | 4829 | 4829
+vta_cuentas.origen_id:     factura electrónica|2026|2350 | factura electrónica|2026|2351 | …
+```
+
+**La recarga de ventas del punto 29 cambió la clave del documento** —de «el número solo» a
+«tipo + año + número», precisamente porque 1 024 números existían con más de un tipo o más de un
+año— **y no reescribió `mig_pendientes.origen_id`.** La cola quedó apuntando a una clave que ya no
+identifica a ningún documento.
+
+### Por qué no se arregla uniendo por el número
+
+Sería volver al problema que motivó el cambio: **1 024 números de Medicavet corresponden a más de un
+documento**, así que unir `p.origen_id = split_part(cu.origen_id,'|',3)` emparejaría la fila de la
+cola con el documento equivocado en esos casos — que es exactamente el defecto que se arregló en
+diciembre.
+
+### Criterio de cierre
+
+1. `mig_pendientes.origen_id` vuelve a identificar al documento: se reescribe con la clave compuesta
+   para las filas donde el número es **inequívoco**, y las ambiguas quedan marcadas y contadas en vez
+   de emparejadas a la fuerza.
+2. **Y una aserción que lo impida de nuevo:** un verificador que falle si una cola con pantalla tiene
+   filas cuyo `origen_id` no cruza con ninguna cuenta. Es el defecto de fondo —no la cola de
+   estudios— porque la próxima vez que cambie una clave de origen va a pasar lo mismo con otra
+   lista. Hoy no hay nada que lo detecte: el contador y la lista se calculan por caminos distintos y
+   nadie compara los dos números.
+3. Que la pantalla, mientras tanto, **no diga 2 456 si no puede mostrar ninguna**: o muestra el
+   número que puede abrir, o dice al lado cuántas no puede resolver y por qué.

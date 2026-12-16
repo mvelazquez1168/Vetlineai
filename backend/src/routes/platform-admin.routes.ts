@@ -5,6 +5,13 @@ import { subidaEnMemoria } from "../almacenamiento/nombreSubido";
 import { almacenamientoPrivado } from "../almacenamiento";
 import { contentTypePorExtension } from "../almacenamiento/contentType";
 import { registrarEventoFacturacion } from "../facturacion";
+import {
+  apagarEnvio,
+  bloquearEmision,
+  liberarEmision,
+  motivoDeBloqueo,
+  MOTIVO_ENVIO_APAGADO,
+} from "../facturacion/bloqueoEmision";
 import { extraerTexto } from "../lib/extraccion";
 import { pool } from "../db";
 import { registrarLecturaSensible } from "../middleware/auditoria";
@@ -1322,5 +1329,61 @@ platformAdminRouter.get("/facturacion/nuevas-clinicas", async (req, res) => {
   } catch (err) {
     console.error("GET /platform-admin/facturacion/nuevas-clinicas", err);
     res.status(500).json({ error: "Error al listar las nuevas clínicas." });
+  }
+});
+
+// =====================================================================
+// EL INTERRUPTOR «ENVIAR COMPROBANTES A HACIENDA» DE UNA CLÍNICA
+// =====================================================================
+//
+// Lo mismo que ve la clínica en su configuración, desde acá. Existe en
+// los dos lados a propósito: la clínica lo necesita para su marcha
+// blanca, y soporte lo necesita para apagarlo cuando la clínica no puede
+// entrar o no sabe que tiene que apagarlo.
+//
+// NO ES UN SEGUNDO MECANISMO: es `fact_emision_bloqueada`, la misma fila
+// que consultan `emitir()` e `intentarEnviar()`. Lo que cambia según
+// quién lo apaga es el MOTIVO escrito, y eso es lo que le permite al
+// cobro saber si tiene que fallar (bloqueo de la plataforma) o cerrar la
+// venta con un documento interno (interruptor de la clínica).
+platformAdminRouter.get("/tenants/:id/envio-a-hacienda", async (req, res) => {
+  try {
+    const motivo = await motivoDeBloqueo(req.params.id);
+    res.json({
+      encendido: motivo === null,
+      apagadoPorLaClinica: motivo === MOTIVO_ENVIO_APAGADO,
+      motivo,
+    });
+  } catch (err) {
+    console.error("GET /platform-admin/tenants/:id/envio-a-hacienda", err);
+    res.status(500).json({ error: "Error al leer el interruptor de envío." });
+  }
+});
+
+platformAdminRouter.put("/tenants/:id/envio-a-hacienda", async (req, res) => {
+  const { encendido, motivo } = req.body as { encendido?: boolean; motivo?: string };
+  if (typeof encendido !== "boolean") {
+    return res.status(400).json({ error: "Falta decir si se enciende o se apaga." });
+  }
+  try {
+    const tenantId = req.params.id;
+    if (!encendido) {
+      // CON MOTIVO PROPIO, SI SOPORTE LO ESCRIBE. Un bloqueo de la
+      // plataforma dice qué hay que levantar; sin motivo, se apaga como
+      // lo haría la clínica y la caja deja documentos internos.
+      if (motivo && motivo.trim()) {
+        await bloquearEmision(req.db!, tenantId, motivo.trim(), req.auth!.userId ?? null);
+        return res.json({ encendido: false, motivo: motivo.trim(), comoLaClinica: false });
+      }
+      await apagarEnvio(req.db!, tenantId, req.auth!.userId ?? null);
+      return res.json({ encendido: false, motivo: MOTIVO_ENVIO_APAGADO, comoLaClinica: true });
+    }
+    // Encender desde acá SÍ levanta cualquier motivo: es el lugar donde
+    // se puso el bloqueo de la plataforma.
+    await liberarEmision(req.db!, tenantId);
+    res.json({ encendido: true });
+  } catch (err) {
+    console.error("PUT /platform-admin/tenants/:id/envio-a-hacienda", err);
+    res.status(500).json({ error: "Error al cambiar el interruptor de envío." });
   }
 });

@@ -3,6 +3,7 @@ import { registrarInteraccion } from "../crm/interacciones";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { actividadParaEmitir } from "../facturacion/actividades";
 import { emitir } from "../facturacion/emision";
+import { apagadoPorLaClinica } from "../facturacion/bloqueoEmision";
 import { DocumentoVenta } from "../facturacion/tipos";
 import { tipoDeCambioDelDia } from "./caja";
 import { lineasParaFacturar, totalDeCuenta } from "./cuentas";
@@ -111,6 +112,12 @@ export interface ResultadoCobro {
   comprobanteId?: string;
   consecutivo?: string;
   estadoComprobante?: string;
+  /**
+   * El número del documento interno, cuando «Enviar comprobantes a
+   * Hacienda» está apagado y por lo tanto NO hay comprobante. Es lo que
+   * la caja imprime y con lo que la clínica nombra esa venta.
+   */
+  documentoInternoNumero?: number;
 }
 
 /** Los dos medios que NO son de Hacienda: saldan sin entregar dinero. */
@@ -269,7 +276,44 @@ export async function cobrar(
       WHERE cuenta_id = $1 AND estado = 'aplicado' AND comprobante_id IS NOT NULL`,
     [s.cuentaId]
   );
-  const hayQueFacturar = yaFacturada.rows[0].n === "0";
+  // ¿ESTA CLÍNICA MANDA COMPROBANTES A HACIENDA? (Miguel, 15/12 22:46)
+  //
+  // Si la clínica apagó el envío, la caja **ni siquiera lo intenta**: la
+  // venta se cierra igual y se deja un documento interno con su propia
+  // numeración. Es lo que destraba la marcha blanca, donde Medicavet
+  // tiene que cobrar antes de empezar a facturar.
+  //
+  // Se distingue del bloqueo de la plataforma a propósito: ese sí tiene
+  // que hacer fallar el cobro, porque existe cuando algo está mal. Lo
+  // separa `apagadoPorLaClinica`, por el motivo escrito en la fila.
+  //
+  // Y NO ES RETROACTIVO: cuando se encienda el envío, estas ventas no se
+  // mandan hacia atrás. Emitirlas después duplicaría el ingreso
+  // declarado, porque el cobro ya quedó registrado en otro lado.
+  const envioApagado = await apagadoPorLaClinica(tenantId);
+  const hayQueFacturar = yaFacturada.rows[0].n === "0" && !envioApagado;
+  let documentoInternoNumero: number | undefined;
+
+  if (envioApagado && yaFacturada.rows[0].n === "0") {
+    const total = await totalDeCuenta(db, s.cuentaId);
+    // EL NÚMERO LO DA LA BASE, no el código: dos cobros simultáneos
+    // calculándolo acá se llevarían el mismo, y el UNIQUE de la tabla es
+    // lo único que lo impide de verdad.
+    const doc = await db.query<{ numero: number }>(
+      `INSERT INTO vta_documentos_internos
+         (tenant_id, numero, cuenta_id, total, motivo, emitido_por)
+       VALUES ($1, vta_siguiente_documento_interno($1), $2, $3, $4, $5)
+       RETURNING numero`,
+      [
+        tenantId,
+        s.cuentaId,
+        total,
+        "«Enviar comprobantes a Hacienda» está apagado en esta clínica",
+        s.personaId ?? null,
+      ]
+    );
+    documentoInternoNumero = doc.rows[0].numero;
+  }
 
   if (hayQueFacturar) {
     // SIN DATOS, TIQUETE. No es una degradación silenciosa: es lo que
@@ -499,7 +543,19 @@ export async function cobrar(
     }
   }
 
-  return { cobroId, total: aplicado, recibidoCrc, vueltoCrc, comprobanteId, consecutivo, estadoComprobante };
+  return {
+    cobroId,
+    total: aplicado,
+    recibidoCrc,
+    vueltoCrc,
+    comprobanteId,
+    consecutivo,
+    estadoComprobante,
+    // CUANDO NO HAY COMPROBANTE, HAY DOCUMENTO INTERNO. La pantalla
+    // necesita el número para imprimirlo y para nombrar la venta; sin
+    // esto, con el envío apagado el cobro vuelve sin nada que mostrar.
+    documentoInternoNumero,
+  };
 }
 
 /**

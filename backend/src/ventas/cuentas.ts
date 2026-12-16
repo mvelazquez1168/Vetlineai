@@ -2,6 +2,7 @@ import { PoolClient } from "pg";
 import { validarDescuento } from "./descuentos";
 import { registrarMovimiento } from "../inventario/movimientos";
 import { precioVigente } from "../inventario/precios";
+import { seEnvianComprobantes } from "../facturacion/bloqueoEmision";
 
 // ---------------------------------------------------------------------
 // CUENTAS Y CARGOS.
@@ -530,7 +531,17 @@ export async function agregarCargo(
   // esperando en el mostrador mientras alguien busca el código; acá se
   // descubre cuando se arma la cuenta, que es cuando se puede
   // arreglar.
-  if (!que.cabys) {
+  //
+  // PERO SOLO SI LA CLÍNICA FACTURA (Miguel, 15/12 22:46). Con «Enviar
+  // comprobantes a Hacienda» apagado no hay comprobante donde ponerlo, y
+  // exigirlo igual es lo que hoy deja a Medicavet sin poder cobrar: el
+  // relevamiento de la marcha blanca midió que un servicio sin CABYS
+  // hace fallar `agregarCargo` y la venta no llega ni a empezar.
+  //
+  // El cargo entra, y que al producto le falta el código se avisa en la
+  // pantalla sin frenar a nadie: es un dato que hay que completar antes
+  // de encender la facturación, no antes de cobrar.
+  if (!que.cabys && (await seEnvianComprobantes(tenantId))) {
     throw new Error(
       `"${que.descripcion}" no tiene código CABYS, y Hacienda lo exige en cada línea del ` +
         `comprobante. ` +

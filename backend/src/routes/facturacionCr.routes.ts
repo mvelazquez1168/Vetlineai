@@ -11,6 +11,12 @@ import { exigirPermiso, soloPersonalDeLaClinica } from "../permisos";
 import { requiereModulo } from "../tenantModulos";
 import { buscarCabys } from "../facturacion/buscarCabys";
 import { emitir, intentarEnviar, leerEmisor } from "../facturacion/emision";
+import {
+  apagarEnvio,
+  encenderEnvio,
+  motivoDeBloqueo,
+  MOTIVO_ENVIO_APAGADO,
+} from "../facturacion/bloqueoEmision";
 import { borrarBorrador, emitirBorrador, guardarBorrador } from "../facturacion/borradores";
 import { calcularComprobante } from "../facturacion/calculo";
 import { deMonto } from "../facturacion/decimal";
@@ -1351,3 +1357,68 @@ facturacionCrRouter.get("/lista-para-emitir", async (req, res) => {
     res.status(500).json({ error: err instanceof Error ? err.message : "Error inesperado." });
   }
 });
+
+// ---------------------------------------------------------------------
+// EL INTERRUPTOR «ENVIAR COMPROBANTES A HACIENDA» (Miguel, 15/12 22:46)
+// ---------------------------------------------------------------------
+//
+// Lo enciende y lo apaga la clínica, y además el Administrador de
+// plataforma (ver `platform-admin.routes.ts`). Reusa
+// `fact_emision_bloqueada`: no hay una segunda bandera.
+//
+// APAGARLO NO PIDE MOTIVO ESCRITO porque el motivo es el interruptor
+// mismo —queda en la fila con un texto reconocible—, a diferencia del
+// bloqueo de la plataforma, que sí exige decir qué hay que levantar.
+facturacionCrRouter.get("/envio-a-hacienda", async (req, res) => {
+  try {
+    const tenantId = req.auth!.tenantId!;
+    const motivo = await motivoDeBloqueo(tenantId);
+    res.json({
+      encendido: motivo === null,
+      // Si está apagado por la clínica, la pantalla ofrece encenderlo.
+      // Si el motivo es otro, lo puso la plataforma y la clínica no lo
+      // puede levantar: la pantalla muestra el motivo y no el botón.
+      apagadoPorLaClinica: motivo === MOTIVO_ENVIO_APAGADO,
+      motivo,
+    });
+  } catch (err) {
+    console.error("GET /facturación/envio-a-hacienda", err);
+    res.status(500).json({ error: "Error al leer el interruptor de envío." });
+  }
+});
+
+facturacionCrRouter.put(
+  "/envio-a-hacienda",
+  exigirPermiso("facturacion.configurar"),
+  async (req, res) => {
+    const { encendido } = req.body as { encendido?: boolean };
+    if (typeof encendido !== "boolean") {
+      return res.status(400).json({ error: "Falta decir si se enciende o se apaga." });
+    }
+    try {
+      const tenantId = req.auth!.tenantId!;
+      if (!encendido) {
+        await apagarEnvio(req.db!, tenantId, req.auth!.userId ?? null);
+        return res.json({
+          encendido: false,
+          aviso:
+            "La caja sigue funcionando: cada venta cerrada queda con un documento interno, sin " +
+            "valor fiscal. Nada se manda a Hacienda hasta que vuelvas a encenderlo, y al " +
+            "encenderlo NO se manda lo anterior: el envío arranca desde la venta siguiente.",
+        });
+      }
+      const r = await encenderEnvio(req.db!, tenantId);
+      if (!r.encendido) {
+        // El bloqueo lo puso la plataforma: el interruptor de la clínica
+        // no lo levanta, y se dice por qué en vez de fallar en silencio.
+        return res.status(409).json({
+          error: `La emisión está bloqueada por la plataforma y este interruptor no la levanta: ${r.motivoQueQueda}`,
+        });
+      }
+      res.json({ encendido: true });
+    } catch (err) {
+      console.error("PUT /facturación/envio-a-hacienda", err);
+      res.status(500).json({ error: "Error al cambiar el interruptor de envío." });
+    }
+  }
+);

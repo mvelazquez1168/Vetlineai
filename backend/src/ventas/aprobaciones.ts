@@ -145,6 +145,26 @@ export async function resolverAprobacion(
   // distintas no cambia nada, pero marcaría la fila con algo que no pasó.
   const enUnPaso = esLaMismaPersona && datos.enElMismoPaso === true;
 
+  // EL PASO ÚNICO ES DEL ADMINISTRADOR, Y SE COMPRUEBA ACÁ.
+  //
+  // La ruta ya exige el permiso de administrador, así que hoy un cajero
+  // no llega a pasar `enElMismoPaso`. Pero «hoy nadie lo llama así» no
+  // es un control: el día que un flujo interno —un cierre automático,
+  // una pantalla nueva— llame a esta función sin pasar por esa ruta, la
+  // única excepción al «quien pide no aprueba» quedaría abierta para
+  // cualquiera. Se comprueba en la función, que es donde vive la regla.
+  if (enUnPaso) {
+    const quien = await db.query<{ es_admin_clinica: boolean }>(
+      `SELECT es_admin_clinica FROM personas WHERE id = $1 AND tenant_id = $2`,
+      [datos.resueltaPor, tenantId]
+    );
+    if (!quien.rows[0]?.es_admin_clinica) {
+      throw new Error(
+        "Aprobar en el mismo paso es solo para quien tiene permiso de administrador. Pedí que otra persona resuelva la solicitud."
+      );
+    }
+  }
+
   await db.query(
     `UPDATE vta_aprobaciones
         SET estado = $2, resuelta_por = $3, resuelta_en = now(), nota_resolucion = $4,

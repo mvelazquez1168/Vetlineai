@@ -90,10 +90,6 @@ ALTER TABLE inv_servicios
   ADD COLUMN IF NOT EXISTS unidad_medida VARCHAR(20)
     REFERENCES fact_cat_unidad_medida(codigo) DEFERRABLE INITIALLY DEFERRED;
 
-UPDATE inv_servicios SET unidad_medida = 'Sp'
- WHERE unidad_medida IS NULL
-   AND EXISTS (SELECT 1 FROM fact_cat_unidad_medida WHERE codigo = 'Sp');
-
 COMMENT ON COLUMN inv_servicios.unidad_medida IS
   'La unidad de medida de Hacienda que viaja en la línea del comprobante. «Sp» (servicios '
   'profesionales) para casi todo. Antes se deducía en el momento de emitir, que es como una '
@@ -168,3 +164,21 @@ COMMENT ON TABLE mig_catalogo_cambios IS
   'Cada campo que una carga de catálogo cambió, con su valor anterior y el nuevo, agrupado por '
   'corrida. Existe para poder deshacer una carga completa: la carga toca precios y códigos '
   'fiscales de 1 400 productos y 470 servicios, y sin el valor anterior no hay vuelta atrás.';
+
+-- ---------------------------------------------------------------------
+-- 5. Y RECIÉN AHORA EL RELLENO DE LA UNIDAD
+-- ---------------------------------------------------------------------
+--
+-- VA AL FINAL Y NO JUNTO A SU `ALTER TABLE`, y el motivo lo encontró esta
+-- misma migración al correrla: Postgres rechaza un `ALTER TABLE` sobre una
+-- tabla que **ya tiene eventos de disparador pendientes** en la misma
+-- transacción, y este `UPDATE` los deja —`inv_servicios` tiene claves
+-- foráneas diferidas—. El error era «cannot ALTER TABLE "inv_servicios"
+-- because it has pending trigger events», y aparecía en el ALTER de
+-- `es_servicio_medico`, dos bloques más abajo: no donde estaba la causa.
+--
+-- Regla, entonces: en una misma migración, **todos los ALTER de una tabla
+-- antes que cualquier UPDATE sobre ella**.
+UPDATE inv_servicios SET unidad_medida = 'Sp'
+ WHERE unidad_medida IS NULL
+   AND EXISTS (SELECT 1 FROM fact_cat_unidad_medida WHERE codigo = 'Sp');

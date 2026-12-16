@@ -36,8 +36,15 @@ function assert(cond: boolean, msg: string, detalle?: unknown) {
   if (!cond) ok = false;
 }
 
-/** Un XML mínimo con lo que la conciliación mira. La clave son 50. */
-const CLAVE = "5061512260031017717200020000101000000999912345678";
+/**
+ * Un XML mínimo con lo que la conciliación mira.
+ *
+ * LA CLAVE TIENE QUE TENER 50 CARACTERES EXACTOS. La primera que escribí
+ * tenía 49 y el verificador la rechazó con el mismo mensaje que le daría a
+ * un XML de verdad mal formado: la validación hace su trabajo, y el
+ * fixture estaba mal.
+ */
+const CLAVE = "50615122600310177172000200001010000009999123456780";
 function xmlDe(clave: string): string {
   return `<?xml version="1.0" encoding="utf-8"?>
 <FacturaElectronica>
@@ -69,11 +76,13 @@ async function main() {
   ).rows[0].id;
   const emisor = (
     await pool.query<{ id: string }>(
+      // `proveedor_sistemas` es NOT NULL: es la cédula de quien provee el
+      // sistema de facturación, y el XSD la exige en cada comprobante.
       `INSERT INTO fact_emisores
          (tenant_id, tipo_identificacion, numero_identificacion, nombre,
           codigo_actividad_economica, ubicacion_provincia, ubicacion_canton,
-          ubicacion_distrito, ubicacion_otras_senas, correo)
-       VALUES ($1,'02','3101771720','PROBE S.A.','7500.0','1','01','01','Probe',$2)
+          ubicacion_distrito, ubicacion_otras_senas, correo, proveedor_sistemas)
+       VALUES ($1,'02','3101771720','PROBE S.A.','7500.0','1','01','01','Probe',$2,'3101771720')
        RETURNING id`,
       [tenantId, `${PREFIJO}-emisor@probe.test`]
     )

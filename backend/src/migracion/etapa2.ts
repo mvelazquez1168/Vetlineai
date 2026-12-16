@@ -91,6 +91,12 @@ export interface ResumenEtapa2 {
     sinMascotaConocida: number;
     /** De las «por asignar», las que otra posterior del mismo tipo ya dejó atrás. */
     superadasPorUnaPosterior: number;
+    /**
+     * Las que NO se cargaron porque esa misma aplicación ya estaba: misma
+     * mascota, mismo tipo, misma serie y la misma fecha. Antes del 15/12
+     * entraban igual y eran 527 filas de más en Medicavet.
+     */
+    yaEstaban?: number;
   };
   estudios: {
     importados: number;
@@ -144,6 +150,7 @@ function vacio(): ResumenEtapa2 {
       vencimientosFuturos: 0,
       sinMascotaConocida: 0,
       superadasPorUnaPosterior: 0,
+      yaEstaban: 0,
     },
     estudios: { importados: 0, porTipo: {}, confirmados: 0, porAsignar: 0, conValores: 0 },
     recetas: { textoGuardado: 0, estructuradas: 0, ligadasAlCatalogo: 0 },

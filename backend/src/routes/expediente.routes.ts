@@ -1454,7 +1454,10 @@ expedienteRouter.patch("/atenciones/:id", soloMedico, async (req, res) => {
       req.db!,
       req.params.id,
       campos,
-      typeof version === "number" ? version : undefined
+      typeof version === "number" ? version : undefined,
+      // QUIÉN GUARDA. Sin esto, dos pestañas de la misma persona se
+      // bloquean entre sí para siempre (incidente del 16/12).
+      req.auth!.userId
     );
     res.json({ guardado: true, ...r });
   } catch (err) {
@@ -1462,6 +1465,14 @@ expedienteRouter.patch("/atenciones/:id", soloMedico, async (req, res) => {
       // 409 CON LOS VALORES DEL SERVIDOR: el medico tiene que poder
       // comparar lo suyo con lo que llego, no solo enterarse de que
       // hubo un choque.
+      // SE REGISTRA, y hace falta: el 16 de diciembre este 409 dejó una
+      // atención sin poder guardarse 19 minutos y en los registros no
+      // había ni una línea. Buscar «CONFLICTO_DE_VERSION» daba cero y
+      // eso no probaba nada.
+      console.warn(
+        `[atencion] conflicto de versión en ${req.params.id}: ` +
+          `la pantalla mandó una versión vieja y el servidor está en ${err.versionActual}`
+      );
       return res.status(409).json({
         error: err.message,
         codigo: "CONFLICTO_DE_VERSION",

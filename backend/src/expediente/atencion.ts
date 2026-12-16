@@ -301,7 +301,18 @@ export async function guardarSoap(
   // que no la pasan —el dictado al aplicar un borrador, el cierre—
   // escriben como antes. La pantalla de la atención sí la pasa, que es
   // donde dos médicos pueden estar escribiendo a la vez.
-  versionEsperada?: number
+  versionEsperada?: number,
+  /**
+   * QUIÉN ESTÁ GUARDANDO. Es lo que distingue «otra persona escribió» de
+   * «mi otra pestaña escribió», y sin esa distinción el control de
+   * concurrencia dejó una atención real sin poder guardarse durante 19
+   * minutos (incidente del 16/12, migración 315).
+   *
+   * Opcional para no romper a los llamadores que no tienen persona —el
+   * dictado al aplicar un borrador, el cierre—: esos tampoco pasan
+   * versión, así que no llegan al control.
+   */
+  personaId?: string | null
 ): Promise<ResultadoGuardarSoap> {
   const estado = await exigirEnBorrador(db, atencionId);
 
@@ -325,15 +336,38 @@ export async function guardarSoap(
   }
 
   valores.push(atencionId);
-  const condicionVersion = versionEsperada === undefined ? "" : ` AND version = $${valores.length + 1}`;
-  if (versionEsperada !== undefined) valores.push(versionEsperada);
+  const iAtencion = valores.length;
+
+  // LA VERSIÓN, CON LA EXCEPCIÓN DE LA MISMA PERSONA.
+  //
+  // «La versión coincide» O «el último guardado lo hizo esta misma
+  // persona». La segunda mitad es la que faltaba, y es la que arregla el
+  // incidente del 16/12: dos pestañas del mismo médico, o una recarga en
+  // vuelo, mandaban versiones distintas y la que iba atrasada no volvía a
+  // guardar nunca más.
+  //
+  // NO AFLOJA EL CONTROL PARA LO QUE FUE HECHO: dos personas distintas
+  // siguen chocando, que es cuando de verdad hay algo que decidir.
+  let condicionVersion = "";
+  if (versionEsperada !== undefined) {
+    valores.push(versionEsperada);
+    const iVersion = valores.length;
+    if (personaId) {
+      valores.push(personaId);
+      condicionVersion =
+        ` AND (version = $${iVersion} OR version_persona = $${valores.length})`;
+    } else {
+      condicionVersion = ` AND version = $${iVersion}`;
+    }
+  }
 
   const r = await db.query<{ version: number; actualizado_en: Date }>(
     `UPDATE atenciones
-        SET ${asignaciones.join(", ")}, version = version + 1, actualizado_en = now()
-      WHERE id = $${asignaciones.length + 1}${condicionVersion}
+        SET ${asignaciones.join(", ")}, version = version + 1, actualizado_en = now(),
+            version_persona = ${personaId ? `$${valores.length + 1}` : "version_persona"}
+      WHERE id = $${iAtencion}${condicionVersion}
       RETURNING version, actualizado_en`,
-    valores
+    personaId ? [...valores, personaId] : valores
   );
 
   if (r.rows.length === 0) {

@@ -4,6 +4,26 @@
 // aparte); cuando no la hay, se sigue usando edad_anios tal cual. Un único
 // punto de cálculo para que el agente, la ficha del paciente, la receta y
 // el informe nunca muestren números distintos entre sí.
+/**
+ * LA MISMA REGLA, EN SQL. Vive acá, pegada a la de TypeScript, porque
+ * son el mismo criterio y separarlas es cómo se termina con dos edades
+ * distintas para el mismo animal.
+ *
+ * Igual que `calcularEdadEfectiva`: si hay fecha de nacimiento MANDA
+ * ella, y solo si no la hay se usa `edad_anios`, que es la que alguien
+ * tecleó alguna vez y no envejece sola.
+ *
+ * Espera el alias `pa` para `pacientes`. Devuelve años con decimal, o
+ * NULL si la ficha no tiene ninguno de los dos datos.
+ */
+export const EDAD_EFECTIVA_SQL = `(
+  CASE
+    WHEN pa.fecha_nacimiento IS NOT NULL
+      THEN round((CURRENT_DATE - pa.fecha_nacimiento)::numeric / 365.25, 1)
+    ELSE pa.edad_anios::numeric
+  END
+)`;
+
 export function calcularEdadEfectiva(
   fechaNacimiento: Date | string | null,
   edadAnios: number | string | null

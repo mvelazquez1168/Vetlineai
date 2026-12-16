@@ -9,7 +9,10 @@ import {
   EL_ATRASO_NO_PASA_DE_UN_ANIO,
 } from "./revisionPreventivos";
 import { hoyEnLaClinica } from "../fecha";
-import { comoSeDiceLaDesparasitacion, comoSeDiceLaVacuna } from "./nombreDelPreventivo";
+import {
+  comoSeDiceLaDesparasitacion,
+  comoSeDiceLaVacuna,
+} from "./nombreDelPreventivo";
 // LA UNICA DEFINICION DE INGRESO (D-022). Ver el comentario en la
 // subconsulta del gasto historico.
 import { INGRESO_CARGO } from "../finanzas/costos";
@@ -158,7 +161,7 @@ export interface PendienteDePaciente {
   cuidadoId: string;
   pacienteId: string;
   paciente: string;
-  tipo: "vacunacion" | "desparasitacion";
+  tipo: "vacunacion" | "desparasitacion" | "limpieza_dental";
   /** La frase lista para el correo. */
   frase: string;
   fecha: string;
@@ -191,8 +194,36 @@ function frasePendiente(f: {
   vacuna: string | null;
   subtipo: string | null;
   fecha: string;
+  /** La fecha de la aplicación anterior. La limpieza dental la nombra. */
+  fechaAplicacion: string | null;
   vencido: boolean;
 }): string {
+  // LA LIMPIEZA DENTAL SE DICE DISTINTO, Y ES UN PEDIDO EXPLÍCITO.
+  //
+  // Miguel, 16/12: «el texto del recordatorio invita a agendar: que diga
+  // cuándo fue la última limpieza, que ya toca la siguiente y cómo
+  // agendarla». El «cómo agendarla» ya lo pone la plantilla —el teléfono
+  // de la clínica va en el cuerpo del correo—; lo que falta es lo otro
+  // dos, y las dos cosas necesitan la fecha de la ANTERIOR, que las
+  // vacunas no nombran.
+  //
+  // POR QUÉ NO ALCANZA CON «pendiente desde»: una limpieza dental no es
+  // una dosis que se venció, es un procedimiento que toca repetir. «La
+  // limpieza dental, pendiente desde el 3 de mayo» suena a deuda; «la
+  // última fue el 3 de mayo del año pasado y ya toca la siguiente» es
+  // una invitación, que es lo que genera la venta.
+  if (f.tipo === "limpieza_dental") {
+    const ultima = f.fechaAplicacion ? `la última fue el ${formatoFecha(f.fechaAplicacion)}` : null;
+    if (f.vencido) {
+      return ultima
+        ? `la limpieza dental: ${ultima} y ya toca la siguiente`
+        : `la limpieza dental, que ya toca`;
+    }
+    return ultima
+      ? `la limpieza dental: ${ultima}, y la siguiente toca el ${formatoFecha(f.fecha)}`
+      : `la limpieza dental, que toca el ${formatoFecha(f.fecha)}`;
+  }
+
   // EL NOMBRE SALE LIMPIO, Y DE UN SOLO LADO. Acá decía
   // `la vacuna ${f.vacuna.toLowerCase()}` y el nombre guardado es el del
   // PRODUCTO DEL INVENTARIO de Digital Vet, con su código adelante y la
@@ -354,6 +385,8 @@ async function candidatosDelResumen(
     vacuna: string | null;
     subtipo: string | null;
     fecha: string;
+    /** La de la aplicación anterior: la limpieza dental la nombra. */
+    fecha_aplicacion: string | null;
     vencido: boolean;
     motivo_exclusion: string | null;
   }>(
@@ -385,6 +418,7 @@ async function candidatosDelResumen(
             pr.primer_aviso_en::text AS primer_aviso_en,
             pv.tipo, pv.vacuna, pv.subtipo_desparasitacion AS subtipo,
             pv.fecha_proxima_recomendada::text AS fecha,
+            pv.fecha_aplicacion::text AS fecha_aplicacion,
             (pv.fecha_proxima_recomendada < $2::date) AS vencido,
             -- EL ORDEN DEL «CASE« ES EL ORDEN DEL MOTIVO QUE SE MUESTRA.
             -- Una dosis puede caer por dos razones a la vez; se dice la
@@ -413,11 +447,17 @@ async function candidatosDelResumen(
         AND CASE pv.tipo
               WHEN 'vacunacion' THEN COALESCE(cn.vacunacion_activo, true)
               WHEN 'desparasitacion' THEN COALESCE(cn.desparasitacion_activo, true)
+              -- El tercer tipo, desde la migración 313. Sin esta línea el
+              -- «ELSE false» lo dejaba afuera en silencio.
+              WHEN 'limpieza_dental' THEN COALESCE(cn.limpieza_dental_activo, true)
               ELSE false
             END
         -- LA VENTANA DE AVISO, con el umbral que ya tenía cada tipo.
         AND pv.fecha_proxima_recomendada <= $2::date + CASE pv.tipo
               WHEN 'vacunacion' THEN COALESCE(cn.dias_aviso_vacunacion, 7)
+              -- QUINCE DÍAS PARA LA LIMPIEZA: hay que agendarla, a veces
+              -- con ayuno previo, y el dueño necesita elegir el día.
+              WHEN 'limpieza_dental' THEN COALESCE(cn.dias_aviso_limpieza_dental, 15)
               ELSE COALESCE(cn.dias_aviso_desparasitacion, 7)
             END
         -- EL TOPE DE ANTIGÜEDAD, CON SU EXCEPCIÓN.
@@ -577,6 +617,7 @@ export async function colaDeResumenes(
       vacuna: f.vacuna,
       subtipo: f.subtipo,
       fecha: f.fecha,
+      fechaAplicacion: f.fecha_aplicacion,
       vencido: f.vencido,
     });
 
@@ -618,7 +659,16 @@ export async function colaDeResumenes(
       cuidadoId: f.cuidado_id,
       pacienteId: f.paciente_id,
       paciente: f.paciente,
-      tipo: f.tipo === "vacunacion" ? "vacunacion" : "desparasitacion",
+      // EL TIPO REAL, NO «lo que no es vacuna es desparasitación».
+      //
+      // Acá decía `f.tipo === "vacunacion" ? "vacunacion" : "desparasitacion"`,
+      // que con dos tipos era verdad y con tres dejó de serlo en silencio:
+      // la limpieza dental entraba en la cola etiquetada como
+      // desparasitación. No rompía el correo —la frase se arma antes, con
+      // el tipo correcto— pero cualquiera que filtre por tipo, como la
+      // pantalla de «Lo que se enviaría», vería la categoría equivocada.
+      // Lo encontró el verificador del punto 27.
+      tipo: f.tipo as PendienteDePaciente["tipo"],
       frase,
       fecha: f.fecha,
       vencido: f.vencido,

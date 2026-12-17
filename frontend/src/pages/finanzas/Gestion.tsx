@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { TablaClientesPareto } from "../../components/finanzas/TablaClientesPareto";
 import { fechaHoyEnZona } from "../../lib/formatFecha";
 import { estacionalidadApi } from "../../lib/estacionalidadApi";
 import {
@@ -1110,6 +1111,14 @@ function PanelRentabilidad({ periodo }: { periodo: { desde: string; hasta: strin
               ]}
             />
           </Card>
+          {/* EL PARETO DE CLIENTES (punto 11 del 16/12). El cálculo
+              estaba desde la cola del 14/12 y ninguna pantalla lo
+              llamaba. Va en esta pestaña y no en una propia porque es la
+              tercera cara de la misma pregunta --quién sostiene el
+              resultado-- después de los ítems y la rentabilidad por
+              ítem. */}
+          <TablaClientesPareto periodo={periodo} />
+
           {servicios && servicios.costosPorMinuto.length === 0 && (
             <Salvedades
               items={[

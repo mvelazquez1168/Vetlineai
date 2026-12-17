@@ -102,7 +102,18 @@ const ESTADO_VARIANTE: Record<string, "success" | "warning" | "error" | "neutral
 // ninguna de las dos le dice a nadie qué pasó. Lo que falta se escribe
 // debajo, en `e.error`, que ya trae la variable.
 const ETIQUETA_ESTADO: Record<string, string> = {
-  frenada: "No enviado: falta un dato de la plantilla",
+  // «frenada» YA NO ES SOLO LA PLANTILLA, y la etiqueta decía que sí.
+  //
+  // Desde el punto 2 de la cola del 16/12, un envío que `puedeEnviar`
+  // frena —los avisos apagados, el tope de un mensaje cada 7 días, un
+  // cliente sin consentimiento— también queda `frenada`, en vez de
+  // `fallida`. En Medicavet eso eran **294 de 296 filas rojas** que no
+  // habían fallado, y entre ellas no se veían las 2 que sí.
+  //
+  // Decir «falta un dato de la plantilla» para todas sería cambiar un
+  // mensaje equivocado por otro: el motivo real viene en `e.error`, que
+  // es lo que se muestra debajo. Acá va lo único cierto de las tres.
+  frenada: "No salió: el sistema lo frenó",
   frenado: "No enviado a propósito",
 };
 

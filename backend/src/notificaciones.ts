@@ -443,7 +443,19 @@ export async function emitirNotificacion<T extends TipoCorreo>(
       return notificacionId;
     }
 
-    await db.query(`UPDATE notificaciones SET estado = 'fallida', error = $2 WHERE id = $1`, [
+    // «FRENADA», NO «FALLIDA». Es el punto 2 de la cola del 16/12, y lo
+    // que lo motivó se puede contar: en Medicavet había **296
+    // notificaciones en rojo como «fallida»** y 294 de ellas no habían
+    // fallado — decían «No se envió: los envíos de esta clínica están
+    // apagados», que es una decisión del sistema, no un error.
+    //
+    // Las otras 2 sí eran fallos de verdad, y esa es exactamente la razón
+    // por la que importa: con 294 falsos en rojo, los 2 reales no los ve
+    // nadie.
+    //
+    // Un freno NO SE REINTENTA y no hay nada que arreglar; un fallo sí.
+    // Pintarlos iguales es pedirle a la clínica que adivine cuál es cuál.
+    await db.query(`UPDATE notificaciones SET estado = 'frenada', error = $2 WHERE id = $1`, [
       notificacionId,
       `No se envió: ${bloqueo}`,
     ]);
@@ -451,7 +463,11 @@ export async function emitirNotificacion<T extends TipoCorreo>(
       propietarioId: params.destinatarioId,
       pacienteId: params.pacienteId ?? null,
       tipo: params.tipo,
-      estado: "bloqueado",
+      // «frenado» y no «bloqueado»: los dos existen en el registro de
+      // envíos y significan cosas distintas. «bloqueado» es del canal
+      // —el cliente pidió la baja—; «frenado» es «el sistema decidió no
+      // mandarlo ahora».
+      estado: "frenado",
       motivo: bloqueo,
     });
     console.log(`[notificaciones] ${params.tipo} no salió: ${bloqueo}`);

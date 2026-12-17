@@ -23,6 +23,7 @@ import {
   registrarComprobanteDigitado,
   digitadaQueConcilia,
   conciliarDigitadaConXml,
+  listarRecibidos,
 } from "../facturacion/recibidos";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 
@@ -212,6 +213,41 @@ async function main() {
       mensaje.includes("proveedor"),
       "sin identificación del proveedor no entra, y el mensaje dice para qué hace falta",
       mensaje
+    );
+
+    // ===============================================================
+    console.log("\n5. LA BANDEJA DISTINGUE UNA DIGITADA DE UNA CON XML");
+    // ===============================================================
+    //
+    // Punto 6 de la cola del 16/12: la pantalla. Y esto es lo que la
+    // pantalla necesita del backend para poder decirlo.
+    //
+    // NO ES COSMÉTICO, y por eso tiene su aserción: una digitada **no
+    // tiene comprobante electrónico**, así que su IVA no es acreditable
+    // hasta que llegue el XML. Mostrarla igual que una con XML deja que
+    // alguien la dé por acreditable un mes entero. Hasta hoy
+    // `listarRecibidos` no devolvía el dato: la bandeja no podía
+    // distinguirlas ni queriendo.
+    const bandeja = await conAlcanceTenant(tenantId, (db) => listarRecibidos(db, emisor));
+    const digitadas = bandeja.filter((r) => r.digitado);
+    assert(
+      digitadas.length > 0,
+      "el listado devuelve `digitado`, que es lo que la bandeja marca en la fila",
+      { total: bandeja.length, digitadas: digitadas.length }
+    );
+    assert(
+      digitadas.every((r) => !r.clave || r.clave === ""),
+      "y una digitada no trae clave: no se le inventa una de 50 caracteres",
+      digitadas.map((r) => r.clave)
+    );
+    // LA CONCILIADA SE DISTINGUE DE LAS DOS: ya tiene su XML, así que su
+    // IVA sí es acreditable, y la bandeja no puede seguir diciendo «sin
+    // XML» después de haberlos unido.
+    const conciliadas = bandeja.filter((r) => r.conciliadoEn !== null);
+    assert(
+      conciliadas.length > 0 && conciliadas.every((r) => !r.digitado),
+      "la que ya se concilió deja de estar marcada como digitada y trae su fecha de unión",
+      conciliadas.map((r) => ({ digitado: r.digitado, conciliadoEn: r.conciliadoEn }))
     );
   } catch (e) {
     ok = false;

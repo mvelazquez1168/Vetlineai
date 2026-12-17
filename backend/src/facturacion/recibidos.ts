@@ -255,7 +255,13 @@ export async function listarRecibidos(db: PoolClient, emisorId: string) {
                AND responder_hasta BETWEEN CURRENT_DATE AND (CURRENT_DATE + 2)) AS plazo_por_vencer,
             compra_id, registrado_en_inventario::text,
             mensaje_tipo, mensaje_consecutivo, mensaje_condicion_impuesto,
-            mensaje_ind_estado, mensaje_enviado_en, creado_en
+            mensaje_ind_estado, mensaje_enviado_en, creado_en,
+            -- LA FACTURA DIGITADA A MANO SE TIENE QUE PODER DISTINGUIR.
+            -- Sin esto la bandeja la muestra igual que una con XML, y la
+            -- diferencia no es cosmética: una digitada NO tiene
+            -- comprobante electrónico, así que su IVA no es acreditable
+            -- hasta que llegue el XML y se concilien.
+            digitado, conciliado_en::text AS conciliado_en
        FROM fact_recibidos
       WHERE emisor_id = $1
       ORDER BY fecha_emision DESC NULLS LAST, creado_en DESC`,
@@ -291,6 +297,8 @@ export async function listarRecibidos(db: PoolClient, emisorId: string) {
     mensajeIndEstado: f.mensaje_ind_estado,
     mensajeEnviadoEn: f.mensaje_enviado_en,
     creadoEn: f.creado_en,
+    digitado: f.digitado === true,
+    conciliadoEn: f.conciliado_en ?? null,
   }));
 }
 

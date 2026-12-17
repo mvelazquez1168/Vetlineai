@@ -195,7 +195,7 @@ async function main() {
     );
 
     console.log("\nCorriendo el job de notificaciones (Toby activo)...");
-    await ejecutarJobNotificaciones();
+    await ejecutarJobNotificaciones({ sinMirarLaHora: true });
 
     const notifsTobyActivo = await pool.query(
       `SELECT tipo, destinatario_tipo, cuidado_preventivo_id FROM notificaciones WHERE paciente_id = $1`,
@@ -258,7 +258,7 @@ async function main() {
     reportar("Se puede seguir agendando una cita para un paciente fallecido", respCitaFallecido.status === 201);
 
     console.log("\nCorriendo el job de notificaciones de nuevo (Toby ya fallecido)...");
-    await ejecutarJobNotificaciones();
+    await ejecutarJobNotificaciones({ sinMirarLaHora: true });
 
     // Total de notificaciones de Toby no debe haber crecido con la vacuna
     // nueva ni con la cita nueva, ambas registradas después del fallecimiento.
@@ -285,7 +285,7 @@ async function main() {
     });
 
     console.log("\nCorriendo el job de notificaciones (cumpleaños: Nina activa, Kiwi fallecido)...");
-    await ejecutarJobNotificaciones();
+    await ejecutarJobNotificaciones({ sinMirarLaHora: true });
 
     const notifNina = await pool.query(
       `SELECT id FROM notificaciones WHERE paciente_id = $1 AND tipo = 'cumpleanos'`,

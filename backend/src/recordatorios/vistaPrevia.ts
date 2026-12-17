@@ -1,6 +1,6 @@
 import { PoolClient } from "pg";
 import { hoyEnLaClinica } from "../fecha";
-import { DIAS_DE_SALIDA, HORA_DE_SALIDA } from "../jobs/notificaciones.job";
+import { DIAS_DE_SALIDA, horaDeSalidaDe } from "../jobs/notificaciones.job";
 import { politicaNumero } from "../clinica/politicas";
 import { puedeEnviar } from "../crm/consentimientos";
 import {
@@ -239,10 +239,15 @@ export async function vistaPreviaDelEnvio(
               (SELECT zona_horaria FROM tenants WHERE id = $1), 'America/Costa_Rica')))::int AS dow`,
     [tenantId]
   );
+  // LA HORA LA DICE LA CLÍNICA (punto 8 del 16/12), y sale de la misma
+  // función que usa el trabajo. Antes era la constante del código: si
+  // alguien cambiaba la política, esta pantalla seguía prometiendo las
+  // 10:00 y el correo salía a otra hora.
+  const horaDeSalida = await horaDeSalidaDe(tenantId);
   const esHabil = (dow: number) => DIAS_DE_SALIDA.includes(dow);
   let proximo = new Date(`${hoyDeVerdad}T12:00:00Z`);
   let dow = ahora.rows[0].dow;
-  const hoyTodaviaSirve = esHabil(dow) && ahora.rows[0].h < HORA_DE_SALIDA;
+  const hoyTodaviaSirve = esHabil(dow) && ahora.rows[0].h < horaDeSalida;
   if (!hoyTodaviaSirve) {
     do {
       proximo.setUTCDate(proximo.getUTCDate() + 1);
@@ -341,7 +346,7 @@ export async function vistaPreviaDelEnvio(
       enviadosHoy: Number(enviados.rows[0].n),
       ultimoEnvioHoy: enviados.rows[0].ultimo,
       proximoEnvio: proximo.toISOString().slice(0, 10),
-      horaDeSalida: HORA_DE_SALIDA,
+      horaDeSalida,
     },
     filas,
     duenosPorDia,

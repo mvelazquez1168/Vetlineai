@@ -1,5 +1,6 @@
 import { PoolClient } from "pg";
 import { hoyEnLaClinica } from "../fecha";
+import { DIAS_DE_SALIDA, HORA_DE_SALIDA } from "../jobs/notificaciones.job";
 import { politicaNumero } from "../clinica/politicas";
 import { puedeEnviar } from "../crm/consentimientos";
 import {
@@ -128,6 +129,29 @@ export interface VistaPreviaDelEnvio {
    * (`configuracion_notificaciones`), no de una segunda lectura en el
    * navegador: lo que la pantalla muestra es lo que la cola obedeció.
    */
+  /**
+   * DE QUÉ TANDA ESTAMOS HABLANDO — pedido de Miguel del 16/12.
+   *
+   * La pantalla mostraba siempre «hoy» y no decía si el envío de hoy YA
+   * SALIÓ. El 16 de diciembre eso costó una decisión tomada sobre un dato
+   * viejo: se aprobaron 18 avisos que habían salido cincuenta minutos
+   * antes. Fiorela tiene que poder mirar **el próximo envío** antes de
+   * que ocurra, y saber cuándo fue el último.
+   */
+  tanda: {
+    /** La fecha que esta vista está calculando. */
+    fecha: string;
+    /** Si esa fecha es hoy en la zona de la clínica. */
+    esHoy: boolean;
+    /** Cuántos correos de recordatorio salieron hoy. 0 = todavía no. */
+    enviadosHoy: number;
+    /** El último, en hora de la clínica. NULL si hoy no salió ninguno. */
+    ultimoEnvioHoy: string | null;
+    /** La fecha del próximo envío automático (lunes a viernes). */
+    proximoEnvio: string;
+    /** La hora a la que sale, de la misma constante que el trabajo. */
+    horaDeSalida: number;
+  };
   interruptores: {
     vacunacionActivo: boolean;
     diasAvisoVacunacion: number;
@@ -188,6 +212,43 @@ export async function vistaPreviaDelEnvio(
     limpiezaDentalActivo: cn.rows[0]?.limpieza_dental_activo ?? true,
     diasAvisoLimpiezaDental: Number(cn.rows[0]?.dias_aviso_limpieza_dental ?? 15),
   };
+
+  // LA TANDA: qué día es este, si el de hoy ya salió y cuándo es el
+  // próximo. Todo en la zona de la clínica, no en la del servidor.
+  const hoyDeVerdad = await hoyEnLaClinica(db, tenantId);
+  const enviados = await db.query<{ n: string; ultimo: string | null }>(
+    `SELECT count(*)::text AS n,
+            to_char(max(enviado_en AT TIME ZONE COALESCE(
+              (SELECT zona_horaria FROM tenants WHERE id = $1), 'America/Costa_Rica'
+            )), 'HH24:MI') AS ultimo
+       FROM correos_enviados
+      WHERE tenant_id = $1 AND tipo = 'resumen_preventivos'
+        AND (enviado_en AT TIME ZONE COALESCE(
+              (SELECT zona_horaria FROM tenants WHERE id = $1), 'America/Costa_Rica'
+            ))::date = $2::date`,
+    [tenantId, hoyDeVerdad]
+  );
+
+  // EL PRÓXIMO ENVÍO. Si hoy es día hábil y la hora todavía no pasó, es
+  // hoy; si no, el siguiente día hábil. Los días y la hora salen de
+  // `notificaciones.job`, que es de donde el trabajo los toma.
+  const ahora = await db.query<{ h: number; dow: number }>(
+    `SELECT EXTRACT(HOUR FROM (now() AT TIME ZONE COALESCE(
+              (SELECT zona_horaria FROM tenants WHERE id = $1), 'America/Costa_Rica')))::int AS h,
+            EXTRACT(DOW FROM (now() AT TIME ZONE COALESCE(
+              (SELECT zona_horaria FROM tenants WHERE id = $1), 'America/Costa_Rica')))::int AS dow`,
+    [tenantId]
+  );
+  const esHabil = (dow: number) => DIAS_DE_SALIDA.includes(dow);
+  let proximo = new Date(`${hoyDeVerdad}T12:00:00Z`);
+  let dow = ahora.rows[0].dow;
+  const hoyTodaviaSirve = esHabil(dow) && ahora.rows[0].h < HORA_DE_SALIDA;
+  if (!hoyTodaviaSirve) {
+    do {
+      proximo.setUTCDate(proximo.getUTCDate() + 1);
+      dow = proximo.getUTCDay();
+    } while (!esHabil(dow));
+  }
 
   const fuera = new Map<string, number>();
   const filas: FilaDeVistaPrevia[] = [];
@@ -274,6 +335,14 @@ export async function vistaPreviaDelEnvio(
 
   return {
     hoy,
+    tanda: {
+      fecha: hoy,
+      esHoy: hoy === hoyDeVerdad,
+      enviadosHoy: Number(enviados.rows[0].n),
+      ultimoEnvioHoy: enviados.rows[0].ultimo,
+      proximoEnvio: proximo.toISOString().slice(0, 10),
+      horaDeSalida: HORA_DE_SALIDA,
+    },
     filas,
     duenosPorDia,
     tope,

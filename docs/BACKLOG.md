@@ -1037,3 +1037,19 @@ Hay tres salidas y la elección es de Miguel:
 
 **Mi recomendación: la 2.** Da el nombre único sin convertir en obligatorio un campo que
 deliberadamente se dejó abierto, que es lo que el 268 quería evitar.
+
+## Campañas del CRM con beneficio paramétrico — requisito de Miguel del 16/12 a las 19:56
+
+**NO EMPEZADO. Solo hay relevamiento**, en
+`docs/reportes/campanas-relevamiento-2026-12-16.md`: qué reusar de lo que ya existe (segmento,
+vista previa con motivos, aprobación con el CHECK de cuatro ojos, vigencia, variables, oferta) y las
+**siete cosas que faltan**: los grupos A/B/C elegibles juntos, el beneficio con monto y tope y varios
+servicios, la vigencia que cierre sola, el código de campaña, las variables nuevas, el motivo «ya
+recibió el aviso» y la medición por código.
+
+**Espera una decisión de Miguel**: si el beneficio de campaña usa el vocabulario de `fid_beneficios`
+—y entonces crea filas ahí, que es donde la caja ya sabe aplicarlo— o lleva registro propio. Lo
+primero evita dos lugares donde vive «este cliente tiene un descuento pendiente»; lo segundo no toca
+fidelización. Va la primera salvo indicación contraria.
+
+Entra **después** de los doce puntos chicos del 16/12 y de las pantallas de caja.

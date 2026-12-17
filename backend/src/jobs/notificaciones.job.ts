@@ -536,7 +536,20 @@ export async function ejecutarJobNotificaciones() {
  * O sea que mover la hora mueve UNA cosa: cuándo sale. Es lo que tiene
  * que pasar.
  */
-export const CUANDO_SALEN_LOS_AVISOS = "0 10 * * 1-5";
+/**
+ * LA HORA Y LOS DÍAS, POR SEPARADO, Y EL CRON ARMADO CON ELLOS.
+ *
+ * Antes era la cadena «0 10 * * 1-5» y nada más. La pantalla «Lo que se
+ * enviaría» necesita saber CUÁNDO es el próximo envío para poder
+ * mostrarlo, y la única forma de averiguarlo desde una cadena de cron es
+ * volver a interpretarla en otro lado: dos lugares que entienden lo
+ * mismo, y el día que alguien cambie uno la pantalla va a mentir.
+ */
+export const HORA_DE_SALIDA = 10;
+/** Lunes a viernes. Un recordatorio que llega un domingo no lo atiende nadie. */
+export const DIAS_DE_SALIDA = [1, 2, 3, 4, 5];
+
+export const CUANDO_SALEN_LOS_AVISOS = `0 ${HORA_DE_SALIDA} * * ${DIAS_DE_SALIDA[0]}-${DIAS_DE_SALIDA[DIAS_DE_SALIDA.length - 1]}`;
 
 // No corre al arrancar
 // (a diferencia de los jobs de suscripciones.job.ts) porque estos

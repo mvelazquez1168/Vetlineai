@@ -198,6 +198,15 @@ export interface VistaPreviaDelEnvio {
     fuera: Array<{ motivo: string; n: number }>;
   };
   duenosPorDia: number;
+  /** De qué tanda habla esta vista — pedido de Miguel del 16/12. */
+  tanda: {
+    fecha: string;
+    esHoy: boolean;
+    enviadosHoy: number;
+    ultimoEnvioHoy: string | null;
+    proximoEnvio: string;
+    horaDeSalida: number;
+  };
   tope: { activo: boolean; diasEntreMensajes: number };
   interruptores: {
     vacunacionActivo: boolean;
@@ -233,7 +242,11 @@ export interface ResultadoDePrueba {
 }
 
 export const vistaPreviaApi = {
-  cargar: () => pedir<VistaPreviaDelEnvio>("/envios/vista-previa"),
+  /** `hoy` en blanco = el día de hoy en la zona de la clínica. */
+  cargar: (hoy?: string) =>
+    pedir<VistaPreviaDelEnvio>(
+      hoy ? `/envios/vista-previa?hoy=${encodeURIComponent(hoy)}` : "/envios/vista-previa"
+    ),
   mensaje: (propietarioId: string) =>
     pedir<MensajeDeEjemplo>(`/envios/vista-previa/${propietarioId}/mensaje`),
   prueba: (propietarioId: string, a: string) =>

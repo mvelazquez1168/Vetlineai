@@ -2021,3 +2021,40 @@ diciembre.
    nadie compara los dos números.
 3. Que la pantalla, mientras tanto, **no diga 2 456 si no puede mostrar ninguna**: o muestra el
    número que puede abrir, o dice al lado cuántas no puede resolver y por qué.
+
+## D-024 · `verificar_recordatorios_arranque` falla 2 de 80 aserciones
+
+**Encontrado:** 16 de diciembre, 20:4x, al correr los verificadores del punto 1 de la cola.
+
+Las dos que fallan son consecutivas y del mismo escenario —el segundo día con los envíos apagados—:
+
+```
+[FALLO] con los envios apagados los dos VUELVEN: no les llego nada, y el
+        antirrepetido no cuenta lo que no llego          [ 'Diego' ]
+[FALLO] y la cola sigue siendo la misma de 3: ninguno fue atendido de verdad   1
+```
+
+La cola del segundo día trae **1 dueño en vez de 3**: Ana y Bruno no vuelven.
+
+**Lo que está probado:**
+
+- **No lo causó el trabajo del punto 1** (el bloque `tanda` de la vista previa y la hora de salida):
+  falla igual con esos dos archivos revertidos.
+- Falla idéntico en `86001d3`, `44fd037`, `16e1b32`, `bbccd47` y en HEAD, o sea en **todo lo que hay
+  después del filtro de 12 meses**, incluido lo que ya está en producción.
+- **No es el piso del atraso ni el filtro de visita**: las fechas de Ana y Bruno están dentro de los
+  12 meses (`enDias(1)`, `haceDias(60)`, `haceDias(20)`, `haceDias(45)`) y sus mascotas nacen con una
+  atención de hace 30 días. Carla y Diana, que sí quedan fuera por el piso, son otras.
+
+**Lo que falta averiguar:** por qué el antirrepetido las da por avisadas cuando el envío estaba
+apagado. El sospechoso es el estado que `emitirNotificacion` deja en `notificaciones` con
+`CORREOS_APAGADOS`, que es justamente lo que esa aserción existe para cubrir.
+
+**Criterio de cierre:** las 80 aserciones en verde, con la causa dicha y no supuesta; si resulta que
+la aserción quedó vieja frente a la decisión del filtro de 12 meses, se corrige la aserción y se
+explica por qué.
+
+**Por qué no se trató como bloqueante:** no describe una regresión de esta noche sino el
+comportamiento que ya está desplegado desde `16e1b32`, y los otros verificadores del envío
+—`verificar_tope_y_vista_previa` 36/36, `verificar_filtro_recordatorios_12_meses` 11/11,
+`verificar_vacunas_por_vencer` 42/42— están en verde.

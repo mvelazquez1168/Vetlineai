@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Modal, useToast } from "../ui";
-import { recortarEnCirculo } from "../../cliente/recorteDeFoto";
+import {
+  FORMATOS_DE_FOTO,
+  LADO_DE_LA_FOTO,
+  SelectorDeFotoDeMascota,
+  TOPE_MB_DE_LA_FOTO,
+} from "./SelectorDeFotoDeMascota";
 import { pacientesApi } from "../../lib/pacientesApi";
 import { olvidarFoto } from "../../lib/fotoProtegida";
 
@@ -36,13 +41,14 @@ import { olvidarFoto } from "../../lib/fotoProtegida";
 // nadie lo haya visto venir.
 // ---------------------------------------------------------------------
 
-/** El mismo lado que usa la app (`LADO_DE_LA_FOTO` en Mascota.tsx). */
-const LADO = 640;
-
-/** El mismo tope que impone el servidor. */
-const TOPE_MB = 5;
-
-const FORMATOS = "image/jpeg,image/png,image/webp";
+// EL LADO, EL TOPE Y LOS FORMATOS SE MUDARON a
+// `SelectorDeFotoDeMascota`, que es donde vive ahora elegir y recortar.
+// Vivian aca y el 11 de diciembre aparecio un segundo lugar que necesita
+// lo mismo —el alta de paciente—: dos copias de «640 px» son dos
+// tamanos de foto el dia que alguien cambie uno.
+const LADO = LADO_DE_LA_FOTO;
+const TOPE_MB = TOPE_MB_DE_LA_FOTO;
+const FORMATOS = FORMATOS_DE_FOTO;
 
 export function ModalFotoDePaciente({
   abierto,
@@ -84,33 +90,6 @@ export function ModalFotoDePaciente({
       if (vistaPrevia) URL.revokeObjectURL(vistaPrevia);
     };
   }, [vistaPrevia]);
-
-  const elegir = async (archivo: File) => {
-    // EL TIPO SE COMPRUEBA ACÁ TAMBIÉN. El `accept` del input es una
-    // sugerencia: en el diálogo de archivos se puede elegir «todos los
-    // archivos» y mandar un PDF.
-    if (!FORMATOS.split(",").includes(archivo.type)) {
-      toast.error("La foto tiene que ser una imagen JPG, PNG o WEBP.");
-      return;
-    }
-    setOcupado(true);
-    try {
-      const cuadrada = await recortarEnCirculo(archivo, LADO);
-      if (cuadrada.size > TOPE_MB * 1024 * 1024) {
-        // Sería raro —el recorte reduce— pero el mensaje tiene que
-        // existir: una imagen enorme y muy ruidosa puede no bajar.
-        toast.error(`La foto pesa más de ${TOPE_MB} MB incluso recortada. Pruebe con otra.`);
-        return;
-      }
-      if (vistaPrevia) URL.revokeObjectURL(vistaPrevia);
-      setRecorte(cuadrada);
-      setVistaPrevia(URL.createObjectURL(cuadrada));
-    } catch (err) {
-      toast.error((err as Error).message || "No se pudo preparar la foto.");
-    } finally {
-      setOcupado(false);
-    }
-  };
 
   const guardar = async () => {
     if (!recorte) return;
@@ -184,48 +163,14 @@ export function ModalFotoDePaciente({
           </p>
         )}
 
-        <div className="flex items-center gap-4">
-          {/* El círculo es el mismo con el que la ve el cliente en su
-              app: lo hace el CSS sobre un cuadrado, no el archivo. */}
-          <div className="h-28 w-28 flex-shrink-0 overflow-hidden rounded-full border border-black/10 bg-primary-suave">
-            {vistaPrevia ? (
-              <img src={vistaPrevia} alt="Vista previa" className="h-full w-full object-cover" />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center text-xs text-text-muted">
-                sin foto nueva
-              </div>
-            )}
-          </div>
-          <div className="text-sm text-text-muted">
-            <p className="font-semibold text-text-primary">
-              {vistaPrevia ? "Así va a quedar" : "Elija una foto"}
-            </p>
-            <p className="mt-1">
-              Se recorta en cuadrado desde el centro y se reduce a {LADO} px. JPG, PNG o WEBP, hasta{" "}
-              {TOPE_MB} MB.
-            </p>
-            <Button
-              variant="secondary"
-              className="mt-2"
-              onClick={() => entrada.current?.click()}
-              disabled={ocupado}
-            >
-              {vistaPrevia ? "Elegir otra" : "Elegir una foto"}
-            </Button>
-          </div>
-        </div>
-
-        <input
-          ref={entrada}
-          type="file"
-          accept={FORMATOS}
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            // El valor se limpia para que elegir el MISMO archivo otra
-            // vez vuelva a disparar el `change`.
-            e.target.value = "";
-            if (f) void elegir(f);
+        <SelectorDeFotoDeMascota
+          vistaPrevia={vistaPrevia}
+          ocupadoExterno={ocupado}
+          textoVacio="sin foto nueva"
+          alElegir={(recorteNuevo, url) => {
+            if (vistaPrevia) URL.revokeObjectURL(vistaPrevia);
+            setRecorte(recorteNuevo);
+            setVistaPrevia(url);
           }}
         />
 

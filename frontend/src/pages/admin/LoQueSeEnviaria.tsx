@@ -76,14 +76,28 @@ export function LoQueSeEnviaria() {
   const [abierto, setAbierto] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<MensajeDeEjemplo | null>(null);
   const [verMensajeDe, setVerMensajeDe] = useState<FilaDeVistaPrevia | null>(null);
+  // QUÉ TANDA SE ESTÁ MIRANDO — pedido de Miguel del 16/12.
+  //
+  // La pantalla mostraba siempre «hoy» y no decía si el envío de hoy ya
+  // había salido. El 16 eso costó una decisión tomada sobre un dato
+  // viejo: se aprobaron 18 avisos que habían salido cincuenta minutos
+  // antes. Con el selector, Fiorela mira lo que TODAVÍA no salió.
+  const [cual, setCual] = useState<"hoy" | "proximo">("hoy");
+  const [fechaProxima, setFechaProxima] = useState<string | null>(null);
 
   useEffect(() => {
     let vivo = true;
     setCargando(true);
     vistaPreviaApi
-      .cargar()
+      .cargar(cual === "proximo" ? (fechaProxima ?? undefined) : undefined)
       .then((r) => {
-        if (vivo) setVp(r);
+        if (!vivo) return;
+        setVp(r);
+        // LA FECHA DEL PRÓXIMO ENVÍO LA DICE EL SERVIDOR, no se calcula
+        // acá: los días hábiles y la hora de salida viven en el trabajo
+        // que envía, y repetir ese cálculo en el navegador es cómo la
+        // pantalla termina diciendo un día y el correo saliendo otro.
+        setFechaProxima(r.tanda.proximoEnvio);
       })
       .catch((err: Error) => {
         if (vivo) setError(err.message);
@@ -94,7 +108,8 @@ export function LoQueSeEnviaria() {
     return () => {
       vivo = false;
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cual, fechaProxima]);
 
   useEffect(() => {
     if (!verMensajeDe) {
@@ -202,6 +217,52 @@ export function LoQueSeEnviaria() {
               apagado la lista sale sin una sola vacuna, y sin esto la
               pantalla no tiene cómo explicarlo: parece que no hay nada
               pendiente. */}
+          {/* EL SELECTOR DE TANDA, arriba de todo: es lo primero que hay
+              que saber antes de leer un solo número de esta pantalla.
+              «¿Esto ya salió o está por salir?» */}
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Button
+                  variant={cual === "hoy" ? "primary" : "secondary"}
+                  onClick={() => setCual("hoy")}
+                >
+                  Hoy
+                </Button>
+                <Button
+                  variant={cual === "proximo" ? "primary" : "secondary"}
+                  onClick={() => setCual("proximo")}
+                >
+                  Próximo envío
+                </Button>
+              </div>
+              <p className="text-sm text-text-muted">
+                {cual === "hoy" ? (
+                  vp.tanda.enviadosHoy > 0 ? (
+                    <>
+                      <strong className="text-text-primary">
+                        El envío de hoy ya salió
+                      </strong>{" "}
+                      — {vp.tanda.enviadosHoy} correo(s)
+                      {vp.tanda.ultimoEnvioHoy ? ` a las ${vp.tanda.ultimoEnvioHoy}` : ""}. Lo de
+                      abajo es lo que quedó pendiente, no lo que va a salir.
+                    </>
+                  ) : (
+                    <>
+                      Hoy todavía no salió nada. Sale a las {vp.tanda.horaDeSalida}:00, de lunes a
+                      viernes.
+                    </>
+                  )
+                ) : (
+                  <>
+                    Lo que saldría el <strong className="text-text-primary">{vp.tanda.fecha}</strong>{" "}
+                    a las {vp.tanda.horaDeSalida}:00. Es la tanda que todavía se puede revisar.
+                  </>
+                )}
+              </p>
+            </div>
+          </Card>
+
           <Card>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2 text-sm">

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Badge, Button, LoadingState, PageHeader, useToast } from "../../components/ui";
+import { Button, LoadingState, PageHeader, useToast } from "../../components/ui";
 import { useAuth } from "../../hooks/useAuth";
-import { crmApi, ParDeClientes, GrupoDePacientes } from "../../lib/crmApi";
+import { crmApi, GrupoDePacientes } from "../../lib/crmApi";
+import { GruposDeClientesDuplicados } from "../../components/crm/GruposDeClientesDuplicados";
 import { etiqueta } from "../../lib/etiquetas";
 
 // ---------------------------------------------------------------------
@@ -9,9 +10,13 @@ import { etiqueta } from "../../lib/etiquetas";
 //
 // LA PANTALLA NO DECIDE: PROPONE. El criterio de parecido vive en el
 // backend (`crm/duplicados.ts`) y es el mismo que usa el aviso del alta
-// y el script que se corrió contra la base real. Acá se muestran los
-// pares y se elige, campo por campo, con qué datos se queda la ficha que
-// sobrevive.
+// y el script que se corrió contra la base real.
+//
+// CLIENTES VA POR GRUPOS (`GruposDeClientesDuplicados`) y pacientes por
+// pares del mismo dueño. No es una inconsistencia: son dos preguntas
+// distintas. Un cliente puede tener tres fichas sueltas que hay que
+// juntar de una sola vez; dos mascotas del mismo dueño con nombres
+// parecidos se comparan de a dos.
 //
 // POR QUÉ LA ELECCIÓN ES CAMPO POR CAMPO Y NO «quedate con esta ficha»:
 // el duplicado típico tiene la mitad de los datos buenos en cada lado
@@ -27,12 +32,6 @@ import { etiqueta } from "../../lib/etiquetas";
 
 type Pestana = "clientes" | "pacientes" | "hechas";
 
-const CAMPOS_CLIENTE: Array<{ campo: string; etiqueta: string }> = [
-  { campo: "nombre", etiqueta: "Nombre" },
-  { campo: "telefono", etiqueta: "Teléfono" },
-  { campo: "email", etiqueta: "Correo" },
-];
-
 export function Duplicados({
   /**
    * Para dibujarla DENTRO de una pestaña (punto 6 del 2026-11-27).
@@ -46,7 +45,6 @@ export function Duplicados({
   const { mostrar } = useToast();
   const [pestana, setPestana] = useState<Pestana>("clientes");
   const [cargando, setCargando] = useState(true);
-  const [pares, setPares] = useState<ParDeClientes[]>([]);
   const [grupos, setGrupos] = useState<GrupoDePacientes[]>([]);
   const [hechas, setHechas] = useState<
     Array<{
@@ -66,18 +64,15 @@ export function Duplicados({
   const [elegido, setElegido] = useState<Record<string, unknown>>({});
   const [trabajando, setTrabajando] = useState(false);
   const [recargar, setRecargar] = useState(0);
+  /** Cuántos grupos de clientes hay, para la pestaña. `null` = todavía no se sabe. */
+  const [clientes, setClientes] = useState<number | null>(null);
 
   useEffect(() => {
     let vivo = true;
     setCargando(true);
-    Promise.all([
-      crmApi.duplicadosClientes(),
-      crmApi.duplicadosPacientes(),
-      crmApi.unificaciones(),
-    ])
-      .then(([c, p, h]) => {
+    Promise.all([crmApi.duplicadosPacientes(), crmApi.unificaciones()])
+      .then(([p, h]) => {
         if (!vivo) return;
-        setPares(c.pares);
         setGrupos(p.grupos);
         setHechas(h.unificaciones);
       })
@@ -162,7 +157,7 @@ export function Duplicados({
       <div className="flex gap-1 border-b border-black/5">
         {(
           [
-            ["clientes", `Clientes (${pares.length})`],
+            ["clientes", clientes === null ? "Clientes" : `Clientes (${clientes})`],
             ["pacientes", `Pacientes (${grupos.length})`],
             ["hechas", "Ya unificadas"],
           ] as Array<[Pestana, string]>
@@ -182,158 +177,25 @@ export function Duplicados({
         ))}
       </div>
 
-      {pestana === "clientes" &&
-        (pares.length === 0 ? (
-          <p className="text-sm text-text-muted">
-            No hay clientes que se parezcan entre sí. Es la respuesta buena.
-          </p>
-        ) : (
-          <ul className="space-y-3">
-            {pares.map((par) => {
-              const clave = `${par.a.id}|${par.b.id}`;
-              const esteAbierto = abierto === clave;
-              return (
-                <li key={clave} className="rounded-2xl border border-black/10 bg-surface p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="font-semibold text-text-primary">
-                        {par.a.nombre} · {par.b.nombre}
-                      </p>
-                      <p className="mt-0.5 text-xs text-text-muted">
-                        Coincide por {par.b.criterios.map((c) => etiqueta(c).toLowerCase()).join(", ")}.
-                        {" "}
-                        {par.a.pacientes} y {par.b.pacientes} mascotas.
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Badge variant={par.puntaje >= 100 ? "error" : par.puntaje >= 70 ? "warning" : "neutral"}>
-                        {par.puntaje}
-                      </Badge>
-                      {esAdminClinica && (
-                        <Button
-                          variant="secondary"
-                          onClick={() =>
-                            esteAbierto
-                              ? setAbierto(null)
-                              : abrirPar(clave, par.a.pacientes >= par.b.pacientes ? par.a.id : par.b.id, {
-                                  nombre: par.a.nombre,
-                                  telefono: par.a.telefono ?? "",
-                                  email: par.a.email ?? "",
-                                })
-                          }
-                        >
-                          {esteAbierto ? "Cerrar" : "Revisar"}
-                        </Button>
-                      )}
-                      <Button
-                        variant="secondary"
-                        disabled={trabajando}
-                        onClick={() => void noSonElMismo("clientes", [par.a.id, par.b.id])}
-                      >
-                        No son la misma persona
-                      </Button>
-                    </div>
-                  </div>
+      {/* CLIENTES VA POR GRUPOS, NO POR PARES (punto 4 del 16/12).
 
-                  {esteAbierto && (
-                    <div className="mt-4 space-y-4 border-t border-black/5 pt-4">
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-                          ¿Cuál ficha se queda?
-                        </p>
-                        <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                          {[par.a, par.b].map((lado) => (
-                            <label
-                              key={lado.id}
-                              className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm ${
-                                sobreviviente === lado.id
-                                  ? "border-primary bg-primary/5"
-                                  : "border-black/10"
-                              }`}
-                            >
-                              <input
-                                type="radio"
-                                className="mt-1"
-                                checked={sobreviviente === lado.id}
-                                onChange={() => setSobreviviente(lado.id)}
-                              />
-                              <span>
-                                <span className="font-semibold text-text-primary">{lado.nombre}</span>
-                                <br />
-                                <span className="text-xs text-text-muted">
-                                  {lado.telefono ?? "sin teléfono"} · {lado.pacientes} mascotas
-                                  {lado.numeroIdentificacion ? ` · ${lado.numeroIdentificacion}` : ""}
-                                </span>
-                              </span>
-                            </label>
-                          ))}
-                        </div>
-                      </div>
+          La vista de pares se quitó —no se dejó al lado— porque las dos
+          proponían lo mismo con criterios distintos: tres fichas de la
+          misma persona salían como tres pares, y unir dos dejaba la
+          tercera apuntando a una ficha absorbida, que el backend
+          rechaza. Dos listas de duplicados que no coinciden es la misma
+          falta que la de dos fuentes para un dato.
 
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-                          Con qué datos se queda
-                        </p>
-                        <table className="mt-2 w-full text-sm">
-                          <tbody>
-                            {CAMPOS_CLIENTE.map(({ campo, etiqueta: titulo }) => {
-                              const valorA = (par.a as unknown as Record<string, string | null>)[campo] ?? "";
-                              const valorB = (par.b as unknown as Record<string, string | null>)[campo] ?? "";
-                              return (
-                                <tr key={campo} className="border-t border-black/5">
-                                  <th className="w-28 py-2 text-left font-semibold text-text-muted">
-                                    {titulo}
-                                  </th>
-                                  {[valorA, valorB].map((v, i) => (
-                                    <td key={i} className="py-2">
-                                      <label className="flex cursor-pointer items-center gap-2">
-                                        <input
-                                          type="radio"
-                                          checked={(elegido[campo] ?? "") === v}
-                                          onChange={() => setElegido((e) => ({ ...e, [campo]: v }))}
-                                        />
-                                        <span className={v ? "text-text-primary" : "text-text-muted"}>
-                                          {v || "—"}
-                                        </span>
-                                      </label>
-                                    </td>
-                                  ))}
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-
-                      {/* LO QUE VA A PASAR, ANTES DE CONFIRMAR. No es
-                          decorativo: la fusión no se deshace con un
-                          botón, y quien la confirma tiene que saber qué
-                          se mueve y qué no. */}
-                      <div className="rounded-lg bg-background p-3 text-xs text-text-muted">
-                        Las mascotas, las citas, los comprobantes y los movimientos de caja de la
-                        ficha absorbida pasan a la que se queda. Si una decía que no a un
-                        consentimiento, queda el NO. El historial del cliente no se reescribe: la
-                        ficha que se queda muestra la historia de las dos.
-                      </div>
-
-                      <div className="flex justify-end gap-2">
-                        <Button variant="secondary" onClick={() => setAbierto(null)}>
-                          Cancelar
-                        </Button>
-                        <Button
-                          onClick={() => unificar("clientes", par.a.id, par.b.id)}
-                          disabled={trabajando || !sobreviviente}
-                        >
-                          {trabajando ? "Unificando…" : "Unificar las dos fichas"}
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        ))}
+          Los pacientes siguen por grupos propios: su criterio es otro
+          —mismo dueño, misma especie, nombre parecido— y vive en otra
+          función del backend. */}
+      {pestana === "clientes" && (
+        <GruposDeClientesDuplicados
+          puedeUnir={esAdminClinica}
+          onConteo={setClientes}
+          onUnido={() => setRecargar((n) => n + 1)}
+        />
+      )}
 
       {pestana === "pacientes" &&
         (grupos.length === 0 ? (

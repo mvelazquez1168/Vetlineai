@@ -2094,7 +2094,13 @@ crédito impaga arrastra una cuenta abierta y su siguiente compra sale sin factu
 - **B — el reuso se limita a la sesión de caja del día.** Más chico, pero deja en pie la
   contradicción: una cuenta «abierta» que ya se facturó.
 
-**No se tocó** porque A es un cambio de modelo y necesita la decisión de Miguel.
+**DECIDIDO POR MIGUEL (16/12, de noche): la opción A.** La venta a crédito se cierra al facturarse y lo
+pendiente vive en la cuenta por cobrar del cliente (`vta_credito` y abonos). `abrirCuenta` deja de
+reusar una cuenta que ya tiene factura. Hay que ajustar el **cierre de caja**, el **arqueo** y los
+**reportes de cuentas por cobrar** para que cuadren con ese modelo, con sus verificadores.
+
+**Cuándo:** después de los doce puntos chicos del 16/12 y **antes** de las pantallas de caja. No esta
+noche.
 
 **Criterio de cierre:** `verificar_ventas_caja` en verde entero —hoy pasa las 12 secciones
 anteriores y muere en la 13— con el escenario real: venta a crédito, segunda venta del mismo

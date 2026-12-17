@@ -106,6 +106,17 @@ export const MOVER_CLIENTE: Array<{ tabla: string; columna: string }> = [
   { tabla: "app_cli_seguimientos", columna: "propietario_id" },
   { tabla: "app_cli_sesiones", columna: "propietario_id" },
   { tabla: "app_reto_avisos", columna: "propietario_id" },
+
+  // LA 51, del 16/12. La trajo la migración 313 (limpiezas dentales) y la
+  // encontró este mismo verificador, no una revisión: es el aviso de que
+  // una tabla nueva con `propietario_id` entra acá en el mismo cambio que
+  // la crea. Sin esto, unir dos fichas dejaba la prueba de dónde salió
+  // cada limpieza colgando de la ficha absorbida —y con ella la única
+  // forma de deshacer la asignación automática—.
+  //
+  // Va con UPDATE a secas: no tiene restricción única sobre
+  // `propietario_id`, solo el índice por tenant.
+  { tabla: "limpiezas_dentales_asignadas", columna: "propietario_id" },
 ];
 
 /**
@@ -218,6 +229,9 @@ const MOVER_PACIENTE: Array<{ tabla: string; columna: string }> = [
   { tabla: "notificaciones", columna: "paciente_id" },
   { tabla: "vta_cargos", columna: "paciente_id" },
   { tabla: "crm_mensajes", columna: "paciente_id" },
+  // Misma tabla de la 313, por su otra columna: unir dos mascotas del
+  // mismo dueño tiene el mismo problema que unir dos clientes.
+  { tabla: "limpiezas_dentales_asignadas", columna: "paciente_id" },
 ];
 
 /** Los campos del cliente que la pantalla deja elegir uno por uno. */

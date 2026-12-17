@@ -304,10 +304,15 @@ crmRouter.post("/unificar/:entidad", exigirPermiso("cliente.unificar"), async (r
 /**
  * LOS GRUPOS, que es como se revisa de verdad — Miguel, 15/12 20:51.
  *
- * `/duplicados/clientes` sigue devolviendo pares: lo usa el aviso del
- * alta, que compara UNA ficha contra las demás. Esto es la otra pregunta
- * —«¿qué hay para limpiar en toda la clínica?»— y se contesta por grupos
- * porque un nombre con 17 fichas son 136 pares para una sola decisión.
+ * Un nombre con 17 fichas son 136 pares para una sola decisión, así que
+ * «¿qué hay para limpiar en toda la clínica?» se contesta por grupos.
+ *
+ * CORRECCIÓN DEL 16/12: acá decía que `/duplicados/clientes` «lo usa el
+ * aviso del alta». No es cierto y no lo era: el aviso del alta sale del
+ * 409 de `POST /propietarios`, que llama a la función directamente. Con
+ * la pantalla de grupos ya enchufada, esa ruta se quedó sin un solo
+ * consumidor. Queda anotada para borrarla —no se borra en la misma
+ * noche en que se cambió la pantalla.
  */
 crmRouter.get("/duplicados/clientes/grupos", async (req, res) => {
   try {

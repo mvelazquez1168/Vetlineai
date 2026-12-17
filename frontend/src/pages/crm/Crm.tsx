@@ -7,6 +7,7 @@ import { NombreDeCliente } from "../../components/crm/NombreDeCliente";
 import { PorRecuperarPanel } from "../../components/crm/PorRecuperarPanel";
 import { SegmentoAbierto } from "../../components/crm/SegmentoAbierto";
 import { ArmadorDeSegmento } from "../../components/crm/ArmadorDeSegmento";
+import { SegmentoLimpiezaDental } from "../../components/crm/SegmentoLimpiezaDental";
 import { QueSignifica } from "../../components/asesor/QueSignifica";
 import {
   AccionesDeOportunidad,
@@ -811,6 +812,13 @@ function Segmentos() {
         meses» significa lo mismo dentro de seis meses, con otros perros: se evalúa cada vez que se
         abre. Lo que sí queda congelado es a quién se le mandó una campaña, para poder medirla.
       </div>
+
+      {/* EL SEGMENTO DE LIMPIEZA DENTAL, arriba de la lista de segmentos
+          guardados y no adentro: es lo que Miguel está mirando esta
+          semana para decidir la campaña con descuento, y enterrarlo en la
+          tabla de abajo es la diferencia entre que se vea y que no.
+          Cuando la campaña exista, esto pasa a ser un segmento más. */}
+      <SegmentoLimpiezaDental />
 
       <div className="flex justify-end">
         {/* EL BOTÓN QUE FALTABA (hallazgo 8). El backend sabía guardar

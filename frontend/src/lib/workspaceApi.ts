@@ -666,6 +666,17 @@ export interface Notificacion {
 
 // Campanita personal (médico) — GET /notificaciones/mias, distinto del
 // panel completo de arriba (ver notificaciones.routes.ts).
+/** Un aviso deducido del estado de la clínica, no un mensaje recibido. */
+export interface AvisoDelSistema {
+  clave: string;
+  gravedad: "aviso" | "urgente";
+  titulo: string;
+  detalle: string;
+  /** La pantalla donde se resuelve: un aviso sin adónde ir es un reproche. */
+  a: string;
+  etiquetaEnlace: string;
+}
+
 export interface NotificacionMia {
   id: string;
   tipo: TipoNotificacion;
@@ -1083,7 +1094,19 @@ export const notificacionesApi = {
     return authedFetch<{ notificaciones: Notificacion[] }>(`/notificaciones${qs ? `?${qs}` : ""}`);
   },
 
-  listarMias: () => authedFetch<{ notificaciones: NotificacionMia[]; no_leidas: number }>("/notificaciones/mias"),
+  listarMias: () =>
+    authedFetch<{
+      notificaciones: NotificacionMia[];
+      no_leidas: number;
+      /**
+       * Lo que el sistema deduce de su propio estado (punto 7 del 16/12):
+       * días sin importar, y lo que se agregue después.
+       *
+       * NO suma al contador de no leídas: no son mensajes, son el
+       * estado, y desaparecen solos cuando el estado cambia.
+       */
+      avisos: AvisoDelSistema[];
+    }>("/notificaciones/mias"),
 
   marcarLeida: (id: string) =>
     authedFetch<{ notificacion: { id: string; leida: boolean; leida_en: string } }>(

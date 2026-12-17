@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { EnLaClinicaAhora } from "../components/expediente/EnLaClinicaAhora";
 import { ResumenDeLaManana } from "../components/ResumenDeLaManana";
+import { AvisosDelSistema } from "../components/AvisosDelSistema";
 import { abrirAsesor } from "../lib/comandos";
 import {
   Card,
@@ -93,6 +94,14 @@ export function Inicio() {
 
   return (
     <div>
+      {/* LO QUE LA CLÍNICA NO SABE QUE TIENE PENDIENTE (punto 7 del
+          16/12). Va ARRIBA del encabezado, no abajo de los indicadores:
+          «faltan 4 días por importar» no compite con «citas de hoy», es
+          un trabajo que nadie pidió y que si no se ve acá no se ve en
+          ningún lado --que es lo que pasaba cuando solo aparecía entrando
+          a la pantalla de importar--. */}
+      <AvisosDelSistema />
+
       <PageHeader
         titulo={apariencia?.nombreClinica ?? "Inicio"}
         subtitulo={hoy.charAt(0).toUpperCase() + hoy.slice(1)}

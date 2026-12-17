@@ -27,6 +27,7 @@ export interface ResumenDeCola {
   sinResolver: number;
   ambiguos: number;
   sinDocumento: number;
+  sinCliente: number;
 }
 
 export interface FilaPendiente {

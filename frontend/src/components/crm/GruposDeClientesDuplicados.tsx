@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Badge, Button, Card, CardDescription, CardTitle, useToast } from "../ui";
 import { crmApi, GrupoDeClientes } from "../../lib/crmApi";
 
@@ -56,6 +57,23 @@ export function GruposDeClientesDuplicados({
   onUnido?: () => void;
 }) {
   const toast = useToast();
+  /**
+   * «UNIR FICHAS» DESDE LA COLA DE LA MIGRACIÓN — Miguel, 17/12 04:0x.
+   *
+   * El aviso de «Posibles duplicados» de la cola de la importación no
+   * tenía forma de unir. Ahora trae un botón que llega acá con
+   * `?unir=<idA>,<idB>` y esta pantalla **abre sola ese grupo**.
+   *
+   * No une: deja la vista previa de siempre abierta, con la ficha
+   * sugerida y los campos precargados. Unir mueve historia clínica y se
+   * decide mirando los dos lados.
+   */
+  const [parametros] = useSearchParams();
+  const pedidas = (parametros.get("unir") ?? "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const [noEncontrado, setNoEncontrado] = useState(false);
   const [grupos, setGrupos] = useState<GrupoDeClientes[]>([]);
   const [enEspera, setEnEspera] = useState<Array<{ nombre: string; motivo: string }>>([]);
   const [cargando, setCargando] = useState(true);
@@ -72,6 +90,20 @@ export function GruposDeClientesDuplicados({
         setGrupos(r.grupos);
         setEnEspera(r.enEspera ?? []);
         onConteo?.(r.grupos.length);
+        // EL GRUPO QUE PIDIÓ LA URL, ABIERTO. Tiene que contener a LAS
+        // DOS fichas: una sola coincidencia abriría un grupo que quizá no
+        // es el que la persona venía a resolver.
+        if (pedidas.length >= 2) {
+          const suyo = r.grupos.find((g) =>
+            pedidas.every((id) => g.fichas.some((x) => x.id === id))
+          );
+          if (suyo) abrirGrupo(suyo);
+          // SE DICE CUANDO NO ESTÁ, en vez de dejar la lista como si el
+          // botón no hubiera hecho nada: pasa cuando alguien ya marcó
+          // «No son la misma persona», o cuando las dos fichas no
+          // comparten ninguna de las cuatro señales del sistema.
+          else setNoEncontrado(true);
+        }
       })
       .catch((e: Error) => toast.error(e.message))
       .finally(() => setCargando(false));
@@ -154,6 +186,17 @@ export function GruposDeClientesDuplicados({
 
   return (
     <div className="space-y-3">
+      {noEncontrado && (
+        <Card>
+          <CardTitle>Esas dos fichas no están propuestas como la misma persona</CardTitle>
+          <CardDescription>
+            Vino de un aviso de la migración, pero acá no aparecen juntas. Puede ser porque alguien
+            ya marcó «No son la misma persona», o porque no comparten ninguna de las cuatro señales
+            del sistema —identificación, teléfono, correo o nombre—. Si de verdad es la misma
+            persona, el camino es corregirle el dato que falta a una de las dos y volver.
+          </CardDescription>
+        </Card>
+      )}
       {enEspera.length > 0 && (
         <Card>
           <CardTitle>En espera de una confirmación</CardTitle>

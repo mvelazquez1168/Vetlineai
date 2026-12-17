@@ -35,6 +35,19 @@ export interface ResolucionDeDocumentos {
   ambiguos: number;
   /** El número no existe en ningún documento de la clínica. */
   sinDocumento: number;
+  /**
+   * El documento existe pero NO TIENE CLIENTE.
+   *
+   * Encontrado midiendo producción justo después de aplicar la 317: de
+   * las 2 456 de Medicavet, 254 eran ambiguas y **619 ventas no tenían
+   * cliente**, así que el contador prometía 2 202 y la lista mostraba
+   * 1 583. Es el mismo defecto de la 317 un tamaño más chico.
+   *
+   * No se pueden resolver eligiendo: la pregunta de la cola es de cuál
+   * mascota DEL CLIENTE es, y sin cliente no hay entre qué elegir. El
+   * camino de esas es asignarle el cliente a la venta, en Caja.
+   */
+  sinCliente: number;
 }
 
 /**
@@ -48,15 +61,18 @@ export async function resolverDocumentosDeLaCola(
   db: PoolClient,
   tenantId: string
 ): Promise<ResolucionDeDocumentos> {
-  const r = await db.query<{ resueltos: number; ambiguos: number; sin_documento: number }>(
-    `SELECT * FROM mig_resolver_cuenta_de_pendientes($1)`,
-    [tenantId]
-  );
+  const r = await db.query<{
+    resueltos: number;
+    ambiguos: number;
+    sin_documento: number;
+    sin_cliente: number;
+  }>(`SELECT * FROM mig_resolver_cuenta_de_pendientes($1)`, [tenantId]);
   const f = r.rows[0];
   return {
     resueltos: Number(f?.resueltos ?? 0),
     ambiguos: Number(f?.ambiguos ?? 0),
     sinDocumento: Number(f?.sin_documento ?? 0),
+    sinCliente: Number(f?.sin_cliente ?? 0),
   };
 }
 

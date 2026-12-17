@@ -193,7 +193,8 @@ async function main(): Promise<void> {
     const doc = await resolverDocumentosDeLaCola(db, tenantId);
     console.log(
       `Colas con documento: ${doc.resueltos} atadas a su venta, ` +
-        `${doc.ambiguos} con número ambiguo, ${doc.sinDocumento} sin documento.`
+        `${doc.ambiguos} con número ambiguo, ${doc.sinDocumento} sin documento, ` +
+        `${doc.sinCliente} de una venta sin cliente.`
     );
 
     await db.query(

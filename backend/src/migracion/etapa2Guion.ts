@@ -186,14 +186,15 @@ export async function correrEtapa2(
   // clínico: ata filas de la cola a la venta de la que salieron.
   if (o.modo === "aplicado") {
     const doc = await resolverDocumentosDeLaCola(db, o.tenantId);
-    if (doc.ambiguos > 0 || doc.sinDocumento > 0) {
+    if (doc.ambiguos > 0 || doc.sinDocumento > 0 || doc.sinCliente > 0) {
       // SE DICE AUNQUE NO SEA UN ERROR: son las filas que la pantalla no
       // va a poder mostrar, y callarlas es volver a tener un contador que
       // promete más de lo que la lista entrega.
       resumen.senales.push(
         `De las colas con documento, ${doc.resueltos} quedaron atadas a su venta; ` +
-          `${doc.ambiguos} tienen un número que existe en más de un documento y ` +
-          `${doc.sinDocumento} no cruzan con ninguno. Esas no se pueden resolver eligiendo.`
+          `${doc.ambiguos} tienen un número que existe en más de un documento, ` +
+          `${doc.sinDocumento} no cruzan con ninguno y ${doc.sinCliente} salen de una venta sin ` +
+          `cliente. Esas no se pueden resolver eligiendo.`
       );
     }
   }

@@ -141,6 +141,8 @@ export interface ResumenDeCola {
   /** El desglose de `sinResolver`, que es lo que dice qué hacer. */
   ambiguos: number;
   sinDocumento: number;
+  /** La venta existe pero no tiene cliente: no hay mascotas entre las que elegir. */
+  sinCliente: number;
 }
 
 export async function colasDeMigracion(
@@ -158,13 +160,13 @@ export async function colasDeMigracion(
 
   // LO QUE LA PANTALLA NO VA A PODER MOSTRAR, contado por la misma
   // consulta que arma los totales — D-023. Se cuenta sobre
-  // `origen_sin_resolver`, que es lo que escribe
+  // `no_se_puede_mostrar`, que es lo que escribe
   // `mig_resolver_cuenta_de_pendientes`: no se vuelve a decidir acá qué
   // se pudo resolver, se lee la decisión que ya se tomó.
   const sr = await db.query<{ cola: string; motivo: string; n: string }>(
-    `SELECT cola, origen_sin_resolver AS motivo, count(*)::text AS n
+    `SELECT cola, no_se_puede_mostrar AS motivo, count(*)::text AS n
        FROM mig_pendientes
-      WHERE tenant_id = $1 AND estado = 'pendiente' AND origen_sin_resolver IS NOT NULL
+      WHERE tenant_id = $1 AND estado = 'pendiente' AND no_se_puede_mostrar IS NOT NULL
       GROUP BY 1, 2`,
     [tenantId]
   );
@@ -177,15 +179,17 @@ export async function colasDeMigracion(
   return COLAS.map((c) => {
     const ambiguos = sinPoder(c.clave, "ambiguo");
     const sinDocumento = sinPoder(c.clave, "sin_documento");
+    const sinCliente = sinPoder(c.clave, "sin_cliente");
     return {
       clave: c.clave,
       etiqueta: c.etiqueta,
       explicacion: c.explicacion,
       pendientes: cuenta(c.clave, "pendiente"),
       resueltos: cuenta(c.clave, "resuelto") + cuenta(c.clave, "descartado"),
-      sinResolver: ambiguos + sinDocumento,
+      sinResolver: ambiguos + sinDocumento + sinCliente,
       ambiguos,
       sinDocumento,
+      sinCliente,
     };
   });
 }

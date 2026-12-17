@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Button, Card, CardDescription, CardTitle, Input, Modal, useToast } from "../ui";
 import { CambiarDuenoModal } from "../paciente/CambiarDuenoModal";
 import { AplicacionesPorAsignar } from "./AplicacionesPorAsignar";
@@ -150,7 +150,12 @@ export function ColasDeMigracion() {
                         `venta equivocada. `
                       : "") +
                     (c.sinDocumento > 0
-                      ? `${c.sinDocumento} no cruzan con ninguna venta de la clínica.`
+                      ? `${c.sinDocumento} no cruzan con ninguna venta de la clínica. `
+                      : "") +
+                    (c.sinCliente > 0
+                      ? `${c.sinCliente} salen de una venta que no tiene cliente, y la pregunta ` +
+                        `de esta cola es de cuál mascota DEL CLIENTE es: primero hay que ` +
+                        `asignarle el cliente a esa venta, desde Caja.`
                       : "")
                   }
                 >
@@ -198,6 +203,7 @@ export function ColasDeMigracion() {
 }
 
 function ListaDeCola({ clave, alCambiar }: { clave: string; alCambiar: () => void }) {
+  const navegar = useNavigate();
   const [filas, setFilas] = useState<FilaPendiente[] | null>(null);
   // La fila que se está asignando. El modal es el MISMO de la ficha del
   // paciente, y recibe el `pendienteId` para que la asignación pase por
@@ -412,6 +418,32 @@ function ListaDeCola({ clave, alCambiar }: { clave: string; alCambiar: () => voi
                   Deshacer la asignación
                 </Button>
               )}
+              {/* «UNIR FICHAS» — Miguel, 17/12 04:0x.
+                  Desde este aviso no había forma de unir: estaban
+                  «Marcar como resuelto», «No aplica» y «Abrir la ficha»,
+                  y ninguno junta las dos fichas. Marcar como resuelto una
+                  fila de duplicado sin unir nada es justo lo que el
+                  nombre no dice.
+
+                  NO UNE DESDE ACÁ: lleva a la vista previa de siempre,
+                  con las dos fichas cargadas. Unir mueve historia clínica
+                  de una persona a otra y se decide viendo los dos lados,
+                  no apretando un botón en una lista. */}
+              {f.cola === "posible_duplicado" &&
+                f.estado === "pendiente" &&
+                f.destinoId &&
+                f.candidatosLegibles.some((c) => c.id) && (
+                  <Button
+                    onClick={() => {
+                      const otra = f.candidatosLegibles.find((c) => c.id)?.id;
+                      navegar(
+                        `/admin/calidad-datos?tab=duplicados&unir=${f.destinoId},${otra}`
+                      );
+                    }}
+                  >
+                    Unir fichas…
+                  </Button>
+                )}
               {f.estado === "pendiente" && !SE_RESUELVEN_EN_PANTALLA.includes(clave) && (
                 <div className="flex gap-2">
                   <Button

@@ -757,15 +757,15 @@ async function main() {
     assert(res.sinDocumento === 1, "y 1 sin ningun documento con ese numero", res);
 
     const comoQuedaron = await conAlcanceTenant(tenantId, (db) =>
-      db.query<{ id: string; cuenta_id: string | null; origen_sin_resolver: string | null }>(
-        `SELECT id, cuenta_id, origen_sin_resolver FROM mig_pendientes
+      db.query<{ id: string; cuenta_id: string | null; no_se_puede_mostrar: string | null }>(
+        `SELECT id, cuenta_id, no_se_puede_mostrar FROM mig_pendientes
           WHERE id = ANY($1::uuid[])`,
         [[pUnico, pAmbiguo, pHuerfano]]
       )
     );
     const filaD023 = (id: string) => comoQuedaron.rows.find((x) => x.id === id);
     assert(
-      filaD023(pUnico)?.cuenta_id === cuentaUnica && filaD023(pUnico)?.origen_sin_resolver === null,
+      filaD023(pUnico)?.cuenta_id === cuentaUnica && filaD023(pUnico)?.no_se_puede_mostrar === null,
       "el resuelto apunta a SU cuenta, por clave foranea y no por texto",
       filaD023(pUnico)
     );
@@ -773,12 +773,12 @@ async function main() {
     // dos. Emparejarlo pondria el estudio en la venta equivocada, y una
     // vez asignado nadie lo vuelve a mirar.
     assert(
-      filaD023(pAmbiguo)?.cuenta_id === null && filaD023(pAmbiguo)?.origen_sin_resolver === "ambiguo",
+      filaD023(pAmbiguo)?.cuenta_id === null && filaD023(pAmbiguo)?.no_se_puede_mostrar === "ambiguo",
       "el ambiguo queda SIN cuenta y marcado: no se empareja con ninguno de los dos",
       filaD023(pAmbiguo)
     );
     assert(
-      filaD023(pHuerfano)?.origen_sin_resolver === "sin_documento",
+      filaD023(pHuerfano)?.no_se_puede_mostrar === "sin_documento",
       "y el que no cruza con nada dice eso, que no es lo mismo que ambiguo",
       filaD023(pHuerfano)
     );
@@ -838,14 +838,14 @@ async function main() {
       );
       await resolverDocumentosDeLaCola(db, tenantId);
       return (
-        await db.query<{ cuenta_id: string | null; origen_sin_resolver: string | null }>(
-          `SELECT cuenta_id, origen_sin_resolver FROM mig_pendientes WHERE id = $1`,
+        await db.query<{ cuenta_id: string | null; no_se_puede_mostrar: string | null }>(
+          `SELECT cuenta_id, no_se_puede_mostrar FROM mig_pendientes WHERE id = $1`,
           [i.rows[0].id]
         )
       ).rows[0];
     });
     assert(
-      itemSuelto.cuenta_id === null && itemSuelto.origen_sin_resolver === null,
+      itemSuelto.cuenta_id === null && itemSuelto.no_se_puede_mostrar === null,
       "una cola SIN documento con el mismo numero no se ata a nada ni se marca: no aplica",
       itemSuelto
     );

@@ -1063,3 +1063,24 @@ enlazarlas: `asignarClienteDeCuenta` solo acepta cuentas `abierta`.
 **Dos salidas, a decisión de Miguel:** correr `enlazar_cuentas_por_nombre` en seco y ver cuántas
 cruzan exacto y único, o construir la pantalla que falta para una venta importada. No se empieza
 hasta que lo decida.
+
+## Rentabilidad por ítem: ancho, color de la clase y la matriz sin datos
+
+**Anotado el 17/12/2026 por Miguel, mirándolo en producción.** Pantalla:
+Finanzas → Resultados y rentabilidad → «Rentabilidad por ítem»
+(`/finanzas/gestion?tab=rentabilidad&ver=items`). **No empezado.**
+
+1. **La tabla no cabe a lo ancho.** La columna Margen queda cortada y aparece la barra horizontal.
+   Tienen que entrar **todas las columnas sin desplazarse en una pantalla de 1920 px**: encabezados
+   más compactos, la etiqueta «incompleto» más chica o debajo del nombre, y menos espacio en las
+   columnas angostas. Es el mismo problema que la entrada «Tablas que se desbordan», pero acá el
+   criterio es un número —1920 px sin barra— y no «se ve apretado».
+
+2. **La columna Clase lleva color**, como una etiqueta: A, B y C con colores distintos de la
+   paleta y **la A destacada**, por la regla de que tarjetas e indicadores llevan color. Hoy la
+   clase es solo una letra y el único color está en el tinte de la fila.
+
+3. **La matriz de volumen y margen, cuando casi no hay nada que clasificar.** Hoy, con **1 ítem
+   clasificable de 118** —el resto no tiene costo cargado—, muestra los cuatro cuadrantes en 0, que
+   parece un resultado y es la falta del dato. Tiene que decir que **todavía no hay datos
+   suficientes y cuántos ítems faltan por costear**, con el camino para completarlos.

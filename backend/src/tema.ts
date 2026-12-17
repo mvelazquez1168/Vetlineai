@@ -254,5 +254,30 @@ export function variablesCss(tema: TemaCalculado): Record<string, string> {
     "--color-primary-borde": triple(tema.primarioBorde),
     "--color-sobre-primary": triple(tema.sobrePrimario),
     "--color-primary-texto": triple(tema.primarioTexto),
+    // ---------------------------------------------------------------
+    // EL ACENTO TAMBIÉN SIGUE A LA CLÍNICA — punto 12 del 16/12 (el 15)
+    // ---------------------------------------------------------------
+    //
+    // EL DEFECTO, contado: el tema por clínica escribía solo las seis
+    // variables de `primary`, y `--color-accent` se quedaba en el azul de
+    // fábrica. Pero **275 lugares del código usan `accent`**: todos los
+    // enlaces (`text-accent`, 125 veces), los interruptores
+    // (`peer-checked:bg-accent`) y los anillos de foco (`ring-accent`, 62
+    // veces). O sea que una clínica con el tema verde tenía los botones
+    // verdes y los interruptores azules, y nadie podía arreglarlo desde
+    // la configuración.
+    //
+    // SE ARREGLA ACÁ Y NO EN LOS 275 LUGARES. Cambiar los componentes uno
+    // por uno sería el mismo trabajo repetido 275 veces y el día que
+    // alguien escriba el 276 vuelve el problema. Una variable que la
+    // clínica no controlaba pasa a controlarla.
+    //
+    // SE DERIVA DE `primarioTexto` Y NO DE `primario`: el acento se usa
+    // sobre todo como TEXTO sobre fondo blanco --125 de los 275 usos son
+    // `text-accent`-- y `primarioTexto` es justamente el primario
+    // oscurecido hasta llegar a 4,5:1 contra la superficie. Con el
+    // primario a secas, una clínica de color claro tendría enlaces
+    // ilegibles.
+    "--color-accent": triple(tema.primarioTexto),
   };
 }

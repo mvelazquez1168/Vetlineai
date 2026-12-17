@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { capa } from "./capas";
 import { Pais, paisesApi } from "../../lib/paisesApi";
 
 export interface CountryComboboxProps {
@@ -83,7 +84,7 @@ export function CountryCombobox({ label, value, onChange, error }: CountryCombob
         autoComplete="off"
       />
       {abierto && filtrados.length > 0 && (
-        <ul className="absolute top-full z-10 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-black/10 bg-surface shadow-lg">
+        <ul className={`absolute top-full ${capa("DESPLEGABLE")} mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-black/10 bg-surface shadow-lg`}>
           {filtrados.map((p) => (
             <li key={p.codigo_iso}>
               <button

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { capa } from "./capas";
 import { ClinicaResumen, platformApi } from "../../lib/platformApi";
 
 // ---------------------------------------------------------------------
@@ -82,7 +83,7 @@ export function ClinicaCombobox({ label, value, onChange, error }: ClinicaCombob
         autoComplete="off"
       />
       {abierto && resultados.length > 0 && (
-        <ul className="absolute top-full z-10 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-black/10 bg-surface shadow-lg">
+        <ul className={`absolute top-full ${capa("DESPLEGABLE")} mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-black/10 bg-surface shadow-lg`}>
           {resultados.map((c) => (
             <li key={c.id}>
               <button
@@ -100,7 +101,7 @@ export function ClinicaCombobox({ label, value, onChange, error }: ClinicaCombob
         </ul>
       )}
       {abierto && resultados.length === 0 && (
-        <div className="absolute top-full z-10 mt-1 w-full rounded-lg border border-black/10 bg-surface px-4 py-2 text-sm text-text-muted shadow-lg">
+        <div className={`absolute top-full ${capa("DESPLEGABLE")} mt-1 w-full rounded-lg border border-black/10 bg-surface px-4 py-2 text-sm text-text-muted shadow-lg`}>
           Sin resultados.
         </div>
       )}

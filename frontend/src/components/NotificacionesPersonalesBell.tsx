@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { capa } from "./ui/capas";
 import { useAuth } from "../hooks/useAuth";
 import { useChatNoLeidos } from "../hooks/useChatNoLeidos";
 import { adminApi, NotificacionUso } from "../lib/adminApi";
@@ -160,7 +161,7 @@ export function NotificacionesPersonalesBell() {
       </button>
 
       {abierto && (
-        <div className="absolute right-0 z-20 mt-2 w-96 rounded-2xl border border-black/5 bg-surface shadow-xl">
+        <div className={`absolute right-0 ${capa("DESPLEGABLE")} mt-2 w-96 rounded-2xl border border-black/5 bg-surface shadow-xl`}>
           <div className="px-4 py-3">
             <p className="font-bold text-text-primary">Notificaciones</p>
           </div>

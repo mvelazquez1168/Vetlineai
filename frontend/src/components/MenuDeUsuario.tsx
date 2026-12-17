@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { capa } from "./ui/capas";
 import { Link } from "react-router-dom";
 import { Icono } from "./ui";
 import { useAuth } from "../hooks/useAuth";
@@ -95,7 +96,7 @@ export function MenuDeUsuario() {
       {abierto && (
         <div
           role="menu"
-          className="absolute right-0 z-50 mt-2 w-72 rounded-xl border border-black/10 bg-surface p-4 shadow-lg"
+          className={`absolute right-0 ${capa("DESPLEGABLE")} mt-2 w-72 rounded-xl border border-black/10 bg-surface p-4 shadow-lg`}
         >
           <p className="truncate text-sm font-semibold text-text-primary">
             {nombreDelRol(esAdminClinica, esMedico)}

@@ -183,9 +183,8 @@ export async function aplicacionesPorAsignar(
                   )
                 ORDER BY cg.creado_en LIMIT 1) AS producto
          FROM mig_pendientes p
-         JOIN vta_cuentas cu ON cu.tenant_id = p.tenant_id
-                            AND cu.origen_sistema = 'digital_vet'
-                            AND cu.origen_id = p.origen_id
+         JOIN vta_cuentas cu ON cu.id = p.cuenta_id
+                            AND cu.tenant_id = p.tenant_id
          LEFT JOIN propietarios pr ON pr.id = cu.propietario_id
         WHERE p.tenant_id = $1
           -- LA COLA ES EL DISCRIMINANTE (migración 245): acá solo hay
@@ -423,9 +422,8 @@ export async function cuantasAplicacionesPorAsignar(
   const r = await db.query<{ n: string }>(
     `SELECT count(*)::text AS n
        FROM mig_pendientes p
-       JOIN vta_cuentas cu ON cu.tenant_id = p.tenant_id
-                          AND cu.origen_sistema = 'digital_vet'
-                          AND cu.origen_id = p.origen_id
+       JOIN vta_cuentas cu ON cu.id = p.cuenta_id
+                          AND cu.tenant_id = p.tenant_id
       WHERE p.tenant_id = $1
         AND p.cola = 'aplicacion_por_asignar'
         AND p.estado = 'pendiente'

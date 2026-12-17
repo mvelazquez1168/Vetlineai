@@ -42,6 +42,7 @@
 // =====================================================================
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
+import { resolverDocumentosDeLaCola } from "../migracion/documentoDeLaCola";
 import {
   cargarVentas,
   claveDelDocumento,
@@ -181,6 +182,19 @@ async function main(): Promise<void> {
       resumen as never
     );
     console.log(`Creadas ${resumen.ventas.creadas} cuentas.`);
+
+    // LA COLA VUELVE A APUNTAR A SU DOCUMENTO. **Esta falta es la que
+    // causó D-023**: borrar y volver a crear las cuentas con otra clave
+    // dejó 2 456 filas de «Estudios por asignar» apuntando a una clave
+    // que ya no existía, y la pantalla mostró 0 durante tres días.
+    //
+    // Va DENTRO de la misma transacción que la recarga, a propósito: si
+    // la recarga entra y esto no, vuelve a quedar el mismo hueco.
+    const doc = await resolverDocumentosDeLaCola(db, tenantId);
+    console.log(
+      `Colas con documento: ${doc.resueltos} atadas a su venta, ` +
+        `${doc.ambiguos} con número ambiguo, ${doc.sinDocumento} sin documento.`
+    );
 
     await db.query(
       `UPDATE mig_lotes SET resumen = $2::jsonb, terminado_en = now() WHERE id = $1`,

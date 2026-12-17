@@ -148,9 +148,8 @@ export async function estudiosPorAsignar(
               COALESCE(cu.cerrada_en, cu.abierta_en)::date::text AS fecha,
               cg.descripcion AS estudio
          FROM mig_pendientes p
-         JOIN vta_cuentas cu ON cu.tenant_id = p.tenant_id
-                            AND cu.origen_sistema = 'digital_vet'
-                            AND cu.origen_id = p.origen_id
+         JOIN vta_cuentas cu ON cu.id = p.cuenta_id
+                            AND cu.tenant_id = p.tenant_id
          JOIN propietarios pr ON pr.id = cu.propietario_id
          -- EL CARGO DEL ESTUDIO, uno por cuenta: es el que le da nombre.
          -- Va por LATERAL y no por un JOIN pelado porque una cuenta
@@ -426,9 +425,8 @@ export async function cerrarEstudiosViejos(
 
   const condicion = `
     FROM mig_pendientes p
-    JOIN vta_cuentas cu ON cu.tenant_id = p.tenant_id
-                       AND cu.origen_sistema = 'digital_vet'
-                       AND cu.origen_id = p.origen_id
+    JOIN vta_cuentas cu ON cu.id = p.cuenta_id
+                       AND cu.tenant_id = p.tenant_id
    WHERE p.tenant_id = $1
      AND p.cola = 'estudio_por_asignar'
      AND p.estado = 'pendiente'
@@ -472,9 +470,8 @@ export async function cuantosEstudiosPorAsignar(
   const r = await db.query<{ n: string }>(
     `SELECT count(*)::text AS n
        FROM mig_pendientes p
-       JOIN vta_cuentas cu ON cu.tenant_id = p.tenant_id
-                          AND cu.origen_sistema = 'digital_vet'
-                          AND cu.origen_id = p.origen_id
+       JOIN vta_cuentas cu ON cu.id = p.cuenta_id
+                          AND cu.tenant_id = p.tenant_id
       WHERE p.tenant_id = $1
         AND p.cola = 'estudio_por_asignar'
         AND p.estado = 'pendiente'

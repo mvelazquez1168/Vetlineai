@@ -132,15 +132,41 @@ export function ColasDeMigracion() {
               <p className="text-sm font-semibold text-text-primary">{c.etiqueta}</p>
               <p className="mt-1 text-xs text-text-muted">{c.explicacion}</p>
             </div>
-            <span
-              className={`shrink-0 rounded-full px-3 py-1 text-sm font-semibold ${
-                c.pendientes > 0
-                  ? "bg-warning/15 text-warning"
-                  : "bg-success/15 text-success"
-              }`}
-            >
-              {c.pendientes}
-            </span>
+            <div className="flex shrink-0 items-center gap-2">
+              {/* EL CONTADOR NO PUEDE PROMETER MÁS QUE LA LISTA — D-023.
+                  Decía 2 456 y la lista mostraba 0, y desde la pantalla
+                  no había forma de saber por qué: el número mandaba a
+                  buscar un problema de la lista cuando el problema eran
+                  los datos. Ahora el que no se puede abrir va al lado,
+                  con su motivo en el título. */}
+              {c.sinResolver > 0 && (
+                <span
+                  className="rounded-full bg-error/15 px-3 py-1 text-sm font-semibold text-error"
+                  title={
+                    `${c.sinResolver} de estas filas no se pueden abrir desde la lista: ` +
+                    (c.ambiguos > 0
+                      ? `${c.ambiguos} tienen un número de documento que existe en más de una ` +
+                        `venta (distinto tipo o año) y emparejarlas a la fuerza las pondría en la ` +
+                        `venta equivocada. `
+                      : "") +
+                    (c.sinDocumento > 0
+                      ? `${c.sinDocumento} no cruzan con ninguna venta de la clínica.`
+                      : "")
+                  }
+                >
+                  {c.sinResolver} sin resolver
+                </span>
+              )}
+              <span
+                className={`rounded-full px-3 py-1 text-sm font-semibold ${
+                  c.pendientes > 0
+                    ? "bg-warning/15 text-warning"
+                    : "bg-success/15 text-success"
+                }`}
+              >
+                {c.pendientes}
+              </span>
+            </div>
           </button>
           {abierta === c.clave && (
             <div className="border-t border-black/5 p-4">

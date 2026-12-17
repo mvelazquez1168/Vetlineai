@@ -125,6 +125,22 @@ export interface ResumenDeCola {
   explicacion: string;
   pendientes: number;
   resueltos: number;
+  /**
+   * De los pendientes, cuántos la pantalla NO puede mostrar porque no se
+   * pudo saber de qué venta salieron — D-023.
+   *
+   * ESTÁ ACÁ PORQUE EL CONTADOR MENTÍA: decía 2 456 y la lista mostraba
+   * 0, y nadie podía saber por qué desde la pantalla. Un número que
+   * promete más de lo que la lista entrega es peor que no tenerlo: manda
+   * a buscar un problema de la lista cuando el problema son los datos.
+   *
+   * `0` en las colas que no tienen documento: no es que estén resueltas,
+   * es que la pregunta no aplica.
+   */
+  sinResolver: number;
+  /** El desglose de `sinResolver`, que es lo que dice qué hacer. */
+  ambiguos: number;
+  sinDocumento: number;
 }
 
 export async function colasDeMigracion(
@@ -140,16 +156,38 @@ export async function colasDeMigracion(
   const cuenta = (cola: string, estado: string): number =>
     Number(r.rows.find((x) => x.cola === cola && x.estado === estado)?.n ?? 0);
 
+  // LO QUE LA PANTALLA NO VA A PODER MOSTRAR, contado por la misma
+  // consulta que arma los totales — D-023. Se cuenta sobre
+  // `origen_sin_resolver`, que es lo que escribe
+  // `mig_resolver_cuenta_de_pendientes`: no se vuelve a decidir acá qué
+  // se pudo resolver, se lee la decisión que ya se tomó.
+  const sr = await db.query<{ cola: string; motivo: string; n: string }>(
+    `SELECT cola, origen_sin_resolver AS motivo, count(*)::text AS n
+       FROM mig_pendientes
+      WHERE tenant_id = $1 AND estado = 'pendiente' AND origen_sin_resolver IS NOT NULL
+      GROUP BY 1, 2`,
+    [tenantId]
+  );
+  const sinPoder = (cola: string, motivo: string): number =>
+    Number(sr.rows.find((x) => x.cola === cola && x.motivo === motivo)?.n ?? 0);
+
   // SE DEVUELVEN TODAS, incluso las vacías: una cola en cero es una
   // respuesta («de esto no hay nada que revisar»), y esconderla obliga
   // a recordar cuáles existían.
-  return COLAS.map((c) => ({
-    clave: c.clave,
-    etiqueta: c.etiqueta,
-    explicacion: c.explicacion,
-    pendientes: cuenta(c.clave, "pendiente"),
-    resueltos: cuenta(c.clave, "resuelto") + cuenta(c.clave, "descartado"),
-  }));
+  return COLAS.map((c) => {
+    const ambiguos = sinPoder(c.clave, "ambiguo");
+    const sinDocumento = sinPoder(c.clave, "sin_documento");
+    return {
+      clave: c.clave,
+      etiqueta: c.etiqueta,
+      explicacion: c.explicacion,
+      pendientes: cuenta(c.clave, "pendiente"),
+      resueltos: cuenta(c.clave, "resuelto") + cuenta(c.clave, "descartado"),
+      sinResolver: ambiguos + sinDocumento,
+      ambiguos,
+      sinDocumento,
+    };
+  });
 }
 
 export interface FilaPendiente {

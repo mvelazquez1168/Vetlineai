@@ -43,6 +43,7 @@ import {
   estudiosPorAsignar,
 } from "../migracion/estudiosPorAsignar";
 import { aplicacionesPorAsignar, crearMascotaYAsignar } from "../migracion/aplicacionesPorAsignar";
+import { resolverDocumentosDeLaCola } from "../migracion/documentoDeLaCola";
 import { COLAS, colasDeMigracion } from "../migracion/estado";
 
 const PREFIJO = "probe-estudios";
@@ -246,6 +247,12 @@ async function main() {
       candidatasDeAna
     );
     const pDeCarla = await sembrarEstudio(f.carla, "HECES COMPLETO", fechaReciente, "L-103", []);
+
+    // LA COLA SE ATA A SU DOCUMENTO, que es lo que hace la carga de
+    // verdad al terminar (D-023). Sin esto la lista sale vacia: ese fue
+    // exactamente el defecto --2 456 filas en el contador, 0 en la
+    // pantalla-- y por eso el paso esta aca y no escondido en el sembrado.
+    await conAlcanceTenant(tenantId, (db) => resolverDocumentosDeLaCola(db, tenantId));
 
     // Una ATENCIÓN de Max ese mismo día: el estudio tiene que colgarse
     // de ahí, que es donde el médico lo busca.
@@ -686,6 +693,161 @@ async function main() {
       colaEstudios?.pendientes === 0 && (colaEstudios?.resueltos ?? 0) === 4,
       "y la de estudios queda en cero pendientes: una asignada, una descartada, una cerrada y la de Carla",
       colaEstudios
+    );
+    // =================================================================
+    console.log("\n9. D-023 - LA COLA APUNTA AL DOCUMENTO, Y LO QUE NO, SE DICE");
+    // =================================================================
+    //
+    // ES EL DEFECTO DE FONDO Y NO EL DE LOS ESTUDIOS: la proxima vez que
+    // cambie una clave de origen va a pasar lo mismo con otra lista. Lo
+    // que se prueba aca es que la pantalla no pueda volver a prometer un
+    // numero que no puede mostrar.
+    const docInequivoco = "factura electronica|2025|7777";
+    const numeroAmbiguo = "8888";
+
+    const sembrarVenta = async (origenId: string, propietarioId: string): Promise<string> =>
+      conAlcanceTenant(tenantId, async (db) => {
+        const c = await db.query<{ id: string }>(
+          `INSERT INTO vta_cuentas
+             (tenant_id, propietario_id, numero, estado, sesion_id, origen_sistema, origen_id,
+              abierta_en, cerrada_en)
+           VALUES ($1,$2,$3,'cobrada',$4,'digital_vet',$5, now(), now()) RETURNING id`,
+          [tenantId, propietarioId, siguienteNumero(), f.sesionId, origenId]
+        );
+        await db.query(
+          `INSERT INTO vta_cargos
+             (tenant_id, cuenta_id, origen, descripcion, cantidad, precio_unitario, creado_por)
+           VALUES ($1,$2,'mostrador','HEMOGRAMA',1,15000,$3)`,
+          [tenantId, c.rows[0].id, f.personaId]
+        );
+        return c.rows[0].id;
+      });
+
+    const sembrarEnLaCola = async (origenId: string): Promise<string> =>
+      conAlcanceTenant(tenantId, async (db) => {
+        const p = await db.query<{ id: string }>(
+          `INSERT INTO mig_pendientes
+             (tenant_id, cola, entidad, origen_id, detalle, candidatos, estado)
+           VALUES ($1,'estudio_por_asignar','paciente',$2,'Estudio de prueba',$3::jsonb,'pendiente')
+           RETURNING id`,
+          [tenantId, origenId, JSON.stringify([{ pacienteId: f.max, nombre: "Max" }])]
+        );
+        return p.rows[0].id;
+      });
+
+    // a) EL NUMERO QUE IDENTIFICA A UN SOLO DOCUMENTO SE RESUELVE.
+    const cuentaUnica = await sembrarVenta(docInequivoco, f.ana);
+    const pUnico = await sembrarEnLaCola("7777");
+
+    // b) EL QUE EXISTE EN DOS DOCUMENTOS, NO. Es el caso que motivo el
+    //    cambio de clave: 1 024 numeros de Medicavet corresponden a mas
+    //    de un documento.
+    await sembrarVenta(`factura electronica|2025|${numeroAmbiguo}`, f.ana);
+    await sembrarVenta(`tiquete electronico|2024|${numeroAmbiguo}`, f.ana);
+    const pAmbiguo = await sembrarEnLaCola(numeroAmbiguo);
+
+    // c) EL QUE NO EXISTE EN NINGUNO.
+    const pHuerfano = await sembrarEnLaCola("999999");
+
+    const res = await conAlcanceTenant(tenantId, (db) =>
+      resolverDocumentosDeLaCola(db, tenantId)
+    );
+    assert(res.resueltos === 1, "se resuelve 1: el numero que identifica a un solo documento", res);
+    assert(res.ambiguos === 1, "queda 1 ambiguo, SIN emparejar a la fuerza", res);
+    assert(res.sinDocumento === 1, "y 1 sin ningun documento con ese numero", res);
+
+    const comoQuedaron = await conAlcanceTenant(tenantId, (db) =>
+      db.query<{ id: string; cuenta_id: string | null; origen_sin_resolver: string | null }>(
+        `SELECT id, cuenta_id, origen_sin_resolver FROM mig_pendientes
+          WHERE id = ANY($1::uuid[])`,
+        [[pUnico, pAmbiguo, pHuerfano]]
+      )
+    );
+    const filaD023 = (id: string) => comoQuedaron.rows.find((x) => x.id === id);
+    assert(
+      filaD023(pUnico)?.cuenta_id === cuentaUnica && filaD023(pUnico)?.origen_sin_resolver === null,
+      "el resuelto apunta a SU cuenta, por clave foranea y no por texto",
+      filaD023(pUnico)
+    );
+    // LA QUE DE VERDAD IMPORTA: el ambiguo NO se pega a ninguno de los
+    // dos. Emparejarlo pondria el estudio en la venta equivocada, y una
+    // vez asignado nadie lo vuelve a mirar.
+    assert(
+      filaD023(pAmbiguo)?.cuenta_id === null && filaD023(pAmbiguo)?.origen_sin_resolver === "ambiguo",
+      "el ambiguo queda SIN cuenta y marcado: no se empareja con ninguno de los dos",
+      filaD023(pAmbiguo)
+    );
+    assert(
+      filaD023(pHuerfano)?.origen_sin_resolver === "sin_documento",
+      "y el que no cruza con nada dice eso, que no es lo mismo que ambiguo",
+      filaD023(pHuerfano)
+    );
+
+    // d) EL CONTADOR NO PUEDE PROMETER MAS QUE LA LISTA.
+    const conD023 = await conAlcanceTenant(tenantId, async (db) => ({
+      colas: await colasDeMigracion(db, tenantId),
+      cola: await estudiosPorAsignar(db, tenantId, { mesesDeAntiguedad: null }),
+    }));
+    const est = conD023.colas.find((c) => c.clave === "estudio_por_asignar");
+    assert(
+      est?.sinResolver === 2 && est?.ambiguos === 1 && est?.sinDocumento === 1,
+      "la pantalla de colas dice cuantas NO puede mostrar, y por que motivo",
+      est
+    );
+    assert(
+      (est?.pendientes ?? 0) - (est?.sinResolver ?? 0) === conD023.cola.filas.length,
+      "y el numero que promete menos lo que no puede mostrar ES lo que la lista muestra: " +
+        "esta es la asercion que faltaba el 13/12",
+      {
+        pendientes: est?.pendientes,
+        sinResolver: est?.sinResolver,
+        lista: conD023.cola.filas.length,
+      }
+    );
+
+    // e) CORRERLO DOS VECES NO CAMBIA NADA.
+    const otraVez = await conAlcanceTenant(tenantId, (db) =>
+      resolverDocumentosDeLaCola(db, tenantId)
+    );
+    assert(
+      otraVez.resueltos === 0 && otraVez.ambiguos === 1 && otraVez.sinDocumento === 1,
+      "es idempotente: la segunda corrida no vuelve a resolver nada ni pierde las marcas",
+      otraVez
+    );
+
+    // f) LA LISTA DE COLAS CON DOCUMENTO VIVE EN UN SOLO LUGAR.
+    const conDoc = await conAlcanceTenant(tenantId, (db) =>
+      db.query<{ colas: string[] }>(`SELECT mig_colas_con_documento() AS colas`)
+    );
+    assert(
+      conDoc.rows[0].colas.includes("estudio_por_asignar") &&
+        conDoc.rows[0].colas.includes("aplicacion_por_asignar") &&
+        conDoc.rows[0].colas.length === 2,
+      "las colas con documento son exactamente dos, y la lista esta en la base, no copiada",
+      conDoc.rows[0].colas
+    );
+    // Y LAS QUE NO TIENEN DOCUMENTO NO SE TOCAN. Medido en produccion:
+    // `item_sin_catalogo` tenia 131 «coincidencias» por numero, con
+    // ejemplos como el codigo de barras 052742001210. Reescribirlas
+    // habria inventado un vinculo donde no hay ninguno.
+    const itemSuelto = await conAlcanceTenant(tenantId, async (db) => {
+      const i = await db.query<{ id: string }>(
+        `INSERT INTO mig_pendientes (tenant_id, cola, entidad, origen_id, detalle, estado)
+         VALUES ($1,'item_sin_catalogo','item','7777','Item de prueba','pendiente') RETURNING id`,
+        [tenantId]
+      );
+      await resolverDocumentosDeLaCola(db, tenantId);
+      return (
+        await db.query<{ cuenta_id: string | null; origen_sin_resolver: string | null }>(
+          `SELECT cuenta_id, origen_sin_resolver FROM mig_pendientes WHERE id = $1`,
+          [i.rows[0].id]
+        )
+      ).rows[0];
+    });
+    assert(
+      itemSuelto.cuenta_id === null && itemSuelto.origen_sin_resolver === null,
+      "una cola SIN documento con el mismo numero no se ata a nada ni se marca: no aplica",
+      itemSuelto
     );
   } finally {
     await limpiar();

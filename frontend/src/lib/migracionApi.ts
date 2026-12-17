@@ -19,6 +19,14 @@ export interface ResumenDeCola {
   explicacion: string;
   pendientes: number;
   resueltos: number;
+  /**
+   * De los pendientes, cuántos la lista NO puede mostrar porque no se
+   * pudo saber de qué venta salieron (D-023). `0` en las colas que no
+   * tienen documento: ahí la pregunta no aplica.
+   */
+  sinResolver: number;
+  ambiguos: number;
+  sinDocumento: number;
 }
 
 export interface FilaPendiente {

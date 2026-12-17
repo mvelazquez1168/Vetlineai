@@ -225,6 +225,34 @@ export function TiqueteTermico() {
           </>
         )}
 
+        {/* EL DOCUMENTO INTERNO, cuando la clínica tiene el envío a
+            Hacienda apagado (pantallas de caja, 2/3).
+
+            SE ESCRIBÍA Y NO SE VEÍA: `cobrar` numera la fila desde el
+            15/12 y el tiquete nunca la mostró, así que el cajero
+            entregaba un papel sin número y sin decir qué era.
+
+            VA DONDE IRÍA LA CLAVE y es excluyente con ella: una venta
+            tiene comprobante electrónico o documento interno, nunca los
+            dos. Y DICE QUE NO TIENE VALOR FISCAL, con todas las letras:
+            un papel con número y sin esa línea se parece demasiado a una
+            factura, y el cliente lo va a guardar creyendo que lo es. */}
+        {!c.clave && c.documento_interno_numero && (
+          <>
+            <p className="mt-2">{linea}</p>
+            <p className="text-center text-[10px] font-bold">DOCUMENTO INTERNO</p>
+            <p className="text-center text-[10px]">
+              N.º {String(c.documento_interno_numero)}
+            </p>
+            <p className="mt-1 text-center text-[9px]">
+              SIN VALOR FISCAL. No es una factura electrónica y no se declaró a Hacienda.
+            </p>
+            <p className="mt-1 text-center text-[9px]">
+              Si necesita factura electrónica, pídala en la clínica.
+            </p>
+          </>
+        )}
+
         <p className="mt-2 text-center">¡Gracias!</p>
       </div>
     </div>

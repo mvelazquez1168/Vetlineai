@@ -592,7 +592,19 @@ export const ventasApi = {
     pedir<{
       cobro: Record<string, string | number | null>;
       medios: Array<Record<string, string | null>>;
-      lineas: Array<Record<string, string>>;
+      /**
+       * Las líneas de la venta. Traen `id` y `salio_del_inventario`
+       * porque la devolución se pide sobre UNA línea y solo se puede
+       * devolver lo que salió del inventario.
+       */
+      lineas: Array<{
+        id: string;
+        descripcion: string;
+        cantidad: string;
+        precio_unitario: string;
+        descuento: string | null;
+        salio_del_inventario: boolean;
+      }>;
     }>(`/ventas/cobros/${cobroId}/tiquete`),
 
   /**

@@ -1,4 +1,5 @@
 import { plural } from "../../lib/plural";
+import { InterruptorDeEnvio } from "../../components/facturacion/InterruptorDeEnvio";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
 import { useEffect, useState } from "react";
@@ -217,6 +218,14 @@ export function ConfiguracionEmisor() {
           Solo un administrador de la clínica puede cambiar estos datos. Puede verlos.
         </div>
       )}
+
+      {/* EL INTERRUPTOR, ARRIBA DE LA LISTA DE VERIFICACIÓN. Es lo
+          primero que una clínica necesita decidir al empezar a cobrar
+          --«¿mando a Hacienda o todavía no?»-- y antes no se podía mover
+          desde ninguna pantalla. */}
+      <div className="mt-6">
+        <InterruptorDeEnvio />
+      </div>
 
       <ListaDeVerificacion />
 

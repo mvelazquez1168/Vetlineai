@@ -594,6 +594,16 @@ export const facturacionCrApi = {
   descargarXml: (id: string) =>
     apiFetchFile(`/facturacion/comprobantes/${id}/xml`, { token: getStoredToken() }),
 
+  /** El interruptor de «¿esta clínica manda comprobantes a Hacienda?». */
+  envioAHacienda: () =>
+    authedFetch<{ encendido: boolean; apagadoPorLaClinica: boolean; motivo: string | null }>(
+      "/facturacion/envio-a-hacienda"
+    ),
+  cambiarEnvioAHacienda: (encendido: boolean) =>
+    authedFetch<{ encendido: boolean; aviso?: string; motivo?: string }>(
+      "/facturacion/envio-a-hacienda",
+      { method: "PUT", body: JSON.stringify({ encendido }) }
+    ),
   recibidos: () => authedFetch<{ recibidos: Recibido[] }>("/facturacion/recibidos"),
   /** La factura de proveedor que llega en papel y se digita a mano. */
   digitarRecibido: (datos: {

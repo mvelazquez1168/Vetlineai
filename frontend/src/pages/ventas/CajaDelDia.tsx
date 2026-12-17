@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { DevolucionModal } from "../../components/ventas/DevolucionModal";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Badge,
@@ -96,6 +97,8 @@ export function CajaDelDia() {
   const { puede, zonaHoraria } = useAuth();
 
   const [cajas, setCajas] = useState<Caja[]>([]);
+  /** El cobro cuya devolución se está pidiendo. `null` = ninguno. */
+  const [devolviendo, setDevolviendo] = useState<string | null>(null);
   // Las denominaciones vigentes de la clínica y el modo predeterminado
   // de conteo, los dos de la base (prompt 08b, A2).
   const [denominaciones, setDenominaciones] =
@@ -828,15 +831,46 @@ export function CajaDelDia() {
       key: "acciones",
       header: "",
       render: (c) => (
-        <Link to={`/ventas/tiquete/${c.id}`} className="text-sm text-accent hover:underline">
-          Tiquete
-        </Link>
+        <span className="flex items-center justify-end gap-3">
+          <Link to={`/ventas/tiquete/${c.id}`} className="text-sm text-accent hover:underline">
+            Tiquete
+          </Link>
+          {/* PEDIR UNA DEVOLUCIÓN (pantallas de caja, 3/3). El
+              administrador podía APROBARLAS desde el 16/12 y nadie podía
+              PEDIRLAS: una bandeja de aprobaciones a la que no llega nada
+              está vacía por construcción.
+
+              No se ofrece sobre un cobro anulado: no hay nada que
+              devolver de una venta que ya no existe. */}
+          {c.estado !== "anulado" && (
+            <button
+              type="button"
+              className="text-sm text-accent hover:underline"
+              onClick={() => setDevolviendo(c.id)}
+            >
+              Devolución
+            </button>
+          )}
+        </span>
       ),
     },
   ];
 
   return (
     <div>
+      <DevolucionModal
+        cobroId={devolviendo}
+        abierto={devolviendo !== null}
+        alCerrar={() => setDevolviendo(null)}
+        alPedir={() => {
+          // SE RECARGA LA SESIÓN: con la devolución aprobada en un paso
+          // --quien la pide es administrador--, el cargo queda anulado y
+          // el total del día cambia. Sin esto, la pantalla seguiría
+          // mostrando el monto viejo.
+          if (sesionId) void recargar(sesionId);
+        }}
+      />
+
       <PageHeader
         titulo={datos.sesion.caja}
         icono="caja"

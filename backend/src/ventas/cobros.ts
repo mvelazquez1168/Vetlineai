@@ -626,6 +626,16 @@ export async function datosDeTiquete(db: PoolClient, cobroId: string) {
             cmp.total_impuesto, cmp.total_venta_neta, cmp.total_descuentos,
             cmp.total_comprobante, cmp.moneda AS moneda_comprobante, cmp.tipo_cambio,
             t.nombre AS clinica, t.logo_url,
+            -- EL DOCUMENTO INTERNO, cuando la clínica tiene el envío a
+            -- Hacienda apagado (pantallas de caja, 2/3).
+            --
+            -- SE ESCRIBÍA Y NO SE LEÍA EN NINGUNA PARTE: «cobrar» inserta
+            -- la fila con su numeración propia desde el 15/12 y el
+            -- tiquete nunca la mostró, así que el cajero entregaba un
+            -- papel sin número y sin decir qué era. Un documento que no
+            -- se puede entregar no sirve de nada.
+            di.numero AS documento_interno_numero,
+            di.motivo AS documento_interno_motivo,
             e.nombre AS emisor_nombre, e.numero_identificacion AS emisor_identificacion,
             e.ubicacion_otras_senas, e.telefono_numero, e.correo AS emisor_correo
        FROM vta_cobros co
@@ -636,6 +646,10 @@ export async function datosDeTiquete(db: PoolClient, cobroId: string) {
        LEFT JOIN fact_comprobantes cmp ON cmp.id = co.comprobante_id
        LEFT JOIN tenants t ON t.id = co.tenant_id
        LEFT JOIN fact_emisores e ON e.tenant_id = co.tenant_id
+       -- Por la CUENTA y no por el cobro: el documento interno se emite
+       -- una vez por venta, y un segundo cobro parcial de la misma cuenta
+       -- tiene que reimprimir ESE número, no quedarse sin ninguno.
+       LEFT JOIN vta_documentos_internos di ON di.cuenta_id = co.cuenta_id
       WHERE co.id = $1`,
     [cobroId]
   );
@@ -651,7 +665,19 @@ export async function datosDeTiquete(db: PoolClient, cobroId: string) {
 
   const lineas = c.rows[0].cuenta_numero
     ? await db.query(
-        `SELECT descripcion, cantidad, precio_unitario, descuento
+        // EL `id` Y SI SALIO DEL INVENTARIO (pantallas de caja, 3/3).
+        //
+        // La devolucion se pide sobre UNA linea, asi que la pantalla
+        // necesita su id; y solo se puede devolver lo que salio del
+        // inventario --un servicio ya prestado se anula, no se devuelve--,
+        // que es lo que dice `movimiento_id`.
+        //
+        // Van en esta consulta y no en una propia porque el tiquete ya es
+        // la fuente unica de «que dice esta venta»: una segunda consulta
+        // podria ofrecer para devolver una linea que el tiquete no
+        // muestra.
+        `SELECT id, descripcion, cantidad, precio_unitario, descuento,
+                movimiento_id IS NOT NULL AS salio_del_inventario
            FROM vta_cargos
           WHERE cuenta_id = (SELECT cuenta_id FROM vta_cobros WHERE id = $1)
             AND anulado_en IS NULL

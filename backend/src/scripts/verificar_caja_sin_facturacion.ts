@@ -32,6 +32,7 @@ import {
   seEnvianComprobantes,
 } from "../facturacion/bloqueoEmision";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
+import { datosDeTiquete } from "../ventas/cobros";
 
 const PREFIJO = "probe-caja-sin-fact";
 
@@ -209,6 +210,88 @@ async function main() {
       MOTIVO_ENVIO_APAGADO === "La clínica apagó el envío de comprobantes a Hacienda",
       "y es una constante exportada, no un texto repetido",
       MOTIVO_ENVIO_APAGADO
+    );
+
+    // ===============================================================
+    console.log("\n7. EL TIQUETE MUESTRA EL DOCUMENTO INTERNO");
+    // ===============================================================
+    //
+    // LA MITAD QUE FALTABA, y es la razon de las pantallas de caja: la
+    // fila se escribia con su numeracion propia desde el 15/12 y
+    // `datosDeTiquete` NO LA LEIA. El cajero imprimia un papel sin numero
+    // y sin decir que era. Un documento que no se puede entregar no sirve
+    // de nada.
+    // EL FIXTURE MINIMO PARA UN TIQUETE: `datosDeTiquete` une la sesion y
+    // la caja, asi que hacen falta las dos. No se usa `cobrar` --que
+    // pediria emisor, inventario y presentaciones-- porque lo que esta
+    // prueba mide es la LECTURA del documento interno, no el cobro.
+    const cobroDelDocumento = await conAlcanceTenant(tenantId, async (db) => {
+      await db.query(
+        `INSERT INTO inv_bodegas (tenant_id, codigo, nombre) VALUES ($1,'PRI','Principal')
+         ON CONFLICT DO NOTHING`,
+        [tenantId]
+      );
+      const caja = (
+        await db.query<{ id: string }>(
+          `INSERT INTO vta_cajas (tenant_id, nombre, bodega_id)
+           VALUES ($1,'Caja probe',(SELECT id FROM inv_bodegas WHERE tenant_id = $1 LIMIT 1))
+           RETURNING id`,
+          [tenantId]
+        )
+      ).rows[0].id;
+      const persona = (
+        await db.query<{ id: string }>(
+          `INSERT INTO personas
+             (tenant_id, nombre, email, password_hash, es_admin_clinica, es_medico)
+           VALUES ($1,'Cajera probe',$2,'x',true,false) RETURNING id`,
+          [tenantId, `${PREFIJO}-caja@probe.test`]
+        )
+      ).rows[0].id;
+      const sesion = (
+        await db.query<{ id: string }>(
+          `INSERT INTO vta_sesiones_caja (tenant_id, caja_id, abierta_por, fondo_crc)
+           VALUES ($1,$2,$3,0) RETURNING id`,
+          [tenantId, caja, persona]
+        )
+      ).rows[0].id;
+      // UN CARGO ANTES DEL COBRO: hay un disparador que impide cobrar
+      // mas de lo que la cuenta suma --«un cargo no se cobra dos
+      // veces»--, asi que sin cargo el cobro de prueba no entra. Es la
+      // base defendiendose, y esta bien que lo haga.
+      await db.query(
+        `INSERT INTO vta_cargos
+           (tenant_id, cuenta_id, origen, descripcion, cantidad, precio_unitario, creado_por)
+         VALUES ($1,$2,'manual','Servicio probe',1,1000,$3)`,
+        [tenantId, cuenta, persona]
+      );
+      return (
+        await db.query<{ id: string }>(
+          `INSERT INTO vta_cobros (tenant_id, cuenta_id, sesion_id, cobrado_por, total)
+           VALUES ($1,$2,$3,$4,1000) RETURNING id`,
+          [tenantId, cuenta, sesion, persona]
+        )
+      ).rows[0].id;
+    });
+
+    const delTiquete = await conAlcanceTenant(tenantId, (db) =>
+      datosDeTiquete(db, cobroDelDocumento)
+    );
+    assert(
+      Number(delTiquete.cobro.documento_interno_numero) > 0,
+      "el tiquete trae el numero del documento interno de esa venta",
+      delTiquete.cobro.documento_interno_numero
+    );
+    assert(
+      !delTiquete.cobro.clave,
+      "y NO trae clave: una venta tiene comprobante electronico o documento interno, nunca los dos",
+      delTiquete.cobro.clave
+    );
+    // EL MOTIVO VIAJA AL TIQUETE, no solo a la base: es lo que permite
+    // que la pantalla diga por que ese papel no es una factura.
+    assert(
+      String(delTiquete.cobro.documento_interno_motivo ?? "").length > 0,
+      "y viaja el motivo, que es lo que la pantalla usa para decir que no tiene valor fiscal",
+      delTiquete.cobro.documento_interno_motivo
     );
   } catch (e) {
     ok = false;

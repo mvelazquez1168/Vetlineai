@@ -145,6 +145,28 @@ export async function regularizarProvisional(
     [p.rows[0].id, datos.fechaVenta, datos.cuentaId, emitido.comprobanteId]
   );
 
+  // Y LA CUENTA SE CIERRA — D-025, el segundo camino.
+  //
+  // Encontrado al hacer que `verificar_ventas_caja` llegara hasta el
+  // final: esta funcion emite el comprobante por **el total de la
+  // cuenta** (`lineasParaFacturar(cuentaId)`) y la dejaba `abierta`. Es
+  // exactamente el defecto de la venta a credito, por otra puerta: la
+  // siguiente visita de ese cliente caia en la cuenta ya facturada y sus
+  // cargos se cobraban sin comprobante.
+  //
+  // Lo delato el propio verificador: la seccion 18 dejaba ₡3 390 de
+  // tabletas colgando, y las secciones 20, 21 y 22 median esa cuenta en
+  // vez de la suya.
+  //
+  // La venta en contingencia se cobro cuando se hizo --por eso hubo un
+  // comprobante provisional en mano--; lo que faltaba era el documento
+  // electronico, y este es el momento en que aparece.
+  await db.query(
+    `UPDATE vta_cuentas SET estado = 'cobrada', cerrada_en = now()
+      WHERE id = $1 AND estado = 'abierta'`,
+    [datos.cuentaId]
+  );
+
   return {
     provisionalId: p.rows[0].id,
     comprobanteId: emitido.comprobanteId,

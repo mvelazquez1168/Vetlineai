@@ -117,6 +117,24 @@ export interface CargoAgregado {
  *
  * Reusar es lo correcto: la cuenta es la cuenta del cliente, no la de
  * la visita. Lo que la cierra es el cobro.
+ *
+ * ---------------------------------------------------------------------
+ * PERO NO SE REUSA UNA CUENTA QUE YA SE FACTURO — D-025, opcion A
+ * ---------------------------------------------------------------------
+ *
+ * Una cuenta ya facturada --con comprobante electronico o con documento
+ * interno-- es una venta **terminada**. Si la siguiente visita cae ahi,
+ * los cargos nuevos se cobran sin comprobante, porque `cobrar` solo
+ * factura la primera vez (y esa regla es correcta: emitir una segunda
+ * factura duplicaria el ingreso declarado).
+ *
+ * Medido en produccion el 16/12: **cero** cuentas abiertas con
+ * comprobante y cero con documento interno, asi que esto no repara nada
+ * --lo previene para enero, cuando Medicavet empiece a facturar--.
+ *
+ * Es la segunda linea de defensa: la primera es que `cobrar` ya no deja
+ * una cuenta facturada sin saldar. Van las dos porque el dia que una se
+ * rompa, la otra sigue impidiendo que una venta salga sin factura.
  */
 export async function cuentaAbiertaDe(
   db: PoolClient,
@@ -125,9 +143,20 @@ export async function cuentaAbiertaDe(
 ): Promise<{ id: string; numero: number } | null> {
   if (!propietarioId) return null;
   const r = await db.query<{ id: string; numero: number }>(
-    `SELECT id, numero FROM vta_cuentas
-      WHERE tenant_id = $1 AND propietario_id = $2 AND estado = 'abierta'
-      ORDER BY abierta_en
+    `SELECT id, numero FROM vta_cuentas cu
+      WHERE cu.tenant_id = $1 AND cu.propietario_id = $2 AND cu.estado = 'abierta'
+        AND NOT EXISTS (SELECT 1 FROM vta_cobros co
+                         WHERE co.cuenta_id = cu.id AND co.comprobante_id IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM vta_documentos_internos d WHERE d.cuenta_id = cu.id)
+        -- Y LA VENTA EN CONTINGENCIA YA REGULARIZADA, que es el tercer
+        -- camino por el que una cuenta llega a estar facturada: su
+        -- comprobante no cuelga de «vta_cobros» sino de
+        -- «vta_provisionales», asi que las dos condiciones de arriba no
+        -- lo veian. (Sin comillas invertidas: estamos dentro de una
+        -- plantilla de texto de TypeScript.)
+        AND NOT EXISTS (SELECT 1 FROM vta_provisionales pr
+                         WHERE pr.cuenta_id = cu.id AND pr.comprobante_id IS NOT NULL)
+      ORDER BY cu.abierta_en
       LIMIT 1`,
     [tenantId, propietarioId]
   );

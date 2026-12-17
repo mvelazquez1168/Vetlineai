@@ -294,6 +294,49 @@ export async function cobrar(
   const hayQueFacturar = yaFacturada.rows[0].n === "0" && !envioApagado;
   let documentoInternoNumero: number | undefined;
 
+  // -------------------------------------------------------------------
+  // LO QUE SE FACTURA, SE CIERRA — D-025, opcion A (Miguel, 16/12)
+  // -------------------------------------------------------------------
+  //
+  // El documento --comprobante electronico o documento interno-- se emite
+  // por el TOTAL de la cuenta, y una sola vez. Asi que una cuenta que ya
+  // tiene documento es una venta terminada: lo que el cliente no pago no
+  // es «una cuenta todavia abierta», es una **cuenta por cobrar**.
+  //
+  // EL DEFECTO QUE ESTO CIERRA: dejar la cuenta abierta despues de
+  // facturarla hacia que la siguiente visita de ese cliente cayera en la
+  // misma cuenta --`cuentaAbiertaDe` reusa la que este abierta-- y sus
+  // cargos se cobraran **sin comprobante**, porque facturar solo pasa la
+  // primera vez. Medido con una sonda dentro de esta misma funcion:
+  //
+  //     yaFacturada=0  hayQueFacturar=true   -> emite la factura
+  //     yaFacturada=1  hayQueFacturar=false  -> no emite nada
+  //
+  // ...las dos ventas en la misma cuenta.
+  //
+  // POR QUE SE RECHAZA EN VEZ DE PASAR EL RESTO A CREDITO SOLO: pasarlo
+  // solo le daria credito a un cliente que puede no tenerlo habilitado, o
+  // por encima de su limite, sin que nadie lo decida. El medio `credito`
+  // existe justo para eso y pasa por las cinco validaciones de
+  // `revisarVentaACredito`. Quien cobra elige: cobra el resto, o lo pone
+  // en la cuenta del cliente.
+  //
+  // Y NO TOCA EL CASO NORMAL: un cobro que cubre el total --en efectivo,
+  // tarjeta, mixto o entero a credito-- no ve esta validacion nunca.
+  if (hayQueFacturar || (envioApagado && yaFacturada.rows[0].n === "0")) {
+    const recibidoParaCerrar =
+      Math.round(convertidos.reduce((a, m) => a + m.montoCrc, 0) * 100) / 100;
+    if (recibidoParaCerrar + 0.01 < totales.saldo) {
+      const falta = Math.round((totales.saldo - recibidoParaCerrar) * 100) / 100;
+      throw new Error(
+        `Esta venta se va a facturar por el total (₡${totales.total}) y los medios de pago ` +
+          `suman ₡${recibidoParaCerrar}: faltan ₡${falta}. Una venta facturada no queda a medio ` +
+          `cobrar. Cobrá el resto, o agregá ₡${falta} con el medio «a crédito» para que quede ` +
+          `en la cuenta por cobrar del cliente.`
+      );
+    }
+  }
+
   if (envioApagado && yaFacturada.rows[0].n === "0") {
     const total = await totalDeCuenta(db, s.cuentaId);
     // EL NÚMERO LO DA LA BASE, no el código: dos cobros simultáneos
@@ -494,9 +537,17 @@ export async function cobrar(
     );
   }
 
-  // Si quedó saldada, la cuenta se cierra.
+  // LA CUENTA SE CIERRA SI QUEDO SALDADA **O SI SE FACTURO** (D-025).
+  //
+  // Las dos condiciones dicen lo mismo desde dos lados, y estan las dos a
+  // proposito: la validacion de mas arriba garantiza que una cuenta
+  // facturada quede saldada, y esta garantiza que, si alguna vez esa
+  // validacion se saltara, la cuenta igual no quede abierta para
+  // tragarse los cargos de la proxima visita. Una de las dos sobra
+  // mientras la otra funcione; ninguna sobra el dia que la otra falle.
   const despues = await totalDeCuenta(db, s.cuentaId);
-  if (despues.saldo <= 0.01) {
+  const seFacturo = !!comprobanteId || documentoInternoNumero !== undefined;
+  if (despues.saldo <= 0.01 || seFacturo) {
     await db.query(
       `UPDATE vta_cuentas SET estado = 'cobrada', cerrada_en = now() WHERE id = $1`,
       [s.cuentaId]

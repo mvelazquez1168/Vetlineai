@@ -1973,11 +1973,15 @@ las 6 de Vetline», y el comentario lo dice).
 
 ---
 
-## D-023 · «Estudios por asignar» dice 2 456 arriba y muestra 0 en la lista
+## D-036 · «Estudios por asignar» dice 2 456 arriba y muestra 0 en la lista
 
 **Encontrado:** 16/12/2026, midiendo producción con lecturas de solo consulta.
-**Estado:** diagnosticado, **sin corregir**. Toca datos de producción y no hay entorno local donde
-probar el arreglo (ver `docs/reportes/noche-2026-12-15.md`).
+**CERRADO el 16/12/2026 por la noche** (migración 317 + `documentoDeLaCola.ts`), con
+`verificar_estudios_por_asignar` en 48/48 y la sección 9 nueva.
+
+> **Nota sobre el identificador:** este defecto se anotó como «D-023», que ya estaba usado por otro
+> —el médico sin colegiatura que no se puede editar—. Se renumeró a D-036 el 16/12. Siguen
+> duplicados **D-015** y los de esta misma tanda que ya se renumeraron; ver la nota del final.
 
 ### La causa, medida
 
@@ -2022,7 +2026,7 @@ diciembre.
 3. Que la pantalla, mientras tanto, **no diga 2 456 si no puede mostrar ninguna**: o muestra el
    número que puede abrir, o dice al lado cuántas no puede resolver y por qué.
 
-## D-024 · `verificar_recordatorios_arranque` falla 2 de 80 aserciones
+## D-037 · `verificar_recordatorios_arranque` falla 2 de 80 aserciones
 
 **Encontrado:** 16 de diciembre, 20:4x, al correr los verificadores del punto 1 de la cola.
 
@@ -2059,7 +2063,7 @@ comportamiento que ya está desplegado desde `16e1b32`, y los otros verificadore
 —`verificar_tope_y_vista_previa` 36/36, `verificar_filtro_recordatorios_12_meses` 11/11,
 `verificar_vacunas_por_vencer` 42/42— están en verde.
 
-## D-025 · Una venta a crédito deja la cuenta abierta, y la próxima compra se cobra sin factura
+## D-038 · Una venta a crédito deja la cuenta abierta, y la próxima compra se cobra sin factura
 
 **Encontrado:** 17 de diciembre, 02:4x, al tratar el punto 3 de la cola del 16/12 («el defecto de
 los abonos: si el que falla es el registro, se corrige»). **Falla el registro, no el verificador.**
@@ -2099,9 +2103,90 @@ pendiente vive en la cuenta por cobrar del cliente (`vta_credito` y abonos). `ab
 reusar una cuenta que ya tiene factura. Hay que ajustar el **cierre de caja**, el **arqueo** y los
 **reportes de cuentas por cobrar** para que cuadren con ese modelo, con sus verificadores.
 
-**Cuándo:** después de los doce puntos chicos del 16/12 y **antes** de las pantallas de caja. No esta
-noche.
+**Cuándo:** Miguel lo adelantó esa misma noche («termina el 3 y el 5 y despliegas 3, 4, 5 juntos»),
+cambiando el «esta noche no» de su mensaje anterior.
 
 **Criterio de cierre:** `verificar_ventas_caja` en verde entero —hoy pasa las 12 secciones
 anteriores y muere en la 13— con el escenario real: venta a crédito, segunda venta del mismo
 cliente, y **dos facturas**, no una.
+
+## CERRADO el 16/12/2026 por la noche — 146/146
+
+**Medido en producción antes de tocar nada:** cero cuentas abiertas con comprobante, cero con
+documento interno, cero cobros parciales, cero facturas a crédito y cero medios «crédito». O sea que
+**no había nada que reparar**: esto es prevención para enero.
+
+**Lo que se hizo:**
+
+1. **Lo que se factura, se cierra.** `cobrar` rechaza un cobro que vaya a emitir documento
+   —comprobante o documento interno— y no cubra el total, y dice qué hacer: cobrar el resto o
+   agregarlo con el medio «a crédito» para que quede en la cuenta por cobrar. Y la cuenta se cierra
+   si quedó saldada **o si se facturó**: las dos condiciones a propósito, para que si una se
+   rompiera la otra siguiera impidiendo que una venta salga sin factura.
+2. **`cuentaAbiertaDe` no reusa una cuenta ya facturada**, por los tres caminos por los que una
+   cuenta llega a estarlo: cobro con comprobante, documento interno y provisional de contingencia
+   regularizado.
+3. **Un segundo camino del mismo defecto, encontrado haciendo esto:** `regularizarProvisional`
+   emitía el comprobante por el total de la cuenta y la dejaba `abierta`. Lo delató el propio
+   verificador: la sección 18 dejaba ₡3 390 colgando y las secciones 20, 21 y 22 medían esa cuenta
+   en vez de la suya.
+
+**Lo que NO hizo falta tocar, con su motivo:**
+
+- **El arqueo ya cuadra:** `esperadoDeSesion` filtra por `cm.es_fiscal`, y `credito` y `anticipo`
+  son medios internos (`esFiscal = false`), así que nunca pidieron efectivo que no entró.
+- **El cierre de caja** no cuenta cuentas abiertas: cierra la sesión contra sus cobros.
+
+**Lo que queda, anotado aparte:** ver **D-039**, la base de la cuenta por cobrar en un pago mixto.
+
+---
+
+## D-039 · La cuenta por cobrar de un pago mixto cuenta la factura entera
+
+**Encontrado el 16/12/2026 por la noche**, cerrando D-038. **Medido leyendo la fuente**, no
+supuesto.
+
+### Qué pasa
+
+Lo que el cliente debe se deriva de las facturas con `condicion_venta IN ('02','10')` **por su total
+completo**, menos los abonos. Pero el límite de crédito que la caja revisa *antes* de vender se
+calcula con `montoACredito`, que suma **solo la parte a crédito** de los medios de pago.
+
+En una venta mixta —₡50 000 en efectivo y ₡10 000 a crédito— las dos no dicen lo mismo:
+
+| | Dice que debe |
+|---|---:|
+| `montoACredito` (la revisión previa del cobro) | **10 000** |
+| `estadoDeCredito` y `cuentaCorriente` (lo que se le cobra) | **60 000** |
+
+Y el verificador tiene una aserción que fija justamente la primera: «pago mixto: solo los 10 000 a
+credito consumen limite, no los 50 000».
+
+### Qué consecuencia tiene
+
+El cliente que pagó la mitad en efectivo aparece debiendo el total, su límite se consume de más, y
+la gestión de cobranza lo llama por plata que ya entró. Hoy no se nota: en producción hay **cero**
+ventas mixtas con crédito, porque no hay ninguna venta a crédito.
+
+### Dónde está, contado
+
+El mismo criterio aparece en **seis** lugares: `ventas/credito.ts` (dos veces),
+`ventas/reportes.ts`, `finanzas/cobranza.ts`, `finanzas/flujoCaja.ts` y `expediente/resumen.ts`.
+Es la otra mitad del problema: un criterio repetido seis veces no se corrige en uno solo.
+
+### Criterio de cierre
+
+La base de la deuda es **la parte a crédito** de cada factura —derivable de `vta_cobro_medios` con
+`medio = 'credito'`, sin columna nueva—, definida **una sola vez** y usada por los seis; más una
+aserción con el escenario mixto: ₡50 000 en efectivo y ₡10 000 a crédito dejan al cliente debiendo
+₡10 000, no ₡60 000, en los seis lugares.
+
+---
+
+## Nota sobre identificadores repetidos
+
+Al cerrar D-038 se descubrió que el registro tenía **cuatro identificadores usados dos veces**:
+D-015, D-023, D-024 y D-025. Los tres de la tanda del 16/12 se renumeraron a **D-036, D-037 y
+D-038**. **D-015 sigue duplicado** y es anterior: no se tocó porque informes y commits viejos lo
+referencian, y renumerarlo rompería esas referencias sin arreglar nada. Queda dicho acá para que
+quien lo busque sepa que hay dos.

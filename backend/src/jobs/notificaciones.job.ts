@@ -487,10 +487,28 @@ export async function ejecutarJobNotificaciones(
   opciones: { sinMirarLaHora?: boolean } = {}
 ) {
   try {
+    // LO ENCOLADO SE DESPACHA TODAS LAS HORAS, Y VA PRIMERO.
+    //
+    // No mira la hora de salida de la clinica a proposito: lo encolado ya
+    // tiene su propio reloj --la franja de silencio-- y lo que espera es
+    // justamente a que esa franja se abra. Pasarle el filtro lo dejaria
+    // esperando hasta la hora de salida del dia siguiente.
+    //
+    // Y ES UNA MEJORA SOBRE LO DE ANTES, no solo un acomodo: con el cron
+    // de una vez por dia, un aviso encolado a las 10:00 por estar fuera
+    // de la franja se reintentaba al dia siguiente a las 10:00, otra vez
+    // fuera de la franja --la cadena que vencio los 24 recordatorios del
+    // arranque, documentada mas arriba--. Ahora se reintenta a la hora
+    // siguiente, que es cuando la franja puede haberse abierto.
+    //
+    // VA ANTES DEL CORTE por hora: con el corte adelante, el retorno
+    // temprano se lo saltaba, y el comentario decia que no.
+    await procesarEncolados();
+
     // LAS QUE ESTAN EN SU HORA, UNA SOLA VEZ (punto 8 del 16/12).
     //
-    // Con la lista vacia el trabajo no hace nada y no escribe nada: es lo
-    // que pasa las 23 horas del dia en las que ninguna clinica manda.
+    // Con la lista vacia no se dispara nada nuevo: es lo que pasa las 23
+    // horas del dia en las que ninguna clinica manda.
     const enSuHora = opciones.sinMirarLaHora ? null : await clinicasEnSuHora();
     if (enSuHora !== null && enSuHora.length === 0) return;
 
@@ -504,11 +522,6 @@ export async function ejecutarJobNotificaciones(
     // y no en un cron propio: las dos cosas son «lo que hay que avisar
     // hoy», y dos relojes para lo mismo son dos horarios que un dia no
     // coinciden.
-    // LOS ENCOLADOS NO MIRAN LA HORA DE LA CLINICA, a proposito: ya
-    // tienen la suya --la franja de silencio-- y lo que esperan es
-    // justamente a que esa franja se abra. Filtrarlos por la hora de
-    // salida los dejaria esperando un dia entero mas.
-    await procesarEncolados();
   } catch (err) {
     console.error("[jobs:notificaciones] Error al ejecutar el job de notificaciones", err);
   }

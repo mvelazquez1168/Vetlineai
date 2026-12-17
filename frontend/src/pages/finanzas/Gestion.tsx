@@ -951,6 +951,15 @@ function PanelRentabilidad({ periodo }: { periodo: { desde: string; hasta: strin
                   valor: items.pareto.criterio === "ingresos" ? i.ingresos : i.margen,
                   color: colorDeCuadrante(i.cuadrante ?? "")?.hex ?? colorDeMetrica("margen"),
                 }))}
+                /* LA CURVA ACUMULADA Y LA MARCA DEL 80 % (punto 10 del
+                   16/12). Quince barras ordenadas de mayor a menor no son
+                   un Pareto: les falta lo único que un Pareto contesta,
+                   que es cuántos ítems hacen el 80 %. El porcentaje sale
+                   del backend --el mismo `acumuladoPct` que muestra la
+                   tabla de arriba-- y no se vuelve a sumar acá: serían
+                   dos números que un día no coinciden, y se ven uno al
+                   lado del otro. */
+                acumuladoPct={items.pareto.items.slice(0, 15).map((i) => i.acumuladoPct)}
                 formatearValor={colones}
                 mensajeVacio="No hay nada positivo en el período."
               />

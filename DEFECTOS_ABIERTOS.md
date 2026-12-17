@@ -2058,3 +2058,44 @@ explica por qué.
 comportamiento que ya está desplegado desde `16e1b32`, y los otros verificadores del envío
 —`verificar_tope_y_vista_previa` 36/36, `verificar_filtro_recordatorios_12_meses` 11/11,
 `verificar_vacunas_por_vencer` 42/42— están en verde.
+
+## D-025 · Una venta a crédito deja la cuenta abierta, y la próxima compra se cobra sin factura
+
+**Encontrado:** 17 de diciembre, 02:4x, al tratar el punto 3 de la cola del 16/12 («el defecto de
+los abonos: si el que falla es el registro, se corrige»). **Falla el registro, no el verificador.**
+
+**Medido** con una sonda dentro de `cobrar`, en el verificador `verificar_ventas_caja` sección 13:
+
+```
+cuenta 71543894…  yaFacturada=0  hayQueFacturar=true   → emite la factura
+cuenta 71543894…  yaFacturada=1  hayQueFacturar=false  → no emite nada
+```
+
+Las dos ventas cayeron **en la misma cuenta**. La cadena:
+
+1. Una venta a crédito deja la cuenta en `abierta`: `cobros.ts` solo la cierra
+   `if (despues.saldo <= 0.01)`, y a crédito el saldo queda pendiente.
+2. `cuentaAbiertaDe` reusa **cualquier** cuenta `abierta` de ese cliente: filtra por tenant y
+   propietario, **sin mirar sesión ni fecha**.
+3. La próxima visita de ese cliente —otro día, otro cajero— cae en la cuenta vieja.
+4. El segundo cobro aplica su propia regla, que es correcta —«solo se factura la primera vez: un
+   pago parcial posterior no emite otra factura, eso duplicaría el ingreso»— y **los cargos nuevos
+   se cobran sin comprobante electrónico**.
+
+**Por qué importa en enero:** cuando Medicavet empiece a facturar, todo cliente con una venta a
+crédito impaga arrastra una cuenta abierta y su siguiente compra sale sin factura.
+
+**Las dos salidas, y hay que elegir:**
+
+- **A (recomendada) — la cuenta se cierra cuando se factura.** Una venta a crédito ya está vendida y
+  facturada; lo pendiente es una **cuenta por cobrar del cliente**, que vive en `vta_credito` y en
+  los abonos, no en una cuenta de caja abierta. Es lo que hace cualquier sistema de facturación.
+  **Toca el cierre de caja, el arqueo y los reportes de cuentas por cobrar.**
+- **B — el reuso se limita a la sesión de caja del día.** Más chico, pero deja en pie la
+  contradicción: una cuenta «abierta» que ya se facturó.
+
+**No se tocó** porque A es un cambio de modelo y necesita la decisión de Miguel.
+
+**Criterio de cierre:** `verificar_ventas_caja` en verde entero —hoy pasa las 12 secciones
+anteriores y muere en la 13— con el escenario real: venta a crédito, segunda venta del mismo
+cliente, y **dos facturas**, no una.

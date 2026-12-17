@@ -153,9 +153,10 @@ export function ColasDeMigracion() {
                       ? `${c.sinDocumento} no cruzan con ninguna venta de la clínica. `
                       : "") +
                     (c.sinCliente > 0
-                      ? `${c.sinCliente} salen de una venta que no tiene cliente, y la pregunta ` +
-                        `de esta cola es de cuál mascota DEL CLIENTE es: primero hay que ` +
-                        `asignarle el cliente a esa venta, desde Caja.`
+                      ? `${c.sinCliente} salen de una venta importada que no tiene cliente, y la ` +
+                        `pregunta de esta cola es de cuál mascota DEL CLIENTE es. Hoy no hay ` +
+                        `pantalla para enlazarle el cliente a una venta ya cobrada: está ` +
+                        `anotado en el BACKLOG.`
                       : "")
                   }
                 >

@@ -44,8 +44,13 @@ export interface ResolucionDeDocumentos {
    * 1 583. Es el mismo defecto de la 317 un tamaño más chico.
    *
    * No se pueden resolver eligiendo: la pregunta de la cola es de cuál
-   * mascota DEL CLIENTE es, y sin cliente no hay entre qué elegir. El
-   * camino de esas es asignarle el cliente a la venta, en Caja.
+   * mascota DEL CLIENTE es, y sin cliente no hay entre qué elegir.
+   *
+   * Y HOY NO SE PUEDEN DESTRABAR DESDE NINGUNA PANTALLA. Lo dije mal una
+   * vez: `asignarClienteDeCuenta` rechaza cualquier cuenta que no esté
+   * `abierta` —«lo que se cobró se cobró»— y estas 619 cuelgan de 486
+   * cuentas **cobradas**, todas importadas. Las 619 sí tienen el nombre
+   * del cliente en texto. Ver D-040.
    */
   sinCliente: number;
 }

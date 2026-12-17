@@ -1053,3 +1053,13 @@ primero evita dos lugares donde vive «este cliente tiene un descuento pendiente
 fidelización. Va la primera salvo indicación contraria.
 
 Entra **después** de los doce puntos chicos del 16/12 y de las pantallas de caja.
+
+## Las 619 ventas importadas sin cliente (D-040)
+
+**Anotado el 17/12/2026.** De «Estudios por asignar», 619 filas cuelgan de 486 ventas importadas
+`cobrada` sin cliente enlazado. Todas tienen el nombre en texto. Hoy ninguna pantalla puede
+enlazarlas: `asignarClienteDeCuenta` solo acepta cuentas `abierta`.
+
+**Dos salidas, a decisión de Miguel:** correr `enlazar_cuentas_por_nombre` en seco y ver cuántas
+cruzan exacto y único, o construir la pantalla que falta para una venta importada. No se empieza
+hasta que lo decida.

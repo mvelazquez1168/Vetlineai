@@ -2190,3 +2190,54 @@ D-015, D-023, D-024 y D-025. Los tres de la tanda del 16/12 se renumeraron a **D
 D-038**. **D-015 sigue duplicado** y es anterior: no se tocó porque informes y commits viejos lo
 referencian, y renumerarlo rompería esas referencias sin arreglar nada. Queda dicho acá para que
 quien lo busque sepa que hay dos.
+
+---
+
+## D-040 · 619 estudios atados a una venta importada sin cliente, y ninguna pantalla los destraba
+
+**Encontrado el 17/12/2026 de madrugada**, cuando Miguel preguntó «¿cómo que se destraban desde
+caja?» sobre una afirmación mía. **Tenía razón: la afirmación era falsa y no la había comprobado.**
+
+### Qué pasa
+
+De las 2 456 filas de «Estudios por asignar» de Medicavet, **619 salen de una venta que no tiene
+cliente enlazado**. Esas filas no se pueden resolver eligiendo —la pregunta es de cuál mascota *del
+cliente* es la muestra— y la migración 318 las marca y las cuenta aparte, que es lo correcto.
+
+Lo que **no** es correcto es lo que dije sobre cómo se destraban. `asignarClienteDeCuenta`
+(`backend/src/ventas/cuentas.ts:350`) rechaza cualquier cuenta que no esté `abierta`:
+
+> «Una cuenta cobrada no cambia de dueño. Lo que se cobró se cobró, y el comprobante ya salió.»
+
+Y la única pantalla que la llama es Caja → Cobro, que trabaja sobre la cuenta abierta del momento.
+
+### Lo medido en producción
+
+| | |
+|---|---:|
+| Filas de la cola sin cliente | **619** |
+| Cuentas de las que cuelgan | **486** |
+| …en estado `cobrada` | **486** (todas) |
+| …con el nombre del cliente **en texto** | **619** (todas) |
+
+O sea: **el dato está, falta el enlace**. Ejemplos reales de `cliente_nombre`: «LIGIA ROJAS», «JUAN
+JOSE MENDEZ CAMPOS», «SONIA MARIA ALFARO ZAMORA».
+
+### Las dos salidas
+
+1. **Correr `enlazar_cuentas_por_nombre`** —la regla del sistema, coincidencia exacta y única del
+   nombre normalizado, la misma que usa la importación diaria— sobre esas 486. Corre en seco por
+   omisión. Las que crucen se destraban solas.
+2. **Construir el camino que falta:** poder enlazarle el cliente a una venta **importada** ya
+   cobrada. Es distinto de cambiarle el cliente a una venta cobrada de verdad —acá no hay
+   comprobante emitido ni paquete descontado, es historia importada sin enlace— pero es una
+   excepción a esa regla y necesita su pantalla y su verificador.
+
+**No se empezó ninguna de las dos:** queda para que Miguel decida, según la regla de que todo
+requisito nuevo va al BACKLOG.
+
+### Criterio de cierre
+
+Las 619 bajan a cero, o lo que quede está dicho en la pantalla con un camino que de verdad exista.
+Y una aserción que impida volver a mandar a la gente a una pantalla que no puede hacer lo que el
+texto promete.

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { capa } from "./ui/capas";
+import { PopoverAnclado } from "./ui/PopoverAnclado";
 import { useAuth } from "../hooks/useAuth";
 import { useChatNoLeidos } from "../hooks/useChatNoLeidos";
 import { adminApi, NotificacionUso } from "../lib/adminApi";
@@ -83,16 +83,10 @@ export function NotificacionesPersonalesBell() {
     return () => clearInterval(intervalo);
   }, [esAdminClinica]);
 
-  useEffect(() => {
-    if (!abierto) return;
-    const onClickFuera = (e: MouseEvent) => {
-      if (contenedorRef.current && !contenedorRef.current.contains(e.target as Node)) {
-        setAbierto(false);
-      }
-    };
-    document.addEventListener("mousedown", onClickFuera);
-    return () => document.removeEventListener("mousedown", onClickFuera);
-  }, [abierto]);
+  // EL CIERRE LO HACE EL POPOVER (17/12). Estaba acá con `mousedown` +
+  // `contains`, y ese camino deja de servir con el panel en un portal: el
+  // panel ya no está «dentro» del contenedor, así que el primer clic
+  // sobre la propia lista la cerraría.
 
   const usoNoLeidas = uso.filter((n) => !n.leida).length;
   // LO QUE EL CHAT RECLAMA TAMBIÉN SUENA EN LA CAMPANA (pedido del
@@ -161,7 +155,14 @@ export function NotificacionesPersonalesBell() {
       </button>
 
       {abierto && (
-        <div className={`absolute right-0 ${capa("DESPLEGABLE")} mt-2 w-96 rounded-2xl border border-black/5 bg-surface shadow-xl`}>
+        <PopoverAnclado
+          anclaRef={contenedorRef}
+          abierto={abierto}
+          alCerrar={() => setAbierto(false)}
+          ancho={384}
+          etiqueta="Notificaciones"
+        >
+        <div>
           <div className="px-4 py-3">
             <p className="font-bold text-text-primary">Notificaciones</p>
           </div>
@@ -323,6 +324,7 @@ export function NotificacionesPersonalesBell() {
             </div>
           )}
         </div>
+        </PopoverAnclado>
       )}
     </div>
   );

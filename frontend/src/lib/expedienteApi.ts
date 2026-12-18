@@ -969,6 +969,12 @@ export const atencionApi = {
       totalPendiente: number;
       recetaFirmada: boolean;
       recetaLineas: number;
+      /**
+       * QUÉ QUEDÓ SIN LLENAR (17/12). Vacío = completa. Con algo adentro,
+       * la atención quedó marcada para revisar y la pantalla lo dice con
+       * estas mismas palabras: no se vuelven a redactar acá.
+       */
+      faltantes: string[];
     }>(`/expediente/atenciones/${atencionId}/cerrar`, "POST", d),
 
   // --- prompt 07c ----------------------------------------------------
@@ -1227,7 +1233,10 @@ export interface ResumenCierre {
   recordatorios: Array<{ que: string; cuando: string }>;
   control: { fecha: string; motivo: string | null } | null;
   receta: { lineas: number; dispensadas: number } | null;
+  /** Lo que de verdad no deja cerrar: ya cerrada, o quien mira no firma. */
   impedimentos: Impedimento[];
+  /** Lo que falta y cierra igual (17/12). Ámbar, no rojo. */
+  advertencias: Impedimento[];
 }
 
 export interface Impedimento {

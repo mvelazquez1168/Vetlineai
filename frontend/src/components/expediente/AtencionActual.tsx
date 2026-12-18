@@ -746,6 +746,18 @@ export function AtencionActual({
       setPanel(null);
       onCerrada?.();
 
+      // LO QUE FALTÓ, DICHO AL CERRAR (17/12). Va en un aviso aparte y no
+      // mezclado con el de la cuenta: son dos cosas distintas --qué pasó
+      // con la plata y qué quedó sin llenar-- y juntarlas en una frase
+      // dejaba la segunda invisible. El texto es el del servidor, sin
+      // redactarlo de nuevo acá: si un día cambia la regla, cambia en un
+      // solo lugar.
+      if (r.faltantes.length > 0) {
+        toast.aviso(
+          `${r.faltantes.join(" ")} La consulta queda marcada para revisar.`
+        );
+      }
+
       // DE LA ATENCIÓN A LA CAJA, sin dejar a nadie a mitad de camino
       // (2026-11-27). Antes la pantalla decidía con `r.cargos`, que es
       // lo que ESTE cierre creó. Si la atención ya estaba cerrada —el

@@ -768,17 +768,13 @@ async function main() {
     "y la cita dice la verdad: el paciente está adentro, sin turno previo"
   );
 
-  await debeFallar("cerrar una atención sin evaluación ni nota", () =>
-    conAlcanceTenant(tenantId, (db) =>
-      cerrarAtencion(db, tenantId, sinCita.id, { personaId: medicoId })
-    )
-  );
-
-  // Una urgencia que no genera cargos es legítima: se cierra igual, con
-  // su cuenta en cero.
-  await conAlcanceTenant(tenantId, (db) =>
-    guardarSoap(db, sinCita.id, { evaluacion: "Contractura muscular. Reposo." })
-  );
+  // CERRAR SIN EVALUACIÓN YA NO FALLA — 17/12. Esta aserción era un
+  // `debeFallar` y hoy es su contraria, por la urgencia de Medicavet: dos
+  // días sin poder cerrar atenciones por esta misma validación. Lo que se
+  // verifica ahora es que el cierre ocurre Y que queda dicho qué faltó.
+  //
+  // Una urgencia sin cargos también es legítima: se cierra con su cuenta
+  // en cero, que es lo que esta misma sección medía antes.
   const cierreUrgencia = await conAlcanceTenant(tenantId, (db) =>
     cerrarAtencion(db, tenantId, sinCita.id, { personaId: medicoId })
   );
@@ -786,6 +782,21 @@ async function main() {
     [cierreUrgencia.cargos, cierreUrgencia.total],
     [0, 0],
     "una atención sin nada que cobrar se cierra igual, con su cuenta en cero"
+  );
+  assert(
+    cierreUrgencia.faltantes.some((x) => x.includes("sin evaluación")),
+    "y cerrar sin evaluación NO falla: devuelve el faltante en esas palabras",
+    cierreUrgencia.faltantes
+  );
+  const marcada = await pool.query<{ incompleta: boolean; faltantes: string[]; estado: string }>(
+    `SELECT cerrada_incompleta AS incompleta, faltantes_al_cerrar AS faltantes, estado
+       FROM atenciones WHERE id = $1`,
+    [sinCita.id]
+  );
+  igual(
+    [marcada.rows[0].estado, marcada.rows[0].incompleta, marcada.rows[0].faltantes.length > 0],
+    ["cerrada", true, true],
+    "la atención quedó CERRADA y marcada como incompleta, con la lista de lo que faltó"
   );
 
   // -------------------------------------------------------------------

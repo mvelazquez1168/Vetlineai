@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { capa } from "./ui/capas";
+import { PopoverAnclado } from "./ui/PopoverAnclado";
 import { Link } from "react-router-dom";
 import { Icono } from "./ui";
 import { useAuth } from "../hooks/useAuth";
@@ -58,27 +58,13 @@ export function MenuDeUsuario() {
   const [abierto, setAbierto] = useState(false);
   const caja = useRef<HTMLDivElement>(null);
 
-  // SE CIERRA AL HACER CLIC AFUERA Y CON ESCAPE. El clic se mira con
-  // `contains` sobre el contenedor y no con `blur`: un `blur` se
-  // dispara antes del `click` de adentro y se lleva puesta la opción
-  // que la persona estaba eligiendo. Es el mismo defecto que costó una
-  // ronda entera en el selector con buscador.
-  useEffect(() => {
-    if (!abierto) return;
-    const alClic = (e: MouseEvent): void => {
-      if (e.target instanceof Node && caja.current?.contains(e.target)) return;
-      setAbierto(false);
-    };
-    const alTeclado = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") setAbierto(false);
-    };
-    document.addEventListener("mousedown", alClic);
-    document.addEventListener("keydown", alTeclado);
-    return () => {
-      document.removeEventListener("mousedown", alClic);
-      document.removeEventListener("keydown", alTeclado);
-    };
-  }, [abierto]);
+  // EL CIERRE --clic afuera, Escape, desplazamiento-- LO HACE EL
+  // POPOVER. Estaba acá con `mousedown` + `contains`, y ese camino dejaba
+  // de servir al dibujar el panel en un portal: el panel ya no está
+  // «dentro» del contenedor, así que `contains` lo daría por afuera y el
+  // primer clic sobre el propio menú lo cerraría. El popover resuelve los
+  // tres casos en un solo lugar, y además cierra al desplazar, que este
+  // efecto no hacía.
 
   return (
     <div className="relative" ref={caja}>
@@ -93,11 +79,25 @@ export function MenuDeUsuario() {
         {iniciales(esAdminClinica, esMedico)}
       </button>
 
-      {abierto && (
-        <div
-          role="menu"
-          className={`absolute right-0 ${capa("DESPLEGABLE")} mt-2 w-72 rounded-xl border border-black/10 bg-surface p-4 shadow-lg`}
-        >
+      {/* EN UN PORTAL, NO «absolute» (defecto del punto 9, 17/12). El
+          encabezado está pegado con la capa de MARCO, y eso crea un
+          contexto de apilamiento: adentro, la capa DESPLEGABLE de este
+          menú solo compite con sus hermanos; afuera, todo el encabezado
+          vale lo que vale el encabezado. La cabecera del paciente
+          --«.franja-pegada»-- vale lo mismo y va después en el documento,
+          y por eso ganaba ella. Salir del árbol es lo único que lo
+          arregla; subir el número, no.
+
+          Los números van dichos por su nombre a propósito: escribirlos
+          acá los dejaba marcados por el propio verificador de capas. */}
+      <PopoverAnclado
+        anclaRef={caja}
+        abierto={abierto}
+        alCerrar={() => setAbierto(false)}
+        ancho={288}
+        etiqueta="Mi cuenta"
+      >
+        <div className="p-4">
           <p className="truncate text-sm font-semibold text-text-primary">
             {nombreDelRol(esAdminClinica, esMedico)}
           </p>
@@ -169,7 +169,7 @@ export function MenuDeUsuario() {
             Cerrar sesión
           </button>
         </div>
-      )}
+      </PopoverAnclado>
     </div>
   );
 }

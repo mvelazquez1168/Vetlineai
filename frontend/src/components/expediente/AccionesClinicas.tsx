@@ -972,6 +972,38 @@ export function ResumenDelCierre({ atencionId }: { atencionId: string }) {
         </ul>
       )}
 
+      {/*
+        LO QUE FALTA Y NO TRABA — 17/12, el día que Medicavet estuvo dos
+        días sin poder cerrar. Va en ámbar y con el enlace al campo, igual
+        que antes; lo que cambia es que ya no es una pared. El título lo
+        dice con todas las letras para que nadie lo lea como un error:
+        esto se cierra, y queda anotado así.
+      */}
+      {r.advertencias.length > 0 && (
+        <div className="rounded-lg border border-warning/40 bg-warning/10 p-2">
+          <p className="text-xs font-semibold text-text-primary">
+            Falta esto, y cierra igual. Queda anotado para revisarlo después:
+          </p>
+          <ul className="mt-1 space-y-1.5 text-text-secondary">
+            {r.advertencias.map((i, n) => (
+              <li key={n}>
+                <span>{i.texto}</span>
+                {i.donde && <span className="block text-xs opacity-90">{i.donde}</span>}
+                {i.ancla && (
+                  <button
+                    type="button"
+                    className="mt-0.5 text-xs font-semibold text-accent underline underline-offset-2"
+                    onClick={() => irAlCampo(i.ancla!)}
+                  >
+                    Ir al campo
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div>
         <p className="text-text-muted">
           {r.cargos.length === 0

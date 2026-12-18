@@ -2393,3 +2393,29 @@ construir.
 El guion de despliegue **sí** se comportó bien: detectó que la construcción no terminó, mostró el
 error del registro y **no dijo «DESPLEGADO»**. Producción siguió en `a1138c3`, sana, todo el
 tiempo. Esa parte es de la corrección del 3/12 (Cola 03/12 · 1) y funcionó tal como se escribió.
+
+---
+
+## D-045 · El costo de la venta no se congela: corregir un costo hoy reescribe el margen de meses cerrados
+
+**Anotado el 18/12/2026 por Miguel, como defecto de diseño. No corregido.**
+El detalle completo y lo que hay que construir están en `docs/BACKLOG.md`, entrada «El costo de la
+venta se congela, como el precio».
+
+### El defecto, en una línea
+
+`vta_cargos` no guarda el costo, y `COSTO_DIRECTO` (`backend/src/finanzas/costos.ts:124`) cae al
+`prod_ref.costo_referencia` **de hoy** para todo cargo sin movimiento de inventario. En Medicavet
+eso es **todo**: 48 868 cargos importados y cero movimientos.
+
+### La consecuencia operativa, que es lo urgente
+
+**Nadie debe cargar costos de referencia en Medicavet hasta que esto se corrija.** Un costo cargado
+hoy cambia el margen de octubre y noviembre, hacia atrás, sin dejar rastro de que cambió.
+
+Esto no es una recomendación de estilo: es la diferencia entre un reporte y una foto que se mueve.
+
+### Criterio de cierre
+
+El costo escrito en la línea al vender, los reportes leyendo solo ese valor, y una aserción que
+compruebe que **cambiar el costo del catálogo no mueve el margen de una venta ya hecha**.

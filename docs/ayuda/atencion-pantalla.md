@@ -26,6 +26,23 @@ va la consulta sin interrumpir.
 4. Al terminar, **Cerrar la atención (F4)**. Lo que pasa al cerrar está en
    [Cerrar la atención](atencion-cierre.md).
 
+### El examen por sistemas está en todas las consultas
+
+En la sección **Objetivo** aparece la lista de sistemas —Apariencia general, Cardiovascular,
+Respiratorio…— cada uno con **No evaluado / Normal / Anormal**. Está en **toda** consulta, sea del
+tipo que sea.
+
+El tipo de consulta puede cambiar **cuáles** son los sistemas: una consulta de dermatología propone
+piel y pelaje, oídos, uñas; una cirugía propone riesgo anestésico y sitio quirúrgico. Un tipo que no
+tenga su propia lista usa la de la consulta general.
+
+Todos arrancan en **No evaluado**, y eso es a propósito: decir que no se miró no es lo mismo que
+decir que estaba bien. Si revisó todo y está normal, el botón **Marcar los que faltan como normal**
+lo resuelve de una vez.
+
+Hasta el 17 de diciembre de 2026, una consulta de un tipo sin lista propia se abría **sin examen por
+sistemas**: la sección Objetivo aparecía sin la lista. Corregido.
+
 ### La columna derecha no se va
 
 El panel de la derecha queda **fijo**: baje todo lo que quiera por el formulario, que el total y

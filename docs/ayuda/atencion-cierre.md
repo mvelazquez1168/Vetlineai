@@ -59,13 +59,24 @@ El IVA no está en ese total: lo calcula la caja al cobrar, con la tarifa de cad
 
 ## Preguntas frecuentes y errores comunes
 
-**El resumen dice «Falta la evaluación o la nota médica».**
-Una consulta sin nada escrito deja una visita vacía en el expediente y nadie sabe qué pasó.
-Escriba al menos la evaluación.
+**El resumen dice «Falta la evaluación», en amarillo.**
+Es un aviso, no un freno: **la atención se cierra igual**. Lo que falte queda escrito en la
+consulta, que aparece marcada para revisarla después. Si puede escribir la evaluación ahora,
+hágalo —es lo que queda en el expediente—; si tiene al paciente adelante, cierre y complétela
+luego con una [adenda](glosario.md#adenda).
+
+**¿Qué significa que la consulta quedó «cerrada incompleta»?**
+Que se firmó con algo sin llenar: la evaluación, el diagnóstico, un hallazgo sin describir, o una
+receta sin confirmar. La consulta está cerrada de verdad —la cuenta se generó, el inventario se
+descontó y los avisos quedaron programados—; la marca sirve para encontrarla después y terminarla.
 
 **Dice que hay sistemas marcados anormales sin describir el hallazgo.**
 Marcar un sistema como anormal sin decir qué se encontró no sirve de nada. La fila queda resaltada
-en rojo hasta que escriba el hallazgo.
+en rojo hasta que escriba el hallazgo. Tampoco impide cerrar: queda anotado.
+
+**¿Hay algo que impida cerrar?**
+Dos cosas, y ninguna es clínica: que la atención **ya esté cerrada**, y que quien está mirando
+**no sea médico** —la firma la pone quien puede firmar—. Todo lo demás avisa y deja seguir.
 
 **Cerré dos veces sin querer.**
 No pasa nada: el segundo cierre no vuelve a cobrar ni a descontar. El sistema lo reconoce y avisa

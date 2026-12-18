@@ -2241,3 +2241,69 @@ requisito nuevo va al BACKLOG.
 Las 619 bajan a cero, o lo que quede está dicho en la pantalla con un camino que de verdad exista.
 Y una aserción que impida volver a mandar a la gente a una pantalla que no puede hacer lo que el
 texto promete.
+
+---
+
+## D-041 · Seis de los doce tipos de consulta no tienen plantilla, y uno de ellos lo escribió la clínica
+
+**Encontrado:** 17 de diciembre de 2026, midiendo la urgencia del cierre de atenciones.
+**Estado:** el síntoma está cerrado; la causa de fondo, no.
+
+### Qué se cerró y qué no
+
+Lo que se corrigió (commit `a1138c3`): **el examen por sistemas ya aparece siempre**, con o sin
+plantilla, porque `asegurarExamenPorSistemas` cae en cascada a los sistemas de consulta general y,
+si tampoco están, a los trece de `SISTEMAS_DE_BASE`.
+
+Lo que **no** se corrigió: que seis de los doce tipos de consulta de Medicavet sigan **sin plantilla
+propia**. Medido en producción el 17/12:
+
+| Tipo de consulta | ¿Tiene plantilla? |
+|---|---|
+| consulta_general, dermatologia, control, vacunacion, cirugia, urgencia | sí |
+| **desparasitacion, enfermedad, herida, certificado, grooming, gastro** | **no** |
+
+Con el arreglo, una consulta «gastro» muestra los trece sistemas de la consulta general. Eso es
+mejor que no mostrar nada, y no es lo correcto: una gastroenterología debería proponer abdomen,
+hidratación y mucosas antes que oídos y uñas, igual que dermatología propone los suyos.
+
+### Por qué no se hizo ahora
+
+Decidir qué sistemas examina cada tipo es criterio clínico, no técnico: lo tiene que escribir quien
+atiende. Inventarlo acá sería poner palabras de médico en un archivo de programador.
+
+### Criterio de cierre
+
+Las seis plantillas escritas con la clínica —o la decisión explícita de que esos tipos usan los de
+la consulta general—, y una aserción que cuente cuántos tipos activos quedan sin plantilla para que
+el número no vuelva a crecer en silencio.
+
+---
+
+## D-042 · El libro de controlados puede quedar con un asiento sin lote
+
+**Encontrado:** 17 de diciembre de 2026, al quitar los bloqueos del cierre.
+**Estado:** abierto a propósito, con la decisión tomada y el costo escrito.
+
+### Qué cambió
+
+Hasta el 17/12, `cerrarAtencion` **no dejaba cerrar** si un medicamento controlado no tenía dosis, o
+si lo administrado en la clínica no había dejado su asiento con lote en `ctl_libro`. El motivo era
+bueno: un asiento sin lote no se puede arquear contra el armario, y el libro es el documento que la
+autoridad mira.
+
+Esa validación se quitó junto con las otras dos, por la orden de que **el cierre nunca se bloquea**.
+Hoy el cierre ocurre y el faltante queda escrito en `atenciones.faltantes_al_cerrar`, con el nombre
+del medicamento y qué le falta.
+
+### El riesgo, dicho con todas las letras
+
+Una atención con un controlado administrado puede cerrarse sin el asiento completo. El dato no se
+pierde —queda la marca de incompleta— pero el libro queda con un hueco hasta que alguien lo
+complete, y nadie está obligado a hacerlo todavía.
+
+### Criterio de cierre
+
+Una pantalla de **consultas cerradas incompletas** —filtrada por `cerrada_incompleta`, con lo que
+le falta a cada una— y, para los controlados en particular, un aviso que llegue a quien arquea
+**antes** del arqueo, no después. Mientras eso no exista, el hueco se descubre leyendo la columna.

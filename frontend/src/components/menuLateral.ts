@@ -75,7 +75,7 @@ export const GRUPO_POR_RUTA: Record<string, GrupoDelMenu> = {
   "/pacientes": "Clínica",
   // Las consultas que se cerraron con algo sin llenar (D-042). Va en
   // Clínica porque lo que falta es contenido clínico.
-  "/consultas-por-completar": "Clínica",
+  "/admin/consultas-por-completar": "Clínica",
   "/admin/propietarios": "Clínica",
 
   // VENTAS

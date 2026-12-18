@@ -208,7 +208,7 @@ const GRUPOS: Grupo[] = [
         // LAS CONSULTAS POR COMPLETAR (D-042). Va en Clínica y no en
         // Administración: lo que hay que terminar es contenido clínico, y
         // quien lo termina es quien atiende.
-        to: "/consultas-por-completar",
+        to: "/admin/consultas-por-completar",
         etiqueta: "Consultas por completar",
         icono: "clinico",
         permiso: "expediente.ver",

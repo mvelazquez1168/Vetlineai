@@ -98,6 +98,57 @@ for (const q of ["Al entrar, ir a", "Avisarme con un sonido", "Mi calendario", "
   ok(!SHELL_SIN_COMENTARIOS.includes(q), `  y ya no está en el lateral`);
 }
 
+
+console.log("\n5. TODA OPCIÓN DEL MENÚ LLEVA A UNA RUTA QUE EXISTE");
+//
+// LA ASERCIÓN QUE FALTABA — 18/12. «Consultas por completar» se agregó al
+// menú apuntando a `/consultas-por-completar`, y su `<Route>` había
+// quedado colgando de `/admin`. El menú se dibujaba, el clic llevaba a
+// Inicio, y ningún verificador dijo nada: el build pasó, el despliegue
+// pasó, y se vio en la pasada visual contra producción.
+//
+// Una opción de menú que lleva a Inicio es peor que una opción que no
+// está: promete una pantalla y devuelve otra.
+//
+// CÓMO SE MIRA: se arman las rutas declaradas en `App.tsx` juntando cada
+// `<Route path="...">` con el prefijo de su padre. No es un intérprete de
+// React Router --no sigue `index`, ni comodines, ni redirecciones-- así
+// que ante la duda NO acusa: solo marca la opción cuya ruta no aparece
+// por ningún lado.
+const APP = readFileSync("src/App.tsx", "utf8");
+const rutasDeclaradas = new Set();
+{
+  // Los padres: `<Route path="/admin"` … y todo lo que cuelgue va con su
+  // prefijo hasta el `</Route>` que lo cierra.
+  const lineas = APP.split(/\r?\n/);
+  const pila = [];
+  for (const linea of lineas) {
+    const abre = /path="(\/[^"]*)"/.exec(linea);
+    const rel = /path="([^/"][^"]*)"/.exec(linea);
+    if (abre) {
+      rutasDeclaradas.add(abre[1]);
+      pila.push(abre[1]);
+    } else if (rel && pila.length > 0) {
+      rutasDeclaradas.add(`${pila[pila.length - 1]}/${rel[1]}`.replace("//", "/"));
+    } else if (rel) {
+      rutasDeclaradas.add(`/${rel[1]}`);
+    }
+  }
+}
+const sinPantalla = [];
+for (const m of SHELL.matchAll(/to:\s*"(\/[^"]*)"/g)) {
+  const ruta = m[1];
+  const existe =
+    rutasDeclaradas.has(ruta) ||
+    [...rutasDeclaradas].some((r) => r.includes(":") && r.split("/").length === ruta.split("/").length);
+  if (!existe) sinPantalla.push(ruta);
+}
+ok(
+  sinPantalla.length === 0,
+  `las ${[...SHELL.matchAll(/to:\s*"(\/[^"]*)"/g)].length} opciones del menú llevan a una ruta declarada en App.tsx` +
+    (sinPantalla.length ? ` — sin pantalla: ${sinPantalla.join(", ")}` : "")
+);
+
 if (fallas > 0) {
   console.log(`\n✗ menu-lateral: ${fallas} fallas`);
   process.exit(1);

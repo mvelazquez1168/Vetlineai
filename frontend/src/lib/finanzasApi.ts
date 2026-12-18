@@ -106,6 +106,8 @@ export interface Recurrente {
   generados: number;
   /** La primera fecha que le toca de hoy en adelante, en la zona de la clínica. */
   proxima_fecha: string | null;
+  /** Le toca en el mes en curso y todavía no se generó: es lo que cuenta el botón. */
+  pendiente_este_mes: boolean;
 }
 
 export interface Deudor {

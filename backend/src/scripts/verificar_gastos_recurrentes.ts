@@ -340,6 +340,20 @@ async function main() {
     "y el trimestral de febrero vuelve el 15 de mayo"
   );
 
+  // EL NUMERO DEL BOTON. En abril de 2027 ya se generó el alquiler (paso 6)
+  // y ni la póliza ni el trimestral tocan: no queda nada por generar.
+  igual(
+    lista2.filter((r) => r.pendiente_este_mes).length,
+    0,
+    "el botón cuenta cero: lo de abril ya está y nada más toca en abril"
+  );
+  const enMayo = await conAlcanceTenant(tenantId, (db) => recurrentes(db, tenantId, "2027-05-02"));
+  igual(
+    enMayo.filter((r) => r.pendiente_este_mes).length,
+    2,
+    "y en mayo cuenta DOS --el alquiler y el trimestral--, no los tres activos"
+  );
+
   // -------------------------------------------------------------------
   console.log("\n=== 10. El recurrente de otra clínica no existe ===");
   const otra = await crearClinica("otra");

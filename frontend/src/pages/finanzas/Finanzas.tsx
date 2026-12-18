@@ -718,7 +718,12 @@ function PanelGastos({ puedeRegistrar }: { puedeRegistrar: boolean }) {
               }
             }}
           >
-            Generar los recurrentes del mes ({recurrentes.filter((r) => r.activo).length})
+            {/* EL NUMERO ES LO QUE VA A GENERAR, no cuántos recurrentes hay:
+                desde la migración 322 un trimestral o un anual pueden estar
+                activos y no tocarles este mes, y lo que ya se generó tampoco
+                se vuelve a generar. Un botón que dice 15 y genera 2 miente. */}
+            Generar los recurrentes del mes (
+            {recurrentes.filter((r) => r.pendiente_este_mes).length})
           </Button>
         </div>
       )}

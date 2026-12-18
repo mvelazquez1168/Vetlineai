@@ -385,7 +385,22 @@ export async function recurrentes(
                 -- no vence «el 1 de este mes». Esa era la primera version y
                 -- decia una fecha de hace diecisiete dias.
                 AND (m.mes + ((g.dia_del_mes - 1) || ' days')::interval)::date >= $2::date)
-              AS proxima_fecha
+              AS proxima_fecha,
+            -- SI LE TOCA EN ESTE MES Y TODAVIA NO SE GENERO. Es lo que el
+            -- boton «Generar los recurrentes del mes (N)» tiene que contar:
+            -- con la 322 ya no todos los activos tocan todos los meses, y un
+            -- boton que dice 15 y genera 2 esta mintiendo. No se puede
+            -- derivar de proxima_fecha --esa descarta las fechas que ya
+            -- pasaron, y el alquiler del dia 1 mirado un 18 todavia puede
+            -- estar sin generar--, asi que es su propia condicion.
+            (g.activo
+             AND fin_recurrente_toca_en(g.frecuencia, g.mes_ancla,
+                                        date_trunc('month', $2::date)::date)
+             AND NOT EXISTS (
+               SELECT 1 FROM fin_gastos fg
+                WHERE fg.recurrente_id = g.id
+                  AND date_trunc('month', fg.fecha) = date_trunc('month', $2::date)
+             )) AS pendiente_este_mes
        FROM fin_gastos_recurrentes g
        JOIN fin_categorias_gasto c ON c.id = g.categoria_id
        LEFT JOIN inv_proveedores p ON p.id = g.proveedor_id

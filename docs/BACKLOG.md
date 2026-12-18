@@ -1284,8 +1284,13 @@ congela. `com_reglas` (migración 157) tiene:
 | `descontar_insumos` | si el porcentaje va sobre el neto de insumos |
 | `vigente_desde` / `vigente_hasta` | para cambiar el trato sin reescribir el pasado |
 
-Se configura en **Administración → Comisiones** (`/admin`, pestaña «Comisiones»), con permiso
-`comisiones.ver_todas`.
+Se configura en **Configuración → «Catálogos y cumplimiento» → pestaña «Comisiones»**
+(`/admin/administracion`), con permiso `comisiones.ver_todas`.
+
+**El camino, dicho con los nombres que están en pantalla.** No existe una sección «Administración»
+en el menú: la reagrupación del 10/12 la repartió entre Clínica, Clientes, Análisis, Vetline Ai,
+Configuración y Datos, y la opción se llama «Catálogos y cumplimiento». Es el mismo defecto que la
+miga que decía «Comercial»: leer el nombre del grupo viejo en vez del que dibuja el menú.
 
 **Dos salvedades que cambian el número:**
 
@@ -1305,3 +1310,44 @@ meses ya cerrados, hacia atrás y sin dejar rastro.
 
 Hoy el margen de octubre puede cambiar porque alguien corrigió un costo en diciembre. Eso no es un
 reporte: es una foto que se mueve.
+
+---
+
+## Rentabilidad → «Productos y servicios» en pestañas
+
+**Anotado el 18/12/2026 por Miguel. No empezado.** Se junta con la entrada «Rentabilidad por ítem:
+ancho, color de la clase y la matriz sin datos»: es la misma pantalla y conviene hacerlo de una vez.
+
+### El problema
+
+Hoy «Productos y servicios» es **una sola página muy larga**: el Pareto del margen, la matriz de
+volumen y margen, la rentabilidad por ítem y el Pareto de clientes, uno debajo del otro. Para
+mirar el tercero hay que pasar por los dos primeros, y no hay forma de enlazar a uno solo.
+
+### Qué construir
+
+Pestañas internas debajo de «Productos y servicios»:
+
+1. **Pareto del margen**
+2. **Matriz volumen y margen**
+3. **Rentabilidad por ítem**
+4. **Pareto de clientes** — o moverlo a «Clientes y equilibrio» si encaja mejor ahí; la decisión es
+   de Miguel y conviene tomarla antes de construir, no después.
+
+Con tres condiciones:
+
+- **cada pestaña muestra un solo elemento**, no un elemento destacado y el resto abajo;
+- **recuerda la última pestaña abierta** —igual que el resto del sistema—;
+- **cada una tiene su propia URL**, para poder enlazarla y para que recargar no devuelva a la
+  primera.
+
+### Lo que ya estaba anotado para esta misma pantalla
+
+- la tabla no cabe a lo ancho en 1920 px (la columna Margen queda cortada);
+- la columna Clase lleva color, con la A destacada;
+- la matriz, cuando casi no hay ítems clasificables, dice que faltan datos y cuántos ítems hay que
+  costear, en vez de mostrar los cuadrantes en cero.
+
+**Y una cuarta cosa que sale de D-045:** mientras el costo no se congele, los números de esta
+pantalla se recalculan con el catálogo de hoy. Conviene resolver el costo antes de pulir la
+presentación de un número que todavía se mueve.

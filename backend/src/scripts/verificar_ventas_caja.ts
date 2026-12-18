@@ -95,6 +95,22 @@ async function main() {
     )
   ).rows[0].id;
 
+  // LOS MODULOS, DECLARADOS. Esta clinica factura: es lo que el
+  // verificador prueba de punta a punta. Sin esta fila `moduloHabilitado`
+  // devuelve false --es fail-closed a proposito, no hay default
+  // permisivo-- y desde que el cobro consulta el modulo ademas del
+  // interruptor (17/12, «caja sin facturacion»), la venta se cerraba con
+  // un documento interno y la asercion «la factura a credito se emitio»
+  // caia con `condicion_venta` de undefined. El fixture no declaraba su
+  // ambiente, y el ambiente paso a importar.
+  for (const modulo of ["ventas", "inventario", "expediente", "facturacion"]) {
+    await pool.query(
+      `INSERT INTO tenant_modulos (tenant_id, modulo, estado, habilitado_en)
+       VALUES ($1,$2,'habilitado',now())`,
+      [tenantId, modulo]
+    );
+  }
+
   const emisorId = (
     await pool.query<{ id: string }>(
       `INSERT INTO fact_emisores (tenant_id, tipo_identificacion, numero_identificacion, nombre,

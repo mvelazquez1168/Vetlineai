@@ -28,14 +28,45 @@ proveedor: el segundo recibo de la luz ya viene clasificado.
 El segundo caso queda marcado **sin comprobante**, que es el dato que el contador necesita: eso no
 se puede deducir.
 
-## Los gastos fijos de cada mes
+## Los gastos fijos: el alquiler, la planilla, la póliza
+
+Un **gasto recurrente** no es un gasto: es la instrucción de que cada vez que toque aparezca
+uno. El alquiler todos los meses, el mantenimiento del equipo cada tres, la póliza una vez al
+año.
+
+### Anotar uno
+
+1. *Finanzas › Gastos* › **Gastos recurrentes**.
+2. **+ Nuevo recurrente**.
+3. Categoría, descripción y **monto estimado** —lo que se espera pagar, no hace falta que sea
+   exacto—.
+4. **Repetir**: todos los meses, cada tres meses o una vez al año.
+5. Si no es mensual, **en qué mes**. En «cada tres meses» ese mes arranca el ciclo: febrero
+   significa febrero, mayo, agosto y noviembre.
+6. **Qué día del mes**.
+7. Antes de guardar, la pantalla dice en palabras lo que va a quedar: *«una vez al año, el 10
+   de marzo»*. Si eso no es lo que quería, cámbielo ahí mismo.
+
+La lista muestra, para cada uno, cuándo le toca **la próxima vez**.
+
+### Generar los del mes
 
 1. *Finanzas › Gastos* › **Generar los recurrentes del mes**.
-2. Cada gasto recurrente activo genera su gasto **estimado** con el monto esperado.
+2. Genera los que **tocan en este mes**: el mensual siempre, el trimestral y el anual solo
+   cuando les toca. Cada uno nace como gasto **estimado** con el monto esperado.
 3. Cuando llega el comprobante real, en ese gasto: **Conciliar**, y se ajusta el monto.
 
 **No nace un segundo gasto.** Es el punto: sin esa conciliación el alquiler aparecería dos veces
-todos los meses y el total del mes mentiría.
+todos los meses y el total del mes mentiría. Y apretar el botón dos veces en el mismo mes no
+duplica nada: la segunda vez contesta que ya estaban generados.
+
+### Pausar, editar y borrar
+
+- **Editar** cambia el monto, el día o cada cuánto. No toca los gastos que ya nacieron.
+- **Pausar** deja de generarlo desde el mes que viene, sin borrar nada. Es lo que se usa cuando
+  se cambia de local o se cancela un servicio.
+- **Borrar** solo se ofrece mientras **nunca generó ningún gasto**. Si ya generó, el botón no
+  está: borrarlo dejaría a esos gastos sin saber de dónde salieron. Para eso está pausar.
 
 ## Un ejemplo con números
 
@@ -79,3 +110,18 @@ se puede analizar.
 
 **Puse un recurrente el día 31 y no lo deja.**
 El día va de 1 a 28, para que exista en febrero. Un recurrente el 31 se saltearía un mes al año.
+
+**Aprieto «Generar los recurrentes del mes» y no genera nada.**
+Dos razones posibles. Si dice *«ya estaban generados»*, es que este mes ya se generaron: no
+duplica. Si el número del botón es **(0)**, es que no hay ningún recurrente anotado todavía, o
+están todos pausados —el botón genera de la lista de **Gastos recurrentes**, así que primero hay
+que anotar ahí el alquiler, la planilla y lo demás—.
+
+**Anoté la póliza anual y no aparece este mes.**
+Es lo correcto: un gasto anual aparece **una sola vez al año**, en su mes. La lista dice cuándo
+le toca la próxima. Si apareciera todos los meses, el estado de resultados estaría cobrando doce
+pólizas al año.
+
+**No me deja borrar el alquiler.**
+Porque ya generó gastos y borrarlo los dejaría sin origen: la conciliación del mes no sabría con
+qué comparar. **Pausalo**: deja de generarse y el historial queda entero.

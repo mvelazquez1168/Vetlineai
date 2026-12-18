@@ -100,6 +100,12 @@ export interface Recurrente {
   categoria_id: string;
   proveedor: string | null;
   proveedor_id: string | null;
+  frecuencia: "mensual" | "trimestral" | "anual";
+  mes_ancla: number;
+  /** Cuántos gastos nacieron ya de este recurrente: si hay uno, no se borra. */
+  generados: number;
+  /** La primera fecha que le toca de hoy en adelante, en la zona de la clínica. */
+  proxima_fecha: string | null;
 }
 
 export interface Deudor {
@@ -281,7 +287,11 @@ export const finanzasApi = {
     diaDelMes?: number;
     lineaNegocio?: string | null;
     activo?: boolean;
+    frecuencia?: "mensual" | "trimestral" | "anual";
+    mesAncla?: number;
   }) => enviar<{ id: string }>("/finanzas/recurrentes", "POST", datos),
+  borrarRecurrente: (id: string) =>
+    enviar<{ borrado: boolean }>(`/finanzas/recurrentes/${id}`, "DELETE"),
   generarPendientes: (mes: string) =>
     enviar<{ generados: number }>("/finanzas/recurrentes/generar", "POST", { mes }),
   conciliarGasto: (

@@ -121,7 +121,9 @@ correr verificar_expediente_bloque_b.ts "3. Expediente: atención, cargos e inve
 correr_front verificar_capas_de_pantalla.mjs "4. Ningún desplegable debajo de una cabecera fija"
 correr_front verificar_campos_numericos.mjs  "5. Ningún campo numérico acepta letras (Paris, 17/12)"
 correr verificar_ventas_caja.ts       "6. Caja y ventas"
-correr verificar_rutas_unicas.ts      "7. Ninguna ruta duplicada"
+correr verificar_caja_sin_facturacion_http.ts "7. Caja sin facturacion, por la ruta real (17/12)"
+correr verificar_gastos_recurrentes.ts "8. El gasto que se repite: mensual, trimestral y anual (18/12)"
+correr verificar_rutas_unicas.ts      "9. Ninguna ruta duplicada"
 
 # ---------------------------------------------------------------------
 # UN CHEQUEO SOBRE LA BASE, NO UN VERIFICADOR — prompt del 17/12
@@ -133,7 +135,7 @@ correr verificar_rutas_unicas.ts      "7. Ninguna ruta duplicada"
 # alguien quite esa restricción o inserte por un camino que no previmos.
 echo ""
 echo "--------------------------------------------------------------"
-echo " 8. ¿Algún motivo de consulta sin plantilla de examen?"
+echo " 10. ¿Algún motivo de consulta sin plantilla de examen?"
 echo "--------------------------------------------------------------"
 corridos=$((corridos + 1))
 sueltos=$(docker compose exec -T backend ./node_modules/.bin/ts-node --transpile-only -e "

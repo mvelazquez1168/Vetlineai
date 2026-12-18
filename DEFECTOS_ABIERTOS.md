@@ -2427,3 +2427,72 @@ debería depender de que alguien apruebe una liquidación.
 
 El costo escrito en la línea al vender, los reportes leyendo solo ese valor, y una aserción que
 compruebe que **cambiar el costo del catálogo no mueve el margen de una venta ya hecha**.
+
+---
+
+## D-046 — Anular una cuenta sin cobrar NO devuelve la existencia al inventario
+
+**Encontrado** el 18 de diciembre de 2026, contestando una pregunta de Miguel sobre si el stock
+vuelve. **Medido en el código, no supuesto.**
+
+### Qué pasa
+
+Los dos caminos que sacan una línea de una cuenta hacen cosas distintas con el inventario:
+
+| Camino | Función | ¿Vuelve el stock? |
+|---|---|---|
+| **Quitar una línea** en caja | `quitarLinea` → `devolverCargo` (`ventas/aprobaciones.ts:317`) | **Sí**, con un movimiento `devolucion_cliente` al mismo lote |
+| **Devolver** una línea ya cobrada | `devolverCargo`, tras la aprobación | **Sí**, igual |
+| **Anular la cuenta entera** sin cobrar | `anularCuenta` (`ventas/cuentas.ts:1128`) | **No** |
+
+`anularCuenta` marca los cargos con un `UPDATE vta_cargos SET anulado_en = now()` y nunca llama a
+`devolverCargo` ni a `registrarMovimiento`. Y no hay red debajo: **`vta_cargos` no tiene ningún
+trigger propio** --comprobado contra `pg_trigger`--, así que nada repone el lote.
+
+### Por qué importa
+
+El stock sale cuando el producto se **carga**, no cuando se cobra. Una cuenta con dos cajas de
+antibiótico que se anula deja esas dos cajas descontadas del lote para siempre: el sistema cree que
+hay menos de lo que hay, el mínimo de bodega dispara una compra que no hace falta, y la diferencia
+aparece recién en el próximo conteo físico, sin explicación.
+
+### Qué NO está mal
+
+Que los cargos de atención **se muden** a una cuenta nueva en vez de anularse: el trabajo clínico se
+hizo y hay que poder cobrarlo. Eso está bien y está argumentado en el código. El defecto es solo lo
+que pasa con los cargos de mostrador que sí se anulan.
+
+### Criterio de cierre
+
+`anularCuenta` pasa cada cargo con `movimiento_id` por el mismo camino que `quitarLinea`, en la
+misma transacción, y una aserción comprueba que **el lote queda con la misma cantidad que antes de
+abrir la cuenta**. No vale un movimiento de ajuste genérico: tiene que volver al lote del que salió,
+como ya hace `devolverCargo`.
+
+---
+
+## D-047 — `vta_documentos_internos.cobro_id` no se llena nunca
+
+**Encontrado** el 18 de diciembre de 2026, verificando en la base el recorrido de caja sin
+facturación. Las dos filas creadas en la prueba tienen `cuenta_id` y `emitido_por`, y `cobro_id` en
+**NULL**.
+
+### Qué pasa
+
+El `INSERT` de `ventas/cobros.ts:362` no incluye la columna, y no puede: el documento interno se
+crea **antes** de que exista la fila del cobro (línea 362 contra la 512). La lectura del tiquete lo
+resuelve uniendo por `cuenta_id`, y eso está argumentado --el documento es uno por venta, y un
+segundo cobro parcial tiene que reimprimir ese mismo número--.
+
+### Por qué es un defecto igual
+
+Porque es una columna que promete un vínculo que nadie escribe: la próxima consulta que la use
+--un reporte, una conciliación, una exportación-- va a devolver vacío sin que nada falle, que es
+exactamente la forma en que esta clase de cosa se descubre tarde. Es la regla de que **el nombre
+tiene que describir lo real**.
+
+### Criterio de cierre
+
+Una de dos, no las dos: o se llena con un `UPDATE` después de crear el cobro --y entonces la lectura
+del tiquete puede unir por ahí--, o **se borra la columna** y queda escrito que el vínculo es por
+cuenta. La segunda es más barata y más honesta si nadie necesita el dato por cobro.

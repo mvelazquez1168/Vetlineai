@@ -2353,3 +2353,43 @@ Los mensajes, textuales: `invalid input syntax for type smallint: "3/5"` y, más
 Esto cubre los campos numéricos **de la atención**. El mismo patrón —un lote de campos en un solo
 UPDATE— existe en otros formularios con autoguardado; no se auditaron. Si aparece otro, se trata
 igual.
+
+---
+
+## D-044 · CERRADO el 18/12 · La prueba nocturna daba verde con un build que se caía
+
+**Encontrado:** 18 de diciembre de 2026, a las 03:43, cuando el despliegue de `0a7d6dd` abortó
+después de que la prueba nocturna dijera «TODO BIEN — 8 bloques».
+
+### Qué pasó
+
+La prueba nocturna corría `tsc --noEmit` para el frontend. El build de producción corre
+`npm run build`, que es **`eslint` + diecinueve verificadores propios del frontend + `tsc -b` +
+`vite build` + uno más al final**. Los diecinueve no se estaban corriendo en ninguna parte salvo en
+el servidor, al desplegar.
+
+Dos de ellos atraparon defectos reales de esa misma noche:
+
+| Verificador | Qué encontró |
+|---|---|
+| `verificar_selector_con_buscador` | un `<select>` quedó sin su justificación al mover el panel del menú a un portal: el comentario que lo cubría quedó fuera de su alcance |
+| `verificar_menu_lateral` | `/consultas-por-completar`, la opción de menú nueva, no tenía grupo declarado en la tabla de `menuLateral.ts` |
+
+Los dos son defectos de verdad, y los dos habrían llegado a producción si el build no los frena.
+
+### Por qué importa más que los dos defectos
+
+Una prueba que da verde y después el despliegue se cae **enseña a no mirarla**. Es el mismo daño
+que el verificador que nadie corre: la diferencia entre tener una red y creer que se tiene.
+
+### Qué se cambió
+
+`despliegue/prueba-nocturna.sh` corre `npm run build` entero en lugar de `tsc --noEmit`. Tarda más
+—el build de Vite no es gratis— y a cambio lo que da verde es exactamente lo que el servidor va a
+construir.
+
+### Lo que queda dicho, sin corregir
+
+El guion de despliegue **sí** se comportó bien: detectó que la construcción no terminó, mostró el
+error del registro y **no dijo «DESPLEGADO»**. Producción siguió en `a1138c3`, sana, todo el
+tiempo. Esa parte es de la corrección del 3/12 (Cola 03/12 · 1) y funcionó tal como se escribió.

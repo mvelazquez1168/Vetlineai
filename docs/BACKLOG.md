@@ -1123,3 +1123,46 @@ mirar ni cambiar.
 Desde `a1138c3`, un tipo sin plantilla **ya no deja la atención sin examen**: cae a los sistemas de
 consulta general. Esto no es para arreglar eso; es para que la clínica decida qué examina en cada
 tipo, en vez de heredar trece sistemas generales en una gastroenterología.
+
+---
+
+## Condición corporal: la escala es de la clínica (1–5 o 1–9), y admite medios puntos
+
+**Anotado el 17/12/2026 por Miguel, con el dato de Gabriela. No empezado.** Sale de la
+investigación de D-043: el «3/5» que rompió el guardado de Paris no era un error de tecleo.
+
+### Lo que la bitácora muestra
+
+Gabriela usa la escala de **1 a 5**, y con **medios puntos**. Los valores que el sistema rechazó
+entre el 15 y el 17/12:
+
+| Lo que escribió | Veces |
+|---|---:|
+| `3/5` | 42 |
+| `2.5/5` | 33 |
+| `4.5` | 10 |
+| `3/`, `3_` (tecleando) | 3 |
+
+O sea: no es solo otra escala. Es **otra escala y con decimales**, y la columna
+`atenciones.condicion_corporal` es `SMALLINT` —entera— con rango 1–9 en la validación de hoy.
+
+### Qué pasa hoy
+
+Desde el 17/12 el valor se rechaza solo, sin tumbar el resto del guardado, y el campo se marca en
+rojo: «Condición corporal (1–9) va de 1 a 9». Para quien usa 1–5 eso es un campo que no acepta lo
+que escribe, y la condición corporal **no se está registrando**.
+
+### Qué hay que construir — y por qué no es chico
+
+1. **La escala es una política de la clínica**: 1–5 o 1–9, con su valor por omisión.
+2. **La columna tiene que admitir medios puntos** (`NUMERIC(2,1)`), lo que es una migración sobre
+   una columna que ya tiene datos.
+3. **El campo muestra la escala** —«__ / 5»— y valida contra ella, no contra una constante.
+4. **Todo lo que lee ese dato** usa la misma escala: la ficha, el PDF del examen, las tendencias de
+   signos y lo que el agente de IA recibe en el contexto.
+5. **El dato histórico necesita saber con qué escala se escribió.** Un 3 en escala 1–5 no es el
+   mismo 3 que un 3 en 1–9: sin esa marca, cambiar la política reinterpreta hacia atrás todo lo ya
+   guardado, que es exactamente el defecto que la guía llama «renombrar en vez de reinterpretar».
+
+El punto 5 es el que lo saca de «cambio chico»: hay que decidir si se guarda la escala junto al
+valor o se normaliza todo a una sola escala interna mostrando la de la clínica.

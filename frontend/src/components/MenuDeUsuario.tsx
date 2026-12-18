@@ -127,6 +127,12 @@ export function MenuDeUsuario() {
           <label className="mt-3 block text-xs text-text-muted" htmlFor="aviso-sonoro">
             Avisarme con un sonido
           </label>
+          {/* SELECTOR-CRUDO-JUSTIFICADO: tres opciones fijas que caben
+              enteras a la vista. Un buscador sobre tres opciones estorba
+              más de lo que ayuda. (La justificación es propia desde el
+              17/12: antes quedaba cubierta por la del selector de
+              arriba, y al mover el panel a un portal el verificador dejó
+              de alcanzarla.) */}
           <select
             id="aviso-sonoro"
             value={avisoSonoro}

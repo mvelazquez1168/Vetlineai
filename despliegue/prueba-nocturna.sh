@@ -86,7 +86,7 @@ correr_front() {
 # verlo como lo que es, no como seis verificadores caídos.
 echo ""
 echo "--------------------------------------------------------------"
-echo " 0. Tipos (backend y frontend)"
+echo " 0. Tipos del backend y BUILD COMPLETO del frontend"
 echo "--------------------------------------------------------------"
 if docker compose exec -T backend ./node_modules/.bin/tsc --noEmit -p tsconfig.json; then
   echo "  → backend limpio"
@@ -94,11 +94,23 @@ else
   echo "  → FALLÓ el tsc del backend"
   fallaron+=("tsc backend")
 fi
-if docker compose exec -T frontend npx tsc --noEmit -p tsconfig.json; then
-  echo "  → frontend limpio"
+# EL BUILD ENTERO DEL FRONTEND, NO SOLO `tsc` — 18/12.
+#
+# POR QUE CAMBIO: la noche del 17 esta prueba dio verde con `tsc` y el
+# despliegue se cayo igual, en `npm run build`. La razon es que el build
+# corre DIECINUEVE verificadores propios del frontend --paleta, trato de
+# usted, selectores con buscador, enlaces a fichas, grupos del menu-- que
+# `tsc` no mira. Dos de ellos atraparon defectos reales de esa noche: un
+# <select> que quedo sin su justificacion al mover el panel a un portal, y
+# una opcion de menu nueva sin grupo declarado.
+#
+# Una prueba nocturna que da verde y despues el despliegue falla no es una
+# prueba: es una promesa que no se cumple.
+if docker compose exec -T frontend npm run build; then
+  echo "  → frontend limpio (tsc, los 19 verificadores del build y vite)"
 else
-  echo "  → FALLÓ el tsc del frontend"
-  fallaron+=("tsc frontend")
+  echo "  → FALLÓ el build del frontend"
+  fallaron+=("npm run build del frontend")
 fi
 
 # LO QUE SE ROMPIÓ ALGUNA VEZ EN PRODUCCIÓN. Cada entrada de esta lista

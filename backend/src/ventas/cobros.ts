@@ -3,7 +3,7 @@ import { registrarInteraccion } from "../crm/interacciones";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { actividadParaEmitir } from "../facturacion/actividades";
 import { emitir } from "../facturacion/emision";
-import { apagadoPorLaClinica } from "../facturacion/bloqueoEmision";
+import { comoSeDocumentaLaVenta } from "../facturacion/bloqueoEmision";
 import { DocumentoVenta } from "../facturacion/tipos";
 import { tipoDeCambioDelDia } from "./caja";
 import { lineasParaFacturar, totalDeCuenta } from "./cuentas";
@@ -290,7 +290,16 @@ export async function cobrar(
   // Y NO ES RETROACTIVO: cuando se encienda el envío, estas ventas no se
   // mandan hacia atrás. Emitirlas después duplicaría el ingreso
   // declarado, porque el cobro ya quedó registrado en otro lado.
-  const envioApagado = await apagadoPorLaClinica(tenantId);
+  // UNA SOLA PREGUNTA, TRES CAUSAS (18/12). Antes esto era
+  // `apagadoPorLaClinica`, que solo reconocía el interruptor: con el
+  // bloqueo de arranque de la Clínica Demo --o con el módulo de
+  // facturación apagado, que ni se miraba-- la caja creía que había que
+  // emitir, llamaba a Hacienda y el cobro entero fallaba con
+  // «La facturación electrónica está bloqueada…». La venta no se
+  // registraba, la caja no se movía, y quien cobraba se quedaba sin
+  // poder cobrar.
+  const comoDocumenta = await comoSeDocumentaLaVenta(tenantId);
+  const envioApagado = comoDocumenta.documento === "interno";
   const hayQueFacturar = yaFacturada.rows[0].n === "0" && !envioApagado;
   let documentoInternoNumero: number | undefined;
 
@@ -338,7 +347,14 @@ export async function cobrar(
   }
 
   if (envioApagado && yaFacturada.rows[0].n === "0") {
-    const total = await totalDeCuenta(db, s.cuentaId);
+    // `.total`, NO EL OBJETO (18/12). `totalDeCuenta` devuelve
+    // `{neto, descuentos, impuesto, total, cobrado, saldo}` y acá se
+    // pasaba entero a una columna `numeric`: Postgres respondía
+    // «invalid input syntax for type numeric: "{"neto":…}"» y el
+    // documento interno NUNCA se llegó a crear desde que se escribió,
+    // el 15/12. No se vio porque el verificador de entonces comprobaba
+    // el estado del interruptor, no el resultado del cobro.
+    const totalDoc = (await totalDeCuenta(db, s.cuentaId)).total;
     // EL NÚMERO LO DA LA BASE, no el código: dos cobros simultáneos
     // calculándolo acá se llevarían el mismo, y el UNIQUE de la tabla es
     // lo único que lo impide de verdad.
@@ -350,8 +366,12 @@ export async function cobrar(
       [
         tenantId,
         s.cuentaId,
-        total,
-        "«Enviar comprobantes a Hacienda» está apagado en esta clínica",
+        totalDoc,
+        // EL MOTIVO REAL, no uno fijo: ahora son tres --el módulo
+        // apagado, un bloqueo de la plataforma o el interruptor-- y el
+        // papel tiene que decir cuál, porque es lo que explica por qué
+        // ese cliente no recibió una factura.
+        comoDocumenta.porque ?? "La clínica no está emitiendo comprobantes electrónicos",
         s.personaId ?? null,
       ]
     );

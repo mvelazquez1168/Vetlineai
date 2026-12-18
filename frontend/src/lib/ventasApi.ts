@@ -577,6 +577,18 @@ export const ventasApi = {
       {}
     ),
 
+  /**
+   * CÓMO SE VA A DOCUMENTAR LA VENTA (18/12): comprobante electrónico o
+   * documento interno. La caja lo pregunta antes de dibujar el
+   * formulario de cobro.
+   */
+  comoSeDocumenta: () =>
+    pedir<{
+      documento: "electronico" | "interno";
+      porque: string | null;
+      pideDatosFiscales: boolean;
+    }>("/ventas/como-se-documenta"),
+
   cobrar: (cuentaId: string, d: Record<string, unknown>) =>
     json<{
       cobroId: string;

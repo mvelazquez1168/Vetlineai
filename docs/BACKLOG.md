@@ -1212,3 +1212,58 @@ protocolo se versiona: la decisión es parte del trabajo, no un detalle de imple
 En la app del cliente, según el diseño de referencia. Queda por decidir si también en la ficha del
 paciente del lado de la clínica —probablemente sí: quien atiende necesita ver lo mismo que el dueño
 está viendo.
+
+---
+
+## El costo de la venta se congela, como el precio — y el costo porcentual de un servicio
+
+**Anotado el 18/12/2026 por Miguel, como regla de producto. No empezado.**
+
+### La regla
+
+> El costo de cada línea **se congela al momento de la venta**, igual que el precio, y los reportes
+> de rentabilidad usan **ese** costo, nunca el costo actual del catálogo. Si un servicio tiene su
+> costo configurado como **porcentaje del precio** —el 40 % del groomer en el grooming—, se congela
+> **el monto resultante**.
+
+### Qué hace hoy, medido en el código
+
+`COSTO_DIRECTO` (`backend/src/finanzas/costos.ts:124`):
+
+```sql
+COALESCE(
+  m.cantidad_base * m.costo_unitario,      -- el costo de ESA unidad, si hubo movimiento
+  prod_ref.costo_referencia * c.cantidad,  -- si no, el costo de referencia de HOY
+  0
+) + COALESCE(cr.costo, 0) * c.cantidad + COALESCE(cc.comision, 0)
+```
+
+Tres cosas, y ninguna cumple la regla:
+
+1. **`vta_cargos` no tiene ninguna columna de costo.** El costo no se guarda con la venta: se
+   deduce al consultar.
+2. **La segunda rama usa el catálogo de hoy.** Cargar un `costo_referencia` esta tarde cambia el
+   margen de todas las ventas pasadas sin movimiento, incluidas las de meses cerrados, y no queda
+   rastro de que cambió. En Medicavet eso es **todo**: 48 868 cargos importados y cero movimientos
+   de inventario.
+3. **`inv_servicios` no tiene costo, ni fijo ni porcentual.** Un servicio sin producto detrás cuesta
+   cero. Lo único que se suma es la comisión ya liquidada y aprobada (`cc.comision`), que es otra
+   cosa: sale de una liquidación real, no de un porcentaje configurado.
+
+### Qué hay que construir
+
+1. **Costo porcentual en el servicio**: un costo configurable como monto fijo **o** como porcentaje
+   de su precio, por servicio.
+2. **Congelar al vender**: `vta_cargos` guarda el costo de esa línea en el momento del cargo —el del
+   movimiento si lo hay, el de referencia si no, o el monto que resulte del porcentaje— igual que ya
+   congela el precio.
+3. **Rentabilidad lee el costo congelado**, y el respaldo de hoy queda solo para los cargos viejos
+   que no lo tengan, marcados como tales.
+4. Y decidir qué pasa con **los 48 868 cargos importados**: se les escribe el costo que hoy se
+   calcula (y el histórico queda fijo desde ya), o se dejan con su marca de «costeado al consultar».
+   Es una decisión de negocio, no técnica.
+
+### Por qué importa
+
+Hoy el margen de octubre puede cambiar porque alguien corrigió un costo en diciembre. Eso no es un
+reporte: es una foto que se mueve.

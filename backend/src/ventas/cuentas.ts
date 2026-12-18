@@ -2,7 +2,7 @@ import { PoolClient } from "pg";
 import { validarDescuento } from "./descuentos";
 import { registrarMovimiento } from "../inventario/movimientos";
 import { precioVigente } from "../inventario/precios";
-import { seEnvianComprobantes } from "../facturacion/bloqueoEmision";
+import { comoSeDocumentaLaVenta } from "../facturacion/bloqueoEmision";
 
 // ---------------------------------------------------------------------
 // CUENTAS Y CARGOS.
@@ -570,7 +570,11 @@ export async function agregarCargo(
   // El cargo entra, y que al producto le falta el código se avisa en la
   // pantalla sin frenar a nadie: es un dato que hay que completar antes
   // de encender la facturación, no antes de cobrar.
-  if (!que.cabys && (await seEnvianComprobantes(tenantId))) {
+  // LA MISMA PREGUNTA QUE EL COBRO (18/12): `seEnvianComprobantes` solo
+  // miraba el bloqueo, no el módulo. Con el módulo de facturación
+  // apagado --Clínica Demo-- devolvía `true` y el cargo exigía CABYS
+  // para un comprobante que nunca se iba a emitir.
+  if (!que.cabys && (await comoSeDocumentaLaVenta(tenantId)).documento === "electronico") {
     throw new Error(
       `"${que.descripcion}" no tiene código CABYS, y Hacienda lo exige en cada línea del ` +
         `comprobante. ` +

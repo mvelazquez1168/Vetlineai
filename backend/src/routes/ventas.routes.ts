@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response, Router } from "express";
+import { comoSeDocumentaLaVenta } from "../facturacion/bloqueoEmision";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { exigirPermiso, soloPersonalDeLaClinica, tienePermiso } from "../permisos";
 import { aExcel, aPdf, nombreDeArchivo } from "../exportacion/tabla";
@@ -505,6 +506,29 @@ ventasRouter.get("/cuentas", async (req, res) => {
     [estado]
   );
   res.json({ cuentas: r.rows });
+});
+
+/**
+ * CÓMO SE VA A DOCUMENTAR LA VENTA — defecto del 18/12.
+ *
+ * La pantalla de cobro lo pregunta ANTES de dibujar el formulario: con
+ * documento interno no tiene sentido pedir moneda del comprobante,
+ * condición de venta ni receptor con provincia, y pedirlos fue lo que
+ * hizo que la caja de la Clínica Demo armara una factura que nunca se
+ * iba a emitir.
+ *
+ * VA EN EL ROUTER DE VENTAS Y NO EN EL DE FACTURACIÓN, y es el punto:
+ * el de facturación está detrás de `requiereModulo("facturacion")`, así
+ * que con el módulo apagado --que es justo el caso-- responde 403 y la
+ * pantalla se queda sin saber. Esta pregunta la hace la caja, y la caja
+ * vive en el módulo de ventas.
+ */
+ventasRouter.get("/como-se-documenta", async (req, res) => {
+  try {
+    res.json(await comoSeDocumentaLaVenta(req.auth!.tenantId!));
+  } catch (err) {
+    fallo(res, err, "GET /ventas/como-se-documenta");
+  }
 });
 
 ventasRouter.get("/cuentas/:id", async (req, res) => {

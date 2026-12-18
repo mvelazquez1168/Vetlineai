@@ -297,6 +297,32 @@ export function Cobro() {
   // backend la resuelve, que es lo que evita tener dos criterios de qué
   // dato falta.
   const [eleccionReceptor, setEleccionReceptor] = useState<EleccionReceptor | null>(null);
+
+  // CÓMO SE VA A DOCUMENTAR ESTA VENTA — defecto del 18/12.
+  //
+  // Con el módulo de facturación apagado, un bloqueo de la plataforma o
+  // el interruptor en «no enviar», la venta se cierra con un documento
+  // interno. En ese caso NO se piden datos fiscales: pedirlos fue lo que
+  // armó, en la Clínica Demo, una factura que nunca se iba a emitir --y
+  // el cobro de ₡1 356 falló entero--.
+  //
+  // Se pregunta al router de VENTAS y no al de facturación: ese está
+  // detrás de `requiereModulo("facturacion")` y con el módulo apagado
+  // --el caso-- responde 403.
+  const [documenta, setDocumenta] = useState<{
+    documento: "electronico" | "interno";
+    porque: string | null;
+    pideDatosFiscales: boolean;
+  } | null>(null);
+  useEffect(() => {
+    ventasApi
+      .comoSeDocumenta()
+      .then(setDocumenta)
+      // SI NO SE PUEDE PREGUNTAR, SE ASUME LO MÁS PARECIDO A ANTES:
+      // documento electrónico. El backend decide igual, así que el peor
+      // caso es pedir datos que no hacían falta, no cobrar de más.
+      .catch(() => setDocumenta({ documento: "electronico", porque: null, pideDatosFiscales: true }));
+  }, []);
   const [resumenReceptor, setResumenReceptor] = useState<ResumenReceptor | null>(null);
   const [condicionVenta, setCondicionVenta] = useState("01");
   // LA MONEDA DEL COMPROBANTE es otra cosa que la moneda con la que paga.
@@ -1313,6 +1339,25 @@ export function Cobro() {
           }
         >
           <div className="space-y-2">
+            {/* LO QUE VA A RECIBIR EL CLIENTE, DICHO ANTES DE COBRAR. Con
+                documento interno no hay nada fiscal que elegir, y el
+                formulario lo refleja en vez de ofrecer campos que no se
+                van a usar. */}
+            {documenta?.documento === "interno" && (
+              <div className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">
+                <p className="font-semibold text-text-primary">
+                  Esta venta se cierra con un documento interno, sin valor fiscal.
+                </p>
+                <p className="mt-1 text-text-secondary">{documenta.porque}</p>
+                <p className="mt-1 text-xs text-text-muted">
+                  La venta se registra, la caja se mueve y el inventario se descuenta igual. No se
+                  manda nada a Hacienda.
+                </p>
+              </div>
+            )}
+
+            {documenta?.pideDatosFiscales !== false && (
+            <>
             <Select
               label="Comprobante"
               name="tipoComprobante"
@@ -1380,6 +1425,8 @@ export function Cobro() {
                 { value: "10", label: "Crédito hasta 90 días (art. 27 LIVA)" },
               ]}
             />
+            </>
+            )}
 
             {/* EL CRÉDITO, ARRIBA DE LOS MEDIOS Y CON SU MOTIVO.
 

@@ -2415,6 +2415,14 @@ hoy cambia el margen de octubre y noviembre, hacia atrás, sin dejar rastro de q
 
 Esto no es una recomendación de estilo: es la diferencia entre un reporte y una foto que se mueve.
 
+### Y el costo de un servicio no se puede resolver con comisiones
+
+Queda anotado porque yo lo afirmé mal y Miguel lo corrigió: la comisión se liquida **a una
+persona**, y `vta_cargos.realizado_por` está **vacío en los 49 137 cargos de Medicavet** --8 651 de
+ellos de grooming--, con **cero reglas de comisión** configuradas en todo el sistema. Aunque el dato
+estuviera, el costo de un grooming es del **servicio**: no cambia porque lo cubra otra persona, y no
+debería depender de que alguien apruebe una liquidación.
+
 ### Criterio de cierre
 
 El costo escrito en la línea al vender, los reportes leyendo solo ese valor, y una aserción que

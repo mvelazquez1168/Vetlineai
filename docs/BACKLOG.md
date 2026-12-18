@@ -1263,6 +1263,44 @@ Tres cosas, y ninguna cumple la regla:
    calcula (y el histórico queda fijo desde ya), o se dejan con su marca de «costeado al consultar».
    Es una decisión de negocio, no técnica.
 
+### Lo histórico, y lo que no se toca
+
+Las líneas sin costo --los 48 868 cargos importados de Digital Vet-- pueden recibir **una carga
+única marcada como «costo estimado»**, y solo si Miguel lo pide. **Las líneas que ya tengan costo
+no se tocan nunca.**
+
+### Lo que YA se puede hacer hoy, y evita construir el punto 1 para ese caso
+
+El módulo de comisiones **ya permite un porcentaje por servicio y por persona**, y esa parte ya se
+congela. `com_reglas` (migración 157) tiene:
+
+| Columna | Para qué |
+|---|---|
+| `persona_id` | de quién es la comisión --el groomer-- |
+| `servicio_id` / `familia_id` / `linea_negocio` | sobre qué aplica: un servicio, una familia o todo `grooming` |
+| `tipo` | `porcentaje` o `monto` |
+| `valor` | 40, con un CHECK que impide pasar de 100 si es porcentaje |
+| `base` | `cobrado` o `facturado` |
+| `descontar_insumos` | si el porcentaje va sobre el neto de insumos |
+| `vigente_desde` / `vigente_hasta` | para cambiar el trato sin reescribir el pasado |
+
+Se configura en **Administración → Comisiones** (`/admin`, pestaña «Comisiones»), con permiso
+`comisiones.ver_todas`.
+
+**Dos salvedades que cambian el número:**
+
+1. La comisión entra al costo directo **solo cuando la liquidación está aprobada**
+   (`l.estado = 'aprobada'`, `costos.ts`). Sin aprobar, ese grooming muestra un margen sin el costo
+   del groomer.
+2. Pero sí cumple la regla de congelado: el monto queda escrito en `com_liquidacion_lineas` y no se
+   recalcula contra el catálogo. **Es la única parte del costo que hoy ya se comporta como Miguel
+   pide.**
+
+### Mientras esto no exista
+
+**Nadie carga costos de referencia en Medicavet.** Cargarlos hoy reescribiría el margen de todos los
+meses ya cerrados, hacia atrás y sin dejar rastro.
+
 ### Por qué importa
 
 Hoy el margen de octubre puede cambiar porque alguien corrigió un costo en diciembre. Eso no es un

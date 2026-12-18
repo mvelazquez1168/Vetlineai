@@ -1166,3 +1166,49 @@ que escribe, y la condición corporal **no se está registrando**.
 
 El punto 5 es el que lo saca de «cambio chico»: hay que decidir si se guarda la escala junto al
 valor o se normaliza todo a una sola escala interna mostrando la de la clínica.
+
+---
+
+## Medidores de salud preventiva por etapa de vida, configurables por la clínica
+
+**Anotado el 18/12/2026 por Miguel. No empezado.**
+**Diseño de referencia:** «Medidores de salud preventiva — app del cliente»
+(https://claude.ai/code/artifact/e16fa85b-6e9d-4fda-87b9-2d869df9c2fb).
+
+### Qué es
+
+Por **especie** —y por **tamaño** donde aplique, porque un gigante no es senior a la misma edad que
+un toy— la clínica define, para cada **etapa de vida** (cachorro, adulto, senior):
+
+- qué **hitos** la componen: vacunas, desparasitaciones, refuerzos, limpiezas dentales, controles;
+- **cuántos** de cada uno y **con qué frecuencia**;
+- las **edades de cambio de etapa**.
+
+El medidor avanza solo: se alimenta de los preventivos que ya se registran **al cerrar la
+atención**, sin que nadie marque nada aparte.
+
+### Sobre qué se construye
+
+Sobre **`exp_protocolos_preventivos`**, que ya existe (migración 115) con
+`tipo, especie, nombre, producto_id, meses_hasta_proxima, activo` y su par plataforma/clínica. Esa
+tabla ya decide la próxima fecha de cada preventivo, o sea que **los recordatorios ya salen de
+ahí**. El medidor tiene que salir de la misma definición: si el medidor dice que al cachorro le
+faltan dos refuerzos y el recordatorio avisa de otra cosa, el cliente ve dos verdades distintas
+sobre su mascota.
+
+Lo que la tabla todavía no tiene y hay que agregarle: la etapa de vida, el tamaño, cuántas dosis
+componen el hito y las edades de corte.
+
+### La regla que no se puede romper
+
+**Un cambio de protocolo no borra el progreso de las mascotas que están a mitad de etapa.** Si la
+clínica agrega un refuerzo en marzo, el cachorro que ya completó el esquema viejo no amanece con el
+medidor incompleto ni recibe un aviso de algo que ya se le puso. Esto implica que el progreso se
+calcula contra **la versión del protocolo vigente cuando la mascota entró a la etapa**, o que el
+protocolo se versiona: la decisión es parte del trabajo, no un detalle de implementación.
+
+### Dónde se ve
+
+En la app del cliente, según el diseño de referencia. Queda por decidir si también en la ficha del
+paciente del lado de la clínica —probablemente sí: quien atiende necesita ver lo mismo que el dueño
+está viendo.

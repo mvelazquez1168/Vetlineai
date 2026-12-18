@@ -2307,3 +2307,49 @@ complete, y nadie está obligado a hacerlo todavía.
 Una pantalla de **consultas cerradas incompletas** —filtrada por `cerrada_incompleta`, con lo que
 le falta a cada una— y, para los controlados en particular, un aviso que llegue a quien arquea
 **antes** del arqueo, no después. Mientras eso no exista, el hueco se descubre leyendo la columna.
+
+---
+
+## D-043 · CERRADO el 17/12 · Un número mal escrito borraba el texto clínico del mismo guardado
+
+**Encontrado:** 17 de diciembre de 2026, investigando por qué el cierre decía que Paris no tenía
+evaluación cuando sí la tenía. **Corregido el mismo día** (`a1138c3` + el commit de esta noche).
+Queda escrito porque es la causa real del incidente que paró a Medicavet dos días, y porque el
+patrón se puede repetir en cualquier otro formulario con autoguardado.
+
+### Lo medido, en la atención de Paris (16/12)
+
+| | |
+|---|---:|
+| PATCH del autoguardado que entraron | **12** |
+| PATCH que rebotaron con 400 | **61** |
+| Intentos de cierre rechazados | **5** |
+| Tiempo con el trabajo atrapado | **2 h 02 min** (15:35 → 17:37) |
+
+Los mensajes, textuales: `invalid input syntax for type smallint: "3/5"` y, más tarde,
+`invalid input syntax for type integer: "120 lpm"`.
+
+### Por qué se perdió la evaluación y no la anamnesis
+
+- La **anamnesis** se escribió a las 15:34, **antes** del primer rechazo: subió con 200.
+- El **diagnóstico** entró a las 17:01 con 201 porque viaja por **otra ruta**
+  (`POST /atenciones/:id/diagnosticos`), no por el PATCH del SOAP.
+- La **evaluación** se escribió **después** del primer rechazo y quedó en el mismo lote que el
+  campo inválido. El autoguardado manda todos los campos pendientes en **un solo UPDATE**: un
+  valor ilegible tiraba la sentencia entera, y el reintento volvía a mandar el mismo lote.
+
+### Qué se corrigió, en las tres capas
+
+1. **En el campo** (`CampoNumerico.tsx`): no deja teclear lo que no es número, la coma decimal vale
+   como punto, y el valor fuera de rango se marca en rojo en el momento, con el rango en la frase.
+   Un valor inválido **no se manda**, que es lo que corta el bucle de reintentos.
+2. **En el guardado** (`guardarSoap`): el campo inválido se aparta y **todo el resto se guarda**.
+   Devuelve `rechazados` con el campo, el valor y el porqué.
+3. **En el servidor**: la misma tabla de rangos decide, y se sirve a la pantalla
+   (`GET /expediente/reglas-de-campos`) para que no existan dos listas.
+
+### Lo que queda sin hacer
+
+Esto cubre los campos numéricos **de la atención**. El mismo patrón —un lote de campos en un solo
+UPDATE— existe en otros formularios con autoguardado; no se auditaron. Si aparece otro, se trata
+igual.

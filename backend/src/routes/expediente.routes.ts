@@ -68,6 +68,8 @@ import {
 } from "../expediente/resumenAtencion";
 import {
   abrirAtencion,
+  atencionesIncompletas,
+  CAMPOS_NUMERICOS,
   ConflictoDeVersionError,
   agregarDiagnostico,
   agregarItem,
@@ -2022,6 +2024,42 @@ expedienteRouter.get("/atenciones/:id/estudios", async (req, res) => {
     res.json({ estudios: await estudiosDeAtencion(req.db!, req.params.id) });
   } catch (err) {
     fallo(res, err, "GET /expediente/atenciones/:id/estudios");
+  }
+});
+
+/**
+ * LAS REGLAS DE LOS CAMPOS NUMÉRICOS, para que la pantalla valide igual.
+ *
+ * Es la MISMA tabla que usa el guardado: la pantalla no la copia, la
+ * pide. Sin esto habría dos listas de rangos y un día dirían cosas
+ * distintas --y la que manda es la del servidor, así que alguien vería
+ * «38 está bien» y el guardado lo rechazaría--.
+ *
+ * Sin permiso propio: son rangos, no datos de nadie.
+ */
+expedienteRouter.get("/reglas-de-campos", async (_req, res) => {
+  res.json({ numericos: CAMPOS_NUMERICOS });
+});
+
+/**
+ * LAS CONSULTAS CERRADAS A MEDIO LLENAR — D-042.
+ *
+ * Va ANTES de `/atenciones/:id` en este archivo por el orden de rutas de
+ * Express: con el orden al revés, «incompletas» se leería como un id.
+ *
+ * No es soloMedico: quien arquea el armario de controlados y quien
+ * revisa la calidad del expediente no siempre es quien atiende.
+ */
+expedienteRouter.get("/atenciones/incompletas", async (req, res) => {
+  try {
+    res.json({
+      atenciones: await atencionesIncompletas(req.db!, {
+        desde: typeof req.query.desde === "string" ? req.query.desde : null,
+        soloControlados: req.query.soloControlados === "true",
+      }),
+    });
+  } catch (err) {
+    fallo(res, err, "GET /expediente/atenciones/incompletas");
   }
 });
 

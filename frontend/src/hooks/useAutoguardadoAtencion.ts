@@ -37,6 +37,14 @@ import { ApiError } from "../lib/api";
 
 const DEBOUNCE_MS = 1200;
 
+/** Un campo que el servidor no pudo guardar, con el texto que lo explica. */
+export interface CampoRechazado {
+  campo: string;
+  comoSeLlama: string;
+  valor: string;
+  porque: string;
+}
+
 export type EstadoGuardado =
   | { tipo: "limpio" }
   | { tipo: "pendiente" }
@@ -44,6 +52,13 @@ export type EstadoGuardado =
   | { tipo: "guardado"; cuando: number }
   | { tipo: "sin_conexion" }
   | { tipo: "error"; mensaje: string }
+  /**
+   * SE GUARDÓ TODO MENOS ESTO — 17/12. No es un error del guardado: el
+   * resto entró. Es un campo que no se pudo escribir, con su nombre y el
+   * porqué, y la pantalla tiene que decirlo en vez de dejar al médico
+   * pensando que guardó.
+   */
+  | { tipo: "rechazado"; cuando: number; rechazados: CampoRechazado[] }
   | { tipo: "conflicto"; valoresDelServidor: Record<string, unknown>; versionActual: number };
 
 function claveLocal(atencionId: string, personaId: string): string {
@@ -134,13 +149,26 @@ export function useAutoguardadoAtencion({
       const r = await atencionApi.guardar(atencionId, { ...campos, version: versionRef.current });
       // SOLO AHORA se sacan del buffer: si el guardado falla, siguen
       // ahí. Esto es lo que antes se hacía al revés.
+      //
+      // Y EL CAMPO RECHAZADO TAMBIÉN SALE DEL BUFFER (17/12). Si se
+      // quedara, el autoguardado lo reintentaría cada pocos segundos y
+      // volvería a rebotar para siempre: en la atención de Paris hubo
+      // **14 intentos en siete minutos**, todos con el mismo error y
+      // ninguno visible en pantalla. Lo que la persona escribió sigue en
+      // el campo --no se borra de la vista-- pero deja de ser una cola
+      // que no avanza.
       for (const campo of Object.keys(campos)) {
         if (pendientes.current[campo] === campos[campo]) delete pendientes.current[campo];
       }
       persistirLocal();
       versionRef.current = r.version;
       onGuardado(r.version);
-      setEstado({ tipo: "guardado", cuando: Date.now() });
+      const rechazados = r.rechazados ?? [];
+      setEstado(
+        rechazados.length > 0
+          ? { tipo: "rechazado", cuando: Date.now(), rechazados }
+          : { tipo: "guardado", cuando: Date.now() }
+      );
     } catch (err) {
       const e = err as ApiError & { data?: { codigo?: string; valores?: Record<string, unknown>; versionActual?: number } };
       if (e?.data?.codigo === "CONFLICTO_DE_VERSION") {

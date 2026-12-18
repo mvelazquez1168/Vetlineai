@@ -880,11 +880,61 @@ export const atencionApi = {
    * 409 si otra sesión escribió en el medio, en vez de pisar.
    */
   guardar: (atencionId: string, campos: Record<string, unknown>) =>
-    json<{ guardado: true; version: number; guardadoEn: string }>(
+    json<{
+      guardado: true;
+      version: number;
+      guardadoEn: string;
+      /**
+       * LO QUE NO ENTRÓ, y el resto SÍ (17/12). Un número mal escrito
+       * --«3/5» en Condición corporal-- hacía fallar el UPDATE entero y
+       * se llevaba puesta la evaluación.
+       */
+      rechazados?: Array<{ campo: string; comoSeLlama: string; valor: string; porque: string }>;
+    }>(
       `/expediente/atenciones/${atencionId}`,
       "PATCH",
       campos
     ),
+
+  /**
+   * LAS CONSULTAS CERRADAS A MEDIO LLENAR — D-042.
+   *
+   * `desde` viaja como fecha ISO y no como «30 días»: el servidor no
+   * tiene por qué conocer los rangos que ofrece la pantalla.
+   */
+  incompletas: (opciones: { desde?: string; soloControlados?: boolean } = {}) =>
+    pedir<{
+      atenciones: Array<{
+        id: string;
+        numero: number | null;
+        pacienteId: string;
+        paciente: string;
+        propietario: string | null;
+        medico: string | null;
+        cerradaEn: string;
+        faltantes: string[];
+        tocaElLibro: boolean;
+      }>;
+    }>(
+      `/expediente/atenciones/incompletas?${new URLSearchParams({
+        ...(opciones.desde ? { desde: opciones.desde } : {}),
+        ...(opciones.soloControlados ? { soloControlados: "true" } : {}),
+      }).toString()}`
+    ),
+
+  /**
+   * LAS REGLAS DE LOS CAMPOS NUMÉRICOS, servidas por el backend.
+   *
+   * La pantalla NO las escribe: las pide. Es la misma tabla que decide
+   * qué se guarda, así que no puede haber dos versiones.
+   */
+  reglasDeCampos: () =>
+    pedir<{
+      numericos: Record<
+        string,
+        { minimo: number; maximo: number; comoSeLlama: string; decimales: number }
+      >;
+    }>("/expediente/reglas-de-campos"),
 
   /** El examen en PDF, con la marca de la clínica (anexo 07-03, A1). */
   examenPdf: (atencionId: string) =>

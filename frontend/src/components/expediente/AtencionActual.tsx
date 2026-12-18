@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { PanelAppDelCliente } from "./PanelAppDelCliente";
 import { PanelConsultaCerrada } from "./PanelConsultaCerrada";
 import { ConsultaAnterior } from "./ConsultaAnterior";
+import { CampoNumerico, type ReglaNumerica } from "./CampoNumerico";
 import {
   borrarBorradorLocal,
   EstadoGuardado,
@@ -183,6 +184,19 @@ export function AtencionActual({
 
   const [atencionId, setAtencionId] = useState<string | null>(null);
   const [detalle, setDetalle] = useState<AtencionDetalle | null>(null);
+  // LAS REGLAS DE LOS NUMÉRICOS VIENEN DEL SERVIDOR, no se escriben acá:
+  // son las MISMAS que usa el guardado, y dos copias serían dos criterios
+  // que un día no coinciden (incidente de Paris, 17/12).
+  const [reglasNumericas, setReglasNumericas] = useState<Record<string, ReglaNumerica>>({});
+  useEffect(() => {
+    atencionApi
+      .reglasDeCampos()
+      .then((r) => setReglasNumericas(r.numericos))
+      // SIN REGLAS EL CAMPO SIGUE SIENDO UN CAMPO: acepta números y el
+      // servidor valida igual. Que falle esta lectura no puede dejar a
+      // nadie sin poder escribir el peso.
+      .catch(() => setReglasNumericas({}));
+  }, []);
   /**
    * LOS PAQUETES QUE CUBREN LO CARGADO — prompt 15b, §A3.
    *
@@ -231,14 +245,27 @@ export function AtencionActual({
     if (!nombre) return;
     setGuardandoMotivo(true);
     try {
-      await administracionApi.guardarItem("motivo_consulta", { nombre });
+      const creado = await administracionApi.guardarItem("motivo_consulta", { nombre });
       // Se recarga la lista en vez de empujar el nombre a mano: el
       // backend decide el codigo y el orden, y adopta los heredados si
       // es el primero propio de la clinica.
       const r = await atencionApi.tiposDeConsulta();
       setTiposDeConsulta(r.tipos);
       setMotivoNuevo(null);
-      toast.exito(`«${nombre}» quedo en la lista de motivos de la clinica.`);
+      // QUÉ EXAMEN VA A PROPONER, DICHO AL CREARLO (17/12). El 12/12
+      // Medicavet creó «gastro» acá mismo y nadie supo que nacía sin
+      // plantilla; cinco días después una consulta de ese tipo apareció
+      // sin examen por sistemas. Ahora la base siempre le pone una y la
+      // pantalla dice cuál.
+      if (creado.aviso) {
+        toast.aviso(`«${nombre}» quedó en la lista. ${creado.aviso}`);
+      } else {
+        toast.exito(
+          creado.plantillaNombre
+            ? `«${nombre}» quedó en la lista, con el examen de «${creado.plantillaNombre}».`
+            : `«${nombre}» quedó en la lista de motivos de la clínica.`
+        );
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo agregar el motivo.");
     } finally {
@@ -829,13 +856,15 @@ export function AtencionActual({
   const [informeSinGuardar, setInformeSinGuardar] = useState(false);
   const { dialogo: dialogoSalida } = useCambiosSinGuardar({
     hayCambios:
-      ["pendiente", "guardando", "sin_conexion", "error", "conflicto"].includes(
+      ["pendiente", "guardando", "sin_conexion", "error", "conflicto", "rechazado"].includes(
         autoguardado.estado.tipo
       ) || informeSinGuardar,
     queSePierde:
       autoguardado.estado.tipo === "sin_conexion"
         ? "Lo último que escribiste todavía no se subió: no hay conexión. Si sale ahora se pierde."
-        : autoguardado.estado.tipo === "conflicto"
+        : autoguardado.estado.tipo === "rechazado"
+          ? "Hay un campo que no se pudo guardar --un número mal escrito--. Si sale ahora, ese campo se pierde."
+          : autoguardado.estado.tipo === "conflicto"
           ? "Hay un conflicto con otra sesión sin resolver. Si sale ahora, lo tuyo se pierde."
           : informeSinGuardar
             ? "El resumen para el cliente está escrito y sin guardar. Si sale ahora se pierde."
@@ -1057,6 +1086,26 @@ export function AtencionActual({
         )}
 
         {/* EL CONFLICTO LO RESUELVE EL MÉDICO, no el sistema. */}
+        {/* QUÉ CAMPO NO ENTRÓ, CON SU NOMBRE Y SU PORQUÉ — 17/12.
+            El incidente de Paris: «3/5» en Condición corporal hacía
+            rebotar el guardado entero y la evaluación nunca llegaba al
+            expediente, sin una sola señal en pantalla. */}
+        {autoguardado.estado.tipo === "rechazado" && (
+          <div className="mb-3 rounded-xl border border-warning/40 bg-warning/10 p-3">
+            <p className="text-sm font-semibold text-text-primary">
+              Se guardó todo lo demás. Esto no:
+            </p>
+            <ul className="mt-1 space-y-0.5 text-sm text-text-secondary">
+              {autoguardado.estado.rechazados.map((r) => (
+                <li key={r.campo}>{r.porque}</li>
+              ))}
+            </ul>
+            <p className="mt-1 text-xs text-text-muted">
+              Lo que escribió sigue en el campo: corríjalo y se guarda solo.
+            </p>
+          </div>
+        )}
+
         {autoguardado.estado.tipo === "conflicto" && (
           <Card>
             <CardTitle>Otra sesión guardó cambios mientras usted escribía</CardTitle>
@@ -1218,35 +1267,40 @@ export function AtencionActual({
           <CardTitle>Objetivo</CardTitle>
           <CardDescription>Los signos y el examen por sistemas.</CardDescription>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
-            <Input
-              label="Peso (kg)"
-              value={String(a?.peso ?? "")}
-              disabled={cerrada || !esMedico}
-              onChange={(e) => guardarCampo("peso", e.target.value || null)}
+            <CampoNumerico
+              etiqueta="Peso (kg)"
+              valor={String(a?.peso ?? "")}
+              regla={reglasNumericas["peso"]}
+              deshabilitado={cerrada || !esMedico}
+              onCambio={(v) => guardarCampo("peso", v)}
             />
-            <Input
-              label="Temperatura (°C)"
-              value={String(a?.temperatura ?? "")}
-              disabled={cerrada || !esMedico}
-              onChange={(e) => guardarCampo("temperatura", e.target.value || null)}
+            <CampoNumerico
+              etiqueta="Temperatura (°C)"
+              valor={String(a?.temperatura ?? "")}
+              regla={reglasNumericas["temperatura"]}
+              deshabilitado={cerrada || !esMedico}
+              onCambio={(v) => guardarCampo("temperatura", v)}
             />
-            <Input
-              label="Condición corporal (1–9)"
-              value={String(a?.condicion_corporal ?? "")}
-              disabled={cerrada || !esMedico}
-              onChange={(e) => guardarCampo("condicion_corporal", e.target.value || null)}
+            <CampoNumerico
+              etiqueta="Condición corporal (1–9)"
+              valor={String(a?.condicion_corporal ?? "")}
+              regla={reglasNumericas["condicion_corporal"]}
+              deshabilitado={cerrada || !esMedico}
+              onCambio={(v) => guardarCampo("condicion_corporal", v)}
             />
-            <Input
-              label="FC (lpm)"
-              value={String(a?.frecuencia_cardiaca ?? "")}
-              disabled={cerrada || !esMedico}
-              onChange={(e) => guardarCampo("frecuencia_cardiaca", e.target.value || null)}
+            <CampoNumerico
+              etiqueta="FC (lpm)"
+              valor={String(a?.frecuencia_cardiaca ?? "")}
+              regla={reglasNumericas["frecuencia_cardiaca"]}
+              deshabilitado={cerrada || !esMedico}
+              onCambio={(v) => guardarCampo("frecuencia_cardiaca", v)}
             />
-            <Input
-              label="FR (rpm)"
-              value={String(a?.frecuencia_respiratoria ?? "")}
-              disabled={cerrada || !esMedico}
-              onChange={(e) => guardarCampo("frecuencia_respiratoria", e.target.value || null)}
+            <CampoNumerico
+              etiqueta="FR (rpm)"
+              valor={String(a?.frecuencia_respiratoria ?? "")}
+              regla={reglasNumericas["frecuencia_respiratoria"]}
+              deshabilitado={cerrada || !esMedico}
+              onCambio={(v) => guardarCampo("frecuencia_respiratoria", v)}
             />
             <Input
               label="Mucosas"
@@ -2426,6 +2480,15 @@ function IndicadorGuardado({ estado }: { estado: EstadoGuardado }) {
       return <Badge variant="error">Conflicto</Badge>;
     case "error":
       return <Badge variant="error">No se pudo guardar</Badge>;
+    case "rechazado":
+      // SE GUARDÓ, MENOS UN CAMPO. Ámbar y no rojo: decir «no se pudo
+      // guardar» sería mentir --el texto entró-- y decir «guardado» a
+      // secas también.
+      return (
+        <Badge variant="warning">
+          Guardado, menos {estado.rechazados.length === 1 ? "un campo" : `${estado.rechazados.length} campos`}
+        </Badge>
+      );
     default:
       return null;
   }

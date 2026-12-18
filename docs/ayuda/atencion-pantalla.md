@@ -26,6 +26,20 @@ va la consulta sin interrumpir.
 4. Al terminar, **Cerrar la atención (F4)**. Lo que pasa al cerrar está en
    [Cerrar la atención](atencion-cierre.md).
 
+### Los campos de números solo aceptan números
+
+Peso, temperatura, condición corporal, FC y FR aceptan **solo cifras**: si escribe «120 lpm» o
+«3/5», las letras y los símbolos no entran. La unidad ya está en el nombre del campo.
+
+**La coma y el punto valen igual**: «38,5» y «38.5» son lo mismo. Y si el valor queda fuera de lo
+posible —una temperatura de 380, una condición corporal de 12— el campo **se marca en rojo en el
+momento** y dice el rango. Ese campo no se guarda hasta corregirlo; **todo lo demás sí**.
+
+Antes del 17 de diciembre de 2026 no era así, y costó caro: un «3/5» en Condición corporal hacía
+fallar el guardado **entero**, de modo que la evaluación escrita en ese rato no llegaba al
+expediente aunque se viera en la pantalla. Corregido en tres lugares: el campo no deja escribirlo,
+el guardado aparta solo ese campo, y el servidor dice cuál fue y por qué.
+
 ### El examen por sistemas está en todas las consultas
 
 En la sección **Objetivo** aparece la lista de sistemas —Apariencia general, Cardiovascular,
@@ -40,8 +54,13 @@ Todos arrancan en **No evaluado**, y eso es a propósito: decir que no se miró 
 decir que estaba bien. Si revisó todo y está normal, el botón **Marcar los que faltan como normal**
 lo resuelve de una vez.
 
+**Si agrega un motivo nuevo** desde «+ Agregar un motivo», el sistema le asigna una plantilla en el
+acto y **se lo dice**: si no hay una con ese nombre, le pone la de consulta general y avisa
+«Se le asignó la plantilla de consulta general». Ningún motivo puede quedar sin examen.
+
 Hasta el 17 de diciembre de 2026, una consulta de un tipo sin lista propia se abría **sin examen por
-sistemas**: la sección Objetivo aparecía sin la lista. Corregido.
+sistemas**: la sección Objetivo aparecía sin la lista. Corregido, y con una restricción en la base
+para que no vuelva a pasar.
 
 ### La columna derecha no se va
 

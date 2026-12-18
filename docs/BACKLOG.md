@@ -1084,3 +1084,42 @@ Finanzas → Resultados y rentabilidad → «Rentabilidad por ítem»
    clasificable de 118** —el resto no tiene costo cargado—, muestra los cuatro cuadrantes en 0, que
    parece un resultado y es la falta del dato. Tiene que decir que **todavía no hay datos
    suficientes y cuántos ítems faltan por costear**, con el camino para completarlos.
+
+---
+
+## Plantillas del examen por sistemas: verlas, editarlas y que ningún tipo quede sin una
+
+**Anotado el 17/12/2026 por Miguel, después de la urgencia del cierre. No empezado.** Va junto a
+**D-041**, que es el mismo tema visto desde el defecto.
+
+### Por qué, con lo medido
+
+Las plantillas viven en `exp_plantillas_atencion`, sembradas por la migración **105** (commit
+`0dd9821`): **seis filas de plataforma y ninguna de clínica**. El catálogo de motivos lo sembró
+otra migración, la **155**, con más entradas; y la **291** (commit `5662316`, 14/12) hizo que la
+lista visible fuera el catálogo. Resultado: **seis tipos sin plantilla** —desparasitación,
+enfermedad, herida, certificado, estética y «gastro», este último creado por Medicavet desde la
+app el 12/12—.
+
+Y no hay **ninguna pantalla** donde verlas: `GET /expediente/atenciones/plantillas` existe y no lo
+consume un solo archivo del frontend. Una tabla que decide qué examina el médico, que nadie puede
+mirar ni cambiar.
+
+### Qué construir
+
+1. **Pantalla en Configuración** para ver y editar las plantillas: qué sistemas tiene cada una, **en
+   qué orden** (el orden es el orden en que se examina, no un detalle), y el texto sugerido de cada
+   sección. Agregar, quitar y reordenar sistemas.
+2. **Asignar una plantilla a cada tipo de atención**, desde la misma pantalla: hoy el vínculo es
+   implícito —coincidencia del código— y no se ve en ningún lado.
+3. **Al crear un tipo de atención nuevo, la plantilla no puede quedar vacía**: o se elige una, o se
+   asigna la de consulta general **con un aviso que diga que se asignó esa y se puede cambiar**. Es
+   la regla que habría evitado la consulta de Neron sin examen por sistemas.
+4. Y una aserción que cuente los tipos activos sin plantilla, para que el número no vuelva a crecer
+   en silencio (hoy sería 6, y con el punto 3 tiene que ser siempre 0).
+
+### Lo que ya está resuelto y no hay que rehacer
+
+Desde `a1138c3`, un tipo sin plantilla **ya no deja la atención sin examen**: cae a los sistemas de
+consulta general. Esto no es para arreglar eso; es para que la clínica decida qué examina en cada
+tipo, en vez de heredar trece sistemas generales en una gastroenterología.

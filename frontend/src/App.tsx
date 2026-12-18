@@ -78,6 +78,7 @@ import { Casos } from "./pages/admin/Casos";
 import { CasosSinActividad } from "./pages/admin/CasosSinActividad";
 import { Propietarios } from "./pages/admin/Propietarios";
 import { ReporteAtenciones } from "./pages/admin/ReporteAtenciones";
+import ConsultasIncompletas from "./pages/expediente/ConsultasIncompletas";
 import { ReporteGrooming } from "./pages/admin/ReporteGrooming";
 import { CasoDetalleAdmin } from "./pages/admin/CasoDetalleAdmin";
 import { Clinica } from "./pages/admin/Clinica";
@@ -472,6 +473,12 @@ export const rutasDeLaApp = (
           path="propietarios"
           element={
             <ConPermiso permiso="cliente.ver"><Propietarios /></ConPermiso>
+          }
+        />
+        <Route
+          path="consultas-por-completar"
+          element={
+            <ConPermiso permiso="expediente.ver"><ConsultasIncompletas /></ConPermiso>
           }
         />
         <Route

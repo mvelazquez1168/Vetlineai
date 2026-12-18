@@ -30,11 +30,13 @@ import { conAlcanceTenant } from "../alcanceTenant";
 import {
   abrirAtencion,
   asegurarExamenPorSistemas,
+  atencionesIncompletas,
   cerrarAtencion,
   guardarSoap,
   resumenDelCierre,
   SISTEMAS_DE_BASE,
 } from "../expediente/atencion";
+import { guardar as guardarItem } from "../clinica/catalogos";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 
 const PREFIJO = "probe-cierre-libre";
@@ -268,7 +270,184 @@ async function main() {
   igual(estadoBueno.rows[0].incompleta, false, "y NO queda marcada como incompleta");
 
   // -------------------------------------------------------------------
-  console.log("\n=== 6. Limpieza ===");
+  console.log("\n=== 6. UN NÚMERO MAL ESCRITO NO SE LLEVA PUESTA LA EVALUACIÓN ===");
+  //
+  // EL INCIDENTE DE PARIS, 16/12: «3/5» en Condición corporal hizo
+  // rebotar el UPDATE entero con
+  //   invalid input syntax for type smallint: "3/5"
+  // y la evaluación que la médica había escrito en el MISMO lote nunca
+  // llegó a la base. En la pantalla estaba; en el expediente no. Por eso
+  // el cierre decía «no tiene evaluación» y parecía que el sistema
+  // mentía. Hubo 14 reintentos en siete minutos, todos fallando.
+  const cita3 = await pool.query<{ id: string }>(
+    `INSERT INTO citas (tenant_id, paciente_id, medico_id, fecha, hora_inicio, hora_fin,
+                        duracion_minutos, motivo_consulta, estado)
+     VALUES ($1,$2,$3,CURRENT_DATE,'18:00','18:30',30,'Probe del lote','en_consulta') RETURNING id`,
+    [tenantId, neron, medicoId]
+  );
+  const conNumeroMalo = await conAlcanceTenant(tenantId, (db) =>
+    abrirAtencion(db, tenantId, { citaId: cita3.rows[0].id, medicoId, tipoConsulta: "gastro" })
+  );
+  const guardado = await conAlcanceTenant(tenantId, (db) =>
+    guardarSoap(db, conNumeroMalo.id, {
+      // EL MISMO LOTE que mandaba el autoguardado: el número roto y el
+      // texto clínico juntos.
+      condicion_corporal: "3/5",
+      evaluacion: "Gastroenteritis aguda, responde a fluidos.",
+      anamnesis: "Vomito desde ayer.",
+      peso: "30,2",
+    })
+  );
+  const comoQuedo = await pool.query<{
+    evaluacion: string | null;
+    anamnesis: string | null;
+    condicion_corporal: number | null;
+    peso: string | null;
+  }>(
+    `SELECT evaluacion, anamnesis, condicion_corporal, peso FROM atenciones WHERE id = $1`,
+    [conNumeroMalo.id]
+  );
+  assert(
+    (comoQuedo.rows[0].evaluacion ?? "").includes("Gastroenteritis"),
+    "la EVALUACIÓN se guardó, aunque en el mismo lote venía un número ilegible",
+    comoQuedo.rows[0].evaluacion
+  );
+  assert(
+    (comoQuedo.rows[0].anamnesis ?? "").includes("Vomito"),
+    "y la anamnesis también: ningún campo de texto se pierde por un número",
+    comoQuedo.rows[0].anamnesis
+  );
+  igual(
+    comoQuedo.rows[0].condicion_corporal,
+    null,
+    "la condición corporal quedó vacía: «3/5» no se interpreta, porque 3 de 5 no es 3 de 9"
+  );
+  assert(
+    Number(comoQuedo.rows[0].peso) === 30.2,
+    "y la coma decimal del peso sí se entiende: «30,2» entra como 30,2",
+    comoQuedo.rows[0].peso
+  );
+  igual(
+    guardado.rechazados.map((r) => r.campo),
+    ["condicion_corporal"],
+    "el guardado DEVUELVE qué campo no entró, para que la pantalla lo diga"
+  );
+  assert(
+    guardado.rechazados[0].porque.includes("Condición corporal") &&
+      guardado.rechazados[0].porque.includes("3/5") &&
+      !guardado.rechazados[0].porque.includes("smallint"),
+    "la frase nombra el campo COMO LO LLAMA LA PANTALLA y repite el valor, sin hablar de «smallint»",
+    guardado.rechazados[0].porque
+  );
+  // Y EL RANGO SÍ APARECE cuando el número existe pero no cabe, que es
+  // la otra forma de equivocarse.
+  const fueraDeEscala = await conAlcanceTenant(tenantId, (db) =>
+    guardarSoap(db, conNumeroMalo.id, { condicion_corporal: "12" })
+  );
+  assert(
+    (fueraDeEscala.rechazados[0]?.porque ?? "").includes("1 a 9"),
+    "y con un número fuera de escala la frase trae el rango",
+    fueraDeEscala.rechazados[0]?.porque
+  );
+  const fueraDeRango = await conAlcanceTenant(tenantId, (db) =>
+    guardarSoap(db, conNumeroMalo.id, { temperatura: "380", plan_tratamiento: "Fluidos" })
+  );
+  igual(
+    fueraDeRango.rechazados.map((r) => r.campo),
+    ["temperatura"],
+    "y un número fuera de rango --380 °C-- tampoco entra, pero deja pasar el resto"
+  );
+
+  // -------------------------------------------------------------------
+  console.log("\n=== 7. LAS CERRADAS INCOMPLETAS SE PUEDEN ENCONTRAR (D-042) ===");
+  const incompletas = await conAlcanceTenant(tenantId, (db) => atencionesIncompletas(db));
+  assert(
+    incompletas.some((x) => x.id === atencion.id),
+    "la que se cerró sin evaluación aparece en la lista de «por completar»",
+    incompletas.map((x) => x.paciente)
+  );
+  assert(
+    !incompletas.some((x) => x.id === buena.id),
+    "y la completa NO aparece"
+  );
+  assert(
+    incompletas.every((x) => x.faltantes.length > 0),
+    "cada fila trae QUÉ le falta, que es lo que se va a revisar"
+  );
+  const soloLibro = await conAlcanceTenant(tenantId, (db) =>
+    atencionesIncompletas(db, { soloControlados: true })
+  );
+  igual(
+    soloLibro.length,
+    0,
+    "el filtro del libro de controlados no devuelve nada acá: ninguna tuvo un controlado"
+  );
+
+  // -------------------------------------------------------------------
+  console.log("\n=== 8. NINGÚN MOTIVO NACE SIN PLANTILLA (prompt del 17/12) ===");
+  //
+  // El 12/12 Medicavet creó «gastro» desde la app, sin plantilla y sin
+  // aviso. Desde la migración 321 eso no se puede: la base le pone una
+  // --la de su código, o la de consulta general-- y la respuesta lo dice.
+  const creado = await conAlcanceTenant(tenantId, (db) =>
+    guardarItem(db, tenantId, "motivo_consulta", { nombre: "Oftalmología probe" })
+  );
+  assert(
+    creado.plantillaPorOmision === true,
+    "crear un motivo SIN indicar plantilla lo deja con la de consulta general",
+    creado.plantillaNombre
+  );
+  assert(
+    (creado.aviso ?? "").includes("consulta general"),
+    "y la respuesta trae el aviso para que la pantalla lo diga",
+    creado.aviso
+  );
+  const enLaBase = await pool.query<{ codigo: string; plantilla_id: string | null }>(
+    `SELECT codigo, plantilla_id FROM exp_catalogos_clinicos WHERE id = $1`,
+    [creado.id]
+  );
+  assert(
+    enLaBase.rows[0].plantilla_id !== null,
+    "la fila quedó con su plantilla_id, no en NULL",
+    enLaBase.rows[0]
+  );
+
+  // Y LA ATENCIÓN DE ESE TIPO MUESTRA LOS SISTEMAS, que es para lo que
+  // sirve todo esto.
+  const citaOft = await pool.query<{ id: string }>(
+    `INSERT INTO citas (tenant_id, paciente_id, medico_id, fecha, hora_inicio, hora_fin,
+                        duracion_minutos, motivo_consulta, estado)
+     VALUES ($1,$2,$3,CURRENT_DATE,'19:00','19:30',30,'Probe oftalmo','en_consulta') RETURNING id`,
+    [tenantId, neron, medicoId]
+  );
+  const atencionOft = await conAlcanceTenant(tenantId, (db) =>
+    abrirAtencion(db, tenantId, {
+      citaId: citaOft.rows[0].id,
+      medicoId,
+      tipoConsulta: enLaBase.rows[0].codigo,
+    })
+  );
+  const sistemasOft = await pool.query<{ n: string }>(
+    `SELECT count(*)::text AS n FROM exp_examen_sistemas WHERE atencion_id = $1`,
+    [atencionOft.id]
+  );
+  assert(
+    Number(sistemasOft.rows[0].n) > 0,
+    "una atención de ese motivo nuevo nace CON examen por sistemas",
+    sistemasOft.rows[0].n
+  );
+
+  // NI UN MOTIVO SUELTO EN TODA LA BASE. Es la aserción que la prueba
+  // nocturna repite: si mañana alguien inserta uno sin plantilla por un
+  // camino que no previmos, acá se ve.
+  const sueltos = await pool.query<{ n: string }>(
+    `SELECT count(*)::text AS n FROM exp_catalogos_clinicos
+      WHERE tipo = 'motivo_consulta' AND plantilla_id IS NULL`
+  );
+  igual(sueltos.rows[0].n, "0", "y no queda NINGÚN motivo de consulta sin plantilla en la base");
+
+  // -------------------------------------------------------------------
+  console.log("\n=== 9. Limpieza ===");
   await pool.query(`DELETE FROM tenants WHERE id = $1`, [tenantId]);
   const quedo = await pool.query<{ c: string }>(
     `SELECT count(*)::text AS c FROM tenants WHERE id = $1`,

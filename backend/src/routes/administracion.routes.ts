@@ -174,6 +174,10 @@ administracionRouter.post(
           padreId: b.padreId,
           orden: b.orden === undefined ? undefined : Number(b.orden),
           activo: b.activo,
+          // CON QUÉ PLANTILLA DE EXAMEN NACE EL MOTIVO (17/12). Opcional:
+          // si no viene, la base le pone la de su código o la de consulta
+          // general, y la respuesta lo dice.
+          plantillaId: b.plantillaId,
         })
       );
     } catch (err) {

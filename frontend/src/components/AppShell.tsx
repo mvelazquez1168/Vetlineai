@@ -204,6 +204,15 @@ const GRUPOS: Grupo[] = [
       { to: "/agenda", etiqueta: "Agenda", icono: "cita", contador: "citasHoy", permiso: "agenda.ver" },
       { to: "/pacientes", etiqueta: "Pacientes", icono: "paciente", permiso: "cliente.ver" },
       { to: "/admin/propietarios", etiqueta: "Propietarios", icono: "propietario", permiso: "cliente.ver" },
+      {
+        // LAS CONSULTAS POR COMPLETAR (D-042). Va en Clínica y no en
+        // Administración: lo que hay que terminar es contenido clínico, y
+        // quien lo termina es quien atiende.
+        to: "/consultas-por-completar",
+        etiqueta: "Consultas por completar",
+        icono: "clinico",
+        permiso: "expediente.ver",
+      },
     ],
   },
   {
@@ -568,12 +577,27 @@ const GRUPOS: Grupo[] = [
   },
 ];
 
-/** La ruta legible de la barra superior: «Comercial › Inventario». */
+/**
+ * La ruta legible de la barra superior: «Ventas › Inventario».
+ *
+ * EL NOMBRE DEL GRUPO SALE DE LA MISMA TABLA QUE EL MENÚ (17/12). Esto
+ * leía el `titulo` del arreglo `GRUPOS`, que es la agrupación VIEJA
+ * --«Comercial», «Inteligencia»--, mientras el menú lateral se dibuja
+ * con la reagrupación del 10/12 (`menuLateral.ts`: «Ventas»,
+ * «Análisis», «Clientes»). Resultado: la barra de arriba decía
+ * «Comercial › Caja» y en el menú no existía ninguna sección con ese
+ * nombre; quien buscaba «Comercial» a la izquierda no lo encontraba.
+ *
+ * Es el defecto de siempre --un dato en dos lugares-- y se arregla igual
+ * que siempre: una sola fuente. `grupoDeLaRuta` es la misma función que
+ * usa el menú para decidir en qué sección va cada opción.
+ */
 function rutaLegible(pathname: string): string[] {
   for (const g of GRUPOS) {
     for (const o of g.opciones) {
       if (pathname === o.to || pathname.startsWith(o.to + "/")) {
-        return g.titulo ? [g.titulo, o.etiqueta] : [o.etiqueta];
+        const titulo = grupoDeLaRuta(o.to, g.titulo);
+        return titulo ? [titulo, o.etiqueta] : [o.etiqueta];
       }
     }
   }

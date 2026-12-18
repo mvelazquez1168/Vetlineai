@@ -304,8 +304,31 @@ async function main() {
       indicaciones_cliente: "Dar la tableta con comida. Volver en 15 días a control de oído.",
     })
   );
-  await debeFallar("una condición corporal de 12 en una escala de 9", () =>
-    conAlcanceTenant(tenantId, (db) => guardarSoap(db, atencion.id, { condicion_corporal: 12 }))
+  // YA NO FALLA: APARTA EL CAMPO Y GUARDA EL RESTO (17/12). Era un
+  // `debeFallar` y hoy es su contraria, por el incidente de Paris: el
+  // CHECK de la base tiraba la transacción entera y se llevaba puesto el
+  // texto clínico del mismo lote. Lo que se verifica ahora es que el
+  // valor imposible NO entra Y que lo demás sí.
+  const con12 = await conAlcanceTenant(tenantId, (db) =>
+    guardarSoap(db, atencion.id, {
+      condicion_corporal: 12,
+      examen_general: "Alerta, responde a estímulos.",
+    })
+  );
+  igual(
+    con12.rechazados.map((r) => r.campo),
+    ["condicion_corporal"],
+    "una condición corporal de 12 en una escala de 9 se rechaza SOLA, sin tumbar el guardado"
+  );
+  const trasEl12 = await pool.query<{ condicion_corporal: number | null; examen_general: string }>(
+    `SELECT condicion_corporal, examen_general FROM atenciones WHERE id = $1`,
+    [atencion.id]
+  );
+  assert(
+    trasEl12.rows[0].condicion_corporal !== 12 &&
+      trasEl12.rows[0].examen_general === "Alerta, responde a estímulos.",
+    "el 12 no quedó en la ficha, y el texto que venía en el mismo lote sí",
+    trasEl12.rows[0]
   );
 
   await conAlcanceTenant(tenantId, async (db) => {
@@ -741,10 +764,26 @@ async function main() {
     `SELECT firmada_nombre, cerrada_en::text FROM atenciones WHERE id = $1`,
     [atencion.id]
   );
+  // EL LITERAL SE FUE, Y POR UNA RAZÓN (17/12). Esta aserción esperaba
+  // «Dra. Laura Méndez» y falla desde la migración 269, que puso el
+  // trigger `personas_sostener_nombre`: el título se guarda en
+  // `personas.tratamiento` y `nombre` queda sin él. O sea, el sistema
+  // hace lo correcto y la aserción se quedó vieja --el mismo patrón de
+  // siempre: fijar un literal en vez de la propiedad--. Ahora se compara
+  // contra lo que la base dice que se llama esa persona.
+  const comoSeLlama = await pool.query<{ nombre: string }>(
+    `SELECT nombre FROM personas WHERE id = $1`,
+    [medicoId]
+  );
   igual(
     firma.rows[0].firmada_nombre,
-    "Dra. Laura Méndez",
-    "la atención quedó firmada con el nombre de quien la cerró"
+    comoSeLlama.rows[0].nombre,
+    "la atención quedó firmada con el nombre de quien la cerró, tal como la base lo guarda"
+  );
+  assert(
+    !(firma.rows[0].firmada_nombre ?? "").startsWith("Dra."),
+    "y sin el título adelante: el título vive en `personas.tratamiento` desde la migración 269",
+    firma.rows[0].firmada_nombre
   );
 
   // -------------------------------------------------------------------

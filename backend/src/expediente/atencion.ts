@@ -234,6 +234,24 @@ export const SISTEMAS_DE_BASE = [
 
 /** Los sistemas a sembrar para un tipo de consulta, con su cascada. */
 async function sistemasParaSembrar(db: PoolClient, tipoConsulta: string | null): Promise<string[]> {
+  // PRIMERO EL VÍNCULO EXPLÍCITO (migración 321). El motivo del catálogo
+  // apunta a su plantilla con una clave foránea, y la base garantiza que
+  // no quede vacía. Lo de abajo --buscar por coincidencia de código-- es
+  // el camino viejo, y queda para los códigos que todavía no están en
+  // ningún catálogo.
+  if (tipoConsulta) {
+    const porVinculo = await db.query<{ sistemas: string[] }>(
+      `SELECT p.sistemas
+         FROM exp_catalogos_clinicos c
+         JOIN exp_plantillas_atencion p ON p.id = c.plantilla_id
+        WHERE c.tipo = 'motivo_consulta' AND c.codigo = $1 AND c.activo AND p.activo
+        ORDER BY (c.tenant_id IS NOT NULL) DESC
+        LIMIT 1`,
+      [tipoConsulta]
+    );
+    if ((porVinculo.rows[0]?.sistemas ?? []).length > 0) return porVinculo.rows[0].sistemas;
+  }
+
   const dePlantilla = async (tipo: string): Promise<string[]> => {
     const r = await db.query<{ sistemas: string[] }>(
       `SELECT sistemas FROM exp_plantillas_atencion
@@ -399,10 +417,80 @@ const CAMPOS_SOAP = [
   "nota_medica",
 ] as const;
 
+// ---------------------------------------------------------------------
+// LOS CAMPOS QUE SON NÚMERO, Y QUÉ PASA SI NO LO SON — 17/12
+// ---------------------------------------------------------------------
+//
+// EL INCIDENTE, con la línea del registro: el 16/12, en la atención de
+// Paris, alguien escribió «3/5» en Condición corporal. La columna es
+// SMALLINT, así que Postgres rechazó el UPDATE con
+//
+//   invalid input syntax for type smallint: "3/5"
+//
+// y como el autoguardado manda TODOS los campos pendientes en UN SOLO
+// UPDATE, se cayó el lote entero: la evaluación que la médica había
+// escrito nunca llegó a la base. En la pantalla se veía; en el
+// expediente no estaba. Por eso el cierre decía «no tiene evaluación» y
+// quien lo leía pensaba que el sistema mentía.
+//
+// Peor todavía: el guardado reintentaba el mismo lote cada pocos
+// segundos y volvía a fallar. Entre las 15:35 y las 15:42 hay **14
+// intentos**, todos con el mismo 400, y ni un aviso en pantalla.
+//
+// LA REGLA NUEVA: un campo que no se puede guardar **no se lleva puesto
+// a los demás**. Se aparta, se guarda todo el resto, y se devuelve cuál
+// fue y por qué para que la pantalla lo diga. El texto clínico no se
+// pierde nunca por un número mal escrito.
+//
+// EL VALOR NO SE INTERPRETA. «3/5» podría querer decir 3 de 5, y en una
+// escala de 1 a 9 eso no es 3: convertirlo sería inventar un dato
+// clínico. Se rechaza ese campo y se pide el número.
+export interface ReglaNumerica {
+  minimo: number;
+  maximo: number;
+  comoSeLlama: string;
+  /** Cuántos decimales admite. 0 = entero. Decide qué se puede teclear. */
+  decimales: number;
+}
+
+/**
+ * TODOS los numéricos de `atenciones`, no solo los de Objetivo.
+ *
+ * SE EXPORTA Y LA PANTALLA LA PIDE (`GET /expediente/reglas-de-campos`).
+ * Tener la misma tabla escrita dos veces —una acá y otra en el navegador—
+ * sería el defecto de siempre: el día que alguien cambia un rango,
+ * cambia uno solo y la divergencia no rompe nada visible.
+ */
+export const CAMPOS_NUMERICOS: Record<string, ReglaNumerica> = {
+  peso: { minimo: 0, maximo: 500, comoSeLlama: "Peso (kg)", decimales: 2 },
+  temperatura: { minimo: 20, maximo: 45, comoSeLlama: "Temperatura (°C)", decimales: 1 },
+  frecuencia_cardiaca: { minimo: 0, maximo: 400, comoSeLlama: "FC (lpm)", decimales: 0 },
+  frecuencia_respiratoria: { minimo: 0, maximo: 300, comoSeLlama: "FR (rpm)", decimales: 0 },
+  condicion_corporal: { minimo: 1, maximo: 9, comoSeLlama: "Condición corporal (1–9)", decimales: 0 },
+  // LOS DOS QUE NO ESTÁN EN LA PANTALLA DE HOY y sí en la tabla: el
+  // dictado los puede escribir, y un día la pantalla también. La regla
+  // tiene que existir ANTES de que haga falta, no después del incidente.
+  dolor_escala: { minimo: 0, maximo: 10, comoSeLlama: "Dolor (0–10)", decimales: 0 },
+  llenado_capilar_seg: { minimo: 0, maximo: 10, comoSeLlama: "Llenado capilar (s)", decimales: 1 },
+};
+
+/** Un campo que no se guardó, y por qué. La pantalla lo muestra tal cual. */
+export interface CampoRechazado {
+  campo: string;
+  comoSeLlama: string;
+  valor: string;
+  porque: string;
+}
+
 /** Lo que devuelve un guardado: la versión nueva, para el próximo. */
 export interface ResultadoGuardarSoap {
   version: number;
   guardadoEn: string;
+  /**
+   * LO QUE NO SE PUDO GUARDAR, y es la mitad importante: vacío quiere
+   * decir que entró todo. Con algo adentro, el RESTO sí se guardó.
+   */
+  rechazados: CampoRechazado[];
 }
 
 export class ConflictoDeVersionError extends Error {
@@ -440,11 +528,43 @@ export async function guardarSoap(
 
   const asignaciones: string[] = [];
   const valores: unknown[] = [];
+  const rechazados: CampoRechazado[] = [];
   for (const campo of CAMPOS_SOAP) {
-    if (campo in campos) {
-      valores.push(campos[campo] === "" ? null : campos[campo]);
+    if (!(campo in campos)) continue;
+    const crudo = campos[campo];
+    const vacio = crudo === "" || crudo === null || crudo === undefined;
+
+    // EL FILTRO QUE FALTABA. Va acá --antes de armar el UPDATE-- y no en
+    // un CHECK de la base: un CHECK también tiraría la transacción
+    // entera, que es exactamente el problema que se está arreglando.
+    const regla = CAMPOS_NUMERICOS[campo];
+    if (regla && !vacio) {
+      const n = Number(String(crudo).replace(",", "."));
+      if (!Number.isFinite(n)) {
+        rechazados.push({
+          campo,
+          comoSeLlama: regla.comoSeLlama,
+          valor: String(crudo),
+          porque: `${regla.comoSeLlama} tiene que ser un número; «${String(crudo)}» no lo es.`,
+        });
+        continue;
+      }
+      if (n < regla.minimo || n > regla.maximo) {
+        rechazados.push({
+          campo,
+          comoSeLlama: regla.comoSeLlama,
+          valor: String(crudo),
+          porque: `${regla.comoSeLlama} va de ${regla.minimo} a ${regla.maximo}; «${String(crudo)}» queda afuera.`,
+        });
+        continue;
+      }
+      valores.push(n);
       asignaciones.push(`${campo} = $${valores.length}`);
+      continue;
     }
+
+    valores.push(vacio ? null : crudo);
+    asignaciones.push(`${campo} = $${valores.length}`);
   }
   if (asignaciones.length === 0) {
     const actual = await db.query<{ version: number; actualizado_en: Date }>(
@@ -454,6 +574,7 @@ export async function guardarSoap(
     return {
       version: actual.rows[0].version,
       guardadoEn: actual.rows[0].actualizado_en.toISOString(),
+      rechazados,
     };
   }
 
@@ -505,7 +626,11 @@ export async function guardarSoap(
   }
 
   void estado;
-  return { version: r.rows[0].version, guardadoEn: r.rows[0].actualizado_en.toISOString() };
+  return {
+    version: r.rows[0].version,
+    guardadoEn: r.rows[0].actualizado_en.toISOString(),
+    rechazados,
+  };
 }
 
 export async function marcarSistema(
@@ -1114,6 +1239,82 @@ export async function resumenDelCierre(
     impedimentos,
     advertencias,
   };
+}
+
+// ---------------------------------------------------------------------
+// LAS CONSULTAS QUE QUEDARON A MEDIO LLENAR — D-042, 17/12
+// ---------------------------------------------------------------------
+//
+// Desde que el cierre dejó de trabar, lo que falta queda escrito en
+// `faltantes_al_cerrar` y la atención marcada `cerrada_incompleta`. Eso
+// sirve si alguien lo puede LEER: una marca en una columna que ninguna
+// pantalla muestra es lo mismo que no tenerla.
+//
+// Importa sobre todo por los controlados: un asiento del libro sin lote
+// se tiene que completar ANTES del arqueo, no descubrirse en una
+// inspección.
+// ---------------------------------------------------------------------
+
+export interface AtencionIncompleta {
+  id: string;
+  numero: number | null;
+  pacienteId: string;
+  paciente: string;
+  propietario: string | null;
+  medico: string | null;
+  cerradaEn: string;
+  faltantes: string[];
+  /** La que tiene un controlado sin datos va primero: es la que apura. */
+  tocaElLibro: boolean;
+}
+
+export async function atencionesIncompletas(
+  db: PoolClient,
+  opciones: { desde?: string | null; soloControlados?: boolean } = {}
+): Promise<AtencionIncompleta[]> {
+  const valores: unknown[] = [];
+  let filtroFecha = "";
+  if (opciones.desde) {
+    valores.push(opciones.desde);
+    filtroFecha = ` AND a.cerrada_en >= $${valores.length}::timestamptz`;
+  }
+  const r = await db.query<{
+    id: string;
+    numero: number | null;
+    paciente_id: string;
+    paciente: string;
+    propietario: string | null;
+    medico: string | null;
+    cerrada_en: Date;
+    faltantes: string[];
+  }>(
+    `SELECT a.id, p.numero_expediente AS numero, a.paciente_id, p.nombre AS paciente,
+            pr.nombre AS propietario, pe.nombre AS medico,
+            a.cerrada_en, a.faltantes_al_cerrar AS faltantes
+       FROM atenciones a
+       JOIN pacientes p ON p.id = a.paciente_id
+       LEFT JOIN propietarios pr ON pr.id = p.propietario_id
+       LEFT JOIN personas pe ON pe.id = a.medico_id
+      WHERE a.cerrada_incompleta${filtroFecha}
+      ORDER BY a.cerrada_en DESC
+      LIMIT 500`,
+    valores
+  );
+  const filas = r.rows.map((x) => ({
+    id: x.id,
+    numero: x.numero,
+    pacienteId: x.paciente_id,
+    paciente: x.paciente,
+    propietario: x.propietario,
+    medico: x.medico,
+    cerradaEn: x.cerrada_en.toISOString(),
+    faltantes: x.faltantes,
+    // EL CRITERIO SALE DEL TEXTO QUE SE GUARDÓ, no de una segunda
+    // consulta al libro: lo que se escribió al cerrar es lo que había en
+    // ese momento, y es lo que hay que revisar.
+    tocaElLibro: x.faltantes.some((t) => t.includes("controlado")),
+  }));
+  return opciones.soloControlados ? filas.filter((x) => x.tocaElLibro) : filas;
 }
 
 export interface ResultadoCierre {

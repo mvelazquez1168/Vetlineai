@@ -1269,37 +1269,34 @@ Las líneas sin costo --los 48 868 cargos importados de Digital Vet-- pueden rec
 única marcada como «costo estimado»**, y solo si Miguel lo pide. **Las líneas que ya tengan costo
 no se tocan nunca.**
 
-### Lo que YA se puede hacer hoy, y evita construir el punto 1 para ese caso
+### La comisión NO sirve para esto, y el dato lo demuestra
 
-El módulo de comisiones **ya permite un porcentaje por servicio y por persona**, y esa parte ya se
-congela. `com_reglas` (migración 157) tiene:
+**Primero dije que el caso del groomer ya se resolvía con una regla de comisión. Es falso, y Miguel
+lo señaló:** la comisión se liquida **a una persona**, y para aplicarla hay que saber quién hizo ese
+grooming.
 
-| Columna | Para qué |
-|---|---|
-| `persona_id` | de quién es la comisión --el groomer-- |
-| `servicio_id` / `familia_id` / `linea_negocio` | sobre qué aplica: un servicio, una familia o todo `grooming` |
-| `tipo` | `porcentaje` o `monto` |
-| `valor` | 40, con un CHECK que impide pasar de 100 si es porcentaje |
-| `base` | `cobrado` o `facturado` |
-| `descontar_insumos` | si el porcentaje va sobre el neto de insumos |
-| `vigente_desde` / `vigente_hasta` | para cambiar el trato sin reescribir el pasado |
+El modelo tiene el vínculo —`vta_cargos.realizado_por` y `referido_por`, con
+`com_reglas.rol_en_el_cargo IN ('realizado','referido')`— pero está vacío. Medido en Medicavet el
+18/12:
 
-Se configura en **Configuración → «Catálogos y cumplimiento» → pestaña «Comisiones»**
-(`/admin/administracion`), con permiso `comisiones.ver_todas`.
+| Línea de negocio | Cargos | Con `realizado_por` |
+|---|---:|---:|
+| farmacia | 25 322 | **0** |
+| consulta | 9 858 | **0** |
+| **grooming** | **8 651** | **0** |
+| pet_shop | 5 306 | **0** |
+| Reglas de comisión configuradas (todo el sistema) | | **0** |
 
-**El camino, dicho con los nombres que están en pantalla.** No existe una sección «Administración»
-en el menú: la reagrupación del 10/12 la repartió entre Clínica, Clientes, Análisis, Vetline Ai,
-Configuración y Datos, y la opción se llama «Catálogos y cumplimiento». Es el mismo defecto que la
-miga que decía «Comercial»: leer el nombre del grupo viejo en vez del que dibuja el menú.
+Una regla «el groomer se lleva el 40 %» no tendría a quién aplicarse.
 
-**Dos salvedades que cambian el número:**
+**Y aunque el dato estuviera, el camino sería el equivocado.** El costo de un grooming es un costo
+**del servicio**: si el groomer falta y lo cubre otra persona, el servicio cuesta lo mismo. Hacerlo
+depender de quién lo hizo —y de que alguien apruebe una liquidación, porque la comisión entra al
+costo solo con `l.estado = 'aprobada'`— es atar el margen de un servicio a un trámite de nómina.
 
-1. La comisión entra al costo directo **solo cuando la liquidación está aprobada**
-   (`l.estado = 'aprobada'`, `costos.ts`). Sin aprobar, ese grooming muestra un margen sin el costo
-   del groomer.
-2. Pero sí cumple la regla de congelado: el monto queda escrito en `com_liquidacion_lineas` y no se
-   recalcula contra el catálogo. **Es la única parte del costo que hoy ya se comporta como Miguel
-   pide.**
+La comisión y el costo del servicio **conviven**: una es lo que se le paga a una persona, el otro es
+lo que cuesta prestar el servicio. Hacen falta los dos, y el punto 2 de arriba **no se puede
+reemplazar con comisiones**.
 
 ### Mientras esto no exista
 

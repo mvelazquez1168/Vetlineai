@@ -6,7 +6,7 @@ import { emitir } from "../facturacion/emision";
 import { comoSeDocumentaLaVenta } from "../facturacion/bloqueoEmision";
 import { DocumentoVenta } from "../facturacion/tipos";
 import { tipoDeCambioDelDia } from "./caja";
-import { lineasParaFacturar, totalDeCuenta } from "./cuentas";
+import { desgloseDeIva, lineasParaFacturar, totalDeCuenta } from "./cuentas";
 import { comisionVigente, costoDelCobro, MEDIO_TARJETA } from "./comisionesTarjeta";
 import {
   Deudor,
@@ -744,5 +744,13 @@ export async function datosDeTiquete(db: PoolClient, cobroId: string) {
     }
   }
 
-  return { cobro, medios: medios.rows, lineas: lineas.rows };
+  // EL DESGLOSE DEL IVA, POR TARIFA (20/12). Sale de la cuenta y no del
+  // comprobante: el tiquete tiene que mostrarlo también cuando la
+  // clínica no factura --que es el caso de la marcha blanca y el de
+  // Medicavet hoy--, y entonces no hay comprobante del que sacarlo.
+  const desgloseIva = c.rows[0].cuenta_id
+    ? await desgloseDeIva(db, c.rows[0].cuenta_id as string)
+    : [];
+
+  return { cobro, medios: medios.rows, lineas: lineas.rows, desgloseIva };
 }

@@ -623,6 +623,17 @@ export const ventasApi = {
         descuento: string | null;
         salio_del_inventario: boolean;
       }>;
+      /**
+       * El IVA abierto POR TARIFA, para imprimir subtotal e impuesto de
+       * cada una antes del total. Sale de la cuenta y no del comprobante:
+       * una clínica que no factura también tiene que ver su desglose.
+       */
+      desgloseIva?: Array<{
+        codigo: string;
+        tarifa: number;
+        base: number;
+        impuesto: number;
+      }>;
     }>(`/ventas/cobros/${cobroId}/tiquete`),
 
   /**

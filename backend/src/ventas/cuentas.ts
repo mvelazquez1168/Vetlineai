@@ -749,6 +749,56 @@ export const TARIFA_IVA_POR_OMISION = "08";
  * reglas del Anexo. Acá se usa la tarifa de cada línea para que el
  * cajero vea un número correcto mientras arma la cuenta.
  */
+/** Una fila del desglose: cuánto se vendió a esta tarifa y cuánto IVA pagó. */
+export interface LineaDeIva {
+  /** El código de tarifa de Hacienda (`08` = 13 %, `01` = exento, …). */
+  codigo: string;
+  /** El porcentaje, para rotular: 13, 2, 1, 0. */
+  tarifa: number;
+  /** Lo vendido a esa tarifa, sin impuesto y ya con el descuento restado. */
+  base: number;
+  /** El impuesto de esa base. */
+  impuesto: number;
+}
+
+/**
+ * El IVA de una cuenta, ABIERTO POR TARIFA.
+ *
+ * El tiquete mostraba un «Impuesto» de una sola línea, y con eso no se
+ * puede saber qué parte de la venta pagó 13 % y qué parte estaba
+ * exenta: ni el cliente que reclama, ni el contador que concilia, ni
+ * la clínica que quiere entender su propia factura.
+ *
+ * MISMA ARITMÉTICA QUE `totalDeCuenta`, a propósito: el mismo join con
+ * la misma tarifa por omisión y el mismo redondeo. Si el desglose
+ * sumara distinto que el total, el tiquete se contradiría solo.
+ */
+export async function desgloseDeIva(
+  db: PoolClient,
+  cuentaId: string
+): Promise<LineaDeIva[]> {
+  const r = await db.query<{ codigo: string; tarifa: string; base: string; impuesto: string }>(
+    `SELECT COALESCE(c.codigo_tarifa_iva, $2) AS codigo,
+            COALESCE(t.tarifa, 0)::text       AS tarifa,
+            sum(c.cantidad * c.precio_unitario - c.descuento)::text AS base,
+            sum((c.cantidad * c.precio_unitario - c.descuento)
+                * COALESCE(t.tarifa, 0) / 100)::text AS impuesto
+       FROM vta_cargos c
+       LEFT JOIN fact_cat_tarifa_iva t
+              ON t.codigo = COALESCE(c.codigo_tarifa_iva, $2)
+      WHERE c.cuenta_id = $1 AND c.anulado_en IS NULL
+      GROUP BY 1, 2
+      ORDER BY 2 DESC`,
+    [cuentaId, TARIFA_IVA_POR_OMISION]
+  );
+  return r.rows.map((f) => ({
+    codigo: f.codigo,
+    tarifa: Number(f.tarifa),
+    base: Math.round(Number(f.base) * 100) / 100,
+    impuesto: Math.round(Number(f.impuesto) * 100) / 100,
+  }));
+}
+
 export async function totalDeCuenta(db: PoolClient, cuentaId: string): Promise<TotalCuenta> {
   const r = await db.query<{
     neto: string;

@@ -40,7 +40,7 @@ import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import { abrirSesion, esperadoDeSesion, diaDeLaSesion, grupoDeArqueo } from "../ventas/caja";
-import { agregarCargo, totalDeCuenta } from "../ventas/cuentas";
+import { agregarCargo, desgloseDeIva, totalDeCuenta } from "../ventas/cuentas";
 import { cobrar } from "../ventas/cobros";
 import { reporteDeVentas } from "../ventas/reportes";
 import { fechaHoyEnZona } from "../fecha";
@@ -294,6 +294,23 @@ async function main() {
       );
 
       // ==============================================================
+      console.log("\n=== 4 bis. El IVA del tiquete, abierto por tarifa (20/12) ===");
+      // El tiquete decía «Impuesto» en una sola línea. Ahora dice cuánto se
+      // vendió a cada tarifa y cuánto IVA pagó, y lo que suma tiene que ser
+      // EXACTAMENTE el total: un desglose que no cuadra con el total hace
+      // que el tiquete se contradiga solo.
+      const desglose = await desgloseDeIva(db, exacta.id);
+      assert(desglose.length > 0, `el desglose trae ${desglose.length} tarifa(s)`);
+      const sumaBase = desglose.reduce((a, d) => a + d.base, 0);
+      const sumaIva = desglose.reduce((a, d) => a + d.impuesto, 0);
+      igual(
+        Math.round((sumaBase + sumaIva) * 100) / 100,
+        exacta.total,
+        "base + IVA del desglose da el total de la cuenta, al céntimo"
+      );
+      igual(desglose[0].tarifa, 13, "la tarifa es del 13 %");
+      igual(desglose[0].base, 5000, "y la base, los ₡5 000 sin impuesto");
+
       console.log("\n=== 5. Los documentos internos saben de qué cobro son (D-047) ===");
       const docs = await db.query<{ n: string; sin_cobro: string }>(
         `SELECT count(*)::text AS n,

@@ -56,6 +56,7 @@ export function TiqueteTermico() {
   if (!datos) return <p className="text-sm text-text-muted">No se pudo cargar el tiquete.</p>;
 
   const c = datos.cobro as Record<string, string | number | null>;
+  const desglose = datos.desgloseIva ?? [];
   const linea = "-".repeat(42);
 
   return (
@@ -161,12 +162,39 @@ export function TiqueteTermico() {
             <span>−{formatearMonto(String(c.total_descuentos))}</span>
           </div>
         )}
-        {c.total_impuesto !== null && c.total_impuesto !== undefined && (
+        {/* EL IVA, ABIERTO POR TARIFA (20/12).
+
+            Antes había una sola línea «Impuesto» con todo junto, y con eso
+            no se puede saber qué parte de la venta pagó 13 % y qué parte
+            estaba exenta: ni el cliente que reclama, ni el contador que
+            concilia.
+
+            Se muestra el desglose cuando el servidor lo manda; si no
+            --un tiquete viejo, una respuesta sin el campo-- queda la
+            línea única de siempre, que es mejor que no mostrar nada. */}
+        {desglose.length > 0 ? (
+          desglose.map((d) => (
+            <div key={d.codigo}>
+              <div className="flex justify-between">
+                <span>
+                  {d.tarifa > 0 ? `Gravado ${d.tarifa} %` : "Exento"}
+                </span>
+                <span>{formatearMonto(String(d.base))}</span>
+              </div>
+              {d.tarifa > 0 && (
+                <div className="flex justify-between">
+                  <span>IVA {d.tarifa} %</span>
+                  <span>{formatearMonto(String(d.impuesto))}</span>
+                </div>
+              )}
+            </div>
+          ))
+        ) : c.total_impuesto !== null && c.total_impuesto !== undefined ? (
           <div className="flex justify-between">
             <span>Impuesto</span>
             <span>{formatearMonto(String(c.total_impuesto))}</span>
           </div>
-        )}
+        ) : null}
         <div className="mt-1 flex justify-between text-[13px] font-bold">
           <span>TOTAL</span>
           <span>{formatearMonto(String(c.total))}</span>

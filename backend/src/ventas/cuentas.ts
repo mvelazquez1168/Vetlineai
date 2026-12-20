@@ -3,6 +3,7 @@ import { validarDescuento } from "./descuentos";
 import { registrarMovimiento } from "../inventario/movimientos";
 import { precioVigente } from "../inventario/precios";
 import { comoSeDocumentaLaVenta } from "../facturacion/bloqueoEmision";
+import { devolverCargo } from "./aprobaciones";
 
 // ---------------------------------------------------------------------
 // CUENTAS Y CARGOS.
@@ -1122,13 +1123,32 @@ export async function anularCuenta(
     mudados = movidos.rowCount ?? 0;
   }
 
-  // 2. LO QUE QUEDA SE ANULA CON LA CUENTA. Son los cargos de mostrador:
-  //    nacieron acá y acá se van.
-  const anulados = await db.query(
-    `UPDATE vta_cargos SET anulado_en = now()
-      WHERE cuenta_id = $1 AND anulado_en IS NULL`,
+  // 2. LO QUE QUEDA SE ANULA CON LA CUENTA, Y EL PRODUCTO VUELVE AL LOTE.
+  //
+  //    Son los cargos de mostrador: nacieron acá y acá se van.
+  //
+  //    D-046 (19/12): hasta hoy esto era un `UPDATE` que marcaba
+  //    `anulado_en` y nada más. Quitar UNA línea sí devolvía el producto
+  //    --`quitarLinea` pasa por `devolverCargo`--, pero anular la cuenta
+  //    ENTERA no, y `vta_cargos` no tiene ningún trigger que lo tapara.
+  //    Como el stock sale cuando el producto se CARGA y no cuando se
+  //    cobra, una cuenta anulada dejaba el lote descontado para siempre:
+  //    el sistema creía que había menos de lo que había, el mínimo de
+  //    bodega disparaba una compra que no hacía falta y la diferencia
+  //    aparecía recién en el conteo físico.
+  //
+  //    AHORA PASA POR EL MISMO CAMINO QUE «QUITAR»: `devolverCargo` anula
+  //    el cargo y, si tenía movimiento de inventario, repone al lote del
+  //    que salió. Los que no movieron inventario --un servicio-- siguen
+  //    anulándose igual, y eso lo decide `devolverCargo`, no esta función.
+  const paraAnular = await db.query<{ id: string }>(
+    `SELECT id FROM vta_cargos WHERE cuenta_id = $1 AND anulado_en IS NULL`,
     [cuentaId]
   );
+  for (const c of paraAnular.rows) {
+    await devolverCargo(db, tenantId, c.id, `Cuenta ${resumen.numero} anulada: ${motivo}`);
+  }
+  const anulados = { rowCount: paraAnular.rows.length };
 
   // 3. LA CUENTA. No se borra: el número es un consecutivo, y un hueco en
   //    un consecutivo es una pregunta sin respuesta para quien revisa.

@@ -224,7 +224,8 @@ ventasRouter.get("/sesiones/:id", async (req, res) => {
     );
     if (s.rows.length === 0) return res.status(404).json({ error: "No existe esa sesión." });
 
-    const [esperado, cobros, movimientos, cuentas, porMedio] = await Promise.all([
+    const [esperado, cobros, movimientos, cuentas, porMedio, documentosInternos] =
+      await Promise.all([
       esperadoDeSesion(req.db!, req.params.id),
       req.db!.query(
         `SELECT co.*, p.nombre AS cajero, cu.numero AS cuenta_numero, cu.cliente_nombre,
@@ -288,20 +289,32 @@ ventasRouter.get("/sesiones/:id", async (req, res) => {
       // reconvertir con el tipo de cambio de hoy daria otro numero que
       // el del arqueo.
       //
-      // El VUELTO no se resta aca, a diferencia del reporte de ventas:
-      // esto es «cuanto entro por cada medio», que es la pregunta del
-      // cajero. Lo que se le debe al arqueo es otra cuenta y la hace
-      // `esperadoDeSesion`.
+      // EL VUELTO YA VIENE RESTADO: se lee la vista
+      // `vta_cobro_medios_neto` y no la tabla. Hasta el 19/12 esta
+      // consulta sumaba lo ENTREGADO --y lo decia en un comentario, como
+      // si fuera una decision--: dos cobros de ₡1 356 pagados con
+      // billetes de ₡2 000 pintaban ₡4 000 en «Cobrado en esta sesion» y
+      // en «Efectivo», mientras «Lo que deberia haber» decia ₡2 712. La
+      // misma pantalla, dos verdades del mismo dinero.
       req.db!.query(
         `SELECT cm.medio, cm.moneda, cm.es_fiscal,
                 sum(cm.monto)::text     AS monto,
                 sum(cm.monto_crc)::text AS monto_crc,
                 count(DISTINCT cm.cobro_id)::int AS cobros
-           FROM vta_cobro_medios cm
-           JOIN vta_cobros c ON c.id = cm.cobro_id
-          WHERE c.sesion_id = $1 AND c.estado = 'aplicado'
+           FROM vta_cobro_medios_neto cm
+          WHERE cm.sesion_id = $1 AND cm.estado = 'aplicado'
           GROUP BY cm.medio, cm.moneda, cm.es_fiscal
           ORDER BY cm.es_fiscal DESC, sum(cm.monto_crc) DESC`,
+        [req.params.id]
+      ),
+      // LOS DOCUMENTOS INTERNOS DE LOS COBROS DE ESTA SESION. Por
+      // `cobro_id`, que la migracion 324 relleno y `cobrar()` ya escribe:
+      // antes la columna existia vacia y contar por cuenta no distingue
+      // cual de dos cobros parciales lo disparo.
+      req.db!.query(
+        `SELECT d.cobro_id FROM vta_documentos_internos d
+           JOIN vta_cobros co ON co.id = d.cobro_id
+          WHERE co.sesion_id = $1`,
         [req.params.id]
       ),
     ]);
@@ -342,16 +355,32 @@ ventasRouter.get("/sesiones/:id", async (req, res) => {
       }
     }
 
-    // CUANTAS FACTURAS Y CUANTOS TIQUETES (prompt 01c, seccion 5). Sale
-    // de los cobros de la sesion, no de `fact_comprobantes` sueltos: lo
-    // que el cajero quiere saber es cuanto de lo que EL cobro salio con
-    // factura. Los cobros sin comprobante —una cuenta saldada contra un
-    // anticipo— se cuentan aparte y no se esconden.
-    const comprobantes = { facturas: 0, tiquetes: 0, sinComprobante: 0 };
-    for (const c of cobros.rows as { estado: string; tipo_comprobante: string | null }[]) {
+    // CUANTAS FACTURAS, CUANTOS TIQUETES Y CUANTOS DOCUMENTOS INTERNOS
+    // (prompt 01c seccion 5; los internos, el 19/12). Sale de los cobros
+    // de la sesion, no de `fact_comprobantes` sueltos: lo que el cajero
+    // quiere saber es cuanto de lo que EL cobro salio con factura.
+    //
+    // LOS INTERNOS NO SON «SIN COMPROBANTE». Con la facturacion apagada
+    // TODA venta sale con documento interno, y la tarjeta decia «2 cobros
+    // · 0 facturas · 0 tiquetes»: tres numeros que juntos daban a entender
+    // que no se habia documentado nada. Lo que de verdad queda sin ningun
+    // papel es otra cosa --una cuenta saldada contra un anticipo-- y por
+    // eso sigue contandose aparte.
+    const internos = new Set(
+      (documentosInternos.rows as { cobro_id: string | null }[])
+        .map((d) => d.cobro_id)
+        .filter((x): x is string => x !== null)
+    );
+    const comprobantes = { facturas: 0, tiquetes: 0, internos: 0, sinComprobante: 0 };
+    for (const c of cobros.rows as {
+      id: string;
+      estado: string;
+      tipo_comprobante: string | null;
+    }[]) {
       if (c.estado !== "aplicado") continue;
       if (c.tipo_comprobante === "01") comprobantes.facturas += 1;
       else if (c.tipo_comprobante === "04") comprobantes.tiquetes += 1;
+      else if (internos.has(c.id)) comprobantes.internos += 1;
       else comprobantes.sinComprobante += 1;
     }
 

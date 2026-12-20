@@ -388,7 +388,13 @@ export const ventasApi = {
   sesion: (id: string) =>
     pedir<{
       sesion: Sesion;
-      comprobantes: { facturas: number; tiquetes: number; sinComprobante: number };
+      comprobantes: {
+        facturas: number;
+        tiquetes: number;
+        /** Ventas cerradas con documento interno: la facturación estaba apagada. */
+        internos: number;
+        sinComprobante: number;
+      };
       /**
        * La clínica cuenta a ciegas y el conteo todavía no se confirmó:
        * el esperado NO viene en la respuesta (el servidor lo quita, no

@@ -126,7 +126,13 @@ export function CajaDelDia() {
     /** Desde cuántos días una cuenta abierta está atrasada (política). */
     diasParaAlerta?: number;
     porMedio: LineaPorMedio[];
-    comprobantes: { facturas: number; tiquetes: number; sinComprobante: number };
+    comprobantes: {
+      facturas: number;
+      tiquetes: number;
+      /** Ventas cerradas con documento interno: la facturación estaba apagada. */
+      internos: number;
+      sinComprobante: number;
+    };
     // ---------------------------------------------------------------
     // EL DÍA DE LA SESIÓN Y EL DE LA CLÍNICA (cola C, punto 27)
     // ---------------------------------------------------------------
@@ -959,10 +965,36 @@ export function CajaDelDia() {
               icono="caja"
               modulo="caja"
               variacionPorcentaje={null}
+              /* QUÉ SE CUENTA EN EL DETALLE. Decía «2 cobros · 0 facturas ·
+                 0 tiquetes» en una clínica con la facturación apagada, donde
+                 TODA venta sale con documento interno: los tres números
+                 juntos daban a entender que no se documentó nada.
+
+                 Los que valen cero no se escriben: «0 facturas» en una
+                 clínica que no factura es ruido en la tarjeta que se mira
+                 todo el día. Si no salió ninguno de los tres, queda solo la
+                 cuenta de cobros. */
               detalle={[
-                plural(datos.cobros.filter((c) => c.estado === "aplicado").length, "cobro", "cobros"),
-                plural(datos.comprobantes?.facturas ?? 0, "factura", "facturas"),
-                plural(datos.comprobantes?.tiquetes ?? 0, "tiquete", "tiquetes"),
+                plural(
+                  datos.cobros.filter((c) => c.estado === "aplicado").length,
+                  "cobro",
+                  "cobros"
+                ),
+                ...(datos.comprobantes?.facturas
+                  ? [plural(datos.comprobantes.facturas, "factura", "facturas")]
+                  : []),
+                ...(datos.comprobantes?.tiquetes
+                  ? [plural(datos.comprobantes.tiquetes, "tiquete", "tiquetes")]
+                  : []),
+                ...(datos.comprobantes?.internos
+                  ? [
+                      `${datos.comprobantes.internos} ${
+                        datos.comprobantes.internos === 1
+                          ? "documento interno"
+                          : "documentos internos"
+                      }`,
+                    ]
+                  : []),
               ].join(" · ")}
             />
             {/* La del día solo cuando NO coincide con la sesión: dos
@@ -1441,17 +1473,18 @@ export function CajaDelDia() {
           <span className="mr-1.5 inline-block align-middle text-success">
             <Icono nombre="check" tamano={16} />
           </span>
-          {/* EL TOTAL EN EL TITULO, no al pie: es lo que uno viene a
-              mirar. Se descuenta el vuelto, igual que el reporte de
-              ventas: lo que entro de verdad es el total menos lo que
-              salio de la gaveta. */}
+          {/* EL TOTAL EN EL TITULO, no al pie: es lo que uno viene a mirar.
+
+              NO SE LE RESTA EL VUELTO: `vta_cobros.total` YA ES LO COBRADO.
+              Hasta el 19/12 esta suma hacia `total - vuelto_crc` y descontaba
+              el vuelto DOS VECES: con dos cobros de ₡1 356 pagados con ₡2 000,
+              el titulo decia ₡1 424 --₡712 cada uno-- mientras las filas de
+              abajo decian ₡1 356. El comentario que estaba aca decia que se
+              descontaba «igual que el reporte de ventas», y ahi esta la
+              confusion: el reporte suma MEDIOS --lo entregado-- y por eso
+              tiene que restar; esto suma COBROS, que ya vienen netos. */}
           Cobrado en esta sesión ({formatearMonto(
-            String(
-              datos.cobros.reduce(
-                (t, c) => t + Number(c.total ?? 0) - Number(c.vuelto_crc ?? 0),
-                0
-              )
-            )
+            String(datos.cobros.reduce((t, c) => t + Number(c.total ?? 0), 0))
           )})
         </CardTitle>
         <div className="mt-3">

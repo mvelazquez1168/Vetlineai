@@ -84,6 +84,10 @@ const COLUMNAS: Record<Cuaderno, ColumnaExportable[]> = {
     { clave: "moneda", titulo: "Moneda" },
     { clave: "monto", titulo: "Monto", tipo: "dinero" },
     { clave: "monto_crc", titulo: "Monto en colones", tipo: "dinero" },
+    // EL VUELTO, EN SU PROPIA COLUMNA (19/12). «Monto en colones» pasó a ser
+    // el NETO --lo que quedó en la caja-- y sin esta columna el contador no
+    // podría reconstruir lo que el cliente entregó.
+    { clave: "vuelto", titulo: "Vuelto", tipo: "dinero" },
     { clave: "referencia", titulo: "Referencia" },
     { clave: "comprobante", titulo: "Comprobante" },
     { clave: "estado", titulo: "Estado" },
@@ -177,13 +181,19 @@ async function filas(
       return r.rows;
     }
     case "cobros": {
+      // EL NETO Y EL VUELTO, EN DOS COLUMNAS. Para el contador las dos
+      // cosas son datos: lo que quedó en la caja --que es lo que asienta--
+      // y cuánto se devolvió. Antes había una sola columna con lo
+      // ENTREGADO, que no es ninguna de las dos y no cuadra contra el
+      // arqueo.
       const r = await db.query(
         `SELECT c.creado_en AS fecha,
                 COALESCE(p.nombre, cu.cliente_nombre) AS cliente,
-                cm.medio, cm.moneda, cm.monto::text, cm.monto_crc::text, cm.referencia,
+                cm.medio, cm.moneda, cm.monto::text, cm.monto_crc::text,
+                cm.vuelto_aplicado::text AS vuelto, cm.referencia,
                 f.consecutivo AS comprobante, c.estado
            FROM vta_cobros c
-           JOIN vta_cobro_medios cm ON cm.cobro_id = c.id
+           JOIN vta_cobro_medios_neto cm ON cm.cobro_id = c.id
            LEFT JOIN vta_cuentas cu ON cu.id = c.cuenta_id
            LEFT JOIN propietarios p ON p.id = cu.propietario_id
            LEFT JOIN fact_comprobantes f ON f.id = c.comprobante_id

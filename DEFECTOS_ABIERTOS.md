@@ -2430,7 +2430,7 @@ compruebe que **cambiar el costo del catálogo no mueve el margen de una venta y
 
 ---
 
-## D-046 — Anular una cuenta sin cobrar NO devuelve la existencia al inventario
+## D-046 — CERRADO (19/12) · Anular una cuenta sin cobrar no devolvía la existencia
 
 **Encontrado** el 18 de diciembre de 2026, contestando una pregunta de Miguel sobre si el stock
 vuelve. **Medido en el código, no supuesto.**
@@ -2471,7 +2471,12 @@ como ya hace `devolverCargo`.
 
 ---
 
-## D-047 — `vta_documentos_internos.cobro_id` no se llena nunca
+**CERRADO el 19 de diciembre de 2026.** `anularCuenta` pasa cada cargo por `devolverCargo`, el
+mismo camino que «quitar una línea», dentro de la misma transacción. La aserción que lo fija está
+en `verificar_lineas_en_caja.ts` §10: cargar 4 unidades deja el lote en 96 y anular la cuenta lo
+devuelve a 100.
+
+## D-047 — CERRADO (19/12) · `vta_documentos_internos.cobro_id` no se llenaba nunca
 
 **Encontrado** el 18 de diciembre de 2026, verificando en la base el recorrido de caja sin
 facturación. Las dos filas creadas en la prueba tienen `cuenta_id` y `emitido_por`, y `cobro_id` en
@@ -2496,3 +2501,7 @@ tiene que describir lo real**.
 Una de dos, no las dos: o se llena con un `UPDATE` después de crear el cobro --y entonces la lectura
 del tiquete puede unir por ahí--, o **se borra la columna** y queda escrito que el vínculo es por
 cuenta. La segunda es más barata y más honesta si nadie necesita el dato por cobro.
+
+**CERRADO el 19 de diciembre de 2026.** La migración 324 rellenó las filas donde no había duda
+--la cuenta con un solo cobro aplicado-- y `cobrar()` lo escribe con un `UPDATE` en la misma
+transacción. Hacía falta para contar los documentos internos en la tarjeta de la caja del día.

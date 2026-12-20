@@ -919,7 +919,13 @@ export async function retencion(
   };
 }
 
-/** Cobros por medio de pago, en colones. */
+/**
+ * Cobros por medio de pago, en colones, NETOS DEL VUELTO.
+ *
+ * Lee `vta_cobro_medios_neto` --la vista de la migración 323-- y no la
+ * tabla: sumando la tabla, una venta de ₡1 356 pagada con ₡2 000 le
+ * contaba ₡2 000 de efectivo al asesor, que después razona sobre eso.
+ */
 export async function cobrosPorMedio(
   db: PoolClient,
   tenantId: string,
@@ -927,7 +933,7 @@ export async function cobrosPorMedio(
 ): Promise<Array<{ medio: string; monto: number; cantidad: number }>> {
   const r = await db.query<{ medio: string; monto: string; cantidad: number }>(
     `SELECT m.medio, sum(m.monto_crc)::numeric(14,2)::text AS monto, count(*)::int AS cantidad
-       FROM vta_cobro_medios m
+       FROM vta_cobro_medios_neto m
        JOIN vta_cobros co ON co.id = m.cobro_id
       WHERE m.tenant_id = $1 AND co.anulado_en IS NULL
         AND co.creado_en::date BETWEEN $2::date AND $3::date

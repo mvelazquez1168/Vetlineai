@@ -516,6 +516,23 @@ export async function cobrar(
   );
   const cobroId = c.rows[0].id;
 
+  // EL DOCUMENTO INTERNO APUNTA A SU COBRO — D-047.
+  //
+  // Va acá y no en el INSERT de arriba porque el documento se crea ANTES
+  // que el cobro --necesita el total de la cuenta y el número de la
+  // base--, así que el id del cobro todavía no existía. Un UPDATE en la
+  // misma transacción: o quedan los dos o no queda ninguno.
+  //
+  // `documentoInternoNumero` solo tiene valor cuando este cobro emitió el
+  // documento; un segundo cobro parcial de la misma cuenta no lo toca.
+  if (documentoInternoNumero !== undefined) {
+    await db.query(
+      `UPDATE vta_documentos_internos SET cobro_id = $1
+        WHERE tenant_id = $2 AND numero = $3`,
+      [cobroId, tenantId, documentoInternoNumero]
+    );
+  }
+
   // Consumido DESPUÉS de que el cobro existe: si la emisión del
   // comprobante hubiera fallado, el anticipo del cliente seguiría
   // disponible.

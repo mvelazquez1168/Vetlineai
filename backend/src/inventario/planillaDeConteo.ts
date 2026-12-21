@@ -199,7 +199,17 @@ export async function cargarPlanillaDeConteo(
   db: PoolClient,
   tenantId: string,
   conteoId: string,
-  archivo: Buffer
+  archivo: Buffer,
+  /**
+   * QUIÉN CONTÓ, TAMBIÉN POR ACÁ.
+   *
+   * Cargar la planilla llena ES contar: deja las mismas cantidades que
+   * teclear en la pantalla. Hasta el 2026-12-21 esta función llamaba a
+   * `anotarConteo` sin persona, así que las líneas quedaban con
+   * `contado_por` en NULL y la regla «quien contó no cierra» se podía
+   * saltar entera descargando la planilla, llenándola y subiéndola.
+   */
+  quienCuenta?: { personaId?: string }
 ): Promise<ResultadoDeLaCarga> {
   const filas = leerFilasDeExcel(archivo);
   if (filas.length === 0) {
@@ -261,7 +271,10 @@ export async function cargarPlanillaDeConteo(
     // Sin `presentacionId`: la planilla se cuenta en la unidad base, que
     // es la que imprime. Si alguien cuenta en cajas, lo anota en la
     // pantalla, donde elige la presentación.
-    await anotarConteo(db, conteoId, id, { cantidad: n });
+    await anotarConteo(db, conteoId, id, {
+      cantidad: n,
+      personaId: quienCuenta?.personaId,
+    });
     resultado.anotadas++;
   }
 

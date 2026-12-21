@@ -18,8 +18,12 @@ La planilla, en cambio, sirve en **cualquier** conteo: inicial o periódico.
 
 ## Quién puede usarla
 
-Quien entra a **Inventario**: el administrador de la clínica y el personal con permiso de
-inventario.
+**Abrir la toma y contar**: quien tenga el permiso «Contar en una toma física» —recepción,
+farmacia, caja, asistente y el administrador—.
+
+**Cerrarla y aprobar su ajuste**: solo el administrador de la clínica, y **no uno que haya
+contado**. Vea
+[Contar el inventario: buscar, filtrar y contar por partes](inventario-toma-fisica.md).
 
 ## Paso a paso
 
@@ -52,8 +56,9 @@ se convierte en un 4.
 
 ### Cerrar
 
-**Cerrar y pedir el ajuste**, igual que en cualquier conteo. Las diferencias de la toma inicial se
-ajustan con el motivo **«Toma inicial de inventario»**.
+**Cerrar y pedir el ajuste**, igual que en cualquier conteo: lo hace el administrador, y no quien
+contó. Las diferencias de la toma inicial se ajustan con el motivo **«Toma inicial de
+inventario»**.
 
 ## Un ejemplo con números
 
@@ -79,6 +84,10 @@ ajuste sale con motivo «Toma inicial de inventario».
   umbral de la clínica, espera a un administrador.
 
 ## Preguntas frecuentes y errores comunes
+
+**Cargué la planilla y ahora no me deja cerrar el conteo.**
+Subir la planilla llena es contar: las líneas quedan con su nombre. Y quien contó no cierra. Que la
+cierre otra persona con el permiso.
 
 **No me deja abrir otra toma inicial.**
 Porque la existencia de partida **se fija una vez** por bodega. Si la anterior quedó abierta por

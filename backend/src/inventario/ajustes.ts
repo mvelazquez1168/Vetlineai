@@ -21,6 +21,26 @@ import { registrarMovimiento } from "./movimientos";
 // cada ajuste rechazado y la existencia oscilando sola.
 // ---------------------------------------------------------------------
 
+/**
+ * EL MISMO DE LOS DOS LADOS DE UN CONTROL.
+ *
+ * Una sola clase para las tres formas del mismo problema: quien pidió el
+ * ajuste no lo aprueba, quien contó no cierra su toma física, y quien
+ * contó no aprueba el ajuste que esa toma generó. Son el mismo
+ * razonamiento —un control con una sola persona no es un control— y por
+ * eso no son tres excepciones distintas.
+ *
+ * La rutas la traducen a 403 y no a 400: no es que el pedido esté mal
+ * formado, es que esta persona no puede hacerlo.
+ */
+export class ParteInteresada extends Error {
+  readonly esParteInteresada = true;
+  constructor(mensaje: string) {
+    super(mensaje);
+    this.name = "ParteInteresada";
+  }
+}
+
 export interface LineaAjuste {
   productoId: string;
   bodegaId: string;
@@ -170,13 +190,58 @@ export async function aprobarAjuste(
   ajusteId: string,
   aprobadoPor: string
 ): Promise<void> {
-  const r = await db.query<{ estado: string; solicitado_por: string | null }>(
-    `SELECT estado, solicitado_por FROM inv_ajustes WHERE id = $1`,
+  const r = await db.query<{ estado: string; solicitado_por: string | null; conteo_id: string | null }>(
+    `SELECT estado, solicitado_por, conteo_id FROM inv_ajustes WHERE id = $1`,
     [ajusteId]
   );
   if (r.rows.length === 0) throw new Error(`No existe el ajuste ${ajusteId}.`);
   if (r.rows[0].estado !== "pendiente") {
     throw new Error(`El ajuste ya está en estado "${r.rows[0].estado}": no se puede aprobar de nuevo.`);
+  }
+
+  // ---------------------------------------------------------------
+  // EL CONTROL DEPENDE DE DE DÓNDE VIENE EL AJUSTE.
+  //
+  // Un ajuste MANUAL —la merma, el frasco quebrado— lo pide una persona
+  // y lo aprueba otra: «aprobar el ajuste que uno mismo pidió no es un
+  // control» ya estaba escrito en la cabecera de
+  // `inventario.routes.ts`, y era lo único que lo sostenía:
+  // `solicitado_por` se leía acá y NO SE USABA. La promesa vivía en un
+  // comentario. Encontrado el 2026-12-21 al separar «contar» de
+  // «aprobar».
+  //
+  // Un ajuste DE TOMA FÍSICA no se pide: lo genera el acto de cerrarla,
+  // que ya es el acto de supervisión —lo exige
+  // `inventario.conteo_cerrar` y lo cierra alguien que no contó—. Ahí
+  // `solicitado_por` es quien cerró, y exigirle que no apruebe dejaría a
+  // una clínica con una sola administradora sin poder terminar nunca su
+  // inventario. Lo que sí se exige es lo otro: que quien contó no
+  // apruebe.
+  // ---------------------------------------------------------------
+  if (
+    !r.rows[0].conteo_id &&
+    r.rows[0].solicitado_por &&
+    r.rows[0].solicitado_por === aprobadoPor
+  ) {
+    throw new ParteInteresada(
+      "Usted pidió este ajuste, así que no puede aprobarlo. Pídale a otra persona con el permiso que lo revise."
+    );
+  }
+
+  if (r.rows[0].conteo_id) {
+    const suyas = await db.query<{ n: string }>(
+      `SELECT count(*)::text AS n
+         FROM inv_conteo_lineas
+        WHERE conteo_id = $1 AND contado_por = $2`,
+      [r.rows[0].conteo_id, aprobadoPor]
+    );
+    if (Number(suyas.rows[0].n) > 0) {
+      throw new ParteInteresada(
+        `Usted contó ${suyas.rows[0].n} ${
+          Number(suyas.rows[0].n) === 1 ? "línea" : "líneas"
+        } de la toma física que generó este ajuste, así que no puede aprobarlo. Pídale a otra persona con el permiso que revise las diferencias.`
+      );
+    }
   }
 
   await db.query(

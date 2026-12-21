@@ -1,5 +1,5 @@
 import { PoolClient } from "pg";
-import { solicitarAjuste, LineaAjuste } from "./ajustes";
+import { solicitarAjuste, LineaAjuste, ParteInteresada } from "./ajustes";
 
 // ---------------------------------------------------------------------
 // CONTEOS FÍSICOS.
@@ -197,6 +197,23 @@ export async function anotarConteo(
   return { cantidadBase: base };
 }
 
+/**
+ * QUIEN CONTÓ NO CIERRA SU PROPIO CONTEO.
+ *
+ * Es la regla que el permiso no puede dar: `inventario.conteo_cerrar`
+ * dice quién tiene la atribución, y esto dice que en este conteo
+ * concreto esa persona ya es parte interesada. Un administrador que
+ * recorrió el estante queda alcanzado, que es exactamente el punto: si
+ * contar y dar por buena la diferencia son el mismo acto de la misma
+ * persona, el inventario dice lo que diga quien contó.
+ *
+ * Qué hacer cuando pasa —y la pantalla lo dice con estas palabras—: que
+ * lo cierre otra persona con el permiso. No hay «forzar»: una excepción
+ * que se puede saltar con un clic no es un control.
+ *
+ * La excepción es `ParteInteresada`, compartida con la aprobación del
+ * ajuste: es el mismo razonamiento en el otro extremo del recorrido.
+ */
 export interface ResultadoCierre {
   diferencias: Array<{
     productoId: string;
@@ -233,6 +250,25 @@ export async function cerrarConteo(
   );
   if (c.rows.length === 0) throw new Error(`No existe el conteo ${conteoId}.`);
   if (c.rows[0].estado !== "abierto") throw new Error("El conteo ya está cerrado.");
+
+  // LA REGLA, ANTES DE CALCULAR NADA. Se pregunta por `contado_por`
+  // —quién anotó cada línea, que la 330 empezó a guardar— y no por quién
+  // abrió el conteo: abrirlo es pedir la planilla, no contar.
+  if (cerradoPor) {
+    const suyas = await db.query<{ n: string }>(
+      `SELECT count(*)::text AS n
+         FROM inv_conteo_lineas
+        WHERE conteo_id = $1 AND contado_por = $2`,
+      [conteoId, cerradoPor]
+    );
+    if (Number(suyas.rows[0].n) > 0) {
+      throw new ParteInteresada(
+        `Usted contó ${suyas.rows[0].n} ${
+          Number(suyas.rows[0].n) === 1 ? "línea" : "líneas"
+        } de esta toma física, así que no puede cerrarla ni aprobar su ajuste. Pídale a otra persona con ese permiso que revise las diferencias y la cierre.`
+      );
+    }
+  }
 
   const lineas = await db.query<{
     producto_id: string;

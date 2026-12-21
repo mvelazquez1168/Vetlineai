@@ -26,10 +26,17 @@
 //   5. el conteo a ciegas esconde el número del sistema **en el
 //      servidor**, y lo muestra al revisar las diferencias;
 //   6. la planilla respeta los filtros;
-//   7. quién contó cada línea queda guardado.
+//   7. quién contó cada línea queda guardado;
+//   8. CONTAR NO ES APROBAR (2026-12-21): quien contó no puede cerrar la
+//      toma ni aprobar el ajuste que salió de ella, y quien cerró sí
+//      puede aprobarlo --una clínica con una sola administradora tiene
+//      que poder terminar su inventario--.
+import { readFileSync } from "fs";
+import { join } from "path";
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
-import { abrirConteo, anotarConteo } from "../inventario/conteos";
+import { abrirConteo, anotarConteo, cerrarConteo } from "../inventario/conteos";
+import { aprobarAjuste } from "../inventario/ajustes";
 import { gruposParaContar, lineasDelConteo } from "../inventario/conteoConsulta";
 import { filasDelConteo } from "../inventario/planillaDeConteo";
 import { guardarPolitica, olvidarPoliticas } from "../clinica/politicas";
@@ -105,6 +112,15 @@ async function main() {
        VALUES ($1,'La otra persona',$2,'activo',false,false,'sin-clave') RETURNING id`,
       [tenantId, `${PREFIJO}-otra@probe.test`]
     );
+    // QUIEN SUPERVISA Y NO CONTÓ. Hace falta una tercera: las otras dos
+    // anotan líneas, y la regla del 2026-12-21 es que quien contó no
+    // cierra. Sin ella no habría nadie capaz de cerrar el conteo, que es
+    // justamente lo que hay que poder distinguir de un fallo.
+    const supervisora = await db.query<{ id: string }>(
+      `INSERT INTO personas (tenant_id, nombre, email, estado, es_admin_clinica, es_medico, password_hash)
+       VALUES ($1,'Quien supervisa',$2,'activo',true,false,'sin-clave') RETURNING id`,
+      [tenantId, `${PREFIJO}-supervisora@probe.test`]
+    );
     const bodega = await db.query<{ id: string }>(
       `INSERT INTO inv_bodegas (tenant_id, codigo, nombre, es_default, activo)
        VALUES ($1,'BOD1','Bodega',true,true) RETURNING id`,
@@ -144,6 +160,7 @@ async function main() {
     return {
       personaId: persona.rows[0].id,
       otraPersona: otra.rows[0].id,
+      supervisora: supervisora.rows[0].id,
       bodegaId: bodega.rows[0].id,
       productos,
     };
@@ -369,6 +386,141 @@ async function main() {
     2,
     "con «farmacia» y «sin contar», dos: es lo que se ve en pantalla"
   );
+
+  // -------------------------------------------------------------------
+  // CONTAR NO ES APROBAR -- decisión del 2026-12-21.
+  //
+  // Hasta acá contaron dos personas: `personaId` (amoxicilina) y
+  // `otraPersona` (collar). `supervisora` no tocó ninguna línea.
+  // -------------------------------------------------------------------
+  console.log("\n=== 9. Quien contó no cierra ni aprueba ===");
+
+  // LAS PUERTAS DE LAS RUTAS, leídas del archivo.
+  //
+  // La regla de arriba vive en el dominio y se prueba llamándolo. Lo que
+  // esto cuida es lo otro: que las rutas sigan exigiendo el permiso que
+  // les toca. Es donde más fácil se pierde un control --se reordena un
+  // handler y el `exigirPermiso` se queda afuera-- y es invisible desde
+  // el dominio.
+  const rutas = readFileSync(
+    join(__dirname, "..", "routes", "inventario.routes.ts"),
+    "utf8"
+  );
+  /** El permiso exigido cerca de la marca de la ruta, en el mismo bloque. */
+  const exigeCerca = (marca: string, permiso: string): boolean => {
+    const i = rutas.indexOf(marca);
+    return i >= 0 && rutas.slice(i, i + 220).includes('exigirPermiso("' + permiso + '")');
+  };
+  const puertas: Array<[string, string, string]> = [
+    ['inventarioRouter.post("/conteos",', "inventario.contar", "abrir un conteo"],
+    ['"/conteos/:id/lineas/:lineaId",', "inventario.contar", "anotar lo contado"],
+    ['inventarioRouter.post("/conteos/:id/planilla",', "inventario.contar", "cargar la planilla llena"],
+    ['"/conteos/:id/cerrar",', "inventario.conteo_cerrar", "cerrar la toma"],
+  ];
+  for (const [marca, permiso, que] of puertas) {
+    assert(exigeCerca(marca, permiso), `la ruta de ${que} exige ${permiso}`);
+  }
+
+  const cerrarComo = async (quien: string): Promise<string | null> => {
+    try {
+      await conAlcanceTenant(tenantId, (db) => cerrarConteo(db, tenantId, conteo.id, quien));
+      return null;
+    } catch (err) {
+      return (err as Error).message;
+    }
+  };
+
+  const rechazoDeQuienConto = await cerrarComo(e.personaId);
+  assert(
+    rechazoDeQuienConto !== null && /contó 1 línea/.test(rechazoDeQuienConto),
+    "quien contó no puede cerrar su propia toma, y el mensaje dice cuántas líneas contó",
+    rechazoDeQuienConto
+  );
+  assert(
+    rechazoDeQuienConto !== null && /otra persona/.test(rechazoDeQuienConto),
+    "y dice qué hacer: que la cierre otra persona con ese permiso"
+  );
+
+  const trasElIntento = await pool.query<{ estado: string }>(
+    `SELECT estado FROM inv_conteos WHERE id = $1`,
+    [conteo.id]
+  );
+  igual(
+    trasElIntento.rows[0].estado,
+    "abierto",
+    "el conteo sigue abierto: el rechazo no dejó nada a medias"
+  );
+
+  const rechazoDeLaOtra = await cerrarComo(e.otraPersona);
+  assert(
+    rechazoDeLaOtra !== null,
+    "la otra persona que contó tampoco puede cerrarlo",
+    rechazoDeLaOtra
+  );
+
+  // EL UMBRAL EN CERO ANTES DE CERRAR, para que el ajuste quede
+  // PENDIENTE y se pueda probar el segundo control. Con el umbral por
+  // omisión la diferencia de esta toma (3 unidades a 100) se aplica
+  // sola, y la rama de la aprobación no se ejecutaría nunca: un
+  // verificador que no entra a la rama no verifica la rama.
+  await pool.query(
+    `INSERT INTO inv_parametros (tenant_id, umbral_aprobacion_ajuste) VALUES ($1, 0)
+     ON CONFLICT (tenant_id) DO UPDATE SET umbral_aprobacion_ajuste = 0`,
+    [tenantId]
+  );
+
+  const cierreBueno = await cerrarComo(e.supervisora);
+  igual(cierreBueno, null, "quien no contó sí cierra la toma");
+  const yaCerrado = await pool.query<{ estado: string }>(
+    `SELECT estado FROM inv_conteos WHERE id = $1`,
+    [conteo.id]
+  );
+  igual(yaCerrado.rows[0].estado, "cerrado", "y el conteo queda cerrado");
+
+  // EL SEGUNDO ACTO: aprobar el ajuste que salió del cierre.
+  const delConteo = await pool.query<{ id: string; solicitado_por: string; estado: string }>(
+    `SELECT id, solicitado_por, estado FROM inv_ajustes WHERE conteo_id = $1`,
+    [conteo.id]
+  );
+  assert(delConteo.rows.length > 0, "el cierre dejó al menos un ajuste con su conteo de origen");
+  igual(
+    delConteo.rows.every((a) => a.solicitado_por === e.supervisora),
+    true,
+    "el ajuste quedó pedido por quien cerró, no por quien contó"
+  );
+
+  const aprobarComo = async (ajusteId: string, quien: string): Promise<string | null> => {
+    try {
+      await conAlcanceTenant(tenantId, (db) => aprobarAjuste(db, tenantId, ajusteId, quien));
+      return null;
+    } catch (err) {
+      return (err as Error).message;
+    }
+  };
+
+  const pendiente = delConteo.rows.find((a) => a.estado === "pendiente");
+  if (pendiente) {
+    const rechazo = await aprobarComo(pendiente.id, e.personaId);
+    assert(
+      rechazo !== null && /toma física/.test(rechazo),
+      "quien contó tampoco aprueba el ajuste que salió de esa toma",
+      rechazo
+    );
+    const buena = await aprobarComo(pendiente.id, e.supervisora);
+    igual(
+      buena,
+      null,
+      "y quien cerró SÍ lo aprueba: con una sola administradora, lo contrario deja el inventario sin terminar nunca"
+    );
+  } else {
+    // Bajo el umbral el ajuste se aplica en el acto, sin pasar por
+    // `aprobarAjuste`. Entonces lo que hay que comprobar es eso.
+    igual(
+      delConteo.rows.every((a) => a.estado === "aplicado"),
+      true,
+      "el ajuste estaba bajo el umbral y se aplicó en el acto, sin aprobación"
+    );
+  }
 
   // -------------------------------------------------------------------
   console.log(`\n${ok ? "TODO OK" : "HAY FALLOS"} — ${total} aserciones`);

@@ -1,4 +1,5 @@
 import { descargarConSesion } from "../../lib/descargas";
+import { useAuth } from "../../hooks/useAuth";
 import { plural } from "../../lib/plural";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -37,6 +38,13 @@ import {
 
 export function ConteoFisico() {
   const toast = useToast();
+  // CONTAR Y CERRAR SON DOS PERMISOS (migración 331). Recepción cuenta;
+  // dar por buena la diferencia es del administrador. La pantalla no es
+  // el control —el control está en el servidor— pero sí tiene que dejar
+  // de ofrecer un botón que va a devolver 403.
+  const { puede } = useAuth();
+  const puedeContar = puede("inventario.contar");
+  const puedeCerrar = puede("inventario.conteo_cerrar");
   const [bodegas, setBodegas] = useState<Bodega[]>([]);
   const [conteos, setConteos] = useState<Conteo[]>([]);
   const [bodegaId, setBodegaId] = useState("");
@@ -320,6 +328,16 @@ export function ConteoFisico() {
         modulo="inventario"
       />
 
+      {/* QUIEN SOLO MIRA TIENE QUE SABER QUE SOLO MIRA. Sin esto la
+          pantalla se ve igual que siempre, con todo deshabilitado y sin
+          explicación: eso se lee como un error del sistema. */}
+      {!puedeContar && (
+        <p className="mt-4 rounded-xl bg-primary/10 p-3 text-sm text-text-primary">
+          Usted puede <strong>ver</strong> las tomas físicas, pero no cargar cantidades. Si le toca
+          contar, pídale a la administración de la clínica el permiso «Contar en una toma física».
+        </p>
+      )}
+
       <Card className="mt-6">
         <CardTitle>Abrir un conteo</CardTitle>
         <CardDescription>
@@ -335,7 +353,8 @@ export function ConteoFisico() {
             options={bodegas.map((b) => ({ value: b.id, label: b.nombre }))}
           />
           <div className="flex items-end">
-            <Button className="w-full" disabled={ocupado || !bodegaId} onClick={() => abrirConteo("total")}>
+            <Button className="w-full" disabled={ocupado || !bodegaId || !puedeContar}
+              onClick={() => abrirConteo("total")}>
               Conteo total
             </Button>
           </div>
@@ -377,7 +396,7 @@ export function ConteoFisico() {
               <Button
                 variant="secondary"
                 className="w-full"
-                disabled={ocupado || !bodegaId || motivoInicial.trim().length < 5}
+                disabled={ocupado || !bodegaId || motivoInicial.trim().length < 5 || !puedeContar}
                 onClick={() => abrirConteo("inicial")}
               >
                 Abrir la toma inicial
@@ -416,7 +435,7 @@ export function ConteoFisico() {
             <div className="flex items-end">
               <Button
                 className="w-full"
-                disabled={ocupado || !bodegaId || grupoElegido === ""}
+                disabled={ocupado || !bodegaId || grupoElegido === "" || !puedeContar}
                 onClick={() => abrirConteo("grupo")}
               >
                 Contar el grupo
@@ -437,11 +456,16 @@ export function ConteoFisico() {
             <CardTitle>
               Contando — {abierto.conteo.bodega} ({abierto.conteo.estado})
             </CardTitle>
-            {abierto.conteo.estado === "abierto" && (
-              <Button disabled={ocupado} onClick={cerrar}>
-                Cerrar y pedir el ajuste
-              </Button>
-            )}
+            {abierto.conteo.estado === "abierto" &&
+              (puedeCerrar ? (
+                <Button disabled={ocupado} onClick={cerrar}>
+                  Cerrar y pedir el ajuste
+                </Button>
+              ) : (
+                <span className="text-xs text-text-muted">
+                  Cierra la toma el administrador de la clínica.
+                </span>
+              ))}
           </div>
           <CardDescription>
             Lo que no se cuente queda sin tocar: no contar algo no es decir que hay cero.
@@ -495,7 +519,7 @@ export function ConteoFisico() {
                     type="file"
                     className="hidden"
                     accept=".xlsx"
-                    disabled={ocupado}
+                    disabled={ocupado || !puedeContar}
                     onChange={(e) => {
                       const archivo = e.target.files?.[0];
                       // Se limpia el input para que cargar el MISMO
@@ -697,7 +721,7 @@ export function ConteoFisico() {
                         <select
                           className="rounded-lg border border-black/10 bg-surface px-2 py-1 text-xs"
                           value={presElegida}
-                          disabled={abierto.conteo.estado !== "abierto"}
+                          disabled={abierto.conteo.estado !== "abierto" || !puedeContar}
                           onChange={(e) => {
                             setPresentacionPorLinea((m) => ({ ...m, [id]: e.target.value }));
                             // Cambiar la presentación invalida lo
@@ -729,7 +753,7 @@ export function ConteoFisico() {
                           data-contado={id}
                           className="w-28 rounded-lg border border-black/10 bg-surface px-2 py-1 text-right"
                           value={valor}
-                          disabled={abierto.conteo.estado !== "abierto"}
+                          disabled={abierto.conteo.estado !== "abierto" || !puedeContar}
                           onChange={(e) => setContado((c) => ({ ...c, [id]: e.target.value }))}
                           onBlur={() => anotar(id)}
                           onKeyDown={(e) => {

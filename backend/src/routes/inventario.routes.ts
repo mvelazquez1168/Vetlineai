@@ -98,8 +98,14 @@ import {
 //
 // Permisos, mismo criterio que el facturador: médico o administrador
 // para consultar y mover; SOLO administrador para aprobar ajustes,
-// configurar parámetros e importar. Aprobar el ajuste que uno mismo
-// pidió no es un control.
+// configurar parámetros e importar.
+//
+// LA TOMA FÍSICA SON TRES PERMISOS Y NO UNO (migración 331):
+// `inventario.contar` carga cantidades, `inventario.conteo_cerrar`
+// cierra la toma y aprueba su ajuste, e `inventario.ajustar` ajusta
+// fuera de un conteo. Y «aprobar el ajuste que uno mismo pidió no es un
+// control» dejó de ser solo esta frase: lo imponen `aprobarAjuste` y
+// `cerrarConteo`, que es donde se sabe quién contó qué.
 //
 // Las rutas son finas a propósito: validan la forma del pedido, llaman
 // al módulo de dominio y traducen el error. La lógica —la conversión a
@@ -118,7 +124,13 @@ inventarioRouter.use(soloPersonalDeLaClinica());
 inventarioRouter.use(requiereModulo("inventario"));
 
 function fallo(res: Response, err: unknown, contexto: string) {
-  const e = err as { message?: string; code?: string };
+  const e = err as { message?: string; code?: string; esParteInteresada?: boolean };
+  // NO ES UN PEDIDO MAL FORMADO, ES QUE ESTA PERSONA NO PUEDE HACERLO:
+  // quien contó cerrando su propia toma, o quien pidió un ajuste
+  // aprobándolo. 403 y el mensaje tal cual, que ya dice qué hacer.
+  if (e.esParteInteresada) {
+    return res.status(403).json({ error: e.message });
+  }
   // Los errores de dominio ya traen un mensaje escrito para una
   // persona; los de la base, no. Un 23505 crudo no le dice nada a
   // quien está cargando un producto.
@@ -832,8 +844,40 @@ inventarioRouter.post("/ajustes", async (req, res) => {
   }
 });
 
+/**
+ * EL AJUSTE QUE VIENE DE UNA TOMA FÍSICA SE APRUEBA CON EL OTRO PERMISO.
+ *
+ * `inventario.ajustar` quedó siendo «ajustar fuera de un conteo» —la
+ * merma, el vencido, el frasco quebrado—, que farmacia necesita todos
+ * los días. Dar por buena una toma física entera es otra cosa, y es del
+ * administrador: migración 331.
+ *
+ * Se resuelve acá y no con un `exigirPermiso` fijo porque depende del
+ * ajuste, no de la ruta: el mismo endpoint sirve a los dos casos.
+ * Devuelve `true` cuando se puede seguir.
+ */
+async function puedeDecidirSobreEsteAjuste(req: Request, res: Response): Promise<boolean> {
+  const r = await req.db!.query<{ conteo_id: string | null }>(
+    `SELECT conteo_id FROM inv_ajustes WHERE id = $1`,
+    [req.params.id]
+  );
+  if (r.rows.length === 0) {
+    res.status(404).json({ error: "No existe ese ajuste." });
+    return false;
+  }
+  if (r.rows[0].conteo_id && !req.auth!.permisos?.has("inventario.conteo_cerrar")) {
+    res.status(403).json({
+      error:
+        "Este ajuste viene de una toma física. Cerrarla y aprobar su ajuste es del administrador de la clínica.",
+    });
+    return false;
+  }
+  return true;
+}
+
 inventarioRouter.post("/ajustes/:id/aprobar", exigirPermiso("inventario.ajustar"), async (req, res) => {
   try {
+    if (!(await puedeDecidirSobreEsteAjuste(req, res))) return;
     await aprobarAjuste(req.db!, req.auth!.tenantId!, req.params.id, req.auth!.userId!);
     res.json({ ok: true });
   } catch (err) {
@@ -843,6 +887,7 @@ inventarioRouter.post("/ajustes/:id/aprobar", exigirPermiso("inventario.ajustar"
 
 inventarioRouter.post("/ajustes/:id/rechazar", exigirPermiso("inventario.ajustar"), async (req, res) => {
   try {
+    if (!(await puedeDecidirSobreEsteAjuste(req, res))) return;
     await rechazarAjuste(req.db!, req.params.id, req.auth!.userId!);
     res.json({ ok: true });
   } catch (err) {
@@ -1437,7 +1482,7 @@ inventarioRouter.get("/conteos/:id", async (req, res) => {
   });
 });
 
-inventarioRouter.post("/conteos", async (req, res) => {
+inventarioRouter.post("/conteos", exigirPermiso("inventario.contar"), async (req, res) => {
   try {
     const r = await abrirConteo(req.db!, req.auth!.tenantId!, {
       ...req.body,
@@ -1449,19 +1494,23 @@ inventarioRouter.post("/conteos", async (req, res) => {
   }
 });
 
-inventarioRouter.put("/conteos/:id/lineas/:lineaId", async (req, res) => {
-  try {
-    const r = await anotarConteo(req.db!, req.params.id, req.params.lineaId, {
-      ...req.body,
-      // QUIÉN CONTÓ sale de la sesión, nunca del cuerpo: si viniera del
-      // navegador, «contados por mí» sería lo que cada quien diga que es.
-      personaId: req.auth!.userId,
-    });
-    res.json(r);
-  } catch (err) {
-    fallo(res, err, "PUT /inventario/conteos/:id/lineas/:lineaId");
+inventarioRouter.put(
+  "/conteos/:id/lineas/:lineaId",
+  exigirPermiso("inventario.contar"),
+  async (req, res) => {
+    try {
+      const r = await anotarConteo(req.db!, req.params.id, req.params.lineaId, {
+        ...req.body,
+        // QUIÉN CONTÓ sale de la sesión, nunca del cuerpo: si viniera del
+        // navegador, «contados por mí» sería lo que cada quien diga que es.
+        personaId: req.auth!.userId,
+      });
+      res.json(r);
+    } catch (err) {
+      fallo(res, err, "PUT /inventario/conteos/:id/lineas/:lineaId");
+    }
   }
-});
+);
 
 // --- LA PLANILLA DEL CONTEO (punto 24, §2) ---------------------------
 
@@ -1503,7 +1552,7 @@ const subirPlanilla = subidaEnMemoria({
   limits: { fileSize: 5 * 1024 * 1024 },
 });
 
-inventarioRouter.post("/conteos/:id/planilla", (req, res) => {
+inventarioRouter.post("/conteos/:id/planilla", exigirPermiso("inventario.contar"), (req, res) => {
   subirPlanilla.single("planilla")(req, res, async (err: unknown) => {
     try {
       if (err) {
@@ -1519,7 +1568,9 @@ inventarioRouter.post("/conteos/:id/planilla", (req, res) => {
           req.db!,
           req.auth!.tenantId!,
           req.params.id,
-          archivo.buffer
+          archivo.buffer,
+          // Subir la planilla es contar: queda con nombre, como teclear.
+          { personaId: req.auth!.userId }
         )
       );
     } catch (e) {
@@ -1528,14 +1579,23 @@ inventarioRouter.post("/conteos/:id/planilla", (req, res) => {
   });
 });
 
-inventarioRouter.post("/conteos/:id/cerrar", async (req, res) => {
-  try {
-    const r = await cerrarConteo(req.db!, req.auth!.tenantId!, req.params.id, req.auth!.userId);
-    res.json(r);
-  } catch (err) {
-    fallo(res, err, "POST /inventario/conteos/:id/cerrar");
+inventarioRouter.post(
+  "/conteos/:id/cerrar",
+  exigirPermiso("inventario.conteo_cerrar"),
+  async (req, res) => {
+    try {
+      const r = await cerrarConteo(
+        req.db!,
+        req.auth!.tenantId!,
+        req.params.id,
+        req.auth!.userId
+      );
+      res.json(r);
+    } catch (err) {
+      fallo(res, err, "POST /inventario/conteos/:id/cerrar");
+    }
   }
-});
+);
 
 // =====================================================================
 // IMPORTACIÓN

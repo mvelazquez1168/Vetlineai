@@ -2562,3 +2562,50 @@ ninguna. Lo que no se podía hacer es desplegar sin saberlo, y por eso queda esc
 
 `verificar_complemento_08b_09b.ts` pasa entero, y una compra con un código de proveedor que ya
 estaba actualiza la equivalencia en vez de fallar.
+
+---
+
+## D-049 · «El primer campo de los formularios de Finanzas se borra» — NO SE REPRODUCE (20/12)
+
+**Pedido:** Miguel lo puso en la cola del 20/12 como D-022. El D-022 de esta bitácora es otra
+cosa («Ingresos ‡0» en Reportes, cerrado el 9/12), así que el síntoma queda anotado acá con
+número propio.
+
+### Lo que se midió, en el navegador
+
+Se teclea **letra por letra**, leyendo el valor del campo después de cada tecla, que es la única
+forma de ver si se pierde la primera. Local, Clínica All Pets, usuario desechable:
+
+| Formulario | Lo que quedó tras cada tecla |
+|---|---|
+| Finanzas → Gastos → Registrar un gasto, «Descripción» | `A`, `Al`, `Alq`, … `Alquiler` |
+| el «Monto» del mismo formulario | `4`, `45`, … `450000`, y la descripción siguió diciendo «Alquiler» |
+| Finanzas → Gastos recurrentes → Nuevo recurrente, «Descripción» | `I`, `In`, … `Internet` |
+| Finanzas → Gestión → Flujo de caja, «Saldo de caja y bancos hoy» | `2`, `25`, … `250000` |
+
+Y una cuarta prueba con **la carga en vuelo**: se retrasaron 2,5 s todas las respuestas de
+`/api/finanzas/**` —para parecerse a la latencia de producción—, se abrió el formulario antes de
+que llegaran los datos y se tecleó mientras seguían viajando. Tampoco se perdió nada: la
+respuesta tardía no remontó el formulario.
+
+### Por qué no se reproduce
+
+El defecto existía y se cerró el **8 de diciembre** (B8 de `docs/avance/noche-2026-12-08.md`):
+`useFormularioSucio` guardaba «hay algo escrito» en un `useState`, la primera tecla lo pasaba de
+`false` a `true`, y ese re-render remontaba el formulario. Hoy el valor vive en un `ref` y nadie
+lo pinta.
+
+### Lo que sí se hizo el 20/12
+
+`frontend/scripts/verificar_formulario_sucio.mjs`, dentro de `npm run build`: **7
+comprobaciones** que fijan la propiedad que arregló el defecto —el valor no vive en el estado de
+React, `hayCambios` es una función, `useCambiosSinGuardar` acepta las dos formas, el oyente va en
+`document` y filtra por `contains`, y los filtros no cuentan—. Sin esto, el día que alguien
+«simplifique» el hook a un `useState` el defecto vuelve **callado**: de la segunda tecla en
+adelante todo funciona, así que no se nota hasta que una persona pierde lo que escribió.
+
+### Para reabrirlo
+
+Hace falta el caso exacto: **qué pantalla, qué campo y en qué clínica**, y si fue en
+`app.vetlineai.com` o en local. Con eso se reproduce en minutos; sin eso, lo único honesto es
+decir que los cuatro formularios probados no lo hacen.

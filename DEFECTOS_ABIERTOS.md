@@ -1889,3 +1889,676 @@ registrado.
 **Criterio de cierre**: la lectura del informe extrae el nombre del paciente del documento, lo
 guarda junto al estudio, y cuando no coincide con el de la ficha la pantalla lo advierte ANTES de
 confirmar —sin bloquear: un informe puede decir «Koral Vargas» y la ficha «Koral»—.
+
+## D-034 — `verificar_ventas_caja` muere en la sección 13 y deja sin correr todo lo que sigue
+
+**Encontrado el 15 de diciembre**, agregando las cinco validaciones del crédito al verificador.
+**Es anterior al cambio** y está probado: con mis cambios guardados en un `git stash`, el
+verificador falla con el **mismo error, en el mismo lugar y con la misma pila**:
+
+```
+=== 13. Abono con su REP, repartido entre dos facturas ===
+Error: No existe el comprobante undefined.
+    at registrarAbono (/app/src/ventas/credito.ts:243:36)
+    at async main (/app/src/scripts/verificar_ventas_caja.ts:607:17)
+```
+
+**Lo grave no es la sección 13: es que el guion corta ahí.** Las 52 aserciones anteriores pasan, y
+**de la 13 al final no se ejecuta ninguna**. Todo lo que ese verificador cubre después de los
+abonos —REP, anticipos, contingencia, lo que haya— está sin verificar desde que esto empezó, y
+nadie lo sabía porque el guion «falla» y no «falla en N aserciones».
+
+### Hasta dónde llegué
+
+`cobroCredito2.comprobanteId` viene en `undefined`. El estado que deja la corrida lo acota:
+
+| cuenta | estado | cargos | cobros | con comprobante |
+|---|---|---:|---:|---:|
+| 1 | cobrada | 2 | 1 | 1 |
+| 2 | cobrada | 1 | 1 | 1 |
+| **3** | **abierta** | **5** | **2** | **1** |
+
+La cuenta 3 con **dos cobros y un solo comprobante** es la firma exacta de
+`hayQueFacturar` (`cobros.ts`): *«Solo se factura la PRIMERA vez. Un pago parcial posterior no
+emite otra factura por lo mismo»*. Y el camino que lleva ahí es `abrirCuenta`, que por diseño
+devuelve la cuenta que el cliente ya tiene abierta en vez de crear una segunda
+(`cuentas.ts:146`: «SI EL CLIENTE YA TIENE UNA ABIERTA, ES ESA»).
+
+O sea: la sección 13 cree que `cuentaCredito2` es una cuenta nueva, y recibe la de la sección 12
+todavía abierta. El segundo cobro no factura —que es lo correcto— y el abono se queda sin
+comprobante al que aplicarse.
+
+**No lo terminé de confirmar**, y por eso esto es un defecto abierto y no un arreglo: falta
+comprobar por qué la cuenta de la sección 12 queda `abierta` después de un cobro que parecía
+saldarla, que es la pieza que cierra el razonamiento. Hasta tenerla, no sé si el arreglo va en el
+fixture del verificador o si hay algo del cierre de cuenta que no cierra.
+
+### Criterio de cierre
+
+Que `verificar_ventas_caja.ts` **llegue hasta el final** —sin `--transpile-only`— e informe su
+número de aserciones, y que el informe diga cuántas son. Mientras corte en la 13, la cobertura
+real de caja es desconocida, no «52 en verde».
+
+## D-035 — Los motivos de consulta se siembran en dos lugares
+
+**Encontrado el 15 de diciembre**, construyendo el permiso del médico para los catálogos clínicos.
+
+Una clínica recién creada muestra **10 motivos de consulta**, y en `exp_catalogos_clinicos` con
+`tenant_id IS NULL` —lo que Vetline trae como plataforma— hay **6**:
+
+```
+cirugia, consulta_general, control, dermatologia, urgencia, vacunacion
+```
+
+Los otros cuatro y pico («Desparasitación», «Enfermedad o malestar», «Herida o traumatismo»,
+«Cirugía programada», «Urgencia o emergencia», «Certificado o trámite», «Estética») **no están en
+el código ni en las filas de plataforma**: algo los escribe como filas PROPIAS de la clínica al
+crearla.
+
+**Por qué importa.** Son dos listas para el mismo hecho, y no coinciden: «Cirugía» (plataforma)
+convive con «Cirugía programada» (la otra siembra), y «Urgencia» con «Urgencia o emergencia». Se
+notó porque la adopción de heredadas que se agregó hoy, al traerse las 6 de plataforma a una
+clínica que ya tenía las suyas, subía la lista de 10 a 12 con casi-duplicados. **Eso ya está
+acotado**: la adopción solo corre cuando la clínica no tiene ninguna propia, que es la misma
+condición bajo la que se muestran las heredadas. Pero las dos siembras siguen existiendo.
+
+**Lo que no se hizo**: encontrar quién escribe esas filas. Se buscó por el texto de las etiquetas
+en `backend/src` y no aparece, así que el origen es una migración o el seed, y hace falta mirarlo
+con tiempo en vez de adivinar.
+
+**Criterio de cierre**: una sola fuente para los motivos de consulta de una clínica nueva, con su
+verificador; y que `verificar_catalogos_del_medico.ts` pueda afirmar que **todos** los de una
+clínica recién creada vienen marcados como heredados (hoy esa aserción está rebajada a «al menos
+las 6 de Vetline», y el comentario lo dice).
+
+---
+
+## D-036 · «Estudios por asignar» dice 2 456 arriba y muestra 0 en la lista
+
+**Encontrado:** 16/12/2026, midiendo producción con lecturas de solo consulta.
+**CERRADO el 16/12/2026 por la noche** (migración 317 + `documentoDeLaCola.ts`), con
+`verificar_estudios_por_asignar` en 48/48 y la sección 9 nueva.
+
+> **Nota sobre el identificador:** este defecto se anotó como «D-023», que ya estaba usado por otro
+> —el médico sin colegiatura que no se puede editar—. Se renumeró a D-036 el 16/12. Siguen
+> duplicados **D-015** y los de esta misma tanda que ya se renumeraron; ver la nota del final.
+
+### La causa, medida
+
+La lista se cae en el primer `JOIN`, no en el último:
+
+| | Filas |
+|---|---:|
+| Pendientes en la cola (**lo que dice el contador**) | **2 456** |
+| …que cruzan con una cuenta importada | **0** |
+| …cuya cuenta tiene cliente | 0 |
+| …y además tiene un cargo vivo (**lo que muestra la lista**) | **0** |
+
+Porque las dos puntas del `JOIN` ya no hablan el mismo idioma:
+
+```
+mig_pendientes.origen_id:  7451 | 7455 | 4829 | 4829 | 4829
+vta_cuentas.origen_id:     factura electrónica|2026|2350 | factura electrónica|2026|2351 | …
+```
+
+**La recarga de ventas del punto 29 cambió la clave del documento** —de «el número solo» a
+«tipo + año + número», precisamente porque 1 024 números existían con más de un tipo o más de un
+año— **y no reescribió `mig_pendientes.origen_id`.** La cola quedó apuntando a una clave que ya no
+identifica a ningún documento.
+
+### Por qué no se arregla uniendo por el número
+
+Sería volver al problema que motivó el cambio: **1 024 números de Medicavet corresponden a más de un
+documento**, así que unir `p.origen_id = split_part(cu.origen_id,'|',3)` emparejaría la fila de la
+cola con el documento equivocado en esos casos — que es exactamente el defecto que se arregló en
+diciembre.
+
+### Criterio de cierre
+
+1. `mig_pendientes.origen_id` vuelve a identificar al documento: se reescribe con la clave compuesta
+   para las filas donde el número es **inequívoco**, y las ambiguas quedan marcadas y contadas en vez
+   de emparejadas a la fuerza.
+2. **Y una aserción que lo impida de nuevo:** un verificador que falle si una cola con pantalla tiene
+   filas cuyo `origen_id` no cruza con ninguna cuenta. Es el defecto de fondo —no la cola de
+   estudios— porque la próxima vez que cambie una clave de origen va a pasar lo mismo con otra
+   lista. Hoy no hay nada que lo detecte: el contador y la lista se calculan por caminos distintos y
+   nadie compara los dos números.
+3. Que la pantalla, mientras tanto, **no diga 2 456 si no puede mostrar ninguna**: o muestra el
+   número que puede abrir, o dice al lado cuántas no puede resolver y por qué.
+
+## D-037 · `verificar_recordatorios_arranque` falla 2 de 80 aserciones
+
+**Encontrado:** 16 de diciembre, 20:4x, al correr los verificadores del punto 1 de la cola.
+
+Las dos que fallan son consecutivas y del mismo escenario —el segundo día con los envíos apagados—:
+
+```
+[FALLO] con los envios apagados los dos VUELVEN: no les llego nada, y el
+        antirrepetido no cuenta lo que no llego          [ 'Diego' ]
+[FALLO] y la cola sigue siendo la misma de 3: ninguno fue atendido de verdad   1
+```
+
+La cola del segundo día trae **1 dueño en vez de 3**: Ana y Bruno no vuelven.
+
+**Lo que está probado:**
+
+- **No lo causó el trabajo del punto 1** (el bloque `tanda` de la vista previa y la hora de salida):
+  falla igual con esos dos archivos revertidos.
+- Falla idéntico en `86001d3`, `44fd037`, `16e1b32`, `bbccd47` y en HEAD, o sea en **todo lo que hay
+  después del filtro de 12 meses**, incluido lo que ya está en producción.
+- **No es el piso del atraso ni el filtro de visita**: las fechas de Ana y Bruno están dentro de los
+  12 meses (`enDias(1)`, `haceDias(60)`, `haceDias(20)`, `haceDias(45)`) y sus mascotas nacen con una
+  atención de hace 30 días. Carla y Diana, que sí quedan fuera por el piso, son otras.
+
+**Lo que falta averiguar:** por qué el antirrepetido las da por avisadas cuando el envío estaba
+apagado. El sospechoso es el estado que `emitirNotificacion` deja en `notificaciones` con
+`CORREOS_APAGADOS`, que es justamente lo que esa aserción existe para cubrir.
+
+**Criterio de cierre:** las 80 aserciones en verde, con la causa dicha y no supuesta; si resulta que
+la aserción quedó vieja frente a la decisión del filtro de 12 meses, se corrige la aserción y se
+explica por qué.
+
+**Por qué no se trató como bloqueante:** no describe una regresión de esta noche sino el
+comportamiento que ya está desplegado desde `16e1b32`, y los otros verificadores del envío
+—`verificar_tope_y_vista_previa` 36/36, `verificar_filtro_recordatorios_12_meses` 11/11,
+`verificar_vacunas_por_vencer` 42/42— están en verde.
+
+## D-038 · Una venta a crédito deja la cuenta abierta, y la próxima compra se cobra sin factura
+
+**Encontrado:** 17 de diciembre, 02:4x, al tratar el punto 3 de la cola del 16/12 («el defecto de
+los abonos: si el que falla es el registro, se corrige»). **Falla el registro, no el verificador.**
+
+**Medido** con una sonda dentro de `cobrar`, en el verificador `verificar_ventas_caja` sección 13:
+
+```
+cuenta 71543894…  yaFacturada=0  hayQueFacturar=true   → emite la factura
+cuenta 71543894…  yaFacturada=1  hayQueFacturar=false  → no emite nada
+```
+
+Las dos ventas cayeron **en la misma cuenta**. La cadena:
+
+1. Una venta a crédito deja la cuenta en `abierta`: `cobros.ts` solo la cierra
+   `if (despues.saldo <= 0.01)`, y a crédito el saldo queda pendiente.
+2. `cuentaAbiertaDe` reusa **cualquier** cuenta `abierta` de ese cliente: filtra por tenant y
+   propietario, **sin mirar sesión ni fecha**.
+3. La próxima visita de ese cliente —otro día, otro cajero— cae en la cuenta vieja.
+4. El segundo cobro aplica su propia regla, que es correcta —«solo se factura la primera vez: un
+   pago parcial posterior no emite otra factura, eso duplicaría el ingreso»— y **los cargos nuevos
+   se cobran sin comprobante electrónico**.
+
+**Por qué importa en enero:** cuando Medicavet empiece a facturar, todo cliente con una venta a
+crédito impaga arrastra una cuenta abierta y su siguiente compra sale sin factura.
+
+**Las dos salidas, y hay que elegir:**
+
+- **A (recomendada) — la cuenta se cierra cuando se factura.** Una venta a crédito ya está vendida y
+  facturada; lo pendiente es una **cuenta por cobrar del cliente**, que vive en `vta_credito` y en
+  los abonos, no en una cuenta de caja abierta. Es lo que hace cualquier sistema de facturación.
+  **Toca el cierre de caja, el arqueo y los reportes de cuentas por cobrar.**
+- **B — el reuso se limita a la sesión de caja del día.** Más chico, pero deja en pie la
+  contradicción: una cuenta «abierta» que ya se facturó.
+
+**DECIDIDO POR MIGUEL (16/12, de noche): la opción A.** La venta a crédito se cierra al facturarse y lo
+pendiente vive en la cuenta por cobrar del cliente (`vta_credito` y abonos). `abrirCuenta` deja de
+reusar una cuenta que ya tiene factura. Hay que ajustar el **cierre de caja**, el **arqueo** y los
+**reportes de cuentas por cobrar** para que cuadren con ese modelo, con sus verificadores.
+
+**Cuándo:** Miguel lo adelantó esa misma noche («termina el 3 y el 5 y despliegas 3, 4, 5 juntos»),
+cambiando el «esta noche no» de su mensaje anterior.
+
+**Criterio de cierre:** `verificar_ventas_caja` en verde entero —hoy pasa las 12 secciones
+anteriores y muere en la 13— con el escenario real: venta a crédito, segunda venta del mismo
+cliente, y **dos facturas**, no una.
+
+## CERRADO el 16/12/2026 por la noche — 146/146
+
+**Medido en producción antes de tocar nada:** cero cuentas abiertas con comprobante, cero con
+documento interno, cero cobros parciales, cero facturas a crédito y cero medios «crédito». O sea que
+**no había nada que reparar**: esto es prevención para enero.
+
+**Lo que se hizo:**
+
+1. **Lo que se factura, se cierra.** `cobrar` rechaza un cobro que vaya a emitir documento
+   —comprobante o documento interno— y no cubra el total, y dice qué hacer: cobrar el resto o
+   agregarlo con el medio «a crédito» para que quede en la cuenta por cobrar. Y la cuenta se cierra
+   si quedó saldada **o si se facturó**: las dos condiciones a propósito, para que si una se
+   rompiera la otra siguiera impidiendo que una venta salga sin factura.
+2. **`cuentaAbiertaDe` no reusa una cuenta ya facturada**, por los tres caminos por los que una
+   cuenta llega a estarlo: cobro con comprobante, documento interno y provisional de contingencia
+   regularizado.
+3. **Un segundo camino del mismo defecto, encontrado haciendo esto:** `regularizarProvisional`
+   emitía el comprobante por el total de la cuenta y la dejaba `abierta`. Lo delató el propio
+   verificador: la sección 18 dejaba ₡3 390 colgando y las secciones 20, 21 y 22 medían esa cuenta
+   en vez de la suya.
+
+**Lo que NO hizo falta tocar, con su motivo:**
+
+- **El arqueo ya cuadra:** `esperadoDeSesion` filtra por `cm.es_fiscal`, y `credito` y `anticipo`
+  son medios internos (`esFiscal = false`), así que nunca pidieron efectivo que no entró.
+- **El cierre de caja** no cuenta cuentas abiertas: cierra la sesión contra sus cobros.
+
+**Lo que queda, anotado aparte:** ver **D-039**, la base de la cuenta por cobrar en un pago mixto.
+
+---
+
+## D-039 · La cuenta por cobrar de un pago mixto cuenta la factura entera
+
+**Encontrado el 16/12/2026 por la noche**, cerrando D-038. **Medido leyendo la fuente**, no
+supuesto.
+
+### Qué pasa
+
+Lo que el cliente debe se deriva de las facturas con `condicion_venta IN ('02','10')` **por su total
+completo**, menos los abonos. Pero el límite de crédito que la caja revisa *antes* de vender se
+calcula con `montoACredito`, que suma **solo la parte a crédito** de los medios de pago.
+
+En una venta mixta —₡50 000 en efectivo y ₡10 000 a crédito— las dos no dicen lo mismo:
+
+| | Dice que debe |
+|---|---:|
+| `montoACredito` (la revisión previa del cobro) | **10 000** |
+| `estadoDeCredito` y `cuentaCorriente` (lo que se le cobra) | **60 000** |
+
+Y el verificador tiene una aserción que fija justamente la primera: «pago mixto: solo los 10 000 a
+credito consumen limite, no los 50 000».
+
+### Qué consecuencia tiene
+
+El cliente que pagó la mitad en efectivo aparece debiendo el total, su límite se consume de más, y
+la gestión de cobranza lo llama por plata que ya entró. Hoy no se nota: en producción hay **cero**
+ventas mixtas con crédito, porque no hay ninguna venta a crédito.
+
+### Dónde está, contado
+
+El mismo criterio aparece en **seis** lugares: `ventas/credito.ts` (dos veces),
+`ventas/reportes.ts`, `finanzas/cobranza.ts`, `finanzas/flujoCaja.ts` y `expediente/resumen.ts`.
+Es la otra mitad del problema: un criterio repetido seis veces no se corrige en uno solo.
+
+### Criterio de cierre
+
+La base de la deuda es **la parte a crédito** de cada factura —derivable de `vta_cobro_medios` con
+`medio = 'credito'`, sin columna nueva—, definida **una sola vez** y usada por los seis; más una
+aserción con el escenario mixto: ₡50 000 en efectivo y ₡10 000 a crédito dejan al cliente debiendo
+₡10 000, no ₡60 000, en los seis lugares.
+
+---
+
+## Nota sobre identificadores repetidos
+
+Al cerrar D-038 se descubrió que el registro tenía **cuatro identificadores usados dos veces**:
+D-015, D-023, D-024 y D-025. Los tres de la tanda del 16/12 se renumeraron a **D-036, D-037 y
+D-038**. **D-015 sigue duplicado** y es anterior: no se tocó porque informes y commits viejos lo
+referencian, y renumerarlo rompería esas referencias sin arreglar nada. Queda dicho acá para que
+quien lo busque sepa que hay dos.
+
+---
+
+## D-040 · 619 estudios atados a una venta importada sin cliente, y ninguna pantalla los destraba
+
+**Encontrado el 17/12/2026 de madrugada**, cuando Miguel preguntó «¿cómo que se destraban desde
+caja?» sobre una afirmación mía. **Tenía razón: la afirmación era falsa y no la había comprobado.**
+
+### Qué pasa
+
+De las 2 456 filas de «Estudios por asignar» de Medicavet, **619 salen de una venta que no tiene
+cliente enlazado**. Esas filas no se pueden resolver eligiendo —la pregunta es de cuál mascota *del
+cliente* es la muestra— y la migración 318 las marca y las cuenta aparte, que es lo correcto.
+
+Lo que **no** es correcto es lo que dije sobre cómo se destraban. `asignarClienteDeCuenta`
+(`backend/src/ventas/cuentas.ts:350`) rechaza cualquier cuenta que no esté `abierta`:
+
+> «Una cuenta cobrada no cambia de dueño. Lo que se cobró se cobró, y el comprobante ya salió.»
+
+Y la única pantalla que la llama es Caja → Cobro, que trabaja sobre la cuenta abierta del momento.
+
+### Lo medido en producción
+
+| | |
+|---|---:|
+| Filas de la cola sin cliente | **619** |
+| Cuentas de las que cuelgan | **486** |
+| …en estado `cobrada` | **486** (todas) |
+| …con el nombre del cliente **en texto** | **619** (todas) |
+
+O sea: **el dato está, falta el enlace**. Ejemplos reales de `cliente_nombre`: «LIGIA ROJAS», «JUAN
+JOSE MENDEZ CAMPOS», «SONIA MARIA ALFARO ZAMORA».
+
+### Las dos salidas
+
+1. **Correr `enlazar_cuentas_por_nombre`** —la regla del sistema, coincidencia exacta y única del
+   nombre normalizado, la misma que usa la importación diaria— sobre esas 486. Corre en seco por
+   omisión. Las que crucen se destraban solas.
+2. **Construir el camino que falta:** poder enlazarle el cliente a una venta **importada** ya
+   cobrada. Es distinto de cambiarle el cliente a una venta cobrada de verdad —acá no hay
+   comprobante emitido ni paquete descontado, es historia importada sin enlace— pero es una
+   excepción a esa regla y necesita su pantalla y su verificador.
+
+**No se empezó ninguna de las dos:** queda para que Miguel decida, según la regla de que todo
+requisito nuevo va al BACKLOG.
+
+### Criterio de cierre
+
+Las 619 bajan a cero, o lo que quede está dicho en la pantalla con un camino que de verdad exista.
+Y una aserción que impida volver a mandar a la gente a una pantalla que no puede hacer lo que el
+texto promete.
+
+---
+
+## D-041 · Seis de los doce tipos de consulta no tienen plantilla, y uno de ellos lo escribió la clínica
+
+**Encontrado:** 17 de diciembre de 2026, midiendo la urgencia del cierre de atenciones.
+**Estado:** el síntoma está cerrado; la causa de fondo, no.
+
+### Qué se cerró y qué no
+
+Lo que se corrigió (commit `a1138c3`): **el examen por sistemas ya aparece siempre**, con o sin
+plantilla, porque `asegurarExamenPorSistemas` cae en cascada a los sistemas de consulta general y,
+si tampoco están, a los trece de `SISTEMAS_DE_BASE`.
+
+Lo que **no** se corrigió: que seis de los doce tipos de consulta de Medicavet sigan **sin plantilla
+propia**. Medido en producción el 17/12:
+
+| Tipo de consulta | ¿Tiene plantilla? |
+|---|---|
+| consulta_general, dermatologia, control, vacunacion, cirugia, urgencia | sí |
+| **desparasitacion, enfermedad, herida, certificado, grooming, gastro** | **no** |
+
+Con el arreglo, una consulta «gastro» muestra los trece sistemas de la consulta general. Eso es
+mejor que no mostrar nada, y no es lo correcto: una gastroenterología debería proponer abdomen,
+hidratación y mucosas antes que oídos y uñas, igual que dermatología propone los suyos.
+
+### Por qué no se hizo ahora
+
+Decidir qué sistemas examina cada tipo es criterio clínico, no técnico: lo tiene que escribir quien
+atiende. Inventarlo acá sería poner palabras de médico en un archivo de programador.
+
+### Criterio de cierre
+
+Las seis plantillas escritas con la clínica —o la decisión explícita de que esos tipos usan los de
+la consulta general—, y una aserción que cuente cuántos tipos activos quedan sin plantilla para que
+el número no vuelva a crecer en silencio.
+
+---
+
+## D-042 — CERRADO (20/12) · El libro de controlados puede quedar con un asiento sin lote
+
+**Encontrado:** 17 de diciembre de 2026, al quitar los bloqueos del cierre.
+**CERRADO el 20 de diciembre de 2026.** El lote se exige **al agregar la línea**, en
+`agregarCargo` --el punto único por donde pasan la caja, la atención y cualquier otro camino-- y
+no al cerrar: ahí la persona tiene el frasco en la mano y puede leerlo, y el cierre sigue sin
+trabarse. La pantalla del cobro pide el lote con su existencia y su vencimiento, y sin FEFO: de
+qué lote salió un controlado no lo decide un algoritmo. Verificado con
+`verificar_lote_controlado.ts` (8/8). Medido en producción el 20/12: `ctl_libro` de Medicavet
+está **vacío** --cero asientos, así que cero asientos sin lote--.
+
+### Qué cambió
+
+Hasta el 17/12, `cerrarAtencion` **no dejaba cerrar** si un medicamento controlado no tenía dosis, o
+si lo administrado en la clínica no había dejado su asiento con lote en `ctl_libro`. El motivo era
+bueno: un asiento sin lote no se puede arquear contra el armario, y el libro es el documento que la
+autoridad mira.
+
+Esa validación se quitó junto con las otras dos, por la orden de que **el cierre nunca se bloquea**.
+Hoy el cierre ocurre y el faltante queda escrito en `atenciones.faltantes_al_cerrar`, con el nombre
+del medicamento y qué le falta.
+
+### El riesgo, dicho con todas las letras
+
+Una atención con un controlado administrado puede cerrarse sin el asiento completo. El dato no se
+pierde —queda la marca de incompleta— pero el libro queda con un hueco hasta que alguien lo
+complete, y nadie está obligado a hacerlo todavía.
+
+### Criterio de cierre
+
+Una pantalla de **consultas cerradas incompletas** —filtrada por `cerrada_incompleta`, con lo que
+le falta a cada una— y, para los controlados en particular, un aviso que llegue a quien arquea
+**antes** del arqueo, no después. Mientras eso no exista, el hueco se descubre leyendo la columna.
+
+---
+
+## D-043 · CERRADO el 17/12 · Un número mal escrito borraba el texto clínico del mismo guardado
+
+**Encontrado:** 17 de diciembre de 2026, investigando por qué el cierre decía que Paris no tenía
+evaluación cuando sí la tenía. **Corregido el mismo día** (`a1138c3` + el commit de esta noche).
+Queda escrito porque es la causa real del incidente que paró a Medicavet dos días, y porque el
+patrón se puede repetir en cualquier otro formulario con autoguardado.
+
+### Lo medido, en la atención de Paris (16/12)
+
+| | |
+|---|---:|
+| PATCH del autoguardado que entraron | **12** |
+| PATCH que rebotaron con 400 | **61** |
+| Intentos de cierre rechazados | **5** |
+| Tiempo con el trabajo atrapado | **2 h 02 min** (15:35 → 17:37) |
+
+Los mensajes, textuales: `invalid input syntax for type smallint: "3/5"` y, más tarde,
+`invalid input syntax for type integer: "120 lpm"`.
+
+### Por qué se perdió la evaluación y no la anamnesis
+
+- La **anamnesis** se escribió a las 15:34, **antes** del primer rechazo: subió con 200.
+- El **diagnóstico** entró a las 17:01 con 201 porque viaja por **otra ruta**
+  (`POST /atenciones/:id/diagnosticos`), no por el PATCH del SOAP.
+- La **evaluación** se escribió **después** del primer rechazo y quedó en el mismo lote que el
+  campo inválido. El autoguardado manda todos los campos pendientes en **un solo UPDATE**: un
+  valor ilegible tiraba la sentencia entera, y el reintento volvía a mandar el mismo lote.
+
+### Qué se corrigió, en las tres capas
+
+1. **En el campo** (`CampoNumerico.tsx`): no deja teclear lo que no es número, la coma decimal vale
+   como punto, y el valor fuera de rango se marca en rojo en el momento, con el rango en la frase.
+   Un valor inválido **no se manda**, que es lo que corta el bucle de reintentos.
+2. **En el guardado** (`guardarSoap`): el campo inválido se aparta y **todo el resto se guarda**.
+   Devuelve `rechazados` con el campo, el valor y el porqué.
+3. **En el servidor**: la misma tabla de rangos decide, y se sirve a la pantalla
+   (`GET /expediente/reglas-de-campos`) para que no existan dos listas.
+
+### Lo que queda sin hacer
+
+Esto cubre los campos numéricos **de la atención**. El mismo patrón —un lote de campos en un solo
+UPDATE— existe en otros formularios con autoguardado; no se auditaron. Si aparece otro, se trata
+igual.
+
+---
+
+## D-044 · CERRADO el 18/12 · La prueba nocturna daba verde con un build que se caía
+
+**Encontrado:** 18 de diciembre de 2026, a las 03:43, cuando el despliegue de `0a7d6dd` abortó
+después de que la prueba nocturna dijera «TODO BIEN — 8 bloques».
+
+### Qué pasó
+
+La prueba nocturna corría `tsc --noEmit` para el frontend. El build de producción corre
+`npm run build`, que es **`eslint` + diecinueve verificadores propios del frontend + `tsc -b` +
+`vite build` + uno más al final**. Los diecinueve no se estaban corriendo en ninguna parte salvo en
+el servidor, al desplegar.
+
+Dos de ellos atraparon defectos reales de esa misma noche:
+
+| Verificador | Qué encontró |
+|---|---|
+| `verificar_selector_con_buscador` | un `<select>` quedó sin su justificación al mover el panel del menú a un portal: el comentario que lo cubría quedó fuera de su alcance |
+| `verificar_menu_lateral` | `/consultas-por-completar`, la opción de menú nueva, no tenía grupo declarado en la tabla de `menuLateral.ts` |
+
+Los dos son defectos de verdad, y los dos habrían llegado a producción si el build no los frena.
+
+### Por qué importa más que los dos defectos
+
+Una prueba que da verde y después el despliegue se cae **enseña a no mirarla**. Es el mismo daño
+que el verificador que nadie corre: la diferencia entre tener una red y creer que se tiene.
+
+### Qué se cambió
+
+`despliegue/prueba-nocturna.sh` corre `npm run build` entero en lugar de `tsc --noEmit`. Tarda más
+—el build de Vite no es gratis— y a cambio lo que da verde es exactamente lo que el servidor va a
+construir.
+
+### Lo que queda dicho, sin corregir
+
+El guion de despliegue **sí** se comportó bien: detectó que la construcción no terminó, mostró el
+error del registro y **no dijo «DESPLEGADO»**. Producción siguió en `a1138c3`, sana, todo el
+tiempo. Esa parte es de la corrección del 3/12 (Cola 03/12 · 1) y funcionó tal como se escribió.
+
+---
+
+## D-045 — CERRADO (20/12) · El costo de la venta no se congela: corregir un costo hoy reescribe el margen de meses cerrados
+
+**CERRADO el 20 de diciembre de 2026.** Migración 327: `vta_cargos.costo_congelado` con su
+origen --movimiento, referencia o receta--, escrito por `agregarCargo` al vender, y las tres
+expresiones compartidas --`COSTO_DIRECTO`, `COSTO_ES_ESTIMADO` y `SIN_COSTO`-- leyendo esa
+columna en vez de recalcular contra el catálogo. **Sin carga hacia atrás**: las líneas
+anteriores quedan «sin costo cargado», que es lo que son. `verificar_costo_congelado.ts` 14/14,
+con la aserción que importa: se vende, se sube el costo de referencia de 1 000 a 4 500 y el
+costo de las ventas pasadas sigue en 4 400.
+
+**Anotado el 18/12/2026 por Miguel, como defecto de diseño.**
+El detalle completo y lo que hay que construir están en `docs/BACKLOG.md`, entrada «El costo de la
+venta se congela, como el precio».
+
+### El defecto, en una línea
+
+`vta_cargos` no guarda el costo, y `COSTO_DIRECTO` (`backend/src/finanzas/costos.ts:124`) cae al
+`prod_ref.costo_referencia` **de hoy** para todo cargo sin movimiento de inventario. En Medicavet
+eso es **todo**: 48 868 cargos importados y cero movimientos.
+
+### La consecuencia operativa, que es lo urgente
+
+**Nadie debe cargar costos de referencia en Medicavet hasta que esto se corrija.** Un costo cargado
+hoy cambia el margen de octubre y noviembre, hacia atrás, sin dejar rastro de que cambió.
+
+Esto no es una recomendación de estilo: es la diferencia entre un reporte y una foto que se mueve.
+
+### Y el costo de un servicio no se puede resolver con comisiones
+
+Queda anotado porque yo lo afirmé mal y Miguel lo corrigió: la comisión se liquida **a una
+persona**, y `vta_cargos.realizado_por` está **vacío en los 49 137 cargos de Medicavet** --8 651 de
+ellos de grooming--, con **cero reglas de comisión** configuradas en todo el sistema. Aunque el dato
+estuviera, el costo de un grooming es del **servicio**: no cambia porque lo cubra otra persona, y no
+debería depender de que alguien apruebe una liquidación.
+
+### Criterio de cierre
+
+El costo escrito en la línea al vender, los reportes leyendo solo ese valor, y una aserción que
+compruebe que **cambiar el costo del catálogo no mueve el margen de una venta ya hecha**.
+
+---
+
+## D-046 — CERRADO (19/12) · Anular una cuenta sin cobrar no devolvía la existencia
+
+**Encontrado** el 18 de diciembre de 2026, contestando una pregunta de Miguel sobre si el stock
+vuelve. **Medido en el código, no supuesto.**
+
+### Qué pasa
+
+Los dos caminos que sacan una línea de una cuenta hacen cosas distintas con el inventario:
+
+| Camino | Función | ¿Vuelve el stock? |
+|---|---|---|
+| **Quitar una línea** en caja | `quitarLinea` → `devolverCargo` (`ventas/aprobaciones.ts:317`) | **Sí**, con un movimiento `devolucion_cliente` al mismo lote |
+| **Devolver** una línea ya cobrada | `devolverCargo`, tras la aprobación | **Sí**, igual |
+| **Anular la cuenta entera** sin cobrar | `anularCuenta` (`ventas/cuentas.ts:1128`) | **No** |
+
+`anularCuenta` marca los cargos con un `UPDATE vta_cargos SET anulado_en = now()` y nunca llama a
+`devolverCargo` ni a `registrarMovimiento`. Y no hay red debajo: **`vta_cargos` no tiene ningún
+trigger propio** --comprobado contra `pg_trigger`--, así que nada repone el lote.
+
+### Por qué importa
+
+El stock sale cuando el producto se **carga**, no cuando se cobra. Una cuenta con dos cajas de
+antibiótico que se anula deja esas dos cajas descontadas del lote para siempre: el sistema cree que
+hay menos de lo que hay, el mínimo de bodega dispara una compra que no hace falta, y la diferencia
+aparece recién en el próximo conteo físico, sin explicación.
+
+### Qué NO está mal
+
+Que los cargos de atención **se muden** a una cuenta nueva en vez de anularse: el trabajo clínico se
+hizo y hay que poder cobrarlo. Eso está bien y está argumentado en el código. El defecto es solo lo
+que pasa con los cargos de mostrador que sí se anulan.
+
+### Criterio de cierre
+
+`anularCuenta` pasa cada cargo con `movimiento_id` por el mismo camino que `quitarLinea`, en la
+misma transacción, y una aserción comprueba que **el lote queda con la misma cantidad que antes de
+abrir la cuenta**. No vale un movimiento de ajuste genérico: tiene que volver al lote del que salió,
+como ya hace `devolverCargo`.
+
+---
+
+**CERRADO el 19 de diciembre de 2026.** `anularCuenta` pasa cada cargo por `devolverCargo`, el
+mismo camino que «quitar una línea», dentro de la misma transacción. La aserción que lo fija está
+en `verificar_lineas_en_caja.ts` §10: cargar 4 unidades deja el lote en 96 y anular la cuenta lo
+devuelve a 100.
+
+## D-047 — CERRADO (19/12) · `vta_documentos_internos.cobro_id` no se llenaba nunca
+
+**Encontrado** el 18 de diciembre de 2026, verificando en la base el recorrido de caja sin
+facturación. Las dos filas creadas en la prueba tienen `cuenta_id` y `emitido_por`, y `cobro_id` en
+**NULL**.
+
+### Qué pasa
+
+El `INSERT` de `ventas/cobros.ts:362` no incluye la columna, y no puede: el documento interno se
+crea **antes** de que exista la fila del cobro (línea 362 contra la 512). La lectura del tiquete lo
+resuelve uniendo por `cuenta_id`, y eso está argumentado --el documento es uno por venta, y un
+segundo cobro parcial tiene que reimprimir ese mismo número--.
+
+### Por qué es un defecto igual
+
+Porque es una columna que promete un vínculo que nadie escribe: la próxima consulta que la use
+--un reporte, una conciliación, una exportación-- va a devolver vacío sin que nada falle, que es
+exactamente la forma en que esta clase de cosa se descubre tarde. Es la regla de que **el nombre
+tiene que describir lo real**.
+
+### Criterio de cierre
+
+Una de dos, no las dos: o se llena con un `UPDATE` después de crear el cobro --y entonces la lectura
+del tiquete puede unir por ahí--, o **se borra la columna** y queda escrito que el vínculo es por
+cuenta. La segunda es más barata y más honesta si nadie necesita el dato por cobro.
+
+**CERRADO el 19 de diciembre de 2026.** La migración 324 rellenó las filas donde no había duda
+--la cuenta con un solo cobro aplicado-- y `cobrar()` lo escribe con un `UPDATE` en la misma
+transacción. Hacía falta para contar los documentos internos en la tarjeta de la caja del día.
+
+---
+
+## D-048 · `verificar_complemento_08b_09b` falla en B2 por un ON CONFLICT que no encuentra su índice
+
+**Encontrado:** 20 de diciembre de 2026, corriendo los verificadores del defecto 3.
+**Estado:** abierto. Es **anterior** al trabajo del 20/12 --comprobado contra `f4dc007` con el
+árbol limpio: falla igual sin nada de ese trabajo--.
+
+### Qué pasa
+
+`verificar_complemento_08b_09b.ts` corta en la sección B2 («Recepción de comprobantes de
+proveedores») con:
+
+    error: there is no unique or exclusion constraint matching the ON CONFLICT specification
+
+El `ON CONFLICT` es el de `inv_proveedor_productos`
+(`backend/src/facturacion/compraDesdeXml.ts:495`):
+
+    ON CONFLICT (tenant_id, proveedor_id, codigo_proveedor)
+      WHERE codigo_proveedor IS NOT NULL
+
+y el índice parcial SÍ existe en la base, leído el 20/12:
+
+    CREATE UNIQUE INDEX idx_inv_proveedor_productos_codigo
+      ON inv_proveedor_productos (tenant_id, proveedor_id, codigo_proveedor)
+      WHERE codigo_proveedor IS NOT NULL
+
+Así que la inferencia del árbitro no está calzando, y hay que leer por qué antes de tocar nada.
+Sospecha a comprobar: la tabla tiene **otro** único
+(`inv_proveedor_productos_proveedor_id_producto_id_key`) y el INSERT podría estar chocando con
+ese, no con el parcial.
+
+### Por qué no se corrigió el 20/12
+
+No es del alcance de los cinco defectos de esa noche, y **no se midió qué pasa en producción**:
+la equivalencia se guarda al registrar una compra desde un XML, y Medicavet todavía no registró
+ninguna. Lo que no se podía hacer es desplegar sin saberlo, y por eso queda escrito.
+
+### Criterio de cierre
+
+`verificar_complemento_08b_09b.ts` pasa entero, y una compra con un código de proveedor que ya
+estaba actualiza la equivalencia en vez de fallar.

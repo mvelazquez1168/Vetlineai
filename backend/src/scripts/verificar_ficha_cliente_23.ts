@@ -33,6 +33,7 @@
 
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
+import { congelarCostoDeCargo } from "../finanzas/costos";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import { construirBase } from "../finanzas/simulador";
 import { riesgoDeAbandono, valorDeVida } from "../crm/indicadores";
@@ -115,11 +116,12 @@ async function main() {
             ]
           )
         ).rows[0].id;
-        await db.query(
+        const cargo = await db.query<{ id: string }>(
           `INSERT INTO vta_cargos
              (tenant_id, cuenta_id, origen, descripcion, cantidad, precio_unitario,
               linea_negocio, presentacion_id, creado_en)
-           VALUES ($1,$2,'manual','Venta de prueba',1,$3,'farmacia',$4,$5::timestamptz)`,
+           VALUES ($1,$2,'manual','Venta de prueba',1,$3,'farmacia',$4,$5::timestamptz)
+           RETURNING id`,
           [
             tenantId,
             cuentaId,
@@ -128,6 +130,10 @@ async function main() {
             `${opciones.dia}T10:00:00Z`,
           ]
         );
+        // EL COSTO SE CONGELA AL VENDER (migración 327): los reportes ya no
+        // lo recalculan contra el catálogo, leen el que quedó guardado. Un
+        // cargo escrito a mano sin congelarlo se vería como «sin costo».
+        await congelarCostoDeCargo(db, tenantId, cargo.rows[0].id);
         return cuentaId;
       };
 

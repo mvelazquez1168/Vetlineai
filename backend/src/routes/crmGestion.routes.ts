@@ -43,6 +43,8 @@ import {
   guardarSegmento,
   listar,
   segmentosDe,
+  filasDeLimpiezaDental,
+  GRUPOS_DE_LIMPIEZA,
   sembrarSugeridos,
 } from "../crm/segmentos";
 import {
@@ -502,6 +504,95 @@ crmGestionRouter.post(
       return res.send(xlsx);
     } catch (err) {
       fallo(res, err, "segmentos/exportar");
+    }
+  }
+);
+
+// ---------------------------------------------------------------------
+// EL SEGMENTO «LIMPIEZA DENTAL», EN TRES GRUPOS — Miguel, 16/12
+// ---------------------------------------------------------------------
+//
+// Lo que Miguel quiere ver antes de decidir el descuento. Son LECTURAS:
+// no manda nada, no crea campaña y no escribe una fila.
+//
+// VA EN EL ROUTER DEL CRM y no en uno propio porque es un segmento: el
+// mismo permiso (`crm.ver`), la misma pantalla y, cuando Fiorela arme la
+// campaña, el mismo motor de reglas —la condición `limpieza_dental` que
+// este trabajo agregó— va a decidir el público.
+// ---------------------------------------------------------------------
+crmGestionRouter.get(
+  "/segmentos/limpieza-dental",
+  exigirPermiso("crm.ver"),
+  async (req, res) => {
+    try {
+      const filas = await filasDeLimpiezaDental(req.db!, req.auth!.tenantId!);
+      // LOS CONTEOS SALEN DE LAS MISMAS FILAS, no de tres `count(*)`
+      // aparte: dos consultas con el mismo criterio escrito dos veces es
+      // cómo el encabezado termina diciendo 84 y la lista mostrando 78.
+      const grupos = GRUPOS_DE_LIMPIEZA.map((g) => ({
+        ...g,
+        total: filas.filter((f) => f.grupo === g.grupo).length,
+        conAvisoManana: filas.filter((f) => f.grupo === g.grupo && f.recibeAvisoManana).length,
+      }));
+      res.json({ grupos, filas });
+    } catch (err) {
+      fallo(res, err, "segmentos/limpieza-dental");
+    }
+  }
+);
+
+crmGestionRouter.post(
+  "/segmentos/limpieza-dental/exportar",
+  exigirPermiso("crm.ver"),
+  async (req, res) => {
+    try {
+      const filas = await filasDeLimpiezaDental(req.db!, req.auth!.tenantId!);
+      const tabla = {
+        titulo: "Limpieza dental — base para la campaña",
+        subtitulo: GRUPOS_DE_LIMPIEZA.map(
+          (g) => `${g.etiqueta}: ${filas.filter((f) => f.grupo === g.grupo).length}`
+        ).join(" · "),
+        columnas: [
+          { clave: "grupo", titulo: "Grupo" },
+          { clave: "cliente", titulo: "Cliente" },
+          { clave: "mascota", titulo: "Mascota" },
+          { clave: "especie", titulo: "Especie" },
+          { clave: "edad", titulo: "Edad (años)", tipo: "numero" as const },
+          { clave: "ultimaLimpieza", titulo: "Última limpieza", tipo: "fecha" as const },
+          { clave: "ultimaVisita", titulo: "Última visita", tipo: "fecha" as const },
+          { clave: "email", titulo: "Correo" },
+          { clave: "telefono", titulo: "Teléfono" },
+          { clave: "aviso", titulo: "¿Recibe aviso mañana?" },
+        ],
+        filas: filas.map((f) => ({
+          grupo: f.etiqueta,
+          cliente: f.cliente,
+          // «(sin asignar)» Y NO VACÍO: una celda en blanco en el grupo B
+          // se lee como un dato que falta por error, y acá es el dato: la
+          // limpieza existe y todavía no se sabe de qué mascota es.
+          mascota: f.mascota ?? (f.grupo === "sin_asignar" ? "(sin asignar)" : ""),
+          especie: f.especie ?? "",
+          edad: f.edad ?? "",
+          ultimaLimpieza: f.ultimaLimpieza ?? "",
+          ultimaVisita: f.ultimaVisita ?? "",
+          email: f.email ?? "",
+          telefono: f.telefono ?? "",
+          aviso: f.recibeAvisoManana ? "Sí" : "No",
+        })),
+      };
+      const opciones = await marcaYAutor(req);
+      const xlsx = aExcel(tabla, opciones);
+      res.setHeader(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      );
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${nombreDeArchivo("limpieza-dental", "xlsx", req.auth?.zonaHoraria)}"`
+      );
+      return res.send(xlsx);
+    } catch (err) {
+      fallo(res, err, "segmentos/limpieza-dental/exportar");
     }
   }
 );

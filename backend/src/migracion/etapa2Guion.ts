@@ -4,6 +4,7 @@ import { OpcionesEtapa2, ResumenEtapa2 } from "./etapa2";
 import { cargarConsultas, sembrarItems } from "./etapa2Carga";
 import { cargarVentas, cruzarAplicaciones, leerLineasDeVenta, normalizarLinea } from "./etapa2Ventas";
 import { cargarEstudios, cargarPatologias, cargarRecetas } from "./etapa2Clinico";
+import { resolverDocumentosDeLaCola } from "./documentoDeLaCola";
 import {
   contarEventosFaltantes,
   registrarEventosDeLoImportado,
@@ -166,6 +167,34 @@ export async function correrEtapa2(
       resumen.senales.push(
         `Al aplicar se registrarán ${faltan} evento(s) del expediente, que es lo que ` +
           `hace que lo importado se vea en la ficha del paciente.`
+      );
+    }
+  }
+
+  // -------------------------------------------------------------------
+  // Y LA COLA VUELVE A APUNTAR A SU DOCUMENTO — D-023
+  // -------------------------------------------------------------------
+  //
+  // MISMO ARGUMENTO QUE EL BLOQUE DE ARRIBA, y por el mismo motivo: ya
+  // pasó una vez. La recarga de ventas del 13/12 cambió la clave del
+  // documento y dejó 2 456 filas de «Estudios por asignar» apuntando a
+  // una clave que ya no existía: el contador decía 2 456 y la pantalla
+  // mostraba 0 durante tres días. Resolver el vínculo es parte de
+  // importar, no un paso que alguien tiene que acordarse de correr.
+  //
+  // Es idempotente —solo toca lo que está en NULL— y no escribe nada
+  // clínico: ata filas de la cola a la venta de la que salieron.
+  if (o.modo === "aplicado") {
+    const doc = await resolverDocumentosDeLaCola(db, o.tenantId);
+    if (doc.ambiguos > 0 || doc.sinDocumento > 0 || doc.sinCliente > 0) {
+      // SE DICE AUNQUE NO SEA UN ERROR: son las filas que la pantalla no
+      // va a poder mostrar, y callarlas es volver a tener un contador que
+      // promete más de lo que la lista entrega.
+      resumen.senales.push(
+        `De las colas con documento, ${doc.resueltos} quedaron atadas a su venta; ` +
+          `${doc.ambiguos} tienen un número que existe en más de un documento, ` +
+          `${doc.sinDocumento} no cruzan con ninguno y ${doc.sinCliente} salen de una venta sin ` +
+          `cliente. Esas no se pueden resolver eligiendo.`
       );
     }
   }

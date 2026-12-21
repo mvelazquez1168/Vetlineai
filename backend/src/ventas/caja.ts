@@ -264,13 +264,17 @@ export async function diaDeLaSesion(
             -- EL COBRADO DE HOY, EN COLONES, de los cobros de ESTA
             -- sesión que cayeron en el día de la clínica.
             --
-            -- EL MONTO EN COLONES SALE DE vta_cobro_medios.monto_crc,
-            -- que la caja ya guardó al cobrar con el tipo de cambio de
-            -- ese momento. El cobro NO tiene monto ni moneda: tiene
-            -- medios, y cada medio su moneda. Mi primera version
-            -- multiplicaba co.total por un co.tipo_cambio que no
-            -- existe, y lo encontro el verificador antes que la
-            -- pantalla.
+            -- EL MONTO EN COLONES SALE DE LA VISTA vta_cobro_medios_neto,
+            -- que es vta_cobro_medios con el vuelto ya descontado del
+            -- efectivo. Antes se sumaba la tabla a secas y eso contaba lo
+            -- que el cliente ENTREGÓ: dos cobros de ₡1 356 pagados con
+            -- billetes de ₡2 000 decían ₡4 000 en vez de ₡2 712 (Clínica
+            -- Demo, 19/12).
+            --
+            -- El cobro NO tiene monto ni moneda: tiene medios, y cada medio
+            -- su moneda. Mi primera version multiplicaba co.total por un
+            -- co.tipo_cambio que no existe, y lo encontro el verificador
+            -- antes que la pantalla.
             COALESCE(sum(
               CASE WHEN (co.creado_en AT TIME ZONE $2)::date
                         = (now() AT TIME ZONE $2)::date
@@ -285,7 +289,7 @@ export async function diaDeLaSesion(
        FROM vta_sesiones_caja s
        LEFT JOIN vta_cobros co
               ON co.sesion_id = s.id AND co.estado = 'aplicado'
-       LEFT JOIN vta_cobro_medios cm ON cm.cobro_id = co.id
+       LEFT JOIN vta_cobro_medios_neto cm ON cm.cobro_id = co.id
       WHERE s.id = $1
       GROUP BY s.abierta_en`,
     [sesionId, zona]

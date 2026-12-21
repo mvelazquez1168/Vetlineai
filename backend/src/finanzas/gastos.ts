@@ -115,8 +115,28 @@ export async function registrarGasto(
     vencimiento?: string | null;
     documento?: string | null;
     personaId: string;
+    /**
+     * «REPETIR» — defecto 4 del 20/12.
+     *
+     * El alquiler se registra UNA vez y se repite todos los meses. Hasta
+     * hoy eso eran dos tareas en dos lugares --registrar el gasto, y
+     * después acordarse de ir a «Gastos recurrentes» y escribirlo de
+     * nuevo--, así que nadie lo hacía: en producción no hay ni un
+     * recurrente cargado.
+     *
+     * Con esto, el mismo gasto deja anotado que se repite. El gasto que
+     * se está registrando **queda ligado al recurrente** para que
+     * «Generar los recurrentes del mes» no cree un segundo estimado del
+     * mes que ya se pagó.
+     */
+    repetir?: {
+      frecuencia: "mensual" | "trimestral" | "anual";
+      /** Por omisión, el día de la fecha del gasto. */
+      diaDelMes?: number;
+      mesAncla?: number;
+    } | null;
   }
-): Promise<{ id: string; cuentaPagarId: string | null }> {
+): Promise<{ id: string; cuentaPagarId: string | null; recurrenteId: string | null }> {
   if (!(datos.monto > 0)) throw new GastoInvalido("El monto del gasto tiene que ser mayor que cero.");
   if (!datos.descripcion?.trim()) {
     throw new GastoInvalido("El gasto necesita una descripción: «otros ₡80 000» no se puede auditar.");
@@ -150,6 +170,36 @@ export async function registrarGasto(
     cuentaPagarId = cuenta.id;
   }
 
+  // EL RECURRENTE, ANTES DEL GASTO, para poder ligarlos. Si esto falla,
+  // el gasto no se escribe: media operación --un gasto que dice que se
+  // repite y ningún recurrente detrás-- es peor que un error.
+  let recurrenteId: string | null = datos.recurrenteId ?? null;
+  if (datos.repetir) {
+    const dia =
+      datos.repetir.diaDelMes ??
+      // EL DÍA SALE DE LA FECHA DEL GASTO, acotado a 28 por la misma
+      // razón que `guardarRecurrente`: el 31 no existe en febrero.
+      Math.min(28, Math.max(1, Number(String(datos.fecha).slice(8, 10)) || 1));
+    const rec = await guardarRecurrente(db, tenantId, {
+      categoriaId: datos.categoriaId,
+      proveedorId: datos.proveedorId ?? null,
+      descripcion: datos.descripcion.trim(),
+      montoEstimado: datos.monto,
+      moneda: datos.moneda ?? "CRC",
+      diaDelMes: dia,
+      lineaNegocio: datos.lineaNegocio ?? null,
+      frecuencia: datos.repetir.frecuencia,
+      mesAncla:
+        datos.repetir.frecuencia === "mensual"
+          ? 1
+          : datos.repetir.mesAncla ??
+            // El ancla también sale de la fecha: una póliza anual pagada
+            // en marzo toca en marzo, no en enero.
+            (Number(String(datos.fecha).slice(5, 7)) || 1),
+    });
+    recurrenteId = rec.id;
+  }
+
   const r = await db.query<{ id: string }>(
     `INSERT INTO fin_gastos
        (tenant_id, fecha, categoria_id, proveedor_id, descripcion, moneda, monto,
@@ -168,13 +218,13 @@ export async function registrarGasto(
       datos.lineaNegocio ?? null,
       datos.recibidoId ?? null,
       cuentaPagarId,
-      datos.recurrenteId ?? null,
+      recurrenteId,
       datos.sinComprobante ?? false,
       datos.respaldoUrl ?? null,
       datos.personaId,
     ]
   );
-  return { id: r.rows[0].id, cuentaPagarId };
+  return { id: r.rows[0].id, cuentaPagarId, recurrenteId };
 }
 
 /**
@@ -338,6 +388,9 @@ export async function resumenDeGastos(
   };
 }
 
+export const FRECUENCIAS = ["mensual", "trimestral", "anual"] as const;
+export type Frecuencia = (typeof FRECUENCIAS)[number];
+
 // ---------------------------------------------------------------------
 // LOS RECURRENTES.
 //
@@ -349,17 +402,60 @@ export async function resumenDeGastos(
 
 export async function recurrentes(
   db: PoolClient,
-  tenantId: string
+  tenantId: string,
+  // EL «HOY» VIENE DE AFUERA, resuelto en la zona de la clinica por la
+  // ruta con `fechaHoyEnZona`. Es la regla de V-011: la base corre en
+  // UTC y `now()::date` adelanta el dia seis horas antes de tiempo.
+  hoy: string
 ): Promise<Array<Record<string, unknown>>> {
   const r = await db.query(
+    // `proxima_fecha` SE CALCULA ACA Y NO EN LA PANTALLA: es la misma
+    // regla de calendario que usa el generador --`fin_recurrente_toca_en`--
+    // y dos copias de una regla de calendario terminan diciendo meses
+    // distintos. Se buscan los doce meses que vienen y se devuelve el
+    // primero que toca; doce alcanza siempre, porque la frecuencia mas
+    // larga es anual.
+    //
+    // `generados` es para la pantalla: un recurrente que ya produjo
+    // gastos no se puede borrar --lo frena la clave foranea de
+    // `fin_gastos.recurrente_id`, y borrarlo seria borrar historia--, asi
+    // que el boton tiene que saberlo ANTES de ofrecerse.
     `SELECT g.id, g.descripcion, g.monto_estimado::text, g.moneda, g.dia_del_mes,
-            g.linea_negocio, g.activo, c.nombre AS categoria, c.id AS categoria_id,
-            p.nombre AS proveedor, g.proveedor_id
+            g.linea_negocio, g.activo, g.frecuencia, g.mes_ancla,
+            c.nombre AS categoria, c.id AS categoria_id,
+            p.nombre AS proveedor, g.proveedor_id,
+            (SELECT count(*)::int FROM fin_gastos fg WHERE fg.recurrente_id = g.id)
+              AS generados,
+            (SELECT min(m.mes + ((g.dia_del_mes - 1) || ' days')::interval)::date::text
+               FROM generate_series(date_trunc('month', $2::date),
+                                    date_trunc('month', $2::date) + interval '12 months',
+                                    interval '1 month') AS m(mes)
+              WHERE fin_recurrente_toca_en(g.frecuencia, g.mes_ancla, m.mes::date)
+                -- Y QUE NO HAYA PASADO: el alquiler del dia 1, mirado un 18,
+                -- no vence «el 1 de este mes». Esa era la primera version y
+                -- decia una fecha de hace diecisiete dias.
+                AND (m.mes + ((g.dia_del_mes - 1) || ' days')::interval)::date >= $2::date)
+              AS proxima_fecha,
+            -- SI LE TOCA EN ESTE MES Y TODAVIA NO SE GENERO. Es lo que el
+            -- boton «Generar los recurrentes del mes (N)» tiene que contar:
+            -- con la 322 ya no todos los activos tocan todos los meses, y un
+            -- boton que dice 15 y genera 2 esta mintiendo. No se puede
+            -- derivar de proxima_fecha --esa descarta las fechas que ya
+            -- pasaron, y el alquiler del dia 1 mirado un 18 todavia puede
+            -- estar sin generar--, asi que es su propia condicion.
+            (g.activo
+             AND fin_recurrente_toca_en(g.frecuencia, g.mes_ancla,
+                                        date_trunc('month', $2::date)::date)
+             AND NOT EXISTS (
+               SELECT 1 FROM fin_gastos fg
+                WHERE fg.recurrente_id = g.id
+                  AND date_trunc('month', fg.fecha) = date_trunc('month', $2::date)
+             )) AS pendiente_este_mes
        FROM fin_gastos_recurrentes g
        JOIN fin_categorias_gasto c ON c.id = g.categoria_id
        LEFT JOIN inv_proveedores p ON p.id = g.proveedor_id
       WHERE g.tenant_id = $1 ORDER BY g.activo DESC, g.dia_del_mes`,
-    [tenantId]
+    [tenantId, hoy]
   );
   return r.rows;
 }
@@ -377,6 +473,8 @@ export async function guardarRecurrente(
     diaDelMes?: number;
     lineaNegocio?: string | null;
     activo?: boolean;
+    frecuencia?: Frecuencia;
+    mesAncla?: number;
   }
 ): Promise<{ id: string }> {
   if (!(datos.montoEstimado > 0)) throw new GastoInvalido("El monto estimado tiene que ser mayor que cero.");
@@ -386,11 +484,24 @@ export async function guardarRecurrente(
       "El día del mes va de 1 a 28, para que exista en febrero: un gasto recurrente el 31 se saltearía un mes al año."
     );
   }
+  const frecuencia: Frecuencia = datos.frecuencia ?? "mensual";
+  if (!FRECUENCIAS.includes(frecuencia)) {
+    throw new GastoInvalido(`«${frecuencia}» no es una frecuencia: mensual, trimestral o anual.`);
+  }
+  // EL ANCLA SOLO IMPORTA SI NO ES MENSUAL, y se guarda normalizada a 1
+  // cuando lo es: dejar un ancla con valor en un recurrente mensual es
+  // guardar un dato que no significa nada y que el dia de mañana alguien
+  // lee como si significara algo.
+  const mesAncla = frecuencia === "mensual" ? 1 : (datos.mesAncla ?? 1);
+  if (mesAncla < 1 || mesAncla > 12) {
+    throw new GastoInvalido("El mes va de 1 a 12.");
+  }
   if (datos.id) {
     const r = await db.query<{ id: string }>(
       `UPDATE fin_gastos_recurrentes
           SET categoria_id = $3, proveedor_id = $4, descripcion = $5, monto_estimado = $6,
-              moneda = $7, dia_del_mes = $8, linea_negocio = $9, activo = COALESCE($10, activo)
+              moneda = $7, dia_del_mes = $8, linea_negocio = $9, activo = COALESCE($10, activo),
+              frecuencia = $11, mes_ancla = $12
         WHERE id = $1 AND tenant_id = $2 RETURNING id`,
       [
         datos.id,
@@ -403,6 +514,8 @@ export async function guardarRecurrente(
         dia,
         datos.lineaNegocio ?? null,
         datos.activo ?? null,
+        frecuencia,
+        mesAncla,
       ]
     );
     if (r.rows.length === 0) throw new GastoInvalido("Ese gasto recurrente no existe.");
@@ -411,8 +524,8 @@ export async function guardarRecurrente(
   const r = await db.query<{ id: string }>(
     `INSERT INTO fin_gastos_recurrentes
        (tenant_id, categoria_id, proveedor_id, descripcion, monto_estimado, moneda,
-        dia_del_mes, linea_negocio)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+        dia_del_mes, linea_negocio, frecuencia, mes_ancla)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
     [
       tenantId,
       datos.categoriaId,
@@ -422,9 +535,44 @@ export async function guardarRecurrente(
       datos.moneda ?? "CRC",
       dia,
       datos.lineaNegocio ?? null,
+      frecuencia,
+      mesAncla,
     ]
   );
   return r.rows[0];
+}
+
+/**
+ * Borrar un gasto recurrente que nunca generó nada.
+ *
+ * EL QUE YA GENERÓ NO SE BORRA, SE PAUSA. `fin_gastos.recurrente_id`
+ * apunta a esta fila, y borrarla sería desatar los gastos de su origen:
+ * el alquiler de agosto dejaría de saber de dónde salió, y la
+ * conciliación del mes --que busca «este recurrente, en este mes»-- se
+ * quedaría sin con qué comparar. Pausar logra lo que la clínica quiere
+ * --que no vuelva a generarse-- sin reescribir el pasado.
+ */
+export async function borrarRecurrente(
+  db: PoolClient,
+  tenantId: string,
+  id: string
+): Promise<{ borrado: boolean }> {
+  const usos = await db.query<{ n: string }>(
+    `SELECT count(*)::text AS n FROM fin_gastos WHERE tenant_id = $1 AND recurrente_id = $2`,
+    [tenantId, id]
+  );
+  if (usos.rows[0].n !== "0") {
+    throw new GastoInvalido(
+      `Este gasto recurrente ya generó ${usos.rows[0].n} gasto(s) y no se puede borrar: ` +
+        `se perdería de dónde salieron. Pausalo y deja de generarse desde el mes que viene.`
+    );
+  }
+  const r = await db.query(
+    `DELETE FROM fin_gastos_recurrentes WHERE id = $1 AND tenant_id = $2`,
+    [id, tenantId]
+  );
+  if (r.rowCount === 0) throw new GastoInvalido("Ese gasto recurrente no existe.");
+  return { borrado: true };
 }
 
 /**
@@ -450,10 +598,15 @@ export async function generarPendientes(
     dia_del_mes: number;
     linea_negocio: string | null;
   }>(
+    // SOLO LOS QUE TOCAN EN ESTE MES. Hasta la migración 322 todos los
+    // recurrentes eran mensuales y este filtro no existía; la póliza anual
+    // anotada como recurrente se habría generado doce veces al año.
     `SELECT id, categoria_id, proveedor_id, descripcion, monto_estimado::text, moneda,
             dia_del_mes, linea_negocio
-       FROM fin_gastos_recurrentes WHERE tenant_id = $1 AND activo`,
-    [tenantId]
+       FROM fin_gastos_recurrentes
+      WHERE tenant_id = $1 AND activo
+        AND fin_recurrente_toca_en(frecuencia, mes_ancla, date_trunc('month', $2::date)::date)`,
+    [tenantId, mes]
   );
 
   let generados = 0;

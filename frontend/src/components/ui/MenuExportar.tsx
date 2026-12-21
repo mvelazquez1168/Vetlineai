@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { capa } from "./capas";
 import { Button } from "./Button";
 import { Icono } from "./Icono";
 
@@ -98,7 +99,7 @@ export function MenuExportar({
       {abierto && (
         <div
           role="menu"
-          className="absolute right-0 z-20 mt-1 w-52 overflow-hidden rounded-lg border border-black/5 bg-surface py-1 shadow-xl"
+          className={`absolute right-0 ${capa("DESPLEGABLE")} mt-1 w-52 overflow-hidden rounded-lg border border-black/5 bg-surface py-1 shadow-xl`}
         >
           {formatos.map((formato) => (
             <button

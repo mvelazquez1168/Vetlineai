@@ -167,7 +167,7 @@ dictadoRouter.post("/atenciones/:id", subirAudio.single("audio"), async (req, re
     if (!paciente) {
       return res.status(404).json({ error: "Esa atención no existe." });
     }
-    const catalogos = await catalogosDelDictado(req.db!);
+    const catalogos = await catalogosDelDictado(req.db!, req.auth!.tenantId!);
     const vocabulario = await vocabularioDeLaClinica(req.db!, tenantId);
 
     // ---- 2. Se cierra la transacción ANTES de hablar con afuera ----

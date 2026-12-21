@@ -388,7 +388,13 @@ export const ventasApi = {
   sesion: (id: string) =>
     pedir<{
       sesion: Sesion;
-      comprobantes: { facturas: number; tiquetes: number; sinComprobante: number };
+      comprobantes: {
+        facturas: number;
+        tiquetes: number;
+        /** Ventas cerradas con documento interno: la facturación estaba apagada. */
+        internos: number;
+        sinComprobante: number;
+      };
       /**
        * La clínica cuenta a ciegas y el conteo todavía no se confirmó:
        * el esperado NO viene en la respuesta (el servidor lo quita, no
@@ -509,6 +515,29 @@ export const ventasApi = {
   descartarCuenta: (id: string) =>
     pedir<{ descartada: true; numero: number }>(`/ventas/cuentas/${id}`, { method: "DELETE" }),
 
+  /**
+   * Descarta la cuenta vacía AL SALIR de la pantalla.
+   *
+   * ES OTRA FUNCIÓN Y NO LA DE ARRIBA por dos cosas que solo valen al
+   * salir:
+   *
+   *  · `keepalive` — un `fetch` normal se cancela cuando el documento se
+   *    descarga, así que al cerrar la pestaña la cuenta quedaba igual.
+   *  · **el error se traga** — nadie va a ver un aviso en una pantalla que
+   *    se está yendo, y si el descarte falla porque entró un cargo, eso es
+   *    justamente lo correcto: la cuenta ya no está vacía.
+   */
+  descartarCuentaAlSalir: async (id: string) => {
+    try {
+      // `keepalive` VIAJA POR `apiFetch`, que pasa las opciones a `fetch`:
+      // reimplementar el fetch acá habría dejado una segunda forma de
+      // llamar a la API, sin el token ni el manejo de errores comunes.
+      await pedir(`/ventas/cuentas/${id}`, { method: "DELETE", keepalive: true });
+    } catch {
+      // ver arriba
+    }
+  },
+
   cuenta: (id: string) =>
     pedir<{ cuenta: CuentaListada; cargos: Cargo[]; totales: TotalesCuenta }>(
       `/ventas/cuentas/${id}`
@@ -554,6 +583,18 @@ export const ventasApi = {
       {}
     ),
 
+  /**
+   * CÓMO SE VA A DOCUMENTAR LA VENTA (18/12): comprobante electrónico o
+   * documento interno. La caja lo pregunta antes de dibujar el
+   * formulario de cobro.
+   */
+  comoSeDocumenta: () =>
+    pedir<{
+      documento: "electronico" | "interno";
+      porque: string | null;
+      pideDatosFiscales: boolean;
+    }>("/ventas/como-se-documenta"),
+
   cobrar: (cuentaId: string, d: Record<string, unknown>) =>
     json<{
       cobroId: string;
@@ -569,7 +610,30 @@ export const ventasApi = {
     pedir<{
       cobro: Record<string, string | number | null>;
       medios: Array<Record<string, string | null>>;
-      lineas: Array<Record<string, string>>;
+      /**
+       * Las líneas de la venta. Traen `id` y `salio_del_inventario`
+       * porque la devolución se pide sobre UNA línea y solo se puede
+       * devolver lo que salió del inventario.
+       */
+      lineas: Array<{
+        id: string;
+        descripcion: string;
+        cantidad: string;
+        precio_unitario: string;
+        descuento: string | null;
+        salio_del_inventario: boolean;
+      }>;
+      /**
+       * El IVA abierto POR TARIFA, para imprimir subtotal e impuesto de
+       * cada una antes del total. Sale de la cuenta y no del comprobante:
+       * una clínica que no factura también tiene que ver su desglose.
+       */
+      desgloseIva?: Array<{
+        codigo: string;
+        tarifa: number;
+        base: number;
+        impuesto: number;
+      }>;
     }>(`/ventas/cobros/${cobroId}/tiquete`),
 
   /**
@@ -594,6 +658,26 @@ export const ventasApi = {
       credito: { habilitado: boolean; limite: number; plazoDias: number; usado: number; disponible: number };
       saldoAFavor: number;
     }>(`/ventas/clientes/${propietarioId}/cuenta-corriente`),
+  /**
+   * LAS CINCO VALIDACIONES DEL CRÉDITO, antes de cobrar.
+   *
+   * Contesta el MISMO veredicto —y el mismo texto— con el que
+   * `cobrar()` va a rechazar la venta: adentro llama a la función que
+   * usa el cobro. No hay una validación de pantalla y otra de backend.
+   */
+  revisarCredito: (d: {
+    deudorId: string | null;
+    deudorTipo?: "cliente" | "perfil";
+    condicionVenta: string;
+    medios: Array<{ medio: string; monto: number; moneda?: string }>;
+  }) =>
+    json<{
+      ok: boolean;
+      problema?: string;
+      motivo?: string;
+      montoACredito: number;
+      estado: { habilitado: boolean; limite: number; usado: number; disponible: number } | null;
+    }>("/ventas/credito/revisar", "POST", d),
   guardarCredito: (propietarioId: string, d: Record<string, unknown>) =>
     json<{ ok: true }>(`/ventas/clientes/${propietarioId}/credito`, "PUT", d),
   abonar: (d: Record<string, unknown>) =>

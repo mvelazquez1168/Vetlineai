@@ -79,6 +79,17 @@ async function clinicaConFacturador(nombre: string, correo: string): Promise<str
     [nombre, correo]
   );
   const id = t.rows[0].id;
+  // LOS MODULOS, DECLARADOS. Esta clinica factura, y desde el 17/12 el
+  // cobro consulta el modulo ademas del interruptor: sin esta fila la
+  // venta se cierra con documento interno y no hay comprobante que
+  // mirar. `moduloHabilitado` es fail-closed a proposito.
+  for (const modulo of ["ventas", "inventario", "expediente", "facturacion"]) {
+    await pool.query(
+      `INSERT INTO tenant_modulos (tenant_id, modulo, estado, habilitado_en)
+       VALUES ($1,$2,'habilitado',now())`,
+      [id, modulo]
+    );
+  }
   const emisor = await pool.query<{ id: string }>(
     `INSERT INTO fact_emisores (tenant_id, tipo_identificacion, numero_identificacion, nombre,
                                 codigo_actividad_economica, ubicacion_provincia, ubicacion_canton,

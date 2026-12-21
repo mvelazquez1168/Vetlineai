@@ -486,9 +486,15 @@ async function main() {
       ["Respiratorio", "normal", null],
       ["Neurológico", "no_evaluado", null],
     ] as Array<[string, string, string | null]>) {
+      // ON CONFLICT DESDE EL 17/12: la atención ya nace con su examen
+      // sembrado --ese fue el arreglo de la urgencia de Medicavet--, así
+      // que «Cardiovascular» ya existe en «no_evaluado» y este fixture lo
+      // que hace es marcarlo. Sin esto choca con el UNIQUE.
       await db.query(
         `INSERT INTO exp_examen_sistemas (tenant_id, atencion_id, sistema, estado, nota)
-         VALUES ($1,$2,$3,$4,$5)`,
+         VALUES ($1,$2,$3,$4,$5)
+         ON CONFLICT (atencion_id, sistema)
+         DO UPDATE SET estado = EXCLUDED.estado, nota = EXCLUDED.nota`,
         [tenantId, atencion, sistema, estado, nota]
       );
     }

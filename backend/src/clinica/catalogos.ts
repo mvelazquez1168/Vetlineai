@@ -320,6 +320,22 @@ const TABLAS: Record<string, { tabla: string; tipo?: string; conCodigo?: boolean
   categoria_equipo: { tabla: "exp_catalogos_clinicos", tipo: "categoria_equipo" },
 };
 
+/**
+ * ¿ES UN CATÁLOGO CLÍNICO? — el corte del permiso `catalogos.clinicos.editar`.
+ *
+ * Se decide por la tabla y no por una lista de claves escrita aparte:
+ * una segunda lista de «cuáles son los clínicos» sería una copia de
+ * `TABLAS` que un día va a divergir, y la divergencia no rompería nada
+ * visible —solo dejaría a un médico sin poder agregar algo, o
+ * agregándolo donde no debía—.
+ *
+ * Ver la migración 301 para por qué el corte está acá y no en «motivos
+ * de consulta» a secas.
+ */
+export function esCatalogoClinico(clave: string): boolean {
+  return TABLAS[clave]?.tabla === "exp_catalogos_clinicos";
+}
+
 export interface ItemCatalogo {
   id: string;
   nombre: string;
@@ -346,6 +362,48 @@ function tablaDe(clave: string) {
     );
   }
   return t;
+}
+
+/**
+ * TRAERSE LOS CATÁLOGOS CLÍNICOS DE LA PLATAFORMA A LA CLÍNICA.
+ *
+ * Se llama ANTES de escribir el primero propio, en el alta y en la
+ * edición. Es idempotente (`ON CONFLICT DO NOTHING`), así que llamarla de
+ * más no hace nada: lo caro sería no llamarla, porque la clínica se
+ * quedaría viendo solo lo que acaba de escribir.
+ *
+ * Los inactivos NO se copian: si la plataforma dio de baja una opción, no
+ * hay por qué resucitarla en cada clínica.
+ */
+async function adoptarLosDeLaPlataforma(
+  db: PoolClient,
+  tenantId: string,
+  tipo: string
+): Promise<void> {
+  await db.query(
+    `INSERT INTO exp_catalogos_clinicos (tenant_id, tipo, codigo, etiqueta, horas, orden)
+     SELECT $1, tipo, codigo, etiqueta, horas, orden
+       FROM exp_catalogos_clinicos
+      WHERE tipo = $2 AND tenant_id IS NULL AND activo
+        -- SOLO SI LA CLINICA NO TIENE NINGUNA PROPIA, que es exactamente
+        -- la condicion bajo la que la funcion listar muestra las heredadas.
+        --
+        -- Sin este AND, una clinica que YA tiene su lista propia recibia
+        -- ademas las nuestras y quedaba con casi-duplicados: «Cirugia»
+        -- al lado de «Cirugia programada», «Urgencia» al lado de
+        -- «Urgencia o emergencia». Lo vio el verificador: agregar UN
+        -- motivo subia la lista de 10 a 12.
+        --
+        -- Asi la adopcion y lo que se ve son la MISMA regla: si se ven
+        -- las heredadas, se adoptan; si no se ven, no hay nada que
+        -- adoptar.
+        AND NOT EXISTS (
+          SELECT 1 FROM exp_catalogos_clinicos propio
+           WHERE propio.tipo = $2 AND propio.tenant_id = $1
+        )
+     ON CONFLICT DO NOTHING`,
+    [tenantId, tipo]
+  );
 }
 
 export async function listar(
@@ -419,8 +477,21 @@ export async function guardar(
     padreId?: string | null;
     orden?: number;
     activo?: boolean;
+    /**
+     * CON QUÉ PLANTILLA DE EXAMEN NACE ESTE MOTIVO (migración 321).
+     *
+     * Opcional: si no viene, la base le pone la de su código o la de
+     * consulta general, y la respuesta lo dice en `aviso`.
+     */
+    plantillaId?: string | null;
   }
-): Promise<{ id: string }> {
+): Promise<{
+  id: string;
+  /** Solo para `motivo_consulta`: con qué plantilla quedó y si fue por omisión. */
+  plantillaNombre?: string | null;
+  plantillaPorOmision?: boolean;
+  aviso?: string | null;
+}> {
   const t = tablaDe(clave);
   if (!datos.nombre?.trim()) throw new CatalogoInvalido("Hace falta el nombre.");
   const nombre = datos.nombre.trim();
@@ -444,14 +515,7 @@ export async function guardar(
       );
       let idAEditar = datos.id;
       if (esDePlataforma.rows.length > 0) {
-        await db.query(
-          `INSERT INTO exp_catalogos_clinicos (tenant_id, tipo, codigo, etiqueta, horas, orden)
-           SELECT $1, tipo, codigo, etiqueta, horas, orden
-             FROM exp_catalogos_clinicos
-            WHERE tipo = $2 AND tenant_id IS NULL AND activo
-           ON CONFLICT DO NOTHING`,
-          [tenantId, t.tipo]
-        );
+        await adoptarLosDeLaPlataforma(db, tenantId, t.tipo!);
         const copia = await db.query<{ id: string }>(
           `SELECT id FROM exp_catalogos_clinicos
             WHERE tenant_id = $1 AND tipo = $2 AND codigo = $3`,
@@ -471,16 +535,63 @@ export async function guardar(
       if (r.rows.length === 0) throw new CatalogoInvalido("Ese valor no existe.");
       return r.rows[0];
     }
+    // AGREGAR UNO PROPIO SE LLEVABA PUESTOS TODOS LOS HEREDADOS.
+    //
+    // Encontrado el 15 de diciembre, construyendo el permiso del médico y
+    // antes de agregarle «Gastroenterología» a Medicavet. `listar` y los
+    // atajos de la atención muestran los de la plataforma **solo mientras
+    // la clínica no tiene ninguno propio**:
+    //
+    //     AND (c.tenant_id IS NOT NULL
+    //          OR NOT EXISTS (SELECT 1 ... WHERE propio.tenant_id IS NOT NULL))
+    //
+    // Esa regla es correcta —una clínica que arma su lista no quiere la
+    // nuestra encima— pero el alta no cumplía su parte del trato: la rama
+    // de EDICIÓN sí se traía las heredadas antes de tocar una
+    // (`adoptarLosDeLaPlataforma`), y la de ALTA no. Así que escribir un
+    // motivo nuevo dejaba la lista con ESE SOLO y los demás dejaban de
+    // verse, sin borrar nada y sin que nada fallara.
+    //
+    // Habría pasado en producción con el primer motivo que Medicavet
+    // agregara.
+    await adoptarLosDeLaPlataforma(db, tenantId, t.tipo!);
     // El código se deriva del nombre: es para la API, no para teclear.
     const codigo = (datos.codigo ?? codigoDesde(nombre)).slice(0, 40);
-    const r = await db.query<{ id: string }>(
-      `INSERT INTO exp_catalogos_clinicos (tenant_id, tipo, codigo, etiqueta, orden)
-       VALUES ($1,$2,$3,$4,COALESCE($5,100))
+    const r = await db.query<{ id: string; plantilla_id: string | null }>(
+      `INSERT INTO exp_catalogos_clinicos (tenant_id, tipo, codigo, etiqueta, orden, plantilla_id)
+       VALUES ($1,$2,$3,$4,COALESCE($5,100),$6)
        ON CONFLICT (tenant_id, tipo, codigo) WHERE tenant_id IS NOT NULL
          DO UPDATE SET etiqueta = EXCLUDED.etiqueta, activo = true
-       RETURNING id`,
-      [tenantId, t.tipo, codigo, nombre, datos.orden ?? null]
+       RETURNING id, plantilla_id`,
+      [tenantId, t.tipo, codigo, nombre, datos.orden ?? null, datos.plantillaId ?? null]
     );
+
+    // QUÉ EXAMEN VA A PROPONER ESTE MOTIVO — prompt del 17/12.
+    //
+    // El trigger de la migración 321 ya le puso una plantilla: la de su
+    // propio código si existe, y si no la de consulta general. Lo que
+    // falta es DECIRLO: el 12/12 Medicavet creó «gastro» sin plantilla y
+    // sin aviso, y cinco días después una consulta de ese tipo apareció
+    // sin examen por sistemas. Un valor por omisión que nadie ve es una
+    // sorpresa guardada para después.
+    if (t.tipo === "motivo_consulta") {
+      const p = await db.query<{ tipo_consulta: string; nombre: string }>(
+        `SELECT p.tipo_consulta, p.nombre FROM exp_plantillas_atencion p
+          WHERE p.id = $1`,
+        [r.rows[0].plantilla_id]
+      );
+      const plantilla = p.rows[0];
+      const porOmision = !datos.plantillaId && plantilla?.tipo_consulta === "consulta_general"
+        && codigo !== "consulta_general";
+      return {
+        id: r.rows[0].id,
+        plantillaNombre: plantilla?.nombre ?? null,
+        plantillaPorOmision: porOmision,
+        aviso: porOmision
+          ? "Se le asignó la plantilla de consulta general: va a proponer esos sistemas en el examen."
+          : null,
+      };
+    }
     return r.rows[0];
   }
 

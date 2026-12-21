@@ -33,6 +33,7 @@ import {
 } from "../../lib/finanzasApi";
 import { fechaHoyEnZona, formatearFechaCorta} from "../../lib/formatFecha";
 import { getStoredToken } from "../../hooks/useAuth";
+import { useDialogos } from "../../hooks/useDialogos";
 
 // ---------------------------------------------------------------------
 // FINANZAS — prompt 10a.
@@ -460,7 +461,37 @@ function PanelPorPagar({ puedeRegistrar }: { puedeRegistrar: boolean }) {
 // =====================================================================
 // GASTOS
 // =====================================================================
+
+const MESES = [
+  "enero", "febrero", "marzo", "abril", "mayo", "junio",
+  "julio", "agosto", "setiembre", "octubre", "noviembre", "diciembre",
+];
+
+/**
+ * La repeticion, dicha como la diria una persona.
+ *
+ * UNA SOLA FUNCION Y NO TEXTO ARMADO EN LA TABLA: lo usa la lista y lo
+ * usa el formulario para mostrar lo que se va a guardar antes de
+ * guardarlo, y dos armados del mismo texto terminan diciendo cosas
+ * distintas.
+ */
+function textoDeRepeticion(r: {
+  frecuencia: "mensual" | "trimestral" | "anual";
+  dia_del_mes: number;
+  mes_ancla: number;
+}): string {
+  const dia = `el ${r.dia_del_mes}`;
+  if (r.frecuencia === "mensual") return `todos los meses, ${dia}`;
+  if (r.frecuencia === "anual") return `una vez al año, ${dia} de ${MESES[r.mes_ancla - 1]}`;
+  // TRIMESTRAL: se nombran los cuatro meses en vez de decir «cada tres
+  // meses desde febrero», porque el contador quiere saber si le toca en
+  // este, no hacer la cuenta.
+  const meses = [0, 3, 6, 9].map((d) => MESES[(r.mes_ancla - 1 + d) % 12]);
+  return `cada tres meses (${meses.join(", ")}), ${dia}`;
+}
+
 function PanelGastos({ puedeRegistrar }: { puedeRegistrar: boolean }) {
+  const { pedirTexto, dialogos } = useDialogos();
   const toast = useToast();
   const { zonaHoraria } = useAuth();
   const [cargando, setCargando] = useState(true);
@@ -476,7 +507,27 @@ function PanelGastos({ puedeRegistrar }: { puedeRegistrar: boolean }) {
     monto: string;
     sinComprobante: boolean;
     generaCuentaPorPagar: boolean;
+    /**
+     * «REPETIR» — defecto 4 del 20/12. El alquiler se registra una vez y
+     * queda anotado para los meses que vienen, sin tener que ir después a
+     * la sección de recurrentes y escribirlo de nuevo.
+     */
+    repetir: boolean;
+    frecuencia: "mensual" | "trimestral" | "anual";
   } | null>(null);
+  // EL RECURRENTE QUE SE ESTA EDITANDO. `id` vacio = uno nuevo; es el
+  // mismo formulario para crear y para editar a proposito, porque son el
+  // mismo conjunto de campos y dos formularios se separan con el tiempo.
+  const [recurrente, setRecurrente] = useState<{
+    id: string;
+    categoriaId: string;
+    descripcion: string;
+    montoEstimado: string;
+    frecuencia: "mensual" | "trimestral" | "anual";
+    diaDelMes: string;
+    mesAncla: string;
+  } | null>(null);
+  const [verRecurrentes, setVerRecurrentes] = useState(false);
   const [trabajando, setTrabajando] = useState(false);
 
   useEffect(() => {
@@ -515,12 +566,80 @@ function PanelGastos({ puedeRegistrar }: { puedeRegistrar: boolean }) {
         monto: Number(nuevo.monto),
         sinComprobante: nuevo.sinComprobante,
         generaCuentaPorPagar: nuevo.generaCuentaPorPagar,
+        // EL DÍA Y EL MES DEL RECURRENTE SALEN DE LA FECHA DEL GASTO, y
+        // eso lo resuelve el servidor: acá se diría lo mismo con otro
+        // código y un día dirían cosas distintas.
+        repetir: nuevo.repetir ? { frecuencia: nuevo.frecuencia } : null,
       });
-      toast.exito("Gasto registrado.");
+      toast.exito(
+        nuevo.repetir
+          ? "Gasto registrado, y anotado para que se repita. Está en «Gastos recurrentes»."
+          : "Gasto registrado."
+      );
       setNuevo(null);
       setRecargar((n) => n + 1);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo registrar.");
+    } finally {
+      setTrabajando(false);
+    }
+  }
+
+  async function guardarRecurrente() {
+    if (!recurrente) return;
+    setTrabajando(true);
+    try {
+      await finanzasApi.guardarRecurrente({
+        id: recurrente.id || undefined,
+        categoriaId: recurrente.categoriaId,
+        descripcion: recurrente.descripcion,
+        montoEstimado: Number(recurrente.montoEstimado),
+        frecuencia: recurrente.frecuencia,
+        diaDelMes: Number(recurrente.diaDelMes),
+        mesAncla: Number(recurrente.mesAncla),
+      });
+      toast.exito(recurrente.id ? "Gasto recurrente actualizado." : "Gasto recurrente creado.");
+      setRecurrente(null);
+      setRecargar((n) => n + 1);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo guardar.");
+    } finally {
+      setTrabajando(false);
+    }
+  }
+
+  // PAUSAR Y REANUDAR SON LA MISMA ACCION con el booleano al reves, y van
+  // por el mismo POST que el resto: `activo` ya es un campo del guardado.
+  async function alternarRecurrente(r: Recurrente) {
+    setTrabajando(true);
+    try {
+      await finanzasApi.guardarRecurrente({
+        id: r.id,
+        categoriaId: r.categoria_id,
+        descripcion: r.descripcion,
+        montoEstimado: Number(r.monto_estimado),
+        frecuencia: r.frecuencia,
+        diaDelMes: r.dia_del_mes,
+        mesAncla: r.mes_ancla,
+        activo: !r.activo,
+      });
+      toast.exito(r.activo ? "Pausado: no se vuelve a generar." : "Reanudado.");
+      setRecargar((n) => n + 1);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo cambiar.");
+    } finally {
+      setTrabajando(false);
+    }
+  }
+
+  async function borrarRec(r: Recurrente) {
+    setTrabajando(true);
+    try {
+      await finanzasApi.borrarRecurrente(r.id);
+      toast.exito("Gasto recurrente borrado.");
+      setRecargar((n) => n + 1);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo borrar.");
     } finally {
       setTrabajando(false);
     }
@@ -584,10 +703,17 @@ function PanelGastos({ puedeRegistrar }: { puedeRegistrar: boolean }) {
                 monto: "",
                 sinComprobante: true,
                 generaCuentaPorPagar: false,
+                repetir: false,
+                frecuencia: "mensual",
               })
             }
           >
             Registrar un gasto
+          </Button>
+          <Button variant="secondary" onClick={() => setVerRecurrentes((v) => !v)}>
+            {verRecurrentes
+              ? "Ocultar los recurrentes"
+              : `Gastos recurrentes (${recurrentes.length})`}
           </Button>
           <Button
             variant="secondary"
@@ -609,9 +735,147 @@ function PanelGastos({ puedeRegistrar }: { puedeRegistrar: boolean }) {
               }
             }}
           >
-            Generar los recurrentes del mes ({recurrentes.filter((r) => r.activo).length})
+            {/* EL NUMERO ES LO QUE VA A GENERAR, no cuántos recurrentes hay:
+                desde la migración 322 un trimestral o un anual pueden estar
+                activos y no tocarles este mes, y lo que ya se generó tampoco
+                se vuelve a generar. Un botón que dice 15 y genera 2 miente. */}
+            Generar los recurrentes del mes (
+            {recurrentes.filter((r) => r.pendiente_este_mes).length})
           </Button>
         </div>
+      )}
+
+      {/* -------------------------------------------------------------
+          LOS GASTOS RECURRENTES.
+
+          Antes del 18/12 esta lista no existia en ninguna pantalla: el
+          boton «Generar los recurrentes del mes» generaba de una lista
+          que la clinica no tenia como llenar, asi que generaba siempre
+          cero. Es lo que Miguel llamo «a medias».
+          ------------------------------------------------------------- */}
+      {puedeRegistrar && verRecurrentes && (
+        <section className="rounded-xl border border-black/5 bg-surface p-4">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-primary">Gastos recurrentes</h3>
+              <p className="text-xs text-text-muted">
+                El alquiler, la planilla, la póliza. Cada vez que toca se generan como{" "}
+                <strong>estimados</strong> y se concilian cuando llega el comprobante real: no
+                se duplican.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              onClick={() =>
+                setRecurrente({
+                  id: "",
+                  categoriaId: categorias[0]?.id ?? "",
+                  descripcion: "",
+                  montoEstimado: "",
+                  frecuencia: "mensual",
+                  diaDelMes: "1",
+                  mesAncla: "1",
+                })
+              }
+            >
+              + Nuevo recurrente
+            </Button>
+          </div>
+          {recurrentes.length === 0 ? (
+            <p className="text-sm text-text-secondary">
+              Todavía no hay ninguno. El botón «Generar los recurrentes del mes» no va a
+              generar nada hasta que haya al menos uno acá.
+            </p>
+          ) : (
+            <Table<Recurrente>
+              columns={[
+                {
+                  key: "descripcion",
+                  header: "Qué es",
+                  render: (r) => (
+                    <div>
+                      <div className="text-text">{r.descripcion}</div>
+                      <div className="flex items-center gap-1">
+                        <span className="text-xs text-text-muted">{r.categoria}</span>
+                        {!r.activo && <Badge variant="neutral">pausado</Badge>}
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  key: "repeticion",
+                  header: "Se repite",
+                  render: (r) => (
+                    <div>
+                      <div className="text-text">{textoDeRepeticion(r)}</div>
+                      <div className="text-xs text-text-muted">
+                        {r.activo && r.proxima_fecha
+                          ? `la próxima, ${formatearFechaCorta(r.proxima_fecha, zonaHoraria)}`
+                          : "—"}
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  key: "monto",
+                  header: "Estimado",
+                  className: "text-right",
+                  render: (r) =>
+                    `${r.moneda} ${Number(r.monto_estimado).toLocaleString("es-CR")}`,
+                },
+                {
+                  key: "acciones",
+                  header: "",
+                  render: (r) => (
+                    <span className="flex items-center justify-end gap-3">
+                      <button
+                        type="button"
+                        className="text-sm text-accent hover:underline"
+                        onClick={() =>
+                          setRecurrente({
+                            id: r.id,
+                            categoriaId: r.categoria_id,
+                            descripcion: r.descripcion,
+                            montoEstimado: String(Number(r.monto_estimado)),
+                            frecuencia: r.frecuencia,
+                            diaDelMes: String(r.dia_del_mes),
+                            mesAncla: String(r.mes_ancla),
+                          })
+                        }
+                      >
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        className="text-sm text-accent hover:underline"
+                        disabled={trabajando}
+                        onClick={() => void alternarRecurrente(r)}
+                      >
+                        {r.activo ? "Pausar" : "Reanudar"}
+                      </button>
+                      {/* BORRAR SOLO SI NUNCA GENERO NADA. Con un gasto
+                          colgando, borrarlo dejaria a ese gasto sin saber de
+                          donde salio; el camino es pausar. El boton no se
+                          ofrece, en vez de ofrecerse y fallar. */}
+                      {r.generados === 0 && (
+                        <button
+                          type="button"
+                          className="text-sm text-danger hover:underline"
+                          disabled={trabajando}
+                          onClick={() => void borrarRec(r)}
+                        >
+                          Borrar
+                        </button>
+                      )}
+                    </span>
+                  ),
+                },
+              ]}
+              data={recurrentes}
+              rowKey={(r) => r.id}
+            />
+          )}
+        </section>
       )}
 
       <Table<Gasto>
@@ -648,10 +912,15 @@ function PanelGastos({ puedeRegistrar }: { puedeRegistrar: boolean }) {
                   size="sm"
                   disabled={trabajando}
                   onClick={async () => {
-                    const monto = window.prompt(
-                      "Monto real del comprobante (vacío = el estimado):",
-                      g.monto
-                    );
+                    const monto = await pedirTexto({
+                      titulo: "Conciliar el gasto con su comprobante",
+                      detalle:
+                        "El monto real que dice el comprobante. Dejarlo como está confirma el " +
+                        "estimado.",
+                      etiquetaCampo: "Monto del comprobante",
+                      valorInicial: String(g.monto),
+                      etiquetaConfirmar: "Conciliar",
+                    });
                     if (monto === null) return;
                     setTrabajando(true);
                     try {
@@ -736,9 +1005,138 @@ function PanelGastos({ puedeRegistrar }: { puedeRegistrar: boolean }) {
               />
               No tiene comprobante electrónico
             </label>
+
+            {/* REPETIR — defecto 4 del 20/12. Antes esto solo existía en
+                una sección aparte: había que registrar el gasto y después
+                acordarse de ir a escribirlo de nuevo como recurrente. */}
+            <div className="rounded-xl border border-black/10 bg-surface-soft p-3">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={nuevo.repetir}
+                  onChange={(e) => setNuevo({ ...nuevo, repetir: e.target.checked })}
+                />
+                Repetir: este gasto vuelve todos los meses
+              </label>
+              {nuevo.repetir && (
+                <div className="mt-2 space-y-2">
+                  <Select
+                    label="Cada cuánto"
+                    value={nuevo.frecuencia}
+                    onChange={(e) =>
+                      setNuevo({
+                        ...nuevo,
+                        frecuencia: e.target.value as "mensual" | "trimestral" | "anual",
+                      })
+                    }
+                    options={[
+                      { value: "mensual", label: "Todos los meses" },
+                      { value: "trimestral", label: "Cada tres meses" },
+                      { value: "anual", label: "Una vez al año" },
+                    ]}
+                  />
+                  <p className="text-xs text-text-muted">
+                    Se repite el <strong>día de la fecha de arriba</strong>, con este mismo monto
+                    como estimado. Este gasto ya cuenta como el de su mes, así que «Generar los
+                    recurrentes del mes» no lo va a duplicar. Se edita, se pausa o se borra en
+                    «Gastos recurrentes».
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </Modal>
+
+      <Modal
+        open={recurrente !== null}
+        onClose={() => setRecurrente(null)}
+        title={recurrente?.id ? "Editar el gasto recurrente" : "Nuevo gasto recurrente"}
+        description="Lo que se paga todos los meses, cada tres o una vez al año. No se registra un gasto ahora: se anota para que cada vez que toque aparezca como estimado."
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setRecurrente(null)}>
+              Cancelar
+            </Button>
+            <Button onClick={guardarRecurrente} disabled={trabajando}>
+              Guardar
+            </Button>
+          </div>
+        }
+      >
+        {recurrente && (
+          <div className="space-y-3">
+            <Select
+              label="Categoría"
+              value={recurrente.categoriaId}
+              onChange={(e) => setRecurrente({ ...recurrente, categoriaId: e.target.value })}
+              options={categorias.map((c) => ({ value: c.id, label: c.nombre }))}
+            />
+            <Input
+              label="Descripción"
+              value={recurrente.descripcion}
+              onChange={(e) => setRecurrente({ ...recurrente, descripcion: e.target.value })}
+            />
+            <Input
+              label="Monto estimado"
+              type="number"
+              value={recurrente.montoEstimado}
+              onChange={(e) =>
+                setRecurrente({ ...recurrente, montoEstimado: e.target.value })
+              }
+            />
+            <Select
+              label="Repetir"
+              value={recurrente.frecuencia}
+              onChange={(e) =>
+                setRecurrente({
+                  ...recurrente,
+                  frecuencia: e.target.value as "mensual" | "trimestral" | "anual",
+                })
+              }
+              options={[
+                { value: "mensual", label: "Todos los meses" },
+                { value: "trimestral", label: "Cada tres meses" },
+                { value: "anual", label: "Una vez al año" },
+              ]}
+            />
+            {/* EL MES SOLO SI HACE FALTA. En «todos los meses» no significa
+                nada, y un campo que no significa nada se contesta igual. */}
+            {recurrente.frecuencia !== "mensual" && (
+              <Select
+                label={
+                  recurrente.frecuencia === "anual"
+                    ? "¿En qué mes?"
+                    : "¿Desde qué mes arranca el ciclo?"
+                }
+                value={recurrente.mesAncla}
+                onChange={(e) => setRecurrente({ ...recurrente, mesAncla: e.target.value })}
+                options={MESES.map((m, i) => ({ value: String(i + 1), label: m }))}
+              />
+            )}
+            <Select
+              label="¿Qué día del mes?"
+              value={recurrente.diaDelMes}
+              onChange={(e) => setRecurrente({ ...recurrente, diaDelMes: e.target.value })}
+              /* HASTA EL 28 Y NO HASTA EL 31: el 30 de febrero no existe y
+                 un recurrente con esa fecha se saltearía un mes al año. Lo
+                 impone también la base, con su CHECK. */
+              options={Array.from({ length: 28 }, (_, i) => ({
+                value: String(i + 1),
+                label: String(i + 1),
+              }))}
+            />
+            <p className="rounded-lg bg-primary/5 p-3 text-sm text-text-secondary">
+              Va a quedar: <strong>{textoDeRepeticion({
+                frecuencia: recurrente.frecuencia,
+                dia_del_mes: Number(recurrente.diaDelMes),
+                mes_ancla: Number(recurrente.mesAncla),
+              })}</strong>.
+            </p>
+          </div>
+        )}
+      </Modal>
+      {dialogos}
     </div>
   );
 }

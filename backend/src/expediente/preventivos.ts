@@ -239,7 +239,7 @@ export async function productosParaAtencion(
 export async function proximaSugerida(
   db: PoolClient,
   datos: {
-    tipo: "vacunacion" | "desparasitacion";
+    tipo: "vacunacion" | "desparasitacion" | "limpieza_dental";
     especie?: string | null;
     productoId?: string | null;
     nombre?: string | null;
@@ -327,7 +327,7 @@ export async function registrarHistorico(
   tenantId: string,
   datos: {
     pacienteId: string;
-    tipo: "vacunacion" | "desparasitacion";
+    tipo: "vacunacion" | "desparasitacion" | "limpieza_dental";
     nombre: string;
     /**
      * El producto del catálogo, cuando se eligió uno.
@@ -344,14 +344,26 @@ export async function registrarHistorico(
     fechaProxima?: string | null;
     lote?: string | null;
     lugar?: string | null;
+    /**
+     * `false` = se hizo ACÁ y HOY, no se está cargando una cartilla
+     * ajena.
+     *
+     * Existe porque la limpieza dental se registra desde la atención por
+     * este mismo camino —no tiene producto de inventario ni lote, así que
+     * el panel de vacunas no le sirve— y marcarla `historico = true`
+     * diría que la hizo otra clínica. Por omisión sigue siendo histórico,
+     * que es lo que hacían los dos llamadores que ya existían.
+     */
+    historico?: boolean;
   },
   personaId: string
 ): Promise<{ id: string; proxima: string }> {
+  const esHistorico = datos.historico !== false;
   if (!datos.nombre?.trim()) {
-    throw new Error("Un registro histórico lleva el nombre de lo que se aplicó.");
+    throw new Error("Un registro así lleva el nombre de lo que se aplicó o se hizo.");
   }
   if (new Date(datos.fechaAplicacion) > new Date()) {
-    throw new Error("Un registro histórico es de algo que ya pasó: la fecha no puede ser futura.");
+    throw new Error("La fecha no puede ser futura: esto registra algo que ya pasó.");
   }
 
   // Sin próxima explícita, la del protocolo contada DESDE LA APLICACIÓN,
@@ -387,7 +399,7 @@ export async function registrarHistorico(
        (tenant_id, paciente_id, tipo, fecha_aplicacion, fecha_proxima_recomendada,
         registrado_por, vacuna, subtipo_desparasitacion, producto_desparasitacion,
         lote, lugar, historico, producto_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,true,$12)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$13,$12)
      RETURNING id`,
     [
       tenantId,
@@ -402,6 +414,7 @@ export async function registrarHistorico(
       datos.lote ?? null,
       datos.lugar ?? null,
       datos.productoId ?? null,
+      esHistorico,
     ]
   );
 
@@ -427,7 +440,16 @@ export async function registrarHistorico(
   // islas del Pacífico donde no hay clínicas.
   await registrarInteraccion(db, {
     tenantId,
-    tipo: datos.tipo === "vacunacion" ? "vacuna_aplicada" : "desparasitacion",
+    // EL EVENTO DEL CRM, por tipo y no «lo que no es vacuna». Sin la
+    // limpieza acá, el cuidado se guarda y NO SE VE: la ficha arma sus
+    // pestañas desde la línea de tiempo del CRM, no desde la tabla de
+    // preventivos.
+    tipo:
+      datos.tipo === "vacunacion"
+        ? "vacuna_aplicada"
+        : datos.tipo === "limpieza_dental"
+          ? "limpieza_dental"
+          : "desparasitacion",
     pacienteId: datos.pacienteId,
     ocurridoEn: `${datos.fechaAplicacion}T12:00:00Z`,
     origenTabla: "cuidados_preventivos",
@@ -437,7 +459,11 @@ export async function registrarHistorico(
     // De dónde salió el dato. Lo que la pantalla muestra como
     // «histórico» sale de `cuidados_preventivos.historico`, que es la
     // fuente; esto es para quien lee el evento suelto.
-    nota: datos.lugar ? `histórico · ${datos.lugar}` : "histórico",
+    nota: esHistorico
+      ? datos.lugar
+        ? `histórico · ${datos.lugar}`
+        : "histórico"
+      : null,
   });
 
   return { id: r.rows[0].id, proxima };

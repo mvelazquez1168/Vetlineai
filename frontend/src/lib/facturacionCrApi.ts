@@ -206,6 +206,16 @@ export interface Recibido {
   mensajeIndEstado: string | null;
   mensajeEnviadoEn: string | null;
   creadoEn: string;
+  /**
+   * Se digitó a mano: no tiene XML ni clave.
+   *
+   * No es cosmético: una digitada **no tiene comprobante electrónico**,
+   * así que su IVA no es acreditable hasta que el proveedor mande el XML
+   * y los dos se concilien. La bandeja lo dice en la fila.
+   */
+  digitado: boolean;
+  /** Cuándo llegó su XML y se unieron. `null` = sigue solo digitada. */
+  conciliadoEn: string | null;
 }
 
 /** El documento de venta, igual que lo documenta el contrato. */
@@ -584,7 +594,67 @@ export const facturacionCrApi = {
   descargarXml: (id: string) =>
     apiFetchFile(`/facturacion/comprobantes/${id}/xml`, { token: getStoredToken() }),
 
+  /** El interruptor de «¿esta clínica manda comprobantes a Hacienda?». */
+  envioAHacienda: () =>
+    authedFetch<{ encendido: boolean; apagadoPorLaClinica: boolean; motivo: string | null }>(
+      "/facturacion/envio-a-hacienda"
+    ),
+  cambiarEnvioAHacienda: (encendido: boolean) =>
+    authedFetch<{ encendido: boolean; aviso?: string; motivo?: string }>(
+      "/facturacion/envio-a-hacienda",
+      { method: "PUT", body: JSON.stringify({ encendido }) }
+    ),
   recibidos: () => authedFetch<{ recibidos: Recibido[] }>("/facturacion/recibidos"),
+  /** La factura de proveedor que llega en papel y se digita a mano. */
+  digitarRecibido: (datos: {
+    emisorIdentificacion: string;
+    emisorNombre: string;
+    tipoComprobante?: string | null;
+    consecutivo?: string | null;
+    fechaEmision: string;
+    moneda: string;
+    /**
+     * EL DETALLE. Con líneas, el total y el IVA los calcula el servidor:
+     * `totalComprobante` solo se manda en la factura de monto suelto, que
+     * ya no es lo que la pantalla ofrece.
+     */
+    lineas?: Array<{
+      tipo: "producto" | "servicio" | "otro";
+      descripcion: string;
+      cantidad: number;
+      precioUnitario: number;
+      codigoTarifaIva: string;
+      productoId?: string | null;
+      presentacionId?: string | null;
+    }>;
+    totalComprobante?: string;
+    totalImpuesto?: string;
+  }) =>
+    authedFetch<{ id: string; yaEstaba?: boolean }>("/facturacion/recibidos/digitado", {
+      method: "POST",
+      body: JSON.stringify(datos),
+    }),
+  /**
+   * ¿Este XML es el de una factura que ya se digitó?
+   *
+   * Se pregunta ANTES de subirlo: si se subiera primero, ya habría dos
+   * filas y el gasto estaría duplicado en el medio.
+   */
+  conciliaConDigitada: (datos: {
+    emisorIdentificacion: string | null;
+    consecutivo: string | null;
+    total: string | null;
+  }) =>
+    authedFetch<{ digitadaId: string | null }>("/facturacion/recibidos/concilia", {
+      method: "POST",
+      body: JSON.stringify(datos),
+    }),
+  /** Unirle el XML a la factura que ya se había digitado. */
+  conciliarDigitada: (id: string, xml: string) =>
+    authedFetch<{ conciliada: boolean }>(
+      `/facturacion/recibidos/${id}/conciliar`,
+      { method: "POST", body: JSON.stringify({ xml }) }
+    ),
 
   /** El zip del período para el contador (B2). */
   descargaMasiva: (desde: string, hasta: string) =>

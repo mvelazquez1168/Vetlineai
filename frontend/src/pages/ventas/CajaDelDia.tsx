@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { DevolucionModal } from "../../components/ventas/DevolucionModal";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Badge,
@@ -96,6 +97,8 @@ export function CajaDelDia() {
   const { puede, zonaHoraria } = useAuth();
 
   const [cajas, setCajas] = useState<Caja[]>([]);
+  /** El cobro cuya devolución se está pidiendo. `null` = ninguno. */
+  const [devolviendo, setDevolviendo] = useState<string | null>(null);
   // Las denominaciones vigentes de la clínica y el modo predeterminado
   // de conteo, los dos de la base (prompt 08b, A2).
   const [denominaciones, setDenominaciones] =
@@ -123,7 +126,13 @@ export function CajaDelDia() {
     /** Desde cuántos días una cuenta abierta está atrasada (política). */
     diasParaAlerta?: number;
     porMedio: LineaPorMedio[];
-    comprobantes: { facturas: number; tiquetes: number; sinComprobante: number };
+    comprobantes: {
+      facturas: number;
+      tiquetes: number;
+      /** Ventas cerradas con documento interno: la facturación estaba apagada. */
+      internos: number;
+      sinComprobante: number;
+    };
     // ---------------------------------------------------------------
     // EL DÍA DE LA SESIÓN Y EL DE LA CLÍNICA (cola C, punto 27)
     // ---------------------------------------------------------------
@@ -640,6 +649,16 @@ export function CajaDelDia() {
   // ------------------------------------------------------------------
   const POR_PAGINA = 10;
   const diasParaAlerta = datos?.diasParaAlerta ?? 3;
+  /**
+   * SI LA CUENTA TIENE CLIENTE. El único criterio, para el filtro y para
+   * la columna: ver el comentario de abajo y la migración 300.
+   *
+   * `cliente_nombre` NO cuenta: es el texto que vino del otro sistema
+   * cuando no hubo a quién enlazar, no un cliente de la clínica.
+   */
+  const tieneCliente = (c: CuentaListada) =>
+    c.propietario_id !== null && c.propietario_id !== undefined;
+
   const cuentasFiltradas = useMemo(() => {
     const todas = datos?.cuentasAbiertas ?? [];
     const texto = buscarCuenta.trim().toLowerCase();
@@ -665,8 +684,20 @@ export function CajaDelDia() {
       if (filtroOrigen !== "todos" && (c.origen_cargos ?? "sin_cargos") !== filtroOrigen) {
         return false;
       }
-      if (filtroCliente === "con" && c.propietario_id === null) return false;
-      if (filtroCliente === "sin" && c.propietario_id !== null) return false;
+      // EL FILTRO Y LA LISTA LEEN EL MISMO CAMPO (migración 300).
+      //
+      // El filtro preguntaba por `propietario_id` y la lista MOSTRABA
+      // `cliente_nombre`. Medido en producción: 24 336 cuentas tienen
+      // nombre y NO tienen `propietario_id`, así que «Con cliente»
+      // escondía cuentas que mostraban nombre y la lista dibujaba
+      // «Cliente sin registrar» en cuentas con dueño. El filtro estaba
+      // bien escrito; lo que estaba mal era tener dos fuentes para un
+      // hecho.
+      //
+      // `tieneCliente` es ahora el único criterio, y la columna de la
+      // tabla usa esta misma función.
+      if (filtroCliente === "con" && !tieneCliente(c)) return false;
+      if (filtroCliente === "sin" && tieneCliente(c)) return false;
       if (filtroMonto === "con_cargos" && c.cargos === 0) return false;
       if (filtroMonto === "vacias" && c.cargos > 0) return false;
       return true;
@@ -806,15 +837,46 @@ export function CajaDelDia() {
       key: "acciones",
       header: "",
       render: (c) => (
-        <Link to={`/ventas/tiquete/${c.id}`} className="text-sm text-accent hover:underline">
-          Tiquete
-        </Link>
+        <span className="flex items-center justify-end gap-3">
+          <Link to={`/ventas/tiquete/${c.id}`} className="text-sm text-accent hover:underline">
+            Tiquete
+          </Link>
+          {/* PEDIR UNA DEVOLUCIÓN (pantallas de caja, 3/3). El
+              administrador podía APROBARLAS desde el 16/12 y nadie podía
+              PEDIRLAS: una bandeja de aprobaciones a la que no llega nada
+              está vacía por construcción.
+
+              No se ofrece sobre un cobro anulado: no hay nada que
+              devolver de una venta que ya no existe. */}
+          {c.estado !== "anulado" && (
+            <button
+              type="button"
+              className="text-sm text-accent hover:underline"
+              onClick={() => setDevolviendo(c.id)}
+            >
+              Devolución
+            </button>
+          )}
+        </span>
       ),
     },
   ];
 
   return (
     <div>
+      <DevolucionModal
+        cobroId={devolviendo}
+        abierto={devolviendo !== null}
+        alCerrar={() => setDevolviendo(null)}
+        alPedir={() => {
+          // SE RECARGA LA SESIÓN: con la devolución aprobada en un paso
+          // --quien la pide es administrador--, el cargo queda anulado y
+          // el total del día cambia. Sin esto, la pantalla seguiría
+          // mostrando el monto viejo.
+          if (sesionId) void recargar(sesionId);
+        }}
+      />
+
       <PageHeader
         titulo={datos.sesion.caja}
         icono="caja"
@@ -903,10 +965,36 @@ export function CajaDelDia() {
               icono="caja"
               modulo="caja"
               variacionPorcentaje={null}
+              /* QUÉ SE CUENTA EN EL DETALLE. Decía «2 cobros · 0 facturas ·
+                 0 tiquetes» en una clínica con la facturación apagada, donde
+                 TODA venta sale con documento interno: los tres números
+                 juntos daban a entender que no se documentó nada.
+
+                 Los que valen cero no se escriben: «0 facturas» en una
+                 clínica que no factura es ruido en la tarjeta que se mira
+                 todo el día. Si no salió ninguno de los tres, queda solo la
+                 cuenta de cobros. */
               detalle={[
-                plural(datos.cobros.filter((c) => c.estado === "aplicado").length, "cobro", "cobros"),
-                plural(datos.comprobantes?.facturas ?? 0, "factura", "facturas"),
-                plural(datos.comprobantes?.tiquetes ?? 0, "tiquete", "tiquetes"),
+                plural(
+                  datos.cobros.filter((c) => c.estado === "aplicado").length,
+                  "cobro",
+                  "cobros"
+                ),
+                ...(datos.comprobantes?.facturas
+                  ? [plural(datos.comprobantes.facturas, "factura", "facturas")]
+                  : []),
+                ...(datos.comprobantes?.tiquetes
+                  ? [plural(datos.comprobantes.tiquetes, "tiquete", "tiquetes")]
+                  : []),
+                ...(datos.comprobantes?.internos
+                  ? [
+                      `${datos.comprobantes.internos} ${
+                        datos.comprobantes.internos === 1
+                          ? "documento interno"
+                          : "documentos internos"
+                      }`,
+                    ]
+                  : []),
               ].join(" · ")}
             />
             {/* La del día solo cuando NO coincide con la sesión: dos
@@ -1060,7 +1148,16 @@ export function CajaDelDia() {
               <span className="mr-1.5 inline-block align-middle text-warning">
                 <Icono nombre="hora" tamano={16} />
               </span>
-              Cuentas por cobrar ({cuentasFiltradas.length})
+              {/* «CUENTAS ABIERTAS», NO «CUENTAS POR COBRAR».
+                  Reportado por Miguel el 15/12, y no es solo la etiqueta:
+                  «Cuentas por cobrar» es OTRA COSA --lo que los clientes
+                  deben a crédito, que vive en Finanzas → Cuentas por
+                  cobrar--. Que la caja use el mismo nombre para sus
+                  cuentas abiertas del día obliga a saber en cuál de las
+                  dos pantallas está uno para entender el número. Es el
+                  mismo defecto de nombre que ya costó tres correcciones:
+                  la etiqueta decía algo que el contenido no era. */}
+              Cuentas abiertas ({cuentasFiltradas.length})
             </CardTitle>
             <CardDescription>
               Una cuenta puede quedar abierta varios días acumulando cargos.
@@ -1187,8 +1284,21 @@ export function CajaDelDia() {
                         </span>
                       )}
                     </p>
+                    {/* EL MISMO CRITERIO QUE EL FILTRO. Antes mostraba
+                        `cliente_nombre` a secas: una cuenta con nombre y
+                        sin `propietario_id` salía como si tuviera cliente
+                        y el filtro la escondía.
+
+                        Cuando no hay enlace se dice «Cliente sin
+                        registrar» Y ADEMÁS el texto que vino del otro
+                        sistema, si lo hay: perderlo sería borrar el único
+                        rastro de a quién se le vendió. */}
                     <p className="truncate text-xs text-text-muted">
-                      {c.cliente_nombre ?? "Cliente sin registrar"}
+                      {tieneCliente(c)
+                        ? (c.cliente_nombre ?? "Cliente registrado")
+                        : c.cliente_nombre
+                          ? `Cliente sin registrar · del otro sistema: ${c.cliente_nombre}`
+                          : "Cliente sin registrar"}
                     </p>
                   </div>
                 ),
@@ -1248,6 +1358,9 @@ export function CajaDelDia() {
               {
                 key: "cobrar",
                 header: "",
+                // PEGADA A LA DERECHA: era el defecto de «los botones
+                // Cobrar salen cortados». Ver `fija` en `Table.tsx`.
+                fija: "derecha",
                 render: (c) => (
                   <div className="flex items-center justify-end gap-2">
                     <Link
@@ -1360,17 +1473,18 @@ export function CajaDelDia() {
           <span className="mr-1.5 inline-block align-middle text-success">
             <Icono nombre="check" tamano={16} />
           </span>
-          {/* EL TOTAL EN EL TITULO, no al pie: es lo que uno viene a
-              mirar. Se descuenta el vuelto, igual que el reporte de
-              ventas: lo que entro de verdad es el total menos lo que
-              salio de la gaveta. */}
+          {/* EL TOTAL EN EL TITULO, no al pie: es lo que uno viene a mirar.
+
+              NO SE LE RESTA EL VUELTO: `vta_cobros.total` YA ES LO COBRADO.
+              Hasta el 19/12 esta suma hacia `total - vuelto_crc` y descontaba
+              el vuelto DOS VECES: con dos cobros de ₡1 356 pagados con ₡2 000,
+              el titulo decia ₡1 424 --₡712 cada uno-- mientras las filas de
+              abajo decian ₡1 356. El comentario que estaba aca decia que se
+              descontaba «igual que el reporte de ventas», y ahi esta la
+              confusion: el reporte suma MEDIOS --lo entregado-- y por eso
+              tiene que restar; esto suma COBROS, que ya vienen netos. */}
           Cobrado en esta sesión ({formatearMonto(
-            String(
-              datos.cobros.reduce(
-                (t, c) => t + Number(c.total ?? 0) - Number(c.vuelto_crc ?? 0),
-                0
-              )
-            )
+            String(datos.cobros.reduce((t, c) => t + Number(c.total ?? 0), 0))
           )})
         </CardTitle>
         <div className="mt-3">

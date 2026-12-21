@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, Card, CardDescription, CardTitle, PageHeader, useToast } from "../../components/ui";
 import { VistaPrevia, ImportacionDelHistorial, ventasDiariasApi } from "../../lib/ventasDiariasApi";
+import { useDialogos } from "../../hooks/useDialogos";
 
 // ---------------------------------------------------------------------
 // IMPORTAR LAS VENTAS DEL DÍA DESDE DIGITAL VET — prompt 22.
@@ -21,6 +22,7 @@ import { VistaPrevia, ImportacionDelHistorial, ventasDiariasApi } from "../../li
 
 export function ImportarVentasDigitalVet() {
   const toast = useToast();
+  const { pedirTexto, dialogos } = useDialogos();
   const entrada = useRef<HTMLInputElement>(null);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [previa, setPrevia] = useState<VistaPrevia | null>(null);
@@ -78,9 +80,22 @@ export function ImportarVentasDigitalVet() {
   };
 
   const deshacer = async (i: ImportacionDelHistorial) => {
-    const motivo = window.prompt(
-      `¿Por qué se deshace la importación de ${i.archivo}? Queda en el historial.`
-    );
+    // EL MOTIVO ES OBLIGATORIO y el diálogo no deja confirmar sin él,
+    // cosa que `prompt()` no sabía hacer: ahí se aceptaba la cadena vacía
+    // y el `if` de abajo la descartaba EN SILENCIO —quien apretaba
+    // «Aceptar» con el campo vacío no se enteraba de por qué no pasó
+    // nada—.
+    const motivo = await pedirTexto({
+      titulo: `Deshacer la importación de ${i.archivo}`,
+      detalle:
+        "Se borran las ventas que esta subida creó. El motivo queda en el historial, así que " +
+        "tiene que decir algo: al menos cinco caracteres.",
+      etiquetaCampo: "¿Por qué se deshace?",
+      marcador: "El archivo tenía los días cambiados",
+      obligatorio: true,
+      etiquetaConfirmar: "Deshacer la importación",
+      peligro: true,
+    });
     if (!motivo || motivo.trim().length < 5) return;
     try {
       const r = await ventasDiariasApi.deshacer(i.id, motivo.trim());
@@ -238,6 +253,7 @@ export function ImportarVentasDigitalVet() {
           </ul>
         )}
       </Card>
+      {dialogos}
     </div>
   );
 }

@@ -19,6 +19,7 @@ import {
   serieDeIngresos,
   topDeItems,
 } from "./diccionario";
+import { JOIN_LINEA_DEL_CARGO, LINEA_DEL_CARGO } from "../finanzas/lineaDelCargo";
 
 // ---------------------------------------------------------------------
 // LOS DASHBOARDS — prompt 12, §2 y §3.
@@ -583,10 +584,11 @@ export async function dashboardMedico(
 
   const porLinea = (
     await db.query<{ linea: string; ingresos: string }>(
-      `SELECT COALESCE(c.linea_negocio, 'sin_linea') AS linea,
+      `SELECT ${LINEA_DEL_CARGO} AS linea,
               sum((c.cantidad * c.precio_unitario) - COALESCE(c.descuento, 0))
                 ::numeric(14,2)::text AS ingresos
          FROM vta_cargos c
+         ${JOIN_LINEA_DEL_CARGO}
         WHERE c.tenant_id = $1 AND c.anulado_en IS NULL
           AND COALESCE(c.realizado_por, c.creado_por) = $4
           AND c.creado_en::date BETWEEN $2::date AND $3::date

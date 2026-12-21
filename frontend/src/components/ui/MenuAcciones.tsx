@@ -1,4 +1,5 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
+import { capa } from "./capas";
 import { Icono, NombreIcono } from "./Icono";
 
 // ---------------------------------------------------------------------
@@ -95,7 +96,7 @@ export function MenuAcciones({ acciones, etiqueta, className = "" }: MenuAccione
       {abierto && (
         <div
           role="menu"
-          className="absolute right-0 z-20 mt-1 w-60 overflow-hidden rounded-lg border border-black/5 bg-surface py-1 shadow-xl"
+          className={`absolute right-0 ${capa("DESPLEGABLE")} mt-1 w-60 overflow-hidden rounded-lg border border-black/5 bg-surface py-1 shadow-xl`}
         >
           {visibles.map(renderAccion)}
           {peligrosas.length > 0 && visibles.length > 0 && (

@@ -440,10 +440,22 @@ async function main() {
   assert(resumen.total === 600 + 12000, "con su total", resumen.total);
   assert(resumen.salidas.length === 1, "una sola salida de inventario: el hemograma es un servicio");
   assert(resumen.receta?.lineas === 1, "y la receta que se va a firmar", resumen.receta);
+  // DESDE EL 17/12 LA EVALUACIÓN QUE FALTA NO IMPIDE: AVISA. Medicavet
+  // estuvo dos días sin poder cerrar por esta regla. La aserción cambió
+  // de lista --de `impedimentos` a `advertencias`-- y eso es exactamente
+  // lo que había que verificar: que sigue diciendo qué falta y dónde, sin
+  // ser una pared.
+  igual(resumen.impedimentos, [], "nada IMPIDE cerrar: la evaluación que falta ya no es una pared");
   igual(
-    resumen.impedimentos,
-    ["Falta la evaluación o la nota médica: es lo que queda en el expediente."],
-    "y AVISA lo que impide cerrar, en vez de dejar que el cierre falle después"
+    resumen.advertencias,
+    [
+      {
+        texto: "Falta la evaluación: es lo que queda en el expediente, y cierra igual.",
+        donde: "Escríbala en la tarjeta Evaluación, debajo de los diagnósticos.",
+        ancla: "campo-evaluacion",
+      },
+    ],
+    "pero AVISA lo que falta, DÓNDE está el campo y con qué ancla llegar"
   );
 
   await conAlcanceTenant(tenantId, (db) =>
@@ -451,6 +463,7 @@ async function main() {
   );
   const resumen2 = await conAlcanceTenant(tenantId, (db) => resumenDelCierre(db, atencion));
   igual(resumen2.impedimentos, [], "con la evaluación escrita, nada impide cerrar");
+  igual(resumen2.advertencias, [], "y tampoco queda nada que advertir");
 
   // -------------------------------------------------------------------
   console.log("\n=== 9. El cierre firma la receta, y es idempotente ===");

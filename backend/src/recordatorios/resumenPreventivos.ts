@@ -5,10 +5,14 @@ import {
   POLITICA_DIAS_REVISION,
   POLITICA_DIAS_REVISION_DESPARASITACION,
   RECORDATORIO_PASA_LA_REVISION,
-  VINO_EN_LOS_ULTIMOS_TRES_ANIOS,
+  VINO_EN_LOS_ULTIMOS_12_MESES,
+  EL_ATRASO_NO_PASA_DE_UN_ANIO,
 } from "./revisionPreventivos";
 import { hoyEnLaClinica } from "../fecha";
-import { comoSeDiceLaDesparasitacion, comoSeDiceLaVacuna } from "./nombreDelPreventivo";
+import {
+  comoSeDiceLaDesparasitacion,
+  comoSeDiceLaVacuna,
+} from "./nombreDelPreventivo";
 // LA UNICA DEFINICION DE INGRESO (D-022). Ver el comentario en la
 // subconsulta del gasto historico.
 import { INGRESO_CARGO } from "../finanzas/costos";
@@ -157,7 +161,7 @@ export interface PendienteDePaciente {
   cuidadoId: string;
   pacienteId: string;
   paciente: string;
-  tipo: "vacunacion" | "desparasitacion";
+  tipo: "vacunacion" | "desparasitacion" | "limpieza_dental";
   /** La frase lista para el correo. */
   frase: string;
   fecha: string;
@@ -190,8 +194,36 @@ function frasePendiente(f: {
   vacuna: string | null;
   subtipo: string | null;
   fecha: string;
+  /** La fecha de la aplicación anterior. La limpieza dental la nombra. */
+  fechaAplicacion: string | null;
   vencido: boolean;
 }): string {
+  // LA LIMPIEZA DENTAL SE DICE DISTINTO, Y ES UN PEDIDO EXPLÍCITO.
+  //
+  // Miguel, 16/12: «el texto del recordatorio invita a agendar: que diga
+  // cuándo fue la última limpieza, que ya toca la siguiente y cómo
+  // agendarla». El «cómo agendarla» ya lo pone la plantilla —el teléfono
+  // de la clínica va en el cuerpo del correo—; lo que falta es lo otro
+  // dos, y las dos cosas necesitan la fecha de la ANTERIOR, que las
+  // vacunas no nombran.
+  //
+  // POR QUÉ NO ALCANZA CON «pendiente desde»: una limpieza dental no es
+  // una dosis que se venció, es un procedimiento que toca repetir. «La
+  // limpieza dental, pendiente desde el 3 de mayo» suena a deuda; «la
+  // última fue el 3 de mayo del año pasado y ya toca la siguiente» es
+  // una invitación, que es lo que genera la venta.
+  if (f.tipo === "limpieza_dental") {
+    const ultima = f.fechaAplicacion ? `la última fue el ${formatoFecha(f.fechaAplicacion)}` : null;
+    if (f.vencido) {
+      return ultima
+        ? `la limpieza dental: ${ultima} y ya toca la siguiente`
+        : `la limpieza dental, que ya toca`;
+    }
+    return ultima
+      ? `la limpieza dental: ${ultima}, y la siguiente toca el ${formatoFecha(f.fecha)}`
+      : `la limpieza dental, que toca el ${formatoFecha(f.fecha)}`;
+  }
+
   // EL NOMBRE SALE LIMPIO, Y DE UN SOLO LADO. Acá decía
   // `la vacuna ${f.vacuna.toLowerCase()}` y el nombre guardado es el del
   // PRODUCTO DEL INVENTARIO de Digital Vet, con su código adelante y la
@@ -225,12 +257,108 @@ function formatoFecha(fecha: string): string {
  * necesita el largo de la cola para poder decir «en nueve días». Dos
  * funciones distintas para lo mismo darían dos respuestas distintas.
  */
-export async function colaDeResumenes(
+/**
+ * ¿Tiene algún dato de contacto?
+ *
+ * Sin ninguno no se gasta un lugar de la tanda: esos clientes se ven en
+ * la pantalla de la clínica, no en un correo que no existe. Dejó de ser
+ * un `WHERE` el 15/12 para poder CONTARLOS: ver el `CASE` de la consulta.
+ */
+export const TIENE_ALGUN_CONTACTO = `(pr.email IS NOT NULL OR pr.telefono IS NOT NULL)`;
+
+/**
+ * ¿Ya le llegó un resumen en los últimos `$4` días?
+ *
+ * EL ANTIRREPETIDO, POR DUEÑO. Ver el encabezado: por aplicación
+ * la primera ronda no terminaba.
+ *
+ * Y SOLO CUENTA LO QUE DE VERDAD LE LLEGÓ AL CLIENTE.
+ *
+ * DEFECTO REAL, MEDIDO EN PRODUCCIÓN EL 13 DE DICIEMBRE. La
+ * pantalla «Lo que se enviaría» mostraba **0 mensajes y 0
+ * mascotas** en Medicavet con los dos avisos encendidos a 7
+ * días. Las 15 dosis de la ventana pasaban el contacto, la
+ * revisión y el estado de la mascota, y caían a cero justo acá.
+ *
+ * El porqué: el job corrió nueve noches, del 4 al 12, con
+ * CORREOS_APAGADOS=1. emitirNotificacion escribe la fila
+ * IGUAL cuando el envío queda bloqueado —a propósito, para que
+ * la clínica pueda ver que había algo para avisar y por qué no
+ * salió—, así que quedaron **252 notificaciones en estado
+ * fallida, las 252 sin ningún correo asociado**. Nadie recibió
+ * nada, y el antirrepetido las contaba como «ya recibió».
+ *
+ * El arranque del lunes habría salido con la lista vacía y la
+ * clínica habría creído que no había nada que avisar.
+ *
+ * QUÉ CUENTA Y QUÉ NO, y la distinción no es cosmética:
+ *
+ *   · enviada y asistida cuentan: llegaron. La segunda es el
+ *     WhatsApp que alguien de la clínica mandó a mano;
+ *   · encolada TAMBIÉN cuenta: está esperando la franja
+ *     horaria y va a salir. Si no contara, el job de mañana
+ *     crearía un segundo resumen para el mismo dueño y recibiría
+ *     dos;
+ *   · fallida, simulada y vencida NO cuentan: ninguna
+ *     llegó a nadie. Bloquear el aviso de la semana que viene
+ *     por un mensaje que nunca existió deja al cliente sin
+ *     avisos dos semanas.
+ *
+ * Es la misma regla que el tope de frecuencia de
+ * topeDeFrecuencia.ts, escrita allá el 11 de diciembre y no
+ * traída acá: dos lugares que contaban lo mismo de dos maneras.
+ */
+export const YA_RECIBIO_AVISO = `EXISTS (
+  SELECT 1 FROM notificaciones n
+   WHERE n.tenant_id = pv.tenant_id
+     AND n.tipo = 'resumen_preventivos'
+     AND n.destinatario_tipo = 'propietario'
+     AND n.destinatario_id = pr.id
+     AND n.estado IN ('enviada', 'asistida', 'encolada')
+     AND n.creado_en >= now() - ($4::int || ' days')::interval
+)`;
+
+/**
+ * Los motivos por los que una dosis que SI estaba en la ventana no sale.
+ *
+ * Son los cuatro que Miguel nombro el 15/12, en las palabras que la
+ * pantalla muestra. Viven aca y no en el frente porque el que los
+ * produce es el «CASE» de la consulta: dos listas de etiquetas, una en
+ * cada punta, es la forma de que un dia no coincidan.
+ */
+export const MOTIVOS_DE_EXCLUSION: Record<string, string> = {
+  ya_avisado: "Ya recibio un aviso en los ultimos dias",
+  quitado_por_la_clinica: "La clinica lo quito de la lista",
+  espera_revision: "Espera la revision de la clinica",
+  sin_contacto: "Sin correo ni telefono",
+};
+
+export interface ExcluidoDelResumen {
+  motivo: string;
+  /** La frase que ve la clinica. */
+  etiqueta: string;
+  /** Cuantas dosis cayeron por este motivo. */
+  dosis: number;
+  mascotas: number;
+  duenos: number;
+}
+
+/**
+ * LAS FILAS CANDIDATAS, con su motivo de exclusion si lo tienen.
+ *
+ * Es la consulta unica del resumen. La usan DOS cosas y por eso se
+ * extrajo el 15/12: la cola que arma los mensajes --que se queda con
+ * las filas sin motivo-- y la lista de excluidos de «Lo que se
+ * enviaria» --que se queda con las otras--. Antes la consulta vivia
+ * adentro de «colaDeResumenes» y los filtros estaban en el WHERE, asi
+ * que el excluido no existia y la pantalla mostraba un cero que no se
+ * podia explicar.
+ */
+async function candidatosDelResumen(
   db: EjecutorSql,
   tenantId: string,
-  opciones?: { hoy?: string }
-): Promise<DuenoConPendientes[]> {
-  const hoy = opciones?.hoy ?? (await hoyEnLaClinica(db, tenantId));
+  hoy: string
+) {
   const meses = await politicaNumero(db as PoolClient, tenantId, POLITICA_ANTIGUEDAD);
   const diasEntre = await politicaNumero(db as PoolClient, tenantId, POLITICA_DIAS_ENTRE);
   const corteRevision = await politicaNumero(db as PoolClient, tenantId, POLITICA_DIAS_REVISION);
@@ -257,14 +385,53 @@ export async function colaDeResumenes(
     vacuna: string | null;
     subtipo: string | null;
     fecha: string;
+    /** La de la aplicación anterior: la limpieza dental la nombra. */
+    fecha_aplicacion: string | null;
     vencido: boolean;
+    motivo_exclusion: string | null;
   }>(
+    // ---------------------------------------------------------------
+    // TRES FILTROS SON AHORA UNA COLUMNA, NO UN `WHERE` — 15/12
+    // ---------------------------------------------------------------
+    //
+    // Pedido de Miguel: «que "Lo que se enviaría" muestre a los excluidos
+    // con su motivo y la cantidad». Con los filtros en el `WHERE`, el que
+    // quedaba afuera no existía: la pantalla mostraba 0 y no tenía con
+    // qué explicar el 0 —y un cero mudo, el día del arranque, se lee como
+    // «no hay nada que avisar»—.
+    //
+    // POR QUÉ UNA COLUMNA Y NO UNA SEGUNDA CONSULTA: una consulta aparte
+    // que repita los mismos criterios son dos lugares que dicen lo mismo
+    // y que un día van a decir cosas distintas. Acá la cola y la lista de
+    // excluidos salen de la MISMA fila: la cola se queda con
+    // `motivo_exclusion IS NULL` y la pantalla ve las dos cosas.
+    //
+    // QUÉ PASÓ A COLUMNA Y QUÉ NO. Solo los tres que Miguel nombró, que
+    // son los que sacan a alguien que **sí estaba en la ventana**:
+    // contacto, revisión de la clínica y antirrepetido. El interruptor
+    // por tipo, la ventana de días, el tope de antigüedad, el
+    // fallecimiento y «vino en tres años» siguen en el `WHERE` porque no
+    // excluyen a nadie: definen de quién estamos hablando. Mostrar «no
+    // sale porque su vacuna vence en marzo» sería ruido.
     `SELECT pv.id AS cuidado_id, pv.paciente_id, pa.nombre AS paciente,
             pr.id AS propietario_id, pr.nombre AS cliente, pr.email, pr.telefono,
             pr.primer_aviso_en::text AS primer_aviso_en,
             pv.tipo, pv.vacuna, pv.subtipo_desparasitacion AS subtipo,
             pv.fecha_proxima_recomendada::text AS fecha,
-            (pv.fecha_proxima_recomendada < $2::date) AS vencido
+            pv.fecha_aplicacion::text AS fecha_aplicacion,
+            (pv.fecha_proxima_recomendada < $2::date) AS vencido,
+            -- EL ORDEN DEL «CASE« ES EL ORDEN DEL MOTIVO QUE SE MUESTRA.
+            -- Una dosis puede caer por dos razones a la vez; se dice la
+            -- primera, y van de la que menos depende de la clínica a la
+            -- que más: si ya le escribimos ayer, eso es lo que hay que
+            -- contestar, no que además falta revisarla.
+            CASE
+              WHEN NOT ${TIENE_ALGUN_CONTACTO} THEN 'sin_contacto'
+              WHEN ${YA_RECIBIO_AVISO} THEN 'ya_avisado'
+              WHEN COALESCE(rev.estado, '') = 'eliminada' THEN 'quitado_por_la_clinica'
+              WHEN NOT ${RECORDATORIO_PASA_LA_REVISION} THEN 'espera_revision'
+              ELSE NULL
+            END AS motivo_exclusion
        -- POR LA DEFINICIÓN ÚNICA. La vista ya deja solo la última
        -- aplicación de cada serie, y solo de pacientes activos.
        FROM preventivos_vigentes pv
@@ -280,11 +447,17 @@ export async function colaDeResumenes(
         AND CASE pv.tipo
               WHEN 'vacunacion' THEN COALESCE(cn.vacunacion_activo, true)
               WHEN 'desparasitacion' THEN COALESCE(cn.desparasitacion_activo, true)
+              -- El tercer tipo, desde la migración 313. Sin esta línea el
+              -- «ELSE false» lo dejaba afuera en silencio.
+              WHEN 'limpieza_dental' THEN COALESCE(cn.limpieza_dental_activo, true)
               ELSE false
             END
         -- LA VENTANA DE AVISO, con el umbral que ya tenía cada tipo.
         AND pv.fecha_proxima_recomendada <= $2::date + CASE pv.tipo
               WHEN 'vacunacion' THEN COALESCE(cn.dias_aviso_vacunacion, 7)
+              -- QUINCE DÍAS PARA LA LIMPIEZA: hay que agendarla, a veces
+              -- con ayuno previo, y el dueño necesita elegir el día.
+              WHEN 'limpieza_dental' THEN COALESCE(cn.dias_aviso_limpieza_dental, 15)
               ELSE COALESCE(cn.dias_aviso_desparasitacion, 7)
             END
         -- EL TOPE DE ANTIGÜEDAD, CON SU EXCEPCIÓN.
@@ -298,11 +471,14 @@ export async function colaDeResumenes(
           pv.fecha_proxima_recomendada >= $2::date - ($3::int || ' months')::interval
           OR ${CLIENTE_CON_ACTIVIDAD_RECIENTE}
         )
-        -- SIN NINGÚN DATO DE CONTACTO no se gasta un lugar de la tanda.
-        -- Esos clientes se ven en la pantalla de la clínica, no en un
-        -- correo que no existe.
-        AND (pr.email IS NOT NULL OR pr.telefono IS NOT NULL)
-        -- LA REVISIÓN DE LA CLÍNICA MANDA.
+        -- SIN CONTACTO, LA REVISIÓN DE LA CLÍNICA Y EL ANTIRREPETIDO
+        -- YA NO ESTÁN ACÁ: son la columna «motivo_exclusion« de arriba, y
+        -- se aplican en la consulta de afuera. El texto que explicaba cada
+        -- uno se mudó con ellos, no se borró.
+        --
+        -- Lo que sigue en este «WHERE« es lo que define la ventana.
+        -- (La explicación de la revisión, que era larga y vale la pena,
+        -- quedó en «revisionPreventivos.ts«, al lado de la expresión.)
         --
         -- Es la mitad que importa de la pantalla de «Vacunas por
         -- vencer»: lo que alguien sacó de la lista no genera correo, y
@@ -314,68 +490,108 @@ export async function colaDeResumenes(
         --
         -- La expresión vive en revisionPreventivos.ts porque la
         -- comparten la lista, los contadores y esto.
-        AND ${RECORDATORIO_PASA_LA_REVISION}
         -- LAS DOS GUARDAS DEL ARRANQUE. Ver revisionPreventivos.ts: el
         -- estado de la mascota no alcanza porque Digital Vet marca
         -- fallecidas solo 10 de 1 480.
         AND ${EL_EXPEDIENTE_NO_MENCIONA_FALLECIMIENTO}
-        AND ${VINO_EN_LOS_ULTIMOS_TRES_ANIOS}
-        -- EL ANTIRREPETIDO, POR DUEÑO. Ver el encabezado: por aplicación
-        -- la primera ronda no terminaba.
+        -- LA VISITA, A 12 MESES (antes tres años), y EL ATRASO QUE NO
+        -- PASA DE UN AÑO. Decisión de Miguel del 16/12. Las dos
+        -- expresiones viven en revisionPreventivos.ts, al lado de la
+        -- revisión, porque las comparten el envío, «Lo que se enviaría» y
+        -- los contadores de la pantalla.
         --
-        -- Y SOLO CUENTA LO QUE DE VERDAD LE LLEGÓ AL CLIENTE.
-        --
-        -- DEFECTO REAL, MEDIDO EN PRODUCCIÓN EL 13 DE DICIEMBRE. La
-        -- pantalla «Lo que se enviaría» mostraba **0 mensajes y 0
-        -- mascotas** en Medicavet con los dos avisos encendidos a 7
-        -- días. Las 15 dosis de la ventana pasaban el contacto, la
-        -- revisión y el estado de la mascota, y caían a cero justo acá.
-        --
-        -- El porqué: el job corrió nueve noches, del 4 al 12, con
-        -- CORREOS_APAGADOS=1. emitirNotificacion escribe la fila
-        -- IGUAL cuando el envío queda bloqueado —a propósito, para que
-        -- la clínica pueda ver que había algo para avisar y por qué no
-        -- salió—, así que quedaron **252 notificaciones en estado
-        -- fallida, las 252 sin ningún correo asociado**. Nadie recibió
-        -- nada, y el antirrepetido las contaba como «ya recibió».
-        --
-        -- El arranque del lunes habría salido con la lista vacía y la
-        -- clínica habría creído que no había nada que avisar.
-        --
-        -- QUÉ CUENTA Y QUÉ NO, y la distinción no es cosmética:
-        --
-        --   · enviada y asistida cuentan: llegaron. La segunda es el
-        --     WhatsApp que alguien de la clínica mandó a mano;
-        --   · encolada TAMBIÉN cuenta: está esperando la franja
-        --     horaria y va a salir. Si no contara, el job de mañana
-        --     crearía un segundo resumen para el mismo dueño y recibiría
-        --     dos;
-        --   · fallida, simulada y vencida NO cuentan: ninguna
-        --     llegó a nadie. Bloquear el aviso de la semana que viene
-        --     por un mensaje que nunca existió deja al cliente sin
-        --     avisos dos semanas.
-        --
-        -- Es la misma regla que el tope de frecuencia de
-        -- topeDeFrecuencia.ts, escrita allá el 11 de diciembre y no
-        -- traída acá: dos lugares que contaban lo mismo de dos maneras.
-        AND NOT EXISTS (
-          SELECT 1 FROM notificaciones n
-           WHERE n.tenant_id = pv.tenant_id
-             AND n.tipo = 'resumen_preventivos'
-             AND n.destinatario_tipo = 'propietario'
-             AND n.destinatario_id = pr.id
-             AND n.estado IN ('enviada', 'asistida', 'encolada')
-             AND n.creado_en >= now() - ($4::int || ' days')::interval
-        )
+        -- VAN EN EL «WHERE« Y NO EN «motivo_exclusion« a propósito: no
+        -- sacan a nadie que estuviera en la ventana, definen la ventana.
+        -- «No sale porque la mascota no viene hace dos años» en la lista
+        -- de excluidos sería la lista entera del historial importado.
+        AND ${VINO_EN_LOS_ULTIMOS_12_MESES}
+        AND ${EL_ATRASO_NO_PASA_DE_UN_ANIO}
       ORDER BY pr.id, pv.fecha_proxima_recomendada DESC`,
     [tenantId, hoy, meses, diasEntre, corteRevision, corteDesparasitacion]
   );
+  return r.rows;
+}
 
-  // El agrupado en memoria y no en SQL: son cientos de filas, no
-  // millones, y un `jsonb_agg` anidado de dos niveles es mucho más
-  // difícil de leer que esto.
+/**
+ * LOS QUE ESTABAN EN LA VENTANA Y NO SALEN, con su motivo.
+ *
+ * Aprobado por Miguel el 15/12: «que "Lo que se enviaria" muestre a los
+ * excluidos con su motivo y la cantidad». El dia del arranque de
+ * Medicavet la pantalla mostro 0 mensajes y 0 mascotas, y el cero era
+ * CORRECTO --47 por antirrepetido, 20 quitados, 12 esperando revision, 1
+ * sin contacto-- pero la pantalla no tenia con que decirlo. Un cero mudo
+ * se lee como «no hay nada que avisar», que es lo contrario de lo que
+ * pasaba.
+ *
+ * Sale de la MISMA consulta que la cola, asi que no puede contradecirla:
+ * lo que la cola descarta es exactamente lo que esto cuenta.
+ */
+export async function excluidosDelResumen(
+  db: EjecutorSql,
+  tenantId: string,
+  opciones?: { hoy?: string }
+): Promise<ExcluidoDelResumen[]> {
+  const hoy = opciones?.hoy ?? (await hoyEnLaClinica(db, tenantId));
+  const filas = await candidatosDelResumen(db, tenantId, hoy);
+
+  // SE CUENTAN LAS TRES COSAS porque las tres se preguntan: cuantas
+  // dosis, cuantas mascotas y cuantos duenos. Una mascota con dos
+  // vacunas quitadas es UNA mascota, no dos, y decir «2 mascotas» seria
+  // un numero que no coincide con la lista de al lado.
+  const porMotivo = new Map<
+    string,
+    { dosis: number; mascotas: Set<string>; duenos: Set<string> }
+  >();
+  for (const f of filas) {
+    if (f.motivo_exclusion === null) continue;
+    let acc = porMotivo.get(f.motivo_exclusion);
+    if (!acc) {
+      acc = { dosis: 0, mascotas: new Set(), duenos: new Set() };
+      porMotivo.set(f.motivo_exclusion, acc);
+    }
+    acc.dosis += 1;
+    acc.mascotas.add(f.paciente_id);
+    acc.duenos.add(f.propietario_id);
+  }
+
+  return [...porMotivo.entries()]
+    .map(([motivo, a]) => ({
+      motivo,
+      // UN MOTIVO QUE NO ESTE EN LA TABLA SE MUESTRA IGUAL, con su clave.
+      // Es lo que pasaria si manana se agrega un cuarto caso al CASE y se
+      // olvida la etiqueta: mejor una clave fea en pantalla que una fila
+      // que desaparece.
+      etiqueta: MOTIVOS_DE_EXCLUSION[motivo] ?? motivo,
+      dosis: a.dosis,
+      mascotas: a.mascotas.size,
+      duenos: a.duenos.size,
+    }))
+    .sort((x, y) => y.dosis - x.dosis);
+}
+
+export async function colaDeResumenes(
+  db: EjecutorSql,
+  tenantId: string,
+  opciones?: { hoy?: string }
+): Promise<DuenoConPendientes[]> {
+  const hoy = opciones?.hoy ?? (await hoyEnLaClinica(db, tenantId));
+  const r = { rows: await candidatosDelResumen(db, tenantId, hoy) };
+
   const porDueno = new Map<string, DuenoConPendientes>();
   for (const f of r.rows) {
+    // LA COLA SE QUEDA CON LO QUE NO TIENE MOTIVO DE EXCLUSION.
+    //
+    // Los tres filtros que antes estaban en el WHERE ahora son la columna
+    // «motivo_exclusion», y se aplican aca. El resultado de esta funcion
+    // es EXACTAMENTE el mismo que antes --la conjuncion de los mismos
+    // tres predicados--, y asi la lista de excluidos sale de la misma
+    // consulta en vez de una copia que un dia diga otra cosa.
+    //
+    // ESTA LINEA ES LA QUE NO PUEDE FALTAR. Sin ella, el job de las 10:00
+    // le escribiria a todos los que la clinica quito, a los que esperan
+    // revision y a los que ya recibieron aviso ayer.
+    if (f.motivo_exclusion !== null) continue;
+
     let d = porDueno.get(f.propietario_id);
     if (!d) {
       d = {
@@ -401,6 +617,7 @@ export async function colaDeResumenes(
       vacuna: f.vacuna,
       subtipo: f.subtipo,
       fecha: f.fecha,
+      fechaAplicacion: f.fecha_aplicacion,
       vencido: f.vencido,
     });
 
@@ -442,7 +659,16 @@ export async function colaDeResumenes(
       cuidadoId: f.cuidado_id,
       pacienteId: f.paciente_id,
       paciente: f.paciente,
-      tipo: f.tipo === "vacunacion" ? "vacunacion" : "desparasitacion",
+      // EL TIPO REAL, NO «lo que no es vacuna es desparasitación».
+      //
+      // Acá decía `f.tipo === "vacunacion" ? "vacunacion" : "desparasitacion"`,
+      // que con dos tipos era verdad y con tres dejó de serlo en silencio:
+      // la limpieza dental entraba en la cola etiquetada como
+      // desparasitación. No rompía el correo —la frase se arma antes, con
+      // el tipo correcto— pero cualquiera que filtre por tipo, como la
+      // pantalla de «Lo que se enviaría», vería la categoría equivocada.
+      // Lo encontró el verificador del punto 27.
+      tipo: f.tipo as PendienteDePaciente["tipo"],
       frase,
       fecha: f.fecha,
       vencido: f.vencido,

@@ -549,6 +549,29 @@ export interface EscenarioGuardado {
   creadoEn: string;
 }
 
+/** Una fila del Pareto de clientes, tal como la arma `rentabilidad.ts`. */
+export interface FilaDeClientePareto {
+  posicion: number;
+  propietarioId: string;
+  nombre: string;
+  /** Cuántas mascotas suyas tuvieron cargos en el período. */
+  mascotas: number;
+  /** Días distintos con compra, no cantidad de cuentas. */
+  visitas: number;
+  ingresos: number;
+  margen: number;
+  margenPct: number | null;
+  ticketPromedio: number;
+  lineas: string[];
+  ultimaVisita: string | null;
+  diasSinVenir: number | null;
+  contribucionPct: number;
+  acumuladoPct: number;
+  clase: "A" | "B" | "C";
+  /** Del mismo `clientesEnRiesgo` que el CRM, no de un criterio propio. */
+  enRiesgo: boolean;
+}
+
 export const resultadosApi = {
   // §1
   estado: (desde: string, hasta: string, reparto?: boolean) =>
@@ -601,6 +624,25 @@ export const resultadosApi = {
     pedir<PuntoDeEquilibrio>(`/resultados/rentabilidad/equilibrio?${rango(desde, hasta)}`),
   clientes: (desde: string, hasta: string) =>
     pedir<{ clientes: ClienteRentable[] }>(`/resultados/rentabilidad/clientes?${rango(desde, hasta)}`),
+  /**
+   * EL PARETO DE CLIENTES (punto 11 del 16/12).
+   *
+   * Distinto de `clientes`, que devuelve los primeros cincuenta por
+   * margen para la tarjeta del dashboard. Este devuelve TODOS los del
+   * período con lo que hace falta para decidir: mascotas, visitas, ticket
+   * promedio, qué consume, última visita y si está en riesgo.
+   */
+  paretoClientes: (desde: string, hasta: string, criterio: "ingresos" | "margen") =>
+    pedir<{
+      clientes: FilaDeClientePareto[];
+      criterio: "ingresos" | "margen";
+      cuantos: number;
+      delTotalPct: number;
+      lectura: string;
+      enRiesgoDelOchenta: number;
+    }>(
+      `/resultados/rentabilidad/pareto-clientes?${rango(desde, hasta)}&criterio=${criterio}`
+    ),
   servicios: (desde: string, hasta: string) =>
     pedir<{ servicios: CostoDelServicio[]; costosPorMinuto: CostoMinuto[] }>(
       `/resultados/rentabilidad/servicios?${rango(desde, hasta)}`

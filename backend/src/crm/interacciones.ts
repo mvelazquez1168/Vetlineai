@@ -136,7 +136,12 @@ export type TipoInteraccion =
   // taparía uno de los dos. Sus filas de `crm_tipos_evento` las pone
   // la migración 253, en el mismo cambio.
   | "premio_ganado"
-  | "premio_canjeado";
+  | "premio_canjeado"
+  /* La limpieza dental (punto 27). Va junto con su fila de
+     `crm_tipos_evento` en la migración 314: esta unión y esa tabla son
+     el mismo dato en dos lugares, y la 109 ya mostró lo que pasa cuando
+     uno se adelanta al otro. */
+  | "limpieza_dental";
 
 export interface SolicitudInteraccion {
   tenantId: string;

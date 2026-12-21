@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { capa } from "./capas";
 
 // ---------------------------------------------------------------------
 // LA LISTA DE UN AUTOCOMPLETADO, FUERA DE SU CONTENEDOR.
@@ -231,12 +232,12 @@ export function ListaFlotante<T>({
       {/* El fondo transparente cierra al hacer clic afuera. Va en el
           portal para que cubra todo, y NO oscurece: esto es un
           autocompletado, no un modal. */}
-      <div className="fixed inset-0 z-[90]" onPointerDown={onCerrar} />
+      <div className={`fixed inset-0 ${capa("DESPLEGABLE_FONDO")}`} onPointerDown={onCerrar} />
       <ul
         ref={listaRef}
         role="listbox"
         style={{ top: pos.top, left: pos.left, width: pos.width, maxHeight: ALTO_MAXIMO }}
-        className="fixed z-[95] overflow-auto rounded-lg border border-black/10 bg-surface text-xs shadow-2xl"
+        className={`fixed ${capa("DESPLEGABLE")} overflow-auto rounded-lg border border-black/10 bg-surface text-xs shadow-2xl`}
       >
         {encabezado && items.length > 0 && (
           <li className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-text-muted">

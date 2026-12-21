@@ -277,6 +277,39 @@ async function avisarConfirmacion(
   cita: Record<string, unknown>
 ): Promise<void> {
   if (!(await avisoActivo(db, tenantId, "confirmacion_cita_activo"))) return;
+
+  // UNA SOLA CONFIRMACIÓN POR CITA, aunque la cita se toque diez veces.
+  //
+  // Punto 2 de la cola del 16/12. Esta función se llama al agendar, y
+  // también cada vez que la cita se guarda de nuevo: cambiarle la hora,
+  // el médico o el motivo volvía a mandarle al cliente «Cita confirmada»
+  // como si fuera una cita nueva.
+  //
+  // NO ES EL ANTIRREPETIDO DE 7 DÍAS, y por eso hace falta acá: aquel es
+  // por CLIENTE y cuenta todos los mensajes; este es por CITA. Un cliente
+  // con dos citas distintas la misma semana tiene que recibir las dos
+  // confirmaciones, y una cita reprogramada tres veces, una sola.
+  //
+  // CUENTA TAMBIÉN LAS FRENADAS Y LAS FALLIDAS, y es deliberado: lo que
+  // se evita es volver a INTENTARLO. Si no salió por un freno, reintentar
+  // al guardar la cita no lo va a destrabar —el freno sigue ahí— y lo
+  // único que hace es llenar «Envíos a clientes» con la misma fila.
+  //
+  // Lo que cambia de hora SÍ tiene su propio aviso: «cita_otra_hora»,
+  // que existe justamente para eso y dice lo que corresponde.
+  const yaConfirmada = await db.query<{ id: string }>(
+    `SELECT id FROM notificaciones
+      WHERE tenant_id = $1 AND tipo = 'confirmacion_cita' AND cita_id = $2
+      LIMIT 1`,
+    [tenantId, cita.id]
+  );
+  if (yaConfirmada.rowCount) {
+    console.log(
+      `[citas] confirmación ya emitida para la cita ${String(cita.id)}: no se manda otra`
+    );
+    return;
+  }
+
   const datos = await db.query(
     `SELECT p.nombre AS paciente_nombre, p.propietario_id, p.estado AS paciente_estado,
             m.nombre AS medico_nombre

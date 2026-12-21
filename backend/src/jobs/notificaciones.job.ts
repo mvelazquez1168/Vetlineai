@@ -75,7 +75,17 @@ function formatoFechaCorta(fecha: Date | string): string {
 // NOTHING, así nunca hay doble recordatorio para la misma cita aunque el
 // job corra dos veces.
 // ---------------------------------------------------------------------
-async function procesarRecordatoriosCita() {
+async function procesarRecordatoriosCita(
+  /**
+   * Las clinicas que estan en su hora de salida, o `null` para no
+   * mirar la hora (ver `ejecutarJobNotificaciones`).
+   *
+   * SE RECIBE EN VEZ DE CALCULARSE ACA: calcularla en cada disparador
+   * serian seis consultas con la misma condicion, y seis criterios el
+   * dia que alguien cambie uno.
+   */
+  enSuHora: string[] | null
+) {
   const candidatos = await pool.query(
     `SELECT c.id AS cita_id, c.tenant_id, c.fecha, c.hora_inicio, c.paciente_id,
             p.nombre AS paciente_nombre, p.propietario_id,
@@ -90,8 +100,10 @@ async function procesarRecordatoriosCita() {
        AND t.estado_suscripcion = ANY($1)
        AND COALESCE(cn.recordatorio_cita_activo, true) = true
        AND (c.fecha + c.hora_inicio) AT TIME ZONE t.zona_horaria
-           BETWEEN now() AND now() + (COALESCE(cn.horas_aviso_recordatorio_cita, 26) || ' hours')::interval`,
-    [TENANTS_ACTIVOS]
+           BETWEEN now() AND now() + (COALESCE(cn.horas_aviso_recordatorio_cita, 26) || ' hours')::interval
+       -- SOLO LAS CLINICAS QUE ESTAN EN SU HORA (punto 8 del 16/12).
+       AND ($2::uuid[] IS NULL OR c.tenant_id = ANY($2::uuid[]))`,
+    [TENANTS_ACTIVOS, enSuHora]
   );
 
   let creadas = 0;
@@ -153,10 +165,13 @@ async function procesarRecordatoriosCita() {
 // nadie los emite**. El verificador tiene una aserción para eso: si
 // alguien los vuelve a mandar, lo dice.
 // ---------------------------------------------------------------------
-async function procesarResumenPreventivos() {
+async function procesarResumenPreventivos(enSuHora: string[] | null) {
   const tenants = await pool.query<{ id: string; nombre: string }>(
-    `SELECT id, nombre FROM tenants WHERE estado_suscripcion = ANY($1)`,
-    [TENANTS_ACTIVOS]
+    `SELECT id, nombre FROM tenants
+      WHERE estado_suscripcion = ANY($1)
+        -- SOLO LAS QUE ESTAN EN SU HORA (punto 8 del 16/12).
+        AND ($2::uuid[] IS NULL OR id = ANY($2::uuid[]))`,
+    [TENANTS_ACTIVOS, enSuHora]
   );
   for (const t of tenants.rows) {
     try {
@@ -198,7 +213,7 @@ async function procesarResumenPreventivos() {
 // (`estado_clinico` -> `clinical_state`) y pasa el objeto anidado tal
 // cual, así que el `.estado` interno es idéntico en los dos.
 // ---------------------------------------------------------------------
-async function procesarSeguimientosFaltantes() {
+async function procesarSeguimientosFaltantes(enSuHora: string[] | null) {
   const candidatos = await pool.query(
     `SELECT c.id AS caso_id, c.tenant_id, c.medico_id, c.paciente_id,
             p.nombre AS paciente_nombre,
@@ -224,8 +239,10 @@ async function procesarSeguimientosFaltantes() {
        AND NOT EXISTS (
          SELECT 1 FROM citas ci
          WHERE ci.caso_id = c.id AND ci.fecha >= CURRENT_DATE AND ci.estado IN ('programada', 'confirmada')
-       )`,
-    [TENANTS_ACTIVOS]
+       )
+       -- SOLO LAS CLINICAS QUE ESTAN EN SU HORA (punto 8 del 16/12).
+       AND ($2::uuid[] IS NULL OR c.tenant_id = ANY($2::uuid[]))`,
+    [TENANTS_ACTIVOS, enSuHora]
   );
 
   let creadas = 0;
@@ -266,7 +283,7 @@ async function procesarSeguimientosFaltantes() {
 // Dedupe simple — una sola vez por caso, no se repite (no tiene sentido
 // seguir preguntando "¿cómo sigue?" indefinidamente sobre el mismo caso).
 // ---------------------------------------------------------------------
-async function procesarSeguimientosPosteriores() {
+async function procesarSeguimientosPosteriores(enSuHora: string[] | null) {
   const candidatos = await pool.query(
     `SELECT c.id AS caso_id, c.tenant_id, c.paciente_id, p.nombre AS paciente_nombre, p.propietario_id
      FROM casos c
@@ -288,8 +305,10 @@ async function procesarSeguimientosPosteriores() {
        AND c.actualizado_en <= now() - (COALESCE(cn.dias_seguimiento_posterior, 3) || ' days')::interval
        AND NOT EXISTS (
          SELECT 1 FROM notificaciones n WHERE n.caso_id = c.id AND n.tipo = 'seguimiento_posterior_consulta'
-       )`,
-    [TENANTS_ACTIVOS]
+       )
+       -- SOLO LAS CLINICAS QUE ESTAN EN SU HORA (punto 8 del 16/12).
+       AND ($2::uuid[] IS NULL OR c.tenant_id = ANY($2::uuid[]))`,
+    [TENANTS_ACTIVOS, enSuHora]
   );
 
   let creadas = 0;
@@ -317,7 +336,7 @@ async function procesarSeguimientosPosteriores() {
 // del prompt). Se agrupa por médico en JS, no en SQL, porque el contenido
 // del correo necesita la lista completa de citas, no una fila por cita.
 // ---------------------------------------------------------------------
-async function procesarAgendaDiaSiguiente() {
+async function procesarAgendaDiaSiguiente(enSuHora: string[] | null) {
   const candidatos = await pool.query(
     `SELECT c.medico_id, c.tenant_id, c.hora_inicio, c.motivo_consulta, p.nombre AS paciente_nombre
      FROM citas c
@@ -329,8 +348,10 @@ async function procesarAgendaDiaSiguiente() {
        AND p.estado = 'activo'
        AND t.estado_suscripcion = ANY($1)
        AND COALESCE(cn.agenda_dia_siguiente_activo, true) = true
+       -- SOLO LAS CLINICAS QUE ESTAN EN SU HORA (punto 8 del 16/12).
+       AND ($2::uuid[] IS NULL OR c.tenant_id = ANY($2::uuid[]))
      ORDER BY c.medico_id, c.hora_inicio`,
-    [TENANTS_ACTIVOS]
+    [TENANTS_ACTIVOS, enSuHora]
   );
 
   const porMedico = new Map<string, { tenantId: string; citas: { hora: string; pacienteNombre: string; motivoConsulta: string | null }[] }>();
@@ -381,7 +402,7 @@ async function procesarAgendaDiaSiguiente() {
 // mes/día del envío anterior (no "hace 365 días", para tolerar que el job
 // se salte un día por algún motivo sin perder el aviso del año).
 // ---------------------------------------------------------------------
-async function procesarAvisoCumpleanos() {
+async function procesarAvisoCumpleanos(enSuHora: string[] | null) {
   const candidatos = await pool.query(
     `SELECT p.id AS paciente_id, p.tenant_id, p.nombre AS paciente_nombre, p.propietario_id
      FROM pacientes p
@@ -392,8 +413,10 @@ async function procesarAvisoCumpleanos() {
        AND EXTRACT(MONTH FROM p.fecha_nacimiento) = EXTRACT(MONTH FROM CURRENT_DATE)
        AND EXTRACT(DAY FROM p.fecha_nacimiento) = EXTRACT(DAY FROM CURRENT_DATE)
        AND t.estado_suscripcion = ANY($1)
-       AND COALESCE(cn.cumpleanos_activo, true) = true`,
-    [TENANTS_ACTIVOS]
+       AND COALESCE(cn.cumpleanos_activo, true) = true
+       -- SOLO LAS CLINICAS QUE ESTAN EN SU HORA (punto 8 del 16/12).
+       AND ($2::uuid[] IS NULL OR p.tenant_id = ANY($2::uuid[]))`,
+    [TENANTS_ACTIVOS, enSuHora]
   );
 
   let creadas = 0;
@@ -454,19 +477,51 @@ async function procesarEncolados() {
   }
 }
 
-export async function ejecutarJobNotificaciones() {
+export async function ejecutarJobNotificaciones(
+  /**
+   * Para correrlo a mano sin esperar a la hora de cada clinica
+   * (`ejecutarJobNotificaciones({ sinMirarLaHora: true })`). Es lo que
+   * usan los verificadores y el guion de operacion: si tuvieran que
+   * esperar a las 10:00 nadie los correria.
+   */
+  opciones: { sinMirarLaHora?: boolean } = {}
+) {
   try {
-    await procesarRecordatoriosCita();
-    await procesarResumenPreventivos();
-    await procesarSeguimientosFaltantes();
-    await procesarSeguimientosPosteriores();
-    await procesarAgendaDiaSiguiente();
-    await procesarAvisoCumpleanos();
+    // LO ENCOLADO SE DESPACHA TODAS LAS HORAS, Y VA PRIMERO.
+    //
+    // No mira la hora de salida de la clinica a proposito: lo encolado ya
+    // tiene su propio reloj --la franja de silencio-- y lo que espera es
+    // justamente a que esa franja se abra. Pasarle el filtro lo dejaria
+    // esperando hasta la hora de salida del dia siguiente.
+    //
+    // Y ES UNA MEJORA SOBRE LO DE ANTES, no solo un acomodo: con el cron
+    // de una vez por dia, un aviso encolado a las 10:00 por estar fuera
+    // de la franja se reintentaba al dia siguiente a las 10:00, otra vez
+    // fuera de la franja --la cadena que vencio los 24 recordatorios del
+    // arranque, documentada mas arriba--. Ahora se reintenta a la hora
+    // siguiente, que es cuando la franja puede haberse abierto.
+    //
+    // VA ANTES DEL CORTE por hora: con el corte adelante, el retorno
+    // temprano se lo saltaba, y el comentario decia que no.
+    await procesarEncolados();
+
+    // LAS QUE ESTAN EN SU HORA, UNA SOLA VEZ (punto 8 del 16/12).
+    //
+    // Con la lista vacia no se dispara nada nuevo: es lo que pasa las 23
+    // horas del dia en las que ninguna clinica manda.
+    const enSuHora = opciones.sinMirarLaHora ? null : await clinicasEnSuHora();
+    if (enSuHora !== null && enSuHora.length === 0) return;
+
+    await procesarRecordatoriosCita(enSuHora);
+    await procesarResumenPreventivos(enSuHora);
+    await procesarSeguimientosFaltantes(enSuHora);
+    await procesarSeguimientosPosteriores(enSuHora);
+    await procesarAgendaDiaSiguiente(enSuHora);
+    await procesarAvisoCumpleanos(enSuHora);
     // LO QUE QUEDO ESPERANDO LA FRANJA (cierre de D-009). Va en este job
     // y no en un cron propio: las dos cosas son «lo que hay que avisar
     // hoy», y dos relojes para lo mismo son dos horarios que un dia no
     // coinciden.
-    await procesarEncolados();
   } catch (err) {
     console.error("[jobs:notificaciones] Error al ejecutar el job de notificaciones", err);
   }
@@ -498,17 +553,129 @@ export async function ejecutarJobNotificaciones() {
  * descartan», y era cierto a medias --nadie comprobó que la
  * reprogramación cayera dentro de la franja--.
  *
- * **09:05, de lunes a viernes**, decisión de Miguel del 14 de diciembre.
- * Dentro de la franja, cinco minutos después de la hora en punto para no
- * competir con lo que arranca a las 09:00, y sin fines de semana: un
- * recordatorio que llega un domingo no lo puede atender nadie.
+ * **10:00, de lunes a viernes**, decisión de Miguel del 15 de diciembre.
  *
- * SIGUE SIENDO CÓDIGO Y NO CONFIGURACIÓN, y eso está anotado en la cola:
- * la hora por clínica es el paso siguiente. Hoy una sola hora para todas
- * es correcto porque el trabajo recorre todas las clínicas en una
- * corrida.
+ * Antes eran las 09:05 (decisión del 14/12, también suya). El motivo del
+ * cambio no es técnico: **Fiorela entra a las 9:00**, y a las 09:05 no
+ * alcanzaba a abrir «Lo que se enviaría» antes de que la tanda saliera.
+ * Con las 10:00 tiene una hora para revisar la lista y sacar lo que no
+ * corresponda. La hora de salida de un aviso es una decisión de la
+ * clínica, no del programa.
+ *
+ * Sigue dentro de la franja permitida (08:00–20:00) y sin fines de
+ * semana: un recordatorio que llega un domingo no lo puede atender nadie.
+ *
+ * SIGUE SIENDO CÓDIGO Y NO CONFIGURACIÓN, y eso está anotado en la cola
+ * (punto 4e): la hora por clínica es el paso siguiente, y cuando se
+ * construya **Medicavet arranca con las 10:00**. Hoy una sola hora para
+ * todas es correcto porque el trabajo recorre todas en una corrida.
+ *
+ * ---------------------------------------------------------------------
+ * NINGÚN OTRO CORTE DEL TRABAJO DEPENDE DE ESTA HORA
+ * ---------------------------------------------------------------------
+ *
+ * Revisado al cambiarla, que es lo que Miguel pidió:
+ *
+ *   · LA FRANJA PERMITIDA es 08:00–20:00 por clínica
+ *     (`crm_preferencias_contacto.hora_desde`/`hora_hasta`, con su valor
+ *     por omisión): un rango, no una hora, y las 10:00 caen adentro igual
+ *     que las 09:05;
+ *   · EL TOPE DIARIO cuenta por DÍA de la clínica
+ *     (`duenosPorDia`), no desde una hora;
+ *   · EL ANTIRREPETIDO cuenta `now() - N días` desde el momento de la
+ *     corrida, sea la que sea;
+ *   · «LO QUE SE ENVIARÍA» calcula con `hoyEnLaClinica`, la fecha, no la
+ *     hora. Antes y después del cambio muestra lo mismo: lo que saldría
+ *     en la próxima corrida.
+ *
+ * O sea que mover la hora mueve UNA cosa: cuándo sale. Es lo que tiene
+ * que pasar.
  */
-const CUANDO_SALEN_LOS_AVISOS = "5 9 * * 1-5";
+/**
+ * LA HORA Y LOS DÍAS, POR SEPARADO, Y EL CRON ARMADO CON ELLOS.
+ *
+ * Antes era la cadena «0 10 * * 1-5» y nada más. La pantalla «Lo que se
+ * enviaría» necesita saber CUÁNDO es el próximo envío para poder
+ * mostrarlo, y la única forma de averiguarlo desde una cadena de cron es
+ * volver a interpretarla en otro lado: dos lugares que entienden lo
+ * mismo, y el día que alguien cambie uno la pantalla va a mentir.
+ */
+/**
+ * LA HORA DE FABRICA. Lo que cada clinica use de verdad vive en la
+ * politica `recordatorios.hora_de_salida` (migracion 319).
+ *
+ * SIGUE EXPORTADA porque es el valor por omision que la pantalla muestra
+ * cuando una clinica no cambio nada, y porque el verificador compara
+ * contra ella. Lo que NO hace mas es decidir cuando sale el correo.
+ */
+export const HORA_DE_SALIDA_DE_FABRICA = 10;
+export const POLITICA_HORA_DE_SALIDA = "recordatorios.hora_de_salida";
+
+/** Lunes a viernes. Un recordatorio que llega un domingo no lo atiende nadie. */
+export const DIAS_DE_SALIDA = [1, 2, 3, 4, 5];
+
+/**
+ * EL TRABAJO CORRE CADA HORA, Y CADA CLINICA ACTUA EN LA SUYA.
+ *
+ * Un solo cron no puede dispararse a horas distintas para clinicas
+ * distintas, asi que la eleccion era esta o un reloj por clinica. Un
+ * reloj por clinica serian N horarios que un dia no coinciden, que es
+ * exactamente el error que este archivo ya documenta dos veces.
+ *
+ * CORRER CADA HORA NO MANDA NADA DE MAS: el antirrepetido por dueno, el
+ * tope de uno cada 7 dias y el ON CONFLICT de cada disparador siguen
+ * ahi. Lo que cambia es cuando se mira, no cuantas veces se escribe.
+ */
+export const CUANDO_SALEN_LOS_AVISOS = `0 * * * ${DIAS_DE_SALIDA[0]}-${DIAS_DE_SALIDA[DIAS_DE_SALIDA.length - 1]}`;
+
+/**
+ * A que hora manda esta clinica, con el valor de fabrica si no cambio
+ * nada. Es la fuente unica: la usan el trabajo y la pantalla «Lo que se
+ * enviaria».
+ */
+export async function horaDeSalidaDe(tenantId: string): Promise<number> {
+  const r = await pool.query<{ hora: string }>(
+    `SELECT COALESCE(
+              -- «rol IS NULL» ES LA DE LA CLINICA. (Sin comillas invertidas:
+              -- estamos dentro de una plantilla de texto.) La tabla admite
+              -- valores por rol, y sin este filtro una politica puesta
+              -- para un rol decidiria la hora de todos.
+              (SELECT tp.valor FROM tenant_politicas tp
+                WHERE tp.tenant_id = $1 AND tp.clave = $2 AND tp.rol IS NULL),
+              (SELECT po.valor_por_omision FROM politicas po WHERE po.clave = $2)
+            ) AS hora`,
+    [tenantId, POLITICA_HORA_DE_SALIDA]
+  );
+  const hora = Number(r.rows[0]?.hora);
+  return Number.isFinite(hora) ? hora : HORA_DE_SALIDA_DE_FABRICA;
+}
+
+/**
+ * LAS CLINICAS QUE EN ESTE MOMENTO ESTAN EN SU HORA.
+ *
+ * SE CALCULA UNA VEZ POR CORRIDA y se pasa a los seis disparadores, en
+ * vez de repetir la condicion en las seis consultas: una condicion
+ * copiada seis veces son seis criterios el dia que alguien cambie uno.
+ *
+ * La comparacion es sobre la hora LOCAL de la clinica, no la del
+ * servidor: una clinica en otra zona tiene que mandar a su hora, no a la
+ * nuestra desplazada.
+ */
+export async function clinicasEnSuHora(): Promise<string[]> {
+  const r = await pool.query<{ id: string }>(
+    `SELECT t.id
+       FROM tenants t
+      WHERE t.estado_suscripcion = ANY($1)
+        AND extract(hour FROM (now() AT TIME ZONE t.zona_horaria))::int =
+            COALESCE(
+              (SELECT tp.valor::int FROM tenant_politicas tp
+                WHERE tp.tenant_id = t.id AND tp.clave = $2 AND tp.rol IS NULL),
+              (SELECT po.valor_por_omision::int FROM politicas po WHERE po.clave = $2)
+            )`,
+    [TENANTS_ACTIVOS, POLITICA_HORA_DE_SALIDA]
+  );
+  return r.rows.map((x) => x.id);
+}
 
 // No corre al arrancar
 // (a diferencia de los jobs de suscripciones.job.ts) porque estos

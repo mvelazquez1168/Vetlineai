@@ -91,6 +91,12 @@ export interface ResumenEtapa2 {
     sinMascotaConocida: number;
     /** De las «por asignar», las que otra posterior del mismo tipo ya dejó atrás. */
     superadasPorUnaPosterior: number;
+    /**
+     * Las que NO se cargaron porque esa misma aplicación ya estaba: misma
+     * mascota, mismo tipo, misma serie y la misma fecha. Antes del 15/12
+     * entraban igual y eran 527 filas de más en Medicavet.
+     */
+    yaEstaban?: number;
   };
   estudios: {
     importados: number;
@@ -144,6 +150,7 @@ function vacio(): ResumenEtapa2 {
       vencimientosFuturos: 0,
       sinMascotaConocida: 0,
       superadasPorUnaPosterior: 0,
+      yaEstaban: 0,
     },
     estudios: { importados: 0, porTipo: {}, confirmados: 0, porAsignar: 0, conValores: 0 },
     recetas: { textoGuardado: 0, estructuradas: 0, ligadasAlCatalogo: 0 },
@@ -306,12 +313,22 @@ export function mencionesDelTexto(texto: string): MencionDeAplicacion[] {
  * consultar.
  */
 export function vencimientoDe(
-  tipo: "vacunacion" | "desparasitacion",
+  tipo: "vacunacion" | "desparasitacion" | "limpieza_dental",
   subtipo: "interna" | "externa" | undefined,
-  fecha: string
+  fecha: string,
+  /**
+   * Solo para la limpieza dental: cada cuántos meses se repite
+   * (`recordatorios.meses_entre_limpiezas_dentales`, 12 por omisión).
+   *
+   * VA COMO PARÁMETRO Y NO SE LEE ACÁ porque esta función es pura: la
+   * llaman la importación, la cola «por asignar» y los verificadores, y
+   * una de ellas sin base de datos. Quien tiene el `db` lee la política.
+   */
+  mesesLimpieza = 12
 ): string {
   const d = new Date(`${fecha}T12:00:00Z`);
   if (tipo === "vacunacion") d.setUTCFullYear(d.getUTCFullYear() + 1);
+  else if (tipo === "limpieza_dental") d.setUTCMonth(d.getUTCMonth() + mesesLimpieza);
   else if (subtipo === "externa") d.setUTCMonth(d.getUTCMonth() + 1);
   else d.setUTCMonth(d.getUTCMonth() + 3);
   return d.toISOString().slice(0, 10);

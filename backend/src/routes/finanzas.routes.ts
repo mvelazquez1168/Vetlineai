@@ -33,6 +33,7 @@ import {
   guardarCategoria,
   guardarRecurrente,
   recurrentes,
+  borrarRecurrente,
   registrarGasto,
   resumenDeGastos,
 } from "../finanzas/gastos";
@@ -298,6 +299,10 @@ finanzasRouter.post("/gastos", puedeRegistrar, async (req, res) => {
         generaCuentaPorPagar: b.generaCuentaPorPagar,
         vencimiento: b.vencimiento,
         documento: b.documento,
+        // «Repetir» al registrar el gasto (defecto 4 del 20/12). La
+        // frecuencia se valida en `guardarRecurrente`, que es donde ya
+        // vivía esa regla.
+        repetir: b.repetir ?? null,
         personaId: req.auth!.userId,
       })
     );
@@ -369,7 +374,13 @@ finanzasRouter.post("/categorias-gasto", puedeRegistrar, async (req, res) => {
 // --- Gastos recurrentes -----------------------------------------------
 finanzasRouter.get("/recurrentes", async (req, res) => {
   try {
-    res.json({ recurrentes: await recurrentes(req.db!, req.auth!.tenantId!) });
+    res.json({
+      recurrentes: await recurrentes(
+        req.db!,
+        req.auth!.tenantId!,
+        fechaHoyEnZona(req.auth!.zonaHoraria)
+      ),
+    });
   } catch (err) {
     fallo(res, err, "GET /finanzas/recurrentes");
   }
@@ -389,10 +400,20 @@ finanzasRouter.post("/recurrentes", puedeRegistrar, async (req, res) => {
         diaDelMes: b.diaDelMes === undefined ? undefined : Number(b.diaDelMes),
         lineaNegocio: b.lineaNegocio,
         activo: b.activo,
+        frecuencia: b.frecuencia,
+        mesAncla: b.mesAncla === undefined ? undefined : Number(b.mesAncla),
       })
     );
   } catch (err) {
     fallo(res, err, "POST /finanzas/recurrentes");
+  }
+});
+
+finanzasRouter.delete("/recurrentes/:id", puedeRegistrar, async (req, res) => {
+  try {
+    res.json(await borrarRecurrente(req.db!, req.auth!.tenantId!, req.params.id));
+  } catch (err) {
+    fallo(res, err, "DELETE /finanzas/recurrentes/:id");
   }
 });
 

@@ -3,11 +3,18 @@ import { registrarInteraccion } from "../crm/interacciones";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { actividadParaEmitir } from "../facturacion/actividades";
 import { emitir } from "../facturacion/emision";
+import { comoSeDocumentaLaVenta } from "../facturacion/bloqueoEmision";
 import { DocumentoVenta } from "../facturacion/tipos";
 import { tipoDeCambioDelDia } from "./caja";
-import { lineasParaFacturar, totalDeCuenta } from "./cuentas";
+import { desgloseDeIva, lineasParaFacturar, totalDeCuenta } from "./cuentas";
 import { comisionVigente, costoDelCobro, MEDIO_TARJETA } from "./comisionesTarjeta";
-import { Deudor, aplicarAnticipos, deudorCliente, saldoAFavor } from "./credito";
+import {
+  Deudor,
+  aplicarAnticipos,
+  deudorCliente,
+  revisarVentaACredito,
+  saldoAFavor,
+} from "./credito";
 import { EleccionReceptor, resolverReceptor } from "../facturacion/perfilesFacturacion";
 
 // ---------------------------------------------------------------------
@@ -105,6 +112,12 @@ export interface ResultadoCobro {
   comprobanteId?: string;
   consecutivo?: string;
   estadoComprobante?: string;
+  /**
+   * El número del documento interno, cuando «Enviar comprobantes a
+   * Hacienda» está apagado y por lo tanto NO hay comprobante. Es lo que
+   * la caja imprime y con lo que la clínica nombra esa venta.
+   */
+  documentoInternoNumero?: number;
 }
 
 /** Los dos medios que NO son de Hacienda: saldan sin entregar dinero. */
@@ -180,6 +193,24 @@ export async function cobrar(
     });
   }
 
+  // --- EL CRÉDITO SE VALIDA ACÁ, ANTES QUE NADA FISCAL --------------
+  //
+  // Las cinco validaciones viven en `revisarVentaACredito` y las
+  // comparte con la vista previa de la pantalla, así que el aviso que
+  // el cajero ve antes de apretar y el error que recibe si aprieta
+  // igual son el mismo texto. Ver el bloque largo de `credito.ts`.
+  //
+  // VA ANTES DEL COMPROBANTE a propósito: mientras no se llamaba,
+  // pasarse del límite moría más adelante con «La facturación
+  // electrónica está bloqueada» —el mensaje correcto del paso
+  // equivocado—, y quien cobraba no se enteraba nunca del problema real.
+  const credito = await revisarVentaACredito(db, {
+    deudor,
+    medios: convertidos,
+    condicionVenta: s.condicionVenta ?? "01",
+  });
+  if (!credito.ok) throw new Error(credito.motivo);
+
   // EL ANTICIPO SE VERIFICA Y SE CONSUME ACÁ.
   //
   // DEFECTO REAL QUE ESTO CIERRA: `anticipo` era un medio interno que
@@ -245,7 +276,107 @@ export async function cobrar(
       WHERE cuenta_id = $1 AND estado = 'aplicado' AND comprobante_id IS NOT NULL`,
     [s.cuentaId]
   );
-  const hayQueFacturar = yaFacturada.rows[0].n === "0";
+  // ¿ESTA CLÍNICA MANDA COMPROBANTES A HACIENDA? (Miguel, 15/12 22:46)
+  //
+  // Si la clínica apagó el envío, la caja **ni siquiera lo intenta**: la
+  // venta se cierra igual y se deja un documento interno con su propia
+  // numeración. Es lo que destraba la marcha blanca, donde Medicavet
+  // tiene que cobrar antes de empezar a facturar.
+  //
+  // Se distingue del bloqueo de la plataforma a propósito: ese sí tiene
+  // que hacer fallar el cobro, porque existe cuando algo está mal. Lo
+  // separa `apagadoPorLaClinica`, por el motivo escrito en la fila.
+  //
+  // Y NO ES RETROACTIVO: cuando se encienda el envío, estas ventas no se
+  // mandan hacia atrás. Emitirlas después duplicaría el ingreso
+  // declarado, porque el cobro ya quedó registrado en otro lado.
+  // UNA SOLA PREGUNTA, TRES CAUSAS (18/12). Antes esto era
+  // `apagadoPorLaClinica`, que solo reconocía el interruptor: con el
+  // bloqueo de arranque de la Clínica Demo --o con el módulo de
+  // facturación apagado, que ni se miraba-- la caja creía que había que
+  // emitir, llamaba a Hacienda y el cobro entero fallaba con
+  // «La facturación electrónica está bloqueada…». La venta no se
+  // registraba, la caja no se movía, y quien cobraba se quedaba sin
+  // poder cobrar.
+  const comoDocumenta = await comoSeDocumentaLaVenta(tenantId);
+  const envioApagado = comoDocumenta.documento === "interno";
+  const hayQueFacturar = yaFacturada.rows[0].n === "0" && !envioApagado;
+  let documentoInternoNumero: number | undefined;
+
+  // -------------------------------------------------------------------
+  // LO QUE SE FACTURA, SE CIERRA — D-025, opcion A (Miguel, 16/12)
+  // -------------------------------------------------------------------
+  //
+  // El documento --comprobante electronico o documento interno-- se emite
+  // por el TOTAL de la cuenta, y una sola vez. Asi que una cuenta que ya
+  // tiene documento es una venta terminada: lo que el cliente no pago no
+  // es «una cuenta todavia abierta», es una **cuenta por cobrar**.
+  //
+  // EL DEFECTO QUE ESTO CIERRA: dejar la cuenta abierta despues de
+  // facturarla hacia que la siguiente visita de ese cliente cayera en la
+  // misma cuenta --`cuentaAbiertaDe` reusa la que este abierta-- y sus
+  // cargos se cobraran **sin comprobante**, porque facturar solo pasa la
+  // primera vez. Medido con una sonda dentro de esta misma funcion:
+  //
+  //     yaFacturada=0  hayQueFacturar=true   -> emite la factura
+  //     yaFacturada=1  hayQueFacturar=false  -> no emite nada
+  //
+  // ...las dos ventas en la misma cuenta.
+  //
+  // POR QUE SE RECHAZA EN VEZ DE PASAR EL RESTO A CREDITO SOLO: pasarlo
+  // solo le daria credito a un cliente que puede no tenerlo habilitado, o
+  // por encima de su limite, sin que nadie lo decida. El medio `credito`
+  // existe justo para eso y pasa por las cinco validaciones de
+  // `revisarVentaACredito`. Quien cobra elige: cobra el resto, o lo pone
+  // en la cuenta del cliente.
+  //
+  // Y NO TOCA EL CASO NORMAL: un cobro que cubre el total --en efectivo,
+  // tarjeta, mixto o entero a credito-- no ve esta validacion nunca.
+  if (hayQueFacturar || (envioApagado && yaFacturada.rows[0].n === "0")) {
+    const recibidoParaCerrar =
+      Math.round(convertidos.reduce((a, m) => a + m.montoCrc, 0) * 100) / 100;
+    if (recibidoParaCerrar + 0.01 < totales.saldo) {
+      const falta = Math.round((totales.saldo - recibidoParaCerrar) * 100) / 100;
+      throw new Error(
+        `Esta venta se va a facturar por el total (₡${totales.total}) y los medios de pago ` +
+          `suman ₡${recibidoParaCerrar}: faltan ₡${falta}. Una venta facturada no queda a medio ` +
+          `cobrar. Cobrá el resto, o agregá ₡${falta} con el medio «a crédito» para que quede ` +
+          `en la cuenta por cobrar del cliente.`
+      );
+    }
+  }
+
+  if (envioApagado && yaFacturada.rows[0].n === "0") {
+    // `.total`, NO EL OBJETO (18/12). `totalDeCuenta` devuelve
+    // `{neto, descuentos, impuesto, total, cobrado, saldo}` y acá se
+    // pasaba entero a una columna `numeric`: Postgres respondía
+    // «invalid input syntax for type numeric: "{"neto":…}"» y el
+    // documento interno NUNCA se llegó a crear desde que se escribió,
+    // el 15/12. No se vio porque el verificador de entonces comprobaba
+    // el estado del interruptor, no el resultado del cobro.
+    const totalDoc = (await totalDeCuenta(db, s.cuentaId)).total;
+    // EL NÚMERO LO DA LA BASE, no el código: dos cobros simultáneos
+    // calculándolo acá se llevarían el mismo, y el UNIQUE de la tabla es
+    // lo único que lo impide de verdad.
+    const doc = await db.query<{ numero: number }>(
+      `INSERT INTO vta_documentos_internos
+         (tenant_id, numero, cuenta_id, total, motivo, emitido_por)
+       VALUES ($1, vta_siguiente_documento_interno($1), $2, $3, $4, $5)
+       RETURNING numero`,
+      [
+        tenantId,
+        s.cuentaId,
+        totalDoc,
+        // EL MOTIVO REAL, no uno fijo: ahora son tres --el módulo
+        // apagado, un bloqueo de la plataforma o el interruptor-- y el
+        // papel tiene que decir cuál, porque es lo que explica por qué
+        // ese cliente no recibió una factura.
+        comoDocumenta.porque ?? "La clínica no está emitiendo comprobantes electrónicos",
+        s.personaId ?? null,
+      ]
+    );
+    documentoInternoNumero = doc.rows[0].numero;
+  }
 
   if (hayQueFacturar) {
     // SIN DATOS, TIQUETE. No es una degradación silenciosa: es lo que
@@ -385,6 +516,23 @@ export async function cobrar(
   );
   const cobroId = c.rows[0].id;
 
+  // EL DOCUMENTO INTERNO APUNTA A SU COBRO — D-047.
+  //
+  // Va acá y no en el INSERT de arriba porque el documento se crea ANTES
+  // que el cobro --necesita el total de la cuenta y el número de la
+  // base--, así que el id del cobro todavía no existía. Un UPDATE en la
+  // misma transacción: o quedan los dos o no queda ninguno.
+  //
+  // `documentoInternoNumero` solo tiene valor cuando este cobro emitió el
+  // documento; un segundo cobro parcial de la misma cuenta no lo toca.
+  if (documentoInternoNumero !== undefined) {
+    await db.query(
+      `UPDATE vta_documentos_internos SET cobro_id = $1
+        WHERE tenant_id = $2 AND numero = $3`,
+      [cobroId, tenantId, documentoInternoNumero]
+    );
+  }
+
   // Consumido DESPUÉS de que el cobro existe: si la emisión del
   // comprobante hubiera fallado, el anticipo del cliente seguiría
   // disponible.
@@ -426,9 +574,17 @@ export async function cobrar(
     );
   }
 
-  // Si quedó saldada, la cuenta se cierra.
+  // LA CUENTA SE CIERRA SI QUEDO SALDADA **O SI SE FACTURO** (D-025).
+  //
+  // Las dos condiciones dicen lo mismo desde dos lados, y estan las dos a
+  // proposito: la validacion de mas arriba garantiza que una cuenta
+  // facturada quede saldada, y esta garantiza que, si alguna vez esa
+  // validacion se saltara, la cuenta igual no quede abierta para
+  // tragarse los cargos de la proxima visita. Una de las dos sobra
+  // mientras la otra funcione; ninguna sobra el dia que la otra falle.
   const despues = await totalDeCuenta(db, s.cuentaId);
-  if (despues.saldo <= 0.01) {
+  const seFacturo = !!comprobanteId || documentoInternoNumero !== undefined;
+  if (despues.saldo <= 0.01 || seFacturo) {
     await db.query(
       `UPDATE vta_cuentas SET estado = 'cobrada', cerrada_en = now() WHERE id = $1`,
       [s.cuentaId]
@@ -475,7 +631,19 @@ export async function cobrar(
     }
   }
 
-  return { cobroId, total: aplicado, recibidoCrc, vueltoCrc, comprobanteId, consecutivo, estadoComprobante };
+  return {
+    cobroId,
+    total: aplicado,
+    recibidoCrc,
+    vueltoCrc,
+    comprobanteId,
+    consecutivo,
+    estadoComprobante,
+    // CUANDO NO HAY COMPROBANTE, HAY DOCUMENTO INTERNO. La pantalla
+    // necesita el número para imprimirlo y para nombrar la venta; sin
+    // esto, con el envío apagado el cobro vuelve sin nada que mostrar.
+    documentoInternoNumero,
+  };
 }
 
 /**
@@ -495,6 +663,16 @@ export async function datosDeTiquete(db: PoolClient, cobroId: string) {
             cmp.total_impuesto, cmp.total_venta_neta, cmp.total_descuentos,
             cmp.total_comprobante, cmp.moneda AS moneda_comprobante, cmp.tipo_cambio,
             t.nombre AS clinica, t.logo_url,
+            -- EL DOCUMENTO INTERNO, cuando la clínica tiene el envío a
+            -- Hacienda apagado (pantallas de caja, 2/3).
+            --
+            -- SE ESCRIBÍA Y NO SE LEÍA EN NINGUNA PARTE: «cobrar» inserta
+            -- la fila con su numeración propia desde el 15/12 y el
+            -- tiquete nunca la mostró, así que el cajero entregaba un
+            -- papel sin número y sin decir qué era. Un documento que no
+            -- se puede entregar no sirve de nada.
+            di.numero AS documento_interno_numero,
+            di.motivo AS documento_interno_motivo,
             e.nombre AS emisor_nombre, e.numero_identificacion AS emisor_identificacion,
             e.ubicacion_otras_senas, e.telefono_numero, e.correo AS emisor_correo
        FROM vta_cobros co
@@ -505,6 +683,10 @@ export async function datosDeTiquete(db: PoolClient, cobroId: string) {
        LEFT JOIN fact_comprobantes cmp ON cmp.id = co.comprobante_id
        LEFT JOIN tenants t ON t.id = co.tenant_id
        LEFT JOIN fact_emisores e ON e.tenant_id = co.tenant_id
+       -- Por la CUENTA y no por el cobro: el documento interno se emite
+       -- una vez por venta, y un segundo cobro parcial de la misma cuenta
+       -- tiene que reimprimir ESE número, no quedarse sin ninguno.
+       LEFT JOIN vta_documentos_internos di ON di.cuenta_id = co.cuenta_id
       WHERE co.id = $1`,
     [cobroId]
   );
@@ -520,7 +702,19 @@ export async function datosDeTiquete(db: PoolClient, cobroId: string) {
 
   const lineas = c.rows[0].cuenta_numero
     ? await db.query(
-        `SELECT descripcion, cantidad, precio_unitario, descuento
+        // EL `id` Y SI SALIO DEL INVENTARIO (pantallas de caja, 3/3).
+        //
+        // La devolucion se pide sobre UNA linea, asi que la pantalla
+        // necesita su id; y solo se puede devolver lo que salio del
+        // inventario --un servicio ya prestado se anula, no se devuelve--,
+        // que es lo que dice `movimiento_id`.
+        //
+        // Van en esta consulta y no en una propia porque el tiquete ya es
+        // la fuente unica de «que dice esta venta»: una segunda consulta
+        // podria ofrecer para devolver una linea que el tiquete no
+        // muestra.
+        `SELECT id, descripcion, cantidad, precio_unitario, descuento,
+                movimiento_id IS NOT NULL AS salio_del_inventario
            FROM vta_cargos
           WHERE cuenta_id = (SELECT cuenta_id FROM vta_cobros WHERE id = $1)
             AND anulado_en IS NULL
@@ -550,5 +744,13 @@ export async function datosDeTiquete(db: PoolClient, cobroId: string) {
     }
   }
 
-  return { cobro, medios: medios.rows, lineas: lineas.rows };
+  // EL DESGLOSE DEL IVA, POR TARIFA (20/12). Sale de la cuenta y no del
+  // comprobante: el tiquete tiene que mostrarlo también cuando la
+  // clínica no factura --que es el caso de la marcha blanca y el de
+  // Medicavet hoy--, y entonces no hay comprobante del que sacarlo.
+  const desgloseIva = c.rows[0].cuenta_id
+    ? await desgloseDeIva(db, c.rows[0].cuenta_id as string)
+    : [];
+
+  return { cobro, medios: medios.rows, lineas: lineas.rows, desgloseIva };
 }

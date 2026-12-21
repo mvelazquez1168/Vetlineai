@@ -1,10 +1,12 @@
 import { PoolClient } from "pg";
 import { hoyEnLaClinica } from "../fecha";
+import { DIAS_DE_SALIDA, horaDeSalidaDe } from "../jobs/notificaciones.job";
 import { politicaNumero } from "../clinica/politicas";
 import { puedeEnviar } from "../crm/consentimientos";
 import {
   POLITICA_DUENOS_POR_DIA,
   colaDeResumenes,
+  excluidosDelResumen,
   firmaDeLaClinica,
   textoDelResumen,
 } from "./resumenPreventivos";
@@ -96,7 +98,18 @@ export interface VistaPreviaDelEnvio {
     dosis: number;
     porCanal: Array<{ canal: CanalDeEnvio; n: number }>;
     pospuestos: number;
-    /** Los que no salen, con el porqué y cuántos. */
+    /**
+     * Los que no salen, con el porqué y cuántos.
+     *
+     * DESDE EL 15/12 TRAE LAS DOS CLASES DE EXCLUIDO, y antes solo una:
+     *
+     *   · los que `puedeEnviar` rechaza —sin consentimiento, duplicado—,
+     *     que ya estaban porque llegan hasta acá;
+     *   · los que la cola descarta antes —antirrepetido, quitados por la
+     *     clínica, esperando revisión, sin contacto—, que NO estaban:
+     *     salían del `WHERE` y por lo tanto no existían. El día del
+     *     arranque la pantalla mostró 0 sin poder decir por qué.
+     */
     fuera: Array<{ motivo: string; n: number }>;
   };
   /** El tope por día que está configurado, para que la pantalla lo diga. */
@@ -116,11 +129,45 @@ export interface VistaPreviaDelEnvio {
    * (`configuracion_notificaciones`), no de una segunda lectura en el
    * navegador: lo que la pantalla muestra es lo que la cola obedeció.
    */
+  /**
+   * DE QUÉ TANDA ESTAMOS HABLANDO — pedido de Miguel del 16/12.
+   *
+   * La pantalla mostraba siempre «hoy» y no decía si el envío de hoy YA
+   * SALIÓ. El 16 de diciembre eso costó una decisión tomada sobre un dato
+   * viejo: se aprobaron 18 avisos que habían salido cincuenta minutos
+   * antes. Fiorela tiene que poder mirar **el próximo envío** antes de
+   * que ocurra, y saber cuándo fue el último.
+   */
+  tanda: {
+    /** La fecha que esta vista está calculando. */
+    fecha: string;
+    /** Si esa fecha es hoy en la zona de la clínica. */
+    esHoy: boolean;
+    /** Cuántos correos de recordatorio salieron hoy. 0 = todavía no. */
+    enviadosHoy: number;
+    /** El último, en hora de la clínica. NULL si hoy no salió ninguno. */
+    ultimoEnvioHoy: string | null;
+    /** La fecha del próximo envío automático (lunes a viernes). */
+    proximoEnvio: string;
+    /** La hora a la que sale, de la misma constante que el trabajo. */
+    horaDeSalida: number;
+  };
   interruptores: {
     vacunacionActivo: boolean;
     diasAvisoVacunacion: number;
     desparasitacionActivo: boolean;
     diasAvisoDesparasitacion: number;
+    /**
+     * El tercer tipo, desde la migración 313.
+     *
+     * FALTABA ACÁ Y NO EN LA COLA: el envío ya lo respetaba —está
+     * encendido en Medicavet y los 18 recordatorios de limpieza de mañana
+     * salen— pero «Qué está encendido» mostraba solo dos insignias, así
+     * que la pantalla decía MENOS de lo que el sistema hace. Lo preguntó
+     * Miguel el 16/12 justamente porque no lo veía.
+     */
+    limpiezaDentalActivo: boolean;
+    diasAvisoLimpiezaDental: number;
   };
 }
 
@@ -131,6 +178,9 @@ export async function vistaPreviaDelEnvio(
 ): Promise<VistaPreviaDelEnvio> {
   const hoy = opciones?.hoy ?? (await hoyEnLaClinica(db, tenantId));
   const cola = await colaDeResumenes(db, tenantId, { hoy });
+  // LOS QUE LA COLA DESCARTA, con su motivo. Misma consulta que la cola:
+  // lo que una descarta es exactamente lo que la otra cuenta.
+  const descartadosPorLaCola = await excluidosDelResumen(db, tenantId, { hoy });
   const duenosPorDia = await politicaNumero(db, tenantId, POLITICA_DUENOS_POR_DIA);
   const tope = await topeSemanal(db, tenantId);
 
@@ -139,11 +189,15 @@ export async function vistaPreviaDelEnvio(
     dias_aviso_vacunacion: number;
     desparasitacion_activo: boolean;
     dias_aviso_desparasitacion: number;
+    limpieza_dental_activo: boolean;
+    dias_aviso_limpieza_dental: number;
   }>(
     `SELECT COALESCE(vacunacion_activo, true) AS vacunacion_activo,
             COALESCE(dias_aviso_vacunacion, 7) AS dias_aviso_vacunacion,
             COALESCE(desparasitacion_activo, true) AS desparasitacion_activo,
-            COALESCE(dias_aviso_desparasitacion, 7) AS dias_aviso_desparasitacion
+            COALESCE(dias_aviso_desparasitacion, 7) AS dias_aviso_desparasitacion,
+            COALESCE(limpieza_dental_activo, true) AS limpieza_dental_activo,
+            COALESCE(dias_aviso_limpieza_dental, 15) AS dias_aviso_limpieza_dental
        FROM configuracion_notificaciones WHERE tenant_id = $1`,
     [tenantId]
   );
@@ -155,7 +209,51 @@ export async function vistaPreviaDelEnvio(
     diasAvisoVacunacion: Number(cn.rows[0]?.dias_aviso_vacunacion ?? 7),
     desparasitacionActivo: cn.rows[0]?.desparasitacion_activo ?? true,
     diasAvisoDesparasitacion: Number(cn.rows[0]?.dias_aviso_desparasitacion ?? 7),
+    limpiezaDentalActivo: cn.rows[0]?.limpieza_dental_activo ?? true,
+    diasAvisoLimpiezaDental: Number(cn.rows[0]?.dias_aviso_limpieza_dental ?? 15),
   };
+
+  // LA TANDA: qué día es este, si el de hoy ya salió y cuándo es el
+  // próximo. Todo en la zona de la clínica, no en la del servidor.
+  const hoyDeVerdad = await hoyEnLaClinica(db, tenantId);
+  const enviados = await db.query<{ n: string; ultimo: string | null }>(
+    `SELECT count(*)::text AS n,
+            to_char(max(enviado_en AT TIME ZONE COALESCE(
+              (SELECT zona_horaria FROM tenants WHERE id = $1), 'America/Costa_Rica'
+            )), 'HH24:MI') AS ultimo
+       FROM correos_enviados
+      WHERE tenant_id = $1 AND tipo = 'resumen_preventivos'
+        AND (enviado_en AT TIME ZONE COALESCE(
+              (SELECT zona_horaria FROM tenants WHERE id = $1), 'America/Costa_Rica'
+            ))::date = $2::date`,
+    [tenantId, hoyDeVerdad]
+  );
+
+  // EL PRÓXIMO ENVÍO. Si hoy es día hábil y la hora todavía no pasó, es
+  // hoy; si no, el siguiente día hábil. Los días y la hora salen de
+  // `notificaciones.job`, que es de donde el trabajo los toma.
+  const ahora = await db.query<{ h: number; dow: number }>(
+    `SELECT EXTRACT(HOUR FROM (now() AT TIME ZONE COALESCE(
+              (SELECT zona_horaria FROM tenants WHERE id = $1), 'America/Costa_Rica')))::int AS h,
+            EXTRACT(DOW FROM (now() AT TIME ZONE COALESCE(
+              (SELECT zona_horaria FROM tenants WHERE id = $1), 'America/Costa_Rica')))::int AS dow`,
+    [tenantId]
+  );
+  // LA HORA LA DICE LA CLÍNICA (punto 8 del 16/12), y sale de la misma
+  // función que usa el trabajo. Antes era la constante del código: si
+  // alguien cambiaba la política, esta pantalla seguía prometiendo las
+  // 10:00 y el correo salía a otra hora.
+  const horaDeSalida = await horaDeSalidaDe(tenantId);
+  const esHabil = (dow: number) => DIAS_DE_SALIDA.includes(dow);
+  let proximo = new Date(`${hoyDeVerdad}T12:00:00Z`);
+  let dow = ahora.rows[0].dow;
+  const hoyTodaviaSirve = esHabil(dow) && ahora.rows[0].h < horaDeSalida;
+  if (!hoyTodaviaSirve) {
+    do {
+      proximo.setUTCDate(proximo.getUTCDate() + 1);
+      dow = proximo.getUTCDay();
+    } while (!esHabil(dow));
+  }
 
   const fuera = new Map<string, number>();
   const filas: FilaDeVistaPrevia[] = [];
@@ -242,6 +340,14 @@ export async function vistaPreviaDelEnvio(
 
   return {
     hoy,
+    tanda: {
+      fecha: hoy,
+      esHoy: hoy === hoyDeVerdad,
+      enviadosHoy: Number(enviados.rows[0].n),
+      ultimoEnvioHoy: enviados.rows[0].ultimo,
+      proximoEnvio: proximo.toISOString().slice(0, 10),
+      horaDeSalida,
+    },
     filas,
     duenosPorDia,
     tope,
@@ -252,7 +358,15 @@ export async function vistaPreviaDelEnvio(
       dosis: salen.reduce((a, f) => a + f.dosis, 0),
       porCanal: [...porCanal.entries()].map(([canal, n]) => ({ canal, n })),
       pospuestos: filas.filter((f) => f.suerte === "pospuesto").length,
-      fuera: [...fuera.entries()].map(([motivo, n]) => ({ motivo, n })),
+      // LOS DOS ORIGENES, EN UNA SOLA LISTA. La pantalla pregunta «¿y
+      // los demás?», no «¿los demás de cuál de los dos filtros?».
+      //
+      // Los de la cola van PRIMERO porque son los numerosos: el día del
+      // arranque eran 47 + 20 + 12 + 1 contra 0 de `puedeEnviar`.
+      fuera: [
+        ...descartadosPorLaCola.map((x) => ({ motivo: x.etiqueta, n: x.dosis })),
+        ...[...fuera.entries()].map(([motivo, n]) => ({ motivo, n })),
+      ],
     },
   };
 }

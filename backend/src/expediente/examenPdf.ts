@@ -45,6 +45,7 @@ export async function examenEnPdf(
     frecuencia_cardiaca: number | null;
     frecuencia_respiratoria: number | null;
     condicion_corporal: number | null;
+    condicion_corporal_escala: number | null;
     mucosas: string | null;
     hidratacion: string | null;
     motivo_consulta: string | null;
@@ -56,7 +57,7 @@ export async function examenEnPdf(
             p.numero_expediente AS expediente,
             pr.nombre AS propietario, m.nombre AS medico,
             at.peso, at.temperatura, at.frecuencia_cardiaca, at.frecuencia_respiratoria,
-            at.condicion_corporal, at.mucosas, at.hidratacion,
+            at.condicion_corporal, at.condicion_corporal_escala, at.mucosas, at.hidratacion,
             at.motivo_consulta, at.evaluacion, at.estado
        FROM atenciones at
        JOIN pacientes p ON p.id = at.paciente_id
@@ -103,7 +104,10 @@ export async function examenEnPdf(
     f.temperatura !== null ? `Temperatura ${f.temperatura} °C` : null,
     f.frecuencia_cardiaca !== null ? `FC ${f.frecuencia_cardiaca} lpm` : null,
     f.frecuencia_respiratoria !== null ? `FR ${f.frecuencia_respiratoria} rpm` : null,
-    f.condicion_corporal !== null ? `Condición corporal ${f.condicion_corporal}/9` : null,
+    // CON SU ESCALA, la de ESTA fila: un 3 de 5 no es un 3 de 9.
+    f.condicion_corporal !== null
+      ? `Condición corporal ${f.condicion_corporal}/${f.condicion_corporal_escala ?? 9}`
+      : null,
     f.mucosas ? `Mucosas ${f.mucosas}` : null,
     f.hidratacion ? `Hidratación ${f.hidratacion}` : null,
   ].filter(Boolean) as string[];

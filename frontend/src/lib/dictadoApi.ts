@@ -52,6 +52,8 @@ export interface BorradorDictado {
     frecuenciaRespiratoria: number | null;
     peso: number | null;
     condicionCorporal: number | null;
+    /** La escala con la que mide esta clínica (5 o 9). */
+    condicionCorporalEscala: number;
   };
   restoNormal: boolean;
   sistemas: Array<{

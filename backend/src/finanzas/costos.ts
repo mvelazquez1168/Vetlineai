@@ -116,31 +116,35 @@ export const CTE_COMISION_POR_CARGO = `
 `;
 
 /**
- * El costo directo de un cargo, en una sola expresión, para usar dentro
- * de una consulta que ya tenga `vta_cargos c` y los dos CTE de arriba
- * unidos como `cr` (costo_receta) y `cc` (comision_cargo), más el
- * movimiento del producto como `m`.
+ * EL COSTO DIRECTO DE UN CARGO — y por qué ya no se recalcula.
+ *
+ * Hasta el 20/12 esta expresión era una cadena de COALESCE que iba al
+ * **costo de hoy** cuando no había movimiento:
+ *
+ *     COALESCE(m.cantidad_base * m.costo_unitario,
+ *              prod_ref.costo_referencia * c.cantidad, 0)
+ *
+ * Y ahí estaba el defecto 5: `inv_productos.costo_referencia` es el
+ * costo de hoy. El día que la clínica actualice su lista de costos --lo
+ * que va a pasar en enero con las compras-- **el margen de todas las
+ * ventas pasadas cambiaba solo**. Un reporte de octubre dejaba de decir
+ * lo que decía sin que nadie hubiera tocado octubre.
+ *
+ * Ahora el costo se congela AL VENDER (`vta_cargos.costo_congelado`,
+ * migración 327) y esto lo lee. La comisión sigue sumándose aparte
+ * porque se aprueba después de la venta: congelarla al vender sería
+ * congelar un dato que todavía no existe.
+ *
+ * Las líneas anteriores a la 327 tienen `costo_congelado` nulo y quedan
+ * en cero A PROPÓSITO: se cuentan como «sin costo cargado», que es lo
+ * que son. No se rellenaron hacia atrás --decisión de Miguel-- porque
+ * eso sería escribir en 48 868 filas un dato que nadie midió.
+ *
+ * Se usa dentro de una consulta que ya tenga `vta_cargos c` y la
+ * comisión unida como `cc`.
  */
 export const COSTO_DIRECTO = `
-  (
-    -- EL COSTO DEL MOVIMIENTO SIEMPRE GANA: es lo que costó ESA unidad.
-    -- El costo de referencia del producto es el respaldo para los cargos
-    -- que no tienen movimiento, y solo para ellos.
-    --
-    -- Medicavet entra con 48 868 cargos importados de Digital Vet y CERO
-    -- movimientos de inventario —el inventario es una fase posterior—.
-    -- Sin este respaldo, 30 475 cargos de producto costaban 0, su margen
-    -- salía del 100 % y Rentabilidad los listaba todos como «sin costo
-    -- cargado». El día que enciendan el inventario, cada venta nueva se
-    -- costea con su compra real y esta rama deja de intervenir sola.
-    COALESCE(
-      m.cantidad_base * m.costo_unitario,
-      prod_ref.costo_referencia * c.cantidad,
-      0
-    )
-    + COALESCE(cr.costo, 0) * c.cantidad
-    + COALESCE(cc.comision, 0)
-  )
+  (COALESCE(c.costo_congelado, 0) + COALESCE(cc.comision, 0))
 `;
 
 /**
@@ -151,7 +155,7 @@ export const COSTO_DIRECTO = `
  * un hecho es lo que convierte un reporte en una decisión equivocada.
  */
 export const COSTO_ES_ESTIMADO = `
-  (m.id IS NULL AND prod_ref.costo_referencia IS NOT NULL)
+  (c.costo_congelado_origen IN ('referencia', 'receta'))
 `;
 
 /**
@@ -163,6 +167,11 @@ export const COSTO_ES_ESTIMADO = `
  * resto: un `FROM` repetido es un `FROM` que se desincroniza.
  */
 export const FROM_CARGOS_CON_COSTO = `
+  -- m, cr y prod_ref siguen unidos porque las consultas los usan para
+  -- OTRAS cosas --el nombre del producto, el detalle de insumos, si hubo
+  -- movimiento--, pero desde la migracion 327 YA NO DECIDEN EL COSTO: ese
+  -- esta congelado en la columna costo_congelado del cargo. (Sin comillas
+  -- invertidas: esto vive dentro de una plantilla de TypeScript.)
   FROM vta_cargos c
   LEFT JOIN inv_movimientos m ON m.id = c.movimiento_id
   LEFT JOIN costo_receta cr ON cr.servicio_id = c.servicio_id
@@ -186,10 +195,129 @@ export const FROM_CARGOS_CON_COSTO = `
  */
 export const SIN_COSTO = `
   (
-    (c.presentacion_id IS NOT NULL AND COALESCE(m.costo_unitario, 0) = 0)
-    OR (c.servicio_id IS NOT NULL AND COALESCE(cr.costo, 0) = 0)
+    -- SOLO CUENTA EL QUE TIENE ALGO QUE COSTAR. Una linea escrita a mano
+    -- --sin producto y sin servicio-- no tiene costo que cargar, y
+    -- avisar ahi seria ruido en cada cobro manual. La asercion de
+    -- verificar_ficha_cliente_23 defiende exactamente esto.
+    (c.presentacion_id IS NOT NULL OR c.servicio_id IS NOT NULL)
+    AND COALESCE(c.costo_congelado, 0) = 0
   )
 `;
+
+/**
+ * EL COSTO A CONGELAR de una línea que se está vendiendo AHORA.
+ *
+ * Devuelve el costo directo TOTAL de la línea --no el unitario-- y de
+ * dónde salió. Es la única función que decide esto, y la llama
+ * `agregarCargo`, que es el punto único de alta de cargos.
+ *
+ * El orden es el de siempre, pero resuelto UNA vez y guardado:
+ *
+ *   1. el movimiento de inventario de esta misma venta --lo que costó
+ *      esa unidad--;
+ *   2. el costo de referencia del producto VIGENTE HOY, para la clínica
+ *      que todavía no mueve inventario. Queda marcado `referencia`, que
+ *      es como la pantalla sabe que es una estimación;
+ *   3. la receta del servicio, valuada hoy.
+ *
+ * Si no hay ninguno, devuelve `null`: la línea queda **sin costo**, que
+ * es la verdad, y los reportes la listan para completarla.
+ */
+export async function costoParaCongelar(
+  db: PoolClient,
+  tenantId: string,
+  cargo: {
+    movimientoId?: string | null;
+    presentacionId?: string | null;
+    servicioId?: string | null;
+    cantidad: number;
+  }
+): Promise<{ costo: number; origen: "movimiento" | "referencia" | "receta" } | null> {
+  if (cargo.movimientoId) {
+    const m = await db.query<{ costo: string | null }>(
+      `SELECT (cantidad_base * costo_unitario)::text AS costo
+         FROM inv_movimientos WHERE id = $1`,
+      [cargo.movimientoId]
+    );
+    const costo = Number(m.rows[0]?.costo ?? 0);
+    // UN MOVIMIENTO SIN COSTO NO ES UN COSTO DE CERO: es un lote que
+    // entró sin precio. Se cae al siguiente respaldo en vez de congelar
+    // un cero que después aparece como 100 % de margen.
+    if (costo > 0) return { costo: Math.abs(costo), origen: "movimiento" };
+  }
+  if (cargo.presentacionId) {
+    const p = await db.query<{ costo: string | null }>(
+      `SELECT (p.costo_referencia * $2::numeric)::text AS costo
+         FROM inv_presentaciones pres
+         JOIN inv_productos p ON p.id = pres.producto_id
+        WHERE pres.id = $1 AND p.tenant_id = $3`,
+      [cargo.presentacionId, String(cargo.cantidad), tenantId]
+    );
+    const costo = Number(p.rows[0]?.costo ?? 0);
+    if (costo > 0) return { costo, origen: "referencia" };
+  }
+  if (cargo.servicioId) {
+    // LA RECETA, VALUADA HOY. Es la misma cuenta de `CTE_COSTO_RECETA`,
+    // acotada a un servicio: los insumos por su último costo conocido.
+    const r = await db.query<{ costo: string | null }>(
+      `SELECT (sum(si.cantidad * pre.factor * COALESCE(cu.costo, 0)) * $2::numeric)::text
+                AS costo
+         FROM inv_servicio_insumos si
+         JOIN inv_presentaciones pre ON pre.id = si.presentacion_id
+         ${ultimoCostoConocido("pre.producto_id", "si.tenant_id")}
+        WHERE si.tenant_id = $3 AND si.servicio_id = $1`,
+      [cargo.servicioId, String(cargo.cantidad), tenantId]
+    );
+    const costo = Number(r.rows[0]?.costo ?? 0);
+    if (costo > 0) return { costo, origen: "receta" };
+  }
+  return null;
+}
+
+/**
+ * Congela el costo de un cargo YA ESCRITO, leyendo lo que el cargo
+ * tiene: su movimiento, su presentación o su servicio.
+ *
+ * `agregarCargo` no la usa --ahí el costo se resuelve antes del INSERT,
+ * para que el cargo nazca con él--, pero la necesitan los guiones que
+ * escriben cargos directamente contra la base: las pruebas de los
+ * reportes y los guiones de migración. Sin esto, cada uno repetiría la
+ * misma cuenta y en un mes dirían números distintos.
+ *
+ * Devuelve lo que se congeló, o `null` si no había con qué.
+ */
+export async function congelarCostoDeCargo(
+  db: PoolClient,
+  tenantId: string,
+  cargoId: string
+): Promise<{ costo: number; origen: string } | null> {
+  const c = await db.query<{
+    movimiento_id: string | null;
+    presentacion_id: string | null;
+    servicio_id: string | null;
+    cantidad: string;
+  }>(
+    `SELECT movimiento_id, presentacion_id, servicio_id, cantidad::text
+       FROM vta_cargos WHERE id = $1 AND tenant_id = $2`,
+    [cargoId, tenantId]
+  );
+  if (c.rows.length === 0) return null;
+  const f = c.rows[0];
+  const congelado = await costoParaCongelar(db, tenantId, {
+    movimientoId: f.movimiento_id,
+    presentacionId: f.presentacion_id,
+    servicioId: f.servicio_id,
+    cantidad: Number(f.cantidad),
+  });
+  await db.query(
+    `UPDATE vta_cargos
+        SET costo_congelado = $2::numeric, costo_congelado_origen = $3,
+            costo_congelado_en = CASE WHEN $2::numeric IS NULL THEN NULL ELSE now() END
+      WHERE id = $1`,
+    [cargoId, congelado?.costo ?? null, congelado?.origen ?? null]
+  );
+  return congelado;
+}
 
 /**
  * EL INGRESO DE UN CARGO, Y POR QUÉ SUMA EL PAQUETE.

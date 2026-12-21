@@ -16,7 +16,48 @@ export interface TableColumn<T> {
   header: React.ReactNode;
   render: (row: T) => React.ReactNode;
   className?: string;
+  /**
+   * LA COLUMNA QUEDA PEGADA AL BORDE CUANDO LA TABLA SE DESBORDA.
+   *
+   * Pedido de Miguel del 15/12: «los botones Cobrar salen cortados» en
+   * la lista de cuentas de la caja. Los botones no estaban cortados —ya
+   * llevan `whitespace-nowrap`—: lo que pasaba es que la tabla es mas
+   * ancha que la pantalla, el contenedor la deja desplazar
+   * (`overflow-x-auto`) y la ULTIMA COLUMNA, que es la de las acciones,
+   * queda fuera de la vista. Para cobrar habia que desplazar la tabla a
+   * la derecha, y en una caja con alguien esperando eso es un clic que
+   * nadie encuentra.
+   *
+   * Con `fija: "derecha"` esa columna flota sobre el resto y siempre se
+   * ve. Es la columna de acciones de cualquier tabla; el nombre dice
+   * donde se pega y no «acciones» porque el componente no sabe que hay
+   * adentro.
+   *
+   * NO se usa por omision: una tabla que entra en la pantalla no
+   * necesita nada pegado, y pegar algo que no hace falta agrega una
+   * sombra y un borde que no explican nada.
+   */
+  fija?: "derecha";
 }
+
+/**
+ * Las clases de una celda pegada a la derecha.
+ *
+ * ESCRITAS ENTERAS Y EN UNA CONSTANTE, no armadas con `${}`: Tailwind
+ * lee el codigo como texto y una clase interpolada no se genera —no
+ * falla, no avisa, no se ve—. Es la misma trampa que ya mordio en los
+ * colores de cuadrante.
+ *
+ * `bg-inherit` y no `bg-surface`: la fila puede venir tenida
+ * (`rowClassName`), y una celda flotante con su propio fondo dejaria una
+ * costura de otro color justo donde esta el boton.
+ *
+ * El borde izquierdo es lo que avisa que la columna flota. Sin el, al
+ * desplazar la tabla el texto pasa por debajo y parece un error de
+ * dibujo.
+ */
+const CELDA_FIJA_DERECHA =
+  "sticky right-0 z-10 bg-inherit border-l border-black/5";
 
 export interface TableProps<T> {
   columns: TableColumn<T>[];
@@ -88,7 +129,10 @@ export function Table<T>({
                 <th
                   key={col.key}
                   aria-sort={activa ? (orden?.asc ? "ascending" : "descending") : undefined}
-                  className="px-6 py-3 text-xs font-bold uppercase tracking-wide text-primary"
+                  className={[
+                    "px-6 py-3 text-xs font-bold uppercase tracking-wide text-primary",
+                    col.fija === "derecha" ? CELDA_FIJA_DERECHA : "",
+                  ].join(" ")}
                 >
                   {ordenable ? (
                     <button
@@ -117,7 +161,12 @@ export function Table<T>({
             <tr
               key={rowKey(row)}
               className={[
-                "border-b border-black/5 last:border-0 hover:bg-background/40",
+                // `bg-surface` EXPLICITO para que la celda fija tenga un
+                // fondo que heredar: sin el, `bg-inherit` da transparente
+                // y el contenido de las otras columnas pasa por debajo.
+                // Una fila tenida por `rowClassName` lo pisa, que es lo
+                // que se quiere.
+                "border-b border-black/5 bg-surface last:border-0 hover:bg-background/40",
                 rowClassName?.(row) ?? "",
                 onRowClick ? "cursor-pointer" : "",
               ].join(" ")}
@@ -138,7 +187,14 @@ export function Table<T>({
               }
             >
               {columns.map((col) => (
-                <td key={col.key} className={["px-6 py-4", col.className ?? ""].join(" ")}>
+                <td
+                  key={col.key}
+                  className={[
+                    "px-6 py-4",
+                    col.fija === "derecha" ? CELDA_FIJA_DERECHA : "",
+                    col.className ?? "",
+                  ].join(" ")}
+                >
                   {col.render(row)}
                 </td>
               ))}

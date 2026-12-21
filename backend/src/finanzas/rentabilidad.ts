@@ -18,6 +18,12 @@ import { tipoCambioDelDia } from "./cuentasPagar";
 // tres visitas minimo y 3x el intervalo del cliente. Un segundo criterio
 // seria un cliente «en riesgo» aca y «al dia» en el CRM.
 import { clientesEnRiesgo } from "../crm/indicadores";
+import {
+  ETIQUETA_SIN_LINEA,
+  JOIN_LINEA_DEL_CARGO,
+  LINEA_DEL_CARGO,
+  lineaDelCargo,
+} from "./lineaDelCargo";
 
 // ---------------------------------------------------------------------
 // RENTABILIDAD Y MÁRGENES — prompt 10b, §2 (guía §8.3).
@@ -82,9 +88,15 @@ export type Agrupador = "linea" | "especialidad" | "medico";
 
 const EXPRESION_AGRUPADOR: Record<Agrupador, { clave: string; nombre: string; join: string }> = {
   linea: {
-    clave: "COALESCE(c.linea_negocio, 'sin_linea')",
-    nombre: "COALESCE(ln.nombre, 'Sin línea asignada')",
-    join: "LEFT JOIN lineas_negocio ln ON ln.codigo = c.linea_negocio",
+    // LA REGLA UNICA (ver `finanzas/lineaDelCargo.ts`): la linea de un
+    // cargo es la de su servicio o la de su producto, igual para lo
+    // importado y para lo cobrado en Vetline. Antes leia la columna
+    // `c.linea_negocio`, que el importador nunca escribio: los 49 050
+    // cargos importados de Medicavet caian TODOS en «sin linea», y el
+    // Pareto por linea no mostraba nada de la historia de la clinica.
+    clave: LINEA_DEL_CARGO,
+    nombre: `COALESCE(ln.nombre, '${ETIQUETA_SIN_LINEA}')`,
+    join: `${JOIN_LINEA_DEL_CARGO} LEFT JOIN lineas_negocio ln ON ln.codigo = ${LINEA_DEL_CARGO}`,
   },
   especialidad: {
     clave: "COALESCE(s.especialidad, 'sin_especialidad')",
@@ -199,7 +211,7 @@ export async function margenDeItems(
      SELECT CASE WHEN c.servicio_id IS NOT NULL THEN 'servicio' ELSE 'producto' END AS tipo,
             COALESCE(c.servicio_id::text, pre.producto_id::text) AS id,
             COALESCE(s.nombre, pr.nombre, c.descripcion) AS nombre,
-            COALESCE(s.linea_negocio, pr.linea_negocio, c.linea_negocio) AS linea,
+            ${lineaDelCargo("s", "pr")} AS linea,
             sum(c.cantidad)::text AS volumen,
             sum(${INGRESO_CARGO})::numeric(14,2)::text AS ingresos,
             COALESCE(sum(${COSTO_DIRECTO}), 0)::numeric(14,2)::text AS costo,
@@ -1116,12 +1128,13 @@ async function itemsPorLinea(
     margen: string;
   }>(
     `WITH ${CTE_COSTO_RECETA}, ${CTE_COMISION_POR_CARGO}
-     SELECT COALESCE(c.linea_negocio, 'sin_linea') AS linea,
+     SELECT ${LINEA_DEL_CARGO} AS linea,
             COALESCE(c.servicio_id::text, pre.producto_id::text, c.descripcion) AS item,
             sum(c.cantidad)::text AS volumen,
             COALESCE(sum(${INGRESO_CARGO} - ${COSTO_DIRECTO}), 0)::numeric(14,2)::text AS margen
        ${FROM_CARGOS_CON_COSTO}
        LEFT JOIN inv_presentaciones pre ON pre.id = c.presentacion_id
+       ${JOIN_LINEA_DEL_CARGO}
       WHERE ${CARGOS_DEL_PERIODO}
       GROUP BY 1, 2`,
     [tenantId, p.desde, p.hasta]
@@ -1477,11 +1490,12 @@ export async function paretoDeClientes(
        SELECT cu.propietario_id,
               c.cuenta_id,
               c.paciente_id,
-              c.linea_negocio,
+              ${LINEA_DEL_CARGO} AS linea_negocio,
               c.creado_en,
               ${INGRESO_CARGO} AS ingreso,
               ${COSTO_DIRECTO} AS costo
          ${FROM_CARGOS_CON_COSTO}
+         ${JOIN_LINEA_DEL_CARGO}
          JOIN vta_cuentas cu ON cu.id = c.cuenta_id
         WHERE c.tenant_id = $1 AND c.anulado_en IS NULL
           AND ${CUENTA_NO_ANULADA}

@@ -10,6 +10,7 @@ import {
   FROM_CARGOS_CON_COSTO,
   INGRESO_CARGO,
 } from "./costos";
+import { JOIN_LINEA_DEL_CARGO, LINEA_DEL_CARGO, lineaDelCargo, ETIQUETA_SIN_LINEA } from "./lineaDelCargo";
 
 // ---------------------------------------------------------------------
 // ESTADO DE RESULTADOS POR LÍNEA DE NEGOCIO — prompt 10b, §1.
@@ -477,11 +478,12 @@ export async function detalleDeLaLinea(
        LEFT JOIN vta_cuentas cu ON cu.id = c.cuenta_id
        LEFT JOIN propietarios prop ON prop.id = cu.propietario_id
        LEFT JOIN vta_cobros co ON co.cuenta_id = cu.id AND co.anulado_en IS NULL
+       ${JOIN_LINEA_DEL_CARGO}
       WHERE ${CARGOS_DEL_PERIODO}
         -- UNA VENTA ANULADA NO ES UN INGRESO. El COALESCE del predicado
         -- deja pasar el cargo sin cuenta, que acá llega por LEFT JOIN.
         AND ${CUENTA_NO_ANULADA}
-        AND COALESCE(c.linea_negocio, 'sin_linea') = $4
+        AND ${LINEA_DEL_CARGO} = $4
       ORDER BY c.creado_en DESC`,
     [tenantId, p.desde, p.hasta, linea]
   );

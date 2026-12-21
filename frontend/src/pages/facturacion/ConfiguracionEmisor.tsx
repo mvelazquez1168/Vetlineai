@@ -1,4 +1,5 @@
 import { plural } from "../../lib/plural";
+import { InterruptorDeEnvio } from "../../components/facturacion/InterruptorDeEnvio";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
 import { useFormularioSucio } from "../../hooks/useFormularioSucio";
 import { useEffect, useState } from "react";
@@ -218,6 +219,14 @@ export function ConfiguracionEmisor() {
         </div>
       )}
 
+      {/* EL INTERRUPTOR, ARRIBA DE LA LISTA DE VERIFICACIÓN. Es lo
+          primero que una clínica necesita decidir al empezar a cobrar
+          --«¿mando a Hacienda o todavía no?»-- y antes no se podía mover
+          desde ninguna pantalla. */}
+      <div className="mt-6">
+        <InterruptorDeEnvio />
+      </div>
+
       <ListaDeVerificacion />
 
       <Card className="mt-6">
@@ -241,8 +250,13 @@ export function ConfiguracionEmisor() {
           {campo("Número de identificación", "numeroIdentificacion", { placeholder: "3101123456" })}
           {campo("Razón social", "nombre", { placeholder: "Veterinaria Los Robles S.A." })}
           {campo("Nombre comercial", "nombreComercial", { placeholder: "Veterinaria Los Robles" })}
-          {campo("Actividad económica (6 dígitos)", "codigoActividadEconomica", {
-            placeholder: "750000",
+          {/* SEIS CARACTERES, NO SEIS DIGITOS. Medicavet tiene inscrita
+              «7500.0» y Hacienda se la acepta (factura 2377 del
+              11/12/2026): el XSD pide largo 6 y no impone que sean
+              numeros. Decir «6 digitos» en la etiqueta hacia que la
+              clinica creyera que su propio codigo estaba mal. */}
+          {campo("Actividad económica (6 caracteres)", "codigoActividadEconomica", {
+            placeholder: "7500.0",
             maxLength: 6,
           })}
           {campo("Correo", "correo", { placeholder: "facturacion@clinica.com" })}
@@ -281,11 +295,16 @@ export function ConfiguracionEmisor() {
         {esAdminClinica && (
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
             <Input
-              label="Código (6 dígitos)"
+              label="Código (6 caracteres)"
+              placeholder="7500.0"
               value={nuevaActividad.codigo}
               maxLength={6}
               onChange={(e) =>
-                setNuevaActividad({ ...nuevaActividad, codigo: e.target.value.replace(/\D/g, "") })
+                // SIN `replace(/\D/g, "")`: ese filtro le borraba el punto a
+                // «7500.0» mientras se escribia y dejaba «75000», que es
+                // OTRA actividad. El codigo se guarda tal como esta
+                // inscrito ante Tributacion.
+                setNuevaActividad({ ...nuevaActividad, codigo: e.target.value })
               }
             />
             <Input

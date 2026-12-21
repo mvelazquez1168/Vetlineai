@@ -120,6 +120,22 @@ export async function enviarMensaje(
     tipo: string;
     texto: string;
     ahora?: Date;
+    /**
+     * `true` = nadie apretó un botón para este mensaje en particular.
+     *
+     * ES LO QUE PRENDE EL TOPE DE UN MENSAJE CADA 7 DÍAS POR CLIENTE
+     * (`envios.dias_entre_mensajes_por_cliente`), y FALTABA: esta función
+     * es el camino de envío de las campañas, y al no pasarlo el tope
+     * **nunca corría para una campaña**. El propio comentario de
+     * `SolicitudEnvio.automatico` dice que «lo ponen los jobs, los
+     * programas de fidelización, LAS CAMPAÑAS y la cola de
+     * recordatorios»; las campañas eran las únicas que no.
+     *
+     * Se podría haber resuelto mirando `tipo === "campana"` acá adentro,
+     * y es peor: la próxima clase de envío automático volvería a
+     * olvidarse, sin fallar. Quien envía dice si es automático.
+     */
+    automatico?: boolean;
   }
 ): Promise<ResultadoEnvio> {
   const veredicto = await puedeEnviar(db, {
@@ -130,6 +146,7 @@ export async function enviarMensaje(
     finalidad: s.finalidad,
     tipo: s.tipo,
     ahora: s.ahora,
+    automatico: s.automatico,
   });
 
   if (!veredicto.puede) {
@@ -327,7 +344,13 @@ export async function anotarCorreoDeNotificacion(
     propietarioId: string;
     pacienteId?: string | null;
     tipo: string;
-    estado: "enviado" | "fallido" | "bloqueado";
+    /**
+     * `frenado` NO es `bloqueado` ni `fallido` (migracion 302, punto 20):
+     * es un freno DE LA CLINICA --su plantilla tiene una variable sin
+     * resolver-- y se arregla editandola. `bloqueado` mira al cliente y
+     * `fallido` al proveedor.
+     */
+    estado: "enviado" | "fallido" | "bloqueado" | "frenado";
     motivo?: string | null;
     correoEnviadoId?: string | null;
   }

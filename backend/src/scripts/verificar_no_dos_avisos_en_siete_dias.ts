@@ -121,7 +121,7 @@ async function main() {
       [tenantId, pacienteId, HOY]
     );
 
-    // LA MASCOTA TIENE QUE HABER VENIDO. `VINO_EN_LOS_ULTIMOS_TRES_ANIOS`
+    // LA MASCOTA TIENE QUE HABER VENIDO. `VINO_EN_LOS_ULTIMOS_12_MESES`
     // exige una atencion, una cita completada o una cuenta: un paciente
     // que nunca piso la clinica no recibe recordatorios, y eso es
     // deliberado --es el filtro que evita escribirle a los 1 308

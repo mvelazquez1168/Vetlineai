@@ -60,6 +60,47 @@ async function insertarFila(
 }
 
 /**
+ * EL RESULTADO DE LA OPERACIÓN, que es lo que la bitácora no guardaba.
+ *
+ * Pedido de Miguel del 15 de diciembre: «que `bitacora_auditoria.detalle`
+ * registre el código de respuesta y, si hubo error o aviso, el mensaje».
+ *
+ * ---------------------------------------------------------------------
+ * POR QUÉ, CON EL CASO QUE LO PIDIÓ
+ * ---------------------------------------------------------------------
+ *
+ * Alguien intentó crear una ficha de propietario y el sistema respondió
+ * algo que la persona no recordaba. La pregunta «¿qué mensaje exacto dio
+ * el sistema al guardar?» no se pudo contestar: la bitácora **no tenía
+ * la fila**, porque el middleware cortaba en seco todo lo que no fuera
+ * 2xx. Un registro que solo guarda lo que salió bien contesta la mitad
+ * más fácil de las preguntas y ninguna de las difíciles: quién intentó
+ * borrar algo y no pudo, a quién le rebotó un permiso, cuántas veces
+ * falló un alta antes de salir.
+ *
+ * ---------------------------------------------------------------------
+ * EL MENSAJE SOLO CUANDO HUBO PROBLEMA
+ * ---------------------------------------------------------------------
+ *
+ * En un 2xx el detalle es el código y nada más. El cuerpo de una
+ * respuesta exitosa es el recurso entero —una ficha de paciente con su
+ * historia— y copiarlo a la bitácora sería duplicar el expediente en una
+ * tabla de auditoría, con el dato clínico adentro y la purga de
+ * contenido sin enterarse.
+ *
+ * De 400 para arriba se guarda el mensaje, que es corto y es
+ * exactamente lo que la persona vio en pantalla.
+ */
+export function resultadoDeLaRespuesta(codigo: number, cuerpo: unknown): { codigo: number; mensaje?: string } {
+  if (codigo < 400) return { codigo };
+  const c = cuerpo as { error?: unknown; mensaje?: unknown; message?: unknown } | null;
+  const texto = [c?.error, c?.mensaje, c?.message].find((x) => typeof x === "string" && x.trim());
+  // SIN MENSAJE SE GUARDA IGUAL, con el código solo: un 500 sin cuerpo
+  // es justamente el que hay que poder encontrar después.
+  return typeof texto === "string" ? { codigo, mensaje: texto.slice(0, 500) } : { codigo };
+}
+
+/**
  * Middleware GLOBAL de auditoría — se monta una sola vez en index.ts,
  * antes de los routers de negocio. Resuelve el usuario en paralelo al
  * `authenticate` que corre dentro de cada router (best-effort: si el
@@ -91,13 +132,13 @@ export async function auditoria(req: Request, res: Response, next: NextFunction)
   }) as typeof res.json;
 
   res.on("finish", () => {
-    if (res.statusCode < 200 || res.statusCode >= 300) return;
     const pathSinQuery = req.originalUrl.split("?")[0];
     insertarFila(
       authConfirmado,
       `${req.method} ${pathSinQuery}`,
       inferirEntidad(pathSinQuery),
-      extraerEntidadId(cuerpoRespuesta)
+      extraerEntidadId(cuerpoRespuesta),
+      resultadoDeLaRespuesta(res.statusCode, cuerpoRespuesta)
     );
   });
 

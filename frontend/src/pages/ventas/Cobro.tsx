@@ -32,6 +32,7 @@ import {
 import { ReceptorEncontrado, facturacionCrApi } from "../../lib/facturacionCrApi";
 import { useAuth } from "../../hooks/useAuth";
 import { useBuscarClientes, detalleDelCliente } from "../../hooks/useBuscarClientes";
+import { useDialogos } from "../../hooks/useDialogos";
 
 // ---------------------------------------------------------------------
 // LA PANTALLA DE COBRO. Es la más usada de la clínica, así que está
@@ -90,14 +91,41 @@ interface MedioElegido {
   referencia: string;
 }
 
-const MEDIOS = [
+const MEDIOS_FISCALES = [
   { value: "01", label: "Efectivo" },
   { value: "02", label: "Tarjeta" },
   { value: "06", label: "SINPE Móvil" },
   { value: "04", label: "Transferencia" },
-  { value: "anticipo", label: "Saldo a favor del cliente" },
-  { value: "credito", label: "A crédito" },
 ];
+
+/**
+ * LOS MEDIOS QUE ESTE COBRO PUEDE USAR.
+ *
+ * «A crédito» NO se ofrece si el cliente no tiene crédito habilitado
+ * —pedido de Miguel del 15/12—. Antes estaba siempre, y elegirlo
+ * terminaba en un error varios pasos después: ofrecer una opción que
+ * nunca va a funcionar es peor que no ofrecerla.
+ *
+ * La excepción es cuando el medio YA ESTÁ ELEGIDO: si el cobro quedó a
+ * medias y el crédito se deshabilitó entretanto, la opción sigue en la
+ * lista para que el selector no se quede mostrando un valor que no
+ * figura entre sus opciones —eso lo dibuja vacío y nadie entiende por
+ * qué—. El rechazo lo da la validación, con su motivo.
+ */
+function mediosDisponibles(opciones: {
+  hayCliente: boolean;
+  creditoHabilitado: boolean;
+  creditoYaElegido: boolean;
+}) {
+  const lista = [...MEDIOS_FISCALES];
+  if (opciones.hayCliente) {
+    lista.push({ value: "anticipo", label: "Saldo a favor del cliente" });
+  }
+  if ((opciones.hayCliente && opciones.creditoHabilitado) || opciones.creditoYaElegido) {
+    lista.push({ value: "credito", label: "A crédito" });
+  }
+  return lista;
+}
 
 /**
  * UN RESULTADO DEL BUSCADOR, de cualquiera de los tres tipos.
@@ -106,6 +134,14 @@ const MEDIOS = [
  * «vacuna» y no le interesa si eso es un producto, un servicio o un
  * paquete — le interesa agregarlo.
  */
+/** Un lote del que puede salir una línea. */
+interface LoteDisponible {
+  id: string;
+  numero: string;
+  cantidad: number;
+  vence: string | null;
+}
+
 type Hallazgo =
   | {
       tipo: "producto";
@@ -116,6 +152,16 @@ type Hallazgo =
       existencia: number;
       unidad: string;
       factor: number;
+      /**
+       * ES UN MEDICAMENTO CONTROLADO — D-042.
+       *
+       * Cambia el flujo: antes de agregar la línea hay que decir de qué
+       * lote sale. No hay FEFO para un controlado: de qué frasco salió no
+       * lo decide un algoritmo, lo dice quien lo tiene en la mano, y el
+       * libro que mira la autoridad se lleva con ese dato.
+       */
+      esControlado: boolean;
+      lotes: LoteDisponible[];
     }
   | { tipo: "servicio"; id: string; titulo: string; detalle: string; precio: number | null }
   | { tipo: "paquete"; id: string; titulo: string; detalle: string; precio: number | null };
@@ -161,6 +207,7 @@ export function Cobro() {
   }, [parametros]);
   const navegar = useNavigate();
   const toast = useToast();
+  const { confirmar, dialogos } = useDialogos();
   const { puede } = useAuth();
 
   const puedeEditarPrecio = puede("caja.precio_editar");
@@ -185,8 +232,13 @@ export function Cobro() {
       producto: string;
       existencia: number;
       unidad: string;
+      esControlado: boolean;
+      lotes: LoteDisponible[];
     }>
   >([]);
+  /** La línea de controlado que espera que digan de qué lote sale. */
+  const [pidiendoLote, setPidiendoLote] = useState<Hallazgo | null>(null);
+  const [loteElegido, setLoteElegido] = useState("");
   const [servicios, setServicios] = useState<Servicio[]>([]);
   const [plantillas, setPlantillas] = useState<Plantilla[]>([]);
   const [plantillaSugerida, setPlantillaSugerida] = useState<string | null>(null);
@@ -234,6 +286,27 @@ export function Cobro() {
   // el cobro fallara para enterarse de que no alcanzaba, o no usarlo
   // nunca porque no sabia que existia.
   const [saldoAFavor, setSaldoAFavor] = useState<number | null>(null);
+  /** El crédito del cliente de la cuenta: decide si «A crédito» se ofrece. */
+  const [creditoCliente, setCreditoCliente] = useState<{
+    habilitado: boolean;
+    limite: number;
+    usado: number;
+    disponible: number;
+  } | null>(null);
+  /**
+   * EL MISMO VEREDICTO QUE VA A DAR EL COBRO, antes de apretar.
+   *
+   * Lo contesta `POST /ventas/credito/revisar`, que llama a la función
+   * que usa `cobrar()`. No es una segunda validación escrita acá: si lo
+   * fuera, el día que una de las dos cambie la pantalla dejaría pasar
+   * algo que el backend rechaza, o al revés.
+   */
+  const [avisoCredito, setAvisoCredito] = useState<{
+    ok: boolean;
+    problema?: string;
+    motivo?: string;
+    montoACredito: number;
+  } | null>(null);
   const [buscaCliente, setBuscaCliente] = useState("");
   const { clientes, error: errorBusqueda, limpiar: limpiarClientes } = useBuscarClientes(buscaCliente);
 
@@ -247,6 +320,32 @@ export function Cobro() {
   // backend la resuelve, que es lo que evita tener dos criterios de qué
   // dato falta.
   const [eleccionReceptor, setEleccionReceptor] = useState<EleccionReceptor | null>(null);
+
+  // CÓMO SE VA A DOCUMENTAR ESTA VENTA — defecto del 18/12.
+  //
+  // Con el módulo de facturación apagado, un bloqueo de la plataforma o
+  // el interruptor en «no enviar», la venta se cierra con un documento
+  // interno. En ese caso NO se piden datos fiscales: pedirlos fue lo que
+  // armó, en la Clínica Demo, una factura que nunca se iba a emitir --y
+  // el cobro de ₡1 356 falló entero--.
+  //
+  // Se pregunta al router de VENTAS y no al de facturación: ese está
+  // detrás de `requiereModulo("facturacion")` y con el módulo apagado
+  // --el caso-- responde 403.
+  const [documenta, setDocumenta] = useState<{
+    documento: "electronico" | "interno";
+    porque: string | null;
+    pideDatosFiscales: boolean;
+  } | null>(null);
+  useEffect(() => {
+    ventasApi
+      .comoSeDocumenta()
+      .then(setDocumenta)
+      // SI NO SE PUEDE PREGUNTAR, SE ASUME LO MÁS PARECIDO A ANTES:
+      // documento electrónico. El backend decide igual, así que el peor
+      // caso es pedir datos que no hacían falta, no cobrar de más.
+      .catch(() => setDocumenta({ documento: "electronico", porque: null, pideDatosFiscales: true }));
+  }, []);
   const [resumenReceptor, setResumenReceptor] = useState<ResumenReceptor | null>(null);
   const [condicionVenta, setCondicionVenta] = useState("01");
   // LA MONEDA DEL COMPROBANTE es otra cosa que la moneda con la que paga.
@@ -257,6 +356,14 @@ export function Cobro() {
   const [tipoCambio, setTipoCambio] = useState<number | null>(null);
 
   const refBusqueda = useRef<HTMLInputElement>(null);
+  /**
+   * Si la cuenta la abrió ESTA visita.
+   *
+   * Una cuenta a la que se llegó por la lista o desde una atención no se
+   * descarta aunque esté vacía: no es basura de esta visita, y alguien
+   * puede estar por cargarle algo.
+   */
+  const abiertaAca = useRef(false);
 
   // --- Carga inicial --------------------------------------------------
   useEffect(() => {
@@ -298,6 +405,22 @@ export function Cobro() {
         for (const p of r.productos) {
           try {
             const d = await inventarioApi.producto(p.id);
+            // DE ACÁ SALE SI ES CONTROLADO Y CON QUÉ LOTES: el detalle del
+            // producto ya trae las dos cosas, así que no hace falta otra
+            // llamada al elegirlo --y la caja no puede quedarse esperando
+            // una consulta con el cliente enfrente--.
+            const controlado = Boolean(
+              (d.producto as { sustancia_controlada_id?: string | null })
+                .sustancia_controlada_id
+            );
+            const lotes: LoteDisponible[] = (d.lotes ?? [])
+              .filter((l) => Number(l.cantidad) > 0)
+              .map((l) => ({
+                id: l.id,
+                numero: l.numero,
+                cantidad: Number(l.cantidad),
+                vence: l.vencimiento ?? null,
+              }));
             for (const pr of d.presentaciones.filter((x) => x.activo && x.para_venta)) {
               todas.push({
                 id: pr.id,
@@ -307,6 +430,8 @@ export function Cobro() {
                 producto: p.nombre,
                 existencia: Number(p.existencia),
                 unidad: p.unidad_base,
+                esControlado: controlado,
+                lotes,
               });
             }
           } catch {
@@ -332,13 +457,72 @@ export function Cobro() {
     try {
       const r = await ventasApi.descartarCuenta(cuentaId);
       toast.exito(`La cuenta #${r.numero} se descarto: nunca tuvo nada.`);
-      navegar("/caja");
+      // `/caja` TAMPOCO EXISTE --segunda ruta inventada del mismo
+      // archivo, hermana de `/caja/cobro`--. Se vuelve al turno si lo hay,
+      // y si no a la caja del día.
+      navegar(sesionId ? `/ventas/caja/${sesionId}` : "/ventas");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "No se pudo descartar la cuenta.");
     } finally {
       setDescartando(false);
     }
   };
+
+  /**
+   * LA CUENTA VACIA SE DESCARTA AL SALIR, no solo si alguien aprieta el
+   * boton.
+   *
+   * DEFECTO MEDIDO EL 15/12 EN LA DEMO: 11 de 19 cuentas abiertas estaban
+   * vacias, 6 de ellas sin cliente, creadas entre las 04:03 y las 04:10
+   * de entrar y salir del cobro. En Medicavet, 3 de 3.
+   *
+   * `e34e33d` construyo la CAPACIDAD de descartar --el boton y el
+   * endpoint-- pero no el descarte AUTOMATICO: si la persona entra y se
+   * va con Esc, con el boton de volver o cerrando la pestaña, la cuenta
+   * queda abierta y vacia para siempre. Y como cada entrada al cobro abre
+   * una cuenta nueva (ver el `useEffect` de abajo), el numero salta de
+   * #19904 a #19907 en siete minutos.
+   *
+   * SE MIRA LA REFERENCIA Y NO EL ESTADO. El efecto de limpieza corre con
+   * los valores que tenia al montarse, no con los ultimos: leer `cargos`
+   * ahi descartaria una cuenta que SI tiene cargos. Por eso el dato viaja
+   * en un `ref`, que siempre tiene lo de ahora.
+   *
+   * NO PIDE CONFIRMACION, y es deliberado: una cuenta sin un solo cargo y
+   * sin cliente no es nada que alguien haya hecho. Preguntar seria pedirle
+   * a recepcion que decida sobre algo que no existe.
+   */
+  const estadoAlSalir = useRef<{ id: string | null; vacia: boolean; propia: boolean }>({
+    id: null,
+    vacia: true,
+    propia: false,
+  });
+  estadoAlSalir.current = {
+    id: cuentaId,
+    vacia: cargos.length === 0 && !cliente,
+    // SOLO LA QUE ESTA PANTALLA ABRIO. Una cuenta que ya existia --se
+    // llego por la lista o desde una atencion-- no se descarta aunque
+    // este vacia: no es basura de esta visita.
+    propia: abiertaAca.current,
+  };
+
+  useEffect(() => {
+    const soltar = () => {
+      const e = estadoAlSalir.current;
+      if (!e.id || !e.vacia || !e.propia) return;
+      // `keepalive` PARA QUE SOBREVIVA AL CIERRE DE LA PESTAÑA: un fetch
+      // normal se cancela cuando el documento se descarga, y entonces la
+      // cuenta queda igual. Es lo mismo que ya hace el autoguardado de la
+      // atencion.
+      void ventasApi.descartarCuentaAlSalir(e.id);
+    };
+    window.addEventListener("beforeunload", soltar);
+    return () => {
+      window.removeEventListener("beforeunload", soltar);
+      soltar();
+    };
+    // Sin dependencias A PROPOSITO: se registra una vez y lee del ref.
+  }, []);
 
   const recargarCuenta = useCallback(async (id: string) => {
     const d = await ventasApi.cuenta(id);
@@ -383,6 +567,8 @@ export function Cobro() {
           const nueva = await ventasApi.abrirCuenta({ sesionId: sesionId || undefined });
           id = nueva.id;
           setCuentaId(id);
+          // LA ABRIO ESTA VISITA: solo esas se descartan al salir.
+          abiertaAca.current = true;
         }
         await recargarCuenta(id);
       } catch (err) {
@@ -400,13 +586,63 @@ export function Cobro() {
   useEffect(() => {
     if (!cliente?.id) {
       setSaldoAFavor(null);
+      setCreditoCliente(null);
       return;
     }
     ventasApi
       .cuentaCorriente(cliente.id)
-      .then((r) => setSaldoAFavor(Number(r.saldoAFavor ?? 0)))
-      .catch(() => setSaldoAFavor(null));
+      .then((r) => {
+        setSaldoAFavor(Number(r.saldoAFavor ?? 0));
+        // El crédito viene en la MISMA respuesta: no hace falta una
+        // segunda llamada para saber si se ofrece «A crédito».
+        setCreditoCliente(
+          r.credito
+            ? {
+                habilitado: Boolean(r.credito.habilitado),
+                limite: Number(r.credito.limite ?? 0),
+                usado: Number(r.credito.usado ?? 0),
+                disponible: Number(r.credito.disponible ?? 0),
+              }
+            : null
+        );
+      })
+      .catch(() => {
+        setSaldoAFavor(null);
+        setCreditoCliente(null);
+      });
   }, [cliente?.id]);
+
+  /**
+   * LA REVISIÓN DEL CRÉDITO, EN VIVO.
+   *
+   * Con retardo porque se dispara al teclear el monto, y pidiéndole la
+   * respuesta al backend en vez de calcularla acá: el texto que se
+   * muestra es LITERALMENTE el que el cobro va a devolver si se aprieta
+   * igual. Ver `revisarVentaACredito`.
+   */
+  useEffect(() => {
+    const hayCredito = medios.some((m) => m.medio === "credito" && Number(m.monto) > 0);
+    const condicionDice = condicionVenta !== "01";
+    // Sin crédito por ningún lado no hay nada que revisar, y preguntar
+    // en cada tecla de una venta de contado es ruido.
+    if (!hayCredito && !condicionDice) {
+      setAvisoCredito(null);
+      return;
+    }
+    const t = setTimeout(() => {
+      ventasApi
+        .revisarCredito({
+          deudorId: cliente?.id ?? null,
+          condicionVenta,
+          medios: medios
+            .filter((m) => Number(m.monto) > 0)
+            .map((m) => ({ medio: m.medio, monto: Number(m.monto), moneda: m.moneda })),
+        })
+        .then(setAvisoCredito)
+        .catch(() => setAvisoCredito(null));
+    }, 400);
+    return () => clearTimeout(t);
+  }, [medios, condicionVenta, cliente?.id]);
 
   /**
    * Asocia el cliente A LA CUENTA, en el backend.
@@ -456,7 +692,23 @@ export function Cobro() {
         } else {
           toast.aviso((err as Error).message, {
             etiqueta: `Ir a la cuenta #${o.numero}`,
-            alUsar: () => navegar(`/caja/cobro?cuenta=${o.cuentaId}`),
+            // LA MISMA RUTA QUE USA LA LISTA DE CUENTAS ABIERTAS.
+            //
+            // Decía `/caja/cobro?cuenta=…`, que NO EXISTE: la ruta real
+            // es `/ventas/cobro/:id`, y el router caía al Inicio. Era la
+            // única referencia a `/caja/` en todo el frontend --un enlace
+            // suelto, escrito de memoria, que nunca llevó a ningún lado--.
+            //
+            // Y lleva el `?sesion=`, como la lista (`CajaDelDia`, la
+            // columna de cuentas abiertas): sin él la pantalla de cobro
+            // abre sin turno y no deja cobrar, que es llegar a la cuenta
+            // correcta pero inservible.
+            alUsar: () =>
+              navegar(
+                sesionId
+                  ? `/ventas/cobro/${o.cuentaId}?sesion=${sesionId}`
+                  : `/ventas/cobro/${o.cuentaId}`
+              ),
           });
         }
       } else {
@@ -484,14 +736,14 @@ export function Cobro() {
     otraCuentaId: string,
     elegido: ReceptorEncontrado | null
   ) => {
-    if (
-      !window.confirm(
-        `Se va a cerrar la cuenta #${numero}, que no tiene ningún cargo, y el cliente queda en ` +
-          `esta cuenta.\n\n¿Seguir?`
-      )
-    ) {
-      return;
-    }
+    const sigue = await confirmar({
+      titulo: `Cerrar la cuenta #${numero} y usar esta`,
+      detalle:
+        `La cuenta #${numero} no tiene ningún cargo, así que se cierra y el cliente queda en ` +
+        `esta. No se pierde nada: una cuenta vacía no tiene qué perder.`,
+      etiquetaConfirmar: `Cerrar la #${numero}`,
+    });
+    if (!sigue) return;
     try {
       await ventasApi.descartarCuenta(otraCuentaId);
       toast.exito(`La cuenta #${numero} se cerró. Ahora el cliente está en esta.`);
@@ -533,6 +785,8 @@ export function Cobro() {
         existencia: p.existencia,
         unidad: p.unidad,
         factor: Number(p.factor),
+        esControlado: p.esControlado,
+        lotes: p.lotes,
       }));
     const deServicios: Hallazgo[] = servicios
       .filter((s) => s.nombre.toLowerCase().includes(q) || s.codigo.toLowerCase().includes(q))
@@ -557,9 +811,19 @@ export function Cobro() {
     return [...deProductos, ...deServicios, ...dePaquetes].slice(0, 10);
   }, [busqueda, presentaciones, servicios, plantillas]);
 
-  const agregar = async (hallazgo: Hallazgo) => {
+  const agregar = async (hallazgo: Hallazgo, lote?: string) => {
     if (!cuentaId) return;
     const cant = Number(cantidad.replace(",", ".")) || 1;
+
+    // EL LOTE DE UN CONTROLADO SE PIDE ANTES DE AGREGAR (D-042). El
+    // backend lo rechaza igual --`LoteObligatorio`--, pero hacer que la
+    // caja lo descubra con un error rojo después de apretar «Agregar» es
+    // hacerle perder el intento a quien tiene el cliente enfrente.
+    if (hallazgo.tipo === "producto" && hallazgo.esControlado && !lote) {
+      setPidiendoLote(hallazgo);
+      setLoteElegido(hallazgo.lotes[0]?.id ?? "");
+      return;
+    }
 
     if (hallazgo.tipo === "paquete") {
       // No se agrega desde acá: necesita la mascota y sus
@@ -587,11 +851,14 @@ export function Cobro() {
           ? { presentacionId: hallazgo.id }
           : { servicioId: hallazgo.id }),
         cantidad: cant,
+        ...(lote ? { loteId: lote } : {}),
         // `null` explícito = a precio base. Sin esto el backend usaría
         // la preseleccionada de la clínica y el cajero no podría
         // volver al base para una línea.
         listaPrecioId: listaId || null,
       });
+      setPidiendoLote(null);
+      setLoteElegido("");
       setTotales(r.totales);
       await recargarCuenta(cuentaId);
       setBusqueda("");
@@ -1066,6 +1333,60 @@ export function Cobro() {
         />
       )}
 
+      {/* ------------------------- De qué lote sale el controlado (D-042) */}
+      {pidiendoLote && (
+        <Modal
+          open
+          onClose={() => setPidiendoLote(null)}
+          title="¿De qué lote sale?"
+          ancho="md"
+          tipo="formulario"
+          footer={
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setPidiendoLote(null)}>
+                Cancelar
+              </Button>
+              <Button
+                disabled={!loteElegido || ocupado}
+                onClick={() => void agregar(pidiendoLote, loteElegido)}
+              >
+                Agregar la línea
+              </Button>
+            </div>
+          }
+        >
+          <p className="text-sm text-text-secondary">
+            <strong>{pidiendoLote.titulo}</strong> es un medicamento controlado. El libro que
+            mira la autoridad se lleva por lote, así que no se puede agregar sin decir de cuál
+            sale: acá no hay «el que venza primero».
+          </p>
+          <div className="mt-3">
+            {pidiendoLote.tipo === "producto" && pidiendoLote.lotes.length === 0 ? (
+              <p className="text-sm text-danger">
+                No hay ningún lote con existencia de este producto. Hay que ingresarlo al
+                inventario antes de poder venderlo.
+              </p>
+            ) : (
+              <Select
+                label="Lote"
+                value={loteElegido}
+                onChange={(e) => setLoteElegido(e.target.value)}
+                options={
+                  pidiendoLote.tipo === "producto"
+                    ? pidiendoLote.lotes.map((l) => ({
+                        value: l.id,
+                        label: `${l.numero} · quedan ${l.cantidad}${
+                          l.vence ? ` · vence ${l.vence.slice(0, 10)}` : ""
+                        }`,
+                      }))
+                    : []
+                }
+              />
+            )}
+          </div>
+        </Modal>
+      )}
+
       {/* ------------------------------------------- Quitar una línea */}
       {quitando && (
         <Modal
@@ -1128,6 +1449,25 @@ export function Cobro() {
           }
         >
           <div className="space-y-2">
+            {/* LO QUE VA A RECIBIR EL CLIENTE, DICHO ANTES DE COBRAR. Con
+                documento interno no hay nada fiscal que elegir, y el
+                formulario lo refleja en vez de ofrecer campos que no se
+                van a usar. */}
+            {documenta?.documento === "interno" && (
+              <div className="rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">
+                <p className="font-semibold text-text-primary">
+                  Esta venta se cierra con un documento interno, sin valor fiscal.
+                </p>
+                <p className="mt-1 text-text-secondary">{documenta.porque}</p>
+                <p className="mt-1 text-xs text-text-muted">
+                  La venta se registra, la caja se mueve y el inventario se descuenta igual. No se
+                  manda nada a Hacienda.
+                </p>
+              </div>
+            )}
+
+            {documenta?.pideDatosFiscales !== false && (
+            <>
             <Select
               label="Comprobante"
               name="tipoComprobante"
@@ -1195,6 +1535,55 @@ export function Cobro() {
                 { value: "10", label: "Crédito hasta 90 días (art. 27 LIVA)" },
               ]}
             />
+            </>
+            )}
+
+            {/* EL CRÉDITO, ARRIBA DE LOS MEDIOS Y CON SU MOTIVO.
+
+                Las cinco situaciones que Miguel probó el 15/12 caen
+                todas acá, con el texto que el backend va a devolver si
+                se aprieta igual. El botón de arreglo existe porque en
+                dos de las cinco —la condición y los medios que no
+                coinciden— la corrección es un solo campo, y hacérsela
+                buscar al cajero con un cliente enfrente es gratuito.
+                Lo que NO se hace es cambiar la condición de venta sola:
+                es un dato fiscal, y lo elige una persona. */}
+            {avisoCredito && !avisoCredito.ok && (
+              <div className="rounded-lg bg-warning/15 px-3 py-2 text-sm text-text-primary">
+                <p>{avisoCredito.motivo}</p>
+                {avisoCredito.problema === "credito_sin_condicion" && (
+                  <Button
+                    variant="ghost"
+                    className="mt-1 px-0 text-sm underline"
+                    onClick={() => setCondicionVenta("10")}
+                  >
+                    Poner la condición en «Crédito hasta 90 días»
+                  </Button>
+                )}
+                {avisoCredito.problema === "condicion_sin_credito" && (
+                  <Button
+                    variant="ghost"
+                    className="mt-1 px-0 text-sm underline"
+                    onClick={() => setCondicionVenta("01")}
+                  >
+                    Poner la condición en «Contado»
+                  </Button>
+                )}
+              </div>
+            )}
+
+            {/* LO QUE LE QUEDA DE CRÉDITO, cuando lo tiene y lo está
+                usando. Es el mismo criterio que el saldo a favor: antes
+                de elegir, no después de equivocarse. */}
+            {avisoCredito?.ok &&
+              avisoCredito.montoACredito > 0 &&
+              creditoCliente?.habilitado && (
+                <div className="rounded-lg bg-success/15 px-3 py-2 text-sm text-text-primary">
+                  Se lleva <strong>{formatearMonto(avisoCredito.montoACredito)}</strong> a crédito.
+                  Le quedaban {formatearMonto(creditoCliente.disponible)} de un límite de{" "}
+                  {formatearMonto(creditoCliente.limite)}.
+                </div>
+              )}
 
             {/* EL SALDO A FAVOR, ARRIBA DE LOS MEDIOS. El §5 lo pide
                 explicito: «verifica que tambien muestre el saldo a favor
@@ -1220,7 +1609,11 @@ export function Cobro() {
                         ms.map((x, j) => (j === i ? { ...x, medio: e.target.value } : x))
                       )
                     }
-                    options={MEDIOS}
+                    options={mediosDisponibles({
+                      hayCliente: Boolean(cliente?.id),
+                      creditoHabilitado: Boolean(creditoCliente?.habilitado),
+                      creditoYaElegido: m.medio === "credito",
+                    })}
                   />
                   <Select
                     label="Moneda"
@@ -1289,6 +1682,7 @@ export function Cobro() {
           </div>
         </Modal>
       )}
+      {dialogos}
     </div>
   );
 }

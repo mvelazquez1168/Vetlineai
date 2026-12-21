@@ -2,6 +2,7 @@ import { PoolClient } from "pg";
 import { puedeEnviar } from "./consentimientos";
 import { registrarInteraccion } from "./interacciones";
 import { nombreDePila } from "../nombreDePila";
+import { Resuelta, resolverPlantilla } from "../mensajes/plantilla";
 
 // ---------------------------------------------------------------------
 // WHATSAPP ASISTIDO — prompt 20 (punto 12 de la cola)
@@ -935,6 +936,90 @@ export const VARIABLES_DISPONIBLES = [
   { clave: "servicio", que: "El servicio o el preventivo del aviso" },
 ] as const;
 
+/**
+ * DE DÓNDE SALEN `fecha`, `hora` Y `servicio` DE CADA TIPO DE AVISO.
+ *
+ * DEFECTO REAL QUE ESTO CIERRA, encontrado por el verificador el 15/12.
+ * `emitirNotificacion` llamaba a `textoDeWhatsApp` sin pasar ninguna de
+ * las tres, y las tres aparecen en **diez de las doce** plantillas de
+ * acá abajo. Mientras el hueco quedaba a la vista eso se veía feo y
+ * salía igual; desde que una plantilla sin resolver **no se envía**, el
+ * mismo olvido apagaría el canal entero: todos los avisos de vacuna, de
+ * cita y de preventivo quedarían `frenada` para siempre.
+ *
+ * Los datos nunca faltaron: viven en `datosCorreo`, que es tipado por
+ * tipo (`DatosPlantilla` en `correos.ts`). Lo que faltaba era la
+ * traducción, y vive acá —al lado de las plantillas que la consumen—
+ * para que agregar una plantilla con `{{servicio}}` y olvidarse de
+ * alimentarlo sea un cambio que se ve en el mismo archivo.
+ *
+ * Lo que NO hace: inventar. Un tipo que no tiene de dónde sacar la fecha
+ * devuelve `undefined` y la plantilla se frena, que es exactamente lo
+ * que Miguel pidió.
+ */
+export function datosDePlantillaDelAviso(
+  tipo: string,
+  datos: Record<string, unknown> | null | undefined
+): { fecha?: string; hora?: string; servicio?: string } {
+  const d = (datos ?? {}) as Record<string, unknown>;
+  const texto = (k: string): string | undefined => {
+    const v = d[k];
+    return typeof v === "string" && v.trim() ? v : undefined;
+  };
+
+  switch (tipo) {
+    case "recordatorio_cita":
+    case "confirmacion_cita":
+      return { fecha: texto("fecha"), hora: texto("hora") };
+
+    // LA CITA QUE CAMBIÓ HABLA DE LA NUEVA SI LA HAY. El correo explica
+    // las dos fechas; el WhatsApp es una línea y tiene que decir la que
+    // el cliente necesita anotar.
+    case "cita_cancelada_o_reprogramada":
+      return {
+        fecha: texto("fechaNueva") ?? texto("fechaOriginal"),
+        hora: texto("horaNueva") ?? texto("horaOriginal"),
+      };
+
+    case "vacunacion_proxima":
+      return { fecha: texto("fechaProxima"), servicio: texto("vacuna") };
+
+    case "desparasitacion_proxima":
+      return { fecha: texto("fechaProxima") };
+
+    case "preventivo_por_vencer":
+      return { fecha: texto("vence"), servicio: texto("que") };
+
+    case "control_no_agendado":
+      return { fecha: texto("propuesto") };
+
+    // EL RESUMEN TRAE VARIAS MASCOTAS CON VARIOS PENDIENTES, y la
+    // plantilla tiene un solo `{{servicio}}`. Se juntan los pendientes
+    // sin repetir: «vacuna múltiple y desparasitación» dice lo mismo que
+    // la lista completa y cabe en un mensaje.
+    case "resumen_preventivos": {
+      const mascotas = Array.isArray(d.mascotas) ? d.mascotas : [];
+      const pendientes = new Set<string>();
+      for (const m of mascotas) {
+        const lista = (m as { pendientes?: unknown })?.pendientes;
+        if (Array.isArray(lista)) {
+          for (const p of lista) if (typeof p === "string" && p.trim()) pendientes.add(p.trim());
+        }
+      }
+      const todos = [...pendientes];
+      if (todos.length === 0) return {};
+      if (todos.length === 1) return { servicio: todos[0] };
+      return { servicio: `${todos.slice(0, -1).join(", ")} y ${todos[todos.length - 1]}` };
+    }
+
+    // Los que no usan ninguna de las tres: cumpleaños, seguimiento
+    // posterior a la consulta y seguimiento faltante. No devuelven nada
+    // y no lo necesitan.
+    default:
+      return {};
+  }
+}
+
 /** Las plantillas por omisión, una por tipo de aviso que ya existe. */
 export const PLANTILLAS_POR_OMISION: Record<string, string> = {
   recordatorio_cita:
@@ -981,16 +1066,31 @@ export interface DatosDeLaPlantilla {
   servicio: string;
 }
 
-export function rellenarPlantilla(
+/**
+ * RELLENAR LA PLANTILLA, O DECIR POR QUE NO SE PUEDE.
+ *
+ * Antes se llamaba `rellenarPlantilla`, devolvia un `string` y DEJABA EL
+ * HUECO A LA VISTA cuando faltaba un dato. El comentario lo defendia asi:
+ * «un hueco visible lo arregla recepcion; uno borrado se manda roto».
+ * Suena razonable y falla en el caso que importa: en un envio AUTOMATICO
+ * nadie mira. La madrugada del 15/12 un mensaje de prueba salio con «la
+ * vacuna de {{servicio}} el {{fecha}}» y solo se vio porque yo estaba
+ * leyendo la salida.
+ *
+ * LA DECISION DE MIGUEL DEL 15/12: el mensaje NO SE ENVIA y queda
+ * registrado el motivo. La regla vive en `mensajes/plantilla.ts` y es la
+ * misma para los avisos, las oportunidades y la fidelizacion.
+ *
+ * Se cambio el NOMBRE junto con el comportamiento a proposito: un
+ * `rellenarPlantilla` que a veces no rellena es un nombre que miente, y
+ * ademas asi el compilador encuentra los seis llamadores en vez de
+ * dejarlos pasar con el tipo viejo.
+ */
+export function resolverTextoDePlantilla(
   plantilla: string,
   datos: Partial<DatosDeLaPlantilla>
-): string {
-  return plantilla.replace(/\{\{(\w+)\}\}/g, (coincidencia, clave: string) => {
-    const valor = (datos as Record<string, string | undefined>)[clave];
-    // SIN VALOR, EL HUECO QUEDA. Ver el comentario de arriba: un hueco
-    // visible lo arregla recepción; uno borrado se manda roto.
-    return valor && valor.trim() ? valor : coincidencia;
-  });
+): Resuelta {
+  return resolverPlantilla(plantilla, datos as Record<string, string | undefined>);
 }
 
 /**
@@ -1017,9 +1117,12 @@ export async function textoDeWhatsApp(
     hora?: string | null;
     servicio?: string | null;
   }
-): Promise<string> {
+): Promise<Resuelta> {
   const plantilla = datos.plantilla?.trim() || PLANTILLAS_POR_OMISION[datos.tipo] || null;
-  if (!plantilla) return `${datos.asunto}\n\n${datos.contenido}`;
+  // SIN PLANTILLA NO HAY VARIABLES QUE RESOLVER: el asunto y el contenido
+  // del aviso ya vienen armados por el codigo, no por una plantilla que
+  // alguien escribio. Eso siempre sale.
+  if (!plantilla) return { ok: true, texto: `${datos.asunto}\n\n${datos.contenido}` };
 
   const r = await db.query<{
     cliente: string;
@@ -1036,7 +1139,7 @@ export async function textoDeWhatsApp(
   );
   const f = r.rows[0];
 
-  return rellenarPlantilla(plantilla, {
+  return resolverTextoDePlantilla(plantilla, {
     // SOLO EL NOMBRE DE PILA, Y BIEN ESCRITO: «Hola María Fernanda
     // Rodríguez Zamora» no lo escribe nadie en WhatsApp, y «Hola
     // TATIANA» tampoco. Las dos decisiones viven en `nombreDePila.ts`.

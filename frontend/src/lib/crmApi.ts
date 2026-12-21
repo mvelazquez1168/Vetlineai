@@ -66,22 +66,42 @@ export interface PoliticasCrm {
 }
 
 
-/** Un cliente de un par de posibles duplicados (anexo 07-03, B1). */
-export interface ClienteDelPar {
-  id: string;
-  nombre: string;
-  telefono: string | null;
-  email: string | null;
-  numeroIdentificacion: string | null;
-  criterios: string[];
-  puntaje: number;
-  pacientes: number;
+
+/** Un grupo de fichas que son la misma persona. Desde `98c2b89`. */
+export interface GrupoDeClientes {
+  clave: string;
+  confianza: "alta" | "media" | "baja" | "contradictorio";
+  /** Por qué el sistema cree que son el mismo, en castellano. */
+  porque: string;
+  fichas: Array<{
+    id: string;
+    nombre: string;
+    numeroIdentificacion: string | null;
+    telefono: string | null;
+    email: string | null;
+    direccion: string | null;
+    pacientes: number;
+    ventas: number;
+    creadoEn: string;
+  }>;
+  /** Cuántas ventas sin ficha se destrabarían al unir el grupo. */
+  ventasPorEnlazar: number;
+  /** Cuál propone el sistema que quede: la que más historia tiene. */
+  sugeridaId: string;
 }
 
-export interface ParDeClientes {
-  a: ClienteDelPar;
-  b: ClienteDelPar;
-  puntaje: number;
+/**
+ * Lo que devuelve CADA unión del grupo. El endpoint une de a una contra
+ * la que queda, así que el grupo trae un resultado por ficha absorbida.
+ */
+export interface ResultadoDeUnificacion {
+  unificacionId?: string;
+  sobrevivienteId: string;
+  absorbidoId: string;
+  /** Cuántas filas se movieron, por tabla. Solo las que movieron algo. */
+  movido: Record<string, number>;
+  /** Lo que hubo que resolver, en castellano. */
+  conflictos: string[];
 }
 
 export interface PacienteDelGrupo {
@@ -106,7 +126,30 @@ export const crmApi = {
   // ------------------------------------------------------------------
   // DUPLICADOS Y FUSIÓN (anexo 07-03, B1).
   // ------------------------------------------------------------------
-  duplicadosClientes: () => pedir<{ pares: ParDeClientes[] }>("/crm/duplicados/clientes"),
+  // LOS PARES DE CLIENTES YA NO SE PIDEN DESDE NINGUNA PANTALLA. Se
+  // quitó el envoltorio en vez de dejarlo sin uso: dos caminos que
+  // contestan «quiénes están repetidos» con criterios distintos es la
+  // misma falta que dos fuentes para un dato. La ruta
+  // `GET /crm/duplicados/clientes` sigue viva en el backend y hoy no la
+  // consume nadie: queda anotada para borrarla, no se toca de noche.
+  // LOS GRUPOS DE CLIENTES, no los pares. El backend está desplegado
+  // desde `98c2b89` y no tenía pantalla: tres fichas de la misma persona
+  // se veían como tres pares sueltos, y unirlas de a dos deja la tercera
+  // apuntando a una ficha ya absorbida.
+  duplicadosClientesGrupos: () =>
+    pedir<{ grupos: GrupoDeClientes[]; enEspera: Array<{ nombre: string; motivo: string }> }>(
+      "/crm/duplicados/clientes/grupos"
+    ),
+  unirGrupoDeClientes: (d: {
+    sobrevivienteId: string;
+    absorbidosIds: string[];
+    elegido?: Record<string, unknown>;
+  }) =>
+    json<{ unidas: number; detalle: ResultadoDeUnificacion[] }>(
+      "/crm/duplicados/clientes/unir-grupo",
+      "POST",
+      d
+    ),
   duplicadosPacientes: (propietarioId?: string) =>
     pedir<{ grupos: GrupoDePacientes[] }>(
       `/crm/duplicados/pacientes${propietarioId ? `?propietario=${propietarioId}` : ""}`

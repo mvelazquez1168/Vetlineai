@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { PopoverAnclado } from "./ui/PopoverAnclado";
 import { useAuth } from "../hooks/useAuth";
 import { useChatNoLeidos } from "../hooks/useChatNoLeidos";
 import { adminApi, NotificacionUso } from "../lib/adminApi";
 import { formatearFecha, formatearFechaRelativa } from "../lib/formatFecha";
-import { NotificacionMia, notificacionesApi } from "../lib/workspaceApi";
+import { AvisoDelSistema, NotificacionMia, notificacionesApi } from "../lib/workspaceApi";
 
 // ---------------------------------------------------------------------
 // LA ÚNICA CAMPANA DEL SISTEMA — prompt 01c, sección 2.
@@ -38,6 +39,16 @@ export function NotificacionesPersonalesBell() {
   const [notificaciones, setNotificaciones] = useState<NotificacionMia[]>([]);
   const [noLeidas, setNoLeidas] = useState(0);
   const [uso, setUso] = useState<NotificacionUso[]>([]);
+  /**
+   * Los avisos deducidos del estado (punto 7 del 16/12).
+   *
+   * Van PRIMERO en el desplegable y no al final: «faltan 4 días por
+   * importar» es trabajo de la clínica que nadie mandó, y si queda abajo
+   * de diez notificaciones de pacientes no lo ve nadie —que es
+   * exactamente lo que pasaba cuando solo se veía entrando a la pantalla
+   * de importar—.
+   */
+  const [avisos, setAvisos] = useState<AvisoDelSistema[]>([]);
   const [abierto, setAbierto] = useState(false);
   const contenedorRef = useRef<HTMLDivElement>(null);
   const navegar = useNavigate();
@@ -52,6 +63,7 @@ export function NotificacionesPersonalesBell() {
       .then((data) => {
         setNotificaciones(data.notificaciones);
         setNoLeidas(data.no_leidas);
+        setAvisos(data.avisos ?? []);
       })
       .catch((err) => console.error("Error al cargar tus notificaciones:", err));
   }, [rol]);
@@ -71,16 +83,10 @@ export function NotificacionesPersonalesBell() {
     return () => clearInterval(intervalo);
   }, [esAdminClinica]);
 
-  useEffect(() => {
-    if (!abierto) return;
-    const onClickFuera = (e: MouseEvent) => {
-      if (contenedorRef.current && !contenedorRef.current.contains(e.target as Node)) {
-        setAbierto(false);
-      }
-    };
-    document.addEventListener("mousedown", onClickFuera);
-    return () => document.removeEventListener("mousedown", onClickFuera);
-  }, [abierto]);
+  // EL CIERRE LO HACE EL POPOVER (17/12). Estaba acá con `mousedown` +
+  // `contains`, y ese camino deja de servir con el panel en un portal: el
+  // panel ya no está «dentro» del contenedor, así que el primer clic
+  // sobre la propia lista la cerraría.
 
   const usoNoLeidas = uso.filter((n) => !n.leida).length;
   // LO QUE EL CHAT RECLAMA TAMBIÉN SUENA EN LA CAMPANA (pedido del
@@ -149,7 +155,14 @@ export function NotificacionesPersonalesBell() {
       </button>
 
       {abierto && (
-        <div className="absolute right-0 z-20 mt-2 w-96 rounded-2xl border border-black/5 bg-surface shadow-xl">
+        <PopoverAnclado
+          anclaRef={contenedorRef}
+          abierto={abierto}
+          alCerrar={() => setAbierto(false)}
+          ancho={384}
+          etiqueta="Notificaciones"
+        >
+        <div>
           <div className="px-4 py-3">
             <p className="font-bold text-text-primary">Notificaciones</p>
           </div>
@@ -186,7 +199,36 @@ export function NotificacionesPersonalesBell() {
               </button>
             )}
 
-            {notificaciones.length === 0 && uso.length === 0 && reclamaChat === 0 ? (
+            {avisos.map((a) => (
+              <button
+                key={a.clave}
+                type="button"
+                onClick={() => {
+                  setAbierto(false);
+                  navegar(a.a);
+                }}
+                className={`flex w-full items-start gap-2 border-t border-black/5 px-4 py-3 text-left ${
+                  a.gravedad === "urgente" ? "bg-error/10" : "bg-warning/10"
+                }`}
+              >
+                <span
+                  className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                    a.gravedad === "urgente" ? "bg-error" : "bg-warning"
+                  }`}
+                  aria-hidden="true"
+                />
+                <div>
+                  <p className="text-sm font-medium text-text-primary">{a.titulo}</p>
+                  <p className="mt-0.5 text-xs text-text-secondary">{a.detalle}</p>
+                  <p className="mt-1 text-xs text-text-muted">{a.etiquetaEnlace}</p>
+                </div>
+              </button>
+            ))}
+
+            {notificaciones.length === 0 &&
+            uso.length === 0 &&
+            reclamaChat === 0 &&
+            avisos.length === 0 ? (
               <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
                 <p className="text-sm text-text-muted">No tiene notificaciones pendientes.</p>
               </div>
@@ -282,6 +324,7 @@ export function NotificacionesPersonalesBell() {
             </div>
           )}
         </div>
+        </PopoverAnclado>
       )}
     </div>
   );

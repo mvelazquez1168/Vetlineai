@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { capa } from "./capas";
 import { Raza, razasApi } from "../../lib/razasApi";
 
 export interface BreedComboboxProps {
@@ -79,7 +80,7 @@ export function BreedCombobox({ label, especie, value, onChange, error }: BreedC
         autoComplete="off"
       />
       {abierto && filtradas.length > 0 && (
-        <ul className="absolute top-full z-10 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-black/10 bg-surface shadow-lg">
+        <ul className={`absolute top-full ${capa("DESPLEGABLE")} mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-black/10 bg-surface shadow-lg`}>
           {filtradas.map((r) => (
             <li key={r.id}>
               <button

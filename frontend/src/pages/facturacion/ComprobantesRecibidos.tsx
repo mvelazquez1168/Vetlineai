@@ -25,6 +25,7 @@ import { CategoriaGasto, finanzasApi } from "../../lib/finanzasApi";
 import { useAuth } from "../../hooks/useAuth";
 import { guardarComoArchivo } from "../../lib/descargas";
 import { plural } from "../../lib/plural";
+import { DigitarFacturaModal } from "../../components/facturacion/DigitarFacturaModal";
 
 // ---------------------------------------------------------------------
 // Comprobantes recibidos de proveedores, y el mensaje receptor con el
@@ -118,10 +119,58 @@ export function ComprobantesRecibidos() {
 
   useEffect(recargar, []);
 
+  const [digitando, setDigitando] = useState(false);
+  /**
+   * EL XML QUE LLEGÓ PARA UNA FACTURA YA DIGITADA.
+   *
+   * Se pregunta ANTES de subirlo: si se subiera primero y se preguntara
+   * después, ya habría dos filas y el gasto estaría duplicado en el
+   * medio. Eso es plata contada dos veces, no un detalle de interfaz.
+   */
+  const [conciliar, setConciliar] = useState<{ digitadaId: string; xml: string } | null>(null);
+
+  /**
+   * Las tres patas que identifican la factura, leídas del XML en el
+   * navegador.
+   *
+   * SE LEEN ACÁ Y NO EN EL SERVIDOR porque la pregunta es previa a
+   * subirlo. Si algo no se puede leer, se manda `null` y el backend
+   * simplemente no encuentra pareja: no se inventa nada.
+   */
+  const identidadDelXml = (xml: string) => {
+    try {
+      const doc = new DOMParser().parseFromString(xml, "application/xml");
+      const texto = (tag: string, dentro?: string) => {
+        const raiz = dentro
+          ? doc.getElementsByTagName(dentro)[0] ?? doc
+          : doc;
+        return raiz.getElementsByTagName(tag)[0]?.textContent?.trim() ?? null;
+      };
+      return {
+        emisorIdentificacion: texto("Numero", "Emisor"),
+        consecutivo: texto("NumeroConsecutivo"),
+        total: texto("TotalComprobante"),
+      };
+    } catch {
+      return { emisorIdentificacion: null, consecutivo: null, total: null };
+    }
+  };
+
   const cargarArchivo = async (archivo: File) => {
     setOcupado(true);
     try {
       const xml = await archivo.text();
+      // ¿ES EL XML DE UNA QUE YA SE DIGITÓ? Si lo es, no se sube: se
+      // ofrece unirlos.
+      const identidad = identidadDelXml(xml);
+      if (identidad.emisorIdentificacion || identidad.consecutivo) {
+        const { digitadaId } = await facturacionCrApi.conciliaConDigitada(identidad);
+        if (digitadaId) {
+          setConciliar({ digitadaId, xml });
+          setOcupado(false);
+          return;
+        }
+      }
       const r = await facturacionCrApi.cargarRecibido(xml);
       if (r.yaEstaba) {
         toast.aviso(`Ese comprobante ya estaba cargado (${r.clave.slice(-10)}). Se revalidó.`);
@@ -365,6 +414,29 @@ export function ComprobantesRecibidos() {
         <>
           <span>{r.consecutivo ?? "—"}</span>
           <span className="block text-xs text-text-muted">{r.tipoComprobanteNombre ?? "—"}</span>
+          {/* DIGITADA SE TIENE QUE PODER DISTINGUIR DE UNA CON XML, y no
+              es cosmético: una digitada no tiene comprobante electrónico,
+              así que su IVA no es acreditable hasta que llegue el XML.
+              Mostrarlas iguales deja que alguien la dé por acreditable un
+              mes entero. */}
+          {r.digitado && (
+            <Badge
+              variant="warning"
+              className="mt-1"
+              title="Se digitó a mano: no tiene XML ni clave, y su IVA no es acreditable hasta que llegue el comprobante del proveedor. Al cargarlo, el sistema ofrece unirlos."
+            >
+              digitada, sin XML
+            </Badge>
+          )}
+          {r.conciliadoEn && (
+            <Badge
+              variant="success"
+              className="mt-1"
+              title={`Se digitó y después llegó su XML: se unieron el ${new Date(r.conciliadoEn).toLocaleDateString("es-CR")}.`}
+            >
+              digitada y conciliada
+            </Badge>
+          )}
         </>
       ),
     },
@@ -529,7 +601,60 @@ export function ComprobantesRecibidos() {
             <Icono nombre="agregar" tamano={16} /> Cargar un XML
           </span>
         </label>
+        {/* LA FACTURA EN PAPEL (punto 6 de la cola del 16/12). El
+            endpoint existía desde la migración 312 y no tenía de dónde
+            llamarse. */}
+        <Button variant="secondary" onClick={() => setDigitando(true)} disabled={ocupado}>
+          Digitar una factura en papel
+        </Button>
       </div>
+
+      <DigitarFacturaModal
+        abierto={digitando}
+        alCerrar={() => setDigitando(false)}
+        alGuardar={recargar}
+      />
+
+      {/* UNIR EL XML CON LA DIGITADA, en vez de crear una segunda. */}
+      <Modal
+        open={!!conciliar}
+        onClose={() => setConciliar(null)}
+        title="Este XML es el de una factura que ya se digitó"
+        ancho="md"
+      >
+        <p className="text-sm text-text-secondary">
+          Coinciden la cédula del proveedor, el número de la factura y el total. Si lo cargamos
+          aparte quedan dos filas y el gasto se cuenta dos veces.
+        </p>
+        <p className="mt-2 text-sm text-text-secondary">
+          Al unirlos, la factura pasa a tener su clave y su XML —y su IVA pasa a ser acreditable—
+          sin perder lo que ya se le registró en inventario.
+        </p>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setConciliar(null)} disabled={ocupado}>
+            Cancelar
+          </Button>
+          <Button
+            disabled={ocupado}
+            onClick={async () => {
+              if (!conciliar) return;
+              setOcupado(true);
+              try {
+                await facturacionCrApi.conciliarDigitada(conciliar.digitadaId, conciliar.xml);
+                toast.exito("Unidos: la factura ya tiene su comprobante electrónico.");
+                setConciliar(null);
+                recargar();
+              } catch (err) {
+                toast.error((err as Error).message);
+              } finally {
+                setOcupado(false);
+              }
+            }}
+          >
+            Unirlos
+          </Button>
+        </div>
+      </Modal>
 
       {pendientes > 0 && (
         <div className="mt-4 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm">

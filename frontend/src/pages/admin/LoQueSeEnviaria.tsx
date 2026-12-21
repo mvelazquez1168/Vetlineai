@@ -76,14 +76,28 @@ export function LoQueSeEnviaria() {
   const [abierto, setAbierto] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<MensajeDeEjemplo | null>(null);
   const [verMensajeDe, setVerMensajeDe] = useState<FilaDeVistaPrevia | null>(null);
+  // QUÉ TANDA SE ESTÁ MIRANDO — pedido de Miguel del 16/12.
+  //
+  // La pantalla mostraba siempre «hoy» y no decía si el envío de hoy ya
+  // había salido. El 16 eso costó una decisión tomada sobre un dato
+  // viejo: se aprobaron 18 avisos que habían salido cincuenta minutos
+  // antes. Con el selector, Fiorela mira lo que TODAVÍA no salió.
+  const [cual, setCual] = useState<"hoy" | "proximo">("hoy");
+  const [fechaProxima, setFechaProxima] = useState<string | null>(null);
 
   useEffect(() => {
     let vivo = true;
     setCargando(true);
     vistaPreviaApi
-      .cargar()
+      .cargar(cual === "proximo" ? (fechaProxima ?? undefined) : undefined)
       .then((r) => {
-        if (vivo) setVp(r);
+        if (!vivo) return;
+        setVp(r);
+        // LA FECHA DEL PRÓXIMO ENVÍO LA DICE EL SERVIDOR, no se calcula
+        // acá: los días hábiles y la hora de salida viven en el trabajo
+        // que envía, y repetir ese cálculo en el navegador es cómo la
+        // pantalla termina diciendo un día y el correo saliendo otro.
+        setFechaProxima(r.tanda.proximoEnvio);
       })
       .catch((err: Error) => {
         if (vivo) setError(err.message);
@@ -94,7 +108,8 @@ export function LoQueSeEnviaria() {
     return () => {
       vivo = false;
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cual, fechaProxima]);
 
   useEffect(() => {
     if (!verMensajeDe) {
@@ -115,14 +130,20 @@ export function LoQueSeEnviaria() {
     };
   }, [verMensajeDe, toast]);
 
+  // LOS TRES, no los dos. Con la limpieza dental encendida y las otras
+  // dos apagadas la lista NO está vacía, y el aviso de abajo diría una
+  // mentira que además desalienta: «no hay nada» cuando sí hay.
   const apagado =
-    vp && !vp.interruptores.vacunacionActivo && !vp.interruptores.desparasitacionActivo;
+    vp &&
+    !vp.interruptores.vacunacionActivo &&
+    !vp.interruptores.desparasitacionActivo &&
+    !vp.interruptores.limpiezaDentalActivo;
 
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
         titulo="Lo que se enviaría"
-        subtitulo="La lista exacta de los recordatorios de vacunas y desparasitaciones que saldrían, antes de encender nada."
+        subtitulo="La lista exacta de los recordatorios de vacunas, desparasitaciones y limpiezas dentales que saldrían, antes de encender nada."
         icono="campana"
         modulo="admin"
         secundarias={
@@ -196,6 +217,52 @@ export function LoQueSeEnviaria() {
               apagado la lista sale sin una sola vacuna, y sin esto la
               pantalla no tiene cómo explicarlo: parece que no hay nada
               pendiente. */}
+          {/* EL SELECTOR DE TANDA, arriba de todo: es lo primero que hay
+              que saber antes de leer un solo número de esta pantalla.
+              «¿Esto ya salió o está por salir?» */}
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Button
+                  variant={cual === "hoy" ? "primary" : "secondary"}
+                  onClick={() => setCual("hoy")}
+                >
+                  Hoy
+                </Button>
+                <Button
+                  variant={cual === "proximo" ? "primary" : "secondary"}
+                  onClick={() => setCual("proximo")}
+                >
+                  Próximo envío
+                </Button>
+              </div>
+              <p className="text-sm text-text-muted">
+                {cual === "hoy" ? (
+                  vp.tanda.enviadosHoy > 0 ? (
+                    <>
+                      <strong className="text-text-primary">
+                        El envío de hoy ya salió
+                      </strong>{" "}
+                      — {vp.tanda.enviadosHoy} correo(s)
+                      {vp.tanda.ultimoEnvioHoy ? ` a las ${vp.tanda.ultimoEnvioHoy}` : ""}. Lo de
+                      abajo es lo que quedó pendiente, no lo que va a salir.
+                    </>
+                  ) : (
+                    <>
+                      Hoy todavía no salió nada. Sale a las {vp.tanda.horaDeSalida}:00, de lunes a
+                      viernes.
+                    </>
+                  )
+                ) : (
+                  <>
+                    Lo que saldría el <strong className="text-text-primary">{vp.tanda.fecha}</strong>{" "}
+                    a las {vp.tanda.horaDeSalida}:00. Es la tanda que todavía se puede revisar.
+                  </>
+                )}
+              </p>
+            </div>
+          </Card>
+
           <Card>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -209,6 +276,11 @@ export function LoQueSeEnviaria() {
                   {vp.interruptores.desparasitacionActivo
                     ? `desparasitación, ${vp.interruptores.diasAvisoDesparasitacion} días antes`
                     : "desparasitación: apagado"}
+                </Badge>
+                <Badge variant={vp.interruptores.limpiezaDentalActivo ? "success" : "neutral"}>
+                  {vp.interruptores.limpiezaDentalActivo
+                    ? `limpieza dental, ${vp.interruptores.diasAvisoLimpiezaDental} días antes`
+                    : "limpieza dental: apagado"}
                 </Badge>
                 <Badge variant={vp.tope.activo ? "success" : "neutral"}>
                   {vp.tope.activo
@@ -225,16 +297,30 @@ export function LoQueSeEnviaria() {
             </div>
             {apagado && (
               <p className="mt-2 text-sm text-text-muted">
-                Los dos avisos están apagados: por eso no hay nada en la lista. No es que no haya
-                dosis pendientes.
+                Los avisos de preventivos están apagados: por eso no hay nada en la lista. No es
+                que no haya dosis pendientes.
               </p>
             )}
           </Card>
 
           {vp.resumen.fuera.length > 0 && (
             <Card>
+              {/*
+                EL TÍTULO CAMBIÓ CON EL CONTENIDO (15/12). Decía «clientes
+                de la cola», y desde hoy la lista trae las dos clases de
+                excluido: los que estaban en la cola y `puedeEnviar`
+                frenó, y los que la cola ni siquiera armó —quitados por la
+                clínica, esperando revisión, ya avisados, sin contacto—.
+                Esos cuatro antes no existían: salían del `WHERE` de la
+                consulta, y por eso la pantalla mostraba 0 sin poder
+                decir por qué.
+              */}
               <p className="text-sm font-semibold text-text-primary">
-                Clientes de la cola a los que hoy no les sale el mensaje
+                Lo que está pendiente y hoy no sale, y por qué
+              </p>
+              <p className="mt-1 text-xs text-text-muted">
+                Son dosis pendientes de la ventana de aviso. Si la lista de arriba está vacía y acá
+                hay números, hay avisos pendientes: lo que falta es resolver estos motivos.
               </p>
               <ul className="mt-2 flex flex-col gap-1 text-sm text-text-muted">
                 {vp.resumen.fuera.map((f) => (

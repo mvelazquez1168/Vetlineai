@@ -1,10 +1,11 @@
-import { Response, Router } from "express";
+import { NextFunction, Request, Response, Router } from "express";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { exigirPermiso, soloPersonalDeLaClinica, tienePermiso } from "../permisos";
 import {
   alternarActivo,
   CATALOGOS,
   CatalogoInvalido,
+  esCatalogoClinico,
   guardar as guardarItem,
   listar as listarCatalogo,
   revisarImportacion,
@@ -107,7 +108,14 @@ function fallo(res: Response, err: unknown, donde: string) {
 
 /** El mapa: qué catálogos hay y dónde se edita cada uno. */
 administracionRouter.get("/catalogos", async (_req, res) => {
-  res.json({ catalogos: CATALOGOS });
+  // `clinico` lo decide el BACKEND y viaja en la respuesta: la pantalla
+  // tiene que saber cuales puede editar un medico, y si la lista
+  // estuviera escrita en el navegador serian dos reglas que un dia no
+  // coinciden --y la que se ve seria la equivocada: el boton aparece y
+  // el guardado responde 403--.
+  res.json({
+    catalogos: CATALOGOS.map((c) => ({ ...c, clinico: esCatalogoClinico(c.clave) })),
+  });
 });
 
 administracionRouter.get("/catalogos/:clave", async (req, res) => {
@@ -125,9 +133,36 @@ administracionRouter.get("/catalogos/:clave", async (req, res) => {
   }
 });
 
+/**
+ * LA COMPUERTA DE LOS CATALOGOS, que depende de CUAL catalogo es.
+ *
+ * `catalogos.editar` abre todos. `catalogos.clinicos.editar` abre solo
+ * los clinicos --motivos de consulta, vias, frecuencias, caracter...--,
+ * y es el que tienen el medico y el administrador desde la migracion
+ * 301.
+ *
+ * Va como una sola guarda y no como un `tienePermiso` adentro de cada
+ * ruta porque son cuatro rutas de escritura y la quinta que se agregue
+ * tiene que heredar la regla sin que nadie se acuerde.
+ */
+function exigirPermisoDeCatalogo() {
+  return async function guarda(req: Request, res: Response, next: NextFunction) {
+    if (tienePermiso(req, "catalogos.editar")) return next();
+    if (esCatalogoClinico(req.params.clave) && tienePermiso(req, "catalogos.clinicos.editar")) {
+      return next();
+    }
+    // El mensaje nombra el permiso QUE LE FALTA PARA ESTE CATALOGO, no
+    // el mas amplio: decirle a un medico que le falta «Editar los
+    // catalogos de la clinica» lo manda a pedir algo que no necesita.
+    return exigirPermiso(
+      esCatalogoClinico(req.params.clave) ? "catalogos.clinicos.editar" : "catalogos.editar"
+    )(req, res, next);
+  };
+}
+
 administracionRouter.post(
   "/catalogos/:clave",
-  exigirPermiso("catalogos.editar"),
+  exigirPermisoDeCatalogo(),
   async (req, res) => {
     try {
       const b = req.body ?? {};
@@ -139,6 +174,10 @@ administracionRouter.post(
           padreId: b.padreId,
           orden: b.orden === undefined ? undefined : Number(b.orden),
           activo: b.activo,
+          // CON QUÉ PLANTILLA DE EXAMEN NACE EL MOTIVO (17/12). Opcional:
+          // si no viene, la base le pone la de su código o la de consulta
+          // general, y la respuesta lo dice.
+          plantillaId: b.plantillaId,
         })
       );
     } catch (err) {
@@ -149,7 +188,7 @@ administracionRouter.post(
 
 administracionRouter.post(
   "/catalogos/:clave/:id/activo",
-  exigirPermiso("catalogos.editar"),
+  exigirPermisoDeCatalogo(),
   async (req, res) => {
     try {
       await alternarActivo(
@@ -169,7 +208,7 @@ administracionRouter.post(
 /** La vista previa de una importación: valida y no escribe nada. */
 administracionRouter.post(
   "/catalogos/:clave/importar/revisar",
-  exigirPermiso("catalogos.editar"),
+  exigirPermisoDeCatalogo(),
   async (req, res) => {
     try {
       res.json(revisarImportacion(req.body?.filas ?? []));
@@ -181,7 +220,7 @@ administracionRouter.post(
 
 administracionRouter.post(
   "/catalogos/:clave/importar",
-  exigirPermiso("catalogos.editar"),
+  exigirPermisoDeCatalogo(),
   async (req, res) => {
     try {
       const { validas, conError } = revisarImportacion(req.body?.filas ?? []);

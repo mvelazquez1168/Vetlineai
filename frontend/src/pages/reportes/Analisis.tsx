@@ -25,6 +25,7 @@ import { analisisApi, MatrizAfinidad, CeldaAfinidad } from "../../lib/analisisAp
 import { ETIQUETA_LINEA_NEGOCIO, LineaNegocio, colorDeLinea } from "../../lib/paletaDatos";
 import { fechaHoyEnZona, formatearFechaCorta} from "../../lib/formatFecha";
 import { useAuth } from "../../hooks/useAuth";
+import { etiquetaDeLinea } from "../../lib/paletaDatos";
 
 // ---------------------------------------------------------------------
 // INTELIGENCIA › ANÁLISIS — prompt 13, §7.
@@ -46,8 +47,7 @@ import { useAuth } from "../../hooks/useAuth";
 //     falso.
 // ---------------------------------------------------------------------
 
-const etiqueta = (l: string) =>
-  ETIQUETA_LINEA_NEGOCIO[l as LineaNegocio] ?? (l === "sin_linea" ? "Sin línea" : l);
+const etiqueta = (l: string) => etiquetaDeLinea(l);
 
 const colones = (n: number) =>
   new Intl.NumberFormat("es-CR", {

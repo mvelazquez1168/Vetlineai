@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response, Router } from "express";
+import { comoSeDocumentaLaVenta } from "../facturacion/bloqueoEmision";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { exigirPermiso, soloPersonalDeLaClinica, tienePermiso } from "../permisos";
 import { aExcel, aPdf, nombreDeArchivo } from "../exportacion/tabla";
@@ -71,6 +72,7 @@ import {
   puedeComprarACredito,
   registrarAbono,
   registrarAnticipo,
+  revisarVentaACredito,
   saldoAFavor,
 } from "../ventas/credito";
 import {
@@ -222,7 +224,8 @@ ventasRouter.get("/sesiones/:id", async (req, res) => {
     );
     if (s.rows.length === 0) return res.status(404).json({ error: "No existe esa sesión." });
 
-    const [esperado, cobros, movimientos, cuentas, porMedio] = await Promise.all([
+    const [esperado, cobros, movimientos, cuentas, porMedio, documentosInternos] =
+      await Promise.all([
       esperadoDeSesion(req.db!, req.params.id),
       req.db!.query(
         `SELECT co.*, p.nombre AS cajero, cu.numero AS cuenta_numero, cu.cliente_nombre,
@@ -286,20 +289,32 @@ ventasRouter.get("/sesiones/:id", async (req, res) => {
       // reconvertir con el tipo de cambio de hoy daria otro numero que
       // el del arqueo.
       //
-      // El VUELTO no se resta aca, a diferencia del reporte de ventas:
-      // esto es «cuanto entro por cada medio», que es la pregunta del
-      // cajero. Lo que se le debe al arqueo es otra cuenta y la hace
-      // `esperadoDeSesion`.
+      // EL VUELTO YA VIENE RESTADO: se lee la vista
+      // `vta_cobro_medios_neto` y no la tabla. Hasta el 19/12 esta
+      // consulta sumaba lo ENTREGADO --y lo decia en un comentario, como
+      // si fuera una decision--: dos cobros de ₡1 356 pagados con
+      // billetes de ₡2 000 pintaban ₡4 000 en «Cobrado en esta sesion» y
+      // en «Efectivo», mientras «Lo que deberia haber» decia ₡2 712. La
+      // misma pantalla, dos verdades del mismo dinero.
       req.db!.query(
         `SELECT cm.medio, cm.moneda, cm.es_fiscal,
                 sum(cm.monto)::text     AS monto,
                 sum(cm.monto_crc)::text AS monto_crc,
                 count(DISTINCT cm.cobro_id)::int AS cobros
-           FROM vta_cobro_medios cm
-           JOIN vta_cobros c ON c.id = cm.cobro_id
-          WHERE c.sesion_id = $1 AND c.estado = 'aplicado'
+           FROM vta_cobro_medios_neto cm
+          WHERE cm.sesion_id = $1 AND cm.estado = 'aplicado'
           GROUP BY cm.medio, cm.moneda, cm.es_fiscal
           ORDER BY cm.es_fiscal DESC, sum(cm.monto_crc) DESC`,
+        [req.params.id]
+      ),
+      // LOS DOCUMENTOS INTERNOS DE LOS COBROS DE ESTA SESION. Por
+      // `cobro_id`, que la migracion 324 relleno y `cobrar()` ya escribe:
+      // antes la columna existia vacia y contar por cuenta no distingue
+      // cual de dos cobros parciales lo disparo.
+      req.db!.query(
+        `SELECT d.cobro_id FROM vta_documentos_internos d
+           JOIN vta_cobros co ON co.id = d.cobro_id
+          WHERE co.sesion_id = $1`,
         [req.params.id]
       ),
     ]);
@@ -340,16 +355,32 @@ ventasRouter.get("/sesiones/:id", async (req, res) => {
       }
     }
 
-    // CUANTAS FACTURAS Y CUANTOS TIQUETES (prompt 01c, seccion 5). Sale
-    // de los cobros de la sesion, no de `fact_comprobantes` sueltos: lo
-    // que el cajero quiere saber es cuanto de lo que EL cobro salio con
-    // factura. Los cobros sin comprobante —una cuenta saldada contra un
-    // anticipo— se cuentan aparte y no se esconden.
-    const comprobantes = { facturas: 0, tiquetes: 0, sinComprobante: 0 };
-    for (const c of cobros.rows as { estado: string; tipo_comprobante: string | null }[]) {
+    // CUANTAS FACTURAS, CUANTOS TIQUETES Y CUANTOS DOCUMENTOS INTERNOS
+    // (prompt 01c seccion 5; los internos, el 19/12). Sale de los cobros
+    // de la sesion, no de `fact_comprobantes` sueltos: lo que el cajero
+    // quiere saber es cuanto de lo que EL cobro salio con factura.
+    //
+    // LOS INTERNOS NO SON «SIN COMPROBANTE». Con la facturacion apagada
+    // TODA venta sale con documento interno, y la tarjeta decia «2 cobros
+    // · 0 facturas · 0 tiquetes»: tres numeros que juntos daban a entender
+    // que no se habia documentado nada. Lo que de verdad queda sin ningun
+    // papel es otra cosa --una cuenta saldada contra un anticipo-- y por
+    // eso sigue contandose aparte.
+    const internos = new Set(
+      (documentosInternos.rows as { cobro_id: string | null }[])
+        .map((d) => d.cobro_id)
+        .filter((x): x is string => x !== null)
+    );
+    const comprobantes = { facturas: 0, tiquetes: 0, internos: 0, sinComprobante: 0 };
+    for (const c of cobros.rows as {
+      id: string;
+      estado: string;
+      tipo_comprobante: string | null;
+    }[]) {
       if (c.estado !== "aplicado") continue;
       if (c.tipo_comprobante === "01") comprobantes.facturas += 1;
       else if (c.tipo_comprobante === "04") comprobantes.tiquetes += 1;
+      else if (internos.has(c.id)) comprobantes.internos += 1;
       else comprobantes.sinComprobante += 1;
     }
 
@@ -504,6 +535,29 @@ ventasRouter.get("/cuentas", async (req, res) => {
     [estado]
   );
   res.json({ cuentas: r.rows });
+});
+
+/**
+ * CÓMO SE VA A DOCUMENTAR LA VENTA — defecto del 18/12.
+ *
+ * La pantalla de cobro lo pregunta ANTES de dibujar el formulario: con
+ * documento interno no tiene sentido pedir moneda del comprobante,
+ * condición de venta ni receptor con provincia, y pedirlos fue lo que
+ * hizo que la caja de la Clínica Demo armara una factura que nunca se
+ * iba a emitir.
+ *
+ * VA EN EL ROUTER DE VENTAS Y NO EN EL DE FACTURACIÓN, y es el punto:
+ * el de facturación está detrás de `requiereModulo("facturacion")`, así
+ * que con el módulo apagado --que es justo el caso-- responde 403 y la
+ * pantalla se queda sin saber. Esta pregunta la hace la caja, y la caja
+ * vive en el módulo de ventas.
+ */
+ventasRouter.get("/como-se-documenta", async (req, res) => {
+  try {
+    res.json(await comoSeDocumentaLaVenta(req.auth!.tenantId!));
+  } catch (err) {
+    fallo(res, err, "GET /ventas/como-se-documenta");
+  }
 });
 
 ventasRouter.get("/cuentas/:id", async (req, res) => {
@@ -809,6 +863,54 @@ ventasRouter.get("/clientes/:id/credito-disponible", async (req, res) => {
 });
 
 /**
+ * LA VISTA PREVIA DE LAS CINCO VALIDACIONES DEL CRÉDITO.
+ *
+ * Existe para que la pantalla de cobro muestre el problema **antes** de
+ * apretar, con el MISMO texto con el que el cobro lo va a rechazar. No
+ * es una validación aparte: llama a `revisarVentaACredito`, que es la
+ * que usa `cobrar()`.
+ *
+ * Es de solo lectura a propósito: recibe el deudor ya elegido en vez de
+ * resolverlo con `resolverReceptor`, que puede **crear** un perfil. Una
+ * vista previa que crea datos cada vez que el cajero teclea un monto no
+ * es una vista previa.
+ */
+ventasRouter.post("/credito/revisar", async (req, res) => {
+  try {
+    const b = req.body ?? {};
+    const deudor: Deudor | null = b.deudorId
+      ? { tipo: b.deudorTipo === "perfil" ? "perfil" : "cliente", id: String(b.deudorId) }
+      : null;
+
+    // La conversión a colones usa el MISMO tipo de cambio del día que el
+    // cobro, y no uno que calcule el navegador: con dos conversiones, el
+    // aviso y el rechazo podrían discrepar justo en el borde del límite.
+    const medios: Array<{ medio: string; montoCrc: number }> = [];
+    for (const m of (b.medios ?? []) as Array<{ medio?: string; monto?: number; moneda?: string }>) {
+      const moneda = (m.moneda ?? "CRC").toUpperCase();
+      const monto = Number(m.monto ?? 0);
+      if (!(monto > 0)) continue;
+      const tc =
+        moneda === "CRC" ? 1 : await tipoDeCambioDelDia(req.db!, req.auth!.tenantId!, moneda);
+      medios.push({
+        medio: String(m.medio ?? ""),
+        montoCrc: Math.round(monto * tc * 100) / 100,
+      });
+    }
+
+    res.json(
+      await revisarVentaACredito(req.db!, {
+        deudor,
+        medios,
+        condicionVenta: String(b.condicionVenta ?? "01"),
+      })
+    );
+  } catch (err) {
+    fallo(res, err, "POST /ventas/crédito/revisar");
+  }
+});
+
+/**
  * El deudor que viene en el CUERPO, para abonos y anticipos.
  *
  * Se exige explícito en vez de adivinarlo: un abono cargado contra el
@@ -969,6 +1071,11 @@ ventasRouter.post("/aprobaciones/:id/resolver", permisoAprobar, async (req, res)
       aprobar: !!req.body?.aprobar,
       resueltaPor: req.auth!.userId!,
       nota: req.body?.nota,
+      // EN UN SOLO PASO, y solo acá: esta ruta ya exige `caja.aprobar`
+      // (`permisoAprobar`), así que quien llega tiene el permiso. La
+      // excepción al control de «quien pide no aprueba» queda atada al
+      // permiso y no a un parámetro que cualquiera pueda mandar.
+      enElMismoPaso: !!req.body?.enElMismoPaso,
     });
     res.json(r);
   } catch (err) {

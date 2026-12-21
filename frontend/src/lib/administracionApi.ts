@@ -27,6 +27,12 @@ export interface CatalogoDeclarado {
   grupo: "inventario" | "veterinaria" | "recetas" | "clientes" | "agenda" | "documentos";
   descripcion: string;
   donde: "aqui" | string;
+  /**
+   * Si es uno de los catalogos CLINICOS: el medico puede editarlo con
+   * `catalogos.clinicos.editar`, sin tener `catalogos.editar` completo.
+   * Lo decide el backend (`esCatalogoClinico`), no esta pantalla.
+   */
+  clinico?: boolean;
 }
 
 export interface ItemCatalogo {
@@ -179,8 +185,26 @@ export const administracionApi = {
     ),
   guardarItem: (
     clave: string,
-    datos: { id?: string; nombre: string; codigo?: string; padreId?: string | null; orden?: number }
-  ) => enviar<{ id: string }>(`/administracion/catalogos/${clave}`, "POST", datos),
+    datos: {
+      id?: string;
+      nombre: string;
+      codigo?: string;
+      padreId?: string | null;
+      orden?: number;
+      /** Solo para `motivo_consulta`: con qué plantilla de examen nace. */
+      plantillaId?: string | null;
+    }
+  ) =>
+    enviar<{
+      id: string;
+      /**
+       * CON QUÉ PLANTILLA QUEDÓ y si se la puso la base por omisión
+       * (migración 321). `aviso` trae la frase lista para mostrar.
+       */
+      plantillaNombre?: string | null;
+      plantillaPorOmision?: boolean;
+      aviso?: string | null;
+    }>(`/administracion/catalogos/${clave}`, "POST", datos),
   alternarItem: (clave: string, id: string, activo: boolean) =>
     enviar<{ ok: boolean }>(`/administracion/catalogos/${clave}/${id}/activo`, "POST", { activo }),
   revisarImportacion: (clave: string, filas: Array<Record<string, unknown>>) =>

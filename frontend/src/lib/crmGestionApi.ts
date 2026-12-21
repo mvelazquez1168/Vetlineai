@@ -423,6 +423,34 @@ function colaDeFiltros(opciones: {
   return q.toString();
 }
 
+/** Un grupo del segmento de limpieza dental, con su conteo. */
+export interface GrupoLimpiezaResumen {
+  grupo: "toca" | "sin_asignar" | "nunca";
+  etiqueta: string;
+  descripcion: string;
+  total: number;
+  /** Cuántos de ese grupo reciben el recordatorio de limpieza mañana. */
+  conAvisoManana: number;
+}
+
+/** Una fila del segmento: es POR MASCOTA, no por cliente. */
+export interface FilaLimpieza {
+  grupo: "toca" | "sin_asignar" | "nunca";
+  etiqueta: string;
+  propietarioId: string;
+  cliente: string;
+  email: string | null;
+  telefono: string | null;
+  /** NULL en el grupo B: la limpieza todavía no tiene mascota. */
+  pacienteId: string | null;
+  mascota: string | null;
+  especie: string | null;
+  edad: number | null;
+  ultimaLimpieza: string | null;
+  ultimaVisita: string | null;
+  recibeAvisoManana: boolean;
+}
+
 export const crmGestionApi = {
   hoy: () => pedir<Bandeja>("/crm/hoy"),
   resumen: () => pedir<ResumenOportunidades>("/crm/resumen"),
@@ -488,6 +516,19 @@ export const crmGestionApi = {
       reglas,
       pagina: opciones.pagina ?? 1,
       q: opciones.q ?? "",
+    }),
+  // EL SEGMENTO «LIMPIEZA DENTAL», en tres grupos (Miguel, 16/12). Solo
+  // lee: es la base de una campaña que Fiorela arma después.
+  limpiezaDental: () =>
+    apiFetch<{ grupos: GrupoLimpiezaResumen[]; filas: FilaLimpieza[] }>(
+      "/crm/segmentos/limpieza-dental",
+      { token: getStoredToken() }
+    ),
+  limpiezaDentalExcel: () =>
+    apiFetchFile("/crm/segmentos/limpieza-dental/exportar", {
+      method: "POST",
+      token: getStoredToken(),
+      body: JSON.stringify({}),
     }),
   exportarSegmento: (reglas: Regla, nombre: string, q: string) =>
     apiFetchFile("/crm/segmentos/exportar", {

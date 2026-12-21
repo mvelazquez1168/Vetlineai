@@ -129,6 +129,8 @@ export async function abrirAtencion(
     const a = existente.rows[0];
     if (datos.tipoConsulta && a.estado === "borrador") {
       await aplicarPlantilla(db, tenantId, a.id, datos.tipoConsulta);
+    } else if (a.estado === "borrador") {
+      await asegurarExamenPorSistemas(db, tenantId, a.id);
     }
     return {
       id: a.id,
@@ -161,6 +163,10 @@ export async function abrirAtencion(
 
   if (datos.tipoConsulta) {
     await aplicarPlantilla(db, tenantId, creada.rows[0].id, datos.tipoConsulta);
+  } else {
+    // SIN TIPO TAMBIÉN HAY EXAMEN. La atención que se abre desde la
+    // agenda no trae tipo de consulta, y hasta hoy nacía sin examen.
+    await asegurarExamenPorSistemas(db, tenantId, creada.rows[0].id);
   }
 
   // La hora de ingreso del paciente, del check-in de la cita si pasó por
@@ -185,6 +191,125 @@ export async function abrirAtencion(
 // de las secciones vacías. NO toca lo que el médico ya escribió: una
 // plantilla que borra una nota es peor que no tener plantillas.
 // ---------------------------------------------------------------------
+/**
+ * EL EXAMEN POR SISTEMAS QUE SIEMPRE ESTÁ — urgencia del 17/12.
+ *
+ * LO QUE PASÓ, con el dato: Medicavet abrió la atención de Neron con el
+ * tipo «gastro». Ese tipo existe en el catálogo de la clínica y **no
+ * tiene plantilla** (`plantilla_id: null`, `sistemas: []`), igual que
+ * «desparasitacion», «enfermedad», «herida», «certificado» y
+ * «grooming»: seis de los doce tipos. Sin plantilla, `aplicarPlantilla`
+ * se iba sin sembrar nada, `exp_examen_sistemas` quedaba en cero filas y
+ * la pantalla dibujaba la tarjeta Objetivo **sin la lista**. En la
+ * clínica de demostración sí aparecía porque ahí las atenciones se abren
+ * con «consulta_general», que sí tiene plantilla.
+ *
+ * LA REGLA, desde hoy: el examen por sistemas aparece en TODAS las
+ * atenciones, de todas las clínicas, tengan plantilla o no. Un tipo de
+ * consulta puede cambiar CUÁLES son los sistemas; no puede dejar la
+ * atención sin examen. Un examen que no existe no se puede marcar
+ * «no evaluado», y «no evaluado» es justamente lo que el expediente
+ * necesita poder decir.
+ *
+ * LA CASCADA: los sistemas de la plantilla del tipo → los de la
+ * plantilla de consulta general (que la clínica puede editar) → los de
+ * esta constante. La constante es el último recurso y existe para que
+ * una base sin semilla no deje a nadie sin examen.
+ */
+export const SISTEMAS_DE_BASE = [
+  "Apariencia general",
+  "Cardiovascular",
+  "Respiratorio",
+  "Digestivo",
+  "Urinario",
+  "Reproductor",
+  "Nervioso",
+  "Locomotor",
+  "Dermatológico",
+  "Ocular",
+  "Ótico",
+  "Linfático",
+  "Hematológico",
+] as const;
+
+/** Los sistemas a sembrar para un tipo de consulta, con su cascada. */
+async function sistemasParaSembrar(db: PoolClient, tipoConsulta: string | null): Promise<string[]> {
+  // PRIMERO EL VÍNCULO EXPLÍCITO (migración 321). El motivo del catálogo
+  // apunta a su plantilla con una clave foránea, y la base garantiza que
+  // no quede vacía. Lo de abajo --buscar por coincidencia de código-- es
+  // el camino viejo, y queda para los códigos que todavía no están en
+  // ningún catálogo.
+  if (tipoConsulta) {
+    const porVinculo = await db.query<{ sistemas: string[] }>(
+      `SELECT p.sistemas
+         FROM exp_catalogos_clinicos c
+         JOIN exp_plantillas_atencion p ON p.id = c.plantilla_id
+        WHERE c.tipo = 'motivo_consulta' AND c.codigo = $1 AND c.activo AND p.activo
+        ORDER BY (c.tenant_id IS NOT NULL) DESC
+        LIMIT 1`,
+      [tipoConsulta]
+    );
+    if ((porVinculo.rows[0]?.sistemas ?? []).length > 0) return porVinculo.rows[0].sistemas;
+  }
+
+  const dePlantilla = async (tipo: string): Promise<string[]> => {
+    const r = await db.query<{ sistemas: string[] }>(
+      `SELECT sistemas FROM exp_plantillas_atencion
+        WHERE tipo_consulta = $1 AND activo
+        ORDER BY (tenant_id IS NOT NULL) DESC
+        LIMIT 1`,
+      [tipo]
+    );
+    return r.rows[0]?.sistemas ?? [];
+  };
+  if (tipoConsulta) {
+    const propios = await dePlantilla(tipoConsulta);
+    if (propios.length > 0) return propios;
+  }
+  const generales = await dePlantilla("consulta_general");
+  if (generales.length > 0) return generales;
+  return [...SISTEMAS_DE_BASE];
+}
+
+/**
+ * Siembra el examen si la atención no tiene ninguno.
+ *
+ * NO TOCA LO QUE YA ESTÁ: con una sola fila existente se va sin hacer
+ * nada. Y no toca atenciones cerradas ni importadas: una consulta de
+ * 2022 que vino de Digital Vet no tuvo examen por sistemas, y fabricarle
+ * trece «no evaluado» sería inventar que alguien los miró y no los
+ * anotó.
+ */
+export async function asegurarExamenPorSistemas(
+  db: PoolClient,
+  tenantId: string,
+  atencionId: string
+): Promise<number> {
+  const a = await db.query<{ estado: string; tipo_consulta: string | null; origen: string | null }>(
+    `SELECT estado, tipo_consulta, origen_sistema AS origen FROM atenciones WHERE id = $1`,
+    [atencionId]
+  );
+  if (a.rows.length === 0) return 0;
+  if (a.rows[0].estado !== "borrador" || a.rows[0].origen) return 0;
+
+  const ya = await db.query<{ c: string }>(
+    `SELECT count(*)::text AS c FROM exp_examen_sistemas WHERE atencion_id = $1`,
+    [atencionId]
+  );
+  if (Number(ya.rows[0].c) > 0) return 0;
+
+  const sistemas = await sistemasParaSembrar(db, a.rows[0].tipo_consulta);
+  for (const [i, sistema] of sistemas.entries()) {
+    await db.query(
+      `INSERT INTO exp_examen_sistemas (tenant_id, atencion_id, sistema, estado, orden)
+       VALUES ($1,$2,$3,'no_evaluado',$4)
+       ON CONFLICT (atencion_id, sistema) DO NOTHING`,
+      [tenantId, atencionId, sistema, i]
+    );
+  }
+  return sistemas.length;
+}
+
 export async function aplicarPlantilla(
   db: PoolClient,
   tenantId: string,
@@ -209,7 +334,22 @@ export async function aplicarPlantilla(
       LIMIT 1`,
     [tipoConsulta]
   );
-  if (p.rows.length === 0) return { plantillaId: null, sistemas: [] };
+  // SIN PLANTILLA, EL EXAMEN IGUAL SE SIEMBRA (17/12). Antes esta línea
+  // devolvía la atención sin una sola fila de examen, y así fue como la
+  // consulta «gastro» de Medicavet quedó sin la lista. El tipo se guarda
+  // igual --es dato del expediente-- y los sistemas salen de la cascada.
+  if (p.rows.length === 0) {
+    await db.query(
+      `UPDATE atenciones SET tipo_consulta = $1, actualizado_en = now() WHERE id = $2`,
+      [tipoConsulta, atencionId]
+    );
+    await asegurarExamenPorSistemas(db, tenantId, atencionId);
+    const puestos = await db.query<{ sistema: string }>(
+      `SELECT sistema FROM exp_examen_sistemas WHERE atencion_id = $1 ORDER BY orden NULLS LAST`,
+      [atencionId]
+    );
+    return { plantillaId: null, sistemas: puestos.rows.map((r) => r.sistema) };
+  }
   const plantilla = p.rows[0];
 
   await db.query(
@@ -277,10 +417,157 @@ const CAMPOS_SOAP = [
   "nota_medica",
 ] as const;
 
+// ---------------------------------------------------------------------
+// LOS CAMPOS QUE SON NÚMERO, Y QUÉ PASA SI NO LO SON — 17/12
+// ---------------------------------------------------------------------
+//
+// EL INCIDENTE, con la línea del registro: el 16/12, en la atención de
+// Paris, alguien escribió «3/5» en Condición corporal. La columna es
+// SMALLINT, así que Postgres rechazó el UPDATE con
+//
+//   invalid input syntax for type smallint: "3/5"
+//
+// y como el autoguardado manda TODOS los campos pendientes en UN SOLO
+// UPDATE, se cayó el lote entero: la evaluación que la médica había
+// escrito nunca llegó a la base. En la pantalla se veía; en el
+// expediente no estaba. Por eso el cierre decía «no tiene evaluación» y
+// quien lo leía pensaba que el sistema mentía.
+//
+// Peor todavía: el guardado reintentaba el mismo lote cada pocos
+// segundos y volvía a fallar. Entre las 15:35 y las 15:42 hay **14
+// intentos**, todos con el mismo 400, y ni un aviso en pantalla.
+//
+// LA REGLA NUEVA: un campo que no se puede guardar **no se lleva puesto
+// a los demás**. Se aparta, se guarda todo el resto, y se devuelve cuál
+// fue y por qué para que la pantalla lo diga. El texto clínico no se
+// pierde nunca por un número mal escrito.
+//
+// EL VALOR NO SE INTERPRETA. «3/5» podría querer decir 3 de 5, y en una
+// escala de 1 a 9 eso no es 3: convertirlo sería inventar un dato
+// clínico. Se rechaza ese campo y se pide el número.
+export interface ReglaNumerica {
+  minimo: number;
+  maximo: number;
+  comoSeLlama: string;
+  /** Cuántos decimales admite. 0 = entero. Decide qué se puede teclear. */
+  decimales: number;
+  /**
+   * De cuántos puntos es la escala, cuando el campo SE MIDE en una.
+   *
+   * Solo la condición corporal la tiene hoy. Está acá para que la
+   * pantalla pueda dibujar «__ / 5» al lado del campo y entender un
+   * «3/5» tecleado sin tener que saber de qué campo se trata: la regla
+   * ya lo dice.
+   */
+  escala?: number;
+}
+
+/**
+ * TODOS los numéricos de `atenciones`, no solo los de Objetivo.
+ *
+ * SE EXPORTA Y LA PANTALLA LA PIDE (`GET /expediente/reglas-de-campos`).
+ * Tener la misma tabla escrita dos veces —una acá y otra en el navegador—
+ * sería el defecto de siempre: el día que alguien cambia un rango,
+ * cambia uno solo y la divergencia no rompe nada visible.
+ */
+export const CAMPOS_NUMERICOS: Record<string, ReglaNumerica> = {
+  peso: { minimo: 0, maximo: 500, comoSeLlama: "Peso (kg)", decimales: 2 },
+  temperatura: { minimo: 20, maximo: 45, comoSeLlama: "Temperatura (°C)", decimales: 1 },
+  frecuencia_cardiaca: { minimo: 0, maximo: 400, comoSeLlama: "FC (lpm)", decimales: 0 },
+  frecuencia_respiratoria: { minimo: 0, maximo: 300, comoSeLlama: "FR (rpm)", decimales: 0 },
+  // LA CONDICIÓN CORPORAL NO TIENE SU RANGO ACÁ: lo pone la clínica.
+  // `reglaDeCondicionCorporal()` la arma con la escala de la política, y
+  // `guardarSoap` la usa en lugar de esta. Queda la entrada --con la
+  // escala de 9, que es la que el sistema validaba-- para que ningún
+  // camino que lea el catálogo se quede sin regla.
+  condicion_corporal: { minimo: 1, maximo: 9, comoSeLlama: "Condición corporal", decimales: 1 },
+  // LOS DOS QUE NO ESTÁN EN LA PANTALLA DE HOY y sí en la tabla: el
+  // dictado los puede escribir, y un día la pantalla también. La regla
+  // tiene que existir ANTES de que haga falta, no después del incidente.
+  dolor_escala: { minimo: 0, maximo: 10, comoSeLlama: "Dolor (0–10)", decimales: 0 },
+  llenado_capilar_seg: { minimo: 0, maximo: 10, comoSeLlama: "Llenado capilar (s)", decimales: 1 },
+};
+
+/**
+ * Con cuántos puntos mide la condición corporal esta clínica.
+ *
+ * Sale de la política `expediente.condicion_corporal_escala`. Por
+ * omisión 9, que es lo que el sistema validaba antes del 20/12: una
+ * clínica que no configure nada no cambia de comportamiento.
+ */
+export async function escalaDeCondicionCorporal(
+  db: PoolClient,
+  tenantId: string
+): Promise<5 | 9> {
+  const { politicaNumero } = await import("../clinica/politicas");
+  const n = await politicaNumero(db, tenantId, "expediente.condicion_corporal_escala").catch(
+    () => 9
+  );
+  return n === 5 ? 5 : 9;
+}
+
+/** La regla numérica de la condición corporal para una escala dada. */
+export function reglaDeCondicionCorporal(escala: 5 | 9): ReglaNumerica {
+  return {
+    minimo: 1,
+    maximo: escala,
+    comoSeLlama: `Condición corporal (1–${escala})`,
+    // MEDIOS PUNTOS: «2,5/5» aparecía 33 veces en los rechazos medidos.
+    decimales: 1,
+    escala,
+  };
+}
+
+/**
+ * Lee lo que escribió la médica y devuelve el número.
+ *
+ * ACEPTA «3/5» Y «3,5» PORQUE ES LO QUE LA GENTE ESCRIBE. Medido en la
+ * bitácora del 17/12: 42 veces `3/5`, 33 `2.5/5`, 10 `4.5`.
+ *
+ *   · «3/5»   → 3 (y dice que venía en escala de 5)
+ *   · «2,5/5» → 2,5 en escala de 5
+ *   · «3,5»   → 3,5 en la escala de la clínica
+ *
+ * SI EL DENOMINADOR NO ES LA ESCALA DE LA CLÍNICA no se convierte: se
+ * devuelve `escalaEscrita` y quien llama decide. Convertir un 3/9 a
+ * escala de 5 con una regla de tres sería inventar una medición que
+ * nadie hizo.
+ */
+export function leerCondicionCorporal(crudo: string): {
+  valor: number | null;
+  escalaEscrita: 5 | 9 | null;
+} {
+  const texto = String(crudo).trim().replace(",", ".");
+  const conEscala = texto.match(/^([0-9]+(?:\.[0-9]+)?)\s*\/\s*([0-9]+)$/);
+  if (conEscala) {
+    const n = Number(conEscala[1]);
+    const d = Number(conEscala[2]);
+    return {
+      valor: Number.isFinite(n) ? n : null,
+      escalaEscrita: d === 5 ? 5 : d === 9 ? 9 : null,
+    };
+  }
+  const n = Number(texto);
+  return { valor: Number.isFinite(n) ? n : null, escalaEscrita: null };
+}
+
+/** Un campo que no se guardó, y por qué. La pantalla lo muestra tal cual. */
+export interface CampoRechazado {
+  campo: string;
+  comoSeLlama: string;
+  valor: string;
+  porque: string;
+}
+
 /** Lo que devuelve un guardado: la versión nueva, para el próximo. */
 export interface ResultadoGuardarSoap {
   version: number;
   guardadoEn: string;
+  /**
+   * LO QUE NO SE PUDO GUARDAR, y es la mitad importante: vacío quiere
+   * decir que entró todo. Con algo adentro, el RESTO sí se guardó.
+   */
+  rechazados: CampoRechazado[];
 }
 
 export class ConflictoDeVersionError extends Error {
@@ -301,17 +588,148 @@ export async function guardarSoap(
   // que no la pasan —el dictado al aplicar un borrador, el cierre—
   // escriben como antes. La pantalla de la atención sí la pasa, que es
   // donde dos médicos pueden estar escribiendo a la vez.
-  versionEsperada?: number
+  versionEsperada?: number,
+  /**
+   * QUIÉN ESTÁ GUARDANDO. Es lo que distingue «otra persona escribió» de
+   * «mi otra pestaña escribió», y sin esa distinción el control de
+   * concurrencia dejó una atención real sin poder guardarse durante 19
+   * minutos (incidente del 16/12, migración 315).
+   *
+   * Opcional para no romper a los llamadores que no tienen persona —el
+   * dictado al aplicar un borrador, el cierre—: esos tampoco pasan
+   * versión, así que no llegan al control.
+   */
+  personaId?: string | null
 ): Promise<ResultadoGuardarSoap> {
   const estado = await exigirEnBorrador(db, atencionId);
 
   const asignaciones: string[] = [];
   const valores: unknown[] = [];
+  const rechazados: CampoRechazado[] = [];
+
+  // LA ESCALA DE LA CLÍNICA, UNA VEZ. Se resuelve el tenant desde la
+  // atención en vez de pedirlo por parámetro: `guardarSoap` la llaman la
+  // pantalla, el dictado y el cierre, y cambiar la firma de los tres para
+  // un campo es mover el problema de lugar.
+  let escalaCc: 5 | 9 = 9;
+  if ("condicion_corporal" in campos) {
+    const t = await db.query<{ tenant_id: string }>(
+      `SELECT tenant_id FROM atenciones WHERE id = $1`,
+      [atencionId]
+    );
+    if (t.rows[0]) escalaCc = await escalaDeCondicionCorporal(db, t.rows[0].tenant_id);
+  }
+
   for (const campo of CAMPOS_SOAP) {
-    if (campo in campos) {
-      valores.push(campos[campo] === "" ? null : campos[campo]);
-      asignaciones.push(`${campo} = $${valores.length}`);
+    if (!(campo in campos)) continue;
+    const crudo = campos[campo];
+    const vacio = crudo === "" || crudo === null || crudo === undefined;
+
+    // -----------------------------------------------------------------
+    // LA CONDICIÓN CORPORAL TIENE SU PROPIO CAMINO
+    // -----------------------------------------------------------------
+    //
+    // Porque su rango no es una constante --lo pone la clínica-- y porque
+    // lo que se escribe puede traer su escala adentro («3/5»). Y porque
+    // guarda DOS columnas: el valor y con qué escala se midió.
+    if (campo === "condicion_corporal") {
+      if (vacio) {
+        valores.push(null);
+        asignaciones.push(`condicion_corporal = $${valores.length}`);
+        valores.push(null);
+        asignaciones.push(`condicion_corporal_escala = $${valores.length}`);
+        continue;
+      }
+      const regla = reglaDeCondicionCorporal(escalaCc);
+      const leido = leerCondicionCorporal(String(crudo));
+      if (leido.valor === null) {
+        rechazados.push({
+          campo,
+          comoSeLlama: regla.comoSeLlama,
+          valor: String(crudo),
+          porque: `${regla.comoSeLlama} tiene que ser un número; «${String(crudo)}» no lo es.`,
+        });
+        continue;
+      }
+      // «3/9» EN UNA CLÍNICA QUE MIDE EN 5 NO SE CONVIERTE. Pasar un 3/9
+      // a escala de 5 con una regla de tres sería inventar una medición
+      // que nadie hizo: se rechaza y se dice por qué.
+      if (leido.escalaEscrita !== null && leido.escalaEscrita !== escalaCc) {
+        rechazados.push({
+          campo,
+          comoSeLlama: regla.comoSeLlama,
+          valor: String(crudo),
+          // LA FRASE NOMBRA EL CAMPO Y REPITE LO ESCRITO, como todas las
+          // demás: es lo que la pantalla muestra tal cual, y el verificador
+          // del 17/12 lo exige para que nadie lea «smallint».
+          porque:
+            `${regla.comoSeLlama}: esta clínica mide en escala de ${escalaCc} y ` +
+            `«${String(crudo)}» viene en escala de ${leido.escalaEscrita}. No se convierte ` +
+            `sola: escriba el valor en la escala de la clínica, o cámbiela en Configuración.`,
+        });
+        continue;
+      }
+      // MEDIOS PUNTOS SÍ, CUARTOS NO: 3,5 vale; 3,7 no es un punto de la
+      // escala y guardarlo daría una precisión que la medición no tiene.
+      const enMedios = Math.round(leido.valor * 2) / 2;
+      if (enMedios !== leido.valor) {
+        rechazados.push({
+          campo,
+          comoSeLlama: regla.comoSeLlama,
+          valor: String(crudo),
+          porque:
+            `${regla.comoSeLlama} se mide de medio punto en medio punto: 3 o 3,5, no ` +
+            `«${String(crudo)}».`,
+        });
+        continue;
+      }
+      if (leido.valor < regla.minimo || leido.valor > regla.maximo) {
+        rechazados.push({
+          campo,
+          comoSeLlama: regla.comoSeLlama,
+          valor: String(crudo),
+          porque: `${regla.comoSeLlama} va de ${regla.minimo} a ${regla.maximo}; «${String(crudo)}» queda afuera.`,
+        });
+        continue;
+      }
+      valores.push(leido.valor);
+      asignaciones.push(`condicion_corporal = $${valores.length}`);
+      valores.push(escalaCc);
+      asignaciones.push(`condicion_corporal_escala = $${valores.length}`);
+      continue;
     }
+
+    // EL FILTRO QUE FALTABA. Va acá --antes de armar el UPDATE-- y no en
+    // un CHECK de la base: un CHECK también tiraría la transacción
+    // entera, que es exactamente el problema que se está arreglando.
+    const regla = CAMPOS_NUMERICOS[campo];
+    if (regla && !vacio) {
+      const n = Number(String(crudo).replace(",", "."));
+      if (!Number.isFinite(n)) {
+        rechazados.push({
+          campo,
+          comoSeLlama: regla.comoSeLlama,
+          valor: String(crudo),
+          porque: `${regla.comoSeLlama} tiene que ser un número; «${String(crudo)}» no lo es.`,
+        });
+        continue;
+      }
+      if (n < regla.minimo || n > regla.maximo) {
+        rechazados.push({
+          campo,
+          comoSeLlama: regla.comoSeLlama,
+          valor: String(crudo),
+          porque: `${regla.comoSeLlama} va de ${regla.minimo} a ${regla.maximo}; «${String(crudo)}» queda afuera.`,
+        });
+        continue;
+      }
+      valores.push(n);
+      asignaciones.push(`${campo} = $${valores.length}`);
+      continue;
+    }
+
+    valores.push(vacio ? null : crudo);
+    asignaciones.push(`${campo} = $${valores.length}`);
   }
   if (asignaciones.length === 0) {
     const actual = await db.query<{ version: number; actualizado_en: Date }>(
@@ -321,19 +739,43 @@ export async function guardarSoap(
     return {
       version: actual.rows[0].version,
       guardadoEn: actual.rows[0].actualizado_en.toISOString(),
+      rechazados,
     };
   }
 
   valores.push(atencionId);
-  const condicionVersion = versionEsperada === undefined ? "" : ` AND version = $${valores.length + 1}`;
-  if (versionEsperada !== undefined) valores.push(versionEsperada);
+  const iAtencion = valores.length;
+
+  // LA VERSIÓN, CON LA EXCEPCIÓN DE LA MISMA PERSONA.
+  //
+  // «La versión coincide» O «el último guardado lo hizo esta misma
+  // persona». La segunda mitad es la que faltaba, y es la que arregla el
+  // incidente del 16/12: dos pestañas del mismo médico, o una recarga en
+  // vuelo, mandaban versiones distintas y la que iba atrasada no volvía a
+  // guardar nunca más.
+  //
+  // NO AFLOJA EL CONTROL PARA LO QUE FUE HECHO: dos personas distintas
+  // siguen chocando, que es cuando de verdad hay algo que decidir.
+  let condicionVersion = "";
+  if (versionEsperada !== undefined) {
+    valores.push(versionEsperada);
+    const iVersion = valores.length;
+    if (personaId) {
+      valores.push(personaId);
+      condicionVersion =
+        ` AND (version = $${iVersion} OR version_persona = $${valores.length})`;
+    } else {
+      condicionVersion = ` AND version = $${iVersion}`;
+    }
+  }
 
   const r = await db.query<{ version: number; actualizado_en: Date }>(
     `UPDATE atenciones
-        SET ${asignaciones.join(", ")}, version = version + 1, actualizado_en = now()
-      WHERE id = $${asignaciones.length + 1}${condicionVersion}
+        SET ${asignaciones.join(", ")}, version = version + 1, actualizado_en = now(),
+            version_persona = ${personaId ? `$${valores.length + 1}` : "version_persona"}
+      WHERE id = $${iAtencion}${condicionVersion}
       RETURNING version, actualizado_en`,
-    valores
+    personaId ? [...valores, personaId] : valores
   );
 
   if (r.rows.length === 0) {
@@ -349,7 +791,11 @@ export async function guardarSoap(
   }
 
   void estado;
-  return { version: r.rows[0].version, guardadoEn: r.rows[0].actualizado_en.toISOString() };
+  return {
+    version: r.rows[0].version,
+    guardadoEn: r.rows[0].actualizado_en.toISOString(),
+    rechazados,
+  };
 }
 
 export async function marcarSistema(
@@ -752,13 +1198,77 @@ export interface ResumenDelCierre {
   recordatorios: Array<{ que: string; cuando: string }>;
   control: { fecha: string; motivo: string | null } | null;
   receta: { lineas: number; dispensadas: number } | null;
-  /** Lo que impide cerrar. Vacio = se puede. */
-  impedimentos: string[];
+  /**
+   * Lo que impide cerrar. Vacio = se puede.
+   *
+   * ---------------------------------------------------------------
+   * POR QUE DEJO DE SER UN `string[]` — 15/12
+   * ---------------------------------------------------------------
+   *
+   * Caso real de Medicavet: Gabriela llena el Plan entero de la vacuna
+   * de Toby, aprieta cerrar, y lee «Falta la evaluacion o la nota
+   * medica: es lo que queda en el expediente». La frase es cierta y no
+   * sirve: no dice DONDE escribirla, y en una pantalla con ocho
+   * tarjetas eso es pedirle que adivine.
+   *
+   * Un impedimento que no se puede resolver desde donde se lee es media
+   * respuesta. Ahora cada uno trae, cuando corresponde, el nombre de lo
+   * que falta y el ancla del campo, para que la pantalla ofrezca un
+   * enlace que lleve hasta ahi y deje el cursor adentro.
+   *
+   * `ancla` es el id del elemento en la pantalla. Vive en el servidor
+   * porque es el servidor el que sabe QUE falta; el nombre del id lo
+   * comparten los dos a traves de `ANCLAS_DE_LA_ATENCION`, que esta en
+   * este mismo archivo para que renombrar el campo rompa la compilacion
+   * en vez de romper el enlace en silencio.
+   */
+  impedimentos: Impedimento[];
+  /**
+   * LO QUE FALTA Y NO IMPIDE (17/12). Misma forma que el impedimento
+   * --texto, dónde y ancla-- porque la pantalla ofrece el mismo enlace:
+   * la diferencia es el color y la frase, no la información.
+   */
+  advertencias: Impedimento[];
 }
+
+export interface Impedimento {
+  /** La frase que se lee. */
+  texto: string;
+  /** Donde esta lo que falta, en las palabras de la pantalla. */
+  donde?: string;
+  /** El id del campo al que lleva el enlace. */
+  ancla?: string;
+}
+
+/**
+ * LOS IDS DE LOS CAMPOS A LOS QUE UN IMPEDIMENTO PUEDE LLEVAR.
+ *
+ * Una sola lista para los dos lados: el servidor la usa para decir a
+ * donde ir y la pantalla para ponerle el id al campo. Si manana alguien
+ * renombra uno, el otro lado deja de compilar — que es exactamente lo
+ * que no pasaba cuando el enlace era una cadena escrita a mano en cada
+ * punta.
+ */
+export const ANCLAS_DE_LA_ATENCION = {
+  evaluacion: "campo-evaluacion",
+  notaMedica: "campo-nota-medica",
+  examenPorSistemas: "tarjeta-examen-sistemas",
+} as const;
 
 export async function resumenDelCierre(
   db: PoolClient,
-  atencionId: string
+  atencionId: string,
+  /**
+   * QUIEN PREGUNTA. Sin esto el resumen no puede decir «esta atencion la
+   * cierra un medico», que es el otro medio mensaje que faltaba: hoy una
+   * persona no medica ve los mismos impedimentos clinicos que un medico
+   * y se pone a llenar campos que igual no va a poder firmar.
+   *
+   * OPCIONAL a proposito: los verificadores y los scripts que leen el
+   * resumen sin usuario detras siguen funcionando, y en ese caso no se
+   * afirma nada sobre el rol.
+   */
+  quienPregunta?: { esMedico: boolean }
 ): Promise<ResumenDelCierre> {
   const a = await db.query<{
     estado: string;
@@ -824,13 +1334,44 @@ export async function resumenDelCierre(
     [atencionId]
   );
 
-  const impedimentos: string[] = [];
-  if (a.rows[0].estado !== "borrador") impedimentos.push("La atención ya está cerrada.");
-  // La MISMA condicion que `cerrarAtencion` exige, dicha antes. Un
-  // resumen que dice "nada impide cerrar" y despues falla es peor que
-  // no tener resumen: enseña a no leerlo.
+  // DOS LISTAS, PORQUE SON DOS COSAS (17/12). Hasta hoy todo iba junto
+  // bajo «impedimentos», y la de la evaluación era la que trabó a
+  // Medicavet dos días. Ahora:
+  //
+  //   · IMPEDIMENTO es lo que de verdad no deja cerrar --la atención ya
+  //     está cerrada, o quien mira no es médico y no puede firmar--;
+  //   · ADVERTENCIA es lo que falta y cierra igual.
+  //
+  // La diferencia no es cosmética: decide si la pantalla pinta rojo de
+  // «no se puede» o ámbar de «va a quedar así».
+  const impedimentos: Impedimento[] = [];
+  const advertencias: Impedimento[] = [];
+  if (a.rows[0].estado !== "borrador") {
+    impedimentos.push({ texto: "La atención ya está cerrada." });
+  }
+  // QUIEN NO ES MEDICO NO FIRMA, Y SE DICE PRIMERO. Va antes que los
+  // impedimentos clinicos porque es el que cambia qué tiene sentido
+  // hacer: llenar la Evaluación no le va a servir para cerrar.
+  if (quienPregunta && !quienPregunta.esMedico) {
+    impedimentos.push({
+      texto: "Esta atención la cierra y firma un médico.",
+      donde: "Puede dejar todo escrito y avisarle al médico tratante.",
+    });
+  }
+  // LO MISMO QUE `cerrarAtencion` ANOTA COMO FALTANTE, dicho antes de
+  // apretar. Ya no es una condición: es lo que va a quedar escrito en
+  // `faltantes_al_cerrar` si se cierra así.
   if (!a.rows[0].nota_medica && !a.rows[0].evaluacion) {
-    impedimentos.push("Falta la evaluación o la nota médica: es lo que queda en el expediente.");
+    advertencias.push({
+      texto: "Falta la evaluación: es lo que queda en el expediente, y cierra igual.",
+      // EL NOMBRE DE LA TARJETA, TAL COMO DICE LA PANTALLA. Se llama
+      // «Evaluación» y no «Diagnóstico»: el botón de agregar
+      // diagnósticos está adentro de esa misma tarjeta, y mandar a una
+      // tarjeta que no existe con ese nombre es volver a dejar a la
+      // persona buscando.
+      donde: "Escríbala en la tarjeta Evaluación, debajo de los diagnósticos.",
+      ancla: ANCLAS_DE_LA_ATENCION.evaluacion,
+    });
   }
   // Lo que el bloque B ya exigia, dicho ANTES de intentar cerrar en vez
   // de como un error despues del clic.
@@ -841,9 +1382,11 @@ export async function resumenDelCierre(
     [atencionId]
   );
   if (Number(sistemasAnormalesSinDetalle.rows[0].c) > 0) {
-    impedimentos.push(
-      `Hay ${sistemasAnormalesSinDetalle.rows[0].c} sistema(s) marcados anormales sin describir el hallazgo.`
-    );
+    advertencias.push({
+      texto: `Hay ${sistemasAnormalesSinDetalle.rows[0].c} sistema(s) marcados anormales sin describir el hallazgo.`,
+      donde: "Están en el examen por sistemas, marcados en rojo.",
+      ancla: ANCLAS_DE_LA_ATENCION.examenPorSistemas,
+    });
   }
 
   return {
@@ -859,7 +1402,84 @@ export async function resumenDelCierre(
         ? { lineas: Number(receta.rows[0].lineas), dispensadas: Number(receta.rows[0].dispensadas) }
         : null,
     impedimentos,
+    advertencias,
   };
+}
+
+// ---------------------------------------------------------------------
+// LAS CONSULTAS QUE QUEDARON A MEDIO LLENAR — D-042, 17/12
+// ---------------------------------------------------------------------
+//
+// Desde que el cierre dejó de trabar, lo que falta queda escrito en
+// `faltantes_al_cerrar` y la atención marcada `cerrada_incompleta`. Eso
+// sirve si alguien lo puede LEER: una marca en una columna que ninguna
+// pantalla muestra es lo mismo que no tenerla.
+//
+// Importa sobre todo por los controlados: un asiento del libro sin lote
+// se tiene que completar ANTES del arqueo, no descubrirse en una
+// inspección.
+// ---------------------------------------------------------------------
+
+export interface AtencionIncompleta {
+  id: string;
+  numero: number | null;
+  pacienteId: string;
+  paciente: string;
+  propietario: string | null;
+  medico: string | null;
+  cerradaEn: string;
+  faltantes: string[];
+  /** La que tiene un controlado sin datos va primero: es la que apura. */
+  tocaElLibro: boolean;
+}
+
+export async function atencionesIncompletas(
+  db: PoolClient,
+  opciones: { desde?: string | null; soloControlados?: boolean } = {}
+): Promise<AtencionIncompleta[]> {
+  const valores: unknown[] = [];
+  let filtroFecha = "";
+  if (opciones.desde) {
+    valores.push(opciones.desde);
+    filtroFecha = ` AND a.cerrada_en >= $${valores.length}::timestamptz`;
+  }
+  const r = await db.query<{
+    id: string;
+    numero: number | null;
+    paciente_id: string;
+    paciente: string;
+    propietario: string | null;
+    medico: string | null;
+    cerrada_en: Date;
+    faltantes: string[];
+  }>(
+    `SELECT a.id, p.numero_expediente AS numero, a.paciente_id, p.nombre AS paciente,
+            pr.nombre AS propietario, pe.nombre AS medico,
+            a.cerrada_en, a.faltantes_al_cerrar AS faltantes
+       FROM atenciones a
+       JOIN pacientes p ON p.id = a.paciente_id
+       LEFT JOIN propietarios pr ON pr.id = p.propietario_id
+       LEFT JOIN personas pe ON pe.id = a.medico_id
+      WHERE a.cerrada_incompleta${filtroFecha}
+      ORDER BY a.cerrada_en DESC
+      LIMIT 500`,
+    valores
+  );
+  const filas = r.rows.map((x) => ({
+    id: x.id,
+    numero: x.numero,
+    pacienteId: x.paciente_id,
+    paciente: x.paciente,
+    propietario: x.propietario,
+    medico: x.medico,
+    cerradaEn: x.cerrada_en.toISOString(),
+    faltantes: x.faltantes,
+    // EL CRITERIO SALE DEL TEXTO QUE SE GUARDÓ, no de una segunda
+    // consulta al libro: lo que se escribió al cerrar es lo que había en
+    // ese momento, y es lo que hay que revisar.
+    tocaElLibro: x.faltantes.some((t) => t.includes("controlado")),
+  }));
+  return opciones.soloControlados ? filas.filter((x) => x.tocaElLibro) : filas;
 }
 
 export interface ResultadoCierre {
@@ -886,6 +1506,14 @@ export interface ResultadoCierre {
   /** La receta de la atencion, firmada con ella (prompt 07c). */
   recetaFirmada: boolean;
   recetaLineas: number;
+  /**
+   * QUÉ QUEDÓ SIN LLENAR, y no impidió cerrar (17/12).
+   *
+   * Vacío quiere decir completa. Con algo adentro, la atención queda
+   * marcada `cerrada_incompleta` y esto es lo que la pantalla muestra:
+   * «Se cerró sin evaluación», con esas palabras.
+   */
+  faltantes: string[];
 }
 
 export async function cerrarAtencion(
@@ -934,10 +1562,14 @@ export async function cerrarAtencion(
   // ya creados— por una línea de receta sin firma. Acá todavía no se
   // escribió nada.
   //
-  // Es la única regla que BLOQUEA el cierre. Lo demás que falta (un
-  // control sin agendar, un cargo sin cobrar) avisa y deja seguir,
-  // porque es trabajo pendiente de otra persona. Esto no: es la firma de
-  // quien receta, y sin ella el documento no se puede emitir.
+  // YA NO BLOQUEA (17/12): QUEDA ESCRITO. Hasta hoy esto era una de las
+  // tres reglas que impedían cerrar, y la experiencia de Medicavet fue
+  // clara: una validación que frena a una médica con el paciente
+  // adelante hace más daño que el riesgo que previene. La línea sin
+  // confirmar sigue siendo un problema --nadie firmó esa receta-- y por
+  // eso la atención queda marcada como incompleta con el detalle; lo que
+  // cambia es que el cierre ocurre igual.
+  const faltantes: string[] = [];
   if (atencion.estado !== "cerrada") {
     // Importado acá adentro y no arriba: `receta.ts` ya importa de este
     // módulo (`agregarItem`), así que un import estático cerraría el
@@ -948,18 +1580,20 @@ export async function cerrarAtencion(
       const detalle = sinConfirmar
         .map((l) => `${l.nombre} (transcrita por ${l.transcritaPorNombre ?? "alguien más"})`)
         .join("; ");
-      throw new Error(
-        `La receta tiene ${sinConfirmar.length} línea(s) transcrita(s) que usted todavía no ` +
-          `confirmó: ${detalle}. Revíselas y confírmelas antes de cerrar la atención.`
+      faltantes.push(
+        `Se cerró con ${sinConfirmar.length} línea(s) de receta transcrita(s) sin confirmar: ${detalle}.`
       );
     }
   }
 
-  // Y UN CONTROLADO SIN DOSIS, LOTE O FRASCO TAMPOCO DEJA CERRAR
-  // (prompt 19 §6). Es la segunda —y única otra— regla que bloquea, por
-  // el mismo motivo: un asiento del libro sin lote no se puede arquear
-  // contra el armario, y el libro es el documento que la autoridad
-  // mira. Avisar y dejar seguir dejaría el libro inservible.
+  // EL CONTROLADO SIN DOSIS O SIN LOTE TAMPOCO TRABA (17/12), y esta es
+  // la que más cuesta dejar ir: un asiento del libro sin lote no se puede
+  // arquear contra el armario, y el libro es el documento que la
+  // autoridad mira. Se deja ir igual, por la misma razón que las otras
+  // dos, y se compensa donde corresponde: la atención queda marcada
+  // incompleta con el nombre del medicamento y lo que le falta, así la
+  // clínica lo completa antes del arqueo en vez de descubrirlo en una
+  // inspección.
   if (atencion.estado !== "cerrada") {
     const sinDatos = await db.query<{ nombre: string; falta: string }>(
       `SELECT p.nombre,
@@ -987,10 +1621,10 @@ export async function cerrarAtencion(
       [atencionId]
     );
     if (sinDatos.rows.length > 0) {
-      const detalle = sinDatos.rows.map((f) => `${f.nombre} (falta ${f.falta})`).join("; ");
-      throw new Error(
-        `Hay ${sinDatos.rows.length} medicamento(s) controlado(s) sin los datos que exige el libro: ` +
-          `${detalle}. Complételos antes de cerrar la atención.`
+      const detalle = sinDatos.rows.map((r) => `${r.nombre} (falta ${r.falta})`).join("; ");
+      faltantes.push(
+        `Se cerró con ${sinDatos.rows.length} medicamento(s) controlado(s) sin los datos que ` +
+          `exige el libro: ${detalle}.`
       );
     }
   }
@@ -1026,15 +1660,48 @@ export async function cerrarAtencion(
       yaEstabaCerrada: true,
       recetaFirmada: false,
       recetaLineas: 0,
+      // LA QUE YA ESTABA CERRADA NO SE VUELVE A EVALUAR: lo que le faltó
+      // quedó escrito en su momento, y recalcularlo ahora diría lo que
+      // falta HOY, que no es lo mismo.
+      faltantes: [],
     };
   }
 
-  // Una atención sin nada escrito no se cierra: el expediente queda con
-  // una visita vacía y nadie sabe qué pasó.
+  // ESTA ES LA QUE TRABÓ A MEDICAVET DOS DÍAS (17/12). La atención de
+  // Neron tenía cuatro líneas de anamnesis, el peso del día y la
+  // evaluación vacía, y el cierre devolvía este error y no escribía
+  // nada: ni cuenta, ni preventivos, ni recordatorios. El expediente
+  // quedaba abierto y el cliente esperando en el mostrador.
+  //
+  // Ahora se cierra y se dice qué faltó. Que el expediente quede con una
+  // visita sin evaluación es un problema; que la clínica no pueda cerrar
+  // la consulta es uno más grande.
   if (!atencion.nota_medica && !atencion.evaluacion) {
-    throw new Error(
-      "La atención no tiene evaluación ni nota médica: eso es lo que queda en el expediente."
+    faltantes.push("Se cerró sin evaluación: no quedó escrito qué se concluyó de la consulta.");
+  }
+
+  // Y LO MISMO CON EL EXAMEN Y EL DIAGNÓSTICO, que nunca trabaron pero
+  // tampoco quedaban anotados. Si se va a revisar después, que se revise
+  // todo junto y no solo lo que un día fue un error.
+  const pendientesDelExamen = await db.query<{ anormales_sin_nota: string; sin_evaluar: string }>(
+    `SELECT count(*) FILTER (WHERE estado = 'anormal'
+                               AND (nota IS NULL OR btrim(nota) = ''))::text AS anormales_sin_nota,
+            count(*) FILTER (WHERE estado = 'no_evaluado')::text AS sin_evaluar
+       FROM exp_examen_sistemas WHERE atencion_id = $1`,
+    [atencionId]
+  );
+  const anormalesSinNota = Number(pendientesDelExamen.rows[0].anormales_sin_nota);
+  if (anormalesSinNota > 0) {
+    faltantes.push(
+      `Se cerró con ${anormalesSinNota} sistema(s) marcados anormales sin describir el hallazgo.`
     );
+  }
+  const diag = await db.query<{ c: string }>(
+    `SELECT count(*)::text AS c FROM exp_diagnosticos WHERE atencion_id = $1`,
+    [atencionId]
+  );
+  if (Number(diag.rows[0].c) === 0) {
+    faltantes.push("Se cerró sin diagnóstico.");
   }
 
   const paciente = await db.query<{ propietario_id: string }>(
@@ -1332,9 +1999,17 @@ export async function cerrarAtencion(
   // —la cuenta y la cita del control—.
   await cerrarYFirmarAtencion(db, atencionId, datos.personaId);
   await db.query(
-    `UPDATE atenciones SET cuenta_id = $1, control_cita_id = $2, actualizado_en = now()
+    `UPDATE atenciones
+        SET cuenta_id = $1, control_cita_id = $2,
+            /* LO QUE FALTÓ, ESCRITO EN LA MISMA TRANSACCIÓN QUE EL CIERRE
+               (17/12). En otra transacción podría quedar una atención
+               cerrada y sin marcar si algo se cae en el medio, y la
+               revisión posterior la daría por completa. */
+            cerrada_incompleta = $4,
+            faltantes_al_cerrar = $5,
+            actualizado_en = now()
       WHERE id = $3`,
-    [cuentaId, controlCitaId, atencionId]
+    [cuentaId, controlCitaId, atencionId, faltantes.length > 0, faltantes]
   );
 
   // CRM (prompt 03): los eventos de la visita, en la MISMA transaccion
@@ -1448,6 +2123,7 @@ export async function cerrarAtencion(
     yaEstabaCerrada: false,
     recetaFirmada: receta.firmada,
     recetaLineas: receta.lineas,
+    faltantes,
   };
 }
 
@@ -1579,6 +2255,19 @@ export async function atencionCompleta(
     [atencionId]
   );
   if (a.rows.length === 0) throw new Error(`No existe la atención ${atencionId}.`);
+
+  // LAS QUE YA ESTÁN ABIERTAS TAMBIÉN (17/12). Acá y no en una migración
+  // de datos: una atención en borrador puede haberse abierto ayer con un
+  // tipo sin plantilla --la de Neron, sin ir más lejos-- y lo que la
+  // médica necesita es que la lista aparezca al abrir la pantalla, sin
+  // que nadie corra nada. Escribir desde una lectura no es gratis y por
+  // eso está acotado: solo siembra si no hay NINGUNA fila, solo en
+  // borrador y nunca en una atención importada.
+  await asegurarExamenPorSistemas(
+    db,
+    String((a.rows[0] as Record<string, unknown>).tenant_id),
+    atencionId
+  );
 
   const sistemas = await db.query(
     `SELECT sistema, estado, nota FROM exp_examen_sistemas

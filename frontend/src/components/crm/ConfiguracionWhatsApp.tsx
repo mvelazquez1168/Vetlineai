@@ -42,7 +42,13 @@ export function ConfiguracionWhatsApp() {
   const [activo, setActivo] = useState(false);
   const [abierto, setAbierto] = useState<string | null>(null);
   const [borrador, setBorrador] = useState<ConfiguracionDeTipoWa | null>(null);
-  const [previa, setPrevia] = useState<{ texto: string; caracteres: number } | null>(null);
+  // LA VISTA PREVIA GUARDA EL VEREDICTO, no solo el texto: desde el
+  // 15/12 una plantilla que no se resuelve NO SE ENVÍA, y eso hay que
+  // verlo al escribirla. Antes, una plantilla rota se previsualizaba
+  // como una caja vacía con «0 caracteres» y sin ninguna explicación.
+  const [previa, setPrevia] = useState<Awaited<
+    ReturnType<typeof whatsappApi.vistaPrevia>
+  > | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
   // SALIR CON UN TIPO A MEDIO CONFIGURAR. El aviso ofrece guardar, que
@@ -318,13 +324,54 @@ export function ConfiguracionWhatsApp() {
                   </Button>
                 </div>
 
-                {previa && (
+                {previa && previa.seEnviaria && (
                   <div className="rounded-lg border border-black/10 bg-surface p-2">
                     <p className="whitespace-pre-line text-xs text-text-primary">{previa.texto}</p>
                     <p className="mt-1 text-xs text-text-muted">
                       {previa.caracteres} caracteres
                       {previa.caracteres > 300 && " — para WhatsApp conviene menos de 300"}
                     </p>
+                  </div>
+                )}
+
+                {/*
+                  LA PLANTILLA ROTA SE DICE ACÁ, que es donde se puede
+                  arreglar. Si no se resuelve ni con datos de ejemplo, no
+                  se va a resolver con ningún cliente: el aviso quedaría
+                  frenado para todos los de ese tipo, todos los días.
+                */}
+                {previa && !previa.seEnviaria && (
+                  <div className="rounded-lg border border-warning/40 bg-warning/10 p-2">
+                    <p className="text-xs font-medium text-text-primary">
+                      Así no se va a enviar a nadie.
+                    </p>
+                    <p className="mt-1 text-xs text-text-secondary">{previa.motivo}</p>
+                    {previa.variablesDesconocidas.length > 0 && (
+                      <p className="mt-1 text-xs text-text-secondary">
+                        {previa.variablesDesconocidas.length === 1
+                          ? "Esta variable no existe: "
+                          : "Estas variables no existen: "}
+                        {previa.variablesDesconocidas.map((v) => `{{${v}}}`).join(", ")}. Revise
+                        cómo está escrita o quítela.
+                      </p>
+                    )}
+                    {/*
+                      LAS QUE EXISTEN PERO ESTE AVISO NO TRAE son otra
+                      cosa: la variable está bien escrita y este tipo de
+                      aviso no la tiene. Se saca del texto, no se corrige.
+                    */}
+                    {previa.variablesQueFaltan.filter(
+                      (v) => !previa.variablesDesconocidas.includes(v)
+                    ).length > 0 && (
+                      <p className="mt-1 text-xs text-text-secondary">
+                        Este aviso no trae{" "}
+                        {previa.variablesQueFaltan
+                          .filter((v) => !previa.variablesDesconocidas.includes(v))
+                          .map((v) => `{{${v}}}`)
+                          .join(", ")}
+                        . Sáquela del mensaje o elija otra.
+                      </p>
+                    )}
                   </div>
                 )}
               </div>

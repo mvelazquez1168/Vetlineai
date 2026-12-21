@@ -880,11 +880,67 @@ export const atencionApi = {
    * 409 si otra sesión escribió en el medio, en vez de pisar.
    */
   guardar: (atencionId: string, campos: Record<string, unknown>) =>
-    json<{ guardado: true; version: number; guardadoEn: string }>(
+    json<{
+      guardado: true;
+      version: number;
+      guardadoEn: string;
+      /**
+       * LO QUE NO ENTRÓ, y el resto SÍ (17/12). Un número mal escrito
+       * --«3/5» en Condición corporal-- hacía fallar el UPDATE entero y
+       * se llevaba puesta la evaluación.
+       */
+      rechazados?: Array<{ campo: string; comoSeLlama: string; valor: string; porque: string }>;
+    }>(
       `/expediente/atenciones/${atencionId}`,
       "PATCH",
       campos
     ),
+
+  /**
+   * LAS CONSULTAS CERRADAS A MEDIO LLENAR — D-042.
+   *
+   * `desde` viaja como fecha ISO y no como «30 días»: el servidor no
+   * tiene por qué conocer los rangos que ofrece la pantalla.
+   */
+  incompletas: (opciones: { desde?: string; soloControlados?: boolean } = {}) =>
+    pedir<{
+      atenciones: Array<{
+        id: string;
+        numero: number | null;
+        pacienteId: string;
+        paciente: string;
+        propietario: string | null;
+        medico: string | null;
+        cerradaEn: string;
+        faltantes: string[];
+        tocaElLibro: boolean;
+      }>;
+    }>(
+      `/expediente/atenciones/incompletas?${new URLSearchParams({
+        ...(opciones.desde ? { desde: opciones.desde } : {}),
+        ...(opciones.soloControlados ? { soloControlados: "true" } : {}),
+      }).toString()}`
+    ),
+
+  /**
+   * LAS REGLAS DE LOS CAMPOS NUMÉRICOS, servidas por el backend.
+   *
+   * La pantalla NO las escribe: las pide. Es la misma tabla que decide
+   * qué se guarda, así que no puede haber dos versiones.
+   */
+  reglasDeCampos: () =>
+    pedir<{
+      numericos: Record<
+        string,
+        {
+          minimo: number;
+          maximo: number;
+          comoSeLlama: string;
+          decimales: number;
+          escala?: number;
+        }
+      >;
+    }>("/expediente/reglas-de-campos"),
 
   /** El examen en PDF, con la marca de la clínica (anexo 07-03, A1). */
   examenPdf: (atencionId: string) =>
@@ -969,6 +1025,12 @@ export const atencionApi = {
       totalPendiente: number;
       recetaFirmada: boolean;
       recetaLineas: number;
+      /**
+       * QUÉ QUEDÓ SIN LLENAR (17/12). Vacío = completa. Con algo adentro,
+       * la atención quedó marcada para revisar y la pantalla lo dice con
+       * estas mismas palabras: no se vuelven a redactar acá.
+       */
+      faltantes: string[];
     }>(`/expediente/atenciones/${atencionId}/cerrar`, "POST", d),
 
   // --- prompt 07c ----------------------------------------------------
@@ -984,7 +1046,7 @@ export const atencionApi = {
     ),
 
   proximaSugerida: (p: {
-    tipo: "vacunacion" | "desparasitacion";
+    tipo: "vacunacion" | "desparasitacion" | "limpieza_dental";
     especie?: string;
     productoId?: string;
     nombre?: string;
@@ -1227,5 +1289,33 @@ export interface ResumenCierre {
   recordatorios: Array<{ que: string; cuando: string }>;
   control: { fecha: string; motivo: string | null } | null;
   receta: { lineas: number; dispensadas: number } | null;
-  impedimentos: string[];
+  /** Lo que de verdad no deja cerrar: ya cerrada, o quien mira no firma. */
+  impedimentos: Impedimento[];
+  /** Lo que falta y cierra igual (17/12). Ámbar, no rojo. */
+  advertencias: Impedimento[];
 }
+
+export interface Impedimento {
+  /** La frase que se lee. */
+  texto: string;
+  /** Dónde está lo que falta, en las palabras de la pantalla. */
+  donde?: string;
+  /** El id del campo al que lleva el enlace. */
+  ancla?: string;
+}
+
+/**
+ * LOS IDS DE LOS CAMPOS A LOS QUE UN IMPEDIMENTO LLEVA.
+ *
+ * ES UNA COPIA de `ANCLAS_DE_LA_ATENCION` de
+ * `backend/src/expediente/atencion.ts`, y la copia existe porque el
+ * frente no puede importar del backend. No está defendida con un
+ * comentario: `verificar_cierre_de_atencion.ts` compara las dos listas y
+ * falla si alguien toca una sola. Es lo que hace que renombrar el campo
+ * se note antes de que el enlace deje de llevar a ningún lado.
+ */
+export const ANCLAS_DE_LA_ATENCION = {
+  evaluacion: "campo-evaluacion",
+  notaMedica: "campo-nota-medica",
+  examenPorSistemas: "tarjeta-examen-sistemas",
+} as const;

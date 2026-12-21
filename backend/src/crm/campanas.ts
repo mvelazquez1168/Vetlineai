@@ -175,6 +175,11 @@ export async function previsualizar(
       canal: datos.canal,
       finalidad: "promociones",
       tipo: "campana",
+      // EL TOPE DE UN MENSAJE CADA 7 DÍAS POR CLIENTE. Una campaña es un
+      // envío automático: nadie aprieta un botón por cada cliente de los
+      // cuatrocientos. Sin esta línea el tope no corría y la campaña le
+      // escribía a quien recibió su recordatorio de vacuna ayer.
+      automatico: true,
     });
     if (v.puede) contactables.push(propietarioId);
     else motivos.set(v.motivo ?? "sin_consentimiento", (motivos.get(v.motivo ?? "sin_consentimiento") ?? 0) + 1);
@@ -463,6 +468,11 @@ export async function aprobar(
       canal: f.canal,
       finalidad: "promociones",
       tipo: "campana",
+      // EL TOPE DE UN MENSAJE CADA 7 DÍAS POR CLIENTE. Una campaña es un
+      // envío automático: nadie aprieta un botón por cada cliente de los
+      // cuatrocientos. Sin esta línea el tope no corría y la campaña le
+      // escribía a quien recibió su recordatorio de vacuna ayer.
+      automatico: true,
     });
     if (v.puede) {
       contactables++;
@@ -623,6 +633,11 @@ export async function enviar(
       finalidad: "promociones",
       tipo: "campana",
       texto,
+      // EL ENVÍO REAL TAMBIÉN, y es el que de verdad importa: los dos de
+      // arriba solo cuentan. Sin esto, la vista previa diría «este
+      // cliente no, recibió algo hace dos días» y el envío se lo
+      // mandaría igual.
+      automatico: true,
     });
     await db.query(
       `UPDATE crm_campana_destinatarios

@@ -1,5 +1,11 @@
 import { PoolClient } from "pg";
 import { sqlNivelDeRiesgo } from "./indicadores";
+import { EDAD_EFECTIVA_SQL } from "../edadPaciente";
+// LA MISMA VENTANA DE VISITA QUE LOS RECORDATORIOS, no una propia: si el
+// segmento dijera «vino en 12 meses» con otro criterio que el envío,
+// Fiorela vería en la campaña clientes a los que el recordatorio no
+// escribe, y al revés.
+import { VINO_EN_LOS_ULTIMOS_12_MESES } from "../recordatorios/revisionPreventivos";
 
 // ---------------------------------------------------------------------
 // SEGMENTOS DINÁMICOS — prompt 14, §2.
@@ -52,6 +58,26 @@ export type Condicion =
   | { campo: "usa_linea"; linea: string; op: "si" | "no" }
   /** Tiene preventivos vencidos. */
   | { campo: "preventivos_vencidos"; op: "mayor"; valor: number }
+  /**
+   * LIMPIEZA DENTAL, en tres grupos — pedido de Miguel del 16/12.
+   *
+   * Es la base de una campaña con descuento que Fiorela va a armar, así
+   * que va como CONDICIÓN DEL MOTOR y no como una consulta suelta: un
+   * segmento guardado es lo que una campaña puede tomar como público, y
+   * una lista aparte no lo es.
+   *
+   *   · `toca`         — la última limpieza fue hace más de 11 meses.
+   *                      Once y no doce: el aviso sale 15 días antes del
+   *                      vencimiento, así que a los once meses ya es
+   *                      momento de ofrecerla.
+   *   · `sin_asignar`  — el cliente compró una limpieza que todavía no
+   *                      está en ninguna mascota (la cola de 78 y los 18
+   *                      sin mascota activa).
+   *   · `nunca`        — perros y gatos de 3 años o más, activos, sin
+   *                      ninguna limpieza registrada y con visita en los
+   *                      últimos 12 meses.
+   */
+  | { campo: "limpieza_dental"; grupo: "toca" | "sin_asignar" | "nunca" }
   /**
    * NINGUNA DE SUS MASCOTAS SE VACUNO EN LOS ULTIMOS N MESES.
    *
@@ -330,6 +356,55 @@ function compilar(
            AND cp.fecha_proxima_recomendada < CURRENT_DATE
       )`;
       return `${vencidos} > ${p(regla.valor)}`;
+    }
+
+    case "limpieza_dental": {
+      if (regla.grupo === "toca") {
+        // POR LA DEFINICIÓN ÚNICA: `preventivos_vigentes` ya deja la
+        // última de cada serie y solo de pacientes activos.
+        return `EXISTS (
+          SELECT 1 FROM preventivos_vigentes cp
+            JOIN pacientes pa ON pa.id = cp.paciente_id
+           WHERE cp.tenant_id = $1 AND pa.propietario_id = base.id
+             AND cp.tipo = 'limpieza_dental'
+             AND cp.fecha_aplicacion < CURRENT_DATE - interval '11 months'
+        )`;
+      }
+      if (regla.grupo === "sin_asignar") {
+        // EL CLIENTE COMPRÓ UNA Y NO ESTÁ EN NINGUNA MASCOTA. Se lee de
+        // los cargos y de `mig_items_aplicacion`, que es donde se decide
+        // qué ítem es una limpieza: el mismo lugar que usa la asignación.
+        return `(
+          EXISTS (
+            SELECT 1 FROM vta_cargos cg
+              JOIN vta_cuentas cu ON cu.id = cg.cuenta_id
+             WHERE cg.tenant_id = $1 AND cg.anulado_en IS NULL
+               AND cu.estado <> 'anulada' AND cu.propietario_id = base.id
+               AND EXISTS (SELECT 1 FROM mig_items_aplicacion mi
+                            WHERE mi.tenant_id = $1 AND mi.item_origen = cg.descripcion
+                              AND mi.tipo = 'limpieza_dental')
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM cuidados_preventivos cp
+              JOIN pacientes pa ON pa.id = cp.paciente_id
+             WHERE cp.tenant_id = $1 AND pa.propietario_id = base.id
+               AND cp.tipo = 'limpieza_dental'
+          )
+        )`;
+      }
+      // «nunca»: tiene al menos una mascota que CALIFICA, no que el
+      // cliente califique. Un cliente con un cachorro y un perro de seis
+      // años entra por el de seis.
+      return `EXISTS (
+        SELECT 1 FROM pacientes pa
+         WHERE pa.tenant_id = $1 AND pa.propietario_id = base.id
+           AND pa.estado = 'activo'
+           AND lower(pa.especie) IN ('canino','felino','perro','gato')
+           AND ${EDAD_EFECTIVA_SQL} >= 3
+           AND NOT EXISTS (SELECT 1 FROM cuidados_preventivos cp
+                            WHERE cp.paciente_id = pa.id AND cp.tipo = 'limpieza_dental')
+           AND ${VINO_EN_LOS_ULTIMOS_12_MESES}
+      )`;
     }
 
     case "sin_vacunas_desde": {
@@ -856,4 +931,233 @@ export async function sembrarSugeridos(
     n += r.rowCount ?? 0;
   }
   return n;
+}
+
+// =====================================================================
+// EL SEGMENTO «LIMPIEZA DENTAL», FILA POR MASCOTA — Miguel, 16/12
+// =====================================================================
+//
+// POR QUÉ HAY UNA FUNCIÓN APARTE Y NO ALCANZA CON `listar()`. El motor de
+// segmentos devuelve CLIENTES: una fila por dueño, con su teléfono y su
+// gasto. Es lo correcto para repartir llamadas y es lo que una campaña
+// necesita como público.
+//
+// Pero lo que Miguel pidió ver antes de decidir el descuento es otra
+// cosa: «cliente, mascota, especie, edad, fecha de la última limpieza,
+// última visita, correo y teléfono, y si ya recibe un recordatorio
+// mañana». Eso es una fila POR MASCOTA, y la mascota no existe en
+// `FilaSegmento`.
+//
+// Así que la condición del motor y esto son las dos mitades de lo mismo:
+// **la condición decide quién entra** —y es la que la campaña va a usar—
+// y **esto muestra por qué entró**. Comparten criterio porque los tres
+// grupos se definen una sola vez, acá.
+// =====================================================================
+
+export type GrupoLimpieza = "toca" | "sin_asignar" | "nunca";
+
+export const GRUPOS_DE_LIMPIEZA: Array<{
+  grupo: GrupoLimpieza;
+  etiqueta: string;
+  descripcion: string;
+}> = [
+  {
+    grupo: "toca",
+    etiqueta: "A · Toca limpieza",
+    descripcion: "Mascotas cuya última limpieza fue hace más de 11 meses.",
+  },
+  {
+    grupo: "sin_asignar",
+    etiqueta: "B · Limpieza sin asignar",
+    descripcion:
+      "Clientes que compraron una limpieza que todavía no está en ninguna mascota: " +
+      "los de la cola por asignar y los que no tienen mascota activa.",
+  },
+  {
+    grupo: "nunca",
+    etiqueta: "C · Nunca se hizo limpieza",
+    descripcion:
+      "Perros y gatos de 3 años o más, activos, sin ninguna limpieza registrada " +
+      "y con alguna visita en los últimos 12 meses.",
+  },
+];
+
+export interface FilaLimpieza {
+  grupo: GrupoLimpieza;
+  etiqueta: string;
+  propietarioId: string;
+  cliente: string;
+  email: string | null;
+  telefono: string | null;
+  /** NULL en el grupo B: la limpieza no tiene mascota todavía. */
+  pacienteId: string | null;
+  mascota: string | null;
+  especie: string | null;
+  /** Años con un decimal, por `EDAD_EFECTIVA_SQL`. */
+  edad: number | null;
+  ultimaLimpieza: string | null;
+  ultimaVisita: string | null;
+  /** Si mañana le sale un recordatorio de limpieza por el automático. */
+  recibeAvisoManana: boolean;
+}
+
+/** La última visita de la mascota. Espera el alias `pa`. */
+const ULTIMA_VISITA_SQL = `(
+  SELECT max(a.creado_en)::date::text FROM atenciones a WHERE a.paciente_id = pa.id
+)`;
+
+/**
+ * QUÉ MASCOTAS TIENEN DE VERDAD UN AVISO DE LIMPIEZA MAÑANA.
+ *
+ * SE LE PREGUNTA A LA COLA REAL, no a la ventana de fechas. La primera
+ * versión de esto era una condición SQL —«su próxima cae dentro de los
+ * 15 días»— y **mentía**: decía 63 cuando la cola de mañana tenía 1. La
+ * ventana es solo el primero de seis filtros; después vienen la visita en
+ * 12 meses, el atraso que no pasa de un año, la revisión de la clínica,
+ * el contacto y el antirrepetido de 30 días.
+ *
+ * Una columna que dice «sí recibe aviso» cuando no lo recibe hace que
+ * Fiorela saque de la campaña justo a quien había que llamar. Así que acá
+ * se llama a `colaDeResumenes`, que es la misma función que el trabajo de
+ * las 10:00 va a correr, y se usa su resultado.
+ */
+async function pacientesConAvisoManana(
+  db: PoolClient,
+  tenantId: string
+): Promise<Set<string>> {
+  // El import va adentro para no crear un ciclo: `resumenPreventivos`
+  // importa de `revisionPreventivos`, y este módulo también.
+  const { colaDeResumenes } = await import("../recordatorios/resumenPreventivos");
+  const hoy = await db.query<{ d: string }>(
+    `SELECT (now() AT TIME ZONE COALESCE(
+        (SELECT zona_horaria FROM tenants WHERE id = $1), 'America/Costa_Rica'
+     ))::date + 1 AS d`,
+    [tenantId]
+  );
+  const manana = new Date(hoy.rows[0].d).toISOString().slice(0, 10);
+  const cola = await colaDeResumenes(db, tenantId, { hoy: manana });
+  const ids = new Set<string>();
+  for (const d of cola) {
+    for (const m of d.mascotas) {
+      if (m.pendientes.some((p) => p.tipo === "limpieza_dental")) ids.add(m.pacienteId);
+    }
+  }
+  return ids;
+}
+
+/** Las filas de los tres grupos, listas para la pantalla y para el Excel. */
+export async function filasDeLimpiezaDental(
+  db: PoolClient,
+  tenantId: string,
+  grupos: GrupoLimpieza[] = ["toca", "sin_asignar", "nunca"]
+): Promise<FilaLimpieza[]> {
+  const filas: FilaLimpieza[] = [];
+  const etiquetaDe = (g: GrupoLimpieza) =>
+    GRUPOS_DE_LIMPIEZA.find((x) => x.grupo === g)!.etiqueta;
+  const conAviso = await pacientesConAvisoManana(db, tenantId);
+
+  if (grupos.includes("toca")) {
+    const r = await db.query(
+      `SELECT pr.id AS propietario_id, pr.nombre AS cliente, pr.email, pr.telefono,
+              pa.id AS paciente_id, pa.nombre AS mascota, pa.especie,
+              ${EDAD_EFECTIVA_SQL} AS edad,
+              cp.fecha_aplicacion::text AS ultima_limpieza,
+              ${ULTIMA_VISITA_SQL} AS ultima_visita,
+              false AS aviso
+         FROM preventivos_vigentes cp
+         JOIN pacientes pa ON pa.id = cp.paciente_id
+         JOIN propietarios pr ON pr.id = pa.propietario_id
+        WHERE cp.tenant_id = $1 AND cp.tipo = 'limpieza_dental'
+          AND cp.fecha_aplicacion < CURRENT_DATE - interval '11 months'
+        ORDER BY cp.fecha_aplicacion`,
+      [tenantId]
+    );
+    for (const f of r.rows) {
+      filas.push(aFilaDeLimpieza("toca", etiquetaDe("toca"), f, conAviso));
+    }
+  }
+
+  if (grupos.includes("sin_asignar")) {
+    // SIN MASCOTA: la fila es del CLIENTE y `mascota` queda vacía. Es el
+    // dato real —no se sabe de quién es la limpieza— y rellenarlo con la
+    // primera mascota sería inventar justo lo que la cola existe para
+    // preguntar.
+    const r = await db.query(
+      `SELECT pr.id AS propietario_id, pr.nombre AS cliente, pr.email, pr.telefono,
+              NULL::uuid AS paciente_id, NULL::varchar AS mascota, NULL::varchar AS especie,
+              NULL::numeric AS edad,
+              max(COALESCE(cu.cerrada_en, cu.abierta_en))::date::text AS ultima_limpieza,
+              (SELECT max(a.creado_en)::date::text FROM atenciones a
+                 JOIN pacientes p2 ON p2.id = a.paciente_id
+                WHERE p2.propietario_id = pr.id) AS ultima_visita,
+              false AS aviso
+         FROM vta_cargos cg
+         JOIN vta_cuentas cu ON cu.id = cg.cuenta_id
+         JOIN propietarios pr ON pr.id = cu.propietario_id
+        WHERE cg.tenant_id = $1 AND cg.anulado_en IS NULL AND cu.estado <> 'anulada'
+          AND EXISTS (SELECT 1 FROM mig_items_aplicacion mi
+                       WHERE mi.tenant_id = $1 AND mi.item_origen = cg.descripcion
+                         AND mi.tipo = 'limpieza_dental')
+          AND NOT EXISTS (SELECT 1 FROM cuidados_preventivos cp
+                            JOIN pacientes p3 ON p3.id = cp.paciente_id
+                           WHERE cp.tenant_id = $1 AND p3.propietario_id = pr.id
+                             AND cp.tipo = 'limpieza_dental')
+        GROUP BY pr.id, pr.nombre, pr.email, pr.telefono
+        ORDER BY 9 DESC NULLS LAST`,
+      [tenantId]
+    );
+    for (const f of r.rows) {
+      filas.push(aFilaDeLimpieza("sin_asignar", etiquetaDe("sin_asignar"), f, conAviso));
+    }
+  }
+
+  if (grupos.includes("nunca")) {
+    const r = await db.query(
+      `SELECT pr.id AS propietario_id, pr.nombre AS cliente, pr.email, pr.telefono,
+              pa.id AS paciente_id, pa.nombre AS mascota, pa.especie,
+              ${EDAD_EFECTIVA_SQL} AS edad,
+              NULL::text AS ultima_limpieza,
+              ${ULTIMA_VISITA_SQL} AS ultima_visita,
+              false AS aviso
+         FROM pacientes pa
+         JOIN propietarios pr ON pr.id = pa.propietario_id
+        WHERE pa.tenant_id = $1 AND pa.estado = 'activo'
+          AND lower(pa.especie) IN ('canino','felino','perro','gato')
+          AND ${EDAD_EFECTIVA_SQL} >= 3
+          AND NOT EXISTS (SELECT 1 FROM cuidados_preventivos cp
+                           WHERE cp.paciente_id = pa.id AND cp.tipo = 'limpieza_dental')
+          AND ${VINO_EN_LOS_ULTIMOS_12_MESES}
+        ORDER BY ${EDAD_EFECTIVA_SQL} DESC`,
+      [tenantId]
+    );
+    for (const f of r.rows) {
+      filas.push(aFilaDeLimpieza("nunca", etiquetaDe("nunca"), f, conAviso));
+    }
+  }
+
+  return filas;
+}
+
+function aFilaDeLimpieza(
+  grupo: GrupoLimpieza,
+  etiqueta: string,
+  f: Record<string, unknown>,
+  conAviso: Set<string>
+): FilaLimpieza {
+  return {
+    grupo,
+    etiqueta,
+    propietarioId: String(f.propietario_id),
+    cliente: String(f.cliente),
+    email: (f.email as string) ?? null,
+    telefono: (f.telefono as string) ?? null,
+    pacienteId: (f.paciente_id as string) ?? null,
+    mascota: (f.mascota as string) ?? null,
+    especie: (f.especie as string) ?? null,
+    edad: f.edad === null || f.edad === undefined ? null : Number(f.edad),
+    ultimaLimpieza: (f.ultima_limpieza as string) ?? null,
+    ultimaVisita: (f.ultima_visita as string) ?? null,
+    // DE LA COLA REAL. Sin mascota —el grupo B— no hay a quién avisarle.
+    recibeAvisoManana: f.paciente_id ? conAviso.has(String(f.paciente_id)) : false,
+  };
 }

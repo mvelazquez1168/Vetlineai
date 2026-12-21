@@ -40,7 +40,7 @@ import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import { registrarMovimiento } from "../inventario/movimientos";
-import { abrirCuenta, agregarCargo, totalDeCuenta } from "../ventas/cuentas";
+import { abrirCuenta, agregarCargo, anularCuenta, totalDeCuenta } from "../ventas/cuentas";
 import { editarLinea, quitarLinea } from "../ventas/lineas";
 
 const PREFIJO = "probe-lineas";
@@ -456,6 +456,53 @@ async function main() {
         ),
       "cobrada",
       "una línea de una cuenta ya cobrada no se edita: se anula el cobro"
+    );
+
+    // ================================================================
+    console.log("\n=== 10. Anular la cuenta entera devuelve la existencia (D-046) ===");
+    //
+    // El stock sale cuando el producto se CARGA, no cuando se cobra. Hasta
+    // el 19/12 «quitar una línea» lo devolvía y «anular la cuenta» no: un
+    // `UPDATE anulado_en` y nada más. El lote quedaba descontado para
+    // siempre y la diferencia aparecía recién en el conteo físico.
+    //
+    // CADA PASO EN SU PROPIA TRANSACCIÓN, y hace falta: `existencia()`
+    // lee con `pool`, fuera de la transacción, así que dentro de un
+    // mismo `conAlcanceTenant` todavía ve el estado anterior. Mi primera
+    // versión leía las tres veces adentro y daba 100 -> 100 -> 100, que
+    // parecía que el cargo no descontaba nada.
+    const antesDeAnular = await existencia(tenantId, productoId);
+    const cuentaAAnular = await conAlcanceTenant(tenantId, async (db) => {
+      const c = await abrirCuenta(db, tenantId, {});
+      await agregarCargo(db, tenantId, {
+        cuentaId: c.id,
+        origen: "mostrador",
+        presentacionId,
+        cantidad: 4,
+        personaId: cajero,
+        // SIN `bodegaId` NO MUEVE INVENTARIO, y no avisa.
+        bodegaId,
+      });
+      return c.id;
+    });
+    const conCargo = await existencia(tenantId, productoId);
+    assert(
+      conCargo === antesDeAnular - 4,
+      "cargar 4 unidades las saca del lote",
+      `${antesDeAnular} -> ${conCargo}`
+    );
+
+    await conAlcanceTenant(tenantId, (db) =>
+      anularCuenta(db, tenantId, cuentaAAnular, {
+        motivo: "El cliente se arrepintió antes de pagar",
+        personaId: cajero,
+      })
+    );
+    const despuesDeAnular = await existencia(tenantId, productoId);
+    assert(
+      despuesDeAnular === antesDeAnular,
+      "anular la cuenta SIN COBRAR devuelve las 4 unidades al lote",
+      `${conCargo} -> ${despuesDeAnular} (esperado ${antesDeAnular})`
     );
   } finally {
     await limpiar();

@@ -896,6 +896,35 @@ function LineaEnLista({
 // EL RESUMEN DEL CIERRE
 // =====================================================================
 
+/**
+ * LLEVA HASTA UN CAMPO Y LE DEJA EL CURSOR ADENTRO.
+ *
+ * Son dos cosas y las dos hacen falta. El scroll pone el campo a la
+ * vista; el foco es lo que permite escribir sin un clic mas —y, en una
+ * pantalla larga, es tambien lo que le dice a la persona CUAL de los
+ * campos era—.
+ *
+ * EL RESUMEN DE CIERRE VIVE EN UN MODAL, y el campo esta en la pantalla
+ * de atras. Asi que primero hay que cerrar el modal: por eso esto recibe
+ * el id y no un ref, y por eso el foco va en un `setTimeout` de un
+ * cuadro —si se pide mientras el modal todavia se esta desmontando, el
+ * navegador se lo devuelve al modal y el campo queda sin cursor—.
+ *
+ * `preventScroll` en el foco: el scroll suave ya lo hizo `scrollIntoView`,
+ * y dejar que el foco haga el suyo encima produce un salto feo.
+ */
+function irAlCampo(ancla: string) {
+  // El modal se cierra solo: su `onClose` esta atado al Escape, y es el
+  // mismo camino que ya usa el resto de la pantalla.
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  setTimeout(() => {
+    const el = document.getElementById(ancla);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    (el as HTMLElement).focus({ preventScroll: true });
+  }, 0);
+}
+
 export function ResumenDelCierre({ atencionId }: { atencionId: string }) {
   const [r, setR] = useState<ResumenCierre | null>(null);
 
@@ -915,12 +944,64 @@ export function ResumenDelCierre({ atencionId }: { atencionId: string }) {
     <div className="space-y-3 rounded-xl border border-black/10 bg-background p-3 text-sm">
       <p className="font-semibold text-text-primary">Al cerrar va a pasar esto:</p>
 
+      {/*
+        EL IMPEDIMENTO DICE QUE FALTA, DONDE ESTA Y LLEVA HASTA AHI.
+        Caso real de Medicavet (15/12): «Falta la evaluacion o la nota
+        medica» es cierto y no sirve —no dice donde escribirla, y la
+        pantalla tiene ocho tarjetas—. El enlace no hace scroll y ya:
+        deja el cursor adentro del campo, que es lo unico que convierte
+        «no puedo cerrar» en «ya lo escribi».
+      */}
       {r.impedimentos.length > 0 && (
-        <ul className="space-y-1 rounded-lg border border-error/30 bg-error/10 p-2 text-error">
+        <ul className="space-y-1.5 rounded-lg border border-error/30 bg-error/10 p-2 text-error">
           {r.impedimentos.map((i, n) => (
-            <li key={n}>{i}</li>
+            <li key={n}>
+              <span>{i.texto}</span>
+              {i.donde && <span className="block text-xs opacity-90">{i.donde}</span>}
+              {i.ancla && (
+                <button
+                  type="button"
+                  className="mt-0.5 text-xs font-semibold underline underline-offset-2"
+                  onClick={() => irAlCampo(i.ancla!)}
+                >
+                  Ir al campo
+                </button>
+              )}
+            </li>
           ))}
         </ul>
+      )}
+
+      {/*
+        LO QUE FALTA Y NO TRABA — 17/12, el día que Medicavet estuvo dos
+        días sin poder cerrar. Va en ámbar y con el enlace al campo, igual
+        que antes; lo que cambia es que ya no es una pared. El título lo
+        dice con todas las letras para que nadie lo lea como un error:
+        esto se cierra, y queda anotado así.
+      */}
+      {r.advertencias.length > 0 && (
+        <div className="rounded-lg border border-warning/40 bg-warning/10 p-2">
+          <p className="text-xs font-semibold text-text-primary">
+            Falta esto, y cierra igual. Queda anotado para revisarlo después:
+          </p>
+          <ul className="mt-1 space-y-1.5 text-text-secondary">
+            {r.advertencias.map((i, n) => (
+              <li key={n}>
+                <span>{i.texto}</span>
+                {i.donde && <span className="block text-xs opacity-90">{i.donde}</span>}
+                {i.ancla && (
+                  <button
+                    type="button"
+                    className="mt-0.5 text-xs font-semibold text-accent underline underline-offset-2"
+                    onClick={() => irAlCampo(i.ancla!)}
+                  >
+                    Ir al campo
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       <div>
@@ -1067,12 +1148,23 @@ export function ModalHistorico({
   abierto,
   tipo,
   pacienteId,
+  hechaHoy = false,
   onCerrar,
   onRegistrado,
 }: {
   abierto: boolean;
-  tipo: "vacunacion" | "desparasitacion";
+  tipo: "vacunacion" | "desparasitacion" | "limpieza_dental";
   pacienteId: string;
+  /**
+   * `true` = se hizo ACÁ, en esta visita. Es como lo abre la atención con
+   * Alt+L para la limpieza dental.
+   *
+   * CAMBIA DOS COSAS, y las dos importan: el registro NO queda marcado
+   * como histórico —decir que la hizo otra clínica sería falso— y la
+   * fecha viene puesta en hoy, porque el médico que acaba de hacerla no
+   * tiene por qué escribirla.
+   */
+  hechaHoy?: boolean;
   onCerrar: () => void;
   onRegistrado: () => void;
 }) {
@@ -1098,15 +1190,19 @@ export function ModalHistorico({
   const [fueraDelCatalogo, setFueraDelCatalogo] = useState(false);
 
   const esVacuna = tipo === "vacunacion";
+  const esLimpieza = tipo === "limpieza_dental";
 
   const registrar = async () => {
     setOcupado(true);
     try {
       const r = await atencionApi.preventivoHistorico(pacienteId, {
         tipo,
-        nombre,
+        nombre: nombre || (esLimpieza ? "Limpieza dental" : nombre),
         productoId: producto?.productoId ?? null,
-        subtipo: esVacuna ? null : subtipo,
+        subtipo: esVacuna || esLimpieza ? null : subtipo,
+        // `historico: false` cuando se hizo acá. Por omisión el endpoint
+        // lo marca histórico, que es lo que hacen los otros dos usos.
+        historico: hechaHoy ? false : undefined,
         fechaAplicacion: fecha,
         fechaProxima: proxima || null,
         lote: lote || null,
@@ -1133,7 +1229,15 @@ export function ModalHistorico({
     <Modal
       open={abierto}
       onClose={onCerrar}
-      title={esVacuna ? "Registrar una vacuna histórica" : "Registrar una desparasitación histórica"}
+      title={
+        esLimpieza
+          ? hechaHoy
+            ? "Registrar la limpieza dental de hoy"
+            : "Registrar una limpieza dental anterior"
+          : esVacuna
+            ? "Registrar una vacuna histórica"
+            : "Registrar una desparasitación histórica"
+      }
       description="Algo aplicado antes de usar el sistema, o en otro lugar. No genera cargo ni mueve el inventario: acá no se aplicó nada."
       footer={
         <div className="flex justify-end gap-2">

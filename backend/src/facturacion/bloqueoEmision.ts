@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { moduloHabilitado } from "../tenantModulos";
 import { pool } from "../db";
 
 // ---------------------------------------------------------------------
@@ -89,4 +90,142 @@ export async function bloquearEmision(
 /** Lo levanta. Es una decisión explícita: borra la fila. */
 export async function liberarEmision(db: PoolClient, tenantId: string): Promise<void> {
   await db.query(`DELETE FROM fact_emision_bloqueada WHERE tenant_id = $1`, [tenantId]);
+}
+
+// ---------------------------------------------------------------------
+// EL INTERRUPTOR «ENVIAR COMPROBANTES A HACIENDA» (Miguel, 15/12 22:46)
+// ---------------------------------------------------------------------
+//
+// Una clínica puede necesitar cobrar HOY sin facturar todavía: la marcha
+// blanca de Medicavet es exactamente eso. El relevamiento midió que hoy
+// no puede: con la emisión bloqueada, el cobro en efectivo y por SINPE
+// mueren con el mensaje de arriba, el de tarjeta muere antes, y la cuenta
+// queda con el producto descargado del inventario y sin un solo cobro.
+//
+// EL INTERRUPTOR NO ES UN MECANISMO NUEVO. Es esta misma tabla: apagar el
+// envío escribe una fila con un motivo reconocible, encenderlo la borra.
+// Así hay UN solo lugar donde mirar cuando algo no sale a Hacienda, y los
+// dos puntos de salida (`emitir` e `intentarEnviar`) ya lo consultan.
+//
+// LA DIFERENCIA CON EL BLOQUEO DE LA PLATAFORMA es quién lo puso y qué
+// hace la caja:
+//
+//   · bloqueo de la plataforma → la caja intenta emitir y FALLA. Es lo
+//     correcto cuando el bloqueo existe porque algo está mal.
+//   · interruptor apagado por la clínica → la caja **ni siquiera lo
+//     intenta**: cierra la venta y deja un documento interno.
+//
+// Por eso el motivo tiene un prefijo reconocible en vez de ser texto
+// libre: es lo que le permite al cobro saber cuál de las dos cosas es.
+export const MOTIVO_ENVIO_APAGADO = "La clínica apagó el envío de comprobantes a Hacienda";
+
+/** ¿Esta clínica manda comprobantes a Hacienda? */
+export async function seEnvianComprobantes(tenantId: string): Promise<boolean> {
+  return (await motivoDeBloqueo(tenantId)) === null;
+}
+
+/**
+ * Si el envío está apagado POR LA CLÍNICA y no bloqueado por la
+ * plataforma. Lo necesita la caja para decidir entre «cerrá la venta con
+ * un documento interno» y «fallá, que acá hay algo mal».
+ */
+export async function apagadoPorLaClinica(tenantId: string): Promise<boolean> {
+  return (await motivoDeBloqueo(tenantId)) === MOTIVO_ENVIO_APAGADO;
+}
+
+/**
+ * CÓMO SE DOCUMENTA UNA VENTA DE ESTA CLÍNICA — defecto del 18/12.
+ * ---------------------------------------------------------------------
+ *
+ * EL DEFECTO, con lo medido en la Clínica Demo: la caja intentaba emitir
+ * una factura electrónica y el cobro de ₡1 356 fallaba entero con «La
+ * facturación electrónica está bloqueada para esta clínica y no se
+ * emitió nada: Arranque de diciembre de 2026…».
+ *
+ * La causa era una distinción que el código hacía y el negocio no:
+ * `apagadoPorLaClinica` solo devuelve `true` cuando el motivo es
+ * EXACTAMENTE el del interruptor. Con cualquier otro bloqueo --el de
+ * arranque, puesto por la plataforma el 3/12-- la caja creía que sí
+ * había que facturar, llamaba a la emisión, y la emisión la frenaba.
+ *
+ * Y había un tercer caso que no se miraba en ningún lado: el **módulo de
+ * facturación apagado**. En la Demo está `deshabilitado` desde el 3/12.
+ *
+ * ---------------------------------------------------------------------
+ * LA REGLA, dicha por Miguel el 18/12
+ * ---------------------------------------------------------------------
+ *
+ * Si la clínica no puede o no quiere emitir --por el módulo, por un
+ * bloqueo o por el interruptor--, **la venta se cobra igual** con un
+ * documento interno: registra la venta, mueve la caja, descuenta el
+ * inventario e imprime su tiquete. No se piden datos fiscales y no se
+ * llama a la emisión.
+ *
+ * El motivo del bloqueo sigue importando --no es lo mismo «lo apagué yo»
+ * que «falta el certificado»-- pero para QUIEN COBRA da igual: en los
+ * tres casos la venta termina con documento interno. Por eso esta
+ * función devuelve una decisión, y el motivo aparte.
+ */
+export interface ComoSeDocumenta {
+  /** `electronico` llama a Hacienda; `interno` no lo intenta siquiera. */
+  documento: "electronico" | "interno";
+  /** Por qué no se emite. `null` cuando sí se emite. */
+  porque: string | null;
+  /** Para la pantalla: si tiene sentido pedir datos fiscales. */
+  pideDatosFiscales: boolean;
+}
+
+export async function comoSeDocumentaLaVenta(tenantId: string): Promise<ComoSeDocumenta> {
+  // EL MÓDULO PRIMERO: si está apagado, lo demás no importa --ni
+  // siquiera hay pantallas de facturación-- y además es la respuesta
+  // más barata.
+  const hayModulo = await moduloHabilitado(pool, tenantId, "facturacion");
+  if (!hayModulo) {
+    return {
+      documento: "interno",
+      porque: "El módulo de facturación electrónica no está habilitado para esta clínica.",
+      pideDatosFiscales: false,
+    };
+  }
+
+  const motivo = await motivoDeBloqueo(tenantId);
+  if (motivo !== null) {
+    return { documento: "interno", porque: motivo, pideDatosFiscales: false };
+  }
+
+  return { documento: "electronico", porque: null, pideDatosFiscales: true };
+}
+
+/** Apaga el envío. Reusa el bloqueo: no hay una segunda bandera. */
+export async function apagarEnvio(
+  db: PoolClient,
+  tenantId: string,
+  personaId?: string | null
+): Promise<void> {
+  await bloquearEmision(db, tenantId, MOTIVO_ENVIO_APAGADO, personaId);
+}
+
+/**
+ * Lo enciende.
+ *
+ * **NADA DE LO YA COBRADO SE MANDA HACIA ATRÁS.** El envío arranca desde
+ * la venta siguiente, y es una decisión, no un descuido: los documentos
+ * internos de la semana pasada corresponden a cobros que la clínica ya
+ * registró en otro lado, y emitirlos ahora duplicaría el ingreso
+ * declarado. Si alguno hay que facturar, se factura a mano y se sabe
+ * cuál es.
+ *
+ * NO LEVANTA UN BLOQUEO DE LA PLATAFORMA: si el motivo es otro, este
+ * interruptor no lo toca. Devuelve `false` para que la pantalla lo diga.
+ */
+export async function encenderEnvio(
+  db: PoolClient,
+  tenantId: string
+): Promise<{ encendido: boolean; motivoQueQueda: string | null }> {
+  const motivo = await motivoDeBloqueo(tenantId);
+  if (motivo !== null && motivo !== MOTIVO_ENVIO_APAGADO) {
+    return { encendido: false, motivoQueQueda: motivo };
+  }
+  await liberarEmision(db, tenantId);
+  return { encendido: true, motivoQueQueda: null };
 }

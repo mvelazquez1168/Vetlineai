@@ -21,9 +21,12 @@ import { recibirRespuesta } from "../crm/mensajeria";
 import {
   clientesDuplicadosDeLaClinica,
   descartarPar,
+  gruposDeClientesDuplicados,
   pacientesParecidos,
 } from "../crm/duplicados";
 import {
+  deshacerUnificacion,
+  ReversaImposible,
   unificacionesHechas,
   unificarClientes,
   unificarPacientes,
@@ -295,6 +298,100 @@ crmRouter.post("/unificar/:entidad", exigirPermiso("cliente.unificar"), async (r
       return res.status(409).json({ error: err.message });
     }
     fallo(res, err, "POST /crm/unificar");
+  }
+});
+
+/**
+ * LOS GRUPOS, que es como se revisa de verdad — Miguel, 15/12 20:51.
+ *
+ * Un nombre con 17 fichas son 136 pares para una sola decisión, así que
+ * «¿qué hay para limpiar en toda la clínica?» se contesta por grupos.
+ *
+ * CORRECCIÓN DEL 16/12: acá decía que `/duplicados/clientes` «lo usa el
+ * aviso del alta». No es cierto y no lo era: el aviso del alta sale del
+ * 409 de `POST /propietarios`, que llama a la función directamente. Con
+ * la pantalla de grupos ya enchufada, esa ruta se quedó sin un solo
+ * consumidor. Queda anotada para borrarla —no se borra en la misma
+ * noche en que se cambió la pantalla.
+ */
+crmRouter.get("/duplicados/clientes/grupos", async (req, res) => {
+  try {
+    const limite = Number(req.query.limite ?? 200);
+    res.json(await gruposDeClientesDuplicados(req.db!, { limite }));
+  } catch (err) {
+    fallo(res, err, "GET /crm/duplicados/clientes/grupos");
+  }
+});
+
+/**
+ * UNIR UN GRUPO ENTERO, una ficha por vez.
+ *
+ * El grupo se resuelve absorbiendo las demás **contra la que queda**, no
+ * en cadena: si se uniera B→C y después C→A, la ficha B terminaría
+ * apuntando a una ficha oculta y la reversa tendría que desarmar un
+ * árbol. Todas apuntan a la sobreviviente.
+ *
+ * Es UNA transacción —la de la request—: si la tercera falla, no queda
+ * medio grupo unido.
+ */
+crmRouter.post(
+  "/duplicados/clientes/unir-grupo",
+  exigirPermiso("cliente.unificar"),
+  async (req, res) => {
+    const { sobrevivienteId, absorbidosIds, elegido } = req.body as {
+      sobrevivienteId?: string;
+      absorbidosIds?: string[];
+      elegido?: Record<string, unknown>;
+    };
+    if (!sobrevivienteId || !Array.isArray(absorbidosIds) || absorbidosIds.length === 0) {
+      return res.status(400).json({ error: "Falta la ficha que queda o las que se absorben." });
+    }
+    if (absorbidosIds.includes(sobrevivienteId)) {
+      return res.status(400).json({ error: "La ficha que queda no puede absorberse a sí misma." });
+    }
+    try {
+      const hechas = [];
+      for (const absorbidoId of absorbidosIds) {
+        hechas.push(
+          await unificarClientes(req.db!, req.auth!.tenantId!, {
+            sobrevivienteId,
+            absorbidoId,
+            // LO ELEGIDO SE APLICA UNA SOLA VEZ, en la primera: en las
+            // siguientes el valor ya está puesto y volver a escribirlo
+            // guardaría en la auditoría un «antes» que ya es el «después».
+            elegido: hechas.length === 0 ? elegido : undefined,
+            personaId: req.auth!.userId,
+          })
+        );
+      }
+      res.json({ unidas: hechas.length, detalle: hechas });
+    } catch (err) {
+      if (err instanceof UnificacionImposible) {
+        return res.status(409).json({ error: err.message });
+      }
+      fallo(res, err, "POST /crm/duplicados/clientes/unir-grupo");
+    }
+  }
+);
+
+/**
+ * DESHACER. Miguel lo pidió junto con la auditoría, y es la contracara de
+ * que las propuestas se armen con el nombre: equivocarse va a pasar.
+ */
+crmRouter.post("/unificaciones/:id/deshacer", exigirPermiso("cliente.unificar"), async (req, res) => {
+  try {
+    const r = await deshacerUnificacion(
+      req.db!,
+      req.auth!.tenantId!,
+      req.params.id,
+      req.auth!.userId ?? null
+    );
+    res.json(r);
+  } catch (err) {
+    if (err instanceof ReversaImposible) {
+      return res.status(409).json({ error: err.message });
+    }
+    fallo(res, err, "POST /crm/unificaciones/:id/deshacer");
   }
 });
 

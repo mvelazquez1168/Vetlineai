@@ -159,9 +159,21 @@ async function main() {
   // -------------------------------------------------------------------
   console.log("\n=== 4. Las variables CSS que recibe el navegador ===");
   const vars = variablesCss(teal);
+  // OCHO DESDE EL PUNTO 12 DEL 16/12, y la que se agregó está dicha
+  // acá: `--color-accent`. El tema escribía solo las siete del primario y
+  // el acento se quedaba en el azul de fábrica, con lo cual una clínica
+  // de tema verde tenía los botones verdes y **los interruptores y los
+  // 125 enlaces azules**.
+  //
+  // LA LISTA SIGUE SIENDO CERRADA a propósito: lo que esta aserción
+  // protege no es el número siete, es que el tema por clínica no se meta
+  // con las superficies, el texto ni los colores de estado --que son del
+  // tema elegido, no del color de la marca--. Agregar una variable acá
+  // tiene que ser una decisión, no un descuido.
   igual(
     Object.keys(vars).sort(),
     [
+      "--color-accent",
       "--color-primary",
       "--color-primary-borde",
       "--color-primary-hover",
@@ -170,7 +182,15 @@ async function main() {
       "--color-primary-texto",
       "--color-sobre-primary",
     ],
-    "son siete, y todas del primario: el resto del tema no se toca"
+    "son ocho: las siete del primario más el acento, y nada del resto del tema"
+  );
+  // EL ACENTO SE DERIVA DEL PRIMARIO LEGIBLE, no del primario a secas:
+  // 125 de sus 275 usos son `text-accent` sobre fondo blanco, y con un
+  // primario claro los enlaces quedarían ilegibles.
+  igual(
+    vars["--color-accent"],
+    vars["--color-primary-texto"],
+    "y el acento es el primario YA OSCURECIDO a 4,5:1, porque se usa sobre todo como texto"
   );
   assert(
     Object.values(vars).every((v) => /^\d{1,3} \d{1,3} \d{1,3}$/.test(v)),

@@ -2,6 +2,8 @@ import { PoolClient } from "pg";
 import { validarDescuento } from "./descuentos";
 import { registrarMovimiento } from "../inventario/movimientos";
 import { precioVigente } from "../inventario/precios";
+import { comoSeDocumentaLaVenta } from "../facturacion/bloqueoEmision";
+import { devolverCargo } from "./aprobaciones";
 
 // ---------------------------------------------------------------------
 // CUENTAS Y CARGOS.
@@ -116,6 +118,24 @@ export interface CargoAgregado {
  *
  * Reusar es lo correcto: la cuenta es la cuenta del cliente, no la de
  * la visita. Lo que la cierra es el cobro.
+ *
+ * ---------------------------------------------------------------------
+ * PERO NO SE REUSA UNA CUENTA QUE YA SE FACTURO — D-025, opcion A
+ * ---------------------------------------------------------------------
+ *
+ * Una cuenta ya facturada --con comprobante electronico o con documento
+ * interno-- es una venta **terminada**. Si la siguiente visita cae ahi,
+ * los cargos nuevos se cobran sin comprobante, porque `cobrar` solo
+ * factura la primera vez (y esa regla es correcta: emitir una segunda
+ * factura duplicaria el ingreso declarado).
+ *
+ * Medido en produccion el 16/12: **cero** cuentas abiertas con
+ * comprobante y cero con documento interno, asi que esto no repara nada
+ * --lo previene para enero, cuando Medicavet empiece a facturar--.
+ *
+ * Es la segunda linea de defensa: la primera es que `cobrar` ya no deja
+ * una cuenta facturada sin saldar. Van las dos porque el dia que una se
+ * rompa, la otra sigue impidiendo que una venta salga sin factura.
  */
 export async function cuentaAbiertaDe(
   db: PoolClient,
@@ -124,9 +144,20 @@ export async function cuentaAbiertaDe(
 ): Promise<{ id: string; numero: number } | null> {
   if (!propietarioId) return null;
   const r = await db.query<{ id: string; numero: number }>(
-    `SELECT id, numero FROM vta_cuentas
-      WHERE tenant_id = $1 AND propietario_id = $2 AND estado = 'abierta'
-      ORDER BY abierta_en
+    `SELECT id, numero FROM vta_cuentas cu
+      WHERE cu.tenant_id = $1 AND cu.propietario_id = $2 AND cu.estado = 'abierta'
+        AND NOT EXISTS (SELECT 1 FROM vta_cobros co
+                         WHERE co.cuenta_id = cu.id AND co.comprobante_id IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM vta_documentos_internos d WHERE d.cuenta_id = cu.id)
+        -- Y LA VENTA EN CONTINGENCIA YA REGULARIZADA, que es el tercer
+        -- camino por el que una cuenta llega a estar facturada: su
+        -- comprobante no cuelga de «vta_cobros» sino de
+        -- «vta_provisionales», asi que las dos condiciones de arriba no
+        -- lo veian. (Sin comillas invertidas: estamos dentro de una
+        -- plantilla de texto de TypeScript.)
+        AND NOT EXISTS (SELECT 1 FROM vta_provisionales pr
+                         WHERE pr.cuenta_id = cu.id AND pr.comprobante_id IS NOT NULL)
+      ORDER BY cu.abierta_en
       LIMIT 1`,
     [tenantId, propietarioId]
   );
@@ -502,6 +533,20 @@ async function resolverQueSeCobra(
  * Valida el descuento contra la política, descarga inventario cuando
  * corresponde y deja el cargo ligado a su movimiento.
  */
+/**
+ * Falta el lote de un medicamento controlado.
+ *
+ * TIENE SU PROPIA CLASE para que la pantalla pueda marcar EL CAMPO y no
+ * limitarse a un aviso suelto: `campo` dice cuál.
+ */
+export class LoteObligatorio extends Error {
+  readonly campo = "loteId";
+  constructor(mensaje: string) {
+    super(mensaje);
+    this.name = "LoteObligatorio";
+  }
+}
+
 export async function agregarCargo(
   db: PoolClient,
   tenantId: string,
@@ -530,7 +575,21 @@ export async function agregarCargo(
   // esperando en el mostrador mientras alguien busca el código; acá se
   // descubre cuando se arma la cuenta, que es cuando se puede
   // arreglar.
-  if (!que.cabys) {
+  //
+  // PERO SOLO SI LA CLÍNICA FACTURA (Miguel, 15/12 22:46). Con «Enviar
+  // comprobantes a Hacienda» apagado no hay comprobante donde ponerlo, y
+  // exigirlo igual es lo que hoy deja a Medicavet sin poder cobrar: el
+  // relevamiento de la marcha blanca midió que un servicio sin CABYS
+  // hace fallar `agregarCargo` y la venta no llega ni a empezar.
+  //
+  // El cargo entra, y que al producto le falta el código se avisa en la
+  // pantalla sin frenar a nadie: es un dato que hay que completar antes
+  // de encender la facturación, no antes de cobrar.
+  // LA MISMA PREGUNTA QUE EL COBRO (18/12): `seEnvianComprobantes` solo
+  // miraba el bloqueo, no el módulo. Con el módulo de facturación
+  // apagado --Clínica Demo-- devolvía `true` y el cargo exigía CABYS
+  // para un comprobante que nunca se iba a emitir.
+  if (!que.cabys && (await comoSeDocumentaLaVenta(tenantId)).documento === "electronico") {
     throw new Error(
       `"${que.descripcion}" no tiene código CABYS, y Hacienda lo exige en cada línea del ` +
         `comprobante. ` +
@@ -581,6 +640,36 @@ export async function agregarCargo(
     motivoId = chequeo.motivoId;
   }
 
+  // -------------------------------------------------------------------
+  // EL LOTE DE UN CONTROLADO SE EXIGE ACÁ — D-042, 20 de diciembre
+  // -------------------------------------------------------------------
+  //
+  // Antes se exigía AL CERRAR la atención, y el 17/12 esa validación se
+  // quitó junto con las otras dos por la orden de que el cierre nunca se
+  // traba. Quedó anotado como D-042: una atención con un controlado podía
+  // cerrarse sin su asiento, y el libro es el documento que mira la
+  // autoridad.
+  //
+  // LA RESPUESTA NO ES VOLVER A TRABAR EL CIERRE: es pedir el lote CUANDO
+  // SE AGREGA LA LÍNEA, que es el momento en que la persona tiene el
+  // frasco en la mano y puede leerlo. Al cerrar ya es tarde --el paciente
+  // se fue-- y por eso trababa.
+  //
+  // Vale para los tres caminos --la caja, la atención y cualquier otro--
+  // porque los tres pasan por acá. Y sin FEFO: de qué lote salió un
+  // controlado no lo decide un algoritmo.
+  if (que.productoId && s.presentacionId && !s.sinDescargo && !s.loteId) {
+    const { productoControlado } = await import("../controlados/libro");
+    const ctl = await productoControlado(db, que.productoId);
+    if (ctl) {
+      throw new LoteObligatorio(
+        `${ctl.nombre} es un medicamento controlado (${ctl.sustancia}): hay que decir de ` +
+          `qué lote sale antes de agregarlo. El libro de controlados no admite un ` +
+          `asiento sin lote.`
+      );
+    }
+  }
+
   let movimientoId: string | undefined;
   // Se descarga inventario solo si hay presentación y no se pidió lo
   // contrario. Un servicio no descarga por sí mismo: lo hace su receta
@@ -617,6 +706,18 @@ export async function agregarCargo(
     movimientoId = movimientos[0]?.id;
   }
 
+  // QUÉ COSTÓ ESTA LÍNEA, HOY. Se resuelve antes del INSERT para
+  // guardarlo con el cargo: el movimiento de esta venta si lo hay, el
+  // costo de referencia vigente hoy si no, la receta si es un servicio.
+  // Si no hay ninguno, la línea queda SIN COSTO, que es la verdad.
+  const { costoParaCongelar } = await import("../finanzas/costos");
+  const congelado = await costoParaCongelar(db, tenantId, {
+    movimientoId: movimientoId ?? null,
+    presentacionId: s.presentacionId ?? null,
+    servicioId: s.servicioId ?? null,
+    cantidad: s.cantidad,
+  });
+
   const r = await db.query<{ id: string }>(
     `INSERT INTO vta_cargos (tenant_id, cuenta_id, origen, origen_id, presentacion_id,
                              servicio_id, descripcion, paciente_id, cantidad, precio_unitario,
@@ -624,9 +725,10 @@ export async function agregarCargo(
                              descuento_autorizado_por, codigo_cabys, codigo_tarifa_iva,
                              unidad_medida, linea_negocio, movimiento_id, creado_por,
                              lista_precio_id, motivo_descuento_id, realizado_por, referido_por,
-                             descuento_codigo_otro)
+                             descuento_codigo_otro,
+                             costo_congelado, costo_congelado_origen, costo_congelado_en)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,
-             $22,$23,$24,$25)
+             $22,$23,$24,$25,$26,$27, CASE WHEN $26::numeric IS NULL THEN NULL ELSE now() END)
      RETURNING id`,
     [
       tenantId, s.cuentaId, s.origen, s.origenId ?? null, s.presentacionId ?? null,
@@ -647,6 +749,15 @@ export async function agregarCargo(
       s.realizadoPor ?? s.personaId ?? null,
       s.referidoPor ?? null,
       codigoDescuentoOtro,
+      // EL COSTO SE CONGELA ACÁ — defecto 5 del 20/12.
+      //
+      // Es el único lugar donde nacen los cargos, así que es el único
+      // lugar donde se puede congelar. Antes el costo se recalculaba en
+      // cada reporte contra `inv_productos.costo_referencia`, o sea
+      // contra el costo de HOY: actualizar la lista de costos reescribía
+      // el margen de todas las ventas pasadas.
+      congelado?.costo ?? null,
+      congelado?.origen ?? null,
     ]
   );
 
@@ -704,6 +815,56 @@ export const TARIFA_IVA_POR_OMISION = "08";
  * reglas del Anexo. Acá se usa la tarifa de cada línea para que el
  * cajero vea un número correcto mientras arma la cuenta.
  */
+/** Una fila del desglose: cuánto se vendió a esta tarifa y cuánto IVA pagó. */
+export interface LineaDeIva {
+  /** El código de tarifa de Hacienda (`08` = 13 %, `01` = exento, …). */
+  codigo: string;
+  /** El porcentaje, para rotular: 13, 2, 1, 0. */
+  tarifa: number;
+  /** Lo vendido a esa tarifa, sin impuesto y ya con el descuento restado. */
+  base: number;
+  /** El impuesto de esa base. */
+  impuesto: number;
+}
+
+/**
+ * El IVA de una cuenta, ABIERTO POR TARIFA.
+ *
+ * El tiquete mostraba un «Impuesto» de una sola línea, y con eso no se
+ * puede saber qué parte de la venta pagó 13 % y qué parte estaba
+ * exenta: ni el cliente que reclama, ni el contador que concilia, ni
+ * la clínica que quiere entender su propia factura.
+ *
+ * MISMA ARITMÉTICA QUE `totalDeCuenta`, a propósito: el mismo join con
+ * la misma tarifa por omisión y el mismo redondeo. Si el desglose
+ * sumara distinto que el total, el tiquete se contradiría solo.
+ */
+export async function desgloseDeIva(
+  db: PoolClient,
+  cuentaId: string
+): Promise<LineaDeIva[]> {
+  const r = await db.query<{ codigo: string; tarifa: string; base: string; impuesto: string }>(
+    `SELECT COALESCE(c.codigo_tarifa_iva, $2) AS codigo,
+            COALESCE(t.tarifa, 0)::text       AS tarifa,
+            sum(c.cantidad * c.precio_unitario - c.descuento)::text AS base,
+            sum((c.cantidad * c.precio_unitario - c.descuento)
+                * COALESCE(t.tarifa, 0) / 100)::text AS impuesto
+       FROM vta_cargos c
+       LEFT JOIN fact_cat_tarifa_iva t
+              ON t.codigo = COALESCE(c.codigo_tarifa_iva, $2)
+      WHERE c.cuenta_id = $1 AND c.anulado_en IS NULL
+      GROUP BY 1, 2
+      ORDER BY 2 DESC`,
+    [cuentaId, TARIFA_IVA_POR_OMISION]
+  );
+  return r.rows.map((f) => ({
+    codigo: f.codigo,
+    tarifa: Number(f.tarifa),
+    base: Math.round(Number(f.base) * 100) / 100,
+    impuesto: Math.round(Number(f.impuesto) * 100) / 100,
+  }));
+}
+
 export async function totalDeCuenta(db: PoolClient, cuentaId: string): Promise<TotalCuenta> {
   const r = await db.query<{
     neto: string;
@@ -1078,13 +1239,32 @@ export async function anularCuenta(
     mudados = movidos.rowCount ?? 0;
   }
 
-  // 2. LO QUE QUEDA SE ANULA CON LA CUENTA. Son los cargos de mostrador:
-  //    nacieron acá y acá se van.
-  const anulados = await db.query(
-    `UPDATE vta_cargos SET anulado_en = now()
-      WHERE cuenta_id = $1 AND anulado_en IS NULL`,
+  // 2. LO QUE QUEDA SE ANULA CON LA CUENTA, Y EL PRODUCTO VUELVE AL LOTE.
+  //
+  //    Son los cargos de mostrador: nacieron acá y acá se van.
+  //
+  //    D-046 (19/12): hasta hoy esto era un `UPDATE` que marcaba
+  //    `anulado_en` y nada más. Quitar UNA línea sí devolvía el producto
+  //    --`quitarLinea` pasa por `devolverCargo`--, pero anular la cuenta
+  //    ENTERA no, y `vta_cargos` no tiene ningún trigger que lo tapara.
+  //    Como el stock sale cuando el producto se CARGA y no cuando se
+  //    cobra, una cuenta anulada dejaba el lote descontado para siempre:
+  //    el sistema creía que había menos de lo que había, el mínimo de
+  //    bodega disparaba una compra que no hacía falta y la diferencia
+  //    aparecía recién en el conteo físico.
+  //
+  //    AHORA PASA POR EL MISMO CAMINO QUE «QUITAR»: `devolverCargo` anula
+  //    el cargo y, si tenía movimiento de inventario, repone al lote del
+  //    que salió. Los que no movieron inventario --un servicio-- siguen
+  //    anulándose igual, y eso lo decide `devolverCargo`, no esta función.
+  const paraAnular = await db.query<{ id: string }>(
+    `SELECT id FROM vta_cargos WHERE cuenta_id = $1 AND anulado_en IS NULL`,
     [cuentaId]
   );
+  for (const c of paraAnular.rows) {
+    await devolverCargo(db, tenantId, c.id, `Cuenta ${resumen.numero} anulada: ${motivo}`);
+  }
+  const anulados = { rowCount: paraAnular.rows.length };
 
   // 3. LA CUENTA. No se borra: el número es un consecutivo, y un hueco en
   //    un consecutivo es una pregunta sin respuesta para quien revisa.

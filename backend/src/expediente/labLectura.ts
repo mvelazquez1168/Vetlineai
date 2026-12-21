@@ -360,7 +360,7 @@ Instrucciones:
 8. No incluyas analitos que el informe no menciona.
 9. Devolvé ÚNICAMENTE JSON válido, sin texto adicional y sin cercas de markdown.
 
-10. Decí además qué CLASE de estudio parece ser el informe, en dos o tres palabras y en minúsculas: «hemograma», «química sanguínea», «urianálisis», «citología de piel», «micología», «coprológico», «antibiograma». Es para avisar si el estudio quedó registrado con otro tipo.
+10. Decí además qué CLASE de estudio parece ser el informe, en dos o tres palabras y en minúsculas: «hemograma», «frotis sanguíneo», «química sanguínea», «urianálisis», «citología de piel», «micología», «coprológico», «antibiograma». Es para avisar si el estudio quedó registrado con otro tipo. Un informe que describe la MORFOLOGÍA de las células sanguíneas —anisocitosis, policromasia, neutrófilos tóxicos, hemoparásitos— es un «frotis sanguíneo» aunque venga junto a un hemograma: son dos estudios distintos y el frotis es el que un médico quiere encontrar por su nombre.
 
 Formato:
 {

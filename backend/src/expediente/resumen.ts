@@ -434,6 +434,9 @@ const TIPO_CRM_A_EXPEDIENTE: Record<string, string> = {
   atencion_cerrada: "visita",
   vacuna_aplicada: "vacuna",
   desparasitacion: "desparasitacion",
+  // La limpieza dental, desde la migración 314. Tiene pestaña propia y
+  // no cae en «desparasitación»: es un procedimiento con anestesia.
+  limpieza_dental: "limpieza_dental",
   receta_emitida: "receta",
   estudio_laboratorio: "laboratorio",
   grooming: "grooming",
@@ -460,6 +463,7 @@ const TIPO_EXPEDIENTE_A_CRM: Record<string, string[]> = {
   visita: ["atencion_cerrada"],
   vacuna: ["vacuna_aplicada"],
   desparasitacion: ["desparasitacion"],
+  limpieza_dental: ["limpieza_dental"],
   receta: ["receta_emitida", "receta_validada"],
   laboratorio: ["estudio_laboratorio"],
   grooming: ["grooming"],
@@ -571,6 +575,7 @@ export async function lineaDeTiempo(
                 )
                 WHEN 'vacuna_aplicada' THEN COALESCE(cp.vacuna, 'Vacuna')
                 WHEN 'desparasitacion' THEN COALESCE(cp.producto_desparasitacion, 'Desparasitación')
+                WHEN 'limpieza_dental' THEN 'Limpieza dental'
                 WHEN 'receta_emitida' THEN 'Prescripción'
                 WHEN 'estudio_laboratorio' THEN COALESCE(el.tipo_estudio, 'Laboratorio')
                 WHEN 'grooming' THEN 'Grooming'
@@ -593,6 +598,15 @@ export async function lineaDeTiempo(
               WHEN 'vacuna_aplicada' THEN
                 CASE WHEN cp.lote IS NOT NULL THEN 'lote ' || cp.lote ELSE NULL END
               WHEN 'desparasitacion' THEN cp.subtipo_desparasitacion
+              -- LA PRÓXIMA Y LA MARCA «probable», que es lo que Miguel
+              -- pidió ver: la limpieza existió —hay un cargo de venta—
+              -- pero a qué mascota fue lo dedujo una regla, no una
+              -- persona. Sin decirlo, una limpieza deducida se lee igual
+              -- que una que el médico registró mirando al animal.
+              WHEN 'limpieza_dental' THEN NULLIF(concat_ws(' · ',
+                'próxima: ' || cp.fecha_proxima_recomendada,
+                CASE WHEN cp.confianza = 'probable' THEN 'probable' END
+              ), '')
               WHEN 'receta_emitida' THEN
                 (SELECT string_agg(COALESCE(m.nombre, 'ítem'), ', ')
                    FROM receta_items ri LEFT JOIN medicamentos m ON m.id = ri.medicamento_id

@@ -889,7 +889,7 @@ Antes que la cola numerada, lo ya decidido para esta noche:
 | 4b | **Frotis sanguíneo**: tipo nuevo de estudio | **Pedido del 14/12.** Al catálogo único de tipos de estudio, disponible para todas las clínicas, y que la lectura del PDF lo reconozca cuando el documento diga «frotis». **Chico**: va entre los primeros, como pidió Miguel. |
 | 4c | **La edad de los cachorros en meses** | **Pedido del 14/12.** Hoy Ares (N.º 2098) muestra «0.5 años». Regla única en UNA sola función de formato, usada en todo el sistema —ficha, encabezado del paciente, listas, PDF, recetas, mensajes y app del cliente—: menos de 1 mes en semanas («3 semanas»); de 1 a 11 meses en meses («6 meses»); de 1 a 2 años, años y meses («1 año y 4 meses»); 2 años o más en años («5 años»). **Nunca decimales.** Chico: va entre los primeros. |
 | 4d | **Íconos «?» en el encabezado del paciente** | **Pedido del 14/12.** En la ficha de Ares, con la ventana angosta, a la derecha del nombre salen dos íconos con signo de pregunta donde deberían estar los botones de acción. Averiguar si es un ícono que no carga o un botón sin etiqueta, y corregirlo para que se vea qué hace cada uno. Chico: va entre los primeros. |
-| 4e | **La hora de los avisos, por clínica** | **Anotado el 14/12.** Hoy la hora de salida de los recordatorios es **código**: `CUANDO_SALEN_LOS_AVISOS` en `jobs/notificaciones.job.ts` («5 9 * * 1-5», 09:05 de lunes a viernes, hora de Costa Rica). Una sola hora para todas las clínicas, porque el trabajo recorre todas en una corrida. Falta poder cambiarla por clínica desde Administración. **El defecto que lo destapó**: estaba en las 06:00, fuera de la franja de silencio de 08:00–20:00, así que todo se encolaba y el reintento --que vive en el mismo trabajo-- volvía a caer a las 06:00; a los 2 reintentos las filas pasaban a `vencida`. Ningún aviso habría salido nunca. |
+| 4e | **La hora de los avisos, por clínica** | **Anotado el 14/12.** Hoy la hora de salida de los recordatorios es **código**: `CUANDO_SALEN_LOS_AVISOS` en `jobs/notificaciones.job.ts` («0 10 * * 1-5», **10:00** de lunes a viernes, hora de Costa Rica). Una sola hora para todas las clínicas, porque el trabajo recorre todas en una corrida. Falta poder cambiarla por clínica desde Administración, y **cuando se construya, Medicavet arranca con las 10:00**. (Eran las 09:05 hasta el 15/12: se cambió porque Fiorela entra a las 9:00 y no alcanzaba a revisar «Lo que se enviaría» antes de que la tanda saliera.) **El defecto que lo destapó**: estaba en las 06:00, fuera de la franja de silencio de 08:00–20:00, así que todo se encolaba y el reintento --que vive en el mismo trabajo-- volvía a caer a las 06:00; a los 2 reintentos las filas pasaban a `vencida`. Ningún aviso habría salido nunca. |
 | 4f | **Limpiar los preventivos duplicados de la importación** | **Anotado el 14/12, con la aprobación de Fiorela pendiente.** 251 grupos, 270 filas de más, 233 mascotas: la importación de Digital Vet cargó la misma aplicación hasta cuatro veces. El **mensaje** ya no las repite (deduplicado por la frase, commit `4255985`), pero **las filas siguen en la ficha**. Borrarlas es borrar registros clínicos reales: va con el visto bueno de Fiorela sobre la lista de `docs/reportes/revision-fiorela-2026-12-14.md`. Incluye las **6 desparasitaciones sin subtipo**, que no cierran el esquema anterior y hacen que el recordatorio se vuelva a disparar. |
 | 4g | **Los desplegables quedan tapados por los encabezados fijos** | **Pedido del 14/12, chico y prioritario.** En la ficha de un paciente (Taco N.º 3826 en la demo), al abrir el menú de perfil el encabezado fijo del paciente queda **encima** y corta las opciones: «Cambiar contraseña» sale a medias. Hay que fijar **una escala de capas (z-index) única en el sistema de diseño** y usarla en todas partes, en vez de un valor suelto por pantalla. Revisar lo mismo en las otras pantallas con encabezado fijo (ficha del propietario, atención, caja) y con los otros desplegables de la barra superior (notificaciones, chat, buscador). Con prueba visual que abra el menú de perfil sobre la ficha de un paciente. |
 | 4h | **Catálogos editables por clínica (motivos y tipos de consulta)** | **Pedido del 14/12, prioridad alta, va después de 4c y del WhatsApp directo.** Hoy Administración → Catálogos y cumplimiento → Motivos de consulta es una lista **fija**: Miguel no puede agregar «Gastroenterología». Hace falta agregar, renombrar, desactivar/reactivar (nunca borrar si ya se usó) y ordenar, con los valores de hoy como punto de partida y **propios de cada clínica**. Al registrar una atención, si se escribe un motivo que no existe, ofrecer «Crear "Gastroenterología"» ahí mismo **solo a quien tenga el permiso de administrar catálogos** (configurable por rol; por omisión administrador y médico). **Revisar si los demás catálogos de esa pantalla** (carácter, mantos, hábitat, tipos de alimentación…) tienen el mismo problema y resolverlos **con el mismo componente**, no uno por uno. Y agregar en Medicavet el motivo «Gastroenterología». |
@@ -955,3 +955,396 @@ esfuerzo real.
 
 ---
 
+
+## Recorte por consumo de IA — 15/12/2026, 22:25 (y corrección de las 22:31)
+
+Miguel recortó la cola hasta el domingo porque el uso de IA de la semana está alto. **Este orden
+reemplaza a los anteriores.**
+
+Del 15/12 al domingo, en este orden:
+
+1. Lo del jueves 17 a las 10:00 — **hecho y desplegado** (hora de los recordatorios, los 2 fallos de
+   `verificar_vacunas_por_vencer.ts`, Milo / Rodrigo Apuy y la lista de lo que sale).
+2. Carga del catálogo de Digital Vet: construcción y corrida en seco.
+3. Factura de referencia: actividad económica «7500.0» y el XML comparado con la factura 2377.
+4. Corrección de la importación y los 5 875 cargos.
+5. Devoluciones, anulaciones y notas de crédito desde la caja.
+6. Limpieza de los preventivos duplicados (4f) — **construido y en seco; espera la decisión del
+   alcance**, ver `docs/reportes/preventivos-duplicados-corrida-en-seco-2026-12-15.md`.
+7. Comprobante recibido digitado a mano.
+8. **27 — limpiezas dentales como preventivo.** Se mantiene esta semana porque genera demanda. Regla
+   ya fijada: la última limpieza importada se asigna **solo cuando el cliente tiene una única mascota
+   activa**.
+9. Frotis sanguíneo (4b).
+10. 4g, 4i, 15 y la pantalla del 13.
+
+**Cómo se trabaja para gastar menos:** los puntos 1 a 5, el 7 y el 8 con el modelo de mayor
+capacidad; el 6, el 9 y el 10 son mecánicos y van con uno más liviano si la sesión puede cambiarlo.
+Solo los verificadores de los módulos que toca cada cambio, salvo antes de desplegar. Informes
+cortos.
+
+### PASA A LA SEMANA QUE VIENE
+
+- La **unión de clientes duplicados** (el backend quedó hecho el 15/12 con su verificador en 29/29;
+  falta la pantalla de Calidad de datos que muestra los grupos).
+- **9b**, **4e**, **22**, **21**.
+- Los **envíos frenados viejos** mostrados como «frenada» y la **confirmación única por cita**.
+- El **aviso de días sin importar**.
+- Todo el bloque de «después».
+
+> El **27 salió de este bloque** por la corrección de las 22:31: se mantiene esta semana.
+
+### Configuración de enero para la facturación de Medicavet
+
+Medido sobre la configuración real de Digital Vet el 15/12 (`datos-locales/digitalvet/
+configuracion-emisor-digitalvet-2026-12-15.md`) y sobre la factura 2377, aceptada por Hacienda:
+
+- **Sucursal `002`** y **terminal `00001`**. La clave de la factura 2377 trae `00200001`, o sea
+  sucursal 002 y terminal 00001; el emisor en Digital Vet dice «código de sucursal DGTD: 2».
+- **Los consecutivos continúan desde el último de cada tipo emitido por Digital Vet**: factura
+  electrónica **2403** y tiquete electrónico **950**, los dos del 14/12/2026. El primero que emita
+  Vetline es el 2404 y el 951.
+- **Actividad económica `7500.0`**, tal como está inscrita (seis caracteres, con punto).
+- Advertencia **-37 de Hacienda en la factura 2377**: provincia, cantón y distrito del emisor no
+  concuerdan con lo registrado en Tributación. El comprobante se acepta igual, pero conviene que
+  Medicavet actualice sus datos o que la configuración del emisor en Vetline use los registrados.
+
+### 4b · Frotis sanguíneo — hecho a medias, y el motivo es una contradicción
+
+**16/12, 00:20.** De las dos partes del pedido, una está hecha y la otra **choca con una decisión ya
+tomada en el código**:
+
+- **Hecho:** la lectura del PDF ahora reconoce «frotis sanguíneo» como clase de estudio, y con una
+  instrucción que distingue lo que de verdad lo separa de un hemograma: un informe que describe la
+  **morfología** de las células —anisocitosis, policromasia, neutrófilos tóxicos, hemoparásitos— es
+  un frotis aunque venga pegado a un hemograma. Son dos estudios distintos y el frotis es el que un
+  médico busca por su nombre.
+- **No hecho, a propósito: «al catálogo único de tipos de estudio» — ese catálogo no existe, y no
+  por olvido.** `exp_estudios_lab.tipo_estudio` es **texto libre**, y la migración 268 lo dice con
+  todas las letras: «es texto libre a propósito (ninguna lista cubre todo…)». No hay tabla de tipos,
+  no hay CHECK y la pantalla usa un campo abierto.
+
+**Entonces el pedido, como está escrito, pide agregar una fila a una lista que se decidió no tener.**
+Hay tres salidas y la elección es de Miguel:
+
+1. **Dejarlo así** (texto libre + el lector que ya reconoce «frotis»): cuesta cero y ya funciona.
+   Lo que se pierde es que dos clínicas lo escriban distinto («frotis», «frotis sanguíneo», «FSP»).
+2. **Sugerencias sin catálogo**: el campo sigue abierto pero ofrece los tipos ya usados en esa
+   clínica, como hace el buscador de CABYS. Chico, y resuelve el 90 % de la variación.
+3. **Crear el catálogo de verdad**, con su semilla de plataforma y su adopción por clínica, como los
+   motivos de consulta. Es lo que el pedido dice, y es lo más caro — y revierte una decisión que
+   está escrita y argumentada en la 268.
+
+**Mi recomendación: la 2.** Da el nombre único sin convertir en obligatorio un campo que
+deliberadamente se dejó abierto, que es lo que el 268 quería evitar.
+
+## Campañas del CRM con beneficio paramétrico — requisito de Miguel del 16/12 a las 19:56
+
+**NO EMPEZADO. Solo hay relevamiento**, en
+`docs/reportes/campanas-relevamiento-2026-12-16.md`: qué reusar de lo que ya existe (segmento,
+vista previa con motivos, aprobación con el CHECK de cuatro ojos, vigencia, variables, oferta) y las
+**siete cosas que faltan**: los grupos A/B/C elegibles juntos, el beneficio con monto y tope y varios
+servicios, la vigencia que cierre sola, el código de campaña, las variables nuevas, el motivo «ya
+recibió el aviso» y la medición por código.
+
+**Espera una decisión de Miguel**: si el beneficio de campaña usa el vocabulario de `fid_beneficios`
+—y entonces crea filas ahí, que es donde la caja ya sabe aplicarlo— o lleva registro propio. Lo
+primero evita dos lugares donde vive «este cliente tiene un descuento pendiente»; lo segundo no toca
+fidelización. Va la primera salvo indicación contraria.
+
+Entra **después** de los doce puntos chicos del 16/12 y de las pantallas de caja.
+
+## Las 619 ventas importadas sin cliente (D-040)
+
+**Anotado el 17/12/2026.** De «Estudios por asignar», 619 filas cuelgan de 486 ventas importadas
+`cobrada` sin cliente enlazado. Todas tienen el nombre en texto. Hoy ninguna pantalla puede
+enlazarlas: `asignarClienteDeCuenta` solo acepta cuentas `abierta`.
+
+**Dos salidas, a decisión de Miguel:** correr `enlazar_cuentas_por_nombre` en seco y ver cuántas
+cruzan exacto y único, o construir la pantalla que falta para una venta importada. No se empieza
+hasta que lo decida.
+
+## Rentabilidad por ítem: ancho, color de la clase y la matriz sin datos
+
+**Anotado el 17/12/2026 por Miguel, mirándolo en producción.** Pantalla:
+Finanzas → Resultados y rentabilidad → «Rentabilidad por ítem»
+(`/finanzas/gestion?tab=rentabilidad&ver=items`). **No empezado.**
+
+1. **La tabla no cabe a lo ancho.** La columna Margen queda cortada y aparece la barra horizontal.
+   Tienen que entrar **todas las columnas sin desplazarse en una pantalla de 1920 px**: encabezados
+   más compactos, la etiqueta «incompleto» más chica o debajo del nombre, y menos espacio en las
+   columnas angostas. Es el mismo problema que la entrada «Tablas que se desbordan», pero acá el
+   criterio es un número —1920 px sin barra— y no «se ve apretado».
+
+2. **La columna Clase lleva color**, como una etiqueta: A, B y C con colores distintos de la
+   paleta y **la A destacada**, por la regla de que tarjetas e indicadores llevan color. Hoy la
+   clase es solo una letra y el único color está en el tinte de la fila.
+
+3. **La matriz de volumen y margen, cuando casi no hay nada que clasificar.** Hoy, con **1 ítem
+   clasificable de 118** —el resto no tiene costo cargado—, muestra los cuatro cuadrantes en 0, que
+   parece un resultado y es la falta del dato. Tiene que decir que **todavía no hay datos
+   suficientes y cuántos ítems faltan por costear**, con el camino para completarlos.
+
+---
+
+## Plantillas del examen por sistemas: verlas, editarlas y que ningún tipo quede sin una
+
+**Anotado el 17/12/2026 por Miguel, después de la urgencia del cierre. No empezado.** Va junto a
+**D-041**, que es el mismo tema visto desde el defecto.
+
+### Por qué, con lo medido
+
+Las plantillas viven en `exp_plantillas_atencion`, sembradas por la migración **105** (commit
+`0dd9821`): **seis filas de plataforma y ninguna de clínica**. El catálogo de motivos lo sembró
+otra migración, la **155**, con más entradas; y la **291** (commit `5662316`, 14/12) hizo que la
+lista visible fuera el catálogo. Resultado: **seis tipos sin plantilla** —desparasitación,
+enfermedad, herida, certificado, estética y «gastro», este último creado por Medicavet desde la
+app el 12/12—.
+
+Y no hay **ninguna pantalla** donde verlas: `GET /expediente/atenciones/plantillas` existe y no lo
+consume un solo archivo del frontend. Una tabla que decide qué examina el médico, que nadie puede
+mirar ni cambiar.
+
+### Qué construir
+
+1. **Pantalla en Configuración** para ver y editar las plantillas: qué sistemas tiene cada una, **en
+   qué orden** (el orden es el orden en que se examina, no un detalle), y el texto sugerido de cada
+   sección. Agregar, quitar y reordenar sistemas.
+2. **Asignar una plantilla a cada tipo de atención**, desde la misma pantalla: hoy el vínculo es
+   implícito —coincidencia del código— y no se ve en ningún lado.
+3. **Al crear un tipo de atención nuevo, la plantilla no puede quedar vacía**: o se elige una, o se
+   asigna la de consulta general **con un aviso que diga que se asignó esa y se puede cambiar**. Es
+   la regla que habría evitado la consulta de Neron sin examen por sistemas.
+4. Y una aserción que cuente los tipos activos sin plantilla, para que el número no vuelva a crecer
+   en silencio (hoy sería 6, y con el punto 3 tiene que ser siempre 0).
+
+### Lo que ya está resuelto y no hay que rehacer
+
+Desde `a1138c3`, un tipo sin plantilla **ya no deja la atención sin examen**: cae a los sistemas de
+consulta general. Esto no es para arreglar eso; es para que la clínica decida qué examina en cada
+tipo, en vez de heredar trece sistemas generales en una gastroenterología.
+
+---
+
+## Condición corporal: la escala es de la clínica (1–5 o 1–9), y admite medios puntos
+
+**Anotado el 17/12/2026 por Miguel, con el dato de Gabriela. No empezado.** Sale de la
+investigación de D-043: el «3/5» que rompió el guardado de Paris no era un error de tecleo.
+
+### Lo que la bitácora muestra
+
+Gabriela usa la escala de **1 a 5**, y con **medios puntos**. Los valores que el sistema rechazó
+entre el 15 y el 17/12:
+
+| Lo que escribió | Veces |
+|---|---:|
+| `3/5` | 42 |
+| `2.5/5` | 33 |
+| `4.5` | 10 |
+| `3/`, `3_` (tecleando) | 3 |
+
+O sea: no es solo otra escala. Es **otra escala y con decimales**, y la columna
+`atenciones.condicion_corporal` es `SMALLINT` —entera— con rango 1–9 en la validación de hoy.
+
+### Qué pasa hoy
+
+Desde el 17/12 el valor se rechaza solo, sin tumbar el resto del guardado, y el campo se marca en
+rojo: «Condición corporal (1–9) va de 1 a 9». Para quien usa 1–5 eso es un campo que no acepta lo
+que escribe, y la condición corporal **no se está registrando**.
+
+### Qué hay que construir — y por qué no es chico
+
+1. **La escala es una política de la clínica**: 1–5 o 1–9, con su valor por omisión.
+2. **La columna tiene que admitir medios puntos** (`NUMERIC(2,1)`), lo que es una migración sobre
+   una columna que ya tiene datos.
+3. **El campo muestra la escala** —«__ / 5»— y valida contra ella, no contra una constante.
+4. **Todo lo que lee ese dato** usa la misma escala: la ficha, el PDF del examen, las tendencias de
+   signos y lo que el agente de IA recibe en el contexto.
+5. **El dato histórico necesita saber con qué escala se escribió.** Un 3 en escala 1–5 no es el
+   mismo 3 que un 3 en 1–9: sin esa marca, cambiar la política reinterpreta hacia atrás todo lo ya
+   guardado, que es exactamente el defecto que la guía llama «renombrar en vez de reinterpretar».
+
+El punto 5 es el que lo saca de «cambio chico»: hay que decidir si se guarda la escala junto al
+valor o se normaliza todo a una sola escala interna mostrando la de la clínica.
+
+---
+
+## Medidores de salud preventiva por etapa de vida, configurables por la clínica
+
+**Anotado el 18/12/2026 por Miguel. No empezado.**
+**Diseño de referencia:** «Medidores de salud preventiva — app del cliente»
+(https://claude.ai/code/artifact/e16fa85b-6e9d-4fda-87b9-2d869df9c2fb).
+
+### Qué es
+
+Por **especie** —y por **tamaño** donde aplique, porque un gigante no es senior a la misma edad que
+un toy— la clínica define, para cada **etapa de vida** (cachorro, adulto, senior):
+
+- qué **hitos** la componen: vacunas, desparasitaciones, refuerzos, limpiezas dentales, controles;
+- **cuántos** de cada uno y **con qué frecuencia**;
+- las **edades de cambio de etapa**.
+
+El medidor avanza solo: se alimenta de los preventivos que ya se registran **al cerrar la
+atención**, sin que nadie marque nada aparte.
+
+### Sobre qué se construye
+
+Sobre **`exp_protocolos_preventivos`**, que ya existe (migración 115) con
+`tipo, especie, nombre, producto_id, meses_hasta_proxima, activo` y su par plataforma/clínica. Esa
+tabla ya decide la próxima fecha de cada preventivo, o sea que **los recordatorios ya salen de
+ahí**. El medidor tiene que salir de la misma definición: si el medidor dice que al cachorro le
+faltan dos refuerzos y el recordatorio avisa de otra cosa, el cliente ve dos verdades distintas
+sobre su mascota.
+
+Lo que la tabla todavía no tiene y hay que agregarle: la etapa de vida, el tamaño, cuántas dosis
+componen el hito y las edades de corte.
+
+### La regla que no se puede romper
+
+**Un cambio de protocolo no borra el progreso de las mascotas que están a mitad de etapa.** Si la
+clínica agrega un refuerzo en marzo, el cachorro que ya completó el esquema viejo no amanece con el
+medidor incompleto ni recibe un aviso de algo que ya se le puso. Esto implica que el progreso se
+calcula contra **la versión del protocolo vigente cuando la mascota entró a la etapa**, o que el
+protocolo se versiona: la decisión es parte del trabajo, no un detalle de implementación.
+
+### Dónde se ve
+
+En la app del cliente, según el diseño de referencia. Queda por decidir si también en la ficha del
+paciente del lado de la clínica —probablemente sí: quien atiende necesita ver lo mismo que el dueño
+está viendo.
+
+---
+
+## El costo de la venta se congela, como el precio — y el costo porcentual de un servicio
+
+**Anotado el 18/12/2026 por Miguel, como regla de producto. No empezado.**
+
+### La regla
+
+> El costo de cada línea **se congela al momento de la venta**, igual que el precio, y los reportes
+> de rentabilidad usan **ese** costo, nunca el costo actual del catálogo. Si un servicio tiene su
+> costo configurado como **porcentaje del precio** —el 40 % del groomer en el grooming—, se congela
+> **el monto resultante**.
+
+### Qué hace hoy, medido en el código
+
+`COSTO_DIRECTO` (`backend/src/finanzas/costos.ts:124`):
+
+```sql
+COALESCE(
+  m.cantidad_base * m.costo_unitario,      -- el costo de ESA unidad, si hubo movimiento
+  prod_ref.costo_referencia * c.cantidad,  -- si no, el costo de referencia de HOY
+  0
+) + COALESCE(cr.costo, 0) * c.cantidad + COALESCE(cc.comision, 0)
+```
+
+Tres cosas, y ninguna cumple la regla:
+
+1. **`vta_cargos` no tiene ninguna columna de costo.** El costo no se guarda con la venta: se
+   deduce al consultar.
+2. **La segunda rama usa el catálogo de hoy.** Cargar un `costo_referencia` esta tarde cambia el
+   margen de todas las ventas pasadas sin movimiento, incluidas las de meses cerrados, y no queda
+   rastro de que cambió. En Medicavet eso es **todo**: 48 868 cargos importados y cero movimientos
+   de inventario.
+3. **`inv_servicios` no tiene costo, ni fijo ni porcentual.** Un servicio sin producto detrás cuesta
+   cero. Lo único que se suma es la comisión ya liquidada y aprobada (`cc.comision`), que es otra
+   cosa: sale de una liquidación real, no de un porcentaje configurado.
+
+### Qué hay que construir
+
+1. **Costo porcentual en el servicio**: un costo configurable como monto fijo **o** como porcentaje
+   de su precio, por servicio.
+2. **Congelar al vender**: `vta_cargos` guarda el costo de esa línea en el momento del cargo —el del
+   movimiento si lo hay, el de referencia si no, o el monto que resulte del porcentaje— igual que ya
+   congela el precio.
+3. **Rentabilidad lee el costo congelado**, y el respaldo de hoy queda solo para los cargos viejos
+   que no lo tengan, marcados como tales.
+4. Y decidir qué pasa con **los 48 868 cargos importados**: se les escribe el costo que hoy se
+   calcula (y el histórico queda fijo desde ya), o se dejan con su marca de «costeado al consultar».
+   Es una decisión de negocio, no técnica.
+
+### Lo histórico, y lo que no se toca
+
+Las líneas sin costo --los 48 868 cargos importados de Digital Vet-- pueden recibir **una carga
+única marcada como «costo estimado»**, y solo si Miguel lo pide. **Las líneas que ya tengan costo
+no se tocan nunca.**
+
+### La comisión NO sirve para esto, y el dato lo demuestra
+
+**Primero dije que el caso del groomer ya se resolvía con una regla de comisión. Es falso, y Miguel
+lo señaló:** la comisión se liquida **a una persona**, y para aplicarla hay que saber quién hizo ese
+grooming.
+
+El modelo tiene el vínculo —`vta_cargos.realizado_por` y `referido_por`, con
+`com_reglas.rol_en_el_cargo IN ('realizado','referido')`— pero está vacío. Medido en Medicavet el
+18/12:
+
+| Línea de negocio | Cargos | Con `realizado_por` |
+|---|---:|---:|
+| farmacia | 25 322 | **0** |
+| consulta | 9 858 | **0** |
+| **grooming** | **8 651** | **0** |
+| pet_shop | 5 306 | **0** |
+| Reglas de comisión configuradas (todo el sistema) | | **0** |
+
+Una regla «el groomer se lleva el 40 %» no tendría a quién aplicarse.
+
+**Y aunque el dato estuviera, el camino sería el equivocado.** El costo de un grooming es un costo
+**del servicio**: si el groomer falta y lo cubre otra persona, el servicio cuesta lo mismo. Hacerlo
+depender de quién lo hizo —y de que alguien apruebe una liquidación, porque la comisión entra al
+costo solo con `l.estado = 'aprobada'`— es atar el margen de un servicio a un trámite de nómina.
+
+La comisión y el costo del servicio **conviven**: una es lo que se le paga a una persona, el otro es
+lo que cuesta prestar el servicio. Hacen falta los dos, y el punto 2 de arriba **no se puede
+reemplazar con comisiones**.
+
+### Mientras esto no exista
+
+**Nadie carga costos de referencia en Medicavet.** Cargarlos hoy reescribiría el margen de todos los
+meses ya cerrados, hacia atrás y sin dejar rastro.
+
+### Por qué importa
+
+Hoy el margen de octubre puede cambiar porque alguien corrigió un costo en diciembre. Eso no es un
+reporte: es una foto que se mueve.
+
+---
+
+## Rentabilidad → «Productos y servicios» en pestañas
+
+**Anotado el 18/12/2026 por Miguel. No empezado.** Se junta con la entrada «Rentabilidad por ítem:
+ancho, color de la clase y la matriz sin datos»: es la misma pantalla y conviene hacerlo de una vez.
+
+### El problema
+
+Hoy «Productos y servicios» es **una sola página muy larga**: el Pareto del margen, la matriz de
+volumen y margen, la rentabilidad por ítem y el Pareto de clientes, uno debajo del otro. Para
+mirar el tercero hay que pasar por los dos primeros, y no hay forma de enlazar a uno solo.
+
+### Qué construir
+
+Pestañas internas debajo de «Productos y servicios»:
+
+1. **Pareto del margen**
+2. **Matriz volumen y margen**
+3. **Rentabilidad por ítem**
+4. **Pareto de clientes** — o moverlo a «Clientes y equilibrio» si encaja mejor ahí; la decisión es
+   de Miguel y conviene tomarla antes de construir, no después.
+
+Con tres condiciones:
+
+- **cada pestaña muestra un solo elemento**, no un elemento destacado y el resto abajo;
+- **recuerda la última pestaña abierta** —igual que el resto del sistema—;
+- **cada una tiene su propia URL**, para poder enlazarla y para que recargar no devuelva a la
+  primera.
+
+### Lo que ya estaba anotado para esta misma pantalla
+
+- la tabla no cabe a lo ancho en 1920 px (la columna Margen queda cortada);
+- la columna Clase lleva color, con la A destacada;
+- la matriz, cuando casi no hay ítems clasificables, dice que faltan datos y cuántos ítems hay que
+  costear, en vez de mostrar los cuadrantes en cero.
+
+**Y una cuarta cosa que sale de D-045:** mientras el costo no se congele, los números de esta
+pantalla se recalculan con el catálogo de hoy. Conviene resolver el costo antes de pulir la
+presentación de un número que todavía se mueve.

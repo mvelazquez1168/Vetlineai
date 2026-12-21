@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { PanelAppDelCliente } from "./PanelAppDelCliente";
 import { PanelConsultaCerrada } from "./PanelConsultaCerrada";
 import { ConsultaAnterior } from "./ConsultaAnterior";
+import { CampoNumerico, type ReglaNumerica } from "./CampoNumerico";
 import {
   borrarBorradorLocal,
   EstadoGuardado,
@@ -10,6 +11,7 @@ import {
   useAutoguardadoAtencion,
 } from "../../hooks/useAutoguardadoAtencion";
 import { useAuth } from "../../hooks/useAuth";
+import { administracionApi } from "../../lib/administracionApi";
 import { paquetesApi } from "../../lib/fidelizacionApi";
 import { ContextoDelPaciente } from "./ContextoDelPaciente";
 import { useCambiosSinGuardar } from "../../hooks/useCambiosSinGuardar";
@@ -36,6 +38,7 @@ import {
   SistemaExaminado,
   atencionApi,
   expedienteApi,
+  ANCLAS_DE_LA_ATENCION,
 } from "../../lib/expedienteApi";
 import { inventarioApi } from "../../lib/inventarioApi";
 import { formatearMonto } from "../../lib/ventasApi";
@@ -43,6 +46,7 @@ import { BotonDictado, IndicadorMicrofono, useDictado } from "../ui";
 import { plural } from "../../lib/plural";
 import { DocumentosDelPaciente } from "./DocumentosDelPaciente";
 import {
+  ModalHistorico,
   ModalPreventivo,
   PanelReceta,
   ResumenDelCierre,
@@ -180,6 +184,19 @@ export function AtencionActual({
 
   const [atencionId, setAtencionId] = useState<string | null>(null);
   const [detalle, setDetalle] = useState<AtencionDetalle | null>(null);
+  // LAS REGLAS DE LOS NUMÉRICOS VIENEN DEL SERVIDOR, no se escriben acá:
+  // son las MISMAS que usa el guardado, y dos copias serían dos criterios
+  // que un día no coinciden (incidente de Paris, 17/12).
+  const [reglasNumericas, setReglasNumericas] = useState<Record<string, ReglaNumerica>>({});
+  useEffect(() => {
+    atencionApi
+      .reglasDeCampos()
+      .then((r) => setReglasNumericas(r.numericos))
+      // SIN REGLAS EL CAMPO SIGUE SIENDO UN CAMPO: acepta números y el
+      // servidor valida igual. Que falle esta lectura no puede dejar a
+      // nadie sin poder escribir el peso.
+      .catch(() => setReglasNumericas({}));
+  }, []);
   /**
    * LOS PAQUETES QUE CUBREN LO CARGADO — prompt 15b, §A3.
    *
@@ -209,6 +226,52 @@ export function AtencionActual({
     Array<{ tipo_consulta: string; nombre: string; tiene_plantilla: boolean }>
   >([]);
   const [tipoConsulta, setTipoConsulta] = useState("consulta_general");
+
+  // AGREGAR UN MOTIVO SIN SALIR DE LA ATENCION --pedido de Miguel del
+  // 15/12--. El medico tiene `catalogos.clinicos.editar` desde la
+  // migracion 301, y hasta hoy el unico camino era ir a Administracion,
+  // encontrar el catalogo y volver: con un paciente en la mesa, eso
+  // significa escribirlo a mano y que la lista nunca crezca.
+  //
+  // Es un campo en linea y NO un prompt() del navegador: las ventanas
+  // nativas se estan sacando de todo el sistema (pedido del mismo dia).
+  const puedeAgregarMotivo =
+    puede("catalogos.clinicos.editar") || puede("catalogos.editar");
+  const [motivoNuevo, setMotivoNuevo] = useState<string | null>(null);
+  const [guardandoMotivo, setGuardandoMotivo] = useState(false);
+
+  async function agregarMotivoAlCatalogo() {
+    const nombre = (motivoNuevo ?? "").trim();
+    if (!nombre) return;
+    setGuardandoMotivo(true);
+    try {
+      const creado = await administracionApi.guardarItem("motivo_consulta", { nombre });
+      // Se recarga la lista en vez de empujar el nombre a mano: el
+      // backend decide el codigo y el orden, y adopta los heredados si
+      // es el primero propio de la clinica.
+      const r = await atencionApi.tiposDeConsulta();
+      setTiposDeConsulta(r.tipos);
+      setMotivoNuevo(null);
+      // QUÉ EXAMEN VA A PROPONER, DICHO AL CREARLO (17/12). El 12/12
+      // Medicavet creó «gastro» acá mismo y nadie supo que nacía sin
+      // plantilla; cinco días después una consulta de ese tipo apareció
+      // sin examen por sistemas. Ahora la base siempre le pone una y la
+      // pantalla dice cuál.
+      if (creado.aviso) {
+        toast.aviso(`«${nombre}» quedó en la lista. ${creado.aviso}`);
+      } else {
+        toast.exito(
+          creado.plantillaNombre
+            ? `«${nombre}» quedó en la lista, con el examen de «${creado.plantillaNombre}».`
+            : `«${nombre}» quedó en la lista de motivos de la clínica.`
+        );
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo agregar el motivo.");
+    } finally {
+      setGuardandoMotivo(false);
+    }
+  }
 
   // VENDER UN PAQUETE DESDE LA ATENCIÓN (15b, A2).
   //
@@ -249,6 +312,7 @@ export function AtencionActual({
     | "servicio"
     | "producto"
     | "vacuna"
+    | "limpieza_dental"
     | "desparasitacion"
     | "receta"
     | "estudio"
@@ -509,6 +573,7 @@ export function AtencionActual({
         p: "producto",
         v: "vacuna",
         d: "desparasitacion",
+        l: "limpieza_dental",
         r: "receta",
         e: "estudio",
         c: "cerrar",
@@ -708,6 +773,18 @@ export function AtencionActual({
       setPanel(null);
       onCerrada?.();
 
+      // LO QUE FALTÓ, DICHO AL CERRAR (17/12). Va en un aviso aparte y no
+      // mezclado con el de la cuenta: son dos cosas distintas --qué pasó
+      // con la plata y qué quedó sin llenar-- y juntarlas en una frase
+      // dejaba la segunda invisible. El texto es el del servidor, sin
+      // redactarlo de nuevo acá: si un día cambia la regla, cambia en un
+      // solo lugar.
+      if (r.faltantes.length > 0) {
+        toast.aviso(
+          `${r.faltantes.join(" ")} La consulta queda marcada para revisar.`
+        );
+      }
+
       // DE LA ATENCIÓN A LA CAJA, sin dejar a nadie a mitad de camino
       // (2026-11-27). Antes la pantalla decidía con `r.cargos`, que es
       // lo que ESTE cierre creó. Si la atención ya estaba cerrada —el
@@ -779,13 +856,15 @@ export function AtencionActual({
   const [informeSinGuardar, setInformeSinGuardar] = useState(false);
   const { dialogo: dialogoSalida } = useCambiosSinGuardar({
     hayCambios:
-      ["pendiente", "guardando", "sin_conexion", "error", "conflicto"].includes(
+      ["pendiente", "guardando", "sin_conexion", "error", "conflicto", "rechazado"].includes(
         autoguardado.estado.tipo
       ) || informeSinGuardar,
     queSePierde:
       autoguardado.estado.tipo === "sin_conexion"
         ? "Lo último que escribiste todavía no se subió: no hay conexión. Si sale ahora se pierde."
-        : autoguardado.estado.tipo === "conflicto"
+        : autoguardado.estado.tipo === "rechazado"
+          ? "Hay un campo que no se pudo guardar --un número mal escrito--. Si sale ahora, ese campo se pierde."
+          : autoguardado.estado.tipo === "conflicto"
           ? "Hay un conflicto con otra sesión sin resolver. Si sale ahora, lo tuyo se pierde."
           : informeSinGuardar
             ? "El resumen para el cliente está escrito y sin guardar. Si sale ahora se pierde."
@@ -892,6 +971,14 @@ export function AtencionActual({
     },
     { etiqueta: "Vacuna", atajo: "Alt+V", abrir: () => setPanel("vacuna") },
     { etiqueta: "Desparasitación", atajo: "Alt+D", abrir: () => setPanel("desparasitacion") },
+    // LA LIMPIEZA DENTAL no usa el panel de preventivos con inventario:
+    // es un servicio, no un frasco con lote. Va por el mismo camino que
+    // el registro sin producto, marcada como hecha HOY y acá.
+    {
+      etiqueta: "Limpieza dental",
+      atajo: "Alt+L",
+      abrir: () => setPanel("limpieza_dental"),
+    },
     { etiqueta: "Receta", atajo: "Alt+R", abrir: () => setPanel("receta") },
     { etiqueta: "Laboratorio", atajo: "Alt+E", abrir: () => setPanel("estudio") },
     ...(puede("paquetes.vender") && (plantillasDePaquete.length > 0 || falloPlantillas)
@@ -947,7 +1034,7 @@ export function AtencionActual({
               <CardDescription>
                 {cerrada
                   ? `Firmada por ${a?.firmada_nombre ?? "—"}. Lo que ya se firmó no se edita: la corrección es una adenda.`
-                  : "Alt+S servicio · Alt+P producto · Alt+V vacuna · Alt+D desparasitación · Alt+R receta · Alt+E laboratorio · Alt+C cerrar · se guarda solo"}
+                  : "Alt+S servicio · Alt+P producto · Alt+V vacuna · Alt+D desparasitación · Alt+L limpieza dental · Alt+R receta · Alt+E laboratorio · Alt+C cerrar · se guarda solo"}
               </CardDescription>
             </div>
             <div className="flex items-center gap-2">
@@ -999,6 +1086,26 @@ export function AtencionActual({
         )}
 
         {/* EL CONFLICTO LO RESUELVE EL MÉDICO, no el sistema. */}
+        {/* QUÉ CAMPO NO ENTRÓ, CON SU NOMBRE Y SU PORQUÉ — 17/12.
+            El incidente de Paris: «3/5» en Condición corporal hacía
+            rebotar el guardado entero y la evaluación nunca llegaba al
+            expediente, sin una sola señal en pantalla. */}
+        {autoguardado.estado.tipo === "rechazado" && (
+          <div className="mb-3 rounded-xl border border-warning/40 bg-warning/10 p-3">
+            <p className="text-sm font-semibold text-text-primary">
+              Se guardó todo lo demás. Esto no:
+            </p>
+            <ul className="mt-1 space-y-0.5 text-sm text-text-secondary">
+              {autoguardado.estado.rechazados.map((r) => (
+                <li key={r.campo}>{r.porque}</li>
+              ))}
+            </ul>
+            <p className="mt-1 text-xs text-text-muted">
+              Lo que escribió sigue en el campo: corríjalo y se guarda solo.
+            </p>
+          </div>
+        )}
+
         {autoguardado.estado.tipo === "conflicto" && (
           <Card>
             <CardTitle>Otra sesión guardó cambios mientras usted escribía</CardTitle>
@@ -1101,6 +1208,43 @@ export function AtencionActual({
                     {t.nombre}
                   </button>
                 ))}
+                {puedeAgregarMotivo && motivoNuevo === null && (
+                  <button
+                    type="button"
+                    className="rounded-full border border-dashed border-black/20 px-2.5 py-1 text-xs text-text-muted hover:border-accent hover:text-primary-texto"
+                    onClick={() => setMotivoNuevo("")}
+                  >
+                    + Agregar un motivo
+                  </button>
+                )}
+              </div>
+            )}
+            {puedeAgregarMotivo && motivoNuevo !== null && (
+              <div className="flex flex-wrap items-end gap-2">
+                <Input
+                  label="Motivo nuevo para la lista de la clínica"
+                  value={motivoNuevo}
+                  autoFocus
+                  onChange={(e) => setMotivoNuevo(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void agregarMotivoAlCatalogo();
+                    }
+                    if (e.key === "Escape") setMotivoNuevo(null);
+                  }}
+                  placeholder="Gastroenterología"
+                />
+                <Button
+                  size="sm"
+                  disabled={guardandoMotivo || !motivoNuevo.trim()}
+                  onClick={() => void agregarMotivoAlCatalogo()}
+                >
+                  {guardandoMotivo ? "Agregando…" : "Agregar a la lista"}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setMotivoNuevo(null)}>
+                  Cancelar
+                </Button>
               </div>
             )}
             <Campo
@@ -1123,35 +1267,40 @@ export function AtencionActual({
           <CardTitle>Objetivo</CardTitle>
           <CardDescription>Los signos y el examen por sistemas.</CardDescription>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
-            <Input
-              label="Peso (kg)"
-              value={String(a?.peso ?? "")}
-              disabled={cerrada || !esMedico}
-              onChange={(e) => guardarCampo("peso", e.target.value || null)}
+            <CampoNumerico
+              etiqueta="Peso (kg)"
+              valor={String(a?.peso ?? "")}
+              regla={reglasNumericas["peso"]}
+              deshabilitado={cerrada || !esMedico}
+              onCambio={(v) => guardarCampo("peso", v)}
             />
-            <Input
-              label="Temperatura (°C)"
-              value={String(a?.temperatura ?? "")}
-              disabled={cerrada || !esMedico}
-              onChange={(e) => guardarCampo("temperatura", e.target.value || null)}
+            <CampoNumerico
+              etiqueta="Temperatura (°C)"
+              valor={String(a?.temperatura ?? "")}
+              regla={reglasNumericas["temperatura"]}
+              deshabilitado={cerrada || !esMedico}
+              onCambio={(v) => guardarCampo("temperatura", v)}
             />
-            <Input
-              label="Condición corporal (1–9)"
-              value={String(a?.condicion_corporal ?? "")}
-              disabled={cerrada || !esMedico}
-              onChange={(e) => guardarCampo("condicion_corporal", e.target.value || null)}
+            <CampoNumerico
+              etiqueta="Condición corporal"
+              valor={String(a?.condicion_corporal ?? "")}
+              regla={reglasNumericas["condicion_corporal"]}
+              deshabilitado={cerrada || !esMedico}
+              onCambio={(v) => guardarCampo("condicion_corporal", v)}
             />
-            <Input
-              label="FC (lpm)"
-              value={String(a?.frecuencia_cardiaca ?? "")}
-              disabled={cerrada || !esMedico}
-              onChange={(e) => guardarCampo("frecuencia_cardiaca", e.target.value || null)}
+            <CampoNumerico
+              etiqueta="FC (lpm)"
+              valor={String(a?.frecuencia_cardiaca ?? "")}
+              regla={reglasNumericas["frecuencia_cardiaca"]}
+              deshabilitado={cerrada || !esMedico}
+              onCambio={(v) => guardarCampo("frecuencia_cardiaca", v)}
             />
-            <Input
-              label="FR (rpm)"
-              value={String(a?.frecuencia_respiratoria ?? "")}
-              disabled={cerrada || !esMedico}
-              onChange={(e) => guardarCampo("frecuencia_respiratoria", e.target.value || null)}
+            <CampoNumerico
+              etiqueta="FR (rpm)"
+              valor={String(a?.frecuencia_respiratoria ?? "")}
+              regla={reglasNumericas["frecuencia_respiratoria"]}
+              deshabilitado={cerrada || !esMedico}
+              onCambio={(v) => guardarCampo("frecuencia_respiratoria", v)}
             />
             <Input
               label="Mucosas"
@@ -1345,6 +1494,12 @@ export function AtencionActual({
           </div>
           <div className="mt-3">
             <Campo
+              // EL ANCLA A LA QUE LLEGA EL ENLACE DEL IMPEDIMENTO. El
+              // nombre sale de `ANCLAS_DE_LA_ATENCION`, en el backend,
+              // que es el mismo que el resumen de cierre devuelve:
+              // escribirlo a mano a los dos lados es como se rompen los
+              // enlaces sin que nadie se entere.
+              id={ANCLAS_DE_LA_ATENCION.evaluacion}
               etiqueta="Evaluación"
               valor={a?.evaluacion}
               filas={4}
@@ -1984,6 +2139,21 @@ export function AtencionActual({
             onCerrar={() => setPanel(null)}
             onAgregado={() => atencionId && void cargar(atencionId)}
           />
+          {/* LA LIMPIEZA DENTAL (Alt+L). Reusa el registro sin producto
+              de inventario —una limpieza es un servicio, no un frasco con
+              lote— abierto como «hecha hoy», que es lo que la marca como
+              hecha acá y no como una cartilla de otra clínica. */}
+          <ModalHistorico
+            abierto={panel === "limpieza_dental"}
+            tipo="limpieza_dental"
+            pacienteId={pacienteId}
+            hechaHoy
+            onCerrar={() => setPanel(null)}
+            onRegistrado={() => {
+              setPanel(null);
+              if (atencionId) void cargar(atencionId);
+            }}
+          />
           <PanelReceta
             abierto={panel === "receta"}
             atencionId={atencionId}
@@ -2015,7 +2185,19 @@ export function AtencionActual({
             <Button variant="secondary" onClick={() => setPanel(null)}>
               Seguir editando
             </Button>
-            <Button onClick={cerrar} disabled={ocupado}>
+            {/*
+              QUIEN NO ES MEDICO NO FIRMA (15/12). El boton se deshabilita
+              acá, no se esconde: el modal es donde se lee POR QUE, y un
+              boton que desaparece deja la pregunta sin contestar. La
+              frase la pone el servidor, en los impedimentos, para que
+              sea la misma que se guarda si alguien igual lo intenta.
+
+              EL BOTON QUE ABRE ESTE MODAL en la barra compacta NO estaba
+              limitado a medicos —el de la columna derecha sí—, asi que
+              una asistente llegaba hasta acá y recien al confirmar se
+              enteraba. Ahora se entera antes de apretar.
+            */}
+            <Button onClick={cerrar} disabled={ocupado || !esMedico}>
               {ocupado ? "Cerrando…" : "Cerrar y firmar"}
             </Button>
           </div>
@@ -2178,12 +2360,23 @@ function Campo({
   filas = 1,
   deshabilitado,
   onCambio,
+  id,
 }: {
   etiqueta: string;
   valor: string | number | null | undefined;
   filas?: number;
   deshabilitado?: boolean;
   onCambio: (v: string) => void;
+  /**
+   * EL ID VA EN EL CONTROL, NO EN LA CAJA DE AFUERA.
+   *
+   * Es lo que permite que un impedimento del resumen de cierre traiga un
+   * enlace que lleve hasta acá Y DEJE EL CURSOR ADENTRO. Si el id
+   * estuviera en el `div`, `focus()` no haría nada: un div no recibe el
+   * cursor, y la persona llegaría al lugar correcto para tener que
+   * hacer un clic más.
+   */
+  id?: string;
 }) {
   const [texto, setTexto] = useState(String(valor ?? ""));
   const refCampo = useRef<HTMLTextAreaElement | HTMLInputElement>(null);
@@ -2227,6 +2420,7 @@ function Campo({
       {dictado.grabando && <IndicadorMicrofono campo={etiqueta} />}
       {filas > 1 ? (
         <textarea
+          id={id}
           ref={refCampo as React.RefObject<HTMLTextAreaElement>}
           rows={filas}
           className="mt-1.5 w-full rounded-lg border border-black/10 bg-surface px-3 py-2 text-sm disabled:opacity-60"
@@ -2236,6 +2430,7 @@ function Campo({
         />
       ) : (
         <input
+          id={id}
           ref={refCampo as React.RefObject<HTMLInputElement>}
           className="mt-1.5 w-full rounded-lg border border-black/10 bg-surface px-3 py-2 text-sm disabled:opacity-60"
           value={texto}
@@ -2285,6 +2480,15 @@ function IndicadorGuardado({ estado }: { estado: EstadoGuardado }) {
       return <Badge variant="error">Conflicto</Badge>;
     case "error":
       return <Badge variant="error">No se pudo guardar</Badge>;
+    case "rechazado":
+      // SE GUARDÓ, MENOS UN CAMPO. Ámbar y no rojo: decir «no se pudo
+      // guardar» sería mentir --el texto entró-- y decir «guardado» a
+      // secas también.
+      return (
+        <Badge variant="warning">
+          Guardado, menos {estado.rechazados.length === 1 ? "un campo" : `${estado.rechazados.length} campos`}
+        </Badge>
+      );
     default:
       return null;
   }

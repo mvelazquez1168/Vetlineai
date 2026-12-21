@@ -5,6 +5,7 @@ import {
   CUENTA_NO_ANULADA,
   INGRESO_CARGO,
 } from "../finanzas/costos";
+import { JOIN_LINEA_DEL_CARGO, LINEA_DEL_CARGO } from "../finanzas/lineaDelCargo";
 
 // ---------------------------------------------------------------------
 // SALUD DEL NEGOCIO — prompt 16c, §1.
@@ -364,10 +365,11 @@ export async function saludDelNegocio(
   // LA MEZCLA, por línea de negocio de cada cargo. Es la clasificación
   // que ya existe en el catálogo y en cada venta: no se inventa otra.
   const mezcla = await db.query<{ linea: string | null; monto: string }>(
-    `SELECT c.linea_negocio AS linea,
+    `SELECT ${LINEA_DEL_CARGO} AS linea,
             sum((c.cantidad * c.precio_unitario) - COALESCE(c.descuento, 0))::text AS monto
        FROM vta_cargos c
        JOIN vta_cuentas cu ON cu.id = c.cuenta_id
+       ${JOIN_LINEA_DEL_CARGO}
       WHERE c.tenant_id = $1 AND c.anulado_en IS NULL
         AND cu.abierta_en::date BETWEEN $2::date AND $3::date
       GROUP BY 1

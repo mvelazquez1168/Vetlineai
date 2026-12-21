@@ -204,6 +204,15 @@ const GRUPOS: Grupo[] = [
       { to: "/agenda", etiqueta: "Agenda", icono: "cita", contador: "citasHoy", permiso: "agenda.ver" },
       { to: "/pacientes", etiqueta: "Pacientes", icono: "paciente", permiso: "cliente.ver" },
       { to: "/admin/propietarios", etiqueta: "Propietarios", icono: "propietario", permiso: "cliente.ver" },
+      {
+        // LAS CONSULTAS POR COMPLETAR (D-042). Va en Clínica y no en
+        // Administración: lo que hay que terminar es contenido clínico, y
+        // quien lo termina es quien atiende.
+        to: "/admin/consultas-por-completar",
+        etiqueta: "Consultas por completar",
+        icono: "clinico",
+        permiso: "expediente.ver",
+      },
     ],
   },
   {
@@ -215,6 +224,28 @@ const GRUPOS: Grupo[] = [
         icono: "caja",
         modulo: "ventas",
         contador: "aprobaciones",
+        permiso: "caja.ver",
+      },
+      {
+        // LAS CUENTAS DE CLIENTES, EN EL MENÚ (pedido de Miguel del
+        // 15/12).
+        //
+        // Estaba solo en la barra de secciones de Caja, así que para
+        // mirar lo que un cliente debe había que entrar a Caja primero.
+        // No es trabajo «de caja»: es una consulta sobre un cliente, y se
+        // hace sin abrir ningún turno.
+        //
+        // MISMO PERMISO Y MISMO MÓDULO QUE CAJA, que es lo que la protege
+        // hoy: `caja.ver` --«ver la caja y sus movimientos»-- lo tienen el
+        // médico y el administrador de clínica, y son exactamente los dos
+        // roles que hoy llegan a la pantalla desde la barra. Inventarle un
+        // permiso propio acá habría dejado la entrada del menú y la
+        // pestaña de la barra con criterios distintos: dos puertas a la
+        // misma pantalla que un día no coinciden.
+        to: "/ventas/cuenta-corriente",
+        etiqueta: "Cuentas de clientes",
+        icono: "propietario",
+        modulo: "ventas",
         permiso: "caja.ver",
       },
       {
@@ -272,8 +303,14 @@ const GRUPOS: Grupo[] = [
         to: "/facturacion/recibidos",
         etiqueta: "Facturas de proveedores",
         icono: "recibidos",
-        modulo: "facturacion",
-        permiso: "facturacion.ver",
+        // EL MÓDULO ES `inventario` Y NO `facturacion` --defecto 3 del
+        // 20/12--. Medicavet tiene la facturación electrónica apagada hasta
+        // enero, así que esta entrada no le aparecía: la clínica no tenía
+        // por dónde registrar lo que le compra a sus proveedores. Recibir
+        // facturas no es emitirlas, y el backend ya dejó esta familia de
+        // rutas fuera de esa puerta.
+        modulo: "inventario",
+        permiso: "inventario.ver",
       },
       {
         to: "/inventario",
@@ -464,6 +501,8 @@ const GRUPOS: Grupo[] = [
         // matriz.
         permisoAlguno: [
           "catalogos.editar",
+          // El medico entra por los catalogos CLINICOS (migracion 301).
+          "catalogos.clinicos.editar",
           "cumplimiento.gestionar",
           "auditoria.ver",
           "personal.gestionar",
@@ -544,12 +583,27 @@ const GRUPOS: Grupo[] = [
   },
 ];
 
-/** La ruta legible de la barra superior: «Comercial › Inventario». */
+/**
+ * La ruta legible de la barra superior: «Ventas › Inventario».
+ *
+ * EL NOMBRE DEL GRUPO SALE DE LA MISMA TABLA QUE EL MENÚ (17/12). Esto
+ * leía el `titulo` del arreglo `GRUPOS`, que es la agrupación VIEJA
+ * --«Comercial», «Inteligencia»--, mientras el menú lateral se dibuja
+ * con la reagrupación del 10/12 (`menuLateral.ts`: «Ventas»,
+ * «Análisis», «Clientes»). Resultado: la barra de arriba decía
+ * «Comercial › Caja» y en el menú no existía ninguna sección con ese
+ * nombre; quien buscaba «Comercial» a la izquierda no lo encontraba.
+ *
+ * Es el defecto de siempre --un dato en dos lugares-- y se arregla igual
+ * que siempre: una sola fuente. `grupoDeLaRuta` es la misma función que
+ * usa el menú para decidir en qué sección va cada opción.
+ */
 function rutaLegible(pathname: string): string[] {
   for (const g of GRUPOS) {
     for (const o of g.opciones) {
       if (pathname === o.to || pathname.startsWith(o.to + "/")) {
-        return g.titulo ? [g.titulo, o.etiqueta] : [o.etiqueta];
+        const titulo = grupoDeLaRuta(o.to, g.titulo);
+        return titulo ? [titulo, o.etiqueta] : [o.etiqueta];
       }
     }
   }

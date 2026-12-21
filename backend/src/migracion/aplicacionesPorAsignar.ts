@@ -63,6 +63,23 @@ import { quitarMarcaDePrecio } from "../facturacion/listaParaEmitir";
 // Del `detalle` en prosa no se lee nada.
 // ---------------------------------------------------------------------
 
+/**
+ * LOS TIPOS QUE ESTA COLA RESUELVE, EN UN SOLO LUGAR.
+ *
+ * Estaba escrito a mano en los cuatro sitios donde la consulta filtra por
+ * `mig_items_aplicacion.tipo`, y el 16 de diciembre eso costó exactamente
+ * lo que cuesta siempre: al agregar la limpieza dental (migración 313)
+ * había que acordarse de los cuatro, y el que se olvidara no iba a fallar
+ * —iba a mostrar la cola con menos filas de las que hay—.
+ *
+ * `estudio` NO está acá a propósito: tiene su propia cola desde el punto
+ * 16 (`estudio_por_asignar`, migración 245).
+ */
+export const TIPOS_QUE_RESUELVE_LA_COLA = ["vacunacion", "desparasitacion", "limpieza_dental"];
+
+/** Para interpolar en SQL: `'vacunacion','desparasitacion',…`. */
+const TIPOS_SQL = TIPOS_QUE_RESUELVE_LA_COLA.map((t) => `'${t}'`).join(", ");
+
 export interface MascotaCandidata {
   pacienteId: string;
   nombre: string;
@@ -162,13 +179,12 @@ export async function aplicacionesPorAsignar(
                     SELECT 1 FROM mig_items_aplicacion mi
                      WHERE mi.tenant_id = p.tenant_id
                        AND mi.item_origen = cg.descripcion
-                       AND mi.tipo IN ('vacunacion', 'desparasitacion')
+                       AND mi.tipo IN (${TIPOS_SQL})
                   )
                 ORDER BY cg.creado_en LIMIT 1) AS producto
          FROM mig_pendientes p
-         JOIN vta_cuentas cu ON cu.tenant_id = p.tenant_id
-                            AND cu.origen_sistema = 'digital_vet'
-                            AND cu.origen_id = p.origen_id
+         JOIN vta_cuentas cu ON cu.id = p.cuenta_id
+                            AND cu.tenant_id = p.tenant_id
          LEFT JOIN propietarios pr ON pr.id = cu.propietario_id
         WHERE p.tenant_id = $1
           -- LA COLA ES EL DISCRIMINANTE (migración 245): acá solo hay
@@ -191,7 +207,7 @@ export async function aplicacionesPorAsignar(
        FROM filas f
        LEFT JOIN mig_items_aplicacion mi
               ON mi.tenant_id = $1 AND mi.item_origen = f.producto
-      WHERE mi.tipo IN ('vacunacion', 'desparasitacion')
+      WHERE mi.tipo IN (${TIPOS_SQL})
       ORDER BY f.fecha DESC NULLS LAST
       LIMIT $3`,
     [tenantId, meses ?? 1200, limite]
@@ -368,7 +384,7 @@ async function asignarVentasSinMascota(
       WHERE cg.tenant_id = $1
         AND cu.propietario_id = $2
         AND cg.anulado_en IS NULL
-        AND mi.tipo IN ('vacunacion', 'desparasitacion')
+        AND mi.tipo IN (${TIPOS_SQL})
       ORDER BY COALESCE(cu.cerrada_en, cu.abierta_en)`,
     [tenantId, d.propietarioId]
   );
@@ -406,9 +422,8 @@ export async function cuantasAplicacionesPorAsignar(
   const r = await db.query<{ n: string }>(
     `SELECT count(*)::text AS n
        FROM mig_pendientes p
-       JOIN vta_cuentas cu ON cu.tenant_id = p.tenant_id
-                          AND cu.origen_sistema = 'digital_vet'
-                          AND cu.origen_id = p.origen_id
+       JOIN vta_cuentas cu ON cu.id = p.cuenta_id
+                          AND cu.tenant_id = p.tenant_id
       WHERE p.tenant_id = $1
         AND p.cola = 'aplicacion_por_asignar'
         AND p.estado = 'pendiente'
@@ -616,7 +631,7 @@ export async function clientesConAplicacionesYSinMascota(
                                    AND mi.item_origen = cg.descripcion
       WHERE cg.tenant_id = $1
         AND cg.anulado_en IS NULL
-        AND mi.tipo IN ('vacunacion', 'desparasitacion')
+        AND mi.tipo IN (${TIPOS_SQL})
         -- SIN NINGUNA MASCOTA. Es la condición entera: con una sola, la
         -- aplicación ya tendría a quién asignarse y la fila estaría en la
         -- cola de arriba.

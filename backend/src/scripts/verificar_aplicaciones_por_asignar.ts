@@ -49,6 +49,7 @@ import {
   descartarAplicacion,
   marcarResueltoAMano,
 } from "../migracion/aplicacionesPorAsignar";
+import { resolverDocumentosDeLaCola } from "../migracion/documentoDeLaCola";
 import { pendientesDeCola } from "../migracion/estado";
 
 const PREFIJO = "probe-aplic";
@@ -260,6 +261,12 @@ async function main() {
       // pasa en producción con un cliente sin mascotas.
       await venta(carla, "VACUNA ANUAL", fechaReciente, "D-200");
       await venta(carla, "DESPARASITANTE INTERNO", haceMeses(6), "D-201");
+
+      // LA COLA SE ATA A SU VENTA, igual que al final de la carga de
+      // verdad (D-023). Antes el cruce era por el texto del documento y
+      // por eso esto no hacía falta; el 13/12 ese texto cambió de forma
+      // y la pantalla quedó mostrando 0 con el contador en 2 456.
+      await resolverDocumentosDeLaCola(db, tenantId);
 
       // =============================================================
       console.log("\n2. La cola, en lenguaje de pantalla");

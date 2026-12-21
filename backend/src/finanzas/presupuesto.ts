@@ -1,5 +1,6 @@
 import { PoolClient } from "pg";
 import { tipoCambioDelDia } from "./cuentasPagar";
+import { JOIN_LINEA_DEL_CARGO, LINEA_DEL_CARGO, lineaDelCargo, ETIQUETA_SIN_LINEA } from "./lineaDelCargo";
 
 // ---------------------------------------------------------------------
 // PRESUPUESTO CONTRA REAL — prompt 10b, §4.
@@ -215,10 +216,11 @@ export async function generarDesdeElAnioAnterior(
 
   const ingresos = await db.query<{ mes: number; linea: string | null; total: string }>(
     `SELECT EXTRACT(MONTH FROM c.creado_en)::int AS mes,
-            c.linea_negocio AS linea,
+            ${LINEA_DEL_CARGO} AS linea,
             sum((c.cantidad * c.precio_unitario) - COALESCE(c.descuento, 0))
               ::numeric(14,2)::text AS total
        FROM vta_cargos c
+       ${JOIN_LINEA_DEL_CARGO}
       WHERE c.tenant_id = $1 AND c.anulado_en IS NULL
         AND EXTRACT(YEAR FROM c.creado_en)::int = $2
       GROUP BY 1, 2`,
@@ -425,10 +427,11 @@ export async function seguimiento(
 
   const tc = await tipoCambioDelDia(db, tenantId, "USD");
   const realIngresos = await db.query<{ mes: number; linea: string | null; total: string }>(
-    `SELECT EXTRACT(MONTH FROM c.creado_en)::int AS mes, c.linea_negocio AS linea,
+    `SELECT EXTRACT(MONTH FROM c.creado_en)::int AS mes, ${LINEA_DEL_CARGO} AS linea,
             sum((c.cantidad * c.precio_unitario) - COALESCE(c.descuento, 0))
               ::numeric(14,2)::text AS total
        FROM vta_cargos c
+       ${JOIN_LINEA_DEL_CARGO}
       WHERE c.tenant_id = $1 AND c.anulado_en IS NULL
         AND EXTRACT(YEAR FROM c.creado_en)::int = $2
       GROUP BY 1, 2`,

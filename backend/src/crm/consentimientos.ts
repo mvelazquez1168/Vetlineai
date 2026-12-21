@@ -385,6 +385,9 @@ export async function guardarPreferencias(
 // ---------------------------------------------------------------------
 
 export type MotivoBloqueo =
+  /* La clínica es interna o de demostración: no le escribe a nadie. No
+     depende del cliente ni del canal, así que va primero. */
+  | "clinica_interna"
   | "sin_consentimiento"
   /* Cubre los cuatro estados de baja, no solo el fallecimiento: se
      llamaba `mascota_fallecida` cuando ése era el único que existía
@@ -489,6 +492,38 @@ function ordenDeCanales(pedido: Canal | undefined, preferido: Canal | null): Can
 }
 
 export async function puedeEnviar(db: EjecutorSql, s: SolicitudEnvio): Promise<Veredicto> {
+  // ---------------------------------------------------------------
+  // UNA CLÍNICA INTERNA NO LE ESCRIBE A NADIE — 19 de diciembre.
+  // ---------------------------------------------------------------
+  //
+  // `tenants.es_demostracion` ya frenaba el CORREO (`correos.ts`, por
+  // `veredictoDeDemostracion`) y las NOTIFICACIONES PUSH de la app
+  // (`appCliente/push.ts`). El canal de mensajes --WhatsApp y las
+  // campañas que salen por acá-- NO lo miraba: `puedeEnviar` juzgaba
+  // consentimiento, horario y tope, y nada más.
+  //
+  // Se descubrió armando la clínica de marcha blanca «Medicavet
+  // Pruebas», que es una copia de Medicavet CON LOS TELÉFONOS REALES
+  // de sus clientes. Ahí el agujero deja de ser teórico: una campaña
+  // de prueba le habría escrito a clientes de verdad, y un WhatsApp
+  // enviado no se desenvía.
+  //
+  // VA ACÁ Y NO EN `enviarMensaje` porque este es el punto único: lo
+  // consultan el envío, la cola de recordatorios y «Lo que se
+  // enviaría». Ponerlo en el envío dejaría la vista previa diciendo
+  // que un mensaje sale cuando no sale.
+  const { esClinicaDeDemostracion } = await import("../clinicaDemostracion");
+  if (await esClinicaDeDemostracion(db, s.tenantId)) {
+    return {
+      puede: false,
+      canal: s.canal ?? "correo",
+      motivo: "clinica_interna",
+      explicacion:
+        "Clínica interna o de demostración: no sale ningún mensaje a clientes. " +
+        "El bloqueo es de la clínica, no del cliente ni del canal.",
+    };
+  }
+
   const pol = await politicas(db, s.tenantId);
   const pref = await preferenciasDe(db, s.propietarioId);
   // LA ZONA DE LA CLINICA, UNA VEZ. La franja de silencio se juzgaba con

@@ -56,6 +56,7 @@ export function TiqueteTermico() {
   if (!datos) return <p className="text-sm text-text-muted">No se pudo cargar el tiquete.</p>;
 
   const c = datos.cobro as Record<string, string | number | null>;
+  const desglose = datos.desgloseIva ?? [];
   const linea = "-".repeat(42);
 
   return (
@@ -161,12 +162,39 @@ export function TiqueteTermico() {
             <span>−{formatearMonto(String(c.total_descuentos))}</span>
           </div>
         )}
-        {c.total_impuesto !== null && c.total_impuesto !== undefined && (
+        {/* EL IVA, ABIERTO POR TARIFA (20/12).
+
+            Antes había una sola línea «Impuesto» con todo junto, y con eso
+            no se puede saber qué parte de la venta pagó 13 % y qué parte
+            estaba exenta: ni el cliente que reclama, ni el contador que
+            concilia.
+
+            Se muestra el desglose cuando el servidor lo manda; si no
+            --un tiquete viejo, una respuesta sin el campo-- queda la
+            línea única de siempre, que es mejor que no mostrar nada. */}
+        {desglose.length > 0 ? (
+          desglose.map((d) => (
+            <div key={d.codigo}>
+              <div className="flex justify-between">
+                <span>
+                  {d.tarifa > 0 ? `Gravado ${d.tarifa} %` : "Exento"}
+                </span>
+                <span>{formatearMonto(String(d.base))}</span>
+              </div>
+              {d.tarifa > 0 && (
+                <div className="flex justify-between">
+                  <span>IVA {d.tarifa} %</span>
+                  <span>{formatearMonto(String(d.impuesto))}</span>
+                </div>
+              )}
+            </div>
+          ))
+        ) : c.total_impuesto !== null && c.total_impuesto !== undefined ? (
           <div className="flex justify-between">
             <span>Impuesto</span>
             <span>{formatearMonto(String(c.total_impuesto))}</span>
           </div>
-        )}
+        ) : null}
         <div className="mt-1 flex justify-between text-[13px] font-bold">
           <span>TOTAL</span>
           <span>{formatearMonto(String(c.total))}</span>
@@ -221,6 +249,34 @@ export function TiqueteTermico() {
                 formas del mismo dato. */}
             <p className="mt-1 text-center text-[9px]">
               Consulte el comprobante con esta clave en el portal de Hacienda.
+            </p>
+          </>
+        )}
+
+        {/* EL DOCUMENTO INTERNO, cuando la clínica tiene el envío a
+            Hacienda apagado (pantallas de caja, 2/3).
+
+            SE ESCRIBÍA Y NO SE VEÍA: `cobrar` numera la fila desde el
+            15/12 y el tiquete nunca la mostró, así que el cajero
+            entregaba un papel sin número y sin decir qué era.
+
+            VA DONDE IRÍA LA CLAVE y es excluyente con ella: una venta
+            tiene comprobante electrónico o documento interno, nunca los
+            dos. Y DICE QUE NO TIENE VALOR FISCAL, con todas las letras:
+            un papel con número y sin esa línea se parece demasiado a una
+            factura, y el cliente lo va a guardar creyendo que lo es. */}
+        {!c.clave && c.documento_interno_numero && (
+          <>
+            <p className="mt-2">{linea}</p>
+            <p className="text-center text-[10px] font-bold">DOCUMENTO INTERNO</p>
+            <p className="text-center text-[10px]">
+              N.º {String(c.documento_interno_numero)}
+            </p>
+            <p className="mt-1 text-center text-[9px]">
+              SIN VALOR FISCAL. No es una factura electrónica y no se declaró a Hacienda.
+            </p>
+            <p className="mt-1 text-center text-[9px]">
+              Si necesita factura electrónica, pídala en la clínica.
             </p>
           </>
         )}

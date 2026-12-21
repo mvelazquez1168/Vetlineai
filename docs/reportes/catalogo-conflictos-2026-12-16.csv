@@ -1,0 +1,56 @@
+﻿tipo;nombre;campo;valor_en_vetline;valor_en_digital_vet
+producto;INYECTABLE RANIPETS 1 ML;origen_codigo;549;215
+producto;INYECTABLE RANIPETS 1 ML;codigo_cabys;3564099000000;3699099999900
+presentacion;INYECTABLE RANIPETS 1 ML · Unidad;precio_venta;1769.91;5159.292
+producto;MELOXIVET INYECTABLE 20 ML;origen_codigo;392;216
+producto;MELOXIVET INYECTABLE 20 ML;codigo_cabys;3564099000000;3699099999900
+presentacion;MELOXIVET INYECTABLE 20 ML · Unidad;precio_venta;1230.09;716.8142
+presentacion;METRONIDAZOL DOSIS · Unidad;precio_venta;10500;2610.6195
+presentacion;LIL SQUIRT PADS 30 UN · Unidad;precio_venta;7256.64;530.9735
+producto;Punch de biopsia 8mm;codigo_tarifa_iva;10;01
+producto;Guante Esteril;codigo_tarifa_iva;10;01
+producto;Paquete Gasas;codigo_tarifa_iva;10;01
+producto;BATA QUIRÚRGICA ESTÉRIL;codigo_tarifa_iva;10;01
+producto;Jeringa 60 ml;codigo_tarifa_iva;10;01
+producto;VENOCLISIS;codigo_tarifa_iva;10;01
+producto;CATETER IV;codigo_tarifa_iva;10;01
+producto;MINICOLLECT LILA / VERDE / ROJO / CELESTE (COLEGA);codigo_tarifa_iva;10;01
+producto;LAMINAS PORTA OBJETOS (UNIDAD);codigo_tarifa_iva;10;01
+producto;Transpore 2 colega (colega);codigo_tarifa_iva;10;01
+producto;Extensión de venoclisis;codigo_tarifa_iva;10;01
+producto;TUBO ENDOTRAQUEAL Todas las medidas;codigo_tarifa_iva;10;01
+producto;Coban 2 Pulgadas(Colega);codigo_tarifa_iva;10;05
+producto;VENDA KLIN 4PLG;codigo_tarifa_iva;10;05
+producto;TUBO ROJO / VERDE / LILA / CELESTE 6ML (Colega);codigo_tarifa_iva;10;01
+producto;HISOPOS LARGOS PAQUETE 100UNI;codigo_tarifa_iva;10;01
+producto;ALGODON TORUNDAS 500GR;codigo_tarifa_iva;10;01
+producto;CAJA DE CUBREBOCAS 100UNI;codigo_tarifa_iva;10;01
+producto;PUNCH 4MM;codigo_tarifa_iva;10;01
+producto;REGULADOR DE FLUJO;codigo_tarifa_iva;10;01
+presentacion;SCIENCE DIET SMALL BITES ADULTO CHICKEN BARLEY 2.04 KG · Unidad;precio_venta;13570.8;13535.3982
+presentacion;GENTANAZOL SPRAY 60ML · Unidad;precio_venta;7933.63;4725.6637
+producto;VENOCLISIS BOMBA FOTOSENSIBLE;codigo_tarifa_iva;10;05
+producto;TIRAS DE FLUORESCEINA;codigo_tarifa_iva;10;01
+producto;PUNCH 6MM;codigo_tarifa_iva;10;01
+producto;PUNCH 5MM;codigo_tarifa_iva;10;01
+producto;BOLSAS AUTOCLAVE GRANDE / PEQUEÑA;codigo_tarifa_iva;10;01
+producto;Guantes S, M, L nitrilo;codigo_tarifa_iva;10;01
+producto;Mariposas Insumos;codigo_tarifa_iva;10;01
+producto;Hisopos Esteriles (Paq 2 unidades);codigo_tarifa_iva;10;01
+producto;GORRO QUIRURGICO POR UNIDAD;codigo_tarifa_iva;08;01
+producto;Gel de Ultrasonido;codigo_tarifa_iva;10;01
+servicio;GROOMING COMPLETO;codigo_tarifa_iva;04;08
+servicio;OXIGENO TERAPIA;unidad_medida;Sp;Os
+servicio;GROOMING COMPLETO PELO MEDIO;codigo_tarifa_iva;04;08
+servicio;GROOMING COMPLETO FELINO;codigo_tarifa_iva;04;08
+servicio;CORTE DE UÑAS PERRO GRANDE;codigo_tarifa_iva;04;08
+servicio;CORTE DE UÑAS PERRO PEQUEÑO;codigo_tarifa_iva;04;08
+servicio;GROOMING COMPLETO PERRO GRANDE PELO CORTO;codigo_tarifa_iva;04;08
+servicio;GROOMING COMPLETO PERRO GRANDE PELO LARGO;codigo_tarifa_iva;04;08
+servicio;GROOMING COMPLETO PERRO MEDIANO PELO CORTO;codigo_tarifa_iva;04;08
+servicio;GROOMING COMPLETO PERRO MEDIANO PELO LARGO;codigo_tarifa_iva;04;08
+servicio;GROOMING COMPLETO PERRO PEQUEÑO PELO CORTO;codigo_tarifa_iva;04;08
+servicio;Albeitar Heces Completo: Directo, Flotación, Gram y Sangre Oculta;unidad_medida;Sp;Spe
+servicio;Albeitar Tincion Gram Deteccion de Bacterias y Levaduras (Hisopado de Oido);unidad_medida;Sp;Spe
+servicio;GROOMING EXTRACCION DE NUDOS MANTO LISO;codigo_tarifa_iva;04;08
+servicio;GROOMING COMPLETO PELO MEDIO;codigo_tarifa_iva;04;08

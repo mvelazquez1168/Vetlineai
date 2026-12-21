@@ -68,6 +68,10 @@ import {
 } from "../expediente/resumenAtencion";
 import {
   abrirAtencion,
+  atencionesIncompletas,
+  CAMPOS_NUMERICOS,
+  escalaDeCondicionCorporal,
+  reglaDeCondicionCorporal,
   ConflictoDeVersionError,
   agregarDiagnostico,
   agregarItem,
@@ -1454,7 +1458,10 @@ expedienteRouter.patch("/atenciones/:id", soloMedico, async (req, res) => {
       req.db!,
       req.params.id,
       campos,
-      typeof version === "number" ? version : undefined
+      typeof version === "number" ? version : undefined,
+      // QUIÉN GUARDA. Sin esto, dos pestañas de la misma persona se
+      // bloquean entre sí para siempre (incidente del 16/12).
+      req.auth!.userId
     );
     res.json({ guardado: true, ...r });
   } catch (err) {
@@ -1462,6 +1469,14 @@ expedienteRouter.patch("/atenciones/:id", soloMedico, async (req, res) => {
       // 409 CON LOS VALORES DEL SERVIDOR: el medico tiene que poder
       // comparar lo suyo con lo que llego, no solo enterarse de que
       // hubo un choque.
+      // SE REGISTRA, y hace falta: el 16 de diciembre este 409 dejó una
+      // atención sin poder guardarse 19 minutos y en los registros no
+      // había ni una línea. Buscar «CONFLICTO_DE_VERSION» daba cero y
+      // eso no probaba nada.
+      console.warn(
+        `[atencion] conflicto de versión en ${req.params.id}: ` +
+          `la pantalla mandó una versión vieja y el servidor está en ${err.versionActual}`
+      );
       return res.status(409).json({
         error: err.message,
         codigo: "CONFLICTO_DE_VERSION",
@@ -1693,7 +1708,7 @@ expedienteRouter.get("/proxima-sugerida", async (req, res) => {
   try {
     res.json(
       (await proximaSugerida(req.db!, {
-        tipo: req.query.tipo as "vacunacion" | "desparasitacion",
+        tipo: req.query.tipo as "vacunacion" | "desparasitacion" | "limpieza_dental",
         especie: (req.query.especie as string) || null,
         productoId: (req.query.productoId as string) || null,
         nombre: (req.query.nombre as string) || null,
@@ -2014,10 +2029,65 @@ expedienteRouter.get("/atenciones/:id/estudios", async (req, res) => {
   }
 });
 
+/**
+ * LAS REGLAS DE LOS CAMPOS NUMÉRICOS, para que la pantalla valide igual.
+ *
+ * Es la MISMA tabla que usa el guardado: la pantalla no la copia, la
+ * pide. Sin esto habría dos listas de rangos y un día dirían cosas
+ * distintas --y la que manda es la del servidor, así que alguien vería
+ * «38 está bien» y el guardado lo rechazaría--.
+ *
+ * Sin permiso propio: son rangos, no datos de nadie.
+ *
+ * LA CONDICIÓN CORPORAL SALE DE LA POLÍTICA DE LA CLÍNICA, no de la
+ * tabla: su rango es 1–5 o 1–9 según cómo mida cada clínica, y la
+ * pantalla tiene que decir lo mismo que el guardado.
+ */
+expedienteRouter.get("/reglas-de-campos", async (req, res) => {
+  try {
+    const escala = await escalaDeCondicionCorporal(req.db!, req.auth!.tenantId!);
+    res.json({
+      numericos: {
+        ...CAMPOS_NUMERICOS,
+        condicion_corporal: reglaDeCondicionCorporal(escala),
+      },
+    });
+  } catch (err) {
+    fallo(res, err, "GET /expediente/reglas-de-campos");
+  }
+});
+
+/**
+ * LAS CONSULTAS CERRADAS A MEDIO LLENAR — D-042.
+ *
+ * Va ANTES de `/atenciones/:id` en este archivo por el orden de rutas de
+ * Express: con el orden al revés, «incompletas» se leería como un id.
+ *
+ * No es soloMedico: quien arquea el armario de controlados y quien
+ * revisa la calidad del expediente no siempre es quien atiende.
+ */
+expedienteRouter.get("/atenciones/incompletas", async (req, res) => {
+  try {
+    res.json({
+      atenciones: await atencionesIncompletas(req.db!, {
+        desde: typeof req.query.desde === "string" ? req.query.desde : null,
+        soloControlados: req.query.soloControlados === "true",
+      }),
+    });
+  } catch (err) {
+    fallo(res, err, "GET /expediente/atenciones/incompletas");
+  }
+});
+
 /** Lo que va a pasar al cerrar. Se lee ANTES de confirmar. */
 expedienteRouter.get("/atenciones/:id/resumen-cierre", async (req, res) => {
   try {
-    res.json(await resumenDelCierre(req.db!, req.params.id));
+    // QUIEN PREGUNTA VIAJA AL RESUMEN. Sin esto, una persona no medica
+    // ve los mismos impedimentos clinicos que un medico y se pone a
+    // llenar campos que igual no va a poder firmar.
+    res.json(
+      await resumenDelCierre(req.db!, req.params.id, { esMedico: !!req.auth!.esMedico })
+    );
   } catch (err) {
     fallo(res, err, "GET /expediente/atenciones/:id/resumen-cierre");
   }

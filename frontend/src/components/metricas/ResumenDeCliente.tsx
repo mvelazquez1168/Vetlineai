@@ -10,6 +10,7 @@ import { ResumenCliente, metricasApi } from "../../lib/metricasApi";
 import { colorDeLinea, ETIQUETA_LINEA_NEGOCIO, LineaNegocio } from "../../lib/paletaDatos";
 import { formatearFechaCorta } from "../../lib/formatFecha";
 import { useAuth } from "../../hooks/useAuth";
+import { etiquetaDeLinea } from "../../lib/paletaDatos";
 
 // ---------------------------------------------------------------------
 // §4 — EL RESUMEN DEL CLIENTE.
@@ -29,8 +30,7 @@ const colones = (n: number) =>
 
 function etiquetaLinea(linea: string): string {
   return (
-    ETIQUETA_LINEA_NEGOCIO[linea as LineaNegocio] ??
-    (linea === "sin_linea" ? "Sin línea asignada" : linea)
+    etiquetaDeLinea(linea)
   );
 }
 

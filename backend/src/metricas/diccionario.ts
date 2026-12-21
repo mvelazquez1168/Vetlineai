@@ -9,6 +9,7 @@ import {
   INGRESO_CARGO,
   SIN_COSTO,
 } from "../finanzas/costos";
+import { JOIN_LINEA_DEL_CARGO, LINEA_DEL_CARGO } from "../finanzas/lineaDelCargo";
 
 // ---------------------------------------------------------------------
 // EL DICCIONARIO DE MÉTRICAS — prompt 12, §1.
@@ -678,11 +679,12 @@ export async function porLineaDeNegocio(
     sin_costo: number;
   }>(
     `WITH ${CTE_COSTO_RECETA}, ${CTE_COMISION_POR_CARGO}
-     SELECT COALESCE(c.linea_negocio, 'sin_linea') AS linea,
+     SELECT ${LINEA_DEL_CARGO} AS linea,
             sum(${INGRESO_CARGO})::numeric(14,2)::text AS ingresos,
             COALESCE(sum(${COSTO_DIRECTO}), 0)::numeric(14,2)::text AS costo,
             count(*) FILTER (WHERE ${SIN_COSTO})::int AS sin_costo
        ${FROM_CARGOS_CON_COSTO}
+       ${JOIN_LINEA_DEL_CARGO}
       WHERE ${CARGOS_DEL_PERIODO}
       GROUP BY 1
       ORDER BY 2 DESC`,
@@ -730,7 +732,7 @@ export async function listaDeMargen(
   const r = await db.query(
     `WITH ${CTE_COSTO_RECETA}, ${CTE_COMISION_POR_CARGO}
      SELECT c.creado_en::date::text AS fecha,
-            COALESCE(c.linea_negocio, 'sin_linea') AS linea,
+            ${LINEA_DEL_CARGO} AS linea,
             COALESCE(pr.nombre, s.nombre, c.descripcion) AS item,
             c.cantidad,
             ${INGRESO_CARGO}::numeric(14,2) AS ingreso,
@@ -742,6 +744,7 @@ export async function listaDeMargen(
        LEFT JOIN inv_presentaciones pre ON pre.id = c.presentacion_id
        LEFT JOIN inv_productos pr ON pr.id = pre.producto_id
        LEFT JOIN inv_servicios s ON s.id = c.servicio_id
+       ${JOIN_LINEA_DEL_CARGO}
       WHERE ${CARGOS_DEL_PERIODO}
       ORDER BY c.creado_en DESC`,
     [tenantId, p.desde, p.hasta]
@@ -916,7 +919,13 @@ export async function retencion(
   };
 }
 
-/** Cobros por medio de pago, en colones. */
+/**
+ * Cobros por medio de pago, en colones, NETOS DEL VUELTO.
+ *
+ * Lee `vta_cobro_medios_neto` --la vista de la migración 323-- y no la
+ * tabla: sumando la tabla, una venta de ₡1 356 pagada con ₡2 000 le
+ * contaba ₡2 000 de efectivo al asesor, que después razona sobre eso.
+ */
 export async function cobrosPorMedio(
   db: PoolClient,
   tenantId: string,
@@ -924,7 +933,7 @@ export async function cobrosPorMedio(
 ): Promise<Array<{ medio: string; monto: number; cantidad: number }>> {
   const r = await db.query<{ medio: string; monto: string; cantidad: number }>(
     `SELECT m.medio, sum(m.monto_crc)::numeric(14,2)::text AS monto, count(*)::int AS cantidad
-       FROM vta_cobro_medios m
+       FROM vta_cobro_medios_neto m
        JOIN vta_cobros co ON co.id = m.cobro_id
       WHERE m.tenant_id = $1 AND co.anulado_en IS NULL
         AND co.creado_en::date BETWEEN $2::date AND $3::date

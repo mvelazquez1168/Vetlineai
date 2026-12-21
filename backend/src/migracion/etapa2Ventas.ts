@@ -12,6 +12,8 @@ import { OpcionesEtapa2, ResumenEtapa2, leerArchivo, normalizarItem, vencimiento
 import { ConsultaImportada, ItemClasificado } from "./etapa2Carga";
 import { hoyEnLaClinica } from "../fecha";
 
+import { propietarioPorNombreExactoYUnico } from "../ventas/clienteDeLaCuenta";
+import { yaExisteLaAplicacion } from "./preventivosDuplicados";
 // ---------------------------------------------------------------------
 // LAS VENTAS HISTÓRICAS Y EL CRUCE QUE PRODUCE LAS APLICACIONES
 // — prompt 21b, §2 y §3.
@@ -500,6 +502,35 @@ export async function cruzarAplicaciones(
     for (let i = 0; i < item.aplicaciones; i += 1) {
       const origenId = claveDeOrigen(l.documento || l.fecha, l.itemNormalizado, i);
       if (yaEscritas.has(origenId)) continue;
+
+      // ¿YA ESTÁ ESTA APLICACIÓN? (4f, 15/12)
+      //
+      // La deduplicación de arriba es por `origen_id`: el documento y la
+      // línea de donde salió. Funciona para no cargar dos veces el mismo
+      // papel, pero la misma dosis llega por dos papeles distintos —la
+      // venta y el expediente, o dos líneas de la misma factura— y así se
+      // escribieron 527 filas de más en Medicavet.
+      //
+      // Y HAY UN SEGUNDO CAMINO, que es este mismo bucle: la regla
+      // «MULTIPLE + RABIA» vale por dos aplicaciones, pero las dos
+      // escriben el MISMO texto en `vacuna`, así que las dos cubren las
+      // mismas series y la segunda es una copia de la primera. Una sola
+      // fila ya cubre las dos vacunas —`prev_series_de_vacuna` las
+      // resuelve del texto—, así que acá se queda en una.
+      if (
+        o.modo === "aplicado" &&
+        (await yaExisteLaAplicacion(db, o.tenantId, {
+          pacienteId,
+          tipo: item.tipo,
+          fechaAplicacion: l.fecha,
+          vacuna: item.tipo === "vacunacion" ? item.origen.slice(0, 100) : null,
+          subtipo: item.tipo === "desparasitacion" ? item.subtipo : null,
+        }))
+      ) {
+        resumen.aplicaciones.yaEstaban = (resumen.aplicaciones.yaEstaban ?? 0) + 1;
+        continue;
+      }
+
       yaEscritas.add(origenId);
 
       const proxima = vencimientoDe(

@@ -78,6 +78,7 @@ import { Casos } from "./pages/admin/Casos";
 import { CasosSinActividad } from "./pages/admin/CasosSinActividad";
 import { Propietarios } from "./pages/admin/Propietarios";
 import { ReporteAtenciones } from "./pages/admin/ReporteAtenciones";
+import ConsultasIncompletas from "./pages/expediente/ConsultasIncompletas";
 import { ReporteGrooming } from "./pages/admin/ReporteGrooming";
 import { CasoDetalleAdmin } from "./pages/admin/CasoDetalleAdmin";
 import { Clinica } from "./pages/admin/Clinica";
@@ -402,7 +403,7 @@ export const rutasDeLaApp = (
         <Route
           path="administracion"
           element={
-            <ConPermiso permiso={["catalogos.editar", "cumplimiento.gestionar", "auditoria.ver", "personal.gestionar", "comisiones.ver_todas", "procedimientos.editar", "controlados.ver_libro", "calendario_eventos.editar", "ventas.analisis_ver"]}><AdministracionCompleta /></ConPermiso>
+            <ConPermiso permiso={["catalogos.editar", "catalogos.clinicos.editar", "cumplimiento.gestionar", "auditoria.ver", "personal.gestionar", "comisiones.ver_todas", "procedimientos.editar", "controlados.ver_libro", "calendario_eventos.editar", "ventas.analisis_ver"]}><AdministracionCompleta /></ConPermiso>
           }
         />
         {/* Prompt 16b: las iniciativas del asesor y su resultado medido. */}
@@ -472,6 +473,12 @@ export const rutasDeLaApp = (
           path="propietarios"
           element={
             <ConPermiso permiso="cliente.ver"><Propietarios /></ConPermiso>
+          }
+        />
+        <Route
+          path="consultas-por-completar"
+          element={
+            <ConPermiso permiso="expediente.ver"><ConsultasIncompletas /></ConPermiso>
           }
         />
         <Route

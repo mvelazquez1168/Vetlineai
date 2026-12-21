@@ -1,4 +1,4 @@
-import { Bar, BarChart, Cell } from "recharts";
+import { Bar, BarChart, Cell, ComposedChart, Line, ReferenceLine, YAxis } from "recharts";
 import { colorPorIndice } from "../../../lib/paletaDatos";
 import { EjeX, EjeY, Grilla, LeyendaChart, TooltipChart, cursorSegunClic } from "./base";
 import { PropsChartBase, PuntoDato, SerieDato, formatearNumero } from "./tipos";
@@ -29,6 +29,21 @@ export interface ChartBarrasProps extends PropsChartBase {
   orientacion?: "vertical" | "horizontal";
   /** Solo con `series`: apiladas (una barra por etiqueta) o agrupadas (una al lado de otra). */
   apiladas?: boolean;
+  /**
+   * LA CURVA ACUMULADA Y LA MARCA DEL 80 % — punto 10 del 16/12 (el 4i).
+   *
+   * Un gráfico de barras ordenadas de mayor a menor **no es un Pareto**:
+   * le falta lo único que un Pareto contesta, que es «¿cuántos ítems
+   * hacen el 80 %?». Las barras dicen quién es el más grande; la curva
+   * dice dónde está el corte.
+   *
+   * El porcentaje acumulado de cada barra, en el mismo orden que
+   * `datos`. Se recibe en vez de calcularse acá a propósito: el backend
+   * ya lo calcula (`acumuladoPct` en `rentabilidad.ts`) y volver a
+   * sumarlo en el navegador serían dos números que un día no coinciden
+   * --y el de la tabla y el del gráfico se ven uno al lado del otro--.
+   */
+  acumuladoPct?: number[];
 }
 
 export function ChartBarras({
@@ -37,6 +52,7 @@ export function ChartBarras({
   etiquetas,
   orientacion = "vertical",
   apiladas = false,
+  acumuladoPct,
   alto,
   alClic,
   formatearValor = formatearNumero,
@@ -77,9 +93,33 @@ export function ChartBarras({
   const MAXIMO_ETIQUETAS_GIRADAS = 16;
   const girarEje = !horizontal && filas.length > 0 && filas.length <= MAXIMO_ETIQUETAS_GIRADAS;
 
+  /**
+   * EL PARETO SOLO TIENE SENTIDO EN VERTICAL Y CON UNA SOLA SERIE.
+   *
+   * No se avisa con un error: se ignora. Una pantalla que pida la curva
+   * sobre barras apiladas está pidiendo algo que no significa nada, y
+   * romperle el gráfico por eso sería peor que dibujarle las barras.
+   */
+  const conCurva =
+    Array.isArray(acumuladoPct) &&
+    acumuladoPct.length === filas.length &&
+    filas.length > 0 &&
+    !esMultiserie &&
+    !horizontal;
+
+  const filasConAcumulado = conCurva
+    ? filas.map((fila, i) => ({ ...fila, acumulado: acumuladoPct![i] }))
+    : filas;
+
+  // El mismo chart con las barras y, si hay curva, la línea encima. Es
+  // `ComposedChart` y no dos charts superpuestos porque la curva tiene
+  // que compartir el eje de categorías con las barras: con dos charts, la
+  // primera barra y el primer punto no caen en el mismo lugar.
+  const Contenedor = conCurva ? ComposedChart : BarChart;
+
   return (
     <MarcoChart alto={alto} vacio={vacio} mensajeVacio={mensajeVacio} className={className}>
-      <BarChart data={filas} layout={horizontal ? "vertical" : "horizontal"} margin={{ top: 8, right: 8, bottom: girarEje ? 24 : 0, left: 0 }}>
+      <Contenedor data={filasConAcumulado} layout={horizontal ? "vertical" : "horizontal"} margin={{ top: 8, right: conCurva ? 44 : 8, bottom: girarEje ? 24 : 0, left: 0 }}>
         <Grilla />
         {/* En horizontal los ejes se invierten: el de categorías pasa a
             ser el vertical. Es el detalle que más se olvida al hacer un
@@ -126,7 +166,50 @@ export function ChartBarras({
                 ))}
               </Bar>
             )}
-      </BarChart>
+        {/* LA CURVA Y LA MARCA DEL 80 %, en su propio eje de la derecha.
+            Sin un segundo eje, un porcentaje de 0 a 100 dibujado sobre
+            un eje de colones queda pegado al piso y no se ve. */}
+        {conCurva && (
+          <>
+            <YAxis
+              yAxisId="acumulado"
+              orientation="right"
+              domain={[0, 100]}
+              ticks={[0, 50, 80, 100]}
+              tickFormatter={(v: number) => `${v} %`}
+              tick={{ fontSize: 11 }}
+              axisLine={false}
+              tickLine={false}
+              width={40}
+            />
+            {/* LA MARCA DEL 80 % ES LA RESPUESTA, no una decoración:
+                donde la curva la cruza está el corte entre la clase A y
+                el resto. Va con su etiqueta porque una línea punteada sin
+                número no dice qué es. */}
+            <ReferenceLine
+              yAxisId="acumulado"
+              y={80}
+              stroke="currentColor"
+              strokeDasharray="4 4"
+              className="text-text-muted"
+              label={{ value: "80 %", position: "right", fontSize: 11 }}
+            />
+            <Line
+              yAxisId="acumulado"
+              type="monotone"
+              dataKey="acumulado"
+              stroke="currentColor"
+              className="text-text-secondary"
+              strokeWidth={2}
+              dot={false}
+              // No participa del tooltip de valores: el tooltip ya muestra
+              // el monto de la barra, y agregarle el acumulado en la misma
+              // caja mezcla colones con porcentaje.
+              isAnimationActive={false}
+            />
+          </>
+        )}
+      </Contenedor>
     </MarcoChart>
   );
 }

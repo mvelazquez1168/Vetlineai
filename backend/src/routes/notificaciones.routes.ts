@@ -1,3 +1,4 @@
+import { avisosDelSistema } from "../avisosDelSistema";
 import { Router } from "express";
 import { authenticate, withTenantClient } from "../middleware/auth";
 import { soloPersonalDeLaClinica } from "../permisos";
@@ -78,7 +79,23 @@ notificacionesRouter.get("/mias", async (req, res) => {
       [req.auth!.userId]
     );
     const noLeidas = result.rows.filter((n) => !n.leida).length;
-    res.json({ notificaciones: result.rows, no_leidas: noLeidas });
+    // LOS AVISOS QUE EL SISTEMA DEDUCE DE SU ESTADO (punto 7 del 16/12).
+    //
+    // Viajan en la MISMA respuesta que la campana ya pide, y no en una
+    // llamada aparte, por dos razones: la campana se refresca sola y así
+    // los avisos se refrescan con ella, y un segundo endpoint sería un
+    // segundo momento en el que la pantalla puede quedar desfasada.
+    //
+    // NO cuentan como «no leídas»: no son mensajes que alguien mandó,
+    // son el estado de la clínica, y desaparecen solos cuando el estado
+    // cambia. Sumarlos al contador haría que la campana quedara en rojo
+    // hasta que alguien «leyera» algo que no se lee.
+    const avisos = await avisosDelSistema(
+      req.db!,
+      req.auth!.tenantId!,
+      req.auth!.permisos ?? new Set<string>()
+    );
+    res.json({ notificaciones: result.rows, no_leidas: noLeidas, avisos });
   } catch (err) {
     console.error("GET /notificaciones/mias", err);
     res.status(500).json({ error: "Error al listar tus notificaciones." });

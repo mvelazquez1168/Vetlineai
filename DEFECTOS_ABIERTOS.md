@@ -2280,10 +2280,16 @@ el número no vuelva a crecer en silencio.
 
 ---
 
-## D-042 · El libro de controlados puede quedar con un asiento sin lote
+## D-042 — CERRADO (20/12) · El libro de controlados puede quedar con un asiento sin lote
 
 **Encontrado:** 17 de diciembre de 2026, al quitar los bloqueos del cierre.
-**Estado:** abierto a propósito, con la decisión tomada y el costo escrito.
+**CERRADO el 20 de diciembre de 2026.** El lote se exige **al agregar la línea**, en
+`agregarCargo` --el punto único por donde pasan la caja, la atención y cualquier otro camino-- y
+no al cerrar: ahí la persona tiene el frasco en la mano y puede leerlo, y el cierre sigue sin
+trabarse. La pantalla del cobro pide el lote con su existencia y su vencimiento, y sin FEFO: de
+qué lote salió un controlado no lo decide un algoritmo. Verificado con
+`verificar_lote_controlado.ts` (8/8). Medido en producción el 20/12: `ctl_libro` de Medicavet
+está **vacío** --cero asientos, así que cero asientos sin lote--.
 
 ### Qué cambió
 
@@ -2396,9 +2402,17 @@ tiempo. Esa parte es de la corrección del 3/12 (Cola 03/12 · 1) y funcionó ta
 
 ---
 
-## D-045 · El costo de la venta no se congela: corregir un costo hoy reescribe el margen de meses cerrados
+## D-045 — CERRADO (20/12) · El costo de la venta no se congela: corregir un costo hoy reescribe el margen de meses cerrados
 
-**Anotado el 18/12/2026 por Miguel, como defecto de diseño. No corregido.**
+**CERRADO el 20 de diciembre de 2026.** Migración 327: `vta_cargos.costo_congelado` con su
+origen --movimiento, referencia o receta--, escrito por `agregarCargo` al vender, y las tres
+expresiones compartidas --`COSTO_DIRECTO`, `COSTO_ES_ESTIMADO` y `SIN_COSTO`-- leyendo esa
+columna en vez de recalcular contra el catálogo. **Sin carga hacia atrás**: las líneas
+anteriores quedan «sin costo cargado», que es lo que son. `verificar_costo_congelado.ts` 14/14,
+con la aserción que importa: se vende, se sube el costo de referencia de 1 000 a 4 500 y el
+costo de las ventas pasadas sigue en 4 400.
+
+**Anotado el 18/12/2026 por Miguel, como defecto de diseño.**
 El detalle completo y lo que hay que construir están en `docs/BACKLOG.md`, entrada «El costo de la
 venta se congela, como el precio».
 
@@ -2505,3 +2519,46 @@ cuenta. La segunda es más barata y más honesta si nadie necesita el dato por c
 **CERRADO el 19 de diciembre de 2026.** La migración 324 rellenó las filas donde no había duda
 --la cuenta con un solo cobro aplicado-- y `cobrar()` lo escribe con un `UPDATE` en la misma
 transacción. Hacía falta para contar los documentos internos en la tarjeta de la caja del día.
+
+---
+
+## D-048 · `verificar_complemento_08b_09b` falla en B2 por un ON CONFLICT que no encuentra su índice
+
+**Encontrado:** 20 de diciembre de 2026, corriendo los verificadores del defecto 3.
+**Estado:** abierto. Es **anterior** al trabajo del 20/12 --comprobado contra `f4dc007` con el
+árbol limpio: falla igual sin nada de ese trabajo--.
+
+### Qué pasa
+
+`verificar_complemento_08b_09b.ts` corta en la sección B2 («Recepción de comprobantes de
+proveedores») con:
+
+    error: there is no unique or exclusion constraint matching the ON CONFLICT specification
+
+El `ON CONFLICT` es el de `inv_proveedor_productos`
+(`backend/src/facturacion/compraDesdeXml.ts:495`):
+
+    ON CONFLICT (tenant_id, proveedor_id, codigo_proveedor)
+      WHERE codigo_proveedor IS NOT NULL
+
+y el índice parcial SÍ existe en la base, leído el 20/12:
+
+    CREATE UNIQUE INDEX idx_inv_proveedor_productos_codigo
+      ON inv_proveedor_productos (tenant_id, proveedor_id, codigo_proveedor)
+      WHERE codigo_proveedor IS NOT NULL
+
+Así que la inferencia del árbitro no está calzando, y hay que leer por qué antes de tocar nada.
+Sospecha a comprobar: la tabla tiene **otro** único
+(`inv_proveedor_productos_proveedor_id_producto_id_key`) y el INSERT podría estar chocando con
+ese, no con el parcial.
+
+### Por qué no se corrigió el 20/12
+
+No es del alcance de los cinco defectos de esa noche, y **no se midió qué pasa en producción**:
+la equivalencia se guarda al registrar una compra desde un XML, y Medicavet todavía no registró
+ninguna. Lo que no se podía hacer es desplegar sin saberlo, y por eso queda escrito.
+
+### Criterio de cierre
+
+`verificar_complemento_08b_09b.ts` pasa entero, y una compra con un código de proveedor que ya
+estaba actualiza la equivalencia en vez de fallar.

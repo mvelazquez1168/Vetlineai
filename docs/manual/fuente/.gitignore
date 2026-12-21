@@ -1,0 +1,4 @@
+
+# Volcados y guiones de relevamiento de una sesion: no son fuente del manual
+recorrido-*.txt
+tmp-*.mjs

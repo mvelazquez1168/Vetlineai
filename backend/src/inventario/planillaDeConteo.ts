@@ -41,8 +41,52 @@ export interface FilaDePlanilla {
 export async function filasDelConteo(
   db: PoolClient,
   tenantId: string,
-  conteoId: string
+  conteoId: string,
+  /**
+   * LOS MISMOS FILTROS DE LA PANTALLA, y por el mismo motivo: quien
+   * eligio «solo farmacia, lo que falta» y descarga la planilla espera
+   * esa planilla, no las 1 409 filas. Que la descarga ignore los filtros
+   * es lo que obliga a filtrar despues en Excel, a mano.
+   */
+  filtros: {
+    q?: string;
+    lineaNegocio?: string;
+    categoria?: string;
+    estado?: string;
+    personaId?: string | null;
+  } = {}
 ): Promise<FilaDePlanilla[]> {
+  const condiciones: string[] = ["li.conteo_id = $1", "c.tenant_id = $2"];
+  const valores: unknown[] = [conteoId, tenantId];
+  const q = (filtros.q ?? "").trim();
+  if (q !== "") {
+    valores.push(`%${q}%`);
+    const i = valores.length;
+    condiciones.push(
+      `(p.nombre ILIKE $${i} OR p.codigo ILIKE $${i}
+        OR EXISTS (SELECT 1 FROM inv_presentaciones pb
+                    WHERE pb.producto_id = p.id
+                      AND (pb.codigo_barras ILIKE $${i} OR pb.codigo_interno ILIKE $${i})))`
+    );
+  }
+  if (filtros.lineaNegocio) {
+    valores.push(filtros.lineaNegocio);
+    condiciones.push(`p.linea_negocio = $${valores.length}`);
+  }
+  if (filtros.categoria) {
+    valores.push(filtros.categoria);
+    condiciones.push(`btrim(COALESCE(p.categoria, '')) = $${valores.length}`);
+  }
+  if (filtros.estado === "sin_contar") {
+    condiciones.push("li.cantidad_contada_base IS NULL");
+  } else if (filtros.estado === "con_diferencia") {
+    condiciones.push(
+      "li.cantidad_contada_base IS NOT NULL AND li.cantidad_contada_base <> li.cantidad_sistema"
+    );
+  } else if (filtros.estado === "mios") {
+    valores.push(filtros.personaId ?? null);
+    condiciones.push(`li.contado_por = $${valores.length}`);
+  }
   const r = await db.query<{
     id: string;
     codigo: string;
@@ -61,9 +105,9 @@ export async function filasDelConteo(
        JOIN inv_conteos c ON c.id = li.conteo_id
        JOIN inv_productos p ON p.id = li.producto_id
        LEFT JOIN inv_lotes lo ON lo.id = li.lote_id
-      WHERE li.conteo_id = $1 AND c.tenant_id = $2
+      WHERE ${condiciones.join(" AND ")}
       ORDER BY p.nombre, lo.vencimiento_efectivo NULLS LAST, lo.numero`,
-    [conteoId, tenantId]
+    valores
   );
   return r.rows.map((f) => ({
     lineaId: f.id,
@@ -93,7 +137,18 @@ export async function planillaDeConteo(
   db: PoolClient,
   tenantId: string,
   conteoId: string,
-  opciones: { usuario?: string; zonaHoraria?: string | null; marca?: never } = {}
+  opciones: {
+    usuario?: string;
+    zonaHoraria?: string | null;
+    marca?: never;
+    filtros?: {
+      q?: string;
+      lineaNegocio?: string;
+      categoria?: string;
+      estado?: string;
+      personaId?: string | null;
+    };
+  } = {}
 ): Promise<Buffer> {
   const cab = await db.query<{ tipo: string; bodega: string; motivo: string | null }>(
     `SELECT c.tipo, b.nombre AS bodega, c.motivo
@@ -103,7 +158,7 @@ export async function planillaDeConteo(
   );
   if (!cab.rows[0]) throw new Error("No existe ese conteo.");
 
-  const filas = await filasDelConteo(db, tenantId, conteoId);
+  const filas = await filasDelConteo(db, tenantId, conteoId, opciones.filtros ?? {});
   const tabla: TablaExportable = {
     titulo:
       cab.rows[0].tipo === "inicial"
@@ -111,6 +166,10 @@ export async function planillaDeConteo(
         : `Conteo físico · ${cab.rows[0].bodega}`,
     subtitulo:
       (cab.rows[0].motivo ? `${cab.rows[0].motivo} · ` : "") +
+      // SI SALIO FILTRADA, LA PLANILLA LO DICE. Una planilla de 90 filas
+      // que no avisa que es un recorte se confunde con el conteo entero, y
+      // alguien la carga creyendo que termino de contar.
+      (describirFiltros(opciones.filtros) ? `${describirFiltros(opciones.filtros)} · ` : "") +
       "Escriba lo contado en la última columna y vuelva a cargar el archivo. " +
       "NO cambie la columna «ID de la línea»: es la que dice a qué lote corresponde cada fila.",
     columnas: COLUMNAS_DE_LA_PLANILLA,
@@ -284,4 +343,22 @@ function letraDeColumna(indice: number): string {
     n = Math.floor((n - 1) / 26);
   }
   return s;
+}
+
+/** Los filtros, en una frase, para el encabezado de la planilla. */
+function describirFiltros(f?: {
+  q?: string;
+  lineaNegocio?: string;
+  categoria?: string;
+  estado?: string;
+}): string {
+  if (!f) return "";
+  const partes: string[] = [];
+  if (f.q?.trim()) partes.push(`búsqueda «${f.q.trim()}»`);
+  if (f.lineaNegocio) partes.push(`línea ${f.lineaNegocio.replace(/_/g, ' ')}`);
+  if (f.categoria) partes.push(`categoría ${f.categoria}`);
+  if (f.estado === "sin_contar") partes.push("solo lo que falta contar");
+  if (f.estado === "con_diferencia") partes.push("solo lo que tiene diferencia");
+  if (f.estado === "mios") partes.push("solo lo contado por esta persona");
+  return partes.length ? `PLANILLA FILTRADA: ${partes.join(", ")}` : "";
 }

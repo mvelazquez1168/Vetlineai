@@ -280,6 +280,24 @@ export const COMANDOS: Comando[] = [
     roles: CLINICA,
   },
   {
+    // PLANTILLAS DEL EXAMEN POR SISTEMAS (D-041). Se busca por lo que la
+    // persona tiene en la cabeza --«examen por sistemas»--, no solo por
+    // el nombre de la pantalla.
+    id: "ir-plantillas-atencion",
+    titulo: "Plantillas de atención",
+    sinonimos: [
+      "plantillas",
+      "examen por sistemas",
+      "sistemas del examen",
+      "tipos de atención",
+      "motivos de consulta",
+    ],
+    icono: "clinica",
+    grupo: "Ir a",
+    a: "/administracion?tab=plantillas",
+    roles: CLINICA,
+  },
+  {
     id: "ir-facturacion-recibidos",
     titulo: "Comprobantes recibidos",
     sinonimos: ["facturas de proveedores", "mensaje receptor", "compras"],

@@ -55,6 +55,11 @@ export type { ListaFlotanteProps } from "./ListaFlotante";
 export { Modal } from "./Modal";
 export type { ModalProps } from "./Modal";
 
+// Faltaba en el barrel y las pantallas lo importaban por ruta directa,
+// que es justo lo que la nota de arriba pide no hacer.
+export { ModalConfirmar } from "./ModalConfirmar";
+export type { ModalConfirmarProps } from "./ModalConfirmar";
+
 export { PanelLateral } from "./PanelLateral";
 
 export { ProgressBar } from "./ProgressBar";

@@ -33,6 +33,7 @@ import { clinicaApi, PersonaDeLaClinica } from "../../lib/clinicaApi";
 import { fechaHoyEnZona, formatearFecha, formatearFechaCorta} from "../../lib/formatFecha";
 import { Link } from "react-router-dom";
 import { PanelCalendarioEventos } from "../../components/admin/PanelCalendarioEventos";
+import { PanelPlantillasAtencion } from "../../components/admin/PanelPlantillasAtencion";
 
 // ---------------------------------------------------------------------
 // ADMINISTRACIÓN COMPLETA — prompt 11.
@@ -44,6 +45,10 @@ import { PanelCalendarioEventos } from "../../components/admin/PanelCalendarioEv
 
 const PESTANAS = [
   { clave: "catalogos", etiqueta: "Catálogos" },
+  // QUE SISTEMAS SE EXAMINAN EN CADA TIPO DE ATENCION (D-041). Va al lado
+  // de los catalogos porque es lo mismo que son: lo que la clinica
+  // configura una vez y despues usa en cada consulta.
+  { clave: "plantillas", etiqueta: "Plantillas de atención" },
   // EL CALENDARIO DE EVENTOS (13b §3.1). Va acá porque el prompt pide
   // «editable en Administración», y porque es un catálogo más de la
   // clínica: lo que pasó esos días.
@@ -94,6 +99,7 @@ export function AdministracionCompleta() {
         {(activa) => (
           <>
             {activa === "catalogos" && <PanelCatalogos />}
+            {activa === "plantillas" && <PanelPlantillasAtencion />}
             {activa === "eventos" && <PanelCalendarioEventos />}
             {activa === "personal" && <PanelPersonal />}
             {activa === "comisiones" && <PanelComisiones />}

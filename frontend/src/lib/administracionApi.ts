@@ -176,7 +176,52 @@ export interface Procedimiento {
   lecturas: number;
 }
 
+/** Una plantilla del examen por sistemas, como la lista la pantalla. */
+export interface PlantillaDeAtencion {
+  id: string;
+  nombre: string;
+  /** De la plataforma: se ve, no se edita. Se duplica para cambiarla. */
+  deVetline: boolean;
+  tipoConsulta: string;
+  sistemas: string[];
+  motivos: Array<{ codigo: string; etiqueta: string }>;
+  copiadaDe: string | null;
+  activo: boolean;
+}
+
+export interface MotivoConPlantilla {
+  id: string;
+  codigo: string;
+  etiqueta: string;
+  plantillaId: string | null;
+  plantilla: string | null;
+}
+
 export const administracionApi = {
+  // --- Plantillas del examen por sistemas (D-041) ---------------------
+  plantillasAtencion: () =>
+    pedir<{ plantillas: PlantillaDeAtencion[]; motivos: MotivoConPlantilla[] }>(
+      "/administracion/plantillas-atencion"
+    ),
+  crearPlantillaAtencion: (datos: {
+    nombre?: string;
+    sistemas?: string[];
+    /** Para duplicar una existente --propia o de Vetline-- como copia editable. */
+    duplicarDe?: string;
+  }) => enviar<{ id: string }>("/administracion/plantillas-atencion", "POST", datos),
+  editarPlantillaAtencion: (
+    id: string,
+    datos: { nombre?: string; sistemas?: string[]; activo?: boolean }
+  ) => enviar<{ id: string }>(`/administracion/plantillas-atencion/${id}`, "PATCH", datos),
+  borrarPlantillaAtencion: (id: string) =>
+    enviar<{ borrada: true }>(`/administracion/plantillas-atencion/${id}`, "DELETE"),
+  asignarPlantillaAMotivo: (motivoId: string, plantillaId: string) =>
+    enviar<{ motivoId: string; plantillaId: string }>(
+      `/administracion/plantillas-atencion/motivos/${motivoId}`,
+      "PUT",
+      { plantillaId }
+    ),
+
   // --- Catálogos ------------------------------------------------------
   catalogos: () => pedir<{ catalogos: CatalogoDeclarado[] }>("/administracion/catalogos"),
   items: (clave: string, todos = false) =>

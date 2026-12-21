@@ -1,0 +1,41 @@
+-- ---------------------------------------------------------------------
+-- RECEPCIÓN VE EL INVENTARIO — 21 de diciembre de 2026
+-- ---------------------------------------------------------------------
+--
+-- LO QUE PASABA, medido en producción el 21/12: el rol «Recepción» no
+-- tenía **ningún** permiso de inventario, ni siquiera `inventario.ver`.
+-- Y la entrada «Inventario» del menú lo exige
+-- (`AppShell.tsx`, `permiso: "inventario.ver"`), así que a quien atiende
+-- la recepción no le aparecía la sección entera: ni existencias, ni
+-- movimientos, ni el kárdex.
+--
+-- Los permisos de inventario por rol, antes de esta migración:
+--
+--   admin_clinica  ver, mover, ajustar, comprar
+--   farmacia       ver, mover, ajustar, comprar
+--   medico         ver, mover
+--   caja           ver
+--   asistente      ver
+--   contador       ver
+--   recepcion      (ninguno)   ← el defecto
+--   estetica       (ninguno)
+--
+-- ---------------------------------------------------------------------
+-- POR QUÉ SOLO `ver`, Y NO `mover` NI `ajustar`
+-- ---------------------------------------------------------------------
+--
+-- Recepción necesita **contestar**: si queda antipulgas, cuánto se vendió
+-- esta semana, de qué lote salió lo que se despachó. Eso es mirar.
+--
+-- Mover stock y ajustar existencias son otra cosa: la que se hace con el
+-- producto en la mano y la que corrige el conteo. Dárselos «por las
+-- dudas» es lo que convierte un permiso en una formalidad.
+--
+-- A `estetica` NO se le da: quien baña no consulta el inventario de la
+-- farmacia, y si en alguna clínica sí lo hace, se le agrega el rol que
+-- corresponde en vez de aflojar el de todas.
+-- ---------------------------------------------------------------------
+
+INSERT INTO rol_permisos (rol, permiso)
+VALUES ('recepcion', 'inventario.ver')
+ON CONFLICT DO NOTHING;

@@ -33,6 +33,12 @@ const RAIZ = new URL("../src", import.meta.url).pathname;
  * pendiente: si el motivo no se sostiene, se saca de acá y se arregla.
  */
 const EXCEPCIONES = {
+  "components/admin/PanelPlantillasAtencion.tsx":
+    "no hay trabajo sin guardar que perder. El formulario de la plantilla --nombre y lista de " +
+    "sistemas-- vive dentro de un `Modal`, que ya trae el aviso; y el único campo que queda " +
+    "afuera es el selector de «qué plantilla usa cada tipo de atención», que GUARDA EN EL " +
+    "MOMENTO DE ELEGIR: cuando el selector cambia, el PUT ya salió. Preguntar «¿seguro que " +
+    "quiere salir?» a quien no tiene nada pendiente es enseñarle a decir que sí sin leer",
   "pages/pacientes/VacunasPorVencer.tsx":
     "no hay trabajo sin guardar que perder. Los campos editables de esta pantalla son FILTROS " +
     "—antigüedad, estado de revisión, especie, «vinieron este año»— y viven en la URL, así que " +

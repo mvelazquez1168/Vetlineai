@@ -43,11 +43,12 @@ export function ConteoFisico() {
   const [ocupado, setOcupado] = useState(false);
   const [descargando, setDescargando] = useState(false);
 
-  const [abierto, setAbierto] = useState<{
-    conteo: Conteo;
-    lineas: Array<Record<string, string | null>>;
-    presentaciones: Array<{ id: string; producto_id: string; nombre: string; factor: string }>;
-  } | null>(null);
+  // EL TIPO SALE DEL API Y NO SE ESCRIBE ACA: la respuesta gano el
+  // avance, el conteo a ciegas y el tope de filas, y una copia del tipo
+  // en la pantalla es la que se olvida de actualizar.
+  const [abierto, setAbierto] = useState<Awaited<
+    ReturnType<typeof inventarioApi.conteo>
+  > | null>(null);
   const [contado, setContado] = useState<Record<string, string>>({});
   // En qué presentación se contó cada línea. Vacío = en unidad base.
   // La conversión la hace el backend: contar "2 cajas" y que la
@@ -56,7 +57,35 @@ export function ConteoFisico() {
   /** Lo contado YA convertido a unidad base, como lo devolvió el backend. */
   const [contadoBase, setContadoBase] = useState<Record<string, number>>({});
   const [catalogos, setCatalogos] = useState<CatalogosInventario | null>(null);
-  const [grupo, setGrupo] = useState({ criterio: "linea_negocio", valor: "" });
+  // EL GRUPO SE ELIGE DE UNA LISTA, NO SE ESCRIBE. Antes la categoría era
+  // un campo de texto con «tal como está escrita en el producto»: quien
+  // cuenta no tiene por qué saber cómo se tecleó, ni que la línea se
+  // llama `pet_shop`. La lista viene del servidor con cuántos productos
+  // tiene cada grupo, que es la mitad de la decisión: «Farmacia (992)»
+  // avisa que eso no se cuenta en una tarde.
+  const [grupos, setGrupos] = useState<
+    Array<{
+      criterio: "linea_negocio" | "categoria" | "controlados";
+      valor: string;
+      etiqueta: string;
+      productos: number;
+    }>
+  >([]);
+  const [grupoElegido, setGrupoElegido] = useState("");
+  const grupo = (() => {
+    const g = grupos.find((x) => `${x.criterio}:${x.valor}` === grupoElegido);
+    return g ?? { criterio: "linea_negocio" as const, valor: "", etiqueta: "", productos: 0 };
+  })();
+
+  // LOS FILTROS DE LA LISTA, que es lo que hace contable una toma física
+  // de 1 409 productos. Se mandan al servidor: el avance tiene que contar
+  // TODAS las líneas, no las que la pantalla haya cargado.
+  const [busqueda, setBusqueda] = useState("");
+  const [filtroLinea, setFiltroLinea] = useState("");
+  const [filtroCategoria, setFiltroCategoria] = useState("");
+  const [filtroEstado, setFiltroEstado] = useState("");
+  /** La fila que el buscador encontró: se resalta y se le da el foco. */
+  const [filaBuscada, setFilaBuscada] = useState<string | null>(null);
   // LA TOMA INICIAL (punto 24, §2). Su motivo es obligatorio: una toma
   // que fija existencias sin decir por qué es justo lo que después nadie
   // puede explicar.
@@ -84,6 +113,13 @@ export function ConteoFisico() {
       })
       .catch(() => setBodegas([]));
     inventarioApi.catalogos().then(setCatalogos).catch(() => setCatalogos(null));
+    // LOS GRUPOS QUE SE PUEDEN CONTAR, con cuántos productos tiene cada
+    // uno. Vienen del servidor: la pantalla no sabe --ni tiene por qué--
+    // cómo se escribió cada categoría.
+    inventarioApi
+      .gruposParaContar()
+      .then((r) => setGrupos(r.grupos))
+      .catch(() => setGrupos([]));
     recargar();
   }, []);
 
@@ -113,9 +149,17 @@ export function ConteoFisico() {
     }
   };
 
+  /** Los filtros que viajan al servidor, en un solo lugar. */
+  const filtrosDeLaLista = () => ({
+    q: busqueda.trim() || undefined,
+    linea: filtroLinea || undefined,
+    categoria: filtroCategoria || undefined,
+    estado: filtroEstado || undefined,
+  });
+
   const abrir = async (id: string) => {
     try {
-      const d = await inventarioApi.conteo(id);
+      const d = await inventarioApi.conteo(id, filtrosDeLaLista());
       setAbierto(d);
       const inicial: Record<string, string> = {};
       for (const l of d.lineas) {
@@ -126,6 +170,38 @@ export function ConteoFisico() {
       toast.error((err as Error).message);
     }
   };
+
+  // AL CAMBIAR UN FILTRO SE VUELVE A PEDIR LA LISTA, con un respiro de
+  // 300 ms para no consultar en cada tecla del buscador. El filtrado es
+  // del servidor: el avance cuenta TODAS las líneas del conteo, no las
+  // que esta pantalla haya cargado.
+  useEffect(() => {
+    if (!abierto) return;
+    const id = abierto.conteo.id;
+    const t = setTimeout(() => {
+      void abrir(id);
+    }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busqueda, filtroLinea, filtroCategoria, filtroEstado]);
+
+  // EL BUSCADOR LLEVA A LA FILA Y DEJA EL CURSOR EN «CONTADO». Buscar y
+  // que la persona después tenga que encontrar la fila con los ojos es
+  // la mitad del trabajo: con la caja en la mano, lo que sigue es
+  // teclear la cantidad.
+  useEffect(() => {
+    if (!abierto || busqueda.trim() === "") return;
+    const primera = abierto.lineas[0];
+    if (!primera) return;
+    const id = String(primera.id);
+    setFilaBuscada(id);
+    const campo = document.querySelector<HTMLInputElement>(`[data-contado="${id}"]`);
+    if (campo) {
+      campo.focus();
+      campo.select();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abierto?.lineas]);
 
   const anotar = async (lineaId: string) => {
     if (!abierto) return;
@@ -318,50 +394,29 @@ export function ConteoFisico() {
             con el grupo que abarcó, así que seis meses después se sabe qué se contó y qué no. Lo
             que queda afuera <strong>no se toca</strong>.
           </p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {/* UNA SOLA LISTA, con cuántos productos tiene cada grupo.
+                Antes eran dos campos --criterio y valor-- y la categoría
+                se ESCRIBÍA a mano, «tal como está escrita en el
+                producto»: quien cuenta no tiene por qué saber cómo se
+                tecleó, ni que la línea se llama `pet_shop`. */}
             <Select
-              name="grupo-criterio"
-              label="Agrupar por"
-              value={grupo.criterio}
-              onChange={(e) => setGrupo({ criterio: e.target.value, valor: "" })}
+              name="grupo"
+              label="Qué grupo"
+              value={grupoElegido}
+              onChange={(e) => setGrupoElegido(e.target.value)}
               options={[
-                { value: "linea_negocio", label: "Línea de negocio" },
-                { value: "categoria", label: "Categoría" },
-                { value: "controlados", label: "Solo los controlados" },
+                { value: "", label: "Elija el grupo" },
+                ...grupos.map((g) => ({
+                  value: `${g.criterio}:${g.valor}`,
+                  label: `${g.etiqueta} (${g.productos})`,
+                })),
               ]}
             />
-            {grupo.criterio === "linea_negocio" && (
-              <Select
-                name="grupo-valor"
-                label="Línea"
-                value={grupo.valor}
-                onChange={(e) => setGrupo({ ...grupo, valor: e.target.value })}
-                options={[
-                  { value: "", label: "Elija la línea" },
-                  ...(catalogos?.lineasNegocio ?? []).map((l) => ({
-                    value: l.codigo,
-                    label: l.nombre,
-                  })),
-                ]}
-              />
-            )}
-            {grupo.criterio === "categoria" && (
-              <Input
-                name="grupo-valor"
-                label="Categoría"
-                value={grupo.valor}
-                onChange={(e) => setGrupo({ ...grupo, valor: e.target.value })}
-                placeholder="Tal como está escrita en el producto"
-              />
-            )}
             <div className="flex items-end">
               <Button
                 className="w-full"
-                disabled={
-                  ocupado ||
-                  !bodegaId ||
-                  (grupo.criterio !== "controlados" && !grupo.valor)
-                }
+                disabled={ocupado || !bodegaId || grupoElegido === ""}
                 onClick={() => abrirConteo("grupo")}
               >
                 Contar el grupo
@@ -416,8 +471,13 @@ export function ConteoFisico() {
                   onClick={async () => {
                     setDescargando(true);
                     try {
+                      // LA PLANILLA SALE CON LOS FILTROS PUESTOS: quien
+                      // eligio «solo farmacia, lo que falta» espera esa
+                      // planilla, no las 1 409 filas. El archivo lo dice
+                      // en su encabezado, para que nadie la confunda con
+                      // el conteo entero.
                       await descargarConSesion(
-                        inventarioApi.rutaDeLaPlanilla(abierto.conteo.id),
+                        inventarioApi.rutaDeLaPlanilla(abierto.conteo.id, filtrosDeLaLista()),
                         "toma-fisica.xlsx"
                       );
                     } catch (err) {
@@ -469,13 +529,120 @@ export function ConteoFisico() {
             </div>
           )}
 
+          {/* ------------------------------------ Buscar y filtrar
+              CON 1 409 PRODUCTOS, ESTO ES LA PANTALLA. Sin buscador ni
+              filtros la lista no se puede recorrer con la caja en la
+              mano, y eso es lo que hacía que la toma física no se
+              hiciera. El filtrado lo resuelve el servidor: el avance
+              cuenta TODAS las líneas del conteo, no las que se cargaron
+              acá. */}
+          <div className="mt-3 rounded-xl border border-black/5 p-3" data-sin-guardar="no">
+            <div className="grid gap-3 sm:grid-cols-4">
+              <div className="sm:col-span-2">
+                <Input
+                  name="buscar-producto"
+                  label="Buscar"
+                  type="search"
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  placeholder="Nombre, código o código de barras"
+                />
+              </div>
+              <Select
+                name="filtro-grupo"
+                label="Grupo"
+                value={`${filtroLinea ? `linea_negocio:${filtroLinea}` : ""}${
+                  filtroCategoria ? `categoria:${filtroCategoria}` : ""
+                }`}
+                onChange={(e) => {
+                  const [criterio, ...resto] = e.target.value.split(":");
+                  const valor = resto.join(":");
+                  setFiltroLinea(criterio === "linea_negocio" ? valor : "");
+                  setFiltroCategoria(criterio === "categoria" ? valor : "");
+                }}
+                options={[
+                  { value: "", label: "Todos" },
+                  ...grupos
+                    .filter((g) => g.criterio !== "controlados")
+                    .map((g) => ({
+                      value: `${g.criterio}:${g.valor}`,
+                      label: `${g.etiqueta} (${g.productos})`,
+                    })),
+                ]}
+              />
+              <Select
+                name="filtro-estado"
+                label="Mostrar"
+                value={filtroEstado}
+                onChange={(e) => setFiltroEstado(e.target.value)}
+                options={[
+                  { value: "", label: "Todo" },
+                  { value: "sin_contar", label: "Solo sin contar" },
+                  { value: "con_diferencia", label: "Solo con diferencia" },
+                  { value: "mios", label: "Contados por mí" },
+                ]}
+              />
+            </div>
+
+            {/* EL AVANCE, QUE ES LA PREGUNTA DE QUIEN CUENTA: «¿cuánto me
+                falta?». Es de todo el conteo, no de lo filtrado. */}
+            {abierto.avance && (
+              <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
+                <span className="font-semibold text-text-primary">
+                  Contados {abierto.avance.contadas} de {abierto.avance.total}
+                </span>
+                <span className="h-2 w-40 overflow-hidden rounded-full bg-black/10">
+                  <span
+                    className="block h-full bg-primary"
+                    style={{
+                      width: `${
+                        abierto.avance.total > 0
+                          ? Math.round((abierto.avance.contadas / abierto.avance.total) * 100)
+                          : 0
+                      }%`,
+                    }}
+                  />
+                </span>
+                <span className="text-text-muted">
+                  {abierto.avance.total - abierto.avance.contadas} sin contar ·{" "}
+                  {abierto.avance.conDiferencia} con diferencia · {abierto.avance.mias} contados por
+                  mí
+                </span>
+              </div>
+            )}
+
+            {abierto.encontradas > abierto.mostradas && (
+              <p className="mt-2 text-xs text-warning">
+                Se están mostrando {abierto.mostradas} de {abierto.encontradas} líneas que
+                encontró el filtro. Acote la búsqueda o cuente por grupos.
+              </p>
+            )}
+            {abierto.aCiegas && (
+              <p className="mt-2 rounded-lg bg-primary/10 p-2 text-xs text-text-primary">
+                <strong>Conteo a ciegas.</strong> No se muestra lo que dice el sistema: escriba lo
+                que ve en el estante. Los números se comparan al revisar las diferencias, antes de
+                pedir el ajuste.{" "}
+                <button
+                  type="button"
+                  className="underline"
+                  onClick={() => setFiltroEstado("con_diferencia")}
+                >
+                  Ver las diferencias
+                </button>
+              </p>
+            )}
+          </div>
+
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-sm">
               <thead>
                 <tr className="border-b border-black/5 text-xs uppercase text-text-muted">
                   <th className="py-2">Producto</th>
                   <th className="py-2">Lote</th>
-                  <th className="py-2 text-right">Decía el sistema</th>
+                  {/* LA COLUMNA NO EXISTE EN EL CONTEO A CIEGAS, en vez de
+                      existir con un guion: una columna vacía invita a
+                      preguntar por qué está vacía. */}
+                  {!abierto.aCiegas && <th className="py-2 text-right">Decía el sistema</th>}
                   <th className="py-2">Se contó en</th>
                   <th className="py-2 text-right">Contado</th>
                   <th className="py-2 text-right">Diferencia</th>
@@ -496,14 +663,32 @@ export function ConteoFisico() {
                   const base =
                     contadoBase[id] ??
                     (valor === "" ? null : Number(valor.replace(",", ".")) * factorElegido);
-                  const dif = base === null ? null : base - sistema;
+                  // A CIEGAS NO HAY DIFERENCIA EN PANTALLA: si se mostrara,
+                  // bastaría restar para saber lo que dice el sistema, y el
+                  // conteo a ciegas dejaría de serlo.
+                  const dif = abierto.aCiegas || base === null ? null : base - sistema;
                   return (
-                    <tr key={id} className="border-b border-black/5">
-                      <td className="py-2 font-medium">{l.producto}</td>
-                      <td className="py-2">{l.lote ?? "—"}</td>
-                      <td className="py-2 text-right">
-                        {formatearCantidad(sistema)} {l.unidad_base}
+                    <tr
+                      key={id}
+                      // LA FILA QUE EL BUSCADOR ENCONTRÓ queda marcada: con
+                      // la caja en la mano, encontrarla con los ojos en una
+                      // lista de 1 409 es la mitad del trabajo.
+                      className={`border-b border-black/5 ${
+                        filaBuscada === id ? "bg-primary/10" : ""
+                      }`}
+                    >
+                      <td className="py-2 font-medium">
+                        {l.producto}
+                        {l.codigo ? (
+                          <span className="block text-xs text-text-muted">{l.codigo}</span>
+                        ) : null}
                       </td>
+                      <td className="py-2">{l.lote ?? "—"}</td>
+                      {!abierto.aCiegas && (
+                        <td className="py-2 text-right">
+                          {formatearCantidad(sistema)} {l.unidad_base}
+                        </td>
+                      )}
                       <td className="py-2">
                         {/* SELECTOR-CRUDO-JUSTIFICADO: son las
                             presentaciones de UN producto —una a tres, mas
@@ -537,11 +722,31 @@ export function ConteoFisico() {
                       </td>
                       <td className="py-2 text-right">
                         <input
+                          // `data-contado` es lo que usa el buscador para
+                          // dejarle el cursor acá: encontrar la fila y que
+                          // la persona todavía tenga que hacer clic es
+                          // dejar el trabajo a la mitad.
+                          data-contado={id}
                           className="w-28 rounded-lg border border-black/10 bg-surface px-2 py-1 text-right"
                           value={valor}
                           disabled={abierto.conteo.estado !== "abierto"}
                           onChange={(e) => setContado((c) => ({ ...c, [id]: e.target.value }))}
                           onBlur={() => anotar(id)}
+                          onKeyDown={(e) => {
+                            // ENTER ANOTA Y SALTA A LA SIGUIENTE FILA: se
+                            // cuenta con una mano en el estante y la otra
+                            // en el teclado, no con el mouse.
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              void anotar(id);
+                              const filas = Array.from(
+                                document.querySelectorAll<HTMLInputElement>("[data-contado]")
+                              );
+                              const i = filas.findIndex((f) => f.dataset.contado === id);
+                              filas[i + 1]?.focus();
+                              filas[i + 1]?.select();
+                            }
+                          }}
                         />
                         {base !== null && presElegida && (
                           <span className="block text-xs text-text-muted">

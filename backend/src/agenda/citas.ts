@@ -56,8 +56,27 @@ const EVENTO_POR_ESTADO: Record<string, string> = {
   completada: "cita_completada",
 };
 
+/**
+ * La hora que resulta de sumarle minutos a otra, SIN PASARSE DEL DIA.
+ *
+ * LO QUE PASABA: `aHora(1412 + 30)` devuelve «24:02», y Postgres
+ * rechaza esa hora con «date/time field value out of range». O sea que
+ * **abrir una atencion sin cita despues de las 23:30 fallaba entero**,
+ * y agendar una cita que cruzara la medianoche tambien. Encontrado el
+ * 20/12/2026 a las 23:32, construyendo las plantillas: el verificador
+ * reventó en `abrirAtencion`.
+ *
+ * SE ACOTA A LAS 23:59 Y NO SE PASA AL DIA SIGUIENTE porque el modelo
+ * de la cita es `fecha` + `hora_inicio` + `hora_fin`: una cita que
+ * termina al otro dia no se puede representar sin cambiar la tabla, y
+ * lo que hay que resolver en consulta --el paciente que entra a las
+ * 23:40-- es que la atencion se pueda abrir. Que diga 23:59 en vez de
+ * 00:10 es una imprecision de veinte minutos en la duracion; lo otro
+ * era no poder atender.
+ */
 export function sumarMinutos(horaHHMM: string, minutos: number): string {
-  return aHora(aMinutos(horaHHMM) + minutos);
+  const FIN_DEL_DIA = 23 * 60 + 59;
+  return aHora(Math.min(aMinutos(horaHHMM) + minutos, FIN_DEL_DIA));
 }
 
 export function formatoFechaCorta(fecha: Date | string): string {

@@ -157,7 +157,11 @@ export async function anotarConteo(
   db: PoolClient,
   conteoId: string,
   lineaId: string,
-  datos: { presentacionId?: string; cantidad: string | number }
+  // QUIEN CONTO, desde la migracion 330. Hace falta para «contados por
+  // mi» --dos personas contando estantes distintos al mismo tiempo-- y
+  // para poder preguntarle a la persona correcta por una diferencia, en
+  // vez de recontar todo.
+  datos: { presentacionId?: string; cantidad: string | number; personaId?: string | null }
 ): Promise<{ cantidadBase: number }> {
   const estado = await db.query<{ estado: string }>(
     `SELECT estado FROM inv_conteos WHERE id = $1`,
@@ -185,9 +189,10 @@ export async function anotarConteo(
   const base = cantidad * factor;
   await db.query(
     `UPDATE inv_conteo_lineas
-        SET presentacion_id = $2, cantidad_contada_presentacion = $3, cantidad_contada_base = $4
+        SET presentacion_id = $2, cantidad_contada_presentacion = $3, cantidad_contada_base = $4,
+            contado_por = $6, contado_en = now()
       WHERE id = $1 AND conteo_id = $5`,
-    [lineaId, datos.presentacionId ?? null, cantidad, base, conteoId]
+    [lineaId, datos.presentacionId ?? null, cantidad, base, conteoId, datos.personaId ?? null]
   );
   return { cantidadBase: base };
 }

@@ -680,8 +680,31 @@ export const inventarioApi = {
     ),
 
   conteos: () => pedir<{ conteos: Conteo[] }>("/inventario/conteos"),
-  conteo: (id: string) =>
+  /**
+   * LOS GRUPOS QUE SE PUEDEN CONTAR, con cuántos productos tiene cada
+   * uno. Es lo que llena la lista de «Contar un grupo»: antes la
+   * categoría se escribía a mano y había que saber cómo estaba tecleada.
+   */
+  gruposParaContar: (bodegaId?: string) =>
     pedir<{
+      grupos: Array<{
+        criterio: "linea_negocio" | "categoria" | "controlados";
+        valor: string;
+        etiqueta: string;
+        productos: number;
+      }>;
+    }>(`/inventario/conteos/grupos${bodegaId ? `?bodega=${bodegaId}` : ""}`),
+
+  /**
+   * El conteo con sus líneas FILTRADAS, su avance y el conteo a ciegas
+   * ya resuelto por el servidor. Con 1 409 productos, sin filtros la
+   * pantalla no se puede recorrer.
+   */
+  conteo: (id: string, filtros: Record<string, string | undefined> = {}) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(filtros)) if (v) q.set(k, v);
+    const s = q.toString();
+    return pedir<{
       conteo: Conteo;
       lineas: Array<Record<string, string | null>>;
       presentaciones: Array<{
@@ -690,7 +713,14 @@ export const inventarioApi = {
         nombre: string;
         factor: string;
       }>;
-    }>(`/inventario/conteos/${id}`),
+      avance: { contadas: number; total: number; conDiferencia: number; mias: number };
+      /** `true` cuando la clínica cuenta a ciegas: el sistema viene nulo. */
+      aCiegas: boolean;
+      mostradas: number;
+      encontradas: number;
+      tope: number;
+    }>(`/inventario/conteos/${id}${s ? `?${s}` : ""}`);
+  },
   abrirConteo: (d: Record<string, unknown>) =>
     json<{ id: string; lineas: number }>("/inventario/conteos", "POST", d),
   anotarConteo: (conteoId: string, lineaId: string, d: Record<string, unknown>) =>
@@ -706,7 +736,15 @@ export const inventarioApi = {
    * con su propia barra de progreso, que es lo que una planilla de mil
    * líneas necesita.
    */
-  rutaDeLaPlanilla: (conteoId: string) => `/api/inventario/conteos/${conteoId}/planilla.xlsx`,
+  rutaDeLaPlanilla: (conteoId: string, filtros: Record<string, string | undefined> = {}) => {
+    // LA PLANILLA RESPETA LOS FILTROS: quien eligió «solo farmacia, lo que
+    // falta» y descarga espera esa planilla, no las 1 409 filas. Si la
+    // descarga los ignorara, habría que filtrar de nuevo en Excel.
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(filtros)) if (v) q.set(k, v);
+    const s = q.toString();
+    return `/api/inventario/conteos/${conteoId}/planilla.xlsx${s ? `?${s}` : ""}`;
+  },
 
   /** La planilla llena. Devuelve qué se anotó y qué no se pudo leer. */
   cargarPlanilla: async (conteoId: string, archivo: File) => {

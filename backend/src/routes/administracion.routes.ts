@@ -1,5 +1,18 @@
 import { NextFunction, Request, Response, Router } from "express";
 import { authenticate, withTenantClient } from "../middleware/auth";
+import {
+  asignarPlantillaAMotivo,
+  borrarPlantilla,
+  crearPlantilla,
+  duplicarPlantilla,
+  editarPlantilla,
+  listarPlantillas,
+  motivosConSuPlantilla,
+  // SE RENOMBRA AL IMPORTAR: `clinica/documentosClinicos` ya exporta un
+  // `PlantillaInvalida` --el de las plantillas de consentimiento-- y son
+  // dos cosas distintas con el mismo nombre. Acá se distingue cuál es.
+  PlantillaInvalida as PlantillaDeExamenInvalida,
+} from "../expediente/plantillas";
 import { exigirPermiso, soloPersonalDeLaClinica, tienePermiso } from "../permisos";
 import {
   alternarActivo,
@@ -976,3 +989,114 @@ administracionRouter.post("/procedimientos/:id/leido", async (req, res) => {
     fallo(res, err, "POST /administracion/procedimientos/:id/leido");
   }
 });
+
+// =====================================================================
+// PLANTILLAS DEL EXAMEN POR SISTEMAS — D-041, 20 de diciembre de 2026
+// =====================================================================
+//
+// Qué sistemas se examinan en cada tipo de atención. El modelo está
+// desde la migración 105 y el vínculo motivo → plantilla desde la 321;
+// lo que no existía era ninguna pantalla, así que gastro y otros cinco
+// motivos de Medicavet usan la lista de consulta general y la clínica
+// no podía cambiarlo.
+//
+// LEER lo puede todo el personal de la clínica --un médico quiere ver
+// qué va a examinar--; ESCRIBIR pide `catalogos.clinicos.editar`, que
+// es el permiso del resto de los catálogos clínicos y que el médico y
+// el administrador ya tienen desde la migración 301.
+
+/** Para que el error de negocio salga como 400 con su frase, no como 500. */
+function falloDePlantilla(res: Response, err: unknown, donde: string) {
+  if (err instanceof PlantillaDeExamenInvalida) {
+    res.status(400).json({ error: err.message });
+    return;
+  }
+  fallo(res, err, donde);
+}
+
+administracionRouter.get("/plantillas-atencion", async (req, res) => {
+  try {
+    res.json({
+      plantillas: await listarPlantillas(req.db!, req.auth!.tenantId!),
+      motivos: await motivosConSuPlantilla(req.db!, req.auth!.tenantId!),
+    });
+  } catch (err) {
+    fallo(res, err, "GET /administracion/plantillas-atencion");
+  }
+});
+
+administracionRouter.post(
+  "/plantillas-atencion",
+  exigirPermiso("catalogos.clinicos.editar"),
+  async (req, res) => {
+    const b = req.body ?? {};
+    try {
+      // DUPLICAR Y CREAR POR LA MISMA PUERTA: duplicar es crear con los
+      // sistemas de otra, y separarlas en dos rutas obligaría a la
+      // pantalla a saber cuál llamar.
+      const r = b.duplicarDe
+        ? await duplicarPlantilla(req.db!, req.auth!.tenantId!, b.duplicarDe, b.nombre)
+        : await crearPlantilla(req.db!, req.auth!.tenantId!, {
+            nombre: b.nombre,
+            sistemas: b.sistemas,
+          });
+      res.status(201).json(r);
+    } catch (err) {
+      falloDePlantilla(res, err, "POST /administracion/plantillas-atencion");
+    }
+  }
+);
+
+administracionRouter.patch(
+  "/plantillas-atencion/:id",
+  exigirPermiso("catalogos.clinicos.editar"),
+  async (req, res) => {
+    const b = req.body ?? {};
+    try {
+      res.json(
+        await editarPlantilla(req.db!, req.auth!.tenantId!, req.params.id, {
+          nombre: b.nombre,
+          sistemas: b.sistemas,
+          activo: b.activo,
+        })
+      );
+    } catch (err) {
+      falloDePlantilla(res, err, "PATCH /administracion/plantillas-atencion/:id");
+    }
+  }
+);
+
+administracionRouter.delete(
+  "/plantillas-atencion/:id",
+  exigirPermiso("catalogos.clinicos.editar"),
+  async (req, res) => {
+    try {
+      res.json(await borrarPlantilla(req.db!, req.auth!.tenantId!, req.params.id));
+    } catch (err) {
+      falloDePlantilla(res, err, "DELETE /administracion/plantillas-atencion/:id");
+    }
+  }
+);
+
+// A QUÉ TIPO DE ATENCIÓN SE LE ASIGNA. Va acá y no en el catálogo de
+// motivos porque es la misma pantalla la que lo resuelve; el catálogo
+// sigue pudiendo cambiarlo por su propio camino.
+administracionRouter.put(
+  "/plantillas-atencion/motivos/:motivoId",
+  exigirPermiso("catalogos.clinicos.editar"),
+  async (req, res) => {
+    const b = req.body ?? {};
+    try {
+      res.json(
+        await asignarPlantillaAMotivo(
+          req.db!,
+          req.auth!.tenantId!,
+          req.params.motivoId,
+          b.plantillaId
+        )
+      );
+    } catch (err) {
+      falloDePlantilla(res, err, "PUT /administracion/plantillas-atencion/motivos/:motivoId");
+    }
+  }
+);

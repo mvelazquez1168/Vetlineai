@@ -71,6 +71,7 @@ import {
   moverLineaDeProveedor,
 } from "../inventario/ordenesEdicion";
 import { abrirConteo, anotarConteo, cerrarConteo } from "../inventario/conteos";
+import { gruposParaContar, lineasDelConteo } from "../inventario/conteoConsulta";
 import {
   cargarPlanillaDeConteo,
   planillaDeConteo,
@@ -1370,17 +1371,49 @@ inventarioRouter.get("/conteos", async (req, res) => {
   res.json({ conteos: r.rows });
 });
 
+// VA ANTES DE `/conteos/:id` POR EL ORDEN DE RUTAS DE EXPRESS: con el
+// orden al reves, «grupos» se leeria como un id de conteo y la lista
+// nunca llegaria. Es el mismo cuidado que en expediente.routes.ts.
+// QUÉ GRUPOS SE PUEDEN CONTAR, con cuántos productos tiene cada uno.
+//
+// Es lo que llena la lista de «Contar un grupo». Antes el valor del grupo
+// se ESCRIBÍA A MANO, y quien cuenta no tiene por qué saber que la línea
+// se llama `pet_shop` ni adivinar cómo se tecleó una categoría.
+inventarioRouter.get("/conteos/grupos", async (req, res) => {
+  try {
+    res.json({
+      grupos: await gruposParaContar(
+        req.db!,
+        req.auth!.tenantId!,
+        typeof req.query.bodega === "string" ? req.query.bodega : undefined
+      ),
+    });
+  } catch (err) {
+    fallo(res, err, "GET /inventario/conteos/grupos");
+  }
+});
+
+// EL DETALLE DEL CONTEO, FILTRADO (21/12). Medicavet tiene 1 409
+// productos: sin filtros ni buscador, la pantalla era una lista que nadie
+// podía recorrer con la caja en la mano. El filtrado y el avance se
+// resuelven en la base --ver `conteoConsulta.ts`-- porque el avance tiene
+// que contar TODAS las líneas, no las que la pantalla haya cargado.
 inventarioRouter.get("/conteos/:id", async (req, res) => {
   const c = await req.db!.query(`SELECT * FROM inv_conteos WHERE id = $1`, [req.params.id]);
   if (c.rows.length === 0) return res.status(404).json({ error: "No existe ese conteo." });
-  const lineas = await req.db!.query(
-    `SELECT cl.*, p.nombre AS producto, p.unidad_base, l.numero AS lote
-       FROM inv_conteo_lineas cl
-       JOIN inv_productos p ON p.id = cl.producto_id
-       LEFT JOIN inv_lotes l ON l.id = cl.lote_id
-      WHERE cl.conteo_id = $1 ORDER BY p.nombre`,
-    [req.params.id]
-  );
+  const datos = await lineasDelConteo(req.db!, req.auth!.tenantId!, req.params.id, {
+    q: typeof req.query.q === "string" ? req.query.q : undefined,
+    lineaNegocio: typeof req.query.linea === "string" ? req.query.linea : undefined,
+    categoria: typeof req.query.categoria === "string" ? req.query.categoria : undefined,
+    estado: typeof req.query.estado === "string" ? req.query.estado : undefined,
+    personaId: req.auth!.userId,
+    limite: req.query.limite ? Number(req.query.limite) : undefined,
+    // REVISAR LAS DIFERENCIAS DESTAPA EL NÚMERO DEL SISTEMA, aunque la
+    // clínica cuente a ciegas: es el momento en que hay que compararlos
+    // para decidir el ajuste.
+    revisando: req.query.revisando === "true" || req.query.estado === "con_diferencia",
+  });
+  const lineas = { rows: datos.lineas };
   // Las presentaciones de los productos del conteo, para poder anotar
   // "2 cajas" en vez de obligar a multiplicar por 20 de cabeza. La
   // conversión a unidad base la hace `anotarConteo`, no la pantalla.
@@ -1392,7 +1425,16 @@ inventarioRouter.get("/conteos/:id", async (req, res) => {
       ORDER BY pr.factor DESC`,
     [req.params.id]
   );
-  res.json({ conteo: c.rows[0], lineas: lineas.rows, presentaciones: presentaciones.rows });
+  res.json({
+    conteo: c.rows[0],
+    lineas: lineas.rows,
+    presentaciones: presentaciones.rows,
+    avance: datos.avance,
+    aCiegas: datos.aCiegas,
+    mostradas: datos.mostradas,
+    encontradas: datos.encontradas,
+    tope: datos.tope,
+  });
 });
 
 inventarioRouter.post("/conteos", async (req, res) => {
@@ -1409,7 +1451,12 @@ inventarioRouter.post("/conteos", async (req, res) => {
 
 inventarioRouter.put("/conteos/:id/lineas/:lineaId", async (req, res) => {
   try {
-    const r = await anotarConteo(req.db!, req.params.id, req.params.lineaId, req.body);
+    const r = await anotarConteo(req.db!, req.params.id, req.params.lineaId, {
+      ...req.body,
+      // QUIÉN CONTÓ sale de la sesión, nunca del cuerpo: si viniera del
+      // navegador, «contados por mí» sería lo que cada quien diga que es.
+      personaId: req.auth!.userId,
+    });
     res.json(r);
   } catch (err) {
     fallo(res, err, "PUT /inventario/conteos/:id/lineas/:lineaId");
@@ -1423,6 +1470,15 @@ inventarioRouter.get("/conteos/:id/planilla.xlsx", async (req, res) => {
     const xlsx = await planillaDeConteo(req.db!, req.auth!.tenantId!, req.params.id, {
       usuario: req.auth!.userId,
       zonaHoraria: req.auth!.zonaHoraria,
+      // LOS MISMOS FILTROS DE LA PANTALLA: quien eligió «solo farmacia, lo
+      // que falta» y descarga espera esa planilla, no las 1 409 filas.
+      filtros: {
+        q: typeof req.query.q === "string" ? req.query.q : undefined,
+        lineaNegocio: typeof req.query.linea === "string" ? req.query.linea : undefined,
+        categoria: typeof req.query.categoria === "string" ? req.query.categoria : undefined,
+        estado: typeof req.query.estado === "string" ? req.query.estado : undefined,
+        personaId: req.auth!.userId,
+      },
     });
     res.setHeader(
       "Content-Type",

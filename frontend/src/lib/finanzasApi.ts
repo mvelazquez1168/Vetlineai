@@ -254,7 +254,18 @@ export const finanzasApi = {
     generaCuentaPorPagar?: boolean;
     vencimiento?: string | null;
     documento?: string | null;
-  }) => enviar<{ id: string; cuentaPagarId: string | null }>("/finanzas/gastos", "POST", datos),
+    /** «Repetir»: deja el gasto anotado como recurrente y los liga. */
+    repetir?: {
+      frecuencia: "mensual" | "trimestral" | "anual";
+      diaDelMes?: number;
+      mesAncla?: number;
+    } | null;
+  }) =>
+    enviar<{ id: string; cuentaPagarId: string | null; recurrenteId: string | null }>(
+      "/finanzas/gastos",
+      "POST",
+      datos
+    ),
   gastoDesdeComprobante: (datos: {
     recibidoId: string;
     categoriaId: string;

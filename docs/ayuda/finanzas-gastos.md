@@ -34,7 +34,19 @@ Un **gasto recurrente** no es un gasto: es la instrucción de que cada vez que t
 uno. El alquiler todos los meses, el mantenimiento del equipo cada tres, la póliza una vez al
 año.
 
-### Anotar uno
+### Anotar uno, desde el gasto que se está registrando
+
+Lo más corto: al **registrar un gasto**, marque **«Repetir: este gasto vuelve todos los meses»** y
+elija cada cuánto (todos los meses, cada tres, una vez al año). Con eso queda anotado, sin tener
+que escribirlo de nuevo en otra parte:
+
+- se repite **el día de la fecha del gasto**, con ese mismo monto como estimado;
+- el gasto que acaba de registrar **ya cuenta como el de su mes**, así que «Generar los
+  recurrentes del mes» no lo duplica;
+- una póliza anual pagada en marzo queda anclada **en marzo**, no en enero;
+- después se edita, se pausa o se borra en **Gastos recurrentes**, como cualquier otro.
+
+### Anotar uno aparte
 
 1. *Finanzas › Gastos* › **Gastos recurrentes**.
 2. **+ Nuevo recurrente**.

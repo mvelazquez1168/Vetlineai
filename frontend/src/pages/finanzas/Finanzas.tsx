@@ -507,6 +507,13 @@ function PanelGastos({ puedeRegistrar }: { puedeRegistrar: boolean }) {
     monto: string;
     sinComprobante: boolean;
     generaCuentaPorPagar: boolean;
+    /**
+     * «REPETIR» — defecto 4 del 20/12. El alquiler se registra una vez y
+     * queda anotado para los meses que vienen, sin tener que ir después a
+     * la sección de recurrentes y escribirlo de nuevo.
+     */
+    repetir: boolean;
+    frecuencia: "mensual" | "trimestral" | "anual";
   } | null>(null);
   // EL RECURRENTE QUE SE ESTA EDITANDO. `id` vacio = uno nuevo; es el
   // mismo formulario para crear y para editar a proposito, porque son el
@@ -559,8 +566,16 @@ function PanelGastos({ puedeRegistrar }: { puedeRegistrar: boolean }) {
         monto: Number(nuevo.monto),
         sinComprobante: nuevo.sinComprobante,
         generaCuentaPorPagar: nuevo.generaCuentaPorPagar,
+        // EL DÍA Y EL MES DEL RECURRENTE SALEN DE LA FECHA DEL GASTO, y
+        // eso lo resuelve el servidor: acá se diría lo mismo con otro
+        // código y un día dirían cosas distintas.
+        repetir: nuevo.repetir ? { frecuencia: nuevo.frecuencia } : null,
       });
-      toast.exito("Gasto registrado.");
+      toast.exito(
+        nuevo.repetir
+          ? "Gasto registrado, y anotado para que se repita. Está en «Gastos recurrentes»."
+          : "Gasto registrado."
+      );
       setNuevo(null);
       setRecargar((n) => n + 1);
     } catch (err) {
@@ -688,6 +703,8 @@ function PanelGastos({ puedeRegistrar }: { puedeRegistrar: boolean }) {
                 monto: "",
                 sinComprobante: true,
                 generaCuentaPorPagar: false,
+                repetir: false,
+                frecuencia: "mensual",
               })
             }
           >
@@ -988,6 +1005,45 @@ function PanelGastos({ puedeRegistrar }: { puedeRegistrar: boolean }) {
               />
               No tiene comprobante electrónico
             </label>
+
+            {/* REPETIR — defecto 4 del 20/12. Antes esto solo existía en
+                una sección aparte: había que registrar el gasto y después
+                acordarse de ir a escribirlo de nuevo como recurrente. */}
+            <div className="rounded-xl border border-black/10 bg-surface-soft p-3">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={nuevo.repetir}
+                  onChange={(e) => setNuevo({ ...nuevo, repetir: e.target.checked })}
+                />
+                Repetir: este gasto vuelve todos los meses
+              </label>
+              {nuevo.repetir && (
+                <div className="mt-2 space-y-2">
+                  <Select
+                    label="Cada cuánto"
+                    value={nuevo.frecuencia}
+                    onChange={(e) =>
+                      setNuevo({
+                        ...nuevo,
+                        frecuencia: e.target.value as "mensual" | "trimestral" | "anual",
+                      })
+                    }
+                    options={[
+                      { value: "mensual", label: "Todos los meses" },
+                      { value: "trimestral", label: "Cada tres meses" },
+                      { value: "anual", label: "Una vez al año" },
+                    ]}
+                  />
+                  <p className="text-xs text-text-muted">
+                    Se repite el <strong>día de la fecha de arriba</strong>, con este mismo monto
+                    como estimado. Este gasto ya cuenta como el de su mes, así que «Generar los
+                    recurrentes del mes» no lo va a duplicar. Se edita, se pausa o se borra en
+                    «Gastos recurrentes».
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </Modal>

@@ -31,6 +31,10 @@
 //   9. `proxima_fecha` dice la verdad --y una fecha que no pasó--, y la
 //      calcula la misma función que usa el generador.
 //  10. Aislamiento: el recurrente de otra clínica no se ve ni se borra.
+//  11. «REPETIR» AL REGISTRAR EL GASTO --defecto 4 del 20/12--: el
+//      alquiler se anota una vez, desde la misma pantalla donde se
+//      registra el gasto, y el gasto registrado cuenta como el de su mes
+//      --o sea que «Generar los recurrentes del mes» no lo duplica--.
 
 import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
@@ -40,6 +44,7 @@ import {
   guardarRecurrente,
   borrarRecurrente,
   generarPendientes,
+  registrarGasto,
 } from "../finanzas/gastos";
 
 const PREFIJO = "probe-recurrentes";
@@ -376,7 +381,105 @@ async function main() {
   );
 
   // -------------------------------------------------------------------
-  console.log("\n=== 11. Limpieza ===");
+  console.log("\n=== 11. «Repetir» al registrar el gasto ===");
+  //
+  // Antes de hoy esto eran dos tareas en dos lugares: registrar el gasto
+  // y después acordarse de ir a «Gastos recurrentes» y escribirlo de
+  // nuevo. Nadie lo hacía: en producción no hay ni un recurrente cargado.
+  const conRepeticion = await conAlcanceTenant(tenantId, (db) =>
+    registrarGasto(db, tenantId, {
+      fecha: "2027-05-12",
+      categoriaId,
+      descripcion: "Internet de la clínica",
+      monto: 32000,
+      sinComprobante: true,
+      personaId,
+      repetir: { frecuencia: "mensual" },
+    })
+  );
+  assert(
+    !!conRepeticion.recurrenteId,
+    "registrar un gasto con «Repetir» crea el recurrente en el mismo acto",
+    conRepeticion.recurrenteId
+  );
+  const elNuevo = (
+    await conAlcanceTenant(tenantId, (db) => recurrentes(db, tenantId, "2027-05-12"))
+  ).find((r) => r.id === conRepeticion.recurrenteId);
+  igual(
+    [elNuevo?.descripcion, Number(elNuevo?.monto_estimado), elNuevo?.frecuencia],
+    ["Internet de la clínica", 32000, "mensual"],
+    "y queda con la descripción, el monto y la frecuencia del gasto"
+  );
+  igual(
+    elNuevo?.dia_del_mes,
+    12,
+    "el día sale de la fecha del gasto (12 de mayo), sin preguntarlo aparte"
+  );
+  igual(
+    elNuevo?.pendiente_este_mes,
+    false,
+    "y mayo NO queda pendiente: el gasto que se acaba de registrar ES el de su mes"
+  );
+
+  // LO QUE DE VERDAD IMPORTA: que el botón no lo duplique.
+  const generaMayo = await conAlcanceTenant(tenantId, (db) =>
+    generarPendientes(db, tenantId, "2027-05-01", personaId)
+  );
+  const deMayo = await pool.query<{ n: string }>(
+    `SELECT count(*)::text AS n FROM fin_gastos
+      WHERE recurrente_id = $1 AND date_trunc('month', fecha) = date '2027-05-01'`,
+    [conRepeticion.recurrenteId]
+  );
+  igual(
+    deMayo.rows[0].n,
+    "1",
+    "tras «Generar los recurrentes del mes» sigue habiendo UN gasto de mayo, no dos"
+  );
+  assert(
+    generaMayo.generados >= 0,
+    "y el generador corre sin error con un recurrente recién nacido",
+    generaMayo.generados
+  );
+
+  // Y EN JUNIO SÍ SE GENERA: que no duplique el mes pagado no puede
+  // significar que deje de repetirse.
+  await conAlcanceTenant(tenantId, (db) =>
+    generarPendientes(db, tenantId, "2027-06-01", personaId)
+  );
+  const deJunio = await pool.query<{ n: string; monto: string }>(
+    `SELECT count(*)::text AS n, max(monto)::text AS monto FROM fin_gastos
+      WHERE recurrente_id = $1 AND date_trunc('month', fecha) = date '2027-06-01'`,
+    [conRepeticion.recurrenteId]
+  );
+  igual(
+    [deJunio.rows[0].n, Number(deJunio.rows[0].monto)],
+    ["1", 32000],
+    "en junio se genera el estimado, con el monto del gasto original"
+  );
+
+  // UNA PÓLIZA ANUAL PAGADA EN MARZO SE ANCLA EN MARZO, no en enero.
+  const anualDesdeGasto = await conAlcanceTenant(tenantId, (db) =>
+    registrarGasto(db, tenantId, {
+      fecha: "2027-03-08",
+      categoriaId,
+      descripcion: "Póliza de responsabilidad civil",
+      monto: 210000,
+      sinComprobante: true,
+      personaId,
+      repetir: { frecuencia: "anual" },
+    })
+  );
+  const laPoliza = (
+    await conAlcanceTenant(tenantId, (db) => recurrentes(db, tenantId, "2027-03-08"))
+  ).find((r) => r.id === anualDesdeGasto.recurrenteId);
+  igual(
+    [laPoliza?.frecuencia, laPoliza?.mes_ancla, laPoliza?.dia_del_mes],
+    ["anual", 3, 8],
+    "la anual se ancla en el mes del gasto: marzo, no enero"
+  );
+
+  // -------------------------------------------------------------------
+  console.log("\n=== 12. Limpieza ===");
   await limpiar();
   const quedan = await pool.query<{ n: string }>(
     `SELECT count(*)::text AS n FROM tenants WHERE nombre LIKE $1`,

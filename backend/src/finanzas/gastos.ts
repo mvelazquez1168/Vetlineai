@@ -115,8 +115,28 @@ export async function registrarGasto(
     vencimiento?: string | null;
     documento?: string | null;
     personaId: string;
+    /**
+     * «REPETIR» — defecto 4 del 20/12.
+     *
+     * El alquiler se registra UNA vez y se repite todos los meses. Hasta
+     * hoy eso eran dos tareas en dos lugares --registrar el gasto, y
+     * después acordarse de ir a «Gastos recurrentes» y escribirlo de
+     * nuevo--, así que nadie lo hacía: en producción no hay ni un
+     * recurrente cargado.
+     *
+     * Con esto, el mismo gasto deja anotado que se repite. El gasto que
+     * se está registrando **queda ligado al recurrente** para que
+     * «Generar los recurrentes del mes» no cree un segundo estimado del
+     * mes que ya se pagó.
+     */
+    repetir?: {
+      frecuencia: "mensual" | "trimestral" | "anual";
+      /** Por omisión, el día de la fecha del gasto. */
+      diaDelMes?: number;
+      mesAncla?: number;
+    } | null;
   }
-): Promise<{ id: string; cuentaPagarId: string | null }> {
+): Promise<{ id: string; cuentaPagarId: string | null; recurrenteId: string | null }> {
   if (!(datos.monto > 0)) throw new GastoInvalido("El monto del gasto tiene que ser mayor que cero.");
   if (!datos.descripcion?.trim()) {
     throw new GastoInvalido("El gasto necesita una descripción: «otros ₡80 000» no se puede auditar.");
@@ -150,6 +170,36 @@ export async function registrarGasto(
     cuentaPagarId = cuenta.id;
   }
 
+  // EL RECURRENTE, ANTES DEL GASTO, para poder ligarlos. Si esto falla,
+  // el gasto no se escribe: media operación --un gasto que dice que se
+  // repite y ningún recurrente detrás-- es peor que un error.
+  let recurrenteId: string | null = datos.recurrenteId ?? null;
+  if (datos.repetir) {
+    const dia =
+      datos.repetir.diaDelMes ??
+      // EL DÍA SALE DE LA FECHA DEL GASTO, acotado a 28 por la misma
+      // razón que `guardarRecurrente`: el 31 no existe en febrero.
+      Math.min(28, Math.max(1, Number(String(datos.fecha).slice(8, 10)) || 1));
+    const rec = await guardarRecurrente(db, tenantId, {
+      categoriaId: datos.categoriaId,
+      proveedorId: datos.proveedorId ?? null,
+      descripcion: datos.descripcion.trim(),
+      montoEstimado: datos.monto,
+      moneda: datos.moneda ?? "CRC",
+      diaDelMes: dia,
+      lineaNegocio: datos.lineaNegocio ?? null,
+      frecuencia: datos.repetir.frecuencia,
+      mesAncla:
+        datos.repetir.frecuencia === "mensual"
+          ? 1
+          : datos.repetir.mesAncla ??
+            // El ancla también sale de la fecha: una póliza anual pagada
+            // en marzo toca en marzo, no en enero.
+            (Number(String(datos.fecha).slice(5, 7)) || 1),
+    });
+    recurrenteId = rec.id;
+  }
+
   const r = await db.query<{ id: string }>(
     `INSERT INTO fin_gastos
        (tenant_id, fecha, categoria_id, proveedor_id, descripcion, moneda, monto,
@@ -168,13 +218,13 @@ export async function registrarGasto(
       datos.lineaNegocio ?? null,
       datos.recibidoId ?? null,
       cuentaPagarId,
-      datos.recurrenteId ?? null,
+      recurrenteId,
       datos.sinComprobante ?? false,
       datos.respaldoUrl ?? null,
       datos.personaId,
     ]
   );
-  return { id: r.rows[0].id, cuentaPagarId };
+  return { id: r.rows[0].id, cuentaPagarId, recurrenteId };
 }
 
 /**

@@ -299,6 +299,10 @@ finanzasRouter.post("/gastos", puedeRegistrar, async (req, res) => {
         generaCuentaPorPagar: b.generaCuentaPorPagar,
         vencimiento: b.vencimiento,
         documento: b.documento,
+        // «Repetir» al registrar el gasto (defecto 4 del 20/12). La
+        // frecuencia se valida en `guardarRecurrente`, que es donde ya
+        // vivía esa regla.
+        repetir: b.repetir ?? null,
         personaId: req.auth!.userId,
       })
     );

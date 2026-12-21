@@ -64,6 +64,48 @@ export default [
     },
   },
   {
+    // EL TIQUETE CON DOCUMENTO INTERNO (pantallas de caja, 2/3).
+    //
+    // POR QUE UN COBRO FIJO Y NO UNO CUALQUIERA: para que el tiquete diga
+    // «DOCUMENTO INTERNO» la venta tiene que haberse cobrado con el envio
+    // a Hacienda APAGADO. Este cobro se hizo asi a proposito el 20 de
+    // diciembre en la Clinica Demo —se apago el interruptor, se cobro una
+    // consulta de ₡26 000 con ₡30 000 en efectivo, y se volvio a
+    // encender—. El tiquete conserva su documento interno para siempre,
+    // asi que la captura se vuelve a tomar sin tocar nada.
+    //
+    // Y DE PASO MUESTRA EL VUELTO: ₡30 000 entregados, ₡4 000 de vuelto y
+    // ₡26 000 cobrados, que es lo que ahora suman las tarjetas de la caja.
+    nombre: "caja-documento-interno",
+    rol: "caja",
+    ruta: "/ventas/tiquete/272d60d5-69a0-4677-bdf6-56695a15f012",
+    alto: 1050,
+    async antes(pagina) {
+      const nodo = pagina.locator("text=/DOCUMENTO INTERNO/").first();
+      await nodo.waitFor({ timeout: 30000 });
+      await nodo.evaluate((n) => n.scrollIntoView({ block: "center" }));
+      await pagina.waitForTimeout(700);
+      const caja = await nodo.boundingBox();
+      if (!caja) return undefined;
+      const y = Math.max(0, caja.y - 300);
+      return { x: 0, y, width: 1280, height: Math.min(560, 1050 - y) };
+    },
+  },
+  {
+    // LA DEVOLUCION, desde la fila del cobro (pantallas de caja, 3/3).
+    nombre: "caja-devolucion",
+    rol: "caja",
+    ruta: "/caja",
+    alto: 1050,
+    async antes(pagina) {
+      const boton = pagina.locator("button", { hasText: /^Devolución$/ }).first();
+      await boton.waitFor({ timeout: 30000 });
+      await boton.evaluate((n) => n.scrollIntoView({ block: "center" }));
+      await boton.click();
+      await pagina.waitForTimeout(2500);
+    },
+  },
+  {
     nombre: "caja-aprobaciones",
     rol: "caja",
     ruta: "/ventas/aprobaciones",

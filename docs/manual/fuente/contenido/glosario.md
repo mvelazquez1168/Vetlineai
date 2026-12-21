@@ -513,6 +513,16 @@ corta: Una dosis que depende del peso del animal.
 ejemplo: 12,5 mg por kilo en un perro de 18,4 kg son 230 mg. El sistema hace la cuenta y muestra los dos números, no solo el resultado.
 relacionado: posología, receta
 
+## Preventivo
+corta: Lo que se le aplica al paciente sano para que no se enferme, y que se repite cada tanto.
+ejemplo: Las vacunas, las desparasitaciones y —desde diciembre de 2026— la limpieza dental. Los tres tienen su próxima fecha y su aviso al dueño.
+relacionado: vacuna, desparasitación, protocolo preventivo, recordatorio
+
+Lo que distingue a un preventivo de cualquier otro servicio es que **el sistema sabe cuándo toca el
+siguiente**: cada uno fija su próxima fecha al aplicarse, y de esa fecha sale el [[recordatorio]] al
+dueño. Por eso tienen pestaña propia en el expediente y aparecen en
+**Lo que se enviaría**.
+
 ## Protocolo preventivo
 corta: Cada cuántos meses toca la próxima vacuna o desparasitación.
 ejemplo: La séxtuple se repite cada 12 meses. Si la última fue en marzo, el sistema sabe que la próxima es en marzo del año que viene.

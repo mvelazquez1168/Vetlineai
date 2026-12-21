@@ -49,9 +49,26 @@ solo mira.
 2. **Movimiento de efectivo**: entradas y salidas que no son ventas.
 3. **Cerrar con arqueo**: el cierre del día.
 4. **Cobrar**: abre una cuenta nueva y lleva a la pantalla de [[cobro]].
-5. **Cobrado hoy**, repartido por [[medio de pago]]: efectivo, tarjetas, SINPE Móvil, efectivo en
-   dólares, a crédito y contra [[anticipo]].
+5. **Cobrado en esta sesión** y **Cobrado hoy**, que son **dos números distintos** y por eso son
+   dos tarjetas. Debajo, el reparto por [[medio de pago]]: efectivo, tarjetas, SINPE Móvil,
+   efectivo en dólares, a crédito y contra [[anticipo]].
 }}
+
+:::importante
+**Las tarjetas dicen lo cobrado, no lo que el cliente entregó.** Una cuenta de ₡1 356 pagada con un
+billete de ₡2 000 suma **₡1 356** en «Efectivo», no ₡2 000: **el vuelto no es ingreso de la
+clínica**. Es un cambio de criterio del 19 de diciembre, y vale igual en la caja del día, en
+«Cobrado hoy», en el reporte de ventas, en el asesor y en la exportación para el contador — **una
+sola definición, leída por todos**.
+
+Lo entregado no se pierde: queda guardado y es lo que la exportación contable informa aparte.
+:::
+
+:::consejo
+**Si la sesión quedó abierta de ayer, la pantalla lo dice** y recomienda cerrarla: «se puede seguir
+cobrando, pero el arqueo va a comparar el efectivo de los dos días juntos». Para eso están las dos
+tarjetas: «Cobrado en esta sesión» es con lo que cuadra la gaveta, y «Cobrado hoy» es lo del día.
+:::
 
 ## Cómo se hace cada cosa
 
@@ -82,6 +99,34 @@ solo mira.
 6. Presione **Cobrar (F4)**.
 7. Elija el o los [[medio de pago|medios de pago]] y confirme.
    > Una misma cuenta se puede pagar con varios medios: parte en efectivo y parte con tarjeta.
+:::
+
+#### Cuando la clínica todavía no factura electrónicamente
+
+{{captura caja-documento-interno | El tiquete con **DOCUMENTO INTERNO** y la línea de **SIN VALOR FISCAL**.}}
+
+La caja **cobra igual con la facturación electrónica apagada**. Es lo que permite empezar a trabajar
+antes de terminar de configurar Hacienda. En ese caso la venta no sale con
+[[comprobante electrónico]] sino con un **documento interno**, y el papel lo dice con todas las
+letras:
+
+> **DOCUMENTO INTERNO**
+> N.º 14
+> **SIN VALOR FISCAL. No es una factura electrónica y no se declaró a Hacienda.**
+> Si necesita factura electrónica, pídala en la clínica.
+
+:::importante
+**Una venta tiene comprobante electrónico o documento interno, nunca los dos.** El número es propio
+de la clínica y va en el mismo lugar donde iría la clave de Hacienda.
+
+Si la venta se cobra en dos partes, **el segundo cobro reimprime ese mismo número**: el documento es
+uno por venta, no uno por cobro.
+:::
+
+:::irreversible
+**Lo cobrado mientras el envío estuvo apagado no se manda a Hacienda después.** Emitirlo más tarde
+duplicaría el ingreso declarado. Quien necesite factura electrónica de una de esas ventas tiene que
+pedirla en la clínica. Dónde se enciende y se apaga: [Facturación](cap:facturacion#el-interruptor-de-envio-a-hacienda).
 :::
 
 :::consejo
@@ -161,6 +206,36 @@ por cuánto**, para que nadie anule a ciegas.
 Una cuenta que **nunca llegó a tener nada** se descarta sola: no ensucia la lista ni se lleva un
 número.
 :::
+
+### Devolver un producto de una venta cobrada
+
+{{captura caja-devolucion | **Devolución**, desde la fila del cobro.}}
+
+En la lista de cobros del día, cada fila trae **Devolución**.
+
+:::pasos
+1. Presione **Devolución** en la fila del cobro.
+2. Elija **la línea** que se devuelve.
+   > Se devuelve **una línea, no la venta entera**: el cliente puede devolver el producto y quedarse
+   > con la consulta.
+3. Elija el **motivo** de la lista: el cliente ya no lo necesitaba, el producto venía dañado o
+   vencido, se despachó un producto equivocado, cambió la indicación médica, u **Otro** —que pide
+   escribir qué pasó—.
+4. **Pedir la devolución**.
+:::
+
+:::importante
+**Esto pide la devolución, no la aplica.** Al aprobarla, el producto **vuelve a su mismo [[lote]]** y el
+[[cargo]] queda anulado. Si quien la pide es administrador, **se aprueba en el mismo paso** y queda
+escrito que fue esa persona.
+
+**Solo se devuelven productos que salieron del inventario.** Un servicio ya prestado **se anula, no
+se devuelve**, y por eso no aparece en la lista.
+:::
+
+El motivo se elige de una lista cerrada y no se escribe libre a propósito: es la única manera de
+poder contar después cuántas devoluciones fueron por producto en mal estado. Las aprobadas y las
+rechazadas quedan en **Ventas › Anulaciones, devoluciones y descuentos**.
 
 ### Mover efectivo que no es una venta
 

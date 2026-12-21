@@ -7,6 +7,7 @@
       {
         "titulo": "Para empezar",
         "capitulos": [
+          "novedades",
           "entrar",
           "inicio",
           "chat"
@@ -104,7 +105,8 @@
       "capitulos": [
         "01-que-es-y-como-entrar.md",
         "02-inicio-menu-buscador-asistente.md",
-        "03-puesta-en-marcha.md"
+        "03-puesta-en-marcha.md",
+        "55-novedades-diciembre.md"
       ]
     },
     {

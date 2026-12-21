@@ -49,6 +49,26 @@ export default [
     ],
   },
   {
+    // EL SELECTOR HOY / PROXIMO ENVIO (punto 1 de los doce, 16/12). El
+    // recorte arranca en el selector y toma el aviso de si el envio de
+    // hoy ya salio, que es el dato por el que existe la pantalla.
+    nombre: "envios-selector-tanda",
+    rol: "admin",
+    ruta: "/admin/lo-que-se-enviaria",
+    alto: 1050,
+    espera: 3000,
+    async antes(pagina) {
+      const nodo = pagina.locator("button", { hasText: /^Próximo envío$/ }).first();
+      await nodo.waitFor({ timeout: 30000 });
+      await nodo.evaluate((n) => n.scrollIntoView({ block: "center" }));
+      await pagina.waitForTimeout(800);
+      const caja = await nodo.boundingBox();
+      if (!caja) return undefined;
+      const y = Math.max(0, caja.y - 40);
+      return { x: 0, y, width: 1280, height: Math.min(330, 1050 - y) };
+    },
+  },
+  {
     // LA COPIA OCULTA, abajo de Notificaciones.
     nombre: "avisos-copia-oculta",
     rol: "admin",

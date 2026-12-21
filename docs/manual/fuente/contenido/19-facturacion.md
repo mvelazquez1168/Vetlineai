@@ -58,6 +58,47 @@ solos cada minuto. La venta no se bloquea: el comprobante ya está firmado». Si
 caída, se cobra igual y el comprobante sale cuando vuelva.
 :::
 
+## El interruptor de envío a Hacienda
+
+{{captura facturacion-interruptor | **Facturación › Emisor y credenciales**: el interruptor, arriba de la lista de verificación.}}
+
+Arriba de todo, en **Emisor y credenciales**, está la decisión más importante de esta pantalla:
+**¿se manda a Hacienda, o todavía no?**
+
+> **Enviar comprobantes a Hacienda — ENCENDIDO.** Con el envío apagado, la caja cobra igual y cada
+> venta queda con un documento interno sin valor fiscal. Es lo que permite empezar a cobrar antes de
+> terminar de configurar la facturación electrónica.
+
+:::pasos
+1. Entre a **Ventas › Facturación electrónica › Emisor**.
+2. Lea el interruptor de arriba: dice **ENCENDIDO** o **APAGADO**.
+3. **Apagar el envío** pide confirmación. **Encenderlo, no.**
+   > La diferencia no es un descuido: apagar **cambia lo que el cliente recibe**.
+:::
+
+:::importante
+**Hay dos apagados y no son lo mismo.**
+
+| Cuál | Quién lo puede encender |
+|---|---|
+| **El de la clínica** | Usted, desde este interruptor |
+| **El de la plataforma** —falta el certificado, la clave venció— | Nadie desde acá: **el botón ni siquiera aparece** |
+
+Es a propósito: ofrecer un botón que va a fallar deja a quien lo aprieta pensando que el problema es
+suyo.
+:::
+
+:::irreversible
+**Lo cobrado mientras el envío estuvo apagado no se manda después.** Emitirlo más tarde duplicaría
+el ingreso declarado. Cada una de esas ventas quedó con su
+[documento interno](cap:caja#cuando-la-clinica-todavia-no-factura-electronicamente), y quien
+necesite factura electrónica tiene que pedirla en la clínica.
+:::
+
+Debajo del interruptor está **¿Se puede facturar ya?**, la lista de verificación de diez puntos, con
+el conteo de los que están listos —«7 de 10 listos»— y, por cada uno que falta, **qué falta,
+cómo se resuelve** y un **Ir a resolverlo** que lleva hasta ahí.
+
 ## Los tipos de comprobante
 
 | Tipo | Cuándo |

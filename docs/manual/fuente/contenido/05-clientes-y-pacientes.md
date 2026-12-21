@@ -203,7 +203,7 @@ seis meses aparecía como «0,5 años», que no es una edad que nadie use.
 
 ### Las pestañas del expediente
 
-{{captura paciente-ficha-pestanas | Las once pestañas del expediente de un paciente.}}
+{{captura paciente-ficha-pestanas | Las doce pestañas del expediente de un paciente.}}
 
 | Pestaña | Qué hay |
 |---|---|
@@ -211,6 +211,7 @@ seis meses aparecía como «0,5 años», que no es una edad que nadie use.
 | **Atención actual** | La consulta abierta en este momento, si la hay |
 | **[Línea de tiempo](cap:expediente#la-linea-de-tiempo)** | Todo lo que le pasó al paciente, en orden, con su detalle al lado |
 | **Vacunas** · **Desparasitaciones** | Lo aplicado y cuándo toca lo siguiente |
+| **Limpieza dental** | Las limpiezas hechas y cuándo toca la próxima: desde diciembre es un [[preventivo]] más, con su propio aviso al dueño |
 | **Laboratorio** | [[estudio\|Estudios]] pedidos y sus resultados |
 | **Imágenes y documentos** | Radiografías, fotos y archivos adjuntos |
 | **Prescripciones** | Las [[receta\|recetas]] emitidas |

@@ -1,6 +1,6 @@
 {
- "bytes": 14617227,
- "mb": 13.94,
+ "bytes": 14946035,
+ "mb": 14.25,
  "capitulos": [
   {
    "id": "portada",
@@ -23,6 +23,12 @@
   {
    "id": "puesta-en-marcha",
    "titulo": "Puesta en marcha de una clínica, en orden",
+   "parte": "Arranque",
+   "origen": "sistema"
+  },
+  {
+   "id": "novedades",
+   "titulo": "Novedades de diciembre",
    "parte": "Arranque",
    "origen": "sistema"
   },
@@ -339,10 +345,10 @@
    "origen": "sistema"
   }
  ],
- "capturas": 179,
+ "capturas": 184,
  "esquemas": 14,
- "glosario": 115,
- "enlacesInternos": 1004,
+ "glosario": 116,
+ "enlacesInternos": 1040,
  "contraste": [
   {
    "que": "texto y titulos sobre el fondo",

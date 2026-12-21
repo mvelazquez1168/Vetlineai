@@ -96,9 +96,50 @@ justamente para que se vea cuántos quedaron sin mirar.
 :::
 
 :::importante
+**El examen por sistemas aparece siempre**, sea cual sea el motivo de la consulta y sea cual sea la
+clínica. Hasta el 17 de diciembre no era así: seis de los doce motivos —gastro, desparasitación,
+enfermedad, herida, certificado y grooming— no tenían plantilla, y en esas consultas la tarjeta
+**Objetivo** salía sin la lista de sistemas.
+
+Ahora la lista se arma con una cascada: **los sistemas del motivo**, si no los de **consulta
+general** —que la clínica puede editar—, si no **los trece de base**. Y se arma también **al abrir
+una atención que ya estaba empezada**, así que las que quedaron a medias muestran su lista sin que
+nadie tenga que hacer nada.
+:::
+
+:::importante
 El **Control el…** del plan no es una nota: **se agenda como una [[cita]] al cerrar la atención**,
 y de esa cita sale el [[recordatorio]] al dueño. Si escribe el control y no pone la fecha, no se
 agenda nada.
+:::
+
+### Los campos de números
+
+Los siete campos numéricos de la consulta —**Peso**, **Temperatura**, **Condición corporal**,
+**FC**, **FR**, **Dolor** y **Llenado capilar**— no son cuadros de texto cualquiera:
+
+| Qué hace | Por qué |
+|---|---|
+| **No deja teclear letras ni símbolos** | «120 lpm» no se puede escribir: la unidad ya está en la etiqueta |
+| **La coma vale como punto** | «38,5» es 38,5. Así se escribe en Costa Rica y así sale el teclado del teléfono |
+| **Avisa el rango al escribir, no al guardar** | Un «380» en temperatura se marca en rojo **en el momento**, con el rango en la frase |
+
+:::importante
+**Un número mal escrito ya no se lleva puesto lo que estaba escribiendo al lado.** Hasta el 17 de
+diciembre, un valor que la base no podía leer hacía rebotar **todo el guardado**, y con él la
+evaluación que viajaba en el mismo envío: en la pantalla se veía escrita y en el expediente no
+estaba. Ahora el campo inválido **se aparta y todo lo demás se guarda**.
+
+El valor fuera de rango **no se borra**: se queda a la vista, en rojo, y no se manda. Vaciarlo «para
+arreglarlo» sería perderle el dato delante de los ojos a quien lo escribió.
+:::
+
+:::consejo
+**La condición corporal se mide en la escala de la clínica.** Si la clínica mide en 9 y alguien
+escribe «3/5», el sistema **no lo convierte** —pasar un 3 de 9 a escala de 5 con una regla de tres
+sería inventar una medición que nadie hizo—: avisa que esa clínica mide en otra escala y pide
+escribir el valor en la suya, o cambiarla en **Configuración**. Y admite **medios puntos** —3,5
+vale— pero no cuartos.
 :::
 
 ## Cargar lo realizado
@@ -152,12 +193,83 @@ También se puede dictar **un campo a la vez**: párese en el campo y presione {
 {{captura atencion-cerrar | El cierre: lo que va a pasar, antes de que pase.}}
 
 :::pasos
-1. Presione **Cerrar la atención** —abajo de **Lo realizado**— o use {{tecla Alt+C}} o
-   {{tecla F4}}.
-   > Se abre un resumen que dice **qué va a pasar al cerrar**, antes de que pase: si falta la
-   > evaluación, cuántos cargos van a caja y que después de firmar no se edita.
-2. Lea la lista y, si algo falta, **Seguir editando**.
+1. Presione **Cerrar la atención** —abajo de **Lo realizado**— o use {{tecla Alt+C}}.
+   > Se abre un resumen que dice **qué va a pasar al cerrar**, antes de que pase: cuántos cargos van
+   > a caja, qué falta y que después de firmar no se edita.
+2. Lea las dos listas —la roja y la ámbar— y, si algo falta, **Seguir editando**.
 3. **Cerrar y firmar**.
+:::
+
+**Lo rojo traba; lo ámbar, no.** El resumen separa las dos cosas:
+
+| Color | Título en la pantalla | Qué significa |
+|---|---|---|
+| **Rojo** | — | **Impedimentos**: de verdad no dejan cerrar. Son dos: la atención ya está cerrada, o quien mira no es quien firma |
+| **Ámbar** | «Falta esto, y cierra igual. Queda anotado para revisarlo después» | Lo que falta y **no impide** cerrar |
+
+Cada línea de las dos listas trae **dónde está** lo que falta y un **Ir al campo** que deja el cursor
+adentro, no solo baja la pantalla.
+
+:::importante
+**Desde el 17 de diciembre el cierre no se traba nunca.** Antes, tres cosas lo impedían —la
+evaluación ausente, la [[receta]] transcrita sin confirmar y el [[medicamento controlado]] sin dosis
+o sin lote— y una clínica estuvo **dos días sin poder cerrar atenciones**. Ahora esas tres, más dos
+que antes ni se anotaban, quedan escritas como faltantes:
+
+- «Se cerró **sin evaluación**: no quedó escrito qué se concluyó de la consulta.»
+- «Se cerró con N línea(s) de **receta transcrita sin confirmar**.»
+- «Se cerró con N **medicamento(s) controlado(s)** sin los datos que el libro necesita.»
+- «Se cerró con N **sistema(s) marcados anormales sin describir** el hallazgo.»
+- «Se cerró **sin diagnóstico**.»
+
+La atención queda marcada **cerrada sin completar**, con la lista de lo que falta, **en la misma
+operación que el cierre**. Y lo que falta se lee después en
+[Consultas por completar](#consultas-por-completar).
+
+Las frases de arriba son las que **quedan guardadas**. Las que se leen **antes** de cerrar están
+escritas en presente y dicen dónde ir: «Falta la evaluación: es lo que queda en el expediente, y
+cierra igual. Escríbala en la tarjeta Evaluación, debajo de los diagnósticos».
+:::
+
+:::consejo
+**El precio de esto está dicho.** Dos de esos faltantes tienen consecuencia legal —la receta sin
+confirmar y el controlado sin lote—, así que ahora el [[libro de controlados]] puede quedar con un
+asiento sin lote. Eso **se descubre en la revisión de consultas por completar**, no en una
+inspección: por eso esa pantalla tiene un filtro propio para ellos.
+:::
+
+## Consultas por completar
+
+{{captura consultas-por-completar | **Clínica › Consultas por completar**.}}
+
+Es donde se lee lo que quedó sin llenar. La pantalla lo dice en una línea:
+
+> Se cerraron con algo sin llenar. **La consulta está firmada; lo que falta se corrige con una
+> [[adenda]].**
+
+:::pasos
+1. Entre a **Clínica › Consultas por completar**.
+2. Elija **Cerradas en**: últimos 7, 30 o 90 días, o **Todas**.
+3. Marque **Solo las que tocan el libro de controlados** si quiere ver primero las que no pueden
+   esperar al [[arqueo]].
+4. Abra la consulta y agregue la **adenda** con lo que faltaba.
+:::
+
+:::importante
+**Hoy esta lista sale siempre vacía, y es un defecto.** Está comprobado en la clínica de
+demostración: se cerró una consulta sin evaluación y sin diagnóstico, los dos faltantes quedaron
+bien guardados, y la pantalla igual contesta «no hay consultas por completar en este rango». Queda
+anotado como **V-026** en la lista de hallazgos.
+
+**Mientras tanto**, lo que falta se revisa desde la ficha del paciente: la consulta cerrada sin
+completar **sí** aparece en su [línea de tiempo](#la-linea-de-tiempo), y la [[adenda]] se agrega
+desde ahí.
+:::
+
+:::consejo
+Cuando el defecto esté corregido, una lista vacía **sí** va a querer decir que no hay nada
+pendiente: la pantalla lo aclara —«la marca aparece solo cuando alguien cierra con algo sin
+llenar»—.
 :::
 
 :::irreversible

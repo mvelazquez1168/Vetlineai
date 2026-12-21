@@ -84,7 +84,7 @@ Revise el texto antes: son editables.
 {{captura envios-lo-que-se-enviaria | **Clientes › Lo que se enviaría**, con los avisos todavía apagados.}}
 
 Es la pantalla que se abre **antes de encender nada**: «la lista exacta de los recordatorios de
-vacunas y desparasitaciones que saldrían».
+vacunas, desparasitaciones **y limpiezas dentales** que saldrían».
 
 {{partes
 1. **Mensajes a enviar**: «uno por cliente, con todas sus dosis adentro», y cuántas dosis son en
@@ -95,7 +95,30 @@ vacunas y desparasitaciones que saldrían».
 4. **Qué está encendido**: los avisos activos, su anticipación y cada cuánto se le escribe al
    mismo cliente, con el enlace a **Notificaciones** para cambiarlo.
 5. **Exportar a Excel**, para revisarla con alguien más antes de encender.
+6. **El selector Hoy / Próximo envío**, arriba de todo, con el aviso de si el envío de hoy ya salió.
 }}
+
+### Hoy, o el próximo envío
+
+{{captura envios-selector-tanda | El selector **Hoy / Próximo envío**, con el aviso de si ya salió.}}
+
+La pantalla mostraba siempre «hoy» y **no decía si el envío de hoy ya había salido**. El 16 de
+diciembre eso costó una decisión tomada sobre un dato viejo: se aprobaron 18 avisos que habían salido
+cincuenta minutos antes.
+
+| Si dice | Significa |
+|---|---|
+| «**Hoy todavía no salió nada.** Sale a las 10:00, de lunes a viernes» | Lo que está en la lista es lo que va a salir |
+| «Hoy ya salió» | Lo de abajo es **lo que quedó pendiente, no lo que va a salir** |
+
+**Próximo envío** muestra lo que saldría en la siguiente tanda, con su fecha. **La fecha la calcula
+el servidor**, no el navegador: los días hábiles se cuentan en un solo lugar, el mismo del que sale
+la hora del envío, para que la pantalla no diga un día y el correo salga otro.
+
+:::consejo
+Es la vista para revisar **antes**: abrir **Próximo envío** por la tarde deja ver lo que va a salir
+mañana a las 10:00, con tiempo de corregir un teléfono o un dato.
+:::
 
 :::importante
 **Un cliente recibe un mensaje, no uno por dosis.** Si tiene tres mascotas con vacunas por vencer,
@@ -164,9 +187,20 @@ Antes de mandar, el sistema comprueba cuatro cosas. Si alguna falla, **no manda 
 4. **El estado del paciente y del cliente**: nunca a un paciente fallecido, ni a un cliente con
    una mascota hospitalizada o en tratamiento delicado.
 
+5. **De qué clínica se trata.** Una clínica **interna o de demostración** no le escribe a nadie: ni
+   un correo, ni un mensaje, ni un aviso al teléfono. Ver
+   [La clínica de marcha blanca](cap:configuracion#la-clinica-de-marcha-blanca).
+
 Además, la **tanda diaria** limita cuántos dueños reciben recordatorios por día: existe para que
 el primer día después de una [[migración]] no salgan cientos de correos de golpe, que terminan en
 la carpeta de no deseados.
+
+:::consejo
+**Lo que no sale, y por qué, está escrito en la misma pantalla.** Abajo de la lista, «Lo que está
+pendiente y hoy no sale, y por qué» agrupa los motivos con su número. Si la lista de arriba está
+vacía y ahí hay números, **hay avisos pendientes**: lo que falta es resolver esos motivos, no
+esperar.
+:::
 
 ## Errores y mensajes frecuentes
 

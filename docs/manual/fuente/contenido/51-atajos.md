@@ -62,7 +62,7 @@ Solo para el médico, y solo con la atención abierta.
 | {{tecla Alt+D}} | Aplicar una **desparasitación** |
 | {{tecla Alt+R}} | La **receta** |
 | {{tecla Alt+E}} | Pedir un **estudio** |
-| {{tecla Alt+C}} | **Cerrar** la atención |
+| {{tecla Alt+C}} | **Cerrar** la atención. El botón todavía dice «(F4)», pero esa tecla ya no hace nada ahí: la que funciona es esta |
 | {{tecla Esc}} | Cierra el panel que esté abierto |
 
 :::importante

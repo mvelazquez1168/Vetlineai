@@ -173,6 +173,44 @@ copia: **encendida sin dirección no manda nada**».
 - **[WhatsApp asistido](cap:whatsapp)** — el interruptor del canal, el número de la clínica y, por
   tipo de aviso, su canal, su prioridad, su vencimiento y su tope.
 
+## La clínica de marcha blanca
+
+Una **clínica de marcha blanca** es una copia de la clínica de verdad, con su catálogo y sus
+clientes, para **aprender y probar sin tocar lo real**. Se usa para entrenar al personal antes de
+arrancar, o para ensayar un cambio grande.
+
+:::importante
+**Una clínica interna no le escribe a nadie.** Ni un correo, ni un mensaje, ni un aviso al teléfono,
+y **da igual que el cliente haya dado su consentimiento**: el freno está en el mismo punto por el que
+pasan WhatsApp, las campañas y los recordatorios, así que tampoco miente la vista previa.
+
+Es la diferencia entre un ensayo y un accidente: la copia trae **los teléfonos reales** de los
+clientes, así que una campaña de prueba sin este freno le habría escrito a gente de verdad.
+:::
+
+En [Lo que se enviaría](cap:envios#lo-que-se-enviaria) esas filas aparecen como **NO SALE**, con el
+motivo escrito: «Clínica interna o de demostración: no sale ningún mensaje a clientes. **El bloqueo
+es de la clínica, no del cliente ni del canal**».
+
+| Qué se copia | Qué no |
+|---|---|
+| Catálogo de productos y servicios, clientes activos, mascotas, [[paquete prepagado\|paquetes]] y [[existencia\|existencias]] | **Nada clínico**: ni atenciones, ni [[preventivo\|preventivos]], ni ventas |
+
+:::consejo
+**El expediente nace vacío a propósito.** La marcha blanca sirve para practicar el trabajo del día
+—abrir una atención, cobrar, cerrar la caja—, no para mirar historias clínicas: esas están en la
+clínica de verdad.
+:::
+
+:::importante
+**La marcha blanca no factura electrónicamente.** No tiene emisor propio, así que cada venta sale con
+su [documento interno](cap:caja#cuando-la-clinica-todavia-no-factura-electronicamente). Es lo
+correcto: un ensayo no declara ingresos a Hacienda.
+:::
+
+La clínica de marcha blanca **la crea quien administra la plataforma**, no la clínica. Si hace falta
+una, se pide.
+
 ## Políticas
 
 {{captura config-politicas | **Políticas**: cada una con su explicación y su **Historial**.}}

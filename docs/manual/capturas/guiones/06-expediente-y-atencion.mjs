@@ -108,6 +108,16 @@ export default [
     },
   },
   {
+    // CONSULTAS POR COMPLETAR (D-042). La lista nace vacia: la marca
+    // aparece solo cuando alguien cierra con algo sin llenar. Para esta
+    // captura se cerro UNA atencion de la clinica de demostracion sin
+    // evaluacion, por el camino real de la pantalla.
+    nombre: "consultas-por-completar",
+    rol: "admin",
+    ruta: "/admin/consultas-por-completar",
+    alto: 760,
+  },
+  {
     nombre: "atencion-cerrar",
     rol: "medico",
     ruta: TOBY,

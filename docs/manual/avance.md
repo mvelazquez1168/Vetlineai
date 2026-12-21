@@ -367,3 +367,23 @@ Relevamiento en `relevamiento-2026-12-14.md`; el crudo del log, en `relevamiento
   revisarse —agenda, consentimientos, certificados, estancia, finanzas y fidelización—, con sus
   **23 capturas rehechas**. Consentimientos quedó exacto; los otros cinco no. Tres hallazgos
   nuevos (**V-023** a **V-025**), ninguna línea de código de la aplicación tocada.
+
+
+### M10 — Actualización del 20 de diciembre (110 commits de integración)
+
+- [x] **M10.0** Traer `integracion/2026-11-28` (110 commits) y aplicar las migraciones 317–327.
+- [x] **M10.1** Relevamiento de los siete temas del pedido, contra la bitácora, los commits y las
+  pantallas reales de la Clínica Demo.
+- [x] **M10.2** **Caja**: tarjetas netas del vuelto, documento interno con su tiquete y
+  devoluciones desde la fila del cobro.
+- [x] **M10.3** **Facturación**: el interruptor de envío a Hacienda, los dos apagados y lo que no
+  se manda después.
+- [x] **M10.4** **Expediente**: examen por sistemas siempre, cierre sin trabas con sus dos listas,
+  campos numéricos con coma decimal, y «Consultas por completar».
+- [x] **M10.5** **Envíos**: selector Hoy / Próximo envío, y el bloque de lo que no sale y por qué.
+- [x] **M10.6** **Configuración**: la clínica de marcha blanca.
+- [x] **M10.7** **Capítulo nuevo «Novedades de diciembre»** (cap. 55), primero del libro, con
+  «qué cambió / qué hay que hacer distinto / dónde está entero».
+- [x] **M10.8** 5 capturas nuevas, todas de la Clínica Demo. Para el tiquete sin valor fiscal se
+  apagó el interruptor, se cobró una consulta con vuelto y se volvió a encender.
+- [x] **M10.9** Cuatro hallazgos nuevos (**V-026** a **V-029**) y los cinco verificadores en verde.

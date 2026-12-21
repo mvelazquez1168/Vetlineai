@@ -667,3 +667,107 @@ botón con su texto exacto. Con `locator("button").filter({ hasText: /^Vacunas$/
 **Efecto en el manual:** ninguno sobre el contenido. Es un aviso para quien toque los guiones: en
 el expediente hay que localizar **por texto**, no por rol. Puede ser síntoma de algo del árbol de
 accesibilidad de esa barra, y por eso queda anotado y no sólo arreglado.
+
+---
+
+## V-026 · «Consultas por completar» sale siempre vacía
+
+**Dónde:** **Clínica › Consultas por completar** (`/admin/consultas-por-completar`).
+
+**Qué se esperaba:** la lista de las consultas que se cerraron con algo sin llenar. Es la
+contraparte de que el cierre de la atención ya no se trabe: lo que antes era una pared se anota y se
+revisa después. Sin esta pantalla, lo anotado no lo lee nadie.
+
+**Qué pasa:** la pantalla contesta **siempre** «No hay consultas por completar en este rango»,
+aunque haya consultas marcadas. La llamada devuelve **HTTP 500**.
+
+**Cómo se comprobó:** en la clínica de demostración, por el camino real.
+
+1. Se abrió una atención de Cleo y se cerró **sin evaluación y sin diagnóstico**. El resumen de
+   cierre mostró la advertencia ámbar correcta y la atención se firmó.
+2. En la base, la fila quedó bien: `cerrada_incompleta = true` y `faltantes_al_cerrar` con las dos
+   frases.
+3. La consulta que usa la pantalla, corrida a mano contra la base, **devuelve esa fila**.
+4. La pantalla, sin embargo, sigue vacía. Llamando al endpoint desde la propia página:
+   `GET /api/expediente/atenciones/incompletas` → **500**.
+5. En la bitácora del servidor: `GET /expediente/atenciones/:id error: invalid input syntax for type
+   uuid: "incompletas"`.
+
+**La causa, medida:** en `backend/src/routes/expediente.routes.ts`, `/atenciones/:id` se registra en
+la **línea 1438** y `/atenciones/incompletas` en la **2069**. Express toma la primera que coincide,
+así que «incompletas» entra como si fuera el id de una atención. El comentario que está arriba del
+endpoint dice justamente lo contrario —«Va ANTES de `/atenciones/:id` en este archivo por el orden
+de rutas de Express»—, así que la intención estaba y el orden quedó al revés.
+
+**Efecto en el manual:** el capítulo describe la pantalla y **avisa que hoy sale siempre vacía**,
+con el rodeo mientras tanto: la consulta cerrada sin completar sí aparece en la línea de tiempo del
+paciente. El aviso se quita cuando el defecto se corrija, igual que se hizo con el **V-015**.
+
+---
+
+## V-027 · Dos números con el mismo nombre en la caja del día
+
+**Dónde:** **Caja › Caja del día**.
+
+**Qué se esperaba:** una sola cifra de lo cobrado en la sesión. Es exactamente lo que el cambio del
+19 de diciembre vino a arreglar: «la misma pantalla, dos verdades del mismo dinero».
+
+**Qué pasa:** la pantalla tiene **dos** rótulos «Cobrado en esta sesión» y **no dicen lo mismo**:
+
+| Dónde | Qué mostró |
+|---|---|
+| La **tarjeta** de arriba | ₡114 540 969,42 |
+| El **título del bloque de cobros** de abajo | ₡114 648 769,42 |
+
+La diferencia es de **₡107 800,00**.
+
+**Cómo se comprobó:** en el navegador, con el usuario de caja, sobre la sesión abierta de la clínica
+de demostración. En el código, `CajaDelDia.tsx`: la tarjeta suma `porMedio.monto_crc` —la vista nueva,
+neta del vuelto— y el título del bloque vuelve a sumar `cobros.total`, que es el total del
+comprobante. No se midió de dónde sale la diferencia exacta.
+
+**Efecto en el manual:** el capítulo explica las tarjetas, que son las que se miran todo el día, y
+**no cita el número del título del bloque**. Si los dos rótulos se dejan, al menos uno de los dos
+tiene que cambiar de nombre — es la misma familia del hallazgo de que los nombres deben describir lo
+real.
+
+---
+
+## V-028 · El botón de cerrar la atención dice «(F4)» y esa tecla ya no hace nada
+
+**Dónde:** la atención en curso, botón **Cerrar la atención (F4)**.
+
+**Qué se esperaba:** que la tecla del rótulo funcionara.
+
+**Qué pasa:** el atajo real es **Alt+C**. La propia barra de atajos de la pantalla lo dice —«Alt+S
+servicio · Alt+P producto · … · **Alt+C cerrar**»—, así que la pantalla se contradice a sí misma a
+diez centímetros de distancia.
+
+**Cómo se comprobó:** en `AtencionActual.tsx`, el manejador de teclado exige `e.altKey` y mapea
+`s, p, v, d, l, r, e, c`; «F4» aparece una sola vez en todo el archivo, y es en el texto del botón.
+En la caja, en cambio, **F4 sí funciona** (`Cobro.tsx`, `if (e.key === "F4")`), que es de donde viene
+el rótulo.
+
+**Efecto en el manual:** el capítulo ya no manda usar F4 para cerrar, y el capítulo de atajos lo
+aclara en la misma fila: el botón todavía dice «(F4)» y la tecla que funciona es Alt+C.
+
+---
+
+## V-029 · «Lo que se enviaría» muestra un código del sistema al usuario
+
+**Dónde:** **Clientes › Lo que se enviaría**, en el bloque «Lo que está pendiente y hoy no sale, y
+por qué».
+
+**Qué se esperaba:** los motivos en palabras, como el de al lado: «Ya recibió un aviso en los
+últimos días».
+
+**Qué pasa:** uno de los motivos sale como **`clinica_interna`**, tal cual, con guion bajo. La
+explicación completa sí está escrita más abajo, en la fila de cada cliente: «Clínica interna o de
+demostración: no sale ningún mensaje a clientes».
+
+**Cómo se comprobó:** en el navegador, con el usuario de administración, en la clínica de
+demostración: «3 Ya recibio un aviso en los ultimos dias · **2 clinica_interna**». De paso, el primer
+motivo está **sin tildes** —«recibio», «ultimos»—.
+
+**Efecto en el manual:** el capítulo cuenta el bloque y **no cita el código**: cita la explicación
+larga, que es la que está bien escrita.

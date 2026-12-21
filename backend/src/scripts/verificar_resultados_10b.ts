@@ -47,7 +47,12 @@ import {
   guardarReparto,
   mismoPeriodoAnioAnterior,
 } from "../finanzas/resultados";
-import { costoDeServicios, costosPorMinuto, guardarCostoMinuto } from "../finanzas/costos";
+import {
+  congelarCostoDeCargo,
+  costoDeServicios,
+  costosPorMinuto,
+  guardarCostoMinuto,
+} from "../finanzas/costos";
 import {
   erosion,
   impactoDeDescuentos,
@@ -324,6 +329,11 @@ async function venderProducto(
       f.motivoDescuentoId,
     ]
   );
+  // EL COSTO SE CONGELA, igual que en una venta real (migración 327). Los
+  // reportes ya no recalculan el costo contra el catálogo: leen el que
+  // quedó guardado al vender, así que un cargo escrito a mano sin
+  // congelarlo se vería como «sin costo».
+  await congelarCostoDeCargo(db, f.tenantId, cargo.rows[0].id);
   return cargo.rows[0].id;
 }
 
@@ -358,6 +368,9 @@ async function venderServicio(
       d.fecha,
     ]
   );
+  // Mismo motivo que en el de producto: el costo de la receta se congela
+  // al vender, no se recalcula en el reporte.
+  await congelarCostoDeCargo(db, f.tenantId, cargo.rows[0].id);
   return cargo.rows[0].id;
 }
 

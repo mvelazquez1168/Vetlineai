@@ -101,11 +101,19 @@ export async function recalcularSerie(
             COALESCE(c.realizado_por, c.creado_por),
             sum(c.cantidad),
             sum(${MONTO})::numeric(14,2),
-            COALESCE(sum(m.cantidad_base * m.costo_unitario), 0)::numeric(14,2),
+            -- EL COSTO CONGELADO DE LA VENTA (migracion 327), no el del
+            -- movimiento leido de nuevo: el costo de una venta pasada no
+            -- puede cambiar porque hoy se compre mas caro.
+            COALESCE(sum(c.costo_congelado), 0)::numeric(14,2),
             count(*)::int,
+            -- SOLO LOS CARGOS DE INVENTARIO, como antes de la 327: esta serie
+            -- cuenta «sin costo» a lo que salio de una presentacion y no tiene
+            -- costo. Un servicio sin receta no se cuenta aca --lo cuenta
+            -- Rentabilidad, con SIN_COSTO-- y una linea escrita a mano no
+            -- tiene nada que costar.
             count(*) FILTER (
               WHERE c.presentacion_id IS NOT NULL
-                AND (m.costo_unitario IS NULL OR m.costo_unitario = 0)
+                AND COALESCE(c.costo_congelado, 0) = 0
             )::int
        FROM vta_cargos c
        LEFT JOIN inv_presentaciones pres ON pres.id = c.presentacion_id

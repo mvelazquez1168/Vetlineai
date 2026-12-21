@@ -706,6 +706,18 @@ export async function agregarCargo(
     movimientoId = movimientos[0]?.id;
   }
 
+  // QUÉ COSTÓ ESTA LÍNEA, HOY. Se resuelve antes del INSERT para
+  // guardarlo con el cargo: el movimiento de esta venta si lo hay, el
+  // costo de referencia vigente hoy si no, la receta si es un servicio.
+  // Si no hay ninguno, la línea queda SIN COSTO, que es la verdad.
+  const { costoParaCongelar } = await import("../finanzas/costos");
+  const congelado = await costoParaCongelar(db, tenantId, {
+    movimientoId: movimientoId ?? null,
+    presentacionId: s.presentacionId ?? null,
+    servicioId: s.servicioId ?? null,
+    cantidad: s.cantidad,
+  });
+
   const r = await db.query<{ id: string }>(
     `INSERT INTO vta_cargos (tenant_id, cuenta_id, origen, origen_id, presentacion_id,
                              servicio_id, descripcion, paciente_id, cantidad, precio_unitario,
@@ -713,9 +725,10 @@ export async function agregarCargo(
                              descuento_autorizado_por, codigo_cabys, codigo_tarifa_iva,
                              unidad_medida, linea_negocio, movimiento_id, creado_por,
                              lista_precio_id, motivo_descuento_id, realizado_por, referido_por,
-                             descuento_codigo_otro)
+                             descuento_codigo_otro,
+                             costo_congelado, costo_congelado_origen, costo_congelado_en)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,
-             $22,$23,$24,$25)
+             $22,$23,$24,$25,$26,$27, CASE WHEN $26::numeric IS NULL THEN NULL ELSE now() END)
      RETURNING id`,
     [
       tenantId, s.cuentaId, s.origen, s.origenId ?? null, s.presentacionId ?? null,
@@ -736,6 +749,15 @@ export async function agregarCargo(
       s.realizadoPor ?? s.personaId ?? null,
       s.referidoPor ?? null,
       codigoDescuentoOtro,
+      // EL COSTO SE CONGELA ACÁ — defecto 5 del 20/12.
+      //
+      // Es el único lugar donde nacen los cargos, así que es el único
+      // lugar donde se puede congelar. Antes el costo se recalculaba en
+      // cada reporte contra `inv_productos.costo_referencia`, o sea
+      // contra el costo de HOY: actualizar la lista de costos reescribía
+      // el margen de todas las ventas pasadas.
+      congelado?.costo ?? null,
+      congelado?.origen ?? null,
     ]
   );
 

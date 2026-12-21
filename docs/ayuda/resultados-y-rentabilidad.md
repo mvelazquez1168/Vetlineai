@@ -161,6 +161,16 @@ El precio es lo que cobra; el costo es lo que le cuesta. Un producto necesita su
 —entra con la compra— y un servicio necesita su **receta de insumos**. La lista de «Sin costo» dice
 cuál de las dos cosas falta en cada caso.
 
+**Actualicé la lista de costos y los márgenes de meses pasados no cambiaron. ¿Está bien?**
+Sí, y es a propósito. **El costo de cada línea se guarda el día de la venta** y no se vuelve a
+calcular: lo que costó en octubre es lo que costó en octubre. Si el costo de un producto cambia
+hoy, eso se ve en las ventas de hoy en adelante. Antes del 20 de diciembre de 2026 no era así —el
+reporte usaba el costo del catálogo en ese momento— y un cambio de lista reescribía la historia.
+
+**Las ventas anteriores al 20 de diciembre de 2026 aparecen «sin costo».**
+También es a propósito: no se les cargó un costo hacia atrás, porque sería escribir un número que
+nadie midió ese día. Quedan en la lista de «Sin costo», que es lo que son.
+
 **Cambié el criterio de reparto y una línea pasó de ganar a perder. ¿Cuál es la verdad?**
 Las dos, y por eso la cifra para decidir es el margen de contribución, que no se mueve. El
 resultado después del reparto sirve para otra conversación: cuánto del local justifica cada línea.

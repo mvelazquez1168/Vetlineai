@@ -240,7 +240,7 @@ inspección: por eso esa pantalla tiene un filtro propio para ellos.
 
 ## Consultas por completar
 
-{{captura consultas-por-completar | **Clínica › Consultas por completar**.}}
+{{captura consultas-por-completar | **Clínica › Consultas por completar**. La captura la muestra vacía porque hoy sale siempre vacía: ver el aviso de más abajo.}}
 
 Es donde se lee lo que quedó sin llenar. La pantalla lo dice en una línea:
 

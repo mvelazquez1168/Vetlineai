@@ -55,6 +55,7 @@ import {
   recibirComprobante,
   emitirMensajeReceptor,
   listarRecibidos,
+  guardarLineas,
   registrarComprobanteDigitado,
   digitadaQueConcilia,
   conciliarDigitadaConXml,
@@ -101,6 +102,190 @@ const subir = subidaEnMemoria({ limits: { fileSize: 2 * 1024 * 1024 } });
 facturacionCrRouter.use(authenticate, withTenantClient);
 
 facturacionCrRouter.use(soloPersonalDeLaClinica());
+
+// =====================================================================
+// LAS FACTURAS DE PROVEEDOR — FUERA DE LA PUERTA DEL MÓDULO
+// =====================================================================
+//
+// ESTO VA ANTES DE `requiereModulo("facturacion")` A PROPÓSITO, y es
+// el defecto 3 del 20/12: **registrar lo que uno le compra a un
+// proveedor no es emitir comprobantes electrónicos.**
+//
+// Medicavet tiene el módulo de facturación apagado hasta enero, así que
+// hasta hoy toda esta familia devolvía 403: la clínica no podía
+// registrar ni una factura de proveedor, ni meter esa compra al
+// inventario, ni actualizar el costo de un producto. Es el mismo motivo
+// por el que `GET /clientes?q=` tuvo que salir de acá en diciembre.
+//
+// Lo que SÍ sigue detrás de la puerta: subir el XML, el mensaje receptor
+// y la conciliación. Esos son comprobantes electrónicos de verdad y
+// necesitan el emisor configurado.
+//
+// El permiso es `inventario.comprar` --«Recibir compras y órdenes»-- y no
+// `facturacion.configurar`: quien digita la factura del proveedor es
+// quien recibe la mercadería, no quien configura la llave criptográfica.
+
+facturacionCrRouter.get(
+  "/recibidos",
+  exigirPermiso("inventario.ver"),
+  async (req, res) => {
+    try {
+      res.json({ recibidos: await listarRecibidos(req.db!, req.auth!.tenantId!) });
+    } catch (err) {
+      console.error("GET /facturación/recibidos", err);
+      res.status(500).json({ error: "Error al listar las facturas de proveedor." });
+    }
+  }
+);
+
+// LA FACTURA DE PROVEEDOR QUE SE DIGITA A MANO (Miguel, 15/12 21:53),
+// ahora CON SU DETALLE (defecto 3 del 20/12): sin líneas, el total y el
+// IVA los tecleaba una persona y el inventario no se movía nunca.
+facturacionCrRouter.post(
+  "/recibidos/digitado",
+  exigirPermiso("inventario.comprar"),
+  async (req, res) => {
+    const b = req.body ?? {};
+    try {
+      // EL EMISOR ES OPCIONAL. Una clínica que no emite comprobantes
+      // electrónicos igual recibe facturas de sus proveedores: antes acá
+      // había un 409 que la dejaba sin poder registrar nada.
+      const emisor = await leerEmisor(req.db!, req.auth!.tenantId!).catch(() => null);
+      const r = await registrarComprobanteDigitado(
+        req.db!,
+        req.auth!.tenantId!,
+        emisor?.id ?? null,
+        {
+          emisorIdentificacion: b.emisorIdentificacion,
+          emisorNombre: b.emisorNombre,
+          tipoComprobante: b.tipoComprobante ?? null,
+          consecutivo: b.consecutivo ?? null,
+          fechaEmision: b.fechaEmision,
+          moneda: b.moneda,
+          lineas: Array.isArray(b.lineas) ? b.lineas : undefined,
+          totalComprobante: b.totalComprobante,
+          totalImpuesto: b.totalImpuesto,
+        }
+      );
+      res.status(r.yaEstaba ? 200 : 201).json(r);
+    } catch (err) {
+      // El mensaje de `registrarComprobanteDigitado` dice QUÉ falta y por
+      // qué hace falta, así que se muestra tal cual en vez de un 500 mudo.
+      const mensaje = err instanceof Error ? err.message : "Error inesperado.";
+      if (mensaje.startsWith("Una factura") || mensaje.startsWith("Cada línea") || mensaje.startsWith("La línea")) {
+        return res.status(400).json({ error: mensaje });
+      }
+      console.error("POST /facturación/recibidos/digitado", err);
+      res.status(500).json({ error: "Error al registrar la factura digitada." });
+    }
+  }
+);
+
+// EL DETALLE DE UNA FACTURA YA REGISTRADA, para corregirlo. Vuelve a
+// calcular el total y el IVA: son derivados de las líneas, no un dato
+// aparte.
+facturacionCrRouter.put(
+  "/recibidos/:id/lineas",
+  exigirPermiso("inventario.comprar"),
+  async (req, res) => {
+    const b = req.body ?? {};
+    if (!Array.isArray(b.lineas) || b.lineas.length === 0) {
+      return res.status(400).json({ error: "Hay que mandar al menos una línea." });
+    }
+    try {
+      const ya = await req.db!.query<{ compra_id: string | null }>(
+        `SELECT compra_id FROM fact_recibidos WHERE id = $1`,
+        [req.params.id]
+      );
+      if (ya.rows.length === 0) {
+        return res.status(404).json({ error: "Esa factura no existe." });
+      }
+      // UNA COMPRA YA REGISTRADA NO SE REESCRIBE. Con esas líneas se movió
+      // el inventario: cambiarlas dejaría el stock diciendo una cosa y la
+      // factura otra.
+      if (ya.rows[0].compra_id) {
+        return res.status(409).json({
+          error:
+            "Esa factura ya entró al inventario: para cambiar el detalle hay que anular esa compra primero.",
+        });
+      }
+      res.json(
+        await guardarLineas(req.db!, req.auth!.tenantId!, req.params.id, b.lineas)
+      );
+    } catch (err) {
+      const mensaje = err instanceof Error ? err.message : "Error inesperado.";
+      if (mensaje.startsWith("Cada línea") || mensaje.startsWith("La línea")) {
+        return res.status(400).json({ error: mensaje });
+      }
+      console.error("PUT /facturación/recibidos/:id/lineas", err);
+      res.status(500).json({ error: "Error al guardar el detalle de la factura." });
+    }
+  }
+);
+
+facturacionCrRouter.get(
+  "/recibidos/:id/lineas",
+  exigirPermiso("inventario.ver"),
+  async (req, res) => {
+    try {
+      res.json(await lineasParaVincular(req.db!, req.params.id));
+    } catch (err) {
+      console.error("GET /facturación/recibidos/:id/lineas", err);
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Error al leer las líneas del comprobante.",
+      });
+    }
+  }
+);
+
+// A QUÉ ORDEN SE PUEDE LIGAR ESTA FACTURA. Se consulta antes de
+// registrar: si la mercadería ya entró al recibir una orden, registrar
+// la factura sin ligarla la haría entrar dos veces.
+facturacionCrRouter.get(
+  "/recibidos/ordenes-del-proveedor/:proveedorId",
+  exigirPermiso("inventario.ver"),
+  async (req, res) => {
+    try {
+      res.json({
+        ordenes: await ordenesParaFactura(req.db!, req.auth!.tenantId!, req.params.proveedorId),
+      });
+    } catch (err) {
+      console.error("GET /facturación/recibidos/ordenes-del-proveedor/:proveedorId", err);
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Error al leer las órdenes del proveedor.",
+      });
+    }
+  }
+);
+
+facturacionCrRouter.post(
+  "/recibidos/:id/registrar-compra",
+  exigirPermiso("inventario.comprar"),
+  async (req, res) => {
+    try {
+      const b = req.body ?? {};
+      if (!b.proveedorId || !b.bodegaId) {
+        return res.status(400).json({
+          error: "Hay que decir de qué proveedor es y a qué bodega entra.",
+        });
+      }
+      res.json(
+        await registrarCompraDesdeXml(req.db!, req.auth!.tenantId!, req.params.id, {
+          proveedorId: b.proveedorId,
+          bodegaId: b.bodegaId,
+          vinculos: b.vinculos ?? [],
+          ordenId: b.ordenId ?? null,
+          personaId: req.auth!.userId,
+        })
+      );
+    } catch (err) {
+      console.error("POST /facturación/recibidos/:id/registrar-compra", err);
+      res.status(400).json({
+        error: err instanceof Error ? err.message : "Error al registrar la compra.",
+      });
+    }
+  }
+);
 
 facturacionCrRouter.use(requiereModulo("facturacion"));
 
@@ -1092,57 +1277,7 @@ facturacionCrRouter.get("/bitacora-envios", async (req, res) => {
   }
 });
 
-facturacionCrRouter.get("/recibidos/:id/lineas", async (req, res) => {
-  try {
-    res.json(await lineasParaVincular(req.db!, req.params.id));
-  } catch (err) {
-    console.error("GET /facturación/recibidos/:id/lineas", err);
-    res.status(400).json({
-      error: err instanceof Error ? err.message : "Error al leer las líneas del comprobante.",
-    });
-  }
-});
 
-// A QUÉ ORDEN SE PUEDE LIGAR ESTA FACTURA. Se consulta antes de
-// registrar: si la mercadería ya entró al recibir una orden, registrar
-// el XML sin ligarlo la haría entrar dos veces.
-facturacionCrRouter.get("/recibidos/ordenes-del-proveedor/:proveedorId", async (req, res) => {
-  try {
-    res.json({
-      ordenes: await ordenesParaFactura(req.db!, req.auth!.tenantId!, req.params.proveedorId),
-    });
-  } catch (err) {
-    console.error("GET /facturación/recibidos/ordenes-del-proveedor/:proveedorId", err);
-    res.status(400).json({
-      error: err instanceof Error ? err.message : "Error al leer las órdenes del proveedor.",
-    });
-  }
-});
-
-facturacionCrRouter.post("/recibidos/:id/registrar-compra", async (req, res) => {
-  try {
-    const b = req.body ?? {};
-    if (!b.proveedorId || !b.bodegaId) {
-      return res.status(400).json({
-        error: "Hay que decir de qué proveedor es y a qué bodega entra.",
-      });
-    }
-    res.json(
-      await registrarCompraDesdeXml(req.db!, req.auth!.tenantId!, req.params.id, {
-        proveedorId: b.proveedorId,
-        bodegaId: b.bodegaId,
-        vinculos: b.vinculos ?? [],
-        ordenId: b.ordenId ?? null,
-        personaId: req.auth!.userId,
-      })
-    );
-  } catch (err) {
-    console.error("POST /facturación/recibidos/:id/registrar-compra", err);
-    res.status(400).json({
-      error: err instanceof Error ? err.message : "Error al registrar la compra.",
-    });
-  }
-});
 
 facturacionCrRouter.get("/actividades", async (req, res) => {
   try {
@@ -1224,16 +1359,6 @@ facturacionCrRouter.put("/actividades/regla", async (req, res) => {
   }
 });
 
-facturacionCrRouter.get("/recibidos", async (req, res) => {
-  try {
-    const emisor = await leerEmisor(req.db!, req.auth!.tenantId!).catch(() => null);
-    if (!emisor) return res.json({ recibidos: [] });
-    res.json({ recibidos: await listarRecibidos(req.db!, emisor.id) });
-  } catch (err) {
-    console.error("GET /facturación/recibidos", err);
-    res.status(500).json({ error: "Error al listar los comprobantes recibidos." });
-  }
-});
 
 facturacionCrRouter.post("/recibidos", subir.single("xml"), async (req, res) => {
   // Acepta el XML como archivo o como texto en el cuerpo: la pantalla
@@ -1430,54 +1555,6 @@ facturacionCrRouter.put(
   }
 );
 
-// ---------------------------------------------------------------------
-// LA FACTURA DE PROVEEDOR QUE SE DIGITA A MANO (Miguel, 15/12 21:53)
-// ---------------------------------------------------------------------
-//
-// Va al lado de `POST /recibidos`, que es el que sube el XML: son dos
-// puertas a la MISMA tabla, no dos caminos distintos.
-facturacionCrRouter.post(
-  "/recibidos/digitado",
-  exigirPermiso("facturacion.configurar"),
-  async (req, res) => {
-    const b = req.body ?? {};
-    try {
-      const emisor = await leerEmisor(req.db!, req.auth!.tenantId!);
-      if (!emisor) {
-        return res.status(409).json({
-          error:
-            "Esta clínica todavía no tiene configurado su emisor, y una factura recibida se guarda contra él. Configuralo primero en Facturación › Emisor.",
-        });
-      }
-      const r = await registrarComprobanteDigitado(
-        req.db!,
-        req.auth!.tenantId!,
-        emisor.id,
-        {
-          emisorIdentificacion: b.emisorIdentificacion,
-          emisorNombre: b.emisorNombre,
-          tipoComprobante: b.tipoComprobante ?? null,
-          consecutivo: b.consecutivo ?? null,
-          fechaEmision: b.fechaEmision,
-          moneda: b.moneda,
-          totalComprobante: b.totalComprobante,
-          totalImpuesto: b.totalImpuesto,
-        }
-      );
-      res.status(r.yaEstaba ? 200 : 201).json(r);
-    } catch (err) {
-      // El mensaje de `registrarComprobanteDigitado` dice QUÉ falta y por
-      // qué hace falta, así que se muestra tal cual en vez de un 500 mudo.
-      const mensaje = err instanceof Error ? err.message : "Error inesperado.";
-      if (mensaje.startsWith("Una factura digitada")) {
-        return res.status(400).json({ error: mensaje });
-      }
-      console.error("POST /facturación/recibidos/digitado", err);
-      res.status(500).json({ error: "Error al registrar la factura digitada." });
-    }
-  }
-);
-
 /**
  * ¿ESTE XML ES EL DE UNA FACTURA QUE YA SE DIGITÓ?
  *
@@ -1488,9 +1565,9 @@ facturacionCrRouter.post(
 facturacionCrRouter.post("/recibidos/concilia", async (req, res) => {
   const b = req.body ?? {};
   try {
-    const emisor = await leerEmisor(req.db!, req.auth!.tenantId!);
-    if (!emisor) return res.json({ digitadaId: null });
-    const digitadaId = await digitadaQueConcilia(req.db!, req.auth!.tenantId!, emisor.id, {
+    // SIN EXIGIR EMISOR: una clinica que no emite igual tiene digitadas
+    // que conciliar el dia que el proveedor mande el XML.
+    const digitadaId = await digitadaQueConcilia(req.db!, req.auth!.tenantId!, {
       emisorIdentificacion: b.emisorIdentificacion ?? null,
       consecutivo: b.consecutivo ?? null,
       total: b.total ?? null,

@@ -303,8 +303,14 @@ const GRUPOS: Grupo[] = [
         to: "/facturacion/recibidos",
         etiqueta: "Facturas de proveedores",
         icono: "recibidos",
-        modulo: "facturacion",
-        permiso: "facturacion.ver",
+        // EL MÓDULO ES `inventario` Y NO `facturacion` --defecto 3 del
+        // 20/12--. Medicavet tiene la facturación electrónica apagada hasta
+        // enero, así que esta entrada no le aparecía: la clínica no tenía
+        // por dónde registrar lo que le compra a sus proveedores. Recibir
+        // facturas no es emitirlas, y el backend ya dejó esta familia de
+        // rutas fuera de esa puerta.
+        modulo: "inventario",
+        permiso: "inventario.ver",
       },
       {
         to: "/inventario",

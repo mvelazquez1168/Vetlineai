@@ -613,8 +613,22 @@ export const facturacionCrApi = {
     consecutivo?: string | null;
     fechaEmision: string;
     moneda: string;
-    totalComprobante: string;
-    totalImpuesto: string;
+    /**
+     * EL DETALLE. Con líneas, el total y el IVA los calcula el servidor:
+     * `totalComprobante` solo se manda en la factura de monto suelto, que
+     * ya no es lo que la pantalla ofrece.
+     */
+    lineas?: Array<{
+      tipo: "producto" | "servicio" | "otro";
+      descripcion: string;
+      cantidad: number;
+      precioUnitario: number;
+      codigoTarifaIva: string;
+      productoId?: string | null;
+      presentacionId?: string | null;
+    }>;
+    totalComprobante?: string;
+    totalImpuesto?: string;
   }) =>
     authedFetch<{ id: string; yaEstaba?: boolean }>("/facturacion/recibidos/digitado", {
       method: "POST",

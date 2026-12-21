@@ -155,7 +155,7 @@ async function main() {
     console.log("\n3. CUANDO LLEGA EL XML, SE UNE CON LA DIGITADA");
     // ===============================================================
     const encontrada = await conAlcanceTenant(tenantId, (db) =>
-      digitadaQueConcilia(db, tenantId, emisor, {
+      digitadaQueConcilia(db, tenantId, {
         // El XML la trae SIN guiones y quien digitó la escribió CON
         // guiones: si se comparara el texto, no cruzaría nunca.
         emisorIdentificacion: "3101999888",
@@ -228,7 +228,9 @@ async function main() {
     // alguien la dé por acreditable un mes entero. Hasta hoy
     // `listarRecibidos` no devolvía el dato: la bandeja no podía
     // distinguirlas ni queriendo.
-    const bandeja = await conAlcanceTenant(tenantId, (db) => listarRecibidos(db, emisor));
+    // `listarRecibidos` pasa a listar POR CLINICA (migracion 326): una
+    // clinica sin emisor electronico tambien tiene facturas de proveedor.
+    const bandeja = await conAlcanceTenant(tenantId, (db) => listarRecibidos(db, tenantId));
     const digitadas = bandeja.filter((r) => r.digitado);
     assert(
       digitadas.length > 0,

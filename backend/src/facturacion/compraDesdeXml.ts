@@ -87,7 +87,7 @@ export async function lineasParaVincular(
   yaRegistrado: boolean;
 }> {
   const r = await db.query<{
-    xml_recibido: Buffer;
+    xml_recibido: Buffer | null;
     emisor_identificacion: string | null;
     emisor_nombre: string | null;
     compra_id: string | null;
@@ -97,8 +97,38 @@ export async function lineasParaVincular(
     [recibidoId]
   );
   if (r.rows.length === 0) throw new Error("Ese comprobante recibido no existe.");
-  const xml = r.rows[0].xml_recibido.toString("utf-8");
-  const lineas = lineasDelXml(xml);
+
+  // DE DÓNDE SALEN LAS LÍNEAS: del XML si lo hay, y si no, de las que
+  // alguien digitó (migración 326).
+  //
+  // Esto era un defecto duro: una factura digitada no tiene XML, y acá se
+  // llamaba `.toString()` sobre null. O sea que la factura de papel se
+  // podía registrar pero NO se podía meter al inventario, que es justo
+  // para lo que se registra.
+  let lineas: LineaDelXml[];
+  if (r.rows[0].xml_recibido) {
+    lineas = lineasDelXml(r.rows[0].xml_recibido.toString("utf-8"));
+  } else {
+    const { lineasDelRecibido } = await import("./recibidos");
+    const digitadas = await lineasDelRecibido(db, recibidoId);
+    lineas = digitadas
+      // SOLO LOS PRODUCTOS ENTRAN AL INVENTARIO. Un servicio --el flete,
+      // una reparación-- es gasto y no tiene existencia que mover.
+      .filter((l) => l.tipo === "producto")
+      .map((l) => ({
+        numeroLinea: l.numeroLinea,
+        codigoProveedor: l.codigoProveedor,
+        descripcion: l.descripcion,
+        cantidad: l.cantidad,
+        unidadMedida: null,
+        precioUnitario: l.precioUnitario,
+        montoTotal: Math.round(l.cantidad * l.precioUnitario * 100) / 100,
+        // LO QUE QUIEN DIGITÓ YA ELIGIÓ no se vuelve a adivinar.
+        productoId: l.productoId,
+        presentacionId: l.presentacionId,
+        productoNombre: l.productoNombre,
+      }));
+  }
 
   // El proveedor del catálogo que tenga esa identificación.
   const prov = await db.query<{ id: string; nombre: string }>(
@@ -116,6 +146,9 @@ export async function lineasParaVincular(
 
   if (proveedorId) {
     for (const l of lineas) {
+      // Si la línea ya viene vinculada --porque quien la digitó eligió el
+      // producto-- la equivalencia no la pisa.
+      if (l.productoId) continue;
       // Primero por código, que es la llave buena; si el proveedor no
       // manda código, por la descripción exacta que se guardó la vez
       // anterior. NO por parecido.

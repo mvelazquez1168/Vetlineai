@@ -241,7 +241,14 @@ export async function recibirComprobante(
   };
 }
 
-export async function listarRecibidos(db: PoolClient, emisorId: string) {
+/**
+ * Las facturas de proveedor de la clínica.
+ *
+ * POR TENANT Y NO POR EMISOR: una clínica sin facturación electrónica no
+ * tiene fila en `fact_emisores` --Medicavet-- y sus digitadas tienen
+ * `emisor_id` nulo. Filtrar por emisor le mostraba la bandeja vacía.
+ */
+export async function listarRecibidos(db: PoolClient, tenantId: string) {
   const r = await db.query(
     `SELECT id, clave, tipo_comprobante, consecutivo, emisor_nombre, emisor_identificacion,
             fecha_emision, total_comprobante, total_impuesto, moneda,
@@ -263,9 +270,9 @@ export async function listarRecibidos(db: PoolClient, emisorId: string) {
             -- hasta que llegue el XML y se concilien.
             digitado, conciliado_en::text AS conciliado_en
        FROM fact_recibidos
-      WHERE emisor_id = $1
+      WHERE tenant_id = $1
       ORDER BY fecha_emision DESC NULLS LAST, creado_en DESC`,
-    [emisorId]
+    [tenantId]
   );
   return r.rows.map((f) => ({
     id: f.id,
@@ -581,6 +588,27 @@ export { armarConsecutivo };
 // 312). Así `gastoDesdeComprobante` sigue funcionando sin tocarlo, y las
 // líneas digitadas pueden entrar al inventario por el mismo camino que
 // las del XML.
+/**
+ * Una línea de la factura del proveedor, tal como la digita una persona.
+ *
+ * `tipo` decide qué pasa después: solo un **producto** puede entrar al
+ * inventario y actualizar el costo. Un servicio --el flete, la
+ * calibración del equipo-- y un «otro» son gasto y nada más.
+ */
+export interface LineaDigitada {
+  tipo: "producto" | "servicio" | "otro";
+  descripcion: string;
+  cantidad: number | string;
+  precioUnitario: number | string;
+  /** Código del catálogo de Hacienda. Por omisión la general, 13 %. */
+  codigoTarifaIva?: string | null;
+  /** El producto del catálogo, si quien digita ya lo eligió. */
+  productoId?: string | null;
+  presentacionId?: string | null;
+  /** El código con el que ESE proveedor lo llama, si viene en el papel. */
+  codigoProveedor?: string | null;
+}
+
 export interface ComprobanteDigitado {
   /** Cédula del proveedor, como la escribió quien digita. */
   emisorIdentificacion: string;
@@ -591,8 +619,159 @@ export interface ComprobanteDigitado {
   consecutivo?: string | null;
   fechaEmision: string;
   moneda?: string;
-  totalComprobante: number | string;
+  /**
+   * EL DETALLE. Con líneas, el total y el IVA se CALCULAN de ellas y lo
+   * que venga en `totalComprobante` se ignora: dos fuentes para el mismo
+   * número es el defecto de siempre.
+   */
+  lineas?: LineaDigitada[];
+  /** Solo se usa cuando NO hay líneas: la factura de un monto suelto. */
+  totalComprobante?: number | string;
   totalImpuesto?: number | string;
+}
+
+/** Lo que suman unas líneas: base, IVA y total, con la tarifa de cada una. */
+export async function sumarLineas(
+  db: PoolClient,
+  lineas: LineaDigitada[]
+): Promise<{ base: number; impuesto: number; total: number }> {
+  if (lineas.length === 0) return { base: 0, impuesto: 0, total: 0 };
+  // LA TARIFA SALE DE LA TABLA, no de un mapa en TypeScript: es la misma
+  // `fact_cat_tarifa_iva` con la que las ventas calculan su IVA, y dos
+  // copias del 13 % terminan divergiendo el día que Hacienda la cambie.
+  const tarifas = await db.query<{ codigo: string; tarifa: string }>(
+    `SELECT codigo, tarifa::text FROM fact_cat_tarifa_iva`
+  );
+  const porCodigo = new Map(tarifas.rows.map((t) => [t.codigo, Number(t.tarifa)]));
+  let base = 0;
+  let impuesto = 0;
+  for (const l of lineas) {
+    const neto = Number(l.cantidad) * Number(l.precioUnitario);
+    const tarifa = porCodigo.get(l.codigoTarifaIva ?? "08") ?? 0;
+    base += neto;
+    impuesto += (neto * tarifa) / 100;
+  }
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  return { base: r2(base), impuesto: r2(impuesto), total: r2(base + impuesto) };
+}
+
+/**
+ * Escribe las líneas de un recibido y RECALCULA su total y su IVA.
+ *
+ * Reemplaza las vigentes del mismo origen: digitar de nuevo el detalle no
+ * deja dos juegos de líneas.
+ */
+export async function guardarLineas(
+  db: PoolClient,
+  tenantId: string,
+  recibidoId: string,
+  lineas: LineaDigitada[],
+  origen: "digitado" | "xml" = "digitado"
+): Promise<{ lineas: number; total: number; impuesto: number }> {
+  for (const l of lineas) {
+    if (!l.descripcion?.trim()) {
+      throw new Error("Cada línea necesita su descripción: es lo que después se lee en el gasto.");
+    }
+    if (!(Number(l.cantidad) > 0)) {
+      throw new Error(`La línea «${l.descripcion}» necesita una cantidad mayor que cero.`);
+    }
+    if (!(Number(l.precioUnitario) >= 0)) {
+      throw new Error(`La línea «${l.descripcion}» necesita un precio unitario.`);
+    }
+  }
+
+  // LAS DIGITADAS QUE EL XML REEMPLAZA NO SE BORRAN: ver la migración
+  // 326. Con ellas se movió el inventario.
+  if (origen === "xml") {
+    await db.query(
+      `UPDATE fact_recibidos_lineas SET vigente = false
+        WHERE recibido_id = $1 AND vigente`,
+      [recibidoId]
+    );
+  } else {
+    await db.query(
+      `DELETE FROM fact_recibidos_lineas
+        WHERE recibido_id = $1 AND origen = 'digitado' AND vigente`,
+      [recibidoId]
+    );
+  }
+
+  let n = 0;
+  for (const l of lineas) {
+    n += 1;
+    await db.query(
+      `INSERT INTO fact_recibidos_lineas
+         (tenant_id, recibido_id, numero_linea, tipo, descripcion, cantidad,
+          precio_unitario, codigo_tarifa_iva, producto_id, presentacion_id,
+          codigo_proveedor, origen)
+       VALUES ($1,$2,$3,$4,$5,$6::numeric,$7::numeric,$8,$9,$10,$11,$12)`,
+      [
+        tenantId,
+        recibidoId,
+        n,
+        l.tipo,
+        l.descripcion.trim(),
+        String(l.cantidad),
+        String(l.precioUnitario),
+        l.codigoTarifaIva ?? "08",
+        l.tipo === "producto" ? l.productoId ?? null : null,
+        l.tipo === "producto" ? l.presentacionId ?? null : null,
+        l.codigoProveedor ?? null,
+        origen,
+      ]
+    );
+  }
+
+  // EL TOTAL Y EL IVA SALEN DE LAS LÍNEAS. Es el punto del defecto: antes
+  // los tecleaba una persona y nadie comprobaba que cerraran.
+  const suma = await sumarLineas(db, lineas);
+  await db.query(
+    `UPDATE fact_recibidos
+        SET total_comprobante = $2::numeric, total_impuesto = $3::numeric
+      WHERE id = $1`,
+    [recibidoId, String(suma.total), String(suma.impuesto)]
+  );
+  return { lineas: n, total: suma.total, impuesto: suma.impuesto };
+}
+
+/** Las líneas vigentes de un recibido, en orden. */
+export async function lineasDelRecibido(db: PoolClient, recibidoId: string) {
+  const r = await db.query<{
+    numero_linea: number;
+    tipo: string;
+    descripcion: string;
+    cantidad: string;
+    precio_unitario: string;
+    codigo_tarifa_iva: string;
+    producto_id: string | null;
+    presentacion_id: string | null;
+    codigo_proveedor: string | null;
+    origen: string;
+    producto_nombre: string | null;
+  }>(
+    `SELECT l.numero_linea, l.tipo, l.descripcion, l.cantidad::text,
+            l.precio_unitario::text, l.codigo_tarifa_iva, l.producto_id,
+            l.presentacion_id, l.codigo_proveedor, l.origen,
+            p.nombre AS producto_nombre
+       FROM fact_recibidos_lineas l
+       LEFT JOIN inv_productos p ON p.id = l.producto_id
+      WHERE l.recibido_id = $1 AND l.vigente
+      ORDER BY l.numero_linea`,
+    [recibidoId]
+  );
+  return r.rows.map((l) => ({
+    numeroLinea: l.numero_linea,
+    tipo: l.tipo as "producto" | "servicio" | "otro",
+    descripcion: l.descripcion,
+    cantidad: Number(l.cantidad),
+    precioUnitario: Number(l.precio_unitario),
+    codigoTarifaIva: l.codigo_tarifa_iva,
+    productoId: l.producto_id,
+    presentacionId: l.presentacion_id,
+    codigoProveedor: l.codigo_proveedor,
+    origen: l.origen,
+    productoNombre: l.producto_nombre,
+  }));
 }
 
 /**
@@ -607,7 +786,13 @@ export interface ComprobanteDigitado {
 export async function registrarComprobanteDigitado(
   db: PoolClient,
   tenantId: string,
-  emisorId: string,
+  /**
+   * La clínica como emisora de comprobantes electrónicos. **Puede ser
+   * nulo**: Medicavet no tiene fila en `fact_emisores` --la facturación
+   * electrónica está apagada-- y recibir la factura de un proveedor no
+   * depende de emitir las propias (migración 326).
+   */
+  emisorId: string | null,
   datos: ComprobanteDigitado
 ): Promise<ResultadoRecepcion> {
   if (!datos.emisorIdentificacion?.trim() || !datos.emisorNombre?.trim()) {
@@ -622,19 +807,34 @@ export async function registrarComprobanteDigitado(
   // ¿YA ESTABA DIGITADA? Misma terna que usa la conciliación: proveedor,
   // número y monto. Sin esto, digitar dos veces la misma factura crea dos
   // gastos y la clínica paga una y declara dos.
+  // EL TOTAL SALE DE LAS LÍNEAS CUANDO LAS HAY. Lo que llegue en
+  // `totalComprobante` con líneas presentes se ignora a propósito: el
+  // total de una factura es la suma de lo que se compró.
+  const conLineas = (datos.lineas ?? []).length > 0;
+  const suma = conLineas ? await sumarLineas(db, datos.lineas!) : null;
+  const total = suma ? suma.total : Number(datos.totalComprobante ?? 0);
+  const impuesto = suma ? suma.impuesto : Number(datos.totalImpuesto ?? 0);
+  if (!conLineas && !(total > 0)) {
+    throw new Error(
+      "Una factura de proveedor necesita su detalle: al menos una línea con qué se compró, cuánto y a qué precio."
+    );
+  }
+
+  // ¿YA ESTABA DIGITADA? La terna es por CLÍNICA y no por emisor: una
+  // clínica sin emisor electrónico tiene todas sus digitadas con
+  // `emisor_id` nulo, y comparar por esa columna no distinguiría nada.
   const ya = await db.query<{ id: string }>(
     `SELECT id FROM fact_recibidos
-      WHERE tenant_id = $1 AND emisor_id = $2 AND digitado
-        AND emisor_identificacion = $3
-        AND COALESCE(consecutivo, '') = COALESCE($4, '')
-        AND total_comprobante = $5::numeric
+      WHERE tenant_id = $1 AND digitado
+        AND emisor_identificacion = $2
+        AND COALESCE(consecutivo, '') = COALESCE($3, '')
+        AND total_comprobante = $4::numeric
       LIMIT 1`,
     [
       tenantId,
-      emisorId,
       datos.emisorIdentificacion.trim(),
       datos.consecutivo?.trim() ?? null,
-      String(datos.totalComprobante),
+      String(total),
     ]
   );
   if (ya.rowCount) {
@@ -643,7 +843,7 @@ export async function registrarComprobanteDigitado(
       clave: "",
       tipoComprobante: datos.tipoComprobante ?? null,
       emisorNombre: datos.emisorNombre,
-      total: String(datos.totalComprobante),
+      total: String(total),
       validacionOk: true,
       yaEstaba: true,
     };
@@ -666,8 +866,8 @@ export async function registrarComprobanteDigitado(
       datos.tipoComprobante ?? null,
       datos.consecutivo?.trim() ?? null,
       datos.fechaEmision,
-      String(datos.totalComprobante),
-      String(datos.totalImpuesto ?? 0),
+      String(total),
+      String(impuesto),
       (datos.moneda ?? "CRC").toUpperCase(),
       // `validacion_ok` en true y el motivo escrito: no hay XML que validar
       // contra el XSD, y dejarlo en false diría que el documento está mal.
@@ -675,12 +875,16 @@ export async function registrarComprobanteDigitado(
     ]
   );
 
+  if (conLineas) {
+    await guardarLineas(db, tenantId, r.rows[0].id, datos.lineas!);
+  }
+
   return {
     id: r.rows[0].id,
     clave: "",
     tipoComprobante: datos.tipoComprobante ?? null,
     emisorNombre: datos.emisorNombre,
-    total: String(datos.totalComprobante),
+    total: String(total),
     validacionOk: true,
     yaEstaba: false,
   };
@@ -699,21 +903,24 @@ export async function registrarComprobanteDigitado(
 export async function digitadaQueConcilia(
   db: PoolClient,
   tenantId: string,
-  emisorId: string,
   datos: { emisorIdentificacion: string | null; consecutivo: string | null; total: string | null }
 ): Promise<string | null> {
   if (!datos.emisorIdentificacion || !datos.consecutivo || !datos.total) return null;
   const r = await db.query<{ id: string }>(
+    // POR CLINICA Y NO POR EMISOR: las digitadas de una clinica sin
+    // facturacion electronica tienen emisor_id nulo (migracion 326), asi
+    // que ese filtro no encontraba ninguna y el XML creaba una segunda
+    // fila, con el gasto duplicado.
     `SELECT id FROM fact_recibidos
-      WHERE tenant_id = $1 AND emisor_id = $2 AND digitado AND conciliado_en IS NULL
+      WHERE tenant_id = $1 AND digitado AND conciliado_en IS NULL
         -- La identificación se compara por dígitos: el XML la trae sin
         -- guiones y quien digita a veces los escribe.
         AND regexp_replace(COALESCE(emisor_identificacion,''), '\\D', '', 'g')
-            = regexp_replace($3, '\\D', '', 'g')
-        AND consecutivo = $4
-        AND total_comprobante = $5::numeric
+            = regexp_replace($2, '\\D', '', 'g')
+        AND consecutivo = $3
+        AND total_comprobante = $4::numeric
       LIMIT 1`,
-    [tenantId, emisorId, datos.emisorIdentificacion, datos.consecutivo, datos.total]
+    [tenantId, datos.emisorIdentificacion, datos.consecutivo, datos.total]
   );
   return r.rows[0]?.id ?? null;
 }
@@ -725,11 +932,15 @@ export async function digitadaQueConcilia(
  * ese gasto, ya lo pagó y puede que ya lo haya metido al inventario. Lo
  * que llega es el papel electrónico de algo que ya existe.
  *
- * LO QUE NO HACE, y hay que decirlo: **no reescribe las líneas**. Las que
- * están las escribió una persona, y pueden no coincidir con las del XML.
- * Reemplazarlas en silencio cambiaría un inventario ya movido. Queda
- * `conciliado_en` escrito para que la pantalla pueda ofrecer la
- * comparación.
+ * LAS LÍNEAS DEL XML MANDAN --decisión de Miguel del 20/12--. El XML es
+ * el documento fiscal: si dice otra cantidad o otro precio que el papel
+ * que alguien tecleó, el que vale es el XML.
+ *
+ * PERO LAS DIGITADAS NO SE BORRAN: con ellas se movió el inventario, y
+ * borrarlas dejaría un movimiento sin la línea que lo explica. Quedan
+ * marcadas `vigente = false` (migración 326), y la respuesta dice qué
+ * cambió para que la pantalla lo muestre en vez de que alguien lo
+ * descubra en un faltante de stock.
  */
 export async function conciliarDigitadaConXml(
   db: PoolClient,
@@ -737,7 +948,17 @@ export async function conciliarDigitadaConXml(
   digitadaId: string,
   xml: string,
   personaId?: string | null
-): Promise<{ conciliada: boolean; clave: string | null }> {
+): Promise<{
+  conciliada: boolean;
+  clave: string | null;
+  lineasDigitadas?: number;
+  lineasDelXml?: number;
+  diferencias?: Array<{
+    descripcion: string;
+    cantidadDigitada: number;
+    precioDigitado: number;
+  }>;
+}> {
   const clave = leerCampo(xml, "Clave");
   if (!clave || !/^[a-zA-Z0-9]{50}$/.test(clave)) {
     throw new Error(
@@ -751,5 +972,54 @@ export async function conciliarDigitadaConXml(
       WHERE tenant_id = $1 AND id = $2 AND digitado AND conciliado_en IS NULL`,
     [tenantId, digitadaId, clave, Buffer.from(xml, "utf8"), personaId ?? null]
   );
-  return { conciliada: (r.rowCount ?? 0) > 0, clave };
+  if ((r.rowCount ?? 0) === 0) return { conciliada: false, clave };
+
+  // LAS LÍNEAS DEL XML REEMPLAZAN A LAS DIGITADAS.
+  const { lineasDelXml } = await import("./compraDesdeXml");
+  const antes = await lineasDelRecibido(db, digitadaId);
+  const delXml = lineasDelXml(xml);
+  if (delXml.length > 0) {
+    await guardarLineas(
+      db,
+      tenantId,
+      digitadaId,
+      delXml.map((l) => ({
+        // El XML no dice si es producto o servicio: lo dice el CABYS, y
+        // eso es una decisión de quien vincula. Entra como producto
+        // --que es lo que una factura de proveedor trae-- y la pantalla
+        // de vinculación resuelve cuál es cuál.
+        tipo: "producto" as const,
+        descripcion: l.descripcion,
+        cantidad: l.cantidad,
+        precioUnitario: l.precioUnitario,
+        codigoProveedor: l.codigoProveedor,
+      })),
+      "xml"
+    );
+  }
+  const despues = await lineasDelRecibido(db, digitadaId);
+  return {
+    conciliada: true,
+    clave,
+    lineasDigitadas: antes.length,
+    lineasDelXml: despues.length,
+    // LO QUE NO COINCIDE, dicho. No se corrige solo.
+    diferencias: delXml.length
+      ? antes
+          .filter(
+            (a) =>
+              !despues.some(
+                (d) =>
+                  d.descripcion === a.descripcion &&
+                  d.cantidad === a.cantidad &&
+                  d.precioUnitario === a.precioUnitario
+              )
+          )
+          .map((a) => ({
+            descripcion: a.descripcion,
+            cantidadDigitada: a.cantidad,
+            precioDigitado: a.precioUnitario,
+          }))
+      : [],
+  };
 }

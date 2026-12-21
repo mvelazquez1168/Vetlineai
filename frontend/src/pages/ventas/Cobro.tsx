@@ -134,6 +134,14 @@ function mediosDisponibles(opciones: {
  * «vacuna» y no le interesa si eso es un producto, un servicio o un
  * paquete — le interesa agregarlo.
  */
+/** Un lote del que puede salir una línea. */
+interface LoteDisponible {
+  id: string;
+  numero: string;
+  cantidad: number;
+  vence: string | null;
+}
+
 type Hallazgo =
   | {
       tipo: "producto";
@@ -144,6 +152,16 @@ type Hallazgo =
       existencia: number;
       unidad: string;
       factor: number;
+      /**
+       * ES UN MEDICAMENTO CONTROLADO — D-042.
+       *
+       * Cambia el flujo: antes de agregar la línea hay que decir de qué
+       * lote sale. No hay FEFO para un controlado: de qué frasco salió no
+       * lo decide un algoritmo, lo dice quien lo tiene en la mano, y el
+       * libro que mira la autoridad se lleva con ese dato.
+       */
+      esControlado: boolean;
+      lotes: LoteDisponible[];
     }
   | { tipo: "servicio"; id: string; titulo: string; detalle: string; precio: number | null }
   | { tipo: "paquete"; id: string; titulo: string; detalle: string; precio: number | null };
@@ -214,8 +232,13 @@ export function Cobro() {
       producto: string;
       existencia: number;
       unidad: string;
+      esControlado: boolean;
+      lotes: LoteDisponible[];
     }>
   >([]);
+  /** La línea de controlado que espera que digan de qué lote sale. */
+  const [pidiendoLote, setPidiendoLote] = useState<Hallazgo | null>(null);
+  const [loteElegido, setLoteElegido] = useState("");
   const [servicios, setServicios] = useState<Servicio[]>([]);
   const [plantillas, setPlantillas] = useState<Plantilla[]>([]);
   const [plantillaSugerida, setPlantillaSugerida] = useState<string | null>(null);
@@ -382,6 +405,22 @@ export function Cobro() {
         for (const p of r.productos) {
           try {
             const d = await inventarioApi.producto(p.id);
+            // DE ACÁ SALE SI ES CONTROLADO Y CON QUÉ LOTES: el detalle del
+            // producto ya trae las dos cosas, así que no hace falta otra
+            // llamada al elegirlo --y la caja no puede quedarse esperando
+            // una consulta con el cliente enfrente--.
+            const controlado = Boolean(
+              (d.producto as { sustancia_controlada_id?: string | null })
+                .sustancia_controlada_id
+            );
+            const lotes: LoteDisponible[] = (d.lotes ?? [])
+              .filter((l) => Number(l.cantidad) > 0)
+              .map((l) => ({
+                id: l.id,
+                numero: l.numero,
+                cantidad: Number(l.cantidad),
+                vence: l.vencimiento ?? null,
+              }));
             for (const pr of d.presentaciones.filter((x) => x.activo && x.para_venta)) {
               todas.push({
                 id: pr.id,
@@ -391,6 +430,8 @@ export function Cobro() {
                 producto: p.nombre,
                 existencia: Number(p.existencia),
                 unidad: p.unidad_base,
+                esControlado: controlado,
+                lotes,
               });
             }
           } catch {
@@ -744,6 +785,8 @@ export function Cobro() {
         existencia: p.existencia,
         unidad: p.unidad,
         factor: Number(p.factor),
+        esControlado: p.esControlado,
+        lotes: p.lotes,
       }));
     const deServicios: Hallazgo[] = servicios
       .filter((s) => s.nombre.toLowerCase().includes(q) || s.codigo.toLowerCase().includes(q))
@@ -768,9 +811,19 @@ export function Cobro() {
     return [...deProductos, ...deServicios, ...dePaquetes].slice(0, 10);
   }, [busqueda, presentaciones, servicios, plantillas]);
 
-  const agregar = async (hallazgo: Hallazgo) => {
+  const agregar = async (hallazgo: Hallazgo, lote?: string) => {
     if (!cuentaId) return;
     const cant = Number(cantidad.replace(",", ".")) || 1;
+
+    // EL LOTE DE UN CONTROLADO SE PIDE ANTES DE AGREGAR (D-042). El
+    // backend lo rechaza igual --`LoteObligatorio`--, pero hacer que la
+    // caja lo descubra con un error rojo después de apretar «Agregar» es
+    // hacerle perder el intento a quien tiene el cliente enfrente.
+    if (hallazgo.tipo === "producto" && hallazgo.esControlado && !lote) {
+      setPidiendoLote(hallazgo);
+      setLoteElegido(hallazgo.lotes[0]?.id ?? "");
+      return;
+    }
 
     if (hallazgo.tipo === "paquete") {
       // No se agrega desde acá: necesita la mascota y sus
@@ -798,11 +851,14 @@ export function Cobro() {
           ? { presentacionId: hallazgo.id }
           : { servicioId: hallazgo.id }),
         cantidad: cant,
+        ...(lote ? { loteId: lote } : {}),
         // `null` explícito = a precio base. Sin esto el backend usaría
         // la preseleccionada de la clínica y el cajero no podría
         // volver al base para una línea.
         listaPrecioId: listaId || null,
       });
+      setPidiendoLote(null);
+      setLoteElegido("");
       setTotales(r.totales);
       await recargarCuenta(cuentaId);
       setBusqueda("");
@@ -1275,6 +1331,60 @@ export function Cobro() {
             void recargarCuenta(cuentaId);
           }}
         />
+      )}
+
+      {/* ------------------------- De qué lote sale el controlado (D-042) */}
+      {pidiendoLote && (
+        <Modal
+          open
+          onClose={() => setPidiendoLote(null)}
+          title="¿De qué lote sale?"
+          ancho="md"
+          tipo="formulario"
+          footer={
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setPidiendoLote(null)}>
+                Cancelar
+              </Button>
+              <Button
+                disabled={!loteElegido || ocupado}
+                onClick={() => void agregar(pidiendoLote, loteElegido)}
+              >
+                Agregar la línea
+              </Button>
+            </div>
+          }
+        >
+          <p className="text-sm text-text-secondary">
+            <strong>{pidiendoLote.titulo}</strong> es un medicamento controlado. El libro que
+            mira la autoridad se lleva por lote, así que no se puede agregar sin decir de cuál
+            sale: acá no hay «el que venza primero».
+          </p>
+          <div className="mt-3">
+            {pidiendoLote.tipo === "producto" && pidiendoLote.lotes.length === 0 ? (
+              <p className="text-sm text-danger">
+                No hay ningún lote con existencia de este producto. Hay que ingresarlo al
+                inventario antes de poder venderlo.
+              </p>
+            ) : (
+              <Select
+                label="Lote"
+                value={loteElegido}
+                onChange={(e) => setLoteElegido(e.target.value)}
+                options={
+                  pidiendoLote.tipo === "producto"
+                    ? pidiendoLote.lotes.map((l) => ({
+                        value: l.id,
+                        label: `${l.numero} · quedan ${l.cantidad}${
+                          l.vence ? ` · vence ${l.vence.slice(0, 10)}` : ""
+                        }`,
+                      }))
+                    : []
+                }
+              />
+            )}
+          </div>
+        </Modal>
       )}
 
       {/* ------------------------------------------- Quitar una línea */}

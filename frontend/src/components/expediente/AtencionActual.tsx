@@ -1282,7 +1282,7 @@ export function AtencionActual({
               onCambio={(v) => guardarCampo("temperatura", v)}
             />
             <CampoNumerico
-              etiqueta="Condición corporal (1–9)"
+              etiqueta="Condición corporal"
               valor={String(a?.condicion_corporal ?? "")}
               regla={reglasNumericas["condicion_corporal"]}
               deshabilitado={cerrada || !esMedico}

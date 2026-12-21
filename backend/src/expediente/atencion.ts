@@ -451,6 +451,15 @@ export interface ReglaNumerica {
   comoSeLlama: string;
   /** Cuántos decimales admite. 0 = entero. Decide qué se puede teclear. */
   decimales: number;
+  /**
+   * De cuántos puntos es la escala, cuando el campo SE MIDE en una.
+   *
+   * Solo la condición corporal la tiene hoy. Está acá para que la
+   * pantalla pueda dibujar «__ / 5» al lado del campo y entender un
+   * «3/5» tecleado sin tener que saber de qué campo se trata: la regla
+   * ya lo dice.
+   */
+  escala?: number;
 }
 
 /**
@@ -466,13 +475,81 @@ export const CAMPOS_NUMERICOS: Record<string, ReglaNumerica> = {
   temperatura: { minimo: 20, maximo: 45, comoSeLlama: "Temperatura (°C)", decimales: 1 },
   frecuencia_cardiaca: { minimo: 0, maximo: 400, comoSeLlama: "FC (lpm)", decimales: 0 },
   frecuencia_respiratoria: { minimo: 0, maximo: 300, comoSeLlama: "FR (rpm)", decimales: 0 },
-  condicion_corporal: { minimo: 1, maximo: 9, comoSeLlama: "Condición corporal (1–9)", decimales: 0 },
+  // LA CONDICIÓN CORPORAL NO TIENE SU RANGO ACÁ: lo pone la clínica.
+  // `reglaDeCondicionCorporal()` la arma con la escala de la política, y
+  // `guardarSoap` la usa en lugar de esta. Queda la entrada --con la
+  // escala de 9, que es la que el sistema validaba-- para que ningún
+  // camino que lea el catálogo se quede sin regla.
+  condicion_corporal: { minimo: 1, maximo: 9, comoSeLlama: "Condición corporal", decimales: 1 },
   // LOS DOS QUE NO ESTÁN EN LA PANTALLA DE HOY y sí en la tabla: el
   // dictado los puede escribir, y un día la pantalla también. La regla
   // tiene que existir ANTES de que haga falta, no después del incidente.
   dolor_escala: { minimo: 0, maximo: 10, comoSeLlama: "Dolor (0–10)", decimales: 0 },
   llenado_capilar_seg: { minimo: 0, maximo: 10, comoSeLlama: "Llenado capilar (s)", decimales: 1 },
 };
+
+/**
+ * Con cuántos puntos mide la condición corporal esta clínica.
+ *
+ * Sale de la política `expediente.condicion_corporal_escala`. Por
+ * omisión 9, que es lo que el sistema validaba antes del 20/12: una
+ * clínica que no configure nada no cambia de comportamiento.
+ */
+export async function escalaDeCondicionCorporal(
+  db: PoolClient,
+  tenantId: string
+): Promise<5 | 9> {
+  const { politicaNumero } = await import("../clinica/politicas");
+  const n = await politicaNumero(db, tenantId, "expediente.condicion_corporal_escala").catch(
+    () => 9
+  );
+  return n === 5 ? 5 : 9;
+}
+
+/** La regla numérica de la condición corporal para una escala dada. */
+export function reglaDeCondicionCorporal(escala: 5 | 9): ReglaNumerica {
+  return {
+    minimo: 1,
+    maximo: escala,
+    comoSeLlama: `Condición corporal (1–${escala})`,
+    // MEDIOS PUNTOS: «2,5/5» aparecía 33 veces en los rechazos medidos.
+    decimales: 1,
+    escala,
+  };
+}
+
+/**
+ * Lee lo que escribió la médica y devuelve el número.
+ *
+ * ACEPTA «3/5» Y «3,5» PORQUE ES LO QUE LA GENTE ESCRIBE. Medido en la
+ * bitácora del 17/12: 42 veces `3/5`, 33 `2.5/5`, 10 `4.5`.
+ *
+ *   · «3/5»   → 3 (y dice que venía en escala de 5)
+ *   · «2,5/5» → 2,5 en escala de 5
+ *   · «3,5»   → 3,5 en la escala de la clínica
+ *
+ * SI EL DENOMINADOR NO ES LA ESCALA DE LA CLÍNICA no se convierte: se
+ * devuelve `escalaEscrita` y quien llama decide. Convertir un 3/9 a
+ * escala de 5 con una regla de tres sería inventar una medición que
+ * nadie hizo.
+ */
+export function leerCondicionCorporal(crudo: string): {
+  valor: number | null;
+  escalaEscrita: 5 | 9 | null;
+} {
+  const texto = String(crudo).trim().replace(",", ".");
+  const conEscala = texto.match(/^([0-9]+(?:\.[0-9]+)?)\s*\/\s*([0-9]+)$/);
+  if (conEscala) {
+    const n = Number(conEscala[1]);
+    const d = Number(conEscala[2]);
+    return {
+      valor: Number.isFinite(n) ? n : null,
+      escalaEscrita: d === 5 ? 5 : d === 9 ? 9 : null,
+    };
+  }
+  const n = Number(texto);
+  return { valor: Number.isFinite(n) ? n : null, escalaEscrita: null };
+}
 
 /** Un campo que no se guardó, y por qué. La pantalla lo muestra tal cual. */
 export interface CampoRechazado {
@@ -529,10 +606,98 @@ export async function guardarSoap(
   const asignaciones: string[] = [];
   const valores: unknown[] = [];
   const rechazados: CampoRechazado[] = [];
+
+  // LA ESCALA DE LA CLÍNICA, UNA VEZ. Se resuelve el tenant desde la
+  // atención en vez de pedirlo por parámetro: `guardarSoap` la llaman la
+  // pantalla, el dictado y el cierre, y cambiar la firma de los tres para
+  // un campo es mover el problema de lugar.
+  let escalaCc: 5 | 9 = 9;
+  if ("condicion_corporal" in campos) {
+    const t = await db.query<{ tenant_id: string }>(
+      `SELECT tenant_id FROM atenciones WHERE id = $1`,
+      [atencionId]
+    );
+    if (t.rows[0]) escalaCc = await escalaDeCondicionCorporal(db, t.rows[0].tenant_id);
+  }
+
   for (const campo of CAMPOS_SOAP) {
     if (!(campo in campos)) continue;
     const crudo = campos[campo];
     const vacio = crudo === "" || crudo === null || crudo === undefined;
+
+    // -----------------------------------------------------------------
+    // LA CONDICIÓN CORPORAL TIENE SU PROPIO CAMINO
+    // -----------------------------------------------------------------
+    //
+    // Porque su rango no es una constante --lo pone la clínica-- y porque
+    // lo que se escribe puede traer su escala adentro («3/5»). Y porque
+    // guarda DOS columnas: el valor y con qué escala se midió.
+    if (campo === "condicion_corporal") {
+      if (vacio) {
+        valores.push(null);
+        asignaciones.push(`condicion_corporal = $${valores.length}`);
+        valores.push(null);
+        asignaciones.push(`condicion_corporal_escala = $${valores.length}`);
+        continue;
+      }
+      const regla = reglaDeCondicionCorporal(escalaCc);
+      const leido = leerCondicionCorporal(String(crudo));
+      if (leido.valor === null) {
+        rechazados.push({
+          campo,
+          comoSeLlama: regla.comoSeLlama,
+          valor: String(crudo),
+          porque: `${regla.comoSeLlama} tiene que ser un número; «${String(crudo)}» no lo es.`,
+        });
+        continue;
+      }
+      // «3/9» EN UNA CLÍNICA QUE MIDE EN 5 NO SE CONVIERTE. Pasar un 3/9
+      // a escala de 5 con una regla de tres sería inventar una medición
+      // que nadie hizo: se rechaza y se dice por qué.
+      if (leido.escalaEscrita !== null && leido.escalaEscrita !== escalaCc) {
+        rechazados.push({
+          campo,
+          comoSeLlama: regla.comoSeLlama,
+          valor: String(crudo),
+          // LA FRASE NOMBRA EL CAMPO Y REPITE LO ESCRITO, como todas las
+          // demás: es lo que la pantalla muestra tal cual, y el verificador
+          // del 17/12 lo exige para que nadie lea «smallint».
+          porque:
+            `${regla.comoSeLlama}: esta clínica mide en escala de ${escalaCc} y ` +
+            `«${String(crudo)}» viene en escala de ${leido.escalaEscrita}. No se convierte ` +
+            `sola: escriba el valor en la escala de la clínica, o cámbiela en Configuración.`,
+        });
+        continue;
+      }
+      // MEDIOS PUNTOS SÍ, CUARTOS NO: 3,5 vale; 3,7 no es un punto de la
+      // escala y guardarlo daría una precisión que la medición no tiene.
+      const enMedios = Math.round(leido.valor * 2) / 2;
+      if (enMedios !== leido.valor) {
+        rechazados.push({
+          campo,
+          comoSeLlama: regla.comoSeLlama,
+          valor: String(crudo),
+          porque:
+            `${regla.comoSeLlama} se mide de medio punto en medio punto: 3 o 3,5, no ` +
+            `«${String(crudo)}».`,
+        });
+        continue;
+      }
+      if (leido.valor < regla.minimo || leido.valor > regla.maximo) {
+        rechazados.push({
+          campo,
+          comoSeLlama: regla.comoSeLlama,
+          valor: String(crudo),
+          porque: `${regla.comoSeLlama} va de ${regla.minimo} a ${regla.maximo}; «${String(crudo)}» queda afuera.`,
+        });
+        continue;
+      }
+      valores.push(leido.valor);
+      asignaciones.push(`condicion_corporal = $${valores.length}`);
+      valores.push(escalaCc);
+      asignaciones.push(`condicion_corporal_escala = $${valores.length}`);
+      continue;
+    }
 
     // EL FILTRO QUE FALTABA. Va acá --antes de armar el UPDATE-- y no en
     // un CHECK de la base: un CHECK también tiraría la transacción

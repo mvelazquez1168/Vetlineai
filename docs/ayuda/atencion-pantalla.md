@@ -28,8 +28,9 @@ va la consulta sin interrumpir.
 
 ### Los campos de números solo aceptan números
 
-Peso, temperatura, condición corporal, FC y FR aceptan **solo cifras**: si escribe «120 lpm» o
-«3/5», las letras y los símbolos no entran. La unidad ya está en el nombre del campo.
+Peso, temperatura, FC y FR aceptan **solo cifras**: si escribe «120 lpm», las letras no entran.
+La unidad ya está en el nombre del campo. (La condición corporal es la excepción: ahí sí se
+puede escribir «3/5». Ver abajo.)
 
 **La coma y el punto valen igual**: «38,5» y «38.5» son lo mismo. Y si el valor queda fuera de lo
 posible —una temperatura de 380, una condición corporal de 12— el campo **se marca en rojo en el
@@ -37,8 +38,31 @@ momento** y dice el rango. Ese campo no se guarda hasta corregirlo; **todo lo de
 
 Antes del 17 de diciembre de 2026 no era así, y costó caro: un «3/5» en Condición corporal hacía
 fallar el guardado **entero**, de modo que la evaluación escrita en ese rato no llegaba al
-expediente aunque se viera en la pantalla. Corregido en tres lugares: el campo no deja escribirlo,
-el guardado aparta solo ese campo, y el servidor dice cuál fue y por qué.
+expediente aunque se viera en la pantalla. Corregido en tres lugares: el campo avisa en el
+momento, el guardado aparta solo ese campo, y el servidor dice cuál fue y por qué.
+
+### La condición corporal: la escala la elige la clínica
+
+El campo **muestra su escala a la derecha** —«/ 5» o «/ 9»—, así que no hay que adivinar sobre
+cuánto se está midiendo.
+
+- **Medios puntos sí**: 3, 3,5 y 4 valen. Los cuartos no: «3,7» se marca, porque la escala no
+  tiene ese punto.
+- **Se puede escribir «3/5»**, que es como se dicta y como se escribe a mano. Se guarda como 3.
+- Si escribe **la otra escala** —un «3/9» en una clínica que mide en 5— el campo se marca y lo
+  dice. **No se convierte solo**: un 3 de 5 es un animal en su peso y un 3 de 9 es un animal
+  delgado; pasar uno a otro con una regla de tres sería inventar una medición que nadie hizo.
+
+**Dónde se cambia la escala**: Administración → Clínica → Políticas → Expediente → «Escala de
+condición corporal». Admite 5 o 9.
+
+**Cambiarla no reinterpreta lo ya escrito.** Cada atención guarda con qué escala se midió, así
+que un 3 de 5 de hace un mes sigue leyéndose como 3 de 5 en el expediente, en el PDF del examen y
+en la ficha. En la **gráfica de evolución** se dibuja la escala con la que se mide hoy; los
+puntos de la otra escala quedan fuera de esa línea en vez de mezclarse.
+
+Hasta el 20 de diciembre de 2026 el sistema medía de 1 a 9 con enteros para todo el mundo. Las
+clínicas que no cambien nada siguen en 9.
 
 ### El examen por sistemas está en todas las consultas
 

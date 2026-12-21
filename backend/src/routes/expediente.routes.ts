@@ -70,6 +70,8 @@ import {
   abrirAtencion,
   atencionesIncompletas,
   CAMPOS_NUMERICOS,
+  escalaDeCondicionCorporal,
+  reglaDeCondicionCorporal,
   ConflictoDeVersionError,
   agregarDiagnostico,
   agregarItem,
@@ -2036,9 +2038,23 @@ expedienteRouter.get("/atenciones/:id/estudios", async (req, res) => {
  * «38 está bien» y el guardado lo rechazaría--.
  *
  * Sin permiso propio: son rangos, no datos de nadie.
+ *
+ * LA CONDICIÓN CORPORAL SALE DE LA POLÍTICA DE LA CLÍNICA, no de la
+ * tabla: su rango es 1–5 o 1–9 según cómo mida cada clínica, y la
+ * pantalla tiene que decir lo mismo que el guardado.
  */
-expedienteRouter.get("/reglas-de-campos", async (_req, res) => {
-  res.json({ numericos: CAMPOS_NUMERICOS });
+expedienteRouter.get("/reglas-de-campos", async (req, res) => {
+  try {
+    const escala = await escalaDeCondicionCorporal(req.db!, req.auth!.tenantId!);
+    res.json({
+      numericos: {
+        ...CAMPOS_NUMERICOS,
+        condicion_corporal: reglaDeCondicionCorporal(escala),
+      },
+    });
+  } catch (err) {
+    fallo(res, err, "GET /expediente/reglas-de-campos");
+  }
 });
 
 /**

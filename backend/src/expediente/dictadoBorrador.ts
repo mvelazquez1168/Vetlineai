@@ -34,6 +34,8 @@ export interface SignosDictados {
   frecuenciaRespiratoria: number | null;
   peso: number | null;
   condicionCorporal: number | null;
+  /** Con qué escala se dictó: la de la clínica (5 o 9). */
+  condicionCorporalEscala: number;
 }
 
 export interface SistemaDictado {
@@ -116,7 +118,8 @@ function herramientaOrdenar(
   sistemas: OpcionCatalogo[],
   vias: OpcionCatalogo[],
   frecuencias: OpcionCatalogo[],
-  unidades: OpcionCatalogo[]
+  unidades: OpcionCatalogo[],
+  escalaCc: number
 ) {
   const codigos = (opciones: OpcionCatalogo[]) => opciones.map((o) => o.codigo);
   return {
@@ -140,7 +143,13 @@ function herramientaOrdenar(
             frecuencia_cardiaca: { type: ["integer", "null"], description: "Latidos por minuto." },
             frecuencia_respiratoria: { type: ["integer", "null"], description: "Respiraciones por minuto." },
             peso: { type: ["number", "null"], description: "En kilogramos." },
-            condicion_corporal: { type: ["integer", "null"], description: "1 a 9." },
+            // LA ESCALA ES LA DE LA CLÍNICA, y con medios puntos: Medicavet
+            // mide de 1 a 5 y su médica dicta «condición corporal 3 de 5».
+            // Pedirle al modelo «1 a 9» era pedirle que lo convirtiera.
+            condicion_corporal: {
+              type: ["number", "null"],
+              description: `De 1 a ${escalaCc}, en medios puntos (3 o 3,5). La escala de esta clínica es de ${escalaCc}: si el médico dice «3 de ${escalaCc}», es 3.`,
+            },
           },
           required: [],
         },
@@ -264,6 +273,8 @@ export interface CatalogosDelDictado {
   vias: OpcionCatalogo[];
   frecuencias: OpcionCatalogo[];
   unidades: OpcionCatalogo[];
+  /** Con cuántos puntos mide la condición corporal esta clínica. */
+  escalaCondicionCorporal: number;
 }
 
 /**
@@ -275,14 +286,27 @@ export interface CatalogosDelDictado {
  * alerta, ver migración 081). Entonces los datos que necesita se
  * levantan antes, en una transacción corta.
  */
-export async function catalogosDelDictado(db: Pool | PoolClient): Promise<CatalogosDelDictado> {
+export async function catalogosDelDictado(
+  db: Pool | PoolClient,
+  /**
+   * Para leer la escala de condición corporal de la clínica. Sin él se
+   * asume 9, que es con la que el sistema validó siempre: los guiones de
+   * medición que no lo pasan siguen midiendo lo mismo que antes.
+   */
+  tenantId?: string
+): Promise<CatalogosDelDictado> {
   const [sistemas, vias, frecuencias, unidades] = await Promise.all([
     catalogo(db, "sistema_examen"),
     catalogo(db, "via_administracion"),
     catalogo(db, "frecuencia"),
     catalogo(db, "unidad_dosis"),
   ]);
-  return { sistemas, vias, frecuencias, unidades };
+  let escalaCondicionCorporal = 9;
+  if (tenantId) {
+    const { escalaDeCondicionCorporal } = await import("./atencion");
+    escalaCondicionCorporal = await escalaDeCondicionCorporal(db as PoolClient, tenantId);
+  }
+  return { sistemas, vias, frecuencias, unidades, escalaCondicionCorporal };
 }
 
 /**
@@ -298,7 +322,13 @@ export async function ordenarDictado(
 ): Promise<ResultadoOrdenamiento> {
   const { sistemas, vias, frecuencias, unidades } = catalogos;
 
-  const herramienta = herramientaOrdenar(sistemas, vias, frecuencias, unidades);
+  const herramienta = herramientaOrdenar(
+    sistemas,
+    vias,
+    frecuencias,
+    unidades,
+    catalogos.escalaCondicionCorporal
+  );
 
   // El contexto del paciente va para que el modelo entienda el dictado
   // («macho de 5 años» ya lo sabe), NO para que complete lo que falta.
@@ -349,7 +379,7 @@ export async function ordenarDictado(
   }
 
   return {
-    borrador: aBorrador(bloque.input, sistemas),
+    borrador: aBorrador(bloque.input, sistemas, catalogos.escalaCondicionCorporal),
     modelo,
     uso: {
       tokensEntrada: respuesta.usage.input_tokens,
@@ -368,7 +398,11 @@ export async function ordenarDictado(
 // calza contra el catálogo de la clínica, en vez de guardarlo y que
 // falle al aplicarlo.
 // ---------------------------------------------------------------------
-function aBorrador(crudo: Record<string, unknown>, sistemas: OpcionCatalogo[]): BorradorDictado {
+function aBorrador(
+  crudo: Record<string, unknown>,
+  sistemas: OpcionCatalogo[],
+  escalaCc: number
+): BorradorDictado {
   const porCodigo = new Map(sistemas.map((s) => [s.codigo, s]));
   const signosCrudos = (crudo.signos ?? {}) as Record<string, unknown>;
   const revisar = aListaDeTextos(crudo.revisar);
@@ -400,7 +434,9 @@ function aBorrador(crudo: Record<string, unknown>, sistemas: OpcionCatalogo[]): 
       frecuenciaCardiaca: entero(signosCrudos.frecuencia_cardiaca),
       frecuenciaRespiratoria: entero(signosCrudos.frecuencia_respiratoria),
       peso: numero(signosCrudos.peso),
-      condicionCorporal: entero(signosCrudos.condicion_corporal),
+      // MEDIOS PUNTOS: `entero()` convertía 3,5 en 3 sin avisar.
+      condicionCorporal: numero(signosCrudos.condicion_corporal),
+      condicionCorporalEscala: escalaCc,
     },
     restoNormal: crudo.resto_normal === true,
     sistemas: sistemasDictados,

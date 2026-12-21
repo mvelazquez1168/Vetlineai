@@ -932,7 +932,13 @@ export const atencionApi = {
     pedir<{
       numericos: Record<
         string,
-        { minimo: number; maximo: number; comoSeLlama: string; decimales: number }
+        {
+          minimo: number;
+          maximo: number;
+          comoSeLlama: string;
+          decimales: number;
+          escala?: number;
+        }
       >;
     }>("/expediente/reglas-de-campos"),
 

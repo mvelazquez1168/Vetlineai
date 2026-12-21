@@ -522,7 +522,10 @@ export function gruposDelBorrador(b: BorradorDictado): GrupoDelBorrador[] {
   if (b.signos.frecuenciaCardiaca !== null) signos.push(`${b.signos.frecuenciaCardiaca} lpm`);
   if (b.signos.frecuenciaRespiratoria !== null) signos.push(`${b.signos.frecuenciaRespiratoria} rpm`);
   if (b.signos.peso !== null) signos.push(`${b.signos.peso} kg`);
-  if (b.signos.condicionCorporal !== null) signos.push(`condición corporal ${b.signos.condicionCorporal}/9`);
+  if (b.signos.condicionCorporal !== null)
+    signos.push(
+      `condición corporal ${b.signos.condicionCorporal}/${b.signos.condicionCorporalEscala}`
+    );
 
   const revisarDe = (prefijo: string) =>
     b.revisar.filter((r) => r.toLowerCase().includes(prefijo)).map((r) => r);

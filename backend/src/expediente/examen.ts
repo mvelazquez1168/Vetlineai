@@ -103,7 +103,10 @@ export interface TendenciaDeSignos {
 const SIGNOS: Record<SignoConTendencia, { etiqueta: string; unidad: string }> = {
   peso: { etiqueta: "Peso", unidad: "kg" },
   temperatura: { etiqueta: "Temperatura", unidad: "°C" },
-  condicion_corporal: { etiqueta: "Condición corporal", unidad: "/9" },
+  // LA UNIDAD DE LA CONDICIÓN CORPORAL SE RESUELVE ABAJO, con la escala
+  // que trae cada fila: esta clínica puede medir en 5 y la de al lado en
+  // 9, y hasta el 20/12 acá decía «/9» para todo el mundo.
+  condicion_corporal: { etiqueta: "Condición corporal", unidad: "" },
 };
 
 export async function tendenciaDeSignos(
@@ -116,9 +119,10 @@ export async function tendenciaDeSignos(
     peso: string | null;
     temperatura: string | null;
     condicion_corporal: number | null;
+    condicion_corporal_escala: number | null;
   }>(
     `SELECT COALESCE(a.cerrada_en, a.creado_en)::date::text AS fecha,
-            a.peso, a.temperatura, a.condicion_corporal
+            a.peso, a.temperatura, a.condicion_corporal, a.condicion_corporal_escala
        FROM atenciones a
       WHERE a.paciente_id = $1 AND a.estado = 'cerrada'
         AND (a.peso IS NOT NULL OR a.temperatura IS NOT NULL OR a.condicion_corporal IS NOT NULL)
@@ -137,6 +141,31 @@ export async function tendenciaDeSignos(
     // pantalla decide si lo muestra como número suelto— pero el que
     // consume sabe cuántos hay.
     if (puntos.length === 0) continue;
+    if (signo === "condicion_corporal") {
+      // DOS ESCALAS NO VAN EN LA MISMA LÍNEA. Un 3 de 5 (animal en su
+      // peso) y un 3 de 9 (animal delgado) dibujarían una línea plana
+      // entre dos condiciones distintas. Se grafica la escala con la que
+      // se mide HOY --la de la última medición-- y las de la otra escala
+      // quedan afuera de la serie en vez de mentir.
+      const conEscala = r.rows.filter(
+        (f) => f.condicion_corporal !== null && f.condicion_corporal_escala !== null
+      );
+      const vigente = conEscala.length
+        ? conEscala[conEscala.length - 1].condicion_corporal_escala
+        : null;
+      const propios = conEscala
+        .filter((f) => f.condicion_corporal_escala === vigente)
+        .map((f) => ({ fecha: f.fecha, valor: Number(f.condicion_corporal) }))
+        .filter((pt) => Number.isFinite(pt.valor));
+      if (propios.length === 0) continue;
+      salida.push({
+        signo,
+        etiqueta: SIGNOS[signo].etiqueta,
+        unidad: vigente === null ? "" : `/${vigente}`,
+        puntos: propios,
+      });
+      continue;
+    }
     salida.push({ signo, etiqueta: SIGNOS[signo].etiqueta, unidad: SIGNOS[signo].unidad, puntos });
   }
   return salida;

@@ -533,6 +533,20 @@ async function resolverQueSeCobra(
  * Valida el descuento contra la política, descarga inventario cuando
  * corresponde y deja el cargo ligado a su movimiento.
  */
+/**
+ * Falta el lote de un medicamento controlado.
+ *
+ * TIENE SU PROPIA CLASE para que la pantalla pueda marcar EL CAMPO y no
+ * limitarse a un aviso suelto: `campo` dice cuál.
+ */
+export class LoteObligatorio extends Error {
+  readonly campo = "loteId";
+  constructor(mensaje: string) {
+    super(mensaje);
+    this.name = "LoteObligatorio";
+  }
+}
+
 export async function agregarCargo(
   db: PoolClient,
   tenantId: string,
@@ -624,6 +638,36 @@ export async function agregarCargo(
     codigoDescuentoOtro = chequeo.codigoHaciendaOtro;
     naturalezaDelMotivo = chequeo.etiqueta;
     motivoId = chequeo.motivoId;
+  }
+
+  // -------------------------------------------------------------------
+  // EL LOTE DE UN CONTROLADO SE EXIGE ACÁ — D-042, 20 de diciembre
+  // -------------------------------------------------------------------
+  //
+  // Antes se exigía AL CERRAR la atención, y el 17/12 esa validación se
+  // quitó junto con las otras dos por la orden de que el cierre nunca se
+  // traba. Quedó anotado como D-042: una atención con un controlado podía
+  // cerrarse sin su asiento, y el libro es el documento que mira la
+  // autoridad.
+  //
+  // LA RESPUESTA NO ES VOLVER A TRABAR EL CIERRE: es pedir el lote CUANDO
+  // SE AGREGA LA LÍNEA, que es el momento en que la persona tiene el
+  // frasco en la mano y puede leerlo. Al cerrar ya es tarde --el paciente
+  // se fue-- y por eso trababa.
+  //
+  // Vale para los tres caminos --la caja, la atención y cualquier otro--
+  // porque los tres pasan por acá. Y sin FEFO: de qué lote salió un
+  // controlado no lo decide un algoritmo.
+  if (que.productoId && s.presentacionId && !s.sinDescargo && !s.loteId) {
+    const { productoControlado } = await import("../controlados/libro");
+    const ctl = await productoControlado(db, que.productoId);
+    if (ctl) {
+      throw new LoteObligatorio(
+        `${ctl.nombre} es un medicamento controlado (${ctl.sustancia}): hay que decir de ` +
+          `qué lote sale antes de agregarlo. El libro de controlados no admite un ` +
+          `asiento sin lote.`
+      );
+    }
   }
 
   let movimientoId: string | undefined;

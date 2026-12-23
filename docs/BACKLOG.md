@@ -1348,3 +1348,39 @@ Con tres condiciones:
 **Y una cuarta cosa que sale de D-045:** mientras el costo no se congele, los números de esta
 pantalla se recalculan con el catálogo de hoy. Conviene resolver el costo antes de pulir la
 presentación de un número que todavía se mueve.
+
+## «Lo que se enviaría»: el número de los excluidos tiene que llevar a su lista
+
+Anotado el 21 de diciembre de 2026, a pedido de Miguel.
+
+En *Administración → Lo que se enviaría*, la tarjeta **«Lo que está pendiente y hoy no sale, y por
+qué»** lista los motivos con su cuenta —por ejemplo **«117 Espera la revisión de la clínica»**—. Los
+cinco números son **texto plano**: no hay enlace a ninguna parte
+(`frontend/src/pages/admin/LoQueSeEnviaria.tsx`, la lista de `vp.resumen.fuera` se dibuja con un
+`<span>` y nada más).
+
+La lista que resuelve ese motivo **existe y está lejos**:
+
+| | |
+|---|---|
+| URL | `/pacientes/vacunas-por-vencer?tipo=vacunacion&estado=por_revisar` |
+| Camino | **Clínica → Pacientes → tarjeta «Vacunas por vencer» → tarjeta «Por revisar»** |
+| También se llega | desde el **Inicio**, por la misma tarjeta |
+| En el menú lateral | **no está**: solo se entra por una tarjeta |
+
+### Qué hay que hacer
+
+- Que cada número de la lista de excluidos sea un **enlace a su lista**, con el filtro ya puesto.
+  Para `espera_revision`, a la URL de arriba.
+- **Los dos tipos, no uno.** La pantalla de revisión es por tipo de preventivo
+  (`?tipo=vacunacion` o `?tipo=desparasitacion`) y el número de «Lo que se enviaría» **suma los
+  dos**. Un solo enlace a vacunación mostraría menos dosis que el número que se clicó, que es peor
+  que no enlazar: hay que abrir el total o decir cuántas son de cada tipo.
+- Los otros cuatro motivos —ya avisado, quitado por la clínica, sin contacto— necesitan la misma
+  decisión: a qué lista lleva cada uno, o por qué no lleva a ninguna.
+
+### Por qué importa
+
+Es la tarea del arranque: la clínica abre esa pantalla para aprobar la lista antes de encender los
+recordatorios, y el motivo más grande es justamente el que pide trabajo suyo. Un número que dice
+«hay 117 cosas que hacer» y no se puede abrir obliga a buscar la pantalla a mano.

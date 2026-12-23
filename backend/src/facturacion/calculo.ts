@@ -799,7 +799,7 @@ export function calcularComprobante(documento: DocumentoVenta): ComprobanteCalcu
   // "TotalIVADevuelto": el IVA de los servicios de salud al 4 % que se
   // documenta y no se le cobra al cliente cuando paga con tarjeta.
   //
-  // Hasta el 2026-12-21 esto era un 0 con una nota que decía que el
+  // Hasta el 2026-12-23 esto era un 0 con una nota que decía que el
   // régimen no aplicaba a medicina veterinaria. La decisión cambió: la
   // tarifa 04 del catálogo es «servicios de salud **o veterinarios**», y
   // Medicavet los cobra con tarjeta todos los días.

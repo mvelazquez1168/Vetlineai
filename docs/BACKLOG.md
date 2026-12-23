@@ -1351,7 +1351,7 @@ presentación de un número que todavía se mueve.
 
 ## «Lo que se enviaría»: el número de los excluidos tiene que llevar a su lista
 
-Anotado el 21 de diciembre de 2026, a pedido de Miguel.
+Anotado el 23 de diciembre de 2026, a pedido de Miguel.
 
 En *Administración → Lo que se enviaría*, la tarjeta **«Lo que está pendiente y hoy no sale, y por
 qué»** lista los motivos con su cuenta —por ejemplo **«117 Espera la revisión de la clínica»**—. Los

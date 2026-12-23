@@ -1,5 +1,5 @@
 // DEVOLUCIÓN DEL IVA EN SERVICIOS DE SALUD PAGADOS CON TARJETA
-// Ley 9635 art. 11 y Reglamento del IVA art. 39 — 21 de diciembre de 2026
+// Ley 9635 art. 11 y Reglamento del IVA art. 39 — 23 de diciembre de 2026
 //
 //   docker compose exec -T backend ./node_modules/.bin/ts-node \
 //     src/scripts/verificar_iva_devuelto.ts
@@ -367,7 +367,7 @@ async function main(): Promise<void> {
     clave: "50625112600310112345600100001010000000001187654321",
     consecutivo: "00100001010000000001",
     tipoComprobante: "01",
-    fechaEmision: new Date("2026-12-21T21:00:00Z"),
+    fechaEmision: new Date("2026-12-23T21:00:00Z"),
     emisor: EMISOR,
     documento: documento([{ codigo: "02" }]),
     calculo: soloTarjeta,
@@ -416,7 +416,7 @@ async function main(): Promise<void> {
     clave: "50625112600310112345600100001010000000002187654321",
     consecutivo: "00100001010000000002",
     tipoComprobante: "01",
-    fechaEmision: new Date("2026-12-21T21:00:00Z"),
+    fechaEmision: new Date("2026-12-23T21:00:00Z"),
     emisor: EMISOR,
     documento: documento([
       { codigo: "02", monto: 26000 },

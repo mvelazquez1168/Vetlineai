@@ -1,4 +1,4 @@
-# Devolución del IVA en servicios de salud pagados con tarjeta — 21 de diciembre de 2026
+# Devolución del IVA en servicios de salud pagados con tarjeta — 23 de diciembre de 2026
 
 Ley 9635, artículo 11, y Reglamento del IVA, artículo 39. Pedido de Miguel.
 

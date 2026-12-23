@@ -714,7 +714,7 @@ export async function datosDeTiquete(db: PoolClient, cobroId: string) {
   const c = await db.query(
     // `co.cuenta_id` NO ESTABA, y de él dependía el desglose del IVA.
     //
-    // DEFECTO REAL, encontrado el 21/12 por el verificador del IVA
+    // DEFECTO REAL, encontrado el 23/12 por el verificador del IVA
     // devuelto: el desglose por tarifa se agregó el 20/12 con
     // `c.rows[0].cuenta_id ? await desgloseDeIva(...) : []`, y esa
     // columna nunca viajó en el SELECT. `undefined` es falso, así que el

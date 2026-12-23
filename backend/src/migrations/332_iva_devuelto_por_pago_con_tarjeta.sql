@@ -14,7 +14,7 @@
 -- Hasta hoy el sistema lo dejaba en cero a propósito, con esta nota en
 -- `facturacion/calculo.ts`: «el régimen aplica a servicios de salud
 -- HUMANA, y los CABYS de medicina veterinaria no están en ese
--- supuesto». La decisión cambió el 2026-12-21.
+-- supuesto». La decisión cambió el 2026-12-23.
 --
 -- ---------------------------------------------------------------------
 -- 1. DÓNDE SE GUARDA LO QUE NO SE COBRÓ

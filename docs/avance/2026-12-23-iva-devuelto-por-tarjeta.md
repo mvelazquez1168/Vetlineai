@@ -105,3 +105,31 @@ También: `verificar_lineas_en_caja` 25/25, `verificar_cobrado_neto` 24/24,
 
 `docs/ayuda/iva-devuelto-por-pago-con-tarjeta.md`, en el capítulo de **Caja** —no en facturación:
 se aplica al cobrar, y Medicavet la usa con el envío a Hacienda apagado.
+
+## La prueba contra producción, en Medicavet Pruebas
+
+Con un usuario **desechable** creado por el camino de invitación del propio sistema, en la clínica
+de pruebas. No se tocó ninguna credencial existente ni ningún dato de Medicavet.
+
+Servicio real del catálogo: **2 TOMAS RX INVET**, ₡35 000 con IVA (neto ₡33 653,85 + ₡1 346,15 al
+4 %).
+
+| Caso | IVA devuelto | A cobrar | Motivo |
+|---|---|---|---|
+| Pagado con **tarjeta** | ₡1 346,15 | **₡33 653,85** | `completa` |
+| El mismo, en **efectivo** | ₡0 | ₡35 000 | `sin_medio_electronico` |
+| **Mixto**, mitad y mitad | ₡673,08 | ₡34 326,92 | `proporcional` |
+
+Y el cobro de verdad del primero: `total 33 653,85 · ivaDevuelto 1 346,15 · documento interno #5`;
+el tiquete trae `iva_devuelto 1346.15` y el desglose `[{04, 4 %, base 33 653,85, impuesto
+1 346,15}]`; y la cuenta queda **cobrado ₡33 653,85 · IVA devuelto ₡1 346,15 · saldo ₡0**.
+
+Al terminar se anularon las ocho cuentas de prueba que quedaron sin cobrar y se desactivó el
+usuario desechable. La cuenta cobrada se dejó como evidencia.
+
+### Lo que NO se hizo
+
+**La pasada visual.** El Chrome de Miguel tenía abierta una sesión de **Medicavet** —datos reales—
+y entrar como otro usuario habría cerrado la suya. Lo verificado es la API de producción, no la
+pantalla: la línea «IVA devuelto por pago con tarjeta» en el panel de cobro y en el tiquete está
+construida y compila, pero nadie la vio dibujada.

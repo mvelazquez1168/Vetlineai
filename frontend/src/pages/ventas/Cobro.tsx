@@ -286,6 +286,22 @@ export function Cobro() {
   // el cobro fallara para enterarse de que no alcanzaba, o no usarlo
   // nunca porque no sabia que existia.
   const [saldoAFavor, setSaldoAFavor] = useState<number | null>(null);
+  /**
+   * CUÁNTO HAY QUE COBRAR CON EL REPARTO QUE HAY AHORA.
+   *
+   * Con tarjeta, el IVA del 4 % de los servicios de salud no se le cobra
+   * al cliente (Ley 9635 art. 11), así que el número del botón cambia
+   * según el medio elegido. Lo calcula el servidor —la misma función que
+   * después cobra— para que la pantalla no pueda decir un número y la
+   * caja cobrar otro.
+   */
+  const [previa, setPrevia] = useState<{
+    saldo: number;
+    impuestoDeSalud: number;
+    ivaDevuelto: number;
+    motivo: string;
+    aCobrar: number;
+  } | null>(null);
   /** El crédito del cliente de la cuenta: decide si «A crédito» se ofrece. */
   const [creditoCliente, setCreditoCliente] = useState<{
     habilitado: boolean;
@@ -893,7 +909,35 @@ export function Cobro() {
     const tc = m.moneda === "USD" ? tipoCambio ?? 0 : 1;
     return a + n * tc;
   }, 0);
-  const vuelto = totales ? Math.max(0, Math.round((recibidoCrc - totales.saldo) * 100) / 100) : 0;
+  /** Lo que hay que cobrar: el saldo menos el IVA devuelto, si lo hay. */
+  const aCobrar = previa ? previa.aCobrar : totales ? totales.saldo : 0;
+  const vuelto = Math.max(0, Math.round((recibidoCrc - aCobrar) * 100) / 100);
+
+  // SE RECALCULA AL CAMBIAR EL REPARTO, con un respiro de 300 ms para no
+  // consultar en cada tecla del monto. Mientras el panel está cerrado no
+  // se pide nada: no hay reparto que mirar.
+  useEffect(() => {
+    if (!panelCobro || !cuentaId) {
+      setPrevia(null);
+      return;
+    }
+    const reparto = medios
+      .map((m) => ({
+        medio: m.medio,
+        montoCrc:
+          (Number(m.monto.replace(",", ".")) || 0) *
+          (m.moneda === "USD" ? tipoCambio ?? 0 : 1),
+      }))
+      .filter((m) => m.medio !== "");
+    const t = setTimeout(() => {
+      ventasApi
+        .vistaPreviaCobro(cuentaId, reparto)
+        .then(setPrevia)
+        .catch(() => setPrevia(null));
+    }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panelCobro, cuentaId, JSON.stringify(medios), tipoCambio]);
 
   const cobrar = async () => {
     if (!cuentaId || !totales) return;
@@ -1426,7 +1470,7 @@ export function Cobro() {
         <Modal
           open
           onClose={() => setPanelCobro(false)}
-          title={`Cobrar ${formatearMonto(totales.saldo)}`}
+          title={`Cobrar ${formatearMonto(aCobrar)}`}
           ancho="lg"
           tipo="formulario"
           footer={
@@ -1436,6 +1480,27 @@ export function Cobro() {
                   Recibido {formatearMonto(recibidoCrc)} · vuelto{" "}
                   <span className="text-lg font-bold text-success">{formatearMonto(vuelto)}</span>
                 </p>
+                {/* EL IVA QUE NO SE LE COBRA, con las tres líneas que
+                    pide la ley: el impuesto documentado, lo devuelto y
+                    el total cobrado. Solo aparece cuando hay algo que
+                    devolver: una clínica sin servicios al 4 % no tiene
+                    por qué leer una línea en cero. */}
+                {previa && previa.ivaDevuelto > 0 && (
+                  <p className="text-xs text-text-primary">
+                    IVA devuelto por pago con tarjeta:{" "}
+                    <strong>−{formatearMonto(previa.ivaDevuelto)}</strong> · total a cobrar{" "}
+                    <strong>{formatearMonto(previa.aCobrar)}</strong>
+                  </p>
+                )}
+                {previa &&
+                  previa.impuestoDeSalud > 0 &&
+                  previa.ivaDevuelto === 0 &&
+                  previa.motivo === "sin_medio_electronico" && (
+                    <p className="text-xs text-text-muted">
+                      Esta cuenta tiene {formatearMonto(previa.impuestoDeSalud)} de IVA al 4 % que se
+                      devolvería si se pagara con tarjeta.
+                    </p>
+                  )}
               </div>
               <div className="flex gap-2">
                 <Button variant="secondary" onClick={() => setPanelCobro(false)}>

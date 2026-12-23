@@ -413,6 +413,12 @@ export interface ResumenIva {
     impuestoFacturado: number;
     impuestoNotasCredito: number;
     impuestoNeto: number;
+    /**
+     * El IVA del 4 % que se documentó y no se le cobró al cliente por
+     * pagar con tarjeta (Ley 9635 art. 11). Va APARTE y no restado del
+     * facturado: la clínica lo declara igual y lo recupera después.
+     */
+    ivaDevueltoPorTarjeta: number;
     exento: number;
     exonerado: number;
   };

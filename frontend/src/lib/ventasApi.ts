@@ -595,12 +595,31 @@ export const ventasApi = {
       pideDatosFiscales: boolean;
     }>("/ventas/como-se-documenta"),
 
+  /**
+   * CUÁNTO HAY QUE COBRAR CON ESTE REPARTO DE MEDIOS.
+   *
+   * El total a cobrar depende de cómo se paga: con tarjeta, el IVA del
+   * 4 % de los servicios de salud no se le cobra al cliente (Ley 9635
+   * art. 11). Sin esta consulta habría que apretar «Cobrar» para
+   * enterarse de cuánto se cobra.
+   */
+  vistaPreviaCobro: (cuentaId: string, medios: Array<{ medio: string; montoCrc: number }>) =>
+    json<{
+      saldo: number;
+      impuestoDeSalud: number;
+      ivaDevuelto: number;
+      motivo: string;
+      aCobrar: number;
+    }>(`/ventas/cuentas/${cuentaId}/cobrar/vista-previa`, "POST", { medios }),
+
   cobrar: (cuentaId: string, d: Record<string, unknown>) =>
     json<{
       cobroId: string;
       total: number;
       recibidoCrc: number;
       vueltoCrc: number;
+      ivaDevuelto: number;
+      motivoDevolucion?: string;
       comprobanteId?: string;
       consecutivo?: string;
       estadoComprobante?: string;

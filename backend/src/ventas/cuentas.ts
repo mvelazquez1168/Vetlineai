@@ -770,6 +770,14 @@ export interface TotalCuenta {
   impuesto: number;
   total: number;
   cobrado: number;
+  /**
+   * EL IVA QUE NO SE LE COBRÓ AL CLIENTE por pagar con tarjeta un
+   * servicio de salud al 4 % (Ley 9635 art. 11). No es plata que entró
+   * —la clínica la recupera ante Hacienda— pero SÍ salda la cuenta: sin
+   * contarlo, toda venta con devolución quedaría con un saldo abierto
+   * por ese monto para siempre.
+   */
+  ivaDevuelto: number;
   saldo: number;
 }
 
@@ -886,8 +894,10 @@ export async function totalDeCuenta(db: PoolClient, cuentaId: string): Promise<T
       WHERE c.cuenta_id = $1 AND c.anulado_en IS NULL`,
     [cuentaId, TARIFA_IVA_POR_OMISION]
   );
-  const cob = await db.query<{ total: string }>(
-    `SELECT COALESCE(sum(total), 0)::text AS total FROM vta_cobros
+  const cob = await db.query<{ total: string; iva_devuelto: string }>(
+    `SELECT COALESCE(sum(total), 0)::text AS total,
+            COALESCE(sum(iva_devuelto), 0)::text AS iva_devuelto
+       FROM vta_cobros
       WHERE cuenta_id = $1 AND estado = 'aplicado'`,
     [cuentaId]
   );
@@ -896,6 +906,7 @@ export async function totalDeCuenta(db: PoolClient, cuentaId: string): Promise<T
   const impuesto = Math.round(Number(r.rows[0].impuesto) * 100) / 100;
   const total = Math.round((neto + impuesto) * 100) / 100;
   const cobrado = Number(cob.rows[0].total);
+  const ivaDevuelto = Number(cob.rows[0].iva_devuelto);
 
   return {
     neto,
@@ -903,7 +914,9 @@ export async function totalDeCuenta(db: PoolClient, cuentaId: string): Promise<T
     impuesto,
     total,
     cobrado,
-    saldo: Math.round((total - cobrado) * 100) / 100,
+    ivaDevuelto,
+    // EL IVA DEVUELTO SALDA, aunque no sea plata. Ver `TotalCuenta`.
+    saldo: Math.round((total - cobrado - ivaDevuelto) * 100) / 100,
   };
 }
 

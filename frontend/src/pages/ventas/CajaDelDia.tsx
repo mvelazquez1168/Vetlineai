@@ -126,6 +126,16 @@ export function CajaDelDia() {
     /** Desde cuántos días una cuenta abierta está atrasada (política). */
     diasParaAlerta?: number;
     porMedio: LineaPorMedio[];
+    /**
+     * EL IVA QUE NO SE LE COBRÓ A LOS CLIENTES este turno, por pagar con
+     * tarjeta un servicio de salud al 4 % (Ley 9635 art. 11).
+     *
+     * NO entra en el esperado del arqueo: el datáfono cobró ya con la
+     * devolución restada, así que la plata que hay en la caja es la que
+     * dicen los medios. Va aparte porque es un monto que la clínica
+     * recupera ante Hacienda y que el contador necesita ver.
+     */
+    ivaDevuelto?: number;
     comprobantes: {
       facturas: number;
       tiquetes: number;
@@ -994,6 +1004,9 @@ export function CajaDelDia() {
                           : "documentos internos"
                       }`,
                     ]
+                  : []),
+                ...(datos.ivaDevuelto
+                  ? [`IVA devuelto ${formatearMonto(String(datos.ivaDevuelto))}`]
                   : []),
               ].join(" · ")}
             />

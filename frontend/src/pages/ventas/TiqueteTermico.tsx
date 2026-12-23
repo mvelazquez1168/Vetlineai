@@ -195,8 +195,23 @@ export function TiqueteTermico() {
             <span>{formatearMonto(String(c.total_impuesto))}</span>
           </div>
         ) : null}
+        {/* EL IVA DEVUELTO POR PAGO CON TARJETA (Ley 9635 art. 11).
+
+            Va DESPUÉS del IVA y ANTES del total, que es el orden en que
+            se lee la cuenta: esto se cobró, esto no se le cobra, esto
+            pagó. El IVA de arriba queda entero a propósito --la clínica
+            lo declara igual-- y lo que baja es el total.
+
+            Solo aparece si hubo devolución: una línea en cero haría
+            preguntar por qué está en cero. */}
+        {Number(c.iva_devuelto ?? 0) > 0 && (
+          <div className="flex justify-between">
+            <span>IVA devuelto por pago con tarjeta</span>
+            <span>−{formatearMonto(String(c.iva_devuelto))}</span>
+          </div>
+        )}
         <div className="mt-1 flex justify-between text-[13px] font-bold">
-          <span>TOTAL</span>
+          <span>{Number(c.iva_devuelto ?? 0) > 0 ? "TOTAL COBRADO" : "TOTAL"}</span>
           <span>{formatearMonto(String(c.total))}</span>
         </div>
 

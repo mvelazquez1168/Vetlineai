@@ -588,7 +588,14 @@ function escribirResumen(raiz: XMLBuilder, datos: DatosXml, esRep: boolean) {
     siNoCero("TotalOtrosCargos", resumen.totalOtrosCargos);
   }
 
-  for (const m of doc.mediosPago ?? []) {
+  // LOS MEDIOS SALEN DEL RESUMEN Y NO DEL DOCUMENTO.
+  //
+  // `doc.mediosPago` es el reparto de antes de la devolución del IVA;
+  // `resumen.mediosPago` es el mismo reparto con el IVA devuelto ya
+  // restado de la tarjeta, que es lo que el cliente paga y lo que
+  // Hacienda valida contra `TotalComprobante`. El `??` es para los dos
+  // llamadores viejos que arman el resumen a mano.
+  for (const m of resumen.mediosPago ?? doc.mediosPago ?? []) {
     // Orden: TipoMedioPago?, MedioPagoOtros?, TotalMedioPago?.
     const nm = n.ele("MedioPago");
     nm.ele("TipoMedioPago").txt(m.codigo);

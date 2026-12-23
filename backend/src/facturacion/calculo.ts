@@ -5,11 +5,12 @@ import {
   multiplicar,
   porcentajeDe,
   redondearDivision,
+  repartirProporcional,
   restar,
   sumar,
 } from "./decimal";
 import { CODIGOS_IMPUESTO, TARIFAS_IVA, UNIDADES_MEDIDA } from "./catalogos";
-import { DocumentoVenta, LineaDocumento } from "./tipos";
+import { DocumentoVenta, LineaDocumento, MedioPagoDocumento } from "./tipos";
 
 // ---------------------------------------------------------------------
 // Cálculo de impuestos, descuentos y totales de un comprobante.
@@ -165,6 +166,15 @@ export interface ResumenCalculado {
   totalImpuesto: bigint;
   totalImpAsumEmisorFabrica: bigint;
   totalIvaDevuelto: bigint;
+  /**
+   * Los medios de pago TAL COMO VAN AL XML: el reparto del documento con
+   * el IVA devuelto ya restado de la tarjeta. El XML se arma de acá y no
+   * de `documento.mediosPago`, que es el reparto de antes de la
+   * devolución.
+   */
+  mediosPago?: MedioPagoDocumento[];
+  /** Por qué la devolución dio lo que dio. Para la pantalla y el informe. */
+  devolucionIva?: DevolucionCalculada;
   totalOtrosCargos: bigint;
   totalComprobante: bigint;
 }
@@ -452,6 +462,188 @@ function calcularMontoIva(
 // Resumen
 // ---------------------------------------------------------------------
 
+// =====================================================================
+// LA DEVOLUCIÓN DEL IVA EN SERVICIOS DE SALUD PAGADOS CON TARJETA
+//
+// Ley 9635, artículo 11, y Reglamento del IVA, artículo 39: cuando un
+// servicio de salud se paga con tarjeta de crédito o débito, el IVA de
+// ese servicio **se documenta pero no se le cobra al cliente**. La
+// clínica lo declara igual y después lo recupera ante Hacienda.
+//
+// Lo que esto NO es: un descuento. La línea conserva su base imponible y
+// su impuesto; lo que baja es el total a pagar. Por eso no toca
+// `totalDescuentos` ni la base de ninguna línea, y por eso el XML lo
+// lleva en su propio campo, `TotalIVADevuelto`.
+//
+// ---------------------------------------------------------------------
+// QUÉ LÍNEAS
+// ---------------------------------------------------------------------
+//
+// Solo las de **tarifa 04 (4 %)**. Un producto al 13 % no entra aunque
+// vaya en la misma factura, y por eso la cuenta se mira línea por línea
+// y no por su total.
+//
+// El código 06 también vale 4 % —«Transitorio 4 %»— y NO se incluye: es
+// `soloEnNotas` en el catálogo, no se emite en una factura de venta.
+//
+// ---------------------------------------------------------------------
+// LA PARTE CIRCULAR, Y CÓMO SE RESUELVE
+// ---------------------------------------------------------------------
+//
+// En un pago mixto la devolución es proporcional a lo pagado con
+// tarjeta. Pero lo pagado con tarjeta depende del total a pagar, y el
+// total a pagar depende de la devolución: es circular.
+//
+// Se corta tomando la fracción **del reparto tal como lo declara quien
+// cobra**: cuánto va con tarjeta y cuánto no, sobre la suma de lo que
+// declaró. Esa es la única cosa que el cajero sabe de primera mano, y es
+// el hecho que la ley mira. La pantalla recalcula en vivo, así que el
+// total a cobrar se ve antes de confirmar.
+//
+// La alternativa era resolver la ecuación de segundo grado que sale de
+// fijar el monto de la tarjeta y despejar el total. Da un número
+// ligeramente distinto y no hay forma de explicárselo a nadie.
+//
+// ESTO ES LO QUE EL CONTADOR TIENE QUE CONFIRMAR, y por eso las tres
+// decisiones de borde son políticas de la clínica y no constantes:
+// qué pasa en un pago mixto, qué pasa con SINPE y si el régimen aplica.
+// =====================================================================
+
+/** Qué hacer con la devolución cuando el pago no es solo con tarjeta. */
+export type DevolucionEnMixto = "proporcional" | "completa" | "ninguna";
+
+export interface PoliticaDevolucionIva {
+  /** Si el régimen aplica en esta clínica. */
+  activa: boolean;
+  /** Pago mixto: proporcional a la tarjeta (por omisión), todo, o nada. */
+  enMixto: DevolucionEnMixto;
+  /**
+   * Si SINPE Móvil (código 06) cuenta como medio electrónico con
+   * derecho a devolución.
+   *
+   * POR OMISIÓN NO. La ley habla de «tarjeta de crédito o débito» y el
+   * catálogo de Hacienda distingue SINPE como medio aparte del 02. Decir
+   * que sí sería interpretar; decir que no es quedarse con el texto.
+   * Queda configurable porque es exactamente la pregunta que el contador
+   * de Medicavet tiene que contestar.
+   */
+  sinpeDevuelve: boolean;
+}
+
+export const DEVOLUCION_IVA_POR_OMISION: PoliticaDevolucionIva = {
+  activa: true,
+  enMixto: "proporcional",
+  sinpeDevuelve: false,
+};
+
+/** El código de tarifa con derecho a devolución: el 4 % de salud. */
+export const TARIFA_CON_DEVOLUCION = "04";
+/** Tarjeta de crédito o débito, Nota 6 del Anexo. */
+export const MEDIO_TARJETA = "02";
+/** SINPE Móvil, Nota 6. */
+export const MEDIO_SINPE = "06";
+
+export interface DevolucionCalculada {
+  /** Lo que no se le cobra al cliente. */
+  total: bigint;
+  /** El impuesto de las líneas al 4 %, devuelto o no. */
+  impuestoDeSalud: bigint;
+  /** Lo pagado con medios que dan derecho a devolución. */
+  pagadoConTarjeta: bigint;
+  /** El total del reparto, que es la base de la proporción. */
+  pagadoEnTotal: bigint;
+  /** Por qué dio lo que dio, para la pantalla y el informe. */
+  motivo:
+    | "sin_lineas_al_4"
+    | "sin_medio_electronico"
+    | "politica_apagada"
+    | "completa"
+    | "proporcional"
+    | "mixto_sin_devolucion";
+}
+
+/**
+ * Cuánto IVA no se le cobra al cliente.
+ *
+ * `impuestoDeSalud` lo calcula quien llama, de sus propias líneas: el
+ * facturador lo saca de `LineaCalculada`, y la caja de `desgloseDeIva`.
+ * Lo que no se duplica es la REGLA, que es esta función.
+ */
+export function devolucionDeIva(entrada: {
+  impuestoDeSalud: bigint;
+  /** El reparto del total ANTES de la devolución, por medio de Hacienda. */
+  medios: Array<{ codigo: string; monto: bigint }>;
+  politica?: Partial<PoliticaDevolucionIva>;
+}): DevolucionCalculada {
+  const p = { ...DEVOLUCION_IVA_POR_OMISION, ...(entrada.politica ?? {}) };
+  const daDerecho = (codigo: string): boolean =>
+    codigo === MEDIO_TARJETA || (p.sinpeDevuelve && codigo === MEDIO_SINPE);
+
+  // UN SOLO MEDIO NO LLEVA MONTO, Y NO ES CERO.
+  //
+  // El comprobante omite `TotalMedioPago` cuando hay un único medio
+  // —Hacienda solo lo exige desde el segundo—, así que el monto llega
+  // en `undefined` y sumaba 0: con eso, una consulta entera pagada con
+  // tarjeta calculaba «no se pagó con tarjeta» y no devolvía nada. Con
+  // un solo medio la fracción es todo o nada, que además es la verdad.
+  const unico = entrada.medios.length === 1 ? entrada.medios[0] : null;
+  if (unico) {
+    const base = {
+      impuestoDeSalud: entrada.impuestoDeSalud,
+      pagadoConTarjeta: unico.monto,
+      pagadoEnTotal: unico.monto,
+    };
+    if (!p.activa) return { ...base, total: CERO, motivo: "politica_apagada" };
+    if (entrada.impuestoDeSalud === CERO) {
+      return { ...base, total: CERO, motivo: "sin_lineas_al_4" };
+    }
+    if (!daDerecho(unico.codigo)) {
+      return { ...base, total: CERO, motivo: "sin_medio_electronico" };
+    }
+    return { ...base, total: entrada.impuestoDeSalud, motivo: "completa" };
+  }
+
+  const pagadoEnTotal = sumar(...entrada.medios.map((m) => m.monto));
+  const pagadoConTarjeta = sumar(
+    ...entrada.medios.filter((m) => daDerecho(m.codigo)).map((m) => m.monto)
+  );
+
+  const base = {
+    impuestoDeSalud: entrada.impuestoDeSalud,
+    pagadoConTarjeta,
+    pagadoEnTotal,
+  };
+
+  if (!p.activa) return { ...base, total: CERO, motivo: "politica_apagada" };
+  if (entrada.impuestoDeSalud === CERO) {
+    return { ...base, total: CERO, motivo: "sin_lineas_al_4" };
+  }
+  if (pagadoConTarjeta === CERO) {
+    return { ...base, total: CERO, motivo: "sin_medio_electronico" };
+  }
+
+  // Todo con tarjeta: se devuelve el impuesto entero. No se pasa por la
+  // proporción para que no haya forma de que el redondeo deje un colón
+  // colgado en el caso normal, que es el de siempre.
+  if (pagadoConTarjeta >= pagadoEnTotal) {
+    return { ...base, total: entrada.impuestoDeSalud, motivo: "completa" };
+  }
+
+  if (p.enMixto === "ninguna") {
+    return { ...base, total: CERO, motivo: "mixto_sin_devolucion" };
+  }
+  if (p.enMixto === "completa") {
+    return { ...base, total: entrada.impuestoDeSalud, motivo: "completa" };
+  }
+
+  // Proporcional: impuesto × (pagado con tarjeta / total del reparto).
+  const total = redondearDivision(
+    entrada.impuestoDeSalud * pagadoConTarjeta,
+    pagadoEnTotal
+  );
+  return { ...base, total, motivo: "proporcional" };
+}
+
 export function calcularComprobante(documento: DocumentoVenta): ComprobanteCalculado {
   if (!documento.lineas || documento.lineas.length === 0) {
     throw new Error("El documento de venta no tiene ninguna línea de detalle.");
@@ -604,15 +796,37 @@ export function calcularComprobante(documento: DocumentoVenta): ComprobanteCalcu
   // Anexo, "TotalOtrosCargos": suma de los montos de cargo.
   const totalOtrosCargos = sumar(...(documento.otrosCargos ?? []).map((c) => aMonto(c.monto)));
 
-  // "TotalIVADevuelto" es obligatorio al facturar SERVICIOS DE SALUD
-  // pagados con tarjeta. Queda en 0 y no se calcula: el régimen de
-  // devolución del IVA aplica a servicios de salud HUMANA, y los CABYS
-  // de medicina veterinaria no están en ese supuesto. Si algún día una
-  // clínica factura un servicio que sí califique, esto hay que
-  // implementarlo con la fórmula del Anexo —
-  // (monto pagado con tarjeta / venta neta) × monto del impuesto — y no
-  // dejarlo en 0.
-  const totalIvaDevuelto = CERO;
+  // "TotalIVADevuelto": el IVA de los servicios de salud al 4 % que se
+  // documenta y no se le cobra al cliente cuando paga con tarjeta.
+  //
+  // Hasta el 2026-12-21 esto era un 0 con una nota que decía que el
+  // régimen no aplicaba a medicina veterinaria. La decisión cambió: la
+  // tarifa 04 del catálogo es «servicios de salud **o veterinarios**», y
+  // Medicavet los cobra con tarjeta todos los días.
+  //
+  // El impuesto que califica sale de las líneas, tarifa por tarifa; la
+  // regla de cuánto de eso se devuelve está en `devolucionDeIva`, que es
+  // la MISMA función que usa la caja. Si fueran dos, el tiquete y el
+  // comprobante dirían números distintos de la misma venta.
+  const impuestoDeSalud = sumar(
+    ...lineas.flatMap((l) =>
+      l.impuestos
+        .filter((i) => i.codigoTarifaIva === TARIFA_CON_DEVOLUCION)
+        .map((i) => restar(i.monto, i.exoneracion?.monto ?? CERO))
+    )
+  );
+  const devolucion = devolucionDeIva({
+    impuestoDeSalud,
+    medios: (documento.mediosPago ?? []).map((m) => ({
+      codigo: m.codigo,
+      monto: m.monto !== undefined ? aMonto(m.monto) : CERO,
+    })),
+    politica: documento.devolucionIva,
+  });
+  // EN UN RECIBO DE PAGO NO HAY DEVOLUCIÓN: el REP no documenta una
+  // venta, documenta que se pagó una que ya se documentó. El IVA
+  // devuelto ya salió en la factura.
+  const totalIvaDevuelto = esRep ? CERO : devolucion.total;
 
   // Anexo, "TotalComprobante": "se obtiene de la suma de los campos
   // total venta neta, monto total del impuesto y total otros cargos
@@ -622,16 +836,55 @@ export function calcularComprobante(documento: DocumentoVenta): ComprobanteCalcu
     ? sumar(totalVentaNeta, totalImpuesto)
     : restar(sumar(totalVentaNeta, totalImpuesto, totalOtrosCargos), totalIvaDevuelto);
 
+  // ---------------------------------------------------------------
+  // LOS MEDIOS DE PAGO QUE VAN AL XML, con la devolución ya restada.
+  //
+  // `documento.mediosPago` trae el reparto de la cuenta ANTES de la
+  // devolución —es lo que el cajero asignó a cada medio—. Lo que el
+  // cliente paga de verdad con la tarjeta es eso menos el IVA devuelto:
+  // el datáfono cobra menos. Si se emitiera el reparto sin ajustar, la
+  // suma de los medios no daría `TotalComprobante` y Hacienda lo
+  // rechazaría.
+  //
+  // Se resta de los medios CON DERECHO a devolución y de ningún otro: el
+  // efectivo de un pago mixto entra entero. Con dos tarjetas, a prorrata
+  // entre ellas.
+  // ---------------------------------------------------------------
+  const mediosDelDocumento = documento.mediosPago ?? [];
+  const montosOriginales = mediosDelDocumento.map((m) =>
+    m.monto !== undefined ? aMonto(m.monto) : CERO
+  );
+  const conDerecho = mediosDelDocumento.map(
+    (m) =>
+      m.codigo === MEDIO_TARJETA ||
+      ((documento.devolucionIva?.sinpeDevuelve ??
+        DEVOLUCION_IVA_POR_OMISION.sinpeDevuelve) &&
+        m.codigo === MEDIO_SINPE)
+  );
+  const aRestar = repartirProporcional(
+    totalIvaDevuelto,
+    montosOriginales.map((m, i) => (conDerecho[i] ? m : CERO))
+  );
+  const mediosPago: MedioPagoDocumento[] = mediosDelDocumento.map((m, i) => ({
+    ...m,
+    monto:
+      m.monto === undefined ? undefined : deMonto(restar(montosOriginales[i], aRestar[i])),
+  }));
+
   // Si hay más de un medio de pago, la suma tiene que dar el total del
   // comprobante — Hacienda lo valida. Mejor fallar acá, donde se puede
   // decir cuánto falta, que recibir un rechazo sin detalle.
-  const medios = documento.mediosPago ?? [];
-  if (medios.length > 1) {
-    const sumaMedios = sumar(...medios.map((m) => (m.monto !== undefined ? aMonto(m.monto) : CERO)));
+  if (mediosPago.length > 1) {
+    const sumaMedios = sumar(
+      ...mediosPago.map((m) => (m.monto !== undefined ? aMonto(m.monto) : CERO))
+    );
     if (sumaMedios !== totalComprobante) {
       throw new Error(
         `Los medios de pago suman ${deMonto(sumaMedios)} y el total del comprobante es ${deMonto(totalComprobante)}. ` +
-          `Con dos o más medios de pago, Hacienda valida que coincidan (Anexo, campo "TotalComprobante").`
+          `Con dos o más medios de pago, Hacienda valida que coincidan (Anexo, campo "TotalComprobante").` +
+          (totalIvaDevuelto !== CERO
+            ? ` El IVA devuelto de ${deMonto(totalIvaDevuelto)} ya está restado del medio con tarjeta.`
+            : "")
       );
     }
   }
@@ -660,6 +913,8 @@ export function calcularComprobante(documento: DocumentoVenta): ComprobanteCalcu
       totalIvaDevuelto,
       totalOtrosCargos,
       totalComprobante,
+      mediosPago,
+      devolucionIva: devolucion,
     },
   };
 }

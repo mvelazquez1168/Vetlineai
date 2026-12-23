@@ -49,6 +49,12 @@ const COLUMNAS: Record<Cuaderno, ColumnaExportable[]> = {
     { clave: "moneda", titulo: "Moneda" },
     { clave: "subtotal", titulo: "Subtotal", tipo: "dinero" },
     { clave: "impuesto", titulo: "IVA", tipo: "dinero" },
+    // EL IVA DEVUELTO VA APARTE Y NO RESTADO DEL IVA.
+    //
+    // La clínica lo declara como IVA cobrado y después lo recupera ante
+    // Hacienda (Ley 9635 art. 11): si se restara de la columna «IVA», el
+    // asiento declararía de menos y la clínica perdería el crédito.
+    { clave: "iva_devuelto", titulo: "IVA devuelto (tarjeta)", tipo: "dinero" },
     { clave: "total", titulo: "Total", tipo: "dinero" },
     { clave: "estado", titulo: "Estado en Hacienda" },
   ],
@@ -88,6 +94,7 @@ const COLUMNAS: Record<Cuaderno, ColumnaExportable[]> = {
     // el NETO --lo que quedó en la caja-- y sin esta columna el contador no
     // podría reconstruir lo que el cliente entregó.
     { clave: "vuelto", titulo: "Vuelto", tipo: "dinero" },
+    { clave: "iva_devuelto", titulo: "IVA devuelto (tarjeta)", tipo: "dinero" },
     { clave: "referencia", titulo: "Referencia" },
     { clave: "comprobante", titulo: "Comprobante" },
     { clave: "estado", titulo: "Estado" },
@@ -117,8 +124,21 @@ async function filas(
                 COALESCE(f.receptor_nombre, p.nombre) AS receptor,
                 f.receptor_numero_identificacion AS identificacion,
                 f.condicion_venta AS condicion, f.moneda,
-                (f.total_comprobante - COALESCE(f.total_impuesto, 0))::text AS subtotal,
+                -- EL SUBTOTAL SALE DE total_venta_neta Y NO DE UNA RESTA (sin
+                -- comillas invertidas: estamos dentro de una plantilla de texto).
+                --
+                -- Era total_comprobante menos total_impuesto, que daba lo
+                -- mismo mientras el IVA devuelto fue siempre cero. Con una
+                -- devolución el total ya viene con ella restada, así que la
+                -- resta daba «neto menos lo devuelto»: un subtotal que no
+                -- es el de ninguna línea. El COALESCE es para los
+                -- comprobantes viejos que puedan no tenerlo.
+                COALESCE(
+                  f.total_venta_neta,
+                  f.total_comprobante - COALESCE(f.total_impuesto, 0)
+                )::text AS subtotal,
                 COALESCE(f.total_impuesto, 0)::text AS impuesto,
+                COALESCE(f.total_iva_devuelto, 0)::text AS iva_devuelto,
                 f.total_comprobante::text AS total, f.estado
            FROM fact_comprobantes f
            LEFT JOIN propietarios p ON p.id = f.receptor_propietario_id
@@ -190,7 +210,13 @@ async function filas(
         `SELECT c.creado_en AS fecha,
                 COALESCE(p.nombre, cu.cliente_nombre) AS cliente,
                 cm.medio, cm.moneda, cm.monto::text, cm.monto_crc::text,
-                cm.vuelto_aplicado::text AS vuelto, cm.referencia,
+                cm.vuelto_aplicado::text AS vuelto,
+                -- UNA SOLA VEZ POR COBRO, no una por medio: la devolución
+                -- es del cobro entero, y repetirla en cada fila haría que
+                -- la columna sumada diera el doble en un pago mixto.
+                (CASE WHEN row_number() OVER (PARTITION BY c.id ORDER BY cm.medio) = 1
+                      THEN c.iva_devuelto ELSE 0 END)::text AS iva_devuelto,
+                cm.referencia,
                 f.consecutivo AS comprobante, c.estado
            FROM vta_cobros c
            JOIN vta_cobro_medios_neto cm ON cm.cobro_id = c.id

@@ -204,6 +204,14 @@ const ADMITEN_ROL = new Set(["descuento.maximo_sin_autorizacion"]);
  * un selector con palabras y no con claves.
  */
 export const OPCIONES_DE_POLITICA: Record<string, Array<{ valor: string; etiqueta: string }>> = {
+  "iva.devolucion_en_pago_mixto": [
+    {
+      valor: "proporcional",
+      etiqueta: "Proporcional: se devuelve la parte del IVA que pagó la tarjeta",
+    },
+    { valor: "completa", etiqueta: "Completa: se devuelve todo el IVA del 4 %" },
+    { valor: "ninguna", etiqueta: "Ninguna: en pago mixto no se devuelve nada" },
+  ],
   "crm.aprobacion_campana": [
     { valor: "automatica", etiqueta: "Automática: según cuánta gente pueda aprobar" },
     { valor: "obligatoria", etiqueta: "Obligatoria: siempre la revisa otra persona" },

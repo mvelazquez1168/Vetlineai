@@ -124,6 +124,10 @@ export const CAPITULO_POR_AYUDA: Array<[string, string]> = [
   ["clientes-", "pacientes"],
   ["codigo-cabys", "facturacion"],
   ["comprobantes-electronicos", "facturacion"],
+  // La devolución del IVA del 4 % vive en la CAJA, no en facturación:
+  // se aplica al cobrar, y Medicavet la usa con el envío a Hacienda
+  // apagado. El capítulo tiene que ser el que la persona está mirando.
+  ["iva-devuelto-por-pago-con-tarjeta", "caja"],
   ["consentimientos-firma", "consentimientos"],
   // Las tres que el verificador del manual encontro sin capitulo el 9 de
   // diciembre. Las dos primeras son paginas que escribi en los dias

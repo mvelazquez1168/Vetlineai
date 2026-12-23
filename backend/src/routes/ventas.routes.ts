@@ -38,6 +38,7 @@ import {
   totalDeCuenta,
 } from "../ventas/cuentas";
 import { editarLinea, quitarLinea } from "../ventas/lineas";
+import { devolucionDeLaCuenta } from "../ventas/devolucionIva";
 import { politicaNumero } from "../clinica/politicas";
 import {
   motivosDeDescuento,
@@ -396,9 +397,25 @@ ventasRouter.get("/sesiones/:id", async (req, res) => {
       s.rows[0] as { estado: string; conteo_confirmado_en: string | Date | null }
     );
 
+    // EL IVA DEVUELTO DEL TURNO, APARTE.
+    //
+    // No es plata que entró ni que salió: es IVA que se documentó y no
+    // se cobró, y que la clínica recupera ante Hacienda. Por eso NO
+    // entra en el esperado del arqueo —el datáfono cobró ya con la
+    // devolución restada— y va en su propia línea del cierre. Si se
+    // mezclara con los medios, el cierre pediría plata que nunca
+    // existió.
+    const ivaDevueltoDelTurno =
+      Math.round(
+        (cobros.rows as { estado: string; iva_devuelto: string | number | null }[])
+          .filter((c) => c.estado === "aplicado")
+          .reduce((a, c) => a + Number(c.iva_devuelto ?? 0), 0) * 100
+      ) / 100;
+
     res.json({
       sesion: s.rows[0],
       comprobantes,
+      ivaDevuelto: ivaDevueltoDelTurno,
       arqueoCiego: esconder,
       // LO QUE SE CONTÓ Y QUEDÓ SELLADO, si ya se confirmó el conteo.
       // La pantalla lo necesita para mostrarlo sin dejar cambiarlo: el
@@ -787,6 +804,47 @@ ventasRouter.delete("/cuentas/:id/cargos/:cargoId", async (req, res) => {
 // =====================================================================
 // COBROS
 // =====================================================================
+/**
+ * CUÁNTO HAY QUE COBRAR CON ESTE REPARTO DE MEDIOS.
+ *
+ * Existe porque el total a cobrar **depende de cómo se paga**: con
+ * tarjeta, el IVA del 4 % de los servicios de salud no se le cobra al
+ * cliente (Ley 9635 art. 11), así que el número del botón cambia al
+ * elegir el medio. Sin esta consulta, quien cobra tendría que apretar
+ * para enterarse.
+ *
+ * No escribe nada: es la misma función que después usa `cobrar()`, así
+ * que lo que la pantalla muestra y lo que se cobra no pueden diferir.
+ */
+ventasRouter.post("/cuentas/:id/cobrar/vista-previa", async (req, res) => {
+  try {
+    const medios = Array.isArray(req.body?.medios) ? req.body.medios : [];
+    const totales = await totalDeCuenta(req.db!, req.params.id);
+    const devolucion = await devolucionDeLaCuenta(
+      req.db!,
+      req.auth!.tenantId!,
+      req.params.id,
+      medios.map((m: { medio?: string; monto?: number; montoCrc?: number }) => ({
+        medio: String(m.medio ?? ""),
+        montoCrc: Number(m.montoCrc ?? m.monto ?? 0),
+      }))
+    );
+    const aCobrar = Math.max(
+      Math.round((totales.saldo - devolucion.totalCrc) * 100) / 100,
+      0
+    );
+    res.json({
+      saldo: totales.saldo,
+      impuestoDeSalud: devolucion.impuestoDeSaludCrc,
+      ivaDevuelto: devolucion.totalCrc,
+      motivo: devolucion.motivo,
+      aCobrar,
+    });
+  } catch (err) {
+    fallo(res, err, "POST /ventas/cuentas/:id/cobrar/vista-previa");
+  }
+});
+
 ventasRouter.post("/cuentas/:id/cobrar", async (req, res) => {
   try {
     const r = await cobrar(req.db!, req.auth!.tenantId!, {

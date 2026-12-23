@@ -46,6 +46,20 @@ export interface ResumenIva {
     impuestoNotasCredito: number;
     /** Facturado menos notas de crédito: el IVA que se cobró de verdad. */
     impuestoNeto: number;
+    /**
+     * EL IVA QUE SE DOCUMENTÓ Y NO SE LE COBRÓ AL CLIENTE, por haber
+     * pagado con tarjeta un servicio de salud al 4 % (Ley 9635 art. 11).
+     *
+     * Va aparte y NO restado del facturado: la clínica lo declara igual
+     * —por eso está en `impuestoFacturado`— y después lo recupera ante
+     * Hacienda. Restarlo acá haría declarar de menos y perder el
+     * crédito.
+     *
+     * Sale de los COBROS de caja y no de los comprobantes, por la misma
+     * razón que el tiquete: con el envío a Hacienda apagado no hay
+     * comprobante del que sacarlo, y Medicavet está así hoy.
+     */
+    ivaDevueltoPorTarjeta: number;
     exento: number;
     exonerado: number;
   };
@@ -187,6 +201,20 @@ export async function resumenIva(
     [tenantId, p.desde, p.hasta, await zonaDeLaClinica(db, tenantId)]
   );
 
+  // EL IVA DEVUELTO DEL PERÍODO, de los cobros de caja.
+  //
+  // Por la fecha del cobro y en la zona de la clínica, igual que las
+  // ventas sin comprobante de más arriba: un cobro de las 6 p. m. del 31
+  // no puede caer en el mes siguiente porque UTC diga otra cosa.
+  const devuelto = await db.query<{ total: string }>(
+    `SELECT COALESCE(sum(co.iva_devuelto), 0)::numeric(14,2)::text AS total
+       FROM vta_cobros co
+      WHERE co.tenant_id = $1
+        AND co.estado = 'aplicado'
+        AND (co.creado_en AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date`,
+    [tenantId, p.desde, p.hasta, await zonaDeLaClinica(db, tenantId)]
+  );
+
   const facturado = Number(totales.rows[0].facturado);
   const notas = Number(totales.rows[0].notas);
   const neto = Math.round((facturado - notas) * 100) / 100;
@@ -260,6 +288,7 @@ export async function resumenIva(
       impuestoFacturado: facturado,
       impuestoNotasCredito: notas,
       impuestoNeto: neto,
+      ivaDevueltoPorTarjeta: Number(devuelto.rows[0].total),
       exento: Number(totales.rows[0].exento),
       exonerado: Number(totales.rows[0].exonerado),
     },

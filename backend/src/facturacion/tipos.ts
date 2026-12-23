@@ -227,7 +227,25 @@ export interface DocumentoVenta {
   tipoCambio?: string | number;
 
   lineas: LineaDocumento[];
+  /**
+   * El reparto del total entre medios, **antes** de la devolución del
+   * IVA. Lo que sale en el XML es este reparto con el IVA devuelto ya
+   * restado de la tarjeta, y de eso se encarga `calcularComprobante`.
+   */
   mediosPago?: MedioPagoDocumento[];
+  /**
+   * Las tres decisiones de borde de la devolución del IVA en servicios
+   * de salud (Ley 9635 art. 11). Sin esto se usan las de omisión:
+   * régimen activo, mixto proporcional y SINPE sin devolución.
+   *
+   * Es la política de la CLÍNICA, no del comprobante: quien llama la lee
+   * de `politicas` y la pasa.
+   */
+  devolucionIva?: {
+    activa?: boolean;
+    enMixto?: "proporcional" | "completa" | "ninguna";
+    sinpeDevuelve?: boolean;
+  };
   otrosCargos?: OtroCargoDocumento[];
   referencias?: ReferenciaDocumento[];
 

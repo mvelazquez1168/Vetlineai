@@ -1922,6 +1922,17 @@ function PanelIva({ periodo }: { periodo: { desde: string; hasta: string } }) {
           detalle="restadas del IVA de ventas"
           metrica="gastos"
         />
+        {/* EL IVA DEVUELTO, SOLO SI LO HUBO. No se resta del IVA de
+            ventas: la clínica lo declara igual y lo recupera ante
+            Hacienda, así que mostrarlo restado haría declarar de menos. */}
+        {iva.ventas.ivaDevueltoPorTarjeta > 0 && (
+          <KpiCard
+            titulo="IVA devuelto por tarjeta"
+            valor={colones(iva.ventas.ivaDevueltoPorTarjeta)}
+            detalle="no se cobró al cliente; se recupera ante Hacienda"
+            metrica="ingresos"
+          />
+        )}
         <KpiCard
           titulo="IVA acreditable de compras"
           valor={colones(iva.compras.acreditable)}

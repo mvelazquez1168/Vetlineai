@@ -7,6 +7,7 @@ import { comoSeDocumentaLaVenta } from "../facturacion/bloqueoEmision";
 import { DocumentoVenta } from "../facturacion/tipos";
 import { tipoDeCambioDelDia } from "./caja";
 import { desgloseDeIva, lineasParaFacturar, totalDeCuenta } from "./cuentas";
+import { devolucionDeLaCuenta, politicaDeDevolucion } from "./devolucionIva";
 import { comisionVigente, costoDelCobro, MEDIO_TARJETA } from "./comisionesTarjeta";
 import {
   Deudor,
@@ -109,6 +110,13 @@ export interface ResultadoCobro {
   total: number;
   recibidoCrc: number;
   vueltoCrc: number;
+  /**
+   * El IVA del 4 % que no se le cobró al cliente por pagar con tarjeta
+   * (Ley 9635 art. 11), y por qué dio eso. La pantalla lo muestra y el
+   * tiquete lo imprime.
+   */
+  ivaDevuelto: number;
+  motivoDevolucion?: string;
   comprobanteId?: string;
   consecutivo?: string;
   estadoComprobante?: string;
@@ -242,9 +250,29 @@ export async function cobrar(
 
   const recibidoCrc = Math.round(convertidos.reduce((a, m) => a + m.montoCrc, 0) * 100) / 100;
 
-  // Lo que se aplica a la cuenta nunca supera el saldo: si el cliente
-  // entrega de más, la diferencia es vuelto, no un cobro mayor.
-  const aplicado = Math.min(recibidoCrc, totales.saldo);
+  // --- EL IVA QUE NO SE LE COBRA AL CLIENTE --------------------------
+  //
+  // Ley 9635 art. 11: las líneas de servicio de salud al 4 % pagadas con
+  // tarjeta documentan su IVA y no se lo cobran. Va acá, con el reparto
+  // de medios ya convertido a colones, porque de esto depende cuánto hay
+  // que cobrar: el total baja en ese monto.
+  //
+  // La regla es la MISMA función que usa el comprobante electrónico
+  // (`facturacion/calculo.ts`), así que el tiquete y la factura no se
+  // pueden contradecir.
+  const devolucion = await devolucionDeLaCuenta(
+    db,
+    tenantId,
+    s.cuentaId,
+    convertidos.map((m) => ({ medio: m.medio, montoCrc: m.montoCrc }))
+  );
+  const ivaDevuelto = devolucion.totalCrc;
+  const saldoACobrar = Math.max(Math.round((totales.saldo - ivaDevuelto) * 100) / 100, 0);
+
+  // Lo que se aplica a la cuenta nunca supera lo que hay que cobrar: si
+  // el cliente entrega de más, la diferencia es vuelto, no un cobro
+  // mayor.
+  const aplicado = Math.min(recibidoCrc, saldoACobrar);
   const vueltoCrc = Math.round((recibidoCrc - aplicado) * 100) / 100;
 
   // Solo el efectivo da vuelto. Pagar 50 000 con tarjeta por una cuenta
@@ -255,7 +283,11 @@ export async function cobrar(
       .reduce((a, m) => a + m.montoCrc, 0);
     if (vueltoCrc > efectivo + 0.01) {
       throw new Error(
-        `Se recibieron ${recibidoCrc} para un saldo de ${totales.saldo}, y el vuelto de ${vueltoCrc} no sale del efectivo entregado (${efectivo}). Revisá los montos.`
+        `Se recibieron ${recibidoCrc} para un saldo de ${saldoACobrar}` +
+          (ivaDevuelto > 0
+            ? ` —${totales.saldo} menos ${ivaDevuelto} de IVA devuelto por pago con tarjeta—`
+            : "") +
+          `, y el vuelto de ${vueltoCrc} no sale del efectivo entregado (${efectivo}). Revisá los montos.`
       );
     }
   }
@@ -335,13 +367,22 @@ export async function cobrar(
   if (hayQueFacturar || (envioApagado && yaFacturada.rows[0].n === "0")) {
     const recibidoParaCerrar =
       Math.round(convertidos.reduce((a, m) => a + m.montoCrc, 0) * 100) / 100;
-    if (recibidoParaCerrar + 0.01 < totales.saldo) {
-      const falta = Math.round((totales.saldo - recibidoParaCerrar) * 100) / 100;
+    // EL IVA DEVUELTO TAMBIÉN SALDA, aunque no sea plata.
+    //
+    // Se compara contra `saldoACobrar` y no contra `totales.saldo`: con
+    // una devolución por pago con tarjeta, los medios suman MENOS que el
+    // total de la cuenta a propósito --esa diferencia es el IVA que no se
+    // le cobró al cliente-- y la venta no queda a medio cobrar por eso.
+    // Sin esta distinción, toda venta de un servicio al 4 % pagada con
+    // tarjeta se rechazaba pidiendo «₡2 000 que faltan».
+    if (recibidoParaCerrar + 0.01 < saldoACobrar) {
+      const falta = Math.round((saldoACobrar - recibidoParaCerrar) * 100) / 100;
       throw new Error(
-        `Esta venta se va a facturar por el total (₡${totales.total}) y los medios de pago ` +
-          `suman ₡${recibidoParaCerrar}: faltan ₡${falta}. Una venta facturada no queda a medio ` +
-          `cobrar. Cobrá el resto, o agregá ₡${falta} con el medio «a crédito» para que quede ` +
-          `en la cuenta por cobrar del cliente.`
+        `Esta venta se va a facturar por el total (₡${totales.total}` +
+          (ivaDevuelto > 0 ? `, menos ₡${ivaDevuelto} de IVA devuelto por pago con tarjeta` : "") +
+          `) y los medios de pago suman ₡${recibidoParaCerrar}: faltan ₡${falta}. Una venta ` +
+          `facturada no queda a medio cobrar. Cobrá el resto, o agregá ₡${falta} con el medio ` +
+          `«a crédito» para que quede en la cuenta por cobrar del cliente.`
       );
     }
   }
@@ -498,6 +539,11 @@ export async function cobrar(
         if (conMonto.length === 1) return [{ codigo: conMonto[0].codigo }];
         return conMonto;
       })(),
+      // LA POLÍTICA DE LA CLÍNICA VIAJA CON EL DOCUMENTO. El facturador
+      // vuelve a calcular la devolución con la misma regla; si no la
+      // recibiera usaría la de omisión, y podría declararle a Hacienda un
+      // IVA devuelto distinto del que la caja no cobró.
+      devolucionIva: await politicaDeDevolucion(db, tenantId),
       claveIdempotencia: `cuenta:${s.cuentaId}`,
     };
 
@@ -510,9 +556,18 @@ export async function cobrar(
   // --- Registrar el cobro -------------------------------------------
   const c = await db.query<{ id: string }>(
     `INSERT INTO vta_cobros (tenant_id, cuenta_id, sesion_id, cobrado_por, total, vuelto_crc,
-                             comprobante_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-    [tenantId, s.cuentaId, s.sesionId, s.personaId ?? null, aplicado, vueltoCrc, comprobanteId ?? null]
+                             comprobante_id, iva_devuelto)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+    [
+      tenantId,
+      s.cuentaId,
+      s.sesionId,
+      s.personaId ?? null,
+      aplicado,
+      vueltoCrc,
+      comprobanteId ?? null,
+      ivaDevuelto,
+    ]
   );
   const cobroId = c.rows[0].id;
 
@@ -634,6 +689,8 @@ export async function cobrar(
   return {
     cobroId,
     total: aplicado,
+    ivaDevuelto,
+    motivoDevolucion: devolucion.motivo,
     recibidoCrc,
     vueltoCrc,
     comprobanteId,
@@ -655,7 +712,17 @@ export async function cobrar(
  */
 export async function datosDeTiquete(db: PoolClient, cobroId: string) {
   const c = await db.query(
-    `SELECT co.id, co.total, co.vuelto_crc, co.creado_en,
+    // `co.cuenta_id` NO ESTABA, y de él dependía el desglose del IVA.
+    //
+    // DEFECTO REAL, encontrado el 21/12 por el verificador del IVA
+    // devuelto: el desglose por tarifa se agregó el 20/12 con
+    // `c.rows[0].cuenta_id ? await desgloseDeIva(...) : []`, y esa
+    // columna nunca viajó en el SELECT. `undefined` es falso, así que el
+    // desglose SIEMPRE salía vacío y el tiquete caía a la línea única
+    // «Impuesto» de antes. Se veía bien: el tiquete seguía imprimiendo
+    // un total correcto, solo que sin abrir el IVA por tarifa, que era
+    // justamente lo que se había pedido.
+    `SELECT co.id, co.cuenta_id, co.total, co.vuelto_crc, co.iva_devuelto, co.creado_en,
             cu.numero AS cuenta_numero, cu.cliente_nombre,
             per.nombre AS cajero,
             caja.nombre AS caja,
@@ -751,6 +818,15 @@ export async function datosDeTiquete(db: PoolClient, cobroId: string) {
   const desgloseIva = c.rows[0].cuenta_id
     ? await desgloseDeIva(db, c.rows[0].cuenta_id as string)
     : [];
+
+  // EL IVA DEVUELTO SALE DEL COBRO, no de un recálculo.
+  //
+  // Reimprimir un tiquete tiene que dar el mismo papel que la primera
+  // vez. Si acá se volviera a calcular con las políticas de HOY, un
+  // tiquete de ayer reimpreso después de que el contador cambie la
+  // política del pago mixto diría otro número que el que el cliente
+  // tiene en la mano.
+  cobro.iva_devuelto = Number(cobro.iva_devuelto ?? 0);
 
   return { cobro, medios: medios.rows, lineas: lineas.rows, desgloseIva };
 }

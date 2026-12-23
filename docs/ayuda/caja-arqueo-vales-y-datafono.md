@@ -192,8 +192,27 @@ el saldo: va a estar ahí.
 Al terminar el cobro, el sistema muestra el **tiquete de caja** con sus dos acciones arriba, a la
 vista: **Imprimir** y **Nueva venta**.
 
-El tiquete sale a 80 mm y **cualquiera se puede reimprimir** desde Caja, diciendo lo mismo que el
-original —el contenido lo arma el servidor, no la pantalla—.
+El tiquete está pensado para una **térmica de 80 mm** y **cualquiera se puede reimprimir** desde
+Caja, diciendo lo mismo que el original —el contenido lo arma el servidor, no la pantalla—.
+
+Lo que se ve en pantalla es **del tamaño del papel**: el texto se dibuja sobre 72 mm, que es el
+ancho que de verdad alcanza el cabezal de una térmica de 80 (los 4 mm de cada borde no se
+imprimen). Si la vista previa entra, el papel entra.
+
+**Si sale cortado, borroso o con las líneas partidas**, el problema está en la configuración de la
+impresora, no en el tiquete:
+
+- en el diálogo de impresión, **márgenes en «Ninguno»** y **escala al 100 %** (no «Ajustar a la
+  página»: eso lo encoge);
+- el **tamaño de papel** de la impresora, en 80 mm;
+- la **densidad** del cabezal, en medio o alto. Un rollo viejo o guardado al sol también imprime
+  tenue, y se nota porque sale igual de gris con cualquier documento.
+
+> El 23 de diciembre de 2026 Medicavet reportó que el tiquete salía cortado por la izquierda —se
+> perdían las primeras letras de «Caja», «Cajero» y «Fecha»—, con las líneas separadoras partidas
+> en dos renglones y el texto tenue. Eran tres cosas del tiquete, no de la impresora: se dibujaba
+> a 80 mm cuando el cabezal solo alcanza 72, los separadores eran guiones escritos que el navegador
+> partía al no caber, y la letra era demasiado chica y de trazo fino. Las tres están corregidas.
 
 > Hasta el 1.º de diciembre de 2026, al generar el tiquete la pantalla **parecía en blanco**: el
 > tiquete estaba más arriba y la página se quedaba donde estaba la cuenta anterior, que era larga.

@@ -1384,3 +1384,39 @@ La lista que resuelve ese motivo **existe y está lejos**:
 Es la tarea del arranque: la clínica abre esa pantalla para aprobar la lista antes de encender los
 recordatorios, y el motivo más grande es justamente el que pide trabajo suyo. Un número que dice
 «hay 117 cosas que hacer» y no se puede abrir obliga a buscar la pantalla a mano.
+
+## El rastro de las líneas editadas en caja se escribe y no lo lee nadie
+
+Anotado el 24 de diciembre de 2026, al dar el permiso `caja.precio_editar` a recepción.
+
+La migración 200 agregó a `vta_cargos` tres columnas —`editado_en`, `editado_por` y
+`editado_antes` (jsonb con cantidad, precio, descuento y descripción **anteriores**)— con este
+motivo escrito en la propia migración:
+
+> «Una línea que se editó después de cargarse no se puede distinguir de una que nació así, y en una
+> caja eso importa: el arqueo de un día con diferencia se revisa línea por línea.»
+
+**Se escriben correctamente** —`ventas/lineas.ts` las llena en los dos caminos de edición— y en
+producción ya hay tres líneas editadas. Lo que no existe es quién las lea: **ninguna pantalla,
+ningún endpoint y ningún reporte** consultan esas columnas (comprobado con `grep` sobre
+`frontend/src`, `backend/src/routes` y `backend/src/finanzas`). Para ver quién cambió un precio hay
+que entrar a la base.
+
+Es decir: el control existe en los datos y no en el producto. Quien revisa el arqueo de un día con
+diferencia sigue sin poder distinguir la línea editada de la que nació así, que era exactamente el
+problema que las columnas venían a resolver.
+
+### Qué hay que hacer
+
+- Que la **línea editada se note** donde se la mira: en el cobro, en el tiquete reimpreso y en el
+  detalle de la venta. Basta una marca —«editada»— con el antes y el después al pasar el puntero.
+- Una **lista de líneas editadas del turno** en el cierre de caja, al lado de las anulaciones y los
+  descuentos autorizados: es el momento en que alguien pregunta por qué no cuadra.
+- Y decidir si entra en la **auditoría** general (`administracion/auditoria`), que es donde ya se
+  miran los actos sensibles de otras pantallas.
+
+### Por qué importa ahora
+
+Hasta hoy solo el administrador podía cambiar un precio. Desde el 24 de diciembre lo puede hacer
+también **recepción en Medicavet y en Medicavet Pruebas**, que es mucha más gente y muchas más
+veces por día.

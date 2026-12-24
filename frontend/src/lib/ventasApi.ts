@@ -17,6 +17,31 @@ function json<T>(path: string, metodo: string, cuerpo: unknown): Promise<T> {
   return pedir<T>(path, { method: metodo, body: JSON.stringify(cuerpo) });
 }
 
+/** Lo que impide guardar una línea, con lo que hace falta para resolverlo. */
+export type BloqueoDeLinea =
+  | { tipo: "falta_motivo"; mensaje: string }
+  | {
+      tipo: "sobre_el_tope";
+      mensaje: string;
+      topePct: number;
+      pctPedido: number;
+      origen: string;
+      monto: number;
+    }
+  | { tipo: "otro"; mensaje: string };
+
+export interface VistaPreviaDeLinea {
+  precioLista: number;
+  precioQueQueda: number;
+  rebajaPorPrecio: number;
+  descuentoPedido: number;
+  descuentoTotal: number;
+  bruto: number;
+  neto: number;
+  exigeMotivo: boolean;
+  bloqueo: BloqueoDeLinea | null;
+}
+
 export type MedioArqueo = "efectivo" | "tarjeta" | "sinpe" | "otros";
 
 export interface Caja {
@@ -556,6 +581,29 @@ export const ventasApi = {
    * El permiso de precio lo resuelve el BACKEND: la pantalla esconde el
    * campo cuando no lo tiene, pero esconder no es prohibir.
    */
+  /**
+   * QUÉ PASARÍA SI SE GUARDARA ESTA LÍNEA, sin guardarla.
+   *
+   * La pantalla la llama mientras se escribe. El precio de referencia es
+   * el del CATÁLOGO y lo sabe el servidor: el modal no lo tiene, y
+   * calcularlo contra el precio de la línea fue el defecto del 24/12.
+   */
+  vistaPreviaCargo: (
+    cuentaId: string,
+    cargoId: string,
+    d: {
+      cantidad?: number;
+      precioUnitario?: number;
+      descuento?: number;
+      motivoDescuentoId?: string | null;
+    }
+  ) =>
+    json<VistaPreviaDeLinea>(
+      `/ventas/cuentas/${cuentaId}/cargos/${cargoId}/vista-previa`,
+      "POST",
+      d
+    ),
+
   editarCargo: (
     cuentaId: string,
     cargoId: string,

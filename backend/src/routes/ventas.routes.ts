@@ -37,7 +37,8 @@ import {
   resumenParaAnular,
   totalDeCuenta,
 } from "../ventas/cuentas";
-import { editarLinea, quitarLinea } from "../ventas/lineas";
+import { editarLinea, quitarLinea, vistaPreviaDeLinea } from "../ventas/lineas";
+import { DescuentoSobreElTope } from "../ventas/descuentos";
 import { devolucionDeLaCuenta } from "../ventas/devolucionIva";
 import { politicaNumero } from "../clinica/politicas";
 import {
@@ -773,6 +774,30 @@ ventasRouter.post("/cuentas/:id/cargos", async (req, res) => {
 // modulo no lee la solicitud, y asi la misma funcion sirve para una
 // llamada de la pantalla y para un verificador.
 // ---------------------------------------------------------------------
+/**
+ * LO QUE PASARÍA SI SE GUARDARA, sin guardar nada.
+ *
+ * La pantalla la llama mientras se escribe. Existe por el defecto del
+ * 2026-12-24: el modal comparaba el precio nuevo contra el de la LÍNEA y
+ * el servidor contra el del CATÁLOGO, así que decía «no hay rebaja»
+ * mientras el servidor pedía un motivo que el modal ni mostraba — y
+ * «Guardar» no guardaba sin decir por qué.
+ */
+ventasRouter.post("/cuentas/:id/cargos/:cargoId/vista-previa", async (req, res) => {
+  try {
+    const r = await vistaPreviaDeLinea(req.db!, req.auth!.tenantId!, {
+      ...req.body,
+      cuentaId: req.params.id,
+      cargoId: req.params.cargoId,
+      personaId: req.auth!.userId,
+      puedeEditarPrecio: tienePermiso(req, "caja.precio_editar"),
+    });
+    res.json(r);
+  } catch (err) {
+    fallo(res, err, "POST /ventas/cuentas/:id/cargos/:cargoId/vista-previa");
+  }
+});
+
 ventasRouter.patch("/cuentas/:id/cargos/:cargoId", async (req, res) => {
   try {
     const r = await editarLinea(req.db!, req.auth!.tenantId!, {
@@ -784,6 +809,22 @@ ventasRouter.patch("/cuentas/:id/cargos/:cargoId", async (req, res) => {
     });
     res.json({ ...r, totales: await totalDeCuenta(req.db!, req.params.id) });
   } catch (err) {
+    // EL TOPE VIAJA CON SUS NÚMEROS, no como un texto.
+    //
+    // Es lo que le permite a la pantalla ofrecer «Pedir aprobación» en
+    // vez de mostrar un error y dejar a quien cobra sin nada que hacer.
+    if (err instanceof DescuentoSobreElTope) {
+      return res.status(409).json({
+        error: err.message,
+        bloqueo: {
+          tipo: "sobre_el_tope",
+          mensaje: err.message,
+          topePct: err.topePct,
+          pctPedido: err.pctPedido,
+          origen: err.origen,
+        },
+      });
+    }
     fallo(res, err, "PATCH /ventas/cuentas/:id/cargos/:cargoId");
   }
 });

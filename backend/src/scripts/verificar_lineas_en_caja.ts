@@ -41,7 +41,7 @@ import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import { registrarMovimiento } from "../inventario/movimientos";
 import { abrirCuenta, agregarCargo, anularCuenta, totalDeCuenta } from "../ventas/cuentas";
-import { editarLinea, quitarLinea } from "../ventas/lineas";
+import { editarLinea, quitarLinea, vistaPreviaDeLinea } from "../ventas/lineas";
 
 const PREFIJO = "probe-lineas";
 
@@ -504,6 +504,144 @@ async function main() {
       "anular la cuenta SIN COBRAR devuelve las 4 unidades al lote",
       `${conCargo} -> ${despuesDeAnular} (esperado ${antesDeAnular})`
     );
+    // =================================================================
+    // LA VISTA PREVIA DICE LO QUE VA A PASAR, Y QUÉ LO FRENA
+    //
+    // Defecto del 2026-12-24 (Medicavet Pruebas): con el permiso de
+    // precio recién dado a recepción, bajar el precio por debajo del
+    // catálogo **no guardaba y la pantalla no decía por qué**. El modal
+    // calculaba la rebaja contra el precio de la LÍNEA y el servidor
+    // contra el del CATÁLOGO, y el selector de motivo ni se dibujaba
+    // para quien no tenía `caja.descuento`.
+    // =================================================================
+    console.log("\n=== 10. La vista previa, con la misma cuenta que guarda ===");
+
+    const otraCuenta = await conAlcanceTenant(tenantId, (db) =>
+      abrirCuenta(db, tenantId, {})
+    );
+    const lineaPrevia = await conAlcanceTenant(tenantId, (db) =>
+      agregarCargo(db, tenantId, {
+        cuentaId: otraCuenta.id,
+        origen: "manual",
+        servicioId,
+        cantidad: 1,
+        personaId: cajero,
+      })
+    );
+
+    const previaSinMotivo = await conAlcanceTenant(tenantId, (db) =>
+      vistaPreviaDeLinea(db, tenantId, {
+        cuentaId: otraCuenta.id,
+        cargoId: lineaPrevia.id,
+        precioUnitario: 14000,
+        puedeEditarPrecio: true,
+        personaId: cajero,
+      })
+    );
+    assert(
+      previaSinMotivo.precioLista === 15000,
+      "la referencia es el precio del CATÁLOGO, no el de la línea",
+      previaSinMotivo.precioLista
+    );
+    assert(
+      previaSinMotivo.rebajaPorPrecio === 1000 && previaSinMotivo.precioQueQueda === 15000,
+      "bajar a 14 000 deja la línea a 15 000 con 1 000 de rebaja",
+      previaSinMotivo
+    );
+    assert(previaSinMotivo.exigeMotivo, "y avisa que el motivo es obligatorio");
+    assert(
+      previaSinMotivo.bloqueo?.tipo === "falta_motivo",
+      "el freno se llama por su nombre: falta el motivo, que se resuelve en el mismo modal",
+      previaSinMotivo.bloqueo
+    );
+
+    const previaConMotivo = await conAlcanceTenant(tenantId, (db) =>
+      vistaPreviaDeLinea(db, tenantId, {
+        cuentaId: otraCuenta.id,
+        cargoId: lineaPrevia.id,
+        precioUnitario: 14000,
+        motivoDescuentoId: motivoId,
+        puedeEditarPrecio: true,
+        personaId: cajero,
+      })
+    );
+    assert(
+      previaConMotivo.bloqueo === null,
+      "con el motivo elegido no queda nada que lo frene",
+      previaConMotivo.bloqueo
+    );
+    assert(
+      previaConMotivo.neto === 14000,
+      "y el neto de la vista previa es lo que se va a cobrar",
+      previaConMotivo.neto
+    );
+
+    // LO QUE LA VISTA PREVIA PROMETE ES LO QUE SE GUARDA. Es la razón de
+    // que las dos usen la misma función: antes eran dos cuentas y una
+    // mentía.
+    await conAlcanceTenant(tenantId, (db) =>
+      editarLinea(db, tenantId, {
+        cuentaId: otraCuenta.id,
+        cargoId: lineaPrevia.id,
+        precioUnitario: 14000,
+        motivoDescuentoId: motivoId,
+        puedeEditarPrecio: true,
+        personaId: cajero,
+      })
+    );
+    const guardada = await pool.query<{
+      precio_unitario: string;
+      descuento: string;
+      descuento_codigo: string | null;
+    }>(
+      `SELECT precio_unitario::text, descuento::text, descuento_codigo
+         FROM vta_cargos WHERE id = $1`,
+      [lineaPrevia.id]
+    );
+    assert(
+      Number(guardada.rows[0].precio_unitario) === previaConMotivo.precioQueQueda &&
+        Number(guardada.rows[0].descuento) === previaConMotivo.descuentoTotal,
+      "lo guardado coincide EXACTAMENTE con lo que la vista previa prometió",
+      guardada.rows[0]
+    );
+    assert(
+      guardada.rows[0].descuento_codigo !== null,
+      "y la rebaja quedó con su código de Hacienda, que es lo que la factura 4.4 necesita",
+      guardada.rows[0].descuento_codigo
+    );
+
+    // =================================================================
+    console.log("\n=== 11. Sobre el tope: se dice, con sus números ===");
+    const previaSobreTope = await conAlcanceTenant(tenantId, (db) =>
+      vistaPreviaDeLinea(db, tenantId, {
+        cuentaId: otraCuenta.id,
+        cargoId: lineaPrevia.id,
+        // Una rebaja enorme contra el catálogo: 15 000 -> 1 000.
+        precioUnitario: 1000,
+        motivoDescuentoId: motivoId,
+        puedeEditarPrecio: true,
+        personaId: cajero,
+      })
+    );
+    assert(
+      previaSobreTope.bloqueo?.tipo === "sobre_el_tope",
+      "pasarse del tope se informa como tal, no como «no se pudo guardar»",
+      previaSobreTope.bloqueo
+    );
+    if (previaSobreTope.bloqueo?.tipo === "sobre_el_tope") {
+      assert(
+        previaSobreTope.bloqueo.topePct > 0 &&
+          previaSobreTope.bloqueo.pctPedido > previaSobreTope.bloqueo.topePct,
+        "y viaja con el tope y lo pedido, que es lo que la pantalla necesita para ofrecer la aprobación",
+        previaSobreTope.bloqueo
+      );
+      assert(
+        previaSobreTope.bloqueo.monto > 0,
+        "con el monto de la rebaja, para la solicitud de aprobación",
+        previaSobreTope.bloqueo.monto
+      );
+    }
+
   } finally {
     await limpiar();
     await pool.end();

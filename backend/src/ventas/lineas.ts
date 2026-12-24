@@ -1,7 +1,7 @@
 import { PoolClient } from "pg";
 import { SolicitudCargo, agregarCargo } from "./cuentas";
 import { devolverCargo } from "./aprobaciones";
-import { validarDescuento } from "./descuentos";
+import { DescuentoSobreElTope, validarDescuento } from "./descuentos";
 import { precioVigente } from "../inventario/precios";
 
 // ---------------------------------------------------------------------
@@ -143,11 +143,33 @@ async function lineaParaEditar(
   return l;
 }
 
-export async function editarLinea(
-  db: PoolClient,
-  tenantId: string,
-  e: EdicionDeLinea
-): Promise<LineaEditada> {
+/**
+ * LO QUE SE VA A GUARDAR, CALCULADO UNA SOLA VEZ.
+ *
+ * Lo usan `editarLinea` —que después lo escribe— y `vistaPreviaDeLinea`
+ * —que solo lo muestra—. Si fueran dos cuentas, la pantalla podría
+ * prometer un número y la caja guardar otro, que es exactamente el
+ * defecto del 24/12: el modal comparaba el precio nuevo contra el de la
+ * LÍNEA y el servidor contra el del CATÁLOGO, así que la vista previa
+ * decía «no hay rebaja» y el servidor pedía un motivo.
+ */
+interface CalculoDeLinea {
+  l: LineaActual;
+  /** El precio del catálogo o de la lista vigente: la referencia real. */
+  deLaLista: number;
+  cantidad: number;
+  /** El precio con el que queda la línea. Nunca por debajo del de lista. */
+  precio: number;
+  /** Lo que se bajó del precio, convertido en descuento. */
+  rebajaPorPrecio: number;
+  /** El descuento escrito a mano, sin la rebaja. */
+  descuentoPedido: number;
+  /** El descuento que se guarda: el escrito más la rebaja. */
+  descuento: number;
+  bruto: number;
+}
+
+async function calcularLinea(db: PoolClient, e: EdicionDeLinea): Promise<CalculoDeLinea> {
   const l = await lineaParaEditar(db, e.cuentaId, e.cargoId);
 
   const cantidad = e.cantidad ?? Number(l.cantidad);
@@ -201,13 +223,24 @@ export async function editarLinea(
   // EL DESCUENTO, con la rebaja de precio sumada
   // -----------------------------------------------------------------
   const bruto = precio * cantidad;
-  const pedido = e.descuento !== undefined ? e.descuento : Number(l.descuento);
-  if (pedido < 0) throw new Error("Un descuento no puede ser negativo.");
+  const descuentoPedido = e.descuento !== undefined ? e.descuento : Number(l.descuento);
+  if (descuentoPedido < 0) throw new Error("Un descuento no puede ser negativo.");
   // EL DESCUENTO GUARDADO ES EL PEDIDO MÁS LA REBAJA DE PRECIO: son la
   // misma cosa y van a la misma columna. Dos columnas para «cuánto se le
   // bajó» serían dos números que un día no suman igual.
-  const descuento = pedido + rebajaPorPrecio;
+  const descuento = descuentoPedido + rebajaPorPrecio;
   if (descuento > bruto) throw new Error("El descuento no puede superar el valor de la línea.");
+
+  return { l, deLaLista, cantidad, precio, rebajaPorPrecio, descuentoPedido, descuento, bruto };
+}
+
+export async function editarLinea(
+  db: PoolClient,
+  tenantId: string,
+  e: EdicionDeLinea
+): Promise<LineaEditada> {
+  const { l, deLaLista, cantidad, precio, rebajaPorPrecio, descuento, bruto } =
+    await calcularLinea(db, e);
 
   let codigoDescuento: string | null = null;
   let codigoDescuentoOtro: string | null = null;
@@ -362,6 +395,140 @@ export async function editarLinea(
           "un precio más bajo sin explicación."
         : undefined,
   };
+}
+
+/**
+ * QUÉ IMPIDE GUARDAR ESTA LÍNEA, cuando algo lo impide.
+ *
+ * No es un texto suelto: la pantalla necesita SABER QUÉ CLASE de freno
+ * es para poder ofrecer la salida. Con un `string` solo podía mostrar el
+ * error y dejar a quien cobra sin nada que hacer, que es el defecto que
+ * Medicavet reportó el 24/12.
+ */
+export type BloqueoDeLinea =
+  | {
+      /** Falta el motivo de la rebaja. Se resuelve en el mismo modal. */
+      tipo: "falta_motivo";
+      mensaje: string;
+    }
+  | {
+      /** Pasa el tope de descuento. Se resuelve pidiendo aprobación. */
+      tipo: "sobre_el_tope";
+      mensaje: string;
+      topePct: number;
+      pctPedido: number;
+      /** `clinica`, `rol`, `producto`, `servicio` o `motivo`. */
+      origen: string;
+      /** Lo que se está rebajando, para la solicitud de aprobación. */
+      monto: number;
+    }
+  | {
+      /** Cualquier otra regla: se muestra tal cual la dice el dominio. */
+      tipo: "otro";
+      mensaje: string;
+    };
+
+export interface VistaPreviaDeLinea {
+  /** El precio del catálogo o de la lista vigente. */
+  precioLista: number;
+  /** Con qué precio queda la línea: nunca por debajo del de lista. */
+  precioQueQueda: number;
+  /** Cuánto de la rebaja de precio se guarda como descuento. */
+  rebajaPorPrecio: number;
+  /** El descuento escrito a mano. */
+  descuentoPedido: number;
+  /** El descuento total que se guardaría. */
+  descuentoTotal: number;
+  bruto: number;
+  neto: number;
+  /** Si hay rebaja, el motivo es obligatorio. */
+  exigeMotivo: boolean;
+  bloqueo: BloqueoDeLinea | null;
+}
+
+/**
+ * Lo que pasaría si se guardara, SIN GUARDAR NADA.
+ *
+ * Existe por el defecto del 2026-12-24: el modal calculaba la rebaja
+ * contra el precio de la LÍNEA y el servidor contra el del CATÁLOGO. Con
+ * recepción —que recién tiene `caja.precio_editar`— eso se volvió
+ * visible: bajar el precio no guardaba y la pantalla no decía por qué.
+ *
+ * Ahora la pantalla pregunta y muestra EXACTAMENTE lo que la caja va a
+ * hacer, porque es la misma función la que lo calcula.
+ */
+export async function vistaPreviaDeLinea(
+  db: PoolClient,
+  tenantId: string,
+  e: EdicionDeLinea
+): Promise<VistaPreviaDeLinea> {
+  const c = await calcularLinea(db, e);
+  const base: Omit<VistaPreviaDeLinea, "bloqueo"> = {
+    precioLista: c.deLaLista,
+    precioQueQueda: c.precio,
+    rebajaPorPrecio: c.rebajaPorPrecio,
+    descuentoPedido: c.descuentoPedido,
+    descuentoTotal: c.descuento,
+    bruto: c.bruto,
+    neto: Math.max(0, c.bruto - c.descuento),
+    exigeMotivo: c.descuento > 0,
+  };
+  if (c.descuento <= 0) return { ...base, bloqueo: null };
+  if (e.yaAprobado) {
+    return {
+      ...base,
+      bloqueo: e.motivoDescuentoId
+        ? null
+        : {
+            tipo: "falta_motivo",
+            mensaje:
+              "Un descuento ya aprobado igual lleva su motivo: el comprobante electrónico lo exige.",
+          },
+    };
+  }
+
+  // SE LLAMA A LA MISMA VALIDACIÓN QUE AL GUARDAR, y se traduce lo que
+  // lanza. `validarDescuento` solo lee, así que preguntarle no cambia
+  // nada; y preguntarle a ELLA —en vez de reproducir sus reglas acá— es
+  // lo que garantiza que la pantalla no prometa algo que el guardado
+  // después rechace.
+  try {
+    await validarDescuento(db, tenantId, {
+      bruto: c.deLaLista * c.cantidad,
+      descuento: c.descuento,
+      presentacionId: c.l.presentacion_id,
+      servicioId: c.l.servicio_id,
+      personaId: e.personaId,
+      motivoId: e.motivoDescuentoId,
+      codigoHacienda: e.descuentoCodigo,
+      autorizadoPor: e.descuentoAutorizadoPor,
+    });
+    return { ...base, bloqueo: null };
+  } catch (err) {
+    if (err instanceof DescuentoSobreElTope) {
+      return {
+        ...base,
+        bloqueo: {
+          tipo: "sobre_el_tope",
+          mensaje: err.message,
+          topePct: err.topePct,
+          pctPedido: err.pctPedido,
+          origen: err.origen,
+          monto: c.descuento,
+        },
+      };
+    }
+    const mensaje = err instanceof Error ? err.message : "No se puede guardar la línea.";
+    // El motivo faltante se distingue porque tiene arreglo en el mismo
+    // modal: la pantalla muestra el selector y no un error sin salida.
+    return {
+      ...base,
+      bloqueo: {
+        tipo: !e.motivoDescuentoId ? "falta_motivo" : "otro",
+        mensaje,
+      },
+    };
+  }
 }
 
 /**

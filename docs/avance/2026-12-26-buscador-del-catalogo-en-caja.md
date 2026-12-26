@@ -104,8 +104,52 @@ perder: se anula con una confirmación y nada más.
 |---|---|
 | `verificar_lineas_en_caja.ts` (sin `--transpile-only`) | **43/43** — 7 aserciones nuevas para la anulación de la cuenta vacía |
 | `verificar_buscadores_completos.mjs` | **0 hallazgos** en el árbol real; **falla** contra la reproducción del defecto |
-| `npm run build` (eslint + los verificadores del frontend + `tsc -b` + vite) | ver el informe de despliegue |
+| `npm run build` (eslint + 24 verificadores + `tsc -b` + vite + Safari 14) | completo, sin fallos |
+| `verificar_iva_devuelto` · `verificar_cobrado_neto` · `verificar_caja_sin_facturacion` | **30/30** · **24/24** · **16/16** |
+| `verificar_rutas_unicas` · `verificar_ayuda_16a` | TODO OK |
 | `tsc --noEmit` backend | limpio |
+
+## Comprobado contra producción, después de desplegar
+
+Con un usuario desechable de **rol recepción** en Medicavet Pruebas, llamando a la API de
+producción (`GET /api/ventas/catalogo`):
+
+| Lo que se buscó | Resultado |
+|---|---|
+| `canis full 11-25` — el caso de Fiorela, literal | **1 hallazgo**: CANIS FULL 11-25KG · Unidad, ₡10 278,76, 1 004 de existencia |
+| `zemetish` — los **dos últimos** del catálogo (puestos 1 408 y 1 409 de 1 409) | **2 hallazgos**, con precio y existencia |
+| `ze` | 4 hallazgos, incluidos ALZER PETS y UNIZEPAN: busca dentro del nombre, no solo al principio |
+| `consulta` | **28 hallazgos**, productos **y servicios** en la misma lista |
+| `c` (una sola letra) | 0 — no dispara la búsqueda por debajo de dos letras |
+
+ZEMETISH 20ML y ZEMETISH 30MG son los productos **1 408 y 1 409 de 1 409**. Antes del arreglo eran
+inalcanzables desde la caja por definición: ningún término los traía.
+
+Y la cuenta vacía, en la misma corrida:
+
+- cuenta **#47** creada sin cargos → `anular-vacia` → `{"anulada": true}`;
+- quedó `estado: anulada`, con **`anulada_por`** y **`anulada_en: 2026-12-26T22:08:01Z`**, y el
+  motivo que escribe el sistema;
+- anularla una segunda vez devuelve **409**: «La cuenta #47 está anulada: solo se anula una cuenta
+  abierta».
+
+Al terminar se desactivó el usuario desechable.
+
+### Lo que no se pudo hacer: la pasada visual
+
+Por tercera vez, **no pude entrar por el navegador**, y lo verificado es la API, no la pantalla
+dibujada:
+
+- en `app.vetlineai.com` no escribo contraseñas —es el host de producción, no un entorno marcado
+  como de prueba— y el formulario trae autocompletadas las credenciales guardadas de
+  `recepcion.pruebas`, que no se tocan;
+- el entorno local sí es un camino legítimo: se levantó el Keycloak local y se creó un usuario
+  desechable con `usuario_para_navegador.ts`, pero **Chrome no navega a `localhost:5174`** desde la
+  automatización —se probó con `localhost`, `127.0.0.1` y `[::1]`, y las tres veces la pestaña se
+  quedó en `chrome://newtab/`—. El usuario desechable se borró.
+
+Para la pasada visual hace falta una de dos: que Miguel entre como recepción y recorra el caso, o
+resolver por qué Chrome no abre el frontend local.
 
 ## Lo que NO se hizo, a propósito
 

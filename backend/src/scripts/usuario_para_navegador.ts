@@ -23,7 +23,13 @@ const PREFIJO = "probe-navegador";
 // admin de clínica no tiene —y está bien que no lo tenga: quien decide
 // qué ve el dueño sobre la salud de su mascota es quien la atendió—.
 const ES_MEDICO = process.argv.includes("--medico");
-const CORREO = `${PREFIJO}${ES_MEDICO ? "-medico" : ""}@probe.test`;
+// CON `--recepcion` SE CREA UNA RECEPCIONISTA. Hizo falta el 26 de
+// diciembre: el boton «Anular» de las cuentas en cero se reporto roto
+// *para recepcion*, y un admin no sirve para mirarlo —ve botones que
+// recepcion no ve, y al reves—. El rol se prueba con el rol.
+const ES_RECEPCION = process.argv.includes("--recepcion");
+const SUFIJO = ES_MEDICO ? "-medico" : ES_RECEPCION ? "-recepcion" : "";
+const CORREO = `${PREFIJO}${SUFIJO}@probe.test`;
 const CLAVE = "Navegador2026!";
 
 /**
@@ -239,7 +245,7 @@ async function main() {
     invitadoPor,
     CORREO,
     ES_MEDICO ? "QA médica del navegador" : "QA del navegador",
-    [ES_MEDICO ? "medico" : "admin_clinica"]
+    [ES_MEDICO ? "medico" : ES_RECEPCION ? "recepcion" : "admin_clinica"]
   );
   if (!inv.ok) throw new Error(`no se pudo invitar: ${inv.motivo}`);
   const alta = await fetch(`${API}/invitaciones/${inv.invitacion.token}/aceptar`, {

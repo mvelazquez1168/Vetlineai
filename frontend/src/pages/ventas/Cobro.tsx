@@ -1302,7 +1302,12 @@ export function Cobro() {
                               perder. */}
                           <button
                             type="button"
-                            className="mt-2 block text-sm font-semibold text-primary-texto underline"
+                            // `inline-block` Y NO `block`: con `block` el
+                            // botón es una caja de nivel bloque y se pega
+                            // al borde izquierdo, mientras su explicación
+                            // —que sí es texto— queda centrada abajo. Se
+                            // veía torcido al lado de «Descartar».
+                            className="mt-2 inline-block text-sm font-semibold text-primary-texto underline"
                             disabled={descartando}
                             onClick={() => void anularLaCuentaVacia()}
                           >

@@ -96,7 +96,14 @@ export function CajaDelDia() {
   const navegar = useNavigate();
   const toast = useToast();
   const { puede, zonaHoraria } = useAuth();
-  const { confirmar } = useDialogos();
+  // `dialogos` HAY QUE DIBUJARLO, no alcanza con pedir `confirmar`.
+  //
+  // DEFECTO DEL 2026-12-26: acá se tomaba solo `confirmar`, y el botón
+  // «Anular» de las cuentas en cero no hacía NADA —ni confirmación, ni
+  // error, ni cambio—: `confirmar()` guarda la promesa y la resuelve el
+  // modal, así que sin modal en pantalla el `await` se queda colgado
+  // para siempre. No falla, no avisa: se muere en silencio.
+  const { confirmar, dialogos } = useDialogos();
 
   const [cajas, setCajas] = useState<Caja[]>([]);
   /** El cobro cuya devolución se está pidiendo. `null` = ninguno. */
@@ -2121,6 +2128,9 @@ export function CajaDelDia() {
           </div>
         )}
       </Modal>
+
+      {/* La confirmacion de anular una cuenta vacia vive aca. */}
+      {dialogos}
     </div>
   );
 }

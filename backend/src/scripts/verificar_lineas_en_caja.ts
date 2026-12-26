@@ -40,7 +40,13 @@ import { pool } from "../db";
 import { conAlcanceTenant } from "../alcanceTenant";
 import { exigirEntornoDeDesarrollo } from "./guardaDesarrollo";
 import { registrarMovimiento } from "../inventario/movimientos";
-import { abrirCuenta, agregarCargo, anularCuenta, totalDeCuenta } from "../ventas/cuentas";
+import {
+  abrirCuenta,
+  agregarCargo,
+  anularCuenta,
+  anularCuentaVacia,
+  totalDeCuenta,
+} from "../ventas/cuentas";
 import { editarLinea, quitarLinea, vistaPreviaDeLinea } from "../ventas/lineas";
 
 const PREFIJO = "probe-lineas";
@@ -641,6 +647,79 @@ async function main() {
         previaSobreTope.bloqueo.monto
       );
     }
+
+    // =================================================================
+    // ANULAR UNA CUENTA VACÍA: sin aprobación y sin motivo escrito
+    //
+    // Pedido de Miguel del 2026-12-24. Una cuenta en cero no tiene nada
+    // que perder: obligaba a recepción a buscar a la administradora para
+    // deshacer una cuenta que ella misma había abierto por error.
+    // =================================================================
+    console.log("\n=== 12. Anular una cuenta vacía ===");
+
+    const vacia = await conAlcanceTenant(tenantId, (db) => abrirCuenta(db, tenantId, {}));
+    const anulada = await conAlcanceTenant(tenantId, (db) =>
+      anularCuentaVacia(db, tenantId, vacia.id, cajero)
+    );
+    assert(anulada.numero === vacia.numero, "se anula la cuenta que se pidió", anulada);
+
+    const comoQuedo = await pool.query<{
+      estado: string;
+      motivo: string | null;
+      por: string | null;
+      cuando: string | null;
+    }>(
+      `SELECT estado, anulacion_motivo AS motivo, anulada_por::text AS por,
+              anulada_en::text AS cuando
+         FROM vta_cuentas WHERE id = $1`,
+      [vacia.id]
+    );
+    assert(comoQuedo.rows[0].estado === "anulada", "queda anulada, no borrada");
+    assert(
+      comoQuedo.rows[0].por === cajero && comoQuedo.rows[0].cuando !== null,
+      "con QUIÉN la anuló y CUÁNDO, que es lo que la diferencia de descartarla",
+      { por: comoQuedo.rows[0].por, cuando: comoQuedo.rows[0].cuando }
+    );
+    assert(
+      (comoQuedo.rows[0].motivo ?? "").length >= 5,
+      "y con un motivo que lo escribe el sistema: la base lo exige y a nadie se le pide inventarlo",
+      comoQuedo.rows[0].motivo
+    );
+
+    // LA PUERTA NO EXISTE: una cuenta CON CARGOS no se anula por acá.
+    const conCargos = await conAlcanceTenant(tenantId, (db) => abrirCuenta(db, tenantId, {}));
+    await conAlcanceTenant(tenantId, (db) =>
+      agregarCargo(db, tenantId, {
+        cuentaId: conCargos.id,
+        origen: "manual",
+        servicioId,
+        cantidad: 1,
+        personaId: cajero,
+      })
+    );
+    await rechaza(
+      () =>
+        conAlcanceTenant(tenantId, (db) =>
+          anularCuentaVacia(db, tenantId, conCargos.id, cajero)
+        ),
+      "no está vacía",
+      "una cuenta CON cargos no se anula por el camino corto: ese sigue pidiendo motivo"
+    );
+    const siguioAbierta = await pool.query<{ estado: string }>(
+      `SELECT estado FROM vta_cuentas WHERE id = $1`,
+      [conCargos.id]
+    );
+    assert(
+      siguioAbierta.rows[0].estado === "abierta",
+      "y la cuenta con cargos sigue abierta: el rechazo no dejó nada a medias"
+    );
+
+    // Y UNA YA ANULADA NO SE VUELVE A ANULAR.
+    await rechaza(
+      () => conAlcanceTenant(tenantId, (db) => anularCuentaVacia(db, tenantId, vacia.id, cajero)),
+      "está anulada",
+      "anularla dos veces se rechaza"
+    );
 
   } finally {
     await limpiar();

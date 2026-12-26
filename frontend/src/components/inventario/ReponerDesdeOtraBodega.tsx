@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   MinimoDeBodega,
+  ProductoListado,
   SugerenciaDeTraslado,
   formatearCantidad,
   inventarioApi,
@@ -10,6 +11,7 @@ import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Card, CardDescription, CardTitle } from "../ui/Card";
 import { Input } from "../ui/Input";
+import { ElegirProducto } from "./ElegirProducto";
 import { Select } from "../ui/Select";
 import { useToast } from "../ui/Toast";
 
@@ -48,7 +50,7 @@ export function ReponerDesdeOtraBodega() {
   const [recargar, setRecargar] = useState(0);
 
   // El editor del mínimo.
-  const [productos, setProductos] = useState<Array<{ id: string; nombre: string }>>([]);
+  const [productos, setProductos] = useState<ProductoListado[]>([]);
   const [bodegas, setBodegas] = useState<Array<{ id: string; nombre: string }>>([]);
   const [producto, setProducto] = useState("");
   const [bodega, setBodega] = useState("");
@@ -58,7 +60,10 @@ export function ReponerDesdeOtraBodega() {
   useEffect(() => {
     inventarioApi
       .productos({ porPagina: 100 })
-      .then((r) => setProductos(r.productos.map((p) => ({ id: p.id, nombre: p.nombre }))))
+      .then((r) => setProductos(r.productos))
+      // La lista completa NO se usa para buscar --de eso se encarga
+      // `ElegirProducto` contra el servidor-- sino para poder mostrar
+      // el nombre del que ya está elegido.
       .catch(() => setProductos([]));
     inventarioApi
       .bodegas()
@@ -186,13 +191,19 @@ export function ReponerDesdeOtraBodega() {
         </CardDescription>
 
         <div className="mt-3 grid gap-3 sm:grid-cols-4">
-          <Select
-            label="Producto"
-            value={producto}
-            onChange={(e) => setProducto(e.target.value)}
-            placeholder="Elija el producto"
-            options={productos.map((p) => ({ value: p.id, label: p.nombre }))}
-          />
+          {/* CON BUSCADOR CONTRA EL SERVIDOR, no una lista de cien.
+              DEFECTO DEL 2026-12-24: era un `Select` con los primeros 100
+              productos; en Medicavet, que tiene 1 409, los otros 1 309 no
+              se podían elegir. Es el mismo `ElegirProducto` del kárdex y
+              de los movimientos. */}
+          <div className="sm:col-span-2">
+            <ElegirProducto
+              productos={productos}
+              valor={producto}
+              onElegir={setProducto}
+              recuerdo="reponer-producto"
+            />
+          </div>
           <Select
             label="Bodega"
             value={bodega}

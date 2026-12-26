@@ -1420,3 +1420,45 @@ problema que las columnas venían a resolver.
 Hasta hoy solo el administrador podía cambiar un precio. Desde el 24 de diciembre lo puede hacer
 también **recepción en Medicavet y en Medicavet Pruebas**, que es mucha más gente y muchas más
 veces por día.
+
+---
+
+## Crear un producto desde la caja, sin perder la venta a medias
+
+Anotado el 26 de diciembre de 2026, junto con el arreglo del buscador del catálogo en la caja.
+
+Lo pidió Miguel al cerrar el caso de «CANIS FULL 11-25KG»: cuando Fiorela no encuentra algo en la
+caja, hoy la única salida es **abandonar el cobro**, ir a *Inventario › Catálogo › Nuevo producto*,
+llenar la ficha entera y volver a empezar la cuenta. Con el cliente enfrente, eso no se hace: se
+cobra «otra cosa parecida» o se anota en un papel.
+
+### Qué existe hoy, medido
+
+- `POST /api/inventario/productos` **no pide ningún permiso propio**: lo puede llamar cualquier
+  persona del personal de la clínica (`soloPersonalDeLaClinica`), recepción incluida. O sea que el
+  permiso no es el obstáculo.
+- La única entrada en pantalla es `/inventario/productos/nuevo`
+  (`CatalogoProductos.tsx:256` y `:384`), que abre el editor completo: código, CABYS, unidad base,
+  presentaciones, posología, sustancia controlada, mínimos.
+- La caja no tiene ninguna entrada al catálogo. Desde el 26 de diciembre el buscador **sí avisa**
+  cuando no hay coincidencias («no coincide ningún producto, servicio ni paquete»), pero el aviso
+  termina ahí: no ofrece crearlo.
+
+### Qué hay que construir
+
+- Un **alta mínima desde el buscador de la caja**, en un modal, con el término ya escrito como
+  nombre: nombre, precio de venta y poco más. Nada de CABYS ni de presentaciones en ese momento.
+- Que el producto nazca **marcado como ficha por completar**, igual que el paciente del alta
+  rápida, y que aparezca en una lista de pendientes del catálogo. Sin eso, el atajo deja mil fichas
+  a medias y el problema cambia de lugar.
+- Que **la cuenta no se pierda**: el modal se abre y se cierra sobre la misma cuenta, y la línea
+  queda cargada al volver.
+- Decidir si hace falta un permiso propio (`catalogo.alta_rapida`) o alcanza con el actual. Hoy el
+  endpoint está abierto a todo el personal, que es más de lo que nadie decidió a propósito: eso se
+  revisa en el mismo trabajo.
+
+### Lo que NO va acá
+
+Ni el CABYS ni la facturación electrónica: un producto creado al vuelo no puede quedar en una
+factura v4.4 sin su código. Mientras el alta rápida no exija CABYS, la clínica con facturación
+encendida tiene que completar la ficha antes de facturar, y la pantalla lo tiene que decir.

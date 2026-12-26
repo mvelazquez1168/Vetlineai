@@ -1200,6 +1200,99 @@ export interface CuentaAnulada {
 }
 
 /**
+ * EL MOTIVO QUE ESCRIBE EL SISTEMA cuando se anula una cuenta vacía.
+ *
+ * La base exige motivo para toda cuenta anulada
+ * (`vta_cuentas_anulada_con_motivo`, migración 294) y tiene razón: una
+ * cuenta anulada sin motivo es la fila que nadie puede explicar después.
+ *
+ * Pero a quien anula una cuenta en CERO no se le pide que escriba nada:
+ * no hay nada que explicar, y obligarlo a inventar un texto es lo que
+ * llena la base de «asdf». Lo escribe el sistema, y dice exactamente lo
+ * que pasó.
+ */
+export const MOTIVO_CUENTA_VACIA = "Cuenta sin cargos, anulada desde la caja";
+
+/**
+ * Anula una cuenta VACÍA: sin aprobación y sin motivo escrito.
+ *
+ * ---------------------------------------------------------------------
+ * POR QUÉ ES OTRA FUNCIÓN Y NO UN PARÁMETRO DE `anularCuenta`
+ * ---------------------------------------------------------------------
+ *
+ * Porque son dos actos distintos. Anular una cuenta CON CARGOS deshace
+ * una venta: hay que decir por qué, hace falta el permiso `caja.anular`
+ * y queda la discusión de qué pasa con los cargos de la atención. Anular
+ * una cuenta EN CERO no deshace nada —no hay nada— y pedir aprobación
+ * para eso es hacerle perder el tiempo a dos personas.
+ *
+ * Un parámetro `sinMotivo` en la función de siempre habría sido una
+ * puerta: el día que alguien lo pasara por error, una venta real se
+ * anularía sin que nadie la explique. Acá la puerta no existe, porque
+ * esta función **comprueba que la cuenta esté vacía** y no hay forma de
+ * decirle que no lo compruebe.
+ *
+ * SE ANULA, NO SE BORRA. `descartarCuentaVacia` existe y BORRA la fila
+ * —para que el número vuelva a estar libre—; esto deja la cuenta en
+ * `anulada` con quién y cuándo, que es lo que se pidió. Son dos cosas
+ * distintas y las dos tienen su lugar: descartar es «me equivoqué al
+ * abrirla hace diez segundos», anular es «esta cuenta existió y se
+ * cierra sin cobrar».
+ */
+export async function anularCuentaVacia(
+  db: PoolClient,
+  tenantId: string,
+  cuentaId: string,
+  personaId: string | null
+): Promise<{ numero: number }> {
+  const c = await db.query<{ numero: number; estado: string }>(
+    `SELECT numero, estado FROM vta_cuentas WHERE id = $1 AND tenant_id = $2`,
+    [cuentaId, tenantId]
+  );
+  if (c.rowCount === 0) throw new NoSePuedeAnular("Esa cuenta no existe.");
+  if (c.rows[0].estado !== "abierta") {
+    throw new NoSePuedeAnular(
+      `La cuenta #${c.rows[0].numero} está ${c.rows[0].estado}: solo se anula una cuenta abierta.`
+    );
+  }
+
+  // LA MISMA DEFINICIÓN DE «VACÍA» QUE AL DESCARTAR, y por el mismo
+  // motivo: de una cuenta cuelgan seis tablas, y «no tiene cargos» no
+  // alcanza. Un presupuesto o una oportunidad apuntando a esta cuenta la
+  // vuelven una cuenta con historia.
+  const atada = await db.query<{ que: string; n: string }>(
+    `SELECT 'cargos' AS que, count(*)::text AS n FROM vta_cargos
+       WHERE cuenta_id = $1 AND anulado_en IS NULL
+     UNION ALL SELECT 'cobros', count(*)::text FROM vta_cobros
+       WHERE cuenta_id = $1 AND estado = 'aplicado'
+     UNION ALL SELECT 'presupuestos', count(*)::text FROM vta_presupuestos WHERE cuenta_id = $1
+     UNION ALL SELECT 'ventas provisionales', count(*)::text FROM vta_provisionales
+        WHERE cuenta_id = $1
+     UNION ALL SELECT 'oportunidades', count(*)::text FROM crm_oportunidades WHERE cuenta_id = $1
+     UNION ALL SELECT 'inscripciones', count(*)::text FROM fid_inscripciones
+        WHERE convertida_cuenta_id = $1`,
+    [cuentaId]
+  );
+  const conAlgo = atada.rows.filter((f) => Number(f.n) > 0);
+  if (conAlgo.length > 0) {
+    throw new NoSePuedeAnular(
+      `La cuenta #${c.rows[0].numero} no está vacía: tiene ` +
+        conAlgo.map((f) => `${f.n} ${f.que}`).join(", ") +
+        ". Una cuenta con algo adentro se anula por el camino de siempre, con su motivo."
+    );
+  }
+
+  await db.query(
+    `UPDATE vta_cuentas
+        SET estado = 'anulada', anulada_en = now(), anulada_por = $2,
+            anulacion_motivo = $3
+      WHERE id = $1 AND tenant_id = $4`,
+    [cuentaId, personaId, MOTIVO_CUENTA_VACIA, tenantId]
+  );
+  return { numero: c.rows[0].numero };
+}
+
+/**
  * Anula una cuenta abierta.
  *
  * EL MOTIVO ES OBLIGATORIO y lo valida también la base

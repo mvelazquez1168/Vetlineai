@@ -22,6 +22,7 @@ import {
 import { plural } from "../../lib/plural";
 import { formatearAperturaDeCuenta } from "../../lib/formatFecha";
 import { useAuth } from "../../hooks/useAuth";
+import { useDialogos } from "../../hooks/useDialogos";
 import { QueSignifica } from "../../components/asesor/QueSignifica";
 import { guardarComoArchivo } from "../../lib/descargas";
 import {
@@ -95,6 +96,7 @@ export function CajaDelDia() {
   const navegar = useNavigate();
   const toast = useToast();
   const { puede, zonaHoraria } = useAuth();
+  const { confirmar } = useDialogos();
 
   const [cajas, setCajas] = useState<Caja[]>([]);
   /** El cobro cuya devolución se está pidiendo. `null` = ninguno. */
@@ -256,6 +258,31 @@ export function CajaDelDia() {
     cuentas: Array<{ id: string; numero: number; dias: number; cliente: string | null }>;
   } | null>(null);
   const [diasLimpieza, setDiasLimpieza] = useState("7");
+
+  /**
+   * ANULAR UNA CUENTA EN CERO, ahí mismo.
+   *
+   * Una confirmación y listo: no hay motivo que escribir ni aprobación
+   * que pedir, porque no hay nada que deshacer. Lo que sí queda es
+   * quién la anuló y cuándo, que lo escribe el servidor.
+   */
+  const anularVacia = async (cuentaId: string, numero: number) => {
+    const sigo = await confirmar({
+      titulo: `Anular la cuenta #${numero}`,
+      detalle:
+        "La cuenta no tiene ningún cargo, así que no hay nada que cobrar. Queda anulada, con su " +
+        "número y con quién la anuló.",
+      etiquetaConfirmar: "Anular la cuenta",
+    });
+    if (!sigo) return;
+    try {
+      const r = await ventasApi.anularCuentaVacia(cuentaId);
+      toast.exito(`Cuenta #${r.numero} anulada.`);
+      if (sesionId) await recargar(sesionId);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
 
   const prepararAnulacion = async (cuentaId: string) => {
     try {
@@ -743,8 +770,16 @@ export function CajaDelDia() {
     paginaCuentas * POR_PAGINA,
     paginaCuentas * POR_PAGINA + POR_PAGINA
   );
+  // LAS CUENTAS VACÍAS NO SON UNA VENTA SIN COBRAR.
+  //
+  // El aviso «lleva más de N días sin cobrarse» contaba también las
+  // cuentas en cero, que no tienen nada que cobrar: alguien las abrió y
+  // no las usó. El aviso decía doce y de esas ocho eran aire, así que se
+  // dejaba de mirar. Es el mismo criterio que ya usa
+  // `cuentasAbiertasAtrasadas` en el servidor para el resumen de la
+  // mañana —exige al menos un cargo vigente—, y acá faltaba.
   const cuentasAtrasadas = (datos?.cuentasAbiertas ?? []).filter(
-    (c) => Math.floor(c.antiguedad_segundos / 86400) >= diasParaAlerta
+    (c) => c.cargos > 0 && Math.floor(c.antiguedad_segundos / 86400) >= diasParaAlerta
   ).length;
 
   if (cargando) return <LoadingState forma="tarjetas" cantidad={3} />;
@@ -1376,18 +1411,35 @@ export function CajaDelDia() {
                 fija: "derecha",
                 render: (c) => (
                   <div className="flex items-center justify-end gap-2">
-                    <Link
-                      to={`/ventas/cobro/${c.id}?sesion=${sesionId}`}
-                      className="whitespace-nowrap rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-sobre-primary hover:opacity-90"
-                    >
-                      Cobrar
-                    </Link>
+                    {/* UNA CUENTA EN CERO NO SE COBRA: SE ANULA.
+                        Ofrecer «Cobrar» en una cuenta sin cargos es
+                        mandar a quien atiende a una pantalla donde no hay
+                        nada que hacer, y después a buscar a la
+                        administradora para que la anule. Una cuenta vacía
+                        no tiene nada que perder: se anula ahí mismo, con
+                        una confirmación, y queda quién y cuándo. */}
+                    {c.cargos === 0 ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void anularVacia(c.id, c.numero)}
+                      >
+                        Anular
+                      </Button>
+                    ) : (
+                      <Link
+                        to={`/ventas/cobro/${c.id}?sesion=${sesionId}`}
+                        className="whitespace-nowrap rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-sobre-primary hover:opacity-90"
+                      >
+                        Cobrar
+                      </Link>
+                    )}
                     {/* ANULAR, CON SU PERMISO PROPIO. `caja.anular` ya
                         existía y no lo usaba nadie para esto: el estado
                         `anulada` estaba en el CHECK de la tabla desde el
                         principio y no había función que lo escribiera.
                         Miguel terminó anulando 17 cuentas por SQL. */}
-                    {puede("caja.anular") && (
+                    {c.cargos > 0 && puede("caja.anular") && (
                       <Button
                         variant="ghost"
                         size="sm"

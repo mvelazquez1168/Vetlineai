@@ -17,6 +17,30 @@ function json<T>(path: string, metodo: string, cuerpo: unknown): Promise<T> {
   return pedir<T>(path, { method: metodo, body: JSON.stringify(cuerpo) });
 }
 
+export interface LoteDisponibleApi {
+  id: string;
+  numero: string;
+  cantidad: number;
+  vence: string | null;
+}
+
+/** Un resultado del buscador del catálogo: lo que el cliente se lleva. */
+export type HallazgoDelCatalogo =
+  | {
+      tipo: "producto";
+      id: string;
+      titulo: string;
+      detalle: string;
+      precio: number | null;
+      existencia: number;
+      unidad: string;
+      factor: number;
+      esControlado: boolean;
+      lotes: LoteDisponibleApi[];
+    }
+  | { tipo: "servicio"; id: string; titulo: string; detalle: string; precio: number }
+  | { tipo: "paquete"; id: string; titulo: string; detalle: string; precio: number };
+
 /** Lo que impide guardar una línea, con lo que hace falta para resolverlo. */
 export type BloqueoDeLinea =
   | { tipo: "falta_motivo"; mensaje: string }
@@ -516,6 +540,20 @@ export const ventasApi = {
       motivoNo?: string;
     }>(`/ventas/cuentas/${id}/anular`),
 
+  /**
+   * ANULAR UNA CUENTA VACÍA: sin aprobación y sin motivo escrito.
+   *
+   * No lleva motivo porque no hay nada que explicar: la cuenta está en
+   * cero. El servidor comprueba que de verdad lo esté y escribe él el
+   * motivo que la base exige.
+   */
+  anularCuentaVacia: (id: string) =>
+    json<{ anulada: boolean; numero: number }>(
+      `/ventas/cuentas/${id}/anular-vacia`,
+      "POST",
+      {}
+    ),
+
   anularCuenta: (id: string, motivo: string) =>
     json<{ numero: number; mudados: number; numeroDestino: number | null; anulados: number }>(
       `/ventas/cuentas/${id}/anular`,
@@ -774,6 +812,24 @@ export const ventasApi = {
       anticipoDisponible?: number;
       saldoAFavorDelCliente?: number;
     }>(`/ventas/encargos/${id}/estado`, "POST", { estado, ...datos }),
+
+  /**
+   * EL CATÁLOGO VENDIBLE, BUSCADO EN EL SERVIDOR.
+   *
+   * Productos, servicios y paquetes en una consulta. Reemplaza el
+   * «traer 100 y filtrar en memoria» que dejaba 1 309 de los 1 409
+   * productos de Medicavet fuera del alcance de la caja.
+   */
+  buscarCatalogo: (q: string, bodegaId?: string | null) =>
+    pedir<{
+      hallazgos: HallazgoDelCatalogo[];
+      hay: number;
+      mostrados: number;
+    }>(
+      `/ventas/catalogo?q=${encodeURIComponent(q)}${
+        bodegaId ? `&bodega=${encodeURIComponent(bodegaId)}` : ""
+      }`
+    ),
 
   aprobaciones: () => pedir<{ aprobaciones: Aprobacion[] }>("/ventas/aprobaciones"),
   solicitarAprobacion: (d: Record<string, unknown>) =>

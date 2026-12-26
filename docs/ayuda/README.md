@@ -67,6 +67,7 @@ Cada funcionalidad tiene su página, y cada página dice siempre lo mismo y en e
 | Página | De qué trata |
 |---|---|
 | [Presupuestos](presupuestos.md) | Cotizar antes de hacer, cobrar el anticipo y convertir lo aceptado en cargos. |
+| [Buscar en el catálogo desde la caja, y anular una cuenta vacía](caja-buscar-y-anular.md) | Encontrar productos, servicios y paquetes en todo el catálogo —con el lector de códigos—, y anular de una vez la cuenta que quedó abierta en ₡0. |
 | [Cerrar la caja: conteo, vales y datáfono](caja-arqueo-vales-y-datafono.md) | Contar billete por billete, los vales con quién recibió, y las tarjetas contra el lote. |
 | [El IVA que no se le cobra al cliente cuando paga con tarjeta](iva-devuelto-por-pago-con-tarjeta.md) | La devolución del IVA del 4 % en servicios de salud pagados con tarjeta (Ley 9635 art. 11): qué líneas entran, el pago mixto, SINPE, y dónde se ve en el tiquete, el cierre y los reportes. |
 | [Emitir un comprobante electrónico](comprobantes-electronicos.md) | La factura, el tiquete y la nota de crédito: moneda y tipo de cambio, la búsqueda de CABYS, el detalle que Hacienda admite y qué significa cada estado. |

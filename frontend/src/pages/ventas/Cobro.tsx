@@ -15,7 +15,13 @@ import {
   Select,
   useToast,
 } from "../../components/ui";
-import { Cargo, TotalesCuenta, formatearMonto, ventasApi } from "../../lib/ventasApi";
+import {
+  Cargo,
+  HallazgoDelCatalogo,
+  TotalesCuenta,
+  formatearMonto,
+  ventasApi,
+} from "../../lib/ventasApi";
 import { ApiError } from "../../lib/api";
 import {
   ListaPrecio,
@@ -142,29 +148,12 @@ interface LoteDisponible {
   vence: string | null;
 }
 
-type Hallazgo =
-  | {
-      tipo: "producto";
-      id: string;
-      titulo: string;
-      detalle: string;
-      precio: number | null;
-      existencia: number;
-      unidad: string;
-      factor: number;
-      /**
-       * ES UN MEDICAMENTO CONTROLADO — D-042.
-       *
-       * Cambia el flujo: antes de agregar la línea hay que decir de qué
-       * lote sale. No hay FEFO para un controlado: de qué frasco salió no
-       * lo decide un algoritmo, lo dice quien lo tiene en la mano, y el
-       * libro que mira la autoridad se lleva con ese dato.
-       */
-      esControlado: boolean;
-      lotes: LoteDisponible[];
-    }
-  | { tipo: "servicio"; id: string; titulo: string; detalle: string; precio: number | null }
-  | { tipo: "paquete"; id: string; titulo: string; detalle: string; precio: number | null };
+// EL TIPO DEL HALLAZGO VIVE EN `ventasApi`, NO ACÁ.
+//
+// Era una copia: la pantalla declaraba su propio `Hallazgo` con el
+// `precio` nullable y el servidor devolvía otro. Mientras el filtro era
+// en memoria daba igual; desde que el servidor responde, dos formas del
+// mismo dato es una que un día no coincide.
 
 export function Cobro() {
   const { id: cuentaIdParam } = useParams();
@@ -222,24 +211,23 @@ export function Cobro() {
   const [cargando, setCargando] = useState(true);
   const [ocupado, setOcupado] = useState(false);
 
-  const [productos, setProductos] = useState<ProductoListado[]>([]);
-  const [presentaciones, setPresentaciones] = useState<
-    Array<{
-      id: string;
-      nombre: string;
-      factor: string;
-      precio: string | null;
-      producto: string;
-      existencia: number;
-      unidad: string;
-      esControlado: boolean;
-      lotes: LoteDisponible[];
-    }>
-  >([]);
+  /**
+   * LO QUE ENCONTRÓ EL SERVIDOR, sobre el catálogo COMPLETO.
+   *
+   * DEFECTO DEL 2026-12-24: antes esta pantalla se traía los primeros
+   * 100 productos al entrar y filtraba esas cien filas en memoria.
+   * Medicavet tiene 1 409: Fiorela podía cobrar el 7 % de su catálogo y
+   * los otros 1 309 productos no aparecían nunca, sin ningún aviso.
+   * «CANIS FULL 11-25KG» --el que reportó-- es el 202 por orden
+   * alfabético.
+   */
+  const [coincidencias, setCoincidencias] = useState<HallazgoDelCatalogo[]>([]);
+  /** Cuántos coinciden de verdad, para poder decir que hay más. */
+  const [hayEnTotal, setHayEnTotal] = useState(0);
+  const [buscando, setBuscando] = useState(false);
   /** La línea de controlado que espera que digan de qué lote sale. */
-  const [pidiendoLote, setPidiendoLote] = useState<Hallazgo | null>(null);
+  const [pidiendoLote, setPidiendoLote] = useState<HallazgoDelCatalogo | null>(null);
   const [loteElegido, setLoteElegido] = useState("");
-  const [servicios, setServicios] = useState<Servicio[]>([]);
   const [plantillas, setPlantillas] = useState<Plantilla[]>([]);
   const [plantillaSugerida, setPlantillaSugerida] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState("");
@@ -398,65 +386,17 @@ export function Cobro() {
   useEffect(() => {
     ventasApi.tipoCambio().then((r) => setTipoCambio(r.valor)).catch(() => setTipoCambio(null));
 
-    // EL CATÁLOGO COMPLETO: productos, servicios y paquetes. Los tres se
-    // piden una vez al entrar, porque en el mostrador no se puede
-    // esperar una consulta por tecla.
-    inventarioApi
-      .servicios()
-      .then((r) => setServicios(r.servicios))
-      .catch(() => setServicios([]));
+    // LOS PAQUETES SE SIGUEN PIDIENDO AL ENTRAR: son pocos --una
+    // clínica tiene un puñado-- y la pantalla los necesita además del
+    // buscador, para sugerir el que corresponde al paciente.
+    //
+    // LOS PRODUCTOS Y LOS SERVICIOS, NO: son miles y el buscador los
+    // consulta al servidor. Traerlos de antemano era el defecto del
+    // 24/12 --cien de 1 409-- y además pedía una llamada por producto.
     paquetesApi
       .plantillas(true)
       .then((r) => setPlantillas(r.plantillas.filter((x) => x.activa)))
       .catch(() => setPlantillas([]));
-
-    inventarioApi
-      .productos({ porPagina: 100 })
-      .then(async (r) => {
-        setProductos(r.productos);
-        // Las presentaciones vendibles de todos los productos, aplanadas:
-        // el cajero busca "amoxicilina caja", no un producto y después
-        // una presentación.
-        const todas: typeof presentaciones = [];
-        for (const p of r.productos) {
-          try {
-            const d = await inventarioApi.producto(p.id);
-            // DE ACÁ SALE SI ES CONTROLADO Y CON QUÉ LOTES: el detalle del
-            // producto ya trae las dos cosas, así que no hace falta otra
-            // llamada al elegirlo --y la caja no puede quedarse esperando
-            // una consulta con el cliente enfrente--.
-            const controlado = Boolean(
-              (d.producto as { sustancia_controlada_id?: string | null })
-                .sustancia_controlada_id
-            );
-            const lotes: LoteDisponible[] = (d.lotes ?? [])
-              .filter((l) => Number(l.cantidad) > 0)
-              .map((l) => ({
-                id: l.id,
-                numero: l.numero,
-                cantidad: Number(l.cantidad),
-                vence: l.vencimiento ?? null,
-              }));
-            for (const pr of d.presentaciones.filter((x) => x.activo && x.para_venta)) {
-              todas.push({
-                id: pr.id,
-                nombre: pr.nombre,
-                factor: pr.factor,
-                precio: pr.precio_venta,
-                producto: p.nombre,
-                existencia: Number(p.existencia),
-                unidad: p.unidad_base,
-                esControlado: controlado,
-                lotes,
-              });
-            }
-          } catch {
-            /* un producto que no carga no bloquea la caja */
-          }
-        }
-        setPresentaciones(todas);
-      })
-      .catch(() => setProductos([]));
   }, []);
 
   /**
@@ -467,6 +407,34 @@ export function Cobro() {
    * la pantalla dibuja el boton y alguien lo aprieta puede haber entrado
    * un cargo desde la atencion.
    */
+  /**
+   * ANULAR LA CUENTA VACÍA desde la propia cuenta.
+   *
+   * Sin motivo y sin aprobación: no hay nada que explicar ni nada que
+   * deshacer. Queda quién y cuándo, que es lo que la diferencia de
+   * descartarla.
+   */
+  const anularLaCuentaVacia = async () => {
+    if (!cuentaId) return;
+    const sigo = await confirmar({
+      titulo: `Anular la cuenta #${numero}`,
+      detalle:
+        "La cuenta no tiene ningún cargo. Queda anulada, con su número y con quién la anuló.",
+      etiquetaConfirmar: "Anular la cuenta",
+    });
+    if (!sigo) return;
+    setDescartando(true);
+    try {
+      const r = await ventasApi.anularCuentaVacia(cuentaId);
+      toast.exito(`Cuenta #${r.numero} anulada.`);
+      navegar("/ventas");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo anular la cuenta.");
+    } finally {
+      setDescartando(false);
+    }
+  };
+
   const descartarLaCuenta = async () => {
     if (!cuentaId) return;
     setDescartando(true);
@@ -787,47 +755,58 @@ export function Cobro() {
   }, [totales]);
 
   // --- EL BUSCADOR ÚNICO ----------------------------------------------
-  const coincidencias = useMemo<Hallazgo[]>(() => {
-    const q = busqueda.trim().toLowerCase();
-    if (q.length < 2) return [];
-    const deProductos: Hallazgo[] = presentaciones
-      .filter((p) => p.producto.toLowerCase().includes(q) || p.nombre.toLowerCase().includes(q))
-      .map((p) => ({
-        tipo: "producto" as const,
-        id: p.id,
-        titulo: `${p.producto} — ${p.nombre}`,
-        detalle: `hay ${p.existencia} ${p.unidad}${p.existencia <= 0 ? " · SIN EXISTENCIA" : ""}`,
-        precio: p.precio === null ? null : Number(p.precio),
-        existencia: p.existencia,
-        unidad: p.unidad,
-        factor: Number(p.factor),
-        esControlado: p.esControlado,
-        lotes: p.lotes,
-      }));
-    const deServicios: Hallazgo[] = servicios
-      .filter((s) => s.nombre.toLowerCase().includes(q) || s.codigo.toLowerCase().includes(q))
-      .map((s) => ({
-        tipo: "servicio" as const,
-        id: s.id,
-        titulo: s.nombre,
-        detalle: `servicio · ${s.linea_negocio}${s.duracion_min ? ` · ${s.duracion_min} min` : ""}`,
-        precio: Number(s.precio),
-      }));
-    const dePaquetes: Hallazgo[] = plantillas
-      .filter((p) => p.nombre.toLowerCase().includes(q) || p.codigo.toLowerCase().includes(q))
-      .map((p) => ({
-        tipo: "paquete" as const,
-        id: p.id,
-        titulo: p.nombre,
-        detalle: "paquete prepagado · hay que elegir la mascota",
-        precio: Number(p.precio),
-      }));
-    // EL ORDEN IMPORTA: primero los productos, que es lo que más se
-    // cobra en un mostrador y lo que llega por el lector de códigos.
-    return [...deProductos, ...deServicios, ...dePaquetes].slice(0, 10);
-  }, [busqueda, presentaciones, servicios, plantillas]);
+  // ===================================================================
+  // EL BUSCADOR CONSULTA AL SERVIDOR, SOBRE EL CATÁLOGO COMPLETO
+  // ===================================================================
+  //
+  // Antes esto era un `useMemo` que filtraba las cien filas traídas al
+  // entrar. Ahora pregunta, con 250 ms de espera entre teclas: lo
+  // bastante corto para que no se sienta y lo bastante largo para no
+  // consultar siete veces mientras se escribe «canis full».
+  //
+  // EL LECTOR DE CÓDIGO DE BARRAS SIGUE FUNCIONANDO IGUAL, y mejor: el
+  // lector escribe el código de golpe y después manda Enter, así que
+  // llega una sola consulta; y el servidor busca TAMBIÉN por código de
+  // barras y código interno de la presentación, cosa que el filtro en
+  // memoria no hacía —solo miraba los nombres—.
+  useEffect(() => {
+    const q = busqueda.trim();
+    if (q.length < 2) {
+      setCoincidencias([]);
+      setHayEnTotal(0);
+      setBuscando(false);
+      return;
+    }
+    setBuscando(true);
+    let vigente = true;
+    const t = setTimeout(() => {
+      ventasApi
+        .buscarCatalogo(q)
+        .then((r) => {
+          // SI LLEGÓ TARDE, NO PISA LO NUEVO: dos consultas en vuelo y
+          // la lenta respondiendo última dejaría en pantalla el
+          // resultado de lo que ya no está escrito.
+          if (!vigente) return;
+          setCoincidencias(r.hallazgos);
+          setHayEnTotal(r.hay);
+        })
+        .catch(() => {
+          if (!vigente) return;
+          setCoincidencias([]);
+          setHayEnTotal(0);
+        })
+        .finally(() => {
+          if (vigente) setBuscando(false);
+        });
+    }, 250);
+    return () => {
+      vigente = false;
+      clearTimeout(t);
+    };
+  }, [busqueda]);
 
-  const agregar = async (hallazgo: Hallazgo, lote?: string) => {
+
+  const agregar = async (hallazgo: HallazgoDelCatalogo, lote?: string) => {
     if (!cuentaId) return;
     const cant = Number(cantidad.replace(",", ".")) || 1;
 
@@ -1176,6 +1155,27 @@ export function Cobro() {
             </div>
           )}
 
+          {/* QUÉ ESTÁ PASANDO MIENTRAS SE BUSCA. Sin esto, entre que se
+              deja de escribir y llega la respuesta la lista se ve vacía,
+              que es indistinguible de «no existe». */}
+          {buscando && busqueda.trim().length >= 2 && (
+            <p className="mt-2 text-xs text-text-muted">Buscando en el catálogo…</p>
+          )}
+          {!buscando && busqueda.trim().length >= 2 && coincidencias.length === 0 && (
+            <p className="mt-2 text-xs text-text-muted">
+              No hay nada en el catálogo que coincida con «{busqueda.trim()}». Se buscó por nombre,
+              código y código de barras.
+            </p>
+          )}
+          {/* SI HAY MÁS DE LOS QUE CABEN, SE DICE. Una lista recortada en
+              silencio es el defecto que esta pantalla acaba de dejar
+              atrás: lo que no se muestra tiene que notarse. */}
+          {hayEnTotal > coincidencias.length && (
+            <p className="mt-2 text-xs text-warning">
+              Se muestran {coincidencias.length} de {hayEnTotal} que coinciden. Escriba un poco más
+              para acotar.
+            </p>
+          )}
           {coincidencias.length > 0 && (
             <ul className="mt-2 max-h-56 overflow-auto rounded-lg border border-black/10">
               {coincidencias.map((p) => (
@@ -1289,6 +1289,27 @@ export function Cobro() {
                           </button>
                           <span className="mt-1 block text-xs">
                             No queda registro ni sale en los reportes: nunca tuvo nada.
+                          </span>
+                          {/* ANULARLA, cuando sí se quiere que quede
+                              rastro. Descartar borra la fila y libera el
+                              número —sirve para la cuenta que se abrió
+                              hace diez segundos por error—; anular la
+                              deja con su número, con quién y con cuándo.
+                              Son dos cosas distintas y las dos hacen
+                              falta: la segunda es la que pidió Medicavet
+                              el 24/12. Ninguna pide aprobación, porque
+                              una cuenta en cero no tiene nada que
+                              perder. */}
+                          <button
+                            type="button"
+                            className="mt-2 block text-sm font-semibold text-primary-texto underline"
+                            disabled={descartando}
+                            onClick={() => void anularLaCuentaVacia()}
+                          >
+                            Anular la cuenta #{numero}
+                          </button>
+                          <span className="mt-1 block text-xs">
+                            Queda anulada, con su número y con quién la anuló.
                           </span>
                         </span>
                       )}

@@ -32,6 +32,7 @@ import {
   CuentaDuplicada,
   NoSePuedeAnular,
   anularCuenta,
+  anularCuentaVacia,
   anularCuentasVaciasViejas,
   cuentasVaciasViejas,
   resumenParaAnular,
@@ -40,6 +41,7 @@ import {
 import { editarLinea, quitarLinea, vistaPreviaDeLinea } from "../ventas/lineas";
 import { DescuentoSobreElTope } from "../ventas/descuentos";
 import { devolucionDeLaCuenta } from "../ventas/devolucionIva";
+import { buscarCatalogo } from "../ventas/buscarCatalogo";
 import { politicaNumero } from "../clinica/politicas";
 import {
   motivosDeDescuento,
@@ -692,6 +694,40 @@ ventasRouter.get(
   }
 );
 
+/**
+ * ANULAR UNA CUENTA VACÍA: sin aprobación y sin motivo escrito.
+ *
+ * NO PIDE `caja.anular` a propósito. Ese permiso existe para deshacer
+ * una venta; una cuenta en cero no es una venta. Pedirlo obligaba a
+ * recepción —que abre casi todas las cuentas— a buscar a la
+ * administradora para borrar una cuenta que ella misma acababa de abrir
+ * por error.
+ *
+ * Lo que sí hace falta es poder operar la caja (`caja.ver`), y que la
+ * cuenta esté de verdad vacía: eso lo comprueba el dominio, no esta
+ * ruta, y no hay parámetro que lo apague.
+ */
+ventasRouter.post(
+  "/cuentas/:id/anular-vacia",
+  exigirPermiso("caja.ver"),
+  async (req, res) => {
+    try {
+      const r = await anularCuentaVacia(
+        req.db!,
+        req.auth!.tenantId!,
+        req.params.id,
+        req.auth!.userId ?? null
+      );
+      res.json({ anulada: true, numero: r.numero });
+    } catch (err) {
+      if (err instanceof NoSePuedeAnular) {
+        return res.status(409).json({ error: err.message });
+      }
+      fallo(res, err, "POST /ventas/cuentas/:id/anular-vacia");
+    }
+  }
+);
+
 ventasRouter.post(
   "/cuentas/:id/anular",
   exigirPermiso("caja.anular"),
@@ -774,6 +810,25 @@ ventasRouter.post("/cuentas/:id/cargos", async (req, res) => {
 // modulo no lee la solicitud, y asi la misma funcion sirve para una
 // llamada de la pantalla y para un verificador.
 // ---------------------------------------------------------------------
+/**
+ * EL BUSCADOR DEL CATÁLOGO DE LA CAJA.
+ *
+ * Productos, servicios y paquetes en una sola consulta, resuelta en el
+ * SERVIDOR sobre el catálogo completo. Antes la pantalla se traía los
+ * primeros 100 productos y filtraba esas cien filas en memoria: con
+ * 1 409 productos, Medicavet solo podía cobrar el 7 % de su catálogo.
+ */
+ventasRouter.get("/catalogo", async (req, res) => {
+  try {
+    const r = await buscarCatalogo(req.db!, String(req.query.q ?? ""), {
+      bodegaId: typeof req.query.bodega === "string" ? req.query.bodega : null,
+    });
+    res.json(r);
+  } catch (err) {
+    fallo(res, err, "GET /ventas/catalogo");
+  }
+});
+
 /**
  * LO QUE PASARÍA SI SE GUARDARA, sin guardar nada.
  *

@@ -313,10 +313,6 @@ export function MovimientosInventario() {
   }, [movimiento, productoId, bodegaId, bodegaDestinoId, cantidad]);
 
   const motivoElegido = catalogos?.motivos.find((m) => m.codigo === motivo);
-  const opcionesProducto = productos.map((p) => ({
-    value: p.id,
-    label: `${p.nombre} (${formatearCantidad(p.existencia)} ${p.unidad_base})`,
-  }));
   const opcionesBodega = bodegas.map((b) => ({ value: b.id, label: b.nombre }));
 
   const puedeRegistrar =

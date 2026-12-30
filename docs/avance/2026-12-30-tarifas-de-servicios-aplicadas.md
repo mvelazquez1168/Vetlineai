@@ -79,6 +79,44 @@ La devolución de la Ley 9635 ya no entra, que es lo correcto: solo aplica a la 
 
 Las dos cuentas quedaron **anuladas** y el usuario desechable, desactivado.
 
+## Corrección de la aprobación, aplicada a las 12:35 CR
+
+Miguel corrigió su propia aprobación en el acto. Mismo procedimiento: respaldo verificado
+(`vetplatform-20261230-183318.dump`), ensayo en `READ ONLY` y lista escrita código por código.
+
+**5 servicios tocados:**
+
+| Clínica | Servicio | Cambio |
+|---|---|---|
+| Ambas | Albeitar combo #5 | tarifa **08 → 04** · su CABYS `8351000000000` se queda: está bien |
+| Ambas | PELUQUERÍA CANINA PAULINA | CABYS **`8351000000000` → `8612900000300`** · tarifa sigue 08 |
+| Medicavet | GROOMING PERRO PEQUEÑO | CABYS **`8351000000000` → `8612900000300`** · tarifa sigue 08 |
+
+El CABYS destino es exactamente **«Servicios de aseo de mascotas (baño, corte de pelo y uñas,
+limpieza dental, entre otros)»**, y Hacienda lo pone al 08: ahora la tarifa y el código dicen lo
+mismo, que era el punto.
+
+### Tres casos que quedaron fuera de la lista
+
+Aparecieron al imprimir el estado final. **No se tocaron** — esperan aprobación:
+
+1. **Medicavet · GROOMING PERRO GRANDE (GOLDEN RETRIVER)**: tarifa **04** y CABYS
+   `8351000000000`. Es el **único grooming de Medicavet que sigue al 4 %**: quedó fuera de las dos
+   tandas porque la primera cubría los grooming de *Pruebas* y los de Medicavet ya estaban en 08,
+   salvo este. Por la regla de la clínica le tocaría 08 y el CABYS de estética.
+2. **Medicavet Pruebas · GROOMING PERRO GRANDE** y **GROOMING PERRO PEQUEÑO**: tarifa 08 ✔ pero
+   **sin CABYS**. Les falta el código; por la regla sería el mismo `8612900000300`.
+
+### Un dato sobre el precio del Albeitar
+
+El precio de Medicavet Pruebas es ₡44 247,79, y **× 1,13 da ₡50 000,00 exacto**: ese precio se
+armó pensando en el 13 %. Con la tarifa en 04 el cliente paga **₡46 017,70** en vez de ₡50 000 —
+₡3 982,30 menos.
+
+Es el mismo patrón del grooming pero al revés, y **no es un error**: si el servicio es médico, la
+ley manda el 4 % y el precio con IVA baja. Queda anotado por si la clínica prefiere ajustar el
+precio sin IVA para que el cliente siga pagando ₡50 000.
+
 ## Nota de la ventana de producción
 
 Se aplicó a las **12:35 de Costa Rica**, dentro del horario de atención de Medicavet, con la

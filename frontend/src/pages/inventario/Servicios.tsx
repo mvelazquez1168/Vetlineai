@@ -63,7 +63,8 @@ export function Servicios() {
     lineaNegocio: "consulta",
     especialidad: "",
     codigoCabys: "",
-    codigoTarifaIva: "04",
+    // VACIA, NO INVENTADA. Ver EL_IVA_NO_SE_ADIVINA, abajo.
+    codigoTarifaIva: "",
     precio: "",
     duracionMin: "",
     descripcion: "",
@@ -170,7 +171,9 @@ export function Servicios() {
       lineaNegocio: servicio.linea_negocio,
       especialidad: servicio.especialidad ?? "",
       codigoCabys: servicio.codigo_cabys ?? "",
-      codigoTarifaIva: servicio.codigo_tarifa_iva ?? "04",
+      // Si el servicio no tiene tarifa, el selector sale VACIO: que se
+      // vea que falta. Antes decia «4 %» y al guardar lo grababa.
+      codigoTarifaIva: servicio.codigo_tarifa_iva ?? "",
       precio: String(servicio.precio ?? ""),
       duracionMin: servicio.duracion_min ? String(servicio.duracion_min) : "",
       descripcion: servicio.descripcion ?? "",
@@ -608,12 +611,37 @@ export function Servicios() {
               }))
             }
           />
+          {/* EL_IVA_NO_SE_ADIVINA
+              ------------------------------------------------------
+              DEFECTO DEL 2026-12-27, y es de plata.
+
+              Este formulario nacia con la tarifa «04» (4 %) escrita, y
+              al abrir un servicio sin tarifa la mostraba igual. Nadie
+              la elegia: la pantalla la ponia y el guardado la grababa.
+
+              Asi quedo «GROOMING COMPLETO» —estetica, 13 %— al 4 %: la
+              caja cobraba ₡12 608,85 por lo que vale ₡13 700,00. Y la
+              pantalla de PRODUCTOS hacia lo mismo con «08»: dos
+              pantallas hermanas inventando tarifas distintas para el
+              mismo campo fiscal.
+
+              Quien decide la tarifa es el CABYS del servicio —el
+              buscador de arriba la sugiere al elegir el codigo— o la
+              persona. El formulario no. Vacio significa «falta», y asi
+              se ve. */}
           <Select
             label="Tarifa de impuesto"
             value={nuevo.codigoTarifaIva}
             onChange={(e) => setNuevo({ ...nuevo, codigoTarifaIva: e.target.value })}
+            placeholder="Elija la tarifa (la sugiere el CABYS)"
             options={(catalogos?.tarifasIva ?? []).map((t) => ({ value: t.codigo, label: t.nombre }))}
           />
+          {nuevo.codigoTarifaIva === "" && (
+            <p className="-mt-2 text-xs text-warning">
+              Sin tarifa, este servicio se cobra y se declara al 13 % (la general). Si le
+              corresponde otra, elijala acá.
+            </p>
+          )}
           <Input
             label="Precio"
             value={nuevo.precio}

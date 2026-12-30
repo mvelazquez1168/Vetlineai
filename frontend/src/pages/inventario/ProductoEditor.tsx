@@ -90,7 +90,9 @@ export function ProductoEditor() {
     categoria: "",
     lineaNegocio: "farmacia",
     codigoCabys: "",
-    codigoTarifaIva: "08",
+    // VACIA, NO INVENTADA: mismo criterio que el catalogo de servicios.
+    // Ver EL_IVA_NO_SE_ADIVINA en pages/inventario/Servicios.tsx.
+    codigoTarifaIva: "",
     unidadBase: "",
     requiereReceta: false,
     // CONTROLADOS (migración 249): «es controlado» ya no es una casilla.
@@ -151,7 +153,8 @@ export function ProductoEditor() {
           categoria: String(p.categoria ?? ""),
           lineaNegocio: String(p.linea_negocio ?? "farmacia"),
           codigoCabys: String(p.codigo_cabys ?? ""),
-          codigoTarifaIva: String(p.codigo_tarifa_iva ?? "08"),
+          // Sin tarifa, el selector sale VACIO: que se vea que falta.
+          codigoTarifaIva: String(p.codigo_tarifa_iva ?? ""),
           unidadBase: String(p.unidad_base ?? ""),
           requiereReceta: !!p.requiere_receta,
           registroMedicamento: String(p.registro_medicamento ?? ""),
@@ -382,6 +385,7 @@ export function ProductoEditor() {
               label="Tarifa de impuesto"
               value={texto("codigoTarifaIva")}
               onChange={(e) => set("codigoTarifaIva", e.target.value)}
+              placeholder="Elija la tarifa (la sugiere el CABYS)"
               options={(catalogos?.tarifasIva ?? []).map((t) => ({
                 value: t.codigo,
                 label: t.nombre,

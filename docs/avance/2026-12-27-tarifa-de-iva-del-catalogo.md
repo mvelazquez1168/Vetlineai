@@ -84,7 +84,34 @@ Corregido con la **migración 333**, que agrega `referencia` a la vista. Va al f
 columnas porque `CREATE OR REPLACE VIEW` solo deja agregar al final; meterla en el medio renombra
 las que siguen y Postgres lo rechaza.
 
-## Lo que NO pude hacer, y por qué
+## Desplegado y medido — 30 de diciembre
+
+SSH volvió (Miguel actualizó el grupo de seguridad). Con Medicavet sin nada en curso —cero
+atenciones, cuentas, cargos y cobros en los 20 minutos previos, cero consultas activas— y con
+respaldo verificado (`vetplatform-20261230-174924.dump`, restaurado entero en un Postgres limpio):
+**desplegado `136ae06`**, migración 333 aplicada.
+
+La medición contra producción está en
+[`docs/reportes/tarifas-iva-por-aprobar-2026-12-30.md`](../reportes/tarifas-iva-por-aprobar-2026-12-30.md).
+Lo esencial:
+
+- **Ningún cliente pagó de menos.** Las 5 cuentas de Medicavet con líneas mal tarifadas son
+  **ventas importadas de Digital Vet** (`origen_sistema = 'digital_vet'`, sin sesión de caja, cero
+  cobros en Vetline): a esos clientes les cobró Digital Vet. Las 2 de Medicavet Pruebas son cuentas
+  de prueba abiertas, sin cobrar.
+- **130 ítems por clínica** con tarifa que contradice su CABYS: 5 servicios + 125 productos en
+  Medicavet, 13 + 125 en Pruebas.
+- **El grooming sí tiene CABYS** (`8612900000300` → 13 %), al contrario de lo que supuse sin el
+  dato. Y **en Medicavet ya está al 13 %**; en Pruebas sigue al 4 %. Por eso el defecto se vio ahí.
+- **515 productos y 2 servicios por clínica no tienen tarifa**: no cobran mal, se cobran a la
+  general por el piso documentado. Es trabajo de completar, no de corregir.
+
+Probado en Medicavet Pruebas con el desechable de recepción, sin tocar la tarifa: el grooming da
+₡12 608,85 en efectivo y **₡12 123,89 con tarjeta** —el 4 % dispara la devolución de la Ley 9635 y
+le descuenta otros ₡484,96—. Con la tarifa en 08 los dos casos dan ₡13 700,00. **No corregí ningún
+dato**: la lista espera la aprobación de Miguel y Fiorela.
+
+## Lo que no pude hacer el 27, y en qué quedó
 
 Tres de los cinco pedidos quedaron sin cerrar. No por decisión mía:
 

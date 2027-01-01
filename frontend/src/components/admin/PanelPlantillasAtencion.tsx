@@ -234,6 +234,15 @@ export function PanelPlantillasAtencion() {
           Es el catálogo de <strong>motivos de consulta</strong>, que es donde vive el tipo de
           atención. Cambiar la plantilla acá vale para las atenciones nuevas.
         </p>
+        {/* DÓNDE SE CREAN Y SE RENOMBRAN, DICHO SIEMPRE Y NO SOLO CUANDO
+            LA LISTA ESTÁ VACÍA. Medicavet tiene 12 motivos, así que el
+            aviso del estado vacío no aparecía nunca y la pregunta «¿dónde
+            agrego un motivo?» se quedaba sin respuesta en la pantalla. */}
+        <p className="text-sm text-text-muted">
+          Para <strong>crear, renombrar o desactivar</strong> un motivo, la pestaña{" "}
+          <strong>Catálogos</strong> de esta misma pantalla, tarjeta «Motivo de consulta». Acá se
+          elige qué plantilla usa cada uno.
+        </p>
         {motivos.length === 0 ? (
           <EmptyState
             titulo="Esta clínica no tiene motivos de consulta propios"
@@ -453,20 +462,30 @@ function columnas(acciones: {
       ),
     },
     {
+      // ACOTADA Y RECORTADA. Sin tope, una plantilla usada por ocho
+      // motivos estiraba la fila hasta empujar la columna de acciones
+      // fuera de la pantalla: «Duplicar» existía y no se veía sin
+      // desplazarse a la derecha, así que para la clínica no existía.
+      // Reportado el 1 de enero de 2027 sobre las plantillas de Vetline.
       key: "motivos",
       header: "La usan",
       render: (p: PlantillaDeAtencion) =>
         p.motivos.length === 0 ? (
           <span className="text-xs text-text-muted">ningún tipo de atención</span>
         ) : (
-          <span className="text-sm">{p.motivos.map((m) => m.etiqueta).join(", ")}</span>
+          <span
+            className="block max-w-[16rem] truncate text-sm"
+            title={p.motivos.map((m) => m.etiqueta).join(", ")}
+          >
+            {p.motivos.map((m) => m.etiqueta).join(", ")}
+          </span>
         ),
     },
     {
       key: "acciones",
       header: "",
       render: (p: PlantillaDeAtencion) => (
-        <span className="flex items-center justify-end gap-3">
+        <span className="flex items-center justify-end gap-3 whitespace-nowrap">
           {acciones.puedeEditar && !p.deVetline && (
             <button
               type="button"

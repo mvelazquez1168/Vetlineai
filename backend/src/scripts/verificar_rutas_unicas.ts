@@ -18,6 +18,23 @@
 //
 // NO mira el código fuente con una expresión regular: mira el árbol
 // ARMADO. Es la diferencia entre adivinar y preguntarle a Express.
+//
+// ---------------------------------------------------------------------
+// Y LA OTRA FORMA DE CHOCAR: UNA RUTA LITERAL TAPADA POR UNA CON
+// PARÁMETRO — agregado el 1 de enero de 2027.
+// ---------------------------------------------------------------------
+//
+// `GET /expediente/atenciones/incompletas` se registraba en la línea
+// 2069 y `GET /expediente/atenciones/:id` en la 1438. Las dos URL son
+// distintas, así que el chequeo de duplicadas no veía nada; pero
+// Express resuelve por ORDEN DE REGISTRO, y «incompletas» entraba como
+// valor de `:id`. En producción, «Clínica › Consultas por completar»
+// mostraba un error de uuid inválido sobre una lista vacía.
+//
+// El archivo tenía escrito, encima de la ruta tapada, que iba ANTES de
+// `/atenciones/:id`. Un comentario correcto no evitó nada: estaba en el
+// lugar equivocado y nadie lo comprobaba. Por eso ahora esto lo mira el
+// verificador, que lee el ORDEN y no la intención.
 import { app } from "../index";
 
 interface Capa {
@@ -75,6 +92,36 @@ function recorrer(capas: Capa[], prefijo: string, salida: RutaRegistrada[]): voi
   }
 }
 
+/**
+ * ¿La ruta `a` —registrada antes— se traga a la ruta `b`?
+ *
+ * Sí cuando tienen la misma cantidad de segmentos y cada segmento de
+ * `a` o es idéntico al de `b`, o es un parámetro (`:id`) o un comodín.
+ * Se exige además que haya AL MENOS UN segmento donde `a` tiene
+ * parámetro y `b` tiene literal: sin eso serían la misma ruta, que es
+ * el otro defecto y ya lo mira el chequeo de duplicadas.
+ */
+export function tapa(a: string, b: string): boolean {
+  const sa = a.split("/");
+  const sb = b.split("/");
+  if (sa.length !== sb.length) return false;
+  let hayParametroSobreLiteral = false;
+  for (let i = 0; i < sa.length; i++) {
+    const pa = sa[i];
+    const pb = sb[i];
+    const aEsComodin = pa.startsWith(":") || pa === "*";
+    const bEsComodin = pb.startsWith(":") || pb === "*";
+    if (aEsComodin) {
+      // Un parámetro se come cualquier segmento. Si el de `b` también
+      // es parámetro, no hay nada tapado: es la misma forma.
+      if (!bEsComodin) hayParametroSobreLiteral = true;
+      continue;
+    }
+    if (pa !== pb) return false;
+  }
+  return hayParametroSobreLiteral;
+}
+
 function main(): void {
   const pila = (app as unknown as { _router?: { stack: Capa[] }; router?: { stack: Capa[] } });
   const stack = pila._router?.stack ?? pila.router?.stack;
@@ -98,11 +145,45 @@ function main(): void {
 
   const duplicadas = [...vistas.entries()].filter(([, n]) => n > 1);
 
-  if (duplicadas.length === 0) {
+  // LAS TAPADAS. Se recorre EN EL ORDEN DE REGISTRO, que es el orden en
+  // que Express decide, y por cada ruta se mira si alguna anterior del
+  // mismo método ya se la habría comido.
+  const tapadas: Array<{ metodo: string; tapada: string; porCulpaDe: string }> = [];
+  for (let j = 0; j < rutas.length; j++) {
+    for (let i = 0; i < j; i++) {
+      if (rutas[i].metodo !== rutas[j].metodo) continue;
+      if (tapa(rutas[i].ruta, rutas[j].ruta)) {
+        tapadas.push({
+          metodo: rutas[j].metodo,
+          tapada: rutas[j].ruta,
+          porCulpaDe: rutas[i].ruta,
+        });
+        break;
+      }
+    }
+  }
+
+  if (duplicadas.length === 0 && tapadas.length === 0) {
     console.log("\n[OK] ninguna URL está registrada dos veces con el mismo método.");
+    console.log("[OK] ninguna ruta literal queda tapada por una con parámetro anterior.");
     console.log("\nTODO OK");
     process.exit(0);
   }
+
+  if (tapadas.length > 0) {
+    console.error("\n[FALLO] hay rutas que nunca se van a atender:\n");
+    for (const t of tapadas) {
+      console.error(`  ${t.metodo} ${t.tapada}`);
+      console.error(`        la atiende antes  ${t.metodo} ${t.porCulpaDe}`);
+    }
+    console.error(
+      "\nExpress resuelve POR ORDEN DE REGISTRO. El segmento literal entra como valor del\n" +
+        "parámetro —«incompletas» como `:id`— y el error sale lejos, al leerlo como uuid.\n" +
+        "Se arregla registrando la ruta literal ANTES que la del parámetro.\n"
+    );
+  }
+
+  if (duplicadas.length === 0) process.exit(1);
 
   console.error("\n[FALLO] hay rutas registradas más de una vez:\n");
   for (const [clave, n] of duplicadas) {

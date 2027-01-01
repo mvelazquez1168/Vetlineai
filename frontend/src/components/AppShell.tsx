@@ -922,12 +922,20 @@ export function AppShell() {
             <Icono nombre="menu" tamano={20} />
           </button>
 
-          {/* La ruta de la pantalla. No es un «volver»: es dónde estoy. */}
-          <nav aria-label="Ubicación" className="min-w-0 flex-1">
-            <ol className="flex items-center gap-1.5 text-sm">
+          {/* La ruta de la pantalla. No es un «volver»: es dónde estoy.
+              `min-w-0` EN CADA NIVEL, no solo en el `nav`. Un elemento
+              flex no baja de su contenido salvo que se le diga, así que
+              con el `min-w-0` únicamente arriba, el `truncate` de adentro
+              no recorta nada: la lista crece, se sale del `nav` y se
+              monta sobre el botón «Buscar». Pasó con
+              «Clínica › Consultas por completar». */}
+          <nav aria-label="Ubicación" className="min-w-0 flex-1 overflow-hidden">
+            <ol className="flex min-w-0 items-center gap-1.5 text-sm">
               {migas.map((m, i) => (
-                <li key={m} className="flex items-center gap-1.5">
-                  {i > 0 && <span className="text-text-muted">›</span>}
+                <li key={m} className="flex min-w-0 items-center gap-1.5">
+                  {/* El separador NO se encoge: si se achica, dos migas
+                      quedan pegadas y se leen como una sola palabra. */}
+                  {i > 0 && <span className="shrink-0 text-text-muted">›</span>}
                   <span
                     className={
                       i === migas.length - 1
@@ -951,7 +959,7 @@ export function AppShell() {
                 new KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true })
               )
             }
-            className="hidden min-h-11 items-center gap-2 rounded-lg border border-black/10 px-3 text-sm text-text-muted hover:bg-black/5 sm:flex"
+            className="hidden min-h-11 shrink-0 items-center gap-2 rounded-lg border border-black/10 px-3 text-sm text-text-muted hover:bg-black/5 sm:flex"
           >
             <Icono nombre="buscar" tamano={16} />
             Buscar
@@ -965,7 +973,7 @@ export function AppShell() {
             <button
               type="button"
               onClick={() => abrirAsesor()}
-              className="hidden min-h-11 items-center gap-2 rounded-lg border border-black/10 px-3 text-sm text-text-muted hover:bg-black/5 sm:flex"
+              className="hidden min-h-11 shrink-0 items-center gap-2 rounded-lg border border-black/10 px-3 text-sm text-text-muted hover:bg-black/5 sm:flex"
             >
               <Icono nombre="agente" tamano={16} />
               Asesor

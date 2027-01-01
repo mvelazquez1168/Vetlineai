@@ -1435,6 +1435,36 @@ expedienteRouter.get("/atenciones/tipos-de-consulta", async (req, res) => {
   }
 });
 
+/**
+ * LAS CONSULTAS CERRADAS A MEDIO LLENAR — D-042.
+ *
+ * VA ANTES DE `/atenciones/:id`, Y ESTO NO ES UN DETALLE DE ESTILO.
+ * Express resuelve por ORDEN DE REGISTRO, así que con esta ruta
+ * declarada después, «incompletas» entra como `:id`, se intenta leer
+ * como uuid y la pantalla muestra
+ * «invalid input syntax for type uuid: "incompletas"» sobre una lista
+ * vacía. Pasó: se desplegó así y estuvo roto en producción.
+ *
+ * El comentario que lo advertía ya existía —debajo de la ruta que
+ * tapaba—, lo cual no sirvió de nada: por eso ahora lo comprueba
+ * `verificar_rutas_unicas`.
+ *
+ * No es soloMedico: quien arquea el armario de controlados y quien
+ * revisa la calidad del expediente no siempre es quien atiende.
+ */
+expedienteRouter.get("/atenciones/incompletas", async (req, res) => {
+  try {
+    res.json({
+      atenciones: await atencionesIncompletas(req.db!, {
+        desde: typeof req.query.desde === "string" ? req.query.desde : null,
+        soloControlados: req.query.soloControlados === "true",
+      }),
+    });
+  } catch (err) {
+    fallo(res, err, "GET /expediente/atenciones/incompletas");
+  }
+});
+
 expedienteRouter.get("/atenciones/:id", async (req, res) => {
   try {
     res.json(await atencionCompleta(req.db!, req.params.id));
@@ -2054,28 +2084,6 @@ expedienteRouter.get("/reglas-de-campos", async (req, res) => {
     });
   } catch (err) {
     fallo(res, err, "GET /expediente/reglas-de-campos");
-  }
-});
-
-/**
- * LAS CONSULTAS CERRADAS A MEDIO LLENAR — D-042.
- *
- * Va ANTES de `/atenciones/:id` en este archivo por el orden de rutas de
- * Express: con el orden al revés, «incompletas» se leería como un id.
- *
- * No es soloMedico: quien arquea el armario de controlados y quien
- * revisa la calidad del expediente no siempre es quien atiende.
- */
-expedienteRouter.get("/atenciones/incompletas", async (req, res) => {
-  try {
-    res.json({
-      atenciones: await atencionesIncompletas(req.db!, {
-        desde: typeof req.query.desde === "string" ? req.query.desde : null,
-        soloControlados: req.query.soloControlados === "true",
-      }),
-    });
-  } catch (err) {
-    fallo(res, err, "GET /expediente/atenciones/incompletas");
   }
 });
 

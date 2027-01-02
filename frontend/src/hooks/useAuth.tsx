@@ -227,11 +227,50 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // la sesión sigue con lo que tenía —el backend es el que autoriza
       // con `requiereModulo`, así que un menú de más no da acceso a
       // nada—.
-      apiFetch<{ modulos?: Modulo[] }>("/auth/me", { token: accessToken })
+      // LOS PERMISOS SE RELEEN ACÁ TAMBIÉN, Y NO SOLO LOS MÓDULOS.
+      //
+      // DEFECTO DEL 1 DE ENERO DE 2027. Esta misma llamada refrescaba
+      // los módulos y **descartaba los permisos**, que `/auth/me` ya
+      // devuelve en `auth.permisos`. Arriba, `permisos` solo se pedía
+      // cuando el snapshot no los traía (`=== undefined`), o sea una
+      // única vez para las sesiones viejas: una vez guardado el arreglo,
+      // quedaba congelado hasta el siguiente inicio de sesión.
+      //
+      // Qué significa eso: TODO permiso nuevo es invisible para quien ya
+      // tiene la sesión abierta. Miguel no veía «Duplicar» en las
+      // plantillas con `catalogos.editar` concedido en la base; y lo
+      // mismo le pasaba a `inventario.contar`, a `inventario.conteo_cerrar`
+      // y al `caja.precio_editar` que se le dio a recepción —se concede
+      // en la base y la pantalla sigue igual hasta que la persona cierra
+      // sesión, que es justo lo que nadie hace—.
+      //
+      // Es el mismo defecto que el comentario de arriba describe para
+      // los módulos, corregido para los módulos el 2026-12-01 y no para
+      // los permisos. Ahora viajan juntos porque se refrescan juntos.
+      apiFetch<{ modulos?: Modulo[]; auth?: { roles?: string[]; permisos?: string[] } }>(
+        "/auth/me",
+        { token: accessToken }
+      )
         .then((me) => {
           const frescos = me.modulos ?? [];
           guardarModulos(frescos);
           setModulos(frescos);
+
+          const permisos = me.auth?.permisos;
+          if (permisos) {
+            const roles = me.auth?.roles ?? snapshot.roles;
+            // Solo se reescribe si CAMBIÓ: `setUser` con un objeto nuevo
+            // vuelve a dibujar el árbol entero, y esto corre en cada
+            // carga de la aplicación.
+            const igual =
+              JSON.stringify([...permisos].sort()) ===
+              JSON.stringify([...(snapshot.permisos ?? [])].sort());
+            if (!igual) {
+              const completo = { ...snapshot, roles, permisos };
+              guardarUsuario(completo);
+              setUser(completo);
+            }
+          }
         })
         .catch(() => {
           // Ídem: lo que ya estaba sigue valiendo.

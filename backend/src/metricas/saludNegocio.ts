@@ -73,13 +73,22 @@ import { JOIN_LINEA_DEL_CARGO, LINEA_DEL_CARGO } from "../finanzas/lineaDelCargo
  */
 const VENTA_CARGO = INGRESO_CARGO;
 
-/** De donde sale la venta por cliente. El LEFT JOIN es por los paquetes. */
-const FROM_CARGOS = `
+/**
+ * De donde sale la venta por cliente. El LEFT JOIN es por los paquetes.
+ *
+ * SE EXPORTA para que el analisis de clientes de una sola visita use
+ * LA MISMA definicion y no una copia: el porcentaje que el asesor dice
+ * («X % vino una sola vez») y el desglose que abre abajo tienen que dar
+ * el mismo numero, y dos expresiones iguales escritas en dos archivos
+ * dejan de serlo en cuanto alguien toca una.
+ */
+export const FROM_CARGOS = `
   FROM vta_cargos c
   JOIN vta_cuentas cu ON cu.id = c.cuenta_id
   LEFT JOIN fid_paquete_consumos pc ON pc.cargo_id = c.id`;
 
-const CARGO_VALIDO = `
+/** Igual: se exporta, no se copia. */
+export const CARGO_VALIDO = `
   c.tenant_id = $1
   AND c.anulado_en IS NULL
   -- UNA VENTA ANULADA NO ES UN INGRESO (ver CUENTA_NO_ANULADA). Todas

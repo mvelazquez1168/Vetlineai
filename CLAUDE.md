@@ -55,6 +55,21 @@ que commiteado.** Si no se corrió `despliegue/desplegar.sh` y no se verificó l
 el estado es «hecho en local, sin desplegar». La hora de Costa Rica se lee con `date` a secas en
 este shell (ver `docs/avance/` del 8 de diciembre): `TZ=` se ignora.
 
+## No se despliega desde el arbol local sin comparar con el remoto
+
+Regla puesta el 1 de enero, despues de que un despliegue mio **revirtiera en produccion** cuatro
+commits que otra sesion habia subido a esta misma rama —entre ellos `136ae06`, la tarifa de IVA del
+catalogo, ya desplegado por ellos—. Produccion estuvo ~20 minutos sin ese trabajo. Medicavet estaba
+cerrada y no se perdio nada, pero la proxima vez puede no estarlo.
+
+- **Antes de cada despliegue, `git fetch`** y comparar: `git log --oneline HEAD..origin/<rama>`. Si
+  el remoto trae algo, **rebase primero** y se despliega desde ahi. Nunca desde el arbol local sin
+  haber mirado.
+- **Al terminar el rebase, revisar los numeros de migracion**: dos sesiones trabajando el mismo dia
+  eligen el mismo numero. Paso con la 333 —`333_la_referencia_del_datafono_en_la_vista.sql` de la
+  otra sesion y mi `333_punto_de_reorden_sugerido.sql`—.
+- El informe de despliegue dice **desde que commit se desplego y que traia el remoto**.
+
 ## Nada que esté en produccion puede quedar solo en local
 
 Regla permanente, puesta el 11 de diciembre despues de descubrir 68 commits sin subir, varios

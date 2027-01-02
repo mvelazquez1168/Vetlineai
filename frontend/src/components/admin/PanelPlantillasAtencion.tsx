@@ -438,10 +438,27 @@ function columnas(acciones: {
       header: "Plantilla",
       render: (p: PlantillaDeAtencion) => (
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-text">{p.nombre}</span>
             {p.deVetline && <Badge variant="neutral">de Vetline</Badge>}
             {!p.activo && <Badge variant="neutral">inactiva</Badge>}
+            {/* «DUPLICAR» VA ACÁ, PEGADO AL NOMBRE, Y NO SOLO EN LA
+                COLUMNA DE ACCIONES.
+                Miguel no lo veía en Medicavet a 1280 px: «La usan» crecía
+                con los seis motivos que usan «Consulta general» y empujaba
+                la columna de acciones fuera de la pantalla. Acotar esa
+                columna lo arregla, pero deja la acción principal dependiendo
+                de cuánto mida el texto de al lado. Pegada al nombre no
+                depende de nada. */}
+            {acciones.puedeEditar && (
+              <button
+                type="button"
+                className="text-xs font-semibold text-accent underline"
+                onClick={() => acciones.duplicar(p)}
+              >
+                Duplicar
+              </button>
+            )}
           </div>
           {p.copiadaDe && (
             <div className="text-xs text-text-muted">copiada de {p.copiadaDe}</div>
@@ -495,15 +512,6 @@ function columnas(acciones: {
               }
             >
               Editar
-            </button>
-          )}
-          {acciones.puedeEditar && (
-            <button
-              type="button"
-              className="text-sm text-accent hover:underline"
-              onClick={() => acciones.duplicar(p)}
-            >
-              Duplicar
             </button>
           )}
           {/* BORRAR SOLO SI NADIE LA USA: con un motivo colgando, borrarla
